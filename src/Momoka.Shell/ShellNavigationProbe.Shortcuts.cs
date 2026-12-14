@@ -1,10 +1,4 @@
 using System.Globalization;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Infrastructure;
@@ -13,7 +7,6 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Services;
 using Momoka.Translation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -63,8 +56,7 @@ internal sealed partial class ShellNavigationProbe
             // 不能把仅有导航行的临时 154px 画面当作 900px 窄窗截图。
             await WaitForDiagnosticsFrameAsync();
             await ResizeSettingsProbeWindowAsync(settingsWindow, width, 900);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             var globalSearch = Get<AutoSuggestBox>(page, "SettingsSearchBox");
             var searchBounds = globalSearch.TransformToVisual(windowRoot).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, globalSearch.ActualWidth, globalSearch.ActualHeight));
@@ -380,8 +372,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PlayerAdditionalShortcutsAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "player-shortcuts"));
         paths.EnsureCreated();
@@ -763,8 +754,7 @@ internal sealed partial class ShellNavigationProbe
             Rebuild();
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 820);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 820);
                 Native.ShowWindow(_window!.Handle, Native.SwShow);
                 Native.SetForegroundWindow(_window.Handle);
                 _window.TopMost = true;

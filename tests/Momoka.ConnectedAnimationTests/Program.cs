@@ -1209,6 +1209,40 @@ internal static class Program
             PersonTransition.Attach(fixture.TargetPage, fixture.Item, fixture.TargetImage);
             Assert.Equal(1, ConnectedAnimationService.Created.Last().StartCalls);
         });
+        Test("同一帧的海报与人物独立计时，人物超时和迟到完成不影响海报返回", () =>
+        {
+            using var card = new Fixture();
+            using var person = new PersonFixture();
+            var frame = card.Frame;
+            person.TargetPage.Frame = frame;
+            Assert.True(card.Prepare());
+            var cardTimer = DispatcherTimer.Created.Last();
+            var forward = ConnectedAnimationService.Created.Last();
+            Assert.True(PersonTransition.Prepare(frame, person.Source));
+            var personTimer = DispatcherTimer.Created.Last();
+            var portrait = ConnectedAnimationService.Created.Last();
+            var receipts = new List<PersonTransitionReceipt>();
+            PersonTransition.Observe(frame, receipts.Add);
+            var stale = personTimer.CapturePostedTick();
+            CardDetailTransition.Attach(card.Target, card.Item);
+            PersonTransition.Attach(person.TargetPage, person.Item, person.TargetImage);
+            var late = portrait.LateComplete();
+            stale();
+            Assert.True(personTimer.IsRunning && cardTimer.IsRunning);
+            Assert.Equal(1, receipts.Count);
+            personTimer.Fire();
+            late();
+            Assert.Equal(2, receipts.Count);
+            Assert.Equal(ConnectedMotionReason.CompletionTimeout, receipts[1].Reason);
+            Assert.Equal(0, person.Source.Retentions);
+            Assert.Equal(1, card.Source.Retentions);
+            Assert.True(cardTimer.IsRunning);
+            forward.Complete();
+            Assert.True(CardDetailTransition.BeginReturn(card.Target));
+            frame.StopNavigation();
+            Assert.False(cardTimer.IsRunning || frame.HasNavigationHandlers);
+            Assert.Equal(0, card.Source.Retentions);
+        });
         PreviewHeadingTransitionTests.Register();
         return Run();
     }

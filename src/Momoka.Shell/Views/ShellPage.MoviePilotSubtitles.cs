@@ -1,5 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;

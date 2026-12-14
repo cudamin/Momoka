@@ -12,6 +12,30 @@ internal static class HomeEntranceTests
 {
     internal static void Register()
     {
+        Test("横向入场的透明度和位移共用延迟与缓动，按原序同时落定", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            HomeMotion.RevealHorizontally(element, 65, 160, -12);
+            var tracks = Storyboard.Active.Single().Children;
+            Assert.Equal(2, tracks.Count);
+            Assert.True(ReferenceEquals(element, tracks[0].Target));
+            Assert.Equal(("Opacity", 0d, 1d), (tracks[0].Property, tracks[0].From!.Value, tracks[0].To!.Value));
+            Assert.True(ReferenceEquals(element.RenderTransform, tracks[1].Target));
+            Assert.Equal(("X", -12d, 0d), (tracks[1].Property, tracks[1].From!.Value, tracks[1].To!.Value));
+            Assert.True(ReferenceEquals(tracks[0].EasingFunction, tracks[1].EasingFunction));
+            Assert.True(tracks.All(track => track.EasingFunction is CubicEase { EasingMode: EasingMode.EaseOut }
+                && track.BeginTime == TimeSpan.FromMilliseconds(65) && track.Duration.TimeSpan == TimeSpan.FromMilliseconds(160)
+                && !track.EnableDependentAnimation && !track.AutoReverse));
+            Storyboard.Advance(65);
+            Assert.Equal(0d, element.Opacity);
+            Storyboard.Advance(80);
+            Assert.Equal(0.875, element.Opacity);
+            Assert.Equal(-1.5, ((TranslateTransform)element.RenderTransform!).X);
+            Storyboard.Advance(80);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
         foreach (var system in new[] { false, true })
             Test("生产页面入场进行中关闭" + (system ? "系统" : "应用") + "动画直接落定", () =>
             {

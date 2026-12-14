@@ -145,6 +145,16 @@ public sealed record EmbyFilterField
     /// </summary>
     public IReadOnlyList<FilterChoice> ChoicesFor(string? preset) =>
         preset is null ? Choices : [.. Choices.Where(choice => !choice.NotFor.Contains(preset))];
+
+    internal static EmbyFilterField Values(string id, string label, string listKey,
+        IReadOnlyList<string>? notFor = null) => new()
+        {
+            Id = id,
+            Label = label,
+            Kind = FilterKind.Values,
+            ListKey = listKey,
+            NotFor = notFor ?? []
+        };
 }
 
 /// <summary>
@@ -336,6 +346,34 @@ public static class EmbyFilterBy
         EmbySortPreset.MusicVideo, EmbySortPreset.Video, EmbySortPreset.Photo, EmbySortPreset.Mixed
     ];
 
+    private static EmbyFilterField Presence(string id, string negativeId, string label, string group,
+        IReadOnlyList<string>? onlyFor = null, IReadOnlyList<string>? notFor = null) => new()
+        {
+            Id = id,
+            Label = label,
+            Kind = FilterKind.Select,
+            Group = group,
+            OnlyFor = onlyFor ?? [],
+            NotFor = notFor ?? [],
+            Choices =
+        [
+            new() { Label = "全部" },
+            new() { Label = "有", OptionId = id, ChipLabel = "有" + label },
+            new() { Label = "无", OptionId = negativeId, ChipLabel = "无" + label }
+        ]
+        };
+
+    private static EmbyFilterField Missing(string id, string label, bool includeBoxSet = false) => new()
+    {
+        Id = id,
+        Label = label,
+        Kind = FilterKind.Switch,
+        Group = Groups.Missing,
+        OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season, EmbySortPreset.Episode,
+            EmbySortPreset.MusicVideo, EmbySortPreset.Video, EmbySortPreset.Trailer,
+            .. includeBoxSet ? new[] { EmbySortPreset.BoxSet } : Array.Empty<string>(), EmbySortPreset.Mixed],
+        Choices = [new() { Label = label, OptionId = id + "Id", ChipLabel = "缺少 " + label }]
+    };
     /// <summary>
     /// The panel, in order. Every row is one of <see cref="FilterKind"/>; the headings come from
     /// <see cref="Groups"/> and a row with a null <see cref="EmbyFilterField.Group"/> sits above all of
@@ -380,53 +418,16 @@ public static class EmbyFilterBy
             OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Episode, EmbySortPreset.Video],
             Choices = [new() { Label = "重制", OptionId = "duplicate", ChipLabel = "重制" }]
         },
-        new()
-        {
-            Id = "genre",
-            Label = "类型",
-            Kind = FilterKind.Values,
-            ListKey = Keys.Genres,
-            // 预告片那一页网页端没有这一行（见用户 2026-10-19 的截图）。
-            NotFor = [EmbySortPreset.Trailer]
-        },
-        new()
-        {
-            Id = "officialRating",
-            Label = "家长评分",
-            Kind = FilterKind.Values,
-            ListKey = Keys.OfficialRatings,
-            NotFor = [EmbySortPreset.Episode, EmbySortPreset.Trailer]
-        },
-        new()
-        {
-            Id = "studio",
-            Label = "工作室",
-            Kind = FilterKind.Values,
-            ListKey = Keys.Studios,
-            NotFor = [EmbySortPreset.Trailer]
-        },
-        new()
-        {
-            Id = "tag",
-            Label = "标签",
-            Kind = FilterKind.Values,
-            ListKey = Keys.Tags,
-            // Emby's field map for a Series row has no tags to offer. The web panels in the 2026-10-19
-            // screenshots also have no 标签 row on 电影 / 混合内容 / 预告片.
-            NotFor =
-            [
-                EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season,
-                EmbySortPreset.Episode, EmbySortPreset.Mixed, EmbySortPreset.Trailer
-            ]
-        },
-        new()
-        {
-            Id = "year",
-            Label = "年份",
-            Kind = FilterKind.Values,
-            ListKey = Keys.Years,
-            NotFor = [EmbySortPreset.Trailer]
-        },
+        // 预告片那一页网页端没有这一行（见用户 2026-10-19 的截图）。
+        EmbyFilterField.Values("genre", "类型", Keys.Genres, [EmbySortPreset.Trailer]),
+        EmbyFilterField.Values("officialRating", "家长评分", Keys.OfficialRatings, [EmbySortPreset.Episode, EmbySortPreset.Trailer]),
+        EmbyFilterField.Values("studio", "工作室", Keys.Studios, [EmbySortPreset.Trailer]),
+        // Emby's field map for a Series row has no tags to offer. The web panels in the 2026-10-19
+        // screenshots also have no 标签 row on 电影 / 混合内容 / 预告片.
+        EmbyFilterField.Values("tag", "标签", Keys.Tags,
+            [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season,
+                EmbySortPreset.Episode, EmbySortPreset.Mixed, EmbySortPreset.Trailer]),
+        EmbyFilterField.Values("year", "年份", Keys.Years, [EmbySortPreset.Trailer]),
         new()
         {
             Id = "seriesStatus",
@@ -487,20 +488,7 @@ public static class EmbyFilterBy
             Group = Groups.Media, OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Episode] },
         new() { Id = "audioLanguage", Label = "音频语言", Kind = FilterKind.Values, ListKey = Keys.AudioLanguages,
             Group = Groups.Media, OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Episode] },
-        new()
-        {
-            Id = "subtitles",
-            Label = "字幕",
-            Kind = FilterKind.Select,
-            Group = Groups.Media,
-            NotFor = NoStreams,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "subtitles", ChipLabel = "有字幕" },
-                new() { Label = "无", OptionId = "noSubtitles", ChipLabel = "无字幕" }
-            ]
-        },
+        Presence("subtitles", "noSubtitles", "字幕", Groups.Media, notFor: NoStreams),
 
         new() { Id = "subtitleCodec", Label = "字幕编解码器", Kind = FilterKind.Values, ListKey = Keys.SubtitleCodecs,
             Group = Groups.Media, OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Episode] },
@@ -508,62 +496,10 @@ public static class EmbyFilterBy
             Group = Groups.Media, OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Episode] },
 
         // ------------------------------------------------------------ 功能
-        new()
-        {
-            Id = "trailer",
-            Label = "预告片",
-            Kind = FilterKind.Select,
-            Group = Groups.Features,
-            OnlyFor = FeaturePresets,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "trailer", ChipLabel = "有预告片" },
-                new() { Label = "无", OptionId = "noTrailer", ChipLabel = "无预告片" }
-            ]
-        },
-        new()
-        {
-            Id = "special",
-            Label = "附加篇",
-            Kind = FilterKind.Select,
-            Group = Groups.Features,
-            OnlyFor = FeaturePresets,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "special", ChipLabel = "有附加篇" },
-                new() { Label = "无", OptionId = "noSpecial", ChipLabel = "无附加篇" }
-            ]
-        },
-        new()
-        {
-            Id = "themeSong",
-            Label = "主题曲",
-            Kind = FilterKind.Select,
-            Group = Groups.Features,
-            OnlyFor = FeaturePresets,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "themeSong", ChipLabel = "有主题曲" },
-                new() { Label = "无", OptionId = "noThemeSong", ChipLabel = "无主题曲" }
-            ]
-        },
-        new()
-        {
-            Id = "themeVideo",
-            Label = "主题视频",
-            Kind = FilterKind.Select,
-            Group = Groups.Features,
-            OnlyFor = FeaturePresets,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "themeVideo", ChipLabel = "有主题视频" },
-                new() { Label = "无", OptionId = "noThemeVideo", ChipLabel = "无主题视频" }
-            ]
-        },
+        Presence("trailer", "noTrailer", "预告片", Groups.Features, FeaturePresets),
+        Presence("special", "noSpecial", "附加篇", Groups.Features, FeaturePresets),
+        Presence("themeSong", "noThemeSong", "主题曲", Groups.Features, FeaturePresets),
+        Presence("themeVideo", "noThemeVideo", "主题视频", Groups.Features, FeaturePresets),
 
         // ------------------------------------------------------------ 元数据
         new()
@@ -580,53 +516,12 @@ public static class EmbyFilterBy
                 new() { Label = "否", OptionId = "unlocked", ChipLabel = "未锁定" }
             ]
         },
-        new()
-        {
-            Id = "overview",
-            Label = "概要",
-            Kind = FilterKind.Select,
-            Group = Groups.Metadata,
-            OnlyFor = MetadataPresets,
-            Choices =
-            [
-                new() { Label = "全部" },
-                new() { Label = "有", OptionId = "overview", ChipLabel = "有概要" },
-                new() { Label = "无", OptionId = "noOverview", ChipLabel = "无概要" }
-            ]
-        },
+        Presence("overview", "noOverview", "概要", Groups.Metadata, MetadataPresets),
 
         // ------------------------------------------------------------ 缺少元数据
-        new()
-        {
-            Id = "missingImdb",
-            Label = "IMDb Id",
-            Kind = FilterKind.Switch,
-            Group = Groups.Missing,
-            OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season, EmbySortPreset.Episode,
-                EmbySortPreset.MusicVideo, EmbySortPreset.Video, EmbySortPreset.Trailer, EmbySortPreset.BoxSet,
-                EmbySortPreset.Mixed],
-            Choices = [new() { Label = "IMDb Id", OptionId = "missingImdbId", ChipLabel = "缺少 IMDb Id" }]
-        },
-        new()
-        {
-            Id = "missingTvdb",
-            Label = "Tvdb Id",
-            Kind = FilterKind.Switch,
-            Group = Groups.Missing,
-            OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season, EmbySortPreset.Episode,
-                EmbySortPreset.MusicVideo, EmbySortPreset.Video, EmbySortPreset.Trailer, EmbySortPreset.Mixed],
-            Choices = [new() { Label = "Tvdb Id", OptionId = "missingTvdbId", ChipLabel = "缺少 Tvdb Id" }]
-        },
-        new()
-        {
-            Id = "missingTmdb",
-            Label = "MovieDb Id",
-            Kind = FilterKind.Switch,
-            Group = Groups.Missing,
-            OnlyFor = [EmbySortPreset.Movie, EmbySortPreset.Series, EmbySortPreset.Season, EmbySortPreset.Episode,
-                EmbySortPreset.MusicVideo, EmbySortPreset.Video, EmbySortPreset.Trailer, EmbySortPreset.Mixed],
-            Choices = [new() { Label = "MovieDb Id", OptionId = "missingTmdbId", ChipLabel = "缺少 MovieDb Id" }]
-        }
+        Missing("missingImdb", "IMDb Id", includeBoxSet: true),
+        Missing("missingTvdb", "Tvdb Id"),
+        Missing("missingTmdb", "MovieDb Id")
     ];
 
     /// <summary>The rows a grid should offer, in panel order.</summary>

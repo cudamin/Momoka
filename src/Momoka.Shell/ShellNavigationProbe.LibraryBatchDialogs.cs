@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -15,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
         var wall = Get<ItemsView>(page, "CardWall");
         foreach (var width in new[] { 1100, 760 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, width, 900);
             Select();
             var commands = page.ProbeBatchCommands();
             foreach (var command in new[] { ItemCommand.Play, ItemCommand.PlayFromBeginning, ItemCommand.Shuffle,

@@ -2,13 +2,7 @@ using System.Net;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.FnNas;
 using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
@@ -76,8 +70,7 @@ internal sealed partial class ShellNavigationProbe
         var service = fixture.Services.GetRequiredService<FnNasLibraryRemovalService>();
         fixture.Actions.FnNasRemove = (scope, item, versions, mediaGuid, token) => service.RemoveAsync(scope, item, versions, mediaGuid, token);
         fixture.Actions.MenuPermissions = _ => new(IsAdministrator: true, CanDeleteContent: true);
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);
@@ -117,8 +110,7 @@ internal sealed partial class ShellNavigationProbe
             recovery.ViewModel.Selected = recovery.ViewModel.Entries.Single();
             await LayoutAsync(recovery);
             await SaveProbeScreenAsync("fnnas-removal-recovery-1280-screen.png", PopupContaining(recovery!));
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(recovery);
+            await LayoutAtClientSizeAsync(recovery, 760, 900);
             await SaveProbeScreenAsync("fnnas-removal-recovery-760-screen.png", PopupContaining(recovery!));
             ClickDialogPrimary(recovery);
             await UntilAsync(() => !recovery.ViewModel.Busy && recovery.ViewModel.NoticeOpen);

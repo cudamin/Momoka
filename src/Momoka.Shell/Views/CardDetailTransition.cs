@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -72,8 +71,6 @@ internal static class CardDetailTransition
             Tickets.Add(frame, ticket);
             ticket.Watch();
             frame.Navigating += OnNavigating;
-            frame.NavigationStopped += OnNavigationStopped;
-            frame.NavigationFailed += OnNavigationFailed;
             return true;
         }
         catch (Exception)
@@ -104,16 +101,6 @@ internal static class CardDetailTransition
     private static void OnNavigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
     {
         if (sender is Frame frame) NavigationStarted(frame, args.Parameter, args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back);
-    }
-
-    private static void OnNavigationStopped(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
-    {
-        if (sender is Frame frame) Cancel(frame);
-    }
-
-    private static void OnNavigationFailed(object sender, Microsoft.UI.Xaml.Navigation.NavigationFailedEventArgs args)
-    {
-        if (sender is Frame frame) Cancel(frame);
     }
 
     internal static bool IsPrepared(Frame frame, object? parameter) =>
@@ -158,8 +145,6 @@ internal static class CardDetailTransition
         if (frame is null || !Tickets.TryGetValue(frame, out var ticket)) return;
         Tickets.Remove(frame);
         frame.Navigating -= OnNavigating;
-        frame.NavigationStopped -= OnNavigationStopped;
-        frame.NavigationFailed -= OnNavigationFailed;
         ticket.Dispose(reason);
     }
 
@@ -220,70 +205,21 @@ internal static class CardDetailTransition
         catch (Exception) { return false; }
     }
 
-    private sealed class Ticket : IDisposable
+    private sealed class Ticket(Frame frame, EmbyItem item, PosterCard source, ArtworkRef artwork, BitmapSource picture,
+        ConnectedAnimation animation, Action releaseSource, TimeProvider clock, long preparedTimestamp)
+        : ConnectedMotionTicket<CardDetailTransitionReceipt>("card", frame, item, artwork, picture, animation, releaseSource, clock, preparedTimestamp)
     {
-        private readonly Frame _frame;
-        private readonly EmbyItem _item;
-        private readonly string _identity;
-        private readonly object _owner;
-        private readonly ArtworkRef _artwork;
-        private readonly WeakReference<PosterCard> _source;
-        private readonly WeakReference<FrameworkElement>? _sourcePage;
-        private BitmapSource? _picture;
-        private Action? _releaseSource;
-        private readonly UISettings _settings = new();
-        private readonly TimeProvider _clock;
-        private ConnectedMotionLifecycle _lifecycle;
-        private ConnectedAnimation? _animation;
-        private TypedEventHandler<ConnectedAnimation, object>? _completed;
+        private readonly WeakReference<PosterCard> _source = new(source);
+        private readonly WeakReference<FrameworkElement>? _sourcePage = frame.Content is FrameworkElement page ? new(page) : null;
         private DetailPage? _target;
-        private readonly DispatcherTimer _timeout = new() { Interval = TimeSpan.FromMilliseconds(700) };
-        private bool _watching;
-        private bool _disposed;
-        private bool _resolved;
         private bool _returnQueued;
         private FrameworkElement? _returnPage;
         private RoutedEventHandler? _returnPageLoaded;
         private EventHandler<object>? _returnPageLayout;
         private bool _returnRetryQueued;
-        private int _generation;
-        private int _timeoutGeneration;
-        private EventHandler<object>? _timedOut;
-        private int _preferenceGeneration;
-        private Action? _preferenceChanged;
-        private TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? _systemPreferenceChanged;
-
-        internal Ticket(Frame frame, EmbyItem item, PosterCard source, ArtworkRef artwork, BitmapSource picture,
-            ConnectedAnimation animation, Action releaseSource, TimeProvider clock, long preparedTimestamp)
-        {
-            _frame = frame;
-            _item = item;
-            _identity = item.IdentityKey;
-            _owner = item.Source!.UserStateOwner;
-            _artwork = artwork;
-            _source = new(source);
-            _sourcePage = frame.Content is FrameworkElement page ? new(page) : null;
-            _animation = animation;
-            _picture = picture;
-            _releaseSource = releaseSource;
-            _clock = clock;
-            _lifecycle = new("card", "forward", clock, preparedTimestamp);
-            _lifecycle.Prepared();
-        }
 
         internal bool IsReturning { get; private set; }
-        internal bool IsResolved => _resolved;
-        internal bool Started { get; private set; }
-        internal event Action<CardDetailTransitionReceipt>? Observed;
-        internal bool Matches(EmbyItem item) => !_disposed && _item.Source?.IsAvailable == true
-            && ReferenceEquals(_owner, item.Source?.UserStateOwner) && _identity == item.IdentityKey;
-
-        internal void Watch()
-        {
-            WatchPreferences();
-            _frame.Unloaded += OnFrameUnloaded;
-            BeginTimeout(700, () => Resolve(false, ConnectedMotionReason.PrepareTimeout));
-        }
+        protected override bool SourceAvailable => Item.Source?.IsAvailable == true;
 
         internal void Attach(DetailPage page)
         {
@@ -293,8 +229,8 @@ internal static class CardDetailTransition
             page.Unloaded += OnTargetUnloaded;
             page.LayoutUpdated += OnLayoutUpdated;
 
-            if (PrimaryArtwork(_item) == _artwork && page.ViewModel.CurrentItem is { } current
-                && Matches(current) && PrimaryArtwork(current) == _artwork && _picture is { } picture)
+            if (PrimaryArtwork(Item) == Artwork && page.ViewModel.CurrentItem is { } current
+                && Matches(current) && PrimaryArtwork(current) == Artwork && Picture is { } picture)
             {
                 page.StopConnectedPosterArrival();
                 // 封面那一格显不显示、多大，问的是视图模型的 PageWidth；平时它要等第一次布局量到
@@ -302,7 +238,7 @@ internal static class CardDetailTransition
                 page.SeedConnectedLayoutWidth();
                 // x:Bind更新可能晚于Loaded；此处同步供平台生成目标快照。
                 if (page.ViewModel.StillImage is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 }
-                    && page.ViewModel.UseConnectedPoster(_item, picture)) page.ConnectedPoster.Source = picture;
+                    && page.ViewModel.UseConnectedPoster(Item, picture)) page.ConnectedPoster.Source = picture;
                 page.ForceConnectedLayout();
             }
 
@@ -324,26 +260,17 @@ internal static class CardDetailTransition
         /// </summary>
         private void TryStartEarly()
         {
-            if (_disposed || _resolved || _target is not { } target || target.IsLoaded) return;
+            if (IsDisposed || IsResolved || _target is not { } target || target.IsLoaded) return;
             if (!HomeMotion.AnimationsEnabled) return;
-            if (_item.Source?.IsAvailable != true) return;
+            if (Item.Source?.IsAvailable != true) return;
             if (target.ViewModel.CurrentItem is not { } current || !Matches(current)) return;
-            if (PrimaryArtwork(current) != _artwork) return;
+            if (PrimaryArtwork(current) != Artwork) return;
             if (!_source.TryGetTarget(out var source) || source.Card is not { } card) return;
-            if (!Matches(card.Item) || PrimaryArtwork(card.Item) != _artwork) return;
+            if (!Matches(card.Item) || PrimaryArtwork(card.Item) != Artwork) return;
             if (!ArrangedImage(target.ConnectedPoster)) return;
 
             target.StopConnectedPosterArrival();
-            var started = false;
-            try
-            {
-                WatchAnimationCompletion();
-                _lifecycle.StartAttempt();
-                started = _animation?.TryStart(target.ConnectedPosterSurface) == true;
-                if (started) _lifecycle.StartSucceeded();
-            }
-            catch (Exception) { }
-            if (started) Resolve(true, ConnectedMotionReason.None);
+            if (TryStart(target.ConnectedPosterSurface)) Resolve(true, ConnectedMotionReason.None);
         }
 
         private void OnLayout(object sender, RoutedEventArgs args) => TryStart();
@@ -355,104 +282,82 @@ internal static class CardDetailTransition
             if (_target is { IsLoaded: false }) TryStartEarly();
             else TryStart();
         }
-        private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel(_frame, ConnectedMotionReason.TargetUnavailable);
+        private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel(Frame, ConnectedMotionReason.TargetUnavailable);
 
         private void TryStart()
         {
             // OnNavigatedTo尚在Frame事务里；取消/普通淡入同样等Loaded，不能拆正在创建的新页。
-            if (_disposed || _resolved || _target is not { IsLoaded: true } target) return;
+            if (IsDisposed || IsResolved || _target is not { IsLoaded: true } target) return;
             if (!HomeMotion.AnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
-            if (_item.Source?.IsAvailable != true || target.ViewModel.CurrentItem is { } item && !Matches(item))
+            if (Item.Source?.IsAvailable != true || target.ViewModel.CurrentItem is { } item && !Matches(item))
             { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
-            if (target.ViewModel.CurrentItem is { } current && PrimaryArtwork(current) != _artwork)
+            if (target.ViewModel.CurrentItem is { } current && PrimaryArtwork(current) != Artwork)
             { Resolve(false, ConnectedMotionReason.ArtworkChanged); return; }
             if (!_source.TryGetTarget(out var source) || source.Card is not { } card)
             { Resolve(false, ConnectedMotionReason.SourceUnavailable); return; }
             if (!Matches(card.Item)) { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
-            if (PrimaryArtwork(card.Item) != _artwork) { Resolve(false, ConnectedMotionReason.ArtworkChanged); return; }
+            if (PrimaryArtwork(card.Item) != Artwork) { Resolve(false, ConnectedMotionReason.ArtworkChanged); return; }
             if (target.ViewModel.CurrentItem is null || !VisibleImage(target.ConnectedPoster)) return;
             target.StopConnectedPosterArrival();
-            var started = false;
-            try
-            {
-                WatchAnimationCompletion();
-                _lifecycle.StartAttempt();
-                started = _animation?.TryStart(target.ConnectedPosterSurface) == true;
-                if (started) _lifecycle.StartSucceeded();
-            }
-            catch (Exception) { }
+            var started = TryStart(target.ConnectedPosterSurface);
             Resolve(started, started ? ConnectedMotionReason.None : ConnectedMotionReason.StartRejected);
         }
 
-        private void Resolve(bool started, ConnectedMotionReason reason)
+        protected override void OnCompletionTimeout()
         {
-            if (_disposed || _resolved) return;
-            _resolved = true;
-            Started = started;
-            DetachTargetWait();
-            StopTimeout();
-            if (!started) StopAnimation();
-            BrowsePresentation.ResolveConnectedMotion(_frame, started);
-            var resolvedGeneration = _generation;
-            Report(started, completed: false, reason, terminal: !started);
-            if (_disposed || resolvedGeneration != _generation) return;
-            if (!started) Cancel(_frame, reason);
-            else BeginTimeout(1200, () =>
-            {
-                var generation = _generation;
-                Report(started: true, completed: false, ConnectedMotionReason.CompletionTimeout, terminal: true);
-                if (_disposed || generation != _generation) return;
-                StopAnimation();
-                StopWatchingPreferences();
-            });
+            var generation = Generation;
+            Report(started: true, completed: false, ConnectedMotionReason.CompletionTimeout, terminal: true);
+            if (IsDisposed || generation != Generation) return;
+            StopAnimation();
+            StopWatchingPreferences();
         }
 
         internal bool BeginReturn(DetailPage page)
         {
-            if (_disposed || !_resolved || IsReturning) return false;
+            if (IsDisposed || !IsResolved || IsReturning) return false;
             if (!HomeMotion.AnimationsEnabled) return RejectReturn(ConnectedMotionReason.Disabled);
             if (page.ViewModel.CurrentItem is not { } item || !Matches(item))
                 return RejectReturn(ConnectedMotionReason.IdentityChanged);
-            if (PrimaryArtwork(item) != _artwork) return RejectReturn(ConnectedMotionReason.ArtworkChanged);
+            if (PrimaryArtwork(item) != Artwork) return RejectReturn(ConnectedMotionReason.ArtworkChanged);
             if (!_source.TryGetTarget(out var source) || source.Card is not { } card || _sourcePage?.TryGetTarget(out _) != true)
                 return RejectReturn(ConnectedMotionReason.SourceUnavailable);
             if (!Matches(card.Item)) return RejectReturn(ConnectedMotionReason.IdentityChanged);
-            if (PrimaryArtwork(card.Item) != _artwork || card.LoadedPosterArtwork is { } loaded && loaded != _artwork)
+            if (PrimaryArtwork(card.Item) != Artwork || card.LoadedPosterArtwork is { } loaded && loaded != Artwork)
                 return RejectReturn(ConnectedMotionReason.ArtworkChanged);
             if (!VisibleImage(page.ConnectedPoster)) return RejectReturn(ConnectedMotionReason.TargetUnavailable);
             var returnPrepared = false;
             try
             {
-                var previousGeneration = _generation;
+                var previousGeneration = Generation;
                 Report(Started, completed: false, ConnectedMotionReason.Superseded, terminal: true);
-                if (_disposed || previousGeneration != _generation) return false;
+                if (IsDisposed || previousGeneration != Generation) return false;
                 StopAnimation();
                 // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，整卡 1.045 与图片推近那一层
                 // 都还在，平台会按放大态算终点；指针一动卡片缩回 1，封面就跟着缩一下。
                 source.SettleForConnectedReturn();
-                _animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
-                _lifecycle = new("card", "return", _clock, _clock.GetTimestamp());
-                _lifecycle.Prepared();
+                Animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
+                Lifecycle = new("card", "return", Clock, Clock.GetTimestamp());
+                Lifecycle.Prepared();
                 IsReturning = true;
                 Started = false;
                 returnPrepared = true;
-                _animation.Configuration = new DirectConnectedAnimationConfiguration();
+                Animation.Configuration = new DirectConnectedAnimationConfiguration();
                 _returnQueued = false;
-                _generation++;
+                Generation++;
                 WatchPreferences();
                 BeginTimeout(1200, () =>
                 {
-                    var generation = _generation;
+                    var generation = Generation;
                     var reason = Started ? ConnectedMotionReason.CompletionTimeout : ConnectedMotionReason.PrepareTimeout;
                     Report(Started, completed: false, reason, terminal: true);
-                    if (_disposed || generation != _generation) return;
+                    if (IsDisposed || generation != Generation) return;
                     CancelCurrent(reason);
                 });
                 return true;
             }
             catch (Exception)
             {
-                Cancel(_frame, ConnectedMotionReason.PrepareFailed);
+                Cancel(Frame, ConnectedMotionReason.PrepareFailed);
                 return returnPrepared ? false : RejectReturn(ConnectedMotionReason.PrepareFailed);
             }
         }
@@ -467,9 +372,9 @@ internal static class CardDetailTransition
         {
             if (!IsReturning || _returnQueued) return;
             _returnQueued = true;
-            var generation = _generation;
-            if (!_frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => TryStartReturn(generation)))
-                Cancel(_frame, ConnectedMotionReason.TargetUnavailable);
+            var generation = Generation;
+            if (!Frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => TryStartReturn(generation)))
+                Cancel(Frame, ConnectedMotionReason.TargetUnavailable);
         }
 
         /// <summary>
@@ -480,29 +385,20 @@ internal static class CardDetailTransition
         /// </summary>
         private void TryStartReturn(int generation)
         {
-            if (_disposed || generation != _generation || !IsReturning || Started) return;
+            if (IsDisposed || generation != Generation || !IsReturning || Started) return;
 
             var reason = ReturnFailure();
             if (reason == ConnectedMotionReason.None)
             {
                 var started = false;
                 if (_source.TryGetTarget(out var source))
-                {
-                    try
-                    {
-                        WatchAnimationCompletion();
-                        _lifecycle.StartAttempt();
-                        started = _animation?.TryStart(source.ConnectedPosterSurface) == true;
-                        if (started) _lifecycle.StartSucceeded();
-                    }
-                    catch (Exception) { }
-                }
+                    started = TryStart(source.ConnectedPosterSurface);
                 else reason = ConnectedMotionReason.SourceUnavailable;
 
                 if (started)
                 {
                     Started = true;
-                    BrowsePresentation.ResolveConnectedMotion(_frame, true);
+                    BrowsePresentation.ResolveConnectedMotion(Frame, true);
                     Report(true, completed: false, ConnectedMotionReason.None, terminal: false);
                     return;
                 }
@@ -516,7 +412,7 @@ internal static class CardDetailTransition
             }
 
             Report(false, completed: false, reason, terminal: true);
-            if (!_disposed) Cancel(_frame, reason);
+            if (!IsDisposed) Cancel(Frame, reason);
         }
 
         /// <summary>源图还在、只是目标还没上树或还没排版；源图本身没了就不该等到超时。</summary>
@@ -532,7 +428,7 @@ internal static class CardDetailTransition
         private void WatchReturnPage(int generation)
         {
             if (_returnPage is not null) return;
-            if (_frame.Content is not FrameworkElement page) return;
+            if (Frame.Content is not FrameworkElement page) return;
 
             _returnPage = page;
             _returnPageLoaded = (_, _) => QueueReturnRetry(generation);
@@ -543,16 +439,16 @@ internal static class CardDetailTransition
 
         private void QueueReturnRetry(int generation)
         {
-            if (_disposed || generation != _generation || !IsReturning || Started || _returnRetryQueued) return;
+            if (IsDisposed || generation != Generation || !IsReturning || Started || _returnRetryQueued) return;
             _returnRetryQueued = true;
-            if (!_frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            if (!Frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
                 _returnRetryQueued = false;
                 TryStartReturn(generation);
             })) _returnRetryQueued = false;
         }
 
-        private void DetachReturnWait()
+        protected override void DetachReturnWait()
         {
             if (_returnPage is not { } page) return;
             if (_returnPageLoaded is not null) page.Loaded -= _returnPageLoaded;
@@ -567,85 +463,29 @@ internal static class CardDetailTransition
         {
             if (!HomeMotion.AnimationsEnabled) return ConnectedMotionReason.Disabled;
             if (!ReturnPageMatches) return ConnectedMotionReason.TargetUnavailable;
-            if (_item.Source?.IsAvailable != true) return ConnectedMotionReason.IdentityChanged;
+            if (Item.Source?.IsAvailable != true) return ConnectedMotionReason.IdentityChanged;
             if (!_source.TryGetTarget(out var source) || source.Card is not { } card) return ConnectedMotionReason.SourceUnavailable;
             if (!Matches(card.Item)) return ConnectedMotionReason.IdentityChanged;
-            if (card.LoadedPosterArtwork != _artwork || PrimaryArtwork(card.Item) != _artwork) return ConnectedMotionReason.ArtworkChanged;
-            return VisibleSource(_frame, source) ? ConnectedMotionReason.None : ConnectedMotionReason.SourceUnavailable;
+            if (card.LoadedPosterArtwork != Artwork || PrimaryArtwork(card.Item) != Artwork) return ConnectedMotionReason.ArtworkChanged;
+            return VisibleSource(Frame, source) ? ConnectedMotionReason.None : ConnectedMotionReason.SourceUnavailable;
         }
 
-        private void BeginTimeout(int milliseconds, Action expired)
+        protected override void OnCompleted()
         {
+            var generation = Generation;
+            StopAnimation();
             StopTimeout();
-            var generation = _timeoutGeneration;
-            _timeout.Interval = TimeSpan.FromMilliseconds(milliseconds);
-            _timedOut = (_, _) =>
-            {
-                if (_disposed || generation != _timeoutGeneration) return;
-                StopTimeout();
-                expired();
-            };
-            _timeout.Tick += _timedOut;
-            _timeout.Start();
+            Report(started: true, completed: true, ConnectedMotionReason.None, terminal: true);
+            if (IsDisposed || generation != Generation) return;
+            if (IsReturning) CancelCurrent(ConnectedMotionReason.NavigationCancelled);
+            else StopWatchingPreferences();
         }
 
-        private void StopTimeout()
-        {
-            ++_timeoutGeneration;
-            _timeout.Stop();
-            if (_timedOut is not null) _timeout.Tick -= _timedOut;
-            _timedOut = null;
-        }
+        protected override CardDetailTransitionReceipt Receipt(ConnectedMotionState state) =>
+            new(IsReturning ? "return" : "forward", state.Started, state.Completed, state.TimedOut,
+                state.Reason, state.Terminal, state.PrepareToStartMs, state.ElapsedMs);
 
-        private void WatchAnimationCompletion()
-        {
-            // 抢跑失败后 Loaded 还会再试一次；监听只挂一份，免得同一个动画上留一串重复回调。
-            if (_animation is not { } animation || _completed is not null) return;
-            var generation = _generation;
-            _completed = (_, _) =>
-            {
-                if (_disposed || generation != _generation || !ReferenceEquals(_animation, animation)) return;
-                StopAnimation();
-                StopTimeout();
-                Report(started: true, completed: true, ConnectedMotionReason.None, terminal: true);
-                if (_disposed || generation != _generation) return;
-                if (IsReturning) CancelCurrent();
-                else StopWatchingPreferences();
-            };
-            animation.Completed += _completed;
-        }
-
-        private void StopAnimation()
-        {
-            var releaseSource = _releaseSource;
-            _releaseSource = null;
-            _picture = null;
-            try { releaseSource?.Invoke(); }
-            catch (Exception) { /* 来源已撤销保留资格；释放失败不能阻断原生取消。 */ }
-            if (_animation is not { } animation) return;
-            _animation = null;
-            var completed = _completed;
-            _completed = null;
-            try { if (completed is not null) animation.Completed -= completed; }
-            catch (Exception)
-            {
-                // 本地动画引用已撤销，平台退订失败也必须继续Cancel及页面回退；不声称native订阅已释放。
-            }
-            try { animation.Cancel(); }
-            catch (Exception) { /* 页面继续按静态内容呈现；取消失败不阻塞导航。 */ }
-        }
-
-        private void Report(bool started, bool completed, ConnectedMotionReason reason, bool terminal)
-        {
-            if (_lifecycle.Report(started, completed, reason, terminal) is not { } result || Observed is not { } observers) return;
-            var receipt = new CardDetailTransitionReceipt(IsReturning ? "return" : "forward", result.Started, result.Completed, result.TimedOut,
-                result.Reason, result.Terminal, result.PrepareToStartMs, result.ElapsedMs);
-            foreach (Action<CardDetailTransitionReceipt> observer in observers.GetInvocationList())
-                try { observer(receipt); }
-                catch (Exception) { /* 可选诊断不能影响导航或原生清理。 */ }
-        }
-
-        private void DetachTargetWait()
+        protected override void DetachTargetWait()
         {
             if (_target is not { } target) return;
             target.Loaded -= OnLayout;
@@ -654,71 +494,12 @@ internal static class CardDetailTransition
             _target = null;
         }
 
-        private void WatchPreferences()
+        protected override void CancelCurrent(ConnectedMotionReason reason)
         {
-            if (_watching) return;
-            _watching = true;
-            var generation = ++_preferenceGeneration;
-            void ApplyCurrentPreference()
-            {
-                if (_disposed || !_watching || generation != _preferenceGeneration
-                    || !Tickets.TryGetValue(_frame, out var ticket) || !ReferenceEquals(ticket, this)) return;
-                if (!HomeMotion.AnimationsEnabled) Cancel(_frame, ConnectedMotionReason.Disabled);
-            }
-            _preferenceChanged = ApplyCurrentPreference;
-            _systemPreferenceChanged = (_, _) =>
-            {
-                if (_disposed || !_watching || generation != _preferenceGeneration) return;
-                if (_frame.DispatcherQueue.HasThreadAccess) ApplyCurrentPreference();
-                else _frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyCurrentPreference);
-            };
-            HomeMotion.PreferenceChanged += _preferenceChanged;
-            _settings.AnimationsEnabledChanged += _systemPreferenceChanged;
+            if (Tickets.TryGetValue(Frame, out var current) && ReferenceEquals(current, this)) Cancel(Frame, reason);
         }
 
-        private void StopWatchingPreferences()
-        {
-            if (!_watching) return;
-            _watching = false;
-            ++_preferenceGeneration;
-            HomeMotion.PreferenceChanged -= _preferenceChanged;
-            _preferenceChanged = null;
-            var systemChanged = _systemPreferenceChanged;
-            _systemPreferenceChanged = null;
-            try { _settings.AnimationsEnabledChanged -= systemChanged; }
-            catch (Exception)
-            {
-                // 先撤销本地回调资格；平台退订失败不阻断动画清理与普通页面回退。
-                // 这里只证明发起了退订，不能证明native已释放；保留的旧委托也不能取消后来的票据。
-            }
-        }
-
-        private void OnFrameUnloaded(object sender, RoutedEventArgs args) => Cancel(_frame);
-
-        private void CancelCurrent(ConnectedMotionReason reason = ConnectedMotionReason.NavigationCancelled)
-        {
-            if (Tickets.TryGetValue(_frame, out var current) && ReferenceEquals(current, this)) Cancel(_frame, reason);
-        }
-
-        internal bool ReturnPageMatches => _sourcePage?.TryGetTarget(out var page) == true && ReferenceEquals(_frame.Content, page);
-        internal bool DepartsFrom(DetailPage page) => !_resolved && _sourcePage?.TryGetTarget(out var source) == true && ReferenceEquals(source, page);
-
-        public void Dispose() => Dispose(ConnectedMotionReason.NavigationCancelled);
-
-        internal void Dispose(ConnectedMotionReason reason)
-        {
-            if (_disposed) return;
-            _disposed = true;
-            _generation++;
-            DetachTargetWait();
-            DetachReturnWait();
-            StopTimeout();
-            _frame.Unloaded -= OnFrameUnloaded;
-            StopAnimation();
-            StopWatchingPreferences();
-            BrowsePresentation.ResolveConnectedMotion(_frame, Started);
-            Report(Started, completed: false, reason, terminal: true);
-            Observed = null;
-        }
+        internal bool ReturnPageMatches => _sourcePage?.TryGetTarget(out var page) == true && ReferenceEquals(Frame.Content, page);
+        internal bool DepartsFrom(DetailPage page) => !IsResolved && _sourcePage?.TryGetTarget(out var source) == true && ReferenceEquals(source, page);
     }
 }

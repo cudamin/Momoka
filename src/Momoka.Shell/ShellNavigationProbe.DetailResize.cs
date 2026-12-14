@@ -1,7 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -14,27 +11,13 @@ internal sealed partial class ShellNavigationProbe
     private async Task DetailResizeAsync()
     {
         var total = Stopwatch.StartNew();
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         await SettleAsync();
         var series = Series();
         series.Overview = ResponsiveOverview;
         var episode = Episode("a");
-        episode.MediaSources =
-        [
-            new()
-            {
-                Id = "offline",
-                Container = "mkv",
-                MediaStreams =
-                [
-                    new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
-                    new() { Index = 1, Type = "Audio", DisplayTitle = "国语 · AAC 2.0", IsDefault = true },
-                    new() { Index = 2, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true }
-                ]
-            }
-        ];
+        episode.MediaSources = [ResponsiveSource()];
         var movie = new EmbyItem
         {
             Id = "movie",
@@ -47,21 +30,7 @@ internal sealed partial class ShellNavigationProbe
         season.Overview = ResponsiveOverview;
         var poster = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1600, 900);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-            {
-                var bytes = path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            }
-            if (path.EndsWith("/Items/show", StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Items/movie", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
-            if (path.EndsWith("/Items/a", StringComparison.Ordinal)) return Task.FromResult(Json(season));
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { episode } }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([series, movie, season], DetailImages(poster, backdrop), episode);
 
         var readings = new List<string>();
         foreach (var subject in new[] { series, movie, season })

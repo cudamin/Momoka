@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -14,14 +9,11 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeBannerGlowAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(1280, 720);
         var item = new EmbyItem { Id = "glow-movie", Name = "轮播柔光 · 匿名示例", Type = EmbyItemType.Movie, BackdropImageTags = ["backdrop"] };
         fixture.Session.Capture().Bind(item);
-        fixture.Transport.Reply = (request, _) => request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-            ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(image) })
-            : Task.FromResult(FakeTransport.Standard(request));
+        fixture.Transport.Reply = HomeReplies(_ => image);
         var preference = HomeMotion.PreferenceEnabled;
         var banner = new HomeBanner();
         _root.Children.Add(banner);
@@ -56,8 +48,7 @@ internal sealed partial class ShellNavigationProbe
             ValidateGradient();
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(banner);
+                await LayoutAtClientSizeAsync(banner, width, 900);
                 glow.Leave(immediate: true);
                 Require(surface.Visibility == Visibility.Collapsed, "轮播柔光未按初始态收起");
                 var before = await ReadBannerRegionAsync(banner);

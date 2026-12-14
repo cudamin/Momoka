@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using Microsoft.UI.Xaml;
 using Momoka.Emby;
 
 namespace Momoka.Shell.ViewModels;

@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public enum MoviePilotSubscribeMode { Normal, Episodes, FullSeason }

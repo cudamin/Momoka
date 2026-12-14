@@ -76,6 +76,20 @@ internal static class UpcomingPaginationTests
             Console.WriteLine($"    实际 UpcomingListDiff.Apply：10000 + 100，引用比较 {comparer.Comparisons} 次");
         });
 
+        Test("列表混排按原索引倒序删除，再移动和插入，重复发布没有通知", () =>
+        {
+            var rows = new ObservableCollection<object> { new(), new(), new(), new() };
+            object[] desired = [rows[3], rows[0], new()];
+            var changes = new List<(NotifyCollectionChangedAction, int, int)>();
+            rows.CollectionChanged += (_, e) => changes.Add((e.Action, e.OldStartingIndex, e.NewStartingIndex));
+            UpcomingListDiff.Apply(rows, desired);
+            Assert.True(rows.SequenceEqual(desired, ReferenceEqualityComparer.Instance));
+            UpcomingListDiff.Apply(rows, desired);
+            Assert.True(changes.SequenceEqual([
+                (NotifyCollectionChangedAction.Remove, 2, -1), (NotifyCollectionChangedAction.Remove, 1, -1),
+                (NotifyCollectionChangedAction.Move, 1, 0), (NotifyCollectionChangedAction.Add, -1, 2)]));
+        });
+
         Test("PERF-06 真diff删除／反序：不逐卡IndexOf，不Reset且保留每个对象", () =>
         {
             var current = new ObservableCollection<object>(Enumerable.Range(0, 2_000).Select(_ => new object()));

@@ -1,13 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.AniBt;
 using Momoka.Configuration;
 using Momoka.Emby;
@@ -241,8 +234,7 @@ internal sealed partial class ShellNavigationProbe
         server.Related = true;
         var (_, service) = SubscriptionService(server);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Episodes", StringComparison.Ordinal)
             ? Json(new { Items = new[] { new EmbyItem { Id = "play-1", Type = EmbyItemType.Episode, ParentIndexNumber = 1, IndexNumber = 1, SeriesId = "linked-show", Path = "/library/01.mkv" } } })
             : Json(new { Items = new[] { new EmbyItem { Id = "linked-show", Type = EmbyItemType.Series, ProviderIds = new() { ["Tmdb"] = "4" } } } }));
@@ -935,8 +927,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.MediaViewModel.AniBtVisibility == Visibility.Visible);
             foreach (var width in new[] { 1420, 760 })
             {
-                ResizeInspect(width, 1000);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 1000);
                 var button = Get<Button>(page, "SearchAniBt");
                 Require(button.Visibility == Visibility.Visible && button.IsEnabled && Equals(button.Content, "搜索AniBT"),
                     "日本动画订阅没有显示可用的「搜索AniBT」");
@@ -1030,8 +1021,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task SeasonTrailingPlayAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync();
         var season = Season("a");
         season.Name = "第一季";
@@ -1052,8 +1042,7 @@ internal sealed partial class ShellNavigationProbe
         var played = new List<EmbyItem>();
         IReadOnlyList<EmbyItem>? siblings = null;
         fixture.Actions.CapturePlay = (item, episodes) => { played.Add(item); siblings = episodes; };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, season));
         try
         {
@@ -1079,7 +1068,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(fixture.Actions.Opened == opened, "播放图标同时触发行打开");
             }
         }
-        finally { (frame.Content as IShellContent)?.Release(); _root.Children.Remove(frame); ResizeInspect(1420, 980); }
+        finally { RemoveProbeFrame(frame); ResizeInspect(1420, 980); }
     }
 
     private static (AppSettings Settings, MoviePilotService Service) SubscriptionService(SubscriptionProbeServer server)

@@ -1,3 +1,5 @@
+using static Momoka.Emby.EmbySortPreset;
+
 namespace Momoka.Emby;
 
 /// <summary>
@@ -164,168 +166,50 @@ public static class EmbySortBy
     /// </summary>
     public static readonly IReadOnlyList<EmbySortOption> All =
     [
-        new()
+        Option("标题", Name),
+        Option("节目名称", LibrarySortCatalog.EpisodeOrder, onlyFor: [Episode]),
+        Option("顺序编号", Number, notFor: [Movie, Video, Trailer, MusicVideo, Photo, Album, Series, BoxSet]),
+        // IsFolder first is Emby's: it keeps sub-directories together at one end instead of
+        // interleaving them with the files by name.
+        Option("文件名称", LibrarySortCatalog.Filename, notFor: [Trailer, Album, Series, BoxSet]),
+        Option("加入日期", DateAdded, descending: true),
+        // 剧集自己的两个日期键：Emby 的 switch 只给 Series 这一支，电影、合集和混合列表都没有。
+        Option("上次添加集日期", "DateLastContentAdded,SortName", descending: true, onlyFor: [Series]),
+        Option("上次发布集日期", "LastContentPremiereDate,SortName", descending: true, onlyFor: [Series], minimum: "4.9.0.17"),
+        Option("播放日期", "DatePlayed,SortName", descending: true, notFor: [BoxSet]) with
         {
-            Label = "标题",
-            Value = Name
-        },
-        new()
-        {
-            Label = "节目名称",
-            Value = "SeriesSortName,ParentIndexNumber,IndexNumber,SortName",
-            OnlyFor = [EmbySortPreset.Episode]
-        },
-        new()
-        {
-            Label = "顺序编号",
-            Value = Number,
-            NotFor =
-            [
-                EmbySortPreset.Movie, EmbySortPreset.Video, EmbySortPreset.Trailer,
-                EmbySortPreset.MusicVideo, EmbySortPreset.Photo, EmbySortPreset.Album,
-                EmbySortPreset.Series, EmbySortPreset.BoxSet
-            ]
-        },
-        new()
-        {
-            Label = "文件名称",
-            // IsFolder first is Emby's: it keeps sub-directories together at one end instead of
-            // interleaving them with the files by name.
-            Value = "IsFolder,Filename",
-            NotFor = [EmbySortPreset.Trailer, EmbySortPreset.Album, EmbySortPreset.Series, EmbySortPreset.BoxSet]
-        },
-        new()
-        {
-            Label = "加入日期",
-            Value = DateAdded,
-            DescendingByDefault = true
-        },
-        new()
-        {
-            // 剧集自己的两个日期键：Emby 的 switch 只给 Series 这一支，电影、合集和混合列表都没有。
-            Label = "上次添加集日期",
-            Value = "DateLastContentAdded,SortName",
-            OnlyFor = [EmbySortPreset.Series],
-            DescendingByDefault = true
-        },
-        new()
-        {
-            Label = "上次发布集日期",
-            Value = "LastContentPremiereDate,SortName",
-            OnlyFor = [EmbySortPreset.Series],
-            DescendingByDefault = true,
-            MinServerVersion = "4.9.0.17"
-        },
-        new()
-        {
-            Label = "播放日期",
-            Value = "DatePlayed,SortName",
-            DescendingByDefault = true,
             // A series has no play date of its own; the server exposes its episodes' latest as a
             // separate key.
-            ValueFor = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [EmbySortPreset.Series] = "SeriesDatePlayed,SortName"
-            },
-            NotFor = [EmbySortPreset.BoxSet]
+            ValueFor = new Dictionary<string, string>(StringComparer.Ordinal) { [Series] = "SeriesDatePlayed,SortName" }
         },
-        new()
-        {
-            Label = "发行日期",
-            Value = ReleaseDate,
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.BoxSet]
-        },
-        new()
-        {
-            Label = "年份",
-            Value = "ProductionYear,SortName",
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.BoxSet]
-        },
-        new()
-        {
-            Label = "播放时长",
-            Value = "Runtime,SortName",
-            NotFor = [EmbySortPreset.Photo]
-        },
-        new()
-        {
-            Label = "IMDb 评分",
-            Value = Rating,
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.Photo, EmbySortPreset.BoxSet]
-        },
-        new()
-        {
-            Label = "影评人评分",
-            Value = "CriticRating,SortName",
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.Photo, EmbySortPreset.BoxSet, EmbySortPreset.Album, EmbySortPreset.Song]
-        },
-        new()
-        {
-            Label = "家长评分",
-            Value = "OfficialRating,SortName",
-            DescendingByDefault = true
-        },
-        new()
-        {
-            Label = "导演",
-            Value = "Director,SortName",
-            DescendingByDefault = true,
-            MinServerVersion = "4.9.0.48",
-            NotFor = [EmbySortPreset.Photo, EmbySortPreset.BoxSet, EmbySortPreset.Album, EmbySortPreset.Song]
-        },
-        new()
-        {
-            Label = "播放次数",
-            Value = PlayCount,
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.Series, EmbySortPreset.BoxSet, EmbySortPreset.Photo]
-        },
-        new()
-        {
-            Label = "源分辨率",
-            Value = "Resolution,SortName",
-            DescendingByDefault = true,
-            MinServerVersion = "4.7.3",
-            NotFor = [EmbySortPreset.Series, EmbySortPreset.BoxSet, EmbySortPreset.Album, EmbySortPreset.Song]
-        },
-        new()
-        {
-            Label = "媒体码率",
-            // TotalBitrate, not a video-only figure: this is the whole file's rate, which is what
-            // Emby indexes and the only one it will sort on.
-            Value = "TotalBitrate,SortName",
-            DescendingByDefault = true,
-            NotFor =
-            [
-                EmbySortPreset.Photo, EmbySortPreset.Series, EmbySortPreset.BoxSet,
-                EmbySortPreset.Album, EmbySortPreset.Song
-            ]
-        },
-        new()
-        {
-            Label = "媒体容器",
-            Value = "Container,SortName",
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.Series, EmbySortPreset.BoxSet, EmbySortPreset.Album]
-        },
-        new()
-        {
-            Label = "文件大小",
-            Value = "Size,SortName",
-            DescendingByDefault = true,
-            NotFor = [EmbySortPreset.Series, EmbySortPreset.BoxSet, EmbySortPreset.Album]
-        },
-        new()
-        {
-            // Emby has had this since 4.8.0.11 for exactly these presets, and puts it last by name.
-            Label = "随机",
-            Value = Random
-        }
+        Option("发行日期", ReleaseDate, descending: true, notFor: [BoxSet]),
+        Option("年份", "ProductionYear,SortName", descending: true, notFor: [BoxSet]),
+        Option("播放时长", "Runtime,SortName", notFor: [Photo]),
+        Option("IMDb 评分", Rating, descending: true, notFor: [Photo, BoxSet]),
+        Option("影评人评分", "CriticRating,SortName", descending: true, notFor: [Photo, BoxSet, Album, Song]),
+        Option("家长评分", "OfficialRating,SortName", descending: true),
+        Option("导演", "Director,SortName", descending: true, notFor: [Photo, BoxSet, Album, Song], minimum: "4.9.0.48"),
+        Option("播放次数", PlayCount, descending: true, notFor: [Series, BoxSet, Photo]),
+        Option("源分辨率", "Resolution,SortName", descending: true, notFor: [Series, BoxSet, Album, Song], minimum: "4.7.3"),
+        // TotalBitrate, not a video-only figure: this is the whole file's rate, which is what
+        // Emby indexes and the only one it will sort on.
+        Option("媒体码率", "TotalBitrate,SortName", descending: true, notFor: [Photo, Series, BoxSet, Album, Song]),
+        Option("媒体容器", "Container,SortName", descending: true, notFor: [Series, BoxSet, Album]),
+        Option("文件大小", "Size,SortName", descending: true, notFor: [Series, BoxSet, Album]),
+        // Emby has had this since 4.8.0.11 for exactly these presets, and puts it last by name.
+        Option("随机", Random)
     ];
+
+    private static EmbySortOption Option(string label, string value, bool descending = false,
+        IReadOnlyList<string>? notFor = null, IReadOnlyList<string>? onlyFor = null, string? minimum = null) => new()
+        {
+            Label = label,
+            Value = value,
+            DescendingByDefault = descending,
+            NotFor = notFor ?? [],
+            OnlyFor = onlyFor ?? [],
+            MinServerVersion = minimum
+        };
 
     /// <summary>
     /// The keys a grid should offer, in the order the menu draws them: by label, ordinally. See the

@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>MoviePilot 已完成或归档订阅的只读历史查询。</summary>

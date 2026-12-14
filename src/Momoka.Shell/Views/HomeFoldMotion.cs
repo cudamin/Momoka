@@ -58,7 +58,7 @@ internal sealed class HomeFoldMotion
     {
         drift.Y = from;
         _drifts.Add(drift);
-        Move(drift, "Y", from, to, TimeSpan.Zero, Span);
+        _board.AddDouble(drift, "Y", from, to, Span, delay: TimeSpan.Zero);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ internal sealed class HomeFoldMotion
     {
         element.Opacity = from;
         if (!_faded.Contains(element)) _faded.Add(element);
-        Move(element, "Opacity", from, to, delay ?? TimeSpan.Zero, duration ?? Span);
+        _board.AddDouble(element, "Opacity", from, to, duration ?? Span, delay: delay ?? TimeSpan.Zero);
     }
 
     /// <summary>
@@ -190,20 +190,5 @@ internal sealed class HomeFoldMotion
         }
 
         return null;
-    }
-
-    private void Move(DependencyObject target, string property, double from, double to, TimeSpan delay, TimeSpan duration)
-    {
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            BeginTime = delay,
-            Duration = new Duration(duration),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        _board.Children.Add(animation);
     }
 }

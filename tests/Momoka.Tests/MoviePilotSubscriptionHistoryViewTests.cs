@@ -74,6 +74,46 @@ internal static class MoviePilotSubscriptionHistoryViewTests
             finally { shell.Detach(vm); }
         });
 
+        Test("MoviePilot 订阅历史 VM：删除后补页失败保留首页，可续读去重且不重发删除", () =>
+        {
+            const string first = MoviePath + "?page=1&count=30";
+            const string second = MoviePath + "?page=2&count=30";
+            const string remove = "subscribe/history/100";
+            using var transport = BaseTransport()
+                .Answer(first, Page(30, 100, "电影"))
+                .Answer(second, Page(2, 130, "电影"))
+                .Header(first, "X-Total-Count", "32")
+                .Header(second, "X-Total-Count", "32")
+                .Answer(remove, "{\"success\":true,\"data\":{\"status\":\"deleted\"}}");
+            transport.When(remove, RefreshAfterRemoval);
+            using var service = Service(transport);
+            EnsureConnected(service);
+            var vm = shell.CreateViewModel();
+            try
+            {
+                shell.Attach(vm, service, "电影", canChooseType: true, (_, _, _) => Task.FromResult(true));
+                shell.InvokeTask(vm, "ActivateAsync").GetAwaiter().GetResult();
+                shell.InvokeTask(vm, "LoadMoreAsync").GetAwaiter().GetResult();
+                Assert.Equal(32, shell.Items(vm).Count);
+                Assert.True(((Task<bool>)shell.Invoke(vm, "DeleteAsync", shell.Items(vm).First())).GetAwaiter().GetResult());
+                Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
+                Assert.False(shell.Get<bool>(vm, "Busy"));
+                Assert.True(shell.Get<bool>(vm, "HasMore"));
+                Assert.True(shell.Items(vm).Select(item => item.Id).SequenceEqual(Enumerable.Range(101, 30)));
+                transport.Answer(second, Page(2, 130, "电影"));
+                shell.InvokeTask(vm, "LoadMoreAsync").GetAwaiter().GetResult();
+                Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+                Assert.False(shell.Get<bool>(vm, "HasMore"));
+                Assert.True(shell.Items(vm).Select(item => item.Id).SequenceEqual(Enumerable.Range(101, 31)));
+                Assert.Equal("1,2,1,2,2", string.Join(',', transport.SentTo(MoviePath).Select(read => Query(read.Url)["page"])));
+                Assert.Equal("DELETE", transport.Only(remove).Method);
+            }
+            finally { shell.Detach(vm); }
+
+            void RefreshAfterRemoval() => transport.Answer(first, Page(30, 101, "电影")).Answer(second, "{}")
+                .Header(first, "X-Total-Count", "31").Header(second, "X-Total-Count", "31");
+        });
+
         Test("MoviePilot 订阅历史 VM：离开页面取消请求，连接身份变化清空旧卡片", () =>
         {
             using var transport = new BlockingHistoryTransport(MoviePath);

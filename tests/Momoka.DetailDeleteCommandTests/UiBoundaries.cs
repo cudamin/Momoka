@@ -15,6 +15,7 @@ namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
     public enum TextAlignment { Left, Center }
+    public enum TextWrapping { NoWrap, Wrap }
     public enum GridUnitType { Auto, Pixel, Star }
     public enum ElementTheme { Default, Light, Dark }
     public readonly record struct GridLength(double Value, GridUnitType GridUnitType);
@@ -86,8 +87,15 @@ namespace Microsoft.UI.Xaml.Controls
         public object? Content { get; set; }
     }
     public sealed class Button : ContentControl;
+    public sealed class TextBlock
+    {
+        public string Text { get; set; } = "";
+        public TextWrapping TextWrapping { get; set; }
+        public double MaxWidth { get; set; }
+    }
     public class ContentDialog : ContentControl
     {
+        internal string? AutomationId { get; set; }
         public event Action<ContentDialog, ContentDialogClosedEventArgs>? Closed;
         internal void CompleteClose() => Closed?.Invoke(this, new());
         internal int CloseSubscribers => Closed?.GetInvocationList().Length ?? 0;
@@ -101,6 +109,14 @@ namespace Microsoft.UI.Xaml.Controls
         public Task<ContentDialogResult> ShowAsync() => Momoka.Tests.DialogPlan.Current.Show(this);
     }
 
+}
+
+namespace Microsoft.UI.Xaml.Automation
+{
+    internal static class AutomationProperties
+    {
+        internal static void SetAutomationId(ContentDialog dialog, string id) => dialog.AutomationId = id;
+    }
 }
 
 namespace Microsoft.UI.Xaml.Automation.Provider

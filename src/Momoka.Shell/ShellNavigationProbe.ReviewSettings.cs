@@ -1,12 +1,8 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Shell.ViewModels;
-using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
 
@@ -36,9 +32,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "视频输出");
             AssertRow("基础输出", "视频同步", true);
             await SelectRow("补帧", "模式", "平滑插值（轻量）");
             Require(settings.Video.FrameInterpolationMode == FrameInterpolationMode.Smooth,
@@ -58,9 +52,7 @@ internal sealed partial class ShellNavigationProbe
                 "恢复的视频同步下拉没有显示保存的音频同步");
             await Capture("review-settings-sync-restored", "基础输出");
 
-            page.SelectedCategory = "弹幕";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "弹幕");
             AssertRow("显示与外观", "显示弹幕输入栏", true);
             await SelectRow("来源与聚合", "弹幕来源", "danmu_api（自己部署）");
             Require(settings.Danmaku.Source == DanmakuSourceMode.DanmuApi, "真实弹幕来源下拉未保存 danmu_api");
@@ -93,8 +85,7 @@ internal sealed partial class ShellNavigationProbe
             combo.StartBringIntoView();
             await LayoutAsync(page);
             combo.SelectedItem = row.Choices.Single(item => item.Label == choice);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
         }
 
         void AssertRow(string title, string label, bool visible)
@@ -116,8 +107,7 @@ internal sealed partial class ShellNavigationProbe
             var scroll = Descendants(page).OfType<ScrollViewer>().Single(view => view.Name == "SettingsScroll");
             var position = target.TransformToVisual(scroll).TransformPoint(default);
             await ScrollProbeAsync(scroll, Math.Max(0, scroll.VerticalOffset + position.Y - 16));
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await SaveProbeScreenAsync($"{name}-{width}-screen.png");
         }
     }

@@ -1,13 +1,5 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Infrastructure;
-using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Views;
@@ -19,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实控件与假身份：布局、日志筛选、实时跟随及详情。禁止创建播放后端或访问真实账号。</summary>
     private async Task DiagnosticsLayoutAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-layout"));
         paths.EnsureCreated();
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
@@ -59,6 +50,13 @@ internal sealed partial class ShellNavigationProbe
                     $"状态区占用过多空间，日志视口不足（状态 {statusBounds.Height:F0}，日志 {log.ActualHeight:F0}）");
                 Require(!Descendants(status).OfType<ScrollView>().Any(), "状态摘要仍在独立滚动区里");
                 var filter = Get<Grid>(page, "DiagnosticsFilterBar");
+                Require(status.RowDefinitions.Count == 3 && status.RowDefinitions.All(row => row.Height == GridLength.Auto)
+                    && status.ColumnDefinitions.Count == 3 && status.ColumnDefinitions.Count(column => column.ActualWidth > 0) == (width >= 760 ? 3 : 2),
+                    "运行状态摘要未在宽窗显示三列、窄窗显示两列");
+                Require(filter.RowDefinitions.Count == 2 && filter.RowDefinitions.All(row => row.Height == GridLength.Auto)
+                    && filter.ColumnDefinitions.Select(column => column.Width).SequenceEqual(
+                        [new GridLength(1, GridUnitType.Star), new GridLength(168), new GridLength(32), GridLength.Auto]),
+                    "筛选栏需要一列弹性宽度、两列定宽和跟随开关的自适应列");
                 var category = ById<ComboBox>(page, "DiagnosticsCategoryPicker");
                 var level = ById<ComboBox>(page, "DiagnosticsLevelPicker");
                 var clear = ById<Button>(page, "DiagnosticsClearFilterButton");

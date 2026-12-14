@@ -156,7 +156,7 @@ internal sealed class SettingsRowsMotion : IDisposable
                 if (Math.Abs(opacity - frame.Opacity) >= 0.01)
                 {
                     frame.Target.Opacity = opacity;
-                    AddAnimation(board, frame.Target, "Opacity", opacity, frame.Opacity);
+                    board.AddDouble(frame.Target, "Opacity", opacity, frame.Opacity, DurationMs);
                 }
                 if (Math.Abs(distance) >= 0.5)
                 {
@@ -166,7 +166,7 @@ internal sealed class SettingsRowsMotion : IDisposable
                     if (frame.Target.RenderTransform is { } original) transforms.Children.Add(original);
                     transforms.Children.Add(drift);
                     frame.Target.RenderTransform = transforms;
-                    AddAnimation(board, drift, "Y", distance, 0);
+                    board.AddDouble(drift, "Y", distance, 0, DurationMs);
                 }
             }
 
@@ -178,7 +178,7 @@ internal sealed class SettingsRowsMotion : IDisposable
                 _clip ??= new RectangleGeometry();
                 _clip.Rect = new Rect(0, 0, _surface.ActualWidth, _fromHeight);
                 _surface.Clip = _clip;
-                AddAnimation(board, _surface, "Height", _fromHeight, to, dependent: true);
+                board.AddDouble(_surface, "Height", _fromHeight, to, DurationMs, dependent: true);
             }
             if (board.Children.Count == 0)
             {
@@ -260,7 +260,7 @@ internal sealed class SettingsRowsMotion : IDisposable
             Canvas.SetTop(copy, old.Bounds.Y);
             _ghostRows.Children.Add(copy);
             _ghostPositions.Add((copy, old.Bounds));
-            AddAnimation(board, copy, "Opacity", old.Opacity, 0);
+            board.AddDouble(copy, "Opacity", old.Opacity, 0, DurationMs);
         }
         PositionRemovedRows();
         _ghost.IsOpen = true;
@@ -314,21 +314,6 @@ internal sealed class SettingsRowsMotion : IDisposable
             Canvas.SetLeft(copy, position.X - bounds.Left);
             Canvas.SetTop(copy, position.Y - bounds.Top);
         }
-    }
-
-    private static void AddAnimation(Storyboard board, DependencyObject target, string property, double from, double to, bool dependent = false)
-    {
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(DurationMs)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            EnableDependentAnimation = dependent
-        };
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        board.Children.Add(animation);
     }
 
     private void OnLayoutUpdated(object? sender, object args)

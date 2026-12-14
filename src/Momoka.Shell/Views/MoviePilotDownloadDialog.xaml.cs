@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;

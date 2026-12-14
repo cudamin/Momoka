@@ -71,7 +71,7 @@ internal static class MoviePilotAiRecommendViewModelTests
             Assert.True(vm.Browser.HasRecommendations);
         });
 
-        foreach (var invalidation in new[] { "filter", "search", "connection", "cancel" })
+        foreach (var invalidation in new[] { "filter", "search", "connection", "sites", "cancel" })
         {
             Test("AI 推荐：running 期间变更使迟到回执失效 " + invalidation, () =>
             {
@@ -96,6 +96,7 @@ internal static class MoviePilotAiRecommendViewModelTests
                     case "filter": vm.Browser.SelectedEpisode = "E05"; break;
                     case "search": ResourceFixture.Complete(vm.SearchAsync()); break;
                     case "connection": fixture.Settings.MoviePilot.Username = "another-anonymous-fixture"; break;
+                    case "sites": vm.SearchSites.UseDefault = false; break;
                     case "cancel": vm.Cancel(); break;
                 }
                 Assert.True(observedToken.IsCancellationRequested, "使当前输入或连接失效时应取消推荐轮询");
@@ -104,6 +105,7 @@ internal static class MoviePilotAiRecommendViewModelTests
                 Assert.Equal(2, fixture.Transport.RecommendationRequests.Count);
                 Assert.False(vm.Browser.HasRecommendations, "迟到的完成回执不能覆盖新输入或连接");
                 if (invalidation == "search") Assert.Equal(2, fixture.Transport.Reads);
+                if (invalidation == "sites") Assert.Equal(2, vm.Resources.Count, "换站点取消推荐时应保留本次结果");
                 Assert.Equal(0, fixture.Transport.Writes);
                 vm.Dispose();
             });

@@ -1,12 +1,5 @@
 using System.Net;
 using System.Reflection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -24,10 +17,16 @@ internal sealed partial class ShellNavigationProbe
     private const string FolderSortLabels =
         "上次添加内容日期,专辑,专辑艺人,作曲家,分辨率,加入日期,发行日期,媒体容器,家长评分,导演,帧率,年份,影评人评分,播放日期,播放时长,播放次数,文件名,文件尺寸,标题,比特率,社区评分,编号,艺人,视频编解码器,随机";
 
+    // 先把新页交回调用方，再等待加载。等待超时时 finally 也要释放刚导航到的页面。
+    private static LibraryPage NavigateLibrary(Frame frame, LibraryRequest request)
+    {
+        frame.Navigate(typeof(LibraryPage), request);
+        return (LibraryPage)frame.Content;
+    }
+
     private async Task LibraryBrowseAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var oldTheme = ThemeHost.Current;
         var poster = await FixtureImageAsync();
         fixture.Transport.Reply = (request, _) =>
@@ -104,8 +103,7 @@ internal sealed partial class ShellNavigationProbe
             movie.ImageTags["Primary"] = "fixture";
             return movie;
         }
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -114,10 +112,9 @@ internal sealed partial class ShellNavigationProbe
             foreach (var collection in new[] { "movies", "mixed", "tvshows" })
             {
                 var libraryId = "library-" + collection;
-                var request = new LibraryRequest { Services = fixture.Services, Title = "离线媒体库", ParentId = libraryId, CollectionType = collection };
+                var request = fixture.LibraryRoot("离线媒体库", libraryId, collection);
                 page?.Release();
-                frame.Navigate(typeof(LibraryPage), request);
-                page = (LibraryPage)frame.Content;
+                page = NavigateLibrary(frame, request);
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
                 Require(page.ViewModel.Cards.Count == 1, "媒体库首屏未载入");
                 Require(page.ProbeActionInvokeGuard(), "动作按钮后的同卡调用没有被吞掉，点更多会顺带打开条目");
@@ -144,8 +141,7 @@ internal sealed partial class ShellNavigationProbe
                         $"{collection} 的默认排序不是标题升序（{page.ViewModel.SortLabel}）");
                 foreach (var width in new[] { 1100, 760, 520, 360 })
                 {
-                    ResizeProbeClient(width, 800);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 800);
                     var title = Get<TextBlock>(page, "LibraryTitle");
                     Require(title.Visibility == Visibility.Visible && title.Text == page.ViewModel.Heading,
                         $"左上角没有库名（{title.Text}）");
@@ -198,8 +194,7 @@ internal sealed partial class ShellNavigationProbe
                         $"封面离上方工具栏的空白是 {coverGap:0} 像素，期望 20 像素左右（收起行仍在占间距？）");
                     await SaveReturnFrameAsync(page, $"library-{collection}-{width}.png");
                 }
-                ResizeProbeClient(900, 700);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, 900, 700);
                 foreach (var theme in UiThemes.All)
                 {
                     ThemeHost.Apply(theme);
@@ -359,15 +354,13 @@ internal sealed partial class ShellNavigationProbe
                             && value.Contains($"ParentId={libraryId}", StringComparison.Ordinal)), "继续观看没有收在本库");
                         // 两帧：第一屏（继续观看 + 最新集）与滚到底（最近发布的剧集）。三排都在屏上，
                         // 靠这一对实图，不靠「集合里有三个元素」。
-                        ResizeProbeClient(1100, 800);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, 1100, 800);
                         await SaveProbeScreenAsync("library-tvshows-recommended-screen.png");
                         Get<ScrollViewer>(page, "RecommendedScroll").ChangeView(null, double.MaxValue, null, disableAnimation: true);
                         await LayoutAsync(page);
                         await SaveProbeScreenAsync("library-tvshows-recommended-bottom-screen.png");
                         Get<ScrollViewer>(page, "RecommendedScroll").ChangeView(null, 0, null, disableAnimation: true);
-                        ResizeProbeClient(900, 700);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, 900, 700);
                     }
                     else
                     {
@@ -384,16 +377,14 @@ internal sealed partial class ShellNavigationProbe
                             && value.Contains($"ParentId={libraryId}", StringComparison.Ordinal)), "服务器推荐没有收在本库");
                         Require(fixture.Transport.Requests.Any(value => value.Contains("/Items/Latest", StringComparison.Ordinal)
                             && value.Contains($"ParentId={libraryId}", StringComparison.Ordinal)), "最新影片没有收在本库");
-                        ResizeProbeClient(1100, 800);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, 1100, 800);
                         await SaveProbeScreenAsync("library-movies-recommended-screen.png");
                         // 服务器推荐那几排在第二屏：滚到底再拍一张，三排都在屏上，靠实图看牌子与卡片。
                         Get<ScrollViewer>(page, "RecommendedScroll").ChangeView(null, double.MaxValue, null, disableAnimation: true);
                         await LayoutAsync(page);
                         await SaveProbeScreenAsync("library-movies-recommended-bottom-screen.png");
                         Get<ScrollViewer>(page, "RecommendedScroll").ChangeView(null, 0, null, disableAnimation: true);
-                        ResizeProbeClient(900, 700);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, 900, 700);
                     }
                 }
                 await SelectAsync(LibrarySection.Folders);
@@ -765,15 +756,13 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => !page.ViewModel.Busy);
                     foreach (var width in new[] { 1100, 760, 360 })
                     {
-                        ResizeProbeClient(width, 800);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, width, 800);
                         await SaveProbeScreenAsync($"library-tvshows-episodes-settings-{width}-screen.png");
                     }
                     page.CloseSettingsImmediately();
                     foreach (var width in new[] { 1100, 760, 360 })
                     {
-                        ResizeProbeClient(width, 800);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, width, 800);
                         await SaveProbeScreenAsync($"library-tvshows-episodes-{width}-screen.png");
                     }
 
@@ -786,15 +775,13 @@ internal sealed partial class ShellNavigationProbe
                     var at1280 = await MeasureEpisodeGridAsync(page, 1280, 4);
                     Require(at1280.Model < at1100.Model - 20 && at1280.Card < at1100.Card - 20,
                         $"三列换到四列后封面没有缩窄（{at1100.Card:0} → {at1280.Card:0}）");
-                    ResizeProbeClient(1100, 800);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, 1100, 800);
 
                     page.ShowFilterPanel();
                     await LayoutAsync(page);
                     Require(string.Join(',', page.FilterPane.RowLabels) ==
                         "播放状态,收藏,重制,类型,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id", "集页筛选行不对");
-                    ResizeProbeClient(760, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, 760, 900);
                     await SaveProbeScreenAsync("library-tvshows-episodes-filter-screen.png");
                     var filterScroll = Get<ScrollViewer>(page.FilterPane, "FilterScroll");
                     filterScroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
@@ -816,12 +803,10 @@ internal sealed partial class ShellNavigationProbe
                     page.CloseSettingsImmediately();
                     foreach (var width in new[] { 1100, 760, 360 })
                     {
-                        ResizeProbeClient(width, 800);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, width, 800);
                         await SaveProbeScreenAsync($"library-tvshows-folders-{width}-screen.png");
                     }
-                    ResizeProbeClient(760, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, 760, 900);
                     page.ShowSortMenu();
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync("library-tvshows-folders-sort-screen.png", OpenMenuPopup());
@@ -880,14 +865,7 @@ internal sealed partial class ShellNavigationProbe
                 return Task.FromResult(FakeTransport.Standard(request));
             };
             page?.Release();
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线文件夹",
-                ParentId = "folder-drill",
-                ParentType = EmbyItemType.Folder
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryFolder("离线文件夹", "folder-drill"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsFolderDrillDown, "父类型 Folder 的页面没有按文件夹下钻页处理");
             Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Collapsed,
@@ -931,11 +909,9 @@ internal sealed partial class ShellNavigationProbe
                 Uri.UnescapeDataString(value).Contains("Recursive=true", StringComparison.Ordinal)
                 && Uri.UnescapeDataString(value).Contains("IncludeItemTypes=Movie,Episode,Video", StringComparison.Ordinal)),
                 "文件夹下钻页播放全部没有递归取条目");
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             await SaveProbeScreenAsync("library-folder-drilldown-1100-screen.png");
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 760, 900);
             await SaveProbeScreenAsync("library-folder-drilldown-760-screen.png");
         }
         finally
@@ -1061,11 +1037,9 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task LibraryAlphaJumpAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -1113,21 +1087,13 @@ internal sealed partial class ShellNavigationProbe
                     TotalRecordCount = total
                 }));
             };
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线中文库",
-                ParentId = "library-alpha",
-                CollectionType = "movies"
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("离线中文库", "library-alpha", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             var alphaViewModel = page.ViewModel;
             var nameEntry = alphaViewModel.SortEntries().Single(entry => entry.Option.Value == EmbySortBy.Name);
             alphaViewModel.ChooseSort(nameEntry.Option);
             await UntilAsync(() => !alphaViewModel.Busy);
-            ResizeProbeClient(1100, 1000);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 1000);
             Require(page.AlphaShown, "中文库按名称排序、四十项，字母条却没有出现");
             var alphaBar = Get<AlphaBar>(page, "Alpha");
             await UntilAsync(() => alphaBar.LettersHeld.Count == alphaPrefixes.Length);
@@ -1137,8 +1103,7 @@ internal sealed partial class ShellNavigationProbe
             Require(alphaViewModel.AlphaLetters.Count == alphaPrefixes.Length,
                 "视图模型没有把首字交给页面（仍是 A–Z）");
             await SaveProbeScreenAsync("library-alpha-prefixes-1100-screen.png");
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 760, 900);
             alphaBar.UpdateLayout();
             Require(alphaBar.LettersHeld.Count == alphaPrefixes.Length, "窄窗下字母条的字表变了");
             await SaveProbeScreenAsync("library-alpha-prefixes-760-screen.png");
@@ -1287,8 +1252,7 @@ internal sealed partial class ShellNavigationProbe
         // 三档窗口：卡片不越界、列数随宽度变。
         foreach (var width in new[] { 1100, 760, 360 })
         {
-            ResizeProbeClient(width, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, width, 800);
             await UntilAsync(() => !page.ViewModel.Busy);
             var paint = page.GridPaint();
             Require(paint.Card > 0 && paint.Card <= page.ActualWidth + 1,
@@ -1307,8 +1271,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync($"library-{collection}-{name}-{width}-screen.png");
         }
 
-        ResizeProbeClient(900, 700);
-        await LayoutAsync(page);
+        await LayoutAtClientSizeAsync(page, 900, 700);
         await UntilAsync(() => !page.ViewModel.Busy);
     }
 
@@ -1319,8 +1282,7 @@ internal sealed partial class ShellNavigationProbe
         double previousWidth = 0, previousHeight = 0;
         foreach (var size in new[] { (Width: 360, Height: 500), (Width: 760, Height: 640), (Width: 1100, Height: 900), (Width: 1600, Height: 1040) })
         {
-            ResizeProbeClient(size.Width, size.Height);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, size.Width, size.Height);
             var box = pane.TransformToVisual(page).TransformBounds(new(0, 0, pane.ActualWidth, pane.ActualHeight));
             var root = Get<Grid>(page, "PageRoot");
             var expected = Momoka.Infrastructure.LibraryPanelSize.For(root.ActualWidth, root.ActualHeight);
@@ -1341,7 +1303,6 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             await SaveProbeScreenAsync($"{name}-{size.Width}x{size.Height}-screen.png");
         }
-        ResizeProbeClient(900, 700);
-        await LayoutAsync(page);
+        await LayoutAtClientSizeAsync(page, 900, 700);
     }
 }

@@ -1,10 +1,4 @@
-using System.Net;
 using System.Text.Json.Nodes;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -28,14 +22,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var path = request.RequestUri!.AbsolutePath;
             uris.Add(request.RequestUri.PathAndQuery);
-            if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            if (path.EndsWith("/api/v1/sys/version", StringComparison.Ordinal))
-                return FnNasEnvelope(new { version = "0.9.8", mediasrvVersion = "0.9.8" });
-            if (path.EndsWith("/api/v1/sys/config", StringComparison.Ordinal))
-                return FnNasEnvelope(new { server_guid = "fn-guid", server_name = "飞牛影视" });
-            if (path.EndsWith("/api/v1/user/info", StringComparison.Ordinal))
-                return FnNasEnvelope(new { guid = "user", username = "user", is_admin = "1" });
+            if (FnNasIdentityReply(path, "飞牛影视") is { } identity) return identity;
             if (path.EndsWith("/api/v1/mediadb/list", StringComparison.Ordinal))
                 return FnNasEnvelope(new[] { new { guid = "fn-mix", name = "混合影片", category = "Movie" } });
             if (path.EndsWith("/api/v1/mediadb/sum", StringComparison.Ordinal))
@@ -49,9 +36,6 @@ internal sealed partial class ShellNavigationProbe
                 // 真实服务器：文件夹下钻带上 exclude_grouped_video=1 会回 total=0（2026-11-01 实测）。
                 if (body["parent_guid"] is not null && body["exclude_grouped_video"] is not null)
                     return FnNasEnvelope(new { list = Array.Empty<object>(), total = 0 });
-                // 和真实服务器一样按 tags.type 过滤：库根问 All 时四种都回来，文件夹页不带类型。
-                var types = body["tags"]?["type"]?.AsArray()
-                    .Select(node => node!.GetValue<string>()).ToArray() ?? [];
                 // 文件夹只有 poster_list（实服 BT 的四张子项海报），普通条目才是单张 poster。
                 var folder = MixedItem("fn-folder", "文件夹", "Directory");
                 folder.Remove("poster");
@@ -63,24 +47,14 @@ internal sealed partial class ShellNavigationProbe
                 video["poster_width"] = 1920;
                 video["poster_height"] = 1080;
                 video["media_stream"] = new JsonObject { ["resolutions"] = new JsonArray("1080p") };
-                var all = new[]
-                {
+                // 和真实服务器一样按 tags.type 过滤：库根问 All 时四种都回来，文件夹页不带类型。
+                return FnNasFilteredItems(body,
                     MixedItem("fn-movie", "电影", "Movie"),
                     MixedItem("fn-tv", "节目", "TV"),
                     folder,
-                    video
-                };
-                var list = types.Length == 0 ? all : all.Where(item => types.Contains(item["type"]!.GetValue<string>())).ToArray();
-                return FnNasEnvelope(new { list, total = list.Length });
+                    video);
             }
-            if (path.EndsWith("/api/v1/tag/list", StringComparison.Ordinal))
-                return FnNasEnvelope(new JsonObject());
-            if (path.EndsWith("/api/v1/tag/genres", StringComparison.Ordinal)
-                || path.EndsWith("/api/v1/tag/iso3166", StringComparison.Ordinal))
-                return FnNasEnvelope(Array.Empty<object>());
-            if (path.Contains("/api/v1/sys/img/", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return FnNasLibraryAssetReply(path, poster);
         };
         await fixture.SelectAsync(host: "fn.invalid", kind: MediaServerKind.FnNas);
 
@@ -89,19 +63,11 @@ internal sealed partial class ShellNavigationProbe
         Require(library.Name == "混合影片" && library.CollectionType == "movies",
             $"飞牛 Movie 分类没有按实服映射：{library.Name} / {library.CollectionType}");
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = library.Name,
-                ParentId = library.Id,
-                CollectionType = library.CollectionType
-            });
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, fixture.LibraryRoot(library.Name, library.Id, library.CollectionType));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(string.Join(',', page.BuildFnNasLayoutMenu()) == "竖幅海报,横幅海报",
                 "飞牛电影库不应提供列表布局");
@@ -150,13 +116,7 @@ internal sealed partial class ShellNavigationProbe
 
             (frame.Content as IShellContent)?.Release();
             frame.Content = null;
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "文件夹",
-                ParentId = "fn-folder",
-                ParentType = EmbyItemType.Folder
-            });
+            frame.Navigate(typeof(LibraryPage), fixture.LibraryFolder("文件夹", "fn-folder"));
             var folder = (LibraryPage?)frame.Content
                 ?? throw new InvalidOperationException("飞牛文件夹页没有创建");
             await UntilAsync(() => folder.ViewModel.IsReady && !folder.ViewModel.Busy);
@@ -197,27 +157,13 @@ internal sealed partial class ShellNavigationProbe
             folder.ViewModel.ChooseFnNasView(LibraryView.List);
             await UntilAsync(() => folder.ViewModel.IsReady && !folder.ViewModel.Busy);
             await VerifyFnNasListLayoutAsync(folder, "folder");
-            var folderRequest = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "文件夹",
-                ParentId = "fn-folder",
-                ParentType = EmbyItemType.Folder
-            };
+            var folderRequest = fixture.LibraryFolder("文件夹", "fn-folder");
             folder.Release();
-            frame.Navigate(typeof(LibraryPage), folderRequest);
-            folder = (LibraryPage)frame.Content;
+            folder = NavigateLibrary(frame, folderRequest);
             await UntilAsync(() => folder.ViewModel.IsReady && !folder.ViewModel.Busy);
             Require(folder.ViewModel.View == LibraryView.List, "飞牛目录重新进入未恢复列表偏好");
             folder.Release();
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "其他媒体",
-                ParentId = "fn-other",
-                CollectionType = "homevideos"
-            });
-            var other = (LibraryPage)frame.Content;
+            var other = NavigateLibrary(frame, fixture.LibraryRoot("其他媒体", "fn-other", "homevideos"));
             await UntilAsync(() => other.ViewModel.IsReady && !other.ViewModel.Busy);
             Require(string.Join(',', other.BuildFnNasLayoutMenu()) == "竖幅海报,横幅海报,列表", "Other库应提供列表");
             other.ViewModel.ChooseFnNasView(LibraryView.List);
@@ -238,8 +184,7 @@ internal sealed partial class ShellNavigationProbe
     {
         foreach (var width in new[] { 1280, 760 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, width, 900);
             var wall = Get<ItemsView>(page, "CardWall");
             Require(page.ViewModel.View == LibraryView.List && wall.Layout is StackLayout,
                 "飞牛列表没有使用单列StackLayout");

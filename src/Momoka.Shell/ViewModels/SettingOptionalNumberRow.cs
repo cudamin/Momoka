@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Mpv;
-using Microsoft.UI.Xaml;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -34,8 +33,7 @@ public sealed partial class SettingOptionalNumberRow : SettingRow
     public Visibility InputVisibility => Automatic ? Visibility.Collapsed : Visibility.Visible;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(InputEnabled))]
-    [NotifyPropertyChangedFor(nameof(InputVisibility))]
+    [NotifyPropertyChangedFor(nameof(InputEnabled), nameof(InputVisibility))]
     public partial bool Automatic { get; set; }
 
     [ObservableProperty]

@@ -22,8 +22,7 @@ public sealed partial class FnNasPasswordViewModel : FnNasSessionViewModel
     [ObservableProperty] public partial string NewPassword { get; set; } = "";
     [ObservableProperty] public partial string ConfirmPassword { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UnsavedVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanRetrySaveLocal))]
+    [NotifyPropertyChangedFor(nameof(UnsavedVisibility), nameof(CanRetrySaveLocal))]
     [NotifyCanExecuteChangedFor(nameof(RetrySaveLocalCommand))]
     public partial bool HasUnsavedChanges { get; set; }
 

@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Mpv;

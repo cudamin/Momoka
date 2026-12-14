@@ -1,6 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -11,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实外壳的面包屑文字下沿与封面左、上间距；仅使用匿名夹具。</summary>
     private async Task DetailCoverGapAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         await SettleAsync();
         var poster = await FixtureImageAsync(400, 600);
@@ -45,21 +41,9 @@ internal sealed partial class ShellNavigationProbe
                 ]
             }
         ];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new ByteArrayContent(path.Contains("/Primary", StringComparison.Ordinal) ? poster
-                        : path.Contains("/Logo", StringComparison.Ordinal) ? logo : backdrop)
-                });
-            if (path.EndsWith("/Items/show", StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { episode } }));
-            if (path.EndsWith("/Similar", StringComparison.Ordinal)) return Task.FromResult(Items(2, 2, "similar"));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([series], path =>
+            path.Contains("/Primary", StringComparison.Ordinal) ? poster
+            : path.Contains("/Logo", StringComparison.Ordinal) ? logo : backdrop, episode, (2, "similar"));
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         Field(shell, "_window", _window);
@@ -208,9 +192,7 @@ internal sealed partial class ShellNavigationProbe
             try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-cover-gap.txt"), readings); }
             finally
             {
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
     }

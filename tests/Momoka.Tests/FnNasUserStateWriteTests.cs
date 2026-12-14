@@ -41,6 +41,7 @@ internal static class FnNasUserStateWriteTests
                     Assert.Null(result, "原生已确认写没有UserData正文，不能伪造全字段快照");
                     Assert.Equal(1, state.Transport.Writes);
                     Assert.Equal(0, state.Transport.Reads, "写入任务不能夹带可失败的补读");
+                    Assert.Equal(0, state.Transport.GenreReads);
                 });
         foreach (var failure in new[] { "http500", "permission", "bad-envelope" })
             TestHarness.Test($"R-024 写入{failure}仍严格失败且没有补读", () =>
@@ -182,9 +183,13 @@ internal static class FnNasUserStateWriteTests
                     Assert.Equal(value, field == "watched" ? item.IsWatched : item.UserData!.IsFavorite);
                     Assert.Equal(value, shell.Get<bool>(vm, field == "watched" ? "Watched" : "Favorite"));
                     Assert.Equal(1, state.Transport.Writes);
+                    Assert.Equal(field == "watched" ? 1 : 0, state.Transport.GenreReads);
                     if (field == "watched")
+                    {
+                        Assert.Equal(1, state.Transport.Reads, "题材表和详情请求应分开计数");
                         Assert.True(actions.Messages.Any(message => message.Contains("已保存", StringComparison.Ordinal)
                             && message.Contains("刷新", StringComparison.Ordinal)), "需要区分确认写与补读失败");
+                    }
                     else
                     {
                         Assert.Equal(0, state.Transport.Reads, "详情收藏只改一位，原本不消费状态快照，无需补读");
@@ -254,6 +259,7 @@ internal static class FnNasUserStateWriteTests
             Assert.False(item.IsWatched);
             Assert.Equal(0, state.Transport.Writes);
             Assert.Equal(0, state.Transport.Reads);
+            Assert.Equal(0, state.Transport.GenreReads);
             ((IDisposable)vm).Dispose();
         });
     }
@@ -306,6 +312,7 @@ internal static class FnNasUserStateWriteTests
     {
         public int Writes { get; private set; }
         public int Reads { get; private set; }
+        public int GenreReads { get; private set; }
         public string? WriteFailure { get; set; }
         public string ReadFailure { get; set; } = "http503";
         public JsonObject? ReadItem { get; set; }
@@ -328,6 +335,12 @@ internal static class FnNasUserStateWriteTests
                     "bad-envelope" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("broken") },
                     _ => Envelope("null")
                 });
+            }
+            // 详情首次刷新先读取题材名称。只给这个请求空表，保留随后详情请求的错误响应。
+            if (request.Method == HttpMethod.Get && uri.PathAndQuery == "/v/api/v1/tag/genres?lan=zh-CN")
+            {
+                GenreReads++;
+                return Task.FromResult(Envelope("[]"));
             }
             if (request.Method == HttpMethod.Get && uri.AbsolutePath == "/v/api/v1/item/item")
             {

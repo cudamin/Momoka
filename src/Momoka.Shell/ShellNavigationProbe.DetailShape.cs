@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -10,10 +8,8 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceDetailShapeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var frame = AddProbeFrame();
         var readings = new List<object>();
         try
         {

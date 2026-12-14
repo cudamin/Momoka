@@ -54,10 +54,8 @@ public sealed partial class AniBtResourceRow : ObservableObject
     }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DownloadLabel))]
-    [NotifyPropertyChangedFor(nameof(DownloadGlyph))]
-    [NotifyPropertyChangedFor(nameof(DownloadAutomationName))]
-    [NotifyPropertyChangedFor(nameof(CanDownload))]
+    [NotifyPropertyChangedFor(nameof(DownloadLabel), nameof(DownloadGlyph), nameof(DownloadAutomationName),
+        nameof(CanDownload))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial MoviePilotDownloadState State { get; set; }
 
@@ -170,8 +168,7 @@ public sealed partial class AniBtBrowserViewModel : ObservableObject
     public ObservableCollection<AniBtResourceGroup> ProgressGroups { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProgressVisibility))]
-    [NotifyPropertyChangedFor(nameof(ResourcesVisibility))]
+    [NotifyPropertyChangedFor(nameof(ProgressVisibility), nameof(ResourcesVisibility))]
     public partial int ViewIndex { get; set; }
 
     public Visibility ProgressVisibility => Show(ViewIndex == 0 && _hasProgress);

@@ -1,11 +1,4 @@
 using System.ComponentModel;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -37,8 +30,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Real WinUI controls with anonymous data and a backend that cannot start media.</summary>
     private async Task MusicAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var scope = fixture.Session.Capture();
         string[] names = ["夜航", "林间有雾", "城市漫游", "日落之前", "纸飞机", "潮汐线", "晚风来信", "折射", "云端车站", "冬日晴空", "余温", "时间的河流"];
         string[] artists = ["南屿", "雾岛乐团", "East River", "林间电台", "周知夏", "深蓝计划", "许澄", "木星来客", "白塔"];
@@ -162,8 +154,7 @@ internal sealed partial class ShellNavigationProbe
                 ThemeHost.Apply(theme.Id);
                 foreach (var width in new[] { 1280, 760, 360 })
                 {
-                    ResizeProbeClient(width, 760);
-                    await LayoutAsync(shell);
+                    await LayoutAtClientSizeAsync(shell, width, 760);
                     Place();
                     await LayoutAsync(shell);
                     var surface = Get<Border>(bar, "Surface");
@@ -371,7 +362,7 @@ internal sealed partial class ShellNavigationProbe
                 pixels[offset + 3] = 255;
             }
         }
-        return EncodeStoreCarouselAsync(pixels, size, size);
+        return EncodeFixturePngAsync(pixels, size, size);
     }
 
     private sealed class MusicProbeBackend : IPlaybackBackend

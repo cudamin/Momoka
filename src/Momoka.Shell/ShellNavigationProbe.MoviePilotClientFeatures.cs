@@ -1,19 +1,11 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
-using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Updates;
@@ -25,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotTwoFactorAsync()
     {
         var transport = new ClientFeaturesServer { NeedsCode = true };
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://mfa.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";
@@ -48,8 +39,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             page.WatchMoviePilot(service);
             page.SelectedCategory = "MoviePilot";
-            ResizeInspect(1050, 850);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1050, 850);
             var row = Get<SettingMoviePilotRow>(page.ViewModel, "_moviePilotRow");
             void Submit()
             {
@@ -63,8 +53,7 @@ internal sealed partial class ShellNavigationProbe
             var code = Descendants(page).OfType<PasswordBox>().Single(item => item.Name == "MoviePilotOneTimeCode");
             foreach (var width in new[] { 1050, 760 })
             {
-                ResizeInspect(width, 850);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 850);
                 await SaveProbeScreenAsync($"mp-two-factor-{width}.png");
             }
             code.Password = "012345";
@@ -98,8 +87,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSubtitleMenuAsync()
     {
         var transport = new ClientFeaturesServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         var services = new MoviePilotSubtitleProbeServices(fixture.Services, shell);
@@ -155,8 +143,7 @@ internal sealed partial class ShellNavigationProbe
         MenuFlyout? menu = null;
         try
         {
-            ResizeInspect(1050, 850);
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, 1050, 850);
             await (Task)Call(shell, "EnterShellAsync")!;
             var card = new CardItem(movie, fixture.Images, 170);
             var page = await InvokeDetailSubtitleMenuAsync(movie);

@@ -1,10 +1,6 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Scrobbling;
 using Momoka.Shell.Localization;
-using Momoka.Theming;
 
 namespace Momoka.Shell.Views;
 

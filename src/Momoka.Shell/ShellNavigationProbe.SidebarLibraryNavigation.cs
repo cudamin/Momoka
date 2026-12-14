@@ -1,11 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -16,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceSidebarLibraryNavigationAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var firstLibrary = new EmbyItem
         {
@@ -88,9 +82,7 @@ internal sealed partial class ShellNavigationProbe
         };
 
         var preference = HomeMotion.PreferenceEnabled;
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var sink = new BrowseTimingSink();
         string? firstRun = null;
         string? secondRun = null;
@@ -108,8 +100,7 @@ internal sealed partial class ShellNavigationProbe
         {
             HomeMotion.ApplyPreference(true);
             animationsEnabled = HomeMotion.AnimationsEnabled;
-            ResizeProbeClient(1280, 1020);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1280, 1020);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == libraries.Length);
             await LayoutAsync(shell);
@@ -154,8 +145,7 @@ internal sealed partial class ShellNavigationProbe
                     .All(shimmer => shimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(shimmer) is null),
                 "关闭动画后静态封面占位消失或流光仍在运行");
             HomeMotion.ApplyPreference(true);
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(firstPage);
+            await LayoutAtClientSizeAsync(firstPage, 1280, 800);
 
             secondRun = SelectLibrary(secondItem);
             firstCanceled = firstToken.IsCancellationRequested;
@@ -385,9 +375,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
                 releaseFirst.TrySetResult(true);
                 foreach (var poster in posters) poster.Release.TrySetResult(true);
                 NavigationTiming.Stop();

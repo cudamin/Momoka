@@ -41,8 +41,8 @@ internal static class AccountShutdownTests
             var repeated = f.Shell.ShutdownAsync();
             Assert.True(ReferenceEquals(stopping, repeated));
             Assert.Null(music.BeforeStart, "停止前必须摘掉旧起播委托");
-            Assert.Equal(1, f.Shell.MusicPlayer.Releases, "等待音乐停止前应释放音乐页一次");
-            Assert.Equal(1, f.Shell.MusicBar.Releases, "等待音乐停止前应释放底栏一次");
+            Assert.Equal(1, f.Shell.MusicPlayer.Releases, "等待停止前音乐页须解除绑定");
+            Assert.Equal(1, f.Shell.MusicBar.Releases, "等待停止前音乐栏须解除绑定");
             Assert.Equal(0, music.Disposals, "Stop尚未完成时不能Dispose音乐VM");
             Assert.Equal(0, f.Shell.PlayerStop.Stops, "音乐停止完成前不应跳到视频退出");
             music.RaiseNotice("late");
@@ -56,6 +56,8 @@ internal static class AccountShutdownTests
             await stopping;
             Assert.Equal(1, music.Stops);
             Assert.Equal(1, music.Disposals);
+            Assert.Equal(1, f.Shell.MusicPlayer.Releases);
+            Assert.Equal(1, f.Shell.MusicBar.Releases);
             Assert.Equal(1L, f.Shell.PlayIntent);
         }));
         foreach (var stage in new[] { "translation", "player" })

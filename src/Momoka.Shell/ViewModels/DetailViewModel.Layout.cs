@@ -1,15 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Media;
-using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -51,87 +46,52 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     internal double BackdropCoverage => AppearanceOpacity.Coverage(BackdropTintOpacity, BackdropTintLuminosityOpacity);
 
+    private void AnnounceCoverLayout() => AnnounceLayout(nameof(IsCompact), nameof(StillVisibility),
+        nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
+
+    private void AnnounceStoreArtwork() => AnnounceLayout(nameof(StoreBackdropVisibility), nameof(StoreCornerArtVisibility),
+        nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtMargin), nameof(StoreArtWashHeight));
+
+    private void AnnounceHeroSurfaces() => AnnounceLayout(nameof(HeroCardVisibility), nameof(HeroCardShown),
+        nameof(HeroPlainVisibility), nameof(ScrimVisibility), nameof(HeroContentAlignment), nameof(CoverAlignment));
+
+    private void AnnounceHeroHeights() => AnnounceLayout(nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight));
+
+    private void AnnounceSheetLayout() => AnnounceLayout(nameof(SheetPadding), nameof(SheetSpacing),
+        nameof(BodyPanelPadding), nameof(ShowShelfLines));
+
     internal void RefreshAppearance()
     {
         OnPropertyChanged(nameof(StoreMode));
         // 商店档那颗连播开关与沉浸档的药丸轮流出现，跟着模式一起换。
-        OnPropertyChanged(nameof(StoreContinueVisibility));
-        OnPropertyChanged(nameof(ColumnContinueVisibility));
-        OnPropertyChanged(nameof(OverviewMaxLines));
-        OnPropertyChanged(nameof(OverviewTrimming));
-        OnPropertyChanged(nameof(OverviewVisibility));
-        OnPropertyChanged(nameof(ReadMoreText));
-        OnPropertyChanged(nameof(ReadMoreVisibility));
-        OnPropertyChanged(nameof(DirectorsVisibility));
-        OnPropertyChanged(nameof(RemainingTimeVisibility));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
-        OnPropertyChanged(nameof(StoreCoverActionsVisibility));
-        OnPropertyChanged(nameof(ColumnWatchedLabelsVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
-        OnPropertyChanged(nameof(ColumnActionsVisibility));
-        OnPropertyChanged(nameof(StoreBackdropVisibility));
-        OnPropertyChanged(nameof(StoreCornerArtVisibility));
-        OnPropertyChanged(nameof(StoreArtHeight));
-        OnPropertyChanged(nameof(StoreArtWidth));
-        OnPropertyChanged(nameof(StoreArtMargin));
-        OnPropertyChanged(nameof(StoreArtWashHeight));
-        OnPropertyChanged(nameof(StoreBackdropHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(StoreBackdropWidth));
-        OnPropertyChanged(nameof(StoreTextWidth));
-        OnPropertyChanged(nameof(StoreHeroWidth));
-        OnPropertyChanged(nameof(StoreContentWidth));
-        OnPropertyChanged(nameof(StorePreviewMargin));
-        OnPropertyChanged(nameof(TailMinHeight));
+        AnnounceLayout(nameof(StoreContinueVisibility), nameof(ColumnContinueVisibility),
+            nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
+            nameof(ReadMoreText), nameof(ReadMoreVisibility), nameof(DirectorsVisibility),
+            nameof(RemainingTimeVisibility), nameof(TrailerButtonVisibility),
+            nameof(StoreCoverActionsVisibility), nameof(ColumnWatchedLabelsVisibility),
+            nameof(CompactVisibility), nameof(ColumnActionsVisibility));
+        AnnounceStoreArtwork();
+        AnnounceLayout(nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreBackdropWidth),
+            nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreContentWidth),
+            nameof(StorePreviewMargin), nameof(TailMinHeight));
         SyncBackdrop();
         RefitArtwork();
-        OnPropertyChanged(nameof(IsCompact));
-        OnPropertyChanged(nameof(StillVisibility));
-        OnPropertyChanged(nameof(CoverPlayVisibility));
-        OnPropertyChanged(nameof(CoverShadeVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
-        OnPropertyChanged(nameof(CornerVisibility));
-        OnPropertyChanged(nameof(ColumnActionsVisibility));
-        OnPropertyChanged(nameof(WideProgressVisibility));
-        OnPropertyChanged(nameof(PickersVisibility));
+        AnnounceCoverLayout();
+        AnnounceLayout(nameof(CornerVisibility), nameof(ColumnActionsVisibility),
+            nameof(WideProgressVisibility), nameof(PickersVisibility));
         // 设置切换不改变条目类型，不能走 AnnounceShape 的同类型早退。
-        OnPropertyChanged(nameof(HeroCardVisibility));
-        OnPropertyChanged(nameof(HeroCardShown));
-        OnPropertyChanged(nameof(HeroPlainVisibility));
-        OnPropertyChanged(nameof(ScrimVisibility));
-        OnPropertyChanged(nameof(HeroContentAlignment));
-        OnPropertyChanged(nameof(CoverAlignment));
-        OnPropertyChanged(nameof(CornerVisibility));
-        OnPropertyChanged(nameof(HeroContent));
-        OnPropertyChanged(nameof(HeroRoom));
-        OnPropertyChanged(nameof(HeroInset));
-        OnPropertyChanged(nameof(TailInset));
-        OnPropertyChanged(nameof(HeroCardTopMargin));
-        OnPropertyChanged(nameof(HeroCardBottomMargin));
-        OnPropertyChanged(nameof(TailMargin));
-        OnPropertyChanged(nameof(CardTailGapHeight));
-        OnPropertyChanged(nameof(HeroLayoutHeight));
-        OnPropertyChanged(nameof(HeroHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(ScrimHeight));
-        OnPropertyChanged(nameof(BodyMinHeight));
-        OnPropertyChanged(nameof(Narrow));
-        OnPropertyChanged(nameof(Squeeze));
-        OnPropertyChanged(nameof(ColumnVideoVisibility));
-        OnPropertyChanged(nameof(VideoLineVisibility));
-        OnPropertyChanged(nameof(ColumnPickersVisibility));
+        AnnounceHeroSurfaces();
+        AnnounceLayout(nameof(CornerVisibility), nameof(HeroContent), nameof(HeroRoom),
+            nameof(HeroInset), nameof(TailInset), nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin),
+            nameof(TailMargin), nameof(CardTailGapHeight));
+        AnnounceHeroHeights();
+        AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(ColumnVideoVisibility),
+            nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
         UpdateHeroBlur();
-        OnPropertyChanged(nameof(Showcase));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(PaperMinHeight));
-        OnPropertyChanged(nameof(PictureHeight));
-        OnPropertyChanged(nameof(TailSpacing));
-        OnPropertyChanged(nameof(TailPanelPadding));
-        OnPropertyChanged(nameof(OverviewPanelPadding));
-        OnPropertyChanged(nameof(SheetPadding));
-        OnPropertyChanged(nameof(SheetSpacing));
-        OnPropertyChanged(nameof(BodyPanelPadding));
-        OnPropertyChanged(nameof(ShowShelfLines));
+        AnnounceLayout(nameof(Showcase), nameof(TailMinHeight), nameof(PaperMinHeight), nameof(PictureHeight),
+            nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding));
+        AnnounceSheetLayout();
     }
 
     /// <summary>
@@ -172,25 +132,12 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PaperMinHeight))]
-    [NotifyPropertyChangedFor(nameof(Showcase))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetSpacing))]
-    [NotifyPropertyChangedFor(nameof(BodyPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(ShowShelfLines))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropWidth))]
+    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
+        nameof(ScrimHeight), nameof(PictureHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
+        nameof(Showcase), nameof(Squeeze), nameof(TailSpacing), nameof(TailPanelPadding),
+        nameof(OverviewPanelPadding), nameof(SheetPadding), nameof(SheetSpacing), nameof(BodyPanelPadding),
+        nameof(ShowShelfLines), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
+        nameof(StoreBackdropWidth))]
     public partial double HeroHeightRatio { get; set; } = 9d / 16;
 
     // 裁切模糊的三个数：门槛（裁切不超过它不糊 —— 「提高拉长窗口后，背景被裁切触发背景图模糊的阈值」，
@@ -350,32 +297,15 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(StoreTextWidth))]
-    [NotifyPropertyChangedFor(nameof(StoreHeroWidth))]
+    [NotifyPropertyChangedFor(nameof(TailInset), nameof(StoreTextWidth), nameof(StoreHeroWidth))]
     public partial double StillWidth { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroContent))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroColumnHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMargin))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(StoreArtHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreArtWidth))]
-    [NotifyPropertyChangedFor(nameof(StoreArtWashHeight))]
+    [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroColumnHeight),
+        nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight), nameof(ScrimHeight),
+        nameof(BodyMinHeight), nameof(TailMinHeight), nameof(TailMargin), nameof(PictureHeight), nameof(Squeeze),
+        nameof(HeroInset), nameof(TailInset), nameof(TailSpacing), nameof(TailPanelPadding),
+        nameof(OverviewPanelPadding), nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtWashHeight))]
     public partial double StillHeight { get; set; }
 
     /// <summary>
@@ -391,22 +321,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroContent))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMargin))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
+    [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
+        nameof(TailMargin), nameof(PictureHeight), nameof(Squeeze), nameof(HeroInset), nameof(TailInset),
+        nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding))]
     public partial double CornerHeight { get; set; }
 
     /// <summary>
@@ -426,33 +344,13 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropShown))]
-    [NotifyPropertyChangedFor(nameof(Showcase))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PaperMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroArtVisibility))]
-    [NotifyPropertyChangedFor(nameof(HeroPlainVisibility))]
-    [NotifyPropertyChangedFor(nameof(ScrimVisibility))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetSpacing))]
-    [NotifyPropertyChangedFor(nameof(BodyPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(ShowShelfLines))]
-    [NotifyPropertyChangedFor(nameof(HeroCardTopMargin))]
-    [NotifyPropertyChangedFor(nameof(HeroCardBottomMargin))]
-    [NotifyPropertyChangedFor(nameof(CornerMaxWidth))]
-    [NotifyPropertyChangedFor(nameof(CornerMaxHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropShown), nameof(Showcase), nameof(Squeeze), nameof(HeroInset),
+        nameof(TailInset), nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
+        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
+        nameof(PictureHeight), nameof(HeroArtVisibility), nameof(HeroPlainVisibility), nameof(ScrimVisibility),
+        nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(SheetPadding),
+        nameof(SheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines), nameof(HeroCardTopMargin),
+        nameof(HeroCardBottomMargin), nameof(CornerMaxWidth), nameof(CornerMaxHeight))]
     public partial bool HeroArt { get; set; }
 
     /// <summary>
@@ -485,30 +383,16 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PaperMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(Showcase))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
+    [NotifyPropertyChangedFor(nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
+        nameof(PictureHeight), nameof(Showcase), nameof(Squeeze))]
     // 视口也会改 Squeeze（FitShare 拿「剧情说明会不会掉出画面」算它），而带高、头部留白和尾部留白都是
     // Squeeze 的派生值 —— 只喊 Squeeze 没有用，没人绑它。只改高度的那一次 resize（620／1120）宽度没变，
     // PageWidth 不喊，这几句是唯一会把新留白送到屏上的地方（2026-11-08 探针「头部带高没有按实际排版更新」
     // 读到的就是漏了这一句：带子停在上一档的 417，视图模型已经是 420）。
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetPadding))]
-    [NotifyPropertyChangedFor(nameof(SheetSpacing))]
-    [NotifyPropertyChangedFor(nameof(BodyPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(ShowShelfLines))]
+    [NotifyPropertyChangedFor(nameof(HeroInset), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(TailInset), nameof(TailSpacing),
+        nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(SheetPadding), nameof(SheetSpacing),
+        nameof(BodyPanelPadding), nameof(ShowShelfLines))]
     public partial double Viewport { get; set; }
 
     /// <summary>
@@ -520,23 +404,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeroContent))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMargin))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(StoreArtWashHeight))]
+    [NotifyPropertyChangedFor(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
+        nameof(PictureHeight), nameof(TailMargin), nameof(Squeeze), nameof(HeroInset), nameof(TailInset),
+        nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(StoreArtWashHeight))]
     public partial double StackRoom { get; set; }
 
     /// <summary>
@@ -567,20 +438,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
+    [NotifyPropertyChangedFor(nameof(Squeeze), nameof(HeroInset), nameof(HeroRoom), nameof(HeroLayoutHeight),
+        nameof(HeroHeight), nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight),
+        nameof(TailMinHeight), nameof(PictureHeight), nameof(TailInset), nameof(TailSpacing),
+        nameof(TailPanelPadding), nameof(OverviewPanelPadding))]
     public partial double TailIntrinsic { get; set; }
 
     /// <summary>
@@ -1337,20 +1198,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 上沿，它的下沿折进滚动内容的坐标要减掉这一截 —— 见 <see cref="TailMinHeight"/>。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(Squeeze))]
-    [NotifyPropertyChangedFor(nameof(HeroInset))]
-    [NotifyPropertyChangedFor(nameof(HeroRoom))]
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailInset))]
-    [NotifyPropertyChangedFor(nameof(TailSpacing))]
-    [NotifyPropertyChangedFor(nameof(TailPanelPadding))]
-    [NotifyPropertyChangedFor(nameof(OverviewPanelPadding))]
+    [NotifyPropertyChangedFor(nameof(TailMinHeight), nameof(PictureHeight), nameof(Squeeze), nameof(HeroInset),
+        nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
+        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailInset), nameof(TailSpacing),
+        nameof(TailPanelPadding), nameof(OverviewPanelPadding))]
     public partial double HeaderLift { get; set; }
 
     /// <summary>
@@ -1390,29 +1241,16 @@ public sealed partial class DetailViewModel : PageViewModel
     /// Null for a series or season whose episodes have not arrived, which is what collapses the button.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlayText))]
-    [NotifyPropertyChangedFor(nameof(ResumePlay))]
-    [NotifyPropertyChangedFor(nameof(NotResumePlay))]
-    [NotifyPropertyChangedFor(nameof(PlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(RestartVisibility))]
+    [NotifyPropertyChangedFor(nameof(PlayText), nameof(ResumePlay), nameof(NotResumePlay), nameof(PlayVisibility),
+        nameof(RestartVisibility))]
     [NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]
-    [NotifyPropertyChangedFor(nameof(ProgressValue))]
-    [NotifyPropertyChangedFor(nameof(ResumeRemain))]
-    [NotifyPropertyChangedFor(nameof(ResumeVisibility))]
-    [NotifyPropertyChangedFor(nameof(RemainingTimeVisibility))]
-    [NotifyPropertyChangedFor(nameof(InfoVisibility))]
-    [NotifyPropertyChangedFor(nameof(PickersVisibility))]
-    [NotifyPropertyChangedFor(nameof(ColumnPickersVisibility))]
-    [NotifyPropertyChangedFor(nameof(WideProgressVisibility))]
+    [NotifyPropertyChangedFor(nameof(ProgressValue), nameof(ResumeRemain), nameof(ResumeVisibility),
+        nameof(RemainingTimeVisibility), nameof(InfoVisibility), nameof(PickersVisibility),
+        nameof(ColumnPickersVisibility), nameof(WideProgressVisibility))]
     // 有断点没断点翻了宽版式进度那一行（WideProgressShown），其余三页的带高跟着给它留房 ——
     // 带高一变，站在带高上的这一串都得重喊一遍（同 PageWidth 的名单）。
-    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(PictureHeight))]
-    [NotifyPropertyChangedFor(nameof(ScrimHeight))]
-    [NotifyPropertyChangedFor(nameof(BodyMinHeight))]
-    [NotifyPropertyChangedFor(nameof(TailMinHeight))]
+    [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
+        nameof(PictureHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight))]
     [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestartCommand))]
     public partial EmbyItem? PlayTarget { get; set; }

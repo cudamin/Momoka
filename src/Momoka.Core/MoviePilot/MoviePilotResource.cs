@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>一条可下载资源；原始种子只用于下载请求，不进入日志或网页地址。</summary>

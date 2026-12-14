@@ -18,8 +18,7 @@ public sealed partial class MoviePilotService
 
         var identity = CaptureIdentity();
         var path = "subscribe/popular?" + filter.Query(type.Trim(), page, count);
-        var data = await CallAsync((address, token, client) =>
-            client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
 
         var stamp = TransferConnectionStamp(identity);

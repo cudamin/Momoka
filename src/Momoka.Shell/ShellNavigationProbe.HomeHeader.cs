@@ -1,9 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
@@ -17,33 +11,16 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeHeaderAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var library = new EmbyItem { Id = "header-library", Name = "电影", Type = EmbyItemType.CollectionFolder };
         fixture.Session.Capture().Bind(library);
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, [library]));
         foreach (var row in fixture.Settings.Ui.HomeRows) row.Visible = row.Key == HomeLayout.Resume;
         var image = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 7).Select(index => new EmbyItem
-        {
-            Id = "header-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ProductionYear = index % 2 == 0 ? 2021 : null,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var items = HomeMovies("header-movie-", 7, "离线影片");
+        for (var index = 0; index < items.Length; index += 2) items[index].ProductionYear = 2021;
+        fixture.Transport.Reply = HomeReplies(_ => image, resume: items);
+        var frame = AddProbeFrame();
         HomePage? home = null;
         var originalTheme = ThemeHost.Current;
         var readings = new List<string>();
@@ -71,8 +48,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 await Task.Delay(450);
                 await CheckCardAlignmentAsync(width);
                 Require(!initialRule && rule.Visibility == Visibility.Collapsed, "主页仍显示已退役的通栏线");

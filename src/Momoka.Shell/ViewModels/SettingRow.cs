@@ -1018,7 +1018,7 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
             // 拖一次是两下：先把那一排摘掉，再插到新位置上（ListView 换位走的是 Remove ＋ Add，不是 Move）。
             // 摘掉那一下不写盘 —— 那一刻表里少一排，写出去主页就照少一排重排一遍，被拖的那一排在屏上闪一下
             // 不见了，紧接着插回来的那一下又重排一遍。插回去那一下才是最终次序。
-            // 箭头那条路走的是 Move，一下就是一下（见 Shift），所以它落在下面那句上。
+            // 箭头那条路走的是 Move，只产生一次集合通知，所以它落在下面那句上。
             if (args.Action is NotifyCollectionChangedAction.Remove) return;
 
             // 拖到固定项前面也不作数：钉住的那一排拉回来，其余照新的次序排。挪动自己不再写盘，写盘走下面一次。
@@ -1111,30 +1111,13 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
     private void Adopt(HomeRowChoice row)
     {
         row.Changed = SaveEdit;
-        row.Shift = Shift;
+        row.Shift = delta =>
+        {
+            if (row.Pinned) return;
+            EndReorder(save: false);
+            OrderedChoice.Move(Rows, row, delta, PinnedCount);
+        };
         Rows.Add(row);
-    }
-
-    /// <summary>
-    /// 把一项往上或者往下挪一格 —— 那两颗箭头按的就是这个。
-    /// <para>
-    /// 走 <c>Move</c> 而不是自己摘了再插：那是一次集合变动、一次写盘，摘＋插是两次（见上头造它时那段说明）。
-    /// 到顶或者到底时什么都不做 —— 那时那颗按钮本来就是灰的，这一句防的是键盘和读屏那条路。
-    /// </para>
-    /// </summary>
-    private void Shift(HomeRowChoice row, int delta)
-    {
-        if (row.Pinned) return;
-        EndReorder(save: false);
-
-        var from = Rows.IndexOf(row);
-        var to = from + delta;
-        var floor = PinnedCount;
-
-        // 固定项占着最前面几个位置，别的排挪不进它们上面（见 Pinned）。
-        if (from < 0 || to < floor || to >= Rows.Count) return;
-
-        Rows.Move(from, to);
     }
 
     /// <summary>固定项有几个 —— 轮播图开着时「媒体库」那一排占第一位。</summary>
@@ -1142,7 +1125,7 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
 
     /// <summary>
     /// 把固定项挪回最前面。拖拽换位走的是 Remove ＋ Add，不让拖到固定项前面去 —— 那一下先摘后插，
-    /// 等插回来这一拍再拉回原处，屏上看到的还是「拖不过去」。箭头那条路在 <see cref="Shift"/> 里就拦住了。
+    /// 等插回来这一拍再拉回原处，屏上看到的还是「拖不过去」。箭头在换位前检查固定项边界。
     /// 挪动期间不写盘也不重算两头，由调用者那一次统一做。
     /// </summary>
     private void PinToFront()
@@ -1166,10 +1149,7 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
         var floor = PinnedCount;
 
         for (var index = 0; index < Rows.Count; index++)
-        {
-            Rows[index].CanUp = !Rows[index].Pinned && index > floor;
-            Rows[index].CanDown = !Rows[index].Pinned && index < Rows.Count - 1;
-        }
+            Rows[index].MarkArrows(index, Rows.Count, floor, Rows[index].Pinned);
     }
 
     /// <summary>
@@ -1230,6 +1210,38 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
     }
 }
 
+/// <summary>主页、语言和关键词表共用的排序命令。各表自行处理拖拽、固定项和保存时机。</summary>
+public abstract partial class OrderedChoice : ObservableObject
+{
+    internal Action<int>? Shift { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanUp { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanDown { get; set; }
+
+    [RelayCommand]
+    private void Up() => Shift?.Invoke(-1);
+
+    [RelayCommand]
+    private void Down() => Shift?.Invoke(1);
+
+    internal void MarkArrows(int index, int count, int floor = 0, bool pinned = false)
+    {
+        CanUp = !pinned && index > floor;
+        CanDown = !pinned && index < count - 1;
+    }
+
+    // 键盘或读屏可能在边界、拆插中途触发命令。核对当前集合，只产生一次 Move 通知。
+    internal static void Move<T>(ObservableCollection<T> items, T choice, int delta, int floor = 0) where T : OrderedChoice
+    {
+        var from = items.IndexOf(choice);
+        var to = from + delta;
+        if (from >= 0 && to >= floor && to < items.Count) items.Move(from, to);
+    }
+}
+
 /// <summary>
 /// 主页版面表里的一项：屏上那句标题、认它的那把钥匙、勾了没有，加上换次序那两颗箭头。
 /// <para>
@@ -1238,7 +1250,7 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
 /// （<see cref="Shift"/>），写盘还是走集合那条路，和拖一下走的是同一段。
 /// </para>
 /// </summary>
-public sealed partial class HomeRowChoice : ObservableObject
+public sealed partial class HomeRowChoice : OrderedChoice
 {
     internal HomeRowChoice(string key, string title, bool visible, bool pinned = false, string? caption = null)
     {
@@ -1281,27 +1293,10 @@ public sealed partial class HomeRowChoice : ObservableObject
     /// <summary>勾变了的时候喊一声；由 <see cref="SettingHomeLayoutRow"/> 挂上。</summary>
     internal Action? Changed { get; set; }
 
-    /// <summary>按了箭头往哪边挪一格；同上，由那张表挂上。</summary>
-    internal Action<HomeRowChoice, int>? Shift { get; set; }
-
     [ObservableProperty]
     public partial bool Visible { get; set; }
 
-    /// <summary>那两颗箭头亮不亮：头一排不能再往上，末一排不能再往下。由那张表在次序变动后重算。</summary>
-    [ObservableProperty]
-    public partial bool CanUp { get; set; }
-
-    /// <inheritdoc cref="CanUp"/>
-    [ObservableProperty]
-    public partial bool CanDown { get; set; }
-
     partial void OnVisibleChanged(bool value) => Changed?.Invoke();
-
-    [RelayCommand]
-    private void Up() => Shift?.Invoke(this, -1);
-
-    [RelayCommand]
-    private void Down() => Shift?.Invoke(this, 1);
 
     /// <summary>读屏的人听到的那一句，也是拖动时那块浮起来的东西的名字。</summary>
     public override string ToString() => Title;

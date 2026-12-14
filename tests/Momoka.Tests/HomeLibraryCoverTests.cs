@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections;
 using System.Collections.Specialized;
 using System.Reflection;
@@ -141,6 +142,113 @@ internal static class HomeLibraryCoverTests
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Register();
         var shell = new ShellFixture(shellPath, root);
+        Case("主页返回探针：两套影片和封面独立，未匹配请求走标准应答，拒绝非匿名目标", async () =>
+        {
+            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+            var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
+            var setup = probe.GetMethod("SetHomeReturnReply", BindingFlags.Static | BindingFlags.NonPublic)!;
+            HttpClient Client(string prefix, byte[] picture)
+            {
+                var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
+                setup.Invoke(null, [handler, prefix, picture]);
+                return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
+            }
+
+            using var fold = Client("fold-film-", [1, 2]);
+            using var cover = Client("cover-return-film-", [3, 4]);
+            foreach (var (client, prefix, picture) in new[]
+            {
+                (fold, "fold-film-", new byte[] { 1, 2 }), (cover, "cover-return-film-", new byte[] { 3, 4 })
+            })
+            {
+                var films = JsonSerializer.Deserialize<EmbyItem[]>(await client.GetStringAsync("Items/Latest?Limit=6"))!;
+                Assert.Equal(6, films.Length);
+                for (var i = 0; i < films.Length; i++)
+                {
+                    Assert.Equal(prefix + i, films[i].Id);
+                    Assert.Equal("匿名影片 " + (i + 1), films[i].Name);
+                    Assert.Equal(EmbyItemType.Movie, films[i].Type);
+                    Assert.Equal("poster", films[i].ImageTags["Primary"]);
+                    Assert.Equal("backdrop", films[i].BackdropImageTags.Single());
+                }
+                foreach (var path in new[] { "Items/1/Images/Primary", "Images/Items/Latest", "Items/1/Images/Primary" })
+                {
+                    using var image = await client.GetAsync(path);
+                    var bytes = await image.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync();
+                    Assert.True(picture.SequenceEqual(bytes));
+                }
+                using var fallback = JsonDocument.Parse(await client.GetStringAsync("Items?tag=/Images/"));
+                Assert.Equal(2, fallback.RootElement.GetProperty("TotalRecordCount").GetInt32());
+                Assert.Equal("[]", await client.GetStringAsync("Items/latest"));
+                Assert.Equal("[]", await client.GetStringAsync("Items/Resume"));
+            }
+            try
+            {
+                using var unexpected = await fold.GetAsync("https://home.example/Items/Latest");
+                throw new AssertionException("探针接受了非匿名目标");
+            }
+            catch (InvalidOperationException error) { Assert.Contains("探针拒绝真实网络目标", error.Message); }
+        });
+        Case("主页探针：按路径选择图片和分页，每次请求重新取值，空分页区别于标准应答", async () =>
+        {
+            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+            var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
+            var replies = probe.GetMethod("HomeReplies", BindingFlags.Static | BindingFlags.NonPublic)!;
+            HttpClient Client(EmbyItem[] resume, EmbyItem[]? views = null)
+            {
+                var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
+                Func<string, byte[]> image = path => path.EndsWith("/Logo", StringComparison.Ordinal) ? [1] : [2];
+                transport.GetProperty("Reply")!.SetValue(handler, replies.Invoke(null, [image, null, resume, views]));
+                return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
+            }
+
+            EmbyItem[] views = [Library()];
+            EmbyItem[] resume = [Sample("a"), Sample("b")];
+            using var client = Client(resume, views);
+            using var empty = Client([]);
+            Assert.Equal(JsonSerializer.Serialize(new { Items = views }), await client.GetStringAsync("Views"));
+            Assert.Equal("[]", await client.GetStringAsync("Items/Latest"));
+            Assert.Equal("[]", await client.GetStringAsync("Items/resume"));
+            Assert.Equal((byte)1, (await client.GetByteArrayAsync("Items/a/Images/Logo?tag=one")).Single());
+            Assert.Equal((byte)2, (await client.GetByteArrayAsync("Images/Items/Resume")).Single());
+            foreach (var title in new[] { "初次读取", "重新读取" })
+            {
+                resume[0].Name = title;
+                Assert.Equal(JsonSerializer.Serialize(new { Items = resume, TotalRecordCount = 2 }),
+                    await client.GetStringAsync("Items/Resume?tag=/Images/"));
+                Assert.Equal("{\"Items\":[],\"TotalRecordCount\":0}", await empty.GetStringAsync("Items/Resume"));
+            }
+        });
+        Case("实窗样图：横竖图保持各自尺寸，透明封面、徽标和不同配色可区分", async () =>
+        {
+            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+            async Task<byte[]> Image(string method, int width, int height, params object[] args)
+            {
+                var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!;
+                var png = await (Task<byte[]>)factory.Invoke(null, args)!;
+                Assert.True(png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), method);
+                Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+                Assert.Equal(height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+                Assert.True(png.AsSpan()[^8..^4].SequenceEqual("IEND"u8), method);
+                return png;
+            }
+
+            await Image("FixtureImageAsync", 97, 151, 97, 151);
+            await Image("BackdropEdgeImageAsync", 1200, 900);
+            await Image("MusicCoverAsync", 480, 480, 0);
+            await Image("StoreCarouselPictureAsync", 1280, 720, 1);
+            var logo = await Image("StoreCarouselLogoAsync", 480, 140);
+            var clear = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, true);
+            Assert.True(logo[25] == 6 && clear[25] == 6, "透明图须有 RGBA 四通道");
+            var opaque = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, false);
+            Assert.False(clear.SequenceEqual(opaque));
+            var poster = await Image("LibraryCoverFixtureAsync", 200, 300, 1);
+            var next = await Image("LibraryCoverFixtureAsync", 200, 300, 2);
+            Assert.False(poster.SequenceEqual(next));
+            var background = await Image("StoreBackdropFixtureAsync", 1280, 720, true);
+            var stripes = await Image("StoreBackdropFixtureAsync", 1280, 720, false);
+            Assert.False(background.SequenceEqual(stripes));
+        });
         Case("主页媒体库封面VM：仅库入口原地切换，保留其它货架且不重读元数据", async () =>
         {
             using var fixture = CoverFixture(shell);

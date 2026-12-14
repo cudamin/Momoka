@@ -24,8 +24,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task HomeBannerClockAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         ResizeProbeClient(1280, 900);
 
         var image = await FixtureImageAsync(1280, 720);

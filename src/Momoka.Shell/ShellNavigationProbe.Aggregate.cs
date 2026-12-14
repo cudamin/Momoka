@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -75,8 +73,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(
             [new() { Key = HomeLayout.Libraries }, new() { Key = HomeLayout.Resume }], libraries.Items));
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 1000);
@@ -94,8 +91,7 @@ internal sealed partial class ShellNavigationProbe
                 "主页继续观看没有保留两个账号的相同媒体 ID");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 1000);
                 await Task.WhenAll(home.ViewModel.LibraryShelf!.Cards.Select(card => card.EnsurePosterAsync()));
                 AssertAggregateLabels(home, first, second);
                 await SaveProbeScreenAsync($"aggregate-home-{width}-screen.png");
@@ -177,8 +173,7 @@ internal sealed partial class ShellNavigationProbe
                 "自动搜索没有保留两个来源相同 ID 的结果");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(search);
+                await LayoutAtClientSizeAsync(search, width, 900);
                 AssertAggregateLabels(search, first, second);
                 await SaveProbeScreenAsync($"aggregate-search-{width}-screen.png");
             }
@@ -206,8 +201,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             foreach (var (host, reply) in late) reply.TrySetResult(AggregatePage(host, "迟到查询", 0));
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
     }

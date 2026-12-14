@@ -502,6 +502,79 @@ internal static class PlaybackLifecycleTests
             Assert.Equal(1, handle.DisposeCount);
         });
 
+        Case("播放读取：同一句柄换片后丢弃迟到的轨道、章节、数值和标签", async () =>
+        {
+            using var fixture = new Fixture();
+            var service = fixture.Service;
+            var handle = new Handle { Swappable = true };
+            fixture.Backend.Next = (_, _) => Task.FromResult<IPlaybackHandle>(handle);
+            var first = service.PlayAsync(Ticket("old"), None);
+            await handle.Listening.Task;
+            var release = Signal();
+            handle.ReadTracks = async _ => { await release.Task; return [new(2, "audio", null, null, true, true)]; };
+            handle.ReadChapters = async () => { await release.Task; return [new(10, "旧章")]; };
+            handle.ReadNumber = async _ => { await release.Task; return 30; };
+            handle.ReadTags = async _ => { await release.Task; return ["LYRICS"]; };
+            var tracks = service.GetTracksAsync();
+            var chapters = service.GetChaptersAsync();
+            var position = service.GetNumberAsync("time-pos");
+            var tags = service.GetStringListAsync("display-tags");
+            handle.ReadTracks = null; // 新片上报会单独读取初始轨道。
+            var next = service.PlayAsync(Ticket("next"), None);
+            try
+            {
+                await first;
+                await handle.Swapped.Task;
+                await Until(() => fixture.Transport.Requests.Count(request => request.IsStart) == 2);
+                Assert.Equal(1, fixture.Backend.Starts.Count);
+                Assert.False(tracks.IsCompleted || chapters.IsCompleted || position.IsCompleted || tags.IsCompleted);
+                release.SetResult();
+                Assert.Equal(0, (await tracks).Count);
+                Assert.Equal(0, (await chapters).Count);
+                Assert.Null(await position);
+                Assert.Null(await tags);
+                Assert.Equal<double?>(30, await service.GetNumberAsync("time-pos"));
+            }
+            finally { release.TrySetResult(); handle.End(); await next; }
+        });
+
+        Case("播放读取：区分空标签和不可用，未播放或后端失败时保留各自回退值", async () =>
+        {
+            using var fixture = new Fixture();
+            var service = fixture.Service;
+            async Task CheckUnavailable()
+            {
+                Assert.Equal(0, (await service.GetTracksAsync()).Count);
+                Assert.Equal(0, (await service.GetChaptersAsync()).Count);
+                Assert.Null(await service.GetNumberAsync("time-pos"));
+                Assert.Null(await service.GetStringListAsync("display-tags"));
+            }
+            await CheckUnavailable();
+            var handle = new Handle
+            {
+                CurrentTracks = [new(3, "audio", null, null, true, true)],
+                ReadChapters = () => Task.FromResult<IReadOnlyList<SkipChapter>>([new(42, "章节")]),
+                ReadNumber = name => Task.FromResult<double?>(name == "time-pos" ? 0 : null),
+                ReadTags = name => Task.FromResult<IReadOnlyList<string>?>(name == "display-tags" ? [] : null)
+            };
+            fixture.Backend.Next = (_, _) => Task.FromResult<IPlaybackHandle>(handle);
+            var playing = service.PlayAsync(Ticket(), None);
+            await handle.Listening.Task;
+            try
+            {
+                Assert.Equal(3, (await service.GetTracksAsync()).Single().Id);
+                Assert.Equal(new SkipChapter(42, "章节"), (await service.GetChaptersAsync()).Single());
+                Assert.Equal<double?>(0, await service.GetNumberAsync("time-pos"));
+                Assert.True(await service.GetStringListAsync("display-tags") is { Count: 0 });
+                handle.ReadTracks = _ => throw new IOException();
+                handle.ReadChapters = () => Task.FromException<IReadOnlyList<SkipChapter>>(new IOException());
+                handle.ReadNumber = _ => throw new IOException();
+                handle.ReadTags = _ => Task.FromException<IReadOnlyList<string>?>(new IOException());
+                await CheckUnavailable();
+            }
+            finally { handle.End(); await playing; }
+        });
+
         Case("播放所有权：后端改为外部时不接受内置句柄接管", async () =>
         {
             using var fixture = new Fixture();
@@ -675,6 +748,9 @@ internal static class PlaybackLifecycleTests
         public Func<CancellationToken, Task<double?>>? ReadPosition { get; init; }
         public Func<string, CancellationToken, Task<string?>>? ReadText { get; set; }
         public Func<CancellationToken, Task<IReadOnlyList<MpvTrack>>>? ReadTracks { get; set; }
+        public Func<Task<IReadOnlyList<SkipChapter>>>? ReadChapters { get; set; }
+        public Func<string, Task<double?>>? ReadNumber { get; set; }
+        public Func<string, Task<IReadOnlyList<string>?>>? ReadTags { get; set; }
         public PlayerStatus Status { get; set; } = new();
         public event Action<bool>? PauseChanged;
         public event Action<IReadOnlyList<MpvTrack>>? TracksChanged;
@@ -731,7 +807,12 @@ internal static class PlaybackLifecycleTests
         public Task ShowMessageAsync(string text) => Task.CompletedTask;
         public Task SetPropertyAsync(string name, object? value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<IReadOnlyList<MpvTrack>> GetTracksAsync(CancellationToken cancellationToken) => ReadTracks?.Invoke(cancellationToken) ?? Task.FromResult(CurrentTracks);
-        public Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken) => Task.FromResult<double?>(null);
+        public Task<IReadOnlyList<SkipChapter>> GetChaptersAsync(CancellationToken cancellationToken) =>
+            ReadChapters?.Invoke() ?? Task.FromResult<IReadOnlyList<SkipChapter>>([]);
+        public Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken) =>
+            ReadNumber?.Invoke(name) ?? Task.FromResult<double?>(null);
+        public Task<IReadOnlyList<string>?> GetStringListAsync(string name, CancellationToken cancellationToken) =>
+            ReadTags?.Invoke(name) ?? Task.FromResult<IReadOnlyList<string>?>(null);
         public Task<string?> GetTextAsync(string name, CancellationToken cancellationToken) =>
             ReadText?.Invoke(name, cancellationToken) ?? Task.FromResult<string?>(null);
         public Task<bool> CommandAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken) => OnCommand?.Invoke(arguments, cancellationToken) ?? Task.FromResult(true);

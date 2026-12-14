@@ -1,9 +1,6 @@
 using System.Collections.ObjectModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
-using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 

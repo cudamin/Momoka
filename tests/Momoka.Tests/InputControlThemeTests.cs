@@ -558,6 +558,66 @@ internal static class InputControlThemeTests
             Assert.Equal("跟随系统", (string?)clear.Attribute("Content"));
             Assert.Equal("OnClearFilters", (string?)clear.Attribute("Click"));
         });
+        Test("编辑订阅：站点和规则组的展开描边、选项整行高亮只作用于各自控件，高对比度交给系统", () =>
+        {
+            var editor = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml");
+            var pickers = LocalThemes("MoviePilotSubscriptionPicker.xaml", "SubscriptionSitesInput", "FilterGroupsInput");
+            var options = LocalThemes("MoviePilotSubscriptionOptions.xaml", "SubscriptionSitesPanel", "FilterGroupsPanel");
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var picker = Resource(pickers, theme);
+                Assert.Equal(21, picker.Elements().Count(), theme);
+                foreach (var role in new[] { "Background", "BorderBrush", "Foreground" })
+                {
+                    foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
+                        CheckAlias(role + state, "ComboBox" + role + state);
+                    foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                        CheckAlias(role + "Checked" + state, role == "BorderBrush" ? "EgAccentBrush" : "ComboBox" + role + state);
+                }
+
+                var rows = Resource(options, theme);
+                Assert.Equal(4, rows.Elements().Count(), theme);
+                foreach (var state in new[] { "Checked", "Unchecked" })
+                {
+                    CheckRow(state + "PointerOver", "SubtleFillColorSecondary");
+                    CheckRow(state + "Pressed", "SubtleFillColorTertiary");
+                }
+
+                void CheckAlias(string suffix, string target)
+                {
+                    var key = "ToggleButton" + suffix;
+                    Assert.Equal(Xaml + "StaticResource", Resource(picker, key).Name, key);
+                    AssertAlias(picker, key, target);
+                }
+
+                void CheckRow(string suffix, string color)
+                {
+                    var brush = Resource(rows, "CheckBoxBackground" + suffix);
+                    Assert.Equal(Xaml + "SolidColorBrush", brush.Name, suffix);
+                    Assert.Equal($"{{ThemeResource {color}}}", (string?)brush.Attribute("Color"), suffix);
+                }
+            }
+
+            XElement LocalThemes(string file, params string[] names)
+            {
+                var source = "ms-appx:///Theme/" + file;
+                foreach (var name in names)
+                {
+                    var owner = Named(editor, name);
+                    var local = owner.Element(Xaml + (owner.Name.LocalName + ".Resources"))!.Elements().Single();
+                    var merged = local.Elements().Single();
+                    Assert.Equal(Xaml + "ResourceDictionary.MergedDictionaries", merged.Name, name);
+                    Assert.Equal(source, (string?)merged.Elements().Single().Attribute("Source"), name);
+                }
+                Assert.Equal(names.Length, editor.Descendants().Count(node => (string?)node.Attribute("Source") == source));
+                Assert.False(Read("src/Momoka.Shell/App.xaml").Descendants().Any(node => (string?)node.Attribute("Source") == source));
+                var themes = Read("src/Momoka.Shell/Theme/" + file).Root!.Elements().Single();
+                Assert.Equal(Xaml + "ResourceDictionary.ThemeDictionaries", themes.Name, file);
+                Assert.Equal(3, themes.Elements().Count(), file);
+                Assert.False(Resource(themes, "HighContrast").HasElements, file);
+                return themes;
+            }
+        });
         Test("编辑订阅：订阅站点是与搜索周期同一套壳的就地展开字段", () =>
         {
             // 2026-11-20 用户先拿参考图要「54 高、缺口标签、地球图标」；实屏后改口「不能改成跟下面
@@ -586,35 +646,6 @@ internal static class InputControlThemeTests
             Assert.Equal("{StaticResource EditorSitePicker}", (string?)field.Attribute("Style"));
             Assert.Equal("{x:Bind ViewModel.SitesExpanded, Mode=TwoWay}", (string?)field.Attribute("IsChecked"));
             Assert.Equal("订阅站点", (string?)field.Attribute("AutomationProperties.Name"));
-            // 三态颜色接 ComboBox 的键：收起是组合框的底与边，展开时描边接强调色，并按 ThemeDictionaries 解析。
-            var fieldResources = field.Element(Xaml + "ToggleButton.Resources")!
-                .Element(Xaml + "ResourceDictionary")!
-                .Element(Xaml + "ResourceDictionary.ThemeDictionaries")!
-                .Elements(Xaml + "ResourceDictionary")
-                .Single(element => (string?)element.Attribute(X + "Key") == "Dark");
-            var keys = fieldResources.Elements()
-                .Select(brush => (string?)brush.Attribute(X + "Key")).ToHashSet();
-            foreach (var key in new[] { "ToggleButtonBorderBrushChecked", "ToggleButtonBackgroundChecked",
-                "ToggleButtonBorderBrushPointerOver", "ToggleButtonForeground" })
-                Assert.True(keys.Contains(key), "订阅站点字段缺颜色键 " + key);
-            foreach (var pickerName in new[] { "SubscriptionSitesInput", "FilterGroupsInput" })
-                foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
-                {
-                    var local = Named(editor, pickerName).Element(Xaml + "ToggleButton.Resources")!
-                        .Element(Xaml + "ResourceDictionary")!
-                        .Element(Xaml + "ResourceDictionary.ThemeDictionaries")!
-                        .Elements(Xaml + "ResourceDictionary")
-                        .Single(element => (string?)element.Attribute(X + "Key") == "Dark");
-                    var checkedBorder = local.Elements().Single(brush =>
-                        (string?)brush.Attribute(X + "Key") == "ToggleButtonBorderBrush" + state);
-                    Assert.Equal(Xaml + "StaticResource", checkedBorder.Name);
-                    Assert.Equal("EgAccentBrush", (string?)checkedBorder.Attribute("ResourceKey"),
-                        "选中描边必须复用 ThemeHost 会就地更新、且高对比度已有系统映射的强调画刷");
-                }
-            var hover = fieldResources.Elements()
-                .Single(brush => (string?)brush.Attribute(X + "Key") == "ToggleButtonBackgroundPointerOver");
-            Assert.Equal("ComboBoxBackgroundPointerOver", (string?)hover.Attribute("ResourceKey"),
-                "悬停底色没有接组合框那一档");
             // 字段里：已选摘要 + 会翻面的箭头，地球图标跟缺口标签一起退役。
             Assert.False(field.Descendants(Xaml + "FontIcon").Any(icon => (string?)icon.Attribute("Glyph") == "\uE774"),
                 "订阅站点字段又放回了地球图标");

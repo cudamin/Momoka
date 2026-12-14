@@ -26,11 +26,7 @@
             <Border
                 Style="{StaticResource EgSettingsSubpageCardStyle}"
                 Margin="0,0,0,12">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock Style="{StaticResource EgSubheadStyle}" TextTrimming="CharacterEllipsis" Text="{x:Bind DisplayName}" />
                         <TextBlock
@@ -70,22 +66,9 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16" RowDefinitions="Auto,Auto,*">
 
-        <Grid ColumnSpacing="16" RowSpacing="14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <Grid ColumnSpacing="16" RowSpacing="14" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
             <Border Style="{StaticResource EgSubpageBadgeBorderStyle}">
                 <FontIcon Style="{StaticResource EgSubpageBadgeIconStyle}" Glyph="&#xE7E7;" />
             </Border>
@@ -131,11 +114,7 @@
                   「播放行为」里那两行。
                 -->
                 <Border Style="{StaticResource EgSettingsSubpageCardStyle}" Margin="0,0,0,12">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <Grid ColumnSpacing="16" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="4" VerticalAlignment="Center">
                             <TextBlock x:Uid="NotificationsPage_StopReportHeading"
                                 Style="{StaticResource EgSubheadStyle}"

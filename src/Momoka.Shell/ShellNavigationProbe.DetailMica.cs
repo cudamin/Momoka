@@ -1,8 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -11,24 +6,35 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static List<MediaStream> StoreDetailStreams(string chinese, string japanese) =>
+    [
+        new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
+        new() { Index = 1, Type = "Audio", DisplayTitle = chinese, IsDefault = true },
+        new() { Index = 2, Type = "Audio", DisplayTitle = japanese },
+        new() { Index = 3, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true },
+        new() { Index = 4, Type = "Subtitle", DisplayTitle = "English" }
+    ];
+
+    private static List<MediaSource> StoreDetailSources(List<MediaStream> streams) =>
+    [
+        new() { Id = "source-a", Name = "离线版本 · 1080p", Container = "mkv", MediaStreams = streams },
+        new()
+        {
+            Id = "source-b", Name = "离线版本 · 720p", Container = "mkv",
+            MediaStreams = [new() { Index = 0, Type = "Video", Codec = "h264", Width = 1280, Height = 720 }]
+        }
+    ];
+
     private async Task DetailMicaAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var savedAppearance = fixture.Settings.Ui.EnableImmersive;
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1600, 900);
         var items = new[] { Series(), Season("a"), Episode("a"), new EmbyItem { Id = "mica-movie", Type = EmbyItemType.Movie } };
         // 商店模式的三颗文件选择框要有真内容可量：两条媒体源、两条音轨和两条字幕，四种条目都带同一份。
-        var streams = new List<MediaStream>
-        {
-            new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
-            new() { Index = 1, Type = "Audio", DisplayTitle = "国语 · AAC 2.0", IsDefault = true },
-            new() { Index = 2, Type = "Audio", DisplayTitle = "日语 · AAC 2.0" },
-            new() { Index = 3, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true },
-            new() { Index = 4, Type = "Subtitle", DisplayTitle = "English" }
-        };
+        var streams = StoreDetailStreams("国语 · AAC 2.0", "日语 · AAC 2.0");
         foreach (var item in items)
         {
             item.Name = "云母详情 · " + item.Type;
@@ -36,25 +42,9 @@ internal sealed partial class ShellNavigationProbe
             item.ImageTags["Primary"] = "fixture";
             item.BackdropImageTags.Add("fixture");
             item.ImageTags["Art"] = "fixture";
-            item.MediaSources =
-            [
-                new MediaSource { Id = "source-a", Name = "离线版本 · 1080p", Container = "mkv", MediaStreams = streams },
-                new MediaSource
-                {
-                    Id = "source-b", Name = "离线版本 · 720p", Container = "mkv",
-                    MediaStreams = [new MediaStream { Index = 0, Type = "Video", Codec = "h264", Width = 1280, Height = 720 }]
-                }
-            ];
+            item.MediaSources = StoreDetailSources(streams);
         }
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new ByteArrayContent(path.Contains("/Images/Primary", StringComparison.Ordinal) ? picture : backdrop) });
-            var item = items.FirstOrDefault(candidate => path.EndsWith("/Items/" + candidate.Id, StringComparison.Ordinal));
-            return Task.FromResult(item is null ? FakeTransport.Standard(request) : Json(item));
-        };
+        fixture.Transport.Reply = DetailReplies(items, DetailImages(picture, backdrop));
         fixture.Settings.Ui.EnableImmersive = false;
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
         var shell = new ShellPage();
@@ -262,9 +252,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             fixture.Settings.Ui.EnableImmersive = savedAppearance;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             ThemeHost.Apply(savedTheme);

@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -14,15 +12,12 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task MultiSourceSignInAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var server = fixture.Session.Server!;
         var original = fixture.Session.Capture();
         var offline = new AccountProfile { Username = "待登录的另一个账号", UserId = "offline-user" };
         server.Accounts.Add(offline);
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -91,9 +86,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
@@ -135,13 +128,10 @@ internal sealed partial class ShellNavigationProbe
         var secondAccount = new AccountProfile { Username = "账号乙", UserId = "账号乙" };
         server.Accounts.Add(secondAccount);
         Require(fixture.Session.Sources.Count == 1, "未登录的保存账号被算成在线来源");
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
-            ResizeProbeClient(1280, 1000);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1280, 1000);
             await (Task)Call(shell, "EnterShellAsync")!;
             var single = await CurrentHomeAsync(1);
             await CheckHomeAsync(single, "single");
@@ -194,9 +184,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Session.Dispose();
             await SettleAsync();
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
 
@@ -241,8 +229,7 @@ internal sealed partial class ShellNavigationProbe
                 "侧边栏库项没有按账号用户名标来源");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 1000);
                 await Task.WhenAll(home.ViewModel.LibraryShelf!.Cards.Select(card => card.EnsurePosterAsync()));
                 var banner = Get<HomeBanner>(home, "Banner");
                 await UntilAsync(() => banner.Current?.Picture is not null);
@@ -355,8 +342,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task MultiSourceDefaultExpiryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var originalServer = fixture.Session.Server!;
         var originalAccount = fixture.Session.Account!;
         var original = fixture.Session.Capture();
@@ -376,9 +362,7 @@ internal sealed partial class ShellNavigationProbe
                     Type = EmbyItemType.CollectionFolder, CollectionType = "movies" } }
                 }));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -393,9 +377,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 }

@@ -198,6 +198,40 @@ internal static class MoviePilotSubscriptionLogsTests
             Assert.Equal("mp_resource=fixture", transport.LogCookie);
         });
 
+        Test("MoviePilot SSE：未用空行确认的末尾事件只交给日志", () =>
+        {
+            foreach (var ending in new[] { "", "\r\n" })
+            {
+                var body = ": heartbeat\r\n\r\ndata:\r\n\r\ndata:{\"type\":\"done\",\r\nid: 2\r\ndata:  \"items\":[]}" + ending;
+                using var client = new MoviePilotClient(new LogStreamTransport(body));
+                var origin = new Uri("https://fixture.invalid:3001/");
+                var lines = new List<string>();
+                client.StreamSubscriptionLogAsync(new Uri(origin, "api/v1/subscribe/12/logs"), "fixture-token",
+                    () => { }, lines.Add, CancellationToken.None).GetAwaiter().GetResult();
+                Assert.Equal("{\"type\":\"done\",\n \"items\":[]}", lines.Single());
+                var error = Assert.Catch<MoviePilotException>(() => client.SearchStreamAsync(origin, "fixture-token",
+                    "search/title", new Progress<MoviePilotSearchProgress>(), CancellationToken.None).GetAwaiter().GetResult());
+                Assert.Contains("未完整返回", error.Message);
+            }
+        });
+
+        Test("MoviePilot 订阅日志实时流：单行和拼接事件分别限长，尾行也计入事件", () =>
+        {
+            var first = new string('x', 256 * 1024 - 6);
+            var body = "data:" + first + "\r\n: keepalive\r\ndata: 12345";
+            var lines = new List<string>();
+            void ReadLog(string text)
+            {
+                using var client = new MoviePilotClient(new LogStreamTransport(text));
+                client.StreamSubscriptionLogAsync(new Uri("https://fixture.invalid:3001/api/v1/subscribe/12/logs"),
+                    "fixture-token", () => { }, lines.Add, CancellationToken.None).GetAwaiter().GetResult();
+            }
+            ReadLog(body);
+            Assert.Equal(first + "\n12345", lines.Single());
+            Assert.Contains("读取上限", Assert.Catch<MoviePilotException>(() => ReadLog(body + "6")).Message);
+            Assert.Equal(1, lines.Count);
+        });
+
         Test("MoviePilot 订阅日志实时流：拒绝超限 SSE 事件", () =>
         {
             using var transport = new LogStreamTransport("data: " + new string('x', 256 * 1024 + 1) + "\n\n");

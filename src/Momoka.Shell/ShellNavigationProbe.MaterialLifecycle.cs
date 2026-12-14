@@ -1,12 +1,5 @@
 using Microsoft.UI.Composition.SystemBackdrops;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Windows.UI.ViewManagement;
@@ -21,8 +14,7 @@ internal sealed partial class ShellNavigationProbe
         var savedBackdrop = _window!.UseBackdrop;
         var savedBackground = _root.Background;
         var savedTopMost = _window.TopMost;
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var frame = new Frame();
         var caption = new TextBlock { Text = "材质生命周期（匿名数据）", Margin = new Thickness(24) };
         var holder = (Grid)Microsoft.UI.Xaml.Markup.XamlReader.Load(
@@ -80,10 +72,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = (request, _) => Task.FromResult(
                 request.RequestUri!.AbsolutePath.EndsWith("/Items/material-menu", StringComparison.Ordinal)
                     ? Json(item) : FakeTransport.Standard(request));
-            frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
-            var page = (DetailPage)frame.Content;
-            await UntilAsync(() => page.IsReady);
-            await LayoutAsync(page);
+            var page = await NavigateDetailAsync(frame, fixture.Services, item);
             fixture.Actions.MoviePilotEnabled = true;
             var materials = new HashSet<DetailMenuBackdrop>();
             for (var cycle = 0; cycle < 3; cycle++)

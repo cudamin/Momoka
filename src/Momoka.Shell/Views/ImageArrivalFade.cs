@@ -95,17 +95,8 @@ internal sealed class ImageArrivalFade : IDisposable
         // Repeater 的回收幻影可能把 IsLoaded 置为 false，但 XamlRoot 仍在、画面也仍在。
         WatchPreferences();
         SetOpacity(0);
-        var fade = new DoubleAnimation
-        {
-            From = 0,
-            To = _finalOpacity,
-            Duration = new Duration(TimeSpan.FromMilliseconds(DurationMs)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(fade, _host);
-        Storyboard.SetTargetProperty(fade, "Opacity");
         var board = new Storyboard();
-        board.Children.Add(fade);
+        board.AddDouble(_host, "Opacity", 0, _finalOpacity, DurationMs);
         _board = board;
         _completed = (_, _) =>
         {

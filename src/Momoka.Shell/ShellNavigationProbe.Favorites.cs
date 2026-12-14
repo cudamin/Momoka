@@ -23,8 +23,7 @@ internal sealed partial class ShellNavigationProbe
             provider.Invoke();
         }
 
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.ShowHomeBanner = false;
         var bannerImage = await FixtureImageAsync(1280, 720);
         var bannerItem = new EmbyItem
@@ -130,8 +129,7 @@ internal sealed partial class ShellNavigationProbe
             Require(shell.ProbeTitleActions().Ok, "收藏页标题栏布局不合法" + shell.ProbeTitleActions().Detail);
             foreach (var width in new[] { 1240, 760 })
             {
-                ResizeInspect(width, 800);
-                await LayoutAsync(shell);
+                await LayoutAtWindowSizeAsync(shell, width, 800);
                 var origin = favoritesButton.TransformToVisual(shell).TransformPoint(new(0, 0));
                 Require(origin.Y >= 0 && origin.Y + favoritesButton.ActualHeight <= HomePage.ChromeHeight,
                     "收藏页的收藏按钮没有落在标题栏");
@@ -165,8 +163,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Favorites.HasItems);
             foreach (var width in new[] { 1280, 760, 600 })
             {
-                ResizeProbeClient(width, 820);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 820);
                 var center = banner.TransformToVisual(shell).TransformPoint(new(0, 0));
                 var expectedTop = fixture.Settings.Ui.EnableImmersive ? 0 : HomePage.ChromeHeight + 20;
                 Require(shell.Pages.Margin.Top == 0 && Math.Abs(center.Y - expectedTop) < 1,
@@ -228,17 +225,14 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
     }
 
     private async Task FavoritesRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = new FavoritesViewModel();
         vm.Attach(fixture.Session.Capture());
         var old = Pending<HttpResponseMessage>();
@@ -308,8 +302,7 @@ internal sealed partial class ShellNavigationProbe
             }
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -384,8 +377,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeletePreservesListAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var items = Enumerable.Range(0, 120).Select(index => new EmbyItem
         { Id = "delete-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
         var reads = 0;
@@ -407,8 +399,7 @@ internal sealed partial class ShellNavigationProbe
             }
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -495,8 +486,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeletePagingRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Library();
         var items = Enumerable.Range(0, 60).Select(index => new EmbyItem
         { Id = "race-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
@@ -543,8 +533,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeleteContainerAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = new LibraryViewModel();
         vm.Attach(LibraryRequest.Favorites(fixture.Services), fixture.Actions, fixture.SettingsService,
             fixture.Session, fixture.Images, fixture.Capabilities);
@@ -584,8 +573,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeleteDetailCardAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Detail();
         fixture.Transport.Reply = (request, _) => request.RequestUri!.AbsolutePath.EndsWith("/Similar", StringComparison.Ordinal)
             ? Task.FromResult(Items(20, 20, "similar")) : Task.FromResult(FakeTransport.Standard(request));

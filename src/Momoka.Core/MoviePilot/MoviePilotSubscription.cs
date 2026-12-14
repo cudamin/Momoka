@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public enum MoviePilotSubscriptionAction { Pause, Resume, Search, Reset, Delete }

@@ -1,7 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -13,8 +9,7 @@ internal sealed partial class ShellNavigationProbe
     // Real SearchInput, source control and Frame lifecycle; all responses stay in FakeTransport.
     private async Task FoundationSearchReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var all = Enumerable.Range(0, 40).Select(index => new EmbyItem
         { Id = "foundation-new-" + index, Name = "当前搜索 " + index, Type = EmbyItemType.Movie }).ToArray();
         var stale = Pending<HttpResponseMessage>();
@@ -30,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
             var offset = int.Parse(Query(message, "StartIndex") ?? "0");
             return Task.FromResult(Json(new { Items = all.Skip(offset).Take(20).ToArray(), TotalRecordCount = all.Length }));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         var old = Task.CompletedTask;
         try
@@ -84,10 +78,11 @@ internal sealed partial class ShellNavigationProbe
         {
             stale.TrySetResult(Items(0, 0));
             await old;
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
+        Require(page is not null && Get<bool>(page, "_released") && !_root.Children.Contains(frame),
+            "搜索返回后没有释放当前页或移除本次导航框架");
     }
 
     /// <summary>
@@ -97,10 +92,8 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task FoundationFavoritesAfterEmptySearchAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1100, 760);
@@ -124,16 +117,14 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
     }
 
     private async Task FoundationHomeDirectoryReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var views = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();
@@ -157,14 +148,13 @@ internal sealed partial class ShellNavigationProbe
                 { Id = "foundation-latest-" + (Query(message, "ParentId") ?? "none") + "-" + index, Name = "最近添加 " + index, Type = EmbyItemType.Movie }).ToArray()));
             return Task.FromResult(FakeTransport.Standard(message));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var entering = Task.CompletedTask;
         try
         {
-            ResizeProbeClient(1100, 760);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1100, 760);
+            Require(shell.XamlRoot == _root.XamlRoot && Math.Abs(shell.ActualWidth - 1100) < 2
+                && Math.Abs(shell.ActualHeight - 760) < 2, "主页导航前外壳未按客户区尺寸完成布局");
             entering = (Task)Call(shell, "EnterShellAsync")!;
             await entered.Task;
             shell.GoTo("home");
@@ -241,10 +231,11 @@ internal sealed partial class ShellNavigationProbe
         {
             views.TrySetResult(Json(new { Items = Array.Empty<EmbyItem>() }));
             await entering;
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeProbeClient(1420, 980);
         }
+        Require(!_root.Children.Contains(shell) && shell.Pages.Content is null
+            && shell.Pages.BackStack.Count == 0 && shell.Pages.ForwardStack.Count == 0,
+            "主页返回后仍挂着旧外壳、内容或导航记录");
     }
 }

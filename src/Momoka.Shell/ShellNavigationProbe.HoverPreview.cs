@@ -2,14 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
@@ -60,8 +52,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var width in new[] { 1280, 760, 360 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(scroll);
+                await LayoutAtClientSizeAsync(scroll, width, 900);
                 Require(Math.Abs(_root.ActualWidth - width) < 2, "窗口实际宽度未到达请求值");
                 Require(shell.KeyboardAcceleratorPlacementMode == Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden
                     && shellRoot.KeyboardAcceleratorPlacementMode == Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Auto,
@@ -239,7 +230,7 @@ internal sealed partial class ShellNavigationProbe
                             await LayoutAsync(preview);
                         }
                         await SaveProbeScreenAsync($"hover-preview-resume-{width}-screen.png", PopupContaining(preview));
-                        CheckPicture(preview, width, scenario);
+                        CheckPicture(preview, popup, width, scenario);
                         var expected = actions + 1;
                         ((IInvokeProvider)buttonPeer.GetPattern(PatternInterface.Invoke)).Invoke();
                         await UntilAsync(() => actions == expected && !popup.IsOpen);
@@ -254,7 +245,7 @@ internal sealed partial class ShellNavigationProbe
                     else
                     {
                         await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
-                        CheckPicture(preview, width, scenario);
+                        CheckPicture(preview, popup, width, scenario);
                     }
                     readings.Add($"{width}/{scenario}: panel={before}; media={mediaBefore}; Closed后重开通过");
                     Call(poster, "ClosePreview", true);
@@ -270,9 +261,7 @@ internal sealed partial class ShellNavigationProbe
             Call(poster, "ClosePreview", true);
             poster.Card?.AbandonPoster();
             shellRoot.Children.Remove(scroll);
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ThemeHost.Apply(originalTheme);
             HomeMotion.ApplyPreference(originalMotion);
             ResizeInspect(1420, 980);
@@ -285,11 +274,15 @@ internal sealed partial class ShellNavigationProbe
             Get<CardPreview>(poster, "_preview").IsHitTestVisible = false;
             return title;
         }
-        void CheckPicture(CardPreview preview, int width, string scenario)
+        void CheckPicture(CardPreview preview, Popup popup, int width, string scenario)
         {
+            Require(popup.IsOpen && ReferenceEquals(popup.Child, preview), "取样时预览已关闭或被替换");
             var image = Get<Image>(preview, "PreviewImage");
             var cover = Get<Border>(preview, "TransitionCover");
-            var pictureBounds = Bounds(cover, _root);
+            // 独立弹层内的变换可能只返回局部坐标，按弹层在客户区内的实际偏移取样。
+            var localBounds = Bounds(cover, preview);
+            var pictureBounds = new Rect(popup.HorizontalOffset + localBounds.Left,
+                popup.VerticalOffset + localBounds.Top, localBounds.Width, localBounds.Height);
             var imageVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(image);
             var surfaceVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(cover);
             readings.Add($"{width}/{scenario}: image={image.Source is not null}, size={image.ActualWidth}x{image.ActualHeight}, visible={image.Visibility}/{cover.Visibility}, opacity={image.Opacity}/{imageVisual.Opacity}, surface={pictureBounds}, visual={surfaceVisual.Scale}/{surfaceVisual.Offset}");
@@ -298,14 +291,13 @@ internal sealed partial class ShellNavigationProbe
             var x = (int)((pictureBounds.Left + pictureBounds.Width / 2) * scale);
             var y = (int)((pictureBounds.Top + pictureBounds.Height / 4) * scale);
             var pixel = (y * pixels.Width + x) * 4;
-            Require(pixels.Stable && pixel >= 0 && pixel + 3 < pixels.Bytes.Length, "图片屏幕取样越界");
-            readings.Add($"{width}/{scenario}: picture-screen-bgra={string.Join(',', pixels.Bytes[pixel..(pixel + 4)])}");
+            Require(pixels.Stable && x >= 0 && x < pixels.Width && y >= 0 && y < pixels.Height
+                && pixel >= 0 && pixel + 3 < pixels.Bytes.Length, "图片屏幕取样越界");
+            readings.Add($"{width}/{scenario}: picture-screen-bgra={string.Join(',', pixels.Bytes[pixel..(pixel + 4)])}; at={x},{y}");
             Require(pixels.Bytes[pixel] > 55 || pixels.Bytes[pixel + 1] > 55 || pixels.Bytes[pixel + 2] > 55,
                 "图片Source已赋值但实际屏幕仍是深色空图");
         }
         static HttpResponseMessage Picture(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
-        static Rect Bounds(FrameworkElement element, UIElement target) => element.TransformToVisual(target)
-            .TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
     private async Task HoverMorphFramesAsync(CardPreview preview, List<string> readings)

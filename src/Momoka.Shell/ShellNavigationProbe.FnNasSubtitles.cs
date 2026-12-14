@@ -1,9 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.FnNas;
 using Momoka.Shell.Views;
@@ -81,8 +78,7 @@ internal sealed partial class ShellNavigationProbe
             return pendingPick?.Task ?? Task.FromResult(cancelPick ? null
                 : new FnNasSubtitleUpload("anonymous.zh.srt", Encoding.UTF8.GetBytes("1\n00:00:01,000 --> 00:00:02,000\n匿名字幕\n")));
         }
-        ResizeProbeClient(width, 900);
-        await LayoutAsync(_root);
+        await LayoutAtClientSizeAsync(_root, width, 900);
         var dialog = new FnNasSubtitleDialog(item.Name, versions, () => current, Pick) { XamlRoot = _root.XamlRoot };
         var shown = dialog.ShowAsync().AsTask();
         try

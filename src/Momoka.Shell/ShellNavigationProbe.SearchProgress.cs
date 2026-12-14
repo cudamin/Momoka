@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Threading.Channels;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -17,13 +15,8 @@ internal sealed partial class ShellNavigationProbe
         var app = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle));
         var originalBounds = new Windows.Graphics.RectInt32(app.Position.X, app.Position.Y, app.Size.Width, app.Size.Height);
         var server = new SearchProgressServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = ConfigureMoviePilot(fixture);
         var view = new MoviePilotVersionsView();
         _root.Children.Add(view);
         Task? search = null;
@@ -47,12 +40,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var theme in UiThemes.All)
             {
                 ThemeHost.Apply(theme.Id);
-                ResizeInspect((int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
-                await LayoutAsync(view);
+                await LayoutAtWindowSizeAsync(view, (int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
                 await SaveProbeScreenAsync($"mp-search-progress-{theme.Id}-1040-screen.png");
             }
-            ResizeInspect((int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
-            await LayoutAsync(view);
+            await LayoutAtWindowSizeAsync(view, (int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
             var width = view.ActualWidth;
             var percent = Get<TextBlock>(card, "ProgressPercent");
             var edge = percent.TransformToVisual(view).TransformPoint(default).X + percent.ActualWidth;

@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>整部剧的重新整理只认当前剧的身份与明确勾选的原历史，不猜片名或扩大到父目录。</summary>

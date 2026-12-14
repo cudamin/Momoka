@@ -1,10 +1,5 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
@@ -171,10 +166,8 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task RequireUnifiedMetadataAndTransferAsync(UiTheme theme, EmbyItem item)
     {
-        using var fixture = CreateFixture(new MoviePilotStorageProbeServer());
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(new MoviePilotStorageProbeServer()).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var metadata = MetadataDialog(MetadataSample());
         var transfer = new MoviePilotReorganizeDialog(service,
             new(item.Name, MoviePilotTransferRequest.TypeMovie, "123", null, "", []));

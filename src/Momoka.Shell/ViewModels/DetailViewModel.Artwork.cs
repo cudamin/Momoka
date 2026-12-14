@@ -1,12 +1,9 @@
 using System.Collections.Specialized;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Media;
-using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -474,15 +471,16 @@ public sealed partial class DetailViewModel : PageViewModel
         ShowSource(value?.Source);
     }
 
+    private void AnnounceEpisodeLayout() => AnnounceLayout(nameof(EpisodeListVisibility),
+        nameof(EpisodeStripVisibility), nameof(CanPickEpisodeSeason));
+
     private void OnEpisodeCardsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
         OnPropertyChanged(nameof(EpisodeVisibility));
 
         // Both shapes, because both are 「is there anything」 as well as 「is this shape mine」: the block
         // going from empty to filled has to reveal one of the two, and it is the count that just changed.
-        OnPropertyChanged(nameof(EpisodeListVisibility));
-        OnPropertyChanged(nameof(EpisodeStripVisibility));
-        OnPropertyChanged(nameof(CanPickEpisodeSeason));
+        AnnounceEpisodeLayout();
     }
 
     private void OnCastCardsChanged(object? sender, NotifyCollectionChangedEventArgs args) =>

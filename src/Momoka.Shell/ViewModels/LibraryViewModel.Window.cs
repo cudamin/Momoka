@@ -1,6 +1,5 @@
 using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
 

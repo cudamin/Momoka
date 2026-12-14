@@ -1,7 +1,6 @@
 using Momoka.Diagnostics;
 using Momoka.Music;
 using Momoka.Playback;
-using Momoka.Shell.Interop;
 using Windows.Media;
 using Windows.Storage.Streams;
 

@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace Momoka.Diagnostics;
 
 /// <summary>The naming and UTF-8 accounting shared by rotation, restart, and bounded disk writes.</summary>

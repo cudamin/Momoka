@@ -1,4 +1,3 @@
-using System.Globalization;
 using Momoka.Configuration;
 
 namespace Momoka.Mpv;

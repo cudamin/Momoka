@@ -22,11 +22,14 @@ internal static class HeroPictureLoader
     public sealed record HeroPixels(byte[] Pixels, int Width, int Height);
 
     /// <summary>解到像素为止，不模糊。约 1280 宽（<paramref name="maxWidth"/> 封顶）、尊重照片方向。</summary>
-    public static async Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, CancellationToken token)
+    public static Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, CancellationToken token) =>
+        DecodePixelsAsync(bytes, maxWidth, token, NavigationTiming.Capture());
+
+    internal static async Task<HeroPixels?> DecodePixelsAsync(byte[] bytes, int maxWidth, CancellationToken token,
+        NavigationTimingRun? timing)
     {
         if (bytes.Length == 0) return null;
         token.ThrowIfCancellationRequested();
-        var timing = NavigationTiming.Capture();
         timing?.Mark("hero-stream-begin");
 
         using var source = new InMemoryRandomAccessStream();

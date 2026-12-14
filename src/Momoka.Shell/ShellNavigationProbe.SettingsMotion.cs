@@ -42,8 +42,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var (category, label) in new[] { ("字幕", "标题筛选"), ("播放行为", "音轨格式筛选"), ("播放行为", "视频文件名筛选") })
             {
                 page.SelectedCategory = category;
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page);
                 var row = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingTitleRulesRow>()
                     .Single(item => item.Label == label);
                 var list = Descendants(page).OfType<ListView>()
@@ -168,9 +167,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "播放行为";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "播放行为");
             // 「截图」这个名字现在两张卡都有：播放行为下的截图保存卡，和快捷键页 2026-11-24 拆分出的截图组。
             // 这里要的是前者，按分类一起认，不能只按标题在全部分区里挑唯一一张。
             var section = page.ViewModel.Sections.Single(item => item.Category == "播放行为" && item.Title == "截图");
@@ -225,9 +222,7 @@ internal sealed partial class ShellNavigationProbe
             Require(VisualTreeHelper.GetParent(rows) is Border surface && double.IsNaN(surface.Height) && surface.Clip is null, "卡片没有恢复自适应高度或裁剪残留");
             Require(HasRow("WebP 质量") && mpv.ScreenshotWebpQuality == 73, "快速切换落在错误状态或丢失原值");
             HomeMotion.ApplyPreference(true);
-            page.SelectedCategory = "播放器";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "播放器");
             var custom = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "启用自定义 mpv.conf");
             Require(!HasRow("mpv.conf 路径"), "自定义配置关闭时仍有路径行");
             Toggle(custom);
@@ -244,18 +239,14 @@ internal sealed partial class ShellNavigationProbe
             Toggle(custom);
             page.SelectedCategory = "字幕";
             page.SelectedCategory = "播放器";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(HasRow("mpv.conf 路径") && page.IsContentMotionSettled, "分类快速切换导致恢复行不见或高度残留");
             await SaveProbeScreenAsync($"settings-conditional-config-{width}-restored-screen.png");
             await page.ViewModel.ReloadAsync();
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(HasRow("mpv.conf 路径") && mpv.ScreenshotWebpQuality == 73, "重入没有保留开关和从属值");
 
-            page.SelectedCategory = "主页";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "主页");
             var carousel = page.ViewModel.Sections.Single(item => item.Title == "轮播图");
             var owner = page.ViewModel.HomeRows;
             var banner = Descendants(page).OfType<ToggleSwitch>()
@@ -263,22 +254,19 @@ internal sealed partial class ShellNavigationProbe
             AssertCarousel(true);
             await SaveProbeScreenAsync($"settings-conditional-carousel-{width}-visible-screen.png");
             Toggle(banner);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertCarousel(false);
             Require(ReferenceEquals(owner, page.ViewModel.HomeRows), "隐藏轮播从属行替换了主页排序所有者");
             await SaveProbeScreenAsync($"settings-conditional-carousel-{width}-hidden-screen.png");
             banner = Descendants(page).OfType<ToggleSwitch>()
                 .Single(control => AutomationProperties.GetName(control) == "显示主页轮播大图");
             Toggle(banner);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertCarousel(true);
             Require(ReferenceEquals(owner, page.ViewModel.HomeRows), "恢复轮播从属行替换了主页排序所有者");
             await SaveProbeScreenAsync($"settings-conditional-carousel-{width}-restored-screen.png");
             await page.ViewModel.ReloadAsync();
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             carousel = page.ViewModel.Sections.Single(item => item.Title == "轮播图");
             AssertCarousel(true);
             await SettingsRecoveryControlsAsync(page, fixture, width);
@@ -324,17 +312,22 @@ internal sealed partial class ShellNavigationProbe
     }
     private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
     {
+        var page = new SettingsPage();
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
+        return page;
+    }
+
+    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    {
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
+        viewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
             fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
             _ => Task.CompletedTask, () => Task.CompletedTask,
             new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
             new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
             fixture.Capabilities, fixture.Images);
-        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
-        return page;
     }
 
 }

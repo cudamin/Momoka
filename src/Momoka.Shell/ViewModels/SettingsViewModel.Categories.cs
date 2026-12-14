@@ -1,16 +1,9 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
-using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.MoviePilot;
 using Momoka.Mpv;
-using Momoka.Playback;
 using Momoka.Services;
-using Momoka.Shell.Security;
 using Momoka.Theming;
 using Momoka.Updates;
 
@@ -235,10 +228,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     public ObservableCollection<SettingSection> Sections { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsHosted))]
-    [NotifyPropertyChangedFor(nameof(CardsVisibility))]
-    [NotifyPropertyChangedFor(nameof(HostedVisibility))]
-    [NotifyPropertyChangedFor(nameof(ShortcutSearchVisibility))]
+    [NotifyPropertyChangedFor(nameof(ShowsHosted), nameof(CardsVisibility), nameof(HostedVisibility),
+        nameof(ShortcutSearchVisibility))]
     public partial string SelectedCategory { get; set; } = FirstCardCategory;
 
     /// <summary>左栏与紧凑下拉共用的那一项；<see cref="SelectedCategory"/> 是它的键。</summary>

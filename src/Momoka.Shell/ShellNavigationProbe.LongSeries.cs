@@ -1,10 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -16,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Real Frame/ItemsRepeater access against 2000 anonymous episodes, without playback.</summary>
     private async Task PerformanceLongSeriesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var show = new EmbyItem { Id = "p3-series", Name = "2000 集匿名长剧", Type = EmbyItemType.Series };
         var seasons = Enumerable.Range(0, 20).Select(number => new EmbyItem
         {
@@ -76,8 +71,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var evidence = new List<object>();
         var timingPath = Path.Combine(_options.Paths.LogDirectory, "performance-long-series-timing.ndjson");
         using var sink = new NavigationTimingFileSink(timingPath);
@@ -260,8 +254,7 @@ internal sealed partial class ShellNavigationProbe
                     await WritePerformanceEvidenceAsync($"performance-long-series-focus-{index}.json", trace);
                 }
             }
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(series);
+            await LayoutAtClientSizeAsync(series, 760, 900);
             strip.JumpTo(1500);
             await LayoutAsync(series);
             await SaveProbeScreenAsync("performance-long-series-deep-760-screen.png");

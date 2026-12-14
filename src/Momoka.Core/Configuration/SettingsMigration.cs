@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
@@ -150,27 +149,6 @@ public static class SettingsMigration
         // fills this field in, so this is the only place that decides it.
         if (version < 11 && settings.Playback.SubtitleCodepage == "gb18030") settings.Playback.SubtitleCodepage = "";
 
-        // v12 moves 字幕字体 to the family the program now ships: 方正中等线简体 rides in assets/fonts and
-        // reaches mpv through sub-fonts-dir, so it renders whether or not this machine has it installed
-        // — and it is what 「字幕默认用方正中等线简体」 asked for. Two stored values are carried over to
-        // it and everything else is left alone. "Microsoft YaHei" was the shipped default up to v11, so
-        // a file holding it is a file where nobody ever picked a font. ".Heiti J" is the one other value
-        // found in the wild (this user's own file): no Windows font file carries that family name, so it
-        // has never rendered as itself — it got stored by the pre-picker builds' font handling and has
-        // been drawing whatever mpv's fallback chose ever since. A font somebody actually picked stays.
-        // (v14 below now carries this family on to Microsoft YaHei — this step stays so a pre-v12 file
-        // passes through the same chain rather than landing somewhere else for the same stored value.)
-        if (version < 12)
-        {
-            var storedFont = settings.Playback.SubtitleFontFamily.Trim();
-            if (storedFont.Length == 0
-                || storedFont.Equals("Microsoft YaHei", StringComparison.OrdinalIgnoreCase)
-                || storedFont.Equals(".Heiti J", StringComparison.OrdinalIgnoreCase))
-            {
-                settings.Playback.SubtitleFontFamily = "方正中等线简体";
-            }
-        }
-
         // v13 carries the user's dictated 字幕外观 (2026-09-06, 「把默认字幕样式设置为…」) onto files that
         // predate it. Of the eight values he named, six were already the shipped defaults; these two were
         // not. 加粗 goes off, and 底板颜色 is pinned to black. Both old values are shipped defaults rather
@@ -189,23 +167,6 @@ public static class SettingsMigration
                 settings.Playback.SubtitleBackColor = "#000000";
         }
 
-        // v14 moves 字幕字体 back to Microsoft YaHei (2026-09-06, 「默认字体改为Microsoft YaHei」).
-        // The value it replaces is v12's own shipped default — that step wrote 方正中等线简体 onto every
-        // file that had never picked a font, so a file holding it under either of the family's two
-        // names is still a file where nobody chose, and it travels to the new default the same way v12
-        // once carried it there. Anything else was picked and stays, and from v14 on a stored
-        // 方正中等线简体 is a decision: the font remains bundled and selectable, it just no longer
-        // answers for 「never picked」.
-        if (version < 14)
-        {
-            var storedFont = settings.Playback.SubtitleFontFamily.Trim();
-            if (storedFont.Equals("方正中等线简体", StringComparison.Ordinal)
-                || storedFont.Equals("FZZhongDengXian-Z07S", StringComparison.OrdinalIgnoreCase))
-            {
-                settings.Playback.SubtitleFontFamily = "Microsoft YaHei";
-            }
-        }
-
         // v16 moves the short 快进/快退 跨度 from 10 秒 to 5 秒 (2026-09-20, 「新增键盘上的左和右设置为播放
         // 进度快退五秒和快进五秒」). 10 was the shipped default up to v15, so a file holding it under **both**
         // halves of the pair is a file where nobody ever picked one — the two rows have only ever moved
@@ -222,41 +183,8 @@ public static class SettingsMigration
             settings.Playback.SeekBackwardSeconds = 5;
         }
 
-        // v17 moves 字幕字体 to Noto Sans CJK SC, the family this client now ships and the one the
-        // reference player's own mpv.conf names (2026-09-21, 「默认字体和当前字体改用Noto Sans CJK SC，这个
-        // 字体要内置到程序里」). What it replaces is the chain of shipped defaults, not any decision: v14
-        // wrote Microsoft YaHei onto every file that had never picked one, and v12 wrote
-        // 方正中等线简体 onto the same files before that — so both names here, under either of the two
-        // spellings 方正 answers to, mean 「nobody chose」. Everything else was picked and stays; from
-        // v17 on, a stored Noto is a decision too, and the older families remain bundled and selectable.
-        if (version < 17)
-        {
-            var storedFont = settings.Playback.SubtitleFontFamily.Trim();
-            if (storedFont.Length == 0
-                || storedFont.Equals("Microsoft YaHei", StringComparison.OrdinalIgnoreCase)
-                || storedFont.Equals("方正中等线简体", StringComparison.Ordinal)
-                || storedFont.Equals("FZZhongDengXian-Z07S", StringComparison.OrdinalIgnoreCase))
-            {
-                settings.Playback.SubtitleFontFamily = "Noto Sans CJK SC";
-            }
-        }
-
-        // v18 reverts v17: the default 字幕字体 goes back to Microsoft YaHei and the bundled Noto Sans
-        // CJK SC variable font is gone (「不要放字体进去，默认就用雅黑」, 2026-09-21). v17 had briefly
-        // moved every never-picked file to that Noto, whose default instance was Thin — the reason
-        // subtitles looked far thinner than the reference player. Empty and 「Noto Sans CJK SC」 both mean
-        // 「nobody chose, or chose the font that is no longer shipped」, and both go to YaHei: a stored
-        // Noto is carried over even if it was a deliberate pick, because the file is no longer bundled and
-        // would otherwise render tofu. Microsoft YaHei / 方正 / anything else was a real choice and stays.
         if (version < 18)
         {
-            var storedFont = settings.Playback.SubtitleFontFamily.Trim();
-            if (storedFont.Length == 0
-                || storedFont.Equals("Noto Sans CJK SC", StringComparison.OrdinalIgnoreCase))
-            {
-                settings.Playback.SubtitleFontFamily = "Microsoft YaHei";
-            }
-
             // 加粗 is only a real decision on a v13+ file — v13 forced the shipped-on default off and made a
             // later 「on」 a choice — so a pre-v13 加粗=on is not carried. v18–v19 folded this into a
             // three-step 字重; v20 (below) folds it straight back to this same bool, so this step lands on
@@ -269,20 +197,14 @@ public static class SettingsMigration
             settings.Playback.SubtitleBold = priorBold;
         }
 
-        // v19 makes 字幕字体 Microsoft YaHei UI Semibold and drops the bundled 方正中等线简体
-        // (2026-09-22). The face was already what people saw: setting 方正中等线简体 at 细 asks mpv for a
-        // nonexistent 「方正中等线简体 Light」, and libass's fallback resolved the CJK glyphs to Microsoft
-        // YaHei UI Semibold (measured that day). It was preferred, so it becomes the default reached by
-        // name. 方正 is no longer bundled, so a stored value naming it (either spelling) is carried to the
-        // new default the same way v18 carried the unbundled Noto — otherwise it would render as libass's
-        // fallback, not as itself. Empty (never picked) and the two prior shipped defaults — Microsoft
-        // YaHei and Noto Sans CJK SC — move too; anything else was a real choice and stays. Empty also
-        // reaches the new default through Normalize's ResolveFontFamily, but it is named here so the whole
-        // set of 「never picked」 values reads in one place.
+        // v12 方正、v14 雅黑、v17 Noto、v18 雅黑都在 v19 的迁移名单内。中间没有步骤读取字体，
+        // 所以旧默认和已不随包分发的字体可以直接迁到 v19 的雅黑 UI 半粗。
+        // 仅 v12 之前的 .Heiti J 是旧版误存的族名，之后写下的同名字体按用户选择保留。
         if (version < 19)
         {
             var storedFont = settings.Playback.SubtitleFontFamily.Trim();
             if (storedFont.Length == 0
+                || (version < 12 && storedFont.Equals(".Heiti J", StringComparison.OrdinalIgnoreCase))
                 || storedFont.Equals("Microsoft YaHei", StringComparison.OrdinalIgnoreCase)
                 || storedFont.Equals("Noto Sans CJK SC", StringComparison.OrdinalIgnoreCase)
                 || storedFont.Equals("方正中等线简体", StringComparison.Ordinal)

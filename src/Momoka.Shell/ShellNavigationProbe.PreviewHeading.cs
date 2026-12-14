@@ -1,12 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -232,8 +224,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Actions.CaptureOpen = null;
             target?.StopPreviewHeadingMotion();
             if (source is not null) Call(source, "SuppressHoverDwell");
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             HomeMotion.ApplyPreference(savedMotion);
         }
 

@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -18,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = (request, _) => Task.FromResult(kind == MediaServerKind.Jellyfin
                 ? JellyfinResponse(request, poster) : ResumeResponse(request));
             await fixture.SelectAsync(kind: kind);
-            var frame = new Frame();
-            _root.Children.Add(frame);
+            var frame = AddProbeFrame();
             try
             {
                 frame.Navigate(typeof(LibraryPage), LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.Resume));
@@ -28,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
                 await RequireLibraryInsetsAsync(page, fixture);
                 foreach (var width in new[] { 1132, 760, 600 })
                 {
-                    ResizeProbeClient(width, 800);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 800);
                     var toolbar = Get<Grid>(page, "ToolbarSurface");
                     var controls = toolbar.TransformToVisual(page).TransformBounds(new(0, 0, toolbar.ActualWidth, toolbar.ActualHeight));
                     var title = Get<TextBlock>(page, "LibraryTitle");

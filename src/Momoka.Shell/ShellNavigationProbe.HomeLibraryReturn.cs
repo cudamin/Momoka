@@ -1,8 +1,4 @@
-using System.Net;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -25,30 +21,9 @@ internal sealed partial class ShellNavigationProbe
             ImageTags = new() { ["Primary"] = "poster-" + index },
             PosterPaths = index == 1 ? ["tile-a", "tile-b", "tile-c"] : []
         }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
-        fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Full;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
-        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
-        foreach (var row in fixture.Settings.Ui.HomeRows)
-            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
-        var picture = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
-        {
-            Id = "cover-return-film-" + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        await PrepareHomeReturnAsync(fixture, libraries, "cover-return-film-");
         var frame = new Frame { CacheSize = 2, IsHitTestVisible = false };
         var samples = new List<object>();
         var highContrast = new AccessibilitySettings().HighContrast;
@@ -130,8 +105,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
 

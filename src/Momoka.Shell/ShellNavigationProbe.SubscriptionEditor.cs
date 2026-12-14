@@ -1,10 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 
@@ -15,8 +9,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSubscriptionEditorAsync()
     {
         using var server = new MoviePilotJourneyServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var service = fixture.Services.GetRequiredService<MoviePilotService>();
         var subscription = (await service.SubscriptionsAsync(default)).Single(item => item.Id == 4);
@@ -75,8 +68,7 @@ internal sealed partial class ShellNavigationProbe
             Get<TextBox>(editor, "IncludeInput").Text = "WEB-DL";
             await LayoutAsync(editor);
             await SaveProbeScreenAsync("mp-editor-advanced-1000.png", PopupContaining(dialog));
-            ResizeInspect(520, 900);
-            await LayoutAsync(editor);
+            await LayoutAtWindowSizeAsync(editor, 520, 900);
             Require(editor.ActualWidth <= _root.ActualWidth && Get<Grid>(editor, "MatchFields").ColumnDefinitions.Count == 1,
                 "窄窗编辑表没有重排为单列");
             await SaveProbeScreenAsync("mp-editor-advanced-520.png", PopupContaining(dialog));

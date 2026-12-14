@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>搜索结果 AI 推荐的轻量状态；保留服务端结果索引，不暴露 AI 响应原文。</summary>

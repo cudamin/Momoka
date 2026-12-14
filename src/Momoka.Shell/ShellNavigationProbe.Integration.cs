@@ -1,15 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
-using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -23,9 +17,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Ui.EnableImmersive = true;
         await fixture.SelectAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -86,19 +78,14 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
     private async Task ShellIdentityAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var shell = AddProbeShell(fixture);
         var reply = Pending<bool>();
         var entered = Pending<bool>();
         async Task<HttpResponseMessage> LateLibraryAsync()
@@ -136,20 +123,15 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             reply.TrySetResult(true);
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
     private async Task ShellSwitchRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var original = fixture.Session.Capture();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var reply = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();
         ServerProfile Server(string host)
@@ -192,16 +174,13 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             reply.TrySetResult(Items(0, 0));
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
     private async Task ShellDirectoryRetryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var requests = 0;
         fixture.Transport.Reply = (request, _) =>
@@ -212,9 +191,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(requests == 1 ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
                 : Json(new { Items = new[] { new EmbyItem { Id = "retried", Name = "重试恢复的库", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" } } }));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -227,16 +204,13 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
     private async Task DiagnosticsEmptyAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-empty"));
         paths.EnsureCreated();
         var playback = new PlaybackService(fixture.Session, fixture.Settings,

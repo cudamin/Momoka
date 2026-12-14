@@ -11,6 +11,72 @@ internal static class SubscriptionFailureTests
 {
     internal static void Register()
     {
+        Test("浮层和脉冲独立退订，旧通知排队后反向与连点只响应当前订阅", () =>
+        {
+            Reset();
+            var panel = Target();
+            var icon = Target();
+            var surface = new SurfaceMotion(panel, horizontal: true);
+            var landed = 0;
+            try
+            {
+                surface.Enter(landed: () => landed++);
+                Assert.True(GlyphPulse.Play(icon));
+                Storyboard.Advance(40);
+                panel.DispatcherQueue.HasThreadAccess = icon.DispatcherQueue.HasThreadAccess = false;
+                UISettings.SetAnimationsEnabled(false);
+                UISettings.SetAnimationsEnabled(true);
+                Assert.Equal(2, panel.DispatcherQueue.PendingCount);
+                Assert.Equal(2, icon.DispatcherQueue.PendingCount);
+                panel.DispatcherQueue.HasThreadAccess = icon.DispatcherQueue.HasThreadAccess = true;
+                surface.Exit(offset: -9, landed: () => landed += 10);
+                Assert.True(GlyphPulse.Play(icon));
+                panel.DispatcherQueue.Drain();
+                icon.DispatcherQueue.Drain();
+                Assert.Equal(2, Storyboard.Count);
+                icon.RaiseUnload();
+                Assert.Equal(1, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+                AssertResting(icon);
+                UISettings.SetAnimationsEnabled(false);
+                Assert.Equal(10, landed);
+                Assert.Equal(-9d, ((TranslateTransform)panel.RenderTransform!).X);
+                Assert.Equal(0d, panel.Opacity);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+            }
+            finally { EndFixture(); }
+        });
+
+        Test("系统拒绝订阅时脉冲返回失败，浮层只落定一次并允许回调启动反向动画", () =>
+        {
+            Reset();
+            var panel = Target();
+            var icon = Target();
+            var surface = new SurfaceMotion(panel);
+            var landed = 0;
+            try
+            {
+                UISettings.ThrowAfterAdd = true;
+                Assert.False(GlyphPulse.Play(icon));
+                Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                surface.Enter(landed: () =>
+                {
+                    landed++;
+                    Assert.Equal(1d, panel.Opacity);
+                    UISettings.ThrowAfterAdd = false;
+                    surface.Exit(landed: () => landed += 10);
+                });
+                Assert.Equal(1, landed);
+                Assert.Equal(1, Storyboard.Count);
+                Assert.Equal(1, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+                Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+                Assert.Equal(11, landed);
+                Assert.Equal(0d, panel.Opacity);
+                Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+            }
+            finally { EndFixture(); }
+        });
+
         foreach (var kind in new[] { "Home", "Surface", "Glyph" })
             foreach (var after in new[] { false, true })
             {

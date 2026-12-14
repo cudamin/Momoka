@@ -1,8 +1,4 @@
-using Microsoft.UI.Xaml;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;

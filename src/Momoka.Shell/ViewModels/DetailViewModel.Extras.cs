@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;

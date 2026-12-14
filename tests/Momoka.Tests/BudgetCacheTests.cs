@@ -11,6 +11,67 @@ internal static class BudgetCacheTests
 {
     public static void Register()
     {
+        Test("预算缓存：单位成本和按数量计的缓存遵循相同的淘汰序列", () =>
+        {
+            var count = new LruCache<string, int>(3);
+            var size = new BudgetCache<string, int>(3, _ => 1);
+            void Check(string keys)
+            {
+                Assert.Equal(keys.Length, count.Count);
+                Assert.Equal(keys.Length, size.Count);
+                Assert.Equal(keys.Length, size.Bytes);
+                Assert.Equal(keys, string.Concat(count.Keys));
+                Assert.Equal(keys, string.Concat(size.Keys));
+            }
+            void Put(string key, int value, string keys)
+            {
+                count.Set(key, value);
+                Assert.True(size.Set(key, value));
+                Check(keys);
+            }
+
+            Put("a", 1, "a");
+            Put("b", 2, "ba");
+            Put("c", 3, "cba");
+            var savedCount = count.Keys;
+            var savedSize = size.Keys;
+            Put("a", 4, "acb");
+            Put("d", 5, "dac");
+            Assert.True(count.TryGet("a", out var left) && left == 4);
+            Assert.True(size.TryGet("a", out var right) && right == 4);
+            Check("adc");
+            Assert.False(count.TryGet("b", out left));
+            Assert.False(size.TryGet("b", out right));
+            Assert.Equal(0, left);
+            Assert.Equal(0, right);
+            Assert.True(count.Remove("d") && size.Remove("d"));
+            Assert.False(count.Remove("d"));
+            Assert.False(size.Remove("d"));
+            Check("ac");
+            count.Clear();
+            size.Clear();
+            Check("");
+            Put("x", 6, "x");
+            Assert.Equal("cba", string.Concat(savedCount));
+            Assert.Equal("cba", string.Concat(savedSize));
+        });
+
+        Test("预算缓存：计费失败保留旧值，换大值淘汰多项，超额替换只去掉同键", () =>
+        {
+            var cache = new BudgetCache<string, int>(10, v => v == -1 ? throw new InvalidOperationException() : v);
+            foreach (var key in new[] { "a", "b", "c", "d" }) Assert.True(cache.Set(key, 2));
+            Assert.Throws<InvalidOperationException>(() => cache.Set("b", -1));
+            Assert.Equal("dcba", string.Concat(cache.Keys));
+            Assert.Equal(8, cache.Bytes);
+            Assert.True(cache.Set("b", 8));
+            Assert.Equal("bd", string.Concat(cache.Keys));
+            Assert.Equal(10, cache.Bytes);
+            Assert.False(cache.Set("b", 11));
+            Assert.True(cache.TryGet("d", out var retained) && retained == 2);
+            Assert.Equal("d", string.Concat(cache.Keys));
+            Assert.Equal(2, cache.Bytes);
+        });
+
         Test("预算缓存：按成本累计，换值时替换旧成本", () =>
         {
             var cache = new BudgetCache<string, int>(100, value => value);

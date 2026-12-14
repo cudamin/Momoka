@@ -7,41 +7,18 @@ public static class AdditionalShortcuts
 {
     public static IReadOnlyList<string>? Command(string action) => action switch
     {
-        "screenshot" => ["screenshot", "scaled+subtitles"],
-        "screenshot-original" => ["screenshot", "video"],
-        "toggle-subtitle" => ["cycle", "sub-visibility"],
-        "subtitle-next" => ["cycle", "sid"],
+        // 只对原有的单命令动作提供参数。多步复位及其他菜单动作必须走完整 Plan。
+        "screenshot" or "screenshot-original" or "toggle-subtitle" or "subtitle-next" or "audio-next"
+            or "frame-forward" or "frame-backward" or "seek-start" or "revert-seek"
+            or "seek-backward-fine" or "seek-forward-fine" or "subtitle-seek-previous" or "subtitle-seek-next"
+            or "video-zoom-out" or "video-zoom-in" or "video-pan-left" or "video-pan-right" or "video-pan-up" or "video-pan-down"
+            or "subtitle-scale-down" or "subtitle-scale-up" or "subtitle-position-up" or "subtitle-position-down"
+            or "subtitle-render-style" or "subtitle-timing-fix" or "subtitle-ass-margins" or "subtitle-srt-margins"
+            or "subtitle-pgs-margins" or "subtitle-pgs-gray" or "subtitle-reload" or "toggle-ab-loop" or "toggle-loop"
+            => PlayerMenuCatalog.Commands.Single(node => node.Shortcut == action).Commands.Single().ToArray(),
         "subtitle-previous" => ["cycle", "sid", "down"],
-        "audio-next" => ["cycle", "aid"],
         "audio-previous" => ["cycle", "aid", "down"],
-        "frame-forward" => ["frame-step"],
-        "frame-backward" => ["frame-back-step"],
-        "seek-start" => ["seek", "0", "absolute+exact"],
-        "revert-seek" => ["revert-seek"],
-        "seek-backward-fine" => ["seek", "-1", "relative+exact"],
-        "seek-forward-fine" => ["seek", "1", "relative+exact"],
-        "subtitle-seek-previous" => ["sub-seek", "-1"],
-        "subtitle-seek-next" => ["sub-seek", "1"],
-        "video-zoom-out" => ["add", "video-zoom", "-0.1"],
-        "video-zoom-in" => ["add", "video-zoom", "0.1"],
         "video-zoom-reset" => ["set", "video-zoom", "0"],
-        "video-pan-left" => ["add", "video-pan-x", "-0.1"],
-        "video-pan-right" => ["add", "video-pan-x", "0.1"],
-        "video-pan-up" => ["add", "video-pan-y", "-0.1"],
-        "video-pan-down" => ["add", "video-pan-y", "0.1"],
-        "subtitle-scale-down" => ["add", "sub-scale", "-0.1"],
-        "subtitle-scale-up" => ["add", "sub-scale", "0.1"],
-        "subtitle-position-up" => ["add", "sub-pos", "-1"],
-        "subtitle-position-down" => ["add", "sub-pos", "1"],
-        "subtitle-render-style" => ["cycle", "sub-ass-override"],
-        "subtitle-timing-fix" => ["cycle", "sub-fix-timing"],
-        "subtitle-ass-margins" => ["cycle", "sub-ass-force-margins"],
-        "subtitle-srt-margins" => ["cycle", "sub-use-margins"],
-        "subtitle-pgs-margins" => ["cycle", "stretch-image-subs-to-screen"],
-        "subtitle-pgs-gray" => ["cycle", "sub-gray"],
-        "subtitle-reload" => ["sub-reload"],
-        "toggle-ab-loop" => ["ab-loop"],
-        "toggle-loop" => ["cycle-values", "loop-file", "inf", "no"],
         "show-stats" => ["script-binding", MpvStats.ShowOnceBinding],
         "toggle-stats" => ["script-binding", MpvStats.CycleBinding],
         _ => null,
@@ -63,22 +40,9 @@ public static class AdditionalShortcuts
         if (commands is null) return null;
         var notice = action switch
         {
-            "screenshot" or "screenshot-original" => "截图已保存到 ${screenshot-directory}",
-            "video-zoom-out" or "video-zoom-in" or "video-zoom-reset" => "画面缩放：${video-zoom}",
-            "video-pan-left" or "video-pan-right" or "video-pan-up" or "video-pan-down" or "video-pan-reset"
-                => "画面位置：${video-pan-x} / ${video-pan-y}",
-            "subtitle-scale-down" or "subtitle-scale-up" => "字幕缩放：${sub-scale}",
-            "subtitle-position-up" or "subtitle-position-down" => "字幕位置：${sub-pos}",
-            "subtitle-render-style" => "字幕渲染样式:${sub-ass-override}",
-            "subtitle-timing-fix" => "字幕时序修复:${sub-fix-timing}",
-            "subtitle-ass-margins" => "ass 字幕输出黑边:${sub-ass-force-margins}",
-            "subtitle-srt-margins" => "srt 字幕输出黑边:${sub-use-margins}",
-            "subtitle-pgs-margins" => "pgs 字幕输出黑边:${stretch-image-subs-to-screen}",
-            "subtitle-pgs-gray" => "pgs 字幕灰度:${sub-gray}",
-            "subtitle-reload" => "重载当前字幕",
-            "toggle-ab-loop" => "片段循环：${ab-loop-a} - ${ab-loop-b}",
+            "video-zoom-reset" => "画面缩放：${video-zoom}",
+            "video-pan-reset" => "画面位置：${video-pan-x} / ${video-pan-y}",
             "clear-ab-loop" => "片段循环：${ab-loop-a} - ${ab-loop-b}",
-            "toggle-loop" => "单片循环：${loop-file}",
             _ => ""
         };
         return new(PlayerMenuKind.Command, ShortcutCatalog.Label(action), commands, notice, []);

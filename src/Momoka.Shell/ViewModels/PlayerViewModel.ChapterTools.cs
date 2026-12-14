@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.Json;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;

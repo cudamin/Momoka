@@ -124,7 +124,6 @@ namespace Microsoft.UI.Xaml
     {
         public Thickness(double all) : this(all, all, all, all) { }
     }
-    public readonly record struct Duration(TimeSpan TimeSpan);
     public sealed class SizeChangedEventArgs(Windows.Foundation.Size previous, Windows.Foundation.Size current) : EventArgs
     {
         public Windows.Foundation.Size PreviousSize { get; } = previous;
@@ -555,24 +554,7 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseIn, EaseOut }
-    public sealed class CubicEase
-    {
-        public EasingMode EasingMode { get; set; }
-    }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public Duration Duration { get; set; }
-        public TimeSpan BeginTime { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public bool EnableDependentAnimation { get; set; }
-        public bool AutoReverse { get; set; }
-        public DependencyObject? Target { get; internal set; }
-        public string Property { get; internal set; } = "";
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         private static readonly List<Storyboard> Running = [];
         private static double _now;
@@ -582,11 +564,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
         public static int Count => Running.Count;
         public static IReadOnlyList<Storyboard> Active => Running;
         public static List<Storyboard> Begun { get; } = [];
-        public List<DoubleAnimation> Children { get; } = [];
         public event EventHandler<object>? Completed { add => _completed += value; remove => _completed -= value; }
         public int CompletionSubscriptionCount => _completed?.GetInvocationList().Length ?? 0;
-        public static void SetTarget(DoubleAnimation animation, DependencyObject target) => animation.Target = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.Property = property;
         public void Begin()
         {
             if (ThrowOnBegin) throw new InvalidOperationException("Injected Storyboard.Begin failure.");
@@ -611,7 +590,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             foreach (var animation in Children)
             {
                 var span = animation.Duration.TimeSpan.TotalMilliseconds * (animation.AutoReverse ? 2 : 1);
-                var elapsed = _now - _started - animation.BeginTime.TotalMilliseconds;
+                var elapsed = _now - _started - animation.BeginTime!.Value.TotalMilliseconds;
                 var progress = span <= 0 ? 1 : Math.Clamp(elapsed / span, 0, 1);
                 if (progress < 1) finished = false;
 

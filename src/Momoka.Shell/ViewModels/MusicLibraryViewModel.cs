@@ -27,8 +27,7 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     [ObservableProperty] public partial string Title { get; set; } = UiText.Translate("音乐");
     [ObservableProperty] public partial string Search { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TrackViewVisibility))]
-    [NotifyPropertyChangedFor(nameof(WallVisibility))]
+    [NotifyPropertyChangedFor(nameof(TrackViewVisibility), nameof(WallVisibility))]
     public partial MusicSection Section { get; set; }
     [ObservableProperty] public partial bool MoreAvailable { get; set; }
     [ObservableProperty] public partial string CountLabel { get; set; } = "";

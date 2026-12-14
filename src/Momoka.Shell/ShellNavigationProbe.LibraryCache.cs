@@ -1,8 +1,4 @@
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Foundation;
@@ -13,8 +9,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceLibraryCacheAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var held = Pending<bool>();
         var holdNewLibrary = false;
         var reads = 0;

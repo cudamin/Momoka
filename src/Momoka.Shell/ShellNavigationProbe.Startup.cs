@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -16,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var motion = HomeMotion.PreferenceEnabled;
         var savedTheme = ThemeHost.Current;
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         // 先消费恢复账号时随附的一次性目录，让本次启动确实需要读取目录。
         await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         var directory = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -124,9 +118,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(motion);
             Call(shell, "StopMoviePilotMonitoring");
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ThemeHost.Apply(savedTheme);
             ResizeInspect(1420, 980);
         }

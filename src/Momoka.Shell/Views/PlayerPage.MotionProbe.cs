@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml;
-
 namespace Momoka.Shell.Views;
 
 public sealed partial class PlayerPage

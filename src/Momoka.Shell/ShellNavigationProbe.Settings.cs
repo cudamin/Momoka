@@ -17,7 +17,6 @@ using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
-using Momoka.Updates;
 
 namespace Momoka.Shell;
 
@@ -47,15 +46,9 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-motion"));
         paths.EnsureCreated();
         // 本例测动效，不扫描机器上的数千字体；给现有缓存放入空目录，字体扫描另有专项探针。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var evidence = new List<string> { $"系统动画：{HomeMotion.AnimationsEnabled}" };
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings), new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         var sections = page.ViewModel.Sections.ToArray();
         _root.Children.Add(page);
@@ -68,8 +61,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1100, 760 })
             {
                 BeginSettingsFixtureVisit(page);
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 var content = Get<Grid>(page, "SettingsContent");
                 var began = false;
                 var startReading = "未观察到动画开始";
@@ -200,9 +192,7 @@ internal sealed partial class ShellNavigationProbe
                 await WaitForSettingsSettledAsync(page); // 分组入场动画先落定，别处同款等待。
                 AssertSettingsSettled(page);
                 await SaveReturnFrameAsync(page, $"settings-player-sections-{width}.png");
-                page.SelectedCategory = "播放行为";
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page, "播放行为");
                 AssertSettingsSettled(page);
                 await SaveReturnFrameAsync(page, $"settings-playback-sections-{width}.png");
                 foreach (var (title, file) in new[] { ("资源筛选", $"settings-playback-resource-{width}.png"), ("截图", $"settings-playback-screenshot-{width}.png") })
@@ -246,23 +236,14 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-placement"));
         paths.EnsureCreated();
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
         {
             BeginSettingsFixtureVisit(page);
-            page.SelectedCategory = "主页";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "主页");
             AssertSettingsSettled(page);
 
             var row = page.ViewModel.Sections.Where(section => section.Category == "主页")
@@ -297,8 +278,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 await WaitForSettingsSettledAsync(page);
                 AssertSettingsSettled(page);
                 combo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
@@ -331,19 +311,13 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-startup"));
         paths.EnsureCreated();
-        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
 
         // 先把它摆成「机器上开着」：这一行的初值只能来自那台机器的事实，写死一个「关」在这一步就露馅。
         Require(fixture.Startup.Apply(true) && fixture.Startup.IsEnabled, "假启动项没有摆成开着");
 
+        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -425,8 +399,7 @@ internal sealed partial class ShellNavigationProbe
 
             async Task SettleAsync()
             {
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page);
                 AssertSettingsSettled(page);
             }
         }
@@ -445,8 +418,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task SettingsAdministrationGateAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Capabilities.AdminPages =
         [
             new() { Name = "cinemaintros", DisplayName = "Cinema Intros", Href = "configurationpage?name=cinemamode", MenuSection = "server", MenuIcon = "movie", EnableInMainMenu = true },
@@ -458,15 +430,8 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-gate"));
         paths.EnsureCreated();
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -568,8 +533,7 @@ internal sealed partial class ShellNavigationProbe
             Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "Jellyfin 左栏分组与平铺名单对不上");
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories)
                     && picker.ItemsSource is IEnumerable<SettingsCategoryEntry> jellyfinEntries && jellyfinEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
                     "Jellyfin 宽窄导航分类不一致");
@@ -656,8 +620,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories)
                     && picker.ItemsSource is IEnumerable<SettingsCategoryEntry> fnNasEntries && fnNasEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
                     "飞牛影视宽窄导航分类不一致");
@@ -752,24 +715,15 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-multi"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
-            _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
         {
             BeginSettingsFixtureVisit(page);
             await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             var groups = page.ViewModel.CategoryGroups;
             Require(groups.Select(group => group.Name).SequenceEqual(new[] { "Momoka", sourceA.Label, sourceB.Label, sourceC.Label }),
@@ -941,8 +895,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task ServersPageSummaryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         await fixture.SelectAsync("b.invalid", "b");
 
         // 探针窗口里页面入场动画不跑完时，实屏截图会拍到上一页的残影；与服务器控制台那条一样关掉动画再等落定。
@@ -994,12 +947,10 @@ internal sealed partial class ShellNavigationProbe
             // 服务器页的证据用页面渲染图；它是渲染结果，不冒充实屏。
             await SaveRenderAsync(page, "servers-summary-render.png");
 
-            ResizeInspect(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 760, 900);
             await LayoutAsync(page);
             await SaveRenderAsync(page, "servers-summary-760-render.png");
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             // 排序菜单与两层拖拽：这里不注入鼠标，直接走与拖拽事件相同的 VM 入口，验证顺序写回设置。
             Require(page.BuildServerSortMenu().SequenceEqual(["手动排序（拖拽调整）", "服务器与账号名称", "在线状态"]),
@@ -1070,11 +1021,9 @@ internal sealed partial class ShellNavigationProbe
 
             await LayoutAsync(page);
             await SaveRenderAsync(page, "servers-summary-multi-account-render.png");
-            ResizeInspect(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 760, 900);
             await SaveRenderAsync(page, "servers-summary-multi-account-760-render.png");
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             var login = Descendants(onlineCard).OfType<Button>().Single(button =>
                 ReferenceEquals(button.Command, page.ViewModel.LoginAccountCommand) && ReferenceEquals(button.CommandParameter, onlineRow));
@@ -1339,6 +1288,13 @@ internal sealed partial class ShellNavigationProbe
     private static Task WaitForSettingsRowsLoadedAsync(SettingsPage page, ItemsControl rows) => UntilAsync(() =>
         rows.IsLoaded && Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").ContainsKey(rows));
 
+    internal static async Task LayoutSettingsAsync(SettingsPage page, string? category = null)
+    {
+        if (category is not null) page.SelectedCategory = category;
+        await LayoutAsync(page);
+        await WaitForSettingsSettledAsync(page);
+    }
+
     private static Task WaitForSettingsSettledAsync(SettingsPage page) => UntilAsync(() =>
         page.IsLoaded
         && Get<Grid>(page, "SettingsContent").Opacity == 1
@@ -1394,8 +1350,7 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(restoredCombo, combo) && ReferenceEquals(restoredRow, row), "切管线替换了上级选择器");
             restoredCombo.SelectedItem = restoredRow.Choices[integrated ? 0 : 1];
             await UntilAsync(() => fixture.Settings.Mpv.Pipeline == original);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(fixture.Settings.Mpv.Pipeline == original, "切回原管线没有保存选择");
             AssertGraphicsApi(page, fixture);
             Require(fixture.Settings.Video.GpuApi == originalApi, "切回后丢失了原先的图形接口");
@@ -1416,14 +1371,8 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"video-settings-{width}"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         _root.Children.Add(page);
         try
         {
@@ -1458,8 +1407,7 @@ internal sealed partial class ShellNavigationProbe
             page.SelectedCategory = "视频输出";
             // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
             // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             var scroll = Descendants(page).OfType<ScrollViewer>().Single(view => view.Name == "SettingsScroll");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
@@ -1473,30 +1421,26 @@ internal sealed partial class ShellNavigationProbe
                 "手动目录应为自动入口、八个原有档位和 Anime4K");
             var anime = choice.Choices.Single(item => item.Label == "Anime4K · 柔化修复");
             combo.SelectedItem = anime;
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(shaders.ManualGroup == "anime4k" && ReferenceEquals(combo.SelectedItem, choice.Selected),
                 "真实 ComboBox 选择 Anime4K 没有落到保存偏好");
             AssertAxes(false);
             Require(shaders.Gpu == GpuTier.Low && !shaders.AutoAnimeProfile && !shaders.RestoreVintageSources,
                 "隐藏无效设置时不许改写原偏好");
             combo.SelectedItem = choice.Choices[0];
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertAxes(true);
             Require(shaders.ManualGroup == "" && shaders.Gpu == GpuTier.Low
                 && !shaders.AutoAnimeProfile && !shaders.RestoreVintageSources, "恢复自动后原值丢失");
             combo.SelectedItem = anime;
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertAxes(false);
             shaders.Gpu = GpuTier.High;
             await page.ViewModel.ReloadAsync();
             page.SelectedCategory = "视频输出";
             // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
             // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
             choice = page.ViewModel.Sections.Single(section => section.Title == "画质与着色器")
@@ -1517,9 +1461,7 @@ internal sealed partial class ShellNavigationProbe
             shaders.AutoAnimeProfile = true;
             shaders.AutoAnime4K = true;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "视频输出");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
             var autoRow = page.ViewModel.Sections.Single(section => section.Title == "画质与着色器")
@@ -1781,8 +1723,7 @@ internal sealed partial class ShellNavigationProbe
         }
         async Task SettleAsync()
         {
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertSettingsSettled(page);
         }
         async Task PickLabelAsync(string label, string choice)
@@ -1830,16 +1771,10 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-mp-anibt"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.AniBtEnabled = true;
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings), new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try

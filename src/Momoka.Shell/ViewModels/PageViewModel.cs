@@ -157,6 +157,12 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
 
     protected static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
+    // 绑定和命令监听器可能同步重算页面状态。按调用方的次序逐项通知，不合并重复项。
+    protected void AnnounceLayout(params ReadOnlySpan<string> properties)
+    {
+        foreach (var property in properties) OnPropertyChanged(property);
+    }
+
     /// <summary>
     /// Starts a load and hands back its token, cancelling whatever was already in flight.
     /// <para>

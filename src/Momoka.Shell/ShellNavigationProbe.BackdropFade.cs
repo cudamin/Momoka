@@ -1,15 +1,8 @@
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace Momoka.Shell;
 
@@ -74,8 +67,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task BackdropFadeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         // 非16:9图覆盖首次解码比例从兜底切到真实值的时序。
         var image = await BackdropEdgeImageAsync();
@@ -215,8 +207,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ThemeHost.Apply(savedTheme);
             HomeMotion.ApplyPreference(motion);
             ResizeInspect(1420, 980);
@@ -278,15 +269,6 @@ internal sealed partial class ShellNavigationProbe
                 pixels[at + 2] = (byte)(bright ? 245 : 100);
                 pixels[at + 3] = 255;
             }
-        using var stream = new InMemoryRandomAccessStream();
-        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, width, height, 96, 96, pixels);
-        await encoder.FlushAsync();
-        stream.Seek(0);
-        using var reader = new DataReader(stream);
-        await reader.LoadAsync((uint)stream.Size);
-        var bytes = new byte[stream.Size];
-        reader.ReadBytes(bytes);
-        return bytes;
+        return await EncodeFixturePngAsync(pixels, width, height);
     }
 }

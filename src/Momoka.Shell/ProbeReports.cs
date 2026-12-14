@@ -131,7 +131,7 @@ internal sealed class ShellProbeReport
     {
         if (section is null)
         {
-            _checks.Add(new Check("探针分区", false, $"用例「{name}」没有分区；请在 ShellNavigationProbe.Sections.cs 登记或显式传入 section"));
+            _checks.Add(new Check("探针分区", false, $"用例「{name}」没有分区，请在调用处显式传入 section"));
             Save();
             return;
         }

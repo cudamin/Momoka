@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Controls;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 
@@ -32,8 +31,7 @@ internal sealed partial class ShellNavigationProbe
         var readings = new List<(int Width, int Columns, int Live, double Available, double Card)>();
         foreach (var width in new[] { 760, 1240 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(wall);
+            await LayoutAtClientSizeAsync(wall, width, 900);
             // 窗口尺寸变了之后要对三拍：版面按新宽度铺格子 → 这里把格宽交给面板 → 卡片按新格子重画。
             // 等面板真换成按当前可用宽度算出来的那个数；等不到就是没接上，下面几条断言会把读数一起报出来。
             try
@@ -67,7 +65,6 @@ internal sealed partial class ShellNavigationProbe
         Require(wide.Columns > narrow.Columns,
             $"窗口从 {narrow.Width} 宽到 {wide.Width} 宽，订阅墙没有多排出一列"
             + $"（{narrow.Columns} 列 → {wide.Columns} 列，墙 {narrow.Available:0} → {wide.Available:0}）");
-        ResizeProbeClient(1240, 900);
-        await LayoutAsync(wall);
+        await LayoutAtClientSizeAsync(wall, 1240, 900);
     }
 }

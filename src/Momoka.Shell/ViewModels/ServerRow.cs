@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Localization;

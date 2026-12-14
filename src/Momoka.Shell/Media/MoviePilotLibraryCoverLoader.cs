@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.MoviePilot;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;

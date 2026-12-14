@@ -10,6 +10,22 @@ internal static class SettingsLayoutTests
 
     internal static void Register()
     {
+        TestHarness.Test("设置布局：导航与托管页把剩余高度留给分类、日志、账号和内容", () =>
+        {
+            var settings = Page("SettingsPage.xaml");
+            Assert.Equal("Auto,*", Rows(Named(settings, "SettingsLayout")));
+            Assert.Equal("Auto,*", Rows(Named(settings, "SettingsBody")));
+            Assert.Equal("Auto,Auto,Auto,*", Rows(Named(settings, "SettingsNavigation")));
+            Assert.Equal("200", Named(settings, "SettingsNavColumn").Attribute("Width")?.Value);
+            Assert.Equal("Auto,Auto,Auto,Auto,*", Rows(Named(Page("ServersPage.xaml"), "PageLayout")));
+            Assert.Equal("Auto,Auto,*", Rows(Named(Page("DiagnosticsPage.xaml"), "PageLayout")));
+            Assert.Equal("Auto,Auto,*", Rows(Named(Page("NotificationsPage.xaml"), "PageLayout")));
+            Assert.Equal("Auto,*", Rows(Named(Page("DashboardPage.xaml"), "PageLayout")));
+
+            static string Rows(XElement grid) => grid.Attribute("RowDefinitions")?.Value
+                ?? string.Join(",", grid.Element(grid.Name.Namespace + "Grid.RowDefinitions")!.Elements()
+                    .Select(row => row.Attribute("Height")!.Value));
+        });
         TestHarness.Test("详情卡片排序表：弹簧拖拽有完整开始结束与卸载处理", () =>
         {
             var document = Page("SettingsPage.xaml");

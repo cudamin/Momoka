@@ -73,6 +73,9 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("ShellThemeSubscriptions() == 1", probe);
             Assert.Contains("Call(shell, \"StopMoviePilotMonitoring\");", probe);
             Assert.Contains("shell.Unloaded += OnShellUnloaded;", probe);
+            var subscribed = probe.IndexOf("shell.Unloaded += OnShellUnloaded;", StringComparison.Ordinal);
+            var removed = probe.IndexOf("RemoveProbeShell(shell);", StringComparison.Ordinal);
+            Assert.True(removed > subscribed && removed < probe.IndexOf("await unloaded.Task.WaitAsync", StringComparison.Ordinal));
             Assert.Contains("if (completed) await unloaded.Task.WaitAsync(TimeSpan.FromSeconds(3));", probe);
             Assert.Contains("finally { shell.Unloaded -= OnShellUnloaded; }", probe);
             Assert.Contains("!shell.IsLoaded && ShellThemeSubscriptions() == 0", probe);

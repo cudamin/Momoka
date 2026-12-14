@@ -1,9 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using Momoka.Infrastructure;
 
 namespace Momoka.FnNas;
 
@@ -145,21 +144,8 @@ public sealed class FnNasHttp : IDisposable
         return envelope["data"]?.DeepClone();
     }
 
-    private static async Task<byte[]> ReadLimitedAsync(HttpContent content, int limit, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > limit) throw new FnNasApiException("飞牛影视响应超过大小限制");
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        while (true)
-        {
-            var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (count == 0) break;
-            if (output.Length + count > limit) throw new FnNasApiException("飞牛影视响应超过大小限制");
-            output.Write(buffer, 0, count);
-        }
-        return output.ToArray();
-    }
+    private static Task<byte[]> ReadLimitedAsync(HttpContent content, int limit, CancellationToken cancellationToken) =>
+        BoundedResponse.ReadAsync(content, limit, cancellationToken, static () => new FnNasApiException("飞牛影视响应超过大小限制"));
 
     public void Dispose() => _http.Dispose();
 }

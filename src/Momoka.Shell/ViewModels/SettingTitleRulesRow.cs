@@ -44,12 +44,16 @@ public sealed partial class SettingTitleRulesRow : SettingRow
 
     private void Adopt(string term, TitlePreference state)
     {
-        Rules.Add(new TitleRuleChoice(term, state)
+        var choice = new TitleRuleChoice(term, state)
         {
             Changed = Commit,
-            Remove = row => Rules.Remove(row),
-            Shift = Shift
-        });
+            Remove = row => Rules.Remove(row)
+        };
+        choice.Shift = delta =>
+        {
+            if (_dragOrder is null) OrderedChoice.Move(Rules, choice, delta);
+        };
+        Rules.Add(choice);
     }
 
     [RelayCommand]
@@ -59,14 +63,6 @@ public sealed partial class SettingTitleRulesRow : SettingRow
         NewTerm = string.Empty;
         if (term.Length == 0 || Rules.Any(rule => string.Equals(rule.Term, term, StringComparison.OrdinalIgnoreCase))) return;
         Adopt(term, TitlePreference.Neutral);
-    }
-
-    private void Shift(TitleRuleChoice rule, int offset)
-    {
-        if (_dragOrder is not null) return;
-        var from = Rules.IndexOf(rule);
-        var to = from + offset;
-        if (from >= 0 && to >= 0 && to < Rules.Count) Rules.Move(from, to);
     }
 
     private void OnRulesChanged(object? sender, NotifyCollectionChangedEventArgs args)
@@ -80,8 +76,7 @@ public sealed partial class SettingTitleRulesRow : SettingRow
         for (var index = 0; index < Rules.Count; index++)
         {
             Rules[index].Position = index + 1;
-            Rules[index].CanUp = index > 0;
-            Rules[index].CanDown = index < Rules.Count - 1;
+            Rules[index].MarkArrows(index, Rules.Count);
         }
     }
 
@@ -157,7 +152,7 @@ public sealed partial class SettingTitleRulesRow : SettingRow
 }
 
 /// <summary>一条关键词及其优先／默认／候补态度，附带鼠标拖拽之外的键盘排序入口。</summary>
-public sealed partial class TitleRuleChoice : ObservableObject
+public sealed partial class TitleRuleChoice : OrderedChoice
 {
     private static readonly TitlePreference[] Order =
         [TitlePreference.Prefer, TitlePreference.Neutral, TitlePreference.Exclude];
@@ -177,57 +172,44 @@ public sealed partial class TitleRuleChoice : ObservableObject
     public string RemoveName => UiText.Format("删除 {0}", Term);
     internal Action? Changed { get; set; }
     internal Action<TitleRuleChoice>? Remove { get; set; }
-    internal Action<TitleRuleChoice, int>? Shift { get; set; }
 
     [ObservableProperty]
     public partial int Position { get; set; }
 
     [ObservableProperty]
-    public partial bool CanUp { get; set; }
-
-    [ObservableProperty]
-    public partial bool CanDown { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedState))]
-    [NotifyPropertyChangedFor(nameof(DisplaySelectedState))]
+    [NotifyPropertyChangedFor(nameof(SelectedState), nameof(DisplaySelectedState))]
     public partial int StateIndex { get; set; }
+
+    private int SelectedIndex => StateIndex >= 0 && StateIndex < Order.Length ? StateIndex : 1;
 
     public string? DisplaySelectedState
     {
-        get => DisplayStateLabels[StateIndex is >= 0 and < 3 ? StateIndex : 1];
-        set
-        {
-            if (value is null) return;
-            for (var index = 0; index < DisplayStateLabels.Count; index++)
-                if (DisplayStateLabels[index] == value)
-                {
-                    StateIndex = index;
-                    return;
-                }
-        }
+        get => DisplayStateLabels[SelectedIndex];
+        set => SelectState(DisplayStateLabels, value);
     }
 
     // ComboBox 在填充或回收 ItemsSource 时会先清空选择。用选项对象绑定并忽略这个 null，
     // 避免 SelectedIndex 的临时 -1 回写，把新加的「默认」误当成排在第一档的「优先」。
     public string? SelectedState
     {
-        get => StateLabels[StateIndex is >= 0 and < 3 ? StateIndex : 1];
-        set
+        get => StateLabels[SelectedIndex];
+        set => SelectState(StateLabels, value);
+    }
+
+    private void SelectState(IReadOnlyList<string> labels, string? value)
+    {
+        if (value is null) return;
+        for (var index = 0; index < labels.Count; index++)
         {
-            if (value is null) return;
-            for (var index = 0; index < StateLabels.Count; index++)
-                if (StateLabels[index] == value)
-                {
-                    StateIndex = index;
-                    return;
-                }
+            if (labels[index] != value) continue;
+            StateIndex = index;
+            return;
         }
     }
 
     public TitlePreference State
     {
-        get => Order[StateIndex is >= 0 and < 3 ? StateIndex : 1];
+        get => Order[SelectedIndex];
         set
         {
             var index = Array.IndexOf(Order, value);
@@ -236,12 +218,6 @@ public sealed partial class TitleRuleChoice : ObservableObject
     }
 
     partial void OnStateIndexChanged(int value) => Changed?.Invoke();
-
-    [RelayCommand]
-    private void Up() => Shift?.Invoke(this, -1);
-
-    [RelayCommand]
-    private void Down() => Shift?.Invoke(this, 1);
 
     [RelayCommand]
     private void RemoveSelf() => Remove?.Invoke(this);

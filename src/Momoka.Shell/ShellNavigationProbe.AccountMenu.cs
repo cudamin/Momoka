@@ -1,13 +1,5 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -31,9 +23,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.AggregateMode = false;
         fixture.Session.ApplyAggregateMode();
         await VerifyServersPageVisibilityAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var menu = Get<Flyout>(shell, "AccountMenu");
         var topMost = _window!.TopMost;
         _window.TopMost = true;
@@ -124,8 +114,7 @@ internal sealed partial class ShellNavigationProbe
             await HideMenuAsync();
             foreach (var width in new[] { 1100, 760, 1100, 760 })
             {
-                ResizeProbeClient(width, 850);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 850);
                 var normalWidth = await PhotographAsync("off");
                 await ToggleModeAsync();
                 await SourcesReadyAsync(2);
@@ -341,8 +330,7 @@ internal sealed partial class ShellNavigationProbe
 
         async Task VerifyServersPageVisibilityAsync()
         {
-            var host = new Frame();
-            _root.Children.Add(host);
+            var host = AddProbeFrame();
             var originalServers = fixture.Settings.Servers.ToArray();
             ServersPage? page = null;
             try

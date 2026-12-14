@@ -1,8 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Interop;
 using Momoka.Services;
@@ -78,8 +75,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 2);
                 foreach (var width in new[] { 1100, 760 })
                 {
-                    ResizeProbeClient(width, 800);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 800);
                     // 第一张长菜单覆盖客户区左下取样点，原生 Popup 的根 HWND 与宿主不同。
                     // 第二张真实成员的菜单具有相同权限/关系，截图保留严格宿主遮挡守卫。
                     await OpenMenuAsync("collection-second");

@@ -1,11 +1,5 @@
 using System.Reflection;
 using System.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -33,9 +27,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(ThemeHost.ColorOf(dictionary, entry.Key) == ThemeHost.ToColor(entry.Pick(theme)),
                         $"{theme.Id}/{dictionary}/{entry.Key} 未由真实 ThemeHost 更新");
 
-            page.SelectedCategory = "主页";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "主页");
             var search = Get<AutoSuggestBox>(page, "SettingsSearchBox");
             AssertBackground(search.Background, "设置搜索外层");
             var searchInput = Descendants(search).OfType<TextBox>().Single();
@@ -87,18 +79,14 @@ internal sealed partial class ShellNavigationProbe
             reads.AppendLine($"数字框失焦恢复：控件面={controlFill}");
             await CaptureAsync($"settings-inputs-restored-{theme.Id}-{width}", page);
 
-            page.SelectedCategory = "播放行为";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "播放行为");
             var pathInput = Descendants(page).OfType<TextBox>().Single(control =>
                 AutomationProperties.GetName(control) == "截图保存目录");
             AssertRadius(pathInput, "设置文本输入框");
             await FocusAsync(pathInput, "设置文本输入框");
             await AssertTextBorderAsync(pathInput, "设置文本输入框");
             await CaptureAsync($"settings-text-radius-{theme.Id}-{width}", page);
-            page.SelectedCategory = "主页";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "主页");
             searchInput = Descendants(search).OfType<TextBox>().Single();
 
             var name = "猫与龙";

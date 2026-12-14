@@ -450,44 +450,14 @@ public sealed partial class PlaybackService(
         finally { _subtitleStyleGate.Release(); }
     }
 
-    public async Task<IReadOnlyList<MpvTrack>> GetTracksAsync()
-    {
-        var handle = _current;
-        if (handle is null) return [];
-        var generation = Generation;
-        try
-        {
-            var tracks = await handle.GetTracksAsync(CancellationToken.None).ConfigureAwait(false);
-            return IsCurrent(handle, generation) ? tracks : [];
-        }
-        catch (Exception error) { Log.Warn(Category, "读取 mpv 轨道列表失败", error); return []; }
-    }
+    public Task<IReadOnlyList<MpvTrack>> GetTracksAsync() =>
+        ReadCurrentAsync(static (handle, _) => handle.GetTracksAsync(CancellationToken.None), [], failure: "读取 mpv 轨道列表失败");
 
-    public async Task<IReadOnlyList<SkipChapter>> GetChaptersAsync()
-    {
-        var handle = _current;
-        if (handle is null) return [];
-        var generation = Generation;
-        try
-        {
-            var chapters = await handle.GetChaptersAsync(CancellationToken.None).ConfigureAwait(false);
-            return IsCurrent(handle, generation) ? chapters : [];
-        }
-        catch (Exception error) { Log.Warn(Category, "读取 mpv 章节列表失败", error); return []; }
-    }
+    public Task<IReadOnlyList<SkipChapter>> GetChaptersAsync() =>
+        ReadCurrentAsync(static (handle, _) => handle.GetChaptersAsync(CancellationToken.None), [], failure: "读取 mpv 章节列表失败");
 
-    public async Task<double?> GetNumberAsync(string name)
-    {
-        var handle = _current;
-        if (handle is null) return null;
-        var generation = Generation;
-        try
-        {
-            var value = await handle.GetNumberAsync(name, CancellationToken.None).ConfigureAwait(false);
-            return IsCurrent(handle, generation) ? value : null;
-        }
-        catch (Exception error) { Log.Warn(Category, $"读取 mpv 属性 {name} 失败", error); return null; }
-    }
+    public Task<double?> GetNumberAsync(string name) =>
+        ReadCurrentAsync(static (handle, key) => handle.GetNumberAsync(key, CancellationToken.None), null, name);
 
     public Task<string?> GetTextAsync(string name)
     {
@@ -511,17 +481,25 @@ public sealed partial class PlaybackService(
     /// 再按名去读 <c>metadata/by-key/…</c>。读不到、没有控制通道或已经换代都返回 null，
     /// 调用方按「没有这条属性」处理，不把空表当成确证。
     /// </summary>
-    public async Task<IReadOnlyList<string>?> GetStringListAsync(string name)
+    public Task<IReadOnlyList<string>?> GetStringListAsync(string name) =>
+        ReadCurrentAsync(static (handle, key) => handle.GetStringListAsync(key, CancellationToken.None), null, name);
+
+    private async Task<T> ReadCurrentAsync<T>(Func<IPlaybackHandle, string, Task<T>> read, T fallback,
+        string name = "", string? failure = null)
     {
         var handle = _current;
-        if (handle is null) return null;
+        if (handle is null) return fallback;
         var generation = Generation;
         try
         {
-            var values = await handle.GetStringListAsync(name, CancellationToken.None).ConfigureAwait(false);
-            return IsCurrent(handle, generation) ? values : null;
+            var value = await read(handle, name).ConfigureAwait(false);
+            return IsCurrent(handle, generation) ? value : fallback;
         }
-        catch (Exception error) { Log.Warn(Category, $"读取 mpv 属性 {name} 失败", error); return null; }
+        catch (Exception error)
+        {
+            Log.Warn(Category, failure ?? $"读取 mpv 属性 {name} 失败", error);
+            return fallback;
+        }
     }
 
     public async Task<bool> CommandAsync(params string[] arguments)

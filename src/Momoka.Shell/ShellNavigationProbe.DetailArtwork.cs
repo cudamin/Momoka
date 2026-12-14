@@ -1,8 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -12,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task DetailArtworkActionsAsync(string type)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var item = type switch
         {
             EmbyItemType.Series => Series(),
@@ -42,9 +37,8 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/Episodes", StringComparison.Ordinal)) return Json(new { Items = new[] { episode } });
             return FakeTransport.Standard(request);
         };
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
@@ -159,13 +153,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, $"detail-no-art-{type}.txt"), readings); }
-            finally
-            {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, $"detail-no-art-{type}.txt", readings);
         }
     }
 }

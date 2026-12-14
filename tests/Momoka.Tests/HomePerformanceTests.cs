@@ -80,6 +80,9 @@ internal static class HomePerformanceTests
                     var library = shell.Get<object>(home, "LibraryShelf");
                     shell.Invoke(home, "SetLibraryOverlay", true);
                     Assert.True(shell.Get<bool>(home, "LibraryOnBanner"));
+                    var shelves = shell.Get<INotifyCollectionChanged>(home, "Shelves");
+                    var changes = new List<NotifyCollectionChangedEventArgs>();
+                    shelves.CollectionChanged += (_, args) => changes.Add(args);
                     var slow = fixture.Transport.HomeResumeGates["b"] = new Gate(true);
                     var refresh = (Task)shell.Invoke(home, "ReloadAsync")!;
                     try
@@ -94,6 +97,10 @@ internal static class HomePerformanceTests
                     await Supplement(home);
                     Assert.False(shell.Get<bool>(home, "LibraryOnBanner"));
                     Assert.Equal(1, Rows(home).Count(row => ReferenceEquals(row, library)));
+                    var restored = changes.Single();
+                    Assert.Equal(NotifyCollectionChangedAction.Add, restored.Action);
+                    Assert.Equal(shell.Get<int>(home, "LibraryFlowIndex"), restored.NewStartingIndex);
+                    Assert.True(ReferenceEquals(library, restored.NewItems![0]));
                     shell.Invoke(home, "SetLibraryOverlay", true);
                     Assert.False(shell.Get<bool>(home, "LibraryOnBanner"), "失效的压上请求不能绕过有效版式");
                     Assert.Equal(HomeLibraryPlacement.OnCarousel, fixture.Settings.Settings.Ui.HomeLibraryPlacement);

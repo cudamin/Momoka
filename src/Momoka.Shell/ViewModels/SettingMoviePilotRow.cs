@@ -1,7 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
-using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -77,8 +75,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
 
     /// <summary>True while a test is in flight, so the button disables itself instead of queueing calls.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TestLabel))]
-    [NotifyPropertyChangedFor(nameof(CanTest))]
+    [NotifyPropertyChangedFor(nameof(TestLabel), nameof(CanTest))]
     public partial bool Testing { get; set; }
 
     [ObservableProperty]

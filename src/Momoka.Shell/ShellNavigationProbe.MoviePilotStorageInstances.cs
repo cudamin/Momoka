@@ -1,10 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -16,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotStorageInstancesAsync()
     {
         var transport = new MoviePilotStorageProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var movie = new EmbyItem
         {

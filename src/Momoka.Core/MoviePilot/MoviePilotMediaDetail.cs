@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed record MoviePilotMediaSeason(int Number, string Name, int EpisodeCount, string AirDate, string PosterUrl, double? Vote)

@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Views;
@@ -17,6 +18,8 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine("源链接音乐页面与Shell导航；Frame/ViewModel是边界，无窗口、登录或媒体请求");
+        RegisterPanelShots();
+        RegisterProbeFrames();
         foreach (var mode in new[] { NavigationMode.New, NavigationMode.Back, NavigationMode.Forward })
         {
             Test("音乐根页实际导航恢复目的地/" + mode, () =>
@@ -134,6 +137,151 @@ internal static class Program
             { shell.ContentFrame.Content!.Tag = tag; shell.AdoptForTest(); Assert.Null(shell.CurrentForTest); }
         });
         return TestHarness.Run();
+    }
+
+    private static void RegisterProbeFrames()
+    {
+        foreach (var fail in new[] { false, true })
+        {
+            Test("详情探针在原框换到特别篇后先释放当前页再卸载/" + (fail ? "异常" : "正常"), () =>
+            {
+                using var fixture = new Fixture();
+                var probe = new ShellNavigationProbe();
+                var error = new InvalidOperationException("匿名检查失败");
+                var pages = new List<DetailPage>();
+                var check = probe.CheckAsync(async frame =>
+                {
+                    foreach (var id in new[] { "sp-s1-e1", "sp-s0-e1" })
+                    {
+                        if (pages.Count > 0) pages.Single().Release();
+                        var item = new EmbyItem { Id = id };
+                        var pending = probe.DetailAsync(frame, fixture, item);
+                        var page = (DetailPage)frame.Content!;
+                        pages.Add(page);
+                        page.Releasing = () => Assert.True(probe.Frames.Single() == frame);
+                        Assert.Equal(new DetailRequest { Services = fixture, Item = item }, page.NavigationRequest);
+                        Assert.False(pending.IsCompleted);
+                        page.IsReady = true;
+                        Assert.True(ReferenceEquals(page, await pending));
+                        Assert.Equal(0, page.Releases);
+                    }
+                    if (fail) throw error;
+                }, restore: fail);
+                try { check.GetAwaiter().GetResult(); Assert.False(fail); }
+                catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
+                Assert.Equal(2, pages.Count);
+                Assert.True(pages.All(p => p.Releases == 1));
+                Assert.Equal(0, probe.Frames.Count);
+                Assert.True(fail ? probe.Sizes.Single() == (1420, 980, 0) : probe.Sizes.Count == 0);
+            });
+            Test("详情探针写读数后释放当前页面并恢复外框/" + (fail ? "目录缺失" : "正常"), () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var frame = probe.Start();
+                frame.Navigate(typeof(DetailPage), new object());
+                var page = (DetailPage)frame.Content!;
+                const string name = "detail.txt";
+                var path = Path.Combine(probe.Reports, name);
+                List<string> rows = ["宽窗", "窄窗"];
+                if (!fail) Directory.CreateDirectory(probe.Reports);
+                page.Releasing = () =>
+                {
+                    Assert.True(probe.Frames.Single() == frame && probe.Sizes.Count == 0);
+                    if (!fail) Assert.True(File.ReadAllLines(path).SequenceEqual(rows));
+                };
+                if (fail) Assert.Throws<DirectoryNotFoundException>(() => probe.Finish(frame, name, rows));
+                else probe.Finish(frame, name, rows);
+                Assert.Equal(1, page.Releases);
+                Assert.True(probe.Sizes.Single() == (1420, 980, 0));
+            });
+        }
+    }
+
+    private static void RegisterPanelShots()
+    {
+        Test("主页展示：菜单和预览各自选卡，保留无卡提示和成功日志", () =>
+        {
+            using var fixture = new Fixture();
+            var shell = fixture.Shell;
+            shell.GoTo("home");
+            var home = (HomePage)shell.ContentFrame.Content!;
+            var logs = new RingBufferLogSink();
+            Log.UseSink(logs);
+            try
+            {
+                foreach (var title in new[] { null, "匿名卡" })
+                {
+                    home.Title = title;
+                    shell.ShowCardMenuAsync().GetAwaiter().GetResult();
+                    shell.ShowCardPreviewAsync().GetAwaiter().GetResult();
+                }
+                Assert.True(home.Shots.SequenceEqual(["menu", "preview", "menu", "preview"]));
+                Assert.True(logs.Snapshot().Select(e => e.Message).SequenceEqual([
+                    "--show-menu：主页上还没有渲染出卡片", "--show-preview：主页上还没有可预览的卡片",
+                    "--show-menu：已弹开「匿名卡」的更多菜单", "--show-preview：已摆出「匿名卡」的封面预览"]));
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        foreach (var (flag, show, command, failure) in new (string, Func<ShellPage, Task>, ItemCommand, string)[]
+        {
+            ("cover", s => s.ShowCoverAsync(), ItemCommand.ChangeCover, "详情页上的面板弹不出来"),
+            ("missing", s => s.ShowMissingAsync(), ItemCommand.ViewMissingEpisodes, "这一页上没有「查看遗漏集」"),
+            ("identify", s => s.ShowIdentifyAsync(), ItemCommand.Identify, "这一页上没有「识别」"),
+            ("refresh", s => s.ShowRefreshAsync(), ItemCommand.RefreshMetadata, "这一页上的刷新表弹不出来")
+        })
+        {
+            Test("详情面板展示：等待导航、失败提示和条目资格/" + flag, () =>
+            {
+                using var fixture = new Fixture();
+                var shell = fixture.Shell;
+                var logs = new RingBufferLogSink();
+                Log.UseSink(logs);
+                try
+                {
+                    show(shell).GetAwaiter().GetResult();
+                    var ready = new TaskCompletionSource();
+                    shell.DetailReady = ready.Task;
+                    var pending = show(shell);
+                    Assert.False(pending.IsCompleted);
+                    shell.ContentFrame.Navigate(typeof(DetailPage), new object());
+                    var page = (DetailPage)shell.ContentFrame.Content!;
+                    ready.SetResult();
+                    pending.GetAwaiter().GetResult();
+                    Assert.True(logs.Snapshot().Select(e => e.Message).SequenceEqual([
+                        $"--show-{flag}：这一刻框里不是详情页", $"--show-{flag}：{failure}"]));
+                    page._session = (EmbySession)fixture.GetService(typeof(EmbySession))!;
+                    page._images = (EmbyImageStore)fixture.GetService(typeof(EmbyImageStore))!;
+                    page._actions = (IShellActions)fixture.GetService(typeof(IShellActions))!;
+                    show(shell).GetAwaiter().GetResult();
+                    Assert.Equal(0, page.Panels.Count);
+                    foreach (var type in new[] { EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Movie, EmbyItemType.Episode })
+                    {
+                        page.CurrentItem = new EmbyItem { Id = "anonymous", Type = type };
+                        var allowed = command switch
+                        {
+                            ItemCommand.ViewMissingEpisodes => type is EmbyItemType.Series or EmbyItemType.Season,
+                            ItemCommand.Identify => type is EmbyItemType.Movie or EmbyItemType.Series,
+                            _ => true
+                        };
+                        var before = logs.Snapshot().Count;
+                        show(shell).GetAwaiter().GetResult();
+                        Assert.Equal(before + (allowed ? 0 : 1), logs.Snapshot().Count);
+                        Assert.Equal(allowed ? 1 : 0, page.Panels.Count);
+                        if (!allowed) continue;
+                        var panel = page.Panels.Single();
+                        Assert.Equal(command, panel.Command);
+                        Assert.True(ReferenceEquals(page.CurrentItem, panel.Card.Item));
+                        Assert.Equal(CardSize.PosterWidth, panel.Card.Width);
+                        Assert.Equal(command != ItemCommand.ChangeCover, panel.Card.AllowResumeRemoval);
+                        page.Panels.Clear();
+                    }
+                    Assert.True(shell.DetailVisits.SequenceEqual(Enumerable.Repeat(false, 7)));
+                    Assert.Equal(0, page.Reloads);
+                }
+                finally { Log.UseSink(NullLogSink.Instance); }
+            });
+        }
     }
 
     private sealed class Fixture : IServiceProvider, IDisposable

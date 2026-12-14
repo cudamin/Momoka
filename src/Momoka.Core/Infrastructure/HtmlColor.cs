@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Infrastructure;
 
 /// <summary>

@@ -1,7 +1,4 @@
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -12,30 +9,32 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private static async Task ConnectMoviePilotAsync(Fixture fixture)
+    private static MoviePilotService ConfigureMoviePilot(Fixture fixture)
     {
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";
         new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        return (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+    }
+
+    private static async Task<MoviePilotService> ConnectMoviePilotAsync(Fixture fixture)
+    {
+        var service = ConfigureMoviePilot(fixture);
         Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        return service;
     }
 
     private async Task MoviePilotAvailabilityAsync()
     {
         var mp = new SearchProbeServer();
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.LastConnected = DateTimeOffset.Now;
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        var frame = new Frame();
-        _root.Children.Add(frame);
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             var tabs = Get<Segmented>(page, "SourceTabs");
             Require(tabs.Visibility == Visibility.Visible && tabs.Items.Count == 5,
@@ -81,20 +80,13 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(tabs.Visibility == Visibility.Visible && unavailable.Visibility == Visibility.Visible,
                 "重新开启但未验证时丢失固定入口或复用了旧连接");
-        }
-        finally
-        {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
-        }
+        });
     }
 
     private async Task MoviePilotMenusAsync()
     {
-        using var fixture = CreateFixture(new SubscriptionProbeServer());
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(new SubscriptionProbeServer()).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         var anchor = new Button { Content = "离线菜单验证", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -175,8 +167,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task MoviePilotMenuFillAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var shell = fixture.Actions;
         var anchor = new Button { Content = "更多菜单能力补齐", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root.Children.Add(anchor);
@@ -241,14 +232,10 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotUnavailableNavigationAsync()
     {
         var mp = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await (Task)Call(shell, "EnterShellAsync")!;
@@ -304,9 +291,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var dialog in OpenDialogs()) dialog.Hide();
             fixture.Settings.MoviePilot.Enabled = false;
             Call(shell, "StopMoviePilotMonitoring");
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
 
         async Task WaitAsync(string stage, Func<bool> ready)

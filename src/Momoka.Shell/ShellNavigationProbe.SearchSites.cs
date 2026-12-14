@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -47,14 +42,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSearchSitesAsync()
     {
         var server = new SearchProbeServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var view = new MoviePilotVersionsView();
         var precise = new MoviePilotResourcePanel();
         _root.Children.Add(view);
@@ -151,14 +140,8 @@ internal sealed partial class ShellNavigationProbe
     {
         var server = new SubscriptionProbeServer();
         server.Poster = await FixtureImageAsync();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         fixture.Transport.Reply = (request, _) => Task.FromResult(
             request.RequestUri!.AbsolutePath.Contains("/Episodes", StringComparison.Ordinal)

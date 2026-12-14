@@ -410,7 +410,7 @@ public sealed class MediaStream
         new[] { VideoRange, VideoRangeType, ExtendedVideoType }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
     private static bool MentionsDolbyVision(string? text) =>
-        Contains(text, "DOVI") || Contains(text, "Dolby") || Mentions(text, "DV");
+        Contains(text, "DOVI") || Contains(text, "Dolby") || MediaCodec.Mentions(text, "DV");
 
     /// <summary>DV 的编码档位前缀：<c>dvhe.05.06</c>（HEVC）、<c>dvh1.08.07</c>、<c>dav1.10.08</c>（AV1）。</summary>
     private static bool IsDolbyVisionProfile(string? profile) => profile is { Length: >= 4 } &&
@@ -420,25 +420,6 @@ public sealed class MediaStream
 
     private static bool Contains(string? text, string token) =>
         text is { Length: > 0 } && text.Contains(token, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// 记号要独立成词：Plex 写的 <c>DV HDR10</c> 里那个 DV 是，<c>DVDRip</c> 里那个不是。
-    /// </summary>
-    private static bool Mentions(string? text, string token)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-
-        for (var at = text.IndexOf(token, StringComparison.OrdinalIgnoreCase);
-             at >= 0;
-             at = text.IndexOf(token, at + token.Length, StringComparison.OrdinalIgnoreCase))
-        {
-            var before = at == 0 ? '\0' : text[at - 1];
-            var after = at + token.Length == text.Length ? '\0' : text[at + token.Length];
-            if (!char.IsLetterOrDigit(before) && !char.IsLetterOrDigit(after)) return true;
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// True for subtitle codecs Emby can hand over as a standalone text file. Image-based
@@ -604,8 +585,8 @@ public sealed class MediaSource
     private string? EncoderLibraryHint(string? codec)
     {
         var fileName = Path is { Length: > 0 } path ? System.IO.Path.GetFileName(path) : null;
-        var x264 = Mentions(Name, "x264") || Mentions(fileName, "x264");
-        var x265 = Mentions(Name, "x265") || Mentions(fileName, "x265");
+        var x264 = MediaCodec.Mentions(Name, "x264") || MediaCodec.Mentions(fileName, "x264");
+        var x265 = MediaCodec.Mentions(Name, "x265") || MediaCodec.Mentions(fileName, "x265");
         if (!x264 && !x265) return null;
 
         if (IsHevc(codec)) return x265 ? "x265" : null;
@@ -621,25 +602,6 @@ public sealed class MediaSource
     private static bool IsHevc(string? codec) =>
         string.Equals(codec, "hevc", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(codec, "h265", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// 记号要独立成词：<c>x2650</c> 不是 <c>x265</c>，而 <c>.x265-</c>、<c>[x265]</c> 是。
-    /// </summary>
-    private static bool Mentions(string? text, string token)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-
-        for (var at = text.IndexOf(token, StringComparison.OrdinalIgnoreCase);
-             at >= 0;
-             at = text.IndexOf(token, at + token.Length, StringComparison.OrdinalIgnoreCase))
-        {
-            var before = at == 0 ? '\0' : text[at - 1];
-            var after = at + token.Length == text.Length ? '\0' : text[at + token.Length];
-            if (!char.IsLetterOrDigit(before) && !char.IsLetterOrDigit(after)) return true;
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// 正在放这一版的主音轨编码：服务器点名的默认音轨优先（<see cref="DefaultAudioStreamIndex"/>），找不到就

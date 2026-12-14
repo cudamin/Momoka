@@ -191,11 +191,9 @@ public static class AtomicFile
         {
             if (File.Exists(path)) File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            // 清理失败不能掩盖原始错误。
         }
     }
 }

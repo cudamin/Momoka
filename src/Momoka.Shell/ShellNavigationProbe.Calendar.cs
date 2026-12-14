@@ -2,13 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -40,8 +33,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(false);
-            ResizeProbeClient(1240, 760);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady);
             var sidebar = Get<NavigationView>(shell, "Sidebar");
@@ -203,8 +195,7 @@ internal sealed partial class ShellNavigationProbe
             var aniBtOption = Get<SegmentedItem>(page, "AniBtCalendarSource");
             foreach (var width in new[] { 1240, 760, 600, 1240 })
             {
-                ResizeProbeClient(width, width == 600 ? 560 : 760);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, width == 600 ? 560 : 760);
                 RequireCalendarGrid(grid, scroll, first);
                 RequireCalendarControlFits(page, title);
                 RequireCalendarControlFits(page, next);

@@ -1,4 +1,6 @@
+using System.Net;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 using static Momoka.Tests.LibraryResumePagingTests;
@@ -10,6 +12,57 @@ internal static class FnNasLibraryDisplayViewTests
     internal static int Run(string shellPath, string root)
     {
         var shell = new ShellFixture(shellPath, root);
+        var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+        Test("飞牛库离线应答保留产品探测、身份字段、目录与列表总数，每次重新创建响应", async () =>
+        {
+            var reply = probe.GetMethod("FnNasLibraryReply", BindingFlags.Static | BindingFlags.NonPublic)!;
+            object[] items = [new { guid = "a" }, new { guid = "b" }];
+            byte[] poster = [5, 8];
+            HttpResponseMessage Send(string path) => (HttpResponseMessage)reply.Invoke(null,
+                ["/media/v" + path, new { guid = "catalog" }, items, poster])!;
+            async Task<JsonNode> Data(string route)
+            {
+                using var response = Send("/api/v1/" + route);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+                Assert.Equal(0, body["code"]!.GetValue<int>());
+                return body["data"]!;
+            }
+            foreach (var path in new[] { "/System/Info/Public", "/api/v1/unknown", "/api/v1/Item/list" })
+            {
+                using var missing = Send(path);
+                Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+            }
+            Assert.Equal("0.9.8", (await Data("sys/version"))["mediasrvVersion"]!.GetValue<string>());
+            Assert.Equal("离线飞牛", (await Data("sys/config"))["server_name"]!.GetValue<string>());
+            Assert.Equal("1", (await Data("user/info"))["is_admin"]!.GetValue<string>());
+            Assert.Equal("catalog", (await Data("mediadb/list"))[0]!["guid"]!.GetValue<string>());
+            var result = await Data("item/list");
+            Assert.Equal(2, result["total"]!.GetValue<int>());
+            Assert.Equal("a,b", string.Join(',', result["list"]!.AsArray().Select(item => item!["guid"]!.GetValue<string>())));
+            Assert.Equal(0, (await Data("tag/list")).AsObject().Count);
+            foreach (var tag in new[] { "genres", "iso3166" }) Assert.Equal(0, (await Data("tag/" + tag)).AsArray().Count);
+            for (var i = 0; i < 2; i++)
+            {
+                using var image = Send("/api/v1/sys/img/poster.jpg");
+                var bytes = await image.Content.ReadAsByteArrayAsync();
+                Assert.True(poster.SequenceEqual(bytes));
+            }
+        });
+        Test("飞牛库离线应答按请求类型精确过滤，空筛选还原全部且总数随结果变化", async () =>
+        {
+            var filter = probe.GetMethod("FnNasFilteredItems", BindingFlags.Static | BindingFlags.NonPublic)!;
+            JsonObject[] items = [new() { ["type"] = "TV" }, new() { ["type"] = "Episode" }, new() { ["type"] = "TV" }];
+            foreach (var (tags, expected) in new[] { ("[\"TV\"]", "TV,TV"), ("[\"tv\"]", ""), ("[]", "TV,Episode,TV") })
+            {
+                var body = new JsonObject { ["tags"] = new JsonObject { ["type"] = JsonNode.Parse(tags) } };
+                using var response = (HttpResponseMessage)filter.Invoke(null, [body, items])!;
+                var data = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["data"]!;
+                var list = data["list"]!.AsArray();
+                Assert.Equal(expected, string.Join(',', list.Select(item => item!["type"]!.GetValue<string>())));
+                Assert.Equal(list.Count, data["total"]!.GetValue<int>());
+            }
+        });
         Test("飞牛布局实际VM：Other有列表且换布局后单列，电影电视不接受列表", () =>
         {
             using var fixture = New(shell);

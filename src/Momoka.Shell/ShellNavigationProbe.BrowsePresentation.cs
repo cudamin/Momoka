@@ -1,9 +1,6 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -16,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var visit = Guid.NewGuid().ToString("N");
         foreach (var width in new[] { 1280, 760 })
         {
-            using var fixture = CreateFixture();
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture().SelectDefaultAsync();
             fixture.Session.TakeRestoredViews();
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Settings.Ui.CarouselCount = 1;
@@ -106,14 +102,12 @@ internal sealed partial class ShellNavigationProbe
                 if (path.EndsWith("/Items", StringComparison.Ordinal)) return Json(new ItemsResult { Items = [libraryFilm], TotalRecordCount = 1 });
                 return FakeTransport.Standard(request);
             };
-            var shell = new ShellPage();
+            var shell = AddProbeShell(fixture);
             int ShellThemeSubscriptions() => (typeof(ThemeHost).GetField(nameof(ThemeHost.Changed),
                 System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null) as Delegate)
                 ?.GetInvocationList().Count(handler => ReferenceEquals(handler.Target, shell)) ?? 0;
             var unloaded = Pending<bool>();
             void OnShellUnloaded(object sender, RoutedEventArgs args) => unloaded.TrySetResult(true);
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
             var observations = new List<object>();
             var observedAtLoaded = "Home Loaded尚未发生";
             var completed = false;
@@ -329,15 +323,13 @@ internal sealed partial class ShellNavigationProbe
                 {
                     foreach (var release in holds) release.TrySetResult(true);
                     Call(shell, "StopMoviePilotMonitoring");
-                    Call(shell, "ReleaseContent");
-                    shell.SignInRoot.Detach();
                     NavigationTiming.Stop();
                     HomeMotion.ApplyPreference(entrance);
                     // 从集合移除时 IsLoaded 可先变为 false，退订要等 Unloaded 真正送达。
                     shell.Unloaded += OnShellUnloaded;
                     try
                     {
-                        _root.Children.Remove(shell);
+                        RemoveProbeShell(shell);
                         if (completed) await unloaded.Task.WaitAsync(TimeSpan.FromSeconds(3));
                     }
                     finally { shell.Unloaded -= OnShellUnloaded; }

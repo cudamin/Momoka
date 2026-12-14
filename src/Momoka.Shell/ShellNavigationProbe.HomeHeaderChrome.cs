@@ -1,11 +1,6 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.UI.Input;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -19,8 +14,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeHeaderChromeAsync()
     {
         var window = _window ?? throw new InvalidOperationException("顶部收放探针缺少已创建的窗口");
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
@@ -36,23 +30,12 @@ internal sealed partial class ShellNavigationProbe
         foreach (var row in fixture.Settings.Ui.HomeRows)
             row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
         var artwork = await FixtureImageAsync(1280, 720);
-        var movies = Enumerable.Range(0, 24).Select(index => new EmbyItem
-        {
-            Id = "header-chrome-film-" + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
+        var movies = HomeMovies("header-chrome-film-", 24);
+        var reply = HomeReplies(_ => artwork, latest: movies, views: libraries);
+        fixture.Transport.Reply = (request, token) =>
         {
             Require(request.Method == HttpMethod.Get, "顶部收放探针禁止服务器写入");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(artwork) });
-            if (path.EndsWith("/Views", StringComparison.Ordinal)) return Task.FromResult(Json(new { Items = libraries }));
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(movies));
-            return Task.FromResult(FakeTransport.Standard(request));
+            return reply(request, token);
         };
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
@@ -68,8 +51,7 @@ internal sealed partial class ShellNavigationProbe
         Exception? probeFailure = null;
         try
         {
-            ResizeProbeClient(1240, 760);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
             ReadLayout(1240, "initial-shell-layout", false);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady && shell.Pages.Content is HomePage home && !home.ViewModel.Busy);

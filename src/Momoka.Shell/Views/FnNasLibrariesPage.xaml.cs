@@ -1,8 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
@@ -17,7 +13,7 @@ public sealed partial class FnNasLibrariesPage : Page, IShellContent, ISessionSc
 
     public bool IsCurrentSession => ViewModel.IsCurrentSession;
     public string? SourceKey => ViewModel.SourceKey;
-    private ContentDialog? _dialog;
+    private readonly FnNasAdminDialogs _dialogs = new("FnNasLibrariesConfirmDialog", () => UiText.Translate("取消"));
     internal FnNasLibrariesViewModel ViewModel { get; } = new();
     public object? NavigationRequest => _request;
 
@@ -32,7 +28,7 @@ public sealed partial class FnNasLibrariesPage : Page, IShellContent, ISessionSc
             if (FnNasPlaylistRefresh.Items[index] is string label) FnNasPlaylistRefresh.Items[index] = UiText.Translate(label);
         for (var index = 0; index < FnNasViewType.Items.Count; index++)
             if (FnNasViewType.Items[index] is string label) FnNasViewType.Items[index] = UiText.Translate(label);
-        ViewModel.UseConfirm(ConfirmAsync);
+        ViewModel.UseConfirm(_dialogs.For(this));
         ViewModel.PickPlaylist = () => FnNasPlaylistFile.PickAsync(XamlRoot);
         Loaded += (_, _) => HomeMotion.Reveal(PageLayout);
         Unloaded += (_, _) => Release();
@@ -74,30 +70,11 @@ public sealed partial class FnNasLibrariesPage : Page, IShellContent, ISessionSc
         if (e.ClickedItem is FnNasChoice row) await ViewModel.BrowseDirectoryAsync(row);
     }
 
-    private async Task<bool> ConfirmAsync(string title, string message, string primary)
-    {
-        if (_dialog is not null || XamlRoot is null) return false;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
-            PrimaryButtonText = primary,
-            CloseButtonText = UiText.Translate("取消"),
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light
-        };
-        AutomationProperties.SetAutomationId(dialog, "FnNasLibrariesConfirmDialog");
-        _dialog = dialog;
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
-        finally { _dialog = null; }
-    }
-
     public void Release()
     {
         ViewModel.Cancel();
-        if (_dialog is FnNasRemovedFilesDialog recovery) recovery.Release();
-        else _dialog?.Hide();
+        if (_dialogs.Current is FnNasRemovedFilesDialog recovery) recovery.Release();
+        else _dialogs.Current?.Hide();
         HomeMotion.Stop(PageLayout);
     }
 

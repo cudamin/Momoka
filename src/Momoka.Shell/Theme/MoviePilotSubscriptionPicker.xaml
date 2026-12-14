@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅由订阅编辑器的两个展开按钮局部合入；保留 ComboBox 的三态颜色和高对比度回退。 -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="ComboBoxBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="ComboBoxBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ComboBoxBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ComboBoxBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="ComboBoxBackgroundDisabled" />
+            <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="ComboBoxBorderBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="ComboBoxBorderBrushPointerOver" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="ComboBoxBorderBrushPressed" />
+            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="ComboBoxBorderBrushDisabled" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="ComboBoxForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="ComboBoxForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="ComboBoxForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="ComboBoxForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="ComboBoxForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="ComboBoxForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="ComboBoxForegroundDisabled" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="ComboBoxBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="ComboBoxBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ComboBoxBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ComboBoxBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="ComboBoxBackgroundDisabled" />
+            <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="ComboBoxBorderBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="ComboBoxBorderBrushPointerOver" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="ComboBoxBorderBrushPressed" />
+            <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="ComboBoxBorderBrushDisabled" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="ComboBoxForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="ComboBoxForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="ComboBoxForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="ComboBoxForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="ComboBoxForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="ComboBoxForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="ComboBoxForegroundDisabled" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast" />
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

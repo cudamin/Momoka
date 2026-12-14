@@ -83,6 +83,7 @@ internal static class HttpDeadlineTests
                 using var body = new PausedReadStream([1, 2, 3]);
                 using var http = new EmbyHttp(new PausedBodyTransport(body), RequestTimeout);
                 using var cancellation = new CancellationTokenSource();
+                File.WriteAllText(path + ".part", "其他下载");
                 var download = http.DownloadToFileAsync(Url, path, Context, null, cancellation.Token);
                 body.Started.WaitAsync(TestTimeout).GetAwaiter().GetResult();
 
@@ -90,7 +91,8 @@ internal static class HttpDeadlineTests
 
                 Assert.Throws<OperationCanceledException>(() => download.WaitAsync(TestTimeout).GetAwaiter().GetResult());
                 Assert.False(File.Exists(path));
-                Assert.Equal(0, Directory.GetFiles(Path.GetDirectoryName(path)!, "*.part").Length);
+                Assert.Equal(path + ".part", Directory.GetFiles(Path.GetDirectoryName(path)!, "*.part").Single());
+                Assert.Equal("其他下载", File.ReadAllText(path + ".part"));
             });
         });
     }

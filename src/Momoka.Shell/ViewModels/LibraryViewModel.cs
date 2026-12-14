@@ -247,8 +247,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RowHeight))]
-    [NotifyPropertyChangedFor(nameof(CellWidth))]
+    [NotifyPropertyChangedFor(nameof(RowHeight), nameof(CellWidth))]
     public partial int CardWidth { get; set; }
 
     private static string Glyph(int codepoint) => char.ConvertFromUtf32(codepoint);

@@ -308,6 +308,66 @@ internal static class SearchSitePreferenceTests
             Assert.Contains("/api/v1/search/subtitle/media/42", fixture.Transport.Requests.Last());
         });
 
+        Test("MoviePilot 字幕来源：找片失败、重试、选片、返回和离页按原顺序通知列表与计数", () =>
+        {
+            using var fixture = new SiteFixture();
+            using var vm = new MoviePilotSubtitleSearchViewModel();
+            vm.Attach(fixture.Service);
+            const string selection = "Heading,MediaListVisibility,SubtitlesVisibility,BackVisibility,CountText";
+            const string results = "MediaListVisibility,BackVisibility,CountText";
+            var changes = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is "Heading" or "MediaListVisibility" or "SubtitlesVisibility" or "BackVisibility" or "CountText")
+                    changes.Add(args.PropertyName);
+            };
+
+            fixture.Transport.FailSearch = true;
+            ResourceFixture.Complete(vm.SearchAsync("Target"));
+            Check(selection + "," + results);
+            Assert.True(vm.NoticeOpen);
+            Assert.Equal(Visibility.Collapsed, vm.MediaListVisibility);
+            Assert.False(fixture.Service.Available);
+            ResourceFixture.Complete(vm.ReloadAsync());
+            Check("");
+            Assert.Equal(1, fixture.Transport.Requests.Count);
+
+            fixture.Transport.FailSearch = false;
+            ResourceFixture.Complete(fixture.Service.RefreshAvailabilityAsync());
+            Assert.True(fixture.Service.Available);
+            fixture.Transport.SearchResults = "[{\"title\":\"Target\",\"type\":\"电视剧\",\"media_source\":\"themoviedb\",\"media_id\":\"42\"}]";
+            ResourceFixture.Complete(vm.ReloadAsync());
+            Check(selection + "," + results);
+            Assert.Equal("1 部影片", vm.CountText);
+            Assert.Equal(fixture.Transport.Requests.First(), fixture.Transport.Requests.Last());
+            fixture.Transport.SearchResults = "[]";
+            vm.MediaResults.Single().OpenCommand.Execute(null);
+            Check(selection + ",CountText");
+            Assert.Equal(Visibility.Visible, vm.BackVisibility);
+            Assert.Equal("Target · 字幕", vm.Heading);
+            Assert.True(vm.ShowEmptyNotice);
+            Assert.Contains("/api/v1/search/subtitle/media/42", fixture.Transport.Requests.Last());
+            vm.BackToMediaListCommand.Execute(null);
+            Check(selection);
+            Assert.Equal(Visibility.Visible, vm.MediaListVisibility);
+            Assert.Equal("1 部影片", vm.CountText);
+            vm.Clear();
+            Check(selection);
+            Assert.Equal("", vm.CountText);
+            ResourceFixture.Complete(vm.ReloadAsync());
+            Check(selection);
+            vm.Release();
+            Check(selection);
+            Assert.True(vm.IsReady && vm.ShowEmptyNotice);
+            Assert.Equal(4, fixture.Transport.Requests.Count);
+
+            void Check(string expected)
+            {
+                Assert.Equal(expected, string.Join(",", changes));
+                changes.Clear();
+            }
+        });
+
         Test("MoviePilot 字幕来源：空词回到提示、不读网络", () =>
         {
             using var fixture = new SiteFixture();
@@ -465,6 +525,9 @@ internal sealed class SiteTransport : HttpMessageHandler
             return StreamReply?.Invoke(request, cancellationToken) ?? Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
         Requests.Add(uri.PathAndQuery);
+        if (uri.AbsolutePath == "/api/v1/dashboard/system")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent("{}", Encoding.UTF8, "application/json") });
         var sites = uri.AbsolutePath.StartsWith("/api/v1/site/", StringComparison.Ordinal);
         if (!sites && !uri.AbsolutePath.StartsWith("/api/v1/search/", StringComparison.Ordinal)
             && !uri.AbsolutePath.Equals("/api/v1/media/search", StringComparison.Ordinal))

@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Net;
-using System.Text.Json;
 
 namespace Momoka.AniBt;
 
@@ -118,7 +116,7 @@ public sealed partial class AniBtClient
         if (CalendarCoverUri(url) is not { } uri) return [];
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        var connection = AcquireConnection();
+        var connection = _connections.Acquire();
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -132,7 +130,7 @@ public sealed partial class AniBtClient
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return []; }
         catch (HttpRequestException) { return []; }
         catch (AniBtException) { return []; }
-        finally { ReleaseConnection(connection); }
+        finally { _connections.Release(connection); }
     }
 
     private static Uri? CalendarCoverUri(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri)

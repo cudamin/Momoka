@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -63,7 +62,7 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
     internal Task ReloadAsync() => LoadAsync(false);
     internal Task LoadMoreAsync() => LoadAsync(true);
 
-    private async Task LoadAsync(bool more)
+    private async Task LoadAsync(bool more, int? restorePages = null)
     {
         if (!Live || Busy || more && (!_hasMore || _page == 0)) return;
         var service = _service!;
@@ -73,17 +72,26 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
         _request = request;
         var token = request.Token;
         var generation = ++_pageGeneration;
-        var requestedPage = more ? _page + 1 : 1;
+        var firstPage = more ? _page + 1 : 1;
+        var lastPage = restorePages ?? firstPage;
         Busy = true; NoticeOpen = false; Notice = "";
-        if (!more) { _page = 0; _total = null; _hasMore = false; Items.Clear(); }
+        if (restorePages.HasValue)
+        {
+            Items.Clear(); _page = 0; _total = null; _hasMore = false; IsReady = false;
+        }
+        else if (!more) { _page = 0; _total = null; _hasMore = false; Items.Clear(); }
         RaiseChanged();
         try
         {
-            var result = await service.SubscriptionHistoryAsync(MediaType, requestedPage, PageSize, token);
-            if (!Current(service, token, generation)) return;
-            foreach (var item in result.Items)
-                if (!Items.Any(existing => existing.Id == item.Id)) Items.Add(item);
-            _page = result.Page; _total = result.Total; _hasMore = result.HasMore;
+            for (var page = firstPage; page <= lastPage; page++)
+            {
+                var result = await service.SubscriptionHistoryAsync(MediaType, page, PageSize, token);
+                if (!Current(service, token, generation)) return;
+                foreach (var item in result.Items)
+                    if (!Items.Any(existing => existing.Id == item.Id)) Items.Add(item);
+                _page = result.Page; _total = result.Total; _hasMore = result.HasMore;
+                if (!result.HasMore) break;
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -136,45 +144,8 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
             if (Current(service, token, generation)) { Busy = false; IsReady = true; RaiseChanged(); }
             if (ReferenceEquals(_request, request)) _request = null;
         }
-        if (deleted && Live) await ReloadLoadedPagesAsync(pagesToReload);
+        if (deleted && Live) await LoadAsync(more: false, restorePages: pagesToReload);
         return deleted;
-    }
-
-    private async Task ReloadLoadedPagesAsync(int pageCount)
-    {
-        if (!Live || Busy) return;
-        var service = _service!;
-        var lifetime = _lifetime!.Token;
-        CancelRequest();
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-        _request = request;
-        var token = request.Token;
-        var generation = ++_pageGeneration;
-        Busy = true; NoticeOpen = false; Notice = "";
-        Items.Clear(); _page = 0; _total = null; _hasMore = false; IsReady = false;
-        RaiseChanged();
-        try
-        {
-            for (var page = 1; page <= Math.Max(1, pageCount); page++)
-            {
-                var result = await service.SubscriptionHistoryAsync(MediaType, page, PageSize, token);
-                if (!Current(service, token, generation)) return;
-                foreach (var item in result.Items)
-                    if (!Items.Any(existing => existing.Id == item.Id)) Items.Add(item);
-                _page = result.Page; _total = result.Total; _hasMore = result.HasMore;
-                if (!result.HasMore) break;
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error)
-        {
-            if (Current(service, token, generation)) { Notice = Failure.Describe(error); NoticeOpen = true; }
-        }
-        finally
-        {
-            if (Current(service, token, generation)) { Busy = false; IsReady = true; RaiseChanged(); }
-            if (ReferenceEquals(_request, request)) _request = null;
-        }
     }
 
     private int _pageGeneration;

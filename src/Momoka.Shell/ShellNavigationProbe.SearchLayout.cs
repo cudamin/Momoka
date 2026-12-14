@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task SearchHeaderLayoutAsync()
     {
-        using var fixture = CreateFixture(new SearchProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new SearchProbeServer()).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var poster = await FixtureImageAsync();
         var sample = Series();
@@ -59,16 +58,14 @@ internal sealed partial class ShellNavigationProbe
             : Query(request, "SearchTerm") is not null
                 ? Json(new { Items = results, TotalRecordCount = results.Length })
                 : FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             foreach (var width in new[] { 1040, 360 })
             {
-                ResizeProbeClient(width, 800);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 800);
+                Require(Math.Abs(_root.ActualWidth - width) < 2 && Math.Abs(_root.ActualHeight - 800) < 2,
+                    $"搜索框布局未到达请求的客户区尺寸 {width}×800 DIP");
                 RequireSearchTextCentered(page);
                 await SaveProbeScreenAsync($"search-placeholder-centered-{width}-screen.png");
             }
@@ -81,8 +78,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1600, 1040, 760, 520, 360 })
             {
                 var scale = _root.XamlRoot.RasterizationScale;
-                ResizeInspect((int)(width * scale), (int)(800 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)(width * scale), (int)(800 * scale));
+                Require(Interop.Native.GetWindowRect(_window!.Handle, out var outer)
+                    && outer.Width == (int)(width * scale) && outer.Height == (int)(800 * scale),
+                    $"搜索结果布局未到达请求的窗口像素尺寸，逻辑宽度 {width}");
                 var header = Get<Grid>(page, "HeaderLayout");
                 var search = Get<Border>(page, "SearchSurface");
                 var box = Bounds(search, header);
@@ -223,8 +222,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<Grid>(page, "RecentSearchSection").Visibility == Visibility.Visible, "清空后未显示最近搜索");
             await SaveReturnFrameAsync(page, "search-recent.png");
             await SaveProbeScreenAsync("search-recent-screen-narrow.png");
-            ResizeInspect(1040, 880);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1040, 880);
             await SaveProbeScreenAsync("search-recent-screen-wide.png");
             await PersistentSearchHeaderAsync(page);
             Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
@@ -234,8 +232,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1040, 360 })
             {
                 var scale = _root.XamlRoot.RasterizationScale;
-                ResizeInspect((int)(width * scale), (int)(800 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)(width * scale), (int)(800 * scale));
                 Require(subscriptionPanel.Visibility == Visibility.Visible, "订阅搜索面板未显示");
                 Require(!Descendants(subscriptionPanel).OfType<ComboBox>().Any(picker => picker.Name == "SourceFilter"),
                     $"{width} 订阅搜索仍保留来源筛选");
@@ -248,8 +245,7 @@ internal sealed partial class ShellNavigationProbe
             }
             page.Release();
             fixture.Settings.MoviePilot.Enabled = false;
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             Require(Get<Segmented>(page, "SourceTabs").Visibility == Visibility.Visible, "未启用 MoviePilot 时固定来源栏消失");
             page.Release();
@@ -261,13 +257,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Visible
                 && Get<TextBlock>(page, "LibraryTitle").Text == page.ViewModel.Heading,
                 "普通媒体库标题没有恢复");
-        }
-        finally
-        {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
 
         async Task RequireSearchGroupsAsync(LibraryPage page)
         {
@@ -382,13 +372,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task SearchInteractionAsync()
     {
         var mp = new SearchProbeServer();
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        await ((MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!).RefreshAvailabilityAsync();
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
+        await ConfigureMoviePilot(fixture).RefreshAvailabilityAsync();
         // 媒体库搜索同时搜订阅（2026-11-13）：订阅清单里有一条作品名带「新词」的电影，身份与下面第一张
         // 搜索结果（Tmdb 777）对得上 —— 因此它既该出现在「订阅」那一组，也该把第一张卡标成已订阅。
         mp.Subscriptions =
@@ -410,12 +395,9 @@ internal sealed partial class ShellNavigationProbe
                 TotalRecordCount = 2
             }))
             : Task.FromResult(FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             var old = page.SearchTypingAsync("旧词");
             var newest = page.SearchTypingAsync("新词");
@@ -537,12 +519,7 @@ internal sealed partial class ShellNavigationProbe
             page.Release();
             await pending;
             Require(!fixture.Transport.Requests.Any(path => path.Contains(Uri.EscapeDataString("离页词"), StringComparison.Ordinal)), "离页后仍发出防抖搜索");
-        }
-        finally
-        {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
-        }
+        });
     }
 
     private async Task PersistentSearchHeaderAsync(LibraryPage page)

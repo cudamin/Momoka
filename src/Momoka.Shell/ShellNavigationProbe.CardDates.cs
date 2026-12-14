@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -10,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task SeriesCardDatesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(400, 600);
         var rows = new[]
         {
@@ -30,24 +27,14 @@ internal sealed partial class ShellNavigationProbe
                 : Query(request, "ParentId") == "series-library"
                     ? Json(new { Items = rows, TotalRecordCount = rows.Length })
                     : FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
-        try
+        await WithProbeFrameAsync(async frame =>
         {
             ResizeProbeClient(1280, 900);
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "电视剧",
-                ParentId = "series-library",
-                CollectionType = "tvshows"
-            });
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, fixture.LibraryRoot("电视剧", "series-library", "tvshows"));
             await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == rows.Length);
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 var cards = Descendants(page).OfType<PosterCard>().Where(card => card.Card is not null).ToArray();
                 Require(cards.Length == rows.Length, "电视媒体库未呈现全部日期夹具");
                 var expected = new Dictionary<string, string>
@@ -66,12 +53,6 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"series-card-dates-{width}.png");
             }
             Require(fixture.Actions.Plays == 0, "日期检查意外请求播放");
-        }
-        finally
-        {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
     }
 }

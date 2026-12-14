@@ -12,8 +12,7 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotSubscribeMode> DefaultTvSubscribeModeAsync(MoviePilotMedia media, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(media.ConnectionStamp);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "system/setting/public/DefaultTvSubscribeConfig", cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "system/setting/public/DefaultTvSubscribeConfig", cancellationToken).ConfigureAwait(false);
         return MoviePilotSubscriptionPlan.DefaultMode(data);
     }
 
