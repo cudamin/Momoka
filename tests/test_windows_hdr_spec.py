@@ -37,17 +37,45 @@ class WindowsHdrSpecTests(unittest.TestCase):
             covered.update(int(n) for n in refs.split(","))
         self.assertEqual(covered, set(numbers))
 
+    def test_current_playback_guide_describes_opt_in_and_recovery(self):
+        matrix = (DOCS / "后端能力矩阵.md").read_text(encoding="utf-8")
+        guide = (DOCS / "播放菜单与工具.md").read_text(encoding="utf-8")
+        self.assertIn("播放菜单与工具.md#内置视频的-hdr-输出", matrix)
+        section = guide.split("## 内置视频的 HDR 输出\n")[1].split("\n## ")[0]
+        for phrase in ("默认关闭", "手动切换优先", "导入偏好不授予", "重新检测 HDR 输出",
+                       "只调整当前影片", "无法核实时显示未知", "不接管系统 HDR"):
+            self.assertIn(phrase, section)
+
     def test_baseline_distinguishes_control_from_physical_display_evidence(self):
         baseline = self.text.split("### 可复现的基线\n")[1].split("\n## ")[0]
         self.assertIn("HDR 输出（按显示器能力映射） | Gamma 2.2 / BT.709", baseline)
         self.assertIn("仅实验对照 | PQ / BT.2020", baseline)
         self.assertIn("实屏输出、Windows HDR 开启时的表现、独占管线和外部 mpv 均未验证", baseline)
 
+    def test_branch_evidence_tracks_the_bounds_of_each_measurement(self):
+        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
+        record = progress.split("Windows HDR 适配（批次 ", 1)[1].split("\n## ", 1)[0]
+        for evidence in ("red.log", "comparison.json", "模拟显示信息", "写入 0 次", "未验证实机开启 HDR"):
+            self.assertIn(evidence, record)
+        self.assertRegex(record, r"artifacts/hdr/standalone-\d+\.txt")
+        self.assertRegex(record, r"artifacts/hdr/composition-\d+\.txt")
+        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
+        self.assertIn("Windows-HDR适配任务书.md#验收矩阵", ledger)
+        structure = (DOCS / "源码结构.md").read_text(encoding="utf-8")
+        self.assertIn("SettingsViewModel.Hdr.cs", structure)
+
     def test_system_switch_has_no_write_and_restoration_cases(self):
         matrix = self.text.split("### 验收矩阵\n")[1].split("\n### ")[0]
         self.assertRegex(matrix, r"未授权写入 [|].*系统写入 0 次")
         self.assertRegex(matrix, r"连播两集 HDR.*开启 1 次、恢复 1 次.*原本已开时写入 0 次")
         self.assertRegex(matrix, r"手动关闭系统 HDR.*用户手动选择保留")
+
+    def test_runtime_guide_separates_offline_and_display_checks(self):
+        guide = (DOCS / "开发与验证.md").read_text(encoding="utf-8")
+        section = guide.split("## 视频输出的隔离验证边界\n")[1].split("\n## ")[0]
+        for phrase in ("settings,playback", "内存后端", "tools/test-hdr-output.py", "--with-baseline",
+                       "--window-fixture", "--probe-composition", "只读检查三档目标", "禁止切换系统 HDR"):
+            self.assertIn(phrase, section)
 
 
 if __name__ == "__main__":

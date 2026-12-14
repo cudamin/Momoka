@@ -1,3 +1,12 @@
+## 2026-12-14 Windows HDR 适配（批次 272，分支验证中）
+
+工作树 `.agents/worktrees/dsh-d8ac86ef-8d49`，分支 `dsh-d8ac86ef-8d49`，基点 `868674b`。`ec793ac` 补齐主页测试的音乐控件释放边界，`e2ee0a1` 增加固定素材和内核对照，`f928382` 实现按轨道与屏幕选择输出、回读和恢复，`fd9d172` 接入设置与授权，`c87cd4c` 增加集成和独占实窗只读检查，`333a51a` 接入播放菜单、提示和控件流程。产品验证仍开放，未合入 master、未推送、未发布。完整范围见[任务书](docs/Windows-HDR适配任务书.md)和[批次台账](docs/待交付批次.md)。本树 `artifacts/hdr/验收记录.md` 逐项列出 A01–A12 的输入、结果、命令、证据与缺项。
+
+- **复现和回归。** `artifacts/hdr/red.log` 中，集成模式模拟系统已开时，旧规划实际返回 `auto`，用例期望 `pq`。`dotnet build Momoka.sln -c Release --no-restore -m:3 -nr:false` 0 警告、0 错误。以 `--group` 运行 HDR、播放、视频、换片、设置、快捷键、音乐、音频和取样等 23 组，975/975，见 `artifacts/hdr/related13.log`。四家匿名应答各选四个版本，结合开关两态核对 32 份起播计划，另经播放服务模拟 PQ、HLG 和两种误标共 16 次。临时授权、撤销、手动覆盖、迟到回执、解码失败、恢复和跨屏均使用模拟系统写入。没有连接真实服务器。
+- **随包内核。** `py -B tools/test-hdr-output.py --with-baseline` 对比旧 Core 与本树版本，固定 10 位 PQ 素材的自动和优先 HDR 从 Gamma 2.2 / BT.709 变为 PQ / BT.2020。HLG 转 PQ、关闭时回退和强制提示对照也通过，详见 `artifacts/hdr-kernel/comparison.json`。无窗口 D3D11 合成使用模拟显示信息，交换链记录只证明内核配置。`py -B -m unittest discover -s tests -p test_hdr_output.py -v` 通过 8 项。
+- **真实窗口。** Windows 10.0.26300，AMD Radeon(TM) Graphics 31.0.21923.11000。实屏 1 支持 HDR，Windows HDR 关闭，10 位。集成 `--probe-composition` 使用暗场 PQ 通过两轮起停、缩放、全屏和暂停恢复，首轮三档均回读 SDR，写入 0 次，见 `artifacts/hdr/composition-30524.txt`。亮场取样干扰、窗口位移与局部缩放误判的失败记录保留在验收记录中。`--probe-standalone-playback` 配合 `--probe-standalone-playback-next` 播放仓库红、青 SDR 片段，D3D11 和 Vulkan 分别核对 `d3d11` 和 `winvk`，均为 SDR，零写入，同窗换片与重启通过，见 `artifacts/hdr/standalone-34648.txt`。未验证实机开启 HDR、真实临时切换、显示器信号及外部 mpv。
+- **设置与播放操作。** `settings-applicability-fixture` 42/42，`video-sync-review-fixture` 10/10，设置生命周期 66/66、设置探针契约 47/47、主页探针 30/30、架构 10/10，见 `artifacts/hdr/check13-*.log`。共用确认弹窗的匿名删除专项 50/50，补帧专项 45/45。`9ec9325` 修正设置窗口取样和旧模板断言。`tools/probe-gate.ps1 -Section settings,playback -Exe <本树程序> -CopyScreenshots` 在主屏得到 41/42，播放 12 项全过，设置搜索截图被浏览器遮挡。用 `-Section settings` 单独复验 30/30，见 `artifacts/probes/20261214-212010-settings-playback/`、`artifacts/probes/20261214-212908-settings/`。已按程序集、回执哈希与检查名称核对。再次单跑播放时桌面占用，未启动。宽窄窗、中英文授权、取消、撤销、工具重试和播放菜单回退与恢复均有实窗记录，系统与内核故障使用模拟值。未更新基线。
+
 ## 2026-12-14 弹幕面板分页与独占菜单（批次 271）
 
 工作树 `C:/Users/89400/Momoka/.agents/worktrees/dsh-71f69a31-2206`，分支 `dsh-71f69a31-2206`，基点 `da4b5e3`，至 `d575f3b` 的七个提交已合入本地 master，合并前主树为 `d09fd93`。未推送或重新发布。来源工作树仍由当前会话使用，分支、工作树和体验快捷方式待清理。[批次台账](docs/待交付批次.md) 保留整合验收项。以下分支日志默认位于来源树 `artifacts/danmaku-ui/final-run/`。
