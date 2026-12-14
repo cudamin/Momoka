@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
@@ -75,6 +76,64 @@ internal static class VideoOutputTests
             Assert.Equal("high", settings.Video.DebandStrength);
             Assert.Equal("spline", settings.Video.ToneMapping);
             Assert.Equal("yes", settings.Video.HdrComputePeak);
+        });
+
+        Test("视频设置：缺字段保留装机默认，空白和未知选项按各自规则回退并能保存重读", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("video-options-");
+            try
+            {
+                var store = new SettingsStore(new AppPaths(root.FullName), PassthroughSecretProtector.Instance);
+                var file = store.Paths.SettingsFile;
+                File.WriteAllText(file, """{"SchemaVersion":29,"Video":{"Deinterlace":true}}""");
+                var legacy = store.LoadStrict().Video;
+                Assert.Equal("auto-copy-safe", legacy.HardwareDecoding);
+                Assert.Equal("yes", legacy.DeinterlaceMode);
+
+                foreach (var stored in new[] { null, "", "  ", "unknown" })
+                {
+                    var video = new
+                    {
+                        QualityPreset = stored,
+                        Tscale = stored,
+                        HardwareDecoding = stored,
+                        Renderer = stored,
+                        DeinterlaceMode = stored,
+                        DitherDepth = stored,
+                        DebandStrength = stored,
+                        Interpolation = true,
+                        Dither = " FrUiT ",
+                        Deband = " YES "
+                    };
+                    File.WriteAllText(file, JsonSerializer.Serialize(new { SchemaVersion = 29, Video = video }));
+                    var loaded = store.LoadStrict();
+                    Check(loaded);
+                    store.Save(loaded);
+                    Check(store.Load());
+                    Check(store.ReadBackup(store.Paths.SettingsBackupFile));
+                }
+            }
+            finally { root.Delete(recursive: true); }
+
+            static void Check(AppSettings settings)
+            {
+                var video = settings.Video;
+                Assert.Equal("default", video.QualityPreset);
+                Assert.Equal("oversample", video.Tscale);
+                Assert.Equal("no", video.HardwareDecoding);
+                Assert.Equal("", video.Renderer);
+                Assert.Equal("no", video.DeinterlaceMode);
+                Assert.Equal("auto", video.DitherDepth);
+                Assert.Equal("low", video.DebandStrength);
+                var output = Last(MpvOutputOptions.Build(video, settings.Audio));
+                Assert.False(output.ContainsKey("profile"));
+                Assert.False(output.ContainsKey("deinterlace"));
+                Assert.Equal("no", output["hwdec"]);
+                Assert.Equal("oversample", output["tscale"]);
+                Assert.Equal("fruit", output["dither"]);
+                Assert.Equal("auto", output["dither-depth"]);
+                Assert.Equal("1", output["deband-iterations"]);
+            }
         });
 
         Test("插值：三档选择保留偏好并使用内核接受的大小写", () =>
