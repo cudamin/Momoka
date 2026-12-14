@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `39ed5af` 从 304470 降至 300447，净减 4023 行（1.32%），与减半目标 152235 行还差 148212 行。C# 从 281139 降至 277339，XAML 从 23331 降至 23108。测试目录另增 1343 行、删 176 行，源码与测试合计净减 2856 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`limits/after-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `272bf8f` 从 304470 降至 300270，净减 4200 行（1.38%），与减半目标 152235 行还差 148035 行。C# 从 281139 降至 277162，XAML 从 23331 降至 23108。测试目录另增 1398 行、删 176 行，源码与测试合计净减 2978 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`shellrefs/after-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -61,6 +61,9 @@
 - `tracks/after` 和 `account/after` 主屏严格实窗均为账号 6/6、外壳 19/20，未登录时的侧栏与设置入口检查仍失败，新增 0。`account/after-accounts/screens/logs/` 下 760、1100 宽的聚合账号菜单和返回登录页共三张截图与改前逐字节一致。已看 760 宽的双账号、长服务器名截断与开关，以及返回登录页的连接和发现入口。见 `account/accounts-comparison`、`account/shell-comparison`。
 - `130bb51` 浮层和图标复用动画开关监听，净减 50 行。两版 UiMotionTests 各 158/158，逐项同序，验证反向中断、连点、旧通知、独立退订、系统拒绝订阅时立即落定和回调内重启。新版 13 组专项 1305/1305。`account/after` 和 `watch/after` 主屏严格实窗动效均 5/5，见 `watch/motion-comparison`。已看 `watch/after-motion/screens/logs/` 中的 `home-card-flight-06-screen.png` 和 `detail-sticky-360-screen.png`，图标脉冲未逐帧实拍。
 - `39ed5af` 弹幕、内置服务和 Bangumi 同步共用限长读取，净减 33 行。匿名夹具验证超大声明不落缓存、实际超限释放后重试、同步超过 2 MiB 的首块即停和原错误提示。改前后 `danmaku-fixture`、`http-download-error-fixture`、`scrobbling-fixture` 各合计 284/284，逐项同序。新版代理 7/7、架构 10/10、动效 158/158、主测 5857/5857，见 `limits/before-*.txt`、`limits/after-*.txt` 和 `limits/after-main.txt`。未连真实服务。两次改动的整套 Release 编译均零警告、零错误，各版三份 Core 哈希一致，定向空白检查退出 0，加载工作区有警告。见 `watch/after-*.txt`、`limits/after-*.txt`。
+- `5937317` 首页、收藏和 AniBT 筛选共用按对象身份重排的实现，净减 29 行。两版运行 `rows/verify.ps1 -Name before -Cases` 和 `-Name after -Build -Cases`，10 组专项各 854/854，逐项同序。核对移除、移动、插入索引，关轮播后恢复原行，电视库收藏空行隐藏、错误恢复及无重复通知。重试状态由视图模型设置，未发真实重试请求。见 `rows/before-*.txt`、`rows/after-*.txt`、`rows/after-duplication`。
+- 两版主屏严格实窗各为 AniBT 3/3、账号 6/6，见 `rows/anibt-comparison`、`rows/accounts-comparison`。清除组合筛选后原对象按原顺序恢复，360 和 1040 宽搜索渲染图逐字节一致。已看慢总数刷新和 1280 宽聚合首页实屏图。宽屏轮播图亮度有差异，初次前后相差 760221 像素，改前两次也相差 824559 像素。两版复拍账号各 6/6，见 `rows/*-repeat-accounts`。本步未单跑媒体库实窗，收藏文字居中旧失败仍需复核。
+- `272bf8f` 集中六类 WinUI 导入，120 个文件去掉 149 条重复引用，净减 148 行。独立编译宿主保留自身所需引用。`shellrefs/verify.ps1 -Name after -Cases -Full` 的 16 组专项 1409/1409，整合主测 5857/5857，见 `shellrefs/after-main.txt`。`CompareMethods.cs` 核对前后桌面程序集的 44979 个方法定义，44050 个方法体连同头、局部变量和异常处理均逐字节一致。比较器因二进制元数据不同退出 1，`shellrefs/BlobDiff.cs` 复核 34735 项，唯一差异是版本中的构建时提交号 `4d0e64c` 和 `5937317`，见 `shellrefs/compare.txt`、`shellrefs/blob.txt`。这两次改动的整套 Release 编译均零警告、零错误，各版三份 Core 哈希一致，定向空白检查退出 0，加载工作区有警告。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
