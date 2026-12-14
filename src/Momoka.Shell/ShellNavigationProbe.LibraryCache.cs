@@ -54,7 +54,7 @@ internal sealed partial class ShellNavigationProbe
             };
             Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "缓存库首次导航失败");
             var page = (LibraryPage)frame.Content;
-            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == 100);
+            await WaitForRootAsync(page, "cache-");
             await LayoutAsync(page);
             var wall = Get<ItemsView>(page, "CardWall");
             await ScrollProbeAsync(wall.ScrollView!, 0);
@@ -113,7 +113,7 @@ internal sealed partial class ShellNavigationProbe
                 "另一库主体未返回时仍展示旧库内容");
             Require(Get<Grid>(page, "SettingsOverlay").Visibility == Visibility.Collapsed, "另一库继承了旧库设置浮层");
             held.TrySetResult(true);
-            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == 100);
+            await WaitForRootAsync(page, "other-");
             await LayoutAsync(page);
             Require(page.ViewModel.Cards.All(card => card.Item.Id.StartsWith("other-", StringComparison.Ordinal)), "另一库混入旧卡片");
             Require(Get<ItemsView>(page, "CardWall").ScrollView?.VerticalOffset < 1, "新请求零偏移继承了旧滚动");
@@ -137,6 +137,8 @@ internal sealed partial class ShellNavigationProbe
                 JsonSerializer.Serialize(new
                 {
                     visits = times.Count,
+                    firstCount = cards.Length,
+                    chunkSize = LibraryBrowse.ChunkSize,
                     layoutMilliseconds = times,
                     reads,
                     samePage = true,
@@ -156,6 +158,16 @@ internal sealed partial class ShellNavigationProbe
             frame.BackStack.Clear();
             frame.ForwardStack.Clear();
             _root.Children.Remove(frame);
+        }
+
+        static async Task WaitForRootAsync(LibraryPage page, string prefix)
+        {
+            // 普通库按块补齐可见区域。校验确实读到了从零开始的完整页，不假定旧版每页 100 条。
+            await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count >= LibraryBrowse.ChunkSize);
+            var cards = page.ViewModel.Cards;
+            Require(page.ViewModel.NavigationReuseEligible && cards.Count % LibraryBrowse.ChunkSize == 0
+                && cards.Select(card => card.Item.Id).SequenceEqual(Enumerable.Range(0, cards.Count).Select(i => prefix + i)),
+                "缓存库初始页不完整、顺序错误或不可复用");
         }
 
         static bool IsRealized(LibraryPage page, string identity, bool identityMatch = true)

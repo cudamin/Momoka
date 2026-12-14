@@ -324,8 +324,15 @@ internal sealed partial class ShellNavigationProbe
                         total = HistoryCount,
                         list = Enumerable.Range(firstId, HistoryCount).Select(id => new
                         {
-                            id, title = Type == "电影" ? "离线测试电影" : "离线测试剧集", type = Type, status = true, mode = "softlink",
-                            media_source = "themoviedb", media_id = "1", src = Source(id), dest = $"/library/{name}.mkv",
+                            id,
+                            title = Type == "电影" ? "离线测试电影" : "离线测试剧集",
+                            type = Type,
+                            status = true,
+                            mode = "softlink",
+                            media_source = "themoviedb",
+                            media_id = "1",
+                            src = Source(id),
+                            dest = $"/library/{name}.mkv",
                             src_fileitem = new { storage = "local", type = "file", path = Source(id) },
                             dest_fileitem = new { storage = "local", type = "file", path = $"/library/{name}.mkv" }
                         }).ToArray()

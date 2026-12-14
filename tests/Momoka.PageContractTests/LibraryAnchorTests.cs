@@ -43,7 +43,9 @@ internal static class LibraryAnchorTests
             var first = fixture.Card;
             CardItem Other(string id) => new(fixture.Scope.Bind(new Momoka.Emby.EmbyItem
             {
-                Id = id, Name = id, Type = Momoka.Emby.EmbyItemType.Movie
+                Id = id,
+                Name = id,
+                Type = Momoka.Emby.EmbyItemType.Movie
             }), fixture.Images, 170);
             cards.Add(first);
             page.CardWall.Children.Add(new PosterCard { Card = first, Y = -180 });

@@ -27,7 +27,9 @@ internal sealed partial class ShellNavigationProbe
                 TotalRecordCount = total,
                 Items = Enumerable.Range(start, Math.Clamp(total - start, 0, limit)).Select(index => new EmbyItem
                 {
-                    Id = $"motion-{index}", Name = $"匿名影片 {index + 1}", Type = EmbyItemType.Movie
+                    Id = $"motion-{index}",
+                    Name = $"匿名影片 {index + 1}",
+                    Type = EmbyItemType.Movie
                 }).ToList()
             }));
         };
@@ -39,8 +41,12 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1060, 820);
             Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
             {
-                Services = fixture.Services, Source = fixture.Session.Capture(), Title = "匿名千片库",
-                ParentId = "motion-browse", CollectionType = "movies", Section = LibrarySection.Items
+                Services = fixture.Services,
+                Source = fixture.Session.Capture(),
+                Title = "匿名千片库",
+                ParentId = "motion-browse",
+                CollectionType = "movies",
+                Section = LibrarySection.Items
             }), "匿名千片库导航失败");
             var page = (LibraryPage)frame.Content;
             var view = page.ViewModel;
@@ -56,6 +62,11 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => wall.ScrollView!.ScrollableHeight > 4320);
             var scroll = wall.ScrollView!;
             var repeater = Descendants(wall).OfType<ItemsRepeater>().First();
+            var prefix = view.Cards;
+            var items = prefix.ToArray();
+            Require(items.Length == 180 && items.Select(card => card.Item.Id)
+                .SequenceEqual(Enumerable.Range(0, 180).Select(index => $"motion-{index}")),
+                "千片库预读范围或顺序已变，不能与原基线比较");
             var runs = new List<object>();
             // 先预热同一条路径。计时区间只读已实现的直接子项数，不遍历海报内容或请求屏外元素。
             for (var pass = 0; pass <= 3; pass++)
@@ -97,18 +108,35 @@ internal sealed partial class ShellNavigationProbe
                     CompositionTarget.Rendered -= Rendered;
                 }
                 await UntilAsync(() => scroll.VerticalOffset < 1);
+                Require(ReferenceEquals(prefix, view.Cards) && prefix.SequenceEqual(items)
+                    && view.WindowStart == 0 && view.WindowEnd == items.Length,
+                    $"千片库第 {pass} 轮滚动替换了预读集合、卡片或分页范围");
                 Require(intervals.Count == 240 && feedback > 0 && farthest > 4000 && peak is > 0 and < total / 2,
                     $"滚动样本无效，反馈 {feedback}ms，最大偏移 {farthest}，容器 {peak}");
                 if (pass > 0) runs.Add(new
                 {
-                    pass, firstRenderedScrollMs = feedback, frameP95Ms = intervals.Order().ElementAt(227),
-                    peakContainers = peak, workingSetMiB = Environment.WorkingSet / 1048576d, farthest, frames = intervals.Count
+                    pass,
+                    firstRenderedScrollMs = feedback,
+                    frameP95Ms = intervals.Order().ElementAt(227),
+                    peakContainers = peak,
+                    workingSetMiB = Environment.WorkingSet / 1048576d,
+                    farthest,
+                    frames = intervals.Count
                 });
             }
             await WritePerformanceEvidenceAsync("motion-browse.json", new
             {
-                total, view.WindowStart, view.WindowEnd, page.ActualWidth, page.ActualHeight, page.XamlRoot.RasterizationScale,
-                HomeMotion.AnimationsEnabled, warmup = 1, stepDip = 36, halfTripFrames = 120, runs
+                total,
+                view.WindowStart,
+                view.WindowEnd,
+                page.ActualWidth,
+                page.ActualHeight,
+                page.XamlRoot.RasterizationScale,
+                HomeMotion.AnimationsEnabled,
+                warmup = 1,
+                stepDip = 36,
+                halfTripFrames = 120,
+                runs
             });
             await SaveRenderAsync(page, "motion-browse.png");
         }

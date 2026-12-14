@@ -105,8 +105,14 @@ internal sealed partial class ShellNavigationProbe
                 var page = (LibraryPage)frame.Content;
                 await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Cards.Count > 0);
                 await LayoutAsync(page);
-                await page.ViewModel.LoadUntilAsync(1500);
+                Require(await page.ViewModel.LoadUntilAsync(1500) is not null, "跳转未加载第 1500 项");
+                // 跳转窗口现在只有 30 项。先补齐上方一页，避免定位到第 1500 项时触发自动上翻，
+                // 与紧随其后的 17 DIP 用户滚动争用同一位置。返回后仍单独验证双向分页和实测偏移。
+                var jumpStart = page.ViewModel.WindowStart;
+                await page.ViewModel.LoadPreviousAsync();
                 await LayoutAsync(page);
+                await UntilAsync(() => page.ViewModel.WindowStart < jumpStart && !page.ViewModel.Busy
+                    && !Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null);
                 var wall = Get<ItemsView>(page, "CardWall");
                 var anchorKey = page.ViewModel.Cards[page.ViewModel.LocalIndexOf(1500)].Item.IdentityKey;
                 wall.StartBringItemIntoView(page.ViewModel.LocalIndexOf(1500), new BringIntoViewOptions
@@ -114,7 +120,7 @@ internal sealed partial class ShellNavigationProbe
                 // A recycled element may still have a nonzero size far outside the viewport. Wait for
                 // the requested row to actually reach the top before making the partial-row offset.
                 await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
-                    && Math.Abs(AnchorY(page, anchorKey)) < 3);
+                    && Math.Abs(AnchorY(page, anchorKey)) < 3 && wall.ScrollView!.State == ScrollingInteractionState.Idle);
                 await ScrollProbeAsync(wall.ScrollView!, wall.ScrollView!.VerticalOffset + 17);
                 await LayoutAsync(page);
                 await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
