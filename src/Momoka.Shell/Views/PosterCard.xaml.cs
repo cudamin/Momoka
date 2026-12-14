@@ -517,6 +517,13 @@ public sealed partial class PosterCard : UserControl
         ResetMotion();
     }
 
+    // 折叠的四个按钮只在这张卡第一次交互时创建。之后留给回收容器，绑定继续跟随 Card。
+    internal Grid EnsureActionLayer()
+    {
+        var hover = Hover ?? FindName(nameof(Hover)) as Grid;
+        return hover ?? throw new InvalidOperationException("海报操作层未能按需创建");
+    }
+
     /// <summary>
     /// 卡片、图片和操作层共享同一段短动画。中途换向从当前值继续，离开时立即停止命中，避免透明按钮拦住点击。
     /// 动画不写宽高和 Margin，虚拟化和横向滚动仍使用原来的卡片尺寸。
@@ -531,11 +538,6 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private void AnimateCard()
     {
-        var from = (CardMotion.ScaleX, PosterMotion.ScaleX,
-            Hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
-        _motion?.Stop();
-        _motion = null;
-
         var enabled = HomeMotion.AnimationsEnabled;
         // 预览面板开着也算「这张卡正被看着」：指针移到面板上时卡片不退回静止，否则那一对读起来像
         // 两块无关的东西。操作层仍只跟指针走 —— 指针不在卡片上时那几颗按钮按不到，就不该留在屏上。
@@ -548,23 +550,31 @@ public sealed partial class PosterCard : UserControl
         // 指针在卡上（或预览面板还开着）整卡抬起一档；键盘焦点只推近封面，不让 Tab 扫过时整排卡片跟着跳。
         // 1.03 只让描边向外多出三四个像素，外层按钮和滚动视口仍按布局尺寸裁剪。
         var lifted = _hoverDwell.IsReady || _previewOpen;
+        var hover = Hover;
+        if (hover is null && !actionsVisible && !_pressed && !lifted) return;
+        hover ??= EnsureActionLayer();
+        var from = (CardMotion.ScaleX, PosterMotion.ScaleX,
+            hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
+        _motion?.Stop();
+        _motion = null;
+
         var scale = enabled && _pressed ? 0.985 : lifted ? HoverScale : 1;
         var zoom = enabled && active ? 1.045 : 1;
         var opacity = actionsVisible ? 1 : 0;
         var shade = actionsVisible || _previewOpen ? 0.78 : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
 
-        Hover.IsHitTestVisible = _hovered;
-        if (actionsVisible) Hover.Visibility = Visibility.Visible;
+        hover.IsHitTestVisible = _hovered;
+        if (actionsVisible) hover.Visibility = Visibility.Visible;
 
         void Settle()
         {
             CardMotion.ScaleX = CardMotion.ScaleY = scale;
             PosterMotion.ScaleX = PosterMotion.ScaleY = zoom;
-            Hover.Opacity = opacity;
+            hover.Opacity = opacity;
             HoverShade.Opacity = shade;
             PlayMotion.ScaleX = PlayMotion.ScaleY = play;
-            if (!actionsVisible) Hover.Visibility = Visibility.Collapsed;
+            if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
         }
 
         static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
@@ -596,7 +606,7 @@ public sealed partial class PosterCard : UserControl
         Add(CardMotion, "ScaleY", from.Item1, scale, spring);
         Add(PosterMotion, "ScaleX", from.Item2, zoom);
         Add(PosterMotion, "ScaleY", from.Item2, zoom);
-        Add(Hover, "Opacity", from.Item3, opacity);
+        Add(hover, "Opacity", from.Item3, opacity);
         Add(HoverShade, "Opacity", from.Item4, shade);
         Add(PlayMotion, "ScaleX", from.Item5, play);
         Add(PlayMotion, "ScaleY", from.Item5, play);
@@ -649,10 +659,14 @@ public sealed partial class PosterCard : UserControl
         _hovered = _pressed = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
         PosterMotion.ScaleX = PosterMotion.ScaleY = 1;
-        PlayMotion.ScaleX = PlayMotion.ScaleY = 0.92;
-        Hover.Opacity = HoverShade.Opacity = 0;
-        Hover.Visibility = Visibility.Collapsed;
-        Hover.IsHitTestVisible = false;
+        HoverShade.Opacity = 0;
+        if (Hover is not null)
+        {
+            PlayMotion.ScaleX = PlayMotion.ScaleY = 0.92;
+            Hover.Opacity = 0;
+            Hover.Visibility = Visibility.Collapsed;
+            Hover.IsHitTestVisible = false;
+        }
         Paint();
     }
 
@@ -672,7 +686,7 @@ public sealed partial class PosterCard : UserControl
         _removal?.Stop();
         _removal = null;
         _hovered = _pressed = false;
-        Hover.IsHitTestVisible = false;
+        if (Hover is not null) Hover.IsHitTestVisible = false;
 
         if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled) return Task.CompletedTask;
 
@@ -1242,9 +1256,10 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     internal CardHoverProbe ProbeHover()
     {
-        var restore = Hover.Visibility;
+        var hover = EnsureActionLayer();
+        var restore = hover.Visibility;
 
-        Hover.Visibility = Visibility.Visible;
+        hover.Visibility = Visibility.Visible;
         UpdateLayout();
 
         var middle = PlayButton
@@ -1284,7 +1299,7 @@ public sealed partial class PosterCard : UserControl
             _focus.Probe(),
             borderless);
 
-        Hover.Visibility = restore;
+        hover.Visibility = restore;
         UpdateLayout();
 
         return probe;

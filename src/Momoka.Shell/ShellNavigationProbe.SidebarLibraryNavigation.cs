@@ -135,6 +135,7 @@ internal sealed partial class ShellNavigationProbe
             Require(firstPage.HeadingText == firstLibrary.Name && firstPage.ViewModel.Cards.Count == 0
                 && !firstPage.IsReady && !firstReply.Task.IsCompleted
                 && ReferenceEquals(sidebar.SelectedItem, firstItem), "甲库响应挂起时侧栏没有切到正确的库页");
+            Require(Get<object?>(firstPage, "SourceTabs") is null, "普通库提前创建了搜索来源栏");
             Require(firstPage.FindName("LibraryBusyBar") is null, "甲库等待列表时仍显示顶部进度条");
             var firstPlaceholders = Get<FrameworkElement>(firstPage, "LibraryLoadingPosters");
             var viewport = Get<ScrollViewer>(firstPage, "TableScroll");
@@ -232,6 +233,8 @@ internal sealed partial class ShellNavigationProbe
                 var fullCollections = GC.CollectionCount(2);
                 ItemsView? wall = null;
                 var start = Stopwatch.GetTimestamp();
+                string? run = null;
+                string? failure = null;
                 void Rendering(object? sender, object args)
                 {
                     if (shell.Pages.Content is not LibraryPage { IsLoaded: true } page) return;
@@ -243,36 +246,69 @@ internal sealed partial class ShellNavigationProbe
                 }
 
                 CompositionTarget.Rendering += Rendering;
-                string run;
+                using var deadline = new CancellationTokenSource();
                 try
                 {
                     start = Stopwatch.GetTimestamp();
-                    run = SelectLibrary(item);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(3));
+                    var selectedRun = SelectLibrary(item);
+                    run = selectedRun;
                     wall = Get<ItemsView>(shell.Pages.Content, "CardWall");
-                    await ready.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    await ready.Task.WaitAsync(deadline.Token);
+                    AssertStages(selectedRun);
+                    var page = (LibraryPage)shell.Pages.Content;
+                    await UntilAsync(() => shell.Pages.Opacity == 1);
+                    Require(page.HeadingText == gridLibrary.Name && page.FirstItem?.Id == "grid-0"
+                        && ReferenceEquals(sidebar.SelectedItem, item), "连续切库后标题、首卡或选中项不正确");
                 }
-                finally { CompositionTarget.Rendering -= Rendering; }
-                AssertStages(run);
-                var page = (LibraryPage)shell.Pages.Content;
-                await UntilAsync(() => shell.Pages.Opacity == 1);
-                Require(page.HeadingText == gridLibrary.Name && page.FirstItem?.Id == "grid-0"
-                    && ReferenceEquals(sidebar.SelectedItem, item), "连续切库后标题、首卡或选中项不正确");
-                var maxGapMs = PerformanceProbeRules.SwitchFrameGap(frames, firstCardMs);
-                var samples = sink.Snapshot().Where(entry => entry.RunId == run).ToArray();
-                var firstCard = samples.Single(entry => entry.Stage == "library-first-card");
-                Require(samples.Count(entry => entry.Stage == "library-frame") >= 2
-                    && firstCard.ElapsedMs > samples.Single(entry => entry.Stage == "reload-start").ElapsedMs,
-                    "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
-                double Stage(string name) => samples.Single(entry => entry.Stage == name).ElapsedMs;
-                switches.Add(new
+                catch (Exception error)
                 {
-                    visit, run, snapshot = sink.Has(run, "snapshot-hit"), firstFrameMs = frames[0], firstCardMs, maxGapMs, frames,
-                    initMs = Stage("init-end") - Stage("page-ctor-begin"),
-                    reloadToCardMs = firstCard.ElapsedMs - Stage("reload-start"),
-                    gcPauseMs = (GC.GetTotalPauseDuration() - pauseStart).TotalMilliseconds,
-                    gen2Collections = GC.CollectionCount(2) - fullCollections,
-                    uiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart
-                });
+                    failure = error.GetType().Name + ": " + error.Message;
+                    throw;
+                }
+                finally
+                {
+                    CompositionTarget.Rendering -= Rendering;
+                    var samples = run is null ? Array.Empty<NavigationTimingEvent>()
+                        : sink.Snapshot().Where(entry => entry.RunId == run).ToArray();
+                    double? Stage(string name) => samples.Where(entry => entry.Stage == name)
+                        .Select(entry => (double?)entry.ElapsedMs).FirstOrDefault();
+                    var firstCard = Stage("library-first-card");
+                    var reload = Stage("reload-start");
+                    var ctor = Stage("page-ctor-begin");
+                    var init = Stage("init-end");
+                    switches.Add(new
+                    {
+                        visit,
+                        run,
+                        snapshot = run is not null && sink.Has(run, "snapshot-hit"),
+                        waitCompleted = ready.Task.IsCompletedSuccessfully,
+                        failure,
+                        clickToFirstFrameMs = frames.Count > 0 ? frames[0] : (double?)null,
+                        clickToFirstCardMs = firstCardMs > 0 ? firstCardMs : (double?)null,
+                        firstFrameMs = frames.Count > 0 ? frames[0] : (double?)null,
+                        firstCardMs = firstCardMs > 0 ? firstCardMs : (double?)null,
+                        maxGapMs = failure is null ? PerformanceProbeRules.SwitchFrameGap(frames, firstCardMs) : (double?)null,
+                        totalMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+                        clickTimeoutMs = 3000,
+                        frames,
+                        initMs = ctor is double ctorMs && init is double initMs ? initMs - ctorMs : (double?)null,
+                        reloadToCardMs = firstCard is double cardMs && reload is double reloadMs
+                            ? cardMs - reloadMs : (double?)null,
+                        gcPauseMs = (GC.GetTotalPauseDuration() - pauseStart).TotalMilliseconds,
+                        gen2Collections = GC.CollectionCount(2) - fullCollections,
+                        uiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart,
+                        stages = samples
+                    });
+                }
+                var completedStages = sink.Snapshot().Where(entry => entry.RunId == run).ToArray();
+                var completedCard = completedStages.FirstOrDefault(entry => entry.Stage == "library-first-card");
+                var completedReload = completedStages.FirstOrDefault(entry => entry.Stage == "reload-start");
+                Require(frames.Count >= 2
+                    && completedStages.Any(entry => entry.Stage == "library-first-card")
+                    && completedStages.Any(entry => entry.Stage == "reload-start")
+                    && completedCard.ElapsedMs > completedReload.ElapsedMs,
+                    "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
             }
             await SaveProbeScreenAsync("sidebar-grid-settled-screen.png");
             await CheckPosterLayersAsync(fixture, posterBytes);
@@ -402,14 +438,16 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(poster);
             await UntilAsync(() => main.Source is not null);
             Require(Extras().Length == 0, "普通卡创建了隐藏横幅或拼图");
-            var hover = Get<Grid>(poster, "Hover");
             var watch = Get<HoverWatch>(poster, "_watch");
             bool Moving() => Get<Storyboard?>(poster, "_motion") is not null;
             Require(exit.Focus(FocusState.Keyboard), "无法移出卡片焦点");
-            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
+            await UntilAsync(() => !Moving());
             watch.Leave();
-            Require(!Moving() && !hover.IsHitTestVisible, "静止卡片重复离开时仍创建动画");
+            Require(!Moving() && Get<Grid?>(poster, "Hover") is null, "静止卡片提前创建操作层或空动画");
             watch.Enter();
+            var hover = Get<Grid>(poster, "Hover");
+            Require(Get<Button>(poster, "PlayButton") is not null && Get<Button>(poster, "MoreButton") is not null,
+                "首次悬停没有同步创建操作按钮");
             Require(hover.IsHitTestVisible && hover.Visibility == Visibility.Visible && Moving() == HomeMotion.AnimationsEnabled,
                 "悬停进入未遵循动画设置或操作层不可用");
             watch.Leave();
@@ -455,6 +493,15 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => main.Source is not null);
             Require(Extras().Length == 0 && ReferenceEquals(main, poster.ConnectedPoster) && ReferenceEquals(main.Source, poster.Card.Poster),
                 "回收为普通卡后仍保留专用图层或丢失主图");
+            Require(ReferenceEquals(hover, Get<Grid>(poster, "Hover")) && hover.Visibility == Visibility.Collapsed
+                && !hover.IsHitTestVisible, "换卡后重复创建操作层或残留命中");
+            var keyboardCard = new PosterCard { Card = Item("keyboard", EmbyItemType.Movie) };
+            host.Content = keyboardCard;
+            await LayoutAsync(keyboardCard);
+            Require(Get<Grid?>(keyboardCard, "Hover") is null && host.Focus(FocusState.Keyboard), "新卡未通过键盘首次聚焦");
+            await UntilAsync(() => Get<Grid?>(keyboardCard, "Hover") is { Visibility: Visibility.Visible, Opacity: 1, IsHitTestVisible: false });
+            Require(exit.Focus(FocusState.Keyboard), "无法离开新卡");
+            await UntilAsync(() => Get<Grid>(keyboardCard, "Hover").Visibility == Visibility.Collapsed);
         }
         finally { _root.Children.Remove(surface); }
     }

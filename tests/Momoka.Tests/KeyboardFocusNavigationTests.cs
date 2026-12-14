@@ -18,8 +18,9 @@ internal static class KeyboardFocusNavigationTests
 
             var cardCode = ReadSource("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("var actionsVisible = _hovered || keyboardFocused;", cardCode);
-            Assert.Contains("if (actionsVisible) Hover.Visibility = Visibility.Visible;", cardCode);
-            Assert.Contains("if (!actionsVisible) Hover.Visibility = Visibility.Collapsed;", cardCode);
+            Assert.Contains("hover ??= EnsureActionLayer();", cardCode);
+            Assert.Contains("if (actionsVisible) hover.Visibility = Visibility.Visible;", cardCode);
+            Assert.Contains("if (!actionsVisible) hover.Visibility = Visibility.Collapsed;", cardCode);
             Assert.Contains("IsDescendantOf(focusedControl, Root)", cardCode);
             Assert.Contains("AutomationProperties.SetHelpText(host, help);", cardCode);
 

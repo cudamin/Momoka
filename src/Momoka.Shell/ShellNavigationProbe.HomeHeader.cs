@@ -148,6 +148,7 @@ internal sealed partial class ShellNavigationProbe
                 VisualStateManager.GoToState(next, "PointerOver", false);
                 var card = Descendants(strip).OfType<PosterCard>().First();
                 var art = Get<Border>(card, "Art");
+                card.EnsureActionLayer();
                 var play = Get<Button>(card, "PlayButton");
                 var host = Ancestors(card).OfType<Button>().First();
                 var cardWidth = art.ActualWidth;

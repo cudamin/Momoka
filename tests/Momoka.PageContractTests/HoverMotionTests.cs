@@ -36,6 +36,17 @@ internal static class HoverMotionTests
             Assert.Contains("6de91fe", source);
         });
 
+        Test("悬停按钮：静止卡不创建操作树，首次指针或键盘动作才加载", () =>
+        {
+            var xaml = Read("src/Momoka.Shell/Views/PosterCard.xaml");
+            var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            Assert.Contains("x:Name=\"Hover\" x:Load=\"False\"", xaml);
+            Assert.Contains("internal Grid EnsureActionLayer()", source);
+            Assert.Contains("if (hover is null && !actionsVisible && !_pressed && !lifted) return;", source);
+            Assert.Contains("hover ??= EnsureActionLayer();", source);
+            Assert.Contains("var hover = EnsureActionLayer();", source);
+        });
+
         Test("悬停放大：鼠标移动与计时都核对真实封面位置，保留按钮即时反馈", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
@@ -50,7 +61,7 @@ internal static class HoverMotionTests
             Assert.Contains("CancelHoverDwell();", tick);
             Assert.Contains("_hoverDwell.Observe(position.X, position.Y, now);", tick);
             Assert.Contains("_hoverDwell.TryComplete(now)", tick);
-            Assert.Contains("Hover.IsHitTestVisible = _hovered;", source);
+            Assert.Contains("hover.IsHitTestVisible = _hovered;", source);
             Assert.DoesNotContain("ArmPreview()", source);
             Assert.DoesNotContain("PreviewDwellMs = 1000", source);
             var watchStart = source.IndexOf("_watch = new HoverWatch(", StringComparison.Ordinal);

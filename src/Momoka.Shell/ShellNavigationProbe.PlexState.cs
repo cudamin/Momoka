@@ -50,6 +50,7 @@ internal sealed partial class ShellNavigationProbe
                     "Plex 卡片未实际加载或初始状态错误");
                 server.ReadFailure = status;
                 // Execute the real card click handler and event wiring without moving the user's pointer.
+                poster.EnsureActionLayer();
                 Call(poster, "OnWatchedClicked", Get<Button>(poster, "WatchedButton"), new RoutedEventArgs());
                 await UntilAsync(() => server.Reads == 1 && PendingPlexState(card) == 0);
                 var toast = Get<InfoBar>(shell, "Toast");

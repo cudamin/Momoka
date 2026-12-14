@@ -143,6 +143,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page!);
                 await UntilAsync(() => Descendants(page!).OfType<PosterCard>().Any(card => card.Card?.Item.Id == id));
                 var card = Descendants(page!).OfType<PosterCard>().First(value => value.Card?.Item.Id == id);
+                card.EnsureActionLayer();
                 new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
                 await UntilAsync(() => MenuItems().Length > 0);
                 Require(card.Card!.CollectionMembership?.Matches(card.Card.Item) == true, "原生卡片菜单未绑定当前合集关系");

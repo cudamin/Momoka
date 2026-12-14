@@ -55,6 +55,7 @@ internal sealed partial class ShellNavigationProbe
                     ResizeProbeClient(width, 900);
                     await LayoutAsync(page);
                     var firstCard = Descendants(page).OfType<PosterCard>().First(card => card.Card?.Item.Id == "101");
+                    firstCard.EnsureActionLayer();
                     Call(page, "OnCardActionRequested", firstCard, new CardActionEventArgs(CardAction.More, Get<Button>(firstCard, "MoreButton")));
                     await UntilAsync(() => BatchMenuItems().Any(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem"));
                     Invoke(BatchMenuItems().Single(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem"));
@@ -485,6 +486,7 @@ internal sealed partial class ShellNavigationProbe
             async Task BeginSelectAndOpenMenuAsync(ItemCommand command)
             {
                 var firstCard = Descendants(page!).OfType<PosterCard>().First(card => card.Card is not null);
+                firstCard.EnsureActionLayer();
                 Call(page!, "OnCardActionRequested", firstCard, new CardActionEventArgs(CardAction.More, Get<Button>(firstCard, "MoreButton")));
                 await UntilAsync(() => MenuItems().Any(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem"));
                 new MenuFlyoutItemAutomationPeer(MenuItems().Single(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem")).Invoke();
