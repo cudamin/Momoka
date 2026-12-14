@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Foundation;
@@ -12,14 +11,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Ui.EnableImmersive = false;
         await fixture.SelectAsync();
-        var libraries = Enumerable.Range(0, 10).Select(index => new EmbyItem
-        {
-            Id = "banner-library-" + index,
-            Name = "离线媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        var libraries = HomePosterLibraries(fixture, "banner-library-", 10);
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.CarouselCount = 10;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
@@ -27,26 +19,10 @@ internal sealed partial class ShellNavigationProbe
         foreach (var row in fixture.Settings.Ui.HomeRows)
             row.Visible = row.Key is HomeLayout.Libraries or HomeLayout.Resume;
         var image = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 10).Select(index => new EmbyItem
-        {
-            Id = "banner-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Overview = "剧情说明用于验证轮播图的文字宽度：沿用左侧起点，右边收窄，为封面图留出更多空间。亮色和暗色的画面都应保持平滑过渡。",
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
-                return Task.FromResult(Json(items));
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        var items = HomeMovies("banner-movie-", 10, "离线影片");
+        foreach (var item in items)
+            item.Overview = "剧情说明用于验证轮播图的文字宽度：沿用左侧起点，右边收窄，为封面图留出更多空间。亮色和暗色的画面都应保持平滑过渡。";
+        fixture.Transport.Reply = HomeReplies(_ => image, latest: items, resume: items);
         var frame = new Frame();
         var readings = new List<string>();
         _root.Children.Add(frame);

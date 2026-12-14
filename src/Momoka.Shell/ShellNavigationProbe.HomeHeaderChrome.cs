@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.UI.Input;
@@ -31,23 +30,12 @@ internal sealed partial class ShellNavigationProbe
         foreach (var row in fixture.Settings.Ui.HomeRows)
             row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
         var artwork = await FixtureImageAsync(1280, 720);
-        var movies = Enumerable.Range(0, 24).Select(index => new EmbyItem
-        {
-            Id = "header-chrome-film-" + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
+        var movies = HomeMovies("header-chrome-film-", 24);
+        var reply = HomeReplies(_ => artwork, latest: movies, views: libraries);
+        fixture.Transport.Reply = (request, token) =>
         {
             Require(request.Method == HttpMethod.Get, "顶部收放探针禁止服务器写入");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(artwork) });
-            if (path.EndsWith("/Views", StringComparison.Ordinal)) return Task.FromResult(Json(new { Items = libraries }));
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(movies));
-            return Task.FromResult(FakeTransport.Standard(request));
+            return reply(request, token);
         };
         var shell = new ShellPage();
         shell.Attach(fixture.Services);

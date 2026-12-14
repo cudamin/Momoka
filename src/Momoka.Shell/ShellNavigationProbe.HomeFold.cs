@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
@@ -20,14 +19,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.EnableImmersive = true;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Full;
         await fixture.SelectAsync();
-        var libraries = Enumerable.Range(0, 3).Select(index => new EmbyItem
-        {
-            Id = "fold-library-" + index,
-            Name = "离线媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        var libraries = HomePosterLibraries(fixture, "fold-library-", 3);
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.Auto;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries, librariesFirst: true));
@@ -46,16 +38,7 @@ internal sealed partial class ShellNavigationProbe
             ImageTags = new() { ["Primary"] = "poster" },
             BackdropImageTags = ["backdrop"]
         }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = HomeReplies(_ => picture, latest: items, resume: items);
         var frame = AddProbeFrame();
         try
         {

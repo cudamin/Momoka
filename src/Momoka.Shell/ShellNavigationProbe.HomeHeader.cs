@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
@@ -18,24 +17,9 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, [library]));
         foreach (var row in fixture.Settings.Ui.HomeRows) row.Visible = row.Key == HomeLayout.Resume;
         var image = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 7).Select(index => new EmbyItem
-        {
-            Id = "header-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ProductionYear = index % 2 == 0 ? 2021 : null,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        var items = HomeMovies("header-movie-", 7, "离线影片");
+        for (var index = 0; index < items.Length; index += 2) items[index].ProductionYear = 2021;
+        fixture.Transport.Reply = HomeReplies(_ => image, resume: items);
         var frame = AddProbeFrame();
         HomePage? home = null;
         var originalTheme = ThemeHost.Current;

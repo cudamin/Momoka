@@ -180,6 +180,7 @@ internal static class HomeLibraryCoverTests
                 using var fallback = JsonDocument.Parse(await client.GetStringAsync("Items?tag=/Images/"));
                 Assert.Equal(2, fallback.RootElement.GetProperty("TotalRecordCount").GetInt32());
                 Assert.Equal("[]", await client.GetStringAsync("Items/latest"));
+                Assert.Equal("[]", await client.GetStringAsync("Items/Resume"));
             }
             try
             {
@@ -187,6 +188,36 @@ internal static class HomeLibraryCoverTests
                 throw new AssertionException("探针接受了非匿名目标");
             }
             catch (InvalidOperationException error) { Assert.Contains("探针拒绝真实网络目标", error.Message); }
+        });
+        Case("主页探针：按路径选择图片和分页，每次请求重新取值，空分页区别于标准应答", async () =>
+        {
+            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+            var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
+            var replies = probe.GetMethod("HomeReplies", BindingFlags.Static | BindingFlags.NonPublic)!;
+            HttpClient Client(EmbyItem[] resume, EmbyItem[]? views = null)
+            {
+                var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
+                Func<string, byte[]> image = path => path.EndsWith("/Logo", StringComparison.Ordinal) ? [1] : [2];
+                transport.GetProperty("Reply")!.SetValue(handler, replies.Invoke(null, [image, null, resume, views]));
+                return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
+            }
+
+            EmbyItem[] views = [Library()];
+            EmbyItem[] resume = [Sample("a"), Sample("b")];
+            using var client = Client(resume, views);
+            using var empty = Client([]);
+            Assert.Equal(JsonSerializer.Serialize(new { Items = views }), await client.GetStringAsync("Views"));
+            Assert.Equal("[]", await client.GetStringAsync("Items/Latest"));
+            Assert.Equal("[]", await client.GetStringAsync("Items/resume"));
+            Assert.Equal((byte)1, (await client.GetByteArrayAsync("Items/a/Images/Logo?tag=one")).Single());
+            Assert.Equal((byte)2, (await client.GetByteArrayAsync("Images/Items/Resume")).Single());
+            foreach (var title in new[] { "初次读取", "重新读取" })
+            {
+                resume[0].Name = title;
+                Assert.Equal(JsonSerializer.Serialize(new { Items = resume, TotalRecordCount = 2 }),
+                    await client.GetStringAsync("Items/Resume?tag=/Images/"));
+                Assert.Equal("{\"Items\":[],\"TotalRecordCount\":0}", await empty.GetStringAsync("Items/Resume"));
+            }
         });
         Case("实窗样图：横竖图保持各自尺寸，透明封面、徽标和不同配色可区分", async () =>
         {

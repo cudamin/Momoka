@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Momoka.Emby;
@@ -31,14 +30,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Store;
         await fixture.SelectAsync();
-        var libraries = Enumerable.Range(0, 3).Select(index => new EmbyItem
-        {
-            Id = "store-carousel-library-" + index,
-            Name = "离线媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        var libraries = HomePosterLibraries(fixture, "store-carousel-library-", 3);
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.CarouselCount = StoreCarouselTitles.Length;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
@@ -64,22 +56,13 @@ internal sealed partial class ShellNavigationProbe
             pictures[items[index].Id] = await StoreCarouselPictureAsync(index);
         var logo = await StoreCarouselLogoAsync();
         var poster = await FixtureImageAsync(400, 600);
-        fixture.Transport.Reply = (request, _) =>
+        fixture.Transport.Reply = HomeReplies(path =>
         {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-            {
-                var id = Regex.Match(path, "/Items/([^/]+)/Images/").Groups[1].Value;
-                var bytes = path.Contains("/Images/Logo", StringComparison.OrdinalIgnoreCase) ? logo
-                    : path.Contains("/Images/Backdrop", StringComparison.OrdinalIgnoreCase) && pictures.TryGetValue(id, out var picture) ? picture
-                    : poster;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            }
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+            var id = Regex.Match(path, "/Items/([^/]+)/Images/").Groups[1].Value;
+            return path.Contains("/Images/Logo", StringComparison.OrdinalIgnoreCase) ? logo
+                : path.Contains("/Images/Backdrop", StringComparison.OrdinalIgnoreCase) && pictures.TryGetValue(id, out var picture) ? picture
+                : poster;
+        }, latest: items, resume: []);
 
         var frame = new Frame();
         var readings = new StringBuilder();

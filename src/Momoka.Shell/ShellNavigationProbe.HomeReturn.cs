@@ -15,25 +15,8 @@ internal sealed partial class ShellNavigationProbe
         SetHomeReturnReply(fixture.Transport, filmPrefix, await FixtureImageAsync(1280, 720));
     }
 
-    private static void SetHomeReturnReply(FakeTransport transport, string filmPrefix, byte[] picture)
-    {
-        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
-        {
-            Id = filmPrefix + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(picture) });
-            return Task.FromResult(path.EndsWith("/Items/Latest", StringComparison.Ordinal)
-                ? Json(items) : FakeTransport.Standard(request));
-        };
-    }
+    private static void SetHomeReturnReply(FakeTransport transport, string filmPrefix, byte[] picture) =>
+        transport.Reply = HomeReplies(_ => picture, latest: HomeMovies(filmPrefix, 6));
 
     private async Task HomeNavigationReturnAsync()
     {

@@ -13,9 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var image = await FixtureImageAsync(1280, 720);
         var item = new EmbyItem { Id = "glow-movie", Name = "轮播柔光 · 匿名示例", Type = EmbyItemType.Movie, BackdropImageTags = ["backdrop"] };
         fixture.Session.Capture().Bind(item);
-        fixture.Transport.Reply = (request, _) => request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-            ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(image) })
-            : Task.FromResult(FakeTransport.Standard(request));
+        fixture.Transport.Reply = HomeReplies(_ => image);
         var preference = HomeMotion.PreferenceEnabled;
         var banner = new HomeBanner();
         _root.Children.Add(banner);
