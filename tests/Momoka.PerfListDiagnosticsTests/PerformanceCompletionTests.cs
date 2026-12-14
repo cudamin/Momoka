@@ -32,6 +32,27 @@ internal static class PerformanceCompletionTests
             await AssertFailure(() => probe.ViewSwitchPageForFixture(new ScrollView(), () => false));
             Assert.Equal(0, probe.DiagnosticWaits);
         }));
+        Test("深返回先追加一页，范围增长且滚动落定后才定位", () => SingleThreadPump.Run(async () =>
+        {
+            var scroll = new ScrollView { State = ScrollingInteractionState.Animation };
+            var reads = 0;
+            var checks = 0;
+            await ShellNavigationProbe.DeepTailForFixture(scroll, () => reads++, () =>
+            {
+                checks++;
+                if (checks == 2) scroll.ScrollableHeight += 800;
+                if (checks == 3) scroll.State = ScrollingInteractionState.Idle;
+                return reads == 1;
+            });
+            Assert.Equal(1, reads);
+            Assert.Equal(3, checks);
+        }));
+        Test("深返回拒绝缺失下页或未长高的视口", () => SingleThreadPump.Run(async () =>
+        {
+            var scroll = new ScrollView();
+            await AssertFailure(() => ShellNavigationProbe.DeepTailForFixture(scroll, () => scroll.ScrollableHeight += 800, () => false));
+            await AssertFailure(() => ShellNavigationProbe.DeepTailForFixture(scroll, () => { }, () => true));
+        }));
         Test("深返回准备定位期间连续前插两页，按新下标找回同一影片", () => SingleThreadPump.Run(async () =>
         {
             var indexes = new Queue<int>([37, -1, 65, 65, -1, 93, 93]);

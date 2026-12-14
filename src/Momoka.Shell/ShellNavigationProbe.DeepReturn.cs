@@ -114,6 +114,10 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => page.ViewModel.WindowStart < jumpStart && !page.ViewModel.Busy
                     && !Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null);
                 var wall = Get<ItemsView>(page, "CardWall");
+                // 目标下方只剩约三行。向下的自动追加也会与 17 DIP 滚动重叠，先等新页完成布局。
+                var jumpEnd = page.ViewModel.WindowEnd;
+                await PrepareDeepTailAsync(wall.ScrollView!, page.ViewModel.LoadMore,
+                    () => page.ViewModel.WindowEnd > jumpEnd && !page.ViewModel.Busy);
                 var anchorKey = page.ViewModel.Cards[page.ViewModel.LocalIndexOf(1500)].Item.IdentityKey;
                 var localTargets = new List<int>();
                 await PositionDeepRowAsync(() =>
@@ -216,6 +220,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     backend = kind.ToString(),
                     localTargets,
+                    jumpEnd,
                     savedIndex = request.AnchorIndex,
                     savedY,
                     beforeY,

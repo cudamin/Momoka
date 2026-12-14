@@ -65,6 +65,8 @@ namespace Momoka.Shell
         private static TaskCompletionSource<T> Pending<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task PageCompletionForFixture(ScrollView scroll, Func<bool> arrived) => TriggerPerformancePageAsync(scroll, arrived);
         internal Task ViewSwitchPageForFixture(ScrollView scroll, Func<bool> arrived) => ScrollToNextPageAsync(scroll, arrived);
+        internal static Task DeepTailForFixture(ScrollView scroll, Action load, Func<bool> appended) =>
+            PrepareDeepTailAsync(scroll, load, appended);
         internal static Task DeepRowForFixture(Func<int> index, Action<int> bring, Func<bool> atTop) =>
             PositionDeepRowAsync(index, bring, atTop);
         internal Task SeasonCompletionForFixture(Views.DetailPage page, Momoka.Emby.EmbyItem season) => SelectPerformanceSeasonAsync(page, season, page.Strip);

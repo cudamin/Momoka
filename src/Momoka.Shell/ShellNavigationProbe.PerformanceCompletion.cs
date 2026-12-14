@@ -36,6 +36,13 @@ internal sealed partial class ShellNavigationProbe
         finally { scroll.ScrollCompleted -= OnCompleted; }
     }
 
+    private static async Task PrepareDeepTailAsync(ScrollView scroll, Action loadMore, Func<bool> appended)
+    {
+        var height = scroll.ScrollableHeight;
+        loadMore();
+        await UntilAsync(() => appended() && scroll.ScrollableHeight > height && scroll.State == ScrollingInteractionState.Idle);
+    }
+
     // 在离页前准备深滚位置。自动向上补页会把同一张卡推到新的本地下标，
     // 此时上次的请求已经指向另一行。只有下标变化才重新定位，返回后的断言不做校正。
     private static async Task PositionDeepRowAsync(Func<int> currentIndex, Action<int> bring, Func<bool> atTop)
