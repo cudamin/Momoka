@@ -54,6 +54,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries.Items));
         var frame = new Frame();
+        ContentDialog? dialog = null;
         _root.Children.Add(frame);
         try
         {
@@ -68,7 +69,8 @@ internal sealed partial class ShellNavigationProbe
                 .Items.OfType<MenuFlyoutItem>().All(row => !Equals(row.Tag, ItemCommand.RemoveContinueWatching)), "普通货架出现续播移除");
             Require(ItemCommands.Build(fixture.Session, fixture.Actions, home, resume.Cards.Single(row => row.Item.Id == "resume-episode"))
                 .Items.OfType<MenuFlyoutItem>().Any(row => Equals(row.Tag, ItemCommand.RemoveContinueWatching)), "零进度服务器记录没有移除入口");
-            var changed = (Action)Call(home, "CaptureCardReload")!;
+            var latestCard = latest.Cards.Single();
+            var next = resume.Cards.Single(row => row != card);
             var pending = (System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>>)typeof(ItemCommands)
                 .GetField("ContinueRemovals", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
             var commandOwner = fixture.Session.Capture(card.Item).UserStateOwner;
@@ -85,6 +87,8 @@ internal sealed partial class ShellNavigationProbe
             Require(deleteRequests == 2 && writes.Count == 1, $"续播删除次数不符：请求 {deleteRequests}，成功 {writes.Count}");
             Require(home.ViewModel.Shelves.Single(row => row.HomeKey == HomeLayout.Resume).Cards.Single().Item.Id == "resume-episode", "另一条续播记录被误删");
             Require(home.ViewModel.Shelves.Single(row => row.HomeKey == latest.HomeKey).Cards.Single().Item.Id == "resume-movie", "续播移除误删最新货架");
+            Require(latest.Cards.Contains(latestCard) && resume.Cards.Contains(next), "续播移除重建了相邻卡或其他货架");
+            await UntilAsync(() => ResumeFocused(home, next));
             Require(((RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!).Count == 0 && fixture.Actions.Plays == 0, "续播被记成已删媒体或误起播");
             await LayoutAsync(home);
             await SaveProbeScreenAsync("fnnas-continue-removed-760-screen.png");
@@ -92,22 +96,21 @@ internal sealed partial class ShellNavigationProbe
 
             async Task Confirm(bool accept, string state)
             {
-                var menu = ItemCommands.Build(fixture.Session, fixture.Actions, home, card, changed: changed);
-                var entry = menu.Items.OfType<MenuFlyoutItem>().Single(row => Equals(row.Tag, ItemCommand.RemoveContinueWatching));
-                menu.ShowAt(home);
                 await LayoutAsync(home);
-                ((IInvokeProvider)new MenuFlyoutItemAutomationPeer(entry).GetPattern(PatternInterface.Invoke)).Invoke();
-                ContentDialog? dialog = null;
+                await InvokeResumeMenuAsync(ResumePoster(home, card), ItemCommand.RemoveContinueWatching);
                 await UntilAsync(() => (dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(home.XamlRoot)
                     .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
                     .FirstOrDefault(value => Equals(value.Title, "从继续观看移除"))) is not null);
                 await LayoutAsync(dialog!);
                 Require(dialog!.DefaultButton == ContentDialogButton.Close && dialog.PrimaryButtonText == "移除", "续播确认默认不是取消");
+                Require(Descendants(dialog).OfType<TextBlock>().Any(text => text.Text.Contains("可能影响断点续播", StringComparison.Ordinal)),
+                    "飞牛续播确认缺少断点影响提示");
                 await SaveProbeScreenAsync($"fnnas-continue-{state}-screen.png", PopupContaining(dialog!));
                 if (accept) ClickDialogPrimary(dialog);
                 else ((IInvokeProvider)new ButtonAutomationPeer((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(home.XamlRoot)
                     .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>().Any());
+                dialog = null;
                 // 关闭动画早于服务器命令完成，必须等真实防重标记释放才可切换下一阶段的响应。
                 await UntilAsync(() =>
                 {
@@ -120,6 +123,8 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            // 拍屏被其他窗口遮住时也要取消这一张确认框，避免占住后续用例的对话框槽位。
+            dialog?.Hide();
             if (frame.Content is HomePage page) page.Release();
             _root.Children.Remove(frame);
             ResizeInspect(1420, 980);

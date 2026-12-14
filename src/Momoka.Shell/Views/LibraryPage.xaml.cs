@@ -1471,7 +1471,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_selecting) { args.Handled = true; return; }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-            select: SelectionCallback());
+            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval());
     }
 
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
@@ -1489,7 +1489,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-                select: SelectionCallback()));
+                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval()));
     }
 
     private double ContentScrollOffset => ViewModel.IsUpcomingPage ? UpcomingScroll.VerticalOffset
@@ -2416,7 +2416,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnSettingsScrimClicked(object sender, RoutedEventArgs e) => CloseSettings();
 
     /// <summary>
-    /// 面板上改了一处。立刻生效，与网页端一致：视图模型重查一次，网格按新形状/新字段重建。
+    /// 面板上改了一处。立刻生效，只有真的换了形状才补整墙淡入。
     /// </summary>
     private void OnDisplayChanged(LibraryDisplay display)
     {

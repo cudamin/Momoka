@@ -49,12 +49,14 @@ internal static partial class ItemCommands
         Action<CardItem>? removed = null,
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
-        Func<CardItem, Action?>? select = null)
+        Func<CardItem, Action?>? select = null,
+        Action<CardItem>? resumeRemoved = null)
     {
         if (session is null || shell is null || sender is not FrameworkElement owner) return;
         if (Card(owner) is not { } card) return;
 
-        Show(session, shell, owner, card, args.TryGetPosition(owner, out var point) ? point : null, siblings, changed, removed, watched, presenterStyle, select);
+        Show(session, shell, owner, card, args.TryGetPosition(owner, out var point) ? point : null, siblings, changed, removed, watched, presenterStyle, select,
+            resumeRemoved: resumeRemoved);
 
         // Handled, or the request keeps bubbling and the page behind opens its own menu over ours.
         args.Handled = true;
@@ -76,7 +78,8 @@ internal static partial class ItemCommands
         Action<CardItem>? removed = null,
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
-        Func<CardItem, Action?>? select = null)
+        Func<CardItem, Action?>? select = null,
+        Action<CardItem>? resumeRemoved = null)
     {
         if (session is null || shell is null) return;
 
@@ -103,7 +106,8 @@ internal static partial class ItemCommands
                 ToggleFavorite(session, shell, card, args.Confirmed);
                 break;
             default:
-                Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select);
+                Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select,
+                    resumeRemoved: resumeRemoved);
                 break;
         }
     }
@@ -124,6 +128,7 @@ internal static partial class ItemCommands
     /// User-state changes do not use it: they patch the card.
     /// </param>
     /// <param name="removed">删除成功后原地移除卡片；未提供时沿用 changed 刷新。</param>
+    /// <param name="resumeRemoved">只核对当前来源的续播记录，不走媒体删除或整页刷新。</param>
     /// <param name="watched">
     /// 标记已看成功之后喊一声（用户令 2026-10-15「主页的继续观看标记已看之后要自动切换为下一集，如果没有下一集
     /// 或者是电影标记已看后要移出继续观看」）。和 <paramref name="changed"/> 分开是因为这一件事「补一张卡」就够：
@@ -162,7 +167,8 @@ internal static partial class ItemCommands
         Func<CardItem, Action?>? select = null,
         bool self = false,
         Action? restart = null,
-        Action? trailer = null)
+        Action? trailer = null,
+        Action<CardItem>? resumeRemoved = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
@@ -170,9 +176,25 @@ internal static partial class ItemCommands
         {
             if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched);
         }
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer);
+        // 匿名本地服务或缓存可能在菜单关完之前返回。先发命令，仅让局部核对等本菜单归还焦点。
+        var closed = false;
+        CardItem? pendingResume = null;
+        void ResumeChanged(CardItem item)
+        {
+            if (closed) resumeRemoved?.Invoke(item);
+            else pendingResume = item;
+        }
+        Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
+        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
-        menu.Closed += (_, _) => Interlocked.Exchange(ref invalidated, 1);
+        menu.Closed += (_, _) =>
+        {
+            Interlocked.Exchange(ref invalidated, 1);
+            closed = true;
+            if (pendingResume is not { } item) return;
+            pendingResume = null;
+            resumeRemoved?.Invoke(item);
+        };
 
         // 季、集的 Genres 常留在所属剧集上，菜单打开后只补查这一份元数据。
         // 不把父级类型塞回 EmbyItem，且关菜单、换账号或断线后不再插入迟到的行。
@@ -223,7 +245,7 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer);
+            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -247,14 +269,14 @@ internal static partial class ItemCommands
             if (source.Key != card.Scope?.Key) return;
             owner.DispatcherQueue.TryEnqueue(() =>
             {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer));
+                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
             });
         }
         menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
         menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer));
+            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
         });
         menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
         menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
@@ -318,10 +340,11 @@ internal static partial class ItemCommands
         Func<CardItem, Action?>? select = null,
         bool self = false,
         Action? restart = null,
-        Action? trailer = null)
+        Action? trailer = null,
+        Action<CardItem>? resumeRemoved = null)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer));
+        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved));
         return menu;
     }
 
@@ -341,7 +364,8 @@ internal static partial class ItemCommands
         Func<CardItem, Action?>? select,
         bool self = false,
         Action? restart = null,
-        Action? trailer = null)
+        Action? trailer = null,
+        Action<CardItem>? resumeRemoved = null)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
@@ -375,7 +399,10 @@ internal static partial class ItemCommands
 
             rows.Add(BuildEntry(row, selected =>
             {
-                if (canContinue?.Invoke() != false) Invoke(selected, shell, owner, card, siblings, changed, removed, watched);
+                if (canContinue?.Invoke() == false) return;
+                Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
+                    ? () => resumeRemoved(card) : changed;
+                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched);
             }));
         }
 

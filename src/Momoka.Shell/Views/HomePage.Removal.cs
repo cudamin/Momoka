@@ -1,11 +1,50 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Momoka.Emby;
+using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
 public sealed partial class HomePage
 {
+    private Action<CardItem> CaptureResumeRemoval()
+    {
+        var navigation = _navigation;
+        return card =>
+        {
+            if (!_released && navigation == _navigation) _ = RefreshResumeAsync(card, navigation);
+        };
+    }
+
+    private async Task RefreshResumeAsync(CardItem card, int navigation)
+    {
+        ResumeRemoval? motion = null;
+        var index = -1;
+        await ViewModel.RefreshResumeAsync(card, LeaveAsync).ConfigureAwait(true);
+        if (_released || navigation != _navigation || motion is null || !motion.TargetRemoved) return;
+        motion.Complete(() =>
+        {
+            if (HomeRows.Count > 0 && ShelfRepeater.TryGetElement(Math.Clamp(index, 0, HomeRows.Count - 1)) is { } row
+                && FocusManager.FindFirstFocusableElement(row) is Control next && next.Focus(FocusState.Keyboard)) return;
+            FocusHeaderScroll();
+        });
+
+        Task LeaveAsync(CardShelf shelf, CardItem target, CancellationToken token)
+        {
+            index = HomeRows.IndexOf(shelf);
+            if (index < 0 || ShelfRepeater.TryGetElement(index) is not FrameworkElement row
+                || HomeFoldMotion.Find<ShelfStrip>(row) is not { } strip) return Task.CompletedTask;
+            motion = new ResumeRemoval(Scroller, shelf.Cards, () =>
+            {
+                var views = new List<PosterCard>();
+                strip.ForEachRealizedCard(views.Add);
+                return views;
+            });
+            return motion.LeaveAsync(target, token);
+        }
+    }
+
     /// <summary>
     /// 删除确认之后把这一件从主页上摘掉。三个删除入口 —— 删记录和库文件、删除记录及两端、服务器删除 ——
     /// 都走这一条路，交互反馈才一致（用户令 2026-11-03）。
