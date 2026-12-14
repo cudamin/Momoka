@@ -18,6 +18,14 @@ internal sealed partial class ShellNavigationProbe
     private static void SetHomeReturnReply(FakeTransport transport, string filmPrefix, byte[] picture) =>
         transport.Reply = HomeReplies(_ => picture, latest: HomeMovies(filmPrefix, 6));
 
+    private static void ResetHomeReturnFrame(HomePage home, Frame frame)
+    {
+        home.Release();
+        frame.Content = null;
+        frame.BackStack.Clear();
+        frame.ForwardStack.Clear();
+    }
+
     private async Task HomeNavigationReturnAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
@@ -40,8 +48,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 ResizeProbeClient(width, 1000);
                 fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
-                Require(frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null)), "主页导航失败");
-                var home = (HomePage)frame.Content!;
+                var home = NavigateProbeHome(frame, fixture, libraries, "主页导航失败");
                 await UntilAsync(() => home.IsReady && home.HomeRows.Count == 3);
                 await LayoutAsync(home);
                 await Task.Delay(800);
@@ -110,10 +117,7 @@ internal sealed partial class ShellNavigationProbe
                     "返回后的图片淡入结束未恢复完全可见");
                 await SaveProbeScreenAsync($"home-navigation-return-{width}-screen.png");
                 samples.Add(new { width, line, animated, frames = 55, libraryOnBanner = false, shelvesSettled = true });
-                home.Release();
-                frame.Content = null;
-                frame.BackStack.Clear();
-                frame.ForwardStack.Clear();
+                ResetHomeReturnFrame(home, frame);
             }
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                 "主页返回匿名探针产生播放或写入");

@@ -1,13 +1,7 @@
-using System.Net;
-using Momoka.Configuration;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Playback;
-using Momoka.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
-using Momoka.Updates;
 
 namespace Momoka.Shell;
 
@@ -24,33 +18,7 @@ internal sealed partial class ShellNavigationProbe
             new EmbyItem { Id = "mixed", Name = "混合内容", Type = EmbyItemType.CollectionFolder }
         };
         var poster = await FixtureImageAsync(400, 600);
-        var content = new EmbyItem
-        {
-            Id = "home-sources-movie",
-            Name = "离线影片",
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" }
-        };
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.EndsWith("/Views", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = libraries, TotalRecordCount = libraries.Length }));
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { content }));
-            // 库排读数那一趟（LibraryTotal）：只问总条数。假服务器按库回两个不同的数，读数若还是货架张数就会露馅。
-            if (path.EndsWith("/Items", StringComparison.Ordinal))
-            {
-                var query = request.RequestUri!.Query;
-                var total = query.Contains("ParentId=movies", StringComparison.Ordinal) ? 43
-                    : query.Contains("ParentId=series", StringComparison.Ordinal) ? 55 : 0;
-                return Task.FromResult(Json(new { Items = Array.Empty<object>(), TotalRecordCount = total }));
-            }
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal) || path.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { content } }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = HomeSettingsReplies(HomeSettingsMovie("home-sources-movie"), () => poster, libraries);
         await fixture.SelectAsync("other.invalid", "other");
         var other = fixture.Session.Capture();
         var otherLibrary = other.Bind(new EmbyItem { Id = "movies", Name = "电影", Type = EmbyItemType.CollectionFolder });
@@ -69,16 +37,8 @@ internal sealed partial class ShellNavigationProbe
         Require(!other.IsAvailable && current.IsAvailable, "单来源模式没有撤销其它在线账号");
         fixture.Capabilities.Sources = [new(current, MediaServerKind.Emby, true)];
 
-        var paths = CreateProbePaths("home-sources");
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        var settings = new SettingsPage();
-        settings.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
-            _ => Task.CompletedTask, () => Task.CompletedTask,
-            (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!,
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+        var settings = CreateHomeSettings(fixture, "home-sources",
+            () => (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!);
         await settings.ViewModel.ReloadAsync();
         settings.ViewModel.SelectedCategory = "主页";
         // 接入正式页面的来源变更回调；不调用真实网络，不以重建页面掩盖同页不刷新。
@@ -183,8 +143,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Add(frame);
             var restoredSource = fixture.Session.Capture();
             restoredSource.Bind(currentLibraries);
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, currentLibraries, null));
-            var home = (HomePage)frame.Content;
+            var home = NavigateProbeHome(frame, fixture, currentLibraries);
             await UntilAsync(() => home.IsReady);
             var all = Get<(HomeRowPlan Row, CardShelf Shelf)[]>(home.ViewModel, "_all");
             Require(all.Count(entry => HomeLayout.LibraryId(entry.Row.Key) is not null) == 3
@@ -213,11 +172,7 @@ internal sealed partial class ShellNavigationProbe
         {
             fixture.Session.SourcesChanged -= SourcesChanged;
             Field(settings, "_session", null);
-            settings.Release();
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(settings);
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
+            RemoveHomeSettings(settings, frame);
         }
     }
 }

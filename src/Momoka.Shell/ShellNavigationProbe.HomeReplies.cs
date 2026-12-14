@@ -1,9 +1,18 @@
 using Momoka.Emby;
+using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static HomePage NavigateProbeHome(Frame frame, Fixture fixture, IReadOnlyList<EmbyItem> libraries,
+        string? failure = null)
+    {
+        var navigated = frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null));
+        if (failure is not null) Require(navigated, failure);
+        return (HomePage)frame.Content!;
+    }
+
     private static EmbyItem[] HomePosterLibraries(Fixture fixture, string prefix, int count)
     {
         var libraries = Enumerable.Range(0, count).Select(index => new EmbyItem
@@ -26,6 +35,37 @@ internal sealed partial class ShellNavigationProbe
             ImageTags = new() { ["Primary"] = "poster" },
             BackdropImageTags = ["backdrop"]
         }).ToArray();
+
+    private static EmbyItem HomeSettingsMovie(string id) => new()
+    {
+        Id = id,
+        Name = "离线影片",
+        Type = EmbyItemType.Movie,
+        ImageTags = new() { ["Primary"] = "poster" }
+    };
+
+    // 排序和来源夹具的继续观看与接下来看都只带 Items。只有来源夹具提供目录及各库总数。
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> HomeSettingsReplies(
+        EmbyItem content, Func<byte[]> poster, EmbyItem[]? libraries = null) => (request, _) =>
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (libraries is not null && path.EndsWith("/Views", StringComparison.Ordinal))
+            return Task.FromResult(Json(new { Items = libraries, TotalRecordCount = libraries.Length }));
+        if (path.Contains("/Images/", StringComparison.Ordinal))
+            return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(poster()) });
+        if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { content }));
+        if (libraries is not null && path.EndsWith("/Items", StringComparison.Ordinal))
+        {
+            // 库排读数必须是服务器总数，不能用货架张数代替。
+            var query = request.RequestUri.Query;
+            var total = query.Contains("ParentId=movies", StringComparison.Ordinal) ? 43
+                : query.Contains("ParentId=series", StringComparison.Ordinal) ? 55 : 0;
+            return Task.FromResult(Json(new { Items = Array.Empty<object>(), TotalRecordCount = total }));
+        }
+        if (path.EndsWith("/Items/Resume", StringComparison.Ordinal) || path.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
+            return Task.FromResult(Json(new { Items = new[] { content } }));
+        return Task.FromResult(FakeTransport.Standard(request));
+    };
 
     // 未指定的端点走标准应答。空的继续观看仍是带总数的分页，区别于未指定时的裸数组。
     private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> HomeReplies(

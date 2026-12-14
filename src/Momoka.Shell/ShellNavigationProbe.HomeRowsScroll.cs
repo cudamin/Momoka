@@ -72,8 +72,7 @@ internal sealed partial class ShellNavigationProbe
         await WithProbeFrameAsync(async frame =>
         {
             ResizeProbeClient(1280, 800);
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries.Items, null));
-            var home = (HomePage)frame.Content;
+            var home = NavigateProbeHome(frame, fixture, libraries.Items);
             await UntilAsync(() => home.IsReady && home.HomeRows.Count == 17);
             await LayoutAsync(home);
             await Task.Delay(700); // 首次进场淡入走完，量到的才是最终版面。
