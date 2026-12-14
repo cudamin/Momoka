@@ -9,60 +9,30 @@ namespace Momoka.Infrastructure;
 public sealed class LruCache<TKey, TValue>
     where TKey : notnull
 {
-    private readonly LeastRecentlyUsedEntries<TKey, TValue> _entries;
-    private readonly object _gate = new();
+    private readonly BudgetCache<TKey, TValue> _entries;
 
     public LruCache(int capacity)
     {
         if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity), capacity, "容量至少为 1");
 
         Capacity = capacity;
-        _entries = new LeastRecentlyUsedEntries<TKey, TValue>(capacity);
+        _entries = new BudgetCache<TKey, TValue>(capacity, static _ => 1, capacity);
     }
 
     public int Capacity { get; }
 
-    public int Count
-    {
-        get
-        {
-            lock (_gate) return _entries.Count;
-        }
-    }
+    public int Count => _entries.Count;
 
     /// <summary>The keys held, most recently used first. For tests: eviction order is the whole contract.</summary>
-    public IReadOnlyList<TKey> Keys
-    {
-        get
-        {
-            lock (_gate) return _entries.Keys;
-        }
-    }
+    public IReadOnlyList<TKey> Keys => _entries.Keys;
 
-    public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value)
-    {
-        lock (_gate) return _entries.TryGet(key, out value);
-    }
+    public bool TryGet(TKey key, [MaybeNullWhen(false)] out TValue value) => _entries.TryGet(key, out value);
 
     /// <summary>Adds or replaces, and evicts down to <see cref="Capacity"/>.</summary>
-    public void Set(TKey key, TValue value)
-    {
-        lock (_gate)
-        {
-            if (_entries.TryReplace(key, value)) return;
-            _entries.Add(key, value);
-            if (_entries.Count > Capacity) _entries.TryRemoveOldest(out _);
-        }
-    }
+    public void Set(TKey key, TValue value) => _entries.Set(key, value);
 
     /// <summary>Drops one entry without touching the rest. Used when a cached query is known to be stale.</summary>
-    public bool Remove(TKey key)
-    {
-        lock (_gate) return _entries.Remove(key, out _);
-    }
+    public bool Remove(TKey key) => _entries.Remove(key);
 
-    public void Clear()
-    {
-        lock (_gate) _entries.Clear();
-    }
+    public void Clear() => _entries.Clear();
 }
