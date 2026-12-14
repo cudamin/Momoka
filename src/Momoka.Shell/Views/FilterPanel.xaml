@@ -90,11 +90,7 @@
                 <DataTemplate x:DataType="vm:FilterSwitchRow">
                     <StackPanel>
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
                             <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="2,0,0,0" Text="{x:Bind Label}" VerticalAlignment="Center" />
                             <ToggleSwitch
                                 Grid.Column="1"
@@ -118,11 +114,7 @@
                             AutomationProperties.Name="{x:Bind Label}"
                             Style="{StaticResource EgFilterPickerStyle}"
                             ToolTipService.ToolTip="{x:Bind Summary, Mode=OneWay}">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto">
                                 <TextBlock
                                     Text="{x:Bind Summary, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis"
@@ -140,7 +132,7 @@
                                     FlyoutPresenterStyle="{StaticResource EgFilterFlyoutStyle}"
                                     Opening="OnValuesOpening"
                                     Closed="OnValuesClosed">
-                                    <Grid x:Name="FilterValuesSurface" MaxHeight="368">
+                                    <Grid x:Name="FilterValuesSurface" MaxHeight="368" RowDefinitions="*,Auto">
                                         <Grid.Resources>
                                             <!-- Popup content has no visual parent in FilterPanel. Keep the
                                                  platform checkbox state brushes on the actual popup root. -->
@@ -172,10 +164,6 @@
                                                 </ResourceDictionary.ThemeDictionaries>
                                             </ResourceDictionary>
                                         </Grid.Resources>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
                                         <ScrollViewer x:Name="FilterValuesScroll" MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
                                             <TextBlock
@@ -246,17 +234,9 @@
     </UserControl.Resources>
 
     <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+        <Grid RowDefinitions="Auto,*">
 
-            <Grid Padding="16,12,12,8" ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid Padding="16,12,12,8" ColumnSpacing="8" ColumnDefinitions="Auto,*">
                 <Button x:Uid="FilterPanel_FilterCloseButton"
                     x:Name="FilterCloseButton"
                     AutomationProperties.Name="关闭筛选"

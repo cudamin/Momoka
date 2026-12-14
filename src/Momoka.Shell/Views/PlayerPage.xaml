@@ -577,12 +577,7 @@
             <!-- 行内容（返回键、标题、右上那一排）包在这一层三列 Grid 里；第二行那块文件信息框在它**外面**
                  直接挂 TitleStrip（见下面 SubtitleBox 那段）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
                  把标题推右。 -->
-            <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            <Grid ColumnDefinitions="Auto,*,Auto">
 
             <!-- 那一层整宽的底随用户令退役（见上）。96 仍然是这一条的命中区与拖动区（唤出用不带这块 ——
                  ChromeReveal 的顶部带按窗口高度的比例算，与此无关），从客户区最左边到最右边都是。
@@ -1063,7 +1058,8 @@
               SizeChanged="OnBarResized" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="31" /></Grid.RowDefinitions>
             <Grid x:Name="TransportRow" Margin="8,8,8,8" ColumnSpacing="2" SizeChanged="OnTransportResized"
-                  PointerMoved="OnTransportPointerMoved" PointerExited="OnTransportPointerExited">
+                  PointerMoved="OnTransportPointerMoved" PointerExited="OnTransportPointerExited"
+                  ColumnDefinitions="Auto,*,Auto,*,Auto">
                 <!-- 这一整排按钮的悬停/按下两档（用户令 2026-09-29「集成模式进度条上方的按钮，鼠标移动到按钮上
                      时背景过于透明，请参考右上角的按钮进行修改」）：照右上那几颗的同一套 —— 框架模板那两态
                      的默认底压在画面上几乎看不见（「过于透明」的就是它），把那四个键按到调色板上：底＝半透明
@@ -1080,10 +1076,6 @@
                 <Grid.OpacityTransition>
                     <ScalarTransition Duration="0:0:0.22" />
                 </Grid.OpacityTransition>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
                 <StackPanel x:Name="TransportLeft" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                     <Button x:Name="PreviousButton" x:Uid="PlayerPage_PreviousButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.PreviousEpisodeCommand}">
                         <Button.Resources>

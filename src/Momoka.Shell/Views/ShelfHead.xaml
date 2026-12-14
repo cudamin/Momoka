@@ -63,15 +63,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid x:Name="Root">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
+    <Grid x:Name="Root" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
 
         <!-- 标题组：强调线、标题、读数胶囊、大于号排成一排，都贴着标题走。挂件（Trailing）不在这条队里 ——
              那是个控件，不是这一带的读数，留在右端那一格。 -->

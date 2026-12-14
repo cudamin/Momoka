@@ -216,12 +216,8 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ServerTemplate" x:DataType="vm:ServerRow">
-            <Grid Tag="{x:Bind}">
+            <Grid Tag="{x:Bind}" ColumnDefinitions="Auto,*">
                 <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
                 <!-- 外层拖拽与键盘排序入口：多于一组服务器时提供上下移动键，单组时保留拖拽字形。 -->
                 <StackPanel x:Uid="ServersPage_Localization7" Grid.Column="0" Background="Transparent"
                     VerticalAlignment="Center" Spacing="2" Margin="0,0,8,0"

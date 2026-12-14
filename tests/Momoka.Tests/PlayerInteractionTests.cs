@@ -116,8 +116,16 @@ internal static class PlayerInteractionTests
             var root = RepositoryRoot();
             var xaml = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "ServersPage.xaml"));
             var code = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "ServersPage.xaml.cs"));
-            Assert.Contains("<Border Tag=\"{x:Bind}\"", xaml);
-            Assert.Contains("<Grid Tag=\"{x:Bind}\">", xaml);
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var page = XDocument.Parse(xaml);
+            foreach (var (key, type) in new[] { ("AccountTemplate", "Border"), ("ServerTemplate", "Grid") })
+            {
+                var template = page.Descendants().Single(node => node.Name.LocalName == "DataTemplate"
+                    && node.Attribute(x + "Key")?.Value == key);
+                var row = template.Elements().Single();
+                Assert.Equal(type, row.Name.LocalName);
+                Assert.Equal("{x:Bind}", row.Attribute("Tag")?.Value);
+            }
             Assert.Contains("FrameworkElement { Tag: ServerRow }", code);
             Assert.Contains("FrameworkElement { Tag: AccountRow }", code);
             Assert.DoesNotContain("ServerPrimaryAccount", code);

@@ -11,6 +11,57 @@ internal static class PageScrollChromeTests
 
     internal static void Register()
     {
+        Test("页面网格：详情封面、选项、进度与播放器按钮保留各自的伸缩空间", () =>
+        {
+            var detail = Page("DetailPage.xaml");
+            Tracks(TemplateGrid(detail, "emby:InfoRow"), columns: "72,*,*");
+            Tracks(Named(detail, "HeroContent"), columns: "Auto,*,Auto", rows: "Auto,Auto");
+            Tracks(Named(detail, "BodyRegion"), rows: "Auto,*");
+            Tracks(Named(detail, "StickyHeaderContent"), columns: "Auto,*,Auto");
+            foreach (var picker in new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker" })
+                Tracks(Named(detail, picker).Parent!, columns: "Auto,*");
+            foreach (var id in new[] { "WideResumeProgress", "CompactResumeProgress" })
+                Tracks(detail.Descendants().Single(e => e.Attribute("AutomationProperties.AutomationId")?.Value == id).Parent!,
+                    columns: "*,Auto");
+            Tracks(TemplateGrid(Page("PersonPage.xaml"), "emby:PersonCreditRow"), columns: "48,*,Auto");
+
+            var player = Page("PlayerPage.xaml");
+            Tracks(Named(player, "TitleAndDanmaku").Parent!, columns: "Auto,*,Auto");
+            Tracks(Named(player, "TransportRow"), columns: "Auto,*,Auto,*,Auto");
+            Assert.Equal("2", Named(player, "TransportMiddle").Attribute("Grid.Column")?.Value);
+            Assert.Equal("4", Named(player, "TransportRight").Attribute("Grid.Column")?.Value);
+        });
+        Test("页面网格：媒体库与设置保留表头、滚动区和操作列", () =>
+        {
+            var library = Page("LibraryPage.xaml");
+            Tracks(Named(library, "PageRoot"), rows: "Auto,Auto,*");
+            Tracks(Named(library, "HeaderGrid"), rows: "Auto,Auto,Auto");
+            Tracks(Named(library, "HeaderLayout"), columns: "*,Auto", rows: "Auto,Auto,Auto,Auto");
+            Tracks(Named(library, "SearchForm"), rows: "Auto,Auto,Auto");
+            Tracks(Named(library, "TableCanvas"), rows: "Auto,*");
+            Tracks(TemplateGrid(library, "vm:FavoriteAccountEntry"), columns: "18,*");
+            Tracks(TemplateGrid(library, "vm:SortEntry"), columns: "18,*,Auto");
+            Tracks(TemplateGrid(library, "vm:FnNasFilterRow"), columns: "96,*");
+            Tracks(Named(Page("ShelfHead.xaml"), "Root"), columns: "*,Auto", rows: "Auto,Auto");
+
+            var filter = Page("FilterPanel.xaml");
+            Tracks(TemplateGrid(filter, "vm:FilterSwitchRow"), columns: "*,Auto");
+            Tracks(TemplateGrid(filter, "vm:FilterValuesRow"), columns: "*,Auto");
+            Tracks(Named(filter, "FilterValuesSurface"), rows: "*,Auto");
+            var panel = Page("LibrarySettingsPanel.xaml");
+            Tracks(Named(panel, "GroupSwitch").Parent!, columns: "*,Auto");
+            foreach (var (view, prefix) in new[] { (filter, "Filter"), (panel, "Settings") })
+            {
+                Tracks(Named(view, prefix + "CloseButton").Parent!, columns: "Auto,*");
+                Tracks(Named(view, prefix + "Scroll").Parent!, rows: "Auto,*");
+            }
+
+            Tracks(Named(Page("ServersPage.xaml"), "AccountList").Parent!, columns: "Auto,*");
+            var settings = Page("SettingsPage.xaml");
+            Tracks(Named(settings, "CardOrderRoot"), columns: "Auto,*,Auto,Auto,Auto");
+            Tracks(Named(settings, "PriorityRuleRoot"), columns: "18,24,*,Auto,Auto");
+            Assert.Equal("3", Named(settings, "PriorityRuleState").Attribute("Grid.Column")?.Value);
+        });
         Test("页面滚动条：所有主滚动视口贴右沿，内容留白放在内部", () =>
         {
             foreach (var (file, owner) in new[]
@@ -100,6 +151,21 @@ internal static class PageScrollChromeTests
             Named(home, "Scroller").SetAttributeValue("Margin", "0,0,20,0");
             Assert.Throws<AssertionException>(() => RequireRightEdge(Named(home, "Scroller"), "broken"));
         });
+    }
+
+    private static XElement TemplateGrid(XDocument page, string type) => page.Descendants()
+        .Single(e => e.Attribute(Xaml + "DataType")?.Value == type).Descendants()
+        .Single(e => e.Name.LocalName == "Grid" && e.Elements().Any(child => child.Attribute("Grid.Column") is not null));
+
+    private static void Tracks(XElement grid, string? columns = null, string? rows = null)
+    {
+        Assert.Equal("Grid", grid.Name.LocalName);
+        if (columns is not null) Assert.Equal(columns, Sizes("ColumnDefinitions", "Width"));
+        if (rows is not null) Assert.Equal(rows, Sizes("RowDefinitions", "Height"));
+
+        string Sizes(string property, string dimension) => grid.Attribute(property)?.Value
+            ?? string.Join(",", grid.Element(grid.Name.Namespace + ("Grid." + property))!.Elements()
+                .Select(item => item.Attribute(dimension)!.Value));
     }
 
     private static void RequireRightEdge(XElement owner, string label)
