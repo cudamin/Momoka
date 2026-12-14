@@ -17,6 +17,9 @@ public sealed partial class DetailViewModel
     public Visibility TrailerVisibility => Show(CanAct && _trailersReady && !_trailersEmpty
         && _detail is { } item && ItemTrailers.HasAny(item, _scope!.Connection.ServerKind));
 
+    private void AnnounceTrailerLayout() => AnnounceLayout(nameof(TrailerVisibility),
+        nameof(TailMinHeight), nameof(TrailerButtonVisibility));
+
     private void ResetTrailers()
     {
         _trailerSelection = null;
@@ -25,9 +28,7 @@ public sealed partial class DetailViewModel
         _trailerLoad = null;
         _trailersReady = false;
         _trailersEmpty = false;
-        OnPropertyChanged(nameof(TrailerVisibility));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
+        AnnounceTrailerLayout();
     }
 
     internal sealed class TrailerOption(string title, EmbyItem? item = null, string? url = null)
@@ -95,9 +96,7 @@ public sealed partial class DetailViewModel
             Log.Info(TrailerDiagnostics.Category, "媒体详情的预告列表为空：服务器未返回可用预告");
             Notify("暂无预告片", "服务器未返回可用的预告片", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
         }
-        OnPropertyChanged(nameof(TrailerVisibility));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
+        AnnounceTrailerLayout();
         return selection;
     }
 

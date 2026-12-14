@@ -10,6 +10,35 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情首载、读预告和商店重排保留剧集、卡片与嵌套高度通知的先后次序", () =>
+        {
+            using var f = TrailersFixture(assembly, root);
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            Await(f.Load());
+            const string trailer = "TrailerVisibility,TailMinHeight,TrailerButtonVisibility";
+            var initial = string.Join(",", notices);
+            Assert.Contains(trailer + ",ExtraVisibility,FavoriteActionVisibility,CanOpenGenre", initial);
+            Assert.Contains("CardLayout,EpisodeVisibility,InfoVisibility,SeasonShelfVisibility,CastVisibility,SimilarVisibility", initial);
+            Assert.Contains("EpisodeListVisibility,EpisodeStripVisibility,CanPickEpisodeSeason", initial);
+            Assert.Contains("ColumnActionsVisibility,WideProgressVisibility,ColumnPickersVisibility,VideoLineVisibility,ColumnVideoVisibility,PickersVisibility", initial);
+
+            notices.Clear();
+            Assert.Equal(1, TrailerOptions(TrailerMenu(f)).Count);
+            Assert.Equal(trailer, string.Join(",", notices));
+
+            f.Ui.EnableImmersive = false;
+            Invoke(f.Vm, "RefreshAppearance");
+            notices.Clear();
+            var room = f.Vm.GetType().GetProperty("StoreDetailsRoom", Members)!;
+            room.SetValue(f.Vm, 350d);
+            Assert.Equal("StoreDetailsRoom,HeroContent,HeroRoom,HeroLayoutHeight,StoreBackdropHeight,StoreAmbientHeight,"
+                + "HeroHeight,StoreAmbientHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,PictureHeight,TailMinHeight",
+                string.Join(",", notices));
+            notices.Clear();
+            room.SetValue(f.Vm, 350d);
+            Assert.Equal(0, notices.Count);
+        });
         Test("详情页宽与窗口宽分别通知预告边距，整窗宽只通知内容布局，同值不重发", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);

@@ -180,15 +180,8 @@ public sealed partial class DetailViewModel
 
     private void NotifyStoreRoom()
     {
-        OnPropertyChanged(nameof(HeroContent));
-        OnPropertyChanged(nameof(HeroRoom));
-        OnPropertyChanged(nameof(HeroLayoutHeight));
-        OnPropertyChanged(nameof(HeroHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(StoreArtWashHeight));
-        OnPropertyChanged(nameof(BodyMinHeight));
-        OnPropertyChanged(nameof(ScrimHeight));
-        OnPropertyChanged(nameof(PictureHeight));
-        OnPropertyChanged(nameof(TailMinHeight));
+        AnnounceLayout(nameof(HeroContent), nameof(HeroRoom), nameof(HeroLayoutHeight), nameof(HeroHeight),
+            nameof(StoreAmbientHeight), nameof(StoreArtWashHeight), nameof(BodyMinHeight), nameof(ScrimHeight),
+            nameof(PictureHeight), nameof(TailMinHeight));
     }
 }

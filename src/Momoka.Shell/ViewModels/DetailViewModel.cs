@@ -782,12 +782,8 @@ public sealed partial class DetailViewModel : PageViewModel
 
     private void AnnounceAffordances()
     {
-        OnPropertyChanged(nameof(TrailerVisibility));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
-        OnPropertyChanged(nameof(ExtraVisibility));
-        OnPropertyChanged(nameof(FavoriteActionVisibility));
-        OnPropertyChanged(nameof(CanOpenGenre));
+        AnnounceTrailerLayout();
+        AnnounceLayout(nameof(ExtraVisibility), nameof(FavoriteActionVisibility), nameof(CanOpenGenre));
         ToggleFavoriteCommand.NotifyCanExecuteChanged();
     }
 
@@ -827,9 +823,7 @@ public sealed partial class DetailViewModel : PageViewModel
         // 单集 changes shape with the kind of page this is, and that is a fact about the item rather than
         // about the shelf — no collection has changed here, so nothing else would say it. Raised right after
         // the assignment, before anything can read a visibility off the item that is no longer showing.
-        OnPropertyChanged(nameof(EpisodeListVisibility));
-        OnPropertyChanged(nameof(EpisodeStripVisibility));
-        OnPropertyChanged(nameof(CanPickEpisodeSeason));
+        AnnounceEpisodeLayout();
 
         // 带子的高也跟着页面的种类走（集页按里面那一叠实测给，见 HeroHeight），那一带集摆在图上还是纸上同理。
         // 同样是「条目的事」而不是「谁的值变了」：从一部电影翻到一集时 HeroArt 和视口都可能一个字没改，
@@ -853,11 +847,8 @@ public sealed partial class DetailViewModel : PageViewModel
         // （PageWidth 那一头有通知），跟「是不是集页」不再相干；还相干的是「视频：…」那一行让不让位给
         // 片名那一栏的 chips（VideoLineVisibility），以及文件选项那一行是搬在片名那一栏里还是在尾部
         // （两份只有一份在屏上）。
-        OnPropertyChanged(nameof(ColumnActionsVisibility));
-        OnPropertyChanged(nameof(WideProgressVisibility));
-        OnPropertyChanged(nameof(ColumnPickersVisibility));
-        OnPropertyChanged(nameof(VideoLineVisibility));
-        OnPropertyChanged(nameof(ColumnVideoVisibility));
+        AnnounceLayout(nameof(ColumnActionsVisibility), nameof(WideProgressVisibility),
+            nameof(ColumnPickersVisibility), nameof(VideoLineVisibility), nameof(ColumnVideoVisibility));
 
         // 那一行文件选项跟着播放键的落点开合（见 PickersVisibility）：落点是空的（人物页、集还没回来）就收起来。
         // 轨道那几个集合是上一个条目留下的，从一部剧翻到一集时它们可能一个都没变，那边的通知一次不会来。
