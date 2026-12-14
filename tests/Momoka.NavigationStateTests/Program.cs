@@ -19,6 +19,7 @@ internal static class Program
         Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine("源链接音乐页面与Shell导航；Frame/ViewModel是边界，无窗口、登录或媒体请求");
         RegisterPanelShots();
+        RegisterProbeFrames();
         foreach (var mode in new[] { NavigationMode.New, NavigationMode.Back, NavigationMode.Forward })
         {
             Test("音乐根页实际导航恢复目的地/" + mode, () =>
@@ -136,6 +137,43 @@ internal static class Program
             { shell.ContentFrame.Content!.Tag = tag; shell.AdoptForTest(); Assert.Null(shell.CurrentForTest); }
         });
         return TestHarness.Run();
+    }
+
+    private static void RegisterProbeFrames()
+    {
+        foreach (var fail in new[] { false, true })
+        {
+            Test("详情探针在原框换到特别篇后先释放当前页再卸载/" + (fail ? "异常" : "正常"), () =>
+            {
+                using var fixture = new Fixture();
+                var probe = new ShellNavigationProbe();
+                var error = new InvalidOperationException("匿名检查失败");
+                var pages = new List<DetailPage>();
+                var check = probe.CheckAsync(async frame =>
+                {
+                    foreach (var id in new[] { "sp-s1-e1", "sp-s0-e1" })
+                    {
+                        if (pages.Count > 0) pages.Single().Release();
+                        var item = new EmbyItem { Id = id };
+                        var pending = probe.DetailAsync(frame, fixture, item);
+                        var page = (DetailPage)frame.Content!;
+                        pages.Add(page);
+                        page.Releasing = () => Assert.True(probe.Frames.Single() == frame);
+                        Assert.Equal(new DetailRequest { Services = fixture, Item = item }, page.NavigationRequest);
+                        Assert.False(pending.IsCompleted);
+                        page.IsReady = true;
+                        Assert.True(ReferenceEquals(page, await pending));
+                        Assert.Equal(0, page.Releases);
+                    }
+                    if (fail) throw error;
+                });
+                try { check.GetAwaiter().GetResult(); Assert.False(fail); }
+                catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
+                Assert.Equal(2, pages.Count);
+                Assert.True(pages.All(p => p.Releases == 1));
+                Assert.Equal(0, probe.Frames.Count);
+            });
+        }
     }
 
     private static void RegisterPanelShots()

@@ -11,6 +11,7 @@
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../Momoka.SubtitleDialogTests/UiQueue.cs" Link="UiQueue.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/DetailRequest.cs" Link="Production/DetailRequest.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/LibraryRequest.cs" Link="Production/LibraryRequest.cs" />
     <!-- GoBack 逐字抽到本夹具里；它先问页面的 IShellBackHandler，接口本身无框架依赖，按生产文件链接。 -->
     <Compile Include="../../src/Momoka.Shell/Views/IShellContent.cs" Link="Production/IShellContent.cs" />
@@ -38,6 +39,7 @@
         var detail = read("DetailPage.xaml.cs");
         var music = read("MusicLibraryPage.xaml.cs");
         var musicNavigation = read("ShellPage.Music.cs");
+        var probe = read("../ShellNavigationProbe.cs");
         var generated = "// Extracted verbatim from this tree; HWND/Frame/ViewModel boundaries are substitutes.\n#nullable enable\n" +
             "using System.ComponentModel;\nusing Microsoft.Extensions.DependencyInjection;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Navigation;\nusing Microsoft.UI.Xaml.Media.Animation;\n" +
             "using Momoka.Emby;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Music;\nusing Momoka.Services;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.ViewModels;\nnamespace Momoka.Shell.Views;\n" +
@@ -57,6 +59,9 @@
             between(musicNavigation, "    internal void OpenMusicContainer(", "\n}\n") +
             "\n}\ninternal sealed partial class DetailPage\n{\n" +
             between(detail, "    internal bool OpenCoverPanel(", "\n    /// <summary>\n    /// Scrolls the page to the end,") +
+            "\n}\ninternal sealed partial class ShellNavigationProbe\n{\n" +
+            between(probe, "    private Frame AddProbeFrame()", "\n    private ShellPage AddProbeShell(") +
+            between(probe, "    private static async Task UntilAsync(", "\n    private static async Task LayoutAsync(") +
             "\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)

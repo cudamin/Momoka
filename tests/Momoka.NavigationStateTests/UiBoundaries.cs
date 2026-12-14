@@ -126,6 +126,20 @@ namespace Momoka.Shell.Views
         internal static Task WaitToLoadLibraryAsync(Page page) => page.FirstFrameForTest;
     }
 
+    internal sealed partial class ShellNavigationProbe
+    {
+        private sealed class Root { internal List<Frame> Children { get; } = []; }
+        private readonly Root _root = new();
+        internal IReadOnlyList<Frame> Frames => _root.Children;
+
+        internal Task CheckAsync(Func<Frame, Task> check) => WithProbeFrameAsync(check);
+        internal Task<DetailPage> DetailAsync(Frame frame, IServiceProvider services, EmbyItem item) =>
+            NavigateDetailAsync(frame, services, item);
+
+        private static Task LayoutAsync(DetailPage page) => page.IsReady
+            ? Task.CompletedTask : throw new InvalidOperationException("详情页就绪前开始布局");
+    }
+
     internal interface IShellActions { void SetTitleStrip(TitleStrip strip); }
     internal readonly record struct TitleStrip { internal static TitleStrip Plain => new(); }
     public sealed partial class MusicLibraryPage
@@ -169,8 +183,19 @@ namespace Momoka.Shell.Views
     }
 
     // 只替代页面加载、卡片和命令出口。条目资格、参数选择、失败提示都由提取的原方法决定。
-    internal sealed partial class DetailPage : Page
+    internal sealed partial class DetailPage : Page, IShellContent
     {
+        public object? NavigationRequest { get; private set; }
+        protected override void OnNavigatedTo(NavigationEventArgs args) => NavigationRequest = args.Parameter;
+        internal bool IsReady { get; set; }
+        internal int Releases { get; private set; }
+        internal Action? Releasing { get; set; }
+        public void Release()
+        {
+            Releasing?.Invoke();
+            Releases++;
+        }
+
         internal EmbySession? _session;
         internal IShellActions? _actions;
         internal EmbyImageStore? _images;

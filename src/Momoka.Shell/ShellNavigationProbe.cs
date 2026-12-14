@@ -417,6 +417,22 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Remove(frame);
     }
 
+    private async Task WithProbeFrameAsync(Func<Frame, Task> check)
+    {
+        var frame = AddProbeFrame();
+        try { await check(frame); }
+        finally { RemoveProbeFrame(frame); }
+    }
+
+    private static async Task<DetailPage> NavigateDetailAsync(Frame frame, IServiceProvider services, EmbyItem item)
+    {
+        frame.Navigate(typeof(DetailPage), DetailRequest.For(services, item));
+        var page = (DetailPage)frame.Content!;
+        await UntilAsync(() => page.IsReady);
+        await LayoutAsync(page);
+        return page;
+    }
+
     private ShellPage AddProbeShell(Fixture fixture)
     {
         var shell = new ShellPage();

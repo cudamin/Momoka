@@ -72,10 +72,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = (request, _) => Task.FromResult(
                 request.RequestUri!.AbsolutePath.EndsWith("/Items/material-menu", StringComparison.Ordinal)
                     ? Json(item) : FakeTransport.Standard(request));
-            frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
-            var page = (DetailPage)frame.Content;
-            await UntilAsync(() => page.IsReady);
-            await LayoutAsync(page);
+            var page = await NavigateDetailAsync(frame, fixture.Services, item);
             fixture.Actions.MoviePilotEnabled = true;
             var materials = new HashSet<DetailMenuBackdrop>();
             for (var cycle = 0; cycle < 3; cycle++)
