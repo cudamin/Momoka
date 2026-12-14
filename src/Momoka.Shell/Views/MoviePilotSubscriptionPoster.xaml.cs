@@ -183,9 +183,12 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         }
         if (!_live || XamlRoot is null || !enabled) { Settle(); return; }
         var board = new Storyboard();
-        Add(PosterMotion, "ScaleX", fromZoom, zoom); Add(PosterMotion, "ScaleY", fromZoom, zoom);
-        Add(PressMotion, "ScaleX", fromPress, press); Add(PressMotion, "ScaleY", fromPress, press);
-        Add(HoverShade, "Opacity", fromShade, shade);
+        var duration = _pressed ? 90 : active ? 240 : 180;
+        board.AddDouble(PosterMotion, "ScaleX", fromZoom, zoom, duration);
+        board.AddDouble(PosterMotion, "ScaleY", fromZoom, zoom, duration);
+        board.AddDouble(PressMotion, "ScaleX", fromPress, press, duration);
+        board.AddDouble(PressMotion, "ScaleY", fromPress, press, duration);
+        board.AddDouble(HoverShade, "Opacity", fromShade, shade, duration);
         _motion = board;
         board.Completed += (_, _) =>
         {
@@ -193,18 +196,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             Settle(); board.Stop(); _motion = null;
         };
         board.Begin();
-        void Add(DependencyObject target, string property, double from, double to)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = from,
-                To = to,
-                Duration = new Duration(TimeSpan.FromMilliseconds(_pressed ? 90 : active ? 240 : 180)),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(animation, target); Storyboard.SetTargetProperty(animation, property);
-            board.Children.Add(animation);
-        }
     }
 
     /// <summary>鼠标移动才重计时；触控与触控笔不弹预览，菜单和按压期间也不开始计时。</summary>

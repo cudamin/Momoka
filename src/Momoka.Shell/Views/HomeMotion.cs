@@ -152,35 +152,11 @@ internal static class HomeMotion
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var begin = TimeSpan.FromMilliseconds(delay);
-        var duration = new Duration(TimeSpan.FromMilliseconds(durationMs));
+        var duration = TimeSpan.FromMilliseconds(durationMs);
         var board = new Storyboard();
-
-        var fade = new DoubleAnimation
-        {
-            From = 0,
-            To = 1,
-            Duration = duration,
-            BeginTime = begin,
-            EasingFunction = ease,
-        };
-        Storyboard.SetTarget(fade, element);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        board.Children.Add(fade);
-
+        board.AddDouble(element, "Opacity", 0, 1, duration, ease, begin);
         if (drift is not null)
-        {
-            var shift = new DoubleAnimation
-            {
-                From = distance,
-                To = 0,
-                Duration = duration,
-                BeginTime = begin,
-                EasingFunction = ease,
-            };
-            Storyboard.SetTarget(shift, drift);
-            Storyboard.SetTargetProperty(shift, horizontal ? "X" : "Y");
-            board.Children.Add(shift);
-        }
+            board.AddDouble(drift, horizontal ? "X" : "Y", distance, 0, duration, ease, begin);
 
         var motion = new Motion(element, board, horizontal);
         Active.Add(element, motion);

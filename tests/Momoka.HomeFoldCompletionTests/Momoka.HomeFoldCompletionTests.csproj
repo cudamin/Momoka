@@ -9,6 +9,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
         <None Include="..\..\src\Momoka.Shell\Views\HomePage.xaml" Link="HomePage.xaml" CopyToOutputDirectory="PreserveNewest" />
         <None Include="..\..\src\Momoka.Shell\Views\PosterCard.xaml" Link="PosterCard.xaml" CopyToOutputDirectory="PreserveNewest" />
         <None Include="..\..\src\Momoka.Shell\Views\HomePage.xaml.cs" Link="ProductionSources\HomePage.xaml.cs" CopyToOutputDirectory="PreserveNewest" />

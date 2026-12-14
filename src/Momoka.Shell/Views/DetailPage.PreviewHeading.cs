@@ -87,25 +87,11 @@ public sealed partial class DetailPage
             element.Opacity = 0;
             elements.Add(new PreviewHeadingElement(element, previousOpacity));
 
-            Animate(transform, "ScaleX", scale, 1);
-            Animate(transform, "ScaleY", scale, 1);
-            Animate(transform, "TranslateX", translateX, 0);
-            Animate(transform, "TranslateY", translateY, 0);
-            Animate(element, "Opacity", 0, 1);
-        }
-
-        void Animate(DependencyObject target, string property, double from, double to)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = from,
-                To = to,
-                Duration = new Duration(TimeSpan.FromMilliseconds(PreviewHeadingFlightMs)),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, property);
-            board.Children.Add(animation);
+            board.AddDouble(transform, "ScaleX", scale, 1, PreviewHeadingFlightMs);
+            board.AddDouble(transform, "ScaleY", scale, 1, PreviewHeadingFlightMs);
+            board.AddDouble(transform, "TranslateX", translateX, 0, PreviewHeadingFlightMs);
+            board.AddDouble(transform, "TranslateY", translateY, 0, PreviewHeadingFlightMs);
+            board.AddDouble(element, "Opacity", 0, 1, PreviewHeadingFlightMs);
         }
     }
 

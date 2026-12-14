@@ -41,17 +41,8 @@ internal static class LyricMotion
         }
         if (!HomeMotion.AnimationsEnabled || line.XamlRoot is null || Math.Abs(from - to) < 0.001) return;
 
-        var fade = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(FadeMilliseconds)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(fade, line);
-        Storyboard.SetTargetProperty(fade, "Opacity");
         var board = new Storyboard();
-        board.Children.Add(fade);
+        board.AddDouble(line, "Opacity", from, to, FadeMilliseconds);
         board.Completed += (_, _) =>
         {
             if (!Fades.TryGetValue(line, out var current) || !ReferenceEquals(current, board)) return;

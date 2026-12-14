@@ -136,19 +136,9 @@ public sealed partial class DetailPage
         };
         board.Begin();
 
-        void Add(DependencyObject target, string path, double start, double end)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = start,
-                To = end,
-                Duration = new Duration(TimeSpan.FromMilliseconds(play || shade ? 200 : 160)),
-                EasingFunction = new CubicEase { EasingMode = play || shade ? EasingMode.EaseOut : EasingMode.EaseIn }
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, path);
-            board.Children.Add(animation);
-        }
+        void Add(DependencyObject target, string path, double start, double end) =>
+            board.AddDouble(target, path, start, end, play || shade ? 200 : 160,
+                new CubicEase { EasingMode = play || shade ? EasingMode.EaseOut : EasingMode.EaseIn });
     }
 
     /// <summary>

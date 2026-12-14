@@ -598,14 +598,14 @@ public sealed partial class PosterCard : UserControl
         // CreateSpringVector3Animation 做的就是这件事，只是它在合成线程上一直弹到静止）；
         // 缩回去和按下去仍是一次 EaseOut，免得离场时先缩过头再弹回来。
         var spring = scale > from.Item1 ? new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } : null;
-        Add(CardMotion, "ScaleX", from.Item1, scale, spring);
-        Add(CardMotion, "ScaleY", from.Item1, scale, spring);
-        Add(PosterMotion, "ScaleX", from.Item2, zoom);
-        Add(PosterMotion, "ScaleY", from.Item2, zoom);
-        Add(Hover, "Opacity", from.Item3, opacity);
-        Add(HoverShade, "Opacity", from.Item4, shade);
-        Add(PlayMotion, "ScaleX", from.Item5, play);
-        Add(PlayMotion, "ScaleY", from.Item5, play);
+        board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration, spring);
+        board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration, spring);
+        board.AddDouble(PosterMotion, "ScaleX", from.Item2, zoom, duration);
+        board.AddDouble(PosterMotion, "ScaleY", from.Item2, zoom, duration);
+        board.AddDouble(Hover, "Opacity", from.Item3, opacity, duration);
+        board.AddDouble(HoverShade, "Opacity", from.Item4, shade, duration);
+        board.AddDouble(PlayMotion, "ScaleX", from.Item5, play, duration);
+        board.AddDouble(PlayMotion, "ScaleY", from.Item5, play, duration);
         _motion = board;
         board.Completed += (_, _) =>
         {
@@ -615,20 +615,6 @@ public sealed partial class PosterCard : UserControl
             _motion = null;
         };
         board.Begin();
-
-        void Add(DependencyObject target, string path, double start, double end, EasingFunctionBase? easing = null)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = start,
-                To = end,
-                Duration = new Duration(TimeSpan.FromMilliseconds(duration)),
-                EasingFunction = easing ?? new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, path);
-            board.Children.Add(animation);
-        }
     }
 
     /// <summary>
@@ -684,10 +670,11 @@ public sealed partial class PosterCard : UserControl
 
         var completion = new TaskCompletionSource<bool>();
         var board = new Storyboard();
-        Add(Root, "Opacity", Root.Opacity, 0, EasingMode.EaseIn);
-        Add(CardMotion, "ScaleX", CardMotion.ScaleX, 0.92);
-        Add(CardMotion, "ScaleY", CardMotion.ScaleY, 0.92);
-        Add(CardMotion, "TranslateY", CardMotion.TranslateY, -8);
+        const int duration = 190;
+        board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
+        board.AddDouble(CardMotion, "ScaleX", CardMotion.ScaleX, 0.92, duration);
+        board.AddDouble(CardMotion, "ScaleY", CardMotion.ScaleY, 0.92, duration);
+        board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
 
         _removal = board;
         _removalDone = completion;
@@ -702,20 +689,6 @@ public sealed partial class PosterCard : UserControl
         };
         board.Begin();
         return completion.Task;
-
-        void Add(DependencyObject target, string path, double from, double to, EasingMode easing = EasingMode.EaseOut)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = from,
-                To = to,
-                Duration = new Duration(TimeSpan.FromMilliseconds(190)),
-                EasingFunction = new CubicEase { EasingMode = easing }
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, path);
-            board.Children.Add(animation);
-        }
     }
 
     /// <summary>

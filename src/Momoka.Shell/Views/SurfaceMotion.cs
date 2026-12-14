@@ -129,34 +129,11 @@ internal sealed class SurfaceMotion
         _finalOpacity = toOpacity;
         _finalOffset = toOffset;
 
-        var duration = new Duration(TimeSpan.FromMilliseconds(milliseconds));
         var ease = new CubicEase { EasingMode = mode };
         var board = new Storyboard();
-
-        var fade = new DoubleAnimation
-        {
-            From = fromOpacity,
-            To = toOpacity,
-            Duration = duration,
-            EasingFunction = ease,
-        };
-        Storyboard.SetTarget(fade, _element);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        board.Children.Add(fade);
-
+        board.AddDouble(_element, "Opacity", fromOpacity, toOpacity, milliseconds, ease);
         if (drift is not null)
-        {
-            var shift = new DoubleAnimation
-            {
-                From = fromOffset,
-                To = toOffset,
-                Duration = duration,
-                EasingFunction = ease,
-            };
-            Storyboard.SetTarget(shift, drift);
-            Storyboard.SetTargetProperty(shift, _horizontal ? "X" : "Y");
-            board.Children.Add(shift);
-        }
+            board.AddDouble(drift, _horizontal ? "X" : "Y", fromOffset, toOffset, milliseconds, ease);
 
         _board = board;
         _completed = (_, _) =>

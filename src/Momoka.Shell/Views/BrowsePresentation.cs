@@ -159,16 +159,7 @@ internal sealed class BrowsePresentation(Frame frame)
         if (!HomeMotion.AnimationsEnabled || frame.XamlRoot is null || _motion is not null) return;
 
         var motion = new Storyboard();
-        var fade = new DoubleAnimation
-        {
-            From = 0.8,
-            To = 1,
-            Duration = new Duration(TimeSpan.FromMilliseconds(180)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(fade, frame);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        motion.Children.Add(fade);
+        motion.AddDouble(frame, "Opacity", 0.8, 1, 180);
         _motion = motion;
         _completed = (_, _) =>
         {
