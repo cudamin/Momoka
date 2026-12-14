@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `a5679ed` 从 304470 降至 299531，净减 4939 行（1.62%），与减半目标 152235 行还差 147296 行。C# 从 281139 降至 276560，XAML 从 23331 降至 22971。测试目录另增 1995 行、删 217 行，源码与测试合计净减 3161 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 25，重复行从 1025 降至 404。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication`、`return-data/verified-duplication`、`layout-notices/duplication` 和 `subtitle-download/duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `b86b5b2` 从 304470 降至 299388，净减 5082 行（1.67%），与减半目标 152235 行还差 147153 行。C# 从 281139 降至 276417，XAML 从 23331 降至 22971。测试目录另增 2132 行、删 218 行，源码与测试合计净减 3168 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 25，重复行从 1025 降至 404。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication`、`return-data/verified-duplication`、`layout-notices/duplication` 和 `subtitle-download/duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -95,6 +95,9 @@
 
 - `a5679ed` 将逐项同步通知提到页面基类，共用三处管理权限通知，源码净减 67 行。验证宽版与沉浸切换、墙关键词、默认站点和资源忙碌切换的通知顺序，保留分页与推荐连续两次加载能力通知。资源浏览首次漏传根目录退出 2，补入本树路径后改前改后均 321/321，订阅身份与墙均 17/17，`moviepilot-subscription-page-state-fixture` 均 49/49。资源和页面状态两组逐项同名同序。
 - 与待验预览改动同树构建，`dotnet build Momoka.sln -c Release --no-restore -nr:false -m:4` 零警告、零错误，六份 Core 哈希一致。上述三组加页面契约 501、架构 10、悬停 22，共 920/920。空白格式检查退出 0，有工作区加载警告。严格重复检查 25 段、404 行。见 `artifacts/trim/notify/` 的 `before-*`、`after-*`、`core-hashes.txt`、`solution.txt`、`duplication/` 和 `ledger-evidence.txt`。通知改动后的完整主测、实际页面和完整分区待复验，未访问真实服务或播放。
+
+- `b86b5b2` 合并主页菜单与预览的等待和选卡流程，四个详情面板共用导航、条目检查和临时卡片组装。源码净减 143 行，测试净增 136 行。`dotnet run --project tests/Momoka.NavigationStateTests -c Release --no-build --no-restore` 改前改后 16/16 同名同序。五项新增用例逐字抽取六个展示入口，核对无卡和错页提示、导航完成时点、剧集与电影的资格、命令及选集和刷新回调。夹具在页面、卡片与命令出口处记录调用，未打开真实对话框，未联网。
+- 与待验预览同树 `dotnet build Momoka.sln -c Release --no-restore -nr:false -m:4` 零警告、零错误。导航 16、`detail-deferred-cards-fixture` 10、页面契约 501、架构 10、悬停 22、订阅状态 49，共 608/608，五份 Core 哈希一致。两次空白格式检查退出 0，解决方案有工作区加载警告。严格重复检查 25 段、404 行。见 `artifacts/trim/shot-panels/` 的 `before*`、`after*`、`deferred.txt`、`solution.txt`、`core.txt`、`duplication/` 和 `ledger-evidence.txt`。仍待最终主测和实际界面复验。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
