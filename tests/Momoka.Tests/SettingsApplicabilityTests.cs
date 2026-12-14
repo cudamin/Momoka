@@ -17,6 +17,8 @@ internal static class SettingsApplicabilityTests
 {
     private const string ShaderTitle = "画质与着色器";
     private const string HdrTitle = "HDR 与杜比视界";
+    private const string HdrToggle = "播放 HDR 视频时临时开启 Windows HDR";
+    private const string HdrRevoke = "临时开启 Windows HDR 的授权";
     private const string SubtitleTitle = "字幕";
 
     /// <summary>2026-10-27 起字幕分类拆成三张卡：字体、预览、底板那几行都在「字幕外观」这一张。</summary>
@@ -42,6 +44,7 @@ internal static class SettingsApplicabilityTests
     public static void Register(string shellAssemblyPath, string sourceRoot, bool videoOnly = false)
     {
         var shell = new ShellFixture(shellAssemblyPath, sourceRoot);
+        RegisterWindowsHdr(shell);
         TestHarness.Test("R12-001 外部GPU隐藏专属HDR曲线和恢复项且不清偏好", () =>
         {
             var state = shell.Create(settings =>
@@ -587,6 +590,155 @@ internal static class SettingsApplicabilityTests
             Assert.Equal(61d, state.Get<double>(state.Row(SubtitleAppearanceTitle, "底板不透明度（%）"), "Value"));
             Assert.Equal(3, state.Settings.Saves);
         }
+    }
+
+    private static void RegisterWindowsHdr(ShellFixture shell)
+    {
+        var screen = new HdrDisplay("fixture-private-id", 7, true, false, true, 620, 203, 10);
+        TestHarness.Test("Windows HDR：默认关闭，旧文档保留模式，授权保存往返", () =>
+        {
+            Assert.Equal("tonemap", new VideoSettings().HdrMode);
+            var old = System.Text.Json.JsonSerializer.Deserialize<VideoSettings>("{\"HdrMode\":\"passthrough\"}")!;
+            Assert.Equal("passthrough", old.HdrMode);
+            Assert.False(old.TemporaryWindowsHdr);
+            old.TemporaryWindowsHdr = true;
+            var text = System.Text.Json.JsonSerializer.Serialize(old);
+            Assert.True(System.Text.Json.JsonSerializer.Deserialize<VideoSettings>(text)!.TemporaryWindowsHdr);
+        });
+        TestHarness.Test("Windows HDR：明确确认才授权，隐藏保留，外部和自定义可撤销，旧开关失效", () =>
+        {
+            var state = Create();
+            var current = screen;
+            var confirmed = false;
+            var revocations = 0;
+            var requests = 0;
+            var answer = new Func<string, string, string, Task<bool>>((_, warning, _) =>
+            {
+                Assert.Contains("其他应用", warning);
+                Assert.Contains("短暂黑屏", warning);
+                requests++;
+                return Task.FromResult(confirmed);
+            });
+            UseConfirm(state, answer);
+            Attach(state, () => Task.FromResult(current), () => revocations++);
+            Assert.Equal("屏幕 7", Value(state, "当前播放屏幕"));
+            Assert.Equal("支持 HDR", Value(state, "屏幕 HDR 支持情况"));
+            Assert.Equal("关闭", Value(state, "Windows HDR 开关"));
+            Assert.Contains("620 nits", Value(state, "Windows HDR 校准"));
+            Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
+            state.Choose(HdrTitle, "HDR 处理", "passthrough");
+            var original = state.Row(HdrTitle, HdrToggle);
+            state.Toggle(HdrTitle, HdrToggle, true);
+            Assert.False(state.Get<bool>(original, "IsOn"));
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.Equal(1, state.Settings.Saves);
+            confirmed = true;
+            current = screen with { Id = "different", Number = 8 };
+            state.Toggle(HdrTitle, HdrToggle, true);
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr, "确认期间换屏不能顺带授权");
+            Assert.Equal("屏幕 8", Value(state, "当前播放屏幕"));
+            state.Toggle(HdrTitle, HdrToggle, true);
+            Assert.True(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.Equal(3, requests);
+            state.Choose(HdrTitle, "HDR 处理", "tonemap");
+            Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
+            Assert.True(state.Labels(HdrTitle).Contains(HdrRevoke));
+            Assert.True(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            state.Choose(HdrTitle, "HDR 处理", "passthrough");
+            Assert.True(state.Get<bool>(state.Row(HdrTitle, HdrToggle), "IsOn"));
+            var mpv = state.Settings.Settings.Mpv;
+            mpv.Pipeline = VideoPipelineKind.Standalone;
+            mpv.CustomConfigEnabled = true;
+            state.Reenter();
+            Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
+            Assert.True(state.Labels(HdrTitle).Contains(HdrRevoke));
+            mpv.Backend = MpvBackendKind.ExternalMpv;
+            state.Reenter();
+            Assert.False(state.Labels(HdrTitle).Contains("当前播放屏幕"));
+            Assert.True(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            state.Settings.SaveSucceeds = false;
+            shell.Invoke(state.Row(HdrTitle, HdrRevoke), "Run");
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.True(state.Get<bool>(state.Vm, "HasUnsavedChanges"));
+            Assert.Equal(1, revocations);
+            state.Set(original, "IsOn", false);
+            state.Set(original, "IsOn", true);
+            Assert.Equal(3, requests);
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.Equal(5, state.Settings.Saves);
+        });
+        TestHarness.Test("Windows HDR：离页时等待中的确认不计为授权，回来后可重新确认", () =>
+        {
+            var state = Create();
+            state.Settings.Settings.Video.HdrMode = "passthrough";
+            var pending = new TaskCompletionSource<bool>();
+            UseConfirm(state, (_, _, _) => pending.Task);
+            Attach(state, () => Task.FromResult(screen), () => throw new AssertionException("没有授权可撤销"));
+            state.Toggle(HdrTitle, HdrToggle, true);
+            Assert.False(state.Get<bool>(state.Row(HdrTitle, HdrToggle), "IsOn"));
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            state.Set(state.Vm, "SelectedCategory", "播放器");
+            state.Set(state.Vm, "SelectedCategory", "视频输出");
+            pending.SetResult(true);
+            Assert.False(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.Equal(0, state.Settings.Saves);
+            state.Toggle(HdrTitle, HdrToggle, true);
+            Assert.True(state.Settings.Settings.Video.TemporaryWindowsHdr);
+            Assert.Equal(1, state.Settings.Saves);
+        });
+        TestHarness.Test("Windows HDR：未知、矛盾、仅广色域及权限不足均不授权，刷新和重入丢弃旧屏", async () =>
+        {
+            var state = Create();
+            state.Settings.Settings.Video.HdrMode = "passthrough";
+            var response = Task.FromResult(screen);
+            Attach(state, () => response, () => throw new AssertionException("没有授权可撤销"));
+            var mode = state.Row(HdrTitle, "HDR 处理");
+            foreach (var invalid in new[] { screen with { Supported = false }, screen with { Enabled = null },
+                screen with { Supported = false, Enabled = true }, screen with { WideColorOnly = true },
+                screen with { Suspended = true }, screen with { Id = "" }, screen with { Number = 0 }, screen with { CanSwitch = false } })
+            {
+                response = Task.FromResult(invalid);
+                await Refresh();
+                Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
+                if (invalid.WideColorOnly) Assert.Equal("仅支持广色域", Value(state, "屏幕 HDR 支持情况"));
+            }
+            response = Task.FromException<HdrDisplay>(new IOException(screen.Id));
+            await Refresh();
+            Assert.Equal("未知", Value(state, "当前播放屏幕"));
+            Assert.Equal("未知", Value(state, "Windows HDR 开关"));
+            var pending = new TaskCompletionSource<HdrDisplay>(TaskCreationOptions.RunContinuationsAsynchronously);
+            response = pending.Task;
+            var stale = Refresh();
+            Assert.Equal("正在读取…", Value(state, "当前播放屏幕"));
+            shell.Invoke(state.Vm, "Cancel");
+            shell.Invoke(state.Vm, "Activate");
+            response = Task.FromResult(screen with { Id = "new", Number = 2, Enabled = true, PeakNits = double.NaN });
+            await Refresh();
+            pending.SetResult(screen);
+            await stale;
+            Assert.Equal("屏幕 2", Value(state, "当前播放屏幕"));
+            Assert.Equal("开启", Value(state, "Windows HDR 开关"));
+            Assert.Contains("未知", Value(state, "Windows HDR 校准"));
+            Assert.True(state.Labels(HdrTitle).Contains(HdrToggle));
+            Assert.True(ReferenceEquals(mode, state.Row(HdrTitle, "HDR 处理")));
+            Assert.Equal(0, state.Settings.Saves);
+            Task Refresh() => (Task)shell.Invoke(state.Vm, "RefreshWindowsHdrAsync")!;
+        });
+
+        State Create() => shell.Create(settings => settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv);
+        void UseConfirm(State state, Func<string, string, string, Task<bool>> answer)
+        {
+            var confirm = state.Vm.GetType().Assembly.GetType("Momoka.Shell.ViewModels.ConfirmRequest", true)!;
+            shell.Invoke(state.Vm, "UseConfirm", answer.Method.CreateDelegate(confirm, answer.Target));
+        }
+        void Attach(State state, Func<Task<HdrDisplay>> read, Action revoke)
+        {
+            Assert.False(state.Labels(HdrTitle).Contains("当前播放屏幕"));
+            Func<Task<bool>> noLaunch = () => throw new AssertionException("禁止启动工具");
+            shell.Invoke(state.Vm, "AttachWindowsHdr", read, revoke, noLaunch, noLaunch);
+            state.Set(state.Vm, "SelectedCategory", "视频输出");
+        }
+        static string Value(State state, string label) => state.Get<string>(state.Row(HdrTitle, label), "Value");
     }
 
     private static void ShaderVisibility(State state, bool enabled)

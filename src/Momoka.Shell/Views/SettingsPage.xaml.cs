@@ -468,6 +468,11 @@ public sealed partial class SettingsPage : Page, IShellContent
 
         if (!built)
         {
+            var playback = request.Services.GetRequiredService<PlaybackService>();
+            if (playback.HasHdrDisplay)
+                ViewModel.AttachWindowsHdr(playback.ReadHdrDisplayAsync, playback.RevokeTemporaryHdr,
+                    Platform.WindowsHdrTools.OpenSettingsAsync, Platform.WindowsHdrTools.OpenCalibrationAsync);
+            else ViewModel.AttachWindowsHdr(null, null, null, null);
             ViewModel.Attach(
                 request.Services.GetRequiredService<ISettingsService>(),
                 request.Services.GetRequiredService<ShaderStaging>(),
@@ -483,14 +488,14 @@ public sealed partial class SettingsPage : Page, IShellContent
                 // 字幕外观改一行就推给正在播的那部片子。交出去的是一个方法而不是 PlaybackService 本身：
                 // 这一页要的是「重发一遍字幕外观」这一件事，不是播放器。同 ShellServices 里把后端工厂当方法组
                 // 递出去的写法。
-                request.Services.GetRequiredService<PlaybackService>().ApplySubtitleStyleAsync,
+                playback.ApplySubtitleStyleAsync,
 
                 // 截图保存目录同理：改一行就写进正播那部的 screenshot-directory 属性，交方法不交服务。
-                request.Services.GetRequiredService<PlaybackService>().ApplyScreenshotDirectoryAsync,
+                playback.ApplyScreenshotDirectoryAsync,
 
                 // 截图格式与画质（2026-10-11 用户令「参考文档新增自定义选项」）同一通道：那一行改完把整组
                 // 推给正播的那部。服务自己读设置，这里只交「推一遍」这一件事。
-                request.Services.GetRequiredService<PlaybackService>().ApplyScreenshotOptionsAsync,
+                playback.ApplyScreenshotOptionsAsync,
 
                 request.Services.GetRequiredService<MoviePilotService>(),
                 request.Services.GetRequiredService<MoviePilotCredentials>(),
@@ -519,6 +524,7 @@ public sealed partial class SettingsPage : Page, IShellContent
             // 其他页面也共用设置服务：只读回保存 flag，不用整页 Reload 丢掉输入。
             ViewModel.SyncSaveState();
             _ = ViewModel.RefreshAudioDevicesAsync();
+            _ = ViewModel.RefreshWindowsHdrAsync();
         }
 
         WatchSettingsSaveState(request.Services.GetRequiredService<ISettingsService>());

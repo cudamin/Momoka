@@ -151,6 +151,11 @@ namespace Momoka.Shell.Platform
 {
     internal interface ISystemLauncher { }
     internal interface IStartupRegistration { }
+    internal static class WindowsHdrTools
+    {
+        public static Task<bool> OpenSettingsAsync() => throw new InvalidOperationException("禁止打开系统显示设置");
+        public static Task<bool> OpenCalibrationAsync() => throw new InvalidOperationException("禁止打开校准工具");
+    }
 }
 
 namespace Momoka.Shell
@@ -240,6 +245,10 @@ namespace Momoka.Shell.ViewModels
         public SettingsCategoryEntry? EntryFor(string category) => Runtime.Invoke(Inner, "EntryFor", category) is { } entry ? new(entry) : null;
         public Task RefreshServerAdministrationAsync() => (Task)Runtime.Invoke(Inner, "RefreshServerAdministrationAsync")!;
         public Task RefreshAudioDevicesAsync() => (Task)Runtime.Invoke(Inner, "RefreshAudioDevicesAsync")!;
+        public void AttachWindowsHdr(Func<Task<Momoka.Mpv.HdrDisplay>>? read, Action? revoke,
+            Func<Task<bool>>? settings, Func<Task<bool>>? calibration) =>
+            Runtime.Invoke(Inner, "AttachWindowsHdr", read, revoke, settings, calibration);
+        public Task RefreshWindowsHdrAsync() => (Task)Runtime.Invoke(Inner, "RefreshWindowsHdrAsync")!;
         public void OnDanmakuPreferencesChanged() => Runtime.Invoke(Inner, "OnDanmakuPreferencesChanged");
         public void SyncSaveState() => Runtime.Invoke(Inner, "SyncSaveState");
         public void RefreshHomeRows() => Runtime.Invoke(Inner, "RefreshHomeRows");
