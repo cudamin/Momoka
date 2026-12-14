@@ -83,12 +83,16 @@ internal static class HoverMotionTests
             Assert.Contains("if (!TryReadCoverPointer(out _)) _hoverDwell.Reset();", source);
         });
 
-        Test("悬停预览：Popup独立于缩放卡片，窗口坐标不再次乘祖先缩放", () =>
+        Test("悬停预览：Popup独立于缩放卡片且屏幕像素加回弹窗偏移", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.DoesNotContain("Root.Children.Add(_previewHost);", source);
             Assert.Contains("width, rootWidth, PreviewMargin) + art.Left", source);
             Assert.Contains("height, rootHeight, PreviewMargin) + art.Top", source);
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            Assert.Contains("var localBounds = Bounds(cover, preview);", probe);
+            Assert.Contains("popup.HorizontalOffset + localBounds.Left", probe);
+            Assert.Contains("popup.VerticalOffset + localBounds.Top", probe);
         });
 
         Test("悬停预览：演职人员的人物卡不弹预览面板", () =>
