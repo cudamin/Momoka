@@ -101,6 +101,33 @@ internal static class MusicArtworkProgram
             }
         });
 
+        Case("音乐氛围图独管交接，正常领取与回收但不叠加到图动画", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var image = new Image();
+            CardArtwork.SuppressArrival(image);
+            CardArtwork.SetRealized(image, false);
+            CardArtwork.SetItem(image, fixture.Card);
+            image.Load();
+            Assert.Equal(0, fixture.Handler.Count);
+            CardArtwork.SetRealized(image, true);
+            (await fixture.Handler.AtAsync(0)).Complete("ambient");
+            await CardImageFixture.UntilAsync(() => image.Source is not null, "氛围图未领取图片");
+            Assert.Equal(0, ImageArrivalFade.Living);
+            CardArtwork.SetRealized(image, false);
+            Assert.Null(image.Source);
+            CardArtwork.SetRealized(image, true);
+            Assert.NotNull(image.Source);
+            Assert.Equal(0, ImageArrivalFade.Living);
+            CardArtwork.SetItem(image, null);
+            var ordinary = new Image();
+            ordinary.Load();
+            CardArtwork.SetItem(ordinary, fixture.Card);
+            Assert.Equal(1, ImageArrivalFade.Living, "普通音乐图片仍需原有到图动画");
+            CardArtwork.SetItem(ordinary, null);
+            Assert.Equal(0, ImageArrivalFade.Living);
+        });
+
         Case("音乐图片：回收幻影不清掉图片且重复 Loaded 不双发", async () =>
         {
             await using var f = new CardImageFixture();

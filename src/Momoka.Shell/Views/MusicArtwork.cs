@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -178,12 +179,15 @@ internal sealed class MusicArtworkTransition
 internal sealed class MusicArtworkCrossfade : IDisposable
 {
     internal const int DurationMilliseconds = 220;
+    private const int AmbientMilliseconds = 500;
     private static readonly TimeSpan MissingArtworkGrace = TimeSpan.FromMilliseconds(1400);
     private readonly Image _current;
     private readonly Image _former;
     private readonly FrameworkElement _host;
     private readonly Func<string?> _identity;
+    private readonly bool _ambient;
     private readonly long _sourceToken;
+    private CardItem? _waitingFor;
     private DispatcherTimer? _arrivalTimeout;
     private Storyboard? _board;
     private EventHandler<object>? _completed;
@@ -192,12 +196,13 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     private bool _pending;
     private bool _disposed;
 
-    internal MusicArtworkCrossfade(Image current, Image former, FrameworkElement host, Func<string?> identity)
+    internal MusicArtworkCrossfade(Image current, Image former, FrameworkElement host, Func<string?> identity, bool ambient = false)
     {
         _current = current;
         _former = former;
         _host = host;
         _identity = identity;
+        _ambient = ambient;
         _sourceToken = current.RegisterPropertyChangedCallback(Image.SourceProperty, OnSourceChanged);
         _host.Unloaded += OnUnloaded;
         _former.Visibility = Visibility.Collapsed;
@@ -226,11 +231,33 @@ internal sealed class MusicArtworkCrossfade : IDisposable
             Cancel();
             return;
         }
-        _arrivalTimeout = new DispatcherTimer { Interval = MissingArtworkGrace };
-        _arrivalTimeout.Tick += OnArrivalTimeout;
-        _arrivalTimeout.Start();
+        if (!_ambient)
+        {
+            _arrivalTimeout = new DispatcherTimer { Interval = MissingArtworkGrace };
+            _arrivalTimeout.Tick += OnArrivalTimeout;
+            _arrivalTimeout.Start();
+        }
 
         // CurrentKey 先于 SetArtwork 发出。等绑定更新 Source 后再比较新旧图片。
+    }
+
+    // 氛围图有实际的解码结束信号。慢图仍等解码，缺图或坏图立即放开旧图，露出主题底色。
+    internal void WatchAmbientArrival(CardItem? card)
+    {
+        if (!_ambient || !_pending || _disposed) return;
+        if (card is null || card.Item.IdentityKey != _expectedIdentity || !card.ImagePending)
+        {
+            Cancel();
+            return;
+        }
+        _waitingFor = card;
+        card.PropertyChanged += OnArtworkChanged;
+    }
+
+    private void OnArtworkChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(CardItem.ImagePending) && ReferenceEquals(sender, _waitingFor)
+            && _waitingFor is { ImagePending: false, RowPoster: null }) Cancel();
     }
 
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
@@ -242,6 +269,12 @@ internal sealed class MusicArtworkCrossfade : IDisposable
             return;
         }
         if (_current.Source is null) return;
+        if (_ambient && (CardArtwork.GetItem(_current) is not { } card || card.Item.IdentityKey != _expectedIdentity
+            || !ReferenceEquals(card.RowPoster, _current.Source)))
+        {
+            Cancel();
+            return;
+        }
         if (ReferenceEquals(_current.Source, _former.Source))
         {
             Cancel();
@@ -259,14 +292,14 @@ internal sealed class MusicArtworkCrossfade : IDisposable
             return;
         }
 
-        StopArrivalTimeout();
+        StopWaiting();
         _pending = false;
 
         var fade = new DoubleAnimation
         {
             From = _former.Opacity,
             To = 0,
-            Duration = new Duration(TimeSpan.FromMilliseconds(DurationMilliseconds)),
+            Duration = new Duration(TimeSpan.FromMilliseconds(_ambient ? AmbientMilliseconds : DurationMilliseconds)),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(fade, _former);
@@ -296,7 +329,7 @@ internal sealed class MusicArtworkCrossfade : IDisposable
     {
         _pending = false;
         _expectedIdentity = null;
-        StopArrivalTimeout();
+        StopWaiting();
         StopBoard();
         _preferenceWatch?.Stop();
         _preferenceWatch = null;
@@ -305,8 +338,10 @@ internal sealed class MusicArtworkCrossfade : IDisposable
         _former.Visibility = Visibility.Collapsed;
     }
 
-    private void StopArrivalTimeout()
+    private void StopWaiting()
     {
+        if (_waitingFor is not null) _waitingFor.PropertyChanged -= OnArtworkChanged;
+        _waitingFor = null;
         if (_arrivalTimeout is null) return;
         _arrivalTimeout.Stop();
         _arrivalTimeout.Tick -= OnArrivalTimeout;

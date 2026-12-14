@@ -35,11 +35,15 @@ public sealed partial class MusicPlayerPage : UserControl
     private MusicLyricLine? _litLyric;
     private (long Intent, long Track, long Generation) _scrubOwner;
     private MusicArtworkCrossfade? _artworkCrossfade;
+    private MusicArtworkCrossfade? _ambientCrossfade;
     private MusicArtworkTransition? _artworkTransition;
+    private DispatcherTimer? _contrastWatch;
     private string? _lastTrackIdentity;
+    private long _favoriteVisit;
 
     internal bool IsArtworkConnected => _artworkTransition?.IsRunning == true;
     internal Microsoft.UI.Xaml.Media.Animation.Storyboard? CoverFade => _artworkCrossfade?.CurrentBoard;
+    internal Microsoft.UI.Xaml.Media.Animation.Storyboard? AmbientFade => _ambientCrossfade?.CurrentBoard;
     internal Image ArtworkImage => CoverImage;
     internal Image FormerArtwork => FormerCover;
 
@@ -48,6 +52,8 @@ public sealed partial class MusicPlayerPage : UserControl
     public MusicPlayerPage()
     {
         InitializeComponent();
+        CardArtwork.SuppressArrival(Ambient);
+        CardArtwork.SetRealized(Ambient, false);
         VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
         // 用户自己拨歌词时先别抢回滚动位；下一次换句时再看这 8 秒有没有过去。
         LyricsList.AddHandler(PointerWheelChangedEvent,
@@ -60,22 +66,44 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         ThemeHost.Changed -= OnThemeChanged;
         ThemeHost.Changed += OnThemeChanged;
-        ApplySurfaceAppearance();
+        WatchSurfaceAppearance();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         ThemeHost.Changed -= OnThemeChanged;
+        EndFeedback();
         VolumeToolTip.IsOpen = false;
     }
 
-    private void OnThemeChanged(UiTheme _) => ApplySurfaceAppearance();
+    private void OnThemeChanged(UiTheme _) => ApplySurfaceAppearance(_accessibility.HighContrast);
 
-    private void ApplySurfaceAppearance()
+    private void WatchSurfaceAppearance()
     {
+        ApplySurfaceAppearance(_accessibility.HighContrast);
+        if (!_attached || Visibility != Visibility.Visible || _motion?.IsShown != true) return;
+        // 桌面版 HighContrastChanged 可能拒绝订阅，沿用详情页仅在显示期间按秒核对的做法。
+        if (_contrastWatch is null)
+        {
+            _contrastWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _contrastWatch.Tick += CheckContrast;
+        }
+        _contrastWatch.Start();
+    }
+
+    private void CheckContrast(object? sender, object args)
+    {
+        if (_contrastWatch?.IsEnabled != true) return;
         var contrast = _accessibility.HighContrast;
+        if (contrast != (Ambient.Visibility == Visibility.Collapsed)) ApplySurfaceAppearance(contrast);
+    }
+
+    private void ApplySurfaceAppearance(bool contrast)
+    {
         RequestedTheme = contrast ? ElementTheme.Default : ElementTheme.Dark;
         Ambient.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
+        if (contrast) _ambientCrossfade?.Cancel();
+        CardArtwork.SetRealized(Ambient, !contrast && _attached && Visibility == Visibility.Visible && _motion?.IsShown != false);
         if (Resources is ResourceDictionary root
             && root.ThemeDictionaries.TryGetValue("Dark", out var darkEntry)
             && darkEntry is ResourceDictionary dark
@@ -95,6 +123,7 @@ public sealed partial class MusicPlayerPage : UserControl
         Bindings.Update();
         _lastTrackIdentity = ViewModel.CurrentKey;
         _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
+        _ambientCrossfade = new MusicArtworkCrossfade(Ambient, FormerAmbient, this, () => ViewModel.CurrentKey, ambient: true);
         _artworkTransition = new MusicArtworkTransition();
         _attached = true;
 
@@ -128,6 +157,7 @@ public sealed partial class MusicPlayerPage : UserControl
         Visibility = Visibility.Visible;
         _motion ??= new SurfaceMotion(this);
         _motion.Enter(landed: covered);
+        WatchSurfaceAppearance();
         ApplyLayout();
         UpdateFullscreenChrome();
         DispatcherQueue.TryEnqueue(() =>
@@ -140,6 +170,7 @@ public sealed partial class MusicPlayerPage : UserControl
     internal void Close()
     {
         if (Visibility != Visibility.Visible) return;
+        EndFeedback();
         VolumeToolTip.IsOpen = false;
         // 从播放页进的全屏，收起时还给窗口化；进页前本来就全屏的不动。
         if (_enteredFull && _window is { Fullscreen: true }) _window.Fullscreen = false;
@@ -153,9 +184,22 @@ public sealed partial class MusicPlayerPage : UserControl
         if (!_attached) return;
         _attached = false;
         ViewModel.PropertyChanged -= OnViewModelChanged;
+        EndFeedback();
+        if (_contrastWatch is not null) _contrastWatch.Tick -= CheckContrast;
+        _contrastWatch = null;
         _artworkTransition?.Cancel();
         _artworkCrossfade?.Dispose();
+        _ambientCrossfade?.Dispose();
         HomeMotion.Stop(TrackTitle);
+    }
+
+    private void EndFeedback()
+    {
+        _contrastWatch?.Stop();
+        ++_favoriteVisit;
+        GlyphPulse.Stop(FavoriteIcon);
+        _ambientCrossfade?.Cancel();
+        CardArtwork.SetRealized(Ambient, false);
     }
 
     /// <summary>先准备当前小/大封面中可用的一端；目标端显示后再调用 StartArtworkTransition。</summary>
@@ -225,11 +269,18 @@ public sealed partial class MusicPlayerPage : UserControl
                 DispatcherQueue.TryEnqueue(() => ScrollToActive(force: true));
                 break;
             case nameof(MusicPlaybackViewModel.CurrentKey):
+                ++_favoriteVisit;
+                GlyphPulse.Stop(FavoriteIcon);
                 _artworkTransition?.Cancel();
+                if (CardArtwork.IsRealized(Ambient))
+                    _ambientCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
                 _artworkCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
                 _lastTrackIdentity = ViewModel.CurrentKey;
                 if (!string.IsNullOrEmpty(ViewModel.CurrentKey) && Visibility == Visibility.Visible)
                     HomeMotion.Reveal(TrackTitle, delay: 0, durationMs: MusicArtworkCrossfade.DurationMilliseconds, distance: 6);
+                break;
+            case nameof(MusicPlaybackViewModel.AmbientArtwork):
+                _ambientCrossfade?.WatchAmbientArrival(ViewModel.AmbientArtwork);
                 break;
             case nameof(MusicPlaybackViewModel.HasLyrics):
                 if (ViewModel.HasLyrics) DispatcherQueue.TryEnqueue(() => ScrollToActive(force: true));
@@ -323,11 +374,13 @@ public sealed partial class MusicPlayerPage : UserControl
     private async void OnFavorite(object sender, RoutedEventArgs args)
     {
         if (!_attached) return;
-        var identity = ViewModel.CurrentKey;
-        var wasFavorite = ViewModel.Favorite;
-        await ViewModel.ToggleFavoriteAsync();
-        if (_attached && IsLoaded && Visibility == Visibility.Visible && identity == ViewModel.CurrentKey
-            && wasFavorite != ViewModel.Favorite) GlyphPulse.Play(FavoriteIcon);
+        var visit = _favoriteVisit;
+        try
+        {
+            if (await ViewModel.ToggleFavoriteAsync() && visit == _favoriteVisit && IsLoaded && _motion?.IsShown == true)
+                GlyphPulse.Play(FavoriteIcon);
+        }
+        catch (Exception error) { Log.Warn("音乐", "播放页收藏反馈失败", error); }
     }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }

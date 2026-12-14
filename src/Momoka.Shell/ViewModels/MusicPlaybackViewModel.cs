@@ -349,27 +349,41 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     internal bool CanSkipNext => _queue.HasNext;
     internal bool CanSkipPrevious => _queue.HasPrevious;
     internal MusicRepeat Repeat => _queue.Repeat;
-    internal async Task ToggleFavoriteAsync()
+    /// <summary>仅发起写入的控件消费本次变化。初次绑定、其他副本同步和过期回执不产生确认反馈。</summary>
+    internal async Task<bool> ToggleFavoriteAsync()
     {
-        if (_favoriteBusy || _queue.Index < 0 || !HasIntent) return;
+        if (_favoriteBusy || _queue.Index < 0 || _intent is not { } owner || _loadingQueue) return false;
         var item = _queue.Items[_queue.Index];
         var scope = item.Source;
-        if (scope is not { IsAvailable: true } || scope.Connection.IsPlex) return;
-        var version = _intentVersion;
+        if (scope is not { IsAvailable: true } || scope.Connection.IsPlex || !ReferenceEquals(item, CurrentItem)) return false;
         var trackVersion = _trackVersion;
-        var value = !Favorite;
+        var requested = !Favorite;
         _favoriteBusy = true;
         try
         {
-            await scope.ExecuteAsync((client, token) => client.SetFavoriteAsync(item.Id, value, token), _intent!.Token);
-            if (version != _intentVersion || trackVersion != _trackVersion || !scope.IsAvailable) return;
+            var data = await scope.ExecuteAsync((client, token) => client.SetFavoriteAsync(item.Id, requested, token), owner.Token);
+            if (!Current()) return false;
+            // 飞牛音乐等成功写入没有正文。若服务返回用户状态，则尊重其实际值，包括维持原值。
+            var value = data?.IsFavorite ?? requested;
+            var changed = Favorite != value;
             item.UserData ??= new();
             item.UserData.IsFavorite = value;
             Favorite = value;
+            return changed && Current();
         }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (version == _intentVersion) Noticed?.Invoke(Failure.Describe(error), InfoBarSeverity.Error); }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception error)
+        {
+            if (!Current()) return false;
+            if (error is EmbyUnreachableException)
+                Noticed?.Invoke(UiText.Translate("未能确认保存结果，请刷新后核对"), InfoBarSeverity.Warning);
+            else Noticed?.Invoke(Failure.Describe(error), InfoBarSeverity.Error);
+            return false;
+        }
         finally { _favoriteBusy = false; }
+
+        bool Current() => ReferenceEquals(_intent, owner) && trackVersion == _trackVersion && scope.IsAvailable
+            && ReferenceEquals(CurrentItem, item) && CurrentKey == item.IdentityKey;
     }
     private void OnStatus(PlaybackUpdate<PlayerStatus> update)
     {

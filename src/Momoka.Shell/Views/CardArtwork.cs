@@ -16,6 +16,8 @@ public static class CardArtwork
         "State", typeof(State), typeof(CardArtwork), new PropertyMetadata(null));
     private static readonly DependencyProperty RealizedProperty = DependencyProperty.RegisterAttached(
         "Realized", typeof(bool), typeof(CardArtwork), new PropertyMetadata(true, OnRealizedChanged));
+    private static readonly DependencyProperty SuppressArrivalProperty = DependencyProperty.RegisterAttached(
+        "SuppressArrival", typeof(bool), typeof(CardArtwork), new PropertyMetadata(false));
 
     public static CardItem? GetItem(DependencyObject element) => (CardItem?)element.GetValue(ItemProperty);
     public static void SetItem(DependencyObject element, CardItem? value) => element.SetValue(ItemProperty, value);
@@ -24,6 +26,9 @@ public static class CardArtwork
     // 显式realized状态独立于Item绑定，换项与幻影Loaded都不能重新抬起已回收的需求。
     internal static void SetRealized(Image image, bool value) => image.SetValue(RealizedProperty, value);
     internal static bool IsRealized(Image image) => image.GetValue(RealizedProperty) is true;
+
+    // 专用交接层在首次绑定前声明自己负责过渡；图片需求、解码和回收仍共用同一条路径。
+    internal static void SuppressArrival(Image image) => image.SetValue(SuppressArrivalProperty, true);
 
     private static void OnRealizedChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
@@ -86,7 +91,8 @@ public static class CardArtwork
             // 首次离树赋项也不能下载整页，真正进树之后才登记图片需求。
             if (_image.GetValue(RealizedProperty) is not true || _image.XamlRoot is null || _item is null) return;
             // 同一项重新解码出新位图只是换清晰度，按当前项身份落定；换项走 StopDemand 清图重建，新项照常淡入。
-            _arrival ??= new ImageArrivalFade(_image, () => _item);
+            if (_image.GetValue(SuppressArrivalProperty) is not true)
+                _arrival ??= new ImageArrivalFade(_image, () => _item);
             if (!_watching)
             {
                 _item.PropertyChanged += OnArtworkChanged;

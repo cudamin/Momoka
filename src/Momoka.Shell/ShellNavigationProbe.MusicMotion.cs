@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +17,7 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>
-    /// Drive the actual bar and full-page buttons through their UIA peers, with two anonymous local tracks
+    /// Drive the actual bar and full-page buttons through their UIA peers, with anonymous local tracks
     /// and the no-native-playback music backend. This deliberately avoids system mouse/keyboard input.
     /// </summary>
     private async Task MusicMotionAsync()
@@ -26,15 +27,16 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Playback.ReportProgressToServer = false;
         fixture.Settings.Audio.Volume = 50;
         var scope = fixture.Session.Capture();
-        var covers = new[] { await MusicCoverAsync(2), await MusicCoverAsync(7) };
-        var tracks = Enumerable.Range(0, 2).Select(index => scope.Bind(new EmbyItem
+        var covers = new[] { await MusicCoverAsync(2), await MusicCoverAsync(7), await MusicCoverAsync(4), await MusicCoverAsync(1) };
+        string[] titles = ["海岸来信", "远山与灯", "晚到的风", "春山", "无封面", "损坏的唱片", "第二束光"];
+        var tracks = titles.Select((title, index) => scope.Bind(new EmbyItem
         {
             Id = "music-motion-" + index,
-            Name = index == 0 ? "海岸来信" : "远山与灯",
+            Name = title,
             Type = EmbyItemType.Audio,
             Artists = ["匿名乐队"],
             Album = "离线动效专辑",
-            ImageTags = new() { ["Primary"] = "music-motion-art-" + index },
+            ImageTags = index == 4 ? new() : new() { ["Primary"] = "music-motion-art-" + index },
             UserData = new EmbyUserData(),
             RunTimeTicks = TimeSpan.FromMinutes(3).Ticks,
             MediaSources = [new MediaSource
@@ -50,6 +52,8 @@ internal sealed partial class ShellNavigationProbe
         string? failFavoriteFor = null;
         var favoriteRequests = new List<string>();
         var failedFavorites = 0;
+        var pendingFavorite = Pending<HttpResponseMessage>();
+        var delayedArt = new MusicArtReply();
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -59,6 +63,7 @@ internal sealed partial class ShellNavigationProbe
                 favoriteRequests.Add(request.Method.Method + " " + id);
                 Require(request.Method is var method && (method == HttpMethod.Post || method == HttpMethod.Delete),
                     "音乐收藏探针只允许匿名 POST/DELETE 收藏请求");
+                if (!pendingFavorite.Task.IsCompleted) return pendingFavorite.Task;
                 if (id == failFavoriteFor)
                 {
                     failedFavorites++;
@@ -72,9 +77,10 @@ internal sealed partial class ShellNavigationProbe
             {
                 var id = request.RequestUri.Segments[^3].TrimEnd('/');
                 var index = Array.FindIndex(tracks, track => track.Id == id);
-                return Task.FromResult(index < 0
-                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
-                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(covers[index]) });
+                if (index is < 0 or 4) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                if (index == 2) return delayedArt.ReplyAsync(covers[index]);
+                byte[] bytes = index == 5 ? [1, 2, 3, 4] : covers[index % covers.Length];
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
             }
 
             var item = tracks.SingleOrDefault(track => path.EndsWith("/Items/" + track.Id, StringComparison.Ordinal));
@@ -83,7 +89,7 @@ internal sealed partial class ShellNavigationProbe
                 : Json(item));
         };
 
-        var backend = new MusicVolumeBackend();
+        var backend = new MusicVolumeBackend { Lyrics = "[00:00.00]窗外的晨光\n[00:08.00]照进小小的房间" };
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("音乐动效探针禁止创建视频或原生播放后端"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)),
@@ -103,6 +109,15 @@ internal sealed partial class ShellNavigationProbe
         vm.BeforeStart = () => Task.CompletedTask;
         var bar = shell.MusicBarHost;
         var page = Get<MusicPlayerPage>(shell, "MusicPlayer");
+        var barFavoriteIcon = Get<PathIcon>(bar, "FavoriteIcon");
+        var pageFavoriteIcon = Get<PathIcon>(page, "FavoriteIcon");
+        var barPulses = new HashSet<Microsoft.UI.Xaml.Media.Animation.Storyboard>();
+        var pagePulses = new HashSet<Microsoft.UI.Xaml.Media.Animation.Storyboard>();
+        void ObserveFavorites(object? sender, object args)
+        {
+            if (GlyphPulse.CurrentBoard(barFavoriteIcon) is { } barPulse) barPulses.Add(barPulse);
+            if (GlyphPulse.CurrentBoard(pageFavoriteIcon) is { } pagePulse) pagePulses.Add(pagePulse);
+        }
         var trace = new List<object>();
         var workflowCompleted = false;
         string? failure = null;
@@ -160,14 +175,23 @@ internal sealed partial class ShellNavigationProbe
 
             // Successful favorite writes use the anonymous Emby endpoint and animate only after confirmation.
             var barFavorite = Get<Button>(bar, "FavoriteButton");
-            var barFavoriteIcon = Get<PathIcon>(bar, "FavoriteIcon");
+            var pageFavorite = Get<Button>(page, "FavoriteButton");
+            CompositionTarget.Rendering += ObserveFavorites;
             Invoke(barFavorite);
+            await UntilAsync(() => favoriteRequests.Count == 1);
+            Require(!vm.Favorite && barPulses.Count == 0 && pagePulses.Count == 0
+                && GlyphPulse.CurrentBoard(barFavoriteIcon) is null && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null
+                && AutomationProperties.GetName(barFavorite) == MusicPlayerBar.FavoriteLabel(false), "等待回执时提前确认了收藏");
+            pendingFavorite.SetResult(Json(new EmbyUserData { IsFavorite = true }));
             await UntilAsync(() => vm.Favorite && tracks[0].UserData?.IsFavorite == true
                 && favoriteRequests.Contains("POST " + tracks[0].Id));
+            Require(GlyphPulse.CurrentBoard(pageFavoriteIcon) is null && favoriteRequests.Count == 1,
+                "底栏收藏触发整页副本回弹或重复提交");
             await SampleLibraryMotionAsync("音乐收藏", barFavoriteIcon, () => ((ScaleTransform)barFavoriteIcon.RenderTransform).ScaleX);
             await SaveReturnFrameAsync(shell, "music-motion-favorite-success-render.png");
             await UntilAsync(() => GlyphPulse.CurrentBoard(barFavoriteIcon) is null);
-            Require(vm.Favorite && Get<PathIcon>(bar, "FavoriteIcon").Data == bar.Icons.Favorite(true),
+            Require(vm.Favorite && barPulses.Count == 1 && pagePulses.Count == 0
+                && Get<PathIcon>(bar, "FavoriteIcon").Data == bar.Icons.Favorite(true),
                 "匿名收藏成功后底栏收藏状态或图标未更新");
             trace.Add(new { step = "bar-favorite-confirmed", favorite = vm.Favorite, request = favoriteRequests.LastOrDefault() });
 
@@ -187,6 +211,16 @@ internal sealed partial class ShellNavigationProbe
             await CaptureConnectedAsync("expand");
             await UntilAsync(() => !page.IsArtworkConnected);
             await SaveSettledFrameAsync(page, "music-motion-artwork-expanded-render.png");
+            Require(AutomationProperties.GetName(pageFavorite) == MusicPlayerBar.FavoriteLabel(true)
+                && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null, "展开后收藏可访问名称未同步或重弹");
+            Invoke(pageFavorite);
+            await UntilAsync(() => !vm.Favorite && GlyphPulse.CurrentBoard(pageFavoriteIcon) is not null);
+            Require(favoriteRequests.SequenceEqual(["POST " + tracks[0].Id, "DELETE " + tracks[0].Id])
+                && GlyphPulse.CurrentBoard(barFavoriteIcon) is null && pageFavoriteIcon.Data == page.Icons.Favorite(false)
+                && AutomationProperties.GetName(pageFavorite) == MusicPlayerBar.FavoriteLabel(false), "整页取消收藏没有独立确认");
+            trace.Add(new { step = "page-unfavorite-confirmed", favorite = vm.Favorite, request = favoriteRequests[^1] });
+            await UntilAsync(() => GlyphPulse.CurrentBoard(pageFavoriteIcon) is null);
+            Require(barPulses.Count == 1 && pagePulses.Count == 1, "底栏与整页收藏确认次数错误");
 
             var pagePause = Get<Button>(page, "PlayButton");
             var pagePauseGlyph = Get<MorphingStateGlyph>(page, "PauseGlyph");
@@ -247,8 +281,6 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !vm.Preparing);
 
             // A failed favorite write must not change the state or run the success-only pulse.
-            var pageFavorite = Get<Button>(page, "FavoriteButton");
-            var pageFavoriteIcon = Get<PathIcon>(page, "FavoriteIcon");
             failFavoriteFor = tracks[1].Id;
             Require(!vm.Favorite && tracks[1].UserData?.IsFavorite != true
                 && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null,
@@ -256,12 +288,19 @@ internal sealed partial class ShellNavigationProbe
             Invoke(pageFavorite);
             await UntilAsync(() => failedFavorites == 1 && !vm.Favorite
                 && tracks[1].UserData?.IsFavorite != true);
-            await Task.Delay(40); // Let the async UI handler resume after the failed request.
+            await UntilAsync(() => Get<InfoBar>(shell, "Toast") is { IsOpen: true, Severity: InfoBarSeverity.Error }
+                && !Get<bool>(vm, "_favoriteBusy"));
             Require(GlyphPulse.CurrentBoard(pageFavoriteIcon) is null
                 && Get<PathIcon>(page, "FavoriteIcon").Data == page.Icons.Favorite(false),
                 "匿名收藏失败后错误播放了成功动画或图标变成已收藏");
             trace.Add(new { step = "page-favorite-failure-no-pulse", failedFavorites, favorite = vm.Favorite });
             await SaveReturnFrameAsync(shell, "music-motion-favorite-failure-render.png");
+            var notice = Get<InfoBar>(shell, "Toast");
+            if (notice.IsOpen)
+            {
+                Invoke(Descendants(notice).OfType<Button>().Single(button => button.Name == "CloseButton"));
+                await UntilAsync(() => !notice.IsOpen);
+            }
 
             // Reverse connected artwork transition is triggered by the real page collapse button.
             Invoke(Get<Button>(page, "CollapseButton"));
@@ -269,6 +308,26 @@ internal sealed partial class ShellNavigationProbe
             trace.Add(new { step = "page-to-bar-connected-artwork", connected = page.IsArtworkConnected, barVisible = bar.Visibility.ToString() });
             await CaptureConnectedAsync("collapse");
             await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+            failFavoriteFor = null;
+            pendingFavorite = Pending<HttpResponseMessage>();
+            Invoke(barFavorite);
+            await UntilAsync(() => favoriteRequests.Count == 4 && Get<bool>(vm, "_favoriteBusy"));
+            Require(favoriteRequests[^1] == "POST " + tracks[1].Id && GlyphPulse.CurrentBoard(barFavoriteIcon) is null,
+                "底栏待确认曲目不正确或提前回弹");
+            previousHandle = backend.Handle;
+            Invoke(Get<Button>(bar, "PreviousButton"));
+            await UntilAsync(() => vm.CurrentKey == tracks[0].IdentityKey && bar.ArtworkImage.Source is not null
+                && backend.Handle is { } restored && !ReferenceEquals(restored, previousHandle) && restored.Listening.Task.IsCompleted);
+            backend.Handle!.PublishVolume(vm.Volume);
+            Invoke(Get<Button>(bar, "CoverButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Visible && bar.Visibility == Visibility.Collapsed);
+            pendingFavorite.SetResult(Json(new EmbyUserData { IsFavorite = true }));
+            await UntilAsync(() => !Get<bool>(vm, "_favoriteBusy") && !vm.Preparing && !page.IsArtworkConnected);
+            Require(!vm.Favorite && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null && GlyphPulse.CurrentBoard(barFavoriteIcon) is null
+                && pageFavoriteIcon.Data == page.Icons.Favorite(false) && AutomationProperties.GetName(pageFavorite) == MusicPlayerBar.FavoriteLabel(false),
+                "底栏上一曲的收藏回执污染了展开后的新曲目");
+            trace.Add(new { step = "bar-favorite-late-after-track-and-expand", vm.CurrentKey, vm.Favorite });
+            await MusicBackdropAsync(shell, page, tracks, backend, delayedArt, trace);
 
             // App-level animation-off path: do not touch the Windows preference; state and endpoint must settle now.
             HomeMotion.ApplyPreference(false);
@@ -294,6 +353,12 @@ internal sealed partial class ShellNavigationProbe
             await SaveReturnFrameAsync(shell, "music-motion-app-animation-off-render.png");
             Invoke(Get<Button>(page, "CollapseButton"));
             await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+            Invoke(Get<Button>(bar, "StopButton"));
+            await UntilAsync(() => !vm.Visible && bar.Visibility == Visibility.Collapsed && vm.CurrentKey == "");
+            Require(page.AmbientFade is null && Get<Image>(page, "FormerAmbient").Source is null
+                && Get<Image>(page, "Ambient").Source is null, "停止后仍保留氛围图");
+            Require(barPulses.Count == 1 && pagePulses.Count == 1 && favoriteRequests.Count == 4,
+                "失败、切歌或迟到回执导致了额外的收藏动画或写入");
 
             workflowCompleted = true;
         }
@@ -306,7 +371,10 @@ internal sealed partial class ShellNavigationProbe
         {
             try
             {
+                CompositionTarget.Rendering -= ObserveFavorites;
                 HomeMotion.ApplyPreference(false);
+                pendingFavorite.TrySetCanceled();
+                delayedArt.Release.TrySetResult(true);
                 page.Close();
                 Get<Button>(bar, "VolumeButton").Flyout.Hide();
                 await vm.StopAsync();
@@ -328,6 +396,8 @@ internal sealed partial class ShellNavigationProbe
                     failure,
                     trace,
                     favoriteRequests,
+                    observedBarPulses = barPulses.Count,
+                    observedPagePulses = pagePulses.Count,
                     failedFavorites,
                     anonymousTracks = tracks.Select(track => new { track.Id, track.Name, track.ImageTags }).ToArray(),
                     realNetwork = false,
