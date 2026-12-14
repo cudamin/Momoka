@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using Momoka.Configuration;
+using Momoka.Infrastructure;
 
 namespace Momoka.Danmaku;
 
@@ -492,20 +493,9 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     private static string Text(JsonElement element, string key) => element.ValueKind == JsonValueKind.Object
         && element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
 
-    private static async Task<byte[]> ReadBoundedAsync(HttpContent content, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > MaximumResponseBytes) throw new DandanPlayException("弹幕响应过大，已停止下载。");
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
-        {
-            if (memory.Length + read > MaximumResponseBytes) throw new DandanPlayException("弹幕响应过大，已停止下载。");
-            memory.Write(buffer, 0, read);
-        }
-        return memory.ToArray();
-    }
+    private static Task<byte[]> ReadBoundedAsync(HttpContent content, CancellationToken cancellationToken) =>
+        BoundedResponse.ReadAsync(content, MaximumResponseBytes, cancellationToken,
+            static () => new DandanPlayException("弹幕响应过大，已停止下载。"));
 
     private byte[]? TryReadCache(string path)
     {

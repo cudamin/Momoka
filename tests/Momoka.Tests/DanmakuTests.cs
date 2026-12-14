@@ -973,7 +973,27 @@ internal static class DanmakuTests
                 response.Content.Headers.ContentLength = DandanPlayClient.MaximumResponseBytes + 1L;
                 return response;
             };
-            Assert.Throws<DandanPlayException>(() => fixture.Client.GetCommentsAsync(1, true).GetAwaiter().GetResult());
+            var error = Assert.Catch<DandanPlayException>(() => fixture.Client.GetCommentsAsync(1, true).GetAwaiter().GetResult());
+            Assert.Equal("弹幕响应过大，已停止下载。", error.Message);
+            Assert.False(Directory.Exists(fixture.Cache));
+        }));
+
+        Test("弹弹play：声明偏小的内置服务响应在超限后释放，重试仍可检索", () => InBuiltInFixture(fixture =>
+        {
+            using var body = new MemoryStream(new byte[DandanPlayBuiltIn.MaximumResponseBytes + 1]);
+            fixture.Transport.Response = _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(body) { Headers = { ContentLength = 1 } }
+            };
+            var error = Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult());
+            Assert.Equal("内置弹幕凭据响应过大，已停止下载。", error.Message);
+            Assert.False(body.CanRead);
+            Assert.Equal(1, fixture.Transport.Requests.Count);
+            Assert.False(Directory.Exists(fixture.Cache));
+            fixture.Transport.Response = request => request.Uri.Host == "credential.test"
+                ? CredentialReply("fixture-app", "fixture-secret", fixture.Now) : Reply(Search);
+            fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult();
+            Assert.Equal(3, fixture.Transport.Requests.Count);
         }));
 
         Test("弹弹play：失败分类区分限流、鉴权、超时、网络与其它", () => InFixture(fixture =>

@@ -123,6 +123,18 @@ internal static class HttpDownloadErrorTests
             }
             finally { body.Resume(); ObserveCompletion(request); }
         });
+        Test("有界响应：Bangumi 同步在超出两兆的首块停止，保留错误并释放流", () =>
+        {
+            const int limit = 2 * 1024 * 1024;
+            using var body = new CountingReadStream(new byte[limit + 16384]);
+            using var http = new HttpClient(new ReplyTransport(() => Reply(HttpStatusCode.OK,
+                new StreamContent(body) { Headers = { ContentLength = 1 } })));
+            using var client = new Scrobbling.BangumiClient(http);
+            Assert.Equal("Bangumi 条目或章节信息无法识别", Assert.Catch<InvalidOperationException>(() =>
+                client.SubjectAsync(8, "fixture", default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(limit + 8192, body.BytesRead);
+            Assert.False(body.CanRead);
+        });
         foreach (var status in Statuses)
         {
             foreach (var prefix in new[] { false, true })

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using Momoka.Configuration;
+using Momoka.Infrastructure;
 
 namespace Momoka.Danmaku;
 
@@ -143,7 +144,8 @@ public sealed class DandanPlayBuiltInCredentialSource : IDandanPlayCredentialSou
                     HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => DandanPlayErrorKind.AuthFailed,
                     _ => DandanPlayErrorKind.Other,
                 });
-            var bytes = await ReadBoundedAsync(response.Content, deadline.Token).ConfigureAwait(false);
+            var bytes = await BoundedResponse.ReadAsync(response.Content, DandanPlayBuiltIn.MaximumResponseBytes, deadline.Token,
+                static () => new DandanPlayException("内置弹幕凭据响应过大，已停止下载。"), bufferSize: 8192).ConfigureAwait(false);
             return Parse(bytes);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -262,23 +264,6 @@ public sealed class DandanPlayBuiltInCredentialSource : IDandanPlayCredentialSou
             File.Move(temporary, _cacheFile, overwrite: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { }
-    }
-
-    private static async Task<byte[]> ReadBoundedAsync(HttpContent content, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > DandanPlayBuiltIn.MaximumResponseBytes)
-            throw new DandanPlayException("内置弹幕凭据响应过大，已停止下载。");
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        var buffer = new byte[8192];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
-        {
-            if (memory.Length + read > DandanPlayBuiltIn.MaximumResponseBytes)
-                throw new DandanPlayException("内置弹幕凭据响应过大，已停止下载。");
-            memory.Write(buffer, 0, read);
-        }
-        return memory.ToArray();
     }
 
     private static string Aad(string kid, long exp) =>
