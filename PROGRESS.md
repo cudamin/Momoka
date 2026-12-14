@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `ec71401` 从 304470 降至 300530，净减 3940 行（1.29%），与减半目标 152235 行还差 148295 行。C# 从 281139 降至 277422，XAML 从 23331 降至 23108。测试目录另增 1244 行、删 175 行，源码与测试合计净减 2871 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`account/after-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `39ed5af` 从 304470 降至 300447，净减 4023 行（1.32%），与减半目标 152235 行还差 148212 行。C# 从 281139 降至 277339，XAML 从 23331 降至 23108。测试目录另增 1343 行、删 176 行，源码与测试合计净减 2856 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`limits/after-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -59,6 +59,8 @@
 - 主屏严格实窗前后均为动效 4/5、详情卡片 1/2，音乐库原生过渡缺有效中间帧，商店分区卡片悬停未弹出完整片名。两组各已知 1、新增 0，见 `tracks/motion-comparison`、`tracks/detail-cards-comparison`。已看 `tracks/after-motion/screens/logs/` 下的 `home-card-flight-06-screen.png` 和 `detail-sticky-360-screen.png`，其他控件未逐个实拍。
 - `ec71401` 把账号菜单、侧栏预览和登录页九个网格的纯尺寸行列改为原生集合，净减 37 行。控件、尺寸、文字及注释顺序一致，见 `account/verified.txt`。改前首次传参被拆成字符，改用 `account-menu-fixture` 后两版菜单各 7/7、独立编译的 SidebarPreviewTests 各 59/59。新版整套 Release 编译零警告、零错误，三份 Core 哈希一致，11 组专项 1212/1212，主测 5855/5855，见 `account/after-*.txt`。定向空白检查退出 0，加载工作区有警告。
 - `tracks/after` 和 `account/after` 主屏严格实窗均为账号 6/6、外壳 19/20，未登录时的侧栏与设置入口检查仍失败，新增 0。`account/after-accounts/screens/logs/` 下 760、1100 宽的聚合账号菜单和返回登录页共三张截图与改前逐字节一致。已看 760 宽的双账号、长服务器名截断与开关，以及返回登录页的连接和发现入口。见 `account/accounts-comparison`、`account/shell-comparison`。
+- `130bb51` 浮层和图标复用动画开关监听，净减 50 行。两版 UiMotionTests 各 158/158，逐项同序，验证反向中断、连点、旧通知、独立退订、系统拒绝订阅时立即落定和回调内重启。新版 13 组专项 1305/1305。`account/after` 和 `watch/after` 主屏严格实窗动效均 5/5，见 `watch/motion-comparison`。已看 `watch/after-motion/screens/logs/` 中的 `home-card-flight-06-screen.png` 和 `detail-sticky-360-screen.png`，图标脉冲未逐帧实拍。
+- `39ed5af` 弹幕、内置服务和 Bangumi 同步共用限长读取，净减 33 行。匿名夹具验证超大声明不落缓存、实际超限释放后重试、同步超过 2 MiB 的首块即停和原错误提示。改前后 `danmaku-fixture`、`http-download-error-fixture`、`scrobbling-fixture` 各合计 284/284，逐项同序。新版代理 7/7、架构 10/10、动效 158/158、主测 5857/5857，见 `limits/before-*.txt`、`limits/after-*.txt` 和 `limits/after-main.txt`。未连真实服务。两次改动的整套 Release 编译均零警告、零错误，各版三份 Core 哈希一致，定向空白检查退出 0，加载工作区有警告。见 `watch/after-*.txt`、`limits/after-*.txt`。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
