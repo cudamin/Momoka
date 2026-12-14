@@ -101,6 +101,7 @@ internal sealed partial class ShellNavigationProbe
                 return;
             }
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
+            await CaseAsync("微动效：最近搜索移除、焦点与清空", RecentSearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：订阅搜索提交、无结果与失败", SubscriptionMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：播放与静音切换", TransportMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：音乐封面往返、切歌与收藏", MusicMotionAsync, 90, ShellProbeSections.MicroMotion);

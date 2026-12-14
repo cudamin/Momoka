@@ -1186,6 +1186,7 @@
                         Visibility="{x:Bind ViewModel.ClearRecentVisibility, Mode=OneWay}" />
                 </Grid>
                 <ListView x:Name="RecentSearchList" Grid.Row="1" ItemsSource="{x:Bind ViewModel.RecentSearches, Mode=OneWay}"
+                    Loaded="OnRecentSearchLoaded" Unloaded="OnRecentSearchUnloaded"
                     Padding="{StaticResource EgScrollBarLane}" SelectionMode="None" HorizontalContentAlignment="Stretch">
                     <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
@@ -1207,6 +1208,7 @@
                                     </Grid>
                                 </Button>
                                 <Button x:Name="RemoveRecentSearch" Grid.Column="1" Command="{x:Bind RemoveCommand}" VerticalAlignment="Center"
+                                    Tag="{x:Bind}" Click="OnRemovingRecentSearch"
                                     Style="{StaticResource RecentSearchButtonStyle}" AutomationProperties.Name="{x:Bind RemoveLabel}" ToolTipService.ToolTip="{x:Bind RemoveLabel}">
                                     <SymbolIcon Symbol="Cancel" />
                                 </Button>
