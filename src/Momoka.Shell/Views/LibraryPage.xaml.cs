@@ -642,6 +642,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         _attaching = true;
         var resumed = ViewModel.TryResumeNavigation(request, _settings!);
+        _resumingWall = resumed;
         if (!resumed) ViewModel.ClearNavigationContent();
         _request = request;
         _released = false;

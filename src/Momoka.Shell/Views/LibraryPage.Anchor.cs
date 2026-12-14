@@ -176,9 +176,12 @@ public sealed partial class LibraryPage
         });
     }
 
+    private bool _resumingWall = false;
+
     /// <summary>把暖缓存恢复后的滚动位置落下去；布局尚未就绪就等下一次 Loaded。</summary>
     private void ApplyPendingScroll()
     {
+        if (_resumingWall && _scroll is null) return;
         if (_pendingAnchor is not null)
         {
             RestorePendingAnchor();
@@ -187,7 +190,8 @@ public sealed partial class LibraryPage
         if (_pendingScroll is not { } offset) return;
         // 原点已落稳时，让新卡片随下一帧统一排版。滚动中、旧偏移及深返回仍须测量后校正。
         if (offset == 0 && _scroll is { HorizontalOffset: 0, VerticalOffset: 0, State: ScrollingInteractionState.Idle }
-            && ReferenceEquals(CardWall.ScrollView, _scroll))
+            && ReferenceEquals(CardWall.ScrollView, _scroll)
+            && (!_resumingWall || CardWall.TryGetItemIndex(0, 0, out var first) && first == 0))
         {
             _pendingScroll = null;
             _timing?.Mark("library-scroll-layout-skip");
@@ -200,6 +204,14 @@ public sealed partial class LibraryPage
         var scroll = CardWall.ScrollView ?? _scroll;
         if (scroll is null) return;
 
+        if (_resumingWall && offset == 0 && ViewModel.Cards.Count > 0 && ReferenceEquals(scroll, _scroll)
+            && (!CardWall.TryGetItemIndex(0, 0, out var index) || index != 0))
+            CardWall.StartBringItemIntoView(0, new BringIntoViewOptions
+            {
+                AnimationDesired = false,
+                HorizontalAlignmentRatio = 0,
+                VerticalAlignmentRatio = 0
+            });
         scroll.ScrollTo(0, Math.Max(0, offset), new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
         _pendingScroll = null;
     }

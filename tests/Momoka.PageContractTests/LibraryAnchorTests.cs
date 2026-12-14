@@ -118,6 +118,17 @@ internal static class LibraryAnchorTests
         Call(page, "ApplyPendingScroll");
         Check(page.CardWall.LayoutCalls == 0 && scroll.ScrollCalls == 0, "settled origin must skip synchronous layout and ScrollTo");
         Check(Get<double?>(page, "_pendingScroll") is null, "the already-settled request must be consumed");
+        page.CardWall.Children.Clear();
+        typeof(LibraryPage).GetField("_resumingWall", Members)!.SetValue(page, true);
+        typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, 0d);
+        typeof(LibraryPage).GetField("_scroll", Members)!.SetValue(page, null);
+        Call(page, "ApplyPendingScroll");
+        Check(Get<double?>(page, "_pendingScroll") == 0 && page.CardWall.LayoutCalls == 0,
+            "a cached wall must wait for its live scroller");
+        typeof(LibraryPage).GetField("_scroll", Members)!.SetValue(page, scroll);
+        Call(page, "ApplyPendingScroll");
+        Check(page.CardWall.LayoutCalls == 1 && scroll.ScrollCalls == 1 && page.CardWall.BringCalls == 1,
+            "zero offset alone cannot prove that a detached first card is visible");
     }
 
     private static void RestorePositions()
