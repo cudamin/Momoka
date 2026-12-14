@@ -78,11 +78,13 @@ public sealed partial class LibraryPage
         ? new(request.AnchorIdentityKey!, request.AnchorIndex, request.AnchorY) : null;
 
     /// <summary>Use the real layout's nearest item, then its live visual position relative to the viewport.</summary>
-    private ScrollAnchor? ReadScrollAnchor(bool allowReleased = false)
+    private ScrollAnchor? ReadScrollAnchor(bool allowReleased = false, bool forViewSwitch = false)
     {
-        if (_released && !allowReleased || !ViewModel.WindowEligible || _scroll is null || ViewModel.Cards.Count == 0
+        if (_released && !allowReleased || !forViewSwitch && !ViewModel.WindowEligible || _scroll is null || ViewModel.Cards.Count == 0
             || !CardWall.TryGetItemIndex(0, 0, out var index) || index < 0 || index >= ViewModel.Cards.Count) return null;
         var card = ViewModel.Cards[index];
+        // 两种模板行高不同，沿用原有的负偏移可能把整条较矮的新行藏到视口上方。
+        if (forViewSwitch) return new(card.Item.IdentityKey, ViewModel.WindowStart + index, 0);
         var container = RealizedAnchor(card.Item.IdentityKey);
         if (container is null) return null;
         var y = container.TransformToVisual(_scroll).TransformPoint(new Point(0, 0)).Y;
@@ -126,6 +128,18 @@ public sealed partial class LibraryPage
         ApplyPendingScroll();
     }
 
+    /// <summary>先核对原位置，条目移位时按身份找回。已移除时落在原位置最近的有效行。</summary>
+    private int ResolveAnchorIndex(ScrollAnchor anchor)
+    {
+        var cards = ViewModel.Cards;
+        if (cards.Count == 0) return -1;
+        var nearest = Math.Clamp(anchor.AbsoluteIndex - ViewModel.WindowStart, 0, cards.Count - 1);
+        if (cards[nearest].Item.IdentityKey == anchor.IdentityKey) return nearest;
+        for (var index = 0; index < cards.Count; index++)
+            if (cards[index].Item.IdentityKey == anchor.IdentityKey) return index;
+        return nearest;
+    }
+
     /// <summary>
     /// Bring the identity into the live layout before correcting the viewport by its measured Y.
     /// A changed column count or a prepended row therefore never reuses an old absolute scroll offset.
@@ -133,7 +147,8 @@ public sealed partial class LibraryPage
     private void RestorePendingAnchor()
     {
         if (_released || _pendingAnchor is not { } anchor) return;
-        if (ViewModel.Cards.Count == 0)
+        var local = ResolveAnchorIndex(anchor);
+        if (local < 0)
         {
             _anchorVersion++;
             _pendingAnchor = null;
@@ -142,10 +157,6 @@ public sealed partial class LibraryPage
             return;
         }
         if (_scroll is not { } scroll) return;
-        var local = -1;
-        for (var index = 0; index < ViewModel.Cards.Count; index++)
-            if (ViewModel.Cards[index].Item.IdentityKey == anchor.IdentityKey) { local = index; break; }
-        if (local < 0) local = Math.Clamp(anchor.AbsoluteIndex - ViewModel.WindowStart, 0, ViewModel.Cards.Count - 1);
         var identity = ViewModel.Cards[local].Item.IdentityKey;
         _restoringAnchor = true;
         var version = ++_anchorVersion;

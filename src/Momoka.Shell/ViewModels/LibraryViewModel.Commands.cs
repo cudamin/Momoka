@@ -318,7 +318,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>把依赖这套设置的读数一起喊一遍（行高、格宽、视图名、取图顺序）。</summary>
-    private void RaiseDisplay()
+    private void RaiseDisplay(bool switchShape = false)
     {
         var target = MinimumCardWidth;
         if (target != _gridTarget)
@@ -326,7 +326,13 @@ public sealed partial class LibraryViewModel : PageViewModel
             _gridTarget = target;
             _gridFit = LibraryCardMetrics.FitWall(_gridWidth, target);
         }
-        if (IsFnNas)
+        if (switchShape)
+        {
+            if (IsFnNas) _fnNasCardView = View;
+            var wide = CardBuildWide;
+            foreach (var card in Cards) card.SwitchLibraryShape(CardBuildWidth, wide);
+        }
+        else if (IsFnNas)
         {
             var changedView = _fnNasCardView is { } previous && previous != View;
             _fnNasCardView = View;

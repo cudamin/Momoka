@@ -393,6 +393,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
             await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 60,
                 _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true ? ShellProbeSections.LibraryPaging : ShellProbeSections.Performance);
+            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 60, section: paging);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通库深返回窗口、双向分页与宽窄锚点", PerformanceDeepLibraryReturnAsync, 90, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通根缓存返回、换库清空与搜索淘汰", PerformanceLibraryCacheAsync, 60, section: ShellProbeSections.Performance);

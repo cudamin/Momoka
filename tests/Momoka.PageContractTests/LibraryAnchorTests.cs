@@ -35,6 +35,39 @@ internal static class LibraryAnchorTests
 
     internal static void RegisterPaging()
     {
+        TestHarness.Test("媒体库：换视图按身份找回移位条目，移除后就近落在有效行", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture(artwork: false);
+            var page = new LibraryPage();
+            var cards = page.ViewModel.Cards;
+            var first = fixture.Card;
+            CardItem Other(string id) => new(fixture.Scope.Bind(new Momoka.Emby.EmbyItem
+            {
+                Id = id, Name = id, Type = Momoka.Emby.EmbyItemType.Movie
+            }), fixture.Images, 170);
+            cards.Add(first);
+            page.CardWall.Children.Add(new PosterCard { Card = first, Y = -180 });
+            var anchor = typeof(LibraryPage).GetMethod("ReadScrollAnchor", Members)!.Invoke(page, [false, true]);
+            Assert.True(anchor is not null);
+            Assert.Equal(0d, (double)anchor!.GetType().GetProperty("Y")!.GetValue(anchor)!);
+            var resolve = typeof(LibraryPage).GetMethod("ResolveAnchorIndex", Members)!;
+            int Index() => (int)resolve.Invoke(page, [anchor])!;
+
+            Assert.Equal(0, Index());
+            cards.Insert(0, Other("before"));
+            cards.Add(Other("after"));
+            Assert.Equal(1, Index());
+            cards[1] = Other(first.Item.Id);
+            Assert.Equal(1, Index());
+            cards.RemoveAt(1);
+            Assert.Equal(0, Index());
+            page.ViewModel.WindowStart -= 20;
+            Assert.Equal(1, Index());
+            page.ViewModel.WindowStart += 40;
+            Assert.Equal(0, Index());
+            cards.Clear();
+            Assert.Equal(-1, Index());
+        }));
         TestHarness.Test("媒体库：卡片墙延迟创建滚动器后恢复位置并可继续翻页", () =>
         {
             var page = new LibraryPage();

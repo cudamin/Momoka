@@ -4,7 +4,9 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Views;
@@ -68,7 +70,7 @@ internal sealed partial class ShellNavigationProbe
                 Title = "电影",
                 ParentId = "1",
                 CollectionType = "movies"
-            }), "匿名电影库导航失败");
+            }, new SuppressNavigationTransitionInfo()), "匿名电影库导航失败");
             var page = (LibraryPage)frame.Content;
             var view = page.ViewModel;
             await UntilAsync(() => page.IsReady && !view.Busy && view.Cards.Count == 3);
@@ -78,12 +80,16 @@ internal sealed partial class ShellNavigationProbe
             var pill = Get<Border>(page, "SectionPill");
             var items = tabs.Single(tab => Equals(tab.Tag, LibrarySection.Items));
             var favorites = tabs.Single(tab => Equals(tab.Tag, LibrarySection.Favorites));
-            Require(favorites.Focus(FocusState.Keyboard), "分类签没有键盘焦点");
+            await UntilAsync(() => favorites.IsLoaded && favorites.ActualWidth > 0 && page.XamlRoot.IsHostVisible);
+            Require(favorites.Focus(FocusState.Keyboard) && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), favorites),
+                "分类签没有键盘焦点");
             Toggle(favorites);
             if (animated && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
                 await SampleLibraryMotionAsync("分类滑动", pill, () => Transform(pill)?.TranslateX ?? 0);
             await UntilAsync(() => view.Section == LibrarySection.Favorites && !view.Busy);
-            Require(favorites.FocusState != FocusState.Unfocused && favorites.IsChecked == true, "换分类丢失焦点或选择");
+            var focused = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
+            Require(ReferenceEquals(focused, favorites) && favorites.FocusState != FocusState.Unfocused && favorites.IsChecked == true,
+                $"换分类丢失焦点或选择，选中={favorites.IsChecked}，焦点={favorites.FocusState}，加载={favorites.IsLoaded}，当前={focused?.GetType().Name}/{focused?.Name}/{focused?.Tag}");
             Toggle(items);
             await UntilAsync(() => view.Section == LibrarySection.Items && !view.Busy && pill.Visibility == Visibility.Collapsed);
             Require(tabs.Single(tab => tab.IsChecked == true) == items && Settled(pill) && !pill.IsHitTestVisible,

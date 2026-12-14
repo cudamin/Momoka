@@ -11,6 +11,39 @@ internal static class CardArtworkIdentityTests
 {
     internal static void Register()
     {
+        Test("媒体库海报与列表往返保留选择，按新形状取图且旧容器不能清掉新图", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            fixture.Item.ImageTags[EmbyImageStore.Thumb] = "thumb-tag";
+            var card = fixture.Card;
+            card.IsSelecting = true;
+            var initial = fixture.Begin();
+            (await fixture.Handler.AtAsync(0)).Complete("primary");
+            await initial;
+            card.SwitchLibraryShape(300, wide: true);
+            Assert.True(card.IsSelecting);
+            Assert.Equal(300d, card.CardWidth);
+            Assert.Equal(169d, card.PosterHeight);
+            Assert.Null(card.LoadedPosterArtwork);
+            Assert.Equal(1, fixture.Handler.Count);
+
+            var row = new object();
+            card.ClaimCard(row);
+            var loading = fixture.Ensure();
+            var thumb = await fixture.Handler.AtAsync(1);
+            Assert.Contains("Thumb", thumb.Path);
+            thumb.Complete("thumb");
+            await loading;
+            card.ReleasePoster(fixture.Container, keepWaiting: false);
+            Assert.Equal(EmbyImageStore.Thumb, card.LoadedPosterArtwork!.Value.ImageType);
+
+            card.SwitchLibraryShape(170, wide: false);
+            await fixture.Begin();
+            card.ReleasePoster(row, keepWaiting: false);
+            Assert.Equal(255d, card.PosterHeight);
+            Assert.Equal(EmbyImageStore.Primary, card.LoadedPosterArtwork!.Value.ImageType);
+            Assert.Equal(2, fixture.Handler.Count);
+        }));
         foreach (var gif in new[] { false, true })
         {
             Test($"悬浮预览保留已有{(gif ? "GIF" : "APNG")}封面，不请求静态宽图", () => CardImageContext.Run(async () =>

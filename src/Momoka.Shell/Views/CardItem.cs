@@ -74,7 +74,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private int _width;
 
     /// <summary>True for a 16:9 card. Kept, not just consumed, because it also decides the height.</summary>
-    private readonly bool _wide;
+    private bool _wide;
 
     /// <summary>
     /// 这一张卡自己的高宽比（高 ÷ 宽），null 就是按 <see cref="_wide"/> 走那两档（16:9 或 2:3）。
@@ -129,7 +129,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private readonly bool _sourceLine;
 
     /// <summary>Whether artwork exists to ask for, or null when the item has none worth asking for.</summary>
-    private readonly IReadOnlyList<string> _imageTypes;
+    private IReadOnlyList<string> _imageTypes;
+    private static readonly string[] PosterTypes = [EmbyImageStore.Primary, EmbyImageStore.Thumb];
+    private static readonly string[] StillTypes = [EmbyImageStore.Thumb, EmbyImageStore.Backdrop, EmbyImageStore.Primary];
 
     /// <summary>
     /// 这一张卡先要剧集那一层的缩略图（见 <see cref="ItemArtwork.InheritedThumb"/>）。主页「继续观看」那一排
@@ -406,8 +408,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
         _imageTypes = imageTypes is { Count: > 0 } wanted
             ? wanted.ToArray()
-            : wide ? [EmbyImageStore.Thumb, EmbyImageStore.Backdrop, EmbyImageStore.Primary]
-                : [EmbyImageStore.Primary, EmbyImageStore.Thumb];
+            : wide ? StillTypes : PosterTypes;
 
         Cells = tableFields is null
             ? []
@@ -619,7 +620,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     public Visibility TitleVisibility => Show(Title.Length > 0);
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
-    public Stretch PosterStretch { get; }
+    public Stretch PosterStretch { get; private set; }
     /// <summary>
     /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（装机默认向左），
     /// 详情页集列表等 <c>captionLeft</c> 卡除外 —— 它们始终靠左，用户把全局换成居中也不跟着居中。
@@ -775,6 +776,25 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// resize settles; the previous bitmap remains visible until its replacement arrives.
     /// </summary>
     public double CardWidth => _width;
+
+    /// <summary>普通媒体库海报与列表互换。新模板接手时才取图，不为屏外卡片创建图片需求。</summary>
+    internal void SwitchLibraryShape(int width, bool wide)
+    {
+        if (_wide == wide && _width == width) return;
+
+        // 与新建普通卡同样的候选顺序。旧容器、旧解码及上次回退图均不能替新模板选图。
+        AbandonPoster();
+        _wide = wide;
+        _width = width;
+        _imageTypes = wide ? StillTypes : PosterTypes;
+        _loadedArtwork = null;
+        _missing = false;
+        _failedAt = default;
+        PosterStretch = PosterStretchFor(_item, _aspect, wide, containArtwork: false, _fnNasWide);
+        Raise(nameof(CardWidth));
+        Raise(nameof(PosterHeight));
+        Raise(nameof(PosterStretch));
+    }
 
     /// <summary>
     /// 立即更新这张卡的绘制宽高；已有图片保留到新尺寸图片成功后替换。
