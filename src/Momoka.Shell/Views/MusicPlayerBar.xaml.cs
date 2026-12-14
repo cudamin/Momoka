@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -13,9 +14,15 @@ public sealed partial class MusicPlayerBar : UserControl
 {
     public MusicPlaybackViewModel ViewModel { get; private set; } = null!;
     public MusicControlIcons Icons { get; } = new();
+    // 只读给外壳的关联动画和匿名探针使用；控件本身仍由 XAML 生成字段持有。
+    internal Border ArtworkFrame => CoverFrame;
+    internal Image ArtworkImage => CoverImage;
+    internal Image FormerArtwork => FormerCover;
     private bool _attached;
     private bool _seeking;
     private (long Intent, long Track, long Generation) _scrubOwner;
+    private MusicArtworkCrossfade? _artworkCrossfade;
+    private string? _lastTrackIdentity;
 
     /// <summary>点封面或歌名要展开整页。由外壳决定页面开合与焦点，栏自己只报这一声。</summary>
     internal event Action? ExpandRequested;
@@ -28,9 +35,13 @@ public sealed partial class MusicPlayerBar : UserControl
     }
     internal void Attach(MusicPlaybackViewModel viewModel)
     {
+        if (_attached) return;
         ViewModel = viewModel;
         VolumePanel.Attach(viewModel);
         Bindings.Update();
+        _lastTrackIdentity = ViewModel.CurrentKey;
+        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
+        ViewModel.PropertyChanged += OnViewModelChanged;
         _attached = true;
         SeekSlider.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
         {
@@ -41,7 +52,25 @@ public sealed partial class MusicPlayerBar : UserControl
         SeekSlider.PointerCanceled += (_, _) => { _seeking = false; ViewModel.CancelScrub(); };
         SeekSlider.KeyUp += async (_, _) => { if (_attached) await ViewModel.SeekAsync(SeekSlider.Value); };
     }
+    internal void Release()
+    {
+        if (!_attached) return;
+        _attached = false;
+        ViewModel.PropertyChanged -= OnViewModelChanged;
+        _artworkCrossfade?.Dispose();
+        HomeMotion.Stop(TrackTitle);
+    }
+
     public static string FavoriteLabel(bool value) => value ? UiText.Translate("取消收藏") : UiText.Translate("收藏歌曲");
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(MusicPlaybackViewModel.CurrentKey)) return;
+        var identity = ViewModel.CurrentKey;
+        _artworkCrossfade?.TrackChanged(_lastTrackIdentity, identity);
+        _lastTrackIdentity = identity;
+        if (!string.IsNullOrEmpty(identity) && Visibility == Visibility.Visible)
+            HomeMotion.Reveal(TrackTitle, delay: 0, durationMs: MusicArtworkCrossfade.DurationMilliseconds, distance: 6);
+    }
     /// <summary>主页底部那一条是空底：栏只留控件，不铺胶囊；压在封面上的页面仍用玻璃。</summary>
     internal void ShowSurface(bool show) => SurfaceGlass.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>播放页收起后把焦点还给入口，键盘用户不会掉到窗口里。窄窗封面收起时退到歌名。</summary>
@@ -55,7 +84,15 @@ public sealed partial class MusicPlayerBar : UserControl
     private async void OnPause(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
     private async void OnStop(object sender, RoutedEventArgs args) { if (_attached) { QueueFlyout.Hide(); await ViewModel.StopAsync(); } }
     private async void OnNext(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.NextAsync(); }
-    private async void OnFavorite(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleFavoriteAsync(); }
+    private async void OnFavorite(object sender, RoutedEventArgs args)
+    {
+        if (!_attached) return;
+        var identity = ViewModel.CurrentKey;
+        var wasFavorite = ViewModel.Favorite;
+        await ViewModel.ToggleFavoriteAsync();
+        if (_attached && IsLoaded && Visibility == Visibility.Visible && identity == ViewModel.CurrentKey
+            && wasFavorite != ViewModel.Favorite) GlyphPulse.Play(FavoriteIcon);
+    }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }
     private void OnSeek(object sender, RangeBaseValueChangedEventArgs args)

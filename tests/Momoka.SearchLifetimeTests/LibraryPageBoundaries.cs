@@ -88,6 +88,9 @@ namespace Momoka.Shell.Views
         private Microsoft.UI.Xaml.FrameworkElement? _settingsPane => null;
         internal Microsoft.UI.Xaml.FrameworkElement SearchUnavailableSurface { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SearchSourceHost { get; } = new();
+        internal Microsoft.UI.Xaml.FrameworkElement SearchGroupsScroll { get; } = new();
+        internal void ArmResultFixture(string text) => ArmSearchResultReveal(text);
+        internal void ArriveResultFixture() => RevealSearchResultsIfPending();
         // 来源标签的钉定窗口与「用户自己选过」两枚标记：真页面由导航、指针按下与方向键写，这里由下面三个入口写。
         private bool _suppressSourceApply;
         private bool _pinningSource;
@@ -144,6 +147,8 @@ namespace Momoka.Shell.Views
     internal static class HomeMotion
     {
         internal static List<(Microsoft.UI.Xaml.FrameworkElement Element, int Delay, int DurationMs, double Distance)> Reveals { get; } = [];
+        internal static Microsoft.UI.Xaml.FrameworkElement? LastStopped { get; private set; }
+        internal static void Stop(Microsoft.UI.Xaml.FrameworkElement element) => LastStopped = element;
         internal static void Reveal(Microsoft.UI.Xaml.FrameworkElement element, int delay, int durationMs, double distance) =>
             Reveals.Add((element, delay, durationMs, distance));
     }
@@ -166,6 +171,8 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.Visibility ToolbarVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Visible;
         public Microsoft.UI.Xaml.Visibility ExtendedSearchCategoriesVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public List<object> Cards { get; } = [new(), new(), new()];
+        internal List<object> SearchGroups { get; } = [];
+        internal List<object> MatchingSubscriptions { get; } = [];
         public int LoadedCount => Cards.Count;
         public bool NoticeOpen { get; set; }
         public string SearchText { get; set; } = "";

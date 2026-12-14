@@ -27,6 +27,9 @@ public static class VisibilityReveal
 
     private static readonly ConditionalWeakTable<FrameworkElement, Watch> Watches = new();
 
+    internal static Microsoft.UI.Xaml.Media.Animation.Storyboard? CurrentBoard(FrameworkElement element) =>
+        Watches.TryGetValue(element, out var watch) ? watch.CurrentBoard : null;
+
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
         "IsEnabled",
         typeof(bool),
@@ -66,6 +69,7 @@ public static class VisibilityReveal
     {
         private readonly FrameworkElement _element;
         private readonly SurfaceMotion _motion;
+        internal Microsoft.UI.Xaml.Media.Animation.Storyboard? CurrentBoard => _motion.CurrentBoard;
         private readonly long _token;
         private bool _visible;
         private bool _hiding;

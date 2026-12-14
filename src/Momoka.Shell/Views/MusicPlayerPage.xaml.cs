@@ -34,6 +34,14 @@ public sealed partial class MusicPlayerPage : UserControl
     private long _lyricsPauseUntil;
     private MusicLyricLine? _litLyric;
     private (long Intent, long Track, long Generation) _scrubOwner;
+    private MusicArtworkCrossfade? _artworkCrossfade;
+    private MusicArtworkTransition? _artworkTransition;
+    private string? _lastTrackIdentity;
+
+    internal bool IsArtworkConnected => _artworkTransition?.IsRunning == true;
+    internal Microsoft.UI.Xaml.Media.Animation.Storyboard? CoverFade => _artworkCrossfade?.CurrentBoard;
+    internal Image ArtworkImage => CoverImage;
+    internal Image FormerArtwork => FormerCover;
 
     internal event Action? CollapseRequested;
 
@@ -85,6 +93,9 @@ public sealed partial class MusicPlayerPage : UserControl
         VolumePanel.Attach(viewModel);
         _window = window;
         Bindings.Update();
+        _lastTrackIdentity = ViewModel.CurrentKey;
+        _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
+        _artworkTransition = new MusicArtworkTransition();
         _attached = true;
 
         SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) =>
@@ -137,6 +148,30 @@ public sealed partial class MusicPlayerPage : UserControl
         _motion.Exit(landed: () => Visibility = Visibility.Collapsed);
     }
 
+    internal void Release()
+    {
+        if (!_attached) return;
+        _attached = false;
+        ViewModel.PropertyChanged -= OnViewModelChanged;
+        _artworkTransition?.Cancel();
+        _artworkCrossfade?.Dispose();
+        HomeMotion.Stop(TrackTitle);
+    }
+
+    /// <summary>先准备当前小/大封面中可用的一端；目标端显示后再调用 StartArtworkTransition。</summary>
+    internal bool PrepareArtworkTransition(MusicPlayerBar bar, bool returning)
+    {
+        if (!_attached || _artworkTransition is null) return false;
+        var source = returning ? CoverFrame : bar.ArtworkFrame;
+        var sourceImage = returning ? CoverImage : bar.ArtworkImage;
+        var target = returning ? bar.ArtworkFrame : CoverFrame;
+        var targetImage = returning ? bar.ArtworkImage : CoverImage;
+        return _artworkTransition.Prepare(source, sourceImage, target, targetImage,
+            ViewModel.CurrentKey, () => ViewModel.CurrentKey);
+    }
+
+    internal void StartArtworkTransition() => _artworkTransition?.Start();
+
     public static Visibility ModeIndicator(bool enabled) => enabled ? Visibility.Visible : Visibility.Collapsed;
 
     public static string FavoriteLabel(bool value) => MusicPlayerBar.FavoriteLabel(value);
@@ -188,6 +223,13 @@ public sealed partial class MusicPlayerPage : UserControl
             case nameof(MusicPlaybackViewModel.Title):
                 _lyricsPauseUntil = 0;
                 DispatcherQueue.TryEnqueue(() => ScrollToActive(force: true));
+                break;
+            case nameof(MusicPlaybackViewModel.CurrentKey):
+                _artworkTransition?.Cancel();
+                _artworkCrossfade?.TrackChanged(_lastTrackIdentity, ViewModel.CurrentKey);
+                _lastTrackIdentity = ViewModel.CurrentKey;
+                if (!string.IsNullOrEmpty(ViewModel.CurrentKey) && Visibility == Visibility.Visible)
+                    HomeMotion.Reveal(TrackTitle, delay: 0, durationMs: MusicArtworkCrossfade.DurationMilliseconds, distance: 6);
                 break;
             case nameof(MusicPlaybackViewModel.HasLyrics):
                 if (ViewModel.HasLyrics) DispatcherQueue.TryEnqueue(() => ScrollToActive(force: true));
@@ -278,7 +320,15 @@ public sealed partial class MusicPlayerPage : UserControl
     private async void OnPlay(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
     private async void OnTogglePause(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
     private async void OnNext(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.NextAsync(); }
-    private async void OnFavorite(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleFavoriteAsync(); }
+    private async void OnFavorite(object sender, RoutedEventArgs args)
+    {
+        if (!_attached) return;
+        var identity = ViewModel.CurrentKey;
+        var wasFavorite = ViewModel.Favorite;
+        await ViewModel.ToggleFavoriteAsync();
+        if (_attached && IsLoaded && Visibility == Visibility.Visible && identity == ViewModel.CurrentKey
+            && wasFavorite != ViewModel.Favorite) GlyphPulse.Play(FavoriteIcon);
+    }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }
 

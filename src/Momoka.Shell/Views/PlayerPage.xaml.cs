@@ -1010,7 +1010,7 @@ public sealed partial class PlayerPage : UserControl
     /// Shows the 暂停/播放 badge for its fifth of a second — 「暂停后显示一秒暂停图标就行（开启播放也弄个一秒的
     /// 动画）」, shortened by 「把暂和开始的动画改为 0.2 秒」. The shape is the state that was just entered, not
     /// the transport button's 「what pressing me does」 — which is why the two are the opposite way round from
-    /// <see cref="PlayerViewModel.PlayPauseGlyph"/>.
+    /// the action shown on <see cref="PlayButton"/>.
     /// <para>
     /// Silent for a moment after a double tap. That gesture cancels or undoes a pause, and its own status edge
     /// is still on its way back from mpv; the badge saying 「playing」 about an undo nobody asked for is exactly

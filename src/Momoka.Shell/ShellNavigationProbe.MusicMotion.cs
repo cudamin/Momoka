@@ -1,0 +1,448 @@
+using System.Diagnostics;
+using System.Net;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Momoka.Emby;
+using Momoka.Playback;
+using Momoka.Shell.ViewModels;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    /// <summary>
+    /// Drive the actual bar and full-page buttons through their UIA peers, with two anonymous local tracks
+    /// and the no-native-playback music backend. This deliberately avoids system mouse/keyboard input.
+    /// </summary>
+    private async Task MusicMotionAsync()
+    {
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync();
+        fixture.Settings.Playback.ReportProgressToServer = false;
+        fixture.Settings.Audio.Volume = 50;
+        var scope = fixture.Session.Capture();
+        var covers = new[] { await MusicCoverAsync(2), await MusicCoverAsync(7) };
+        var tracks = Enumerable.Range(0, 2).Select(index => scope.Bind(new EmbyItem
+        {
+            Id = "music-motion-" + index,
+            Name = index == 0 ? "海岸来信" : "远山与灯",
+            Type = EmbyItemType.Audio,
+            Artists = ["匿名乐队"],
+            Album = "离线动效专辑",
+            ImageTags = new() { ["Primary"] = "music-motion-art-" + index },
+            UserData = new EmbyUserData(),
+            RunTimeTicks = TimeSpan.FromMinutes(3).Ticks,
+            MediaSources = [new MediaSource
+            {
+                Id = "music-motion-source-" + index,
+                Container = "flac",
+                SupportsDirectPlay = true,
+                RunTimeTicks = TimeSpan.FromMinutes(3).Ticks,
+                MediaStreams = [new MediaStream { Type = "Audio", Index = 0, Codec = "flac", IsDefault = true }]
+            }]
+        })).ToArray();
+
+        string? failFavoriteFor = null;
+        var favoriteRequests = new List<string>();
+        var failedFavorites = 0;
+        fixture.Transport.Reply = (request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Contains("/FavoriteItems/", StringComparison.Ordinal))
+            {
+                var id = path[(path.LastIndexOf('/') + 1)..];
+                favoriteRequests.Add(request.Method.Method + " " + id);
+                Require(request.Method is var method && (method == HttpMethod.Post || method == HttpMethod.Delete),
+                    "音乐收藏探针只允许匿名 POST/DELETE 收藏请求");
+                if (id == failFavoriteFor)
+                {
+                    failedFavorites++;
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                }
+                return Task.FromResult(Json(new EmbyUserData { IsFavorite = request.Method == HttpMethod.Post }));
+            }
+
+            Require(request.Method == HttpMethod.Get, "音乐动效探针拒绝非收藏写入");
+            if (path.Contains("/Images/", StringComparison.Ordinal))
+            {
+                var id = request.RequestUri.Segments[^3].TrimEnd('/');
+                var index = Array.FindIndex(tracks, track => track.Id == id);
+                return Task.FromResult(index < 0
+                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(covers[index]) });
+            }
+
+            var item = tracks.SingleOrDefault(track => path.EndsWith("/Items/" + track.Id, StringComparison.Ordinal));
+            return Task.FromResult(item is null
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : Json(item));
+        };
+
+        var backend = new MusicVolumeBackend();
+        var playback = new PlaybackService(fixture.Session, fixture.Settings,
+            () => throw new InvalidOperationException("音乐动效探针禁止创建视频或原生播放后端"),
+            new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)),
+            audioBackendFactory: () => backend);
+        using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images,
+            new Momoka.Shell.Platform.UiDispatcher(DispatcherQueue.GetForCurrentThread()), fixture.SettingsService);
+
+        var originalMotion = HomeMotion.PreferenceEnabled;
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        // Use the real shell-owned bar/page and route their UIA actions through OpenMusicPage/CloseMusicPageCore.
+        // AttachMusic normally runs after the video PlayerViewModel is attached, so seed the anonymous music VM
+        // before it and replace that unrelated video-stop callback before the first track starts.
+        Field(shell, "_window", _window);
+        Field(shell, "_music", vm);
+        Call(shell, "AttachMusic");
+        vm.BeforeStart = () => Task.CompletedTask;
+        var bar = shell.MusicBarHost;
+        var page = Get<MusicPlayerPage>(shell, "MusicPlayer");
+        var trace = new List<object>();
+        var workflowCompleted = false;
+        string? failure = null;
+        Task? playing = null;
+        _root.Children.Add(shell);
+
+        try
+        {
+            HomeMotion.ApplyPreference(true);
+            Require(HomeMotion.AnimationsEnabled,
+                "Windows 当前关闭了动画效果；不修改系统设置，无法证明启用态动效帧");
+            ResizeProbeClient(1280, 800);
+            await LayoutAsync(shell);
+
+            playing = vm.PlayAsync(tracks[0], tracks);
+            await UntilAsync(() => backend.Handle is not null && vm.Visible && vm.CurrentItem?.Id == tracks[0].Id);
+            await backend.Handle!.Listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            backend.Handle.PublishVolume(50);
+            await UntilAsync(() => !vm.Preparing && vm.CurrentKey == tracks[0].IdentityKey);
+            await LayoutAsync(shell);
+            await UntilAsync(() => bar.ArtworkImage.Source is not null
+                && Get<MorphingStateGlyph>(bar, "PauseGlyph").Glyphs.Count == 2
+                && Get<MorphingStateGlyph>(bar, "VolumeGlyph").Glyphs.Count == 2);
+
+            var barPause = Get<Button>(bar, "PauseButton");
+            var barPauseGlyph = Get<MorphingStateGlyph>(bar, "PauseGlyph");
+            var barVolumeGlyph = Get<MorphingStateGlyph>(bar, "VolumeGlyph");
+            RequireSettledGlyph(barPauseGlyph, false, "音乐底栏初始暂停图标");
+            RequireSettledGlyph(barVolumeGlyph, false, "音乐底栏初始音量图标");
+
+            // A real pause command changes player state immediately, while the transport glyph is still in flight.
+            Invoke(barPause);
+            await UntilAsync(() => vm.Paused && barPauseGlyph.IsAlternate && barPauseGlyph.IsAnimating
+                && barPauseGlyph.Progress is > 0 and < 1);
+            Require(barPauseGlyph.Progress is > 0 and < 1 && barPauseGlyph.MorphPath?.Visibility == Visibility.Visible,
+                "底栏播放/暂停没有进入几何形变中间态");
+            trace.Add(GlyphEvidence("bar-pause-in-flight", barPauseGlyph));
+            await SaveReturnFrameAsync(shell, "music-motion-bar-pause-render.png");
+            await UntilAsync(() => !barPauseGlyph.IsAnimating && barPauseGlyph.Progress >= 0.999);
+            RequireSettledGlyph(barPauseGlyph, true, "底栏暂停落定图标");
+            trace.Add(GlyphEvidence("bar-paused", barPauseGlyph));
+
+            // 在恢复播放的中间帧反向，再从暂停端点恢复播放。
+            var pauseCommandCount = backend.Handle.Commands.Count;
+            Invoke(barPause);
+            await UntilAsync(() => !vm.Paused && barPauseGlyph.IsAnimating && barPauseGlyph.Progress is > 0 and < 1);
+            Invoke(barPause);
+            await UntilAsync(() => vm.Paused && !barPauseGlyph.IsAnimating);
+            Require(backend.Handle.Commands.Count == pauseCommandCount + 2, "快速反向没有逐次发送播放命令");
+            RequireSettledGlyph(barPauseGlyph, true, "底栏快速反向暂停");
+            Invoke(barPause);
+            await UntilAsync(() => !vm.Paused && !barPauseGlyph.IsAnimating);
+            RequireSettledGlyph(barPauseGlyph, false, "底栏快速恢复播放图标");
+            trace.Add(GlyphEvidence("bar-rapid-pause-resume", barPauseGlyph));
+
+            // Successful favorite writes use the anonymous Emby endpoint and animate only after confirmation.
+            var barFavorite = Get<Button>(bar, "FavoriteButton");
+            var barFavoriteIcon = Get<PathIcon>(bar, "FavoriteIcon");
+            Invoke(barFavorite);
+            await UntilAsync(() => vm.Favorite && tracks[0].UserData?.IsFavorite == true
+                && favoriteRequests.Contains("POST " + tracks[0].Id));
+            await SampleLibraryMotionAsync("音乐收藏", barFavoriteIcon, () => ((ScaleTransform)barFavoriteIcon.RenderTransform).ScaleX);
+            await SaveReturnFrameAsync(shell, "music-motion-favorite-success-render.png");
+            await UntilAsync(() => GlyphPulse.CurrentBoard(barFavoriteIcon) is null);
+            Require(vm.Favorite && Get<PathIcon>(bar, "FavoriteIcon").Data == bar.Icons.Favorite(true),
+                "匿名收藏成功后底栏收藏状态或图标未更新");
+            trace.Add(new { step = "bar-favorite-confirmed", favorite = vm.Favorite, request = favoriteRequests.LastOrDefault() });
+
+            // This is the real ShellPage path: cover button -> OpenMusicPage -> connected artwork transition.
+            Invoke(Get<Button>(bar, "CoverButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Visible && page.IsLoaded);
+            await UntilAsync(() => page.ArtworkImage.Source is not null && page.IsArtworkConnected);
+            Require(ReferenceEquals(page.ViewModel, vm) && ReferenceEquals(bar.ViewModel, vm),
+                "底栏和播放页未共用同一音乐会话");
+            trace.Add(new
+            {
+                step = "bar-to-page-connected-artwork",
+                connected = page.IsArtworkConnected,
+                source = bar.ArtworkImage.Source?.GetType().Name,
+                target = page.ArtworkImage.Source?.GetType().Name
+            });
+            await CaptureConnectedAsync("expand");
+            await UntilAsync(() => !page.IsArtworkConnected);
+            await SaveSettledFrameAsync(page, "music-motion-artwork-expanded-render.png");
+
+            var pagePause = Get<Button>(page, "PlayButton");
+            var pagePauseGlyph = Get<MorphingStateGlyph>(page, "PauseGlyph");
+            var pageVolumeGlyph = Get<MorphingStateGlyph>(page, "VolumeGlyph");
+            await UntilAsync(() => pagePauseGlyph.Glyphs.Count == 2 && pageVolumeGlyph.Glyphs.Count == 2);
+            RequireSettledGlyph(pagePauseGlyph, false, "播放页初始暂停图标");
+            Invoke(pagePause);
+            await UntilAsync(() => vm.Paused && pagePauseGlyph.IsAnimating && pagePauseGlyph.IsAlternate);
+            RequireSettledGlyph(barPauseGlyph, true, "播放页暂停后底栏同步状态");
+            await SaveReturnFrameAsync(shell, "music-motion-page-pause-render.png");
+            await UntilAsync(() => !pagePauseGlyph.IsAnimating && pagePauseGlyph.Progress >= 0.999);
+            RequireSettledGlyph(pagePauseGlyph, true, "播放页暂停落定图标");
+
+            await VerifyMusicVolumeAsync(page, "page");
+
+            // CurrentKey drives the actual old-image crossfade and title reveal on both surfaces.
+            var pageTitle = Get<TextBlock>(page, "TrackTitle");
+            var barTitle = Get<TextBlock>(bar, "TrackTitle");
+            var previousHandle = backend.Handle;
+            var oldPageCover = page.ArtworkImage.Source;
+            var nextButton = Get<Button>(page, "NextButton");
+            var titleBoardSeen = false;
+            var retainedFormerCover = false;
+            var transitionWatch = Stopwatch.StartNew();
+            Invoke(nextButton);
+            await UntilAsync(() => vm.CurrentKey == tracks[1].IdentityKey && vm.Title == tracks[1].Name
+                && pageTitle.Text == tracks[1].Name && barTitle.Text == tracks[1].Name);
+            while (transitionWatch.ElapsedMilliseconds < 1400 && (!titleBoardSeen || !retainedFormerCover))
+            {
+                titleBoardSeen |= HomeMotion.CurrentBoard(pageTitle) is not null;
+                retainedFormerCover |= page.CoverFade is not null && page.ArtworkImage.Source is not null
+                    && ReferenceEquals(page.FormerArtwork.Source, oldPageCover);
+                if (titleBoardSeen && retainedFormerCover) break;
+                await Task.Delay(8);
+            }
+            Require(!ReferenceEquals(oldPageCover, page.ArtworkImage.Source), "切歌后播放页仍显示旧曲封面");
+            Require(retainedFormerCover, "切歌时没有取得旧图覆盖新图的淡出中间帧");
+            Require(titleBoardSeen, "切歌没有为实际歌名控件启动 HomeMotion.Reveal");
+            await Task.WhenAll(SampleLibraryMotionAsync("切歌封面", page.FormerArtwork, () => page.FormerArtwork.Opacity, page.CoverFade),
+                SampleLibraryMotionAsync("切歌标题", pageTitle, () => ((TranslateTransform)pageTitle.RenderTransform).Y));
+            trace.Add(new
+            {
+                step = "next-track-title-and-cover-transition",
+                currentKey = vm.CurrentKey,
+                title = pageTitle.Text,
+                retainedFormerCover,
+                titleBoardSeen,
+                elapsedMilliseconds = transitionWatch.ElapsedMilliseconds,
+                oldCover = oldPageCover?.GetType().Name,
+                newCover = page.ArtworkImage.Source?.GetType().Name
+            });
+            await SaveReturnFrameAsync(shell, "music-motion-next-track-render.png");
+            await UntilAsync(() => page.FormerArtwork.Source is null && bar.FormerArtwork.Source is null
+                && HomeMotion.CurrentBoard(pageTitle) is null && HomeMotion.CurrentBoard(barTitle) is null, attempts: 20);
+            await UntilAsync(() => backend.Handle is { } current && !ReferenceEquals(current, previousHandle)
+                && current.Listening.Task.IsCompleted);
+            backend.Handle!.PublishVolume(vm.Volume);
+            await UntilAsync(() => !vm.Preparing);
+
+            // A failed favorite write must not change the state or run the success-only pulse.
+            var pageFavorite = Get<Button>(page, "FavoriteButton");
+            var pageFavoriteIcon = Get<PathIcon>(page, "FavoriteIcon");
+            failFavoriteFor = tracks[1].Id;
+            Require(!vm.Favorite && tracks[1].UserData?.IsFavorite != true
+                && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null,
+                "失败收藏前页面状态或图标动画未清空");
+            Invoke(pageFavorite);
+            await UntilAsync(() => failedFavorites == 1 && !vm.Favorite
+                && tracks[1].UserData?.IsFavorite != true);
+            await Task.Delay(40); // Let the async UI handler resume after the failed request.
+            Require(GlyphPulse.CurrentBoard(pageFavoriteIcon) is null
+                && Get<PathIcon>(page, "FavoriteIcon").Data == page.Icons.Favorite(false),
+                "匿名收藏失败后错误播放了成功动画或图标变成已收藏");
+            trace.Add(new { step = "page-favorite-failure-no-pulse", failedFavorites, favorite = vm.Favorite });
+            await SaveReturnFrameAsync(shell, "music-motion-favorite-failure-render.png");
+
+            // Reverse connected artwork transition is triggered by the real page collapse button.
+            Invoke(Get<Button>(page, "CollapseButton"));
+            await UntilAsync(() => page.IsArtworkConnected && bar.Visibility == Visibility.Visible);
+            trace.Add(new { step = "page-to-bar-connected-artwork", connected = page.IsArtworkConnected, barVisible = bar.Visibility.ToString() });
+            await CaptureConnectedAsync("collapse");
+            await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+
+            // App-level animation-off path: do not touch the Windows preference; state and endpoint must settle now.
+            HomeMotion.ApplyPreference(false);
+            Require(!HomeMotion.AnimationsEnabled, "探针未能关闭应用自身的动画偏好");
+            Invoke(Get<Button>(bar, "PauseButton"));
+            await UntilAsync(() => vm.Paused && !barPauseGlyph.IsAnimating && barPauseGlyph.Progress == 1);
+            RequireSettledGlyph(barPauseGlyph, true, "应用动画关闭时底栏暂停图标");
+            Invoke(Get<Button>(bar, "VolumeButton"));
+            await UntilAsync(() => Get<Button>(bar, "VolumeButton").Flyout.IsOpen);
+            try
+            {
+                var mute = Get<Button>(Get<MusicVolumePanel>(bar, "VolumePanel"), "MuteButton");
+                Invoke(mute);
+                await UntilAsync(() => vm.Muted && !barVolumeGlyph.IsAnimating && barVolumeGlyph.Progress >= 0.999);
+                RequireSettledGlyph(barVolumeGlyph, true, "应用动画关闭时静音图标");
+                RequireSettledGlyph(pageVolumeGlyph, true, "应用动画关闭时播放页同步静音图标");
+            }
+            finally { Get<Button>(bar, "VolumeButton").Flyout.Hide(); }
+            Invoke(Get<Button>(bar, "CoverButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Visible && !page.IsArtworkConnected);
+            Require(!Get<MorphingStateGlyph>(page, "PauseGlyph").IsAnimating,
+                "应用动画关闭后播放键仍在播放动画");
+            await SaveReturnFrameAsync(shell, "music-motion-app-animation-off-render.png");
+            Invoke(Get<Button>(page, "CollapseButton"));
+            await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+
+            workflowCompleted = true;
+        }
+        catch (Exception error)
+        {
+            failure = error.ToString();
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                HomeMotion.ApplyPreference(false);
+                page.Close();
+                Get<Button>(bar, "VolumeButton").Flyout.Hide();
+                await vm.StopAsync();
+                if (playing is not null) await playing.WaitAsync(TimeSpan.FromSeconds(5));
+                bar.Release();
+                page.Release();
+                Require(!page.IsArtworkConnected && page.CoverFade is null && page.FormerArtwork.Source is null
+                    && bar.FormerArtwork.Source is null, "关闭音乐界面后仍持有动效或旧封面");
+                await playback.ShutdownAsync();
+            }
+            finally
+            {
+                _root.Children.Remove(shell);
+                HomeMotion.ApplyPreference(originalMotion);
+                await WritePerformanceEvidenceAsync("music-motion.json", new
+                {
+                    input = "actual MusicPlayerBar/MusicPlayerPage controls via ButtonAutomationPeer.Invoke and RangeValueProvider.SetValue",
+                    workflowCompleted,
+                    failure,
+                    trace,
+                    favoriteRequests,
+                    failedFavorites,
+                    anonymousTracks = tracks.Select(track => new { track.Id, track.Name, track.ImageTags }).ToArray(),
+                    realNetwork = false,
+                    nativePlayback = false,
+                    systemInput = false,
+                    windowsAnimationPreferenceChanged = false,
+                    appPreferenceRestored = HomeMotion.PreferenceEnabled == originalMotion
+                });
+            }
+        }
+
+        async Task CaptureConnectedAsync(string direction)
+        {
+            // ConnectedAnimation 由系统合成，RenderTargetBitmap 只会拍到隐藏了目标图的页面。
+            var window = _window!;
+            var previous = window.TopMost;
+            try
+            {
+                window.TopMost = true;
+                await Task.Delay(65);
+                RequireIslandMatchesClient();
+                await SettleUnexpectedPopupsAsync([]);
+                Require(page.IsArtworkConnected, "未能捕获封面关联动画中间帧：" + direction);
+                var frame = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, 0, null);
+                Require(frame.Pixels.Stable, "捕获音乐封面时窗口尺寸变化");
+                await frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"music-motion-artwork-{direction}-screen.png"));
+            }
+            finally { window.TopMost = previous; }
+        }
+
+        async Task VerifyMusicVolumeAsync(FrameworkElement surface, string name)
+        {
+            var button = Get<Button>(surface, "VolumeButton");
+            var volumeGlyph = Get<MorphingStateGlyph>(surface, "VolumeGlyph");
+            var panel = Get<MusicVolumePanel>(surface, "VolumePanel");
+            var muteButton = Get<Button>(panel, "MuteButton");
+            var muteGlyph = Get<MorphingStateGlyph>(panel, "MuteGlyph");
+            var slider = MusicSlider(surface);
+            var readout = Get<TextBlock>(panel, "VolumeReadout");
+            Invoke(button);
+            try
+            {
+                await UntilAsync(() => button.Flyout.IsOpen && slider.IsLoaded && muteGlyph.Glyphs.Count == 2);
+                await LayoutAsync(panel);
+                var range = (IRangeValueProvider)FrameworkElementAutomationPeer.CreatePeerForElement(slider)!
+                    .GetPattern(PatternInterface.RangeValue);
+                range.SetValue(37);
+                await UntilAsync(() => vm.Volume == 37 && readout.Text == "37%"
+                    && backend.Handle?.Status.Volume == 37);
+                Require(!volumeGlyph.IsAlternate && !page.IsArtworkConnected,
+                    $"{name}音量读数变化错误影响了静音／关联动画状态");
+                var currentAudible = (PathIcon)volumeGlyph.CurrentGlyph!;
+                Require(currentAudible.Data == page.Icons.Audible(37), $"{name}音量图标没有按音量更新声波状态");
+                trace.Add(new { step = name + "-audible-volume", value = vm.Volume, glyph = GlyphEvidence(name + "-audible", volumeGlyph) });
+                await SaveReturnFrameAsync(shell, $"music-motion-{name}-audible-render.png");
+
+                Invoke(muteButton);
+                await UntilAsync(() => vm.Muted && volumeGlyph.IsAlternate && muteGlyph.IsAlternate
+                    && Get<MorphingStateGlyph>(bar, "VolumeGlyph").IsAlternate);
+                await UntilAsync(() => volumeGlyph.IsAnimating && muteGlyph.IsAnimating);
+                Require(Math.Abs(volumeGlyph.Progress - muteGlyph.Progress) < 0.35,
+                    $"{name}音量按钮与浮层静音键没有同步形变进度");
+                trace.Add(new { step = name + "-muted-in-flight", surface = GlyphEvidence(name + "-volume", volumeGlyph), panel = GlyphEvidence(name + "-mute", muteGlyph) });
+                await SaveReturnFrameAsync(shell, $"music-motion-{name}-muted-render.png");
+                await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
+                RequireSettledGlyph(volumeGlyph, true, name + "音量按钮静音落定");
+                RequireSettledGlyph(muteGlyph, true, name + "浮层静音键落定");
+                RequireSettledGlyph(Get<MorphingStateGlyph>(bar, "VolumeGlyph"), true, name + "底栏同步静音落定");
+
+                // Rapidly reverse the same state using the real flyout button and verify the command is not delayed.
+                var muteCommandCount = backend.Handle!.Commands.Count;
+                Invoke(muteButton);
+                Invoke(muteButton);
+                await UntilAsync(() => backend.Handle.Commands.Count >= muteCommandCount + 2
+                    && vm.Muted && volumeGlyph.IsAlternate && !volumeGlyph.IsAnimating
+                    && Math.Abs(volumeGlyph.Progress - 1) < 0.001);
+                RequireSettledGlyph(muteGlyph, true, name + "静音连续快速操作");
+                trace.Add(new { step = name + "-rapid-mute-toggle", muted = vm.Muted, commands = backend.Handle.Commands.Count });
+                await SaveReturnFrameAsync(shell, $"music-motion-{name}-rapid-mute-render.png");
+            }
+            finally { button.Flyout.Hide(); }
+            await UntilAsync(() => !button.Flyout.IsOpen);
+        }
+    }
+
+    private static void Invoke(Button button)
+    {
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        Require(button.IsEnabled && peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+            "音乐动效探针的真实按钮缺少可用 Invoke：" + button.Name);
+        ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
+    }
+
+    private static void RequireSettledGlyph(MorphingStateGlyph glyph, bool alternate, string step)
+    {
+        var selected = alternate ? 1 : 0;
+        Require(glyph.IsAlternate == alternate && !glyph.IsAnimating
+            && Math.Abs(glyph.Progress - (alternate ? 1 : 0)) < 0.001
+            && glyph.Glyphs.Count == 2 && ReferenceEquals(glyph.CurrentGlyph, glyph.Glyphs[selected])
+            && glyph.Glyphs[selected].Opacity >= 0.999 && glyph.Glyphs[1 - selected].Opacity <= 0.001,
+            step + "未落在正确且可见的双端点图标状态");
+        if (glyph.IsTransport)
+            Require(glyph.MorphPath is not null && glyph.MorphPath.Visibility == Visibility.Collapsed,
+                step + "的播放键形变路径没有在终态收起");
+    }
+
+    private static object GlyphEvidence(string step, MorphingStateGlyph glyph) => new
+    {
+        step,
+        glyph.IsAlternate,
+        glyph.IsTransport,
+        glyph.IsAnimating,
+        glyph.Progress,
+        current = glyph.CurrentGlyph?.GetType().Name,
+        opacity = glyph.Glyphs.Select(element => element.Opacity).ToArray(),
+        morphVisibility = glyph.MorphPath?.Visibility.ToString()
+    };
+}

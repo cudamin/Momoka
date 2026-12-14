@@ -380,6 +380,8 @@ public sealed partial class LibraryPage : Page, IShellContent
             ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility;
         // Attach 那一段的通知不逐条执行：挂完之后统一跑一次最终视图、分区和头部布局。
         if (_attaching) return;
+        if (_searchResultRevealPending && e.PropertyName == nameof(LibraryViewModel.RetryVisibility)
+            && ViewModel.RetryVisibility == Visibility.Visible) ResetSearchResultReveal();
         if (e.PropertyName is nameof(LibraryViewModel.Busy) or nameof(LibraryViewModel.View)
             or nameof(LibraryViewModel.GridVisibility) or nameof(LibraryViewModel.GridColumns)
             or nameof(LibraryViewModel.CachedLibraryTotal)) UpdateLoadingPosters();
@@ -1040,6 +1042,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         _layoutRoot = null;
         ThemeHost.Changed -= UpdateTabColors;
         HomeMotion.Stop(SearchSurface);
+        ResetSearchResultReveal();
         _gridResize.Stop();
         DisconnectWallScroll();
     }
@@ -1335,7 +1338,11 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private void OnUpcomingRetryClicked(object sender, RoutedEventArgs e) => Reload();
 
-    private void OnLibraryRetryClicked(object sender, RoutedEventArgs e) => Reload();
+    private void OnLibraryRetryClicked(object sender, RoutedEventArgs e)
+    {
+        if (_request?.IsSearch == true) ArmSearchResultReveal(ViewModel.SearchText, changedCategoryOrRetry: true);
+        Reload();
+    }
 
     /// <summary>
     /// Asks for one more page when the last did not fill the window, and keeps the two play buttons
@@ -1344,6 +1351,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void PumpIfShort()
     {
         ViewModel.RowsArrived();
+        RevealSearchResultsIfPending();
         RevealWallIfReset();
 
         if (!ViewModel.HasMore) return;
@@ -1380,6 +1388,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void ResetWallReveal()
     {
         _wallResetPending = false;
+        ResetSearchResultReveal();
         HomeMotion.Stop(CardWall);
         LibraryMotion.Stop(SectionPill);
         LibraryMotion.Stop(SortArrow);
@@ -1903,6 +1912,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             else await EnsureMoviePilotResources().SearchAsync("").ConfigureAwait(true);
             return;
         }
+        ResetSearchResultReveal();
         ViewModel.PrepareSearch(text);
         var typing = new CancellationTokenSource();
         _typing = typing;
@@ -1929,6 +1939,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             ApplySource();
             return;
         }
+        if (SearchSource == 0) ArmSearchResultReveal(text);
         await (SearchSource switch
         {
             1 => EnsureMoviePilotPanel().SearchAsync(text),
@@ -1970,6 +1981,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         var chosen = _sourceChosen;
         _sourceChosen = true;
         _pinningSource = false;
+        ResetSearchResultReveal();
         ApplySource();
         if (chosen) RevealSource();
     }
@@ -2354,6 +2366,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             // 分类条首次显示也会补发选中事件；同一分类不能取消正在等待的输入查询。
             if (_request?.SearchCategory == category) return;
             CancelTyping();
+            ArmSearchResultReveal(ViewModel.SearchText, changedCategoryOrRetry: true);
             _ = ViewModel.ChooseSearchCategoryAsync(category);
         }
     }

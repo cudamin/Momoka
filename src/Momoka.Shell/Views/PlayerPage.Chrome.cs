@@ -590,6 +590,7 @@ public sealed partial class PlayerPage
                 // 那一排其余每颗的内容都是一个 FontIcon（外面包着影子那一格，见 GlyphOf）；图标与格一起摆
                 // （独占全屏连格一起涨）。
                 if (GlyphOf(button) is { } icon) icon.FontSize = glyph;
+                if (ReferenceEquals(button, PlayButton)) ResumeGlyph.FontSize = glyph;
                 button.Width = button.MinWidth = cell;
                 button.Height = button.MinHeight = cell;
                 button.CornerRadius = corners;
@@ -670,7 +671,7 @@ public sealed partial class PlayerPage
         Rail.Margin = new Thickness(0, Rail.Margin.Top, fullscreen ? FullscreenRailInset : WindowRailInset, Rail.Margin.Bottom);
         VolumeSlider.Width = size;
         MuteButton.Width = MuteButton.Height = size;
-        MuteGlyph.FontSize = fullscreen ? FullscreenRailGlyph : WindowRailGlyph;
+        MuteGlyph.FontSize = SilentGlyph.FontSize = fullscreen ? FullscreenRailGlyph : WindowRailGlyph;
         var mark = fullscreen ? 7.8 : 6.0;
         VolumeHundredMark.BorderThickness = new Thickness(mark, 0, mark, 0);
         var label = fullscreen ? 10.4 : 8.0;

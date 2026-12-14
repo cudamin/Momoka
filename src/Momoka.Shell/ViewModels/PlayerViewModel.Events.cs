@@ -1087,6 +1087,7 @@ public sealed partial class PlayerViewModel
     /// </summary>
     private void ApplyStatus(PlayerStatus status)
     {
+        var previous = Status;
         Status = status;
         RefreshDanmakuHeat();
         if (status.Loaded && status.Chapters is { } chapters)
@@ -1109,7 +1110,7 @@ public sealed partial class PlayerViewModel
             }
         }
 
-        PlayPauseGlyph = Glyph(status.Paused ? PlayGlyphCode : PauseGlyphCode);
+        if (previous.Paused != status.Paused) OnPropertyChanged(nameof(Paused));
         DurationClock = status.HasDuration ? status.DurationClock : "0:00";
         CacheFraction = status.CacheFraction;
 
@@ -1156,9 +1157,8 @@ public sealed partial class PlayerViewModel
             _pushing = false;
         }
 
-        // 静音's own glyph is still the whole of the mute readout — the figure above the rail says how loud,
-        // not whether (「给音量条上方加上数字」).
-        SoundGlyph = Glyph(status.Muted ? MutedGlyphCode : status.Volume <= 0 ? 0xE992 : status.Volume <= 60 ? 0xE993 : VolumeGlyphCode);
+        AudibleGlyph = Glyph(status.Volume <= 0 ? 0xE992 : status.Volume <= 60 ? 0xE993 : VolumeGlyphCode);
+        if (previous.Muted != status.Muted) OnPropertyChanged(nameof(Muted));
         UpdateRemainingClock();
 
         // The new file is decoding, so there is a real picture to show and the cover has done its job.

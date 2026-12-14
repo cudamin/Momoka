@@ -1,0 +1,333 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Foundation;
+
+namespace Momoka.Shell.Views;
+
+/// <summary>播放栏与整页之间的小封面/大封面关联动画。</summary>
+internal sealed class MusicArtworkTransition
+{
+    private ConnectedAnimation? _animation;
+    private FrameworkElement? _source;
+    private FrameworkElement? _target;
+    private Image? _sourceImage;
+    private Image? _targetImage;
+    private Func<string?>? _identity;
+    private string? _expectedIdentity;
+    private DispatcherTimer? _timeout;
+    private TypedEventHandler<ConnectedAnimation, object>? _completed;
+    private MotionPreferenceWatch? _preferenceWatch;
+    private long _targetSourceToken;
+    private bool _watchingTarget;
+    private bool _running;
+
+    internal bool IsRunning => _running;
+
+    internal bool Prepare(FrameworkElement source, Image sourceImage, FrameworkElement target, Image targetImage,
+        string? identity, Func<string?> currentIdentity)
+    {
+        Cancel();
+        if (!HomeMotion.AnimationsEnabled || string.IsNullOrEmpty(identity) || target.Visibility != Visibility.Visible
+            || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot)
+            || source.Visibility != Visibility.Visible || source.ActualWidth <= 0 || source.ActualHeight <= 0
+            || sourceImage.Source is null || !string.Equals(currentIdentity(), identity, StringComparison.Ordinal)) return false;
+
+        try
+        {
+            _animation = ConnectedAnimationService.GetForCurrentView()
+                .PrepareToAnimate("Momoka.MusicArtwork." + Guid.NewGuid().ToString("N"), source);
+            _source = source;
+            _target = target;
+            _sourceImage = sourceImage;
+            _targetImage = targetImage;
+            _identity = currentIdentity;
+            _expectedIdentity = identity;
+            return true;
+        }
+        catch (Exception)
+        {
+            Cancel();
+            return false;
+        }
+    }
+
+    /// <summary>目标页或播放栏显示后调用；尝试接动画，最多等待 900ms 的图像与布局。</summary>
+    internal void Start()
+    {
+        if (_animation is null || _target is null || _targetImage is null) return;
+        _target.LayoutUpdated += OnLayoutUpdated;
+        _target.Unloaded += OnTargetUnloaded;
+        _targetSourceToken = _targetImage.RegisterPropertyChangedCallback(Image.SourceProperty, OnTargetSourceChanged);
+        _watchingTarget = true;
+        _timeout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        _timeout.Tick += OnTimeout;
+        _timeout.Start();
+        TryStart();
+    }
+
+    private void OnLayoutUpdated(object? sender, object args) => TryStart();
+
+    private void OnTargetSourceChanged(DependencyObject sender, DependencyProperty property) => TryStart();
+
+    private void TryStart()
+    {
+        if (_running || _animation is null || _source is not { } source || _target is not { } target
+            || _sourceImage is not { } sourceImage || _targetImage is not { } targetImage) return;
+        if (!string.Equals(_identity?.Invoke(), _expectedIdentity, StringComparison.Ordinal)
+            || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot))
+        {
+            Cancel();
+            return;
+        }
+        if (target.XamlRoot is null || target.Visibility != Visibility.Visible || target.ActualWidth <= 0 || target.ActualHeight <= 0
+            || sourceImage.Source is null || targetImage.Source is null) return;
+
+        var animation = _animation;
+        _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
+        _preferenceWatch.Start();
+        if (!_preferenceWatch.AnimationsEnabled)
+        {
+            Cancel();
+            return;
+        }
+        _completed = (_, _) => Finish(animation);
+        try
+        {
+            animation.Completed += _completed;
+            if (!animation.TryStart(target))
+            {
+                Cancel();
+                return;
+            }
+            _running = true;
+            if (_timeout is not null) _timeout.Interval = TimeSpan.FromMilliseconds(1200);
+        }
+        catch (Exception)
+        {
+            Cancel();
+        }
+    }
+
+    private void OnPreferenceChanged()
+    {
+        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+    }
+
+    private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel();
+
+    private void OnTimeout(object? sender, object args) => Cancel();
+
+    private void Finish(ConnectedAnimation animation)
+    {
+        if (!ReferenceEquals(_animation, animation)) return;
+        Reset();
+    }
+
+    internal void Cancel()
+    {
+        var animation = _animation;
+        Reset();
+        try { animation?.Cancel(); }
+        catch (Exception) { /* 视图关闭后系统可能已回收关联动画。 */ }
+    }
+
+    private void Reset()
+    {
+        Detach();
+        _animation = null;
+        _source = null;
+        _target = null;
+        _sourceImage = null;
+        _targetImage = null;
+        _identity = null;
+        _expectedIdentity = null;
+        _running = false;
+    }
+
+    private void Detach()
+    {
+        if (_target is { } target)
+        {
+            target.LayoutUpdated -= OnLayoutUpdated;
+            target.Unloaded -= OnTargetUnloaded;
+        }
+        if (_watchingTarget && _targetImage is { } image)
+        {
+            image.UnregisterPropertyChangedCallback(Image.SourceProperty, _targetSourceToken);
+            _watchingTarget = false;
+        }
+        if (_animation is { } animation && _completed is { } completed)
+        {
+            try { animation.Completed -= completed; }
+            catch (Exception) { }
+        }
+        _completed = null;
+        if (_timeout is not null)
+        {
+            _timeout.Stop();
+            _timeout.Tick -= OnTimeout;
+            _timeout = null;
+        }
+        _preferenceWatch?.Stop();
+        _preferenceWatch = null;
+    }
+}
+
+/// <summary>换曲时保留上一张封面，待新图到达后淡出旧图。</summary>
+internal sealed class MusicArtworkCrossfade : IDisposable
+{
+    internal const int DurationMilliseconds = 220;
+    private static readonly TimeSpan MissingArtworkGrace = TimeSpan.FromMilliseconds(1400);
+    private readonly Image _current;
+    private readonly Image _former;
+    private readonly FrameworkElement _host;
+    private readonly Func<string?> _identity;
+    private readonly long _sourceToken;
+    private DispatcherTimer? _arrivalTimeout;
+    private Storyboard? _board;
+    private EventHandler<object>? _completed;
+    private MotionPreferenceWatch? _preferenceWatch;
+    private string? _expectedIdentity;
+    private bool _pending;
+    private bool _disposed;
+
+    internal MusicArtworkCrossfade(Image current, Image former, FrameworkElement host, Func<string?> identity)
+    {
+        _current = current;
+        _former = former;
+        _host = host;
+        _identity = identity;
+        _sourceToken = current.RegisterPropertyChangedCallback(Image.SourceProperty, OnSourceChanged);
+        _host.Unloaded += OnUnloaded;
+        _former.Visibility = Visibility.Collapsed;
+    }
+
+    internal Storyboard? CurrentBoard => _board;
+
+    internal void TrackChanged(string? previousIdentity, string? nextIdentity)
+    {
+        if (_disposed) return;
+        var previous = _current.Source ?? (_former.Opacity > 0 ? _former.Source : null);
+        Cancel();
+        if (string.IsNullOrEmpty(previousIdentity) || string.IsNullOrEmpty(nextIdentity)
+            || previousIdentity == nextIdentity || previous is null || _host.XamlRoot is null
+            || !HomeMotion.AnimationsEnabled) return;
+
+        _former.Source = previous;
+        _former.Opacity = 1;
+        _former.Visibility = Visibility.Visible;
+        _expectedIdentity = nextIdentity;
+        _pending = true;
+        _preferenceWatch = new MotionPreferenceWatch(_host, OnPreferenceChanged);
+        _preferenceWatch.Start();
+        if (!_preferenceWatch.AnimationsEnabled)
+        {
+            Cancel();
+            return;
+        }
+        _arrivalTimeout = new DispatcherTimer { Interval = MissingArtworkGrace };
+        _arrivalTimeout.Tick += OnArrivalTimeout;
+        _arrivalTimeout.Start();
+
+        // CurrentKey 先于 SetArtwork 发出。等绑定更新 Source 后再比较新旧图片。
+    }
+
+    private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
+    {
+        if (!_pending || _disposed) return;
+        if (!string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal))
+        {
+            Cancel();
+            return;
+        }
+        if (_current.Source is null) return;
+        if (ReferenceEquals(_current.Source, _former.Source))
+        {
+            Cancel();
+            return;
+        }
+        BeginFade();
+    }
+
+    private void BeginFade()
+    {
+        if (!_pending || _current.Source is null || _former.Source is null || _host.XamlRoot is null) return;
+        if (!string.Equals(_identity(), _expectedIdentity, StringComparison.Ordinal) || !HomeMotion.AnimationsEnabled)
+        {
+            Cancel();
+            return;
+        }
+
+        StopArrivalTimeout();
+        _pending = false;
+
+        var fade = new DoubleAnimation
+        {
+            From = _former.Opacity,
+            To = 0,
+            Duration = new Duration(TimeSpan.FromMilliseconds(DurationMilliseconds)),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, _former);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var board = new Storyboard();
+        board.Children.Add(fade);
+        _board = board;
+        _completed = (_, _) =>
+        {
+            if (ReferenceEquals(_board, board)) Cancel();
+        };
+        board.Completed += _completed;
+        try { board.Begin(); }
+        catch (Exception) { Cancel(); }
+    }
+
+    private void OnPreferenceChanged()
+    {
+        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+    }
+
+    private void OnArrivalTimeout(object? sender, object args) => Cancel();
+
+    private void OnUnloaded(object sender, RoutedEventArgs args) => Cancel();
+
+    internal void Cancel()
+    {
+        _pending = false;
+        _expectedIdentity = null;
+        StopArrivalTimeout();
+        StopBoard();
+        _preferenceWatch?.Stop();
+        _preferenceWatch = null;
+        _former.Source = null;
+        _former.Opacity = 1;
+        _former.Visibility = Visibility.Collapsed;
+    }
+
+    private void StopArrivalTimeout()
+    {
+        if (_arrivalTimeout is null) return;
+        _arrivalTimeout.Stop();
+        _arrivalTimeout.Tick -= OnArrivalTimeout;
+        _arrivalTimeout = null;
+    }
+
+    private void StopBoard()
+    {
+        var board = _board;
+        _board = null;
+        if (board is not null && _completed is not null) board.Completed -= _completed;
+        _completed = null;
+        board?.Stop();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Cancel();
+        _current.UnregisterPropertyChangedCallback(Image.SourceProperty, _sourceToken);
+        _host.Unloaded -= OnUnloaded;
+    }
+}

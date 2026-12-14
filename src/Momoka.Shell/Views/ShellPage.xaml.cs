@@ -867,6 +867,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
             Music.Noticed -= Notify;
             Music.PropertyChanged -= OnMusicChanged;
             Music.BeforeStart = null;
+            MusicPlayer.Release();
+            MusicBar.Release();
             await Music.StopAsync();
             Music.Dispose();
         }

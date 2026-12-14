@@ -994,7 +994,10 @@
                 </Grid>
                 <Button x:Name="MuteButton" x:Uid="PlayerPage_MuteButton" Click="OnToggleMute" Width="40" Height="40"
                         Style="{StaticResource OsdButtonStyle}" Padding="0">
-                    <FontIcon x:Name="MuteGlyph" Glyph="{x:Bind ViewModel.SoundGlyph, Mode=OneWay}" Style="{StaticResource RailGlyphStyle}" />
+                    <local:MorphingStateGlyph x:Name="MuteMotion" IsAlternate="{x:Bind ViewModel.Muted, Mode=OneWay}">
+                        <FontIcon x:Name="MuteGlyph" Glyph="{x:Bind ViewModel.AudibleGlyph, Mode=OneWay}" Style="{StaticResource RailGlyphStyle}" />
+                        <FontIcon x:Name="SilentGlyph" Glyph="&#xE74F;" Opacity="0" Style="{StaticResource RailGlyphStyle}" />
+                    </local:MorphingStateGlyph>
                 </Button>
             </StackPanel>
         </Border>
@@ -1098,7 +1101,10 @@
                             <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
                             <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
                         </Button.Resources>
-                        <FontIcon x:Name="PlayGlyph" Glyph="{x:Bind ViewModel.PlayPauseGlyph, Mode=OneWay}" Style="{StaticResource TransportGlyphStyle}" />
+                        <local:MorphingStateGlyph x:Name="PlayMotion" IsTransport="True" IsAlternate="{x:Bind ViewModel.Paused, Mode=OneWay}">
+                            <FontIcon x:Name="PlayGlyph" Glyph="&#xE769;" Style="{StaticResource TransportGlyphStyle}" />
+                            <FontIcon x:Name="ResumeGlyph" Glyph="&#xE768;" Opacity="0" Style="{StaticResource TransportGlyphStyle}" />
+                        </local:MorphingStateGlyph>
                     </Button>
                     <Button x:Name="NextButton" x:Uid="PlayerPage_NextButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.NextEpisodeCommand}">
                         <Button.Resources>

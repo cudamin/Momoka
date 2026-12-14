@@ -6,6 +6,7 @@ namespace Momoka.Shell.Views;
 public sealed partial class LibraryPage
 {
     private SearchInputGuard? _searchInputGuard;
+    private bool _searchResultRevealPending;
 
     private void OnSearchInputGotFocus(object sender, RoutedEventArgs args)
     {
@@ -39,5 +40,38 @@ public sealed partial class LibraryPage
     {
         if (!string.Equals(text, ViewModel.SearchText, StringComparison.Ordinal))
             _ = SearchTypingAsync(text ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 用户提交关键词、切换分类或重试时才准备一次淡入。首次导航、后台刷新和分页都不主动入场。
+    /// </summary>
+    private void ArmSearchResultReveal(string text, bool changedCategoryOrRetry = false)
+    {
+        _searchResultRevealPending = _request is { IsSearch: true } request && SearchSource == 0
+            && !string.IsNullOrWhiteSpace(text) && (changedCategoryOrRetry || ViewModel.SearchGroups.Count == 0
+                || !string.Equals(request.SearchTerm, text.Trim(), StringComparison.Ordinal));
+        HomeMotion.Stop(SearchGroupsScroll);
+    }
+
+    /// <summary>首批响应消费标记。空结果交给空态，错误交给提示条，都不在空白的分组区再播一次。</summary>
+    private void RevealSearchResultsIfPending()
+    {
+        if (!_searchResultRevealPending) return;
+        _searchResultRevealPending = false;
+        if (_released || _request?.IsSearch != true || SearchSource != 0
+            || SearchGroupsScroll.Visibility != Visibility.Visible
+            || ViewModel.SearchGroups.Count == 0 && ViewModel.MatchingSubscriptions.Count == 0)
+        {
+            HomeMotion.Stop(SearchGroupsScroll);
+            return;
+        }
+
+        HomeMotion.Reveal(SearchGroupsScroll, 0, 150, 6);
+    }
+
+    private void ResetSearchResultReveal()
+    {
+        _searchResultRevealPending = false;
+        HomeMotion.Stop(SearchGroupsScroll);
     }
 }

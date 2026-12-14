@@ -27,7 +27,7 @@ $allSections = @(
     'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'person',
     'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'music-controls', 'music-layout', 'motion', 'fnnas-subtitles'
+    'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
 )
 
 $profiles = @{
@@ -560,13 +560,14 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls')) {
+    foreach ($controls in @('library-controls','music-controls','micro-motion')) {
         $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
         $null = Invoke-ProbeCase $controls @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$controls) 0
-        $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',($controls -replace '-controls$','')) 2
+        $otherScope = if ($controls -eq 'micro-motion') { 'motion' } else { $controls -replace '-controls$','' }
+        $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
     }
 
     $red = Write-Report 'red' @('甲', '乙') @($false, $true)

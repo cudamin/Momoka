@@ -302,6 +302,20 @@ namespace Momoka.Tests
                 Assert.Contains("MoviePilotWallMetrics.Fit(available)", code);
                 Assert.Contains("panel.ItemWidth = itemWidth;", code);
             });
+            Test("订阅搜索的提交勾号跟随执行结果，保留文字与点按目标", () =>
+            {
+                var root = FindRoot();
+                var card = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionWallCard.xaml"));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                var mark = card.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "SubmittedMark");
+                Assert.Equal("False", (string?)mark.Attribute("IsHitTestVisible"));
+                Assert.Equal("Raw", (string?)mark.Attribute("AutomationProperties.AccessibilityView"));
+                Assert.Equal("{x:Bind SubmittedVisible(Card.ExecutionTone), Mode=OneWay}", (string?)mark.Attribute("Visibility"));
+                Assert.True(mark.Parent!.Elements().Any(node => (string?)node.Attribute("Text") == "{x:Bind Card.WallStateText, Mode=OneWay}"));
+                Assert.Contains("订阅墙搜索提交", File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md")));
+                Assert.Contains("播放控件微动效", File.ReadAllText(Path.Combine(root, "docs", "后端能力矩阵.md")));
+                Assert.Contains("-Section micro-motion -Strict -CopyScreenshots", File.ReadAllText(Path.Combine(root, "docs", "开发与验证.md")));
+            });
             // 墙控件在本专项里是边界替身；这里守真实源码接线，实际弹出几何由下方原生探针量。
             Test("订阅墙菜单：目标是更多按钮，弹窗业务属主仍是页面", () =>
             {

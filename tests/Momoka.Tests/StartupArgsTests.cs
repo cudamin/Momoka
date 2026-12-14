@@ -71,6 +71,18 @@ internal static class StartupArgsTests
                 "--probe-standalone-playback=standalone-red.mp4"
             ]));
         });
+        Test("微动效分区单独运行，和导航动效组合不启用系统指针或真实播放", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "MICRO-MOTION", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([ShellProbeSections.MicroMotion]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.True(StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section=motion,micro-motion"])!
+                .SetEquals([ShellProbeSections.Motion, ShellProbeSections.MicroMotion]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--self-check"]));
+        });
         Test("动效探针：分区归一、隐私开关与真实播放组合拒绝", () =>
         {
             Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.Motion));

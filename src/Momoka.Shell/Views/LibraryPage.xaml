@@ -923,7 +923,9 @@
             IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
-            Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}">
+            Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"
+            local:VisibilityReveal.IsEnabled="True">
+            <InfoBar.RenderTransform><TranslateTransform /></InfoBar.RenderTransform>
             <!-- 网页端库页上那颗 btnRetryData：失败之后不必退出重进（2026-11-01 审查 F4）。 -->
             <InfoBar.ActionButton>
                 <Button x:Uid="LibraryPage_LibraryRetryButton"
@@ -1053,6 +1055,7 @@
                 VerticalScrollBarVisibility="Auto"
                 VerticalScrollMode="Auto"
                 Visibility="{x:Bind ViewModel.SearchGroupsVisibility, Mode=OneWay}">
+                <ScrollViewer.RenderTransform><TranslateTransform /></ScrollViewer.RenderTransform>
                 <StackPanel Spacing="32" Padding="0,0,20,32">
                     <!-- 同时搜到的订阅排在最上面：它们往往就是用户正在找、媒体库里还没有的那一项。
                          摆法和下面那些类型组一致（组标题 + 同一档海报卡），读起来是同一张结果表里的一组。 -->
@@ -1167,6 +1170,7 @@
             VerticalAlignment="Top"
             Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}"
             local:VisibilityReveal.IsEnabled="True">
+            <StackPanel.RenderTransform><TranslateTransform /></StackPanel.RenderTransform>
             <Border Width="72" Height="72" CornerRadius="{StaticResource EgStatusIconCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
                 <FontIcon Glyph="&#xE721;" FontSize="28" Foreground="{ThemeResource EgAccentBrush}" />
             </Border>

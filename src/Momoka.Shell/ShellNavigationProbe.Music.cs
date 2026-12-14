@@ -237,7 +237,12 @@ internal sealed partial class ShellNavigationProbe
                         foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" })
                         {
                             var button = Get<ContentControl>(bar, name);
-                            var icon = (PathIcon)button.Content;
+                            var icon = name switch
+                            {
+                                "PauseButton" => (PathIcon)Get<MorphingStateGlyph>(bar, "PauseGlyph").CurrentGlyph!,
+                                "VolumeButton" => (PathIcon)Get<MorphingStateGlyph>(bar, "VolumeGlyph").CurrentGlyph!,
+                                _ => (PathIcon)button.Content
+                            };
                             Require(icon.Data is not null && button.ActualWidth == 40, name + " 矢量图或原有热区丢失");
                             var point = icon.TransformToVisual(button).TransformPoint(new());
                             Require(Math.Abs(point.Y + icon.ActualHeight / 2 - button.ActualHeight / 2) <= 1,

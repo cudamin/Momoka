@@ -178,7 +178,8 @@
                         CornerRadius="{StaticResource EgLargeArtworkCornerRadius}">
                         <Grid>
                             <FontIcon Style="{StaticResource MusicCoverGlyphStyle}" Foreground="{ThemeResource EgTextFaintBrush}" Glyph="&#xE8D6;" />
-                            <Image local:CardArtwork.Item="{x:Bind ViewModel.CoverArtwork, Mode=OneWay}" Stretch="UniformToFill" />
+                            <Image x:Name="CoverImage" local:CardArtwork.Item="{x:Bind ViewModel.CoverArtwork, Mode=OneWay}" Stretch="UniformToFill" />
+                            <Image x:Name="FormerCover" Stretch="UniformToFill" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                         </Grid>
                     </Border>
 
@@ -197,7 +198,9 @@
                                 Text="{x:Bind ViewModel.Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.Title, Mode=OneWay}"
-                                VerticalAlignment="Center" />
+                                VerticalAlignment="Center">
+                                <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
+                            </TextBlock>
                             <Button
                                 x:Name="FavoriteButton"
                                 Grid.Column="1"
@@ -206,7 +209,9 @@
                                 Style="{StaticResource MusicSmallButtonStyle}"
                                 ToolTipService.ToolTip="{x:Bind local:MusicPlayerPage.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                 Visibility="{x:Bind ViewModel.FavoriteVisibility, Mode=OneWay}">
-                                <PathIcon x:Name="FavoriteIcon" Data="{x:Bind Icons.Favorite(ViewModel.Favorite), Mode=OneWay}" />
+                                <PathIcon x:Name="FavoriteIcon" Data="{x:Bind Icons.Favorite(ViewModel.Favorite), Mode=OneWay}">
+                                    <PathIcon.RenderTransform><ScaleTransform /></PathIcon.RenderTransform>
+                                </PathIcon>
                             </Button>
                             <Button x:Uid="MusicPlayerPage_MoreButton"
                                 x:Name="MoreButton"
@@ -318,7 +323,12 @@
                             Click="OnPlay"
                             Style="{StaticResource MusicPlayButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.PlayLabel, Mode=OneWay}">
-                            <Viewbox Width="28" Height="28"><PathIcon Data="{x:Bind Icons.Play(ViewModel.Paused), Mode=OneWay}" /></Viewbox>
+                            <Viewbox Width="28" Height="28">
+                                <local:MorphingStateGlyph x:Name="PauseGlyph" IsTransport="True" IsAlternate="{x:Bind ViewModel.Paused, Mode=OneWay}">
+                                    <PathIcon Data="{x:Bind Icons.PauseSymbol, Mode=OneTime}" Foreground="{x:Bind PlayButton.Foreground, Mode=OneWay}" />
+                                    <PathIcon Data="{x:Bind Icons.PlaySymbol, Mode=OneTime}" Foreground="{x:Bind PlayButton.Foreground, Mode=OneWay}" Opacity="0" />
+                                </local:MorphingStateGlyph>
+                            </Viewbox>
                         </Button>
                         <Button x:Uid="MusicPlayerPage_NextButton"
                             x:Name="NextButton"
@@ -341,7 +351,10 @@
                             <ToolTipService.ToolTip>
                                 <ToolTip x:Name="VolumeToolTip" Placement="Top" Content="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
                             </ToolTipService.ToolTip>
-                            <PathIcon Data="{x:Bind Icons.Volume(ViewModel.Muted, ViewModel.Volume), Mode=OneWay}" />
+                            <local:MorphingStateGlyph x:Name="VolumeGlyph" IsAlternate="{x:Bind ViewModel.Muted, Mode=OneWay}">
+                                <PathIcon Data="{x:Bind Icons.Audible(ViewModel.Volume), Mode=OneWay}" Foreground="{x:Bind VolumeButton.Foreground, Mode=OneWay}" />
+                                <PathIcon Data="{x:Bind Icons.Silent, Mode=OneTime}" Foreground="{x:Bind VolumeButton.Foreground, Mode=OneWay}" Opacity="0" />
+                            </local:MorphingStateGlyph>
                             <Button.Flyout>
                                 <Flyout Placement="Top"><local:MusicVolumePanel x:Name="VolumePanel" /></Flyout>
                             </Button.Flyout>
