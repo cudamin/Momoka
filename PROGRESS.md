@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `801c93e` 从 304470 降至 299741，净减 4729 行（1.55%），与减半目标 152235 行还差 147506 行。C# 从 281139 降至 276725，XAML 从 23331 降至 23016。测试目录另增 1557 行、删 187 行，源码与测试合计净减 3359 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 26，重复行从 1025 降至 418。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication` 和 `committed-duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `922165c` 从 304470 降至 299696，净减 4774 行（1.57%），与减半目标 152235 行还差 147461 行。C# 从 281139 降至 276725，XAML 从 23331 降至 22971。测试目录另增 1617 行、删 216 行，源码与测试合计净减 3373 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 26，重复行从 1025 降至 418。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication` 和 `committed-duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -73,6 +73,12 @@
 - `4403547` 合并 24 个视图模型的依赖通知，净减 98 行。`a86c63a` 合并详情布局与主体通知，净减 196 行。先单独对照详情，专项各 1178/1178。再叠加其他视图模型，两版 27 组专项均 2195/2202。直接比较发现元数据和方法体差异，按成员身份还原 30 处引用编号后，44056 个方法体一致，展开后 60899 条属性记录一致。见 `notices/equivalent.txt`、`notices/metadata.txt`、`dependencies/compare.txt`、`dependencies/resolved.txt`。两个详情夹具初跑漏传参数，传 Shell DLL 和树根后，普通详情 113/113、订阅详情 48/48，覆盖宽度断点、同值不重发和通知顺序。
 - 七处失败都在 `fnnas-user-state-fixture`，原版和四份中间构建均 25/32。假 HTTP 漏答详情刷新前读取的题材表。`801c93e` 仅为这次请求返回空表，并分别计数写入、题材与详情读取。原版产品与整合版各 32/32，保留补读故障和写入不重试断言。`genreread/after` 的 2425 个源码及测试文件与该提交逐字节相同，整套 Release 编译零警告、零错误，无参主测 5857/5857，零跳过。见 `dependencies/*-fnnas-user-state-fixture.txt`、`genreread/*-fnnas-user-state-fixture.txt`、`genreread/after-main.txt`。45 个文件的空白检查通过，加载工作区有警告。
 - `artifacts/verify-momoka/` 下 `confirm.py` 在重编译前核过整合版源码清单、三份程序哈希和主屏操作回执。音乐初次分页按钮越界或被播放栏覆盖，见 `20261214-100202-music-cbd9e949`。合集移除与权限、详情花絮和音乐分页重试分别通过，已核对 27 张实屏图，见 `20261214-100219-collections-8535b965`、`20261214-100238-extras-84d1e2bf`、`20261214-100334-music-ba391cba`。均使用匿名数据，未做实服、真实播放或发行验证。
+
+### 订阅编辑器局部配色
+
+- `922165c` 在订阅站点和优先级规则组的按钮、选项面板分别合入共享字典，净减 45 行。展开四处引用后与原版控件树和绑定顺序一致。`InputControlThemeTests` 核对深浅主题各 21 个按钮别名、4 个选项背景和空的高对比度分支。首次编译因变量重名报 CS0136，修正后 `dotnet build Momoka.sln -c Release -nr:false -m:4` 零警告、零错误。格式检查通过，加载工作区有警告。MoviePilotJourneyTests 初跑缺参数，随后误比了独立 x64 Core。核对方案、Shell、主测和流程实际使用的四份 Core 哈希一致，补传 DLL 和树根后通过。主题和弹窗 77、SubscriptionEditorTests 24、PageContractTests 500、MoviePilotJourneyTests 21、SystemThemeTests 8、架构 10，合计 640/640。无参主测 5858/5858，零跳过。见 `editor-colors/solution.txt`、`editor-colors/checked-hashes.txt`、`editor-colors/themes.txt`、`editor-colors/main.txt`。
+- 默认发布件不存在。用 `tools/publish.ps1 -DesktopPreview` 生成本地预览件，551 个文件，省略 libmpv，未创建快捷方式。以 `tools/probe-gate.ps1 -Section moviepilot -Strict -CopyScreenshots` 分别指定三份程序。匿名编辑订阅双页用例三次均通过，已看主屏五种深色配色、跟随系统（实际深色）、站点展开双选和 1000、520 宽进阶页。整窗有差异，9 张截图中站点和规则组区域对照改前，RGB 各通道最大差值为 1，见 `editor-colors/pixels.json`。浅色、高对比度、展开规则组和实际悬停按下仍待实窗复核。
+- MoviePilot 分区严格检查均失败。改前开发件 36/39，主页混排、默认搜索站点、批量预览失败。预览件 36/39，前两项仍失败，批量预览通过，新增头像流光 12 格亮 11 格。开发件首跑被其他工作树占用，等释放后 33/39，改前三项和头像流光均失败，另有资源卡片被遮挡、按季订阅超时。见 `artifacts/probes/20261214-122514-moviepilot` 和 `artifacts/trim/editor-colors/` 下的 `before`、`after`、`preview-comparison`、`comparison`。头像断言在编辑保存与缺集刷新检查之后，成因待查。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
