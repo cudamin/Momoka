@@ -164,6 +164,8 @@ internal sealed partial class ShellNavigationProbe
                 $"{phase} 当前集标记缺失或指向旧卡");
             Require(!CardDetailTransition.Started(frame) && fixture.Actions.Plays == 0, "无图单集错误触发关联或播放");
             await UntilAsync(() => Get<Storyboard?>(presentation, "_motion") is null && frame.Opacity == 1);
+            // 窄窗重排可能把集卡送到静止指针下。只收起本页的悬停预览，保留拍屏守卫和卡片命中。
+            foreach (var card in Descendants(page).OfType<PosterCard>()) Call(card, "ClosePreview", true);
             await SaveProbeScreenAsync($"episode-handoff-{phase}-screen.png");
             readings.Add(new
             {

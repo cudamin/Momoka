@@ -242,32 +242,36 @@ internal sealed partial class ShellNavigationProbe
             var previousHandle = backend.Handle;
             var oldPageCover = page.ArtworkImage.Source;
             var nextButton = Get<Button>(page, "NextButton");
-            var titleBoardSeen = false;
-            var retainedFormerCover = false;
             var transitionWatch = Stopwatch.StartNew();
             Invoke(nextButton);
+            // 曲名和封面分别在绑定与解码完成时启动。先观察到的时钟立即取样，不等另一条短动画。
+            double? coverAtMs = null, titleAtMs = null;
+            async Task SampleCoverAsync()
+            {
+                await UntilAsync(() => page.CoverFade is not null && page.ArtworkImage.Source is not null
+                    && ReferenceEquals(page.FormerArtwork.Source, oldPageCover));
+                coverAtMs = transitionWatch.Elapsed.TotalMilliseconds;
+                await SampleLibraryMotionAsync("切歌封面", page.FormerArtwork, () => page.FormerArtwork.Opacity, page.CoverFade);
+            }
+            async Task SampleTitleAsync()
+            {
+                await UntilAsync(() => pageTitle.Text == tracks[1].Name && HomeMotion.CurrentBoard(pageTitle) is not null);
+                titleAtMs = transitionWatch.Elapsed.TotalMilliseconds;
+                await SampleLibraryMotionAsync("切歌标题", pageTitle, () => ((TranslateTransform)pageTitle.RenderTransform).Y);
+            }
+            await Task.WhenAll(SampleCoverAsync(), SampleTitleAsync());
             await UntilAsync(() => vm.CurrentKey == tracks[1].IdentityKey && vm.Title == tracks[1].Name
                 && pageTitle.Text == tracks[1].Name && barTitle.Text == tracks[1].Name);
-            while (transitionWatch.ElapsedMilliseconds < 1400 && (!titleBoardSeen || !retainedFormerCover))
-            {
-                titleBoardSeen |= HomeMotion.CurrentBoard(pageTitle) is not null;
-                retainedFormerCover |= page.CoverFade is not null && page.ArtworkImage.Source is not null
-                    && ReferenceEquals(page.FormerArtwork.Source, oldPageCover);
-                if (titleBoardSeen && retainedFormerCover) break;
-                await Task.Delay(8);
-            }
             Require(!ReferenceEquals(oldPageCover, page.ArtworkImage.Source), "切歌后播放页仍显示旧曲封面");
-            Require(retainedFormerCover, "切歌时没有取得旧图覆盖新图的淡出中间帧");
-            Require(titleBoardSeen, "切歌没有为实际歌名控件启动 HomeMotion.Reveal");
-            await Task.WhenAll(SampleLibraryMotionAsync("切歌封面", page.FormerArtwork, () => page.FormerArtwork.Opacity, page.CoverFade),
-                SampleLibraryMotionAsync("切歌标题", pageTitle, () => ((TranslateTransform)pageTitle.RenderTransform).Y));
             trace.Add(new
             {
                 step = "next-track-title-and-cover-transition",
                 currentKey = vm.CurrentKey,
                 title = pageTitle.Text,
-                retainedFormerCover,
-                titleBoardSeen,
+                retainedFormerCover = coverAtMs.HasValue,
+                titleBoardSeen = titleAtMs.HasValue,
+                coverAtMs,
+                titleAtMs,
                 elapsedMilliseconds = transitionWatch.ElapsedMilliseconds,
                 oldCover = oldPageCover?.GetType().Name,
                 newCover = page.ArtworkImage.Source?.GetType().Name
