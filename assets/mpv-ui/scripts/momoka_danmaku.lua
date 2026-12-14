@@ -28,7 +28,7 @@ local physical_height, planned_font, planned_area = 720, 36, 360
 local speed_segments, playback_speed = {}, 1
 local media_clock
 local has_scrolling, display_cadence, cadence_suppressed = false, nil, false
-local display_fps, measured_fps, cadence_bad_since, cadence_next_check
+local display_fps, measured_fps, cadence_sample, cadence_next_check
 local maximum_duration = 16
 local timer, resize_timer, pending_resize
 local frame_interval, frame_deadline = 1 / 60, nil
@@ -167,12 +167,45 @@ local function cadence_flag(name)
     return value == true or value == 'yes' or value == 'true' or value == 1 or value == '1'
 end
 
+local function restore_present_rate(owned)
+    if not owned or not owned.divisor then return end
+    -- The host may already have applied a new profile or the next file's options.
+    if mp.get_property_number('d3d11-sync-interval') == owned.divisor then
+        mp.set_property_native('d3d11-sync-interval', 1)
+    end
+    local rate = mp.get_property_number('display-fps-override')
+    if finite(rate) and math.abs(rate - owned.rate) < 0.001 then
+        mp.set_property_native('display-fps-override', owned.refresh)
+    end
+end
+
+local function keep_display_cadence(source_rate)
+    local owned = display_cadence
+    -- After switching, estimated-display-fps still includes pre-switch presents.
+    -- A high estimate can settle while the film advances. A further shortfall cannot.
+    if owned.divisor then return measured_fps > display_fps and measured_fps <= owned.refresh end
+    if measured_fps >= display_fps or display_fps < 100 then return false end
+    if mp.get_property('d3d11-output-mode') ~= 'composition' then return true end
+    -- DXGI Present waits whole refresh intervals. Match mpv's repeat clock to
+    -- that interval, aiming near 60 Hz with headroom for decoding and composition.
+    local refresh = mp.get_property_number('display-fps-override')
+    if not finite(refresh) or math.abs(refresh - display_fps) > 0.001
+        or mp.get_property_number('d3d11-sync-interval') ~= 1 then return false end
+    local divisor = math.min(4, math.floor(refresh / 60 + 0.5))
+    if divisor < 2 or refresh / divisor < 50 or refresh / divisor <= source_rate then return false end
+    owned.refresh, owned.divisor, owned.rate = refresh, divisor, refresh / divisor
+    -- A failed second write goes through release_display_cadence and undoes the first.
+    return mp.set_property_native('d3d11-sync-interval', divisor)
+        and mp.set_property_native('display-fps-override', owned.rate)
+end
+
 local function release_display_cadence()
     -- The host is committing a user timing choice. Keep restoration ownership
     -- until its success/failure is known, even if clear stops the drawing timer.
     if cadence_flag('pending') then return end
     local owned = display_cadence
-    display_cadence, cadence_bad_since, cadence_next_check = nil, nil, nil
+    display_cadence, cadence_sample, cadence_next_check = nil, nil, nil
+    restore_present_rate(owned)
     if owned and not cadence_flag('blocked')
         and mp.get_property('video-sync') == owned.applied then
         mp.set_property('video-sync', owned.original)
@@ -181,8 +214,7 @@ local function release_display_cadence()
 end
 
 local function check_display_cadence()
-    if cadence_flag('pending') then return end
-    if not display_cadence or not advancing() then cadence_bad_since = nil; return end
+    if not display_cadence or cadence_flag('pending') or not advancing() then cadence_sample = nil; return end
     -- A stale/remote Present clock can report 60 Hz but actually wait hundreds of ms.
     -- Do not let a temporary OSD policy slow the film down in that environment.
     local now = mp.get_time()
@@ -192,11 +224,25 @@ local function check_display_cadence()
         measured_fps = mp.get_property_number('estimated-display-fps')
         cadence_next_check = now + 0.5
     end
-    local bad = finite(display_fps) and finite(measured_fps) and display_fps >= 24
+    local mismatch = finite(display_fps) and finite(measured_fps) and display_fps >= 24
         and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps > 0.25
-    if not bad then cadence_bad_since = nil; return end
-    cadence_bad_since = cadence_bad_since or now
-    if now - cadence_bad_since < 1 then return end
+    if not mismatch then cadence_sample = nil; return end
+    local previous = cadence_sample
+    if previous and now - previous.at < 1 then return end
+    -- A busy high-refresh display can still repeat video frames smoothly. Check
+    -- real media progress, never the interpolated animation position, once per window.
+    local position = mp.get_property_number('time-pos')
+    cadence_sample = {at = now, position = position}
+    if not previous then return end
+    local speed = current_speed()
+    local source = mp.get_property_number('container-fps')
+    local expected = (now - previous.at) * speed
+    if measured_fps >= 24
+        and finite(source) and source > 0 and measured_fps > source * speed
+        and mp.get_property_native('display-sync-active', false)
+        and finite(position) and finite(previous.position)
+        and math.abs(position - previous.position - expected) <= expected * 0.2
+        and keep_display_cadence(source * speed) then return end
     cadence_suppressed = true
     release_display_cadence()
     mp.msg.warn('Danmaku display cadence unavailable; restored the original video clock')
@@ -207,8 +253,8 @@ local function sync_display_cadence()
     local mode = mp.get_property('video-sync', 'audio')
     if display_cadence and mode ~= display_cadence.applied then
         -- A menu, profile or another owner changed timing. Keep that choice for this file.
-        display_cadence, cadence_suppressed = nil, true
-        mp.set_property_native('user-data/momoka-danmaku-cadence-active', false)
+        cadence_suppressed = true
+        release_display_cadence()
     end
     local wanted = loaded and options.show and has_scrolling
         and not options.preserveVideoSync
@@ -705,6 +751,7 @@ for _, property in ipairs({'video-sync', 'interpolation', 'vf', 'user-data/momok
     mp.observe_property(property, 'native', sync_display_cadence)
 end
 mp.observe_property('speed', 'number', function()
+    cadence_sample = nil
     local value = current_speed()
     local position = media_position()
     if not loaded or options.speedSyncPlayback or value == playback_speed then playback_speed = value; return end
@@ -740,17 +787,18 @@ mp.observe_property('display-height', 'number', function(_, monitor_height)
     if not host_monitor_height then render(true) end
 end)
 mp.register_event('seek', function()
-    media_clock = nil
+    media_clock, cadence_sample = nil, nil
     if loaded and not options.speedSyncPlayback then reset_speed_clock(); rebuild() end
     render(true)
 end)
-mp.register_event('playback-restart', function() media_clock = nil; sync_timer() end)
+mp.register_event('playback-restart', function() media_clock, cadence_sample = nil, nil; sync_timer() end)
 mp.register_event('start-file', function()
     shutting_down = false
     serial = serial + 1; highest_transfer = 0; loaded = false; reset(); cadence_suppressed = false
     -- A file boundary retires any host transaction that deferred the old release.
     -- Discard its restore right before unblocking observers for the successor.
-    display_cadence, cadence_bad_since, cadence_next_check = nil, nil, nil
+    restore_present_rate(display_cadence)
+    display_cadence, cadence_sample, cadence_next_check = nil, nil, nil
     mp.set_property_native('user-data/momoka-danmaku-cadence-active', false)
     mp.set_property_native('user-data/momoka-danmaku-cadence-pending', false)
     mp.set_property_native('user-data/momoka-danmaku-cadence-blocked', false)
