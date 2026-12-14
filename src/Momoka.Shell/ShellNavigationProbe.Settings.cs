@@ -314,6 +314,191 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private async Task SettingsHomeLibraryCoverAsync()
+    {
+        using var fixture = CreateFixture();
+        using var moviePilot = new MoviePilotClient(new RejectNetwork());
+        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-cover"));
+        paths.EnsureCreated();
+        await fixture.SelectAsync("dynamic-cover.invalid");
+        var libraries = new[] { "电影", "电视剧", "纪录片", "动画", "音乐现场" }.Select((title, index) => new EmbyItem
+        {
+            Id = "cinema-" + index,
+            Name = title,
+            Type = EmbyItemType.CollectionFolder,
+            CollectionType = "movies",
+            ImageTags = new() { ["Primary"] = "original" }
+        }).ToArray();
+        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        var ui = fixture.Settings.Ui;
+        ui.ShowHomeBanner = false;
+        ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
+        ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
+        foreach (var row in ui.HomeRows)
+            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
+        var films = Enumerable.Range(0, 9).Select(index => new EmbyItem
+        {
+            Id = "reel-" + index,
+            Name = "影片 " + (index + 1),
+            Type = EmbyItemType.Movie,
+            ImageTags = new() { ["Primary"] = "art" }
+        }).ToArray();
+        var artwork = new List<byte[]>();
+        for (var index = 0; index < films.Length; index++) artwork.Add(await CoverPosterAsync(index));
+        fixture.Transport.Reply = (request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Contains("/Images/", StringComparison.Ordinal))
+            {
+                var index = Array.FindIndex(films, film => path.Contains("/" + film.Id + "/", StringComparison.Ordinal));
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new ByteArrayContent(artwork[Math.Max(0, index)]) });
+            }
+            return Task.FromResult(path.EndsWith("/Items/Latest", StringComparison.Ordinal) ? Json(films) : FakeTransport.Standard(request));
+        };
+        var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
+        page.Background = (Brush)Application.Current.Resources["EgWindowBrush"];
+        await page.ViewModel.ReloadAsync();
+        var preference = HomeMotion.PreferenceEnabled;
+        var frame = new Frame { IsHitTestVisible = false };
+        _root.Children.Add(frame);
+        _root.Children.Add(page);
+        try
+        {
+            ResizeProbeClient(1280, 800);
+            HomeMotion.ApplyPreference(true);
+            Require(frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null)), "未能进入主页");
+            var home = (HomePage)frame.Content;
+            home.Background = page.Background;
+            await UntilAsync(() => home.IsReady && home.ViewModel.LibraryShelf?.Cards.Count == libraries.Length);
+            var card = home.ViewModel.LibraryShelf!.Cards.First();
+            await UntilAsync(() => Descendants(home).OfType<PosterCard>().Any(poster => ReferenceEquals(poster.Card, card)));
+            var poster = Descendants(home).OfType<PosterCard>().First(candidate => ReferenceEquals(candidate.Card, card));
+            var host = Get<ContentPresenter>(poster, "LibraryCoverHost");
+            BeginSettingsFixtureVisit(page);
+            page.SelectedCategory = "主页";
+            await LayoutAsync(page);
+            await WaitForSettingsSettledAsync(page);
+
+            var toggle = Descendants(page).OfType<ToggleSwitch>()
+                .Single(control => AutomationProperties.GetName(control) == "覆盖媒体库封面");
+            Require(!fixture.Settings.Ui.HomeLibraryCoverOverride && !toggle.IsOn,
+                "动态预设检查开始时覆盖开关不是默认关闭");
+            ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+            await UntilAsync(() => Descendants(page).OfType<ComboBox>().Any(control => AutomationProperties.GetName(control) == "封面预设"));
+            await WaitForSettingsSettledAsync(page);
+            Require(fixture.Settings.Ui.HomeLibraryCoverOverride && toggle.IsOn,
+                "真实设置开关没有开启主页封面覆盖");
+
+            var choice = page.ViewModel.Sections.SelectMany(section => section.Rows)
+                .OfType<SettingChoiceRow>().Single(row => row.Label == "封面预设");
+            var combo = Descendants(page).OfType<ComboBox>()
+                .Single(control => AutomationProperties.GetName(control) == "封面预设");
+            Require(choice.Choices.Select(option => option.Label).SequenceEqual(
+                    ["叠卡", "九宫格海报墙", "纯文字渐变", "动态 · 胶片流影", "动态 · 极光山海"])
+                && combo.Items.Count == 5 && ReferenceEquals(combo.SelectedItem, choice.Selected),
+                "设置下拉没有显示五款封面或初始选中项不一致");
+
+            foreach (var (label, preset) in new[]
+            {
+                ("动态 · 胶片流影", HomeLibraryCoverPresets.FilmDrift),
+                ("动态 · 极光山海", HomeLibraryCoverPresets.Aurora)
+            })
+            {
+                combo.SelectedItem = choice.Choices.Single(option => option.Label == label);
+                await WaitForSettingsSettledAsync(page);
+                Require(fixture.Settings.Ui.HomeLibraryCoverPreset == preset
+                    && ReferenceEquals(combo.SelectedItem, choice.Selected),
+                    label + "：设置控件、ViewModel 与存档值没有同步");
+                await UntilAsync(() => card.HomeLibraryCoverPreset == preset && host.Content is Viewbox
+                    && (preset == HomeLibraryCoverPresets.Aurora || card.HomeLibraryCoverImages.Count == 9));
+                combo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
+                await LayoutAsync(page);
+                await SaveReturnFrameAsync(page, "settings-home-library-cover-" + preset + ".png");
+                page.Visibility = Visibility.Collapsed;
+                await LayoutAsync(home);
+                var cover = (Viewbox)host.Content;
+                Require(Descendants(cover).OfType<TextBlock>().Any(text => text.Text == card.Title), "预设丢失库名");
+                var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+                var shifts = Descendants(cover).OfType<FrameworkElement>().Select(element => element.RenderTransform)
+                    .OfType<TranslateTransform>().ToArray();
+                var images = Descendants(cover).OfType<Image>().Select(image => image.Source).Distinct().Count();
+                Require(images == (!highContrast && preset == HomeLibraryCoverPresets.FilmDrift ? 9 : 0), label + " 的海报来源数量异常");
+                Require(shifts.Length == (highContrast ? 0 : 2), label + " 的图层数量异常");
+                var initial = shifts.Select(shift => shift.X).ToArray();
+                await SaveReturnFrameAsync(home, "home-" + preset + "-start.png");
+                if (!highContrast && HomeMotion.AnimationsEnabled)
+                {
+                    await UntilAsync(() => Math.Abs(shifts[0].X - initial[0]) > 2 && Math.Abs(shifts[1].X - initial[1]) > 2, attempts: 160);
+                    Require((shifts[0].X - initial[0]) * (shifts[1].X - initial[1]) < 0, "两层没有反向移动");
+                    await SaveReturnFrameAsync(home, "home-" + preset + "-moving.png");
+                    if (Environment.GetEnvironmentVariable("MOMOKA_PROBE_COVER_FRAMES") == "1")
+                    {
+                        var art = Get<Grid>(poster, "ArtContent");
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        for (var i = 0; i < 72; i++)
+                        {
+                            await SaveReturnFrameAsync(art, $"frame-{preset}-{clock.ElapsedMilliseconds:D5}.png");
+                            var delay = (i + 1) * 80 - (int)clock.ElapsedMilliseconds;
+                            if (delay > 0) await Task.Delay(delay);
+                        }
+                    }
+                }
+                HomeMotion.ApplyPreference(false);
+                await UntilAsync(() => shifts.All(shift => shift.X == (double)shift.GetAnimationBaseValue(TranslateTransform.XProperty)));
+                await SaveReturnFrameAsync(home, "home-" + preset + "-off.png");
+                HomeMotion.ApplyPreference(true);
+                if (!highContrast && HomeMotion.AnimationsEnabled)
+                    await UntilAsync(() => shifts.All(shift => shift.X != (double)shift.GetAnimationBaseValue(TranslateTransform.XProperty)));
+                page.Visibility = Visibility.Visible;
+                await LayoutAsync(page);
+            }
+            ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+            await UntilAsync(() => !ui.HomeLibraryCoverOverride && host.Content is null && card.Poster is not null);
+            Require(ui.HomeLibraryCoverPreset == HomeLibraryCoverPresets.Aurora && fixture.Actions.Plays == 0
+                && fixture.Transport.Requests.All(request => request.StartsWith("GET ", StringComparison.Ordinal)), "关闭覆盖后偏好丢失或发生写入");
+        }
+        finally
+        {
+            (frame.Content as IShellContent)?.Release();
+            _root.Children.Remove(frame);
+            page.Release();
+            _root.Children.Remove(page);
+            HomeMotion.ApplyPreference(preference);
+            ResizeInspect(1420, 980);
+        }
+    }
+
+    // 每张匿名海报用不同的天空、太阳和山形，便于从连续帧核实胶片方向与排列。
+    private static Task<byte[]> CoverPosterAsync(int index)
+    {
+        const int width = 128, height = 192;
+        string[] colors = ["#EF685A", "#3B9DAB", "#E5A34D", "#7F73BE", "#3D69B8", "#CE567C", "#298F84", "#BF7247", "#4369A0"];
+        var sky = ThemeColor.Parse(colors[index]);
+        var light = ThemeColor.Rgb(255, 234, 182);
+        var shade = ThemeColor.Rgb(13, 18, 41);
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            var dusk = sky.Mix(light, y / 160d);
+            for (var x = 0; x < width; x++)
+            {
+                var dx = x - (38 + index * 37 % 56);
+                var dy = y - (52 + index * 13 % 36);
+                var color = dx * dx + dy * dy < 26 * 26 ? light : dusk;
+                if (y > 105 + 19 * Math.Sin(x / 24d + index)) color = sky.Mix(shade, .34);
+                if (y > 128 + 21 * Math.Cos(x / 33d + index)) color = sky.Mix(shade, .65);
+                if (y > 158 + 15 * Math.Sin(x / 31d - index)) color = shade;
+                var offset = (y * width + x) * 4;
+                pixels[offset] = color.B;
+                pixels[offset + 1] = color.G;
+                pixels[offset + 2] = color.R;
+                pixels[offset + 3] = 255;
+            }
+        }
+        return EncodeFixtureImageAsync(pixels, width, height);
+    }
+
     /// <summary>
     /// 设置 → 关于 → 「启动」→「开机自启」（2026-11-16 从界面卡搬来）：这一行和这一页别的行都不一样 ——
     /// 它写进去的不是设置文件，而是机器上的启动项（HKCU 的 Run），所以它坏掉的样子几乎全在屏外：开关拨了没

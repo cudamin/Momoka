@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Configuration;
@@ -51,6 +52,7 @@ public sealed partial class PosterCard
         var end = palette.SurfaceAlt.Mix(palette.Accent, 0.28);
         var ink = palette.Text;
         var highContrast = new AccessibilitySettings().HighContrast;
+        Storyboard? motion = null;
         if (highContrast)
         {
             var colors = new UISettings();
@@ -63,11 +65,21 @@ public sealed partial class PosterCard
             ? StackGradient(start, end, palette.Accent) : Gradient(start, end);
         IReadOnlyList<BitmapImage> images = pictures is { Count: > 0 } ? pictures
             : poster is not null ? [poster] : libraryPoster is not null ? [libraryPoster] : [];
-        var textOnly = highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0;
+        var aurora = preset == HomeLibraryCoverPresets.Aurora;
+        var textOnly = highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0 && !aurora;
         if (!textOnly)
         {
             switch (preset)
             {
+                case HomeLibraryCoverPresets.FilmDrift:
+                    motion = new Storyboard();
+                    AddFilmDrift(motion);
+                    AddCaptionWash();
+                    break;
+                case HomeLibraryCoverPresets.Aurora:
+                    motion = new Storyboard();
+                    AddAurora(motion);
+                    break;
                 case HomeLibraryCoverPresets.Stack:
                     // 悬浮扇形：最新海报在前卡，较早两张分列后侧；不足三张时复用已有封面。
                     AddStackCard(StackPicture(1), 108, 22, 56, 82, -14, 0.52);
@@ -116,24 +128,179 @@ public sealed partial class PosterCard
         var heading = new TextBlock
         {
             Text = title,
-            Style = (Style)Application.Current.Resources["EgDataStrongStyle"],
+            Style = (Style)Application.Current.Resources[motion is null ? "EgDataStrongStyle" : "EgSubheadStyle"],
             Foreground = new SolidColorBrush(Color(ink)),
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             TextWrapping = TextWrapping.Wrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Width = textOnly ? 172 : 84,
+            Width = textOnly ? 172 : aurora ? 122 : 84,
             MaxLines = 2,
             TextAlignment = textOnly ? TextAlignment.Center : TextAlignment.Left
         };
-        var text = new Grid { Width = textOnly ? 172 : 84, Height = 75 };
+        var text = new Grid { Width = heading.Width, Height = 75 };
         heading.VerticalAlignment = VerticalAlignment.Center;
         text.Children.Add(heading);
-        Canvas.SetLeft(text, textOnly ? 18 : 10);
-        Canvas.SetTop(text, preset == HomeLibraryCoverPresets.Stack && !textOnly ? 26 : 21);
+        Canvas.SetLeft(text, textOnly ? 18 : motion is not null ? 14 : 10);
+        Canvas.SetTop(text, preset == HomeLibraryCoverPresets.Stack && !textOnly ? 26 : aurora && !textOnly ? 14 : 21);
         canvas.Children.Add(text);
-        return new Viewbox { Stretch = Stretch.Fill, Child = canvas };
+        var cover = new Viewbox { Stretch = Stretch.Fill, Child = canvas };
+        if (motion is not null) _ = new LibraryCoverMotion(cover, motion);
+        return cover;
 
         BitmapImage StackPicture(int position) => images[Math.Min(position, images.Count - 1)];
+
+        void AddFilmDrift(Storyboard board)
+        {
+            // 两卷分别放奇偶序号的海报，末尾重复足以遮满可见区域的四格，回环时图像与齿孔同时对齐。
+            var reels = new Canvas
+            {
+                Width = 160,
+                Height = 144,
+                RenderTransformOrigin = new(.5, .5),
+                RenderTransform = new RotateTransform { Angle = -10 }
+            };
+            Canvas.SetLeft(reels, 68);
+            Canvas.SetTop(reels, -14);
+            FilmStrip(reels, board, 0, 16);
+            FilmStrip(reels, board, 1, 19);
+            canvas.Children.Add(reels);
+        }
+
+        void FilmStrip(Canvas reels, Storyboard board, int row, int seconds)
+        {
+            const int pitch = 44;
+            var count = Math.Max(3, (Math.Min(images.Count, 9) + 1 - row) / 2);
+            var distance = count * pitch;
+            var from = row == 0 ? 0 : -distance;
+            var transform = new TranslateTransform { X = from };
+            var strip = new Canvas
+            {
+                Width = distance + 4 * pitch,
+                Height = 70,
+                Background = new SolidColorBrush(Color(start)),
+                RenderTransform = transform
+            };
+            for (var index = 0; index < count + 4; index++)
+            {
+                var pictureIndex = (2 * (index % count) + row) % images.Count;
+                var frame = new Border
+                {
+                    Width = 41,
+                    Height = 58,
+                    CornerRadius = (CornerRadius)Application.Current.Resources["EgLibraryCoverTileCornerRadius"],
+                    Child = new Image { Source = images[pictureIndex], Stretch = Stretch.UniformToFill }
+                };
+                Canvas.SetLeft(frame, index * pitch + 1);
+                Canvas.SetTop(frame, 6);
+                strip.Children.Add(frame);
+            }
+            foreach (var y in new[] { 3, 67 })
+                strip.Children.Add(new Line
+                {
+                    X1 = 0,
+                    X2 = strip.Width,
+                    Y1 = y,
+                    Y2 = y,
+                    Stroke = new SolidColorBrush(Color(ink.WithAlpha(110))),
+                    StrokeThickness = 2,
+                    StrokeDashArray = [2, 3.5]
+                });
+            Canvas.SetLeft(strip, row == 0 ? 0 : -12);
+            Canvas.SetTop(strip, 72 * row);
+            reels.Children.Add(strip);
+            LibraryCoverMotion.Animate(board, transform, nameof(TranslateTransform.X), from,
+                row == 0 ? -distance : 0, seconds, reverse: false);
+        }
+
+        void AddAurora(Storyboard board)
+        {
+            var glow = palette.Accent;
+            var cool = UiThemes.Resolve("midnight").Colors.Accent;
+            var horizon = end.Mix(glow, .55);
+            canvas.Background = Gradient(start, horizon);
+            Curtain(cool, 38, 7.4, 5.8, new(30, 84), new(112, 13), new(126, 87), new(226, 24));
+            Curtain(glow.Mix(ink, .18), -34, 9.1, 7.3, new(62, 72), new(146, 71), new(130, 9), new(268, 29));
+            foreach (var (x, y) in new[] { (22, 19), (53, 27), (82, 12), (114, 31), (126, 16), (154, 10), (194, 24), (104, 52) })
+                Disc(x, y, x % 2 == 0 ? 1 : 2, ink.WithAlpha(170));
+            Disc(164, 32, 24, ink.WithAlpha(38));
+            Disc(164, 32, 17, ink.Mix(glow, .12));
+            canvas.Children.Add(new Polygon
+            {
+                Points = [new(0, 91), new(55, 71), new(88, 82), new(125, 58), new(134, 62),
+                    new(143, 56), new(166, 72), new(191, 52), new(208, 63), new(208, 94), new(0, 94)],
+                Fill = Gradient(end, start.Mix(cool, .17))
+            });
+            canvas.Children.Add(new Polygon
+            {
+                Points = [new(0, 72), new(38, 80), new(58, 78), new(118, 92), new(151, 86),
+                    new(176, 74), new(186, 77), new(208, 68), new(208, 117), new(0, 117)],
+                Fill = Gradient(start, end.Mix(start, .48))
+            });
+            canvas.Children.Add(new Polygon
+            {
+                Points = [new(0, 99), new(208, 91), new(208, 117), new(0, 117)],
+                Fill = Gradient(horizon, start)
+            });
+            foreach (var (x, y, width) in new[] { (158, 96, 13), (153, 99, 19), (161, 102, 14), (156, 106, 8) })
+                canvas.Children.Add(new Line
+                {
+                    X1 = x,
+                    X2 = x + width,
+                    Y1 = y,
+                    Y2 = y,
+                    StrokeThickness = 1,
+                    Stroke = new SolidColorBrush(Color(ink.WithAlpha(104)))
+                });
+            AddCaptionWash();
+
+            void Disc(int x, int y, int size, ThemeColor color)
+            {
+                var disc = new Ellipse { Width = size, Height = size, Fill = new SolidColorBrush(Color(color)) };
+                Canvas.SetLeft(disc, x - size / 2d);
+                Canvas.SetTop(disc, y - size / 2d);
+                canvas.Children.Add(disc);
+            }
+
+            void Curtain(ThemeColor tint, double shift, double seconds, double fade, Point origin, Point a, Point b, Point c)
+            {
+                var transform = new TranslateTransform();
+                var figure = new PathFigure { StartPoint = origin, IsClosed = true };
+                figure.Segments.Add(new BezierSegment { Point1 = a, Point2 = b, Point3 = c });
+                figure.Segments.Add(new LineSegment { Point = new(c.X, -20) });
+                figure.Segments.Add(new LineSegment { Point = new(origin.X, -20) });
+                var brush = Gradient(tint.WithAlpha(0), tint);
+                brush.StartPoint = new(0, .22);
+                brush.EndPoint = new(.2, .92);
+                var ribbon = new Microsoft.UI.Xaml.Shapes.Path
+                {
+                    Data = new PathGeometry { Figures = [figure] },
+                    Fill = brush,
+                    Opacity = .65,
+                    RenderTransform = transform
+                };
+                canvas.Children.Add(ribbon);
+                LibraryCoverMotion.Animate(board, transform, nameof(TranslateTransform.X), 0, shift, seconds);
+                LibraryCoverMotion.Animate(board, ribbon, nameof(Opacity), .48, .88, fade);
+            }
+        }
+
+        void AddCaptionWash()
+        {
+            var shade = new Rectangle
+            {
+                Width = aurora ? 156 : 112,
+                Height = 117,
+                Fill = new LinearGradientBrush
+                {
+                    StartPoint = new(0, 0),
+                    EndPoint = new(1, 0),
+                    GradientStops = [new GradientStop { Offset = 0, Color = Color(start) },
+                        new GradientStop { Offset = aurora ? 0.38 : 0.72, Color = Color(start.WithAlpha(246)) },
+                        new GradientStop { Offset = 1, Color = Color(start.WithAlpha(0)) }]
+                }
+            };
+            canvas.Children.Add(shade);
+        }
 
         void AddStackCard(BitmapImage source, double x, double y, double width, double height,
             double rotation = 0, double opacity = 1)

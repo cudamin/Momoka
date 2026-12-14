@@ -356,6 +356,8 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHeaderPolish", "继续观看页头验证", LibraryHeaderPolishAsync);
         AddCheck("InspectHoverPreview", "悬停预览布局与关闭重开", HoverPreviewAsync);
         AddCheck("InspectHomeLibraryHover", "媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync);
+        AddCheck("InspectHomeLibraryCoverSettings", "主页动态封面真实设置控件选择", SettingsHomeLibraryCoverAsync,
+            ShellProbeSections.Settings);
         AddCheck("InspectBrowsePolish", "分类与工具栏验证", LibraryBrowseAsync);
         AddCheck("InspectLibraryAlphaJump", "Emby 首字跳转验证", LibraryAlphaJumpAsync, ShellProbeSections.Library);
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
@@ -454,7 +456,7 @@ internal sealed partial class ShellNavigationProbe
     /// 探针用的假图，默认 320×200 的横图（背景图、横幅那一类）。尺寸可选，好让某一条用例要一张竖的 ——
     /// 详情页那一格封面是 260:375，拿横图去装它，画出来是一条矮带子，截图里看着不像一张海报。
     /// </summary>
-    private static async Task<byte[]> FixtureImageAsync(int width = 320, int height = 200)
+    private static Task<byte[]> FixtureImageAsync(int width = 320, int height = 200)
     {
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
@@ -471,6 +473,11 @@ internal sealed partial class ShellNavigationProbe
                 pixels[offset + 3] = 255;
             }
         }
+        return EncodeFixtureImageAsync(pixels, width, height);
+    }
+
+    private static async Task<byte[]> EncodeFixtureImageAsync(byte[] pixels, int width, int height)
+    {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, (uint)width, (uint)height, 96, 96, pixels);

@@ -68,8 +68,9 @@ public sealed partial class HomeViewModel
             entry.Card.ApplyHomeLibraryCover(null, []);
             return;
         }
-        if (preset == HomeLibraryCoverPresets.Gradient || entry.Urls.Count == 0)
+        if (!HomeLibraryCoverPresets.RequiresArtwork(preset) || entry.Urls.Count == 0)
         {
+            entry.CancelTiles();
             entry.Card.ApplyHomeLibraryCoverImages(preset, []);
             return;
         }

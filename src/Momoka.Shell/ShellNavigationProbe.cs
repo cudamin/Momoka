@@ -178,7 +178,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("详情滚动悬浮亚克力卡片", DetailStickyHeaderAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("电视媒体库封面显示网页版年份", SeriesCardDatesAsync, 30);
             await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync, 60, section: ShellProbeSections.Library);
+            var covers = _options.ProbeSections?.Contains(ShellProbeSections.Covers) == true;
+            await CaseAsync("媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync, 60,
+                section: covers ? ShellProbeSections.Covers : ShellProbeSections.Library);
             await CaseAsync("Emby 元数据表单字段、锁定和宽窄布局", MetadataLayoutAsync, 75, section: ShellProbeSections.Metadata);
             await CaseAsync("Emby 元数据列表编辑、重排和取消", MetadataListsAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("Emby 元数据保存失败、取消和重试", MetadataSaveAsync, 45, section: ShellProbeSections.Metadata);
@@ -331,6 +333,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("从属设置显隐动画与偏好恢复（窄窗）", () => SettingsConditionalRowsAsync(760), 75, section: ShellProbeSections.Settings);
             // 主页卡新增一行「主页媒体库位置」（2026-10-16 从界面卡挪来、同时改名），宽窄两帧截图 + 三档写回。
             await CaseAsync("主页卡上的主页媒体库位置三档", SettingsHomeLibraryPlacementAsync, 30);
+            await CaseAsync("主页封面真实设置控件选择与即时保存两款动态预设", SettingsHomeLibraryCoverAsync, 45,
+                section: covers ? ShellProbeSections.Covers : ShellProbeSections.Settings);
             // 设置 → 关于的「启动」卡新增一行「开机自启」：拨开关写的是机器上的启动项（假实现），办不到时整行不显示，
             // 另留宽窄两帧截图。
             await CaseAsync("关于启动卡上的开机自启开关", SettingsStartupRegistrationAsync, 30);

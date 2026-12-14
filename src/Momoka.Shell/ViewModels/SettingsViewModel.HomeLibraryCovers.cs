@@ -28,11 +28,13 @@ public sealed partial class SettingsViewModel
                 {
                     ("叠卡", HomeLibraryCoverPresets.Stack),
                     ("九宫格海报墙", HomeLibraryCoverPresets.Wall),
-                    ("纯文字渐变", HomeLibraryCoverPresets.Gradient)
+                    ("纯文字渐变", HomeLibraryCoverPresets.Gradient),
+                    ("动态 · 胶片流影", HomeLibraryCoverPresets.FilmDrift),
+                    ("动态 · 极光山海", HomeLibraryCoverPresets.Aurora)
                 },
                 () => HomeLibraryCoverPresets.Normalize(ui.HomeLibraryCoverPreset),
                 value => ui.HomeLibraryCoverPreset = value,
-                "全部媒体库入口使用同一套风格，切换后立即生效。",
+                "全部媒体库入口使用同一套风格，切换后立即生效；动态封面仅在可见且应用与 Windows 动画均开启时播放。",
                 after: () => ShellPrefs.NotifyHomeLibraryCover(ui)));
         }
 

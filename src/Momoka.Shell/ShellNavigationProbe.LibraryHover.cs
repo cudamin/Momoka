@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Emby;
@@ -57,10 +58,22 @@ internal sealed partial class ShellNavigationProbe
                 && Get<Grid>(preview, "EditSubscriptionSlot").Visibility == Visibility.Collapsed,
                 "媒体库封面预览出现播放或编辑订阅动作");
 
-            foreach (var preset in new[] { HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Gradient })
+            foreach (var preset in new[] { HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.FilmDrift,
+                HomeLibraryCoverPresets.Aurora, HomeLibraryCoverPresets.Gradient })
             {
-                card.ApplyHomeLibraryCoverImages(preset, pictures);
+                card.ApplyHomeLibraryCoverImages(preset, HomeLibraryCoverPresets.RequiresArtwork(preset) ? pictures : []);
                 await SameCoverAsync(card, preview, preset);
+                if (preset is not (HomeLibraryCoverPresets.FilmDrift or HomeLibraryCoverPresets.Aurora)
+                    || new AccessibilitySettings().HighContrast) continue;
+                var shifts = Descendants(PreviewCover(preview)).OfType<FrameworkElement>()
+                    .Select(element => element.RenderTransform).OfType<TranslateTransform>().ToArray();
+                Require(shifts.Length == 2, "预览缺少动态封面图层");
+                var initial = shifts.Select(shift => shift.X).ToArray();
+                HomeMotion.ApplyPreference(true);
+                if (HomeMotion.AnimationsEnabled)
+                    await UntilAsync(() => shifts[0].X != initial[0] && shifts[1].X != initial[1]);
+                HomeMotion.ApplyPreference(false);
+                await UntilAsync(() => shifts[0].X == initial[0] && shifts[1].X == initial[1]);
             }
             var heldCover = PreviewCover(preview).Content;
             preview.SetArtwork(pictures[0]);
@@ -95,7 +108,7 @@ internal sealed partial class ShellNavigationProbe
             card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Stack, pictures);
             await SettleAsync();
             Require(coverHost.Content is null, "关闭后旧卡变化回填了预览封面");
-            readings.Add("三种封面预设、迟到宽图/徽标拒绝、关闭覆盖后晚图与 Reset 解绑通过");
+            readings.Add("五种封面预设、迟到宽图/徽标拒绝、关闭覆盖后晚图与 Reset 解绑通过");
 
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries })
             {
