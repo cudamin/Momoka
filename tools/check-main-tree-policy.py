@@ -44,6 +44,7 @@ CODE_REVIEW = ".claude/skills/momoka-project-code-review/SKILL.md"
 FRONTEND = "docs/前端一致性.md"
 LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
+PULL_REQUEST_TEMPLATE = ".github/PULL_REQUEST_TEMPLATE.md"
 WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
 GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 RELEASE_PACKAGING = "Close delivery items, package, and publish"
@@ -316,6 +317,9 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (POLICY, "按改动内容查阅规则"),
         (POLICY, "按任务选用技能"),
     ),
+    PULL_REQUEST_TEMPLATE: (
+        (POLICY, "每次修改的测试与交付"),
+    ),
     DOC: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_VERIFY, "四道闸门与日常交付"),
@@ -399,6 +403,7 @@ REQUIRED = {
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Decide independently which findings warrant a fix", "Make those fixes directly",
                       "Apply the required gate and probe criteria to this run"),
+    PULL_REQUEST_TEMPLATE: ("本次逻辑变更已新增或扩展相关测试",),
     LEDGER: ("写清树与合并状态", "未纳入的批次保持待合并", "保留剩余未销账条目", "## 交付时怎么做", "## 已交付",
              "记录新增或扩展的用例", "保留未通过的批次"),
     MATRIX: ("| 共享能力 | Emby | Jellyfin | 飞牛影视 | Plex |", "真实验证按后端分开记账",

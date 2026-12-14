@@ -89,6 +89,27 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：架构、前端和动效文档入口与当前实现一致", () =>
+        {
+            var docs = Path.Combine(Root(), "docs");
+            var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
+            Assert.Contains("SettingsViewModel.Categories.cs", overview);
+            Assert.Contains("IsCurrentSession", overview);
+            Assert.Contains("EgStoreControlBrush", overview);
+            Assert.False(overview.Contains("SettingsViewModel.CardCategories](../src/Momoka.Shell/ViewModels/SettingsViewModel.cs",
+                StringComparison.Ordinal), "设置分类不能继续链接拆分前的主文件");
+            Assert.False(overview.Contains("固定薄白面", StringComparison.Ordinal), "商店模式不能写成固定白面");
+
+            var frontend = File.ReadAllText(Path.Combine(docs, "前端一致性.md"));
+            Assert.Contains("飞牛隐藏", frontend);
+            Assert.Contains("本机整理.md", frontend);
+            Assert.False(frontend.Contains("| 本地媒体与本地库 |", StringComparison.Ordinal),
+                "已退役的本机整理不能继续作为现行页面家族");
+
+            var motion = File.ReadAllText(Path.Combine(docs, "WinUI动效施工文档.md"));
+            Assert.Contains("ShellPage.SidebarMotion.cs", motion);
+            Assert.False(motion.Contains("约 1541", StringComparison.Ordinal), "动效入口不能依赖漂移的行号");
+        });
         Test("开发结构：文档总入口为架构总览，常驻入口都指向它", () =>
         {
             var overview = Path.Combine(Root(), "docs", "架构总览.md");
@@ -106,6 +127,17 @@ internal static class DevelopmentStructureTests
                 Assert.True(text.Contains("架构总览.md", StringComparison.Ordinal), $"{entry} 未链接架构总览");
                 Assert.False(text.Contains("技术文档.md", StringComparison.Ordinal), $"{entry} 仍在引用旧路径 技术文档.md");
             }
+        });
+        Test("开发结构：实跑取证技能不夸大测试、展示与输入的证明范围", () =>
+        {
+            var skill = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md"));
+            Assert.Contains("测试只能证明其覆盖的行为", skill);
+            Assert.Contains("测试或代码审查不能单独证明实际界面像素", skill);
+            Assert.Contains("只证明所见页面和内容", skill);
+            Assert.Contains("业务数据和布局正确性须对照独立预期核验", skill);
+            Assert.Contains("按本轮环境和规则确认可用的输入方式", skill);
+            Assert.DoesNotContain("这台机器注不进鼠标事件", skill);
+            Assert.DoesNotContain("数据对、排版对", skill);
         });
     }
 

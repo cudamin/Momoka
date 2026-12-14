@@ -9,7 +9,7 @@ description: "Prove a Momoka change by running the real published program and ca
 
 ## 口径
 
-改完 bug、批次销账、统一交付，**只有本轮产生、能在磁盘上查到的证据算数**。测试通过、代码看过、上一轮截图，三条都不算。缺证据就写「未验证」并说明阻碍，不写「应该没问题」。
+改完 bug、批次销账或统一交付时，按 [CLAUDE.md](../../../CLAUDE.md#每次修改的测试与交付) 和适用闸门选择本轮证据。**测试只能证明其覆盖的行为；测试或代码审查不能单独证明实际界面像素、实屏启动或性能指标。** 缺少某项必需证据时写「未验证」并说明阻碍，不写「应该没问题」。
 
 一次取证证明的是：**这份 exe（按 SHA-256）在这台机器上启动成功，在它自己那扇窗里，把某个页面的真实数据画了出来，并且留下了启动耗时与占用数字**。它不证明：某个控件按下去的后果、真实服务器写入、独占播放、跨 DPI 与读屏。
 
@@ -31,10 +31,10 @@ description: "Prove a Momoka change by running the real published program and ca
 
 ## 三、驱动到哪一步算数
 
-`--show-*` 是程序自己的展示开关（见 `src/Momoka.Shell/Program.cs`），它把真实账号、真实库数据画到真窗口上，但不模拟用户点击——这台机器注不进鼠标事件，这也是它存在的原因。所以：
+`--show-*` 是程序自己的展示开关（见 `src/Momoka.Shell/Program.cs`）：它打开页面并显示当前可见内容，不模拟用户点击，也不代表输入设备在本轮环境中的可用性。所以：
 
-- 证明「这一页画出来了、数据对、排版对」：`--show-*` 足够。
-- 证明「按这颗按钮会怎样」：另跑真实输入，用 `winapp ui click <automationId> -w <hwnd>`（做法与坑见 [momoka-verification](../momoka-verification/SKILL.md#dialog-dismissal-needs-a-real-press)），并且只点只读入口；写设置、起播、改服务器数据仍按[播放验证三档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)取授权。
+- 确认页面已显示：`--show-*` 只证明所见页面和内容；业务数据和布局正确性须对照独立预期核验。
+- 确认控件交互：按 [momoka-verification](../momoka-verification/SKILL.md#dialog-dismissal-needs-a-real-press) 和项目规则，按本轮环境和规则确认可用的输入方式，并核实目标窗口实际收到输入。只操作只读入口；写设置、起播、改服务器数据仍按[播放验证三档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)取授权。权限或工具拒绝时不得换另一种注入方式绕过。
 - 证明「改前改后差多少」：两次都用同一场景、同一台机器，第二次加 `-Compare <上一份 manifest.json 或其目录>`，生成 `compare.md`。同一场景连跑两次的差值就是噪声下限，没超过它就别喊优化。
 
 ## 四、收尾
