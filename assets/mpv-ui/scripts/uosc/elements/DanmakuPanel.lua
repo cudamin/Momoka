@@ -185,8 +185,8 @@ function DanmakuPanel:toggle(key, title)
 	return item
 end
 
-function DanmakuPanel:choices(key, title, choices)
-	local current = key == 'sourceMode' and self.state.sourceMode or self.state.preferences[key]
+function DanmakuPanel:choices(key, title, choices, current)
+	if current == nil then current = key == 'sourceMode' and self.state.sourceMode or self.state.preferences[key] end
 	local items, hint = {}, nil
 	for _, choice in ipairs(choices) do
 		local item = row(choice[2], {action = 'set', key = key, value = choice[1]})
@@ -203,13 +203,18 @@ function DanmakuPanel:numbers(key, title, minimum, maximum, step, suffix, decima
 	local choices = {}
 	-- 保留从集成模式或偏好导入的非整档数值，选新档位前就能看到准确的当前值。
 	local current = self.state.preferences[key]
+	-- 滑块的 0.1 步长可能留下浮点尾数。只在构建菜单时合并到同一速度档，不改宿主偏好。
+	if key == 'speed' and type(current) == 'number' then
+		local preset = round(current * 10) / 10
+		if math.abs(preset - current) < 1e-6 then current = preset end
+	end
 	local function add(number) choices[#choices + 1] = {number, tostring(number) .. (suffix or '')} end
 	for index = 0, math.floor((maximum - minimum) / step + 0.5) do
 		local number = tonumber(string.format('%.' .. (decimals or 0) .. 'f', minimum + step * index))
 		if index > 0 and type(current) == 'number' and current > choices[#choices][1] and current < number then add(current) end
 		add(number)
 	end
-	return self:choices(key, title, choices)
+	return self:choices(key, title, choices, current)
 end
 
 function DanmakuPanel:editor(id, title, value, maximum, source, key)

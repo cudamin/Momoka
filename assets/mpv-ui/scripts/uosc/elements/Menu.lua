@@ -2049,9 +2049,9 @@ function Menu:draw_panel(ass, panel)
 			ass:texture(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, 'n', {
 				size = 80, color = bg, opacity = menu_opacity * 0.1, anchor_x = content_rect.ax + 2, anchor_y = rect.ay + 2,
 			})
-		elseif self.type ~= 'danmaku' then
-			-- MOMOKA[danmaku-title] 弹幕设置沿用菜单底板与分隔线，保留其他菜单原有亮色标题。
-			-- 标题条：白 80% 底 + 黑色格纹（uosc_textures 'n'）、黑体标题居中 —— 与用户给的参考截图一致。
+		else
+			-- MOMOKA[danmaku-title] 弹幕设置与字幕/音频/剧集等根菜单共用浅色格纹标题。
+			-- 标题条：白 80% 底 + 黑色格纹（uosc_textures 'n'）、黑体标题居中。
 			ass:rect(content_rect.ax + 2, rect.ay + 2, content_rect.bx - 2, rect.ay + title_height, {
 				color = options.menu_text_color, opacity = menu_opacity * 0.8,
 				radius = self.radius > 2 and self.radius - 2 or 0,
@@ -2175,7 +2175,7 @@ function Menu:draw_panel(ass, panel)
 			ass:txt(rect.cx, rect.cy, 5, menu.ass_safe_title, {
 				size = self.font_size,
 				bold = true,
-				color = self.type == 'danmaku' and options.menu_text_color or options.menu_background_color,
+				color = options.menu_background_color,
 				wrap = 2,
 				opacity = menu_opacity,
 				clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',

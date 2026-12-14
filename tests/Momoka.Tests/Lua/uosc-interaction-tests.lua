@@ -1212,7 +1212,7 @@ do
 				local panel = require('elements/DanmakuPanel'):new()
 				-- No media is opened: the real event establishes the same first-file serial.
 				emit('file-loaded')
-				panel:set_state(utils.format_json(value or panel_state()))
+				panel:set_state(type(value) == 'string' and value or utils.format_json(value or panel_state()))
 				assert(Menu:is_open('danmaku'), 'normal state message did not open the video menu')
 				return panel, Menu:is_open('danmaku')
 			end
@@ -1233,12 +1233,18 @@ do
 				end
 				error('no panel action reached the host')
 			end
+			local function title_color(drawn, title)
+				local tags = drawn:match('({[^}]+})' .. title)
+				return tags and tags:match('\\1c&H(%x%x%x%x%x%x)')
+			end
 			test('danmaku panel uses chapter menu geometry and real setting rows', function()
 				local panel, item = open_panel()
 				require_equal(item.item_height, 36)
 				require_equal(item.font_size, 17)
 				local drawn = item:render().text
-				assert(drawn:find('弹幕设置', 1, true) and not drawn:find('uosc_textures', 1, true), 'bright patterned title remained')
+				assert(drawn:find('uosc_textures', 1, true), 'standard menu title background missing')
+				local danmaku_title = title_color(drawn, '弹幕设置')
+				assert(danmaku_title, 'menu title text color missing')
 				assert(drawn:find('已加载 12 条弹幕', 1, true), 'status missing on first view')
 				for _, id in ipairs({'fontSize', 'opacity', 'speed', 'area'}) do
 					require_equal(item:get_menu('momoka-danmaku-' .. id).parent_menu, item.root)
@@ -1259,7 +1265,35 @@ do
 				require_equal(item:get_menu('momoka-danmaku-opacity').hint, '85%')
 				panel:reset(false)
 				local chapters = menu({type = 'chapters', title = '章节', items = {{title = '第一章', value = 1}}})
-				assert(chapters:render().text:find('uosc_textures', 1, true), 'unrelated chapter title changed')
+				local chapter_drawn = chapters:render().text
+				assert(chapter_drawn:find('uosc_textures', 1, true), 'chapter title background missing')
+				local chapter_title = title_color(chapter_drawn, '章节')
+				require_equal(chapter_title, options.menu_background_color, 'chapter title should contrast with its light background')
+				require_equal(danmaku_title, chapter_title, 'danmaku title differs from the other standalone menu pages')
+			end)
+			test('danmaku speed has one checked preset for slider drift and preserves custom steps', function()
+				for _, sample in ipairs({{'1.0000000149012', '1×', 16}, {'0.79999999', '0.8×', 16},
+					{'1.20000004768', '1.2×', 16}, {'1.25', '1.25×', 17}}) do
+					local value = panel_state()
+					-- mp.utils.format_json 会缩短小数。按宿主原始精度发给正式解析入口。
+					value.preferences.speed = 'raw_speed'
+					local json = utils.format_json(value):gsub('"raw_speed"', sample[1])
+					local panel, item = open_panel(json)
+					require_equal(panel.state.preferences.speed, tonumber(sample[1]))
+					local speeds = item:get_menu('momoka-danmaku-speed')
+					require_equal(speeds.hint, sample[2])
+					require_equal(#speeds.items, sample[3])
+					local before = count_command('script-message', 'momoka-danmaku-panel')
+					activate_panel_row(item, '滚动速度')
+					require_equal(speeds.items[speeds.selected_index].title, sample[2])
+					local checked = 0
+					for _, speed in ipairs(speeds.items) do if speed.active then checked = checked + 1 end end
+					require_equal(checked, 1)
+					require_equal(count_command('script-message', 'momoka-danmaku-panel'), before)
+					activate_panel_row(item, '1.1×')
+					require_equal(last_panel_action().value, 1.1)
+					panel:reset(false)
+				end
 			end)
 			test('danmaku quick controls start at the exact current value and step with keys', function()
 				local value = panel_state()

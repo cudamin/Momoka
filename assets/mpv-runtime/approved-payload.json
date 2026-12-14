@@ -38,8 +38,8 @@
     {
       "path": "THIRD-PARTY-NOTICES.md",
       "source": "THIRD-PARTY-NOTICES.md",
-      "size": 44754,
-      "sha256": "7e8483157bd6a18c82a7d02289c94ae5e2c1982345f9e2e1a68340dc7932ffc0"
+      "size": 44802,
+      "sha256": "73035514159854801bb1891c3256e70ae356d0fda6f455c6126dd0d10af83846"
     },
     {
       "path": "LICENSE.Apache-2.0.txt",
@@ -158,8 +158,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
-      "size": 20039,
-      "sha256": "b7292bc2d55743c68392f88524e0580b847b9e5a009d56103dadc39ac02e9871"
+      "size": 20365,
+      "sha256": "0709ccbb68b243436759df393ab0adba839488923ec1e1c8dfc7bdcf7caf98cd"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Element.lua",
@@ -182,8 +182,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 88483,
-      "sha256": "eefc5b086a9072d305e19083adad8ce09e65190a13ce49f4ee44b23d172f7769"
+      "size": 88348,
+      "sha256": "5771ca05ef541d88eaee4f7e9fcf9bbdb07b9837ab3547e02217df660beee1f4"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",
