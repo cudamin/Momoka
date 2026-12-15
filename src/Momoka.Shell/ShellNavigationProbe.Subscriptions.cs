@@ -225,6 +225,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var server = new SubscriptionProbeServer();
         server.Items[4]["description"] = "";
+        server.SeriesCompanies = ["InternationalAnimationProductionAndDistributionCompanyInternationalAnimationProductionAndDistributionCompany", "长名称动画制作发行有限公司"];
         var shortOverview = server.SeriesOverview;
         server.SeriesOverview = ResponsiveOverview + ResponsiveOverview;
         server.PersonImagePath = "/person-initial-" + Guid.NewGuid().ToString("N") + "-";
@@ -436,7 +437,7 @@ internal sealed partial class ShellNavigationProbe
                     "「简介」两个字还在页面上");
                 // 2026-11-17 用户令「TMDB IMDb 移到 一场生日，两个世界。 下面」：链接跟标语同住头部文字列。
                 var tagline = Get<TextBlock>(page, "MediaTagline");
-                var sourceLinks = Get<ItemsRepeater>(page, "MediaSourceLinks");
+                var sourceLinks = Get<ItemsControl>(page, "MediaSourceLinks");
                 Require(Descendants(Get<StackPanel>(page, "HeroContent")).Contains(sourceLinks)
                     && sourceLinks.TransformToVisual(tagline).TransformPoint(default).Y >= tagline.ActualHeight - 0.5,
                     "资料站链接没有排在标语下面");
@@ -474,13 +475,13 @@ internal sealed partial class ShellNavigationProbe
                 // 2026-10-19 起「搜索AniBT」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
                 var rowButtons = Descendants(actions).OfType<Button>().ToArray();
                 Require(rowButtons.Select(button => button.Name).SequenceEqual(
-                        new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "MoreActions" }),
+                        new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer" }),
                     "操作排动作不符：" + string.Join("、", rowButtons.Select(button => button.Name)));
                 var actionCorner = (CornerRadius)Application.Current.Resources["EgMediaActionCornerRadius"];
                 Require(rowButtons.All(button => button.CornerRadius == actionCorner),
                     "订阅详情操作按钮没有共用媒体详情的圆角");
                 Require(rowButtons.Select(button => button.Content as string).SequenceEqual(
-                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片", null }),
+                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片" }),
                     "操作排上的文案不对：" + string.Join("、", rowButtons.Select(button => button.Content?.ToString() ?? "（图标）")));
                 Require(Get<Button>(page, "PlaySubscriptionTrailer").Visibility == Visibility.Collapsed,
                     "夹具没有可用的库内预告片，预告片按钮却出现了");
@@ -489,10 +490,6 @@ internal sealed partial class ShellNavigationProbe
                 // 这一条同时钉住「没有片源时隐藏播放键」的另一半：夹具里有已入库且能播的集，这颗键该在。
                 Require(Get<Button>(page, "PlayMediaLibraryItem").Visibility == Visibility.Visible,
                     "当前 Emby 里有可播放条目，「播放已入库」却没有出现");
-                var more = Get<Button>(page, "MoreActions");
-                Require(more.Content is FontIcon { Glyph: "\uE712" }, "「更多」那颗键的字形不是电影详情页那一颗（More）");
-                Require(more.ActualWidth == 44 && more.ActualHeight == 44,
-                    $"「更多」不是电影详情页那颗见方的圆角方块：{more.ActualWidth}×{more.ActualHeight}");
                 // 收进菜单的那几颗：文案、次序与可用性都照它们原来在排上的样子（暂停那颗跟着订阅状态换说法）。
                 // 菜单摊平成一层（用户令 2026-10-12：「订阅页面的更多按钮不要折叠，去掉重复的选项」）—— 原先
                 // 「管理订阅」是个子菜单，摊开后里面还有一条「暂停」一条「重置」与外面那两条同动作。这里
@@ -701,14 +698,31 @@ internal sealed partial class ShellNavigationProbe
                 await related.ReloadAsync();
                 await UntilAsync(() => PortraitProbeReady(related.People.Count, related.People.All(card => card.ImagePending),
                     Volatile.Read(ref server.PersonImageRequestCount), Volatile.Read(ref server.GatedPortraitRequestCount)));
-                Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
+                var people = Get<ShelfStrip>(page, "MediaPeople");
+                people.StartBringIntoView();
                 await LayoutAsync(page);
-                var waiting = Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
-                    .Where(shimmer => shimmer.Name == "RelatedArtworkShimmer").ToArray();
-                Require(waiting.Length > 0 && waiting.All(shimmer => shimmer.IsActive)
-                        && waiting.Any(shimmer => ElementCompositionPreview.GetElementChildVisual(shimmer) is SpriteVisual),
-                    $"演职员卡片取图时封面没有起流光：{waiting.Length} 格，亮 "
-                        + waiting.Count(shimmer => shimmer.IsActive));
+                // 缩窗再刷新后可视树里还留着回收池的旧卡。逐项核对当前索引，并翻到末尾覆盖所有头像。
+                var portraits = Get<ItemsRepeater>(people, "Repeater");
+                var checkedIndices = new HashSet<int>();
+                foreach (var target in new[] { 0, related.People.Count / 2, related.People.Count - 1 })
+                {
+                    people.FocusOn(target);
+                    await UntilAsync(() => people.PendingFocus < 0 && Math.Abs(people.Offset - people.Requested) <= 1
+                        && portraits.TryGetElement(target) is not null);
+                    await LayoutAsync(people);
+                    var animated = false;
+                    for (var index = 0; index < related.People.Count; index++)
+                    {
+                        if (portraits.TryGetElement(index) is not { } tile) continue;
+                        var shimmer = Descendants(tile).OfType<Shimmer>().Single(item => item.Name == "RelatedArtworkShimmer");
+                        Require(shimmer.IsActive, $"演员 {index} 的头像仍在加载，封面没有起流光");
+                        animated |= ElementCompositionPreview.GetElementChildVisual(shimmer) is SpriteVisual;
+                        checkedIndices.Add(index);
+                    }
+                    Require(animated, $"定位演员 {target} 后没有流光画面");
+                }
+                Require(checkedIndices.Count == related.People.Count, $"头像流光只验证了 {checkedIndices.Count} 张");
+                await SaveProbeScreenAsync("mp-subscription-portraits-loading-screen.png");
             }
             finally
             {
@@ -721,6 +735,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
                     .Where(shimmer => shimmer.Name == "RelatedArtworkShimmer").All(shimmer => !shimmer.IsActive),
                 "头像到达后演员卡片的流光没有停");
+            await SaveProbeScreenAsync("mp-subscription-portraits-ready-screen.png");
         }
         finally
         {
@@ -760,11 +775,12 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => vm.IsReady && page.MediaViewModel.Detail is not null);
             // 季视图的显隐是详情读完之后才发的通知（IsReady 先立起来），等它真的落下来再读版面。
             await UntilAsync(() => Get<StackPanel>(page, "SeasonPanel").Visibility == Visibility.Collapsed);
-            // 宽窄两档都读：资料卡在宽窗并排、窄窗落到头部下面，这两档的版面差别最大，收起与否都得成立。
-            foreach (var width in new[] { 1420, 760 })
+            // 1136 的正文约 944，正好能展示旧版资料卡限宽 520 留下的空位。
+            foreach (var width in new[] { 1136, 760, 520, 503, 504, 505, 360, 1420 })
             {
-                ResizeInspect(width, 1000);
-                await UntilAsync(() => page.ActualWidth <= width + 2);
+                ResizeProbeClient(width, 1000);
+                await UntilAsync(() => Math.Abs(page.ActualWidth - width) < 2);
+                Get<ScrollViewer>(page, "DetailScroll").ChangeView(null, 0, null, true);
                 await LayoutAsync(page);
 
                 // ① 季卡：电影没有季，整块收起 —— 既不画空底，也不再占位置（用户说的就是「纯占位置的」那一条）。
@@ -812,8 +828,12 @@ internal sealed partial class ShellNavigationProbe
                     Require(!overlaps && Math.Abs(relatedPanel.ActualWidth - movieBodyFlow.ActualWidth) < 1,
                         $"电影 {panelName} 应填满正文左列且不重叠：顶 {position.Y:0.0}、资料底 {movieFactsBottom:0.0}、宽 {relatedPanel.ActualWidth:0.0}/{movieBodyFlow.ActualWidth:0.0}");
                 }
+                RequireSubscriptionBodyLayout(page, width == 1420);
+                if (width is 503 or 504 or 505) continue; // 头部可用宽 439、440、441，检查临界值即可。
                 await SaveSettledFrameAsync(page, $"mp-movie-subscription-detail-{width}.png");
                 await SaveProbeScreenAsync($"mp-movie-overlap-{width}-screen.png");
+                if (width is 1136 or 360)
+                    await CheckSubscriptionMenuAnchorAsync(Get<Button>(page, "MoreActions"), $"mp-detail-menu-{width}-screen.png");
             }
 
             // ⑥ 「更多」菜单在电影上的那一份：摊平的一层里没有「文件统计」（电影没有季折叠栏可滚），也没有
@@ -982,6 +1002,8 @@ internal sealed partial class ShellNavigationProbe
             SetImmersive(true);
             await LayoutAsync(page);
             var foldedHeight = overview.ActualHeight;
+            Require(overview.MaxWidth == (double)Application.Current.Resources["EgProseWidth"],
+                $"切回沉浸模式后剧情仍限宽 {overview.MaxWidth} DIP");
             Require(overview.IsTextTrimmed && overview.MaxLines == 4 && tip.Visibility == Visibility.Collapsed
                 && toggle.Visibility == Visibility.Visible && Equals(toggle.Content, "阅读更多"), "沉浸模式长剧情没有四行摘要和阅读更多");
             var invoke = (IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle)!.GetPattern(PatternInterface.Invoke);
@@ -1136,6 +1158,7 @@ internal sealed partial class ShellNavigationProbe
         /// </summary>
         internal bool Related { get; set; }
         internal string SeriesOverview { get; set; } = "一段关于相遇、离别与重逢的故事。";
+        internal string[] SeriesCompanies { get; set; } = ["Passione", "KADOKAWA", "Docomo Anime Store", "AT-X", "D-techno", "Crunchyroll", "armabianca", "BS11", "Kansai Television"];
 
         /// <summary>把电视剧那份媒体详情标成动画；只有「日本动画订阅的 AniBT 入口」那一条打开。</summary>
         internal bool Anime { get; set; }
@@ -1311,7 +1334,7 @@ internal sealed partial class ShellNavigationProbe
                     // 2026-11-17 资料卡补类型一行；非动画夹具给一个普通类型，AniBT 判定仍只认动画。
                     genres = Anime ? new[] { new { name = "动画" } } : new[] { new { name = "剧情" } },
                     production_countries = new[] { new { name = "日本" } },
-                    production_companies = new[] { new { name = "Passione" }, new { name = "KADOKAWA" }, new { name = "Docomo Anime Store" }, new { name = "AT-X" }, new { name = "D-techno" }, new { name = "Crunchyroll" }, new { name = "armabianca" }, new { name = "BS11" }, new { name = "Kansai Television" } },
+                    production_companies = SeriesCompanies.Select(name => new { name }),
                     season_info = new[] { new { season_number = 1, episode_count = 4, air_date = "2026-01-01", poster_path = "https://poster.invalid/4.png" }, new { season_number = 2, episode_count = 4, air_date = "2027-01-01", poster_path = "https://poster.invalid/4.png" } }
                 });
             }

@@ -81,7 +81,7 @@ internal static class StoreDetailProbeEvidence
             || Math.Abs(coverLeft - inset) > 1 || Math.Abs(flowLeft - inset) > 1
             || (side ? Math.Abs(width - factsRight - inset) > 1 || Math.Abs(factsLeft - flowRight - gap) > 1 || gap != 24
                 : Math.Abs(width - flowRight - inset) > 1 || Math.Abs(factsLeft - inset) > 1
-                    || factsRight <= factsLeft || factsRight > width - inset + 1 || gap != 0))
+                    || factsRight <= factsLeft || Math.Abs(width - factsRight - inset) > 1 || gap != 0))
             throw new InvalidOperationException("订阅正文列、资料列或两侧实际留白错误");
     }
 

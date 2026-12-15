@@ -198,7 +198,7 @@ internal static class SettingsApplicabilityTests
                 Assert.Equal("纯文字渐变", state.SelectedLabel("媒体库封面", "封面预设"));
                 var choices = state.Get<IEnumerable>(choice, "Choices").Cast<object>().ToArray();
                 Assert.True(choices.Select(value => state.Get<string>(value, "Label"))
-                    .SequenceEqual(new[] { "叠卡", "九宫格海报墙", "纯文字渐变" }));
+                    .SequenceEqual(new[] { "叠卡", "九宫格海报墙", "纯文字渐变", "动态 · 胶片流影", "动态 · 极光山海" }));
                 state.Set(choice, "Selected", choices.Single(value => state.Get<string>(value, "Label") == "九宫格海报墙"));
                 Assert.Equal(HomeLibraryCoverPresets.Wall, state.Settings.Settings.Ui.HomeLibraryCoverPreset);
 
@@ -209,8 +209,14 @@ internal static class SettingsApplicabilityTests
                 Assert.Equal("九宫格海报墙", state.SelectedLabel("媒体库封面", "封面预设"));
                 Assert.True(ReferenceEquals(card, state.Card("媒体库封面")) && ReferenceEquals(rows, state.Rows(card)));
                 Assert.True(ReferenceEquals(toggle, state.Row("媒体库封面", "覆盖媒体库封面")));
-                Assert.Equal(4, state.Settings.Saves);
-                Assert.Equal(4, notifications);
+                choice = state.Row("媒体库封面", "封面预设");
+                choices = state.Get<IEnumerable>(choice, "Choices").Cast<object>().ToArray();
+                state.Set(choice, "Selected", choices.Single(value => state.Get<string>(value, "Label") == "动态 · 胶片流影"));
+                Assert.Equal(HomeLibraryCoverPresets.FilmDrift, state.Settings.Settings.Ui.HomeLibraryCoverPreset);
+                state.Set(choice, "Selected", choices.Single(value => state.Get<string>(value, "Label") == "动态 · 极光山海"));
+                Assert.Equal(HomeLibraryCoverPresets.Aurora, state.Settings.Settings.Ui.HomeLibraryCoverPreset);
+                Assert.Equal(6, state.Settings.Saves);
+                Assert.Equal(6, notifications);
                 Assert.Equal(0, generalNotifications, "改封面不触发整页查询通知");
             }
             finally
@@ -232,11 +238,11 @@ internal static class SettingsApplicabilityTests
 
             var backup = new AppSettings();
             backup.Ui.HomeLibraryCoverOverride = true;
-            backup.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Wall;
+            backup.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
             SettingsPreferences.Apply(state.Settings.Settings, backup);
             state.Rebuild();
             card = state.Card("媒体库封面");
-            Assert.Equal("九宫格海报墙", state.SelectedLabel("媒体库封面", "封面预设"));
+            Assert.Equal("动态 · 胶片流影", state.SelectedLabel("媒体库封面", "封面预设"));
 
             SettingsReset.Restore(state.Settings.Settings);
             state.Reenter();

@@ -23,6 +23,7 @@ internal static class HomeLibraryCoverTests
             var samples = Enumerable.Range(0, 1).Select<int, EmbyItem>(_ =>
                 throw new AssertionException("纯文字预设不应读取图片候选"));
             Assert.Equal(0, HomeLibraryCoverArtwork.Select(library, samples, HomeLibraryCoverPresets.Gradient).Count);
+            Assert.Equal(0, HomeLibraryCoverArtwork.Select(library, samples, HomeLibraryCoverPresets.Aurora).Count);
         });
         Test("主页媒体库封面：叠卡按近期顺序取三张不同海报", () =>
         {
@@ -56,6 +57,26 @@ internal static class HomeLibraryCoverTests
             Assert.Equal(9, pictures.Distinct().Count());
             Assert.True(pictures.Select(picture => picture.ItemId)
                 .SequenceEqual(Enumerable.Range(0, 9).Select(index => "sample-" + index)));
+        });
+        Test("主页媒体库胶片流影：预缩小至胶片格，切回静态预设恢复原图档位", () =>
+        {
+            var film = HomeLibraryCoverPresets.TileWidth(HomeLibraryCoverPresets.FilmDrift, 208);
+            Assert.Equal(41, film);
+            Assert.Equal(160, EmbyImageStore.RequestWidth(film));
+            Assert.Equal(32, HomeLibraryCoverPresets.TileWidth(HomeLibraryCoverPresets.FilmDrift, 32));
+            foreach (var preset in new[] { HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Wall })
+                Assert.Equal(130, HomeLibraryCoverPresets.TileWidth(preset, 208));
+        });
+        Test("主页媒体库封面：胶片流影最多取九张，极光山海不发图片请求", () =>
+        {
+            var samples = Enumerable.Range(0, 12).Select(index => Sample("dynamic-" + index)).ToArray();
+            var film = HomeLibraryCoverArtwork.Select(Library(), samples, HomeLibraryCoverPresets.FilmDrift);
+            Assert.Equal(9, film.Count);
+            Assert.True(film.Select(image => image.ItemId)
+                .SequenceEqual(Enumerable.Range(0, 9).Select(index => "dynamic-" + index)));
+            var noPictures = samples.Select<EmbyItem, EmbyItem>(_ =>
+                throw new AssertionException("极光山海不应枚举图片候选"));
+            Assert.Equal(0, HomeLibraryCoverArtwork.Select(Library(), noPictures, HomeLibraryCoverPresets.Aurora).Count);
         });
         Test("主页媒体库封面：只接受同账号同登录代次，捕获作用域可以不同", () =>
         {
@@ -284,7 +305,7 @@ internal static class HomeLibraryCoverTests
                 ui.HomeLibraryCoverOverride = false;
                 shell.Invoke(home, "ApplyLibraryCovers", ui);
                 Assert.True(libraryCards.All(card => shell.Get<string?>(card, "HomeLibraryCoverPreset") is null));
-                Assert.Equal(HomeLibraryCoverPresets.Gradient, ui.HomeLibraryCoverPreset, "关闭不清除已选风格");
+                Assert.Equal(HomeLibraryCoverPresets.Aurora, ui.HomeLibraryCoverPreset, "关闭不清除已选风格");
                 Assert.Equal(requests, fixture.RequestCount);
                 Assert.Equal(0, rowChanges);
                 Assert.Equal(0, cardChanges);
@@ -357,24 +378,32 @@ internal static class HomeLibraryCoverTests
             }
             finally { ((IDisposable)second).Dispose(); }
         });
-        Case("主页媒体库封面VM：纯文字预设即使原封面可读也不下载图片", async () =>
+        Case("主页媒体库封面VM：纯文字和极光预设即使原封面可读也不下载图片", async () =>
         {
             using var fixture = CoverFixture(shell);
-            fixture.Settings.Settings.Ui.HomeLibraryCoverOverride = true;
-            fixture.Settings.Settings.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Gradient;
+            var ui = fixture.Settings.Settings.Ui;
+            ui.HomeLibraryCoverOverride = true;
+            ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Gradient;
             var home = fixture.CreateLoadingHome();
             try
             {
                 await Load(shell, home);
                 var cards = Values(shell, shell.Get<object>(home, "LibraryShelf"), "Cards");
-                var requests = fixture.RequestCount;
-                foreach (var card in cards)
+                foreach (var preset in new[] { HomeLibraryCoverPresets.Gradient, HomeLibraryCoverPresets.Aurora })
                 {
-                    shell.Get<EmbyItem>(card, "Item").PrimaryImageTag = "available-original";
-                    await (Task)shell.Invoke(card, "EnsurePosterAsync", Task.CompletedTask)!;
-                    Assert.Equal(0, Values(shell, card, "HomeLibraryCoverImages").Length);
+                    ui.HomeLibraryCoverPreset = preset;
+                    shell.Invoke(home, "ApplyLibraryCovers", ui);
+                    var requests = fixture.RequestCount;
+                    foreach (var card in cards)
+                    {
+                        shell.Get<EmbyItem>(card, "Item").PrimaryImageTag = "available-original";
+                        await (Task)shell.Invoke(card, "EnsurePosterAsync", Task.CompletedTask)!;
+                        Assert.Equal(preset, shell.Get<string?>(card, "HomeLibraryCoverPreset"));
+                        Assert.Equal(0, Values(shell, card, "HomeLibraryCoverImages").Length);
+                        Assert.Equal(0, ((IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!).Count);
+                    }
+                    Assert.Equal(requests, fixture.RequestCount, preset + " 不读取服务器图片");
                 }
-                Assert.Equal(requests, fixture.RequestCount, "纯文字不读取服务器图片");
             }
             finally { ((IDisposable)home).Dispose(); }
         });
@@ -442,6 +471,35 @@ internal static class HomeLibraryCoverTests
             }
             finally { ((IDisposable)home).Dispose(); }
         });
+        Case("主页媒体库胶片流影VM：落屏后才取齐最多九张不同海报", async () =>
+        {
+            using var fixture = CoverFixture(shell);
+            var ui = fixture.Settings.Settings.Ui;
+            ui.HomeLibraryCoverOverride = true;
+            ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
+            var home = fixture.CreateLoadingHome();
+            try
+            {
+                foreach (var library in ((IEnumerable)Field(home, "_libraryViews")!).Cast<EmbyItem>())
+                {
+                    library.PrimaryImageTag = "library-poster";
+                    library.PrimaryImageItemId = library.Id;
+                }
+                shell.Invoke(home, "ApplyLibraryEntries", ui);
+                var cards = Values(shell, shell.Get<object>(home, "LibraryShelf"), "Cards");
+                Assert.True(cards.All(card => shell.Get<string?>(card, "HomeLibraryCoverPreset") == HomeLibraryCoverPresets.FilmDrift));
+                Assert.True(cards.All(card => ((IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!).Count == 0),
+                    "库排落屏前不应开始取胶片海报");
+                await Load(shell, home);
+                foreach (var card in cards)
+                {
+                    var art = (IReadOnlyList<ArtworkRef>)Field(card, "_homeLibraryCoverArtwork")!;
+                    Assert.Equal(9, art.Count, "胶片流影应取足最多九张");
+                    Assert.Equal(9, art.Distinct().Count(), "重复海报不能浪费胶片格子");
+                }
+            }
+            finally { ((IDisposable)home).Dispose(); }
+        });
         Case("主页媒体库封面VM：订阅入口走逐张海报通道，不退回合成封面", async () =>
         {
             using var fixture = CoverFixture(shell);
@@ -468,6 +526,17 @@ internal static class HomeLibraryCoverTests
                 for (var attempt = 0; attempt < 100 && (DateTime)failedAt.GetValue(entry)! == default; attempt++)
                     await Task.Delay(10);
                 Assert.True((DateTime)failedAt.GetValue(entry)! != default, "坏图应走失败冷却，不能逐次刷新反复请求");
+                var width = entryType.GetProperty("TileWidth", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                Assert.Equal(130, (int)width.GetValue(entry)!);
+                using var pending = new CancellationTokenSource();
+                entryType.GetProperty("TileLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(entry, pending);
+                ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
+                shell.Invoke(home, "ApplyLibraryCovers", ui);
+                Assert.True(pending.IsCancellationRequested, "旧尺寸的订阅图请求需要取消");
+                Assert.Equal(41, (int)width.GetValue(entry)!);
+                ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Stack;
+                shell.Invoke(home, "ApplyLibraryCovers", ui);
+                Assert.Equal(130, (int)width.GetValue(entry)!);
             }
             finally { ((IDisposable)home).Dispose(); }
         });
@@ -475,7 +544,8 @@ internal static class HomeLibraryCoverTests
     }
 
     private static readonly string[] Presets =
-    [HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.Gradient];
+    [HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.Gradient,
+        HomeLibraryCoverPresets.FilmDrift, HomeLibraryCoverPresets.Aurora];
 
     private static EmbyItem Library(EmbySessionScope? source = null) => new()
     {

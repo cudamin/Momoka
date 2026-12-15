@@ -75,6 +75,8 @@ public sealed partial class DetailPage
     /// <summary>第一帧之前准备本页的正文画刷。</summary>
     private void PrepareShowcase()
     {
+        StoreAmbient.SizeChanged += (_, _) => UpdateOverviewWidth();
+        Overview.Loaded += (_, _) => UpdateOverviewWidth();
         _storeBackdropFade = new StoreBackdropFade(StoreBackdropContent, StoreBackdrop, StoreBackdropMask);
         _storeAmbientFade = new StoreBackdropFade(StoreAmbientContent, StoreAmbient, StoreAmbientMask,
             StoreBackdropFadeShape.AmbientSymmetric);

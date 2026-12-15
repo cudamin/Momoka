@@ -21,7 +21,7 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void PrepareActionAppearance()
     {
-        foreach (var button in DetailActions.Children.OfType<Button>())
+        foreach (var button in DetailActions.Children.OfType<Button>().Append(MoreActions))
             _actionBackgrounds.Add(ControlBackgroundBrushes.ForDetail(button, lightSurface: true));
         ApplyMaterialAppearance();
     }
@@ -142,6 +142,9 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void PrepareShowcase()
     {
+        StoreAmbient.SizeChanged += (_, _) => UpdateOverviewWidth();
+        HeroGrid.SizeChanged += (_, _) => UpdateOverviewWidth();
+        HeroOverviewText.Loaded += (_, _) => UpdateOverviewWidth();
         _storeBackdropFade = new StoreBackdropFade(StoreBackdropContent, StoreBackdrop, StoreBackdropMask);
         // 2026-11-17 用户令「订阅详情页左上角也要跟媒体详情页一样的渐变」：环境底与媒体详情页同一张
         // 左右对称遮罩，左沿按右沿同一条曲线收到画布上，左上角才有一条从窗口底色升起来的渐变，

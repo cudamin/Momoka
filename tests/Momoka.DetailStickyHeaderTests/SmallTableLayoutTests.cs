@@ -11,6 +11,30 @@ internal static class SmallTableLayoutTests
 {
     internal static void Register()
     {
+        Test("订阅详情资料表按可用宽度换列，长值只撑高所在行，末行用满余宽", () =>
+        {
+            var layout = new SubscriptionFactsLayout();
+            var cells = Enumerable.Range(0, 5).Select(_ => new UIElement()).ToArray();
+            for (var i = 0; i < cells.Length; i++)
+            {
+                var cell = cells[i];
+                cell.OnMeasure = size => cell.DesiredSize = new(size.Width,
+                    cell == cells[1] && size.Width < 400 ? 72 : 36);
+            }
+            var context = new NonVirtualizingLayoutContext(cells);
+            foreach (var (width, columns) in new[] { (288, 1), (559, 1), (560, 2), (561, 2), (839, 2),
+                         (840, 3), (841, 3), (940, 3), (288, 1) })
+            {
+                var measured = layout.MeasureForFixture(context, new(width, 60));
+                var rows = (cells.Length + columns - 1) / columns;
+                Assert.Equal(new Size(width, rows * 36 + (width < columns * 400 ? 36 : 0)), measured);
+                layout.ArrangeForFixture(context, measured);
+                var last = cells[^1].ArrangedBounds!.Value;
+                Assert.True(Math.Abs(last.X + last.Width - width) < 0.01 && last.Y + last.Height == measured.Height);
+                Assert.Equal(columns, cells.Count(cell => cell.ArrangedBounds!.Value.Y == 0));
+                Assert.Equal(cells[1].DesiredSize.Height, cells[1].ArrangedBounds!.Value.Height);
+            }
+        });
         Test("媒体小表按全部行的实际高度测量，窄宽切换重测换行且无额外间距", () =>
         {
             var layout = new HomeRowsLayout();

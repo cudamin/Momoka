@@ -26,7 +26,7 @@ internal static class HomeLibraryCoverStaticTests
         Test("主页媒体库静态封面：保留两种构图及无图、高对比和纯文字回退", () =>
         {
             var source = Source("PosterCard.LibraryCover.cs");
-            Assert.Contains("highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0", source);
+            Assert.Contains("highContrast || preset == HomeLibraryCoverPresets.Gradient || images.Count == 0 && !aurora", source);
             var pictures = Block(source, "if (!textOnly)");
             foreach (var preset in new[] { "Stack", "Wall" })
             {
@@ -35,7 +35,8 @@ internal static class HomeLibraryCoverStaticTests
             }
             Assert.DoesNotContain("case HomeLibraryCoverPresets.Gradient:", pictures);
             Assert.Contains("RenderTransform = new RotateTransform { Angle = rotation }", source);
-            Assert.Contains("return new Viewbox { Stretch = Stretch.Fill, Child = canvas }", source);
+            Assert.Contains("var cover = new Viewbox { Stretch = Stretch.Fill, Child = canvas }", source);
+            Assert.Contains("return cover", source);
         });
         Test("主页媒体库静态封面：叠卡使用三张海报、直立前卡和静态柔影", () =>
         {
@@ -52,12 +53,47 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("canvas.Background = preset == HomeLibraryCoverPresets.Stack && !highContrast", source);
             Assert.Contains("? StackGradient(start, end, palette.Accent) : Gradient(start, end)", source);
         });
-        Test("主页媒体库静态封面：不创建循环动画或保留动画生命周期订阅", () =>
+        Test("主页媒体库动态封面：仅新增两款动画，静态预设不创建动画对象", () =>
         {
             var source = Source("PosterCard.LibraryCover.cs");
-            foreach (var animation in new[] { "Storyboard", "DoubleAnimation", "DispatcherTimer", "LibraryCoverMotion", "PreferenceChanged +=", "AnimationsEnabledChanged +=" })
+            foreach (var animation in new[] { "DoubleAnimation", "DispatcherTimer", "PreferenceChanged +=", "AnimationsEnabledChanged +=" })
                 Assert.DoesNotContain(animation, source);
-            Assert.False(File.Exists(PathOf("src", "Momoka.Shell", "Views", "LibraryCoverMotion.cs")), "静态预设不保留已退役的动画生命周期类");
+            Assert.Equal(2, source.Split("new Storyboard()").Length - 1);
+            foreach (var preset in new[] { "FilmDrift", "Aurora" })
+                Assert.Contains("motion = new Storyboard()", source.Split("case HomeLibraryCoverPresets." + preset + ":")[1].Split("break;")[0]);
+            Assert.Contains("if (motion is not null) _ = new LibraryCoverMotion(cover, motion)", source);
+            var motion = Read("src/Momoka.Shell/Views/LibraryCoverMotion.cs");
+            Assert.Contains("MotionPreferenceWatch", motion);
+            Assert.Contains("EffectiveViewportChanged", motion);
+            Assert.Contains("_preferences.AnimationsEnabled", motion);
+            Assert.Contains("_preferences.Stop();", motion);
+            Assert.Contains("_storyboard.Stop()", motion);
+        });
+        Test("主页媒体库胶片流影：两侧窄边过渡到胶片底色，海报中央保持透明", () =>
+        {
+            var strip = Block(Source("PosterCard.LibraryCover.cs"), "void FilmStrip(");
+            Assert.Contains("Offset = (inset + 2d) / pitch, Color = Color(start.WithAlpha(0))", strip);
+            Assert.Contains("Offset = (right - 2d) / pitch, Color = Color(start.WithAlpha(0))", strip);
+            Assert.Contains("new Rectangle { Width = pitch, Height = frame.Height, Fill = edges }", strip);
+            Assert.Contains("Canvas.SetLeft(shade, index * pitch)", strip);
+            var picture = strip.IndexOf("strip.Children.Add(frame)", StringComparison.Ordinal);
+            var overlay = strip.IndexOf("strip.Children.Add(shade)", StringComparison.Ordinal);
+            Assert.True(picture >= 0 && overlay > picture, "边缘渐变应叠在海报上方");
+        });
+        Test("主页媒体库动态封面：前端、后端能力与实窗验证说明覆盖两款预设", () =>
+        {
+            foreach (var file in new[] { "前端一致性.md", "后端能力矩阵.md", "开发与验证.md" })
+            {
+                var text = Read("docs", file);
+                Assert.Contains("胶片流影", text);
+                Assert.Contains("极光山海", text);
+                Assert.True(text.Split('\n').Any(line => line.Contains("胶片流影") && line.Contains("41 DIP")),
+                    file + " 应说明胶片海报的逻辑宽度");
+            }
+            var instructions = Read("docs", "开发与验证.md");
+            Assert.Contains("按显示宽度预缩小", instructions);
+            Assert.Contains("-Section covers", instructions);
+            Assert.Contains("MOMOKA_PROBE_COVER_FRAMES=1", instructions);
         });
         Test("主页媒体库静态封面：保留去白边修复，关闭覆盖恢复描边", () =>
         {

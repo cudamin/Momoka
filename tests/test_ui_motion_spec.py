@@ -137,7 +137,7 @@ class UiMotionSpecTests(unittest.TestCase):
         guide = (DOCS / "前端一致性.md").read_text(encoding="utf-8")
         for fragment in ("DetailViewModel.StateConfirmed", "PosterCard.EpisodeStatus", "ResumeRemoval",
                          "MoviePilotMediaManagementDialog", "旧图淡出 500ms", "CardArtwork.SuppressArrival",
-                         "同词同分类刷新", "相邻行", "CardItem.SwitchLibraryShape"):
+                         "同词同分类刷新", "相邻行", "LibraryPage.RecentSearch", "CardItem.SwitchLibraryShape"):
             self.assertIn(fragment, guide)
         source = (DOCS / "源码结构.md").read_text(encoding="utf-8")
         for filename in ("HomeViewModel.Resume.cs", "ResumeRemoval.cs", "LibraryPage.Display.cs", "LibraryPage.RecentSearch.cs"):
@@ -148,13 +148,18 @@ class UiMotionSpecTests(unittest.TestCase):
         progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"^### 279\. ", ledger, re.M)), 1)
         self.assertEqual(re.findall(r"^### (\d+)\. 界面微动效（", ledger, re.M), ["279"])
-        self.assertIn("### 273. 重复实现精简", ledger)
+        for entry in ("273. 重复实现精简", "276. 主页媒体库新增胶片流影和极光山海",
+                      "277. 订阅与媒体详情剧情随背景图下沿放宽", "278. MoviePilot 订阅详情评分卡和右上角菜单"):
+            self.assertEqual(ledger.count(f"### {entry}"), 1)
         batch = ledger.split("### 279. 界面微动效", 1)[1].split("\n### ", 1)[0]
         self.assertIn("本条仍开放", batch)
         log = progress.split("## 2026-12-15 界面微动效（批次 279", 1)[1].split("\n## ", 1)[0]
         for section in (batch, log):
             self.assertIn("本地整合，待统一验收", section.splitlines()[0])
             self.assertIn("`578298d`", section)
+            self.assertIn("artifacts/motion-merge-20261215/", section)
+            self.assertIn("20261215-171451-micro-motion` 12/12", section)
+            self.assertIn("20261215-170336-library-paging` 7/7", section)
             self.assertRegex(section, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*3964.43 ms")
 
 

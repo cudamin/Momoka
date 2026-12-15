@@ -16,9 +16,9 @@ internal static class StartupArgsTests
     {
         Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>
         {
-            foreach (var parent in new[] { ShellProbeSections.Library, ShellProbeSections.Music })
+            foreach (var (parent, controls) in new[] { (ShellProbeSections.Library, "library-controls"),
+                (ShellProbeSections.Music, "music-controls"), (ShellProbeSections.DetailCards, "detail-layout") })
             {
-                var controls = parent + "-controls";
                 string[] args = ["--probe-shell", "--probe-section", controls, "--screen=-2"];
                 StartupArgs.ValidateShellProbe(args);
                 var selected = StartupArgs.ShellProbeSectionFilter(args)!;
@@ -53,6 +53,24 @@ internal static class StartupArgsTests
             StartupArgs.ValidateShellProbe(["--probe-shell", "--probe-section", "moviepilot-resources", "--screen=-2"]);
             Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
                 ["--probe-shell", "--probe-section", "moviepilot-resources", "--play"]));
+        });
+        Test("MoviePilot 订阅详情探针：隔离页面布局与菜单回归", () =>
+        {
+            var args = new[] { "--probe-shell", "--probe-section", "moviepilot-subscription-detail", "--screen=-2" };
+            StartupArgs.ValidateShellProbe(args);
+            Assert.True(ShellProbeSections.IsKnown("MOVIEPILOT-SUBSCRIPTION-DETAIL"));
+            Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.MoviePilotSubscriptionDetail));
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            const string detail = ShellProbeSections.MoviePilotSubscriptionDetail;
+            const string parent = ShellProbeSections.MoviePilot;
+            Assert.True(selected.SetEquals([detail]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(selected, detail, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(selected, parent, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(new HashSet<string> { parent }, detail, false));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(new HashSet<string> { parent, detail }, detail, false));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(null, detail, false));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
         });
         Test("独占播放探针：两个本地素材单独解析并拒绝正常启动混用", () =>
         {

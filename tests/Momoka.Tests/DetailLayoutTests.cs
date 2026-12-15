@@ -11,6 +11,18 @@ internal static class DetailLayoutTests
     public static void Register()
     {
         StoreDetailTailProbeEvidenceTests.Register();
+        Test("商店剧情首行中线到达图底才加宽，未排版或无图时保持原宽", () =>
+        {
+            Assert.False(DetailHero.OverviewBelowBackdrop(367, 24, 380));
+            Assert.True(DetailHero.OverviewBelowBackdrop(368, 24, 380));
+            Assert.True(DetailHero.OverviewBelowBackdrop(369, 24, 380));
+            Assert.True(DetailHero.OverviewBelowBackdrop(370, 24, DetailHero.StoreBackdropHeight(1088, 520)));
+            Assert.False(DetailHero.OverviewBelowBackdrop(370, 24, DetailHero.StoreBackdropHeight(1240, 520)));
+            Assert.False(DetailHero.OverviewBelowBackdrop(370, 24, DetailHero.StoreBackdropHeight(760, 520)));
+            Assert.False(DetailHero.OverviewBelowBackdrop(370, 24, 0));
+            Assert.False(DetailHero.OverviewBelowBackdrop(0, 24, 10));
+            Assert.False(DetailHero.OverviewBelowBackdrop(double.NaN, 24, 380));
+        });
         Test("商店内容留白：宽窄断点和小窗回退", () =>
         {
             foreach (var width in new[] { double.NaN, 0, 360, 599 }) Assert.Equal(32d, DetailHero.StorePageInset(width));

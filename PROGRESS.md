@@ -1,6 +1,12 @@
 ## 2026-12-15 界面微动效（批次 279，本地整合，待统一验收）
 
-从 `8429686` 合入 `dsh-4c51dfae-4b4e` 的 `578298d`，原批次 273 与重复实现精简重号，改为 279。合并时保留按需创建海报操作层，换卡时先让旧回执失效，只清理已创建的图标。首页回归用未加载操作层的普通卡复现空引用，修正后 142/142 通过。分支工作树仍用于本次会话并保存未归档实证，待清理。未推送或发布，待统一验收。
+从 `8429686` 合入 `dsh-4c51dfae-4b4e` 的 `578298d`，原批次 273 与重复实现精简重号，改为 279。合并时保留按需创建海报操作层，换卡时先让旧回执失效，只清理已创建的图标。首页回归用未加载操作层的普通卡复现空引用，修正后 142/142 通过。在 `d6cebed` 上继续整合主线 `1b36dc4`，保留第 276 至 278 批。原分支和集成树的实证分别归入主树 `artifacts/motion-merge-20261215/` 下的 `branch/` 与 `integration/`。未推送或发布，待统一验收。
+
+整合时修复键盘焦点仍在原卡、续播重读后操作层却消失的问题。键盘聚焦显示操作层，指针命中仍取决于悬停。重读后先检查操作层再请求焦点。将最近搜索转场拆到 `LibraryPage.RecentSearch.cs`，恢复搜索专项编译，补查离页只停止一次。集成树 `regressions/motion-final/summary.json` 记录 13 组专项全部通过，搜索 62/62。Release x64 编译零警告、零错误。报告中的 HEAD 为合并前的 `d6cebed`，实测已包含 `1b36dc4` 的代码。
+
+同一程序在主屏严格运行 `probes/20261215-171451-micro-motion` 12/12、`probes/20261215-170336-library-paging` 7/7，均正常退出。截图见各目录 `screens/logs/`，采样见 `receipts/`。千片库三轮首帧中位数 36.86 ms、帧间隔 P95 中位数 17.86 ms、容器峰值 45、工作集峰值 383.36 MiB，均在原预算内。
+
+保留 `094751`、`152110` 焦点失败和 `163444` 断言全过但进程退出码为 −1073741189 的报告。最新主线上的 `170108` 待播补位采样从 43 ms 跳到 335 ms，缺少中帧。`170819` 未捕获订阅提交动画，`171236` 队列确认未生效，760 宽截图未见对话框。后续同版复测通过，原因未定，统一验收复查。
 
 以下实证均来自分支工作树 `.agents/worktrees/dsh-4c51dfae-4b4e`，基点 `f94b78b`。`1322512`、`048d4b4` 固定千片库基线与双开关中断。`5e943bf`、`313fc55`、`9762be1` 按回执确认影视状态与媒体管理结果。`1abbfd3` 只核对发生移除的续播来源，`3611782`、`5b32852` 修复最近搜索与空态，`ba22b46` 恢复换视图锚点和选择。`e3e2282`、`1a9770e`、`22702cd` 覆盖当前集、音乐收藏与切歌。见[逐项实证及性能预算](docs/界面微动效任务书.md#分支验收记录)和[待交付批次](docs/待交付批次.md)。
 
@@ -9,6 +15,55 @@
 `c221517` 和 `7f981dc` 修正静止窗口分页、缓存与深返回检查，`f4a34af` 在换模板前移交焦点。分页诊断、页面契约、架构复测分别通过 82、509、10 项。`shell-pass17.txt` 记录 Release x64 0 警告、0 错误。`probes/20261215-012416-library-paging` 7/7，关动画两轮往返保持第 451 项焦点与第 452 项选择。千片库首帧 49.80 ms、帧间隔 P95 20.49 ms、容器峰值 45、工作集峰值 463.92 MiB，均符合事前预算。
 
 `b84f732`、`004039d` 让深返回检查在前插补页后重新核对原片下标，等下页追加和滚动落定后再精确定位。Release x64 0 警告、0 错误，`regressions/motion-19/summary.json` 分页诊断 86 项、架构 10 项通过。`probes/20261215-033021-performance` 14/14，四种来源返回后保持偏移 −17 DIP，原页和卡片复用 10 次，搜索往返 12 次。详情竖滚 207 帧，P95 为 34.86 ms，最长间隔 3818.37 ms，第 8 次缓存返回布局 3964.43 ms。统一验收时复查长停顿，实测负载和各次失败见任务书。
+
+## 2026-12-15 MoviePilot 订阅详情评分卡与更多菜单（批次 278，已合入本地 master）
+
+- 分支 `dsh-9a750b68-d990` 位于 `.agents/worktrees/dsh-9a750b68-d990`，基点 `f94b78b`。`2810774` 增加订阅详情实屏入口，原 MoviePilot 分区仍运行同三项。`435f0f7` 让资料卡随正文宽度重排，把「更多」移到右上角。以分支末次提交 `48a57fd` 合入 `45c687c`，未推送、未发布。
+- 合并时保留主树已集中到 `ShellNavigationProbe.cs` 的分区注册。三条订阅详情用例既能单跑，也能随 MoviePilot 整组运行。商店模式按第 277 批的图底规则调整剧情宽度，切回沉浸模式恢复正文宽度上限。首次页面契约 524/525，修正初始限宽并移除重复赋值后 525/525，补了切换模式的实窗断言。
+- 主树使用同一组构建和测试命令，Shell、主测试和四个专项构建均为 0 警告、0 错误。主测试八组 228/228，订阅状态在沙箱返回 0x80070032 后使用本机同一构建重跑 49/49，订阅回归 163/163，布局 106/106，订阅设置 85/85，架构 10/10。门禁自测 54 项及脚本检查通过。六个项目改动文件的空白检查退出 0，Shell 有工作区加载提示。日志位于 `artifacts/subscription-merge-278/`，原分支下述产物的归档根目录为其中的 `source/`，校验清单见 `source-sha256.csv`。
+- 主树整合后的 x64 Release 开发件用 `tools/probe-gate.ps1 -Exe <本树程序> -Section moviepilot-subscription-detail,detail-layout -Screen 0 -Strict -CopyScreenshots` 运行，主屏 5/5。两组范围和程序摘要已核对，截图可见 360 与 1136 DIP 菜单、各档分列、长公司名换行、1420 DIP 右栏和剧情随图底位置收放。见 `artifacts/probes/merge-278-detail/`。
+- 原分支 `dotnet build <项目> -c Release -p:Platform=x64 --no-restore -warnaserror` 编译 Shell 和主测试，均为 0 警告、0 错误，两处 Core 摘要相同。`moviepilot-subscription-page-state-fixture` 47/47，`moviepilot-subscription-fixture` 161/161，启动参数、详情、订阅、外观与结构等八组 225/225。`dotnet run --project tests/<专项> -c Release --no-build --no-restore` 运行页面契约 507/507、布局 106/106、订阅设置 85/85，架构专项传入本树 Shell 程序集后 10/10。各组有重叠，日志在 `artifacts/subscription-layout/final/`。`tools/probe-gate.ps1 -Mode selftest` 51 项通过，包含拒绝将详情报告当作整个 MoviePilot 报告。
+- 原分支 x64 Release 开发件按[订阅详情实屏命令](docs/开发与验证.md#现行规范先读这里)运行，主屏严格检查 3/3。匿名电影详情在 520、760、1136 DIP 下分别排成一、二、三列，1420 DIP 恢复右栏。503–505 DIP 检查片名换行边界，360 和 1136 DIP 下右上角菜单均完整展开。剧集详情中长公司名在行内换行，12 张演员卡片等图时有流光，图片到达后停止。
+- 复核 `artifacts/probes/subscription-r5/` 的 9 张截图，程序、程序集、报告和范围清单的摘要均与回执一致。回执生成于 09:42（北京时间），早于两次提交。此处仅记原分支存档。
+- 较早的 `artifacts/probes/subscription-r3/` 整个 MoviePilot 分区为 36/39。演员流光检查改为逐个核对当前列表索引，已在详情分区通过。另两项未复测，分别是首页混排时轮播折叠阈值从 1128.8 变为 0，以及剧资源整理清单等待排序菜单展开超时。跨屏缩放、物理键鼠、触摸、读屏、高对比度和真实服务未验证。
+
+## 2026-12-15 订阅与媒体详情剧情宽度（批次 277，原分支编号 273，已合入本地 master）
+
+在本地 master 的 `1e0118b` 上合入 `dsh-c7afdd5d-5ae2`（工作树 `.agents/worktrees/dsh-c7afdd5d-5ae2`，基点 `f94b78b`，产品与测试提交 `8ceb68b`，末次提交 `574c8ae`）。保留主页动态封面说明。批次 273 已用于重复实现精简，剧情自适应顺延为 277，见[待交付批次](docs/待交付批次.md)。本条仍开放。
+
+- 主树首次编译报 CS0246，详情布局探针的 `Rect` 缺少主树精简时移除的 `Windows.Foundation` 引用。补回该文件的引用后，用 `dotnet build <项目> -c Release --no-restore -nr:false` 构建 x64 Shell、主测试、页面契约及架构专项，均为 0 警告、0 错误。
+- 在主树用下方分支记录中的相同测试命令与参数重跑，主测试五组 207/207、页面契约 525/525、架构 10/10。详情操作及订阅状态两组在沙箱中以 0x80070032 退出，使用本机同一构建重跑分别为 114/114、49/49。合计 905/905，无跳过。`tools/probe-gate.ps1 -Mode selftest` 通过 51 个路径。日志和原分支归档校验清单见主树 `artifacts/merge-574c8ae/`。本次仅本地合并，未重跑实窗探针、发布或推送。
+
+以下是原分支的实测及体验记录，原 `artifacts/overview/` 归档在主树 `artifacts/merge-574c8ae/source/overview/`。
+
+- 用 `dotnet restore Momoka.sln --configfile nuget.config` 还原，`dotnet build <项目> -c Release --no-restore` 构建 Shell、主测试、页面契约及架构专项，0 警告、0 错误。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- --group DetailLayoutTests StartupArgsTests MoviePilotMediaDetailTests ItemDetailTests DevelopmentStructureTests` 205/205。相同入口传 `detail-action-readiness-fixture`、`moviepilot-subscription-page-state-fixture` 和本树 Shell DLL、树根，分别 111/111、47/47。页面契约 507/507，架构专项 10/10。`tools/probe-gate.ps1 -Mode selftest` 通过 51 个路径。改动文件空白、脚本编码语法检查通过。
+- `tools/probe-gate.ps1 -Section detail-layout -Exe <本树程序> -CopyScreenshots -Strict` 使用匿名背景与长剧情，改变标语行数，在 360、760、1024、1088、1240 DIP 间缩放。旧版两项失败，见 `before/`。其他树占用桌面时按原锁等待，释放后新版 `after/` 和桌面体验 `preview/` 均为主屏 2/2。1024 宽时两行剧情从 x=96 起排，订阅页文字跨度从 518 增至 756 像素，媒体页从 504 增至 616 像素。按两行文字区内 RGB 三通道均大于 160 的最左右像素计，背景仍重叠的两个对照画面宽度不变。见 `widths.csv`、`comparison.png` 和各次 `screens/logs/` 原图。未移动指针，未跑片名悬停、真实服务器或播放。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 剧情自适应` 校验 551 个文件，省略 libmpv。桌面 `剧情自适应.lnk` 的目标和工作目录已回读，指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe` 和所在目录。四幅剧情区与 Release 运行图逐像素一致。
+
+## 2026-12-15 主页媒体库动态封面（批次 276，原分支编号 273，已合入本地 master）
+
+- 本地 master 在 `8429686` 上合入分支末次提交 `9656775`。批次 273 已用于重复实现精简，动态封面顺延为 276。保留主树的全局引用、公共 PNG 编码方法和探针分区，接入动态封面设置与悬停用例。
+- 主树用 `dotnet build <项目> -c Release --no-restore` 编译 x64 Shell、主测试、设置探针契约和架构项目，均为 0 警告、0 错误。用 `dotnet run --project <项目> -c Release --no-build --no-restore -- <参数>` 验证。`home-library-cover-fixture` 33/33、`settings-applicability-fixture` 42/42、`settings-storage-fixture` 236/236、`ui-language-fixture` 9/9、`--group AgreementsTests DevelopmentStructureTests HomeLibraryCoverTests` 40/40、设置探针契约 52/52、架构 10/10，均无跳过。封面、适用性及设置探针契约传本树 Shell DLL 和根目录，架构传同一 DLL。日志见 `artifacts/merge-9656775/`。
+- 额外运行 `settings-page-state-fixture`（传各自的 DLL 与根目录），合并前主树 `8429686` 的独立编译副本和合并后均为 90/96，6 项失败名称及首条错误相同。涉及打格子两项、设置分类一项，以及缓存页重入三项。缓存页已调用 `RefreshWindowsHdrAsync`，原断言仅允许保存状态同步和音频设备刷新。对照见 `baseline-settings-page-state-fixture.log` 和 `settings-page-state-fixture.log`，未更改相关断言。
+- 本轮仅本地合并，未重跑实窗探针、未发布或推送。本条仍开放。以下分支报告与截图已保存在主树 `artifacts/merge-9656775/source/`，对应原分支的 `artifacts/`。桌面体验记录只描述分支当时的状态。
+
+### 来源分支记录
+
+- 在 `.agents/worktrees/dsh-c6092cd2-e029` 的分支 `dsh-c6092cd2-e029` 上从 `f94b78b` 提交 `b58e23a`。设置 → 主页 → 媒体库封面开启覆盖后，可选「动态 · 胶片流影」和「动态 · 极光山海」。前者用同源的最多九张不同海报组成两条反向移动的胶片，后者直接绘制山海和流动极光，无需图片。主页卡片与悬停预览共用绘制逻辑，标题固定。原三款静态预设和覆盖开关默认值不变。下文按来源分支当时的编号和状态保留记录。
+- 用 `dotnet build <项目> -c Release --no-restore` 编译本树 x64 Shell、Momoka.Tests、Momoka.ArchitectureTests 和 Momoka.SettingsProbeContractTests，均为 0 警告、0 错误。`dotnet format whitespace . --folder --verify-no-changes --include <本次 16 个 C# 文件>` 通过。以下日志在 `artifacts/cover/`，构建记录见 `Shell-build-e.log`、`Tests-build-d.log`、`Momoka.ArchitectureTests-build-c.log` 和 `SettingsProbe-build-final.log`。
+- `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- <专项>` 中，`home-library-cover-fixture` 28/28、`settings-applicability-fixture` 38/38（均追加本树 Release 的 Momoka.dll 和仓库根目录），`settings-storage-fixture` 233/233、`ui-language-fixture` 9/9，`--group AgreementsTests DevelopmentStructureTests HomeLibraryCoverTests` 36/36。换用架构测试项目传入同一 DLL 得到 10/10，设置探针契约项目重新编译后传入 DLL 和仓库根目录得到 46/46。各项跳过 0，见 `*-run-final.log` 和 `settings-probe-rebuilt-final.log`。
+- 在 Windows 主屏工作区 2560×1392 用 `tools/probe-gate.ps1 -Section covers -Exe <本树 Release 的 Momoka.exe> -Strict -CopyScreenshots -ArchiveDirectory artifacts/probes/cover-d` 复测 14/14，未跑其他 245 项。用匿名数据驱动设置开关和下拉框，返回主页检查五个入口。胶片取九张不同海报，极光取图为零，两层反向位移均超过 2 像素。应用内关动画后画面停止，重新开启后继续运动。关闭覆盖恢复原图并保留选择。五款预设均检查悬停预览。报告见 `artifacts/probes/cover-d/summary.json`，设置截图见同目录 `screens/logs/settings-home-library-cover-film-drift.png`。
+- 同一 DLL 在 `MOMOKA_PROBE_COVER_FRAMES=1` 下录制的 `artifacts/probes/cover-c/` 为 12/14。新增设置切换流程通过，MoviePilot 剧集入口原卡或悬停预览缺少预设封面，图片选择页本地上传按钮被裁切。未改代码再次运行即上面的 14/14，两处原因待查。两份报告的程序集 SHA256 均为 `1C104F34305E3C7A78BEE98C6B21C76730656E533F4E168FEC731E2A752B3C8B`。主页渲染截图见 `cover-c/screens/logs/` 的 `home-film-drift-moving.png`、`home-aurora-moving.png`。`py artifacts/cover/preview.py artifacts/probes/cover-c` 用两组各 72 帧的实跑画面生成 `artifacts/cover/Momoka-动态封面.gif`，每组帧均不同，标题位置稳定。
+- 额外运行 `settings-page-state-fixture`，同样传入 DLL 和仓库根目录，93/96。用 `git archive` 导出基点 `f94b78b` 至 `artifacts/b0/` 独立编译，复现相同三项失败。打格子最近结果为空、验证中复点用例设置字段时报空引用、MoviePilot 分类仍期待已移除的豆瓣项。对照 `settings-page-state-fixture-run-final.log` 与 `settings-page-baseline.log` 第 99 至 111 行，未改相关断言。
+- 未连接真实服务、写入服务器或起播。未切换系统动画、高对比度和多种缩放比例，未测真实指针悬停时序。根目录缺 `libmpv-2.dll`，未做完整发布。首次检查因检测到另一个实例而暂缓体验发布。补验项目见[待交付批次](docs/待交付批次.md)。
+- 用户要求桌面入口后，核对运行实例位于另一棵工作树，未占用本树体验目录。在 `1154be3` 执行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 动态封面`，551 个文件共 197.7 MB，资源、许可与依赖检查通过。用 `WScript.Shell` 回读桌面 `动态封面.lnk`，目标为本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其父目录，启动参数为空。原 `Momoka.lnk` 的 SHA256 未变。用 `py -` 核对批次 273 的目标和提交与回执相符。见 `artifacts/cover/desktop-preview-publish.log` 和 `artifacts/cover/desktop-link.json`。仅供界面体验，未通过快捷方式启动程序。
+- 用 `py -` 执行本批次断言，核对两份记录的编号、基点、提交、预设及证据路径，逐项统计两次 `shell-probe.json` 的通过数，并与各自汇总和本树 DLL 校验值比对。四张截图可读，对比动图为 928×356、72 帧。`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`py tools/check-report-credentials.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1` 和 `git diff --check` 均通过。
+- 用户反馈胶片移动时有锯齿和闪烁。`712969d` 将普通静态海报按 41 DIP 格宽预缩小，让左右各 2 DIP 渐变到胶片底色，渐变外沿放进缝隙，降低齿孔反差。两条胶片仍反向移动，标题静止。订阅入口切换到叠卡或九宫格时恢复 130 DIP，取消旧尺寸请求。GIF、APNG 仍保留原生像素。
+- 本树按上面的 Release 命令重编 Shell、主测试、设置契约和架构测试，均为 0 警告、0 错误。新版尚未编完时有一次夹具读到旧程序集，缺新增属性，28/29。最终程序 `home-library-cover-fixture` 30/30、`settings-applicability-fixture` 38/38、设置契约 46/46、架构 10/10、上述三组主测试 38/38，跳过均为 0，8 个 C# 文件格式检查通过。日志见 `artifacts/cover/` 的 `film-build-d.log`、`film-d-*.log` 和 `film-c-architecture-build.log`。
+- 仍用上述主屏 `covers` 命令，设 `MOMOKA_PROBE_COVER_FRAMES=1`，归档至 `artifacts/probes/film-d/`，14/14。核对九张匿名海报解码宽度、两层反向移动、关闭动画、恢复和悬停。`summary.json` 的程序集 SHA256 为 `15EDB68CBDC6123CBFEACE6AFB5525D24C8CDEBCD85A905AFB265C3FEE4B3FF1`。主页渲染图见 `screens/logs/home-film-drift-moving.png`。未测试真实服务、其他缩放比例或播放。
+- 用含 NumPy 和 Pillow 的 Python 运行 `artifacts/cover/film-quality.py artifacts/probes/film-d`，与 `cover-c` 同素材、同主屏、每组 72 张 208×117 渲染帧，每约 80 毫秒采样。各次库配色和起始位置可能不同。固定采样区内，排除暗缝后，亮度四邻域二阶差绝对值超过 130 的点数，上下轨每千像素分别从 46.21、36.32 降至 3.36、1.79。沿轨道对齐后相邻帧的亮度均方根差中位数从 3.755、4.692 降至 1.435、1.514。两轨均有 71 对移动帧。该指标只衡量样本的边缘和帧间变化。
+- 对照 `artifacts/cover/` 内 `cover-c-quality.json` 与 `film-a-quality.json` 到 `film-d-quality.json`。只加位图缓存未见改善，预缩小后格间边缘仍有跳变，渐变与格子同宽时下轨残差升至 4.807，最终将外沿移到缝中后两轨均达到本次观察目标（每千像素少于 6 个强跳变点，残差低于 4）。用 `py artifacts/cover/film-comparison.py artifacts/probes/cover-c artifacts/probes/film-d` 生成 `artifacts/cover/胶片流影-实跑对比.webp`，两倍整数放大，逐帧验证无损且标题位置稳定。
+- 在 `712969d` 运行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 动态封面 -OutputRoot <本树 artifacts/film-preview>`，551 个文件共 197.7 MB，资源、许可与依赖检查通过。桌面入口回读为 `artifacts/film-preview/publish/win-x64/Momoka.exe`，工作目录为其父目录，参数为空。原 `Momoka.lnk` 哈希未变。见 `artifacts/cover/film-desktop-publish.log` 和 `artifacts/cover/film-desktop-link.json`。仅供本地界面体验，缺少播放组件，未启动该快捷方式。用 `py -` 同时核对批次 273、报告与动图、桌面回读和体验程序集哈希。
 
 ## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 275）
 
