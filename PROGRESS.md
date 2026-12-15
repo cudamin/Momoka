@@ -1,3 +1,14 @@
+## 2026-12-16 0.4.5 预发布（GitHub Pre-release，不含商店包）
+
+- **用户令与目标**：「打包发布新版本」「继续，不发正式版」。目标提交 `8ef6ed1`，发行号 `0.4.5`（程序集／文件版本 `0.4.5.0`），渠道为 GitHub `Pre-release`，不生成商店 MSIX；上一版 `v0.4.4`（`6ab66e6`）保持 `Latest`。
+- **日志复查与崩溃修复**：`artifacts/maintenance/log-review.json` 覆盖 396 个 `app-*.log` 分卷（32 个新分卷、43 个已轮转覆盖缺口）。12-14 19:03 日志两条 ERROR 为点返回时 `Frame.NavigationFailed was unhandled` 与 `Frame.GoBack` `ArgumentException`，随后进程退出；`0fa9db0` 在 `ShellPage` 将导航失败标记已处理并记日志、返回／前进／面包屑返回异常兜底保留当前页。`NavigationStateTests` 30/30（临时回退修复时 29/30 失败，证明用例捕获旧错误）；`ShellChromeTests` 新增源码契约，与 `UpdateTests` 合计 23/23。
+- **升版**：`c7d933c` 将 `Directory.Build.props` 升到 `0.4.5`／`0.4.5.0`，`NOTICE.txt` 源码标签改 `v0.4.5`，批准载荷同步 NOTICE 4,502 字节、`286634efcc4c5dfa93ced0b87f7df35d1abbb239dd544dc8fca0ed801091b337`；`tools/test-mpv-payload.ps1 -Phase release-045b` **183/183**。
+- **闸门 1**：`tools/quality.ps1` **12/12**（`artifacts/quality/20261215-235245`），Release x64 0 警告 0 错误。
+- **闸门 2**：主测试 **5,958/5,958**（`artifacts/release-0.4.5/main-test.log`）；全量专项 `-All -IncludeExternal -ExcludeSuite Momoka.Tests` 首跑 78 套 2 失败（`DanmakuSourceBoundaryTests` 一条源码契约未跟探针挂载重构，`c20f791` 更新；`DetailImageArrivalTests` 构建锁文件残留），重跑 **78/78 套通过、5,234 例、0 失败 0 跳过 0 延期**（`artifacts/regressions/20261215-162654260-956ddafcfb26431b8c58174e6acae1a7/summary.json`）。
+- **闸门 3**：候选件 `artifacts/candidates/release-0.4.5-20261216-0238` 551 文件 296.1 MB，`verify-publish` 通过。待切换正式目录、刷新快捷方式并打 ZIP／EXE。
+- **闸门 4**：自检 191 项中「服务器控制台」WebView2 渲染进程崩溃（`run-9c122a0f902840d88c2c07b9a521f6c9`，0 缺失 0 新增 1 降级），同命令对 0.4.4 旧发布件复现同样失败（`run-8df0c85fea814ab697607db12bc0f534`）；诊断参数 `--no-sandbox` 下 191/191 全过（`run-b87211702d184208b9ceda3a5f36ebfd`）。全量探针 `20261216-015917-all` 266 项 242 过 24 红（已知 12、新增 12、修复 21）；12 条新增红逐分区复跑：library 55/56（仅登记的默认不跑商店预告项环境红）、accounts 6/6、moviepilot 39/40（1 条探针 `_query` 漂移修正后通过，1 条基线已知红）、settings 31/31、library-paging 7/7、performance 13/14（1 条基线已知红），最终候选 `8ef6ed1` 上 moviepilot 复跑 39/40 新增红 0（`artifacts/probes/20261216-024524-moviepilot`）。
+- **提交**：`c7d933c`（升版）、`0fa9db0`（返回崩溃修复）、`c20f791`（探针源码契约）、`8ef6ed1`（搜索弹层探针取消令牌读取）。待切换、打包、推送与 Pre-release 后补记实际产物与上传结果。
+
 ## 2026-12-15 GitHub 仓库封面（已合并）
 
 工作树 `.codex/worktrees/momoka-social-cover/Momoka`，分支 `codex/momoka-social-cover`，基于 `5d9138e`，封面提交 `4dcb542`。用原创山湖插画和两行文字替换多张截图。已合入本地 master，未上传 GitHub。
