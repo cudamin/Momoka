@@ -1,3 +1,11 @@
+## 2026-12-15 MoviePilot 订阅详情评分卡与更多菜单（批次 278，待合并）
+
+- 分支 `dsh-9a750b68-d990` 位于 `.agents/worktrees/dsh-9a750b68-d990`，基点 `f94b78b`。`2810774` 增加订阅详情实屏入口，原 MoviePilot 分区仍运行同三项。`435f0f7` 让资料卡随正文宽度重排，把「更多」移到右上角。未合并、未推送、未发布。
+- 本树 `dotnet build <项目> -c Release -p:Platform=x64 --no-restore -warnaserror` 编译 Shell 和主测试，均为 0 警告、0 错误，两处 Core 摘要相同。`moviepilot-subscription-page-state-fixture` 47/47，`moviepilot-subscription-fixture` 161/161，启动参数、详情、订阅、外观与结构等八组 225/225。`dotnet run --project tests/<专项> -c Release --no-build --no-restore` 运行页面契约 507/507、布局 106/106、订阅设置 85/85，架构专项传入本树 Shell 程序集后 10/10。各组有重叠，日志在 `artifacts/subscription-layout/final/`。`tools/probe-gate.ps1 -Mode selftest` 51 项通过，包含拒绝将详情报告当作整个 MoviePilot 报告。
+- 本树 x64 Release 开发件按[订阅详情实屏命令](docs/开发与验证.md#现行规范先读这里)运行，主屏严格检查 3/3。匿名电影详情在 520、760、1136 DIP 下分别排成一、二、三列，1420 DIP 恢复右栏。503–505 DIP 检查片名换行边界，360 和 1136 DIP 下右上角菜单均完整展开。剧集详情中长公司名在行内换行，12 张演员卡片等图时有流光，图片到达后停止。
+- 复核 `artifacts/probes/subscription-r5/` 的 9 张截图，程序、程序集、报告和范围清单的摘要均与回执一致。回执生成于 09:42（北京时间），早于两次提交。此次仅核对存档，没有重新构建或运行探针。
+- 较早的 `artifacts/probes/subscription-r3/` 整个 MoviePilot 分区为 36/39。演员流光检查改为逐个核对当前列表索引，已在详情分区通过。另两项未复测，分别是首页混排时轮播折叠阈值从 1128.8 变为 0，以及剧资源整理清单等待排序菜单展开超时。跨屏缩放、物理键鼠、触摸、读屏、高对比度和真实服务未验证。
+
 ## 2026-12-14 高刷屏弹幕回退到片源帧率（批次 272，已合入本地 master）
 
 - **来源与合并。** 来源树 `.agents/worktrees/dsh-168dead2-5935`，分支 `dsh-168dead2-5935`，基点 `4480574`，产品提交 `0970385` 和验证记录 `63bea61` 合入本地 `master`，合并前主树为 `868674b`。原编号 270 与九项微动效重号，合并时改为 272。未推送、未发布，原快捷方式不变。来源树仍由当前会话使用，分支与工作树待清理。以下分支证据在来源树 `artifacts/danmaku-fps/`。按随包 mpv [D3D11 源码](https://github.com/mpv-player/mpv/blob/afd386480c27e8556e9fdef503a9ca82ab754d4f/video/out/d3d11/context.c) 的 `d3d11_swap_buffers` 核对 Present 间隔。调整仅在本次播放期间生效。
