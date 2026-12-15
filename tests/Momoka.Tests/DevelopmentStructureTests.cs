@@ -137,6 +137,8 @@ internal static class DevelopmentStructureTests
             Assert.False(overview.Contains("固定薄白面", StringComparison.Ordinal), "商店模式不能写成固定白面");
 
             var frontend = File.ReadAllText(Path.Combine(docs, "前端一致性.md"));
+            Assert.Contains("首行中线到达背景图下沿", frontend);
+            Assert.Contains("-Section detail-layout", File.ReadAllText(Path.Combine(docs, "开发与验证.md")));
             Assert.Contains("飞牛隐藏", frontend);
             Assert.Contains("本机整理.md", frontend);
             Assert.False(frontend.Contains("| 本地媒体与本地库 |", StringComparison.Ordinal),

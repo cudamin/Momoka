@@ -1,3 +1,16 @@
+## 2026-12-15 订阅与媒体详情剧情宽度（批次 277，原分支编号 273，已合入本地 master）
+
+在本地 master 的 `1e0118b` 上合入 `dsh-c7afdd5d-5ae2`（工作树 `.agents/worktrees/dsh-c7afdd5d-5ae2`，基点 `f94b78b`，产品与测试提交 `8ceb68b`，末次提交 `574c8ae`）。保留主页动态封面说明。批次 273 已用于重复实现精简，剧情自适应顺延为 277，见[待交付批次](docs/待交付批次.md)。本条仍开放。
+
+- 主树首次编译报 CS0246，详情布局探针的 `Rect` 缺少主树精简时移除的 `Windows.Foundation` 引用。补回该文件的引用后，用 `dotnet build <项目> -c Release --no-restore -nr:false` 构建 x64 Shell、主测试、页面契约及架构专项，均为 0 警告、0 错误。
+- 在主树用下方分支记录中的相同测试命令与参数重跑，主测试五组 207/207、页面契约 525/525、架构 10/10。详情操作及订阅状态两组在沙箱中以 0x80070032 退出，使用本机同一构建重跑分别为 114/114、49/49。合计 905/905，无跳过。`tools/probe-gate.ps1 -Mode selftest` 通过 51 个路径。日志和原分支归档校验清单见主树 `artifacts/merge-574c8ae/`。本次仅本地合并，未重跑实窗探针、发布或推送。
+
+以下是原分支的实测及体验记录，原 `artifacts/overview/` 归档在主树 `artifacts/merge-574c8ae/source/overview/`。
+
+- 用 `dotnet restore Momoka.sln --configfile nuget.config` 还原，`dotnet build <项目> -c Release --no-restore` 构建 Shell、主测试、页面契约及架构专项，0 警告、0 错误。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- --group DetailLayoutTests StartupArgsTests MoviePilotMediaDetailTests ItemDetailTests DevelopmentStructureTests` 205/205。相同入口传 `detail-action-readiness-fixture`、`moviepilot-subscription-page-state-fixture` 和本树 Shell DLL、树根，分别 111/111、47/47。页面契约 507/507，架构专项 10/10。`tools/probe-gate.ps1 -Mode selftest` 通过 51 个路径。改动文件空白、脚本编码语法检查通过。
+- `tools/probe-gate.ps1 -Section detail-layout -Exe <本树程序> -CopyScreenshots -Strict` 使用匿名背景与长剧情，改变标语行数，在 360、760、1024、1088、1240 DIP 间缩放。旧版两项失败，见 `before/`。其他树占用桌面时按原锁等待，释放后新版 `after/` 和桌面体验 `preview/` 均为主屏 2/2。1024 宽时两行剧情从 x=96 起排，订阅页文字跨度从 518 增至 756 像素，媒体页从 504 增至 616 像素。按两行文字区内 RGB 三通道均大于 160 的最左右像素计，背景仍重叠的两个对照画面宽度不变。见 `widths.csv`、`comparison.png` 和各次 `screens/logs/` 原图。未移动指针，未跑片名悬停、真实服务器或播放。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 剧情自适应` 校验 551 个文件，省略 libmpv。桌面 `剧情自适应.lnk` 的目标和工作目录已回读，指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe` 和所在目录。四幅剧情区与 Release 运行图逐像素一致。
+
 ## 2026-12-15 主页媒体库动态封面（批次 276，原分支编号 273，已合入本地 master）
 
 - 本地 master 在 `8429686` 上合入分支末次提交 `9656775`。批次 273 已用于重复实现精简，动态封面顺延为 276。保留主树的全局引用、公共 PNG 编码方法和探针分区，接入动态封面设置与悬停用例。

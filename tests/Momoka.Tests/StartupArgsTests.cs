@@ -16,9 +16,9 @@ internal static class StartupArgsTests
     {
         Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>
         {
-            foreach (var parent in new[] { ShellProbeSections.Library, ShellProbeSections.Music })
+            foreach (var (parent, controls) in new[] { (ShellProbeSections.Library, "library-controls"),
+                (ShellProbeSections.Music, "music-controls"), (ShellProbeSections.DetailCards, "detail-layout") })
             {
-                var controls = parent + "-controls";
                 string[] args = ["--probe-shell", "--probe-section", controls, "--screen=-2"];
                 StartupArgs.ValidateShellProbe(args);
                 var selected = StartupArgs.ShellProbeSectionFilter(args)!;
