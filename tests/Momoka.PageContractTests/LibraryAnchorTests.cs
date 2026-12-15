@@ -15,6 +15,7 @@ internal static class LibraryAnchorTests
             ("empty-recovery-does-not-cancel-new-anchor-owner", EmptyThenNewOwner),
             ("query-replacement-clears-only-old-owner", QueryReplacement),
             ("new-request-zero-offset-does-not-reuse-old-scroll", ZeroOffset),
+            ("wall-anchors-left-without-overwriting-scroll", WallAnchor),
             ("layout-unload-invalidates-queued-scroll-correction", LayoutUnload),
             ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor)
         };
@@ -165,6 +166,30 @@ internal static class LibraryAnchorTests
         Call(page, "ApplyPendingScroll");
         Check(scroll.VerticalOffset == 0, "new zero-offset request must return an already-used scroller to its top");
         Check(Get<double?>(page, "_pendingScroll") is null, "the zero-offset request must be consumed");
+    }
+
+    private static void WallAnchor()
+    {
+        var page = Page("old");
+        page.ViewModel.WindowStart = 0;
+        var first = new Microsoft.UI.Xaml.Controls.ScrollView { VerticalOffset = 120 };
+        page.CardWall.ScrollView = first;
+        page.LoadWall();
+        Check(first.HorizontalAnchorRatio == 0 && first.VerticalOffset == 120, "卡片墙未从行首选锚点或改写了滚动位置");
+        first.VerticalOffset = 65;
+        page.LoadWall();
+        page.ViewModel.ChangeQuery();
+        page.DispatcherQueue.Drain();
+        Check(first.VerticalOffset == 65 && Get<double?>(page, "_pendingScroll") is null, "不能覆盖后续用户滚动");
+
+        var next = new Microsoft.UI.Xaml.Controls.ScrollView();
+        page.CardWall.ScrollView = next;
+        Check(next.HorizontalAnchorRatio == 0 && next.VerticalOffset == 0, "新模板必须沿用行首锚定并保持页首");
+        page.UnloadWall();
+        var detached = new Microsoft.UI.Xaml.Controls.ScrollView();
+        page.CardWall.ScrollView = detached;
+        page.DispatcherQueue.Drain();
+        Check(double.IsNaN(detached.HorizontalAnchorRatio), "离页后不得修改新滚动器");
     }
 
     private static void LayoutUnload()

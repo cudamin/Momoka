@@ -366,8 +366,8 @@ internal sealed partial class ShellNavigationProbe
             Call(shell, "GoBack");
             await UntilAsync(() => shell.ActiveContentReady);
             var libraryPage = (LibraryPage)frame.Content;
-            var history = frame.BackStack.Count;
-            var forward = frame.ForwardStack.Count;
+            var history = frame.BackStack.ToArray();
+            var forward = frame.ForwardStack.ToArray();
             await LayoutAtClientSizeAsync(shell, 760, 650);
             await LayoutAsync(libraryPage);
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：从 1240 拉窄到 760，
@@ -387,11 +387,25 @@ internal sealed partial class ShellNavigationProbe
             await ScrollProbeAsync(scroll, Math.Min(120, scroll.ScrollableHeight));
             Require(scroll.VerticalOffset > 0, $"侧栏没有滚动：offset={scroll.VerticalOffset:0.0}/{scroll.ScrollableHeight:0.0}");
             var offset = scroll.VerticalOffset;
+            async Task ToggleWallAsync(bool store, string step)
+            {
+                await ToggleAsync(store);
+                Step(step);
+                Require(ReferenceEquals(libraryPage, frame.Content) && ReferenceEquals(scroll, wall.ScrollView)
+                    && history.SequenceEqual(frame.BackStack) && forward.SequenceEqual(frame.ForwardStack),
+                    $"{step} 切换侧栏时替换了页面、滚动器或导航记录");
+                Require(Math.Abs(offset - scroll.VerticalOffset) < 1,
+                    $"{step} 切换侧栏改变了滚动位置：{offset:R}/{scroll.VerticalOffset:R}");
+            }
+            var maxDrift = 0d;
             var steps = new List<string>();
             void Step(string why)
             {
                 var focus = FocusManager.GetFocusedElement(shell.XamlRoot) as FrameworkElement;
-                steps.Add($"{why}: off={scroll.VerticalOffset:0.#}, width={wall.ActualWidth:0.#}, cols={libraryPage.ViewModel.GridColumns}, height={scroll.ExtentHeight:0.#}, focus={focus?.GetType().Name}/{focus?.Name}");
+                maxDrift = Math.Max(maxDrift, Math.Abs(scroll.VerticalOffset - offset));
+                var anchor = scroll.Content is ItemsRepeater repeater && scroll.CurrentAnchor is UIElement element
+                    ? repeater.GetElementIndex(element) : -1;
+                steps.Add($"{why}: off={scroll.VerticalOffset:0.#}, width={wall.ActualWidth:0.#}, cols={libraryPage.ViewModel.GridColumns}, height={scroll.ExtentHeight:0.#}, focus={focus?.GetType().Name}/{focus?.Name}, anchor={anchor}");
             }
             void ViewChanged(ScrollView sender, object args) => Step("change");
             void Bringing(ScrollView sender, ScrollingBringingIntoViewEventArgs e) => Step($"bring {e.TargetVerticalOffset}");
@@ -400,11 +414,12 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 Step("start");
-                await ToggleAsync(false);
-                Step("immersive");
-                await ToggleAsync(true);
-                await LayoutAsync(shell);
-                Step("store");
+                await ToggleWallAsync(false, "immersive");
+                await SaveProbeScreenAsync("sidebar-wall-immersive-screen.png");
+                await ToggleWallAsync(true, "store");
+                await SaveProbeScreenAsync("sidebar-wall-store-screen.png");
+                await ToggleWallAsync(false, "immersive-again");
+                await ToggleWallAsync(true, "store-again");
             }
             finally
             {
@@ -412,11 +427,7 @@ internal sealed partial class ShellNavigationProbe
                 scroll.BringingIntoView -= Bringing;
                 File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "sidebar-scroll.txt"), steps);
             }
-            Require(ReferenceEquals(libraryPage, frame.Content) && history == frame.BackStack.Count
-                && forward == frame.ForwardStack.Count && Math.Abs(offset - scroll.VerticalOffset) < 1,
-                $"开关侧栏丢失页面、返回记录或滚动位置：page={ReferenceEquals(libraryPage, frame.Content)} "
-                + $"history={history}/{frame.BackStack.Count} forward={forward}/{frame.ForwardStack.Count} "
-                + $"offset={offset:R}/{scroll.VerticalOffset:R} extent={scroll.ExtentHeight:R} viewport={scroll.ViewportHeight:R}");
+            Require(maxDrift < 1, $"切换侧栏过程中滚动位置最大偏移 {maxDrift:R} DIP");
             Require(!nav.IsPaneOpen && Math.Abs(host.ActualWidth - 56) < 1, "窄窗进商店模式没有收成图标栏");
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：收着的时候把窗口拉宽
             // 也不许自己展开，拉回来也不许自己变档；开合只归标题栏那颗折叠键。
@@ -459,6 +470,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("sidebar-collapsed-600-screen.png");
 
             var toggle = Get<Button>(shell, "NavToggleButton");
+            var beforeOpen = VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).ToHashSet();
             Require(toggle.Visibility == Visibility.Visible, "侧栏在屏上时导航开关没出现");
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(shell);
@@ -466,11 +478,16 @@ internal sealed partial class ShellNavigationProbe
                 && host.Visibility == Visibility.Visible
                 && Get<Border>(shell, "SidebarOverlayBackdrop").Visibility == Visibility.Visible
                 && Get<Border>(shell, "SidebarDismissScrim").Visibility == Visibility.Visible,
-                "600px LeftMinimal 覆盖抽屉未正确展开");
+                $"600px LeftMinimal 覆盖抽屉未正确展开：pane={nav.IsPaneOpen} mode={nav.PaneDisplayMode} host={host.Visibility} width={host.ActualWidth:R}");
+            Require(Math.Abs(host.ActualWidth - nav.OpenPaneLength) < 1 && fixture.Settings.Ui.SidebarExpanded == true,
+                "窄窗展开后抽屉宽度或保存的开合偏好不符");
+            // 原生抽屉仍在滑入时 IsPaneOpen 已为真。等整行到达宿主左沿，再核对图标、裁剪和标题栏。
+            var drawerHome = Get<NavigationViewItem>(shell, "SidebarHome");
+            await UntilAsync(() => drawerHome.ActualWidth > 0 && Math.Abs(Left(drawerHome, host)) < 1);
+            DumpSidebarLayout(shell, "600 minimal expanded");
             AssertSidebarGeometry(shell, host, true);
             Require(Get<Grid>(shell, "SidebarHost").Background is SolidColorBrush { Color.A: > 0 and < 0xFF },
                 "侧边栏那层加深的面色不见或变成了实心/全透明");
-            DumpSidebarLayout(shell, "600 minimal expanded");
             var title = Get<StackPanel>(shell, "TitleActions");
             var account = Get<Button>(shell, "AccountButton");
             Require(Top(title, shell) + title.ActualHeight <= HomePage.ChromeHeight + 1,
@@ -486,10 +503,17 @@ internal sealed partial class ShellNavigationProbe
                 && Left(toggle, shell) >= Left(backButton, shell) + backButton.ActualWidth
                 && Top(toggle, shell) + toggle.ActualHeight <= HomePage.ChromeHeight + 1,
                 "媒体库页上「返回 · 折叠」的次序不对");
-            await SaveProbeScreenAsync("sidebar-expanded-600-screen.png");
+            // SplitView 在抽屉外用透明路径接收点按。只声明本次展开产生的透明层，其他弹层仍由拍屏守卫拒绝。
+            var dismiss = VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).Single(popup =>
+                !beforeOpen.Contains(popup) && popup.Child is Grid { Background: null, Children.Count: > 0 } layer
+                && Math.Abs(layer.ActualWidth - shell.ActualWidth) < 1 && Math.Abs(layer.ActualHeight - shell.ActualHeight) < 1
+                && layer.Children.All(child => child is Microsoft.UI.Xaml.Shapes.Path
+                { Fill: SolidColorBrush { Color.A: 0 }, Stroke: null, Data: PathGeometry }));
+            await SaveProbeScreenAsync("sidebar-expanded-600-screen.png", dismiss);
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(shell);
-            Require(!nav.IsPaneOpen && host.Visibility == Visibility.Collapsed
+            Require(!nav.IsPaneOpen && !dismiss.IsOpen && host.Visibility == Visibility.Collapsed
+                && fixture.Settings.Ui.SidebarExpanded == false
                 && Get<Border>(shell, "SidebarDismissScrim").Visibility == Visibility.Collapsed,
                 "600px LeftMinimal 抽屉收起后未隐藏");
             AssertSidebarGeometry(shell, host, true);
@@ -693,10 +717,10 @@ internal sealed partial class ShellNavigationProbe
         {
             await (Task)Call(shell, "EnterShellAsync")!;
             await LayoutAsync(shell);
-            await Task.Delay(200);
-
             var host = Get<Grid>(shell, "SidebarHost");
             var nav = Get<NavigationView>(shell, "Sidebar");
+            // 启动先按图标栏排版，初始开合由 120 ms 防抖计时器决定，随后才有对应的布局。
+            await UntilAsync(() => nav.IsPaneOpen && Math.Abs(host.ActualWidth - host.Width) < 1);
             Require(host.Visibility == Visibility.Visible && Math.Abs(host.ActualWidth - 256) < 1,
                 $"启动时侧栏没有展开：显示 {host.Visibility}、宽 {host.ActualWidth:0}、pane={nav.IsPaneOpen}、"
                     + $"外壳宽 {shell.ActualWidth:0}");
@@ -885,8 +909,7 @@ internal sealed partial class ShellNavigationProbe
 
         // 标题栏左上那两颗（返回、折叠）的字形要和栏里那几项的图标落在同一条竖线上（用户 2026-10-13：
         // 「关闭导航没和下面对齐」，2026-11-13 又钉了一次：「返回键出现时要和下面那一列对齐」）。
-        // 两档的图标中线不一样（展开 32、收成图标栏 28，见 ShellPage.Sidebar.cs 的 ApplySidebarLayout），
-        // 而那一排的缩进跟着档走，所以两档都该对得上 —— 容差 3 像素，钉的是「不再差一整格」。
+        // 展开、图标栏与窄窗抽屉的目标中线均为 28 DIP，允许 3 DIP 的字形误差。
         if (paneVisible && Get<NavigationViewItem>(shell, "SidebarHome").Icon is { ActualWidth: > 0 } homeIcon)
         {
             var railCentre = Left(homeIcon, shell) + homeIcon.ActualWidth / 2;
@@ -1273,6 +1296,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture(new SubscriptionProbeServer { Poster = await FixtureImageAsync(400, 600) });
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = false;
+        fixture.Settings.Ui.SidebarExpanded = false;
         var picture = await FixtureImageAsync(400, 600);
         var movies = Enumerable.Range(0, 3).Select(index => new EmbyItem
         {
@@ -1313,8 +1337,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 ResizeProbeClient(width, 650);
                 var navView = Get<NavigationView>(shell, "Sidebar");
-                navView.IsPaneOpen = false;
                 await LayoutAsync(shell);
+                Require(!navView.IsPaneOpen && navView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
+                    && Math.Abs(shell.ActualWidth - width) < 1, $"预览未进入 {width} DIP 图标栏");
                 // 图标栏条目多到要滚动：这正是用户报「悬浮框跑到最上面」的那一档 —— 预览跟的库项在栏底。
                 var scrollers = Descendants(navView).OfType<ScrollViewer>().ToArray();
                 foreach (var scroller in scrollers)

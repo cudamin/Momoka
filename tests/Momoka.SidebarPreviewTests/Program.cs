@@ -675,6 +675,10 @@ internal static class Program
             var standalone = Between(probe, "    private async Task SidebarLibraryPreviewAsync()", "    private async Task InspectLibraryPreviewAsync(");
             Assert.Contains("fixture.Settings.Ui.EnableImmersive = false;", standalone);
             Assert.DoesNotContain(".SidebarMode", standalone);
+            Assert.Contains("fixture.Settings.Ui.SidebarExpanded = false;", standalone);
+            Assert.DoesNotContain("navView.IsPaneOpen =", standalone);
+            Assert.Contains("new[] { 760, 641 }", standalone);
+            Assert.Contains("navView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact", standalone);
             Assert.Contains("await InspectLibraryPreviewAsync(shell, fixture, tag, width);", standalone);
             var helper = Between(probe, "    private async Task InspectLibraryPreviewAsync(", "\n}\n");
             Assert.Contains("Call(shell, \"ShowLibraryPreviewAsync\", previewItem, moviesTag)", helper);

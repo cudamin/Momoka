@@ -61,6 +61,7 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public event Action<ScrollView, object>? ViewChanged;
         public void RaiseViewChanged() => ViewChanged?.Invoke(this, EventArgs.Empty);
+        public double HorizontalAnchorRatio { get; set; } = double.NaN;
         public double ViewportHeight { get; set; } = 100;
         public double ExtentHeight { get; set; } = 500;
         public double VerticalOffset { get; set; }
