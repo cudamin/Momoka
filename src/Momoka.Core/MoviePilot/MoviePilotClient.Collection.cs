@@ -18,7 +18,6 @@ public sealed partial class MoviePilotClient
             || !int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
             || parsed < 0)
             throw new MoviePilotException("MoviePilot 订阅历史总数格式不正确，请刷新重试");
-        if (!reply.Success) throw new MoviePilotException(MoviePilotReply.Rejected);
-        return new(reply.Data, parsed);
+        return new(reply.RequireData(), parsed);
     }
 }

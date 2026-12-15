@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -52,7 +53,6 @@ public sealed partial class NotificationsViewModel : PageViewModel
 {
     private const string Category = "通知";
 
-    private EmbySession? _session;
     private ISettingsService? _settings;
 
     private bool _stopReportEnabled;
@@ -63,10 +63,7 @@ public sealed partial class NotificationsViewModel : PageViewModel
 
     internal string? SourceKey { get; private set; }
 
-    private bool Live => _lifetime is { IsCancellationRequested: false } && _scope is { IsAvailable: true } scope
-        && scope.Connection.ServerKind == MediaServerKind.Emby
-        && ServerAccess.CanAdminister(MediaServerKind.Emby, scope.IsAdministrator)
-        && (SourceKey is not null || scope.IsCurrent);
+    private bool Live => _lifetime is { IsCancellationRequested: false } && IsCurrentSession;
 
     internal bool IsCurrentSession => _scope is { IsAvailable: true } scope
         && scope.Connection.ServerKind == MediaServerKind.Emby
@@ -129,7 +126,6 @@ public sealed partial class NotificationsViewModel : PageViewModel
         _scope = sourceKey is { Length: > 0 }
             ? session.Sources.FirstOrDefault(source => string.Equals(source.Key, sourceKey, StringComparison.Ordinal))
             : session.IsSignedIn ? session.Capture() : null;
-        _session = session;
         _settings = settings;
 
         _stopReportEnabled = settings.Settings.Playback.StopReportEnabled;
@@ -249,14 +245,23 @@ public sealed partial class NotificationsViewModel : PageViewModel
         DeleteCommand.NotifyCanExecuteChanged();
     }
 
-    [RelayCommand(CanExecute = nameof(CanAdd))]
-    private async Task AddNotificationAsync()
+    private bool CanUse([NotNullWhen(true)] NotificationRow? row) => CanRun && row is not null && Entries.Contains(row);
+
+    private async Task RunAsync(Func<string> failure, Func<EmbySessionScope, CancellationToken, Task> action)
     {
-        if (!CanAdd) return;
+        // Busy 会同步通知页面，先记住发起操作时的来源和页面生命周期。
         var scope = _scope!;
         var token = _lifetime!.Token;
         Busy = true;
-        try
+        try { await action(scope, token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { /* 页面离开或来源失效时静默取消。 */ }
+        catch (Exception error) { if (Current(scope, token)) Report(failure(), error); }
+        finally { if (Current(scope, token)) Busy = false; }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAdd))]
+    private Task AddNotificationAsync() => !CanAdd ? Task.CompletedTask :
+        RunAsync(static () => "添加通知失败", async (scope, token) =>
         {
             var services = await scope.ExecuteAsync((client, ct) => client.GetNotificationServicesAsync(ct), token).ConfigureAwait(true);
             EnsureCurrent(scope, token);
@@ -268,64 +273,29 @@ public sealed partial class NotificationsViewModel : PageViewModel
             var service = services.Count == 1 ? services[0]
                 : await (PickService?.Invoke(services) ?? Task.FromResult<NotificationServiceInfo?>(null)).ConfigureAwait(true);
             EnsureCurrent(scope, token);
-            if (service is null) return;
-            var context = await BuildEditorContextAsync(scope, token, service.Id, true, null).ConfigureAwait(true);
-            EnsureCurrent(scope, token);
-            if (ShowEditor is { } show) await show(context).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (Current(scope, token)) Report("添加通知失败", error); }
-        finally { if (Current(scope, token)) Busy = false; }
-    }
+            if (service is not null) await OpenEditorAsync(scope, token, service.Id).ConfigureAwait(true);
+        });
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private Task RefreshAsync() => ReloadAsync();
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task EditAsync(NotificationRow? row)
-    {
-        if (!CanRun || row is null || !Entries.Contains(row)) return;
-        var scope = _scope!;
-        var token = _lifetime!.Token;
-        Busy = true;
-        try
-        {
-            var context = await BuildEditorContextAsync(scope, token,
-                row.Info.NotifierKey ?? "", false, row.Info.Clone()).ConfigureAwait(true);
-            EnsureCurrent(scope, token);
-            if (ShowEditor is { } show) await show(context).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (Current(scope, token)) Report("打开通知编辑器失败", error); }
-        finally { if (Current(scope, token)) Busy = false; }
-    }
+    private Task EditAsync(NotificationRow? row) => !CanUse(row) ? Task.CompletedTask :
+        RunAsync(static () => "打开通知编辑器失败", (scope, token) =>
+            OpenEditorAsync(scope, token, row.Info.NotifierKey ?? "", row.Info.Clone()));
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task TestAsync(NotificationRow? row)
-    {
-        if (!CanRun || row is null || !Entries.Contains(row)) return;
-        var scope = _scope!;
-        var token = _lifetime!.Token;
-        Busy = true;
-        try
+    private Task TestAsync(NotificationRow? row) => !CanUse(row) ? Task.CompletedTask :
+        RunAsync(() => $"测试通知没有发出去（{row.DisplayName}）", async (scope, token) =>
         {
             await scope.ExecuteAsync((client, ct) => client.TestNotificationAsync(row.Info.Clone(), ct), token).ConfigureAwait(true);
             EnsureCurrent(scope, token);
             Notify(null, $"已让服务器发了一条测试通知（{row.DisplayName}）—— 到目的地看看收到没有。", InfoBarSeverity.Success);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (Current(scope, token)) Report($"测试通知没有发出去（{row.DisplayName}）", error); }
-        finally { if (Current(scope, token)) Busy = false; }
-    }
+        });
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task DeleteAsync(NotificationRow? row)
-    {
-        if (!CanRun || row is null || !Entries.Contains(row)) return;
-        var scope = _scope!;
-        var token = _lifetime!.Token;
-        Busy = true;
-        try
+    private Task DeleteAsync(NotificationRow? row) => !CanUse(row) ? Task.CompletedTask :
+        RunAsync(static () => "删除通知失败", async (scope, token) =>
         {
             var confirmed = await ConfirmAsync("删除通知",
                 $"确定删除通知「{row.DisplayName}」吗？此后这些事件不再转发，删除不能撤销。", "删除").ConfigureAwait(true);
@@ -334,11 +304,7 @@ public sealed partial class NotificationsViewModel : PageViewModel
             await scope.ExecuteAsync((client, ct) => client.DeleteNotificationAsync(row.Info.Id ?? "", ct), token).ConfigureAwait(true);
             EnsureCurrent(scope, token);
             await ReloadAsync().ConfigureAwait(true);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (Current(scope, token)) Report("删除通知失败", error); }
-        finally { if (Current(scope, token)) Busy = false; }
-    }
+        });
 
     private bool Current(EmbySessionScope scope, CancellationToken token) =>
         Live && !token.IsCancellationRequested && ReferenceEquals(scope, _scope);
@@ -348,10 +314,11 @@ public sealed partial class NotificationsViewModel : PageViewModel
         if (!Current(scope, token)) throw new OperationCanceledException(token);
     }
 
-    private async Task<NotificationEditorContext> BuildEditorContextAsync(
-        EmbySessionScope scope, CancellationToken token, string notifierKey, bool isNew, UserNotificationInfo? entry)
+    private async Task OpenEditorAsync(
+        EmbySessionScope scope, CancellationToken token, string notifierKey, UserNotificationInfo? entry = null)
     {
         EnsureCurrent(scope, token);
+        var isNew = entry is null;
         if (isNew)
             entry = await scope.ExecuteAsync((client, ct) => client.GetNotificationDefaultsAsync(notifierKey, ct), token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
@@ -362,7 +329,7 @@ public sealed partial class NotificationsViewModel : PageViewModel
         EnsureCurrent(scope, token);
         var devices = await TryAsync((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationDevicesAsync(inner), ct), "设备", token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
-        return new NotificationEditorContext(entry, isNew, Categories, users, libraries, devices,
+        var context = new NotificationEditorContext(entry, isNew, Categories, users, libraries, devices,
             SaveAsync: async saved =>
             {
                 EnsureCurrent(scope, token);
@@ -385,6 +352,8 @@ public sealed partial class NotificationsViewModel : PageViewModel
                 EnsureCurrent(scope, token);
                 return true;
             });
+        EnsureCurrent(scope, token);
+        if (ShowEditor is { } show) await show(context).ConfigureAwait(true);
     }
 
     private static async Task<List<T>?> TryAsync<T>(Func<CancellationToken, Task<List<T>>> fetch, string what, CancellationToken token)

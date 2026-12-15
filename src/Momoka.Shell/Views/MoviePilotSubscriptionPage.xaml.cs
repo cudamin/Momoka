@@ -71,6 +71,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     public MoviePilotSubscriptionPage()
     {
         InitializeComponent();
+        StoreTrailer = CreateStoreTrailer();
         _posterArrival = CreatePosterArrival();
         // 资源搜索这一页不再自己铺结果（用户令 2026-11-22「舍弃当前的订阅详情页资源搜索界面」）：
         // 点搜索只在本页弹站点表，确认后交给外壳跳到搜索页的 MoviePilot 资源／MoviePilot 字幕。
@@ -607,7 +608,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         _posterArrival = null;
         _trailerMenu?.Hide();
         StopStoreTrailer();
-        _trailerFailed = null;
+        StoreTrailer.ClearFailure();
         _storeAmbientBrush.Clear();
         _storeTint.Clear();
         StoreBackdropSides.Background = null;

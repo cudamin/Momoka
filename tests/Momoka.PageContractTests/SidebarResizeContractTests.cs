@@ -73,7 +73,14 @@ internal static class SidebarResizeContractTests
             Assert.Contains("PersistSidebarExpanded();", toggle, "折叠键没有把用户的选择写回设置");
             Assert.Contains("Settings.Ui.SidebarExpanded = Sidebar.IsPaneOpen;", source);
             Assert.Contains("_settings.Save();", source);
-            Assert.Contains("Sidebar.IsPaneOpen = !Sidebar.IsPaneOpen;", source);
+            var prepare = MethodBody(toggle, "if (MinimalSidebar && !Sidebar.IsPaneOpen)");
+            Assert.Contains("SidebarHost.Width = Sidebar.OpenPaneLength;", prepare);
+            Assert.Contains("SidebarHost.Visibility = Visibility.Visible;", prepare);
+            Assert.Contains("SidebarHost.UpdateLayout();", prepare);
+            var flip = toggle.IndexOf("Sidebar.IsPaneOpen = !Sidebar.IsPaneOpen;", StringComparison.Ordinal);
+            Assert.True(flip > toggle.IndexOf("SidebarHost.UpdateLayout();", StringComparison.Ordinal)
+                && flip < toggle.IndexOf("PersistSidebarExpanded();", StringComparison.Ordinal),
+                "窄窗必须先完成抽屉布局，再开合并保存最终选择");
             Assert.DoesNotContain("_sidebarWide", source);
         });
 

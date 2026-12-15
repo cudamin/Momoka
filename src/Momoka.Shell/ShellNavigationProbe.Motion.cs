@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -43,14 +42,8 @@ internal sealed partial class ShellNavigationProbe
                         RunTimeTicks = TimeSpan.FromSeconds(120).Ticks,
                         ImageTags = new() { ["Primary"] = "motion-marker-fixture" }
                     });
-                    fixture.Transport.Reply = (request, _) =>
-                    {
-                        Require(request.Method == HttpMethod.Get, "动效候选只允许匿名读取");
-                        if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-                        return Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal)
-                            ? Json(new ItemsResult { Items = [item], TotalRecordCount = 1 }) : FakeTransport.Standard(request));
-                    };
+                    fixture.Transport.Reply = WithImages(_ => picture, (_, path) => path.EndsWith("/Items", StringComparison.Ordinal)
+                        ? Json(new ItemsResult { Items = [item], TotalRecordCount = 1 }) : null, "动效候选只允许匿名读取");
                     var request = new LibraryRequest
                     {
                         Services = fixture.Services,

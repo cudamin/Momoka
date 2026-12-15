@@ -46,13 +46,8 @@
             <x:Double x:Key="ContentDialogMaxWidth">1040</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
-    <Grid x:Name="ResourcePanel" Width="940" MaxHeight="660" RowSpacing="12" SizeChanged="OnPanelSizeChanged">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="ResourcePanel" Width="940" MaxHeight="660" RowSpacing="12" SizeChanged="OnPanelSizeChanged"
+        RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Spacing="8">
             <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
             <local:WrapRow Spacing="8">

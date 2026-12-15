@@ -666,7 +666,8 @@ internal static class SettingsPageStateTests
             CheckCardOrder("音频输出", "输出设备", "响度", "直通");
             CheckCardOrder("字幕", "字幕", "字幕外观", "编码与画面", "实时字幕翻译", "服务与密钥", "译文外观");
             CheckCardOrder("弹幕", "弹幕", "来源与聚合", "显示与外观", "类型与屏蔽");
-            CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载", "Bangumi 打格子", "豆瓣自动标记在看 / 已看", "同步通知");
+            CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载", "Bangumi 打格子", "同步通知");
+            Assert.False(sections.Any(section => fixture.Get<string>(section, "Title").Contains("豆瓣", StringComparison.Ordinal)));
             CheckCardOrder("关于", "关于", "启动", "更新", "网络", "文件与缓存", "备份与恢复");
             var retired = new[] { "应用凭据", "使用自己的应用凭据", "AppId", "AppSecret", "弹弹play 开发者中心" };
             var danmakuLabels = sections.Where(section => fixture.Get<string>(section, "Category") == "弹幕")

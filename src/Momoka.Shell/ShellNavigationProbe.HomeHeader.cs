@@ -26,8 +26,7 @@ internal sealed partial class ShellNavigationProbe
         var readings = new List<string>();
         try
         {
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, [library], null));
-            home = (HomePage)frame.Content;
+            home = NavigateProbeHome(frame, fixture, [library]);
             await UntilAsync(() => home.IsReady && home.HomeRows.OfType<CardShelf>().Any(shelf => shelf.HomeKey == HomeLayout.Resume));
             await LayoutAsync(home);
             var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");

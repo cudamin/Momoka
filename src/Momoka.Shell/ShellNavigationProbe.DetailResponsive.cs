@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
@@ -12,20 +11,16 @@ internal sealed partial class ShellNavigationProbe
     // 单集列表与单集详情各自按需覆盖，未指定的路径继续走标准匿名应答。
     private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> DetailReplies(
         EmbyItem[] items, Func<string, byte[]> image, EmbyItem? listedEpisode = null,
-        (int Count, string Prefix)? similar = null, string? getOnlyMessage = null) => (request, _) =>
+        (int Count, string Prefix)? similar = null, string? getOnlyMessage = null) => WithImages(image, (_, path) =>
     {
-        if (getOnlyMessage is not null) Require(request.Method == HttpMethod.Get, getOnlyMessage);
-        var path = request.RequestUri!.AbsolutePath;
-        if (path.Contains("/Images/", StringComparison.Ordinal))
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image(path)) });
         foreach (var item in items)
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
+            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Json(item);
         if (listedEpisode is not null && path.EndsWith("/Episodes", StringComparison.Ordinal))
-            return Task.FromResult(Json(new { Items = new[] { listedEpisode } }));
+            return Json(new { Items = new[] { listedEpisode } });
         if (similar is { } row && path.EndsWith("/Similar", StringComparison.Ordinal))
-            return Task.FromResult(Items(row.Count, row.Count, row.Prefix));
-        return Task.FromResult(FakeTransport.Standard(request));
-    };
+            return Items(row.Count, row.Count, row.Prefix);
+        return null;
+    }, getOnlyMessage);
 
     private static Func<string, byte[]> DetailImages(byte[] poster, byte[] backdrop) =>
         path => path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop;

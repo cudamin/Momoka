@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.UI.Dispatching;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -19,12 +18,8 @@ internal sealed partial class ShellNavigationProbe
             return movie;
         }).ToArray();
         var poster = await FixtureImageAsync(160, 240);
-        fixture.Transport.Reply = (request, _) => Task.FromResult(
-            request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) }
-                : Query(request, "ParentId") == libraryId
-                    ? Json(new { Items = Query(request, "Limit") == "0" ? [] : movies, TotalRecordCount = movies.Length })
-                    : FakeTransport.Standard(request));
+        fixture.Transport.Reply = WithImages(_ => poster, (request, _) => Query(request, "ParentId") == libraryId
+            ? Json(new { Items = Query(request, "Limit") == "0" ? [] : movies, TotalRecordCount = movies.Length }) : null);
         await fixture.SelectAsync("library-resize.invalid");
 
         var window = _window ?? throw new InvalidOperationException("探针窗口尚未创建");
@@ -38,15 +33,8 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(760, 850);
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名媒体库缩放",
-                ParentId = libraryId,
-                CollectionType = "movies",
-                Section = LibrarySection.Items,
-                Source = fixture.Session.Capture()
-            }), "匿名媒体库导航失败");
+            var request = fixture.LibraryRoot("匿名媒体库缩放", libraryId, "movies", fixture.Session.Capture());
+            Require(frame.Navigate(typeof(LibraryPage), request), "匿名媒体库导航失败");
             var page = (LibraryPage)frame.Content;
             await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == movies.Length);
             await LayoutAsync(page);
@@ -171,9 +159,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             ResizeInspect(original.Width, original.Height);
             if (restoreMaximized) window.ToggleMaximize();
             await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "library-wall-resize-frames.txt"), readings);

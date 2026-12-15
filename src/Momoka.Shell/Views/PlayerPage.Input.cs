@@ -1150,13 +1150,23 @@ public sealed partial class PlayerPage : IWin32KeySink
         MaximizeGlyph.Foreground = ReferenceEquals(hot, MaximizeButton) ? ink : rest;
     }
 
-    // ---- 底部那一排按钮（进度条上方）------------------------------------------------
-    //
-    // 悬停/按下两档与右上那几颗同一套（用户令 2026-09-29「集成模式进度条上方的按钮，鼠标移动到按钮上时
-    // 背景过于透明，请参考右上角的按钮进行修改」）。底与前景那半归框架的 Button 模板：那四个键按在这一行
-    // 的行字典里（见 PlayerPage.xaml 的 TransportRow），模板进两态就取用。图标墨色这半只能走这里 ——
-    // 理由与右上那句相同：模板换的是 ContentPresenter.Foreground，FontIcon 的 Foreground 不从那里继承下来
-    // （2026-09-27 实测）。
+    // 在切换 RequestedTheme 和首次布局前，只挂一次。PaintPalette（包括高对比度）原地改色。
+    // 倍速是文字，也需要模板前景。关闭和跳过保留各自的 XAML 资源。
+    private void WireButtonBrushes()
+    {
+        var transport = new[] { TransportLeft, TransportMiddle, TransportRight }
+            .SelectMany(group => group.Children.OfType<Button>());
+        var hover = Resources["PlayerStripHoverBrush"];
+        var pressed = Resources["PlayerStripPressedBrush"];
+        var ink = Resources["PlayerStripHoverInkBrush"];
+        foreach (var button in transport.Append(PinButton).Append(MinimizeButton).Append(MaximizeButton))
+        {
+            button.Resources["ButtonBackgroundPointerOver"] = hover;
+            button.Resources["ButtonBackgroundPressed"] = pressed;
+            button.Resources["ButtonForegroundPointerOver"] = ink;
+            button.Resources["ButtonForegroundPressed"] = ink;
+        }
+    }
 
     /// <summary>
     /// 指针在这一排里动一下：把**压着的那一颗**的图标换成深色，其余几颗回白。

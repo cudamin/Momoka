@@ -12,7 +12,8 @@ internal sealed partial class ShellNavigationProbe
     /// 复用设置搜索的隔离窗口，验证真实模板的背景和焦点线，并拍元数据表单。
     /// 只聚焦控件，不发送鼠标输入、不点保存、不调用真实服务器。
     /// </summary>
-    private async Task InputThemeControlsAsync(Window window, SettingsPage page, IntPtr handle, UiTheme theme, int width)
+    private async Task InputThemeControlsAsync(SettingsPage page, UiTheme theme, int width,
+        Func<string, FrameworkElement, Task> captureAsync)
     {
         var reads = new StringBuilder();
         try
@@ -35,7 +36,7 @@ internal sealed partial class ShellNavigationProbe
             AssertRadius(searchInput, "设置搜索内层");
             await FocusAsync(searchInput, "设置搜索");
             await AssertTextBorderAsync(searchInput, "设置搜索");
-            await CaptureAsync($"settings-search-focus-{theme.Id}-{width}", page);
+            await captureAsync($"settings-search-focus-{theme.Id}-{width}", page);
 
             // 窄窗还存在分类 ComboBox；按业务行名称选同一控件，不能随布局改成验证分类选择器。
             var combo = Descendants(page).OfType<ComboBox>()
@@ -59,16 +60,15 @@ internal sealed partial class ShellNavigationProbe
             AssertRadius(numberInput, "数字框内层");
             await FocusAsync(numberInput, "数字框");
             await AssertTextBorderAsync(numberInput, "数字框");
-            await CaptureAsync($"settings-inputs-{theme.Id}-{width}", page);
+            await captureAsync($"settings-inputs-{theme.Id}-{width}", page);
 
-            // 点空白处恢复：页面把焦点交给卡片区的滚动区（SettingsPage.OnSettingsPointerPressed），
-            // 输入框随即失焦、从侧栏色回到输入玻璃。这里直接走同一个落点，验证的是那条恢复路径本身；
-            // 指针点击如何路由到处理器由 Reader 的源码检查覆盖。
+            // 空白处按下走页面实际的焦点恢复入口，滚动区默认不在 Tab 顺序中。
             var scroll = Get<ScrollViewer>(page, "SettingsScroll");
-            scroll.Focus(FocusState.Programmatic);
+            page.OnSettingsPointerPressed(scroll);
             try
             {
-                await UntilAsync(() => TextFrame(numberInput).Background is SolidColorBrush rest
+                await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), scroll)
+                    && TextFrame(numberInput).Background is SolidColorBrush rest
                     && rest.Color == controlFill && !TextFocusSettled(numberInput, TextFrame(numberInput)));
             }
             catch (TimeoutException error)
@@ -77,7 +77,7 @@ internal sealed partial class ShellNavigationProbe
                     $"{theme.Id}/{width}/数字框 失焦后没有回到官方控件面；{Describe(numberInput, TextFrame(numberInput))}", error);
             }
             reads.AppendLine($"数字框失焦恢复：控件面={controlFill}");
-            await CaptureAsync($"settings-inputs-restored-{theme.Id}-{width}", page);
+            await captureAsync($"settings-inputs-restored-{theme.Id}-{width}", page);
 
             await LayoutSettingsAsync(page, "播放行为");
             var pathInput = Descendants(page).OfType<TextBox>().Single(control =>
@@ -85,7 +85,7 @@ internal sealed partial class ShellNavigationProbe
             AssertRadius(pathInput, "设置文本输入框");
             await FocusAsync(pathInput, "设置文本输入框");
             await AssertTextBorderAsync(pathInput, "设置文本输入框");
-            await CaptureAsync($"settings-text-radius-{theme.Id}-{width}", page);
+            await captureAsync($"settings-text-radius-{theme.Id}-{width}", page);
             await LayoutSettingsAsync(page, "主页");
             searchInput = Descendants(search).OfType<TextBox>().Single();
 
@@ -102,7 +102,7 @@ internal sealed partial class ShellNavigationProbe
                 await FocusAsync(nameBox, "元数据名称");
                 await AssertTextBorderAsync(nameBox, "元数据名称");
                 Require(nameBox.Text == name, "聚焦更换主题改变了表单值");
-                await CaptureAsync($"metadata-inputs-{theme.Id}-{width}", dialog);
+                await captureAsync($"metadata-inputs-{theme.Id}-{width}", dialog);
             }
             finally
             {
@@ -140,7 +140,7 @@ internal sealed partial class ShellNavigationProbe
                 AssertBackground(captureBorder.Background, "快捷键抓键框");
                 Require(captureBorder.BorderBrush is SolidColorBrush captureFocus && captureFocus.Color == border,
                     $"{theme.Id} 快捷键抓键框仍包主题色");
-                await CaptureAsync($"shortcut-inputs-{theme.Id}-{width}", inputDialog);
+                await captureAsync($"shortcut-inputs-{theme.Id}-{width}", inputDialog);
             }
             finally
             {
@@ -238,13 +238,6 @@ internal sealed partial class ShellNavigationProbe
                 + $"背景={BrushText(frame?.Background)}，边线={BrushText(frame?.BorderBrush)}，厚度={frame?.BorderThickness.ToString() ?? "无"}";
 
             static string BrushText(Brush? brush) => brush is SolidColorBrush solid ? solid.Color.ToString() : brush?.GetType().Name ?? "无";
-            async Task CaptureAsync(string name, FrameworkElement element)
-            {
-                await SaveReturnFrameAsync(element, $"{name}-render.png");
-                await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, (FrameworkElement)window.Content,
-                    Path.Combine(_options.Paths.LogDirectory, $"{name}-screen.png"));
-            }
         }
         catch (Exception error)
         {

@@ -36,15 +36,7 @@ internal sealed partial class ShellNavigationProbe
         {
             _window.TopMost = true;
             ResizeProbeClient(600, 760);
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名多选键盘验证",
-                ParentId = "1",
-                CollectionType = "movies",
-                Source = fixture.Session.Capture()
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("匿名多选键盘验证", "1", "movies", fixture.Session.Capture()));
             await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 3);
             Call(page, "ProbeBeginSelection");
             var wall = Get<ItemsView>(page, "CardWall");

@@ -42,11 +42,7 @@
                 x:Uid="MetadataDialog_NameBox"
                 TextChanged="OnEdited" />
 
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="12" ColumnDefinitions="*,*">
 
                 <TextBox
                     x:Name="OriginalTitleBox"
@@ -68,12 +64,7 @@
                 TextChanged="OnEdited"
                 TextWrapping="Wrap" />
 
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="12" ColumnDefinitions="*,*,*">
 
                 <TextBox
                     x:Name="OfficialRatingBox"
@@ -96,11 +87,7 @@
                     TextChanged="OnEdited" />
             </Grid>
 
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="12" ColumnDefinitions="*,*">
 
                 <TextBox
                     x:Name="ProductionYearBox"
@@ -129,11 +116,8 @@
             <Grid
                 x:Name="IndexRow"
                 ColumnSpacing="12"
-                Visibility="Collapsed">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                Visibility="Collapsed"
+                ColumnDefinitions="*,*">
 
                 <TextBox
                     x:Name="ParentIndexBox"

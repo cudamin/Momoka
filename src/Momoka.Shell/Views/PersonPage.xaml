@@ -74,12 +74,7 @@
                 Click="OnCreditClicked"
                 AutomationProperties.Name="{x:Bind Title}"
                 Style="{StaticResource PersonCreditRowStyle}">
-                <Grid ColumnSpacing="{StaticResource EgSpaceM}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="48" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="48,*,Auto">
                     <TextBlock
                         Grid.Column="0"
                         VerticalAlignment="Center"

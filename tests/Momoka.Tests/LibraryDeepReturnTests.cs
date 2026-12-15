@@ -213,6 +213,8 @@ internal static class LibraryDeepReturnTests
             try
             {
                 await Load(first, true);
+                Assert.Equal(LibraryBrowse.ChunkSize, Cards(first).Count, "普通库首次打开只加载当前一批");
+                Assert.Equal(LibraryBrowse.ChunkSize, fixture.Transport.LibraryReads.First().Limit);
                 var pages = (1600 + LibraryBrowse.ChunkSize - 1) / LibraryBrowse.ChunkSize;
                 for (var page = 1; page < pages; page++) await Load(first, false);
                 Assert.Equal(pages * LibraryBrowse.ChunkSize, Cards(first).Count, "按当前分页大小读到1600附近，保留1500锚点前后内容");
@@ -241,6 +243,26 @@ internal static class LibraryDeepReturnTests
                 Assert.True(Cards(second).SequenceEqual(identities), "未变卡片必须保留实例");
             }
             finally { ((IDisposable)second).Dispose(); }
+        });
+
+        Case("深返回：跳到第 1500 项后整页前插，行首身份和局部位置保持一致", async () =>
+        {
+            using var fixture = Movies(shell);
+            var vm = fixture.CreateLibraryView(new BrowseSnapshotStore());
+            using var lifetime = (IDisposable)vm;
+            await Load(vm, true);
+            shell.Invoke(vm, "ResizeGrid", 1100d);
+            await (Task)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
+            var index = 1500 - shell.Get<int>(vm, "WindowStart");
+            var target = Cards(vm)[index];
+            var columns = shell.Get<int>(vm, "GridColumns");
+            Assert.Equal(0, index % columns);
+            await (Task)shell.Invoke(vm, "LoadPreviousAsync")!;
+            var moved = 1500 - shell.Get<int>(vm, "WindowStart");
+            Assert.True(moved > index && moved % columns == 0 && ReferenceEquals(target, Cards(vm)[moved]));
+            shell.Invoke(vm, "CaptureAnchor", moved, -17d, columns);
+            Assert.Equal(1500, shell.Get<int>(Request(vm), "AnchorIndex"));
+            Assert.Equal(-17d, shell.Get<double>(Request(vm), "AnchorY"));
         });
 
         Case("深返回：双向加载用绝对偏移且整行前插，不替换绑定集合", async () =>

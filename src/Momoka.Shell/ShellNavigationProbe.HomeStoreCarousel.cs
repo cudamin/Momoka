@@ -69,8 +69,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(frame);
         try
         {
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null));
-            var home = (HomePage)frame.Content;
+            var home = NavigateProbeHome(frame, fixture, libraries);
             await UntilAsync(() => home.IsReady && home.ViewModel.Slides.Count == items.Length, 200);
             await LayoutAsync(home);
             var banner = Get<HomeBanner>(home, "Banner");

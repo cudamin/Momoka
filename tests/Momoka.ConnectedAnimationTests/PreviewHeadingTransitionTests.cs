@@ -9,6 +9,7 @@ using Momoka.Shell.Views;
 using Windows.Foundation;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
+using static System.Reflection.BindingFlags;
 
 namespace Momoka.Tests;
 
@@ -309,9 +310,26 @@ internal static class PreviewHeadingTransitionTests
                 fixture.RequireDetached();
             }
         });
+        foreach (var failure in new[] { UISettings.EventFailure.Before, UISettings.EventFailure.After })
+            Test($"标题等待与飞行：系统订阅 {failure} 抛错仍起跑，保留有效监听直到落定", () =>
+            {
+                using var fixture = new Fixture();
+                UISettings.AddFailure = failure;
+                fixture.Prepare();
+                Assert.True(fixture.Attach());
+                fixture.Mount();
+                fixture.Target.Load();
+                Assert.Equal(1, fixture.StartCount);
+                fixture.RequireWaitingDetached();
+                UISettings.Change(false);
+                Assert.Equal(failure == UISettings.EventFailure.Before, fixture.Target.HeadingRunning);
+                HomeMotion.Change(false);
+                Assert.Equal(1, fixture.Board.StopCalls);
+                fixture.RequireDetached();
+            });
         Test("真实标题飞行：关动画、离页和完成超时均恢复同一标题徽标并解除所有监听", () =>
         {
-            foreach (var cause in new[] { "app", "system", "release", "timeout" })
+            foreach (var cause in new[] { "app", "system", "system-posted", "release", "timeout", "unload" })
             {
                 using var fixture = new Fixture();
                 fixture.Prepare();
@@ -319,10 +337,25 @@ internal static class PreviewHeadingTransitionTests
                 fixture.Mount();
                 fixture.Target.Load();
                 var board = fixture.Board;
+                var flight = typeof(DetailPage).GetField("_previewHeadingFlight", NonPublic | Instance)?.GetValue(fixture.Target);
+                Assert.True(ReferenceEquals(board, flight?.GetType().GetField("_board", NonPublic | Instance)?.GetValue(flight)), "冻结探针须能取到当前时钟");
+                Assert.Equal(TimeSpan.FromMilliseconds(1120), fixture.Timer.Interval);
                 switch (cause)
                 {
                     case "app": HomeMotion.Change(false); break;
                     case "system": UISettings.Change(false); break;
+                    case "system-posted":
+                        fixture.Target.DispatcherQueue.HasThreadAccess = false;
+                        UISettings.Change(false);
+                        Assert.True(fixture.Target.HeadingRunning);
+                        fixture.Target.DispatcherQueue.Drain();
+                        break;
+                    case "unload":
+                        fixture.Target.Unload();
+                        Assert.True(fixture.Target.HeadingRunning);
+                        fixture.Target.XamlRoot = null;
+                        fixture.Target.Unload();
+                        break;
                     case "release": fixture.Target.StopPreviewHeadingMotion(); break;
                     case "timeout": fixture.Timer.Fire(); break;
                 }

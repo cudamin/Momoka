@@ -106,6 +106,14 @@ internal static class StoreTrailerScrollProbeTests
             Assert.Contains("ViewChanged=\"OnBodyViewChanged\"", Read("src/Momoka.Shell/Views/DetailPage.xaml"));
             var entry = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
             Assert.Contains("StoreTrailerAsync, 60, section:", entry);
+            var inspect = Read("src/Momoka.Shell/ShellNavigationProbe.Inspect.cs");
+            Assert.Contains("\"InspectStoreTrailer\", \"商店预告实帧与独立控制\", StoreTrailerAsync", inspect);
+            Assert.Contains("\"InspectLocalStoreTrailer\", \"商店本地预告实帧与独立控制\", () => CheckStoreTrailerAsync(includeWeb: false)", inspect);
+            Assert.Contains("StoreTrailerAsync() => CheckStoreTrailerAsync(includeWeb: true)", fixture);
+            var local = fixture.IndexOf("store-trailer-decoded-screen.png", StringComparison.Ordinal);
+            var browser = fixture.IndexOf("if (includeWeb) await StoreTrailerWebAsync(page);", StringComparison.Ordinal);
+            Assert.True(local > 0 && browser > local && fixture.IndexOf("fixture.Actions.Plays == 0", StringComparison.Ordinal) > browser
+                && fixture.IndexOf("page.SetStorePreviewActive(false)", StringComparison.Ordinal) > browser);
         });
     }
 

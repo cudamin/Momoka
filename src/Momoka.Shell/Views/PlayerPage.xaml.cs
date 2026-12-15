@@ -311,6 +311,7 @@ public sealed partial class PlayerPage : UserControl
     public PlayerPage()
     {
         InitializeComponent();
+        WireButtonBrushes();
 
         _videoTarget = new CompositionVideoTarget(VideoHost);
 

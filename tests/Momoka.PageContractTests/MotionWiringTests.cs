@@ -342,39 +342,77 @@ internal static class MotionWiringTests
             foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnRefresh(" })
                 Assert.False(Between(source, quiet, "\n    }\n").Contains("HomeMotion", StringComparison.Ordinal), quiet.Trim() + " 不该播翻月淡入");
         });
-        foreach (var (file, prefix) in new[] { ("DetailPage.StoreTrailer.cs", "_storeTrailer"), ("MoviePilotSubscriptionPage.Trailer.cs", "_trailer") })
+        Test("商店预告取消时先换代，失败时先读取登录状态，登录返回只重试当前页的原条目", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "StoreTrailerController.cs")).Replace("\r\n", "\n");
+            var stop = Between(source, "    internal void StopStoreTrailer()", "\n    }\n");
+            Assert.Contains("_storeTrailerGeneration++;\n        _storeTrailerCancellation.Dispose();", stop);
+            Assert.Contains("CancellationTokenSource.CreateLinkedTokenSource(subject.Source!.Lifetime)", source);
+            var fail = Between(source, "    private void Fail(", "\n    }\n");
+            Assert.Contains("var signedIn = web?.HasSession;\n        _storeTrailerFailed = subject;\n        StopStoreTrailer();", fail);
+            Assert.Contains("if (signedIn == false) viewModel.NotifyTrailerSignInRequired(", fail);
+            Assert.Contains("else if (signedIn == true) viewModel.NotifyTrailerLoadFailed(", fail);
+            var retry = Between(source, "    private async Task SignInYouTubeAsync(", "\n    }\n");
+            Assert.Contains("if (!page.IsLoaded || !ReferenceEquals(CurrentItem(), subject)) return;\n        viewModel.DismissNotice();", retry);
+            Assert.Contains("_storeTrailerFailed = null;", retry);
+            Assert.Contains("Update();", retry);
+        });
+        Test("商店预告只在媒体详情监听音轨，只在订阅详情将找不到来源记为失败", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var detail = File.ReadAllText(Path.Combine(views, "DetailPage.StoreTrailer.cs"));
+            var subscription = File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionPage.Trailer.cs"));
+            var source = File.ReadAllText(Path.Combine(views, "StoreTrailerController.cs")).Replace("\r\n", "\n");
+            Assert.Contains("WatchTracks = WatchStoreTracks,", detail);
+            Assert.Contains("ResetTracks = ResetStoreTracks,", detail);
+            Assert.DoesNotContain("WatchTracks =", subscription);
+            Assert.Contains("WatchTracks?.Invoke(item, generation);\n        _storeTrailerPlayer.Source = item;", source);
+            Assert.Contains("if (StopIfMissing) Fail(subject);", source);
+            Assert.Contains("StopIfMissing = true,", subscription);
+            Assert.DoesNotContain("StopIfMissing = true,", detail);
+        });
+        foreach (var file in new[] { "DetailPage.StoreTrailer.cs", "MoviePilotSubscriptionPage.Trailer.cs" })
             Test("商店预告 " + file + "：起播淡入盖满才收剧照，用户关掉先摆回剧照、淡出之后才拆播放器", () =>
             {
-                var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", file)).Replace("\r\n", "\n");
+                var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+                var page = File.ReadAllText(Path.Combine(views, file));
+                var source = File.ReadAllText(Path.Combine(views, "StoreTrailerController.cs")).Replace("\r\n", "\n");
+                const string prefix = "_storeTrailer";
+                Assert.Contains("StoreTrailer.Start(subject);", page);
+                Assert.Contains("StoreTrailer.CloseStoreTrailer();", page);
+                Assert.Contains("RestoreStoreBackdrop = RestoreStoreBackdrop,", page);
+                Assert.Contains("StoreTrailerFoundation, StoreTrailerFade, StoreTrailerControls, StoreBackdrop)", page);
+                Assert.DoesNotContain("StoreTrailerHost.Opacity = 1;", page);
                 // 网页预告的 playing 回调与本地预告的 MediaOpened 两条起播路都交给同一段淡入，不再当场摆满画面、收剧照。
                 Assert.Equal(2, Occurrences(source, "RevealStoreTrailer();"), "网页与本地两条起播路都要走淡入");
-                Assert.DoesNotContain("StoreTrailerHost.Opacity = 1;", source);
+                Assert.DoesNotContain("host.Opacity = 1;", source);
                 var reveal = Between(source, "    private void RevealStoreTrailer()", "\n    }\n");
-                var fade = reveal.IndexOf("Presence ??= new StoreTrailerPresence(StoreTrailerHost)).Reveal(() =>", StringComparison.Ordinal);
+                var fade = reveal.IndexOf("Presence ??= new StoreTrailerPresence(host)).Reveal(() =>", StringComparison.Ordinal);
                 Assert.True(fade >= 0, "起播没有交给 StoreTrailerPresence 淡入");
-                Assert.False(reveal[..fade].Contains("StoreBackdrop.Visibility", StringComparison.Ordinal), "画面还没淡入就收了剧照");
-                Assert.Contains("if (generation == " + prefix + "Generation) StoreBackdrop.Visibility = Visibility.Collapsed;", reveal[fade..]);
+                Assert.False(reveal[..fade].Contains("backdrop.Visibility", StringComparison.Ordinal), "画面还没淡入就收了剧照");
+                Assert.Contains("if (generation == " + prefix + "Generation) backdrop.Visibility = Visibility.Collapsed;", reveal[fade..]);
 
                 // 淡入途中再进 UpdateStoreTrailer（同一条目的布局刷新）不抢先收剧照。
                 Assert.Contains("CoversBackdrop => " + prefix + "Opened && " + prefix + "Presence?.Revealing != true;", source);
-                Assert.Contains("CoversBackdrop) StoreBackdrop.Visibility = Visibility.Collapsed;",
+                Assert.Contains("CoversBackdrop) backdrop.Visibility = Visibility.Collapsed;",
                     Between(source, "        if (ReferenceEquals(subject, " + prefix + "Subject))", "return;"));
 
                 // 当场收（换条目、离页、失败、窄窗）先停掉进出，待报的回调作废，剧照照旧摆回。
-                var stop = Between(source, "    private void StopStoreTrailer()", "\n    }\n");
+                var stop = Between(source, "    internal void StopStoreTrailer()", "\n    }\n");
                 var reset = stop.IndexOf(prefix + "Presence?.Reset();", StringComparison.Ordinal);
-                Assert.True(reset >= 0 && reset < stop.IndexOf("StoreTrailerHost.Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+                Assert.True(reset >= 0 && reset < stop.IndexOf("host.Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
                     "当场收没有先停掉预告的淡入淡出");
                 Assert.Contains("RestoreStoreBackdrop();", stop);
 
                 // 用户关掉：放着的画面先摆回剧照、收控制排，作废这一支的迟到回调，淡完才走正式收尾；还没起播当场收。
-                var close = Between(source, "    private void CloseStoreTrailer()", "\n    }\n");
+                var close = Between(source, "    internal void CloseStoreTrailer()", "\n    }\n");
                 Assert.Contains("if (!" + prefix + "Opened || " + prefix + "Presence is not { } presence)", close);
                 Assert.Equal(2, Occurrences(close, "StopStoreTrailer();"), "关掉只有当场收与淡完收这两处");
                 var dismiss = close.IndexOf("presence.Dismiss(() =>", StringComparison.Ordinal);
                 Assert.True(dismiss >= 0, "关掉没有交给 StoreTrailerPresence 淡出");
                 foreach (var before in new[] { "var generation = ++" + prefix + "Generation;", prefix + "Opened = false;",
-                    "StoreTrailerControls.Visibility = Visibility.Collapsed;", "RestoreStoreBackdrop();" })
+                    "controls.Visibility = Visibility.Collapsed;", "RestoreStoreBackdrop();" })
                 {
                     var at = close.IndexOf(before, StringComparison.Ordinal);
                     Assert.True(at >= 0 && at < dismiss, "淡出之前要先做：" + before);

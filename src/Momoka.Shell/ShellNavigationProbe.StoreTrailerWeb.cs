@@ -13,7 +13,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task StoreTrailerWebAsync(DetailPage page)
     {
         Call(page, "StopStoreTrailer");
-        Field(page, "_storeTrailerSubject", page.ViewModel.CurrentItem);
+        Field(page.StoreTrailer, "_storeTrailerSubject", page.ViewModel.CurrentItem);
         Call(page, "LayoutStoreTrailer");
         var folder = Path.Combine(_options.Paths.LogDirectory, "trailer-web-fixture", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -21,7 +21,7 @@ internal sealed partial class ShellNavigationProbe
         var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, Path.Combine(folder, "profile"),
             new CoreWebView2EnvironmentOptions());
         using var preview = new StoreYouTubePreview(environment);
-        Field(page, "_storeYouTube", preview);
+        Field(page.StoreTrailer, "_storeYouTube", preview);
         var host = Get<Grid>(page, "StoreTrailerHost");
         host.Visibility = Visibility.Visible;
         host.Opacity = 0;
@@ -75,13 +75,13 @@ internal sealed partial class ShellNavigationProbe
         await preview.StartAsync("Abc_123-xyz", folder, CancellationToken.None, playing =>
         {
             Require(playing, "匿名网页预告播放失败");
-            Field(page, "_storeTrailerOpened", true);
+            Field(page.StoreTrailer, "_storeTrailerOpened", true);
             Get<Border>(page, "StoreTrailerFoundation").Visibility = Visibility.Visible;
             host.Opacity = 1;
             Get<CommandBar>(page, "StoreTrailerControls").Visibility = Visibility.Visible;
             Call(page, "UpdateStoreTrailerControls");
         }, "匿名预览");
-        await UntilAsync(() => Get<bool>(page, "_storeTrailerOpened"));
+        await UntilAsync(() => Get<bool>(page.StoreTrailer, "_storeTrailerOpened"));
         await UntilAsync(() => instrumentationReady);
         Require(apiRequests == 1 && embedRequests == 1, "网页夹具没有截获实际API和iframe请求");
         await UntilAsync(() => captionChanges > 0 && preview.Captions.Count == 2 && preview.IsPlaying);
@@ -170,7 +170,7 @@ internal sealed partial class ShellNavigationProbe
         finally { _root.RemoveHandler(UIElement.PointerMovedEvent, moved); Native.SetCursorPos(original.X, original.Y); }
         await StoreTrailerWebScrollAsync(page, preview, ReadWebStateAsync, RequirePlaybackNotificationAsync);
         Call(page, "OnStoreTrailerPause", Get<AppBarButton>(page, "StoreTrailerPause"), new RoutedEventArgs());
-        Require(Get<bool>(page, "_storeTrailerUserPaused"), "网页预告暂停按钮没有切换");
+        Require(Get<bool>(page.StoreTrailer, "_storeTrailerUserPaused"), "网页预告暂停按钮没有切换");
         await RequireWebStateAsync(paused: true, muted: true);
         await RequirePlaybackNotificationAsync(paused: true);
         Call(page, "OnStoreTrailerMute", Get<AppBarButton>(page, "StoreTrailerMute"), new RoutedEventArgs());

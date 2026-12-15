@@ -93,27 +93,8 @@ public sealed class BrowseSnapshotStore
 
     public IReadOnlyList<string> LibraryKeys => _libraries.Keys;
 
-    public bool TryGetHome(string key, IReadOnlyList<SnapshotSource> sources, out HomeSnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(sources);
-
-        if (!_home.TryGet(key, out var stamped))
-        {
-            snapshot = null!;
-            return false;
-        }
-
-        if (Expired(stamped) || !SameSources(stamped.Sources, sources))
-        {
-            _home.Remove(key);
-            snapshot = null!;
-            return false;
-        }
-
-        snapshot = stamped.Value;
-        return true;
-    }
+    public bool TryGetHome(string key, IReadOnlyList<SnapshotSource> sources, out HomeSnapshot snapshot) =>
+        TryGet(_home, key, sources, out snapshot);
 
     public void StoreHome(string key, IReadOnlyList<SnapshotSource> sources, HomeSnapshot snapshot)
     {
@@ -139,27 +120,8 @@ public sealed class BrowseSnapshotStore
         _home.Set(key, new Stamped<HomeSnapshot>(copy, [.. sources], _clock()));
     }
 
-    public bool TryGetLibrary(string key, IReadOnlyList<SnapshotSource> sources, out LibrarySnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        ArgumentNullException.ThrowIfNull(sources);
-
-        if (!_libraries.TryGet(key, out var stamped))
-        {
-            snapshot = null!;
-            return false;
-        }
-
-        if (Expired(stamped) || !SameSources(stamped.Sources, sources) || stamped.Value.Items.Count > MaxItemsPerSnapshot)
-        {
-            _libraries.Remove(key);
-            snapshot = null!;
-            return false;
-        }
-
-        snapshot = stamped.Value;
-        return true;
-    }
+    public bool TryGetLibrary(string key, IReadOnlyList<SnapshotSource> sources, out LibrarySnapshot snapshot) =>
+        TryGet(_libraries, key, sources, out snapshot);
 
     public void StoreLibrary(string key, IReadOnlyList<SnapshotSource> sources, LibrarySnapshot snapshot)
     {
@@ -196,7 +158,27 @@ public sealed class BrowseSnapshotStore
         _libraries.Clear();
     }
 
-    private bool Expired<T>(Stamped<T> stamped) => _clock() - stamped.CapturedAt >= _lifetime;
+    private bool TryGet<T>(LruCache<string, Stamped<T>> cache, string key, IReadOnlyList<SnapshotSource> sources, out T snapshot)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(sources);
+
+        if (cache.TryGet(key, out var stamped))
+        {
+            if (_clock() - stamped.CapturedAt < _lifetime && SameSources(stamped.Sources, sources)
+                && (stamped.Value is not LibrarySnapshot library || library.Items.Count <= MaxItemsPerSnapshot))
+            {
+                snapshot = stamped.Value;
+                return true;
+            }
+
+            cache.Remove(key);
+        }
+
+        snapshot = null!;
+        return false;
+    }
 
     private static bool SameSources(IReadOnlyList<SnapshotSource> stored, IReadOnlyList<SnapshotSource> current)
     {

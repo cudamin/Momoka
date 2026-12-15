@@ -61,39 +61,23 @@ internal static class PreviewHeadingTransition
         ticket.Cancel();
     }
 
-    private sealed class Ticket
+    private sealed class Ticket(Frame frame, PreviewHeadingCapture capture)
     {
-        private readonly Frame _frame;
-        private readonly DispatcherQueueTimer _timeout;
-        private readonly UISettings _settings = new();
+        private readonly PreviewHeadingWatch _watch = new(frame, 700);
         private DetailPage? _target;
         private bool _starting;
         private bool _started;
         private bool _done;
 
-        internal Ticket(Frame frame, PreviewHeadingCapture capture)
-        {
-            _frame = frame;
-            Capture = capture;
-            _timeout = frame.DispatcherQueue.CreateTimer();
-            _timeout.Interval = TimeSpan.FromMilliseconds(700);
-            _timeout.IsRepeating = false;
-        }
-
-        internal PreviewHeadingCapture Capture { get; }
+        internal PreviewHeadingCapture Capture { get; } = capture;
         internal bool Targets(DetailPage page) => ReferenceEquals(_target, page);
 
         internal void Watch()
         {
-            _frame.Navigating += OnNavigating;
-            _frame.NavigationStopped += OnNavigationStopped;
-            _frame.NavigationFailed += OnNavigationFailed;
-            _frame.Unloaded += OnFrameUnloaded;
-            HomeMotion.PreferenceChanged += OnPreferenceChanged;
-            try { _settings.AnimationsEnabledChanged += OnSystemPreferenceChanged; }
-            catch (Exception) { /* 订阅失败仍在起跑前读取当前偏好；有限等待仍由原超时收尾。 */ }
-            _timeout.Tick += OnTimeout;
-            _timeout.Start();
+            frame.Navigating += OnNavigating;
+            frame.NavigationStopped += OnNavigationStopped;
+            frame.NavigationFailed += OnNavigationFailed;
+            _watch.Start(CancelCurrent);
         }
 
         internal bool Attach(DetailPage page)
@@ -127,8 +111,8 @@ internal static class PreviewHeadingTransition
             if (target.ViewModel.CurrentItem is not { } current) return;
             if (!Capture.Matches(current)) { CancelCurrent(); return; }
             // 新页的Frame事务先Attach、后入树；只有本Frame当前页已挂树才调用真正的布局与Storyboard。
-            if (!target.IsLoaded || target.XamlRoot is null || !ReferenceEquals(target.Frame, _frame)
-                || !ReferenceEquals(_frame.Content, target)) return;
+            if (!target.IsLoaded || target.XamlRoot is null || !ReferenceEquals(target.Frame, frame)
+                || !ReferenceEquals(frame.Content, target)) return;
 
             _starting = true;
             try { _started = target.BeginPreviewHeadingMotion(Capture); }
@@ -139,7 +123,7 @@ internal static class PreviewHeadingTransition
             if (!HomeMotion.AnimationsEnabled || target.ViewModel.CurrentItem is not { } arranged || !Capture.Matches(arranged))
             { CancelCurrent(); return; }
             if (!_started) return;
-            if (Tickets.TryGetValue(_frame, out var currentTicket) && ReferenceEquals(currentTicket, this)) Tickets.Remove(_frame);
+            if (Tickets.TryGetValue(frame, out var currentTicket) && ReferenceEquals(currentTicket, this)) Tickets.Remove(frame);
             Detach();
         }
 
@@ -152,22 +136,17 @@ internal static class PreviewHeadingTransition
 
         private void CancelCurrent()
         {
-            if (!_done && Tickets.TryGetValue(_frame, out var ticket) && ReferenceEquals(ticket, this)) PreviewHeadingTransition.Cancel(_frame);
+            if (!_done && Tickets.TryGetValue(frame, out var ticket) && ReferenceEquals(ticket, this)) PreviewHeadingTransition.Cancel(frame);
         }
 
         private void Detach()
         {
             if (_done) return;
             _done = true;
-            _timeout.Stop();
-            _timeout.Tick -= OnTimeout;
-            _frame.Navigating -= OnNavigating;
-            _frame.NavigationStopped -= OnNavigationStopped;
-            _frame.NavigationFailed -= OnNavigationFailed;
-            _frame.Unloaded -= OnFrameUnloaded;
-            HomeMotion.PreferenceChanged -= OnPreferenceChanged;
-            try { _settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-            catch (Exception) { /* 本地资格已撤，平台退订异常不挡住其余清理。 */ }
+            _watch.Stop();
+            frame.Navigating -= OnNavigating;
+            frame.NavigationStopped -= OnNavigationStopped;
+            frame.NavigationFailed -= OnNavigationFailed;
             if (_target is { } target)
             {
                 target.Loaded -= OnTargetLoaded;
@@ -194,20 +173,60 @@ internal static class PreviewHeadingTransition
         }
         private void OnNavigationStopped(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) => CancelCurrent();
         private void OnNavigationFailed(object sender, Microsoft.UI.Xaml.Navigation.NavigationFailedEventArgs args) => CancelCurrent();
-        private void OnFrameUnloaded(object sender, RoutedEventArgs args)
-        {
-            if (_frame.XamlRoot is null) CancelCurrent();
-        }
-        private void OnTimeout(object? sender, object args) => CancelCurrent();
-        private void OnPreferenceChanged()
-        {
-            if (!HomeMotion.AnimationsEnabled) CancelCurrent();
-        }
-        private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-        {
-            if (_frame.DispatcherQueue.HasThreadAccess) OnPreferenceChanged();
-            else _frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, OnPreferenceChanged);
-        }
+    }
+}
+
+/// <summary>标题等待与飞行各持一份。系统通知不可用时仍按应用偏好和本段超时收尾。</summary>
+internal sealed class PreviewHeadingWatch
+{
+    private readonly UISettings _settings = new();
+    private readonly FrameworkElement _owner;
+    private readonly DispatcherQueueTimer _timeout;
+    private Action? _cancel;
+
+    internal PreviewHeadingWatch(FrameworkElement owner, int timeoutMs)
+    {
+        _owner = owner;
+        _timeout = owner.DispatcherQueue.CreateTimer();
+        _timeout.Interval = TimeSpan.FromMilliseconds(timeoutMs);
+        _timeout.IsRepeating = false;
+    }
+
+    internal void Start(Action cancel)
+    {
+        _cancel = cancel;
+        _owner.Unloaded += OnUnloaded;
+        HomeMotion.PreferenceChanged += OnPreferenceChanged;
+        try { _settings.AnimationsEnabledChanged += OnSystemPreferenceChanged; }
+        catch (Exception) { /* 平台可能在挂上监听之后才抛错，统一在 Stop 尝试退订。 */ }
+        _timeout.Tick += OnTimeout;
+        _timeout.Start();
+    }
+
+    internal void Stop()
+    {
+        _cancel = null;
+        _timeout.Stop();
+        _timeout.Tick -= OnTimeout;
+        _owner.Unloaded -= OnUnloaded;
+        HomeMotion.PreferenceChanged -= OnPreferenceChanged;
+        try { _settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
+        catch (Exception) { /* 已撤销回调资格，退订失败不阻断其余清理。 */ }
+    }
+
+    private void OnTimeout(object? sender, object args) => _cancel?.Invoke();
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (_owner.XamlRoot is null) _cancel?.Invoke();
+    }
+    private void OnPreferenceChanged()
+    {
+        if (!HomeMotion.AnimationsEnabled) _cancel?.Invoke();
+    }
+    private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
+    {
+        if (_owner.DispatcherQueue.HasThreadAccess) OnPreferenceChanged();
+        else _owner.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, OnPreferenceChanged);
     }
 }
 

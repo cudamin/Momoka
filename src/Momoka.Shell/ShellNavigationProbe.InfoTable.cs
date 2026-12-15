@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -13,16 +12,10 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(400, 600);
         var item = InfoTableProbeFixture.Movie();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            Require(request.Method == HttpMethod.Get, "信息表探针拒绝写入");
-            var path = request.RequestUri!.AbsolutePath;
-            return Task.FromResult(path.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) }
-                : path.EndsWith("/Items/info-movie", StringComparison.Ordinal) ? Json(item)
-                : path.EndsWith("/Similar", StringComparison.Ordinal) ? Json(new ItemsResult())
-                : FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = WithImages(_ => poster, (_, path) =>
+            path.EndsWith("/Items/info-movie", StringComparison.Ordinal) ? Json(item)
+            : path.EndsWith("/Similar", StringComparison.Ordinal) ? Json(new ItemsResult()) : null,
+            "信息表探针拒绝写入");
         var frame = new Frame();
         var host = new Grid { Margin = new Thickness(0, 40, 0, 0) };
         host.Children.Add(frame);

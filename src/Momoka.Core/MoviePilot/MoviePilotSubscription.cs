@@ -8,6 +8,14 @@ public sealed record MoviePilotSubscription
     public required MoviePilotMedia Media { get; init; }
     public required JsonElement Data { get; init; }
     internal string ConnectionStamp { get; init; } = "";
+    internal MoviePilotSubscription WithConnection(string stamp, bool showSubscriber = false, string avatar = "") => this with
+    {
+        ConnectionStamp = stamp,
+        Media = Media with { ConnectionStamp = stamp },
+        ShowSubscriber = showSubscriber,
+        SubscriberAvatar = avatar
+    };
+
     public bool IsSeries => Media.Type == "电视剧";
     public string Title => Media.Display + (IsSeries && Media.Season is { } season ? $" · 第 {season} 季" : "");
     public string State => Text(Data, "state");
@@ -100,15 +108,9 @@ public sealed record MoviePilotSubscription
         };
     }
 
-    internal static JsonElement Member(JsonElement item, string name) =>
-        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) ? value : default;
+    internal static JsonElement Member(JsonElement item, string name) => MoviePilotJson.Member(item, name);
     public static string Text(JsonElement item, string name) => Scalar(Member(item, name));
-    internal static string Scalar(JsonElement item) => item.ValueKind switch
-    {
-        JsonValueKind.String => item.GetString() ?? "",
-        JsonValueKind.Number => item.GetRawText(),
-        _ => ""
-    };
+    internal static string Scalar(JsonElement item) => MoviePilotJson.Scalar(item);
     public static int? Number(JsonElement item, string name) =>
         int.TryParse(Text(item, name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 

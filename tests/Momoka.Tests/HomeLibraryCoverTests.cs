@@ -163,20 +163,81 @@ internal static class HomeLibraryCoverTests
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Register();
         var shell = new ShellFixture(shellPath, root);
+        var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+        var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
+        HttpClient Client(string replies, params object?[] args)
+        {
+            var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
+            var factory = probe.GetMethod(replies, BindingFlags.Static | BindingFlags.NonPublic)!;
+            transport.GetProperty("Reply")!.SetValue(handler, factory.Invoke(null, args));
+            return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
+        }
+
+        T Build<T>(string method, params object?[] arguments) =>
+            (T)probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, arguments)!;
+
+        Test("匿名影片与媒体库保持原始字段，省略的图片为空且各次构造互不共享", () =>
+        {
+            var film = Build<EmbyItem>("ProbeMovie", "id", "影片", "封面", "背景", "说明");
+            var expected = new EmbyItem
+            {
+                Id = "id",
+                Name = "影片",
+                Type = EmbyItemType.Movie,
+                Overview = "说明",
+                ImageTags = new() { ["Primary"] = "封面" },
+                BackdropImageTags = ["背景"]
+            };
+            Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(film));
+            var other = Build<EmbyItem>("ProbeMovie", "id", "影片", "封面", "背景", "说明");
+            film.ImageTags.Clear();
+            film.BackdropImageTags.Clear();
+            Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(other));
+            var bare = Build<EmbyItem>("ProbeMovie", "id", "影片", null, null, null);
+            Assert.Equal(JsonSerializer.Serialize(new EmbyItem { Id = "id", Name = "影片", Type = EmbyItemType.Movie }),
+                JsonSerializer.Serialize(bare));
+            var library = Build<EmbyItem>("ProbeLibrary", "music", "音乐库", "music", "library");
+            Assert.Equal(JsonSerializer.Serialize(new EmbyItem
+            {
+                Id = "music",
+                Name = "音乐库",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "music",
+                ImageTags = new() { ["Primary"] = "library" }
+            }), JsonSerializer.Serialize(library));
+        });
+
+        Test("侧栏影片和预览库保留编号、图片及末尾音乐库", () =>
+        {
+            var films = Build<EmbyItem[]>("HomeMovies", "sidebar-movie-", 20, "离线影片");
+            Assert.Equal(20, films.Length);
+            for (var i = 0; i < films.Length; i++)
+            {
+                Assert.Equal("sidebar-movie-" + i, films[i].Id);
+                Assert.Equal("离线影片 " + (i + 1), films[i].Name);
+                Assert.Equal("poster", films[i].ImageTags["Primary"]);
+                Assert.Equal("backdrop", films[i].BackdropImageTags.Single());
+            }
+            var libraries = Build<EmbyItem[]>("PreviewLibraries");
+            Assert.Equal(14, libraries.Length);
+            Assert.True(libraries.Take(13).All(item => item.CollectionType == "movies" && item.ImageTags.Count == 0));
+            Assert.Equal("preview-library-13", libraries[^1].Id);
+            Assert.Equal("预览音乐库", libraries[^1].Name);
+            Assert.Equal("music", libraries[^1].CollectionType);
+        });
+
         Case("主页返回探针：两套影片和封面独立，未匹配请求走标准应答，拒绝非匿名目标", async () =>
         {
-            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
-            var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
             var setup = probe.GetMethod("SetHomeReturnReply", BindingFlags.Static | BindingFlags.NonPublic)!;
-            HttpClient Client(string prefix, byte[] picture)
+            HttpClient ReturnClient(string prefix, byte[] picture)
             {
                 var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
                 setup.Invoke(null, [handler, prefix, picture]);
                 return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
             }
 
-            using var fold = Client("fold-film-", [1, 2]);
-            using var cover = Client("cover-return-film-", [3, 4]);
+            using var fold = ReturnClient("fold-film-", [1, 2]);
+            using var cover = ReturnClient("cover-return-film-", [3, 4]);
             foreach (var (client, prefix, picture) in new[]
             {
                 (fold, "fold-film-", new byte[] { 1, 2 }), (cover, "cover-return-film-", new byte[] { 3, 4 })
@@ -210,23 +271,37 @@ internal static class HomeLibraryCoverTests
             }
             catch (InvalidOperationException error) { Assert.Contains("探针拒绝真实网络目标", error.Message); }
         });
+        Case("主页设置探针：排序沿用标准目录，来源按库返回总数，两者保留原分页和实时封面", async () =>
+        {
+            var item = Sample("movie");
+            EmbyItem[] libraries = [Library()];
+            byte version = 0;
+            Func<byte[]> poster = () => [++version];
+            using var order = Client("HomeSettingsReplies", item, poster, null);
+            using var sources = Client("HomeSettingsReplies", item, poster, libraries);
+            foreach (var client in new[] { order, sources })
+            {
+                Assert.Equal(JsonSerializer.Serialize(new[] { item }), await client.GetStringAsync("Items/Latest"));
+                foreach (var path in new[] { "Items/Resume", "Shows/NextUp" })
+                    Assert.Equal(JsonSerializer.Serialize(new { Items = new[] { item } }), await client.GetStringAsync(path));
+                Assert.Equal("[]", await client.GetStringAsync("Items/resume"));
+            }
+            Assert.Equal((byte)1, (await order.GetByteArrayAsync("Images/Views")).Single());
+            Assert.Equal((byte)2, (await order.GetByteArrayAsync("Images/Items/Latest")).Single());
+            Assert.Equal(JsonSerializer.Serialize(new { Items = libraries, TotalRecordCount = 1 }), await sources.GetStringAsync("Images/Views"));
+            foreach (var (id, total) in new[] { ("movies", 43), ("series", 55), ("mixed", 0) })
+                Assert.Equal(JsonSerializer.Serialize(new { Items = Array.Empty<object>(), TotalRecordCount = total }),
+                    await sources.GetStringAsync("Items?ParentId=" + id));
+            using var fallback = JsonDocument.Parse(await order.GetStringAsync("Items?ParentId=movies"));
+            Assert.Equal(2, fallback.RootElement.GetProperty("TotalRecordCount").GetInt32());
+        });
         Case("主页探针：按路径选择图片和分页，每次请求重新取值，空分页区别于标准应答", async () =>
         {
-            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
-            var transport = probe.GetNestedType("FakeTransport", BindingFlags.NonPublic)!;
-            var replies = probe.GetMethod("HomeReplies", BindingFlags.Static | BindingFlags.NonPublic)!;
-            HttpClient Client(EmbyItem[] resume, EmbyItem[]? views = null)
-            {
-                var handler = (HttpMessageHandler)Activator.CreateInstance(transport, nonPublic: true)!;
-                Func<string, byte[]> image = path => path.EndsWith("/Logo", StringComparison.Ordinal) ? [1] : [2];
-                transport.GetProperty("Reply")!.SetValue(handler, replies.Invoke(null, [image, null, resume, views]));
-                return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
-            }
-
+            Func<string, byte[]> image = path => path.EndsWith("/Logo", StringComparison.Ordinal) ? [1] : [2];
             EmbyItem[] views = [Library()];
             EmbyItem[] resume = [Sample("a"), Sample("b")];
-            using var client = Client(resume, views);
-            using var empty = Client([]);
+            using var client = Client("HomeReplies", image, null, resume, views);
+            using var empty = Client("HomeReplies", image, null, Array.Empty<EmbyItem>(), null);
             Assert.Equal(JsonSerializer.Serialize(new { Items = views }), await client.GetStringAsync("Views"));
             Assert.Equal("[]", await client.GetStringAsync("Items/Latest"));
             Assert.Equal("[]", await client.GetStringAsync("Items/resume"));
@@ -242,7 +317,6 @@ internal static class HomeLibraryCoverTests
         });
         Case("实窗样图：横竖图保持各自尺寸，透明封面、徽标和不同配色可区分", async () =>
         {
-            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
             async Task<byte[]> Image(string method, int width, int height, params object[] args)
             {
                 var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!;

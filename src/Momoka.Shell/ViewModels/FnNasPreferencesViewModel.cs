@@ -18,8 +18,6 @@ public sealed partial class FnNasPreferencesViewModel : FnNasSessionViewModel
     [ObservableProperty] public partial string AudioLanguage { get; set; } = "any";
     [ObservableProperty] public partial bool Loaded { get; set; }
     public bool CanSave => CanUse && Loaded;
-    protected override string DeniedTitle => "需要连接飞牛影视";
-    protected override string DeniedMessage => "请在服务器中连接飞牛影视后打开帐号设置。";
 
     protected override void ResetEditor()
     {
@@ -36,15 +34,7 @@ public sealed partial class FnNasPreferencesViewModel : FnNasSessionViewModel
 
         var subtitle = LanguageCode(FnNasJson.Text(user, "lan"));
         var audio = LanguageCode(FnNasJson.Text(user, "audio_lan"));
-        var supported = FnNasJson.Strings(config["supported_languages"]);
-        Languages.Clear();
-        Languages.Add(new FnNasChoice("any", FnNasJson.LanguageName("any")));
-        foreach (var code in supported.Append(subtitle).Append(audio).Where(code => code.Length > 0).Distinct(StringComparer.Ordinal))
-        {
-            if (!Languages.Any(choice => string.Equals(choice.Id, code, StringComparison.Ordinal)))
-                Languages.Add(new FnNasChoice(code, FnNasJson.LanguageName(code)));
-        }
-
+        FnNasJson.FillLanguages(Languages, ["any", .. FnNasJson.Strings(config["supported_languages"]), subtitle, audio]);
         SubtitleLanguage = subtitle;
         AudioLanguage = audio;
         Loaded = true;

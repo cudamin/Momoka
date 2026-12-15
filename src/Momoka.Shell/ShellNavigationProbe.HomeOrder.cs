@@ -1,12 +1,7 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.ViewModels;
@@ -26,34 +21,11 @@ internal sealed partial class ShellNavigationProbe
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
         var library = new EmbyItem { Id = "library", Name = "离线电影库", Type = EmbyItemType.CollectionFolder };
         fixture.Session.Capture().Bind(library);
-        var content = new EmbyItem
-        {
-            Id = "home-order-movie",
-            Name = "离线影片",
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        };
+        var content = HomeSettingsMovie("home-order-movie");
+        content.BackdropImageTags = ["backdrop"];
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, [library]));
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(server.Poster) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { content }));
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal) || path.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { content } }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "home-order"));
-        paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        var settings = new SettingsPage();
-        settings.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            service, new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        fixture.Transport.Reply = HomeSettingsReplies(content, () => server.Poster);
+        var settings = CreateHomeSettings(fixture, "home-order", () => service);
         await settings.ViewModel.ReloadAsync();
         var frame = new Frame();
         _root.Children.Add(settings);
@@ -136,8 +108,7 @@ internal sealed partial class ShellNavigationProbe
             settings.ReleaseHosted();
             _root.Children.Remove(settings);
             _root.Children.Add(frame);
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, [library], null));
-            var home = (HomePage)frame.Content;
+            var home = NavigateProbeHome(frame, fixture, [library]);
             await UntilAsync(() => home.IsReady && home.HomeRows.OfType<MoviePilotHomeRow>().Count() == 2);
             var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
             foreach (var width in new[] { 1100, 760 })
@@ -220,14 +191,30 @@ internal sealed partial class ShellNavigationProbe
                 && !choices.Single(row => row.Key == HomeLayout.MoviePilotSeries).Visible, "关闭后恢复丢失电视剧勾选");
             Require(server.Writes.Count == 0, "主页排序触发了订阅写操作");
         }
-        finally
-        {
-            settings.Release();
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(settings);
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
-        }
+        finally { RemoveHomeSettings(settings, frame); }
+    }
+
+    private SettingsPage CreateHomeSettings(Fixture fixture, string folder, Func<MoviePilotService> moviePilot)
+    {
+        var paths = CreateProbePaths(folder);
+        var fonts = new FontLibrary();
+        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
+        var settings = new SettingsPage();
+        settings.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
+            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
+            _ => Task.CompletedTask, () => Task.CompletedTask, moviePilot(),
+            new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
+            fixture.Capabilities, fixture.Images);
+        return settings;
+    }
+
+    private void RemoveHomeSettings(SettingsPage settings, Frame frame)
+    {
+        settings.Release();
+        (frame.Content as IShellContent)?.Release();
+        _root.Children.Remove(settings);
+        _root.Children.Remove(frame);
+        ResizeInspect(1420, 980);
     }
 
     private async Task HomeSubscriptionIdleAsync(HomePage home, SubscriptionProbeServer server)

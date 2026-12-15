@@ -101,26 +101,19 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
     [RelayCommand(CanExecute = nameof(CanOpenDefaults))]
     private void NewUser() => Open(null);
 
-    internal void Open(FnNasUserRow? row)
-    {
-        if (!CanOpenDefaults) return;
-        EditingDefault = false;
-        _original = row is null ? null : FnNasJson.Copy(row.Document);
-        UserName = row?.Name ?? "";
-        Password = ConfirmPassword = "";
-        PopulatePermission(_original ?? _defaultPermission!);
-        Editing = true;
-        AnnounceEditor();
-    }
+    internal void Open(FnNasUserRow? row) => OpenEditor(row, defaults: false);
 
     [RelayCommand(CanExecute = nameof(CanOpenDefaults))]
-    private void Defaults()
+    private void Defaults() => OpenEditor(null, defaults: true);
+
+    private void OpenEditor(FnNasUserRow? row, bool defaults)
     {
         if (!CanOpenDefaults) return;
-        EditingDefault = true;
-        _original = null;
+        EditingDefault = defaults;
+        _original = row is null ? null : FnNasJson.Copy(row.Document);
+        if (!defaults) UserName = row?.Name ?? "";
         Password = ConfirmPassword = "";
-        PopulatePermission(_defaultPermission!);
+        PopulatePermission(_original ?? _defaultPermission!);
         Editing = true;
         AnnounceEditor();
     }
@@ -137,7 +130,11 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
     [RelayCommand(CanExecute = nameof(CanBack))]
     private void Back()
     {
-        if (!CanBack) return;
+        if (CanBack) CloseEditor();
+    }
+
+    private void CloseEditor()
+    {
         Editing = false;
         Password = ConfirmPassword = "";
     }
@@ -176,8 +173,7 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
             if (!Current(token)) return;
         }
         // 创建响应只保证成功，不保证返回 GUID。先关闭草稿，避免后续列表刷新失败造成重复创建。
-        Editing = false;
-        Password = ConfirmPassword = "";
+        CloseEditor();
         Notify("已保存", "用户设置已更新。", InfoBarSeverity.Success);
         await ReadUsersAsync(scope, token);
     });
@@ -190,8 +186,7 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
         if (!await ConfirmAsync("删除用户", $"确定删除「{name}」吗？此操作无法撤销。", "删除") || !Current(token)) return;
         await scope.ExecuteAsync((client, ct) => client.FnNas.DeleteUserAsync(client.FnNasConnection, FnNasJson.Text(user, "guid"), ct), token);
         if (!Current(token)) return;
-        Editing = false;
-        Password = ConfirmPassword = "";
+        CloseEditor();
         await ReadUsersAsync(scope, token);
         if (Current(token)) Notify("已删除", $"用户「{name}」已删除。", InfoBarSeverity.Success);
     });
@@ -202,8 +197,7 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
         if (_original is not { } user) return;
         await scope.ExecuteAsync((client, ct) => client.FnNas.UnlockUserAsync(client.FnNasConnection, FnNasJson.Text(user, "guid"), ct), token);
         if (!Current(token)) return;
-        Editing = false;
-        Password = ConfirmPassword = "";
+        CloseEditor();
         await ReadUsersAsync(scope, token);
         if (Current(token)) Notify("已解锁", "用户现在可以重新登录。", InfoBarSeverity.Success);
     });
@@ -217,19 +211,17 @@ public sealed partial class FnNasUsersViewModel : FnNasAdminViewModel
     }
     private void AnnounceEditor()
     {
-        foreach (var name in new[] { nameof(IsNew), nameof(IsAdministrator), nameof(EditorTitle), nameof(ListVisibility), nameof(EditorVisibility), nameof(IdentityVisibility), nameof(PermissionVisibility), nameof(LibrariesVisibility), nameof(DeleteVisibility), nameof(UnlockVisibility), nameof(PasswordNote) }) OnPropertyChanged(name);
+        AnnounceLayout(nameof(IsNew), nameof(IsAdministrator), nameof(EditorTitle), nameof(ListVisibility),
+            nameof(EditorVisibility), nameof(IdentityVisibility), nameof(PermissionVisibility),
+            nameof(LibrariesVisibility), nameof(DeleteVisibility), nameof(UnlockVisibility), nameof(PasswordNote));
         BusyChanged();
     }
     protected override void BusyChanged()
     {
         base.BusyChanged();
-        foreach (var name in new[] { nameof(CanOpenDefaults), nameof(CanBack), nameof(CanSave), nameof(CanDelete), nameof(CanUnlock), nameof(DefaultActionsVisibility) }) OnPropertyChanged(name);
-        NewUserCommand.NotifyCanExecuteChanged();
-        DefaultsCommand.NotifyCanExecuteChanged();
-        BackCommand.NotifyCanExecuteChanged();
-        SaveCommand.NotifyCanExecuteChanged();
-        DeleteCommand.NotifyCanExecuteChanged();
-        UnlockCommand.NotifyCanExecuteChanged();
+        AnnounceLayout(nameof(CanOpenDefaults), nameof(CanBack), nameof(CanSave), nameof(CanDelete),
+            nameof(CanUnlock), nameof(DefaultActionsVisibility));
+        AnnounceCommands(NewUserCommand, DefaultsCommand, BackCommand, SaveCommand, DeleteCommand, UnlockCommand);
     }
     public override void Cancel()
     {

@@ -35,9 +35,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 fixture.Settings.Ui.HomeLibraryCoverOverride = covered;
                 fixture.Settings.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Wall;
-                Require(frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null)),
-                    "叠轮播封面夹具未进入主页");
-                var home = (HomePage)frame.Content!;
+                var home = NavigateProbeHome(frame, fixture, libraries, "叠轮播封面夹具未进入主页");
                 await UntilAsync(() => home.IsReady && home.ViewModel.LibraryOnBanner
                     && home.ViewModel.LibraryShelf?.Cards.Count == libraries.Length);
                 await LayoutAsync(home);
@@ -86,10 +84,7 @@ internal sealed partial class ShellNavigationProbe
                         controlledReloadAndStaleRelease = round == 2
                     });
                 }
-                home.Release();
-                frame.Content = null;
-                frame.BackStack.Clear();
-                frame.ForwardStack.Clear();
+                ResetHomeReturnFrame(home, frame);
             }
             Require(fixture.Actions.Plays == 0
                 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),

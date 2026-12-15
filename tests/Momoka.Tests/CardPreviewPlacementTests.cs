@@ -64,6 +64,43 @@ internal static class CardPreviewPlacementTests
             Assert.Equal(0d, CardPreviewPlacement.Vertical(300, 255, 449, 0, 12), "未量出窗口");
         });
 
+        Test("悬停预览：两轴分别保留小数居中、越界贴边和未测量时的偏移", () =>
+        {
+            foreach (var (start, card, panel, window, margin, expected) in new[]
+            {
+                (301.25, 101.5, 330d, 760d, 12d, -114.25),
+                (-38.75, 120d, 300d, 760d, 12d, 50.75),
+                (810.5, 120d, 300d, 760d, 12d, -362.5),
+                (51d, 100d, 300d, 324d, 12d, -39d),
+                (35d, 80d, 40d, 60d, 90d, 55d),
+                (87d, 80d, -1d, 380d, 12d, 0d),
+                (87d, 80d, 300d, 0d, 12d, 0d),
+                (87d, 80d, double.NaN, 380d, 12d, double.NaN)
+            })
+            {
+                Assert.Equal(expected, CardPreviewPlacement.Horizontal(start, card, panel, window, margin), $"横向 {start}");
+                Assert.Equal(expected, CardPreviewPlacement.Vertical(start, card, panel, window, margin), $"纵向 {start}");
+            }
+        });
+
+        Test("悬停预览：影视和专辑宽窗各有上限，窄窗同留边距和最小宽度", () =>
+        {
+            foreach (var (window, normal, album) in new[]
+            {
+                (1280d, 400d, 360d),
+                (424d, 400d, 360d),
+                (405.5, 381.5, 360d),
+                (360d, 336d, 336d),
+                (324d, 300d, 300d),
+                (220d, 300d, 300d),
+                (0d, 300d, 300d)
+            })
+            {
+                Assert.Equal(normal, CardPreviewPlacement.PanelWidth(window, album: false), $"影视与订阅 {window}");
+                Assert.Equal(album, CardPreviewPlacement.PanelWidth(window, album: true), $"音乐专辑 {window}");
+            }
+        });
+
         Test("悬停预览：缩略图统一 2:1", () =>
         {
             Assert.Equal(186d, CardPreviewPlacement.MediaHeight(372), "372 宽");

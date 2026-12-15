@@ -63,14 +63,8 @@ internal sealed partial class ShellNavigationProbe
         {
             ResizeProbeClient(1060, 820);
             HomeMotion.ApplyPreference(true);
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Source = fixture.Session.Capture(),
-                Title = "电影",
-                ParentId = "1",
-                CollectionType = "movies"
-            }, new SuppressNavigationTransitionInfo()), "匿名电影库导航失败");
+            var request = fixture.LibraryRoot("电影", "1", "movies", fixture.Session.Capture());
+            Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "匿名电影库导航失败");
             var page = (LibraryPage)frame.Content;
             var view = page.ViewModel;
             await UntilAsync(() => page.IsReady && !view.Busy && view.Cards.Count == 3);

@@ -337,10 +337,7 @@ internal sealed partial class ShellNavigationProbe
         {
             NavigationTiming.Stop();
             sink.Flush();
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            frame.BackStack.Clear();
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
             ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("performance-long-series-runtime.json", new
             {

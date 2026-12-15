@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Diagnostics;
-using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using CommunityToolkit.WinUI.Controls;
@@ -424,8 +423,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceDiagnosticsAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("diagnostics-performance");
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("性能探针禁止播放后端"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders),
@@ -433,8 +431,7 @@ internal sealed partial class ShellNavigationProbe
         var queue = new PerformanceDispatcher(_root.DispatcherQueue);
         var sink = new RingBufferLogSink(80);
         var page = new DiagnosticsPage();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             AttachDiagnostics(page.ViewModel);
             await page.ViewModel.ReloadAsync();
@@ -481,12 +478,6 @@ internal sealed partial class ShellNavigationProbe
                 realPlayback = false
             });
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
         void AttachDiagnostics(DiagnosticsViewModel vm) => vm.Attach(fixture.Actions, fixture.SettingsService,
             fixture.Session, fixture.Capabilities, playback, paths, queue, new DiagnosticsProbeClipboard(), fixture.Launcher, sink);
     }
@@ -494,8 +485,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceCoverAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "cover-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("cover-performance");
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("封面性能探针禁止播放后端"),
@@ -518,8 +508,7 @@ internal sealed partial class ShellNavigationProbe
                 entered.TrySetResult(true);
                 return oldRead.Task.WaitAsync(token);
             }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            { Content = new ByteArrayContent(path.Contains("/cover-next/", StringComparison.Ordinal) ? smaller : original) });
+            return Task.FromResult(Picture(path.Contains("/cover-next/", StringComparison.Ordinal) ? smaller : original));
         };
         var scope = fixture.Session.Capture();
         EmbyItem Item(string id) => scope.Bind(new EmbyItem
@@ -555,7 +544,7 @@ internal sealed partial class ShellNavigationProbe
             var stale = Load(Item("cover-old"));
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await Load(Item("cover-next")).WaitAsync(TimeSpan.FromSeconds(8));
-            oldRead.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(original) });
+            oldRead.TrySetResult(Picture(original));
             await stale.WaitAsync(TimeSpan.FromSeconds(3));
             Require(Get<string>(vm, "_coverBackdropItemId") == Item("cover-next").IdentityKey
                 && vm.CoverBackdropFrame?.Width == 640, "旧封面请求晚到覆盖新条目图");
@@ -583,7 +572,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            oldRead.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(original) });
+            oldRead.TrySetResult(Picture(original));
             await Load(null);
             await vm.ShutdownAsync();
             image.Source = null;
@@ -595,8 +584,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceSettingsAsync()
     {
         using var fixture = CreateFixture();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-save-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-save-performance");
         var settings = new AppSettings();
         var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
         using var service = new SettingsService(store, settings);

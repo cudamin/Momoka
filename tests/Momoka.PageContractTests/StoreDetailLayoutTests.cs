@@ -69,11 +69,14 @@ internal static class StoreDetailLayoutTests
             var mp = Source("Views/MoviePilotSubscriptionPage.Showcase.cs");
             Assert.Contains("MediaViewModel.Plain && !ThemeHost.Current.IsDark", mp);
             Assert.Contains("MediaMeta.Foreground = new SolidColorBrush(heroInk);", mp);
-            var trailer = Source("Views/DetailPage.StoreTrailer.cs");
-            Assert.Contains("_storeAmbientBrush.Frame", trailer);
-            Assert.Contains("_storeVideoBrush.Clear();", trailer);
-            Assert.Contains("StoreTrailerFoundation.Background = null;", trailer);
-            Assert.Contains("StoreTrailerFoundation.Visibility = Visibility.Collapsed;", trailer);
+            var detailTrailer = Source("Views/DetailPage.StoreTrailer.cs");
+            Assert.Contains("_storeAmbientBrush.Frame", detailTrailer);
+            Assert.Contains("StoreTrailer.Brush.Resolve(", detailTrailer);
+            Assert.Contains("StoreTrailer.ScrollStoreTrailer();", detailTrailer);
+            var trailer = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("Brush.Clear();", trailer);
+            Assert.Contains("foundation.Background = null;", trailer);
+            Assert.Contains("foundation.Visibility = Visibility.Collapsed;", trailer);
             Assert.Contains("_storeTrailerUserPaused || _storeTrailerScrollPaused", trailer);
             // 滚过阈值的那一帧只暂停一次：每来一个 ViewChanged 就往播放器/WebView2 塞一条暂停消息，
             // 在商店页连续滚动时会变成每帧一条。
@@ -625,12 +628,15 @@ internal static class StoreDetailLayoutTests
                 Assert.Equal("Right", (string?)controls.Attribute("HorizontalAlignment"));
                 Assert.Equal("Top", (string?)controls.Attribute("VerticalAlignment"));
             }
-            var trailerCode = Source("Views/DetailPage.StoreTrailer.cs");
+            var detail = Source("Views/DetailPage.StoreTrailer.cs");
+            Assert.Contains("new(this, ViewModel, StoreTrailerHost, StoreTrailerContent,", detail);
+            Assert.Contains("_request?.Services.GetService<YouTubeSession>()", detail);
+            var trailerCode = Source("Views/StoreTrailerController.cs");
             Assert.Contains("x:Name=\"StoreTrailerClose\"", Source("Views/DetailPage.xaml"));
             Assert.Contains("Click=\"OnStoreTrailerClose\"", Source("Views/DetailPage.xaml"));
-            Assert.Contains("ViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);", trailerCode);
-            Assert.Contains("ViewModel.NotifyTrailerSignInRequired(", trailerCode);
-            Assert.Contains("YouTubeLoginDialog.ShowAsync(this, session)", trailerCode);
+            Assert.Contains("viewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);", trailerCode);
+            Assert.Contains("viewModel.NotifyTrailerSignInRequired(", trailerCode);
+            Assert.Contains("YouTubeLoginDialog.ShowAsync(page, session)", trailerCode);
             Assert.Contains("new StoreYouTubePreview(environment)", trailerCode);
         });
     }

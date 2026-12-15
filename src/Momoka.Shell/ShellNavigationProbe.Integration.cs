@@ -211,8 +211,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task DiagnosticsEmptyAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-empty"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("diagnostics-empty");
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("日志空态探针禁止创建播放后端"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders),

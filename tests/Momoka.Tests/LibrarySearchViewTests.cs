@@ -1,8 +1,11 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Windows.Input;
+using Momoka.AniBt;
 using Momoka.Emby;
 using static Momoka.Tests.LibraryResumePagingTests;
 
@@ -157,7 +160,7 @@ internal static class LibrarySearchViewTests
                 Assert.Equal("Collapsed", shell.Get<object>(vm, "SearchResultsVisibility").ToString());
 
                 var changed = new List<string?>();
-                ((System.ComponentModel.INotifyPropertyChanged)vm).PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+                ((INotifyPropertyChanged)vm).PropertyChanged += (_, args) => changed.Add(args.PropertyName);
 
                 // 同一个视图模型换成收藏请求：词前后都是空串，SearchText 的 setter 不会发通知。
                 fixture.Reattach(vm, favorites: true);
@@ -174,6 +177,51 @@ internal static class LibrarySearchViewTests
                 Assert.Equal("Collapsed", shell.Get<object>(vm, "SearchResultsVisibility").ToString());
             }
             finally { ((IDisposable)vm).Dispose(); }
+        });
+
+        Case("媒体库通知在行到达时重入多选，内外两轮显隐和命令都按序送达", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            var vm = fixture.Vm;
+            var events = new List<string?>();
+            ((INotifyPropertyChanged)vm).PropertyChanged += (_, args) =>
+            {
+                events.Add(args.PropertyName);
+                if (args.PropertyName == "DirectPlayVisibility") shell.Set(vm, "SelectingItems", true);
+            };
+            shell.Get<ICommand>(vm, "PlayAllCommand").CanExecuteChanged += (_, _) => events.Add("PlayAll");
+            shell.Get<ICommand>(vm, "PlayRandomCommand").CanExecuteChanged += (_, _) => events.Add("PlayRandom");
+
+            shell.Invoke(vm, "RowsArrived");
+            Assert.Equal("WindowStart,WindowEnd,HasPrevious,TotalLabel,DirectPlayVisibility," +
+                "DirectPlayVisibility,PlayRandomVisibility,PlayAll,PlayRandom," +
+                "PlayRandomVisibility,PlayAll,PlayRandom,AlphaVisibility,ExtendedSearchCategoriesVisibility", string.Join(',', events));
+            return Task.CompletedTask;
+        });
+
+        Case("AniBT 切换番剧先收起简介，标题监听器重入年份筛选后继续通知详情和命令", () =>
+        {
+            var type = Type.GetType("Momoka.Shell.ViewModels.AniBtSearchViewModel, Momoka", throwOnError: true)!;
+            using var vm = (IDisposable)Activator.CreateInstance(type)!;
+            shell.Set(vm, "SummaryExpanded", true);
+            var events = new List<string?>();
+            ((INotifyPropertyChanged)vm).PropertyChanged += (_, args) =>
+            {
+                events.Add(args.PropertyName);
+                if (args.PropertyName == "SelectedTitle") shell.Set(vm, "SelectedYear", "2025");
+            };
+            shell.Get<ICommand>(vm, "ReturnToResultsCommand").CanExecuteChanged += (_, _) => events.Add("Return");
+            shell.Get<ICommand>(vm, "ReloadResourcesCommand").CanExecuteChanged += (_, _) => events.Add("Reload");
+
+            shell.Set(vm, "SelectedAnime", new AniBtAnime("a", 1, "示例"));
+            Assert.Equal("SummaryExpanded,SummaryLines,SummaryToggleText,SelectedTitle," +
+                "ResultCountText,ResultCountVisibility,SearchFiltersVisibility,FormatFilterVisibility," +
+                "StatusFilterVisibility,YearFilterVisibility,NoFilteredResultsVisibility,SelectedYear," +
+                "SelectedOriginalTitle,SelectedOriginalVisibility,SelectedMeta,SelectedMetaVisibility," +
+                "SelectedBgm,SelectedBgmVisibility,SelectedInitial,SelectedSummary,SummaryVisibility," +
+                "SelectedTags,TagsVisibility,OfficialSiteVisibility,AniDbVisibility,AniListVisibility,MyAnimeListVisibility," +
+                "SelectedAnime,ListVisibility,ResourcesVisibility,CanChooseAnime,Return,Reload", string.Join(',', events));
+            return Task.CompletedTask;
         });
 
         List<object> Cards(object vm) => Sequence(shell.Get<object>(vm, "Cards"));

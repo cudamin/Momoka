@@ -24,18 +24,10 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid RowSpacing="{StaticResource EgSpaceM}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid RowSpacing="{StaticResource EgSpaceM}" RowDefinitions="Auto,*">
 
         <!-- 抬头那一句在左，两颗开关在右：开关管的是这张表列哪几条，摆得离表近一点。 -->
-        <Grid ColumnSpacing="{StaticResource EgSpaceL}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="{StaticResource EgSpaceL}" ColumnDefinitions="*,Auto">
 
             <TextBlock x:Name="Summary"
                 VerticalAlignment="Center"
@@ -75,11 +67,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="views:MissingEpisodeRow">
-                    <Grid ColumnSpacing="{StaticResource EgSpaceM}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="Auto,*">
 
                         <!-- 胶片格和单集行同一个样式键（发丝框、圆角、底色都在上面）。占位字形垫在图后，
                              这一列一行的图都是同一个剧的缩略图，取不到时那一格也不是一块空白。 -->

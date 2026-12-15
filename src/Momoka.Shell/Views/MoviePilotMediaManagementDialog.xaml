@@ -13,10 +13,7 @@
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
     </ContentDialog.Resources>
-    <Grid x:Name="ManagementPanel" Width="1060" MaxHeight="660" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="ManagementPanel" Width="1060" MaxHeight="660" RowSpacing="12" RowDefinitions="Auto,Auto,*">
         <StackPanel Spacing="8">
             <TextBlock x:Name="SummaryText" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" MaxLines="2"
                 TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />

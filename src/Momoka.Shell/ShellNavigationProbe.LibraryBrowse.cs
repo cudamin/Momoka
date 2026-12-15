@@ -29,15 +29,12 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var oldTheme = ThemeHost.Current;
         var poster = await FixtureImageAsync();
-        fixture.Transport.Reply = (request, _) =>
+        fixture.Transport.Reply = WithImages(_ => poster, (request, path) =>
         {
-            if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-            var path = request.RequestUri.AbsolutePath;
             // 电影推荐页照网页端 moviesuggestions.js 多问两条，两条都回裸数组 —— 落到下面那条
             // { Items, TotalRecordCount } 的通用答复上会解析失败。
             if (path.EndsWith("/Movies/Recommendations", StringComparison.Ordinal))
-                return Task.FromResult(Json(new[]
+                return Json(new[]
                 {
                     new
                     {
@@ -45,15 +42,15 @@ internal sealed partial class ShellNavigationProbe
                         BaselineItemName = "离线媒体库内容",
                         Items = new[] { RecommendationMovie("library-sample-recommendation") }
                     }
-                }));
+                });
             if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
-                return Task.FromResult(Json(new[] { RecommendationMovie("library-sample-latest") }));
-            if (Query(request, "ParentId") is null) return Task.FromResult(FakeTransport.Standard(request));
+                return Json(new[] { RecommendationMovie("library-sample-latest") });
+            if (Query(request, "ParentId") is null) return null;
             // 用户网页端这两页都是 0 项（没装 Trailers 插件、没有收藏）。探针照空态跑，
             // 才能验电影库「预告片」「收藏」的工具栏、排序、筛选与设置，以及没有可播行时收起播放键。
             if (Query(request, "IncludeItemTypes") == EmbyItemType.Trailer
                 || Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true)
-                return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }));
+                return Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 });
             var index = path.EndsWith("/Genres", StringComparison.Ordinal) || path.EndsWith("/Studios", StringComparison.Ordinal);
             // 继续观看那一条没有 IncludeItemTypes（它就是 Resume）。条目类型跟着库走：电影库那一排装电影，
             // 电视剧库装单集 —— 与生产代码按 CollectionType 过滤的口径一致（ParentId 就是 library-<分类>）。
@@ -93,8 +90,8 @@ internal sealed partial class ShellNavigationProbe
                 sample.ParentIndexNumber = 1;
                 sample.IndexNumber = 7;
             }
-            return Task.FromResult(Json(new { Items = new[] { sample }, TotalRecordCount = 1 }));
-        };
+            return Json(new { Items = new[] { sample }, TotalRecordCount = 1 });
+        });
         // 电影推荐页那两条裸数组答复里的片子：有 Id、名字、类型与一张假封面，卡片就画得出来。
         // 两类答复各用一个 Id，好让「哪一排读了哪一条」在请求记录里分得清。
         static EmbyItem RecommendationMovie(string id)
@@ -849,21 +846,16 @@ internal sealed partial class ShellNavigationProbe
             // 文件夹下钻页（2026-11-01 用户令「统一界面」）：网页端 list.html 的头部与工具条。
             // 三种库从「文件夹」点进去都是这一页 —— 父类型 Folder、没有 CollectionType —— 所以单独开一页核对。
             // 文件夹里放一部剧：它自己不可播，播放全部必须按网页端递归取它下面的条目。
-            fixture.Transport.Reply = (request, _) =>
+            fixture.Transport.Reply = WithImages(_ => poster, (request, _) =>
             {
-                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-                if (Query(request, "ParentId") == "folder-drill")
-                {
-                    var recursive = Query(request, "Recursive") == "true";
-                    var item = recursive
-                        ? new EmbyItem { Id = "folder-drill-movie", Name = "文件夹里的电影", Type = EmbyItemType.Movie }
-                        : new EmbyItem { Id = "folder-drill-series", Name = "文件夹里的剧集", Type = EmbyItemType.Series, ProductionYear = 2020 };
-                    item.ImageTags["Primary"] = recursive ? "fixture-movie" : "fixture";
-                    return Task.FromResult(Json(new { Items = new[] { item }, TotalRecordCount = 1 }));
-                }
-                return Task.FromResult(FakeTransport.Standard(request));
-            };
+                if (Query(request, "ParentId") != "folder-drill") return null;
+                var recursive = Query(request, "Recursive") == "true";
+                var item = recursive
+                    ? new EmbyItem { Id = "folder-drill-movie", Name = "文件夹里的电影", Type = EmbyItemType.Movie }
+                    : new EmbyItem { Id = "folder-drill-series", Name = "文件夹里的剧集", Type = EmbyItemType.Series, ProductionYear = 2020 };
+                item.ImageTags["Primary"] = recursive ? "fixture-movie" : "fixture";
+                return Json(new { Items = new[] { item }, TotalRecordCount = 1 });
+            });
             page?.Release();
             page = NavigateLibrary(frame, fixture.LibraryFolder("离线文件夹", "folder-drill"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
@@ -992,15 +984,8 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(760, 740);
         try
         {
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Source = fixture.Session.Capture(),
-                Title = "延迟加载分页",
-                ParentId = "delayed-page",
-                CollectionType = "movies",
-                Section = LibrarySection.Items
-            }), "匿名分页库导航失败");
+            var request = fixture.LibraryRoot("延迟加载分页", "delayed-page", "movies", fixture.Session.Capture());
+            Require(frame.Navigate(typeof(LibraryPage), request), "匿名分页库导航失败");
             var page = (LibraryPage)frame.Content;
             var wall = Get<ItemsView>(page, "CardWall");
             // 模拟先看其它分区，随后才显示网格。只收起外层，避免改写卡片墙本身的绑定。
@@ -1057,14 +1042,11 @@ internal sealed partial class ShellNavigationProbe
                     Type = EmbyItemType.Movie
                 }))
                 .ToList();
-            fixture.Transport.Reply = (request, _) =>
+            fixture.Transport.Reply = WithImages(_ => poster, (request, path) =>
             {
-                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-                if (request.RequestUri.AbsolutePath.EndsWith("/Items/Prefixes", StringComparison.Ordinal))
-                    return Task.FromResult(Json(alphaPrefixes.Select(prefix => new { Name = prefix, Id = prefix }).ToArray()));
-                if (Query(request, "ParentId") != "library-alpha")
-                    return Task.FromResult(FakeTransport.Standard(request));
+                if (path.EndsWith("/Items/Prefixes", StringComparison.Ordinal))
+                    return Json(alphaPrefixes.Select(prefix => new { Name = prefix, Id = prefix }).ToArray());
+                if (Query(request, "ParentId") != "library-alpha") return null;
                 foreach (var item in alphaItems) item.ImageTags["Primary"] = "fixture";
                 // Emby 网页端点一格是跳转（modules/tabbedview/listcontroller.js 的 trySelectValue）：
                 // 先问「从这里往后还有多少条」—— NameStartsWithOrGreater + Limit=0，再算落点。假服务器
@@ -1075,18 +1057,18 @@ internal sealed partial class ShellNavigationProbe
                 if (from == "红" && failNextRed)
                 {
                     failNextRed = false;
-                    return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>() }));
+                    return Json(new { Items = Array.Empty<EmbyItem>() });
                 }
                 var fromIndex = from is null ? 0 : Array.IndexOf(alphaPrefixes, from);
                 var total = from is null ? alphaItems.Count : (alphaPrefixes.Length - fromIndex) * 4;
                 var start = int.Parse(Query(request, "StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
                 var limit = int.Parse(Query(request, "Limit") ?? "40", System.Globalization.CultureInfo.InvariantCulture);
-                return Task.FromResult(Json(new
+                return Json(new
                 {
                     Items = limit > 0 ? alphaItems.Skip(start).Take(limit).ToArray() : Array.Empty<EmbyItem>(),
                     TotalRecordCount = total
-                }));
-            };
+                });
+            });
             page = NavigateLibrary(frame, fixture.LibraryRoot("离线中文库", "library-alpha", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             var alphaViewModel = page.ViewModel;

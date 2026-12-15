@@ -460,6 +460,15 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Remove(frame);
     }
 
+    // 导航或类型转换失败时，已接手的页和 Frame 当前内容可能不同，由调用者明确指定。
+    private void ClearAndRemoveProbeFrame(Frame frame, IShellContent? page, bool clearBackStack = false)
+    {
+        page?.Release();
+        frame.Content = null;
+        if (clearBackStack) frame.BackStack.Clear();
+        _root.Children.Remove(frame);
+    }
+
     private async Task WithProbeFrameAsync(Func<Frame, Task> check, bool restoreWindow = false)
     {
         var frame = AddProbeFrame();
@@ -469,6 +478,35 @@ internal sealed partial class ShellNavigationProbe
             RemoveProbeFrame(frame);
             if (restoreWindow) ResizeInspect(1420, 980);
         }
+    }
+
+    private AppPaths CreateProbePaths(string folder)
+    {
+        var paths = new AppPaths(Path.Combine(_options.Paths.Root, folder));
+        paths.EnsureCreated();
+        return paths;
+    }
+
+    private sealed class ProbePageScope(Action release) : IDisposable
+    {
+        public void Dispose() => release();
+    }
+
+    private IDisposable MountProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
+        where T : Page, IShellContent
+    {
+        _root.Children.Add(page);
+        return new ProbePageScope(() => RemoveProbePage(page, restoreWindow, afterRemove));
+    }
+
+    // 部分订阅页在挂载后、try 之前 Attach，只共用原 finally 中的清理。
+    private void RemoveProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
+        where T : Page, IShellContent
+    {
+        page.Release();
+        _root.Children.Remove(page);
+        afterRemove?.Invoke();
+        if (restoreWindow) ResizeInspect(1420, 980);
     }
 
     private void FinishDetailProbe(Frame frame, string report, List<string> readings)
@@ -974,12 +1012,13 @@ internal sealed partial class ShellNavigationProbe
             }
         }
 
-        public LibraryRequest LibraryRoot(string title, string id, string? collectionType = null) => new()
+        public LibraryRequest LibraryRoot(string title, string id, string? collectionType = null, EmbySessionScope? source = null) => new()
         {
             Services = Services,
             Title = title,
             ParentId = id,
-            CollectionType = collectionType
+            CollectionType = collectionType,
+            Source = source
         };
 
         public LibraryRequest LibraryFolder(string title, string id) =>
@@ -1025,6 +1064,19 @@ internal sealed partial class ShellNavigationProbe
 
         public void Run(Action work) => work();
     }
+
+    private static HttpResponseMessage Picture(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+
+    // 图片按请求取值且优先于条目和查询参数。其他路径返回 null 时沿用标准应答。
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> WithImages(
+        Func<string, byte[]> image, Func<HttpRequestMessage, string, HttpResponseMessage?> other, string? getOnlyMessage = null) =>
+        (request, _) =>
+        {
+            if (getOnlyMessage is not null) Require(request.Method == HttpMethod.Get, getOnlyMessage);
+            var path = request.RequestUri!.AbsolutePath;
+            return Task.FromResult(path.Contains("/Images/", StringComparison.Ordinal)
+                ? Picture(image(path)) : other(request, path) ?? FakeTransport.Standard(request));
+        };
 
     private sealed class FakeTransport : HttpMessageHandler
     {

@@ -29,8 +29,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Capabilities.InterfaceFlavor = ServerInterfaceFlavor.Generic;
         fixture.Capabilities.Sources = fixture.Session.Sources.Select(scope =>
             new ServerSettingsSource(scope, MediaServerKind.Emby, true)).ToArray();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-opening"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-opening");
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
@@ -67,8 +66,7 @@ internal sealed partial class ShellNavigationProbe
             timing.Add($"首次导航和显示 {watch.ElapsedMilliseconds} ms");
             var page = window.Page ?? throw new InvalidOperationException("正式设置页未导航");
             Require(Get<Action?>(page.ViewModel, "_clearHeroCache") is not null, "初次设置页未绑定详情背景清理");
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await WaitForDiagnosticsFrameAsync();
             timing.Add($"首次正文稳定 {watch.ElapsedMilliseconds} ms；行={page.Realised}");
 
@@ -116,8 +114,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(!window.IsOpen && !Native.IsWindowVisible(window.Handle), "隐藏未完成");
                 watch.Restart();
                 window.Show(new SettingsRequest(services));
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page);
                 await WaitForDiagnosticsFrameAsync();
                 timing.Add($"重开 {visit + 1}：{watch.ElapsedMilliseconds} ms；行={page.Realised}");
                 await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,

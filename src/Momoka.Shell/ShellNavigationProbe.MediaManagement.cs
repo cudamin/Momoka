@@ -14,15 +14,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.EndsWith("/Items/mp-movie", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Movie)));
-            if (path.EndsWith("/Items/mp-series", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Series)));
-            if (path.EndsWith("/Items", StringComparison.Ordinal) && Query(request, "ParentId") == "mp-series")
-                return Task.FromResult(Json(new { Items = new[] { Subject(EmbyItemType.Episode) }, TotalRecordCount = 1 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = MediaManagementReply;
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         var anchor = new Button
@@ -190,15 +182,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.EndsWith("/Items/mp-movie", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Movie)));
-            if (path.EndsWith("/Items/mp-series", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Series)));
-            if (path.EndsWith("/Items", StringComparison.Ordinal) && Query(request, "ParentId") == "mp-series")
-                return Task.FromResult(Json(new { Items = new[] { Subject(EmbyItemType.Episode) }, TotalRecordCount = 1 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = MediaManagementReply;
         var shell = new ShellPage { Visibility = Visibility.Collapsed };
         shell.Attach(fixture.Services);
         var layout = new Grid { Padding = new Thickness(24), RowSpacing = 24 };
@@ -263,6 +247,16 @@ internal sealed partial class ShellNavigationProbe
             RemoveProbeShell(shell);
             _root.Children.Remove(layout);
         }
+    }
+
+    private static Task<HttpResponseMessage> MediaManagementReply(HttpRequestMessage request, CancellationToken _)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path.EndsWith("/Items/mp-movie", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Movie)));
+        if (path.EndsWith("/Items/mp-series", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Series)));
+        if (path.EndsWith("/Items", StringComparison.Ordinal) && Query(request, "ParentId") == "mp-series")
+            return Task.FromResult(Json(new { Items = new[] { Subject(EmbyItemType.Episode) }, TotalRecordCount = 1 }));
+        return Task.FromResult(FakeTransport.Standard(request));
     }
 
     private static EmbyItem Subject(string type) => new()

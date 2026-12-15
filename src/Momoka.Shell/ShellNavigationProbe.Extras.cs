@@ -74,8 +74,7 @@ internal sealed partial class ShellNavigationProbe
                 if (path.EndsWith("/Users/Me", StringComparison.Ordinal) || path.EndsWith("/Users/user", StringComparison.Ordinal))
                     return Task.FromResult(Json(new { Id = "user", Policy = new { IsAdministrator = false } }));
                 if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(path.Contains("/Primary", StringComparison.Ordinal) ? poster : backdrop) });
+                    return Task.FromResult(Picture(path.Contains("/Primary", StringComparison.Ordinal) ? poster : backdrop));
                 if (path.EndsWith("/Items/movie", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
                 if (path.EndsWith("/MediaSegments/movie", StringComparison.Ordinal))
                     return Task.FromResult(Json(new { Items = Array.Empty<object>() }));
@@ -320,9 +319,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            page?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, page);
         }
     }
 }

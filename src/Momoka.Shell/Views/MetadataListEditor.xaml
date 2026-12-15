@@ -19,12 +19,7 @@
             </StackPanel>
         </Flyout>
         </StackPanel.Resources>
-        <Grid ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto,Auto">
             <TextBlock x:Name="HeaderText" VerticalAlignment="Center" Style="{StaticResource EgSectionTitleStyle}" />
             <Button x:Uid="MetadataListEditor_AddButton" x:Name="AddButton" Grid.Column="1" Content="添加" Click="OnAdd" />
             <ToggleButton x:Uid="MetadataListEditor_LockToggle" x:Name="LockToggle" Grid.Column="2" Width="36" Height="32" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -45,13 +40,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MetadataEntry">
-                    <Grid Padding="8" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <Grid Padding="8" ColumnSpacing="8" ColumnDefinitions="*,Auto,Auto,Auto">
                         <StackPanel VerticalAlignment="Center" Spacing="2">
                             <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
                             <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"

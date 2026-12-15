@@ -16,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
 
         MoviePilotMedia? opened = null;
         var page = new MoviePilotSubscriptionsPage();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page))
         {
             page.Attach(new MoviePilotSubscriptionsRequest(service, HomeLayout.MoviePilotMovies, _ => { }, media => opened = media));
             await LayoutAsync(page);
@@ -49,11 +48,6 @@ internal sealed partial class ShellNavigationProbe
             InvokeSubscriptionButton(cover);
             await UntilAsync(() => ReferenceEquals(opened, card.Media));
             Require(server.Writes.Count == 0, "热门订阅封面打开详情产生了写入");
-        }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
         }
     }
 }

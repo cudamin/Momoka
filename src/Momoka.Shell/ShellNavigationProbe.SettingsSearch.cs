@@ -26,8 +26,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Mpv.ScreenshotFormat = "webp";
         fixture.Settings.Mpv.ScreenshotWebpLossless = false;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-search-layout"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-search-layout");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var theme = ThemeHost.Current.Id;
         var preference = HomeMotion.PreferenceEnabled;
@@ -89,13 +88,14 @@ internal sealed partial class ShellNavigationProbe
                     "媒体库封面卡缺少实际总开关或状态没有绑定");
                 Require(Descendants(covers).OfType<ComboBox>().Any(control => AutomationProperties.GetName(control) == "封面预设")
                     == fixture.Settings.Ui.HomeLibraryCoverOverride, "媒体库封面预设没有跟随总开关显隐");
+                var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
                 foreach (var list in Descendants(page).OfType<ItemsControl>().Where(list => list.Name == "SettingsRowsList"
                     && list.Tag is SettingSection { IsVisible: true }))
                 {
-                    // 卡片外沿由主题决定，内部设置行仍不能用间隙画分隔线。
-                    Require(VisualTreeHelper.GetParent(list) is Border { BorderThickness: var border, BorderBrush: not null }
-                        && border == (Thickness)Application.Current.Resources["EgCardBorderThickness"],
-                        "设置卡片外沿与主题的卡片边线不一致");
+                    Require(VisualTreeHelper.GetParent(list) is Border { BorderThickness: var thickness, BorderBrush: SolidColorBrush stroke }
+                        && thickness == (Thickness)Application.Current.Resources["EgCardBorderThickness"]
+                        && SettingsCardStrokeMatches(thickness, stroke.Color.A, contrast),
+                        "设置卡片应保留统一描边宽度，仅在高对比度下显示外框");
                     var panel = list.ItemsPanelRoot as StackPanel;
                     Require(panel is not null && panel.Spacing == 0,
                         $"可见设置行仍用间隙画分隔线：{(list.Tag as SettingSection)?.Title}，面板={list.ItemsPanelRoot?.GetType().Name ?? "未实现"}");
@@ -123,9 +123,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(page.ViewModel.Categories.SequenceEqual(categories), "搜索过滤或重建了侧栏分区");
                 await QueryAsync("不存在的设置项9df7");
                 Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Visible, "无结果提示未显示");
-                await SaveReturnFrameAsync(page, $"settings-search-empty-{width}-render.png");
-                await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, $"settings-search-empty-{width}-screen.png"));
+                await CaptureSettingsAsync($"settings-search-empty-{width}", page);
                 await QueryAsync("");
                 Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Collapsed, "清空后仍残留搜索空态");
                 page.SelectedCategory = "字幕";
@@ -137,12 +135,10 @@ internal sealed partial class ShellNavigationProbe
                 await WaitForDiagnosticsFrameAsync();
                 var bar = Descendants(scroll).OfType<ScrollBar>().Single(bar => bar.Name == "VerticalScrollBar" && IsOwnScrollBar(scroll, bar));
                 var barBox = Box(scroll, bar);
-                // 视口贴窗，WinUI 原生滚动条的宿主 Grid 自带 1 DIP 内边距。
-                var viewportRight = Box(windowRoot, scroll).Right;
-                var barRight = Box(windowRoot, bar).Right;
-                Require(VisualTreeHelper.GetParent(bar) is Grid { Padding.Right: 1 }
-                    && SettingsScrollEdgesMatch(windowRoot.ActualWidth, viewportRight, barRight),
-                    $"设置滚动条未贴窗口右侧，窗宽 {windowRoot.ActualWidth:0.0}，视口右沿 {viewportRight:0.0}，指示器右沿 {barRight:0.0}");
+                var viewportGap = windowRoot.ActualWidth - Box(windowRoot, scroll).Right;
+                var barInset = scroll.ActualWidth - barBox.Right;
+                Require(VisualTreeHelper.GetParent(bar) is Grid lane && SettingsScrollEdgeMatches(viewportGap, barInset, lane.Padding.Right),
+                    $"设置滚动条未贴窗口右侧：宽{width}，视口留白{viewportGap:0.00}，滚动条内缩{barInset:0.00}");
                 var cards = Descendants(page).OfType<FrameworkElement>().Where(element => element.Name == "SettingsSection" && element.Visibility == Visibility.Visible);
                 Require(Descendants(page).OfType<TextBlock>().Any(title => title.Name == "SettingsSectionTitle"
                     && title.Visibility == Visibility.Visible && title.Text == "实时字幕翻译"), "字幕翻译分组标题被错误删除");
@@ -155,12 +151,13 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var current in width == 1100 ? UiThemes.All : [UiThemes.Default])
                 {
                     ThemeHost.Apply(current.Id);
-                    windowRoot.Background = new SolidColorBrush(ThemeHost.ToColor(current.Colors.Window));
+                    // 「跟随系统」在目录里只是深色预览；Apply 已按本机实际深浅解析成 Current。
+                    // 后续控件和窗口背景必须使用同一份已解析色板，否则浅色 Windows 会拿深色预览作预期。
+                    var applied = ThemeHost.Current;
+                    windowRoot.Background = new SolidColorBrush(ThemeHost.ToColor(applied.Colors.Window));
                     await LayoutAsync(page);
-                    await SaveReturnFrameAsync(page, $"settings-clean-{current.Id}-{width}-render.png");
-                    await WaitForDiagnosticsFrameAsync();
-                    await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, $"settings-clean-{current.Id}-{width}-screen.png"));
-                    await InputThemeControlsAsync(settingsWindow, page, handle, current, width);
+                    await CaptureSettingsAsync($"settings-clean-{current.Id}-{width}", page);
+                    await InputThemeControlsAsync(page, applied, width, CaptureSettingsAsync);
                 }
                 scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             }
@@ -176,6 +173,22 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(theme);
             HomeMotion.ApplyPreference(preference);
             ResizeInspect(1420, 980);
+        }
+
+        async Task CaptureSettingsAsync(string name, FrameworkElement element)
+        {
+            await SaveReturnFrameAsync(element, $"{name}-render.png");
+            await WaitForDiagnosticsFrameAsync();
+            // 独立 WinUI 窗口的右侧与底部有意留出窗口色。核实根布局、客户区和窗口归属后拍整窗。
+            Require(Native.GetWindowThreadProcessId(handle, out var pid) != 0 && pid == Environment.ProcessId
+                && Native.IsWindowVisible(handle) && ReferenceEquals(settingsWindow.Content, windowRoot), "设置截图窗口已改变");
+            Require(Native.GetClientRect(handle, out var client), "设置截图无法读取客户区");
+            var scale = windowRoot.XamlRoot.RasterizationScale;
+            var islandWidth = (int)Math.Round(windowRoot.ActualWidth * scale);
+            var islandHeight = (int)Math.Round(windowRoot.ActualHeight * scale);
+            Require(SettingsWindowIslandMatches(client.Width, client.Height, islandWidth, islandHeight),
+                $"设置窗口岛尺寸偏差过大：客户区={client.Width}x{client.Height}，岛={islandWidth}x{islandHeight}");
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, $"{name}-screen.png"));
         }
 
         async Task QueryAsync(string text)
@@ -200,6 +213,16 @@ internal sealed partial class ShellNavigationProbe
     internal static bool SettingsHomeCardsMatch(IEnumerable<string> titles) =>
         titles.SequenceEqual(["轮播图", "主页版面", "媒体库封面"]);
 
-    internal static bool SettingsScrollEdgesMatch(double windowWidth, double viewportRight, double barRight) =>
-        Math.Abs(viewportRight - windowWidth) < 1 && Math.Abs(viewportRight - barRight - 1) < 1;
+    internal static bool SettingsCardStrokeMatches(Thickness thickness, byte alpha, bool highContrast) =>
+        thickness == new Thickness(1) && alpha == (highContrast ? 255 : 0);
+
+    // 视口本身贴右，WinUI 的 ScrollViewerScrollBarMargin 给滚动条两侧各留 1 DIP。
+    internal static bool SettingsScrollEdgeMatches(double viewportGap, double barInset, double padding) =>
+        Math.Abs(viewportGap) < 1 && padding == 1 && Math.Abs(barInset - padding) < 1
+        && Math.Abs(viewportGap) + Math.Abs(barInset - padding) < 1;
+
+    // 独立设置窗的客户区与 XAML 岛在非整数 DPI 下允许一个物理像素舍入差，不能放宽主窗口的严格守卫。
+    internal static bool SettingsWindowIslandMatches(int clientWidth, int clientHeight, int islandWidth, int islandHeight) =>
+        clientWidth > 0 && clientHeight > 0 && islandWidth > 0 && islandHeight > 0
+        && Math.Abs(clientWidth - islandWidth) <= 1 && Math.Abs(clientHeight - islandHeight) <= 1;
 }

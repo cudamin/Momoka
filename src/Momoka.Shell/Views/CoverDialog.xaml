@@ -13,12 +13,7 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid RowSpacing="{StaticResource EgSpaceL}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid RowSpacing="{StaticResource EgSpaceL}" RowDefinitions="Auto,Auto,*">
         <TextBlock x:Name="Notice"
             Style="{StaticResource EgDataStyle}"
             TextWrapping="Wrap"

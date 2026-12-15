@@ -5,9 +5,6 @@
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
     <Page.Resources>
-        <DataTemplate x:Key="FnNasChoiceTemplate" x:DataType="vm:FnNasChoice">
-            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-        </DataTemplate>
         <DataTemplate x:Key="FnNasPermissionTemplate" x:DataType="vm:FnNasChoice">
             <CheckBox x:Name="FnNasPermissionCheck" Content="{x:Bind Name}" IsChecked="{x:Bind Selected, Mode=TwoWay}" Margin="0,3" />
         </DataTemplate>

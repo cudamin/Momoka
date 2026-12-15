@@ -18,13 +18,8 @@ internal sealed partial class ShellNavigationProbe
         fixture.Session.TakeRestoredViews();
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
-        var libraries = Enumerable.Range(0, 4).Select(index => new EmbyItem
-        {
-            Id = "header-chrome-library-" + index,
-            Name = "匿名媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        }).ToArray();
+        var libraries = Enumerable.Range(0, 4)
+            .Select(index => ProbeLibrary("header-chrome-library-" + index, "匿名媒体库 " + (index + 1))).ToArray();
         foreach (var library in libraries) fixture.Session.Capture().Bind(library);
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
         foreach (var row in fixture.Settings.Ui.HomeRows)

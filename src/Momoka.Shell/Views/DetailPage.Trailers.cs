@@ -61,7 +61,7 @@ public sealed partial class DetailPage
     {
         if (args.PropertyName == nameof(DetailViewModel.TrailerVisibility)) UpdateStoreTrailer();
         if (args.PropertyName == nameof(DetailViewModel.StoreAmbientHeight) && IsLoaded && ViewModel.StoreMode
-            && (_storeTrailerPlayer is not null || _storeYouTube is not null)) LayoutStoreTrailer();
+            && StoreTrailer.HasPlayer) LayoutStoreTrailer();
         if (args.PropertyName == nameof(DetailViewModel.TrailerVisibility)
             && ViewModel.TrailerVisibility != Visibility.Visible)
             _trailerMenu?.Hide();

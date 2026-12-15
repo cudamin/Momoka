@@ -51,7 +51,14 @@ internal sealed partial class ShellNavigationProbe
                 {
                     if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal)) return new(HttpStatusCode.NotFound);
                     if (path.EndsWith("/identity", StringComparison.Ordinal)) return Json(new { MediaContainer = new { machineIdentifier = "machine", version = "1.41.2" } });
-                    if (path.EndsWith("/library/sections", StringComparison.Ordinal)) return Json(new { MediaContainer = new { Directory = Array.Empty<object>() } });
+                    if (path.EndsWith("/library/sections", StringComparison.Ordinal))
+                        return Json(new { MediaContainer = new { Directory = new[] { new { key = "library", type = "movie", title = "匿名深返回库" } } } });
+                    if (path.EndsWith("/library/sections/library", StringComparison.Ordinal))
+                    {
+                        var sort = new { key = "titleSort", title = "标题", @default = "asc" };
+                        var movie = new { type = "movie", key = "/library/sections/library/all?type=1", title = "电影", Sort = new[] { sort } };
+                        return Json(new { MediaContainer = new { Type = new[] { movie } } });
+                    }
                     if (path.EndsWith("/library/sections/library/all", StringComparison.Ordinal))
                     {
                         var start = int.Parse(message.Headers.GetValues("X-Plex-Container-Start").Single(), System.Globalization.CultureInfo.InvariantCulture);
@@ -87,20 +94,18 @@ internal sealed partial class ShellNavigationProbe
             var frame = AddProbeFrame();
             try
             {
-                var request = new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = "匿名深返回库",
-                    Source = fixture.Session.Capture(),
-                    ParentId = "library",
-                    CollectionType = "movies"
-                };
+                // 1280 DIP 下使用大海报，按实际布局核对第 1500 项所在行的行首。
+                fixture.Settings.Ui.Display[BrowsingPreferences.LibraryKey(fixture.Session.Capture().Connection, "library")]
+                    = new LibraryDisplay { CardSize = LibraryCardSize.Large };
+                var request = fixture.LibraryRoot("匿名深返回库", "library", "movies", fixture.Session.Capture());
                 ResizeProbeClient(1280, 800);
                 Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "深返回首个 Frame 导航失败");
                 var page = (LibraryPage)frame.Content;
                 await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Cards.Count > 0);
                 await LayoutAsync(page);
+                Require(!page.ViewModel.NoticeOpen, $"{kind} 首次打开媒体库出现错误提示");
                 Require(await page.ViewModel.LoadUntilAsync(1500) is not null, "跳转未加载第 1500 项");
+                await LayoutAsync(page);
                 // 跳转窗口现在只有 30 项。先补齐上方一页，避免定位到第 1500 项时触发自动上翻，
                 // 与紧随其后的 17 DIP 用户滚动争用同一位置。返回后仍单独验证双向分页和实测偏移。
                 var jumpStart = page.ViewModel.WindowStart;
@@ -205,10 +210,15 @@ internal sealed partial class ShellNavigationProbe
                 ResizeProbeClient(760, 800);
                 frame.GoBack(new SuppressNavigationTransitionInfo());
                 var returned = (LibraryPage)frame.Content;
+                Require(request.AnchorIndex == rowStart && request.AnchorIdentityKey == savedKey, $"{kind} 返回时丢失第1500项所在行的锚点");
                 await UntilAsync(() => returned.ViewModel.IsReady && returned.ViewModel.RestoredFromCache);
                 await LayoutAsync(returned);
                 await UntilAsync(() => IsRealized(returned, savedKey, identity: true)
                     && Math.Abs(AnchorY(returned, savedKey) - savedY) < 3);
+                var targetIndex = returned.ViewModel.LocalIndexOf(1500);
+                Require(targetIndex >= 0 && targetIndex < returned.ViewModel.Cards.Count
+                    && returned.ViewModel.Cards[targetIndex].Item.IdentityKey == anchorKey, $"{kind} 返回时第1500项身份改变");
+                Require(!returned.ViewModel.NoticeOpen, $"{kind} 返回媒体库出现错误提示");
                 Require(returned.ViewModel.WindowStart > 0 && returned.ViewModel.Cards.Count <= 400,
                     "真实深返回未恢复有限非零窗口");
                 Require(reads.Skip(beforeRead).All(read => read.Start > 1000), "返回核对串读了前缀");

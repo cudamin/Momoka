@@ -13,10 +13,7 @@
             Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
             BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}"
             PointerPressed="OnSurfacePressed">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid RowDefinitions="Auto,*,Auto">
                 <TextBlock x:Uid="MoviePilotSearchDialog_Title" x:Name="SearchDialogTitle" Margin="24,24,24,12"
                     Text="在 MoviePilot 搜索版本" Style="{StaticResource EgDialogTitleStyle}"
                     TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />

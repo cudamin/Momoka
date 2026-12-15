@@ -919,6 +919,11 @@ internal static class EmbyTests
 
             Assert.Equal("Genres,OfficialRatings,Studios,Tags,Years,Containers,VideoCodecs,ExtendedVideoTypes,AudioCodecs,AudioLayouts,AudioLanguages,SubtitleCodecs,SubtitleLanguages",
                 string.Join(',', EmbyFilterBy.Lists.Select(list => list.Key)));
+            Assert.Equal("Containers,VideoCodecs,ExtendedVideoTypes,AudioCodecs,AudioLayouts,AudioLanguages,SubtitleCodecs,SubtitleLanguages",
+                string.Join(',', EmbyFilterBy.MediaListKeys));
+            Assert.Equal("类型：x,家长评分：x,工作室：x,标签：x,年份：x,媒体容器：x,视频编解码器：x,视频类型：x,音频编解码器：x,音频布局：x,音频语言：x,字幕编解码器：x,字幕语言：x",
+                string.Join(',', EmbyFilterBy.Chips(filters).Select(chip => chip.Label)));
+            Assert.Equal(string.Join("  ·  ", EmbyFilterBy.Chips(filters).Select(chip => chip.Label)), filters.Describe());
 
             Assert.Throws<ArgumentOutOfRangeException>(() => filters.Values("IsHD"));
         });

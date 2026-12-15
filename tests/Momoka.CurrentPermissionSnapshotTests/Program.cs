@@ -233,6 +233,29 @@ internal static class Program
     {
         foreach (var kind in new[] { "libraries", "users", "settings", "tasks" })
         {
+            Case($"{kind} 失权时先通知可用性、刷新、保存，再显示拒绝；恢复不重发读取", async () =>
+            {
+                using var state = new PermissionFixture();
+                using var vm = (FnNasSessionViewModel)CreateAdmin(kind);
+                await Prepare(vm, state, kind);
+                var count = state.Transport.Requests.Count;
+                var save = (IAsyncRelayCommand)vm.GetType().GetProperty("SaveCommand")!.GetValue(vm)!;
+                var events = new List<string>();
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName is "ContentVisibility" or "CanUse" or "CanSave" or "NoticeOpen") events.Add(e.PropertyName);
+                };
+                vm.RefreshCommand.CanExecuteChanged += (_, _) => events.Add("refresh");
+                save.CanExecuteChanged += (_, _) => events.Add("save");
+                state.Replace(state.A, false);
+                Assert.Equal("需要飞牛影视管理员账号", vm.NoticeTitle);
+                Assert.True(vm.NoticeOpen && vm.IsReady && !vm.Busy);
+                state.Replace(state.A, true);
+                const string sequence = "ContentVisibility,CanUse,refresh,CanSave,save,NoticeOpen";
+                Assert.Equal(sequence + "," + sequence, string.Join(',', events));
+                Assert.True(!vm.NoticeOpen && save.CanExecute(null));
+                Assert.Equal(count, state.Transport.Requests.Count);
+            });
             Case($"完整{kind} VM同页降权完整Content收起＋命令通知，升权恢复且不清集合/草稿", async () =>
             {
                 using var state = new PermissionFixture();

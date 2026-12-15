@@ -17,6 +17,58 @@ internal static class PlexLibraryViewTests
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var shell = new ShellFixture(shellPath, root);
+        Test("Plex 实际VM：返回时保留大海报锚点，改回默认尺寸才失效", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            var display = f.Settings.Settings.Ui.Display;
+            var key = BrowsingPreferences.LibraryKey(f.Scope.Connection, "1");
+            display[key] = new LibraryDisplay { CardSize = LibraryCardSize.Large };
+            f.Reattach();
+            await f.Load();
+            shell.Invoke(f.Vm, "CaptureAnchor", 0, -17d, 6);
+            Assert.True(f.Get<bool>("HasSavedAnchor"), "离开前必须捕获锚点");
+            f.Reattach();
+            Assert.True(f.Get<bool>("HasSavedAnchor"), "返回同一布局时不能先用默认尺寸清除锚点");
+            Assert.True((bool)shell.Invoke(f.Vm, "RestoreSnapshot")!);
+            var reads = f.Transport.Requests.Count(uri => uri.AbsolutePath == "/library/sections/1");
+            await (Task)shell.Invoke(f.Vm, "RevalidateAsync")!;
+            Assert.True(f.Transport.Requests.Count(uri => uri.AbsolutePath == "/library/sections/1") > reads);
+            Assert.True(f.Get<bool>("HasSavedAnchor"));
+            Assert.False(f.Settings.Settings.Ui.Sort.ContainsKey(key));
+            Assert.False(f.Settings.Settings.Ui.PlexFilters.ContainsKey(key));
+            display.Remove(key);
+            f.Reattach();
+            Assert.False(f.Get<bool>("HasSavedAnchor"), "布局变化后不能套用旧锚点");
+        }));
+        Test("Plex 实际VM：返回后目录失效时不沿用原生排序或旧锚点", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            shell.Invoke(f.Vm, "CaptureAnchor", 0, -17d, 6);
+            f.Reattach();
+            Assert.True((bool)shell.Invoke(f.Vm, "RestoreSnapshot")!);
+            f.Transport.Empty = true;
+            await (Task)shell.Invoke(f.Vm, "RevalidateAsync")!;
+            Assert.False(f.Get<bool>("HasSavedAnchor"));
+            Assert.Equal(EmbySortBy.Name, f.Query().SortBy);
+            Assert.Null(f.Query().PlexSortKey);
+        }));
+        Test("Plex 实际VM：暖返回读取目录失败后清除旧目录，重试能重新加载", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            f.Reattach();
+            Assert.Equal("titleSort", f.Get<string>("SortKey"));
+            f.Transport.Fail = true;
+            await f.Load();
+            Assert.True(f.Get<bool>("NoticeOpen"));
+            f.Reattach();
+            Assert.Equal(EmbySortBy.Name, f.Get<string>("SortKey"));
+            f.Transport.Fail = false;
+            await f.Load();
+            Assert.Equal("titleSort", f.Get<string>("SortKey"));
+            Assert.True(f.Many("Cards").Count > 0);
+        }));
         foreach (var operation in new[] { "RetryPlexFiltersAsync", "ClearPlexFiltersAsync" })
             Test("Plex 实际VM：原生排序目录变空后普通浏览恢复 " + operation, () => SingleThread.Run(async () =>
             {
@@ -235,6 +287,7 @@ internal static class PlexLibraryViewTests
         private readonly EmbySession _session;
         private readonly EmbyImageStore _images;
         private readonly object _request;
+        private readonly BrowseSnapshotStore _snapshots = new();
         public ViewTransport Transport { get; } = new();
         public FakeSettings Settings { get; } = new();
         public EmbySessionScope Scope { get; }
@@ -261,7 +314,7 @@ internal static class PlexLibraryViewTests
             Vm = Create();
         }
         private static Assembly ShellAssembly() => AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetType("Momoka.Shell.Views.LibraryRequest") is not null);
-        private object Create() => _shell.CreateLibrary(_session, _images, Settings, Scope, new BrowseSnapshotStore(), _request, "movies", null, LibrarySection.Items);
+        private object Create() => _shell.CreateLibrary(_session, _images, Settings, Scope, _snapshots, _request, "movies", null, LibrarySection.Items);
         public void Reattach() { ((IDisposable)Vm).Dispose(); Vm = Create(); }
         public Task Load() => (Task)_shell.Invoke(Vm, "LoadAsync", true)!;
         public Task<(int Index, string Letter)?> Jump() => (Task<(int Index, string Letter)?>)_shell.Invoke(Vm, "JumpToAsync", "B")!;

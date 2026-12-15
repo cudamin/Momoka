@@ -10,7 +10,9 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private async Task StoreTrailerAsync()
+    private Task StoreTrailerAsync() => CheckStoreTrailerAsync(includeWeb: true);
+
+    private async Task CheckStoreTrailerAsync(bool includeWeb)
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.EnableImmersive = false;
@@ -63,8 +65,8 @@ internal sealed partial class ShellNavigationProbe
             Call(page, "StopStoreTrailer");
             await CheckStoreTrailerFailureLogAsync(page);
             page.ViewModel.CurrentItem!.RemoteTrailers = [new() { Url = "https://youtu.be/Abc_123-xyz" }];
-            Field(page, "_storeTrailerSubject", page.ViewModel.CurrentItem);
-            var generation = Get<int>(page, "_storeTrailerGeneration");
+            Field(page.StoreTrailer, "_storeTrailerSubject", page.ViewModel.CurrentItem);
+            var generation = Get<int>(page.StoreTrailer, "_storeTrailerGeneration");
             var video = Get<Grid>(page, "StoreTrailerContent");
             var trailerHost = Get<Grid>(page, "StoreTrailerHost");
             Call(page, "LayoutStoreTrailer");
@@ -75,12 +77,12 @@ internal sealed partial class ShellNavigationProbe
             cue.Lines.Add(new TimedTextLine { Text = "独立预告字幕" });
             captions.AddCue(cue);
             source.ExternalTimedMetadataTracks.Add(captions);
-            Call(page, "StartStoreMedia", source, generation);
-            await UntilAsync(() => Get<bool>(page, "_storeTrailerOpened"));
-            var player = Get<MediaPlayer>(page, "_storeTrailerPlayer");
+            Call(page.StoreTrailer, "StartStoreMedia", source, generation);
+            await UntilAsync(() => Get<bool>(page.StoreTrailer, "_storeTrailerOpened"));
+            var player = Get<MediaPlayer>(page.StoreTrailer, "_storeTrailerPlayer");
             await UntilAsync(() => player.PlaybackSession.NaturalVideoWidth == 160 && player.PlaybackSession.Position > TimeSpan.FromMilliseconds(100));
             Require(player.IsMuted && player.IsLoopingEnabled, "预告没有默认静音循环");
-            var element = Get<MediaPlayerElement>(page, "_storeTrailerElement");
+            var element = Get<MediaPlayerElement>(page.StoreTrailer, "_storeTrailerElement");
             Require(!element.AreTransportControlsEnabled && !element.IsHitTestVisible && !element.IsTabStop,
                 "背景预告仍接收指针/键盘或显示内置控件");
             Require(element.Stretch == Stretch.UniformToFill
@@ -123,18 +125,18 @@ internal sealed partial class ShellNavigationProbe
             }
             Call(page, "OnStoreTrailerPause", Get<AppBarButton>(page, "StoreTrailerPause"), new RoutedEventArgs());
             await UntilAsync(() => player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
-            Field(page, "_storeTrailerScrollPaused", true);
+            Field(page.StoreTrailer, "_storeTrailerScrollPaused", true);
             Call(page, "OnStoreTrailerPause", Get<AppBarButton>(page, "StoreTrailerPause"), new RoutedEventArgs());
             await Task.Delay(100);
             Require(player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused, "解除用户暂停绕过了离屏暂停");
-            Field(page, "_storeTrailerScrollPaused", false);
+            Field(page.StoreTrailer, "_storeTrailerScrollPaused", false);
             Call(page, "OnStoreTrailerMute", Get<AppBarButton>(page, "StoreTrailerMute"), new RoutedEventArgs());
             Require(!player.IsMuted, "预告静音切换没有生效");
             player.IsMuted = true;
-            await StoreTrailerWebAsync(page);
+            if (includeWeb) await StoreTrailerWebAsync(page);
             Require(fixture.Actions.Plays == 0 && !fixture.Transport.Requests.Any(request => request.Contains("/Playing", StringComparison.Ordinal)), "预告调用了正片播放或上报");
             page.SetStorePreviewActive(false);
-            Require(trailerHost.Visibility == Visibility.Collapsed && Get<MediaPlayer?>(page, "_storeTrailerPlayer") is null
+            Require(trailerHost.Visibility == Visibility.Collapsed && Get<MediaPlayer?>(page.StoreTrailer, "_storeTrailerPlayer") is null
                 && foundation.Visibility == Visibility.Collapsed && foundation.Background is null && fade.Background is null,
                 "主播放开始没有释放独立预告或局部渐变");
             var rejected = false;
@@ -155,9 +157,9 @@ internal sealed partial class ShellNavigationProbe
         var log = Program.LogBuffer ?? throw new InvalidOperationException("探针日志尚未启用");
         var watermark = log.SnapshotAfter(0).Watermark;
         var source = MediaSource.CreateFromUri(new Uri(Path.Combine(_options.Paths.LogDirectory, "missing-store-trailer.mp4")));
-        Field(page, "_storeTrailerSubject", page.ViewModel.CurrentItem);
-        Call(page, "StartStoreMedia", source, Get<int>(page, "_storeTrailerGeneration"));
-        await UntilAsync(() => page.ViewModel.NoticeOpen && Get<MediaPlayer?>(page, "_storeTrailerPlayer") is null);
+        Field(page.StoreTrailer, "_storeTrailerSubject", page.ViewModel.CurrentItem);
+        Call(page.StoreTrailer, "StartStoreMedia", source, Get<int>(page.StoreTrailer, "_storeTrailerGeneration"));
+        await UntilAsync(() => page.ViewModel.NoticeOpen && Get<MediaPlayer?>(page.StoreTrailer, "_storeTrailerPlayer") is null);
         var failures = log.SnapshotAfter(watermark).Entries.Where(entry => entry.Category == "预告"
             && entry.Level == LogLevel.Warn && entry.Message.StartsWith("媒体详情播放本地预告失败", StringComparison.Ordinal)).ToArray();
         Require(failures.Length == 1 && failures[0].Message.Contains("0x", StringComparison.Ordinal)
@@ -165,7 +167,7 @@ internal sealed partial class ShellNavigationProbe
             "本地预告失败未记录一次有效错误码，或日志包含原始文件名");
         await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "store-trailer-failure.txt"), failures[0].ToString());
         page.ViewModel.DismissNotice();
-        Field(page, "_storeTrailerFailed", null);
+        Field(page.StoreTrailer, "_storeTrailerFailed", null);
     }
 
     // 明暗细条作为真实模糊对照，避免深色渐变让未生效的亚克力也看起来通过。

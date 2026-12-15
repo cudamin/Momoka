@@ -76,7 +76,11 @@ public sealed partial class LibraryPage
         _queuedPaging = null;
         _scroll = scroll;
         _lastPagingOffset = scroll?.VerticalOffset ?? 0;
-        if (_scroll is not null) _scroll.ViewChanged += OnViewChanged;
+        if (_scroll is null) return;
+        // ItemsView 默认忽略横坐标，同一行的末张卡可能在缩窄时换行，带着视口一起跳。
+        // 让原生滚动器按左上角选锚点，保留深分页自己的身份恢复。
+        _scroll.HorizontalAnchorRatio = 0;
+        _scroll.ViewChanged += OnViewChanged;
     }
 
     private void DisconnectWallScroll()

@@ -40,14 +40,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1280, 800);
-            var request = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名缓存库",
-                Source = fixture.Session.Capture(),
-                ParentId = "cache-library",
-                CollectionType = "movies"
-            };
+            var request = fixture.LibraryRoot("匿名缓存库", "cache-library", "movies", fixture.Session.Capture());
             Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "缓存库首次导航失败");
             var page = (LibraryPage)frame.Content;
             await WaitForRootAsync(page, "cache-");

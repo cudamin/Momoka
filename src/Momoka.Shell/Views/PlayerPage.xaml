@@ -179,8 +179,7 @@
              移到上面的时候要用白色亚克力背景」（圈的是统计、置顶、最小化、最大化四颗）。
              `PlayerStripHoverInkBrush` 是那层白**上面**的前景色 —— 白底白图标会糊成一片，所以指针压着的那一颗
              图标转深色（**只换那一颗**，其余几颗是白的）；关闭那颗不用它（红底上的白叉本来就是对的）。
-             五支的用法在 WindowButtons 那段标记里：那五颗各自把它们按回自己的资源字典（框架的 Button 模板
-             进 PointerOver/Pressed 两态就把底与前景换成那几个键，光写控件自己的 Background 没用）。
+             WireButtonBrushes 把普通按钮的状态键写进每颗自己的字典。关闭键在 WindowButtons 里单独声明。
              空壳子，颜色由 PaintPalette 从 Core 那张表写进来。 -->
         <SolidColorBrush x:Key="PlayerStripHoverBrush" />
         <SolidColorBrush x:Key="PlayerStripPressedBrush" />
@@ -577,12 +576,7 @@
             <!-- 行内容（返回键、标题、右上那一排）包在这一层三列 Grid 里；第二行那块文件信息框在它**外面**
                  直接挂 TitleStrip（见下面 SubtitleBox 那段）—— 它比 0 号列宽得多，放进列里会把 Auto 列撑开、
                  把标题推右。 -->
-            <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+            <Grid ColumnDefinitions="Auto,*,Auto">
 
             <!-- 那一层整宽的底随用户令退役（见上）。96 仍然是这一条的命中区与拖动区（唤出用不带这块 ——
                  ChromeReveal 的顶部带按窗口高度的比例算，与此无关），从客户区最左边到最右边都是。
@@ -832,12 +826,6 @@
                     Width="35"
                     Height="35"
                     UseSystemFocusVisuals="True">
-                    <Button.Resources>
-                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                    </Button.Resources>
                     <!-- 外面这层 Viewbox 是**两档尺寸**的落点（见 WindowPinGlyph）：PathIcon 不缩放几何，那份
                          Data 的坐标只对应窗口档那一对实框，全屏档要放大 1.3 就只能在框上做。
                          也是**姿势的转轴**（2026-09-29，未置顶斜 35°、置顶立正，角度归 SetPinned 的
@@ -872,12 +860,6 @@
                     Padding="0"
                     Width="35"
                     Height="35">
-                    <Button.Resources>
-                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                    </Button.Resources>
                     <FontIcon
                         x:Name="MinimizeGlyph"
                         Style="{StaticResource WindowGlyphStyle}"
@@ -896,12 +878,6 @@
                     Padding="0"
                     Width="35"
                     Height="35">
-                    <Button.Resources>
-                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                    </Button.Resources>
                     <FontIcon
                         x:Name="MaximizeGlyph"
                         Style="{StaticResource WindowGlyphStyle}"
@@ -1063,117 +1039,56 @@
               SizeChanged="OnBarResized" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="31" /></Grid.RowDefinitions>
             <Grid x:Name="TransportRow" Margin="8,8,8,8" ColumnSpacing="2" SizeChanged="OnTransportResized"
-                  PointerMoved="OnTransportPointerMoved" PointerExited="OnTransportPointerExited">
+                  PointerMoved="OnTransportPointerMoved" PointerExited="OnTransportPointerExited"
+                  ColumnDefinitions="Auto,*,Auto,*,Auto">
                 <!-- 这一整排按钮的悬停/按下两档（用户令 2026-09-29「集成模式进度条上方的按钮，鼠标移动到按钮上
                      时背景过于透明，请参考右上角的按钮进行修改」）：照右上那几颗的同一套 —— 框架模板那两态
                      的默认底压在画面上几乎看不见（「过于透明」的就是它），把那四个键按到调色板上：底＝半透明
                      的白（悬停 0xCC／按下 0xE6，同 PlayerPalette.StripHoverAlpha 那笔账），前景＝白底上的深墨。
-                     **一排 13 颗、每颗自己一份**（下面各自的 Button.Resources，与右上那批、跳过那颗同一手法）：
-                     第一版写在 TransportRow 的行字典里图省事，当轮自检红 —— 事后查明红的主因是自检把
-                     ArrangeTransport **收掉的按钮**也拿去量（模板不物化，读回空，红得冤枉；在屏的那四颗走
-                     行字典倒是过的）。但那轮已经多花一趟，这里就不再替「祖先字典」那一路赌第二轮，
-                     换成全页统一的每颗自己的一份。图标墨色那半不在这里 —— 模板换不到 FontIcon 的
-                     Foreground，由 SetTransportGlyphInk 随指针一笔笔写（与右上同一句，见 PlayerPage.Input.cs）。 -->
+                     WireButtonBrushes 逐颗写入 Button.Resources。模板前景不传给 FontIcon，图标由
+                     SetTransportGlyphInk 随指针换色。自检须先显示 ArrangeTransport 收起的按钮才能读到模板。 -->
                 <!-- 按钮条按指针离底边的近度淡入（用户令 2026-09-27「参独占模式鼠标位置越靠近窗口下方按钮条
                      越明显」）：强度是 ChromeReveal.BarStrength，页面写在这一行的 Opacity 上；进度条（下面的
                      SeekTrack）用同一条强度长高。只淡按钮这一行，进度条那一行另走裁剪生长。 -->
                 <Grid.OpacityTransition>
                     <ScalarTransition Duration="0:0:0.22" />
                 </Grid.OpacityTransition>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
                 <StackPanel x:Name="TransportLeft" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                     <Button x:Name="PreviousButton" x:Uid="PlayerPage_PreviousButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.PreviousEpisodeCommand}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE892;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Button x:Name="PlayButton" x:Uid="PlayerPage_PlayButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.TogglePauseCommand}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <local:MorphingStateGlyph x:Name="PlayMotion" IsTransport="True" IsAlternate="{x:Bind ViewModel.Paused, Mode=OneWay}">
                             <FontIcon x:Name="PlayGlyph" Glyph="&#xE769;" Style="{StaticResource TransportGlyphStyle}" />
                             <FontIcon x:Name="ResumeGlyph" Glyph="&#xE768;" Opacity="0" Style="{StaticResource TransportGlyphStyle}" />
                         </local:MorphingStateGlyph>
                     </Button>
                     <Button x:Name="NextButton" x:Uid="PlayerPage_NextButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.NextEpisodeCommand}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE893;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Button x:Uid="PlayerPage_TransportStatsButton" x:Name="TransportStatsButton"  Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.CycleStatsCommand}" AutomationProperties.Name="统计" ToolTipService.ToolTip="统计">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE9D9;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Button x:Uid="PlayerPage_DanmakuButton" x:Name="DanmakuButton" Style="{StaticResource TransportButtonStyle}" Click="OnDanmakuClick" Visibility="{x:Bind ViewModel.DanmakuControlsVisibility, Mode=OneWay}" AutomationProperties.Name="弹幕设置" ToolTipService.ToolTip="弹幕设置">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8F2;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Button x:Name="DanmakuToggleButton" Style="{StaticResource TransportButtonStyle}"
                             Click="OnDanmakuToggleClick" Visibility="{x:Bind ViewModel.DanmakuControlsVisibility, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind ViewModel.DanmakuToggleLabel, Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.DanmakuToggleLabel, Mode=OneWay}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8A7;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Button x:Uid="PlayerPage_ChapterButton" x:Name="ChapterButton"  Style="{StaticResource TransportButtonStyle}" AutomationProperties.Name="章节" ToolTipService.ToolTip="章节">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8FD;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="ChapterMenu" Placement="Top" Opening="OnChapterMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
                     </Button>
                     <Button x:Name="EpisodeButton" x:Uid="PlayerPage_EpisodeButton" Style="{StaticResource TransportButtonStyle}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8F1;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="EpisodeMenu" Placement="Top" Opening="OnEpisodeMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
                     </Button>
                     <Button x:Name="VersionButton" x:Uid="PlayerPage_VersionButton" Style="{StaticResource TransportButtonStyle}">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8B7;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="VersionMenu" Placement="Top" Opening="OnVersionMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
@@ -1181,12 +1096,6 @@
                 </StackPanel>
                 <StackPanel x:Name="TransportMiddle" Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                     <Button x:Uid="PlayerPage_PreviousChapterButton" x:Name="PreviousChapterButton" VerticalAlignment="Bottom"  Style="{StaticResource TransportButtonStyle}" Click="OnPreviousChapter" AutomationProperties.Name="上一章节" ToolTipService.ToolTip="上一章节">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE892;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                     <Grid x:Name="SpeedStrip" Width="146" Height="42" Background="{StaticResource PlayerRailBrush}">
@@ -1205,12 +1114,6 @@
                     <Button x:Name="SpeedButton"
                 x:Uid="PlayerPage_SpeedButton" Content="{x:Bind ViewModel.SpeedLabel, Mode=OneWay}" Style="{StaticResource TransportButtonStyle}" Width="64" Visibility="Collapsed">
                         <!-- 文字倍速键同一套悬停（内容是 TextBlock，跟着模板前景走，白底上字转深）。 -->
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <Button.Flyout>
                             <Flyout x:Name="SpeedWheelFlyout" Placement="Top" Opened="OnSpeedWheelOpened" Closed="OnSpeedWheelClosed"
                                     SystemBackdrop="{StaticResource PlayerAcrylicBackdrop}">
@@ -1252,12 +1155,6 @@
                     </Button>
 
                     <Button x:Uid="PlayerPage_NextChapterButton" x:Name="NextChapterButton" VerticalAlignment="Bottom"  Style="{StaticResource TransportButtonStyle}" Click="OnNextChapter" AutomationProperties.Name="下一章节" ToolTipService.ToolTip="下一章节">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE893;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                 </StackPanel>
@@ -1268,34 +1165,16 @@
                          AudioButton 的右边距（＝格宽，XAML 初值 32 是窗口档），行缝由 StackPanel 的 Spacing 在
                          它右侧补上，全屏键照旧钉在右缘；全屏/最大化档随 ApplyTransportScale 摆成 42。 -->
                     <Button x:Name="SubtitleButton" x:Uid="PlayerPage_SubtitleButton" Style="{StaticResource TransportButtonStyle}" >
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xED1E;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="SubtitleMenu" Placement="Top" Opening="OnSubtitleMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
                     </Button>
                     <Button x:Name="AudioButton" x:Uid="PlayerPage_AudioButton" Style="{StaticResource TransportButtonStyle}" Margin="0,0,32,0" >
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon Glyph="&#xE8D6;" Style="{StaticResource TransportGlyphStyle}" />
                         <Button.Flyout><MenuFlyout x:Name="AudioMenu" Placement="Top" Opening="OnAudioMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
                     </Button>
                     <Button x:Name="FullscreenButton" x:Uid="PlayerPage_FullscreenButton" Style="{StaticResource TransportButtonStyle}" Click="OnToggleFullscreen">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="PlayerStripHoverInkBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="PlayerStripHoverInkBrush" />
-                        </Button.Resources>
                         <FontIcon x:Name="FullscreenGlyph" Glyph="&#xE740;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
                 </StackPanel>

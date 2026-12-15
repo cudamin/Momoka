@@ -24,6 +24,7 @@ internal static class LibraryAnchorTests
             ("stale-view-changes-cannot-page-after-replacement", StalePaging),
             ("new-query-scroll-survives-pending-old-callback", ReplacedPaging),
             ("resize-during-prepend-restores-original-item-only-on-new-layout", ResizeDuringPrepend),
+            ("wall-anchors-left-without-overwriting-scroll", WallAnchor),
             ("layout-unload-invalidates-queued-scroll-correction", LayoutUnload),
             ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor)
         };
@@ -351,6 +352,31 @@ internal static class LibraryAnchorTests
             "only the latest layout may restore the original -17 DIP offset");
         Check(!Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null, "resize left paging blocked");
         Check(Call(page, "AnchorForColumnChange") is not null, "settled resize must read the current item");
+    }
+
+    private static void WallAnchor()
+    {
+        var page = Page("old");
+        page.ViewModel.WindowStart = 0;
+        var first = new Microsoft.UI.Xaml.Controls.ScrollView { VerticalOffset = 120 };
+        page.CardWall.ScrollView = first;
+        page.LoadWall();
+        Check(first.HorizontalAnchorRatio == 0 && first.VerticalOffset == 120, "卡片墙未从行首选锚点或改写了滚动位置");
+        Check(Get<double>(page, "_lastPagingOffset") == 120, "挂载时必须同时保留翻页方向的起始位置");
+        first.VerticalOffset = 65;
+        page.LoadWall();
+        page.ViewModel.ChangeQuery();
+        page.DispatcherQueue.Drain();
+        Check(first.VerticalOffset == 65 && Get<double?>(page, "_pendingScroll") is null, "不能覆盖后续用户滚动");
+
+        var next = new Microsoft.UI.Xaml.Controls.ScrollView();
+        page.CardWall.ScrollView = next;
+        Check(next.HorizontalAnchorRatio == 0 && next.VerticalOffset == 0, "新模板必须沿用行首锚定并保持页首");
+        page.UnloadWall();
+        var detached = new Microsoft.UI.Xaml.Controls.ScrollView();
+        page.CardWall.ScrollView = detached;
+        page.DispatcherQueue.Drain();
+        Check(double.IsNaN(detached.HorizontalAnchorRatio), "离页后不得修改新滚动器");
     }
 
     private static void LayoutUnload()

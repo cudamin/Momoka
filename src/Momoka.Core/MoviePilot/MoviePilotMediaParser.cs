@@ -124,11 +124,12 @@ public static class MoviePilotMediaParser
             ? ToMedia(info) : null;
         var completeMedia = media is { CanSubscribe: true, Type: "电影" or "电视剧" };
         var exact = selected is not null;
-        var conflicting = exact && (media is null || !completeMedia ||
+        var mismatched = exact && (media is null || !completeMedia ||
             media.MediaSource != selected!.MediaSource || media.MediaId != selected.MediaId ||
-            media.Type != selected.Type ||
-            context.TryGetProperty("media_info_is_target", out var isTarget) && isTarget.ValueKind == JsonValueKind.False ||
-            Text(context, "match_status") is { } status && status != "exact");
+            media.Type != selected.Type);
+        var rejected = mismatched || MoviePilotJson.Member(context, "media_info_is_target").ValueKind == JsonValueKind.False
+            || Text(context, "match_status") is { } status && status != "exact";
+        var conflicting = exact && rejected;
         var snapshot = completeMedia && !conflicting ? info.Clone() : default;
         string? source;
         string? id;
@@ -146,10 +147,7 @@ public static class MoviePilotMediaParser
         DateTimeOffset? publishedAt = DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture,
             DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out var time) ? time : null;
         // 上游卡片读 media_info.title / meta_info.name，种子标题另行保留；候选或否决目标不能借目标片名显示。
-        var recognizedTitle = !conflicting &&
-            !(context.TryGetProperty("media_info_is_target", out var target) && target.ValueKind == JsonValueKind.False) &&
-            (Text(context, "match_status") is not { } match || match == "exact")
-            ? media?.Title : null;
+        var recognizedTitle = rejected ? null : media?.Title;
         if (string.IsNullOrWhiteSpace(recognizedTitle)) recognizedTitle = MetadataText(meta, "name");
 
         return new MoviePilotResource
@@ -244,17 +242,8 @@ public static class MoviePilotMediaParser
     }
 
     /// <summary>一个字符串成员：字符串原样，数字取其文本（<c>media_id</c>、<c>year</c> 都可能以数字回来）。</summary>
-    private static string? Text(JsonElement root, string name)
-    {
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(name, out var value)) return null;
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString() is { Length: > 0 } text ? text : null,
-            JsonValueKind.Number => value.GetRawText(),
-            _ => null
-        };
-    }
+    private static string? Text(JsonElement root, string name) =>
+        MoviePilotJson.Scalar(MoviePilotJson.Member(root, name)) is { Length: > 0 } text ? text : null;
 
     /// <summary>一个整数成员：数字直接取，字符串（如 <c>"2014"</c>）再试着解析一次。取不到就是 null。</summary>
     private static int? Number(JsonElement root, string name)

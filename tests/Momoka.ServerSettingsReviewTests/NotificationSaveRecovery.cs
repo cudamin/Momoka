@@ -6,6 +6,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
 using Momoka.Shell.ViewModels;
+using Momoka.Tests;
 
 internal static class NotificationSaveRecovery
 {
@@ -20,10 +21,12 @@ internal static class NotificationSaveRecovery
         var http = (EmbyHttp)typeof(EmbySession).GetField("_http", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(session)!;
         var connection = new EmbyConnection(new Uri("https://notification-recovery.invalid/emby/"), "", "fixture", "fixture", "fixture", new("fixture", "fixture", "fixture", "1"));
         var scope = new EmbySessionScope(session, new(new EmbyClient(http, connection), new ServerProfile { Id = "server" }, new AccountProfile { Id = "account" }));
-        ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(session)!).Add(scope.Key, scope);
+        var sources = (Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(session)!;
+        sources.Add(scope.Key, scope);
         typeof(EmbySession).GetField("_current", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(session, scope);
+        using var service = new SettingsService(null!, settings);
         using var vm = new NotificationsViewModel();
-        vm.Attach(session, new SettingsService(null!, settings));
+        vm.Attach(session, service);
         vm.PickService = _ => Task.FromResult<NotificationServiceInfo?>(null);
         vm.ShowEditor = context =>
         {
@@ -51,14 +54,64 @@ internal static class NotificationSaveRecovery
         await vm.ReloadAsync();
         if (!vm.CanAdd) throw new InvalidOperationException("R15-003 successful refresh does not restore create");
         Console.WriteLine("R15-003 actual Notifications VM two saves retain confirmed events after failed refresh.");
+
+        var row = vm.Entries.Single();
+        var old = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.UseConfirm((_, _, _) => old.Task);
+        var abandoned = vm.DeleteCommand.ExecuteAsync(row);
+        await vm.TestCommand.ExecuteAsync(row);
+        Assert.True(vm.Busy && !vm.CanRun && handler.Posts.Count == writes, "等待确认时应挡住测试通知");
+        settings.AggregateMode = true;
+        var other = new EmbySessionScope(session, new(new EmbyClient(http, connection with { UserId = "other" }), scope.IdentityState.Server, new AccountProfile { Id = "other" }));
+        sources.Add(other.Key, other);
+        Assert.True(session.SelectSource(other) && !vm.IsCurrentSession, "切换默认账号后旧页面失效");
+        vm.Attach(session, service, scope.Key);
+        var current = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.UseConfirm((_, _, _) => current.Task);
+        var pending = vm.DeleteCommand.ExecuteAsync(row);
+        old.SetResult(true);
+        await abandoned;
+        Assert.True(vm.Busy && !vm.NoticeOpen, "旧确认不得结束新操作");
+        current.SetResult(false);
+        await pending;
+        Assert.True(vm.CanRun && handler.Deletes.Count == 0, "过期确认和取消均不得删除");
+
+        var notifiedWhileBusy = false;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.NoticeOpen) && vm.NoticeOpen) notifiedWhileBusy = vm.Busy;
+        };
+        vm.ShowEditor = _ => throw new InvalidOperationException("anonymous failure");
+        await vm.EditCommand.ExecuteAsync(row);
+        Assert.Equal("打开通知编辑器失败", vm.NoticeTitle);
+        Assert.True(notifiedWhileBusy && vm.CanRun, "先报告错误再恢复命令");
+        await vm.TestCommand.ExecuteAsync(row);
+        Assert.Contains(row.DisplayName, vm.NoticeMessage);
+        vm.UseConfirm((_, _, _) => Task.FromResult(true));
+        await vm.DeleteCommand.ExecuteAsync(row);
+        await vm.TestCommand.ExecuteAsync(row);
+        Assert.Equal("/emby/Notifications/Services/Configured?Id=notification&UserId=fixture", handler.Deletes.Single(), "只删除指定账号的条目");
+        Assert.True(vm.ShowEmpty && vm.CanRun, "删除后应刷新列表");
+        vm.Entries.Add(row);
+        session.SignOut(scope.IdentityState.Server, scope.IdentityState.Account);
+        await vm.TestCommand.ExecuteAsync(row);
+        Assert.False(vm.CanRun, "绑定的账号退出后不可操作");
+        Assert.Equal(writes + 1, handler.Posts.Count, "仅当前列表中的条目可以发送测试");
+        Console.WriteLine("通知命令通过忙碌互斥、切换账号、旧确认、取消、错误顺序、测试发送、原账号删除刷新和退出检查。");
     }
     private sealed class Capture : HttpMessageHandler
     {
         internal List<UserNotificationInfo> Posts { get; } = [];
         internal bool AllowReads { get; set; }
+        internal List<string> Deletes { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.RequestUri?.Host != "notification-recovery.invalid") throw new InvalidOperationException("only anonymous transport is allowed");
+            if (request.Method == HttpMethod.Delete)
+            {
+                Deletes.Add(request.RequestUri.PathAndQuery);
+                return new(HttpStatusCode.NoContent);
+            }
             if (request.Method == HttpMethod.Post)
             {
                 Posts.Add(JsonSerializer.Deserialize<UserNotificationInfo>(await request.Content!.ReadAsStringAsync(cancellationToken))!);
@@ -74,7 +127,7 @@ internal static class NotificationSaveRecovery
                 if (AllowReads)
                     return new(HttpStatusCode.OK)
                     {
-                        Content = new StringContent(path.EndsWith("Configured", StringComparison.Ordinal)
+                        Content = new StringContent(Deletes.Count == 0 && path.EndsWith("Configured", StringComparison.Ordinal)
                         ? JsonSerializer.Serialize(Posts.Take(1)) : "[]", Encoding.UTF8, "application/json")
                     };
                 return new(HttpStatusCode.InternalServerError) { Content = new StringContent("anonymous failure", Encoding.UTF8) };

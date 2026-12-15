@@ -128,15 +128,21 @@ internal static class SubscriptionTrailerLayoutTests
         });
         Test("订阅详情：预告片从当前媒体库条目取，商店宽版式自动铺、沉浸档留入口", () =>
         {
-            var trailer = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
+            Assert.Contains("new(this, MediaViewModel, StoreTrailerHost, StoreTrailerContent,", subscription);
+            Assert.Contains("Session = _ => _request?.YouTube,", subscription);
+            Assert.Contains("CurrentItem = () => MediaViewModel.TrailerSubject,", subscription);
+            Assert.Contains("TrailerPreview.YouTubeId(subject)", subscription);
+            var trailer = Source("Views/StoreTrailerController.cs");
             Assert.Contains("StoreTrailerPreview.CreateAsync(subject, token)", trailer);
             Assert.Contains("TrailerPreview.YouTubeId(subject)", trailer);
             Assert.Contains("new StoreYouTubePreview(environment)", trailer);
-            Assert.Contains("MediaViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer)", trailer);
-            Assert.Contains("MediaViewModel.NotifyTrailerSignInRequired(", trailer);
-            Assert.Contains("YouTubeLoginDialog.ShowAsync(this, session)", trailer);
+            Assert.Contains("viewModel.NotifyTrailerLoadFailed(CloseStoreTrailer)", trailer);
+            Assert.Contains("viewModel.NotifyTrailerSignInRequired(", trailer);
+            Assert.Contains("YouTubeLoginDialog.ShowAsync(page, session)", trailer);
             Assert.Contains("internal void SetStorePreviewActive(bool active)", trailer);
-            Assert.Contains("MediaViewModel.StoreWide", trailer);
+            Assert.Contains("SetStorePreviewActive(bool active) => StoreTrailer.SetStorePreviewActive(active);", subscription);
+            Assert.Contains("MediaViewModel.StoreWide", subscription);
             Assert.Contains("ScrollStoreTrailer();", trailer);
 
             var viewModel = Source("ViewModels/MoviePilotMediaViewModel.cs");
@@ -174,9 +180,12 @@ internal static class SubscriptionTrailerLayoutTests
             var showcase = Source("Views/MoviePilotSubscriptionPage.Showcase.cs");
             Assert.Contains("ScrollStoreTrailer();", showcase);
             Assert.Contains("if (args.PropertyName is nameof(MoviePilotMediaViewModel.TrailerSubject))", showcase);
-            var trailer = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
-            Assert.Contains("if (_trailerScrollPaused) return;", trailer);
-            Assert.Contains("_trailerUserPaused || _trailerScrollPaused", trailer);
+            var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
+            Assert.Contains("ScrollStoreTrailer() => StoreTrailer.ScrollStoreTrailer();", subscription);
+            Assert.Contains("StopStoreTrailer() => StoreTrailer.StopStoreTrailer();", subscription);
+            var trailer = Source("Views/StoreTrailerController.cs");
+            Assert.Contains("if (_storeTrailerScrollPaused) return;", trailer);
+            Assert.Contains("_storeTrailerUserPaused || _storeTrailerScrollPaused", trailer);
         });
         Test("订阅详情：资料卡补订阅摘要，商店档复刻媒体详情页的左上角淡墨与左右铺满", () =>
         {

@@ -95,6 +95,7 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel = new DetailViewModel();
         NavigationTiming.Mark("init-begin");
         InitializeComponent();
+        StoreTrailer = CreateStoreTrailer();
         NavigationTiming.Mark("init-end");
         var cardCorners = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
         HeroCardTop.CornerRadius = new CornerRadius(cardCorners.TopLeft, cardCorners.TopRight, 0, 0);

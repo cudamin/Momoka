@@ -34,8 +34,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "detail-customization-settings"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("detail-customization-settings");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var motionPreference = HomeMotion.PreferenceEnabled;
         var readings = new List<string>();

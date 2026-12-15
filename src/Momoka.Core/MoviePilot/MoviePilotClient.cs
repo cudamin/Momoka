@@ -223,38 +223,20 @@ public sealed partial class MoviePilotClient : IDisposable
     }
 
     /// <summary>
-    /// One read against the API. Returns the <c>data</c> member of MoviePilot's envelope, so callers never
-    /// see the <c>{success, message, data}</c> wrapper.
-    /// <para>
-    /// Note that MoviePilot answers business failures with HTTP 200 and <c>success: false</c> in some
-    /// places and with a real status code in others; both are handled, because guessing which one a given
-    /// endpoint uses is exactly the kind of thing that breaks on an upgrade.
-    /// </para>
+    /// 普通读取返回信封里的 data，也兼容 media/search 等接口的裸数组和对象。
+    /// HTTP 200 里的 success:false 按业务失败处理，401 交给会话服务判断是否重登。
     /// </summary>
     public async Task<JsonElement> GetAsync(
         Uri apiBase,
         string token,
         string path,
-        CancellationToken cancellationToken)
-    {
-        var url = MoviePilotAddress.Combine(apiBase, BasePath + path.TrimStart('/'));
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return await ReadDataAsync(response, cancellationToken).ConfigureAwait(false);
-    }
+        CancellationToken cancellationToken) =>
+        (await JsonReplyAsync(apiBase, token, HttpMethod.Get, path, null, cancellationToken, requireEnvelope: false)
+            .ConfigureAwait(false)).RequireData();
 
     /// <summary>
-    /// One write against the API. Posts <paramref name="body"/> as JSON and returns the <c>data</c> member
-    /// of the envelope, exactly like <see cref="GetAsync"/>. Both share <see cref="ReadDataAsync"/>, so a
-    /// 401, a business failure carried on a 200, and the envelope-unwrap can never come apart between them.
-    /// <para>
-    /// 新增订阅走这一条。正文由 <see cref="MoviePilotMediaParser.SubscribeBody"/> 拼好，序列化用和读取同一套
-    /// JSON 选项（<see cref="Emby.EmbyHttp.Json"/>），大小写和数字处理只有一个说法。
-    /// </para>
+    /// 新增订阅等写入必须拿到明确回执。<see cref="MoviePilotMediaParser.SubscribeBody"/> 组装订阅正文，
+    /// 序列化沿用 <see cref="Emby.EmbyHttp.Json"/> 的大小写和数字处理。
     /// </summary>
     public async Task<JsonElement> PostAsync(
         Uri apiBase,
@@ -262,27 +244,22 @@ public sealed partial class MoviePilotClient : IDisposable
         string path,
         object body,
         CancellationToken cancellationToken) =>
-        DataOrThrow(await PostReplyAsync(apiBase, token, path, body, cancellationToken).ConfigureAwait(false));
+        (await PostReplyAsync(apiBase, token, path, body, cancellationToken).ConfigureAwait(false)).RequireData();
 
     /// <summary>官方只读 POST（如 exists_remote）返回裸对象，不要求写操作的 success 回执。</summary>
     public async Task<JsonElement> ReadPostAsync(Uri apiBase, string token, string path, object body, CancellationToken cancellationToken) =>
-        DataOrThrow(await PostReplyAsync(apiBase, token, path, body, cancellationToken, requireEnvelope: false).ConfigureAwait(false));
+        (await PostReplyAsync(apiBase, token, path, body, cancellationToken, requireEnvelope: false).ConfigureAwait(false)).RequireData();
 
-    internal async Task<MoviePilotReply> PostReplyAsync(
-        Uri apiBase,
-        string token,
-        string path,
-        object body,
-        CancellationToken cancellationToken,
-        bool requireEnvelope = true)
+    internal Task<MoviePilotReply> PostReplyAsync(Uri apiBase, string token, string path, object body,
+        CancellationToken cancellationToken, bool requireEnvelope = true) =>
+        JsonReplyAsync(apiBase, token, HttpMethod.Post, path, body, cancellationToken, requireEnvelope);
+
+    private async Task<MoviePilotReply> JsonReplyAsync(Uri apiBase, string token, HttpMethod method, string path,
+        object? body, CancellationToken cancellationToken, bool requireEnvelope)
     {
         var url = MoviePilotAddress.Combine(apiBase, BasePath + path.TrimStart('/'));
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, url)
-        {
-            Content = new StringContent(
-                JsonSerializer.Serialize(body, Emby.EmbyHttp.Json), Encoding.UTF8, "application/json")
-        };
+        using var request = new HttpRequestMessage(method, url);
+        if (method == HttpMethod.Post) request.Content = JsonBody(body);
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
@@ -290,41 +267,33 @@ public sealed partial class MoviePilotClient : IDisposable
         return await ReadReplyAsync(response, cancellationToken, requireEnvelope).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Turns one response into its <c>data</c>, or throws a locally classified error. Shared by
-    /// <see cref="GetAsync"/> and <see cref="PostAsync"/> so the three failure modes below are handled once.
-    /// <para>
-    /// 401 单独一档（令牌到期，得重登，见 <see cref="MoviePilotTokenExpiredException"/>）；有些接口用 HTTP 200
-    /// 揣一个 <c>success:false</c> 的业务错误，也当失败；没有信封的回话（比如 <c>media/search</c> 的裸数组）整份
-    /// 交出去，想要数组的调用方照样拿得到数组。
-    /// </para>
-    /// </summary>
+    private static StringContent JsonBody(object? body) =>
+        new(JsonSerializer.Serialize(body, Emby.EmbyHttp.Json), Encoding.UTF8, "application/json");
+
     internal async Task<JsonElement> MutateAsync(Uri apiBase, string token, HttpMethod method, string path,
-        object? body, CancellationToken cancellationToken) =>
-        DataOrThrow(await MutateReplyAsync(apiBase, token, method, path, body, cancellationToken).ConfigureAwait(false));
+        object? body, CancellationToken cancellationToken, bool allowLegacyGet = false) =>
+        (await MutateReplyAsync(apiBase, token, method, path, body, cancellationToken, allowLegacyGet)
+            .ConfigureAwait(false)).RequireData();
 
     // 删除历史允许部分文件已删、记录仍保留；必须保留 success:false 中的分项回执。
     internal async Task<MoviePilotReply> MutateReplyAsync(Uri apiBase, string token, HttpMethod method, string path,
-        object? body, CancellationToken cancellationToken)
+        object? body, CancellationToken cancellationToken, bool allowLegacyGet = false)
     {
-        using var request = new HttpRequestMessage(method, MoviePilotAddress.Combine(apiBase, BasePath + path));
-        if (body is not null)
-            request.Content = new StringContent(JsonSerializer.Serialize(body, Emby.EmbyHttp.Json), Encoding.UTF8, "application/json");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-        return await ReadReplyAsync(response, cancellationToken, requireEnvelope: true).ConfigureAwait(false);
-    }
+        try { return await SendMutationAsync(method).ConfigureAwait(false); }
+        // 仅订阅搜索、重置与维护显式允许旧 GET。分享和保存排序也用 POST，但不能改发。
+        catch (MoviePilotException error) when (allowLegacyGet && method == HttpMethod.Post && error.Status == HttpStatusCode.MethodNotAllowed)
+        {
+            return await SendMutationAsync(HttpMethod.Get).ConfigureAwait(false);
+        }
 
-    private static async Task<JsonElement> ReadDataAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken) =>
-        DataOrThrow(await ReadReplyAsync(response, cancellationToken).ConfigureAwait(false));
-
-    private static JsonElement DataOrThrow(MoviePilotReply reply)
-    {
-        if (!reply.Success)
-            throw new MoviePilotException(MoviePilotReply.Rejected);
-        return reply.Data;
+        async Task<MoviePilotReply> SendMutationAsync(HttpMethod verb)
+        {
+            using var request = new HttpRequestMessage(verb, MoviePilotAddress.Combine(apiBase, BasePath + path));
+            if (body is not null) request.Content = JsonBody(body);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return await ReadReplyAsync(response, cancellationToken, requireEnvelope: true).ConfigureAwait(false);
+        }
     }
 
     // 此回执由上游在调用下载链之前返回；仅下载入口可将它归为尚未发送。
@@ -332,11 +301,9 @@ public sealed partial class MoviePilotClient : IDisposable
         CancellationToken cancellationToken)
     {
         var reply = await PostReplyAsync(apiBase, token, path, body, cancellationToken).ConfigureAwait(false);
-        if (!reply.Success && reply.Data.ValueKind == JsonValueKind.Object
-            && reply.Data.TryGetProperty("requires_confirmation", out var confirmation)
-            && confirmation.ValueKind == JsonValueKind.True)
+        if (!reply.Success && MoviePilotJson.Member(reply.Data, "requires_confirmation").ValueKind == JsonValueKind.True)
             throw new MoviePilotDownloadConfirmationRequiredException();
-        return DataOrThrow(reply);
+        return reply.RequireData();
     }
 
     // 整理允许部分成功，保留失败信封里的逐文件回执，不能因此重试整批。
@@ -357,23 +324,17 @@ public sealed partial class MoviePilotClient : IDisposable
             };
 
         JsonElement root;
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-            root = document.RootElement.Clone();
-        }
+        try { root = JsonElement.Parse(body); }
         catch (JsonException)
         {
             throw new MoviePilotException("MoviePilot 响应无法解析，操作结果未确认");
         }
-        var flag = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("success", out var successFlag)
-            ? successFlag : default;
+        var flag = MoviePilotJson.Member(root, "success");
         if (requireEnvelope && flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new MoviePilotException("MoviePilot 没有返回明确的操作回执，请先核对服务端状态");
         var success = flag.ValueKind != JsonValueKind.False;
-        var data = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var inner)
-            ? inner.Clone() : root.Clone();
-        return new MoviePilotReply(success, data);
+        var data = MoviePilotJson.Member(root, "data");
+        return new MoviePilotReply(success, data.ValueKind == JsonValueKind.Undefined ? root : data);
     }
 
     private async Task<HttpResponseMessage> SendAsync(
@@ -475,4 +436,6 @@ public sealed record MoviePilotSession(Uri ApiBase, string AccessToken, string U
 internal sealed record MoviePilotReply(bool Success, JsonElement Data)
 {
     internal const string Rejected = "MoviePilot 未完成请求，请核对服务端状态";
+
+    internal JsonElement RequireData() => Success ? Data : throw new MoviePilotException(Rejected);
 }

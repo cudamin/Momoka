@@ -9,6 +9,78 @@ internal static class FrameInterpolationUiTests
 {
     internal static void Register()
     {
+        Test("设置行：下拉重填、空选和重建只发通知，手选按写入、保存、联动的顺序提交", () =>
+        {
+            var events = new List<string>();
+            SettingChoice Choice(string label) => new(label, () => events.Add(label));
+            var first = Choice("甲");
+            var row = new SettingChoiceRow("模式", null, [first], first, () => events.Add("存"), () => events.Add("后"));
+            row.PropertyChanged += (_, args) => events.Add(args.PropertyName!);
+            var other = Choice("乙");
+            row.Fill([first, other], other);
+            row.ReseedSelection("不存在");
+            Assert.True(ReferenceEquals(other, row.Selected));
+            row.Selected = null;
+            var card = new SettingSection("测试", "卡", "", [row]);
+            card.UpdateRows([new SettingChoiceRow("模式", null, [first], first, () => throw new InvalidOperationException())]);
+            Assert.True(ReferenceEquals(row, card.Rows.Single()) && ReferenceEquals(first, row.Selected));
+            row.Selected = other;
+            Assert.Equal("Choices,Selected,Selected,DividerThickness,Selected,乙,存,后,Selected", string.Join(',', events));
+            var failed = new SettingChoiceRow("模式", null, [first], null, () => throw new IOException(), () => events.Add("后"));
+            Assert.Throws<IOException>(() => failed.Selected = first);
+            Assert.Equal("甲", events.Last());
+        });
+        Test("设置行：读数和说明按原顺序通知，重复值静默", () =>
+        {
+            var row = new SettingFactRow("状态", null, "");
+            var events = new List<string>();
+            row.PropertyChanged += (_, args) => events.Add(args.PropertyName!);
+            row.Restate("说明");
+            row.Restate("说明");
+            row.Value = "内容";
+            row.Value = "内容";
+            Assert.Equal("Note,NoteVisibility,DisplayNote,Value,ValueVisibility", string.Join(',', events));
+        });
+        Test("设置行：开关拒绝时回滚，滑块重填更新读数，真正编辑才保存", () =>
+        {
+            var events = new List<string>();
+            void Save() => events.Add("存");
+            void After() => events.Add("后");
+            var toggle = new SettingToggleRow("开关", "", true, _ => events.Add("写"), Save, After, () => false);
+            toggle.IsOn = false;
+            Assert.True(toggle.IsOn);
+            var slider = new SettingSliderRow("步长", null, 1, 10, 1, 12, _ => events.Add("写"), Save, After);
+            slider.PropertyChanged += (_, args) => events.Add(args.PropertyName!);
+            Assert.Equal(10d, slider.Value);
+            slider.Reseed(-1);
+            Assert.Equal("1", slider.ValueLabel);
+            slider.Value = 2;
+            Assert.Equal("Value,ValueLabel,ValueLabel,写,存,后,Value", string.Join(',', events));
+        });
+        Test("设置行：数字写败后仍能读回，文本编辑中不覆盖草稿，提交异常不误保存", () =>
+        {
+            var events = new List<string>();
+            void Save() => events.Add("存");
+            void After() => events.Add("后");
+            var number = new SettingNumberRow("帧率", null, 1, 10, 1, value =>
+            {
+                if (value == 3) throw new InvalidOperationException();
+                events.Add("写");
+            }, () => 5, Save, After);
+            Assert.Throws<InvalidOperationException>(() => number.Value = 3);
+            number.Value = 4;
+            Assert.Equal(5d, number.Value);
+            Assert.Equal("5", number.Placeholder);
+            var text = new SettingTextRow("路径", null, "", "草稿", typed => typed == "坏" ? throw new FormatException() : typed.Trim(), Save, After);
+            text.IsEditing = true;
+            text.Reseed("替换");
+            Assert.Equal("草稿", text.Text);
+            text.IsEditing = false;
+            Assert.Throws<FormatException>(() => text.Text = "坏");
+            text.Text = " 路径 ";
+            Assert.Equal("路径", text.Text);
+            Assert.Equal("写,存,后,存,后", string.Join(',', events));
+        });
         Test("补帧卡：关闭只保留恢复模式入口，分类/标题/生效文案正确", () =>
         {
             var vm = new SettingsViewModel();

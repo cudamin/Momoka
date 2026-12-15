@@ -43,9 +43,9 @@ public sealed class MoviePilotProbe(MoviePilotClient client)
             .ConfigureAwait(false);
 
         return new MoviePilotStatus(
-            Text(system, "version") ?? "未知版本",
-            Text(system, "hostname") ?? "",
-            Text(system, "operating_system") ?? "",
+            MoviePilotJson.String(system, "version") ?? "未知版本",
+            MoviePilotJson.String(system, "hostname") ?? "",
+            MoviePilotJson.String(system, "operating_system") ?? "",
             servers,
             downloaders);
     }
@@ -78,43 +78,11 @@ public sealed class MoviePilotProbe(MoviePilotClient client)
     /// </summary>
     internal static IReadOnlyList<string> Names(JsonElement data)
     {
-        var names = new List<string>();
-
-        switch (data.ValueKind)
+        IEnumerable<JsonElement> entries = data.ValueKind == JsonValueKind.Array ? data.EnumerateArray() : [data];
+        return entries.Select(entry =>
         {
-            case JsonValueKind.Array:
-                names.AddRange(data.EnumerateArray().Select(Text).OfType<string>());
-                break;
-            case JsonValueKind.Object:
-                if (Text(data) is { } single) names.Add(single);
-                break;
-        }
-
-        return names;
+            var name = MoviePilotJson.String(entry, "name");
+            return string.IsNullOrWhiteSpace(name) ? MoviePilotJson.String(entry, "type") : name;
+        }).OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name)).ToList();
     }
-
-    /// <summary>One entry's display name, or null when it has none worth showing.</summary>
-    private static string? Text(JsonElement entry)
-    {
-        if (entry.ValueKind != JsonValueKind.Object) return null;
-
-        foreach (var key in (string[])["name", "type"])
-        {
-            if (!entry.TryGetProperty(key, out var value)) continue;
-            if (value.ValueKind != JsonValueKind.String) continue;
-
-            var text = value.GetString();
-            if (!string.IsNullOrWhiteSpace(text)) return text;
-        }
-
-        return null;
-    }
-
-    /// <summary>A named string member of an object, or null when it is missing or not a string.</summary>
-    private static string? Text(JsonElement root, string name) =>
-        root.ValueKind == JsonValueKind.Object
-        && root.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 }

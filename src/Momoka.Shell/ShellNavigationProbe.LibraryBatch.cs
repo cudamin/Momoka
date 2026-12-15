@@ -26,22 +26,13 @@ internal sealed partial class ShellNavigationProbe
             var capabilities = new ServerCapabilities(fixture.Session);
             await capabilities.ProbeAsync();
             fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
-            var frame = new Frame();
+            var frame = AddProbeFrame();
             LibraryPage? page = null;
-            _root.Children.Add(frame);
             var topMost = _window!.TopMost;
             try
             {
                 _window.TopMost = true;
-                frame.Navigate(typeof(LibraryPage), new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = "匿名多选 · " + kind,
-                    ParentId = "1",
-                    CollectionType = "movies",
-                    Source = source
-                });
-                page = (LibraryPage)frame.Content;
+                page = NavigateLibrary(frame, fixture.LibraryRoot("匿名多选 · " + kind, "1", "movies", source));
                 await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 3);
                 Require(!page.ViewModel.NoticeOpen, "匿名多选初次浏览失败");
 
@@ -267,9 +258,7 @@ internal sealed partial class ShellNavigationProbe
                 server.MetadataRelease.TrySetResult();
                 foreach (var dialog in OpenBatchDialogs()) dialog.Hide();
                 CloseBatchMenus();
-                page?.Release();
-                frame.Content = null;
-                _root.Children.Remove(frame);
+                ClearAndRemoveProbeFrame(frame, page);
                 _window.TopMost = topMost;
             }
 
@@ -352,9 +341,8 @@ internal sealed partial class ShellNavigationProbe
             var capabilities = new ServerCapabilities(fixture.Session);
             await capabilities.ProbeAsync();
             fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
-            var frame = new Frame();
+            var frame = AddProbeFrame();
             LibraryPage? page = null;
-            _root.Children.Add(frame);
             var topMost = _window!.TopMost;
             try
             {
@@ -456,23 +444,14 @@ internal sealed partial class ShellNavigationProbe
             {
                 foreach (var dialog in OpenDialogs()) dialog.Hide();
                 CloseMenus();
-                page?.Release();
-                frame.Content = null;
-                _root.Children.Remove(frame);
+                ClearAndRemoveProbeFrame(frame, page);
                 _window.TopMost = topMost;
             }
 
             async Task NavigateAsync(string parent, string? type)
             {
-                Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = "匿名批合集 · " + kind,
-                    ParentId = parent,
-                    ParentType = type,
-                    CollectionType = "movies",
-                    Source = source
-                }), "批合集匿名页导航失败");
+                var request = fixture.LibraryRoot("匿名批合集 · " + kind, parent, "movies", source) with { ParentType = type };
+                Require(frame.Navigate(typeof(LibraryPage), request), "批合集匿名页导航失败");
                 page = frame.Content as LibraryPage ?? throw new InvalidOperationException("批合集导航没有返回媒体库页面");
                 await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 3);
                 Require(!page.ViewModel.NoticeOpen, "批合集初次成员读取失败");

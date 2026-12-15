@@ -211,7 +211,7 @@ internal sealed partial class ShellNavigationProbe
                 await page.ManageSubscriptionAsync(MoviePilotSubscriptionAction.Pause);
                 Require(server.Writes.Count == 3 && server.Writes[^1].EndsWith("/status/" + current.Id, StringComparison.Ordinal), "后续操作没有使用新订阅编号");
             }
-            finally { page.Release(); _root.Children.Remove(page); }
+            finally { RemoveProbePage(page); }
         }
     }
 
@@ -262,6 +262,6 @@ internal sealed partial class ShellNavigationProbe
             await oldRefresh;
             Require(vm.Deleted && !vm.CanWriteSelected && server.Writes.Count == 2, "迟到列表恢复了旧订阅或补发操作");
         }
-        finally { page.Release(); _root.Children.Remove(page); }
+        finally { RemoveProbePage(page); }
     }
 }

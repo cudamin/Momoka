@@ -82,11 +82,7 @@
 
         <!-- 收藏页的账号筛选：第一行「全部账号」，其余每行一个在线来源。 -->
         <DataTemplate x:Key="FavoriteAccountEntryTemplate" x:DataType="vm:FavoriteAccountEntry">
-            <Grid ColumnSpacing="8" MinWidth="168">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="18" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="8" MinWidth="168" ColumnDefinitions="18,*">
                 <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
                     VerticalAlignment="Center" Visibility="{x:Bind CheckVisibility}" />
                 <TextBlock Grid.Column="1" Style="{StaticResource EgBodyStyle}" Text="{x:Bind Label}"
@@ -307,32 +303,13 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid x:Name="PageRoot" Margin="{StaticResource EgPageMargin}" RowSpacing="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="PageRoot" Margin="{StaticResource EgPageMargin}" RowSpacing="20" RowDefinitions="Auto,Auto,*">
 
-        <Grid x:Name="HeaderGrid" RowSpacing="16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <Grid x:Name="HeaderGrid" RowSpacing="16" RowDefinitions="Auto,Auto,Auto">
 
             <!-- 搜索区独立占据整行的中心；两侧放不下时，标题和工具栏一起落到下一行。 -->
-            <Grid x:Name="HeaderLayout" ColumnSpacing="24" RowSpacing="12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <Grid x:Name="HeaderLayout" ColumnSpacing="24" RowSpacing="12"
+                RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto">
                 <!-- 分类胶囊和下面两条搜索容器都是页面上的一层低透明度玻璃：tint 与设置卡片同族，
                      压在纯色页面上只透出一点模糊和噪点，字和圆角保持原样。 -->
                 <Border x:Name="LibrarySectionsSurface" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -360,15 +337,10 @@
                     <!-- 一列占满搜索区宽度：标题栏接管输入时页内输入框收起，来源栏仍是这一格里居中的孩子。
                          从前那两列是 Auto，输入框一收，两列就只剩来源栏的宽度、栏被钉在搜索区左沿 ——
                          截图里的「歪」就是这一条。 -->
-                    <Grid x:Name="SearchForm" RowSpacing="8">
+                    <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
                         <Grid x:Name="SearchEntry">
                             <AutoSuggestBox
                                 x:Name="SearchInput"
@@ -602,12 +574,7 @@
                                         </ListView.ItemContainerStyle>
                                         <ListView.ItemTemplate>
                                             <DataTemplate x:DataType="vm:SortEntry">
-                                                <Grid ColumnSpacing="8" MinWidth="168">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="18" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
+                                                <Grid ColumnSpacing="8" MinWidth="168" ColumnDefinitions="18,*,Auto">
                                                     <FontIcon
                                                         FontSize="{StaticResource EgCaptionFontSize}"
                                                         Glyph="&#xE73E;"
@@ -842,11 +809,7 @@
                     <ItemsControl x:Name="FnNasFilterRowsList" ItemsSource="{x:Bind ViewModel.FnNasFilterRows, Mode=OneWay}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:FnNasFilterRow">
-                                <Grid ColumnSpacing="12" Padding="0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="96" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
+                                <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="96,*">
                                     <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}"
                                         Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" />
                                     <ItemsControl Grid.Column="1" ItemsSource="{x:Bind Choices}">
@@ -995,11 +958,7 @@
                 VerticalScrollBarVisibility="Disabled"
                 VerticalScrollMode="Disabled"
                 Visibility="{x:Bind ViewModel.GridVisibility, Mode=OneWay}">
-                <Grid x:Name="TableCanvas" x:FieldModifier="internal">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <Grid x:Name="TableCanvas" x:FieldModifier="internal" RowDefinitions="Auto,*">
                     <!-- 表格视图的列头。列在代码里按勾上的字段生成（见 LibraryPage.BuildTableHeader），
                          与每一行用同一套宽度 —— 两处各写一遍宽度，第一列就会歪。 -->
                     <Grid x:Name="TableHeader" x:FieldModifier="internal" Grid.Row="0" Padding="12,0" Margin="0,0,0,16" Visibility="Collapsed" />

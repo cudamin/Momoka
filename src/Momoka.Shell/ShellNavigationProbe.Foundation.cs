@@ -129,13 +129,8 @@ internal sealed partial class ShellNavigationProbe
         var views = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();
         // Several real library shelves create vertical content; 24 cards in one horizontal row do not.
-        var libraries = Enumerable.Range(0, 4).Select(index => new EmbyItem
-        {
-            Id = "foundation-library-" + index,
-            Name = "迟到媒体库 " + index,
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        }).ToArray();
+        var libraries = Enumerable.Range(0, 4)
+            .Select(index => ProbeLibrary("foundation-library-" + index, "迟到媒体库 " + index)).ToArray();
         fixture.Transport.Reply = (message, _) =>
         {
             if (message.RequestUri!.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal))

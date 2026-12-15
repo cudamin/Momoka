@@ -23,15 +23,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1280, 900);
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名 Plex 影片库",
-                ParentId = "1",
-                CollectionType = "movies",
-                Source = scope
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("匿名 Plex 影片库", "1", "movies", scope));
             await UntilAsync(() => page.IsReady && !page.ViewModel.Busy);
             var view = page.ViewModel;
             Require(!view.NoticeOpen && view.FilterVisibility == Visibility.Visible,
@@ -136,7 +128,7 @@ internal sealed partial class ShellNavigationProbe
             Require(view.FilterVisibility == Visibility.Visible && !view.NoticeOpen, "空目录恢复后没有恢复入口");
             Require(fixture.Actions.Plays == 0, "Plex筛选探针触发播放");
         }
-        finally { page?.Release(); frame.Content = null; _root.Children.Remove(frame); }
+        finally { ClearAndRemoveProbeFrame(frame, page); }
         await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "discovery-filters-receipt.json"),
             JsonSerializer.Serialize(evidence, new JsonSerializerOptions { WriteIndented = true }));
     }

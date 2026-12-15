@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.Views;
@@ -14,16 +13,11 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var picture = await FixtureImageAsync(400, 400);
         var requests = 0;
-        fixture.Transport.Reply = (message, _) =>
+        fixture.Transport.Reply = WithImages(_ =>
         {
-            Require(message.Method == HttpMethod.Get, "音乐图片探针拒绝写入");
-            if (message.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-            {
-                requests++;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-            }
-            return Task.FromResult(Json(new ItemsResult { Items = [], TotalRecordCount = 0 }));
-        };
+            requests++;
+            return picture;
+        }, (_, _) => Json(new ItemsResult { Items = [], TotalRecordCount = 0 }), "音乐图片探针拒绝写入");
         var scope = fixture.Session.Capture();
         var frame = AddProbeFrame();
         var samples = new List<object>();
@@ -59,14 +53,8 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1100, 760);
-            Require(frame.Navigate(typeof(MusicLibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                ParentId = "music-artwork",
-                Title = "匿名音乐图片",
-                CollectionType = "music",
-                Source = scope
-            }), "音乐图片页未导航");
+            var request = fixture.LibraryRoot("匿名音乐图片", "music-artwork", "music", scope);
+            Require(frame.Navigate(typeof(MusicLibraryPage), request), "音乐图片页未导航");
             var page = (MusicLibraryPage)frame.Content;
             artworkPage = page;
             await UntilAsync(() => page.ViewModel.IsReady);
@@ -352,10 +340,7 @@ internal sealed partial class ShellNavigationProbe
                 tracedRepeater.ElementPrepared -= OnPrepared;
                 tracedRepeater.ElementClearing -= OnClearing;
             }
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            frame.BackStack.Clear();
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
             ResizeProbeClient(1420, 980);
         }
     }

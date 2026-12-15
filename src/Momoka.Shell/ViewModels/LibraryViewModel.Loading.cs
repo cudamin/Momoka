@@ -30,7 +30,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         _fields = LibraryDisplayCatalog.Applied(_display.Fields, Section, View, IndexKind, CollectionType);
         RefreshEmptyNotice();
 
-        foreach (var name in new[] { nameof(SectionVisibility), nameof(BrowseGroupVisibility), nameof(BrowseGroupLabel),
+        AnnounceLayout(nameof(SectionVisibility), nameof(BrowseGroupVisibility), nameof(BrowseGroupLabel),
             nameof(DirectPlayVisibility), nameof(PlayRandomVisibility), nameof(SortFilterVisibility), nameof(FilterVisibility),
             nameof(ToolbarVisibility), nameof(SettingsVisibility), nameof(Fields),
             nameof(AlphaVisibility), nameof(FilterChipsVisibility), nameof(TotalLabel),
@@ -41,7 +41,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             nameof(FnNasLayoutWide), nameof(FilterButtonWidth), nameof(JellyfinListShowsTitles),
             nameof(FavoriteAccountFilterVisibility), nameof(FavoriteAccountLabel),
             nameof(RecommendedVisibility), nameof(GridVisibility), nameof(UpcomingVisibility), nameof(FavoritesVisibility),
-            nameof(SearchGroupsVisibility), nameof(ExtendedSearchCategoriesVisibility) }) OnPropertyChanged(name);
+            nameof(SearchGroupsVisibility), nameof(ExtendedSearchCategoriesVisibility));
         RefreshUpcomingState();
         // 查询身份（分区、分组、账号）与排序／筛选／显示条件都在这里落定，缓存键跟着一起更新。
         RefreshSnapshotKey();
@@ -145,12 +145,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     private int _upcomingCardWidth = LibraryUpcoming.CardWidth;
     private int _upcomingReadCount;
 
-    private void RefreshUpcomingState()
-    {
-        OnPropertyChanged(nameof(UpcomingLoading));
-        OnPropertyChanged(nameof(UpcomingLoadingVisibility));
-        OnPropertyChanged(nameof(UpcomingErrorVisibility));
-    }
+    private void RefreshUpcomingState() =>
+        AnnounceLayout(nameof(UpcomingLoading), nameof(UpcomingLoadingVisibility), nameof(UpcomingErrorVisibility));
 
     private (int Columns, int Cell) FitGrid(double width) =>
         LibraryCardMetrics.FitWall(width, _gridTarget, LibraryCardMetrics.ColumnSpacing,
@@ -576,18 +572,14 @@ public sealed partial class LibraryViewModel : PageViewModel
         // 那一页装的是「看到一半的」（见 BuildQuery 的 Resume 分支），空了说的是「还没开头」；接下来看那一页
         // 在 Jellyfin 上装的是下一集（Shows/NextUp），空了说的是「没有下一集」；Emby 那一页仍是「没看完的剧集」。
         RefreshEmptyNotice();
-        OnPropertyChanged(nameof(SearchVisibility));
-        OnPropertyChanged(nameof(MoviePilotTabsVisibility));
+        AnnounceLayout(nameof(SearchVisibility), nameof(MoviePilotTabsVisibility));
 
         // 这两颗键在不在，也是这一页的身份说的（见 SortFilterVisibility）—— 换一个请求就得重问一次。
-        OnPropertyChanged(nameof(SortFilterVisibility));
-        OnPropertyChanged(nameof(FilterVisibility));
-        OnPropertyChanged(nameof(FnNasFilterTextVisibility));
-        OnPropertyChanged(nameof(FilterButtonWidth));
-        OnPropertyChanged(nameof(LayoutVisibility));
-        OnPropertyChanged(nameof(SortIconVisibility));
-        OnPropertyChanged(nameof(FilterIconVisibility));
-        OnPropertyChanged(nameof(ItemCountVisibility));
+        AnnounceLayout(
+            nameof(SortFilterVisibility), nameof(FilterVisibility),
+            nameof(FnNasFilterTextVisibility), nameof(FilterButtonWidth),
+            nameof(LayoutVisibility), nameof(SortIconVisibility),
+            nameof(FilterIconVisibility), nameof(ItemCountVisibility));
 
         ResetFnNasFilters();
         ResetPlex();
@@ -598,8 +590,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             request.BrowseGroup = null;
         }
         RestoreSort();
-        RestoreFilters();
         RestoreDisplay();
+        RestoreFilters(); // Plex 会在这里按当前显示设置核对锚点。
         if (!CanFilterByAlpha) ClearAlphaPrefix();
         RefreshBrowseChrome();
         EnsureRecentSearches();

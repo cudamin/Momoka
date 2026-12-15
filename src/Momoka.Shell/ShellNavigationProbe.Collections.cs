@@ -56,22 +56,13 @@ internal sealed partial class ShellNavigationProbe
             Require(capabilities.PermissionsFor(source.Key).CanManageCollections == true
                 && capabilities.PermissionsFor(source.Key).IsAdministrator == (kind == MediaServerKind.Emby), "匿名探测没有保留合集授权");
             fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
-            var frame = new Frame();
+            var frame = AddProbeFrame();
             LibraryPage? page = null;
-            _root.Children.Add(frame);
             var topMost = _window!.TopMost;
             try
             {
                 _window.TopMost = true;
-                frame.Navigate(typeof(LibraryPage), new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = "匿名合集",
-                    ParentId = "set",
-                    ParentType = EmbyItemType.BoxSet,
-                    Source = source
-                });
-                page = (LibraryPage)frame.Content;
+                page = NavigateLibrary(frame, fixture.LibraryRoot("匿名合集", "set", source: source) with { ParentType = EmbyItemType.BoxSet });
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == 2);
                 foreach (var width in new[] { 1100, 760 })
                 {
@@ -127,9 +118,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 CloseMenus();
-                page?.Release();
-                frame.Content = null;
-                _root.Children.Remove(frame);
+                ClearAndRemoveProbeFrame(frame, page);
                 _window.TopMost = topMost;
             }
 

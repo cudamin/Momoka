@@ -39,7 +39,7 @@ internal static class BrowseSnapshotTests
         Test("快照仓库：同一登录代次的媒体库快照可命中，来源换代即失效", () =>
         {
             var store = new BrowseSnapshotStore();
-            var login = new object();
+            var login = new Version(1, 0);
             var sources = new[] { new SnapshotSource("server:account", login) };
             var snapshot = Library(new[] { Item("a-1"), Item("a-2") });
 
@@ -48,30 +48,34 @@ internal static class BrowseSnapshotTests
             Assert.Equal(2, hit.Items.Count);
             Assert.True(!ReferenceEquals(snapshot.Items, hit.Items), "仓库持有自己的列表副本");
 
-            var relogin = new[] { new SnapshotSource("server:account", new object()) };
-            Assert.True(!store.TryGetLibrary("movies", relogin, out _), "退出再登录不能命中上一代内容");
+            var relogin = new[] { new SnapshotSource("server:account", new Version(1, 0)) };
+            Assert.False(store.TryGetLibrary("movies", relogin, out var stale), "登录对象即使值相等也不能命中上一代内容");
+            Assert.Null(stale);
             Assert.Equal(0, store.LibraryKeys.Count, "失效项应立即移除");
         });
 
-        Test("快照仓库：来源集合增删不命中", () =>
+        Test("快照仓库：来源换序可命中，增删不命中", () =>
         {
             var store = new BrowseSnapshotStore();
-            var owner = new object();
-            var one = new[] { new SnapshotSource("a", owner) };
-            var two = new[] { new SnapshotSource("a", owner), new SnapshotSource("b", owner) };
-            store.StoreHome("home", one, Home(new[] { Item("a-1") }));
+            var a = new SnapshotSource("a", new object());
+            var b = new SnapshotSource("b", new object());
+            store.StoreHome("home", [a], Home([Item("a-1")]));
 
-            Assert.True(!store.TryGetHome("home", two, out _), "多出一个在线来源时旧快照不能冒充当前聚合");
-            Assert.True(!store.TryGetHome("home", [], out _), "来源全部离线时不能命中");
+            Assert.False(store.TryGetHome("home", [a, b], out _), "多出一个在线来源时旧快照不能冒充当前聚合");
+            Assert.Equal(0, store.HomeKeys.Count);
+            store.StoreHome("home", [a, b], Home([Item("a-1")]));
+            Assert.True(store.TryGetHome("home", [b, a], out _));
+            Assert.False(store.TryGetHome("home", [], out _), "来源全部离线时不能命中");
         });
 
-        Test("快照仓库：过期与最近使用淘汰", () =>
+        Test("快照仓库：同键主页与媒体库独立过期，主页按最近使用淘汰", () =>
         {
             var now = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
             var store = new BrowseSnapshotStore(homeCapacity: 2, lifetime: TimeSpan.FromMinutes(5), clock: () => now);
             var sources = new[] { new SnapshotSource("a", new object()) };
 
             store.StoreHome("one", sources, Home([Item("1")]));
+            store.StoreLibrary("two", sources, Library([Item("movie")]));
             now += TimeSpan.FromMinutes(4);
             store.StoreHome("two", sources, Home([Item("2")]));
             store.StoreHome("three", sources, Home([Item("3")]));
@@ -79,7 +83,16 @@ internal static class BrowseSnapshotTests
             Assert.True(!store.TryGetHome("one", sources, out _), "超过容量应淘汰最久未用的一份");
             Assert.True(store.TryGetHome("two", sources, out _), "较新的一份应保留");
 
-            now += TimeSpan.FromMinutes(6);
+            Assert.True(store.TryGetLibrary("two", sources, out var library));
+            Assert.Equal("movie", library.Items[0].Id);
+            now += TimeSpan.FromMinutes(1);
+            Assert.False(store.TryGetLibrary("two", sources, out var expired), "命中不能延长原始期限");
+            Assert.Null(expired);
+            Assert.Equal(0, store.LibraryKeys.Count);
+            Assert.True(store.TryGetHome("two", sources, out var home));
+            Assert.Equal("2", home.Rows[0].Items[0].Id);
+
+            now += TimeSpan.FromMinutes(4);
             Assert.True(!store.TryGetHome("two", sources, out _), "过期快照不能继续命中");
             Assert.True(!store.HomeKeys.Contains("two"), "被核对到的过期项应立即移除");
             Assert.True(!store.TryGetHome("three", sources, out _), "同一时刻的另一份也已过期");

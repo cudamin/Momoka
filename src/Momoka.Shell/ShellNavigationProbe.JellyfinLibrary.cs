@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -118,28 +117,22 @@ internal sealed partial class ShellNavigationProbe
             // 真服务器 10.10.7 的混合库 CollectionType 为 null，list.js 按 ParentId 取子项；
             // 这里用 44 个文件夹对齐用户截图里的「44 的 1-44」。
             page.Release();
-            fixture.Transport.Reply = (request, _) =>
+            fixture.Transport.Reply = JellyfinParentReplies(poster, "jf-mixed", () =>
             {
-                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-                if (Query(request, "ParentId") == "jf-mixed")
+                var folders = Enumerable.Range(1, 44).Select(index =>
                 {
-                    var folders = Enumerable.Range(1, 44).Select(index =>
+                    var folder = new EmbyItem
                     {
-                        var folder = new EmbyItem
-                        {
-                            Id = $"jf-folder-{index:00}",
-                            Name = $"文件夹 {index:00}",
-                            Type = EmbyItemType.Folder,
-                            IsFolder = true
-                        };
-                        folder.ImageTags[EmbyImageStore.Primary] = "fixture";
-                        return folder;
-                    }).ToArray();
-                    return Task.FromResult(Json(new { Items = folders, TotalRecordCount = folders.Length }));
-                }
-                return Task.FromResult(JellyfinResponse(request, poster));
-            };
+                        Id = $"jf-folder-{index:00}",
+                        Name = $"文件夹 {index:00}",
+                        Type = EmbyItemType.Folder,
+                        IsFolder = true
+                    };
+                    folder.ImageTags[EmbyImageStore.Primary] = "fixture";
+                    return folder;
+                }).ToArray();
+                return Json(new { Items = folders, TotalRecordCount = folders.Length });
+            });
             page = NavigateLibrary(frame, fixture.LibraryRoot("混合内容", "jf-mixed"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsJellyfinListPage && !page.ViewModel.IsSectionLibrary
@@ -240,18 +233,12 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("jellyfin-nextup-page-screen.png");
             page.Release();
 
-            fixture.Transport.Reply = (request, _) =>
+            fixture.Transport.Reply = JellyfinParentReplies(poster, "jf-folder", () =>
             {
-                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-                if (Query(request, "ParentId") == "jf-folder")
-                {
-                    var movie = new EmbyItem { Id = "jf-folder-movie", Name = "文件夹里的电影", Type = EmbyItemType.Movie };
-                    movie.ImageTags[EmbyImageStore.Primary] = "fixture";
-                    return Task.FromResult(Json(new { Items = new[] { movie }, TotalRecordCount = 1 }));
-                }
-                return Task.FromResult(JellyfinResponse(request, poster));
-            };
+                var movie = new EmbyItem { Id = "jf-folder-movie", Name = "文件夹里的电影", Type = EmbyItemType.Movie };
+                movie.ImageTags[EmbyImageStore.Primary] = "fixture";
+                return Json(new { Items = new[] { movie }, TotalRecordCount = 1 });
+            });
             page = NavigateLibrary(frame, fixture.LibraryFolder("文件夹", "jf-folder"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsJellyfinListPage && page.ViewModel.IsFolderDrillDown,
@@ -286,30 +273,25 @@ internal sealed partial class ShellNavigationProbe
                 for (var index = 1; index <= 10; index++) AddAlpha($"{letter} 电影 {index:00}");
             for (var index = 1; index <= 8; index++) AddAlpha($"D 电影 {index:00}");
 
-            fixture.Transport.Reply = (request, _) =>
+            fixture.Transport.Reply = WithImages(_ => poster, (request, path) =>
             {
-                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-                if (request.RequestUri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal)
-                    && Query(request, "ParentId") == "jf-alpha")
+                if (!path.EndsWith("/Items", StringComparison.Ordinal) || Query(request, "ParentId") != "jf-alpha")
+                    return JellyfinResponse(request, poster);
+                var prefix = Query(request, "NameStartsWith");
+                var before = Query(request, "NameLessThan");
+                var filtered = prefix is not null
+                    ? alphaItems.Where(item => (item.SortName ?? item.Name).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList()
+                    : before is not null
+                        ? alphaItems.Where(item => string.Compare(item.SortName ?? item.Name, before, StringComparison.OrdinalIgnoreCase) < 0).ToList()
+                        : alphaItems;
+                var start = int.Parse(Query(request, "StartIndex") ?? "0");
+                var limit = int.Parse(Query(request, "Limit") ?? "60");
+                return Json(new
                 {
-                    var prefix = Query(request, "NameStartsWith");
-                    var before = Query(request, "NameLessThan");
-                    var filtered = prefix is not null
-                        ? alphaItems.Where(item => (item.SortName ?? item.Name).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList()
-                        : before is not null
-                            ? alphaItems.Where(item => string.Compare(item.SortName ?? item.Name, before, StringComparison.OrdinalIgnoreCase) < 0).ToList()
-                            : alphaItems;
-                    var start = int.Parse(Query(request, "StartIndex") ?? "0");
-                    var limit = int.Parse(Query(request, "Limit") ?? "60");
-                    return Task.FromResult(Json(new
-                    {
-                        Items = filtered.Skip(start).Take(limit).ToArray(),
-                        TotalRecordCount = filtered.Count
-                    }));
-                }
-                return Task.FromResult(JellyfinResponse(request, poster));
-            };
+                    Items = filtered.Skip(start).Take(limit).ToArray(),
+                    TotalRecordCount = filtered.Count
+                });
+            });
             page = NavigateLibrary(frame, fixture.LibraryRoot("离线 Jellyfin 筛选", "jf-alpha", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAtClientSizeAsync(page, 1100, 1000);
@@ -394,11 +376,16 @@ internal sealed partial class ShellNavigationProbe
         await UntilAsync(() => page.ViewModel.Section == section && page.ViewModel.IsReady && !page.ViewModel.Busy);
     }
 
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> JellyfinParentReplies(
+        byte[] poster, string parentId, Func<HttpResponseMessage> children) =>
+        WithImages(_ => poster, (request, _) => Query(request, "ParentId") == parentId
+            ? children() : JellyfinResponse(request, poster));
+
     private static HttpResponseMessage JellyfinResponse(HttpRequestMessage request, byte[] poster)
     {
         var path = request.RequestUri!.AbsolutePath;
         if (path.Contains("/Images/", StringComparison.Ordinal))
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
+            return Picture(poster);
         if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
             return Json(new { ProductName = "Jellyfin", ServerName = "离线 Jellyfin", Version = "10.10.7", Id = "jf-server" });
         if (path.EndsWith("/Users/Me", StringComparison.Ordinal))

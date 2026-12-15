@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -21,21 +20,14 @@ internal sealed partial class ShellNavigationProbe
         target.UserData = new() { PlaybackPositionTicks = TimeSpan.FromMinutes(20).Ticks };
         target.MediaSources = [new() { Id = "offline", Name = "离线测试版本", Container = "mkv" }];
         var image = await FixtureImageAsync();
+        // 列表里的集只带空壳媒体源；2026-11-02 起剧/季页会按 id 补取那一集来建轨道下拉。
+        // 这里把同一集原样回给它，播放记录和时长才不会在补取那一趟丢掉。
+        var reply = DetailReplies([item, episode], _ => image, episode);
         fixture.Transport.Reply = async (request, token) =>
         {
             // 先让无图的页面落地，再交回播放目标，不能靠图片到达顺带触发布局。
             await Task.Delay(100, token);
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) };
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal))
-                return Json(item);
-            // 列表里的集只带空壳媒体源；2026-11-02 起剧/季页会按 id 补取那一集来建轨道下拉。
-            // 这里把同一集原样回给它，播放记录和时长才不会在补取那一趟丢掉。
-            if (path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal))
-                return Json(episode);
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal)) return Json(new { Items = new[] { episode } });
-            return FakeTransport.Standard(request);
+            return await reply(request, token);
         };
         var readings = new List<string>();
         var frame = AddProbeFrame();

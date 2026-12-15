@@ -13,27 +13,9 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
-        var firstLibrary = new EmbyItem
-        {
-            Id = "sidebar-library-a",
-            Name = "匿名媒体库甲",
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        };
-        var secondLibrary = new EmbyItem
-        {
-            Id = "sidebar-library-b",
-            Name = "匿名媒体库乙",
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        };
-        var gridLibrary = new EmbyItem
-        {
-            Id = "sidebar-grid",
-            Name = "匿名海报墙",
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        };
+        var firstLibrary = ProbeLibrary("sidebar-library-a", "匿名媒体库甲");
+        var secondLibrary = ProbeLibrary("sidebar-library-b", "匿名媒体库乙");
+        var gridLibrary = ProbeLibrary("sidebar-grid", "匿名海报墙");
         var libraries = new[] { firstLibrary, secondLibrary, gridLibrary };
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = true;
@@ -43,13 +25,9 @@ internal sealed partial class ShellNavigationProbe
         var firstRead = Pending<CancellationToken>();
         var releaseFirst = Pending<bool>();
         var firstReply = Pending<bool>();
-        var posters = Enumerable.Range(1, 2).Select(index => (Film: new EmbyItem
-        {
-            Id = $"sidebar-film-{index}",
-            Name = $"乙库电影 {index}",
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { [EmbyImageStore.Primary] = "sidebar-poster" }
-        }, Requested: Pending<bool>(), Release: Pending<bool>())).ToArray();
+        var posters = Enumerable.Range(1, 2).Select(index => (
+            Film: ProbeMovie($"sidebar-film-{index}", $"乙库电影 {index}", "sidebar-poster"),
+            Requested: Pending<bool>(), Release: Pending<bool>())).ToArray();
         var secondFilms = posters.Select(poster => poster.Film).ToList();
         var posterBytes = await FixtureImageAsync();
         fixture.Transport.Reply = async (request, token) =>
@@ -73,7 +51,7 @@ internal sealed partial class ShellNavigationProbe
                 // 模拟服务端已经在处理请求，客户端取消后仍能收到迟到的旧响应。
                 await releaseFirst.Task.ConfigureAwait(false);
                 firstReply.TrySetResult(true);
-                var firstFilm = new EmbyItem { Id = "sidebar-film-a", Name = "甲库电影", Type = EmbyItemType.Movie };
+                var firstFilm = ProbeMovie("sidebar-film-a", "甲库电影");
                 return Json(new ItemsResult { Items = [firstFilm], TotalRecordCount = 1 });
             }
             return parentId == secondLibrary.Id

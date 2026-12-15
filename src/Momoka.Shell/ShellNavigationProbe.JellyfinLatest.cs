@@ -40,19 +40,11 @@ internal sealed partial class ShellNavigationProbe
                 return Task.FromResult(JellyfinResponse(request, poster));
             };
             await fixture.SelectAsync(kind: MediaServerKind.Jellyfin);
-            var frame = new Frame();
+            var frame = AddProbeFrame();
             LibraryPage? page = null;
-            _root.Children.Add(frame);
             try
             {
-                frame.Navigate(typeof(LibraryPage), new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = $"匿名 Jellyfin {version} 剧集",
-                    ParentId = "jf-shows",
-                    CollectionType = "tvshows"
-                });
-                page = (LibraryPage)frame.Content;
+                page = NavigateLibrary(frame, fixture.LibraryRoot($"匿名 Jellyfin {version} 剧集", "jf-shows", "tvshows"));
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
                 await SelectTabAsync(page, LibrarySection.Recommended);
                 await UntilAsync(() => page.ViewModel.RecommendedShelves.Count == 3 && !page.ViewModel.Busy);
@@ -91,9 +83,7 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                page?.Release();
-                frame.Content = null;
-                _root.Children.Remove(frame);
+                ClearAndRemoveProbeFrame(frame, page);
             }
         }
         await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "jellyfin-latest-receipt.json"),

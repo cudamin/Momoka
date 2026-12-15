@@ -10,6 +10,23 @@ internal static partial class ScrobblingServiceTests
 {
     private static void RegisterHistory()
     {
+        Case("打格子历史：空记录弹窗的内存服务不继承上一次记录，新增记录也不回流", async () =>
+        {
+            using var original = new Fixture();
+            using var fresh = new Fixture();
+            foreach (var fixture in new[] { original, fresh })
+            {
+                fixture.EnableBangumi();
+                fixture.Refresh();
+            }
+            await original.Create(original.Ticket(8)).FinishAsync(90, true);
+            Assert.Equal(0, fresh.Service.GetRecords().Count);
+            Assert.Null(fresh.Service.GetLatestRecord());
+            await fresh.Create(fresh.Ticket(9)).FinishAsync(90, true);
+            Assert.Equal(9, fresh.Service.GetRecords().Single().EpisodeNumber);
+            Assert.Equal(8, original.Service.GetRecords().Single().EpisodeNumber);
+        });
+
         Case("打格子历史：识别不到时，重启后保留跳过记录与集号", async () =>
         {
             var directory = Directory.CreateTempSubdirectory("momoka-scrobbling-episodes");

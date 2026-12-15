@@ -306,10 +306,6 @@ public sealed partial class MoviePilotService
         return MoviePilotTransfer.ParseResult(reply.Data, reply.Success, preview);
     }
 
-    /// <summary>media/source 里没有 media_types 时的容错：缺这个键就当不限类型。</summary>
-    private static JsonElement TryMember(JsonElement item, string key) =>
-        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value) ? value : default;
-
     /// <summary>
     /// 把 <c>media/source</c> 的回话拆成来源条目。名字没给的用标识兜底（屏上不留空名字）；
     /// media_types 缺失或空按「不限类型」处理，交给 <see cref="MoviePilotMediaSource.IsVideo"/> 判断。
@@ -321,7 +317,7 @@ public sealed partial class MoviePilotService
                 MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
                     ? name : MoviePilotTransfer.Text(item, "media_source"),
                 MoviePilotTransfer.Text(item, "media_source"),
-                MoviePilotTransfer.Array(TryMember(item, "media_types"))
+                MoviePilotTransfer.Array(MoviePilotJson.Member(item, "media_types"))
                     .Select(one => one.ValueKind == JsonValueKind.String ? one.GetString() ?? "" : "")
                     .Where(kind => kind.Length > 0)
                     .ToList()))

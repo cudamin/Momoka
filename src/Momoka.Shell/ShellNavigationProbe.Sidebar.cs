@@ -24,6 +24,34 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 只借正在运行的探针窗口量标题栏，不挂播放器。Loaded 前要先接好所需的标题通知。
+    private ShellPage AddSidebarShell(Fixture fixture, bool forwardTitleStrip = false)
+    {
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        if (forwardTitleStrip) fixture.Actions.TitleStripChanged = shell.SetTitleStrip;
+        Field(shell, "_window", _window);
+        _root.Children.Add(shell);
+        return shell;
+    }
+
+    private static async Task EnterSidebarAsync(ShellPage shell)
+    {
+        await (Task)Call(shell, "EnterShellAsync")!;
+        await UntilAsync(() => shell.ActiveContentReady);
+        await LayoutAsync(shell);
+    }
+
+    private void RemoveNavigatingSidebar(ShellPage shell)
+    {
+        Call(shell, "StopMoviePilotMonitoring");
+        // 激活搜索或断线时可能仍在 Navigating。只释放当前页，ReleaseContent 清栈会被 WinUI 以 0x800710DD 拒绝。
+        if (shell.Pages.Content is IShellContent current) current.Release();
+        shell.SignInRoot.Detach();
+        Field(shell, "_window", null);
+        _root.Children.Remove(shell);
+    }
+
     private async Task SidebarAsync()
     {
         var originalAnimations = HomeMotion.PreferenceEnabled;
@@ -33,14 +61,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = true;
         var picture = await FixtureImageAsync();
         var favorite = false;
-        var movies = Enumerable.Range(0, 20).Select(index => new EmbyItem
-        {
-            Id = "sidebar-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
+        var movies = HomeMovies("sidebar-movie-", 20, "离线影片");
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -53,10 +74,10 @@ internal sealed partial class ShellNavigationProbe
                 {
                     Items = new[]
                     {
-                        new EmbyItem { Id = prefix + "-movies", Name = prefix + " 的电影", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" },
-                        new EmbyItem { Id = prefix + "-shows", Name = prefix + " 的电视剧", Type = EmbyItemType.CollectionFolder, CollectionType = "tvshows" },
-                        new EmbyItem { Id = prefix + "-mixed", Name = prefix + " 的混合内容", Type = EmbyItemType.CollectionFolder, CollectionType = "mixed" },
-                        new EmbyItem { Id = "music", Name = "音乐库", Type = EmbyItemType.CollectionFolder, CollectionType = "music" }
+                        ProbeLibrary(prefix + "-movies", prefix + " 的电影"),
+                        ProbeLibrary(prefix + "-shows", prefix + " 的电视剧", "tvshows"),
+                        ProbeLibrary(prefix + "-mixed", prefix + " 的混合内容", "mixed"),
+                        ProbeLibrary("music", "音乐库", "music")
                     }
                 }));
             }
@@ -70,15 +91,9 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
 
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        fixture.Actions.TitleStripChanged = shell.SetTitleStrip;
-        // Only lend the already-running probe window for title-bar geometry; no player is attached.
-        Field(shell, "_window", _window);
-        _root.Children.Add(shell);
+        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
         var page = new SettingsPage();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "sidebar-settings"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("sidebar-settings");
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
@@ -99,13 +114,11 @@ internal sealed partial class ShellNavigationProbe
             Require(!page.ViewModel.Sections.SelectMany(section => section.Rows).Any(row => row.Label == "侧边栏模式"),
                 "界面设置仍保留独立侧栏开关");
             await ToggleAsync(true);
-            Require(host.Visibility == Visibility.Collapsed && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Visible,
-                "未登录时侧栏出现或设置入口丢失");
+            CheckSignInActions(signedIn: false);
+            await SaveProbeScreenAsync("sidebar-signin-empty-screen.png");
             await ToggleAsync(false);
             await fixture.SelectAsync();
-            await (Task)Call(shell, "EnterShellAsync")!;
-            await UntilAsync(() => shell.ActiveContentReady);
-            await LayoutAsync(shell);
+            await EnterSidebarAsync(shell);
             await Task.Delay(250);
             await SaveProbeScreenAsync("sidebar-off-1240-screen.png");
             var home = (HomePage)frame.Content;
@@ -300,7 +313,7 @@ internal sealed partial class ShellNavigationProbe
             Require(settingsIcon.Source is null, "再次关动画后侧栏设置图标没有收起动态源");
 
             var musicTag = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "music"));
-            Select(nav.MenuItems.OfType<NavigationViewItem>().Single(item => item.Tag as string == musicTag));
+            SelectSidebarItem(nav.MenuItems.OfType<NavigationViewItem>().Single(item => item.Tag as string == musicTag));
             await UntilAsync(() => frame.Content is MusicLibraryPage music && music.ViewModel.IsReady);
             AssertSidebarIconSelection(shell);
             Require(((MusicLibraryPage)frame.Content).ViewModel.Rows.Single().Item.Type == EmbyItemType.Audio,
@@ -313,7 +326,7 @@ internal sealed partial class ShellNavigationProbe
             await CheckMusicDestinationAsync("前进");
 
             var moviesTag = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "A-movies"));
-            Select(nav.MenuItems.OfType<NavigationViewItem>().Single(item => item.Tag as string == moviesTag));
+            SelectSidebarItem(nav.MenuItems.OfType<NavigationViewItem>().Single(item => item.Tag as string == moviesTag));
             await UntilAsync(() => shell.ActiveContentReady);
             Require(shell.CurrentTag == moviesTag, "侧栏选择没有导航到媒体库");
             Call(shell, "GoBack");
@@ -346,8 +359,8 @@ internal sealed partial class ShellNavigationProbe
             Call(shell, "GoBack");
             await UntilAsync(() => shell.ActiveContentReady);
             var libraryPage = (LibraryPage)frame.Content;
-            var history = frame.BackStack.Count;
-            var forward = frame.ForwardStack.Count;
+            var history = frame.BackStack.ToArray();
+            var forward = frame.ForwardStack.ToArray();
             await LayoutAtClientSizeAsync(shell, 760, 650);
             await LayoutAsync(libraryPage);
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：从 1240 拉窄到 760，
@@ -367,14 +380,47 @@ internal sealed partial class ShellNavigationProbe
             await ScrollProbeAsync(scroll, Math.Min(120, scroll.ScrollableHeight));
             Require(scroll.VerticalOffset > 0, $"侧栏没有滚动：offset={scroll.VerticalOffset:0.0}/{scroll.ScrollableHeight:0.0}");
             var offset = scroll.VerticalOffset;
-            await ToggleAsync(false);
-            await ToggleAsync(true);
-            await LayoutAsync(shell);
-            Require(ReferenceEquals(libraryPage, frame.Content) && history == frame.BackStack.Count
-                && forward == frame.ForwardStack.Count && Math.Abs(offset - scroll.VerticalOffset) < 1,
-                $"开关侧栏丢失页面、返回记录或滚动位置：page={ReferenceEquals(libraryPage, frame.Content)} "
-                + $"history={history}/{frame.BackStack.Count} forward={forward}/{frame.ForwardStack.Count} "
-                + $"offset={offset:R}/{scroll.VerticalOffset:R} extent={scroll.ExtentHeight:R} viewport={scroll.ViewportHeight:R}");
+            async Task ToggleWallAsync(bool store, string step)
+            {
+                await ToggleAsync(store);
+                Step(step);
+                Require(ReferenceEquals(libraryPage, frame.Content) && ReferenceEquals(scroll, wall.ScrollView)
+                    && history.SequenceEqual(frame.BackStack) && forward.SequenceEqual(frame.ForwardStack),
+                    $"{step} 切换侧栏时替换了页面、滚动器或导航记录");
+                Require(Math.Abs(offset - scroll.VerticalOffset) < 1,
+                    $"{step} 切换侧栏改变了滚动位置：{offset:R}/{scroll.VerticalOffset:R}");
+            }
+            var maxDrift = 0d;
+            var steps = new List<string>();
+            void Step(string why)
+            {
+                var focus = FocusManager.GetFocusedElement(shell.XamlRoot) as FrameworkElement;
+                maxDrift = Math.Max(maxDrift, Math.Abs(scroll.VerticalOffset - offset));
+                var anchor = scroll.Content is ItemsRepeater repeater && scroll.CurrentAnchor is UIElement element
+                    ? repeater.GetElementIndex(element) : -1;
+                steps.Add($"{why}: off={scroll.VerticalOffset:0.#}, width={wall.ActualWidth:0.#}, cols={libraryPage.ViewModel.GridColumns}, height={scroll.ExtentHeight:0.#}, focus={focus?.GetType().Name}/{focus?.Name}, anchor={anchor}");
+            }
+            void ViewChanged(ScrollView sender, object args) => Step("change");
+            void Bringing(ScrollView sender, ScrollingBringingIntoViewEventArgs e) => Step($"bring {e.TargetVerticalOffset}");
+            scroll.ViewChanged += ViewChanged;
+            scroll.BringingIntoView += Bringing;
+            try
+            {
+                Step("start");
+                await ToggleWallAsync(false, "immersive");
+                await SaveProbeScreenAsync("sidebar-wall-immersive-screen.png");
+                await ToggleWallAsync(true, "store");
+                await SaveProbeScreenAsync("sidebar-wall-store-screen.png");
+                await ToggleWallAsync(false, "immersive-again");
+                await ToggleWallAsync(true, "store-again");
+            }
+            finally
+            {
+                scroll.ViewChanged -= ViewChanged;
+                scroll.BringingIntoView -= Bringing;
+                File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "sidebar-scroll.txt"), steps);
+            }
+            Require(maxDrift < 1, $"切换侧栏过程中滚动位置最大偏移 {maxDrift:R} DIP");
             Require(!nav.IsPaneOpen && Math.Abs(host.ActualWidth - 56) < 1, "窄窗进商店模式没有收成图标栏");
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：收着的时候把窗口拉宽
             // 也不许自己展开，拉回来也不许自己变档；开合只归标题栏那颗折叠键。
@@ -417,6 +463,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("sidebar-collapsed-600-screen.png");
 
             var toggle = Get<Button>(shell, "NavToggleButton");
+            var beforeOpen = VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).ToHashSet();
             Require(toggle.Visibility == Visibility.Visible, "侧栏在屏上时导航开关没出现");
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(shell);
@@ -424,11 +471,16 @@ internal sealed partial class ShellNavigationProbe
                 && host.Visibility == Visibility.Visible
                 && Get<Border>(shell, "SidebarOverlayBackdrop").Visibility == Visibility.Visible
                 && Get<Border>(shell, "SidebarDismissScrim").Visibility == Visibility.Visible,
-                "600px LeftMinimal 覆盖抽屉未正确展开");
+                $"600px LeftMinimal 覆盖抽屉未正确展开：pane={nav.IsPaneOpen} mode={nav.PaneDisplayMode} host={host.Visibility} width={host.ActualWidth:R}");
+            Require(Math.Abs(host.ActualWidth - nav.OpenPaneLength) < 1 && fixture.Settings.Ui.SidebarExpanded == true,
+                "窄窗展开后抽屉宽度或保存的开合偏好不符");
+            // 原生抽屉仍在滑入时 IsPaneOpen 已为真。等整行到达宿主左沿，再核对图标、裁剪和标题栏。
+            var drawerHome = Get<NavigationViewItem>(shell, "SidebarHome");
+            await UntilAsync(() => drawerHome.ActualWidth > 0 && Math.Abs(Left(drawerHome, host)) < 1);
+            DumpSidebarLayout(shell, "600 minimal expanded");
             AssertSidebarGeometry(shell, host, true);
             Require(Get<Grid>(shell, "SidebarHost").Background is SolidColorBrush { Color.A: > 0 and < 0xFF },
                 "侧边栏那层加深的面色不见或变成了实心/全透明");
-            DumpSidebarLayout(shell, "600 minimal expanded");
             var title = Get<StackPanel>(shell, "TitleActions");
             var account = Get<Button>(shell, "AccountButton");
             Require(Top(title, shell) + title.ActualHeight <= HomePage.ChromeHeight + 1,
@@ -444,10 +496,17 @@ internal sealed partial class ShellNavigationProbe
                 && Left(toggle, shell) >= Left(backButton, shell) + backButton.ActualWidth
                 && Top(toggle, shell) + toggle.ActualHeight <= HomePage.ChromeHeight + 1,
                 "媒体库页上「返回 · 折叠」的次序不对");
-            await SaveProbeScreenAsync("sidebar-expanded-600-screen.png");
+            // SplitView 在抽屉外用透明路径接收点按。只声明本次展开产生的透明层，其他弹层仍由拍屏守卫拒绝。
+            var dismiss = VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).Single(popup =>
+                !beforeOpen.Contains(popup) && popup.Child is Grid { Background: null, Children.Count: > 0 } layer
+                && Math.Abs(layer.ActualWidth - shell.ActualWidth) < 1 && Math.Abs(layer.ActualHeight - shell.ActualHeight) < 1
+                && layer.Children.All(child => child is Microsoft.UI.Xaml.Shapes.Path
+                { Fill: SolidColorBrush { Color.A: 0 }, Stroke: null, Data: PathGeometry }));
+            await SaveProbeScreenAsync("sidebar-expanded-600-screen.png", dismiss);
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(shell);
-            Require(!nav.IsPaneOpen && host.Visibility == Visibility.Collapsed
+            Require(!nav.IsPaneOpen && !dismiss.IsOpen && host.Visibility == Visibility.Collapsed
+                && fixture.Settings.Ui.SidebarExpanded == false
                 && Get<Border>(shell, "SidebarDismissScrim").Visibility == Visibility.Collapsed,
                 "600px LeftMinimal 抽屉收起后未隐藏");
             AssertSidebarGeometry(shell, host, true);
@@ -529,8 +588,24 @@ internal sealed partial class ShellNavigationProbe
                 && switched.Select(item => (string)item.Tag).ToHashSet(StringComparer.Ordinal)
                     .SetEquals(shell.LibraryViews.Select(HomeLayout.LibraryKey)), "第二个账号上线后没有保留所有来源的独立媒体库");
             Call(shell, "ShowSignIn", null, false, null);
-            Require(host.Visibility == Visibility.Collapsed && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Visible,
-                "注销后侧栏或设置恢复入口错误");
+            await LayoutAsync(shell);
+            CheckSignInActions(signedIn: true);
+            await SaveProbeScreenAsync("sidebar-signin-return-screen.png");
+            var returnButton = Get<Button>(shell, "SignInReturnButton");
+            new ButtonAutomationPeer(returnButton).Invoke();
+            await UntilAsync(() => !shell.SignInVisible && shell.CurrentTag == "home" && shell.ActiveContentReady);
+            Require(returnButton.Visibility == Visibility.Collapsed && host.Visibility == Visibility.Visible
+                && shell.LibraryViews.Count == 8, "从登录卡返回没有恢复两个来源的侧栏");
+
+            void CheckSignInActions(bool signedIn)
+            {
+                Require(shell.SignInVisible && fixture.Session.IsSignedIn == signedIn && host.Visibility == Visibility.Collapsed,
+                    "登录卡没有显示、账号状态不符或侧栏没有收起");
+                foreach (var name in new[] { "HomeButton", "FavoritesButton", "SettingsButton", "SearchButton", "BackButton", "ForwardButton" })
+                    Require(Get<Button>(shell, name).Visibility == Visibility.Collapsed, "登录卡仍露出浏览入口：" + name);
+                Require(Get<Button>(shell, "SignInReturnButton").Visibility == (signedIn ? Visibility.Visible : Visibility.Collapsed),
+                    "只有已登录时才应显示专用返回键");
+            }
 
             async Task ToggleAsync(bool enabled)
             {
@@ -567,9 +642,6 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             ResizeInspect(1420, 980);
         }
-
-        static void Select(NavigationViewItem item) =>
-            ((ISelectionItemProvider)new NavigationViewItemAutomationPeer(item).GetPattern(PatternInterface.SelectionItem)).Select();
     }
 
     /// <summary>
@@ -583,18 +655,13 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = false;
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        Field(shell, "_window", _window);
-        _root.Children.Add(shell);
+        var shell = AddSidebarShell(fixture);
         try
         {
             HomeMotion.ApplyPreference(false);
             await LayoutAtClientSizeAsync(shell, 1240, 900);
             await fixture.SelectAsync();
-            await (Task)Call(shell, "EnterShellAsync")!;
-            await UntilAsync(() => shell.ActiveContentReady);
-            await LayoutAsync(shell);
+            await EnterSidebarAsync(shell);
             await Task.Delay(200);
 
             var frame = shell.Pages;
@@ -615,11 +682,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "StopMoviePilotMonitoring");
-            if (shell.Pages.Content is IShellContent current) current.Release();
-            shell.SignInRoot.Detach();
-            Field(shell, "_window", null);
-            _root.Children.Remove(shell);
+            RemoveNavigatingSidebar(shell);
             HomeMotion.ApplyPreference(originalAnimations);
             ResizeInspect(1420, 980);
         }
@@ -642,20 +705,15 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = false;
         await fixture.SelectAsync();
 
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        fixture.Actions.TitleStripChanged = shell.SetTitleStrip;
-        // 只借已经跑着的那扇探针窗口量标题栏几何；没有播放器。
-        Field(shell, "_window", _window);
-        _root.Children.Add(shell);
+        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
         try
         {
             await (Task)Call(shell, "EnterShellAsync")!;
             await LayoutAsync(shell);
-            await Task.Delay(200);
-
             var host = Get<Grid>(shell, "SidebarHost");
             var nav = Get<NavigationView>(shell, "Sidebar");
+            // 启动先按图标栏排版，初始开合由 120 ms 防抖计时器决定，随后才有对应的布局。
+            await UntilAsync(() => nav.IsPaneOpen && Math.Abs(host.ActualWidth - host.Width) < 1);
             Require(host.Visibility == Visibility.Visible && Math.Abs(host.ActualWidth - 256) < 1,
                 $"启动时侧栏没有展开：显示 {host.Visibility}、宽 {host.ActualWidth:0}、pane={nav.IsPaneOpen}、"
                     + $"外壳宽 {shell.ActualWidth:0}");
@@ -844,8 +902,7 @@ internal sealed partial class ShellNavigationProbe
 
         // 标题栏左上那两颗（返回、折叠）的字形要和栏里那几项的图标落在同一条竖线上（用户 2026-10-13：
         // 「关闭导航没和下面对齐」，2026-11-13 又钉了一次：「返回键出现时要和下面那一列对齐」）。
-        // 两档的图标中线不一样（展开 32、收成图标栏 28，见 ShellPage.Sidebar.cs 的 ApplySidebarLayout），
-        // 而那一排的缩进跟着档走，所以两档都该对得上 —— 容差 3 像素，钉的是「不再差一整格」。
+        // 展开、图标栏与窄窗抽屉的目标中线均为 28 DIP，允许 3 DIP 的字形误差。
         if (paneVisible && Get<NavigationViewItem>(shell, "SidebarHome").Icon is { ActualWidth: > 0 } homeIcon)
         {
             var railCentre = Left(homeIcon, shell) + homeIcon.ActualWidth / 2;
@@ -975,21 +1032,15 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
         fixture.Settings.Ui.AnimationsEnabled = false;
         fixture.Settings.Ui.EnableImmersive = false;
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        Field(shell, "_window", _window);
-        _root.Children.Add(shell);
+        var shell = AddSidebarShell(fixture);
         var movies = Get<NavigationViewItem>(shell, "SidebarMoviePilotMovies");
         var series = Get<NavigationViewItem>(shell, "SidebarMoviePilotSeries");
         try
         {
             HomeMotion.ApplyPreference(false);
-            ResizeProbeClient(1240, 900);
             // 先排版一次：Loaded 那一拍才会按设置里的侧边栏开关把栏立起来。
-            await LayoutAsync(shell);
-            await (Task)Call(shell, "EnterShellAsync")!;
-            await UntilAsync(() => shell.ActiveContentReady);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 900);
+            await EnterSidebarAsync(shell);
             Require(Get<Grid>(shell, "SidebarHost").Visibility == Visibility.Visible, "侧栏没有立起来");
             Require(movies.Visibility == Visibility.Collapsed && series.Visibility == Visibility.Collapsed,
                 "MoviePilot 没连上时侧栏仍显示订阅入口");
@@ -1068,8 +1119,7 @@ internal sealed partial class ShellNavigationProbe
             // 读取中的转圈（2026-10-20）：先把列表那一趟扣在手里再点入口 —— 屏上这时该是一颗转圈加
             // 「正在读取订阅…」，而不是「暂无电影订阅。」（从前那一句在数据回来之前就写上了，几秒后卡片
             // 冒出来把它顶掉）。转圈与空态的判据在视图模型，这里量的是页面真接上了没有、也真画出了高度。
-            var list = Pending<HttpResponseMessage>();
-            server.PendingList = list;
+            var list = server.HoldList();
             SelectSidebarItem(movies);
             await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);
             var page = (MoviePilotSubscriptionsPage)shell.Pages.Content;
@@ -1082,7 +1132,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<StackPanel>(page, "EmptyState").Visibility == Visibility.Collapsed,
                 "订阅还在读，空态就把「暂无电影订阅。」先写上了");
             await SaveProbeScreenAsync("sidebar-moviepilot-loading-screen.png");
-            list.SetResult(Json(new { success = true, data = server.Items.Values.ToArray() }));
+            list.SetResult(server.ListReply());
             server.PendingList = null;
             await UntilAsync(() => page.ViewModel.IsReady);
             await LayoutAsync(page);
@@ -1219,14 +1269,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "StopMoviePilotMonitoring");
-            // 探针的 shell 用完即从视觉树移除并丢弃：让当前页面放开它的加载与订阅就够了。
-            // 不走产品 ReleaseContent 那一步清 Frame 返回栈 —— 断线那一拍的导航可能仍在
-            // Navigating，WinUI 会以 0x800710DD 拒绝 Clear，把本已通过的检查盖成失败。
-            if (shell.Pages.Content is IShellContent current) current.Release();
-            shell.SignInRoot.Detach();
-            Field(shell, "_window", null);
-            _root.Children.Remove(shell);
+            RemoveNavigatingSidebar(shell);
             _window!.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
             HomeMotion.ApplyPreference(originalAnimations);
@@ -1246,14 +1289,10 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture(new SubscriptionProbeServer { Poster = await FixtureImageAsync(400, 600) });
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = false;
+        fixture.Settings.Ui.SidebarExpanded = false;
         var picture = await FixtureImageAsync(400, 600);
-        var movies = Enumerable.Range(0, 3).Select(index => new EmbyItem
-        {
-            Id = "preview-movie-" + index,
-            Name = "预览影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
+        var movies = Enumerable.Range(0, 3)
+            .Select(index => ProbeMovie("preview-movie-" + index, "预览影片 " + (index + 1), "poster")).ToArray();
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -1286,8 +1325,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 ResizeProbeClient(width, 650);
                 var navView = Get<NavigationView>(shell, "Sidebar");
-                navView.IsPaneOpen = false;
                 await LayoutAsync(shell);
+                Require(!navView.IsPaneOpen && navView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
+                    && Math.Abs(shell.ActualWidth - width) < 1, $"预览未进入 {width} DIP 图标栏");
                 // 图标栏条目多到要滚动：这正是用户报「悬浮框跑到最上面」的那一档 —— 预览跟的库项在栏底。
                 var scrollers = Descendants(navView).OfType<ScrollViewer>().ToArray();
                 foreach (var scroller in scrollers)
@@ -1363,13 +1403,8 @@ internal sealed partial class ShellNavigationProbe
     /// 面板高度，预览就会从那一项跳到内容区最上面（2026-11-18 用户截图）。
     /// </summary>
     private static EmbyItem[] PreviewLibraries() => Enumerable.Range(0, 14)
-        .Select(index => new EmbyItem
-        {
-            Id = "preview-library-" + index,
-            Name = index == 13 ? "预览音乐库" : "预览电影库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = index == 13 ? "music" : "movies"
-        }).ToArray();
+        .Select(index => ProbeLibrary("preview-library-" + index,
+            index == 13 ? "预览音乐库" : "预览电影库 " + (index + 1), index == 13 ? "music" : "movies")).ToArray();
 
     private async Task InspectLibraryPreviewAsync(ShellPage shell, Fixture fixture, string moviesTag, int width)
     {

@@ -141,8 +141,100 @@ internal static class Program
 
     private static void RegisterProbeFrames()
     {
+        Test("匿名库页导航保留请求对象、服务、分类和返回位置", () =>
+        {
+            using var fixture = new Fixture();
+            var library = new ShellNavigationProbe.LibraryFixture(fixture);
+            var root = library.LibraryRoot("电视节目", "library-a", "tvshows");
+            Assert.Equal(LibrarySection.Items, root.Section);
+            var request = root with { Section = LibrarySection.Favorites };
+            Assert.Equal(new LibraryRequest
+            {
+                Services = fixture,
+                Title = "电视节目",
+                ParentId = "library-a",
+                CollectionType = "tvshows",
+                Section = LibrarySection.Favorites
+            }, request);
+            var frame = new Frame();
+            Assert.True(ReferenceEquals(ShellNavigationProbe.Open(frame, request), frame.Content));
+            request.ScrollOffset = 230;
+            ShellNavigationProbe.Open(frame, request);
+            Assert.True(ReferenceEquals(request, frame.Request) && ReferenceEquals(request, frame.BackStack.Single().Request));
+            Assert.Equal(230d, ((LibraryRequest)frame.Request!).ScrollOffset);
+        });
+        foreach (var mode in new[] { "未接手", "旧页", "当前页", "释放失败", "清空失败" })
+            Test("探针卸载只释放指定页，按需清历史，保留故障/" + mode, () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var frame = probe.Start();
+                frame.Navigate(typeof(DetailPage), new object());
+                var old = (DetailPage)frame.Content!;
+                frame.Navigate(typeof(DetailPage), new object());
+                var current = (DetailPage)frame.Content!;
+                var owner = mode switch { "未接手" => null, "旧页" => old, _ => current };
+                var failure = new InvalidOperationException(mode);
+                var clearHistory = mode != "旧页";
+                current.Releasing = old.Releasing = () =>
+                {
+                    Assert.True(probe.Children.Single() == frame && frame.Content == current);
+                    if (mode == "释放失败") throw failure;
+                };
+                frame.Clearing = () =>
+                {
+                    Assert.True(probe.Children.Single() == frame && frame.BackStack.Count == 1);
+                    Assert.True(owner is null || owner.Releases == 1);
+                    if (mode == "清空失败") throw failure;
+                };
+                if (mode is "释放失败" or "清空失败")
+                {
+                    Assert.Equal(failure, Assert.Catch<InvalidOperationException>(() => probe.Clear(frame, owner, clearHistory)));
+                    Assert.True(probe.Children.Single() == frame && frame.Content == current && frame.BackStack.Count == 1);
+                }
+                else
+                {
+                    probe.Clear(frame, owner, clearHistory);
+                    Assert.True(frame.Content is null && probe.Children.Count == 0);
+                    Assert.Equal(clearHistory ? 0 : 1, frame.BackStack.Count);
+                }
+                Assert.Equal(mode == "旧页" ? 1 : 0, old.Releases);
+                Assert.Equal(mode is "当前页" or "清空失败" ? 1 : 0, current.Releases);
+                Assert.Equal(0, probe.Sizes.Count);
+            });
+        Test("探针按夹具建立独立目录，重复进入保留读数并上报路径冲突", () =>
+        {
+            var probe = new ShellNavigationProbe();
+            var paths = probe.Paths("settings");
+            Assert.Equal(Path.Combine(Path.GetDirectoryName(probe.Reports)!, "settings"), paths.Root);
+            Assert.True(new[] { paths.ImageCacheDirectory, paths.ShaderCacheDirectory, paths.LogDirectory, paths.ScreenshotDirectory }.All(Directory.Exists));
+            File.WriteAllText(Path.Combine(paths.Root, "used"), "匿名读数");
+            Assert.Equal("匿名读数", File.ReadAllText(Path.Combine(probe.Paths("settings").Root, "used")));
+            Assert.Throws<IOException>(() => probe.Paths(Path.Combine("settings", "used")));
+        });
         foreach (var fail in new[] { false, true })
         {
+            Test("独立探针释放后卸载，恢复偏好后才复位窗口/" + (fail ? "异常" : "正常"), () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var error = new InvalidOperationException("匿名页面检查失败");
+                var page = new DetailPage();
+                page.Releasing = () => Assert.True(probe.Children.Single() == page && probe.Sizes.Count == 0);
+                using (probe.Mount(page, false)) Assert.Equal(0, page.Releases);
+                Assert.True(page.Releases == 1 && probe.Children.Count == 0 && probe.Sizes.Count == 0);
+                var restored = 0;
+                try
+                {
+                    using var visit = probe.Mount(page, true, () =>
+                    {
+                        Assert.True(page.Releases == 2 && probe.Children.Count == 0 && probe.Sizes.Count == 0);
+                        restored++;
+                    });
+                    Assert.True(probe.Children.Single() == page && page.Releases == 1);
+                    if (fail) throw error;
+                }
+                catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
+                Assert.True(restored == 1 && probe.Sizes.Single() == (1420, 980, 0));
+            });
             Test("详情探针在原框换到特别篇后先释放当前页再卸载/" + (fail ? "异常" : "正常"), () =>
             {
                 using var fixture = new Fixture();
@@ -158,7 +250,7 @@ internal static class Program
                         var pending = probe.DetailAsync(frame, fixture, item);
                         var page = (DetailPage)frame.Content!;
                         pages.Add(page);
-                        page.Releasing = () => Assert.True(probe.Frames.Single() == frame);
+                        page.Releasing = () => Assert.True(probe.Children.Single() == frame);
                         Assert.Equal(new DetailRequest { Services = fixture, Item = item }, page.NavigationRequest);
                         Assert.False(pending.IsCompleted);
                         page.IsReady = true;
@@ -171,7 +263,7 @@ internal static class Program
                 catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
                 Assert.Equal(2, pages.Count);
                 Assert.True(pages.All(p => p.Releases == 1));
-                Assert.Equal(0, probe.Frames.Count);
+                Assert.Equal(0, probe.Children.Count);
                 Assert.True(fail ? probe.Sizes.Single() == (1420, 980, 0) : probe.Sizes.Count == 0);
             });
             Test("详情探针写读数后释放当前页面并恢复外框/" + (fail ? "目录缺失" : "正常"), () =>
@@ -186,7 +278,7 @@ internal static class Program
                 if (!fail) Directory.CreateDirectory(probe.Reports);
                 page.Releasing = () =>
                 {
-                    Assert.True(probe.Frames.Single() == frame && probe.Sizes.Count == 0);
+                    Assert.True(probe.Children.Single() == frame && probe.Sizes.Count == 0);
                     if (!fail) Assert.True(File.ReadAllLines(path).SequenceEqual(rows));
                 };
                 if (fail) Assert.Throws<DirectoryNotFoundException>(() => probe.Finish(frame, name, rows));

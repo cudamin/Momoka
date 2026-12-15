@@ -707,8 +707,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             MarkMoviePilotSubscriptions();
             RefreshMatchingSubscriptions();
         }
-        OnPropertyChanged(nameof(LayoutVisibility));
-        OnPropertyChanged(nameof(ExtendedSearchCategoriesVisibility));
+        AnnounceLayout(nameof(LayoutVisibility), nameof(ExtendedSearchCategoriesVisibility));
         if (_active && !reload) _queryToken = _queries.Begin();
         if (_active && reload) _ = ReloadAsync();
     }

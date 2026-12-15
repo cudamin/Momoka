@@ -42,8 +42,7 @@ internal sealed partial class ShellNavigationProbe
         var frame = AddProbeFrame();
         try
         {
-            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries, null));
-            var home = (HomePage)frame.Content;
+            var home = NavigateProbeHome(frame, fixture, libraries);
             await UntilAsync(() => home.IsReady && home.ViewModel.Slides.Count > 0
                 && home.ViewModel.LibraryShelf is { Cards.Count: > 0 }
                 && home.HomeRows.OfType<CardShelf>().Any(shelf => shelf.HomeKey == HomeLayout.Resume));

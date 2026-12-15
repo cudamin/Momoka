@@ -41,14 +41,11 @@
         HorizontalAlignment="Center"
         PointerEntered="OnPointerEntered"
         PointerExited="OnPointerExited"
-        RenderTransformOrigin="0.5,0.5">
+        RenderTransformOrigin="0.5,0.5"
+        RowDefinitions="Auto,Auto">
         <Grid.RenderTransform>
             <CompositeTransform x:Name="CardMotion" />
         </Grid.RenderTransform>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="CaptionStates">
                 <VisualState x:Name="CaptionPlain" />
@@ -135,15 +132,9 @@
                     x:Name="FolderTiles"
                     x:Load="False"
                     ColumnSpacing="4"
-                    RowSpacing="4">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                    RowSpacing="4"
+                    ColumnDefinitions="*,*"
+                    RowDefinitions="*,*">
                     <Border
                         Grid.Row="{x:Bind Card.FolderTile0Row, Mode=OneWay}"
                         Grid.Column="{x:Bind Card.FolderTile0Column, Mode=OneWay}"
@@ -187,12 +178,7 @@
                 </Grid>
                 <!-- 飞牛媒体库的封面墙：官方库卡在 poster_type=Multiple 时把 posters 去重后最多三张并排，
                      每张铺满三分之一、之间留 1 px。单张封皮的库走上面那张海报，不画这一层。 -->
-                <Grid x:Name="LibraryTiles" x:Load="False" ColumnSpacing="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <Grid x:Name="LibraryTiles" x:Load="False" ColumnSpacing="1" ColumnDefinitions="*,*,*">
                     <Border Grid.Column="0" Visibility="{x:Bind Card.LibraryTile0Visibility, Mode=OneWay}">
                         <Image x:Name="LibraryPoster0" Loading="OnTileLoading" Source="{x:Bind views:PosterCard.TileSource(Card.LibraryWall, Card.LibraryTile0), Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>

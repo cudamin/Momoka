@@ -34,18 +34,14 @@ public sealed partial class MoviePilotService
     /// <summary>
     /// 停止横幅所代表的那次完整搜索（<c>PUT subscribe/execution/batches/{id}/cancel</c>）。
     /// 只停止这次批次，不影响后台记录或后续搜索；「已经结束，暂时无法停止」是明确回执，
-    /// 按服务器原话抛出、不锁核对（同整理流程：信封本身就是确定答案）。
+    /// 提示拒绝但不锁核对（同整理流程：信封本身就是确定答案）。
     /// </summary>
     public async Task CancelSubscriptionExecutionBatchAsync(MoviePilotSubscriptionBatch batch, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(batch.ConnectionStamp);
         var key = OperationKey(batch.ConnectionStamp, "subscription-execution-batch", batch.BatchId);
-        var reply = await WriteAsync(identity, [key], (address, token, client) =>
-            client.MutateReplyAsync(address, token, HttpMethod.Put,
-                $"subscribe/execution/batches/{Uri.EscapeDataString(batch.BatchId)}/cancel", null, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
-        if (!reply.Success) throw new MoviePilotException(MoviePilotReply.Rejected);
+        var path = $"subscribe/execution/batches/{Uri.EscapeDataString(batch.BatchId)}/cancel";
+        await WriteWallCommandAsync(identity, key, HttpMethod.Put, path, null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -101,11 +97,8 @@ public sealed partial class MoviePilotService
         var configKey = MoviePilotSubscriptionWall.OrderConfigKey(isSeries);
         var key = OperationKey(TransferConnectionStamp(identity), "subscription-order", configKey);
         var body = order.Select(id => new { id }).ToArray();
-        var reply = await WriteAsync(identity, [key], (address, token, client) =>
-            client.MutateReplyAsync(address, token, HttpMethod.Post, "user/config/" + configKey, body, cancellationToken),
-            cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
-        if (!reply.Success) throw new MoviePilotException(MoviePilotReply.Rejected);
+        await WriteWallCommandAsync(identity, key, HttpMethod.Post, "user/config/" + configKey, body, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -124,8 +117,7 @@ public sealed partial class MoviePilotService
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (action == MoviePilotSubscriptionAction.Delete) await DeleteSubscriptionConfirmedAsync(subscription, cancellationToken).ConfigureAwait(false);
-                else await ManageSubscriptionAsync(subscription, action, cancellationToken).ConfigureAwait(false);
+                await ManageSubscriptionAsync(subscription, action, cancellationToken, requireDeleted: true).ConfigureAwait(false);
                 results.Add(new(subscription.Id, MoviePilotSubscriptionBatchOutcome.Success, null));
             }
             catch (MoviePilotOperationUncertainException error) { results.Add(new(subscription.Id, MoviePilotSubscriptionBatchOutcome.Uncertain, error.Message)); }
@@ -136,49 +128,44 @@ public sealed partial class MoviePilotService
         return new(results);
     }
 
-    private async Task DeleteSubscriptionConfirmedAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
-    {
-        var id = subscription.Id.ToString(CultureInfo.InvariantCulture);
-        var data = await MutateSubscriptionAsync(subscription, HttpMethod.Delete, $"subscribe/{id}", null, cancellationToken).ConfigureAwait(false);
-        if (MoviePilotSubscription.Text(data, "status") != "deleted")
-            throw new MoviePilotException("MoviePilot 未确认删除这条订阅，请核对后重试");
-        lock (_operationGate) _operations.Remove(SubscribeKey(subscription.Media, subscription.EpisodeGroup));
-    }
-
     /// <summary>
     /// 搜索当前媒体类型的全部订阅（<c>POST subscribe/search?type=</c>）。可能触发成批下载，调用方须先二次确认。
-    /// 旧后端成功但不带数据时回 null；没有需要搜索的订阅时服务器以 success:false 原话拒绝。
+    /// 旧后端成功但不带数据时回 null；没有需要搜索的订阅时服务器以 success:false 拒绝。
     /// </summary>
-    public Task<MoviePilotSubscriptionSearchSubmission?> SearchAllSubscriptionsAsync(bool isSeries, CancellationToken cancellationToken) =>
-        MaintenanceSubscriptionAsync(isSeries, "search", cancellationToken,
-            data => MoviePilotSubscriptionSearchSubmission.Parse(data));
+    public async Task<MoviePilotSubscriptionSearchSubmission?> SearchAllSubscriptionsAsync(bool isSeries, CancellationToken cancellationToken)
+    {
+        var data = await MaintenanceSubscriptionAsync(isSeries, "search", cancellationToken).ConfigureAwait(false);
+        return MoviePilotSubscriptionSearchSubmission.Parse(data);
+    }
 
     /// <summary>刷新当前媒体类型订阅的资源（<c>POST subscribe/refresh?type=</c>，管理员入口）。</summary>
     public Task RefreshSubscriptionsAsync(bool isSeries, CancellationToken cancellationToken) =>
-        MaintenanceSubscriptionAsync(isSeries, "refresh", cancellationToken, _ => (object?)null);
+        MaintenanceSubscriptionAsync(isSeries, "refresh", cancellationToken);
 
     /// <summary>更新当前媒体类型订阅的元数据（<c>POST subscribe/check?type=</c>，管理员入口）。</summary>
     public Task RefreshSubscriptionMetadataAsync(bool isSeries, CancellationToken cancellationToken) =>
-        MaintenanceSubscriptionAsync(isSeries, "check", cancellationToken, _ => (object?)null);
+        MaintenanceSubscriptionAsync(isSeries, "check", cancellationToken);
 
-    private async Task<T> MaintenanceSubscriptionAsync<T>(bool isSeries, string action, CancellationToken cancellationToken,
-        Func<JsonElement, T> parse)
+    private async Task<JsonElement> MaintenanceSubscriptionAsync(bool isSeries, string action, CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
         var type = isSeries ? "电视剧" : "电影";
         var path = $"subscribe/{action}?type={Uri.EscapeDataString(type)}";
         var key = OperationKey(TransferConnectionStamp(identity), "subscription-maintenance", action, type);
-        var reply = await WriteAsync(identity, [key], async (address, token, client) =>
-        {
-            try { return await client.MutateReplyAsync(address, token, HttpMethod.Post, path, null, cancellationToken).ConfigureAwait(false); }
-            // 三个维护入口都有官方旧版 GET 兼容口。只有明确 405 拒绝 POST 才退回；超时等不重放。
-            catch (MoviePilotException error) when (error.Status == System.Net.HttpStatusCode.MethodNotAllowed)
-            { return await client.MutateReplyAsync(address, token, HttpMethod.Get, path, null, cancellationToken).ConfigureAwait(false); }
-        }, cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
-        // 「没有需要搜索的订阅」这类 success:false 是明确拒绝：什么都没安排，不锁核对。
-        if (!reply.Success) throw new MoviePilotException(MoviePilotReply.Rejected);
+        var data = await WriteWallCommandAsync(identity, key, HttpMethod.Post, path, null, cancellationToken, allowLegacyGet: true)
+            .ConfigureAwait(false);
         Log.Info(Category, $"MoviePilot 订阅维护：{action}（{type}）");
-        return parse(reply.Data);
+        return data;
+    }
+
+    private async Task<JsonElement> WriteWallCommandAsync(SessionIdentity identity, string key, HttpMethod method,
+        string path, object? body, CancellationToken cancellationToken, bool allowLegacyGet = false)
+    {
+        // 这三类命令的 success:false 是明确拒绝，拿到信封后先解锁再提示。传输失败仍由 WriteAsync 锁住。
+        var reply = await WriteAsync(identity, [key], (address, token, client) =>
+            client.MutateReplyAsync(address, token, method, path, body, cancellationToken, allowLegacyGet),
+            cancellationToken).ConfigureAwait(false);
+        lock (_operationGate) _operations.Remove(key);
+        return reply.RequireData();
     }
 }

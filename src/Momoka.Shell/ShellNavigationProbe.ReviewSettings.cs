@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"review-settings-{width}"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths($"review-settings-{width}");
         var settings = fixture.Settings;
         settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
         settings.Mpv.SvpEnabled = false;
@@ -26,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
         settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
         settings.Danmaku.DanmuApiBaseUrl = "https://review-danmaku.invalid/";
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
@@ -68,12 +66,6 @@ internal sealed partial class ShellNavigationProbe
                 .Single(control => AutomationProperties.GetName(control) == "显示弹幕输入栏");
             Require(input.IsOn, "恢复的真实输入栏开关没有显示原值");
             await Capture("review-settings-input-restored", "显示与外观");
-        }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
         }
 
         async Task SelectRow(string title, string label, string choice)

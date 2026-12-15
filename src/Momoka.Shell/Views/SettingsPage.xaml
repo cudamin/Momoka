@@ -1096,17 +1096,11 @@
                             SelectionMode="None">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:HomeRowChoice">
-                                    <Grid x:Name="CardOrderRoot" ColumnSpacing="10">
+                                    <Grid x:Name="CardOrderRoot" ColumnSpacing="10"
+                                        ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                                         <Grid.RenderTransform>
                                             <TranslateTransform />
                                         </Grid.RenderTransform>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
 
                                         <CheckBox
                                             Height="40"
@@ -1366,15 +1360,9 @@
                             </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TitleRuleChoice">
-                                    <Grid x:Name="PriorityRuleRoot" ColumnSpacing="6">
+                                    <Grid x:Name="PriorityRuleRoot" ColumnSpacing="6"
+                                        ColumnDefinitions="18,24,*,Auto,Auto">
                                         <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="18" />
-                                            <ColumnDefinition Width="24" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
                                         <FontIcon x:Uid="SettingsPage_Localization12"
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                             FontSize="{StaticResource EgBodyFontSize}"
@@ -1502,7 +1490,7 @@
         </ResourceDictionary>
     </Page.Resources>
 
-    <Grid x:Name="SettingsLayout" Margin="16,8,0,16">
+    <Grid x:Name="SettingsLayout" Margin="16,8,0,16" RowDefinitions="Auto,*">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="SettingsWidthStates">
                 <VisualState x:Name="CompactSettings">
@@ -1533,10 +1521,6 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
 
         <!--
           **页头整个没有了**（用户的话，2026-09-13：「把设置页面左上角的标题栏的图标和设置字样去掉」「删除
@@ -1567,15 +1551,11 @@
             </InfoBar>
         </StackPanel>
 
-        <Grid x:Name="SettingsBody" Grid.Row="1" ColumnSpacing="28">
+        <Grid x:Name="SettingsBody" Grid.Row="1" ColumnSpacing="28" RowDefinitions="Auto,*">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SettingsNavColumn" Width="200" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
 
             <!-- 搜索和分类共用这一列；窄窗只换分类选择器，不增删或过滤侧栏分区。 -->
             <Grid x:Name="SettingsNavigation" Grid.RowSpan="2" RowDefinitions="Auto,Auto,Auto,*">

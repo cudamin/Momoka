@@ -19,11 +19,7 @@
     FocusVisualPrimaryBrush="{ThemeResource EgTextBrush}"
     FocusVisualSecondaryBrush="{ThemeResource EgWindowBrush}">
 
-    <Grid ColumnSpacing="6">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
+    <Grid ColumnSpacing="6" ColumnDefinitions="*,Auto">
 
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="CaptureStates">

@@ -580,18 +580,20 @@ public static class SettingsMigration
 
         // Every one of these reaches mpv as an option value, and mpv exits rather than plays when it
         // does not understand one. A hand-edited file may only pick from the lists the page offers.
-        settings.Video.QualityPreset = Preset(settings.Video.QualityPreset);
+        // 画质预设没有「不设置」档，首项 default 表示不套用预设。
+        settings.Video.QualityPreset = Choice(MpvOutputOptions.QualityPresets, settings.Video.QualityPreset,
+            MpvOutputOptions.QualityPresets[0].Value);
         settings.Video.Renderer = Choice(MpvOutputOptions.Renderers, settings.Video.Renderer);
         settings.Video.GpuApi = Choice(MpvOutputOptions.GpuApis, settings.Video.GpuApi);
-        settings.Video.HardwareDecoding = Choice(MpvOutputOptions.HardwareDecoders, settings.Video.HardwareDecoding);
         // 原「不指定」与关闭都是软解；合并后旧空值/未知值仍保持软解，并能在下拉中正确选中。
-        if (settings.Video.HardwareDecoding.Length == 0) settings.Video.HardwareDecoding = "no";
+        settings.Video.HardwareDecoding = Choice(MpvOutputOptions.HardwareDecoders, settings.Video.HardwareDecoding, "no");
         settings.Video.OutputLevels = Choice(MpvOutputOptions.OutputLevels, settings.Video.OutputLevels);
         settings.Video.VideoSync = Choice(MpvOutputOptions.VideoSync, settings.Video.VideoSync);
 
         // 插值算法没有「不设置」档；未知值及精简时移除的 Catmull-Rom / Spline36 / Lanczos
         // 统一回到首项 oversample，保证旧设置、导入和播放与当前下拉选择一致。
-        settings.Video.Tscale = Kernel(settings.Video.Tscale);
+        settings.Video.Tscale = Choice(MpvOutputOptions.InterpolationKernels, settings.Video.Tscale,
+            MpvOutputOptions.InterpolationKernels[0].Value);
 
         // 补帧（2026-10-26）。和上面那两颗枚举同一条规矩：手改的文件可能留下认不出来的整数，留着的话设置页
         // 那颗下拉不知道显示什么 —— 模式回「关闭」、质量回「均衡」，都是这张卡出厂时的那一档。帧率夹回
@@ -613,12 +615,9 @@ public static class SettingsMigration
         settings.Video.Dither = Choice(MpvOutputOptions.Dithers, settings.Video.Dither);
         settings.Video.Deband = Choice(MpvOutputOptions.DebandModes, settings.Video.Deband);
         settings.Video.HdrMode = Choice(MpvOutputOptions.HdrModes, settings.Video.HdrMode);
-        settings.Video.DeinterlaceMode = Choice(MpvOutputOptions.DeinterlaceModes, settings.Video.DeinterlaceMode);
-        if (settings.Video.DeinterlaceMode.Length == 0) settings.Video.DeinterlaceMode = "no";
-        settings.Video.DitherDepth = Choice(MpvOutputOptions.DitherDepths, settings.Video.DitherDepth);
-        if (settings.Video.DitherDepth.Length == 0) settings.Video.DitherDepth = "auto";
-        settings.Video.DebandStrength = Choice(MpvOutputOptions.DebandStrengths, settings.Video.DebandStrength);
-        if (settings.Video.DebandStrength.Length == 0) settings.Video.DebandStrength = "low";
+        settings.Video.DeinterlaceMode = Choice(MpvOutputOptions.DeinterlaceModes, settings.Video.DeinterlaceMode, "no");
+        settings.Video.DitherDepth = Choice(MpvOutputOptions.DitherDepths, settings.Video.DitherDepth, "auto");
+        settings.Video.DebandStrength = Choice(MpvOutputOptions.DebandStrengths, settings.Video.DebandStrength, "low");
         settings.Video.ToneMapping = Choice(HdrOptions.ToneMappings, settings.Video.ToneMapping);
         settings.Video.HdrComputePeak = Choice(HdrOptions.PeakDetection, settings.Video.HdrComputePeak);
         settings.Video.HdrPeakNits = HdrOptions.ClampNits(settings.Video.HdrPeakNits);
@@ -806,17 +805,17 @@ public static class SettingsMigration
         return cleaned;
     }
 
-    /// <summary>The value if the settings page offers it, otherwise 「不设置」 — i.e. mpv's own default.</summary>
-    private static string Choice(IReadOnlyList<MpvChoice> choices, string? value)
+    /// <summary>返回目录中的规范拼写。空白或未知值按该项回退，未指定时为「不设置」。</summary>
+    private static string Choice(IReadOnlyList<MpvChoice> choices, string? value, string fallback = "")
     {
         var trimmed = (value ?? "").Trim();
-        if (trimmed.Length == 0) return "";
+        if (trimmed.Length == 0) return fallback;
 
         foreach (var choice in choices)
         {
             if (string.Equals(choice.Value, trimmed, StringComparison.OrdinalIgnoreCase)) return choice.Value;
         }
-        return "";
+        return fallback;
     }
 
     /// <summary>
@@ -829,27 +828,6 @@ public static class SettingsMigration
     /// </summary>
     private static string Rgb(string? value) =>
         HtmlColor.TryParse(value, out var rgb) ? HtmlColor.Format(rgb) : "";
-
-    /// <summary>
-    /// 画质预设. Unlike the option lists this one has no 「不设置」 entry — its own first entry, <c>default</c>,
-    /// already means 「不套用」 — so an unknown value lands there rather than on an empty string that would
-    /// then have to be interpreted all over again at launch time.
-    /// </summary>
-    private static string Preset(string? value)
-    {
-        var chosen = Choice(MpvOutputOptions.QualityPresets, value);
-        return chosen.Length > 0 ? chosen : MpvOutputOptions.QualityPresets[0].Value;
-    }
-
-    /// <summary>
-    /// 插值算法. Unknown or removed values map to the first entry (the shipped default), never an empty
-    /// selection. Recognized values use the catalogue's canonical spelling. Same shape as <see cref="Preset"/>.
-    /// </summary>
-    private static string Kernel(string? value)
-    {
-        var chosen = Choice(MpvOutputOptions.InterpolationKernels, value);
-        return chosen.Length > 0 ? chosen : MpvOutputOptions.InterpolationKernels[0].Value;
-    }
 
     /// <summary>
     /// A 着色器档位 id the shipped table actually has, or the empty string. Empty means 「自动按放大倍数挑」 —

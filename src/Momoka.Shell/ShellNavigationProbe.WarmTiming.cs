@@ -10,13 +10,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceWarmTimingAsync(Fixture fixture, Frame frame)
     {
-        var library = new EmbyItem
-        {
-            Id = "timing-library",
-            Name = "匿名媒体库",
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies"
-        };
+        var library = ProbeLibrary("timing-library", "匿名媒体库");
         fixture.Session.Capture().Bind(library);
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, [library], false));

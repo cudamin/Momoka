@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -15,20 +14,10 @@ internal sealed partial class ShellNavigationProbe
     {
         ResizeProbeClient(1280, 900);
         var bytes = await FixtureImageAsync(1280, 720);
-        var seed = new EmbyItem
-        {
-            Id = "hero-cache",
-            Name = "背景复用回归",
-            Type = EmbyItemType.Movie,
-            Overview = "同图再次进入直接复用，图片标签改变或清理后重新处理。",
-            BackdropImageTags = ["first"]
-        };
+        var seed = ProbeMovie("hero-cache", "背景复用回归", backdrop: "first",
+            overview: "同图再次进入直接复用，图片标签改变或清理后重新处理。");
         fixture.Session.Capture().Bind(seed);
-        fixture.Transport.Reply = (request, _) => Task.FromResult(
-            request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
-                : request.RequestUri.AbsolutePath.EndsWith("/Items/" + seed.Id, StringComparison.Ordinal)
-                    ? Json(seed) : FakeTransport.Standard(request));
+        fixture.Transport.Reply = DetailReplies([seed], _ => bytes);
         var cache = fixture.Services.GetRequiredService<DetailHeroCache>();
         cache.Clear();
         using var sink = new NavigationTimingFileSink(Path.Combine(_options.Paths.LogDirectory, "hero-cache-timing.ndjson"));
@@ -67,8 +56,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => changed.ViewModel.HeroImage is not null && changed.IsReady);
             await LayoutAsync(changed);
             Require(!ReferenceEquals(first, changed.ViewModel.HeroImage), "图片标签变更仍沿用旧背景");
-            var settingsPaths = new AppPaths(Path.Combine(_options.Paths.Root, "hero-cache-settings"));
-            settingsPaths.EnsureCreated();
+            var settingsPaths = CreateProbePaths("hero-cache-settings");
             using var moviePilot = new MoviePilotClient(new RejectNetwork());
             var settingsPage = CreateMotionSettingsPage(fixture, moviePilot, settingsPaths);
             try

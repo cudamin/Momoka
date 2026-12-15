@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -13,8 +12,10 @@ internal sealed partial class ShellNavigationProbe
         {
             using var fixture = CreateFixture();
             var poster = await FixtureImageAsync();
-            fixture.Transport.Reply = (request, _) => Task.FromResult(kind == MediaServerKind.Jellyfin
-                ? JellyfinResponse(request, poster) : ResumeResponse(request));
+            fixture.Transport.Reply = kind == MediaServerKind.Jellyfin
+                ? (request, _) => Task.FromResult(JellyfinResponse(request, poster))
+                : WithImages(_ => poster, (_, path) => path.EndsWith("/Items/Resume", StringComparison.Ordinal)
+                    ? Json(new { Items = new[] { Item("resume", EmbyItemType.Movie) }, TotalRecordCount = 1 }) : null);
             await fixture.SelectAsync(kind: kind);
             var frame = AddProbeFrame();
             try
@@ -57,16 +58,6 @@ internal sealed partial class ShellNavigationProbe
                 (frame.Content as IShellContent)?.Release();
                 frame.Content = null;
                 _root.Children.Remove(frame);
-            }
-
-            HttpResponseMessage ResumeResponse(HttpRequestMessage request)
-            {
-                var path = request.RequestUri!.AbsolutePath;
-                if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return new(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
-                if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                    return Json(new { Items = new[] { Item("resume", EmbyItemType.Movie) }, TotalRecordCount = 1 });
-                return FakeTransport.Standard(request);
             }
         }
     }

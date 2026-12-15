@@ -14,9 +14,10 @@ internal sealed partial class ShellNavigationProbe
     {
         using var http = new HttpClient(new RejectNetwork());
         using var bangumi = new BangumiClient(http);
-        using var service = new ScrobblingService(new AppSettings(), PassthroughSecretProtector.Instance, bangumi);
-        void Record(string title, ScrobblingRecordOutcome outcome) =>
-            Call(service, "AddRecord", title, 8, outcome, "匿名同步结果");
+        ScrobblingService NewHistory() => new(new AppSettings(), PassthroughSecretProtector.Instance, bangumi);
+        using var service = NewHistory();
+        void Record(string title, ScrobblingRecordOutcome outcome, ScrobblingService? target = null) =>
+            Call(target ?? service, "AddRecord", title, 8, outcome, "匿名同步结果");
 
         Record("离线示例三", ScrobblingRecordOutcome.Watched);
         Record("离线示例二", ScrobblingRecordOutcome.Skipped);
@@ -25,7 +26,7 @@ internal sealed partial class ShellNavigationProbe
         var isCurrent = true;
         try
         {
-            await InspectScrobblingDialogAsync(service, () => isCurrent, async content =>
+            await InspectScrobblingDialogAsync(service, () => isCurrent, async (content, _) =>
             {
                 var filter = Get<ComboBox>(content, "ScrobblingRecordsFilter");
                 var list = Get<ListView>(content, "ScrobblingRecordsList");
@@ -101,19 +102,22 @@ internal sealed partial class ShellNavigationProbe
         }
         finally { ResizeProbeClient((int)Math.Round(original.Width), (int)Math.Round(original.Height)); }
 
-        await InspectScrobblingDialogAsync(service, () => true, async content =>
+        using var fresh = NewHistory();
+        await InspectScrobblingDialogAsync(fresh, () => true, async (content, dialog) =>
         {
             var filter = Get<ComboBox>(content, "ScrobblingRecordsFilter");
             var list = Get<ListView>(content, "ScrobblingRecordsList");
             var empty = Get<TextBlock>(content, "RecordsEmpty");
             Require(filter.Visibility == Visibility.Collapsed && list.Visibility == Visibility.Collapsed
-                && list.Items.Count == 0 && empty.Visibility == Visibility.Visible && empty.ActualHeight > 0,
+                && list.Items.Count == 0 && empty.Visibility == Visibility.Visible && empty.ActualHeight > 0
+                && empty.Text == UiText.Translate("还没有自动标记记录。"),
                 "没有同步记录时，弹窗未正确显示空状态");
-            Record("首次已看", ScrobblingRecordOutcome.Watched);
+            await SaveProbeScreenAsync("scrobbling-empty-screen.png", PopupContaining(dialog));
+            Record("首次已看", ScrobblingRecordOutcome.Watched, fresh);
             await UntilAsync(() => filter.Visibility == Visibility.Visible);
             Require(filter.SelectedIndex == 3 && empty.Visibility == Visibility.Visible && list.Items.Count == 0
                 && empty.Text == UiText.Translate("这个分类下还没有同步记录。"), "空记录到实时更新未保留初选失败分类");
-            Record("首次失败", ScrobblingRecordOutcome.Failed);
+            Record("首次失败", ScrobblingRecordOutcome.Failed, fresh);
             await UntilAsync(() => list.Items.Count == 1);
             Require(list.Visibility == Visibility.Visible && empty.Visibility == Visibility.Collapsed, "筛选空状态未恢复为新记录");
             var episodeTitle = $"首次失败 · {string.Format(UiText.Translate("第 {0} 集"), 8)}";
@@ -121,7 +125,9 @@ internal sealed partial class ShellNavigationProbe
                 "Bangumi 记录标题应显示作品名和集号");
             await UntilAsync(() => Descendants(list).OfType<TextBlock>()
                 .Any(text => text.Text == episodeTitle && text.ActualHeight > 0));
+            await SaveProbeScreenAsync("scrobbling-recovered-screen.png", PopupContaining(dialog));
         }, ScrobblingRecordOutcome.Failed);
+        Require(service.GetRecords().Count == 31 && fresh.GetRecords().Count == 2, "两次检查的同步记录串在了一起");
         await InspectScrobblingNotificationToggleAsync();
     }
 
@@ -130,8 +136,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         fixture.Settings.MoviePilot.Enabled = false;
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-scrobbling"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-scrobbling");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         _root.Children.Add(page);
         try
@@ -179,7 +184,7 @@ internal sealed partial class ShellNavigationProbe
     }
 
     private async Task InspectScrobblingDialogAsync(ScrobblingService service,
-        Func<bool> isCurrent, Func<ScrobblingRecordsView, Task> check, ScrobblingRecordOutcome? initialOutcome = null)
+        Func<bool> isCurrent, Func<ScrobblingRecordsView, ContentDialog, Task> check, ScrobblingRecordOutcome? initialOutcome = null)
     {
         var dialog = SettingsPage.CreateScrobblingRecordsDialog(_root.XamlRoot, service.GetRecords(), initialOutcome);
         var content = (ScrobblingRecordsView)dialog.Content;
@@ -189,7 +194,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(content);
             Require(Descendants(dialog).OfType<Button>().Any(button => button.Name == "CloseButton" && button.ActualWidth > 0)
                 && DialogDismiss.GetClosesOnOutsideClick(dialog), "同步记录未加载统一弹窗模板");
-            await check(content);
+            await check(content, dialog);
         }
         finally
         {

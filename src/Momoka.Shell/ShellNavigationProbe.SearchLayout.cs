@@ -53,11 +53,8 @@ internal sealed partial class ShellNavigationProbe
             ImageTags = new() { ["Thumb"] = "fixture" }
         };
         var results = new[] { sample, movie, episode, nextEpisode };
-        fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-            ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(poster) }
-            : Query(request, "SearchTerm") is not null
-                ? Json(new { Items = results, TotalRecordCount = results.Length })
-                : FakeTransport.Standard(request));
+        fixture.Transport.Reply = WithImages(_ => poster, (request, _) => Query(request, "SearchTerm") is not null
+            ? Json(new { Items = results, TotalRecordCount = results.Length }) : null);
         await WithProbeFrameAsync(async frame =>
         {
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));

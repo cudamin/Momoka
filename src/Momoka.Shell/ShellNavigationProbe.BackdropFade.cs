@@ -1,4 +1,3 @@
-using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -75,14 +74,11 @@ internal sealed partial class ShellNavigationProbe
         item.Name = "主题渐变 · 离线背景验证";
         item.BackdropImageTags = ["fixture"];
         var reads = 0;
-        fixture.Transport.Reply = (request, _) =>
+        var reply = DetailReplies([item], _ => image);
+        fixture.Transport.Reply = (request, token) =>
         {
             reads++;
-            var path = request.RequestUri!.AbsolutePath;
-            return Task.FromResult(path.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) }
-                : path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)
-                    ? Json(item) : FakeTransport.Standard(request));
+            return reply(request, token);
         };
         var frame = new Frame { Margin = new Thickness(0, 40, 0, 0) };
         var savedTheme = ThemeHost.Current;

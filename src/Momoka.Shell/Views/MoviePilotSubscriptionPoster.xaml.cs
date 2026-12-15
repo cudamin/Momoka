@@ -3,7 +3,6 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Momoka.Infrastructure;
 using Momoka.Shell.ViewModels;
-using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
 
@@ -26,10 +25,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private PreviewScrollWatch? _previewScrollWatch;
     private bool _previewOpen;
     private bool _previewHovered;
-
-    private const double PreviewWidth = 400;
-    private const double PreviewMinWidth = 300;
-    private const double PreviewMargin = 12;
 
     private Storyboard? _motion;
     private MoviePilotSubscriptionCard? _observedCard;
@@ -267,14 +262,12 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         if (_previewHost is null)
         {
             _preview = new CardPreview();
-            _previewWatch = new HoverWatch(_preview, hovered =>
+            _previewWatch = PreviewPopup.Watch(_preview, hovered =>
             {
                 _previewHovered = hovered;
                 if (hovered) CancelPreviewClose();
                 else SchedulePreviewClose();
             });
-            _preview.PointerEntered += (_, _) => _previewWatch?.Enter();
-            _preview.PointerExited += OnPreviewPointerExited;
             _preview.DetailsRequested += (_, _) =>
             {
                 ClosePreview(immediately: true);
@@ -286,60 +279,17 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
                 EditRequested?.Invoke(this, EventArgs.Empty);
             };
 
-            _previewHost = new Popup
-            {
-                IsLightDismissEnabled = true,
-                ShouldConstrainToRootBounds = true,
-                Child = _preview,
-                XamlRoot = XamlRoot,
-            };
-            _previewHost.Closed += (_, _) =>
-            {
-                // Closed 可以晚于同一 Popup 的重开投递，不让旧事件收掉新面板。
-                if (_previewHost.IsOpen) return;
-                ClosePreview(immediately: true);
-            };
+            _previewHost = PreviewPopup.Create(XamlRoot, _preview, () => ClosePreview(immediately: true));
         }
 
-        var content = (UIElement)XamlRoot.Content;
-        var rootWidth = content is FrameworkElement page ? page.ActualWidth : 0;
-        var rootHeight = content is FrameworkElement frame ? frame.ActualHeight : 0;
-        var width = Math.Min(PreviewWidth, Math.Max(PreviewMinWidth, rootWidth - (PreviewMargin * 2)));
-
-        var art = Art.TransformToVisual(content).TransformBounds(new Rect(0, 0, Art.ActualWidth, Art.ActualHeight));
-
-        _preview!.SetSize(width);
-        _preview.MinHeight = Math.Max(Root.ActualHeight, 0);
-        _preview.ShowSubscription(card);
-
-        _preview.Measure(new Size(width, double.PositiveInfinity));
-        var height = _preview.DesiredSize.Height;
-
-        _preview.IsHitTestVisible = true;
-        _previewHost!.HorizontalOffset = CardPreviewPlacement.Horizontal(
-            art.Left, art.Width, width, rootWidth, PreviewMargin) + art.Left;
-        _previewHost.VerticalOffset = CardPreviewPlacement.Vertical(
-            art.Top, art.Height, height, rootHeight, PreviewMargin) + art.Top;
-        _previewHost.IsOpen = true;
-        _preview.Prepare(new Rect(
-            art.Left - _previewHost.HorizontalOffset,
-            art.Top - _previewHost.VerticalOffset, art.Width, art.Height), height);
+        PreviewPopup.Open(_previewHost, _preview!, XamlRoot.Content, Root, Art, card,
+            static (preview, subscription) => preview.ShowSubscription(subscription));
         _previewOpen = true;
 
-        _preview.PlayEnter();
+        _preview!.PlayEnter();
         WatchPreviewScroll();
         if (card.Backdrop is { } backdrop) _preview.SetArtwork(backdrop);
         else PreviewRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnPreviewPointerExited(object sender, PointerRoutedEventArgs args)
-    {
-        if (_preview is { } preview)
-        {
-            var point = args.GetCurrentPoint(preview).Position;
-            if (point.X >= 0 && point.Y >= 0 && point.X < preview.ActualWidth && point.Y < preview.ActualHeight) return;
-        }
-        _previewWatch?.Leave();
     }
 
     private void SchedulePreviewClose()
@@ -361,21 +311,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         UnwatchPreviewScroll();
 
         if (_preview is null || _previewHost is null) return;
-        _preview.IsHitTestVisible = false;
-
-        if (immediately || !HomeMotion.AnimationsEnabled)
-        {
-            _previewHost.IsOpen = false;
-            _preview.Reset();
-            return;
-        }
-
-        _preview.PlayExit(() =>
-        {
-            if (_previewOpen) return;
-            _previewHost!.IsOpen = false;
-            _preview!.Reset();
-        });
+        PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
     }
 
     /// <summary>卡片在横向货架里、货架又在页面纵向滚动里：两条都盯，内容一动就收起面板。</summary>

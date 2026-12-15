@@ -42,7 +42,4 @@ public sealed partial class MoviePilotClient
             output.Write(buffer, 0, read);
         }
     }
-
-    internal async Task<string> GetResourceTextAsync(Uri url, int maxBytes, CancellationToken cancellationToken) =>
-        Encoding.UTF8.GetString(await GetResourceBytesAsync(url, maxBytes, "读取订阅日志", cancellationToken).ConfigureAwait(false));
 }

@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -9,6 +8,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>实际预览收起、媒体库详情事件与Frame交接；只用内存GET，不移动指针或播放。</summary>
     private async Task PreviewHeadingMotionAsync()
     {
+        CheckHeadingRestState();
         using var fixture = CreateFixture();
         await fixture.SelectAsync("preview-heading.invalid");
         var item = new EmbyItem
@@ -23,18 +23,8 @@ internal sealed partial class ShellNavigationProbe
         };
         var posterBytes = await FixtureImageAsync(260, 375);
         var logoBytes = await FixtureImageAsync(420, 88);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            Require(request.Method == HttpMethod.Get, "标题交接探针拒绝写入");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new ByteArrayContent(path.EndsWith("/Images/Logo", StringComparison.Ordinal) ? logoBytes : posterBytes) });
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
-            if (path.EndsWith("/Items", StringComparison.Ordinal))
-                return Task.FromResult(Json(new ItemsResult { Items = [item], TotalRecordCount = 1 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = CardDetailReplies(() => item,
+            path => path.EndsWith("/Images/Logo", StringComparison.Ordinal) ? logoBytes : posterBytes, "标题交接探针拒绝写入");
         var frame = new Frame { CacheSize = 2 };
         _root.Children.Add(frame);
         var savedMotion = HomeMotion.PreferenceEnabled;
@@ -51,14 +41,8 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1280, 850);
             HomeMotion.ApplyPreference(true);
             Require(HomeMotion.AnimationsEnabled, "系统关闭动画，标题飞行原生覆盖不可执行");
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名标题交接库",
-                ParentId = "heading-library",
-                CollectionType = "movies",
-                Source = fixture.Session.Capture()
-            }, new SuppressNavigationTransitionInfo()), "标题交接源库导航失败");
+            var request = fixture.LibraryRoot("匿名标题交接库", "heading-library", "movies", fixture.Session.Capture());
+            Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "标题交接源库导航失败");
             var library = (LibraryPage)frame.Content;
             await UntilAsync(() => library.IsReady && !library.ViewModel.Busy && library.ViewModel.Cards.Count == 1);
             await LayoutAsync(library);
@@ -264,9 +248,33 @@ internal sealed partial class ShellNavigationProbe
             logo.TranslateX, logo.TranslateY, logo.ScaleX, plate.Opacity);
     }
 
-    private static void RequireHeadingSettled(TextBlock title, Image plate) =>
-        Require(title.RenderTransform is null && plate.RenderTransform is null && title.Opacity == 1 && plate.Opacity == 1,
-            "标题徽标完成/关动画/离页后没有恢复静止终值");
+    // WinUI 清空本地变换后，读取有效值可能得到默认单位矩阵。两者都要查，防止残留的局部变换被放过。
+    private static bool HeadingAtRest(UIElement element) => element.Opacity == 1
+        && element.ReadLocalValue(UIElement.RenderTransformProperty) is null
+        && element.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true };
+
+    private static void RequireHeadingSettled(TextBlock title, Image plate)
+    {
+        Require(HeadingAtRest(title), "片名仍有局部变换、偏移或透明度残留");
+        Require(HeadingAtRest(plate), "徽标仍有局部变换、偏移或透明度残留");
+    }
+
+    private static void CheckHeadingRestState()
+    {
+        foreach (var element in new UIElement[] { new TextBlock(), new Image() })
+        {
+            element.RenderTransform = new CompositeTransform { TranslateX = 1 };
+            Require(!HeadingAtRest(element), "漏检片名交接的偏移");
+            element.RenderTransform = new MatrixTransform { Matrix = new Matrix(2, 0, 0, 1, 0, 0) };
+            Require(!HeadingAtRest(element), "漏检片名交接的缩放");
+            element.RenderTransform = new CompositeTransform();
+            Require(!HeadingAtRest(element), "漏检尚未释放的片名变换");
+            element.RenderTransform = null;
+            Require(HeadingAtRest(element), "清空变换后未识别静止状态");
+            element.Opacity = 0.5;
+            Require(!HeadingAtRest(element), "漏检片名交接的半透明状态");
+        }
+    }
 
     private sealed record PreviewHeadingPose(double TitleX, double TitleY, double TitleScale, double TitleOpacity,
         double PlateX, double PlateY, double PlateScale, double PlateOpacity);

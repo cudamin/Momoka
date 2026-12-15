@@ -458,6 +458,13 @@ public sealed partial class ShellPage
         // 用户自己按了开关：还没落定的启动初值作废，免得那一拍回来把用户刚选的档改掉。
         _sidebarPanePending = false;
         _sidebarPaneTimer?.Stop();
+        if (MinimalSidebar && !Sidebar.IsPaneOpen)
+        {
+            // LeftMinimal 会在 NavigationView 自身尺寸变化时关窗，先让收起的菜单按抽屉宽度完成布局。
+            SidebarHost.Width = Sidebar.OpenPaneLength;
+            SidebarHost.Visibility = Visibility.Visible;
+            SidebarHost.UpdateLayout();
+        }
         Sidebar.IsPaneOpen = !Sidebar.IsPaneOpen;
         PersistSidebarExpanded();
     }
