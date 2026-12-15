@@ -238,8 +238,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
             PersonTransition.Cancel(ContentFrame);
             _browsePresentation.Stop();
         };
-        ContentFrame.NavigationFailed += (_, _) =>
+        ContentFrame.NavigationFailed += (_, args) =>
         {
+            args.Handled = true;
+            Log.Warn(Category, "页面导航失败，保留当前页面", args.Exception);
             CardDetailTransition.Cancel(ContentFrame);
             PersonTransition.Cancel(ContentFrame);
             _browsePresentation.Stop();
@@ -2668,8 +2670,18 @@ public sealed partial class ShellPage : UserControl, IShellActions
         PruneMoviePilotHistory();
         if (!ContentFrame.CanGoBack) return;
 
-        _forwardTrails.Add(_trail.ToArray());
-        ContentFrame.GoBack(BrowseTransition());
+        var currentTrail = _trail.ToArray();
+        try
+        {
+            ContentFrame.GoBack(BrowseTransition());
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "返回上一页失败，保留当前页面", error);
+            SyncChrome();
+            return;
+        }
+        _forwardTrails.Add(currentTrail);
         RestoreTrail(_backTrails);
         AdoptContentTag();
         SyncChrome();
@@ -2686,8 +2698,18 @@ public sealed partial class ShellPage : UserControl, IShellActions
         PruneMoviePilotHistory();
         if (!ContentFrame.CanGoForward) return;
 
-        _backTrails.Add(_trail.ToArray());
-        ContentFrame.GoForward();
+        var currentTrail = _trail.ToArray();
+        try
+        {
+            ContentFrame.GoForward();
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "前进失败，保留当前页面", error);
+            SyncChrome();
+            return;
+        }
+        _backTrails.Add(currentTrail);
         RestoreTrail(_forwardTrails);
         AdoptContentTag();
         SyncChrome();
@@ -2708,7 +2730,16 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         if (!ContentFrame.CanGoBack) return;
 
-        ContentFrame.GoBack(BrowseTransition());
+        try
+        {
+            ContentFrame.GoBack(BrowseTransition());
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "面包屑返回失败，保留当前页面", error);
+            SyncChrome();
+            return;
+        }
 
         RestoreTrail(_backTrails);
 

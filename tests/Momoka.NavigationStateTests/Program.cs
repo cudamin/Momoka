@@ -129,6 +129,32 @@ internal static class Program
             Assert.Equal(count + 1, shell.ContentFrame.Navigations);
             Assert.Equal(request.Tag, shell.CurrentForTest);
         });
+        Test("Frame返回或前进抛错时外壳不崩且保留当前页", () =>
+        {
+            using var fixture = new Fixture(); var shell = fixture.Shell;
+            var request = fixture.MusicRequest("library:music-root"); shell.AddLibraryForTest(request);
+            shell.GoTo("home"); shell.GoTo(request.Tag);
+            var current = shell.ContentFrame.Content;
+            var tag = shell.CurrentForTest;
+            shell.ContentFrame.FailNextBack = true;
+            shell.BackForTest();
+            Assert.True(ReferenceEquals(current, shell.ContentFrame.Content));
+            Assert.Equal(tag, shell.CurrentForTest);
+            Assert.Equal(1, shell.ContentFrame.BackStack.Count);
+            Assert.Equal(0, shell.ContentFrame.ForwardStack.Count);
+            shell.BackForTest();
+            Assert.Equal(1, shell.ContentFrame.ForwardStack.Count);
+            var home = shell.ContentFrame.Content;
+            var homeTag = shell.CurrentForTest;
+            shell.ContentFrame.FailNextForward = true;
+            shell.ForwardForTest();
+            Assert.True(ReferenceEquals(home, shell.ContentFrame.Content));
+            Assert.Equal(homeTag, shell.CurrentForTest);
+            Assert.Equal(1, shell.ContentFrame.ForwardStack.Count);
+            shell.ForwardForTest();
+            Assert.Equal(request.Tag, shell.CurrentForTest);
+            Assert.True(ReferenceEquals(current, shell.ContentFrame.Content));
+        });
         Test("Shell实际AdoptContentTag仅接受非空字符串Tag", () =>
         {
             using var fixture = new Fixture(); var shell = fixture.Shell;

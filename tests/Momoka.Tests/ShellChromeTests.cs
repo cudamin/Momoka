@@ -157,6 +157,20 @@ internal static class ShellChromeTests
             Assert.Contains("SidebarOverlayBackdrop.Visibility =", sidebarCode);
         });
 
+        Test("导航失败由外壳接住，返回和前进异常不再冒泡为界面线程崩溃", () =>
+        {
+            var code = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            var start = code.IndexOf("ContentFrame.NavigationFailed +=", StringComparison.Ordinal);
+            Assert.True(start >= 0, "缺少 NavigationFailed 接线");
+            var end = code.IndexOf("};", start, StringComparison.Ordinal);
+            var handler = code.Substring(start, end - start);
+            Assert.Contains("args.Handled = true;", handler);
+            Assert.Contains("Log.Warn(Category, \"页面导航失败，保留当前页面\", args.Exception);", handler);
+            Assert.Contains("Log.Warn(Category, \"返回上一页失败，保留当前页面\", error);", code);
+            Assert.Contains("Log.Warn(Category, \"前进失败，保留当前页面\", error);", code);
+            Assert.Contains("Log.Warn(Category, \"面包屑返回失败，保留当前页面\", error);", code);
+        });
+
         Test("标题搜索框：指针按下或 Tab 到访才进搜索页，账号切换退回来的焦点不算激活", () =>
         {
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));

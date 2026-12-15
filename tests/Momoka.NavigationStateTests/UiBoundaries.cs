@@ -62,6 +62,8 @@ namespace Microsoft.UI.Xaml.Controls
         public int Navigations { get; private set; }
         public int BackNavigations { get; private set; }
         public int ForwardNavigations { get; private set; }
+        internal bool FailNextBack { get; set; }
+        internal bool FailNextForward { get; set; }
         [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Content))]
         public bool Navigate(Type pageType, object request, object? transition = null)
         {
@@ -76,6 +78,7 @@ namespace Microsoft.UI.Xaml.Controls
         }
         public void GoBack(object? transition = null)
         {
+            if (FailNextBack) { FailNextBack = false; throw new ArgumentException("Value does not fall within the expected range."); }
             if (_current is null || !CanGoBack) throw new InvalidOperationException("No backward frame entry");
             _current.Page.LeaveForTest(NavigationMode.Back);
             ForwardStack.Add(_current);
@@ -85,6 +88,7 @@ namespace Microsoft.UI.Xaml.Controls
         }
         public void GoForward()
         {
+            if (FailNextForward) { FailNextForward = false; throw new ArgumentException("Value does not fall within the expected range."); }
             if (_current is null || !CanGoForward) throw new InvalidOperationException("No forward frame entry");
             _current.Page.LeaveForTest(NavigationMode.Forward);
             BackStack.Add(_current);
