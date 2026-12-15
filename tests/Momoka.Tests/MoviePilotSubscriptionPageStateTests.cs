@@ -245,21 +245,25 @@ internal static class MoviePilotSubscriptionPageStateTests
                 ["PlayMediaLibraryItem"] = "EgPlayActionContent",
                 ["PlaySubscriptionTrailer"] = "EgTrailerActionContent"
             };
-            foreach (var name in new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons",
-                         "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "MoreActions" })
+            var more = Named("MoreActions");
+            Assert.True(ReferenceEquals(more.Parent, Named("HeroGrid")), "更多应独立于换行操作排，位于头部右上角");
+            Assert.Equal("2", (string?)more.Attribute("Grid.Column"));
+            Assert.Equal("Top", (string?)more.Attribute("VerticalAlignment"));
+            Assert.Equal("OnMoreActions", (string?)more.Attribute("Click"));
+            Assert.Equal("更多", (string?)more.Attribute("AutomationProperties.Name"));
+            foreach (var name in templates.Keys)
             {
                 var button = Named(name);
-                var key = name == "MoreActions" ? "EgRoundButtonStyle" : tones.GetValueOrDefault(name, "EgActionButtonStyle");
+                var key = tones.GetValueOrDefault(name, "EgActionButtonStyle");
                 Assert.True(ReferenceEquals(button.Parent, actions));
                 Assert.Equal($"{{StaticResource {key}}}", (string?)button.Attribute("Style"));
                 Assert.Null(button.Attribute("CornerRadius"));
                 var style = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
-                if (key != "EgActionButtonStyle" && key != "EgRoundButtonStyle")
+                if (key != "EgActionButtonStyle")
                     Assert.Equal("{StaticResource EgActionButtonStyle}", (string?)style.Attribute("BasedOn"));
                 Assert.Equal("{StaticResource EgMediaActionCornerRadius}", (string?)document.Descendants()
                     .Single(element => (string?)element.Attribute(x + "Key") == "EgActionButtonStyle").Elements()
                     .Single(setter => (string?)setter.Attribute("Property") == "CornerRadius").Attribute("Value"));
-                if (name == "MoreActions") continue;
                 Assert.Equal($"{{StaticResource {templates[name]}}}", (string?)button.Attribute("ContentTemplate"));
                 var content = document.Descendants().Single(element =>
                     (string?)element.Attribute(x + "Key") == templates[name]);

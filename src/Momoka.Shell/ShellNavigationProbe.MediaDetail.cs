@@ -55,7 +55,8 @@ internal sealed partial class ShellNavigationProbe
             : poster.ActualWidth >= 154 && poster.ActualHeight >= 220
                 && Math.Abs(poster.ActualWidth / poster.ActualHeight - 0.7) < 0.001,
             "封面比例或当前模式尺寸不对");
-        if (Grid.GetColumn(content) == 1 && !page.MediaViewModel.Plain)
+        Require(Grid.GetRow(content) == (grid.ActualWidth < 440 ? 1 : 0), "片名没有根据可用宽度换行");
+        if (grid.ActualWidth >= 580 && !page.MediaViewModel.Plain)
             Require(poster.ActualWidth > 210 && poster.ActualHeight > 300
                 && content.TransformToVisual(poster).TransformPoint(default).X >= poster.ActualWidth + 18,
                 "宽版封面未放大，或挤住了文字列");
@@ -65,6 +66,8 @@ internal sealed partial class ShellNavigationProbe
             "资料卡与正文左列不在同一张网格里");
         Require(Top(body, page) - Top(hero, page) - hero.ActualHeight is >= 6 and <= 10,
             "正文没有紧接完整头部");
+        Require(page.MediaViewModel.StoreWide || Get<Border>(page, "StoreTail").ActualHeight < 1,
+            "无右侧预告时仍为画面保留空行");
         if (season.Visibility == Visibility.Visible)
         {
             Require(Top(season, page) >= Top(body, page) && Top(season, page) >= Top(flow, page) - 0.5,
@@ -83,10 +86,32 @@ internal sealed partial class ShellNavigationProbe
             side ? "资料卡没有并排在正文右列" : "上下堆叠时资料卡没有排在正文最上面");
         Require(double.IsNaN(facts.Height) && !Descendants(facts).OfType<ScrollViewer>().Any(),
             "资料卡仍限制高度或裁掉完整字段");
+        Require(side || Math.Abs(facts.ActualWidth - body.ActualWidth) < 1,
+            $"堆叠资料卡未铺满正文，卡宽 {facts.ActualWidth:0.#}、正文 {body.ActualWidth:0.#}");
+        foreach (var name in new[] { "MediaFacts", "SubscriptionFacts" })
+        {
+            var table = Get<ItemsRepeater>(page, name);
+            var count = table.ItemsSourceView?.Count ?? 0;
+            if (table.Visibility != Visibility.Visible || count == 0) continue;
+            var columns = Math.Min(count, table.ActualWidth >= 840 ? 3 : table.ActualWidth >= 560 ? 2 : 1);
+            var cells = Enumerable.Range(0, count).Select(i => Bounds(table.TryGetElement(i) as FrameworkElement
+                ?? throw new InvalidOperationException($"{name} 缺少字段 {i}"), table)).ToArray();
+            Require(cells.Count(cell => Math.Abs(cell.Top) < 1) == columns
+                && cells.All(cell => cell.Width > 0 && cell.Height > 0 && cell.Left >= -1 && cell.Right <= table.ActualWidth + 1)
+                && Math.Abs(cells[^1].Right - table.ActualWidth) < 1 && Math.Abs(cells[^1].Bottom - table.ActualHeight) < 1,
+                $"{name} 未按实际宽度 {table.ActualWidth} 排成 {columns} 列或末行未填满");
+        }
+        var more = Get<Button>(page, "MoreActions");
+        var menuBox = Bounds(more, grid);
+        var titleBox = Bounds(content, grid);
+        Require(more.Content is PathIcon && more.IsTabStop && more.ActualWidth >= 40 && more.ActualHeight >= 40
+            && Math.Abs(menuBox.Top) < 1 && Math.Abs(menuBox.Right - grid.ActualWidth) < 1
+            && (titleBox.Right <= menuBox.Left || titleBox.Top >= menuBox.Bottom), "更多按钮没有独立留在头部右上角");
         var factsPosition = facts.TransformToVisual(page).TransformPoint(default);
         foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible))
         {
             var position = button.TransformToVisual(page).TransformPoint(default);
+            Require(position.X >= 0 && position.X + button.ActualWidth <= page.ActualWidth + 1, "操作按钮超出窗口：" + button.Name);
             Require(position.X + button.ActualWidth <= factsPosition.X || position.Y + button.ActualHeight <= factsPosition.Y
                 || position.Y >= factsPosition.Y + facts.ActualHeight, "资料卡盖住了操作按钮：" + button.Name);
         }
@@ -108,39 +133,31 @@ internal sealed partial class ShellNavigationProbe
     private async Task CheckCompanyWrappingAsync(MoviePilotSubscriptionPage page)
     {
         var fact = page.MediaViewModel.Facts.Single(value => value.Label == "制作公司");
-        var index = page.MediaViewModel.Facts.IndexOf(fact);
-        var longValue = fact with { Value = "InternationalAnimationProductionAndDistributionCompanyInternationalAnimationProductionAndDistributionCompany\n长名称动画制作发行有限公司" };
+        var facts = Get<Border>(page, "HeroFacts");
+        var expected = fact.Value.ReplaceLineEndings(Localization.UiText.Translate("、"));
+        Require(expected.Contains("InternationalAnimationProduction", StringComparison.Ordinal), "夹具缺少长公司名");
+        var text = Descendants(facts).OfType<TextBlock>().Single(value => value.Text == expected);
+        var wrappedHeight = text.ActualHeight;
+        var wrapping = text.TextWrapping;
         try
         {
-            page.MediaViewModel.Facts[index] = longValue;
+            text.TextWrapping = TextWrapping.NoWrap;
             await LayoutAsync(page);
-            var facts = Get<Border>(page, "HeroFacts");
-            var text = Descendants(facts).OfType<TextBlock>().Single(value => value.Text == longValue.Value);
-            var wrappedHeight = text.ActualHeight;
-            var wrapping = text.TextWrapping;
-            try
-            {
-                text.TextWrapping = TextWrapping.NoWrap;
-                await LayoutAsync(page);
-                Require(wrappedHeight > text.ActualHeight + 8,
-                    $"长公司名称没有换行：值宽{text.ActualWidth:0.0}、换行高{wrappedHeight:0.0}、单行高{text.ActualHeight:0.0}");
-            }
-            finally
-            {
-                text.TextWrapping = wrapping;
-                await LayoutAsync(page);
-            }
-            var position = text.TransformToVisual(facts).TransformPoint(default);
-            Require(position.X >= 0 && position.X + text.ActualWidth <= facts.ActualWidth - 10
-                && position.Y + text.ActualHeight <= facts.ActualHeight - 6,
-                "换行后的公司名称超出资料卡边界");
-            await SaveProbeScreenAsync($"mp-company-wrap-{page.ActualWidth:0}-screen.png");
+            Require(wrappedHeight > text.ActualHeight + 8,
+                $"长公司名称没有换行：值宽{text.ActualWidth:0.0}、换行高{wrappedHeight:0.0}、单行高{text.ActualHeight:0.0}");
         }
         finally
         {
-            page.MediaViewModel.Facts[index] = fact;
+            text.TextWrapping = wrapping;
             await LayoutAsync(page);
         }
+        text.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        await LayoutAsync(page);
+        var position = text.TransformToVisual(facts).TransformPoint(default);
+        Require(position.X >= 0 && position.X + text.ActualWidth <= facts.ActualWidth - 10
+            && position.Y + text.ActualHeight <= facts.ActualHeight - 6,
+            "换行后的公司名称超出资料卡边界");
+        await SaveProbeScreenAsync($"mp-company-wrap-{page.ActualWidth:0}-screen.png");
     }
 
     private async Task CheckSubscriptionAppearanceAsync(MoviePilotSubscriptionPage page, UiSettings ui)
@@ -167,7 +184,8 @@ internal sealed partial class ShellNavigationProbe
                 && Math.Abs(glass.TintOpacity - 0.37) < 0.000001
                 && Math.Abs((glass.TintLuminosityOpacity ?? -1) - 0.61) < 0.000001,
                 "MP 背景亚克力没有即时采用三项外观设置");
-            foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
+            var buttons = Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().Append(Get<Button>(page, "MoreActions"));
+            foreach (var button in buttons)
             {
                 // 按钮固定走半透明叠层（2026-11-28 用户令）：只跟颜色与底色浓度，亚克力三项已退役。
                 Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
@@ -189,7 +207,7 @@ internal sealed partial class ShellNavigationProbe
             ui.ControlBackgroundOpacity = 47;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
-            foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
+            foreach (var button in buttons)
                 Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
                     && Math.Abs(fill.Opacity - (contrast ? 1 : 0.47)) < 0.000001,
                     button.Name + " 没有即时跟随半透明叠层的底色不透明度");
@@ -646,7 +664,8 @@ internal sealed partial class ShellNavigationProbe
             var expectedImage = DetailHero.ImmersivePictureHeight(media.Viewport, media.HeaderLift);
             Require(Math.Abs(image.ActualHeight - expectedImage) < 2,
                 $"沉浸档的背景没有铺到窗口下沿：图 {image.ActualHeight:0}、该是 {expectedImage:0}");
-            Require(Math.Abs(facts.ActualWidth - 288) < 1 && facts.HorizontalAlignment == HorizontalAlignment.Right, "沉浸档的资料卡没有并排在右端");
+            Require(Math.Abs(facts.ActualWidth - 288) < 1 && Math.Abs(Bounds(facts, sheet).Right - sheet.ActualWidth + sheet.Padding.Right) < 1,
+                "沉浸档的资料卡没有并排在右端");
             readings.Add($"沉浸 1240：视口 {media.Viewport:0}、图 {image.ActualHeight:0}、头部 {hero.ActualHeight:0}、"
                 + $"纸面透明度 {(sheet.Background as SolidColorBrush)?.Color.A}、面板 {panel.Background.Opacity:0.##}");
             await SaveProbeScreenAsync("mp-subscription-mode-immersive-1240.png");
@@ -697,7 +716,7 @@ internal sealed partial class ShellNavigationProbe
             }
             await SaveProbeScreenAsync("mp-subscription-mode-plain-1240.png");
 
-            // ---- 简洁模式收窄成单列：资料卡叠到正文左列下面，仍然不铺图 ----
+            // ---- 简洁模式收窄成单列：资料卡在正文上方铺满，仍然不铺图 ----
             ResizeProbeClient(760, 1000);
             await UntilAsync(() => !media.WideLayout);
             await LayoutAsync(page);

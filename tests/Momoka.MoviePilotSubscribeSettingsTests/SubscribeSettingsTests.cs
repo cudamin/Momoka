@@ -1065,6 +1065,20 @@ internal static class SubscribeSettingsTests
             Check.Equal(12d, vm.HeaderPadding.Top);
             return Task.CompletedTask;
         });
+        Test("订阅详情仅在商店宽版给右侧画面留位，窄窗和沉浸档不留空行", () =>
+        {
+            using var vm = new MoviePilotMediaViewModel { Immersive = false, HeroBandHeight = 250, Backdrop = new() };
+            foreach (var width in new[] { 1023, 1024, 1025, 760, 1200 })
+            {
+                vm.PageWidth = width;
+                var gap = Math.Max(0, vm.StoreBackdropHeight + DetailHero.StorePreviewGap - vm.HeroBandHeight);
+                Check.True(gap > 0, "夹具须覆盖画面高过正文的情况");
+                Check.Equal(width < 1024 ? 0d : Math.Round(gap), vm.StoreTailHeight);
+            }
+            vm.Immersive = true;
+            Check.Equal(0d, vm.StoreTailHeight);
+            return Task.CompletedTask;
+        });
         Test("订阅详情整列收窄：窗口过 1500 后 170，2K 最大化 2560 时 300", () =>
         {
             // 2026-11-17 用户令「订阅详情页的卡片和媒体详情页的卡片：窗口宽度大于 1500 时卡片和窗口的间距

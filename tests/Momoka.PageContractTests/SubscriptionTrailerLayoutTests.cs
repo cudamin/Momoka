@@ -34,7 +34,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("await SettleSubscriptionShelfAsync(\"窄窗目标\")", probe);
             Assert.Contains("finalPosition.X >= -1 && finalPosition.X + target.ActualWidth <= scroller.ViewportWidth + 1", probe);
         });
-        Test("MP 剧情说明布局：无卡片外框，在 520 宽内换行并按详情模式折叠", () =>
+        Test("MP 剧情说明布局：按正文宽度换行，商店宽版避让预告，按详情模式折叠", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroOverview");
@@ -47,7 +47,8 @@ internal static class SubscriptionTrailerLayoutTests
             var text = overview.Elements().Single(element => element.Name.LocalName == "TextBlock");
             Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)text.Attribute("Text"));
             Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
-            Assert.Equal("520", (string?)text.Attribute("MaxWidth"));
+            Assert.Equal("{StaticResource EgProseWidth}", (string?)text.Attribute("MaxWidth"));
+            Assert.Contains("HeroOverviewText.MaxWidth = MediaViewModel.StoreWide ? 520 :", Source("Views/MoviePilotSubscriptionPage.xaml.cs"));
             Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
             Assert.Null(text.Attribute("Width"));
             Assert.Null(text.Attribute("Height"));
@@ -68,7 +69,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.True(order.IndexOf(tail) < order.IndexOf(Named("BodySheet")), "尾部没有排在正文纸面之前");
 
             var viewModel = Source("ViewModels/MoviePilotMediaViewModel.cs");
-            Assert.Contains("public double StoreTailHeight => Plain && (Backdrop is not null || TrailerSubject is not null)", viewModel);
+            Assert.Contains("public double StoreTailHeight => StoreWide && (Backdrop is not null || TrailerSubject is not null)", viewModel);
             Assert.Contains("DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)", viewModel);
             Assert.Contains("OnPropertyChanged(nameof(StoreTailHeight));", viewModel);
         });
