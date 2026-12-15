@@ -701,7 +701,7 @@ internal static partial class ItemCommands
     /// <summary>
     /// 从继续观看中移除。进度留着 —— 下次打开这个条目照旧从上次的地方接着播，它只是不再列在那一排里。
     /// <para>
-    /// 做完必须重读这一页：这张卡片要从屏上消失，而「消失」是打不出补丁的。
+    /// 成功后由发起页重读续播记录，是否移除这张卡以重读结果为准。
     /// </para>
     /// </summary>
     private static void HideFromResume(

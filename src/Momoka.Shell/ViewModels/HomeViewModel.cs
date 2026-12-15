@@ -1201,6 +1201,8 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         var quiet = _quietLoad;
         if (!Live || _session is null || _actions is null || _all.Length == 0) return;
+        CancelResumeReads();
+        _readingResume = null;
         _directoryVersion++;
         if (!quiet) _retainedFingerprint = null;
 
@@ -1288,7 +1290,8 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             var scope = source ?? _sources[index];
             var items = await FetchSourceAsync(scope, what, operation, token).ConfigureAwait(true);
-            load.Parts[index] = items;
+            // 当菜单成功后的局部核对先返回，整页读取的旧分片不能覆盖它。
+            load.Parts[index] ??= items;
             load.Remaining--;
             if (quiet || !IsCurrent(token)) return;
             PublishRow(load);
@@ -1388,6 +1391,7 @@ public sealed partial class HomeViewModel : PageViewModel
             if (row.Key is HomeLayout.Resume or HomeLayout.NextUp)
             {
                 var load = Track(row, shelf, _sources.Count);
+                if (row.Key == HomeLayout.Resume) _readingResume = load;
                 for (var index = 0; index < _sources.Count; index++)
                 {
                     var sourceIndex = index;
@@ -1469,6 +1473,7 @@ public sealed partial class HomeViewModel : PageViewModel
         await Task.WhenAll(pending.Append<Task>(latest)).ConfigureAwait(true);
 
         if (!IsCurrent(token)) return;
+        _readingResume = null;
 
         // 暖缓存的后台核对只要有一路读失败，就不发布这一趟：部分来源空回来会把屏上已经有效的排清掉。
         // 首次读取保留原有语义（哪个来源失败只影响自己那一排）。
@@ -1837,6 +1842,8 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         CaptureSnapshot();
         Interlocked.Increment(ref _visit);
+        CancelResumeReads();
+        _readingResume = null;
         _watchOperation++;
         _watchBusy = false;
         _directoryBusy = false;

@@ -97,8 +97,13 @@
                                 </Grid>
                                 <StackPanel x:Name="CardFacts" Grid.Column="2" Spacing="6" VerticalAlignment="Center">
                                     <Border Padding="8,3" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceBrush}" HorizontalAlignment="Left">
-                                        <TextBlock Text="{x:Bind State}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold"
-                                            Foreground="{x:Bind local:MoviePilotMediaManagementDialog.StateBrush(NeedsReview, Positive), Mode=OneTime}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <FontIcon x:Name="HistoryCompletedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                                                Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind Complete}"
+                                                IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                                            <TextBlock x:Name="HistoryState" Text="{x:Bind State}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold"
+                                                Foreground="{x:Bind local:MoviePilotMediaManagementDialog.StateBrush(NeedsReview, Positive), Mode=OneTime}" />
+                                        </StackPanel>
                                     </Border>
                                     <TextBlock Text="{x:Bind Media.Details, Mode=OneTime}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                                     <TextBlock Text="{x:Bind ResultSteps}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap"

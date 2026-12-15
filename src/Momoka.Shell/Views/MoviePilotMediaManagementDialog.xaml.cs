@@ -197,6 +197,21 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
         Notice.Severity = InfoBarSeverity.Warning;
         Notice.Title = "部分结果待核对";
         Notice.Message = result.Problem.Length > 0 ? result.Problem : "请到 MoviePilot 核对；已完成的操作不会回滚，不要整批重试。";
+        if ((!_closeAfterSuccess || result.NeedsReview) && !result.Smart && HomeMotion.AnimationsEnabled && Owns())
+            RecordList.LayoutUpdated += RevealCompletedRecords;
+    }
+
+    // 只在回执替换确认行后的首轮布局播放。滚动和回收后由 Complete 直接回填，不再等待新容器。
+    private void RevealCompletedRecords(object? sender, object args)
+    {
+        RecordList.LayoutUpdated -= RevealCompletedRecords;
+        if (!Owns() || !HomeMotion.AnimationsEnabled || RecordList.ItemsPanelRoot is not ItemsStackPanel panel) return;
+        for (var i = Math.Max(0, panel.FirstVisibleIndex); i <= panel.LastVisibleIndex && i < Records.Count; i++)
+        {
+            if (!Records[i].Complete || RecordList.ContainerFromIndex(i) is not ListViewItem { ContentTemplateRoot: FrameworkElement root }
+                || !ReferenceEquals(root.DataContext, Records[i]) || root.FindName("HistoryCompletedMark") is not FontIcon mark) continue;
+            HomeMotion.Reveal(mark, 0, 180, 3);
+        }
     }
 
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitPanel();
@@ -239,6 +254,8 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
 
     private void OnRecordContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
+        if (sender.FindName("HistoryCompletedMark") is FontIcon mark && HomeMotion.CurrentBoard(mark) is not null)
+            HomeMotion.Stop(mark);
         if (args.NewValue is MoviePilotHistoryRecordRow row) LoadArtwork(row);
     }
 
@@ -314,6 +331,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
         _closed = true;
+        RecordList.LayoutUpdated -= RevealCompletedRecords;
         _ownerCancellation.Dispose();
         foreach (var row in Records)
         {

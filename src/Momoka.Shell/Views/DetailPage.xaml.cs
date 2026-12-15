@@ -119,6 +119,7 @@ public sealed partial class DetailPage : Page, IShellContent
         ViewModel.PropertyChanged += OnBackdropImageChanged;
         ViewModel.PropertyChanged += OnTrailerStateChanged;
         ViewModel.PropertyChanged += OnExtraStateChanged;
+        ViewModel.StateConfirmed += OnStateConfirmed;
 
         // 那一栏撑满封面之后，多出来的那一截走各行之间的间距（LayoutHeroColumn）。文字变短、宽度变大时
         // 那一栏自己的高不一定变（停在 MinHeight 上），SizeChanged 不会来，所以跟着每一次布局再排一次 ——
@@ -1959,6 +1960,10 @@ public sealed partial class DetailPage : Page, IShellContent
 
     public void Release()
     {
+        GlyphPulse.Stop(ColumnWatchedGlyphs);
+        GlyphPulse.Stop(ColumnFavoriteGlyphs);
+        GlyphPulse.Stop(CompactWatchedGlyphs);
+        GlyphPulse.Stop(CompactFavoriteGlyphs);
         _storeAmbientBrush.Clear();
         _storeArtWash.Clear();
         _storeTint.Clear();
@@ -2440,14 +2445,14 @@ public sealed partial class DetailPage : Page, IShellContent
             : _washedInk ? TitleStrip.PagePainted : TitleStrip.OnScrim);
     }
 
-    /// <summary>
-    /// 已看／收藏按下时先弹一下图标。宽版式与紧凑版式各一对，脉冲只落在图标那一小块上 ——
-    /// 已看那颗里还有「已看／未看」的文字，连字一起放大会像按错了键。
-    /// </summary>
-    private void OnColumnWatchedPulse(object sender, RoutedEventArgs e) => GlyphPulse.Play(ColumnWatchedGlyphs);
-    private void OnColumnFavoritePulse(object sender, RoutedEventArgs e) => GlyphPulse.Play(ColumnFavoriteGlyphs);
-    private void OnCompactWatchedPulse(object sender, RoutedEventArgs e) => GlyphPulse.Play(CompactWatchedGlyphs);
-    private void OnCompactFavoritePulse(object sender, RoutedEventArgs e) => GlyphPulse.Play(CompactFavoriteGlyphs);
+    private void OnStateConfirmed(CardAction action, bool compact)
+    {
+        if (!IsLoaded || Frame is { } frame && !ReferenceEquals(frame.Content, this)) return;
+        var watched = action == CardAction.Watched;
+        GlyphPulse.Play(compact
+            ? watched ? CompactWatchedGlyphs : CompactFavoriteGlyphs
+            : watched ? ColumnWatchedGlyphs : ColumnFavoriteGlyphs);
+    }
 
     /// <summary>
     /// The menu is a view concern: its anchor is a laid-out control and its entries are WinUI flyout

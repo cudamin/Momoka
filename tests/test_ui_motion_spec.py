@@ -71,6 +71,92 @@ class UiMotionSpecTests(unittest.TestCase):
         self.assertIn("基线预算", self.cases["A16"][2])
         self.assertIn("帧间隔 P95（毫秒）", self.text)
 
+    def test_each_case_has_a_record_with_status_and_evidence(self):
+        self.assertIn("## 分支验收记录\n", self.text)
+        report = self.text.split("## 分支验收记录\n", 1)[1]
+        records = re.findall(r"^\| (M\d{2}) \| (A\d{2}) \| (通过|部分通过|未验证|失败|不适用) \| ([^|]+) \|$", report, re.M)
+        self.assertEqual([case for _, case, _, _ in records], list(self.cases))
+        for task, case, status, evidence in records:
+            self.assertEqual(self.cases[case][0], task)
+            self.assertGreater(len(evidence.strip()), 15, case)
+            if status == "不适用":
+                self.assertEqual(case, "A13")
+                self.assertIn("回顶", evidence)
+        for metric in ("首帧", "P95", "容器", "MiB", "1060×820", "170 Hz", "motion-browse.json"):
+            self.assertIn(metric, report)
+
+    def test_measured_budget_and_reproduction_inputs_are_preserved(self):
+        report = self.text.split("## 分支验收记录\n", 1)[1]
+        rows = [line.split("|")[1:-1] for line in report.splitlines() if "| ≤" in line]
+        self.assertEqual([cells[1].strip() for cells in rows], ["≤60 ms", "≤40 ms", "≤55", "≤515 MiB"])
+        for row in rows:
+            self.assertEqual(len(row), 5)
+            self.assertEqual(len(row[2].split("、")), 3)
+            self.assertEqual(len(row[4].split("、")), 3)
+            self.assertIn("取 ", row[4])
+        for item in ("1,000 条", "180 项", "36 DIP", "240 个帧间隔", "实机", "系统开关",
+                     "-Section library-paging", "--group", "moviepilot-media-management-fixture",
+                     "run-regressions.ps1", "resume-aggregate", "fnnas-continue", "performance-deep-return"):
+            self.assertIn(item, report)
+
+    def test_budget_summary_uses_medians_for_times_and_peaks_for_counts(self):
+        report = self.text.split("## 分支验收记录\n", 1)[1]
+        rows = [line.split("|")[1:-1] for line in report.splitlines() if "| ≤" in line]
+        for row, metric in zip(rows, ("首帧", "帧间隔", "容器", "工作集"), strict=True):
+            self.assertIn(metric, row[0])
+            for column in (2, 4):
+                samples = re.findall(r"\d+(?:\.\d+)?", row[column].split("，取 ")[0])
+                self.assertEqual(len(samples), 3)
+                ordered = sorted(map(float, samples))
+                expected = ordered[1] if metric in ("首帧", "帧间隔") else ordered[2]
+                summary = row[3] if column == 2 else row[4].split("，取 ")[1]
+                self.assertEqual(float(summary.strip().split()[0]), expected, metric)
+
+    def test_records_distinguish_system_simulation_and_partial_probe_failures(self):
+        report = self.text.split("## 分支验收记录\n", 1)[1]
+        self.assertRegex(report, r"M10 \| A15 \| 部分通过 \| .*边界模拟.*实机.*读屏")
+        self.assertIn("未运行朗读器", report)
+        self.assertRegex(report, r"moviepilot` 36/40。媒体管理.*均通过.*长标题")
+        self.assertIn("未更新探针基线", report)
+
+    def test_browse_budget_and_detail_scroll_have_separate_evidence(self):
+        report = self.text.split("## 分支验收记录\n", 1)[1]
+        case = next(line for line in report.splitlines() if line.startswith("| M10 | A16 |"))
+        self.assertRegex(case, r"library-paging` 7/7.*千片库四项.*760 DIP.*motion` 6/6.*详情竖滚")
+        self.assertRegex(case, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*长停顿")
+        self.assertRegex(report, r"014437-performance` 12/14.*关联回执超时.*73.30 ms")
+        self.assertRegex(report, r"023616-performance` 12/14.*51 帧.*60 帧.*45 秒.*12 次返回.*仍判超时")
+        for fragment in ("performance-detail-scroll.json", "1240×800 DIP", "18 DIP", "P95 低于 40 ms",
+                         "regressions/motion-16/summary.json", "82、509、10 项",
+                         "regressions/motion-18/summary.json", "84 和 10 项",
+                         "regressions/motion-19/summary.json", "86 项和架构 10 项", "3964.43 ms",
+                         "读取筛选目录失败提示", "perf-load19.txt"):
+            self.assertIn(fragment, report)
+
+    def test_implementation_map_identifies_owners_and_durations(self):
+        guide = (DOCS / "前端一致性.md").read_text(encoding="utf-8")
+        for fragment in ("DetailViewModel.StateConfirmed", "PosterCard.EpisodeStatus", "ResumeRemoval",
+                         "MoviePilotMediaManagementDialog", "旧图淡出 500ms", "CardArtwork.SuppressArrival",
+                         "同词同分类刷新", "相邻行", "CardItem.SwitchLibraryShape"):
+            self.assertIn(fragment, guide)
+        source = (DOCS / "源码结构.md").read_text(encoding="utf-8")
+        for filename in ("HomeViewModel.Resume.cs", "ResumeRemoval.cs", "LibraryPage.Display.cs", "LibraryPage.RecentSearch.cs"):
+            self.assertIn(filename, source)
+
+    def test_motion_merge_keeps_a_unique_batch_and_its_own_evidence(self):
+        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
+        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^### 279\. ", ledger, re.M)), 1)
+        self.assertEqual(re.findall(r"^### (\d+)\. 界面微动效（", ledger, re.M), ["279"])
+        self.assertIn("### 273. 重复实现精简", ledger)
+        batch = ledger.split("### 279. 界面微动效", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("本条仍开放", batch)
+        log = progress.split("## 2026-12-15 界面微动效（批次 279", 1)[1].split("\n## ", 1)[0]
+        for section in (batch, log):
+            self.assertIn("本地整合，待统一验收", section.splitlines()[0])
+            self.assertIn("`578298d`", section)
+            self.assertRegex(section, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*3964.43 ms")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -129,7 +129,10 @@
         <Image
             x:Name="Ambient"
             local:CardArtwork.Item="{x:Bind ViewModel.AmbientArtwork, Mode=OneWay}"
+            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
             Stretch="UniformToFill" />
+        <Image x:Name="FormerAmbient" Stretch="UniformToFill" Visibility="Collapsed"
+            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
         <Border Background="{ThemeResource MusicPageGlassBrush}" />
         <Border Background="{ThemeResource MusicPageScrimBrush}" />
 

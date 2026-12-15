@@ -18,6 +18,7 @@ internal static class Program
             ("未提交搜索不能污染显示列表的分页与播放队列", DraftSearchAsync),
             ("旧视频事件排队不撤销新的音乐意图", QueuedVideoAsync),
             ("自动下一曲拒绝上一首迟到收藏", LateFavoriteAsync),
+            ("音乐收藏按回执确认，同值不弹、重复不发、空正文保留成功语义", FavoriteConfirmationAsync),
             ("确认音量保存并用于下一曲启动", VolumeNextAsync),
             ("音乐音量上限100贯穿起播、滑杆、滚轮与保存", MusicVolumeCeilingAsync),
             ("相对音量连续输入累计，拒绝陈旧显示值", VolumeStepsAsync),
@@ -173,8 +174,63 @@ internal static class Program
         await fixture.Backend.Handles[1].Listening.Task;
         fixture.Ui.Drain();
         release.TrySetResult();
-        await favorite;
-        Require(fixture.Music.Title == "b" && !fixture.Music.Favorite, "A 收藏回调污染 B");
+        Require(!await favorite && fixture.Music.Title == "b" && !fixture.Music.Favorite, "A 收藏回调污染 B");
+        await fixture.Music.StopAsync();
+        await play;
+    }
+
+    private static async Task FavoriteConfirmationAsync()
+    {
+        await using var fixture = new Fixture();
+        var track = fixture.Track("a");
+        var play = fixture.Music.PlayAsync(track);
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        await fixture.Backend.Handles[0].Listening.Task;
+        fixture.Ui.Drain();
+        var release = Signal();
+        var entered = Signal();
+        var writes = new List<HttpMethod>();
+        fixture.Transport.Reply = async (request, _) =>
+        {
+            if (!request.Path.EndsWith("/FavoriteItems/a", StringComparison.Ordinal))
+                return fixture.Transport.Default(request);
+            writes.Add(request.Method);
+            if (writes.Count == 1)
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return Transport.Json(new EmbyUserData { IsFavorite = false });
+            }
+            return writes.Count == 2 ? new HttpResponseMessage(System.Net.HttpStatusCode.NoContent)
+                : Transport.Json(new EmbyUserData { IsFavorite = false });
+        };
+        var first = fixture.Music.ToggleFavoriteAsync();
+        try
+        {
+            await entered.Task;
+            Require(!await fixture.Music.ToggleFavoriteAsync() && writes.Count == 1 && !fixture.Music.Favorite,
+                "等待回执时发生重复写或提前确认");
+        }
+        finally { release.TrySetResult(); }
+        Require(!await first && !fixture.Music.Favorite && track.UserData?.IsFavorite == false, "服务器维持原值却按请求更新了爱心");
+        Require(await fixture.Music.ToggleFavoriteAsync() && fixture.Music.Favorite && track.UserData?.IsFavorite == true,
+            "成功但无正文的收藏没有更新");
+        Require(await fixture.Music.ToggleFavoriteAsync() && !fixture.Music.Favorite && track.UserData?.IsFavorite == false
+            && writes.SequenceEqual([HttpMethod.Post, HttpMethod.Post, HttpMethod.Delete]), "取消收藏回执或请求次序错误");
+        var warnings = 0;
+        fixture.Music.Noticed += (message, severity) =>
+        {
+            if (severity == Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning && !string.IsNullOrWhiteSpace(message)) warnings++;
+        };
+        fixture.Transport.Reply = (request, _) =>
+        {
+            if (!request.Path.EndsWith("/FavoriteItems/a", StringComparison.Ordinal))
+                return Task.FromResult(fixture.Transport.Default(request));
+            writes.Add(request.Method);
+            throw new TaskCanceledException("模拟网络超时");
+        };
+        Require(!await fixture.Music.ToggleFavoriteAsync() && !fixture.Music.Favorite && track.UserData?.IsFavorite == false
+            && warnings == 1 && writes.Count == 4, "超时后缺少核对提示，误改状态或自动重发");
         await fixture.Music.StopAsync();
         await play;
     }

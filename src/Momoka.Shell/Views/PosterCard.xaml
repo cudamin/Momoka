@@ -245,6 +245,15 @@
                     Orientation="Horizontal"
                     Spacing="4"
                     IsHitTestVisible="False">
+                    <!-- 单集导航已有整页淡入或封面关联。标记随目标卡一起呈现，不在翻动、回收时另起动画。 -->
+                    <Border x:Name="CurrentEpisodeBadge" x:Load="{x:Bind Card.IsCurrentEpisode, Mode=OneWay}"
+                        IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                        Background="{ThemeResource EgAccentBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
+                        Padding="7,1" VerticalAlignment="Top" MinHeight="{StaticResource EgCornerBadgeSize}">
+                        <TextBlock Text="{x:Bind views:PosterCard.EpisodeStatus(Card.IsCurrentEpisode), Mode=OneWay}"
+                            Style="{StaticResource EgDataStrongStyle}" Foreground="{ThemeResource EgTextOnAccentBrush}"
+                            VerticalAlignment="Center" />
+                    </Border>
                     <Border
                         Width="{StaticResource EgCornerBadgeSize}"
                         Height="{StaticResource EgCornerBadgeSize}"
@@ -371,25 +380,25 @@
                         </StackPanel.Resources>
                         <Button
                             x:Name="WatchedButton"
-                            AutomationProperties.Name="{x:Bind Card.WatchedActionTip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind views:PosterCard.WatchedLabel(Card.Watched), Mode=OneWay}"
                             Click="OnWatchedClicked"
                             Style="{StaticResource EgCardActionButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind Card.WatchedActionTip, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind views:PosterCard.WatchedLabel(Card.Watched), Mode=OneWay}"
                             Visibility="{x:Bind Card.UserStateVisibility, Mode=OneWay}">
                             <Grid x:Name="WatchedGlyphs">
-                                <FontIcon FontSize="20" Glyph="&#xEC61;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Glyph="&#xE73E;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>
                         <Button
                             x:Name="FavoriteButton"
-                            AutomationProperties.Name="{x:Bind Card.FavoriteActionTip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind views:PosterCard.FavoriteLabel(Card.IsFavorite), Mode=OneWay}"
                             Click="OnFavoriteClicked"
                             Style="{StaticResource EgCardActionButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind Card.FavoriteActionTip, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind views:PosterCard.FavoriteLabel(Card.IsFavorite), Mode=OneWay}"
                             Visibility="{x:Bind Card.FavoriteActionVisibility, Mode=OneWay}">
                             <Grid x:Name="FavoriteGlyphs">
-                                <FontIcon FontSize="20" Glyph="&#xEB52;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
+                                <FontIcon FontSize="20" Glyph="&#xEB51;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgDangerBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                             </Grid>
                         </Button>

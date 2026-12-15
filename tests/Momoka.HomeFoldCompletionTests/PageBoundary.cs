@@ -29,6 +29,10 @@ namespace Momoka.Shell.Views
             foreach (var card in RealizedCards) apply(card);
         }
     }
+    internal static class GlyphPulse
+    {
+        internal static void Stop(FrameworkElement target) => target.Opacity = 1;
+    }
     internal sealed partial class PosterCard : FrameworkElement
     {
         private readonly CaptionWatchBoundary _watch = new();
@@ -49,6 +53,15 @@ namespace Momoka.Shell.Views
             };
         }
         internal static BitmapImage? ReadSource(bool active, BitmapImage? image) => TileSource(active, image);
+        private int _cardVisit;
+        internal int CardVisit => _cardVisit;
+        internal FrameworkElement WatchedGlyphs { get; private set; } = null!;
+        internal FrameworkElement FavoriteGlyphs { get; private set; } = null!;
+        internal void LoadActions()
+        {
+            WatchedGlyphs = new();
+            FavoriteGlyphs = new();
+        }
         private void ApplyCaptionStyles() { }
         private void ClosePreview(bool immediately) { }
         private void CancelHoverDwell() { }

@@ -19,6 +19,7 @@ public sealed partial class MusicPlayerBar : UserControl
     private (long Intent, long Track, long Generation) _scrubOwner;
     private MusicArtworkCrossfade? _artworkCrossfade;
     private string? _lastTrackIdentity;
+    private long _favoriteVisit;
 
     /// <summary>点封面或歌名要展开整页。由外壳决定页面开合与焦点，栏自己只报这一声。</summary>
     internal event Action? ExpandRequested;
@@ -27,7 +28,11 @@ public sealed partial class MusicPlayerBar : UserControl
     {
         InitializeComponent();
         VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
-        Unloaded += (_, _) => VolumeToolTip.IsOpen = false;
+        Unloaded += (_, _) => { VolumeToolTip.IsOpen = false; EndFavoriteFeedback(); };
+        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            if (Visibility != Visibility.Visible) EndFavoriteFeedback();
+        });
     }
     internal void Attach(MusicPlaybackViewModel viewModel)
     {
@@ -53,6 +58,7 @@ public sealed partial class MusicPlayerBar : UserControl
         if (!_attached) return;
         _attached = false;
         ViewModel.PropertyChanged -= OnViewModelChanged;
+        EndFavoriteFeedback();
         _artworkCrossfade?.Dispose();
         HomeMotion.Stop(TrackTitle);
     }
@@ -61,6 +67,7 @@ public sealed partial class MusicPlayerBar : UserControl
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(MusicPlaybackViewModel.CurrentKey)) return;
+        EndFavoriteFeedback();
         var identity = ViewModel.CurrentKey;
         _artworkCrossfade?.TrackChanged(_lastTrackIdentity, identity);
         _lastTrackIdentity = identity;
@@ -83,11 +90,18 @@ public sealed partial class MusicPlayerBar : UserControl
     private async void OnFavorite(object sender, RoutedEventArgs args)
     {
         if (!_attached) return;
-        var identity = ViewModel.CurrentKey;
-        var wasFavorite = ViewModel.Favorite;
-        await ViewModel.ToggleFavoriteAsync();
-        if (_attached && IsLoaded && Visibility == Visibility.Visible && identity == ViewModel.CurrentKey
-            && wasFavorite != ViewModel.Favorite) GlyphPulse.Play(FavoriteIcon);
+        var visit = _favoriteVisit;
+        try
+        {
+            if (await ViewModel.ToggleFavoriteAsync() && visit == _favoriteVisit && IsLoaded && Visibility == Visibility.Visible)
+                GlyphPulse.Play(FavoriteIcon);
+        }
+        catch (Exception error) { Log.Warn("音乐", "底栏收藏反馈失败", error); }
+    }
+    private void EndFavoriteFeedback()
+    {
+        ++_favoriteVisit;
+        GlyphPulse.Stop(FavoriteIcon);
     }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }

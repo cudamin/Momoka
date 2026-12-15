@@ -18,6 +18,7 @@ internal static class Program
         HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
         PosterResumeTests.Register(Case);
+        ResumeRemovalFocusTests.Register(Case);
         Cases.Add(("poster/demand-waits-for-tree-and-captures-own-gate", () =>
         {
             var poster = new PosterDemandFixture();
@@ -436,7 +437,13 @@ internal static class Program
             scene.Page.UpdateFold();
             scene.AssertFlowOnly();
             scene.ResumeCard.SubLine.TestTop = 130;
+            var visit = scene.ResumeCard.CardVisit;
+            scene.ResumeCard.LoadActions();
+            scene.ResumeCard.WatchedGlyphs.Opacity = scene.ResumeCard.FavoriteGlyphs.Opacity = 0.5;
             scene.ResumeCard.ChangeCard();
+            Equal(visit + 1, scene.ResumeCard.CardVisit, "rebinding retires feedback from the previous item");
+            Equal(1d, scene.ResumeCard.WatchedGlyphs.Opacity, "recycling stops watched feedback");
+            Equal(1d, scene.ResumeCard.FavoriteGlyphs.Opacity, "recycling stops favorite feedback");
             Equal(1, scene.Page.DispatcherQueue!.PendingCount, "production CardChanged publishes a geometry wakeup");
             scene.Drain();
             scene.AssertOverlayOnly();

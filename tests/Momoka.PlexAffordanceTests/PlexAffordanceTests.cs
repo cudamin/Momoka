@@ -151,8 +151,11 @@ internal static partial class PlexAffordanceTests
             using var f = New();
             var card = f.Card(f.Item("plex"));
             var method = typeof(ItemCommands).GetMethod("SetFavorite", BindingFlags.Static | BindingFlags.NonPublic)!;
-            method.Invoke(null, [f.Scope("plex"), f.SourceActions, card, true]);
+            var confirmations = 0;
+            Action confirmed = () => confirmations++;
+            method.Invoke(null, [f.Scope("plex"), f.SourceActions, card, true, confirmed]);
             await AffordanceContext.Until(() => PlexAffordanceFixture.Pending(card) == 0);
+            Assert.Equal(0, confirmations, "Plex 不支持收藏，旧入口不应发出确认反馈");
             Assert.Equal(0, f.Actions.Messages.Count);
             Assert.Equal(0, f.Transport.Requests.Count);
             Assert.False(PlexAffordanceFixture.HasStateOrder(card));

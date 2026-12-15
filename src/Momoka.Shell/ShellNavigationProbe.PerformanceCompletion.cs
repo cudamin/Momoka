@@ -8,6 +8,11 @@ internal sealed partial class ShellNavigationProbe
     private async Task TriggerPerformancePageAsync(ScrollView scroll, Func<bool> pageArrived)
     {
         await WaitForDiagnosticsFrameAsync();
+        await ScrollToNextPageAsync(scroll, pageArrived);
+    }
+
+    private async Task ScrollToNextPageAsync(ScrollView scroll, Func<bool> pageArrived)
+    {
         var target = scroll.ScrollableHeight;
         var correlation = -1;
         var seen = new HashSet<int>();
@@ -29,6 +34,29 @@ internal sealed partial class ShellNavigationProbe
             Require(pageArrived(), "分页滚动完成后没有接收新页");
         }
         finally { scroll.ScrollCompleted -= OnCompleted; }
+    }
+
+    private static async Task PrepareDeepTailAsync(ScrollView scroll, Action loadMore, Func<bool> appended)
+    {
+        var height = scroll.ScrollableHeight;
+        loadMore();
+        await UntilAsync(() => appended() && scroll.ScrollableHeight > height && scroll.State == ScrollingInteractionState.Idle);
+    }
+
+    // 在离页前准备深滚位置。自动向上补页会把同一张卡推到新的本地下标，
+    // 此时上次的请求已经指向另一行。只有下标变化才重新定位，返回后的断言不做校正。
+    private static async Task PositionDeepRowAsync(Func<int> currentIndex, Action<int> bring, Func<bool> atTop)
+    {
+        var requested = -1;
+        await UntilAsync(() =>
+        {
+            var local = currentIndex();
+            if (local < 0) return false;
+            if (requested == local) return atTop();
+            requested = local;
+            bring(local);
+            return false;
+        });
     }
 
     private async Task SelectPerformanceSeasonAsync(DetailPage page, Momoka.Emby.EmbyItem season, ShelfStrip strip)

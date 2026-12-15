@@ -120,6 +120,8 @@
              Background 只管常态；悬停与按压的模板画刷也保持透明，反馈由 PosterCard 自己提供。 -->
         <DataTemplate x:Key="CardTemplate" x:DataType="local:CardItem">
             <Button
+                AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
+                AutomationProperties.ItemStatus="{x:Bind local:PosterCard.EpisodeStatus(IsCurrentEpisode), Mode=OneWay}"
                 Background="Transparent"
                 BorderThickness="0"
                 Click="OnCardClicked"
@@ -1356,16 +1358,16 @@
                                         </Viewbox>
                                     </StackPanel>
 
-                                    <Button x:Uid="DetailPage_ButtonA1"
+                                    <Button
                                         x:Name="ColumnWatchedButton"
                                         AutomationProperties.AutomationId="ColumnWatchedButton"
-                                        AutomationProperties.Name="标记已看 / 未看"
-                                        ToolTipService.ToolTip="标记已看 / 未看"
-                                        Click="OnColumnWatchedPulse"
+                                        AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleWatchedCommand}"
                                         Style="{StaticResource EgPillButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Grid x:Name="ColumnWatchedGlyphs" Width="18" Height="18">
+                                                <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                                 <FontIcon
                                                     FontSize="15"
                                                     Glyph="&#xE73E;"
@@ -1397,15 +1399,16 @@
                                         </StackPanel>
                                     </Button>
 
-                                    <Button x:Uid="DetailPage_ButtonA2"
+                                    <Button
                                         x:Name="ColumnFavoriteButton"
-                                        AutomationProperties.Name="收藏"
+                                        AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                         AutomationProperties.AutomationId="ColumnFavoriteButton"
-                                        Click="OnColumnFavoritePulse"
+                                        ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                         Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
                                         Style="{StaticResource EgRoundButtonStyle}">
                                         <Grid x:Name="ColumnFavoriteGlyphs">
+                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                             <FontIcon
                                                 FontSize="15"
                                                 Glyph="&#xEB51;"
@@ -1791,13 +1794,15 @@
                                     </StackPanel>
                                 </ToggleButton>
 
-                                <Button x:Uid="DetailPage_ButtonA1"
+                                <Button
                                     AutomationProperties.AutomationId="CompactWatchedButton"
-                                    Click="OnCompactWatchedPulse"
+                                    AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ToggleWatchedCommand}"
                                     Style="{StaticResource EgPillButtonStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Grid x:Name="CompactWatchedGlyphs" Width="18" Height="18">
+                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                             <FontIcon
                                                 FontSize="15"
                                                 Glyph="&#xE73E;"
@@ -1820,13 +1825,15 @@
                                     </StackPanel>
                                 </Button>
 
-                                <Button x:Uid="DetailPage_ButtonA2"
+                                <Button
                                     AutomationProperties.AutomationId="CompactFavoriteButton"
-                                    Click="OnCompactFavoritePulse"
+                                    AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                     Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
                                     Style="{StaticResource EgRoundButtonStyle}">
                                     <Grid x:Name="CompactFavoriteGlyphs">
+                                        <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                         <FontIcon
                                             FontSize="15"
                                             Glyph="&#xEB51;"
@@ -2007,7 +2014,7 @@
                              季页读的是「这一季有哪些集」，所以一行一集：左边 16:9 剧照，右边「1. 集名」、
                              「日期 · 时长」和两行简介，正在打开的那一集左缘一条 accent 竖条。剧页和集页上这批集
                              只是旁边的邻居，横着一条、箭头一次翻一屏，不占着整页的高度 —— 代价是横卡放不下那两行
-                             简介，「你在这里」也改由 FocusIndex 表达（带子直接开在正在看的那一集上）。
+                             简介。FocusIndex 只管初始位置，海报角标跟随打开的单集，翻动集带不改变标记。
 
                              页面本身已经在 ScrollView 里，所以列表这边不套第二个滚动条；两边视口外的项都由
                              ItemsRepeater 自己回收，长季不会一次解码几十张图，收起来的那一种一张都不会解码。 -->

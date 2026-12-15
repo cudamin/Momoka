@@ -33,6 +33,7 @@
             <CardSource ParameterType="System.String" Required="true" />
             <EpisodeSource ParameterType="System.String" Required="true" />
             <ProbeSource ParameterType="System.String" Required="true" />
+            <ResumeRemovalSource ParameterType="System.String" Required="true" />
             <OutputSource ParameterType="System.String" Required="true" />
         </ParameterGroup>
         <Task>
@@ -82,6 +83,7 @@
                 var poster = File.ReadAllText(PosterSource).Replace("\r\n", "\n");
                 generated += "\ninternal sealed partial class PosterCard\n{\n" +
                     between(poster, "    private void UpdateArtworkLayers(", "\n    private void OnTileLoading(") +
+                    between(poster, "    private void EndStateFeedback()", "\n    private Action? StateFeedback(") +
                     between(poster, "    public event EventHandler? CaptionGeometryChanged;", "\n    private void OnLoaded") +
                     between(poster, "    internal void ResumePoster()", "\n    private void OnPointerEntered") + "\n}\n";
                 generated += "\ninternal sealed partial class PosterDemandFixture\n{\n" +
@@ -100,6 +102,10 @@
                 if (probeStart < 0 || probe.IndexOf(probeContract, probeStart + probeContract.Length, StringComparison.Ordinal) >= 0)
                     throw new InvalidOperationException("Missing or ambiguous production probe contract");
                 generated += "\n" + probe.Substring(probeStart);
+                var resumeRemoval = File.ReadAllText(ResumeRemovalSource).Replace("\r\n", "\n");
+                generated += "\ninternal static class ResumeRemovalFocusContract\n{\n" +
+                    between(resumeRemoval, "    internal static bool TryCaptureFocusNeighbor(", "\n    private static CardItem? Item(") +
+                    "\n}\n";
                 generated = generated.Replace("using Microsoft.UI.Xaml.Controls;\n", "using Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Media.Animation;\nusing Microsoft.UI.Xaml.Media.Imaging;\n");
                 Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
                 if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
@@ -116,6 +122,7 @@
             CardSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\CardItem.cs"
             EpisodeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\EpisodeRow.xaml.cs"
             ProbeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.HomeFold.cs"
+            ResumeRemovalSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\ResumeRemoval.cs"
             OutputSource="$(IntermediateOutputPath)HomeFoldPage.g.cs" />
         <ItemGroup>
             <Compile Include="$(IntermediateOutputPath)HomeFoldPage.g.cs" />

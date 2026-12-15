@@ -209,13 +209,19 @@ public sealed partial class LibraryViewModel : PageViewModel
         ? LibraryCardText.Subtitle(item, Fields, Section)
         : LibraryCardText.Line(item, Fields) is { Length: > 0 } line ? line : null;
 
-    private async Task<bool> RefreshAfterRemovalAsync(CancellationToken queryToken, int minimumRows = 0)
+    internal Task<bool> RefreshResumeAsync(CardItem card, CancellationToken queryToken, Func<CancellationToken, Task> leaving) =>
+        IsResumePage && QueryCurrent(queryToken) && card.IsCurrent && Cards.Contains(card)
+            ? RefreshAfterRemovalAsync(queryToken, resume: card, leaving: leaving)
+            : Task.FromResult(false);
+
+    private async Task<bool> RefreshAfterRemovalAsync(CancellationToken queryToken, int minimumRows = 0,
+        CardItem? resume = null, Func<CancellationToken, Task>? leaving = null)
     {
         if (WindowEligible) return await RefreshWindowAsync(queryToken, background: false).ConfigureAwait(true);
         var wanted = Math.Max(minimumRows, Math.Max(Cards.Count, LibraryBrowse.ChunkSize));
         _firstPage = false;
         _jumps.Cancel();
-        var token = BeginLoad();
+        var token = resume is null ? BeginLoad() : BeginBackgroundLoad();
         try
         {
             var cursor = UsesQueryCursor ? NewCursor() : null;
@@ -224,7 +230,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             do
             {
                 var result = cursor is not null
-                    ? await ReadCursorAsync(cursor, token).ConfigureAwait(true)
+                    ? await ReadCursorAsync(cursor, token, requireAll: resume is not null).ConfigureAwait(true)
                     : await ReadAsync(items.Count, token).ConfigureAwait(true);
                 if (!QueryCurrent(queryToken) || !IsCurrent(token)) return false;
                 total = result?.TotalRecordCount ?? 0;
@@ -232,10 +238,22 @@ public sealed partial class LibraryViewModel : PageViewModel
                 items.AddRange(result.Items);
             } while (items.Count < Math.Min(wanted, total));
 
+            if (resume is not null)
+            {
+                if (!resume.IsCurrent || !Cards.Contains(resume)) return false;
+                if (leaving is not null && !items.Any(item => item.IdentityKey == resume.Item.IdentityKey))
+                {
+                    await leaving(token).ConfigureAwait(true);
+                    if (!QueryCurrent(queryToken) || !IsCurrent(token) || !resume.IsCurrent || !Cards.Contains(resume)) return false;
+                }
+            }
+
             // 原有卡片原位保留，只移除消失的项并补入需要的项，避免容器、焦点和海报整页重建。
             var retained = Cards.DistinctBy(card => card.Item.IdentityKey).ToDictionary(card => card.Item.IdentityKey, StringComparer.Ordinal);
-            var desired = items.Where(item => !_removed.Hides(item)).Select(item => retained.TryGetValue(item.IdentityKey, out var existing) ? existing
-                : NewCard(item)).ToArray();
+            var visible = items.Where(item => !_removed.Hides(item));
+            if (resume is not null) visible = visible.DistinctBy(item => item.IdentityKey);
+            var desired = visible.Select(item => retained.TryGetValue(item.IdentityKey, out var existing)
+                && (resume is null || ItemFingerprint.Same(existing.Item, item)) ? existing : NewCard(item)).ToArray();
             _cursor = cursor;
             _rawReadEnd = items.Count;
             _windowStart = 0;
@@ -273,7 +291,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             if (QueryCurrent(queryToken) && IsCurrent(token))
             {
                 SetPageFailed(true);
-                Report(UiText.Translate("更新删除后的列表失败，请刷新重试"), error);
+                Report(resume is null ? UiText.Translate("更新删除后的列表失败，请刷新重试") : $"读取「{Heading}」失败，请刷新重试", error);
             }
             return false;
         }
@@ -493,6 +511,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
         };
 
+    private (string? Term, LibrarySearchCategory Category) _emptySearch;
+
     /// <summary>
     /// Reads one page of rows: the first, or the next.
     /// </summary>
@@ -557,7 +577,9 @@ public sealed partial class LibraryViewModel : PageViewModel
             _total = NotLoaded;
             _upcomingReadCount = 0;
             ResetCursor();
-            ShowEmptyNotice = false;
+            // 同词、同分类刷新时继续显示已确认的空态。即使请求跨帧，也不先隐藏再重播进场。
+            if (!_request.IsSearch || _emptySearch != (_request.SearchTerm, _request.SearchCategory))
+                ShowEmptyNotice = false;
             UpcomingDays.Clear();
             if (_request.IsSearch || IsSectionLibrary)
             {
@@ -618,6 +640,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             EmptyNotice = result is null ? UiText.Translate("输入关键字开始搜索")
                 : _request.IsSearch ? UiText.Format("没有找到“{0}”的匹配结果", SearchText)
                 : IsUpcomingPage ? UiText.Translate("暂无即将播出的剧集，可稍后刷新查看") : UiText.Translate("这里没有内容");
+            _emptySearch = _request.SearchTerm is { Length: > 0 } && Cards.Count == 0
+                ? (_request.SearchTerm, _request.SearchCategory) : default;
             ShowEmptyNotice = Cards.Count == 0;
             EndLoad(token);
             PageArrived?.Invoke();
@@ -626,6 +650,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         catch (Exception error)
         {
             if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
+            if (_request.IsSearch) ShowEmptyNotice = false;
             SetPageFailed(true);
             Log.Warn(Category, $"读取「{Heading}」失败", error);
             Report($"读取「{Heading}」失败，请刷新重试", error);
@@ -730,12 +755,12 @@ public sealed partial class LibraryViewModel : PageViewModel
         _resumeRead.Clear();
     }
 
-    private async Task<ItemsResult> ReadCursorAsync(AggregateQueryCursor cursor, CancellationToken token)
+    private async Task<ItemsResult> ReadCursorAsync(AggregateQueryCursor cursor, CancellationToken token, bool requireAll = false)
     {
         var page = await cursor.ReadAsync((key, offset, ct) => _request?.IsSearch == true
             ? ReadSearchChannelAsync(key, offset, ct)
             : ReadSourceAsync(_sources.First(source => source.Key == key), offset, ct), token,
-            allowPartialFailure: Aggregated).ConfigureAwait(true);
+            allowPartialFailure: Aggregated && !requireAll).ConfigureAwait(true);
         if (_active && !token.IsCancellationRequested && page.Failures.Count > 0)
         {
             Notify(null, "部分来源暂时无法读取，已显示其他来源；刷新可重试。", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);

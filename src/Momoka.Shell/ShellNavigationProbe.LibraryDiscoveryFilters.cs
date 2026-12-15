@@ -95,8 +95,15 @@ internal sealed partial class ShellNavigationProbe
             var letter = Descendants(alphabet).OfType<Button>().Single(button => Equals(button.Content, "B"));
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(letter).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => server.AlphabetReads == 2 && Get<string?>(alphabet, "_currentLetter") == "B");
-            await LayoutAsync(page);
-            Require(Get<ScrollView>(page, "_scroll").VerticalOffset > 0, "实际字母按钮没有滚动到目标行");
+            // SetCurrent 先于 StartBringItemIntoView。高亮时尚未必滚动，等 B 桶首张真正到达视口顶端。
+            var scroll = Get<ScrollView>(page, "_scroll");
+            var repeater = Descendants(Get<ItemsView>(page, "CardWall")).OfType<ItemsRepeater>().First();
+            await UntilAsync(() => scroll.VerticalOffset > 0 && scroll.State == ScrollingInteractionState.Idle
+                && repeater.TryGetElement(DiscoveryFiltersServer.FirstB) is ItemContainer { IsLoaded: true } first
+                && Math.Abs(first.TransformToVisual(scroll).TransformPoint(default).Y) < 3);
+            Require(server.AlphabetReads == 2 && Get<string?>(alphabet, "_currentLetter") == "B",
+                "实际字母按钮到达 B 行后又跳到其他位置或重复请求");
+            evidence.Add(new { AlphaOffset = scroll.VerticalOffset, AlphaTarget = DiscoveryFiltersServer.FirstB });
             await SaveProbeScreenAsync("discovery-alpha-B-760-screen.png");
             page.ShowSortMenu();
             await LayoutAsync(page);

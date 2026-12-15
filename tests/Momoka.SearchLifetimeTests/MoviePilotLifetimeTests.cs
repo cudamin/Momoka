@@ -449,9 +449,11 @@ internal static class MoviePilotLifetimeTests
                 Check.Equal(1, page.LoadingPosterUpdates.Count);
                 Check.Equal((true, false), page.LoadingPosterUpdates[0]);
                 Check.Equal(1, page.ViewModel.Cancels);
+                Check.Equal(1, page.ViewSwitchStops);
                 Momoka.Shell.ShellPrefs.RaiseAppearanceChanged();
                 Check.Equal(1, page.AppearanceChanges);
                 page.Release();
+                Check.Equal(1, page.ViewSwitchStops);
                 Check.Equal(1, page.LoadingPosterUpdates.Count);
             }
             finally { page.StopObservingAppearanceFixture(); }

@@ -48,6 +48,9 @@ namespace Momoka.Shell.Views
         private void EndSelectionImmediately() { }
         // 这一份夹具不承载整墙动效；真实 Release 里的复位与淡入标记收在同名生产方法里。
         private void ResetWallReveal() { }
+        internal int ViewSwitchStops { get; private set; }
+        private void StopViewSwitch() => ViewSwitchStops++;
+        private void FinishSettingsClose() => SettingsOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
         private void OnBatchPermissionsChanged(object? sender, Momoka.Emby.EmbySessionScope source) { }
         private void OnBatchSourcesChanged(object? sender, EventArgs args) { }
         // Search never owns a library window anchor; real Release still clears these inactive slots.

@@ -961,6 +961,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
         _waitingForNavigationFrame = false;
         UpdateLoadingPosters();
+        StopViewSwitch();
         ViewModel.Cancel();
         _pendingAnchor = null;
         _pendingScroll = null;
@@ -1072,6 +1073,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         HomeMotion.Stop(SearchSurface);
         ResetSearchResultReveal();
         _gridResize.Stop();
+        StopViewSwitch();
         DisconnectWallScroll();
     }
 
@@ -1497,7 +1499,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_selecting) { args.Handled = true; return; }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-            select: SelectionCallback());
+            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval());
     }
 
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
@@ -1515,7 +1517,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-                select: SelectionCallback()));
+                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval()));
     }
 
     private double ContentScrollOffset => ViewModel.IsUpcomingPage ? UpcomingScroll.VerticalOffset
@@ -1700,8 +1702,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnJellyfinImageTypeItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not LayoutEntry entry) return;
-        if (entry.View != ViewModel.View) _revealViewSwitch = true;
-        ViewModel.ChooseJellyfinView(entry.View);
+        ChangeView(entry.View, () => ViewModel.ChooseJellyfinView(entry.View));
         // The web dialog stays open while the user changes image type and title; keep the ticks and the
         // title checkbox in step with the display that just landed.
         BuildJellyfinMoreMenu();
@@ -1755,8 +1756,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnFnNasLayoutItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not LayoutEntry entry) return;
-        if (entry.View != ViewModel.View) _revealViewSwitch = true;
-        ViewModel.ChooseFnNasView(entry.View);
+        ChangeView(entry.View, () => ViewModel.ChooseFnNasView(entry.View));
         FnNasLayoutMenu.Hide();
     }
 
@@ -1771,8 +1771,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnJellyfinLayoutItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not LayoutEntry entry) return;
-        if (entry.View != ViewModel.View) _revealViewSwitch = true;
-        ViewModel.ChooseJellyfinView(entry.View);
+        ChangeView(entry.View, () => ViewModel.ChooseJellyfinView(entry.View));
         JellyfinLayoutMenu.Hide();
     }
 
@@ -2429,6 +2428,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         settings.Show(ViewModel.Display, ViewModel.Section, ViewModel.SourceServerKind,
             ViewModel.IndexKind, ViewModel.CollectionType);
         var opening = SettingsOverlay.Visibility == Visibility.Collapsed;
+        if (opening) RememberSettingsFocus();
         SettingsOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
         if (opening) LibraryMotion.OpenPanel((FrameworkElement)settings.Content);
@@ -2448,27 +2448,25 @@ public sealed partial class LibraryPage : Page, IShellContent
         {
             _settingsScrimMotion?.Collapse();
             _settingsMotion?.Collapse();
-            SettingsOverlay.Visibility = Visibility.Collapsed;
+            FinishSettingsClose();
             return;
         }
 
         (_settingsScrimMotion ??= new SurfaceMotion(SettingsScrim)).Exit(120, 0);
         if (_settingsPane is { } settings)
-            (_settingsMotion ??= new SurfaceMotion(settings)).Exit(140, 8, () => SettingsOverlay.Visibility = Visibility.Collapsed);
-        else SettingsOverlay.Visibility = Visibility.Collapsed;
+            (_settingsMotion ??= new SurfaceMotion(settings)).Exit(140, 8, FinishSettingsClose);
+        else FinishSettingsClose();
     }
 
     /// <summary>点面板外面。遮罩铺满整层，点它就是把面板收起来。</summary>
     private void OnSettingsScrimClicked(object sender, RoutedEventArgs e) => CloseSettings();
 
     /// <summary>
-    /// 面板上改了一处。立刻生效，与网页端一致：视图模型重查一次，网格按新形状/新字段重建。
+    /// 面板上改了一处。立刻生效，只有真的换了形状才补整墙淡入。
     /// </summary>
     private void OnDisplayChanged(LibraryDisplay display)
     {
-        // 改图像大小、字段和分组也走这条通知；只有真的换了形状才值得补那一段整墙淡入。
-        if (display.View != ViewModel.View) _revealViewSwitch = true;
-        ViewModel.ApplyDisplay(display);
+        ChangeView(display.View, () => ViewModel.ApplyDisplay(display));
     }
 
     /// <summary>

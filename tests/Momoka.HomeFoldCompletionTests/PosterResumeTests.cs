@@ -12,6 +12,8 @@ internal static class PosterResumeTests
         {
             var poster = new PosterCard();
             poster.ChangeCard(new CardItem());
+            Require(poster.CardVisit == 1 && poster.WatchedGlyphs is null && poster.FavoriteGlyphs is null,
+                "首次绑定应更新回执代次，且不能提前创建操作层");
             Require(poster.LayerLoads == 0, "普通卡片不应创建专用图层");
             poster.ChangeCard(new CardItem { FolderCollage = true });
             var folder = poster.FolderTiles;

@@ -93,8 +93,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 设置面板改了东西。按新的一套重建卡片，而不是把旧卡片拉大 —— 为 170 像素解出来的图放到 300 像素上
-    /// 就是一张糊图，而换了字段之后服务器还没把新字段送过来，只有重查一次才拿得到。
+    /// 普通海报和列表共用查询，切换只改变已有卡片的几何与取图顺序。字段或分组改变仍要重查。
     /// </summary>
     /// <param name="next">面板上拼出来的那一套。</param>
     /// <param name="remember">探针走查时传 false：看过就走，不把库留在别的形状上。</param>
@@ -107,10 +106,16 @@ public sealed partial class LibraryViewModel : PageViewModel
         var normalized = next.Normalized();
         if (SameDisplay(normalized, _display)) return;
 
+        // 重查会从首批开始并撤销整个查询的多选。仅在来源、字段和分组不变时沿用原分页与选择。
+        var reuse = requery && _firstPage && QueryCurrent(_queryToken) && IsCardWall && Cards.Count > 0
+            && IndexKind == LibraryIndexKind.None && Section != LibrarySection.Folders
+            && (View, normalized.View) is (LibraryView.Poster, LibraryView.List) or (LibraryView.List, LibraryView.Poster)
+            && normalized.GroupIntoCollections == _display.GroupIntoCollections && normalized.Fields.SequenceEqual(_display.Fields);
         _display = normalized;
         if (remember) RememberDisplay();
-        RaiseDisplay();
-        if (requery) Requery();
+        RaiseDisplay(reuse);
+        if (reuse) RefreshSnapshotKey();
+        else if (requery) Requery();
 
         Log.Debug(Category, $"显示设置：{ViewLabel}，{LibraryDisplayCatalog.LabelOf(CardSize)}，"
             + $"字段 {Fields.Count} 项，分组 {(GroupIntoCollections ? "开" : "关")}");

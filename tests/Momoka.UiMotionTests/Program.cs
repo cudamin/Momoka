@@ -357,7 +357,7 @@ internal static class Program
             Assert.False(motion.IsAnimating);
         });
 
-        Test("收藏图标按下时弹一下再回到原尺寸", () =>
+        Test("收藏图标确认时弹一下再回到原尺寸", () =>
         {
             Reset();
             var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
@@ -421,6 +421,39 @@ internal static class Program
                 Assert.Equal(1d, scale.ScaleY);
                 Assert.Equal(0, Storyboard.Count);
                 Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+            });
+
+        foreach (var systemFirst in new[] { true, false })
+            Test($"确认与空态同帧中断：{(systemFirst ? "系统" : "应用")}先关闭，交错恢复不重放旧状态", () =>
+            {
+                Reset();
+                var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+                var empty = new FrameworkElement { Visibility = Visibility.Collapsed };
+                VisibilityReveal.SetIsEnabled(empty, true);
+                empty.Visibility = Visibility.Visible;
+                Assert.True(GlyphPulse.Play(icon));
+                Storyboard.Advance(45);
+                Assert.Equal(2, Storyboard.Count);
+                var queued = Storyboard.Active.Select(board => board.CapturePostedCompletion()).ToArray();
+                if (systemFirst) UISettings.SetAnimationsEnabled(false);
+                else HomeMotion.ApplyPreference(false);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(1d, empty.Opacity);
+                Assert.Equal(1d, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+                UISettings.SetAnimationsEnabled(false);
+                HomeMotion.ApplyPreference(false);
+                if (systemFirst) UISettings.SetAnimationsEnabled(true);
+                else HomeMotion.ApplyPreference(true);
+                Assert.False(GlyphPulse.Play(icon));
+                UISettings.SetAnimationsEnabled(true);
+                HomeMotion.ApplyPreference(true);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.True(GlyphPulse.Play(icon));
+                foreach (var finish in queued) finish();
+                Assert.Equal(1, Storyboard.Count);
+                Storyboard.Advance(180);
+                Assert.Equal(0, Storyboard.Count);
                 Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
             });
 

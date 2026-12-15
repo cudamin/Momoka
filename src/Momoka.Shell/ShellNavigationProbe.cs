@@ -102,12 +102,15 @@ internal sealed partial class ShellNavigationProbe
                 return;
             }
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
+            await CaseAsync("微动效：最近搜索移除、焦点与清空", RecentSearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：订阅搜索提交、无结果与失败", SubscriptionMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：播放与静音切换", TransportMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：音乐封面往返、切歌与收藏", MusicMotionAsync, 90, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：资源加入下载反馈", TaskMotionAsync, 60, ShellProbeSections.MicroMotion);
             // 连续改变窗口 1170 次，先测稳定性再创建其他页面，避免前序窗口状态干扰逐步量宽。
             await CaseAsync("电影/剧/季页连续缩放跨断点后布局稳定", DetailResizeAsync, 120, section: ShellProbeSections.Library);
+            await CaseAsync("微动效：收藏与已看只确认当前操作", ProbeUserStateMotionAsync, 90, ShellProbeSections.MicroMotion);
+            await CaseAsync("微动效：单集详情标记、快速返回与跨季横滚", EpisodeHandoffAsync, 60, ShellProbeSections.MicroMotion);
             // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;
@@ -203,7 +206,10 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45, section: ShellProbeSections.Library);
-            await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: ShellProbeSections.Library);
+            var resumeSection = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
+                ? ShellProbeSections.MicroMotion : ShellProbeSections.Library;
+            await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
+            await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛剧集卡片右上角的集数角标", FnNasEpisodeCountAsync, 45, section: ShellProbeSections.Library);
@@ -241,6 +247,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 关闭后收起菜单且保留普通菜单", MoviePilotMenusAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 能力到达时更多菜单原地补齐", MoviePilotMenuFillAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 媒体管理四档、智能整理确认与条目菜单无品牌图标", MoviePilotMediaManagementAsync, 90, section: ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 媒体管理逐条回执与待核对提示", MoviePilotReceiptsAsync, 90,
+                _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
+                    ? ShellProbeSections.MicroMotion : ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 剧卡片默认全选、缩小范围与逐项结果", MoviePilotMediaCardsAsync, 120, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 删库文件后主页原地摘卡、保持滚动且重读不回来", MoviePilotDeleteRefreshAsync, 60, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 第五集删除切到第四集、唯一集回主页与多版本选择", MoviePilotEpisodeDeleteAcceptanceAsync, 90, section: ShellProbeSections.MoviePilot);
@@ -390,6 +399,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("对话框构造自检路径", DialogConstructionAsync, section: ShellProbeSections.Shell);
             await CaseAsync("启动空白期拦截搜索，首屏后首次搜索可用", StartupInputAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
+            await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 60,
+                _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true ? ShellProbeSections.LibraryPaging : ShellProbeSections.Performance);
+            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 60, section: paging);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             // 先量七次禁用页面缓存的切库，再构造四种后端的长列表和大量实屏截图。
             await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);

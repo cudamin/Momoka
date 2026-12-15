@@ -281,6 +281,8 @@ internal sealed partial class ShellNavigationProbe
     private sealed class MediaManagementProbeServer : HttpMessageHandler
     {
         public string Type { get; set; } = "电影";
+        internal int HistoryCount { get; init; } = 1;
+        internal Func<CancellationToken, Task<HttpResponseMessage?>>? WriteReply { get; set; }
         public bool Manage { get; set; } = true;
         public bool AiEnabled { get; set; } = true;
         public int Writes { get; private set; }
@@ -297,21 +299,29 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("system/global/user", StringComparison.Ordinal)) return Json(new { AI_AGENT_ENABLE = AiEnabled });
             if (path == "/api/v1/history/transfer" && request.Method == HttpMethod.Get)
             {
-                var id = Type == "电影" ? 1 : 2;
+                var firstId = Type == "电影" ? 1 : 2;
                 var name = Type == "电影" ? "movie" : "series";
+                string Source(int id) => HistoryCount == 1 ? $"/downloads/{name}.mkv" : $"/downloads/{name}-{id}.mkv";
                 return Json(new
                 {
                     success = true,
                     data = new
                     {
-                        total = 1,
-                        list = new[] { new
-                {
-                    id, title = Type == "电影" ? "离线测试电影" : "离线测试剧集", type = Type, status = true, mode = "softlink",
-                    media_source = "themoviedb", media_id = "1", src = $"/downloads/{name}.mkv", dest = $"/library/{name}.mkv",
-                    src_fileitem = new { storage = "local", type = "file", path = $"/downloads/{name}.mkv" },
-                    dest_fileitem = new { storage = "local", type = "file", path = $"/library/{name}.mkv" }
-                } }
+                        total = HistoryCount,
+                        list = Enumerable.Range(firstId, HistoryCount).Select(id => new
+                        {
+                            id,
+                            title = Type == "电影" ? "离线测试电影" : "离线测试剧集",
+                            type = Type,
+                            status = true,
+                            mode = "softlink",
+                            media_source = "themoviedb",
+                            media_id = "1",
+                            src = Source(id),
+                            dest = $"/library/{name}.mkv",
+                            src_fileitem = new { storage = "local", type = "file", path = Source(id) },
+                            dest_fileitem = new { storage = "local", type = "file", path = $"/library/{name}.mkv" }
+                        }).ToArray()
                     }
                 });
             }
@@ -321,6 +331,7 @@ internal sealed partial class ShellNavigationProbe
                 LastMethod = request.Method;
                 LastPath = request.RequestUri.PathAndQuery;
                 LastBody = request.Content is null ? "" : await request.Content.ReadAsStringAsync(token);
+                if (WriteReply is { } reply && await reply(token) is { } response) return response;
                 if (request.Method == HttpMethod.Post) return Json(new { success = true, data = new { progress_key = "fixture-progress", history_ids = new[] { 2 } } });
                 return Json(new { success = true, data = new { source = new { status = "deleted" }, destination = new { status = "deleted" }, history = "deleted" } });
             }

@@ -55,7 +55,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(card.Watched == played && seed.IsWatched == played,
                     "已确认 Plex 写入在补读失败后丢失卡片状态");
                 Require(server.Writes == 1 && server.Reads == 1, "Plex 卡片补读重新发送了写入");
-                var badge = Descendants(poster).OfType<FontIcon>().Single(icon => icon.Glyph == "\uE73E");
+                var badge = Descendants(poster).OfType<FontIcon>().Single(icon => icon.Glyph == "\uE73E" && icon.Parent is Border);
                 Require(badge.Parent is Border border && border.Visibility == (played ? Visibility.Visible : Visibility.Collapsed),
                     "Plex 卡片已看角标没有跟随真实绑定更新");
                 Require(toast.IsOpen && toast.Severity == Severity(status)
