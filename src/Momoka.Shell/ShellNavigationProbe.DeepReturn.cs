@@ -51,7 +51,14 @@ internal sealed partial class ShellNavigationProbe
                 {
                     if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal)) return new(HttpStatusCode.NotFound);
                     if (path.EndsWith("/identity", StringComparison.Ordinal)) return Json(new { MediaContainer = new { machineIdentifier = "machine", version = "1.41.2" } });
-                    if (path.EndsWith("/library/sections", StringComparison.Ordinal)) return Json(new { MediaContainer = new { Directory = Array.Empty<object>() } });
+                    if (path.EndsWith("/library/sections", StringComparison.Ordinal))
+                        return Json(new { MediaContainer = new { Directory = new[] { new { key = "library", type = "movie", title = "匿名深返回库" } } } });
+                    if (path.EndsWith("/library/sections/library", StringComparison.Ordinal))
+                    {
+                        var sort = new { key = "titleSort", title = "标题", @default = "asc" };
+                        var movie = new { type = "movie", key = "/library/sections/library/all?type=1", title = "电影", Sort = new[] { sort } };
+                        return Json(new { MediaContainer = new { Type = new[] { movie } } });
+                    }
                     if (path.EndsWith("/library/sections/library/all", StringComparison.Ordinal))
                     {
                         var start = int.Parse(message.Headers.GetValues("X-Plex-Container-Start").Single(), System.Globalization.CultureInfo.InvariantCulture);
@@ -87,14 +94,25 @@ internal sealed partial class ShellNavigationProbe
             var frame = AddProbeFrame();
             try
             {
+                // 1280 DIP 下用大海报排成六列，让第 1500 项正好是页面离开时捕获的行首。
+                fixture.Settings.Ui.Display[BrowsingPreferences.LibraryKey(fixture.Session.Capture().Connection, "library")]
+                    = new LibraryDisplay { CardSize = LibraryCardSize.Large };
                 var request = fixture.LibraryRoot("匿名深返回库", "library", "movies", fixture.Session.Capture());
                 ResizeProbeClient(1280, 800);
                 Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "深返回首个 Frame 导航失败");
                 var page = (LibraryPage)frame.Content;
                 await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Cards.Count > 0);
                 await LayoutAsync(page);
+                Require(!page.ViewModel.NoticeOpen, $"{kind} 首次打开媒体库出现错误提示");
                 await page.ViewModel.LoadUntilAsync(1500);
                 await LayoutAsync(page);
+                // 小分页时目标离页顶不足一屏。先前插一页并等恢复结束，避免和下面的局部滚动竞争。
+                await page.ViewModel.LoadPreviousAsync();
+                await LayoutAsync(page);
+                await UntilAsync(() => !page.ViewModel.Busy && !Get<bool>(page, "_restoringAnchor")
+                    && Get<object?>(page, "_pendingAnchor") is null);
+                Require(page.ViewModel.LocalIndexOf(1500) % page.ViewModel.GridColumns == 0,
+                    $"{kind} 深返回目标未在行首，列数 {page.ViewModel.GridColumns}");
                 var wall = Get<ItemsView>(page, "CardWall");
                 var anchorKey = page.ViewModel.Cards[page.ViewModel.LocalIndexOf(1500)].Item.IdentityKey;
                 wall.StartBringItemIntoView(page.ViewModel.LocalIndexOf(1500), new BringIntoViewOptions
@@ -153,10 +171,12 @@ internal sealed partial class ShellNavigationProbe
                 ResizeProbeClient(760, 800);
                 frame.GoBack(new SuppressNavigationTransitionInfo());
                 var returned = (LibraryPage)frame.Content;
+                Require(request.AnchorIndex == 1500 && request.AnchorIdentityKey == savedKey, $"{kind} 返回时丢失第1500项");
                 await UntilAsync(() => returned.ViewModel.IsReady && returned.ViewModel.RestoredFromCache);
                 await LayoutAsync(returned);
                 await UntilAsync(() => IsRealized(returned, savedKey, identity: true)
                     && Math.Abs(AnchorY(returned, savedKey) - savedY) < 3);
+                Require(!returned.ViewModel.NoticeOpen, $"{kind} 返回媒体库出现错误提示");
                 Require(returned.ViewModel.WindowStart > 0 && returned.ViewModel.Cards.Count <= 400,
                     "真实深返回未恢复有限非零窗口");
                 Require(reads.Skip(beforeRead).All(read => read.Start > 1000), "返回核对串读了前缀");

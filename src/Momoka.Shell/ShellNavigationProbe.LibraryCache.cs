@@ -21,7 +21,8 @@ internal sealed partial class ShellNavigationProbe
             var other = Query(message, "ParentId") == "other-library";
             if (other && holdNewLibrary) await held.Task.WaitAsync(token);
             var start = int.Parse(Query(message, "StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-            var limit = int.Parse(Query(message, "Limit") ?? "100", System.Globalization.CultureInfo.InvariantCulture);
+            var limit = Query(message, "Limit") is { } value
+                ? int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) : LibraryBrowse.ChunkSize;
             return Json(new ItemsResult
             {
                 TotalRecordCount = 400,
@@ -42,7 +43,7 @@ internal sealed partial class ShellNavigationProbe
             var request = fixture.LibraryRoot("匿名缓存库", "cache-library", "movies", fixture.Session.Capture());
             Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "缓存库首次导航失败");
             var page = (LibraryPage)frame.Content;
-            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == 100);
+            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == LibraryBrowse.ChunkSize);
             await LayoutAsync(page);
             var wall = Get<ItemsView>(page, "CardWall");
             await ScrollProbeAsync(wall.ScrollView!, 0);
@@ -101,7 +102,7 @@ internal sealed partial class ShellNavigationProbe
                 "另一库主体未返回时仍展示旧库内容");
             Require(Get<Grid>(page, "SettingsOverlay").Visibility == Visibility.Collapsed, "另一库继承了旧库设置浮层");
             held.TrySetResult(true);
-            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == 100);
+            await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == LibraryBrowse.ChunkSize);
             await LayoutAsync(page);
             Require(page.ViewModel.Cards.All(card => card.Item.Id.StartsWith("other-", StringComparison.Ordinal)), "另一库混入旧卡片");
             Require(Get<ItemsView>(page, "CardWall").ScrollView?.VerticalOffset < 1, "新请求零偏移继承了旧滚动");
