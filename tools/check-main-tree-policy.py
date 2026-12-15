@@ -220,6 +220,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("只在用户明确要求合并时合入 master", "未合并保留分支"),
             ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
              "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
+            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条"),
             ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
         ),
         "文档查阅与维护": (
@@ -392,7 +393,8 @@ REQUIRED = {
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
           "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
-          "`Directory.Build.props` 的发行号与已验版本一致"),
+          "`Directory.Build.props` 的发行号与已验版本一致",
+          "tools/remove-worktree.ps1", "tools/test-remove-worktree.ps1"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
     RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
@@ -500,6 +502,35 @@ FORBIDDEN = {
 
 HEADING = re.compile(r"^#{1,6} (.+)$")
 LINK = re.compile(r"\]\(([^)]+)\)")
+# 工作树清理只走 tools/remove-worktree.ps1：本机工具沙箱会把 git clean 的每一项删除送进
+# Windows 回收站（2026-12-15 约 120 万条）。Agent 会照最近示例抄命令，所以 agent 文档里
+# 出现这条命令就判红，错误信息点名受支持的工具。
+WORKTREE_DELETE = re.compile(r"\bgit\b[^\n]*?\bclean\s+-[A-Za-z]*f[A-Za-z]*x")
+BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
+DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
+DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
+
+
+def dangerous_delete_instructions(root: Path) -> list[str]:
+    """Find worktree cleanup examples that use git clean -ffdx in agent-facing documents.
+
+    A line that states the ban (禁止/不得/不要/别再) is policy, not an example to copy.
+    """
+    paths = [root / name for name in DANGEROUS_DELETE_FILES]
+    for directory in DANGEROUS_DELETE_DIRS:
+        base = root / directory
+        if base.is_dir():
+            paths.extend(sorted(base.rglob("*.md")))
+    offenders = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        text = path.read_bytes().decode("utf-8-sig")
+        for line in text.splitlines():
+            if WORKTREE_DELETE.search(line) and not BAN_WORDING.search(line):
+                offenders.append(f"{relative}: {line.strip()[:120]}")
+    return offenders
 
 
 def prose_lines(text: str) -> list[str]:
@@ -616,6 +647,9 @@ def validate_sources(root: Path) -> None:
                 if name in MIRRORED_NAMES or Path(name).suffix == ".mdc":
                     mirrored = (Path(current) / name).relative_to(root)
                     raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
+    for offender in dangerous_delete_instructions(root):
+        raise ValueError(
+            f"worktree cleanup must use tools/remove-worktree.ps1 instead of git clean -ffdx: {offender}")
 
 
 def validate(texts: dict[str, str]) -> None:
@@ -750,6 +784,32 @@ def self_test(texts: dict[str, str]) -> int:
                                                                               encoding="utf-8")
 
     source_fixture(mirrored_skill)
+
+    def dangerous_cleanup_example(fixture: Path) -> None:
+        (fixture / ".claude" / "skills" / "example").mkdir(parents=True)
+        (fixture / ".claude" / "skills" / "example" / "SKILL.md").write_text(
+            "# 清理\n\ncd /c/Users/89400/Momoka && git -c core.longpaths=true clean -ffdx -- "
+            ".agents/worktrees/dsh-9330184a-fe43\n", encoding="utf-8")
+
+    source_fixture(dangerous_cleanup_example)
+
+    # 规则本身写明禁令不算示例；同一句去掉禁令语气就必须判红。
+    with tempfile.TemporaryDirectory() as directory:
+        banned = Path(directory)
+        (banned / "docs" / "rules").mkdir(parents=True)
+        rule_file = banned / "docs" / "rules" / "协作与文档.md"
+        rule_file.write_text("- 禁止对工作树用 `git clean -ffdx`，改用 `tools/remove-worktree.ps1`。\n",
+                             encoding="utf-8")
+        validate_sources(banned)
+        rule_file.write_text("- 清理工作树：`git clean -ffdx -- .agents/worktrees/x`。\n", encoding="utf-8")
+        try:
+            validate_sources(banned)
+        except ValueError as error:
+            if "tools/remove-worktree.ps1" not in str(error):
+                raise
+            rejected += 1
+        else:
+            raise AssertionError("dangerous worktree cleanup example passed the source policy")
 
     # Simulate Git's NUL-delimited output without changing any repository or creating a real branch.
     from unittest.mock import patch
@@ -891,6 +951,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_RELEASE, "不替代依赖维护的漏洞审计", "可免除依赖维护的漏洞审计"),
         (RULE_RELEASE, "自包含与框架依赖", "只验自包含而跳过框架依赖"),
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
+        (RULE_COLLAB, "清理工作树只走 `tools/remove-worktree.ps1`", "清理工作树可以直接用 `git clean -ffdx`"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
         (RULE_COLLAB, "薄路由约束", "可为跨工具复制规则正文"),
         (RULE_COLLAB, "写到系统临时目录而非工作区", "直接写到当前工作区"),
