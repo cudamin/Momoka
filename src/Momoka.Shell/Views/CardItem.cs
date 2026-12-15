@@ -1024,9 +1024,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
         if (_deferImageRefresh && (_poster is not null || _collageTiles.Any(image => image is not null)
             || _homeLibraryCoverImages.Count > 0)) return;
 
-        if (_homeLibraryCoverPreset == Configuration.HomeLibraryCoverPresets.Gradient) return;
         if (_homeLibraryCoverPreset is not null)
         {
+            if (!Configuration.HomeLibraryCoverPresets.RequiresArtwork(_homeLibraryCoverPreset)) return;
             if (!IsNavigation)
             {
                 await EnsureHomeLibraryCoverAsync(presentation).ConfigureAwait(true);

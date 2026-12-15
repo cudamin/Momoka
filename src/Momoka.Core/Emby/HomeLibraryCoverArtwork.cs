@@ -8,10 +8,10 @@ public static class HomeLibraryCoverArtwork
     public static IReadOnlyList<ArtworkRef> Select(EmbyItem library, IEnumerable<EmbyItem> samples, string preset)
     {
         preset = HomeLibraryCoverPresets.Normalize(preset);
-        if (preset == HomeLibraryCoverPresets.Gradient) return [];
+        if (!HomeLibraryCoverPresets.RequiresArtwork(preset)) return [];
         var limit = preset switch
         {
-            HomeLibraryCoverPresets.Wall => 9,
+            HomeLibraryCoverPresets.Wall or HomeLibraryCoverPresets.FilmDrift => 9,
             HomeLibraryCoverPresets.Stack => 3,
             _ => 1
         };

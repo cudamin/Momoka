@@ -93,6 +93,17 @@ internal static class UiLanguageTests
             }
             finally { UiText.Language = original; }
         });
+        Test("界面语言：两套动态媒体库封面在英语下有明确译文", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("Animated · Film drift", UiText.Translate("动态 · 胶片流影"));
+                Assert.Equal("Animated · Aurora", UiText.Translate("动态 · 极光山海"));
+            }
+            finally { UiText.Language = original; }
+        });
         Test("界面语言：弹幕来源和外观选项在英语下有明确译文", () =>
         {
             var original = UiText.Language;

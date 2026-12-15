@@ -353,6 +353,8 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHeaderPolish", "继续观看页头验证", LibraryHeaderPolishAsync);
         AddCheck("InspectHoverPreview", "悬停预览布局与关闭重开", HoverPreviewAsync);
         AddCheck("InspectHomeLibraryHover", "媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync);
+        AddCheck("InspectHomeLibraryCoverSettings", "主页动态封面真实设置控件选择", SettingsHomeLibraryCoverAsync,
+            ShellProbeSections.Settings);
         AddCheck("InspectBrowsePolish", "分类与工具栏验证", LibraryBrowseAsync);
         AddCheck("InspectLibraryAlphaJump", "Emby 首字跳转验证", LibraryAlphaJumpAsync, ShellProbeSections.Library);
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);

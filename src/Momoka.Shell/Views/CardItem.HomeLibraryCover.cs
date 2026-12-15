@@ -85,7 +85,7 @@ public sealed partial class CardItem
         var artwork = _homeLibraryCoverArtwork;
         var loading = new CancellationTokenSource();
         _loading = loading;
-        var width = Math.Min(_width, 130);
+        var width = HomeLibraryCoverPresets.TileWidth(preset, _width);
         // 先攒齐再一次性通知：逐张发布会让九宫格按当前张数把已就位的海报全部重排一遍。
         var arrived = new List<BitmapImage>();
         try

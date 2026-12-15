@@ -18,7 +18,7 @@ internal static partial class SettingsTests
             Assert.False(new UiSettings().HomeLibraryCoverOverride);
         });
 
-        Test("媒体库封面设置：三套预设往返保存，关闭覆盖仍保留选择", () =>
+        Test("媒体库封面设置：五套预设往返保存，关闭覆盖仍保留选择", () =>
         {
             var directory = Directory.CreateTempSubdirectory("momoka-home-cover-settings").FullName;
             try
@@ -27,7 +27,8 @@ internal static partial class SettingsTests
                 foreach (var preset in new[]
                 {
                     HomeLibraryCoverPresets.Stack,
-                    HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.Gradient
+                    HomeLibraryCoverPresets.Wall, HomeLibraryCoverPresets.Gradient,
+                    HomeLibraryCoverPresets.FilmDrift, HomeLibraryCoverPresets.Aurora
                 })
                 {
                     var settings = new AppSettings();
