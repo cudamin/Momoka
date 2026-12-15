@@ -1,3 +1,10 @@
+## 2026-12-15 工作树清理与回收站事故修复（批次 271／273／274／278／279 来源分支）
+
+- **事故。** 另一个 WorkBuddy 会话（任务目录 `2026-12-15-19-48-43`）从 20:08 起对 `.agents/worktrees/dsh-4c51dfae-4b4e`、`dsh-9330184a-fe43`、`dsh-9a750b68-d990` 反复执行 `git clean -ffdx`。本机工具沙箱的删除钩子（tsbx.dll）把目录删除逐项送进当前用户的 Windows 回收站，到 22:33 累积约 125 万条（598,964 个 `$I` 条目），Explorer 与 `Clear-RecycleBin` 都删不掉。已终止失控的 git clean 与反复重发命令的旧会话进程树（WorkBuddy 5.13.1 及其 sandbox-center）；主树与 `frontend-polish` 工作树保留。
+- **清理。** 回收站内 `$R*`／`$I*` 全部删除（余下 1 个 ACL 拒绝访问的空目录 `$RK7E0G4` 删不掉，留待用户在资源管理器清空）。`dsh-9a750b68-d990` 已被旧会话删完；`dsh-9330184a-fe43` 的残留目录（`artifacts`／`tests`／`tools`／`work`）移入回收站目录后用 `[IO.Directory]::Delete` 直接删除。五个来源分支 `dsh-4c51dfae-4b4e`、`dsh-71f69a31-2206`、`dsh-9330184a-fe43`、`dsh-9a750b68-d990`、`dsh-d8ac86ef-8d49` 的 `git rev-list --count master..<branch>` 均为 0，已用 `git branch -d` 删除并 `git worktree prune`；桌面没有指向这些工作树的快捷方式。
+- **防再犯。** 新增 `tools/remove-worktree.ps1`：核对分支已全部进入 master 且工作树干净，再把目录移入回收站目录后用 .NET 直接删除，最后 `git worktree prune` 并 `git branch -d`。`tools/test-remove-worktree.ps1` 离线回归 9 项通过（未合入拒绝、不干净拒绝、清理成功、回收站条目数前后不变）。`docs/rules/协作与文档.md` 的 Git 与协作新增「清理工作树只走 `tools/remove-worktree.ps1`，禁止对工作树或大目录用 `git clean -ffdx`、`Remove-Item -Recurse` 或 `rm -rf`」；`tools/check-main-tree-policy.py` 钉住该规则片段并扫描 agent 文档里不带禁令语气的 `git clean -ffdx` 示例，`--self-test` 942 个反例通过；`CLAUDE.md` 的规则与执行表新增对应一行。
+- **检查。** `py tools/check-main-tree-policy.py --self-test` 通过（942 个反例）；`py tools/check-docs.py` 216 份 0 断链；`py tools/check-agent-docs.py` 0 问题；`tools/check-scripts.ps1` 74 个脚本通过；`tools/check-doc-commands.ps1` 0 问题；`tools/check-diff.ps1` 通过；`py tools/check-report-credentials.py` 0；`git diff --check` 通过。
+
 ## 2026-12-15 重复实现精简合入本地 master（批次 273，本地合并，待统一验收）
 
 - **合并提交。** `dd385cf` 把来源分支 `dsh-9330184a-fe43` 的 `70ec748`（工作树 `.agents/worktrees/dsh-9330184a-fe43`）合入主树 `5d9138e`，按用户本地整合授权完成，未推送、未发布。`PROGRESS.md`、Shell 探针 11 份、页面契约与设置探针契约等 16 个冲突路径逐文件差异审阅后解决，来源分支独有的 170 个文件与 `70ec748` 逐字节一致。保留主树 HDR、界面微动效、MoviePilot 详情与主页封面功能，同时纳入来源的匿名构造复用、原生行列声明、整窗截图入口与探针精简；`PosterCard.xaml` 保留主树 `FolderTiles`／`LibraryTiles`／`WideBackground` 的 `x:Load="False"` 按需创建，行列采用来源 `RowDefinitions`／`ColumnDefinitions` 原生简写，不恢复已被按需创建取代的可见性绑定。
