@@ -25,7 +25,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
     'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'person',
-    'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
+    'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
 )
@@ -560,13 +560,17 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','micro-motion')) {
+    foreach ($controls in @('library-controls','music-controls','micro-motion','moviepilot-subscription-detail')) {
         $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
         $null = Invoke-ProbeCase $controls @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$controls) 0
-        $otherScope = if ($controls -eq 'micro-motion') { 'motion' } else { $controls -replace '-controls$','' }
+        $otherScope = switch ($controls) {
+            'micro-motion' { 'motion' }
+            'moviepilot-subscription-detail' { 'moviepilot' }
+            default { $controls -replace '-controls$','' }
+        }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
     }
 
@@ -721,6 +725,7 @@ if ($Mode -eq 'selftest') {
     $cases.Add([pscustomobject]@{ name = 'run-directory-identity'; passed = $true })
 
     $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
+    Check ($guide.Contains('-Section moviepilot-subscription-detail -Strict -CopyScreenshots')) '手册须包含订阅详情独立实屏检查命令。'
     $examples = @([regex]::Matches($guide, 'probe-gate\.ps1 -Mode analyze -ReportDirectory (\S+) -Section library -Baseline (\S+)'))
     Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and
         $examples[0].Groups[2].Value -eq $examples[1].Groups[2].Value) '手册的两次运行须使用独立归档和同一基线文件。'

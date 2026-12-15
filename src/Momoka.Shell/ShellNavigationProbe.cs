@@ -353,11 +353,10 @@ internal sealed partial class ShellNavigationProbe
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
-            // 这一条从 2026-10-12 起多两帧「下方三段」的截图与一段等待（演职员／相关推荐／相似作品那三排卡片
-            // 的图是异步抓的），12 秒的默认限时不够 —— 同视频基础输出用例的理由。
-            await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 30);
+            // 剧集包含异步头像加载和滚动，电影跨八个宽度并打开两次菜单。定向与整组共用同一份检查。
+            await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 90);
             await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);
-            await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync);
+            await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync, 45);
             await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync, 30);
             await CaseAsync("MoviePilot 订阅切服、旧确认与离页取消", MoviePilotSubscriptionIdentityAsync);
             await CaseAsync("MoviePilot 海报刷新重试与原地更新", MoviePilotSubscriptionPosterRefreshAsync);
@@ -372,7 +371,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 剧集组与入库状态迟到隔离", MoviePilotMediaReadRacesAsync);
             // 同时检查季折叠栏的五套主题、摘要恢复与展开/折叠实屏截图。
             await CaseAsync("MoviePilot 背景按页宽等比、下滑遮罩与纸面", MoviePilotMediaBackgroundAsync, 30);
-            await CaseAsync("MoviePilot 订阅详情沉浸与简洁模式切换", MoviePilotSubscriptionShowcaseAsync, 30);
+            await CaseAsync("MoviePilot 订阅详情沉浸与简洁模式切换", MoviePilotSubscriptionShowcaseAsync, 60);
             await CaseAsync("MoviePilot 按季提交部分失败与核对", MoviePilotSeasonPartialSubmitAsync);
             await CaseAsync("MoviePilot 字幕列表、保存路径、取消与站点变更", MoviePilotMediaSubtitlesAsync);
             await CaseAsync("季页面右侧播放图标与原播放路由", SeasonTrailingPlayAsync, 30);

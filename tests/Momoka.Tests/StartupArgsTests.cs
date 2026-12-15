@@ -54,6 +54,24 @@ internal static class StartupArgsTests
             Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
                 ["--probe-shell", "--probe-section", "moviepilot-resources", "--play"]));
         });
+        Test("MoviePilot 订阅详情探针：隔离页面布局与菜单回归", () =>
+        {
+            var args = new[] { "--probe-shell", "--probe-section", "moviepilot-subscription-detail", "--screen=-2" };
+            StartupArgs.ValidateShellProbe(args);
+            Assert.True(ShellProbeSections.IsKnown("MOVIEPILOT-SUBSCRIPTION-DETAIL"));
+            Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.MoviePilotSubscriptionDetail));
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            const string detail = ShellProbeSections.MoviePilotSubscriptionDetail;
+            const string parent = ShellProbeSections.MoviePilot;
+            Assert.True(selected.SetEquals([detail]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(selected, detail, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(selected, parent, false));
+            Assert.Equal(parent, ShellProbeSections.CaseSection(new HashSet<string> { parent }, detail, false));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(new HashSet<string> { parent, detail }, detail, false));
+            Assert.Equal(detail, ShellProbeSections.CaseSection(null, detail, false));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+        });
         Test("独占播放探针：两个本地素材单独解析并拒绝正常启动混用", () =>
         {
             Assert.True(StartupArgs.RequestsStandalonePlaybackProbe(["/PROBE-STANDALONE-PLAYBACK=standalone-red.mp4"]));
