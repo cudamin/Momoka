@@ -26,15 +26,25 @@ internal sealed partial class ShellNavigationProbe
         return libraries;
     }
 
+    private static EmbyItem ProbeMovie(string id, string name, string? poster = null,
+        string? backdrop = null, string? overview = null)
+    {
+        var movie = new EmbyItem { Id = id, Name = name, Type = EmbyItemType.Movie, Overview = overview };
+        if (poster is not null) movie.ImageTags[EmbyImageStore.Primary] = poster;
+        if (backdrop is not null) movie.BackdropImageTags.Add(backdrop);
+        return movie;
+    }
+
+    private static EmbyItem ProbeLibrary(string id, string name, string collectionType = "movies", string? poster = null)
+    {
+        var library = new EmbyItem { Id = id, Name = name, Type = EmbyItemType.CollectionFolder, CollectionType = collectionType };
+        if (poster is not null) library.ImageTags[EmbyImageStore.Primary] = poster;
+        return library;
+    }
+
     private static EmbyItem[] HomeMovies(string prefix, int count, string title = "匿名影片") =>
-        Enumerable.Range(0, count).Select(index => new EmbyItem
-        {
-            Id = prefix + index,
-            Name = title + " " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
+        Enumerable.Range(0, count)
+            .Select(index => ProbeMovie(prefix + index, title + " " + (index + 1), "poster", "backdrop")).ToArray();
 
     private static EmbyItem HomeSettingsMovie(string id) => new()
     {

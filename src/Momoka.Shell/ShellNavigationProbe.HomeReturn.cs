@@ -29,14 +29,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeNavigationReturnAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var libraries = Enumerable.Range(0, 2).Select(index => new EmbyItem
-        {
-            Id = "fold-library-" + index,
-            Name = "匿名媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies",
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
+        var libraries = Enumerable.Range(0, 2)
+            .Select(index => ProbeLibrary("fold-library-" + index, "匿名媒体库 " + (index + 1), poster: "poster")).ToArray();
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
         await PrepareHomeReturnAsync(fixture, libraries, "fold-film-");
         var frame = new Frame { CacheSize = 2 };

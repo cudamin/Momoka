@@ -14,14 +14,8 @@ internal sealed partial class ShellNavigationProbe
     {
         ResizeProbeClient(1280, 900);
         var bytes = await FixtureImageAsync(1280, 720);
-        var seed = new EmbyItem
-        {
-            Id = "hero-cache",
-            Name = "背景复用回归",
-            Type = EmbyItemType.Movie,
-            Overview = "同图再次进入直接复用，图片标签改变或清理后重新处理。",
-            BackdropImageTags = ["first"]
-        };
+        var seed = ProbeMovie("hero-cache", "背景复用回归", backdrop: "first",
+            overview: "同图再次进入直接复用，图片标签改变或清理后重新处理。");
         fixture.Session.Capture().Bind(seed);
         fixture.Transport.Reply = DetailReplies([seed], _ => bytes);
         var cache = fixture.Services.GetRequiredService<DetailHeroCache>();

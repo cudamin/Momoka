@@ -61,14 +61,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = true;
         var picture = await FixtureImageAsync();
         var favorite = false;
-        var movies = Enumerable.Range(0, 20).Select(index => new EmbyItem
-        {
-            Id = "sidebar-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
+        var movies = HomeMovies("sidebar-movie-", 20, "离线影片");
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -81,10 +74,10 @@ internal sealed partial class ShellNavigationProbe
                 {
                     Items = new[]
                     {
-                        new EmbyItem { Id = prefix + "-movies", Name = prefix + " 的电影", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" },
-                        new EmbyItem { Id = prefix + "-shows", Name = prefix + " 的电视剧", Type = EmbyItemType.CollectionFolder, CollectionType = "tvshows" },
-                        new EmbyItem { Id = prefix + "-mixed", Name = prefix + " 的混合内容", Type = EmbyItemType.CollectionFolder, CollectionType = "mixed" },
-                        new EmbyItem { Id = "music", Name = "音乐库", Type = EmbyItemType.CollectionFolder, CollectionType = "music" }
+                        ProbeLibrary(prefix + "-movies", prefix + " 的电影"),
+                        ProbeLibrary(prefix + "-shows", prefix + " 的电视剧", "tvshows"),
+                        ProbeLibrary(prefix + "-mixed", prefix + " 的混合内容", "mixed"),
+                        ProbeLibrary("music", "音乐库", "music")
                     }
                 }));
             }
@@ -1298,13 +1291,8 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.AnimationsEnabled = false;
         fixture.Settings.Ui.SidebarExpanded = false;
         var picture = await FixtureImageAsync(400, 600);
-        var movies = Enumerable.Range(0, 3).Select(index => new EmbyItem
-        {
-            Id = "preview-movie-" + index,
-            Name = "预览影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
+        var movies = Enumerable.Range(0, 3)
+            .Select(index => ProbeMovie("preview-movie-" + index, "预览影片 " + (index + 1), "poster")).ToArray();
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -1415,13 +1403,8 @@ internal sealed partial class ShellNavigationProbe
     /// 面板高度，预览就会从那一项跳到内容区最上面（2026-11-18 用户截图）。
     /// </summary>
     private static EmbyItem[] PreviewLibraries() => Enumerable.Range(0, 14)
-        .Select(index => new EmbyItem
-        {
-            Id = "preview-library-" + index,
-            Name = index == 13 ? "预览音乐库" : "预览电影库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = index == 13 ? "music" : "movies"
-        }).ToArray();
+        .Select(index => ProbeLibrary("preview-library-" + index,
+            index == 13 ? "预览音乐库" : "预览电影库 " + (index + 1), index == 13 ? "music" : "movies")).ToArray();
 
     private async Task InspectLibraryPreviewAsync(ShellPage shell, Fixture fixture, string moviesTag, int width)
     {

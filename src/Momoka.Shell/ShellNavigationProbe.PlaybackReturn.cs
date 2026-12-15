@@ -17,22 +17,8 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync();
         fixture.Settings.Ui.ShowHomeBanner = true;
         var picture = await FixtureImageAsync();
-        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
-        {
-            Id = "return-" + index,
-            Name = "离线影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        var library = new EmbyItem
-        {
-            Id = "library",
-            Name = "离线媒体库",
-            Type = EmbyItemType.CollectionFolder,
-            CollectionType = "movies",
-            ImageTags = new() { ["Primary"] = "library" }
-        };
+        var items = HomeMovies("return-", 6, "离线影片");
+        var library = ProbeLibrary("library", "离线媒体库", poster: "library");
         TaskCompletionSource<HttpResponseMessage>? pending = null;
         TaskCompletionSource<bool>? entered = null;
         fixture.Transport.Reply = (request, _) =>

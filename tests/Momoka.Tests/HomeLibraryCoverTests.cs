@@ -152,6 +152,59 @@ internal static class HomeLibraryCoverTests
             return new HttpClient(handler) { BaseAddress = new Uri("https://home.invalid/media/") };
         }
 
+        T Build<T>(string method, params object?[] arguments) =>
+            (T)probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, arguments)!;
+
+        Test("匿名影片与媒体库保持原始字段，省略的图片为空且各次构造互不共享", () =>
+        {
+            var film = Build<EmbyItem>("ProbeMovie", "id", "影片", "封面", "背景", "说明");
+            var expected = new EmbyItem
+            {
+                Id = "id",
+                Name = "影片",
+                Type = EmbyItemType.Movie,
+                Overview = "说明",
+                ImageTags = new() { ["Primary"] = "封面" },
+                BackdropImageTags = ["背景"]
+            };
+            Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(film));
+            var other = Build<EmbyItem>("ProbeMovie", "id", "影片", "封面", "背景", "说明");
+            film.ImageTags.Clear();
+            film.BackdropImageTags.Clear();
+            Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(other));
+            var bare = Build<EmbyItem>("ProbeMovie", "id", "影片", null, null, null);
+            Assert.Equal(JsonSerializer.Serialize(new EmbyItem { Id = "id", Name = "影片", Type = EmbyItemType.Movie }),
+                JsonSerializer.Serialize(bare));
+            var library = Build<EmbyItem>("ProbeLibrary", "music", "音乐库", "music", "library");
+            Assert.Equal(JsonSerializer.Serialize(new EmbyItem
+            {
+                Id = "music",
+                Name = "音乐库",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "music",
+                ImageTags = new() { ["Primary"] = "library" }
+            }), JsonSerializer.Serialize(library));
+        });
+
+        Test("侧栏影片和预览库保留编号、图片及末尾音乐库", () =>
+        {
+            var films = Build<EmbyItem[]>("HomeMovies", "sidebar-movie-", 20, "离线影片");
+            Assert.Equal(20, films.Length);
+            for (var i = 0; i < films.Length; i++)
+            {
+                Assert.Equal("sidebar-movie-" + i, films[i].Id);
+                Assert.Equal("离线影片 " + (i + 1), films[i].Name);
+                Assert.Equal("poster", films[i].ImageTags["Primary"]);
+                Assert.Equal("backdrop", films[i].BackdropImageTags.Single());
+            }
+            var libraries = Build<EmbyItem[]>("PreviewLibraries");
+            Assert.Equal(14, libraries.Length);
+            Assert.True(libraries.Take(13).All(item => item.CollectionType == "movies" && item.ImageTags.Count == 0));
+            Assert.Equal("preview-library-13", libraries[^1].Id);
+            Assert.Equal("预览音乐库", libraries[^1].Name);
+            Assert.Equal("music", libraries[^1].CollectionType);
+        });
+
         Case("主页返回探针：两套影片和封面独立，未匹配请求走标准应答，拒绝非匿名目标", async () =>
         {
             var setup = probe.GetMethod("SetHomeReturnReply", BindingFlags.Static | BindingFlags.NonPublic)!;
