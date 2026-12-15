@@ -31,6 +31,32 @@ internal static class PageScrollChromeTests
             Assert.Equal("2", Named(player, "TransportMiddle").Attribute("Grid.Column")?.Value);
             Assert.Equal("4", Named(player, "TransportRight").Attribute("Grid.Column")?.Value);
         });
+        Test("页面网格：卡片固定行列使用原生属性且保留动态进度列", () =>
+        {
+            var preview = Page("CardPreview.xaml");
+            Tracks(Named(preview, "ContentRoot"), rows: "Auto,*,Auto");
+            Tracks(Named(preview, "FactsBlock"), columns: "Auto,Auto,*");
+            foreach (var name in new[] { "ResumeBlock", "SubscriptionProgressRow", "SubscriptionUserRow", "SubscriptionUpdatedRow" })
+            {
+                var grid = name == "ResumeBlock"
+                    ? Named(preview, name).Descendants().Single(node => node.Name.LocalName == "Grid")
+                    : Named(preview, name);
+                Tracks(grid, columns: "Auto,*");
+            }
+
+            var poster = Page("PosterCard.xaml");
+            Tracks(Named(poster, "Root"), rows: "Auto,Auto");
+            Tracks(poster.Descendants().Single(node => (node.Attribute("Visibility")?.Value ?? "")
+                .Contains("FolderCollageVisibility", StringComparison.Ordinal)), columns: "*,*", rows: "*,*");
+            Tracks(poster.Descendants().Single(node => (node.Attribute("Visibility")?.Value ?? "")
+                .Contains("LibraryWallVisibility", StringComparison.Ordinal)), columns: "*,*,*");
+
+            var row = Page("EpisodeRow.xaml");
+            Tracks(Named(row, "Root"), columns: "10,Auto,*,Auto");
+            Tracks(row.Descendants().Single(node => (node.Attribute("Visibility")?.Value ?? "")
+                .Contains("ProgressVisibility", StringComparison.Ordinal)),
+                columns: "{x:Bind Card.ProgressDone, Mode=OneWay},{x:Bind Card.ProgressLeft, Mode=OneWay}");
+        });
         Test("页面网格：媒体库与设置保留表头、滚动区和操作列", () =>
         {
             var library = Page("LibraryPage.xaml");

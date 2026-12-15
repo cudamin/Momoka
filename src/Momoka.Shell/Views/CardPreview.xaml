@@ -22,12 +22,7 @@
                     <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
                 </Button.Resources>
             </Button>
-            <Grid x:Name="ContentRoot" Padding="19" IsHitTestVisible="False">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid x:Name="ContentRoot" Padding="19" IsHitTestVisible="False" RowDefinitions="Auto,*,Auto">
                 <StackPanel Spacing="10">
                     <StackPanel x:Name="Heading" MinHeight="40" Spacing="8" Margin="0,0,116,0">
                         <Grid x:Name="LogoSlot" Height="44" Visibility="Collapsed">
@@ -41,12 +36,7 @@
                             Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                             TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                     </StackPanel>
-                    <Grid x:Name="FactsBlock">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="FactsBlock" ColumnDefinitions="Auto,Auto,*">
                         <StackPanel x:Name="RatingBlock" Orientation="Horizontal" Spacing="4" Margin="0,0,10,0">
                             <FontIcon Glyph="&#xE735;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
                             <TextBlock x:Name="RatingText" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" />
@@ -64,11 +54,7 @@
                     Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgPosterCornerRadius}"
                     SizeChanged="OnMediaSizeChanged" />
                 <StackPanel x:Name="ResumeBlock" Grid.Row="2" Margin="0,14,0,0" Spacing="8">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="CardPreview_Resume" Style="{StaticResource EgCaptionStyle}" />
                         <TextBlock x:Name="ResumeText" Grid.Column="1" HorizontalAlignment="Right"
                             Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
@@ -80,29 +66,17 @@
                      这里没有播放键和续播条，换成订阅自己的资料行；空值整行收起。
                      同日后续用户令「去掉 订阅状态 订阅中 那一行」：状态行整行删除，不再按值显隐。 -->
                 <StackPanel x:Name="SubscriptionBlock" Grid.Row="2" Margin="0,14,0,0" Spacing="6" Visibility="Collapsed">
-                    <Grid x:Name="SubscriptionProgressRow" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="SubscriptionProgressRow" ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="CardPreview_SubscriptionProgress" Style="{StaticResource EgCaptionStyle}" />
                         <TextBlock x:Name="SubscriptionProgressText" Grid.Column="1" HorizontalAlignment="Right"
                             Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
                     </Grid>
-                    <Grid x:Name="SubscriptionUserRow" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="SubscriptionUserRow" ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="CardPreview_SubscriptionUser" Style="{StaticResource EgCaptionStyle}" />
                         <TextBlock x:Name="SubscriptionUserText" Grid.Column="1" HorizontalAlignment="Right"
                             Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
                     </Grid>
-                    <Grid x:Name="SubscriptionUpdatedRow" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="SubscriptionUpdatedRow" ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="CardPreview_SubscriptionUpdated" Style="{StaticResource EgCaptionStyle}" />
                         <TextBlock x:Name="SubscriptionUpdatedText" Grid.Column="1" HorizontalAlignment="Right"
                             Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />

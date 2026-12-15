@@ -51,25 +51,19 @@
 
     <!-- Background 是 Transparent 才命中测试得到，同 PosterCard 的根。文字列跟着行一起被外层
          Button 盖住，所以整行（包括右侧文字区）都是点击目标，和 Emby 的 listItem 一致。 -->
+    <!-- 四列：左缘竖条、16:9 大图、文字及可选的右侧播放键。第二列曾经漏掉过，而
+         WinUI 会把越界的 Grid.Column 夹到最后一列上 —— 于是文字和图片挤在同一列里互相压着，
+         简介从大图底下穿过去。列数写少一个不报错，所以只有看一眼画面才会发现。
+
+         第一列写死 10 而不是 Auto：竖条只出现在正在看的那一行，Auto 会让那一行的图比别的行
+         往右挪三个像素，整列就对不齐了。宽度留着，画不画由竖条自己的显隐决定。 -->
     <Grid
         x:Name="Root"
         x:Uid="EpisodeRow_Root"
         Background="Transparent"
+        ColumnDefinitions="10,Auto,*,Auto"
         PointerEntered="OnPointerEntered"
         PointerExited="OnPointerExited">
-
-        <Grid.ColumnDefinitions>
-            <!-- 四列：左缘竖条、16:9 大图、文字及可选的右侧播放键。第二列曾经漏掉过，而
-                 WinUI 会把越界的 Grid.Column 夹到最后一列上 —— 于是文字和图片挤在同一列里互相压着，
-                 简介从大图底下穿过去。列数写少一个不报错，所以只有看一眼画面才会发现。
-
-                 第一列写死 10 而不是 Auto：竖条只出现在正在看的那一行，Auto 会让那一行的图比别的行
-                 往右挪三个像素，整列就对不齐了。宽度留着，画不画由竖条自己的显隐决定。 -->
-            <ColumnDefinition Width="10" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
 
         <!-- 「你在这里」：这一集正是当前打开的那一页。剧集页会把自己所在的整季都列出来，所以列表里
              一定有一行是自己，没有标记的话得拿标题跟页顶比对才知道读到哪了。 -->
