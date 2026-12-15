@@ -1,3 +1,10 @@
+## 2026-12-15 GitHub 仓库封面（本地分支，待合并）
+
+工作树 `.codex/worktrees/momoka-social-cover/Momoka`，分支 `codex/momoka-social-cover`，基于 `5d9138e`，封面提交 `4dcb542`。用原创山湖插画和两行文字替换多张截图。未合入 master，未上传 GitHub。
+
+- 运行 `py -3 -B assets/readme/create_social_preview.py` 生成[封面](assets/readme/social-preview.jpg)，JPEG 为 1280×640、192521 字节。[无字底图](assets/readme/social-landscape.png)可单独复用。
+- 运行 `py -3 -B tests/test_social_preview.py -v`，2 项通过。旧图在 725×274 和 360×136 居中裁切时都切到品牌行，新图两档均可见完整标题、副标题和播放标志。已查看按原截图尺寸合成的本地预览。
+
 ## 2026-12-15 界面微动效（批次 279，本地整合，待统一验收）
 
 从 `8429686` 合入 `dsh-4c51dfae-4b4e` 的 `578298d`，原批次 273 与重复实现精简重号，改为 279。合并时保留按需创建海报操作层，换卡时先让旧回执失效，只清理已创建的图标。首页回归用未加载操作层的普通卡复现空引用，修正后 142/142 通过。在 `d6cebed` 上继续整合主线 `1b36dc4`，保留第 276 至 278 批。原分支和集成树的实证分别归入主树 `artifacts/motion-merge-20261215/` 下的 `branch/` 与 `integration/`。未推送或发布，待统一验收。
