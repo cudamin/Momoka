@@ -524,8 +524,10 @@ internal static class Program
                 Momoka.Tests.Assert.Contains($"ReviewSettingsAvailabilityAsync({width}), 60, section: ShellProbeSections.Settings", runner);
             foreach (var contract in new[] { "CreateMotionSettingsPage", "BeginSettingsFixtureVisit", "SelectRow", "AssertRow", "FrameInterpolationMode.Smooth",
                 "FrameInterpolationMode.Off", "DanmakuSourceMode.DanmuApi", "DanmakuSourceMode.DandanPlay", "settings.Video.VideoSync == \"audio\"",
-                "settings.Danmaku.ShowInput", "new RejectNetwork()", "SaveProbeScreenAsync", "page.Release()" })
+                "settings.Danmaku.ShowInput", "new RejectNetwork()", "SaveProbeScreenAsync", "MountProbePage(page, restoreWindow: true)" })
                 Momoka.Tests.Assert.Contains(contract, probe);
+            Momoka.Tests.Assert.Contains("private void RemoveProbePage<T>", runner);
+            Momoka.Tests.Assert.Contains("page.Release();", runner);
             Momoka.Tests.Assert.DoesNotContain("PlayAsync(", probe);
         });
         return Momoka.Tests.TestHarness.Run() == 0 && sendProbeFailures == 0 ? 0 : 1;
