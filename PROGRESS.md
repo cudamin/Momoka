@@ -1,3 +1,9 @@
+## 2026-12-15 GitHub 主页横幅（本地记录）
+
+工作树 ~/.codex/worktrees/momoka-readme-banner/Momoka，分支 codex/momoka-readme-banner。以远端 da4b5e3 为起点，仅将 52847cc 的 README.md 和 assets/readme/banner.jpg 推至 GitHub master，已回读文件和图片哈希。本地主树尚未合并，保留该工作树待同步。本记录和专项测试仅在本地保存。
+
+在本树运行 py -3 -B tests/test_readme_banner.py，检查首屏介绍、原有链接和正文、已核对的 1280×480 横幅，拒绝错误路径、缺失链接和图片变动。文档链接、命令语法、服务支持、审查文档及格式检查均通过。
+
 ## 2026-12-14 日常维护与候选验收（批次 263–268）
 
 主树 `master`，版本 0.4.4。交接后纳入已合并的 266、267 和本轮分页修复 268。代码提交到 `e127b08`，与 `bbc37bc` 加 `artifacts/maintenance/20261214-c/source.diff` 逐字节相符。下文维护目录均指 `artifacts/maintenance/20261214-c/`。质量检查期间从 `39b643a` 合入的 `bbc37bc` 只动匿名验证技能和文档，技能测试 8/8。候选运行验收未通过，保留原正式版与快捷方式，未升版、打包发行或修改基线。[台账](docs/待交付批次.md) 六项均保留。
