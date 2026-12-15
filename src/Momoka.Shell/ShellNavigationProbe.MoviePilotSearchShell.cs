@@ -110,7 +110,7 @@ internal sealed partial class ShellNavigationProbe
             shell.SearchMoviePilotVersions("关闭取消搜索");
             await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.Busy
                 && server.Paths.Any(path => path.Contains("search/title?keyword=" + pendingKeyword, StringComparison.Ordinal)));
-            var pendingToken = Get<CancellationToken>(view.ViewModel, "_query");
+            var pendingToken = CurrentLoadToken(view.ViewModel);
             Require(!pendingToken.IsCancellationRequested, "挂起搜索在关闭弹层前已被取消");
             await CloseSearchAsync();
             Require(pendingToken.IsCancellationRequested && !view.ViewModel.Busy, "关闭搜索弹层没有取消加载状态");

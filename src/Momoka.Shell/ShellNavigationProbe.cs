@@ -550,8 +550,18 @@ internal sealed partial class ShellNavigationProbe
         target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, args);
     private static void Field(object target, string name, object? value) =>
         target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
-    private static T Get<T>(object target, string name) =>
-        (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+    private static T Get<T>(object target, string name)
+    {
+        for (var type = target.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic) is { } field)
+                return (T)field.GetValue(target)!;
+        }
+        throw new MissingFieldException(target.GetType().FullName, name);
+    }
+
+    private static CancellationToken CurrentLoadToken(PageViewModel viewModel) =>
+        Get<CancellationTokenSource>(Get<LoadGeneration>(viewModel, "_loads"), "_current").Token;
     private static async Task SettleAsync() => await Task.Delay(80);
     private static async Task UntilAsync(Func<bool> ready, int attempts = 80)
     {
