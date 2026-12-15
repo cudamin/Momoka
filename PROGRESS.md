@@ -703,6 +703,14 @@
 - **验证。** `py tools/check-main-tree-policy.py --self-test` 通过，914 条反例；真实树临时注入预览包、Sonar、`.opencode` 镜像技能时分别报 `prerelease package is not allowed`、`Sonar analyzer or server is not allowed`、`policy or skill mirrored in a tool-private directory` 并退出 1，删除后 0 问题。`check-docs` 195 文件 0 断链；`check-agent-docs` 292 处路径 0 问题；`check-diff` 7 个变更文件通过；`tools/test-quality-dependencies.ps1` 7/7；`tools/quality.ps1` 12/12（`artifacts/quality/20261212-150737`，全方案 Release 0 警告 0 错误、架构 7/7、重复 61 段 0.37%）。字节变化：架构规则 −23、协作规则 −132、发布规则 −51、开发与验证 +93、政策检查 +4,803、`test-quality-dependencies` +237。
 - **未验／不适用。** 纯文档与检查工具改动，不涉及产品行为、界面、播放、探针与发布；未新增待交付条目。
 
+## 2026-12-12 验证技能的启动、功能地图与首次真实控件流程
+
+- 用户调用 `create-verification-skill`，并要求用自己的话复述目标。按项目统一技能目录要求扩展 `.claude/skills/momoka-verification`，没有另建工具私有镜像。当前树 `C:/Users/89400/.codex/worktrees/ee06/Momoka`，分支 `codex/verification-skill`，产品基线 `19ba82e`；本批已合入本地 master，未推送。
+- 技能增加 Launch / Doctor / Drive / Evidence / Cleanup / Helpers，四项功能地图覆盖通用弹窗、媒体库搜索、详情查看、设置搜索与重开。新增 `scripts/control.ps1` 管理匿名检查台，只驱动本次进程，校验 PID、启动时刻、路径、程序及程序集哈希、窗口和 ready PID；日志归档校验后才删本次匿名设置与缓存。开发手册增加现行入口。
+- 新增 `tools/test-verification-control.ps1` 的 23 项成功/失败用例，以及 `tools/test_verification_skill.py` 的 11 项地图结构、链接、控件来源、命令与反例检查，均通过；含防止隐藏被测 UI、拒绝其他实例/PID 复用/错误目录/错误哈希、启动失败清理及证据保留。文档链接 200 文件、Agent 声明、181 个命令块、脚本和差异检查通过；政策自测拒绝 901 个反例，报告与本轮文本证据凭据扫描 0 问题。实际命令与结果保存在下述报告目录的检查日志。
+- 本树 Shell x64 Release 构建 0 警告、0 错误。用户先退出主目录实例，之后用本技能启动匿名检查台，Doctor 成功，通过 Computer Use 实际点击「点外关闭（小表）」→「内部点击」后弹窗仍在→「关闭」后弹窗消失且原页不变，再正常结束检查。首轮因 Hidden 导致宿主不可见的失败报告保留，修正 Normal 并补参数回归后重新取证；部分用户活动和遮挡画面未计通过。
+- 本轮证据 `artifacts/verification/20261212-064119-9a1ca1f44e8e4e8098223502a658a694/report.md`，含动作、UI 树、实际截图、Doctor、日志和清理回执。本次进程退出、匿名目录删除，截图与日志保留。点外、下拉和菜单以及其他三项地图流程待验；本轮不是全量探针、真实服务或播放验收。未发布、未改快捷方式。
+
 ## 2026-12-12 弹幕首播日期三格、弹弹play 篇章行匹配与自动匹配诊断日志（批次 260）
 
 - **用户令。** danmu_api 首播日期默认不启用，除非手输；修复弹弹play 匹配不到弹幕；没有自动匹配或匹配错误时诊断日志要有记录。随后追加：首播日期年月日各一格，并加一个自动填充功能。再追加：弹弹play 匹配不到是正常情况，不提示但日志要记一笔。

@@ -1,0 +1,140 @@
+"""Validate the maintained Momoka verification recipe, not product runtime behavior.
+
+Run: py tools/test_verification_skill.py
+Checks the real skill/map and mutation counterexamples without launching the application.
+"""
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / ".claude/skills/momoka-verification/SKILL.md"
+FEATURES = SKILL.parent / "features"
+HEADINGS = [
+    "Sub-features",
+    "How to get to it (user POV)",
+    "Driving it with Computer Use",
+    "Gotchas",
+]
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)#]+)(?:#[^)]*)?\)")
+HANDLE = re.compile(r"(?:AutomationId|AccessibleName):\s*`([^`]+)`")
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8-sig")
+
+
+def validate_feature(path: Path, content: str) -> list[str]:
+    """Reject an unusable recipe and resolve its documented controls against its sources."""
+    issues = []
+    if re.findall(r"^## (.+)$", content, re.MULTILINE) != HEADINGS:
+        issues.append("four ordered feature sections are required")
+    if not re.search(r"^## Driving it with Computer Use\s+Preconditions:", content, re.MULTILINE):
+        issues.append("drive preconditions are required")
+    if len(re.findall(r"^- `[^`]+`", content, re.MULTILINE)) < 3:
+        issues.append("feature cases need stable IDs")
+    if re.search(r"element_index\s*:\s*\d+", content):
+        issues.append("UI indexes must come from the current observation")
+
+    sources = []
+    for link in LINK.findall(content):
+        if "://" in link or link.startswith("mailto:"):
+            continue
+        target = (path.parent / link).resolve()
+        if not target.is_file():
+            issues.append(f"missing link: {link}")
+        elif target.suffix in (".cs", ".xaml"):
+            sources.append(read(target))
+    if not sources:
+        issues.append("the recipe must link its control source")
+    source = "\n".join(sources)
+    handles = HANDLE.findall(content)
+    if not handles:
+        issues.append("the recipe needs at least one stable control handle")
+    for handle in handles:
+        # These recipes document literal ID/name values. Resolving the string in the linked
+        # current source detects renamed or invented handles without asserting UI availability.
+        if f'"{handle}"' not in source:
+            issues.append(f"unknown control handle: {handle}")
+    return issues
+
+
+class VerificationSkillTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.skill = read(SKILL)
+        cls.index = read(FEATURES / "README.md")
+        cls.recipes = sorted(path for path in FEATURES.glob("*.md") if path.name != "README.md")
+        cls.example = FEATURES / "dialogs.md"
+        cls.example_text = read(cls.example)
+
+    def test_skill_registers_and_routes_to_map(self) -> None:
+        self.assertRegex(self.skill, r'\A---\s+name:\s*["\']?momoka-verification["\']?\s+description:\s*[^\n]+\n---')
+        self.assertIn("features/README.md", self.skill)
+        for section in ("Launch", "Doctor", "Drive", "Evidence", "Cleanup", "Helpers"):
+            with self.subTest(section=section):
+                self.assertRegex(self.skill, rf"(?m)^## {section}\s*$")
+
+    def test_documented_lifecycle_commands_have_the_shipped_entry(self) -> None:
+        helper = SKILL.parent / "scripts/control.ps1"
+        self.assertTrue(helper.is_file(), "the command helper must be shipped")
+        self.assertIn("scripts/control.ps1", self.skill)
+        for action in ("Start", "Doctor", "Cleanup"):
+            with self.subTest(action=action):
+                self.assertRegex(self.skill, rf"-Action\s+{action}\b")
+        self.assertIn("--probe-shell inspect --screen=-2", self.skill)
+        self.assertIn("artifacts/verification", self.skill)
+
+    def test_development_guide_routes_to_the_maintained_recipe(self) -> None:
+        guide = read(ROOT / "docs/开发与验证.md")
+        for target in ("../.claude/skills/momoka-verification/SKILL.md#launch",
+                       "../.claude/skills/momoka-verification/features/README.md"):
+            with self.subTest(target=target):
+                self.assertIn(target.split("#", 1)[0], LINK.findall(guide))
+        self.assertIn("tools/test-verification-control.ps1", guide)
+        self.assertIn("py tools/test_verification_skill.py", guide)
+
+    def test_index_covers_every_seed_recipe(self) -> None:
+        self.assertGreaterEqual(len(self.recipes), 3)
+        self.assertLessEqual(len(self.recipes), 5)
+        indexed = {link for link in LINK.findall(self.index) if link.endswith(".md") and "/" not in link}
+        self.assertEqual(indexed, {path.name for path in self.recipes})
+        self.assertIn("待验", self.index)
+        self.assertIn("未覆盖", self.index)
+
+    def test_all_real_recipes_have_current_controls_and_complete_structure(self) -> None:
+        for path in self.recipes:
+            with self.subTest(recipe=path.name):
+                self.assertEqual(validate_feature(path, read(path)), [])
+
+    def test_missing_section_is_rejected(self) -> None:
+        broken = self.example_text.replace("## Gotchas", "### Gotchas")
+        self.assertIn("four ordered feature sections are required", validate_feature(self.example, broken))
+
+    def test_missing_preconditions_are_rejected(self) -> None:
+        broken = self.example_text.replace("Preconditions:", "Preparation:")
+        self.assertIn("drive preconditions are required", validate_feature(self.example, broken))
+
+    def test_invented_control_is_rejected(self) -> None:
+        broken = self.example_text.replace("AutomationId: `InspectOutsideDismiss`", "AutomationId: `UnknownVerificationButton`")
+        self.assertIn("unknown control handle: UnknownVerificationButton", validate_feature(self.example, broken))
+
+    def test_broken_source_link_is_rejected(self) -> None:
+        broken = self.example_text.replace("ShellNavigationProbe.Inspect.cs", "NoVerificationSource.cs")
+        issues = validate_feature(self.example, broken)
+        self.assertTrue(any(issue.startswith("missing link:") for issue in issues))
+        self.assertIn("the recipe must link its control source", issues)
+
+    def test_cached_ui_index_is_rejected(self) -> None:
+        broken = self.example_text + "\n`sky.click({element_index: 12})`\n"
+        self.assertIn("UI indexes must come from the current observation", validate_feature(self.example, broken))
+
+    def test_case_without_stable_control_is_rejected(self) -> None:
+        broken = HANDLE.sub("control named by position", self.example_text)
+        self.assertIn("the recipe needs at least one stable control handle", validate_feature(self.example, broken))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

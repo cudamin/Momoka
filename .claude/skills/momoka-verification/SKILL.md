@@ -1,11 +1,103 @@
 ---
 name: "momoka-verification"
-description: "Verify Momoka changes using CLAUDE.md: fresh build/test evidence, WinUI material and fallback pixels, responsive layout/DPI, keyboard and Narrator, motion interruption, virtualization, capability restoration and playback coverage boundaries. Use when delivering merged batches, when editing verification tools, or when asked to 验证 / 跑一遍闸门 / 发新版本."
+description: "Drive and verify the Momoka Windows WinUI desktop app through real controls: launch an anonymous offline instance, check its identity, follow the feature map, capture evidence and clean up. Also use for 验证 / 跑一遍闸门 / 发新版本, verification-tool changes and delivery evidence under CLAUDE.md."
 ---
 
 # Momoka — verification evidence
 
 **Policy lives in [CLAUDE.md](../../../CLAUDE.md); commands and report paths live in [docs/开发与验证.md](../../../docs/开发与验证.md).** This skill explains what measurements mean, not a second gate schedule. Architecture is `momoka-winui-shell`; playback is `momoka-playback`; shaders are `mpv-shader-quality`.
+
+## Launch
+
+主界面是 Windows x64 WinUI 3 桌面应用；CLI 开关是导航和诊断入口，不能代替用户操作。先读[功能地图](features/README.md)，选择一条用户路径。以下命令均从当前仓库根目录运行，首次在新工作树还原并构建本树 Shell：
+
+```powershell
+& "$HOME/.dotnet/dotnet.exe" restore ./src/Momoka.Shell/Momoka.Shell.csproj --configfile nuget.config -p:Configuration=Release -p:Platform=x64
+if ($LASTEXITCODE -ne 0) { throw 'Shell 还原失败。' }
+& "$HOME/.dotnet/dotnet.exe" build ./src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore
+if ($LASTEXITCODE -ne 0) { throw 'Shell 构建失败。' }
+$verifyExe = (Resolve-Path ./src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe).Path
+$verifyRun = & ./.claude/skills/momoka-verification/scripts/control.ps1 -Action Start -Exe $verifyExe
+$verifyRun
+```
+
+需要仓库固定的 .NET SDK、Windows SDK、包还原与本机可引导的 Windows App Runtime；以本次构建和启动错误判断缺件，不借用其他树的二进制。无播放的匿名检查台不需要 `libmpv-2.dll`，这不证明发布件或播放可用。纯文档的常规验收遵循文档规则；创建或修改本控制流程时须另外实跑它，不自动发布或刷新桌面快捷方式。
+
+Start 只启动 `--probe-shell inspect --screen=-2`。该[生产诊断入口](../../../src/Momoka.Shell/Program.cs)在 profile 迁移/真实设置加载前，取得共享诊断互斥锁并创建全新匿名目录；检查台用内存服务与假身份，无需真实账号或预置生产数据。不要追加 `--show-*`、`--self-check` 或其他探针。普通启动没有通用的隔离数据目录参数；不要臆造 `--data-dir`，也不要把改环境目录当隔离。
+
+Start 返回的 `ProbeRoot` 是本次临时目录，`Run` 是本树的持久证据目录；磁盘 session.json 将同一目录保存为 `EvidenceRoot`。就绪必须同时满足本次 PID、窗口句柄和 `logs/shell-probe-ready.txt` 内的 PID；再读实际窗口确认有「媒体库」「点外关闭（小表）」等检查台按钮和可用页面。进程存活或端口健康不等于可用。检查台一般等待 8 分钟；需要更长流程时拆成多次独立运行，不能拿超时后的树继续点击。
+
+设置和缓存各自隔离，但输入桌面和诊断互斥锁仍共享，不能并行驱动。Start 发现其他 Momoka 进程会拒绝；锁竞争失败须保留首份失败并等待占用释放，禁止结束他人进程。程序启动会按 [LogProbeArtifacts](../../../src/Momoka.Core/Diagnostics/LogProbeArtifacts.cs) 策略回收旧探针目录；重要的原日志须先归档，后续证据不要依赖原日志一直存在。
+
+## Doctor
+
+异常、窗口不符或恢复任务后，先运行这一项只读检查：
+
+```powershell
+& ./.claude/skills/momoka-verification/scripts/control.ps1 -Action Doctor -Run $verifyRun.Run
+```
+
+它核对回执中的进程、启动时刻、程序路径/哈希、隔离目录、就绪标记和 HWND。失败时停止输入，保留失败原因并按 Cleanup 结束本次实例。成功后仍须从 Computer Use 返回的窗口中选择本树程序，确认回执和实际窗口一致；Doctor 不证明功能、像素或登录已经通过。匿名实例没有真实鉴权前件。
+
+## Drive
+
+使用当前工具可用的官方 Computer Use，先读其安装的技能与 API。此环境使用持久 `node_repl` 的 `@oai/sky`；只通过它驱动 Windows 控件。先 `sky.list_apps()`/`sky.list_windows()`，按 Doctor 的程序路径和实际检查台内容选择唯一返回窗口，再 `sky.get_window({ id, app })`。禁止猜 HWND、复用旧窗口对象、硬编码 UI 树索引或按进程名选第一个窗口。
+
+```javascript
+if (!globalThis.sky) {
+  const { sky } = await import('@oai/sky');
+  globalThis.sky = sky;
+}
+nodeRepl.write(JSON.stringify(await sky.list_windows(), null, 2));
+```
+
+每次先 `sky.get_window_state({ window: targetWindow, include_text: true, include_screenshot: false })` 输出 UI 树并停止，阅读后在下一次调用用当轮返回的 `element_index` 执行一个 `sky.click`，立即重新抓树。输入前确认焦点，使用 `sky.type_text` 或 `sky.press_key`，再观察结果。实际名称与 AutomationId、前件和预期状态见[各功能配方](features/README.md)，不要用反射、内部 setter、`Invoke` 辅助函数或测试端点代替按钮/键盘动作。
+
+首次最小流程选[通用弹窗](features/dialogs.md)：检查台「点外关闭（小表）」→「内部点击」后弹窗仍在→「关闭」后弹窗消失→原页面仍在。检查台只提供匿名前件，弹窗交互使用真实 ContentDialog 与正常关闭路径。这条通过只覆盖对应子路径；点外取消、下拉和菜单必须另行操作才可记通过。项目禁止坐标导航，优先实际 UI 树中的控件；位置点击还须满足下文指针证据要求。
+
+## Evidence
+
+每轮证据放在 Start 返回的 `Run`，即当前树 `artifacts/verification/` 下唯一子目录。保存 `session.json`、Doctor 输出、动作和前后 UI 树、运行截图、断言结果和 Cleanup 回执。动作日志记录功能 ID、入口、输入、预期、实测、时间和所用窗口；截图需能辨认当前页面/状态。交付时给出实际目录，不用模板路径充当证据。工具自动展示的图像可作为会话截图证据；需要文件归档时按该工具允许的方式保存其截图产物，不能重新生成一张示意图。
+
+本环境 `state.screenshots` 的 `url` 是已返回截图的 data URL，可为证据存档而直接写入文件；不要为了查看图片再解码展示。将 Doctor 输出的实际 `Run` 设为当前 node_repl 的 `verifyEvidence` 后，保存最近一次状态（`evidenceStep` 每个动作使用不同文件名前缀）：
+
+```javascript
+var evidenceFs = await import('node:fs/promises');
+var evidenceStep = 'dialog-open';
+await evidenceFs.writeFile(verifyEvidence + '/' + evidenceStep + '.txt', state.accessibility?.tree || '');
+for (var imageIndex = 0; imageIndex < state.screenshots.length; imageIndex++) {
+  var captured = state.screenshots[imageIndex];
+  await evidenceFs.writeFile(verifyEvidence + '/' + evidenceStep + '-' + imageIndex + '.png',
+    Buffer.from(captured.url.split(',')[1], 'base64'));
+}
+```
+
+图片可能包含遮挡窗口。逐张确认目标内容可见；一次正确 UI 树配上被遮挡截图，不能算像素通过。若输入后有用户活动提示，先重读状态再决定下一步，未知动作不记通过。
+
+步骤和结果要同时保留。写入类功能另以只读方式重读持久值、文件或服务调用；仅成功提示不足。匿名替身仅在现有服务/系统边界使用，并逐项声明真实网络、服务端、播放、DPAPI 或安装环境等未覆盖范围。测试模式名称不自动意味着无副作用：核对实际使用的新 settings/cache 路径、内存传输边界及清理结果，禁止复制真实 token 验证脱敏。截图证明所拍页面；UI 树证明控件状态；源码检查证明接线，各自不能互相替代。
+
+## Cleanup
+
+优先通过当前树中「结束检查」（`InspectDone`）退出，接着始终运行：
+
+```powershell
+& ./.claude/skills/momoka-verification/scripts/control.ps1 -Action Cleanup -Run $verifyRun.Run
+Test-Path -LiteralPath (Join-Path $verifyRun.Run 'session.json')
+Get-ChildItem -LiteralPath $verifyRun.Run -Recurse -File
+```
+
+Cleanup 只处理本次回执匹配的实例，先归档本次日志，再移除属于该 PID 的匿名设置/缓存目录，保留证据目录。失败迭代也必须清理，禁止按进程名杀程序。PID 重用、路径或启动时刻不符时停止破坏性动作并报告，不能扩大清理范围。清理后核对进程退出、临时目录移除、截图/动作/UI 树和日志仍在；缺任一必需项就保留失败，不能把“已经退出”当测试通过。
+
+## Helpers
+
+[control.ps1](scripts/control.ps1) 的 Start/Doctor/Cleanup 调用如上；它管理生命周期与归档，不替代窗口的用户操作或功能断言。无桌面的边界回归和技能/地图内容检查入口：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-verification-control.ps1
+py tools/test_verification_skill.py
+```
+
+功能新增或入口变化时先维护 [features/README.md](features/README.md) 与对应配方，再跑受影响路径。通用维护命令为 `/maintain-verification-skill`；只有当前工具安装了该技能才能调用，缺失时按本技能维护地图和实证，不能声称已经运行。
 
 ## Select WinUI evidence by feature
 
@@ -96,9 +188,9 @@ Navigation and authorization follow CLAUDE.md. These are measurements from this 
 
 "Clicking outside closes the dialog" is pointer evidence; a probe calling `DialogDismiss.TryDismiss` proves the geometry and that `Hide()` yields `None`, not that the press reaches the handler. The framework moves `SmokeLayerBackground` into its own popup (Shell skill, “Dialogs close on outside click”), which is exactly how the 2026-10-29 attempt passed its own probe while the real click did nothing.
 
-Start the offline `--probe-shell inspect --screen=-2` on the Windows primary display. Open the 「点外关闭（小表）」 fixture (it stays open by itself), then click a control behind the dialog with `winapp ui click <automationId> -w <hwnd>` — real input at the element's centre — and confirm with the next `winapp ui inspect` that the dialog is gone and the page is unchanged (the click must not reach the control behind it). First click `InspectDialogInside`, choose a `ComboBox` option and click `InspectDialogMenuItem`; confirm the parent remains open. Reopen after an outside dismissal, and verify `CloseButton` still closes through its own path. Verify the HWND belongs to this run before injecting and follow [Moving the pointer, and proving it moved](#moving-the-pointer-and-proving-it-moved). Prefer an offline fixture button whose action has no server or media side effect.
+Start the offline `--probe-shell inspect --screen=-2` on the Windows primary display using Launch above. Follow the [dialog recipe](features/dialogs.md) with the current official Computer Use API. Open 「点外关闭（小表）」, first click `InspectDialogInside`, choose a `ComboBox` option and click `InspectDialogMenuItem`; confirm the parent remains open. For outside cancellation, use the latest screenshot to identify the app-owned mask over a harmless control behind the dialog, deliver a real press, then refresh the UI tree and require the dialog to be gone and the page unchanged (the press must not reach the underlying control). Reopen and verify `CloseButton` through its own path. Verify the HWND belongs to this run before input and follow [Moving the pointer, and proving it moved](#moving-the-pointer-and-proving-it-moved).
 
-Keep one checked UI workflow per run and release it with `winapp ui yield`; do not rely on stale foreground state or a process name shared with the user's app. Read dismissal from the parsed UI tree and verify capture encoding before comparing Chinese text. A returned click coordinate alone does not prove that the target handler received the input.
+Keep one checked UI workflow per run and finish with Cleanup above; do not rely on stale foreground state or a process name shared with the user's app. Read dismissal from the parsed UI tree and verify capture encoding before comparing Chinese text. A returned click coordinate alone does not prove that the target handler received the input.
 
 ## Screenshots — what property checks cannot see
 
