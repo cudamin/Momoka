@@ -33,8 +33,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(760, 850);
-            var request = fixture.LibraryRoot("匿名媒体库缩放", libraryId, "movies", fixture.Session.Capture())
-                with { Section = LibrarySection.Items };
+            var request = fixture.LibraryRoot("匿名媒体库缩放", libraryId, "movies", fixture.Session.Capture());
             Require(frame.Navigate(typeof(LibraryPage), request), "匿名媒体库导航失败");
             var page = (LibraryPage)frame.Content;
             await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == movies.Length);

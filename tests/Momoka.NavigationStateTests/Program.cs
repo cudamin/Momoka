@@ -145,9 +145,17 @@ internal static class Program
         {
             using var fixture = new Fixture();
             var library = new ShellNavigationProbe.LibraryFixture(fixture);
-            var request = library.LibraryRoot("电视节目", "library-a", "tvshows") with { Section = LibrarySection.Favorites };
-            Assert.Equal(new LibraryRequest { Services = fixture, Title = "电视节目", ParentId = "library-a",
-                CollectionType = "tvshows", Section = LibrarySection.Favorites }, request);
+            var root = library.LibraryRoot("电视节目", "library-a", "tvshows");
+            Assert.Equal(LibrarySection.Items, root.Section);
+            var request = root with { Section = LibrarySection.Favorites };
+            Assert.Equal(new LibraryRequest
+            {
+                Services = fixture,
+                Title = "电视节目",
+                ParentId = "library-a",
+                CollectionType = "tvshows",
+                Section = LibrarySection.Favorites
+            }, request);
             var frame = new Frame();
             Assert.True(ReferenceEquals(ShellNavigationProbe.Open(frame, request), frame.Content));
             request.ScrollOffset = 230;

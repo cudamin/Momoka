@@ -980,8 +980,7 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(760, 740);
         try
         {
-            var request = fixture.LibraryRoot("延迟加载分页", "delayed-page", "movies", fixture.Session.Capture())
-                with { Section = LibrarySection.Items };
+            var request = fixture.LibraryRoot("延迟加载分页", "delayed-page", "movies", fixture.Session.Capture());
             Require(frame.Navigate(typeof(LibraryPage), request), "匿名分页库导航失败");
             var page = (LibraryPage)frame.Content;
             var wall = Get<ItemsView>(page, "CardWall");
