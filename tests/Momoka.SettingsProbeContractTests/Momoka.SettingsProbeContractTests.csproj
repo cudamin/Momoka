@@ -86,7 +86,7 @@
             between(probe, "    private static void BeginSettingsFixtureVisit(SettingsPage page)", "\n    private async Task SettingsEntranceAsync()") +
             between(search, "    internal static bool SettingsHomeCardsMatch(IEnumerable<string> titles)", "\n}") +
             between(probe, "    private static Task WaitForSettingsRowsLoadedAsync(SettingsPage page, ItemsControl rows)", "    private static void AssertSettingsSettled(SettingsPage page)") +
-            between(shared, "    private static void Field(object target", "    private static async Task SettleAsync()") +
+            between(shared, "    private static void Field(object target", "    private static CancellationToken CurrentLoadToken") +
             between(shared, "    private sealed class FakeCapabilities", "    private sealed class FakeLauncher") +
             "\n    internal static async Task CheckEntrance(SettingsPage page, int width)\n    {\n" +
             "        var evidence = new List<string>();\n" +
