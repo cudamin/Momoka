@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.AniBt;
@@ -29,7 +30,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 {
     private const double FactsSideWidth = 288;
     private const double FactsColumnSpacing = 24;
-    private const double FactsStackedMaxWidth = 520;
     private const double FactsSideBreakpoint = 960;
 
     /// <summary>
@@ -188,7 +188,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
             DetailBackdropRoot.Margin = new Thickness(0, -lift, 0, 0);
     }
 
-    public static Thickness FactBorder(bool last) => last ? default : new Thickness(0, 0, 0, 1);
+    // 多个出品国家、公司和平台在同一格内自然折行，不让每个短名称都独占一整行。
+    public static string FactValue(string value) => value.ReplaceLineEndings(Localization.UiText.Translate("、"));
     public static Visibility FactVisibility(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility TextVisibility(string text) => FactVisibility(!string.IsNullOrWhiteSpace(text));
     public static Visibility ReleaseCountryVisibility(string country) => FactVisibility(country.Length > 0);
@@ -221,20 +222,14 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         FactsColumn.Width = side ? new GridLength(FactsSideWidth) : new GridLength(0);
         // 窄窗右列宽 0 时列间距也跟着归零：留 24 的话左列会比改动前窄一截，600 宽下的集行会被挤到换行。
         BodyRow.ColumnSpacing = side ? FactsColumnSpacing : 0;
-        HeroFacts.HorizontalAlignment = side ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        HeroFacts.Width = side ? FactsSideWidth : Math.Min(FactsStackedMaxWidth, width);
-        HeroFacts.Margin = side ? default : new Thickness(0, 0, 0, 8);
+        BodyRow.RowSpacing = side ? 0 : 8;
         MediaViewModel.WideLayout = side;
     }
 
     private void OnHeroSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        var compact = args.NewSize.Width < 580;
-        Grid.SetRow(HeroContent, compact ? 1 : 0);
-        Grid.SetColumn(HeroContent, compact ? 0 : 1);
-        Grid.SetColumnSpan(HeroContent, compact ? 2 : 1);
-        DetailPoster.Width = MediaViewModel.Plain ? 140 : compact ? CompactPosterWidth : PosterWidth;
-        DetailPoster.Height = MediaViewModel.Plain ? 210 : compact ? CompactPosterHeight : PosterHeight;
+        if (args.NewSize.Width == args.PreviousSize.Width) return;
+        ApplyHeroSizing();
         ApplyMaterialAppearance();
     }
 
@@ -297,14 +292,15 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     private void ApplyHeroSizing()
     {
         var plain = MediaViewModel.Plain;
-        HeroGrid.MinHeight = plain ? 0 : PosterHeight;
-        if (plain) { DetailPoster.Width = 140; DetailPoster.Height = 210; }
-        else
-        {
-            var compact = HeroGrid.ActualWidth < 580;
-            DetailPoster.Width = compact ? CompactPosterWidth : PosterWidth;
-            DetailPoster.Height = compact ? CompactPosterHeight : PosterHeight;
-        }
+        var width = HeroGrid.ActualWidth;
+        // 预留海报、两道栏距、更多键和约 200 DIP 的片名。再窄时文字移到下一行独占全宽。
+        var stacked = width < 440;
+        Grid.SetRow(HeroContent, stacked ? 1 : 0);
+        Grid.SetColumn(HeroContent, stacked ? 0 : 1);
+        Grid.SetColumnSpan(HeroContent, stacked ? 3 : 1);
+        HeroGrid.RowSpacing = stacked ? 16 : 0;
+        DetailPoster.Width = plain ? 140 : width < 580 ? CompactPosterWidth : PosterWidth;
+        DetailPoster.Height = plain ? 210 : width < 580 ? CompactPosterHeight : PosterHeight;
         HeroRow.Margin = plain ? default : new Thickness(0, HeroRowTop, 0, HeroRowBottom);
     }
 
@@ -364,7 +360,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 操作排右端的「更多」提供编辑和管理订阅的入口。
+    /// 头部右上角的「更多」提供编辑和管理订阅的入口。
     /// <para>
     /// **这一层不再折叠**（用户令 2026-10-12：「订阅页面的更多按钮不要折叠，去掉重复的选项」，随后指明说的是
     /// 「管理订阅」那一条）：原先「管理订阅」是一个 <c>MenuFlyoutSubItem</c>，摊开之后里面还有一条「暂停」一条
@@ -387,7 +383,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     /// </summary>
     internal MenuFlyout BuildMoreMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         MoviePilotSubscriptionMenu.Watch(menu, _request?.Service);
         var manage = ViewModel.CanWriteSelected;
         if (SubscriptionVisibility == Visibility.Visible)

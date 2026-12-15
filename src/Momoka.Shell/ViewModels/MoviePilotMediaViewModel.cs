@@ -375,11 +375,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public bool StoreWide => Plain && PageWidth >= DetailHero.StoreWideFloor;
 
     /// <summary>
-    /// 商店模式下头部尾部至少要补多高，右侧剧照／预告才不会压到下面那些卡片。
+    /// 商店宽版给右侧剧照／预告留出高度。窄版只有装饰背景，内容卡紧跟操作排。
     /// 同媒体详情页 <c>DetailViewModel.TailMinHeight</c>：内容已经高过画面时返回 0；
     /// 预告那排控制键 2026-11-18 起在画框里面，不再让位。
     /// </summary>
-    public double StoreTailHeight => Plain && (Backdrop is not null || TrailerSubject is not null)
+    public double StoreTailHeight => StoreWide && (Backdrop is not null || TrailerSubject is not null)
         ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)
         : 0;
 

@@ -12,7 +12,9 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void UpdateOverviewWidth()
     {
-        var width = StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient);
+        var width = MediaViewModel.Plain
+            ? StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient)
+            : (double)Application.Current.Resources["EgProseWidth"];
         if (HeroOverviewText.MaxWidth != width) HeroOverviewText.MaxWidth = width;
     }
 

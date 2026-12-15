@@ -49,6 +49,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
             Assert.Equal("520", (string?)text.Attribute("MaxWidth"));
             Assert.Contains("StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient)", Source("Views/MoviePilotSubscriptionPage.Store.cs"));
+            Assert.DoesNotContain("HeroOverviewText.MaxWidth =", Source("Views/MoviePilotSubscriptionPage.xaml.cs"));
             Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
             Assert.Null(text.Attribute("Width"));
             Assert.Null(text.Attribute("Height"));
@@ -69,7 +70,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.True(order.IndexOf(tail) < order.IndexOf(Named("BodySheet")), "尾部没有排在正文纸面之前");
 
             var viewModel = Source("ViewModels/MoviePilotMediaViewModel.cs");
-            Assert.Contains("public double StoreTailHeight => Plain && (Backdrop is not null || TrailerSubject is not null)", viewModel);
+            Assert.Contains("public double StoreTailHeight => StoreWide && (Backdrop is not null || TrailerSubject is not null)", viewModel);
             Assert.Contains("DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)", viewModel);
             Assert.Contains("OnPropertyChanged(nameof(StoreTailHeight));", viewModel);
         });

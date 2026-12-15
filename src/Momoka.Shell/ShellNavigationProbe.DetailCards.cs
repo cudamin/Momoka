@@ -564,7 +564,7 @@ internal sealed partial class ShellNavigationProbe
         Require(side ? Math.Abs(facts.ActualWidth - 288) < 1 && Grid.GetRow(flow) == 0
             : Grid.GetRow(flow) == 1 && Grid.GetRow(facts) == 0
                 && Math.Abs(flowBox.Top - factsBox.Bottom - row.RowSpacing - facts.Margin.Bottom - flow.Margin.Top) < 1
-                && Math.Abs(facts.ActualWidth - Math.Min(520, row.ActualWidth)) < 1,
+                && Math.Abs(facts.ActualWidth - row.ActualWidth) < 1,
             "订阅资料列宽度或窄窗堆叠顺序与间距错误");
         foreach (var name in names)
         {

@@ -1,3 +1,14 @@
+## 2026-12-15 MoviePilot 订阅详情评分卡与更多菜单（批次 278，已合入本地 master）
+
+- 分支 `dsh-9a750b68-d990` 位于 `.agents/worktrees/dsh-9a750b68-d990`，基点 `f94b78b`。`2810774` 增加订阅详情实屏入口，原 MoviePilot 分区仍运行同三项。`435f0f7` 让资料卡随正文宽度重排，把「更多」移到右上角。以分支末次提交 `48a57fd` 合入 `45c687c`，未推送、未发布。
+- 合并时保留主树已集中到 `ShellNavigationProbe.cs` 的分区注册。三条订阅详情用例既能单跑，也能随 MoviePilot 整组运行。商店模式按第 277 批的图底规则调整剧情宽度，切回沉浸模式恢复正文宽度上限。首次页面契约 524/525，修正初始限宽并移除重复赋值后 525/525，补了切换模式的实窗断言。
+- 主树使用同一组构建和测试命令，Shell、主测试和四个专项构建均为 0 警告、0 错误。主测试八组 228/228，订阅状态在沙箱返回 0x80070032 后使用本机同一构建重跑 49/49，订阅回归 163/163，布局 106/106，订阅设置 85/85，架构 10/10。门禁自测 54 项及脚本检查通过。六个项目改动文件的空白检查退出 0，Shell 有工作区加载提示。日志位于 `artifacts/subscription-merge-278/`，原分支下述产物的归档根目录为其中的 `source/`，校验清单见 `source-sha256.csv`。
+- 主树整合后的 x64 Release 开发件用 `tools/probe-gate.ps1 -Exe <本树程序> -Section moviepilot-subscription-detail,detail-layout -Screen 0 -Strict -CopyScreenshots` 运行，主屏 5/5。两组范围和程序摘要已核对，截图可见 360 与 1136 DIP 菜单、各档分列、长公司名换行、1420 DIP 右栏和剧情随图底位置收放。见 `artifacts/probes/merge-278-detail/`。
+- 原分支 `dotnet build <项目> -c Release -p:Platform=x64 --no-restore -warnaserror` 编译 Shell 和主测试，均为 0 警告、0 错误，两处 Core 摘要相同。`moviepilot-subscription-page-state-fixture` 47/47，`moviepilot-subscription-fixture` 161/161，启动参数、详情、订阅、外观与结构等八组 225/225。`dotnet run --project tests/<专项> -c Release --no-build --no-restore` 运行页面契约 507/507、布局 106/106、订阅设置 85/85，架构专项传入本树 Shell 程序集后 10/10。各组有重叠，日志在 `artifacts/subscription-layout/final/`。`tools/probe-gate.ps1 -Mode selftest` 51 项通过，包含拒绝将详情报告当作整个 MoviePilot 报告。
+- 原分支 x64 Release 开发件按[订阅详情实屏命令](docs/开发与验证.md#现行规范先读这里)运行，主屏严格检查 3/3。匿名电影详情在 520、760、1136 DIP 下分别排成一、二、三列，1420 DIP 恢复右栏。503–505 DIP 检查片名换行边界，360 和 1136 DIP 下右上角菜单均完整展开。剧集详情中长公司名在行内换行，12 张演员卡片等图时有流光，图片到达后停止。
+- 复核 `artifacts/probes/subscription-r5/` 的 9 张截图，程序、程序集、报告和范围清单的摘要均与回执一致。回执生成于 09:42（北京时间），早于两次提交。此处仅记原分支存档。
+- 较早的 `artifacts/probes/subscription-r3/` 整个 MoviePilot 分区为 36/39。演员流光检查改为逐个核对当前列表索引，已在详情分区通过。另两项未复测，分别是首页混排时轮播折叠阈值从 1128.8 变为 0，以及剧资源整理清单等待排序菜单展开超时。跨屏缩放、物理键鼠、触摸、读屏、高对比度和真实服务未验证。
+
 ## 2026-12-15 订阅与媒体详情剧情宽度（批次 277，原分支编号 273，已合入本地 master）
 
 在本地 master 的 `1e0118b` 上合入 `dsh-c7afdd5d-5ae2`（工作树 `.agents/worktrees/dsh-c7afdd5d-5ae2`，基点 `f94b78b`，产品与测试提交 `8ceb68b`，末次提交 `574c8ae`）。保留主页动态封面说明。批次 273 已用于重复实现精简，剧情自适应顺延为 277，见[待交付批次](docs/待交付批次.md)。本条仍开放。

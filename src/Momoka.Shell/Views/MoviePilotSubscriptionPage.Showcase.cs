@@ -21,7 +21,7 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void PrepareActionAppearance()
     {
-        foreach (var button in DetailActions.Children.OfType<Button>())
+        foreach (var button in DetailActions.Children.OfType<Button>().Append(MoreActions))
             _actionBackgrounds.Add(ControlBackgroundBrushes.ForDetail(button, lightSurface: true));
         ApplyMaterialAppearance();
     }

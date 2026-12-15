@@ -19,6 +19,7 @@ public static class ShellProbeSections
     public const string Person = "person";
     public const string Search = "search";
     public const string MoviePilot = "moviepilot";
+    public const string MoviePilotSubscriptionDetail = "moviepilot-subscription-detail";
     public const string MoviePilotResources = "moviepilot-resources";
     public const string MoviePilotClientFeatures = "moviepilot-client-features";
     public const string Calendar = "calendar";
@@ -44,7 +45,7 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles,
+        Shell, Settings, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>
@@ -56,6 +57,7 @@ public static class ShellProbeSections
             Library when selected.Contains(LibraryControls) => LibraryControls,
             DetailCards when selected.Contains(DetailLayout) => DetailLayout,
             Music when selected.Contains(MusicControls) => MusicControls,
+            MoviePilotSubscriptionDetail when selected.Contains(MoviePilot) => MoviePilot,
             _ => section
         };
     }
