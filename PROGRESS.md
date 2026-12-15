@@ -1,3 +1,10 @@
+## 2026-12-15 GitHub 仓库封面（已合并）
+
+工作树 `.codex/worktrees/momoka-social-cover/Momoka`，分支 `codex/momoka-social-cover`，基于 `5d9138e`，封面提交 `4dcb542`。用原创山湖插画和两行文字替换多张截图。已合入本地 master，未上传 GitHub。
+
+- 运行 `py -3 -B assets/readme/create_social_preview.py` 生成[封面](assets/readme/social-preview.jpg)，JPEG 为 1280×640、192521 字节。[无字底图](assets/readme/social-landscape.png)可单独复用。
+- 运行 `py -3 -B tests/test_social_preview.py -v`，2 项通过。旧图在 725×274 和 360×136 居中裁切时都切到品牌行，新图两档均可见完整标题、副标题和播放标志。已查看按原截图尺寸合成的本地预览。
+
 ## 2026-12-15 GitHub 主页横幅（已合并）
 
 工作树 ~/.codex/worktrees/momoka-readme-banner/Momoka，分支 codex/momoka-readme-banner。以远端 da4b5e3 为起点，52847cc 的 README.md 和 assets/readme/banner.jpg 已推至 GitHub master 并回读文件和图片哈希；本地主树现合入分支末次提交 9ac6334。本记录和专项测试随分支保存在本地。
