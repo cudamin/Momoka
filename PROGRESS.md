@@ -1,3 +1,9 @@
+## 2026-12-15 GitHub 主页横幅（已合并）
+
+工作树 ~/.codex/worktrees/momoka-readme-banner/Momoka，分支 codex/momoka-readme-banner。以远端 da4b5e3 为起点，52847cc 的 README.md 和 assets/readme/banner.jpg 已推至 GitHub master 并回读文件和图片哈希；本地主树现合入分支末次提交 9ac6334。本记录和专项测试随分支保存在本地。
+
+在本树运行 py -3 -B tests/test_readme_banner.py，检查首屏介绍、原有链接和正文、已核对的 1280×480 横幅，拒绝错误路径、缺失链接和图片变动。文档链接、命令语法、服务支持、审查文档及格式检查均通过。
+
 ## 2026-12-15 工作树清理与回收站事故修复（批次 271／273／274／278／279 来源分支）
 
 - **事故。** 另一个 WorkBuddy 会话（任务目录 `2026-12-15-19-48-43`）从 20:08 起对 `.agents/worktrees/dsh-4c51dfae-4b4e`、`dsh-9330184a-fe43`、`dsh-9a750b68-d990` 反复执行 `git clean -ffdx`。本机工具沙箱的删除钩子（tsbx.dll）把目录删除逐项送进当前用户的 Windows 回收站，到 22:33 累积约 125 万条（598,964 个 `$I` 条目），Explorer 与 `Clear-RecycleBin` 都删不掉。已终止失控的 git clean 与反复重发命令的旧会话进程树（WorkBuddy 5.13.1 及其 sandbox-center）；主树与 `frontend-polish` 工作树保留。

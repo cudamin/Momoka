@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="assets/app-icon.png" alt="Momoka 应用图标" width="96" height="96">
+<img src="assets/readme/banner.jpg" alt="Momoka · Windows 媒体客户端" width="100%">
 
-# Momoka
-
-**Windows 端播放、订阅、下载、刮削与文件管理一体化媒体客户端**
+**用 Windows 看飞牛影视、Emby 和 Jellyfin，接入 MoviePilot 管理订阅和下载。**
 
 [English](README_EN.md) · [微软商店](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN) · [GitHub Releases](https://github.com/cudamin/Momoka/releases) · [问题反馈](https://github.com/cudamin/Momoka/issues) · [Telegram](https://t.me/Ebizuka_Tomo) · [QQ群](https://qm.qq.com/q/vXph3vMyFW)
 
