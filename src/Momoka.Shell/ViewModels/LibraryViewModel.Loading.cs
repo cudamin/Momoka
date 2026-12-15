@@ -590,8 +590,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             request.BrowseGroup = null;
         }
         RestoreSort();
-        RestoreFilters();
         RestoreDisplay();
+        RestoreFilters(); // Plex 会在这里按当前显示设置核对锚点。
         if (!CanFilterByAlpha) ClearAlphaPrefix();
         RefreshBrowseChrome();
         EnsureRecentSearches();

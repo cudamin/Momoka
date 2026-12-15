@@ -60,7 +60,19 @@ public sealed partial class LibraryViewModel
         PlexFilterError = "";
         _plexFilters = IsPlex && MemoryKey() is { } key && Settings.Ui.PlexFilters.TryGetValue(key, out var saved)
             ? saved.Clone() : new();
+        if (IsPlexSection && _scope is { IsAvailable: true } scope && _request?.PlexReturnCatalog is { } prior
+            && prior.Source == SnapshotSource.Of(scope) && prior.Revision == scope.PermissionRevision
+            && prior.Catalog.SectionId == _request.ParentId)
+            ApplyPlexCatalog(prior.Catalog);
         _plexSelectionOperations.Clear();
+    }
+
+    private void ApplyPlexCatalog(PlexLibraryCatalog catalog)
+    {
+        PlexCatalog = catalog;
+        if (_plexFilters.Type.Length > 0 && _plexFilters.HasConditions) return;
+        _plexFilters.Type = catalog.Types.FirstOrDefault()?.Id ?? "";
+        _plexFilters.TypeIsExplicit = false;
     }
 
     /// <summary>Cancel/Resume is also used by LibraryPage.ApplySource, before its first load.</summary>
@@ -106,15 +118,12 @@ public sealed partial class LibraryViewModel
         PlexFilterError = "";
         try
         {
+            var revision = scope.PermissionRevision;
             var catalog = await scope.ExecuteAsync((client, ct) => client.GetPlexLibraryCatalogAsync(section, ct, refresh), token).ConfigureAwait(true);
             if (!PlexCurrent(scope, request, epoch, token)) return;
-            PlexCatalog = catalog;
+            request.PlexReturnCatalog = (SnapshotSource.Of(scope), revision, catalog);
+            ApplyPlexCatalog(catalog);
             _plexRefreshCatalog = false;
-            if (_plexFilters.Type.Length == 0)
-            {
-                _plexFilters.Type = catalog.Types.FirstOrDefault()?.Id ?? "";
-                _plexFilters.TypeIsExplicit = false;
-            }
             PlexTypes.Clear();
             foreach (var type in catalog.Types) PlexTypes.Add(new(type.Id, type.Title));
             _plexTypeRestoring = true;
@@ -133,6 +142,11 @@ public sealed partial class LibraryViewModel
                 PlexFilterError = "读取 Plex 筛选目录失败，可重试。";
                 PlexFilterRows.Clear();
                 if (PlexCatalog is not null) BuildPlexRecoveryRows();
+                else
+                {
+                    request.PlexReturnCatalog = null;
+                    RestorePlexSort();
+                }
                 Report("读取 Plex 筛选目录失败", error);
             }
         }

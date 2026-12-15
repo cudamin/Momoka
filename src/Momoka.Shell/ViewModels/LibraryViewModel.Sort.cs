@@ -456,7 +456,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         _fnNasFilters.Clear();
         FnNasFilterRows.Clear();
         FnNasFilterOpen = false;
-        ShowFilterState();
     }
 
     /// <summary>

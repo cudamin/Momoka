@@ -73,6 +73,9 @@ internal sealed record LibraryRequest
 
     public int LoadedCount { get; set; }
 
+    // 返回时先按上次的目录还原自动类型和排序，后台仍会重读目录。
+    internal (SnapshotSource Source, long Revision, Plex.PlexLibraryCatalog Catalog)? PlexReturnCatalog { get; set; }
+
     /// <summary>Scroll anchor belongs to this exact source/query generation, never to a new sort or login.</summary>
     public string? AnchorQueryKey { get; set; }
     public int AnchorIndex { get; set; } = -1;
