@@ -1,9 +1,18 @@
-## 2026-12-16 商店详情无背景时回退艺术图（待合入）
+## 2026-12-16 工作树删除减少回收站堆积（分支已验证，待合并）
 
-- 分支 `codex/store-detail-artwork-fallback`，工作树 `C:\Users\89400\.codex\worktrees\1c5e\Momoka`。本地提交 `a5340fe`：商店详情在条目没有任何背景候选时临时进入艺术图档，不修改用户偏好；候选沿用 `ItemArtwork.Hero`，包含背景图、缩略图及集／季继承的剧集背景。沉浸详情不启用该回退。
-- 本次 Release x64 Shell 与 Tests 构建均为 0 警告、0 错误。当前 Shell DLL 上 `detail-action-readiness-fixture` 通过 **115/115**；主测试通过 **5963/5963**，0 失败、0 跳过。`git diff --check` 与 `tools/check-diff.ps1` 通过（11 个实现／测试文件）。
-- `tools/probe-gate.ps1 -Section detail-cards -Exe <本树 Momoka.exe> -CopyScreenshots` 的报告 `artifacts/probes/20261216-160638-detail-cards/summary.json` 记录主屏 **3/3** 通过；回退画面为 `artifacts/probes/20261216-160638-detail-cards/screens/logs/store-detail-no-backdrop-artwork-fallback-screen.png`。重建后的 EXE 与 DLL SHA-256 均和探针回执一致。截图是匿名探针 UI，不代表真实媒体服务器数据。
-- 尚未合入主树、未推送或发布；真实服务数据、跨设备／读屏及全量探针未覆盖。
+- **范围与状态。** 工作树 `C:/Users/89400/.codex/worktrees/worktree-cleanup/Momoka`，分支 `codex/worktree-cleanup`，基线 `3dee180`。本条与清理工具实现同一提交，提交可由 `git log -1 --oneline codex/worktree-cleanup` 查询。尚未合入 master、推送或发布，主树原有未提交内容未改动。
+- **重复错误与处理。** 2026-12-15 三棵工作树被反复逐项清理，事故过程见本文件同日记录。保留 `tools/remove-worktree.ps1` 为统一入口，移除暂存不可用时在原路径直接递归删除的回退。实际删除收进模块私有函数，仅在整树移动到当前用户回收站暂存目录后调用。普通目录省去全量只读扫描，只有遇到访问拒绝且找到只读属性时重试。PowerShell 参数不能约束文档中的 shell 示例，因此另用政策检查器拦截常见等价危险命令并在错误中给出统一入口，Windows CI 运行同一本地回归脚本。
+- **目标与恢复保护。** 按 Git 登记核对实际目标和 HEAD，拒绝主树、master 工作树、锁定、未合入或有未提交及未跟踪内容的目录，支持中文空格及工具自有工作树路径。分支参数必须匹配实际分支，省略参数仍核对 HEAD。暂存失败保留原目录，删除失败尝试恢复剩余内容，原路径被占用或恢复失败时报告暂存位置。已删除的文件不能恢复。
+- **行为实证。** `tools/test-remove-worktree.ps1` 在本树 PowerShell 7.7.0 与 Windows PowerShell 5.1 各 **27/27 通过**，覆盖正常清理、只读重试、各项拒绝、部分删除、空操作、原路径占用和重解析暂存目录。两轮均包含夹具自清理，回收站条目 **16→16**，旧 `$RZZDEL_*` 暂存目录 **10→10**。日志为 `artifacts/worktree-cleanup-validation-20261216/regression-pwsh-final.log` 与 `regression-windows-powershell-final.log`。
+- **同条件性能。** Windows 10.0.26300、PowerShell 7.7.0、.NET 11.0.0，每组 2048 个 256 字节普通文件、64 个子目录，无只读文件，3 轮交替，计时包含整树移动及删除、不含造夹具。旧路径始终先扫描只读属性，中位 **668.789 毫秒**，本次默认路径 **549.580 毫秒**，耗时减少 **17.82%**，回收站仍为 16 条。可重复脚本 `artifacts/worktree-cleanup-validation-20261216/benchmark.ps1`，原始 JSON 与日志同目录，标识 `f8cf51ea24b94c4a82e196ffd7bc5ac1`。结果只覆盖该夹具，未用百万文件重跑。
+- **检查与边界。** `py tools/check-main-tree-policy.py --self-test` 通过，拒绝 **956** 个反例，其中包含历史事故命令文本及等价写法，未执行危险命令。文档链接、Agent 文档、命令解析、脚本格式、报告凭据及 Git 差异格式检查均通过。远端 Windows CI 已接入但本轮未触发，未运行产品构建、探针或发布。
+- **隔离试验记录。** 前期在匿名临时仓库误运行旧脚本，删除了该临时工作树和临时分支，主树及实际用户工作树未被删除。旧脚本回执保存在 `artifacts/worktree-cleanup-validation-20261216/earlier-isolated-trial.log`。后续删除回归仅操作匿名夹具，现有 10 个旧暂存目录未清理。首轮新脚本因 `Get-Command git` 返回多个可执行路径失败，已固定取首个并通过两种 PowerShell 回归。
+
+## 2026-12-16 音乐播放详情页标题栏隐藏导航开关并换主页按钮（已合并本地 master，待统一验收）
+
+- **用户令与合并。** 用户令「合并这个分支到主树」。来源工作树 `C:/Users/89400/.gemini/antigravity/worktrees/Momoka/orbital_ray_hovers_12h50`，分支 `orbital_ray_hovers_12h50`（基点 `46f494e`），源工作树里的未提交改动先在分支提交 `5332da1`，主树 `master` 以快进方式合入 `5332da1`（`46f494e..5332da1`），无冲突；主树同时存在另一会话的未提交改动，本次合并没有触碰或提交它们。未推送、未发布、未刷新快捷方式。源工作树同名分支已无独有提交与未提交改动，登记待清理（确认无会话占用后走 `tools/remove-worktree.ps1`）。
+- **改了什么。** 音乐播放详情页打开时，标题栏隐藏打开导航（侧栏折叠）按钮与返回、前进按钮，左上角返回位换成 20 字形主页按钮且在播放页打开期间始终可点；点主页按钮收起播放页并回到主页；收起播放页后标题栏恢复原状。`SidebarShown` 将播放页打开计入、新增 `SidebarPaneShown` 仍要求内容区可见，侧栏宿主、悬停预览、拖动调宽、折叠键与栏内条目只在浏览态生效；播放页打开时主页标题头不再按 Hidden 收起。Shell 探针音乐分区新增「音乐播放详情页标题栏隐藏导航开关并将返回换为主页」（音乐库进播放页、收起恢复、点主页回主页、主页直开播放页再收起），`ToolbarIconTests` 新增同名源码契约。登记[待交付批次 281](docs/待交付批次.md#281-音乐播放详情页标题栏隐藏导航开关并换主页按钮2026-12-16已合入本地-master待统一验收)。
+- **验证。** 源工作树 Release 构建产物（13:18:44）：`tools/probe-gate.ps1 -Section music-layout` **3/3 通过**（`artifacts/probes/20261216-131924-music-layout`，新增标题栏用例通过）；`toolbar-icon-fixture` **21/21 通过**。主树快进合入后（工作区同时含有另一会话未提交的轮播默认改动）：`dotnet build ./src/Momoka.Shell/Momoka.Shell.csproj -c Release --no-restore` **0 警告 0 错误**，`dotnet build ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` **0 警告 0 错误**，`toolbar-icon-fixture` **21/21 通过**（含新增契约）。按「仅合并不触发全量验证、探针或发布」未在主树重跑探针；分支证据只覆盖分支代码，交付时按最终代码重跑。
 
 ## 2026-12-16 用户令关闭全台账开放条目（86 条，未经验证）
 

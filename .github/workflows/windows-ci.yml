@@ -54,6 +54,10 @@ jobs:
         shell: pwsh
         run: python .\tools\check-main-tree-policy.py --self-test
 
+      - name: Check worktree cleanup behavior
+        shell: pwsh
+        run: .\tools\test-remove-worktree.ps1
+
       - name: Run repository checks
         shell: pwsh
         run: |

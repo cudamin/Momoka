@@ -29,7 +29,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 | 规则 | 执行 |
 | --- | --- |
 | 发布、切换候选件或生成发行包前，`docs/待交付批次.md` 必须有本版交付记录，逐条列出本轮纳入批次并写明「本条关闭」或「本条仍开放」。只写交付汇总、不逐条销账，视为未完成。 | `tools/check-release-ledger.py`；`tools/promote-publish.ps1`、`tools/installer.ps1`、`tools/publish.ps1` 的打包路径在缺失时退出 1。 |
-| 删除工作树只走 `tools/remove-worktree.ps1`；禁止对工作树或大目录用 `git clean -ffdx`、`Remove-Item -Recurse` 或 `rm -rf`（本机工具沙箱的删除钩子会把每一项送进 Windows 回收站）。 | `tools/check-main-tree-policy.py --self-test`（规则片段与危险命令扫描）；`tools/test-remove-worktree.ps1`。 |
+| 删除工作树只走 `tools/remove-worktree.ps1`，无法整树暂存时停止。禁止对工作树或大目录用 `git clean -ffdx`、`Remove-Item -Recurse` 或 `rm -rf`，以免逐项进入 Windows 回收站。 | `tools/check-main-tree-policy.py --self-test` 检查操作示例，Windows CI 运行 `tools/test-remove-worktree.ps1` 验证删除、失败恢复和回收站变化。 |
 
 ## 按改动内容查阅规则
 

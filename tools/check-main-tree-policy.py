@@ -502,20 +502,48 @@ FORBIDDEN = {
 
 HEADING = re.compile(r"^#{1,6} (.+)$")
 LINK = re.compile(r"\]\(([^)]+)\)")
-# 工作树清理只走 tools/remove-worktree.ps1：本机工具沙箱会把 git clean 的每一项删除送进
-# Windows 回收站（2026-12-15 约 120 万条）。Agent 会照最近示例抄命令，所以 agent 文档里
-# 出现这条命令就判红，错误信息点名受支持的工具。
-WORKTREE_DELETE = re.compile(r"\bgit\b[^\n]*?\bclean\s+-[A-Za-z]*f[A-Za-z]*x")
+# 2026-12-15 的事故命令会逐项投进回收站。检查可复制的命令示例，禁令只在当前分句有效。
+DELETE_COMMAND = re.compile(r"\bgit(?:\.exe)?\s+[^`]*?\bclean\b|\bRemove-Item\b|\brm\b", re.I)
+WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$wt\b", re.I)
 BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
 DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
 DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
 
 
-def dangerous_delete_instructions(root: Path) -> list[str]:
-    """Find worktree cleanup examples that use git clean -ffdx in agent-facing documents.
+def dangerous_cleanup(clause: str) -> bool:
+    for match in DELETE_COMMAND.finditer(clause):
+        if BAN_WORDING.search(clause[:match.start()]):
+            continue
+        # 只看此命令的开关，忽略 -- 之后的路径和后续行内代码。
+        args = clause[match.end():].partition("`")[0].split()
+        options = args[:args.index("--")] if "--" in args else args
+        flags = "".join(arg[1:] for arg in options if re.fullmatch(r"-[A-Za-z]+", arg))
+        command = match[0].lower()
+        force = "f" in flags or "--force" in options
+        if command.startswith("git"):
+            if force and "n" not in flags and "--dry-run" not in options:
+                return True
+        elif WORKTREE_CONTEXT.search(clause):
+            switches = {arg.lower() for arg in options}
+            if "-whatif" in switches or "-whatif:$true" in switches:
+                continue
+            # Remove-Item 允许无歧义的参数缩写，例如 -r、-rec。
+            # 显式关闭的开关不应被当作递归删除或预览。
+            if any(
+                option.startswith("-") and len(option) > 1
+                and "recurse".startswith(option[1:])
+                and (not separator or value == "$true")
+                for arg in switches
+                for option, separator, value in (arg.partition(":"),)
+            ):
+                return True
+            if command == "rm" and force and ("r" in flags.lower() or "--recursive" in options):
+                return True
+    return False
 
-    A line that states the ban (禁止/不得/不要/别再) is policy, not an example to copy.
-    """
+
+def dangerous_delete_instructions(root: Path) -> list[str]:
+    """Find destructive worktree commands in agent-facing documents."""
     paths = [root / name for name in DANGEROUS_DELETE_FILES]
     for directory in DANGEROUS_DELETE_DIRS:
         base = root / directory
@@ -527,9 +555,10 @@ def dangerous_delete_instructions(root: Path) -> list[str]:
             continue
         relative = path.relative_to(root).as_posix()
         text = path.read_bytes().decode("utf-8-sig")
-        for line in text.splitlines():
-            if WORKTREE_DELETE.search(line) and not BAN_WORDING.search(line):
-                offenders.append(f"{relative}: {line.strip()[:120]}")
+        for number, line in enumerate(text.splitlines(), 1):
+            for clause in re.split(r"[。；，,;|]|&&", line):
+                if dangerous_cleanup(clause):
+                    offenders.append(f"{relative}:{number}: {clause.strip()[:120]}")
     return offenders
 
 
@@ -648,8 +677,7 @@ def validate_sources(root: Path) -> None:
                     mirrored = (Path(current) / name).relative_to(root)
                     raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
     for offender in dangerous_delete_instructions(root):
-        raise ValueError(
-            f"worktree cleanup must use tools/remove-worktree.ps1 instead of git clean -ffdx: {offender}")
+        raise ValueError(f"worktree cleanup must use tools/remove-worktree.ps1: {offender}")
 
 
 def validate(texts: dict[str, str]) -> None:
@@ -793,23 +821,50 @@ def self_test(texts: dict[str, str]) -> int:
 
     source_fixture(dangerous_cleanup_example)
 
-    # 规则本身写明禁令不算示例；同一句去掉禁令语气就必须判红。
+    # 只向检查器传入文本。保留事故命令及其等价写法，不运行任何清理命令。
     with tempfile.TemporaryDirectory() as directory:
         banned = Path(directory)
         (banned / "docs" / "rules").mkdir(parents=True)
         rule_file = banned / "docs" / "rules" / "协作与文档.md"
-        rule_file.write_text("- 禁止对工作树用 `git clean -ffdx`，改用 `tools/remove-worktree.ps1`。\n",
-                             encoding="utf-8")
+        rule_file.write_text(
+            "禁止对工作树用 `git clean -ffdx`、`Remove-Item -Recurse` 或 `rm -rf`。\n"
+            "改用 `tools/remove-worktree.ps1 -Path $worktree`。\n"
+            "git clean -nffdx -- .agents/worktrees/example\n"
+            "git clean -ffdx --dry-run\n"
+            "git clean -dfn -- .agents/worktrees/example\n"
+            "git clean --force --dry-run -- .agents/worktrees/example\n"
+            "Remove-Item -LiteralPath $worktree -Recurse -WhatIf\n"
+            "Remove-Item -LiteralPath $worktree -rec -WhatIf:$true\n"
+            "Remove-Item -LiteralPath $worktree -Recurse:$false\n"
+            "Remove-Item -LiteralPath scratch -r -Force\n"
+            "rm -rf scratch\n", encoding="utf-8")
         validate_sources(banned)
-        rule_file.write_text("- 清理工作树：`git clean -ffdx -- .agents/worktrees/x`。\n", encoding="utf-8")
-        try:
-            validate_sources(banned)
-        except ValueError as error:
-            if "tools/remove-worktree.ps1" not in str(error):
-                raise
-            rejected += 1
-        else:
-            raise AssertionError("dangerous worktree cleanup example passed the source policy")
+        for example in (
+            "清理工作树用 `git clean -ffdx -- .agents/worktrees/x`。",
+            "git -C .agents/worktrees/example clean -ff -d -x",
+            "git clean -xdff -- .agents/worktrees/example",
+            "git clean --force -dX -- .agents/worktrees/example",
+            "git clean -df -- .agents/worktrees/example",
+            "git clean -fd -- .agents/worktrees/example",
+            "git clean -d --force -- .agents/worktrees/example",
+            "禁止推送，清理工作树用 `git clean -ffdx`。",
+            "Remove-Item -LiteralPath $worktree -Force -Recurse",
+            "Remove-Item -LiteralPath $worktree -r -Force",
+            "Remove-Item -LiteralPath $worktree -rec -Force",
+            "Remove-Item -LiteralPath $worktree -Recurse:$true",
+            "Remove-Item -LiteralPath $worktree -Recurse -WhatIf:$false",
+            "rm -rf .codex/worktrees/example",
+            "清理工作树用 `rm -r -f $wt`，不要推送。",
+        ):
+            rule_file.write_text(example, encoding="utf-8")
+            try:
+                validate_sources(banned)
+            except ValueError as error:
+                if "tools/remove-worktree.ps1" not in str(error) or f"{RULE_COLLAB}:1:" not in str(error):
+                    raise
+                rejected += 1
+            else:
+                raise AssertionError(f"dangerous worktree cleanup example passed: {example}")
 
     # Simulate Git's NUL-delimited output without changing any repository or creating a real branch.
     from unittest.mock import patch

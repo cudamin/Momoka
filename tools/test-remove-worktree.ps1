@@ -4,6 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
+
 # tools/remove-worktree.ps1 的离线回归：临时 git 仓库里建分支和工作树，
 # 验证未合入、工作树不干净时拒绝，合入且干净后删除成功、分支与登记一并清掉，
 # 且整个过程不往当前用户的 Windows 回收站新增条目（本机工具沙箱的删除钩子会回收）。
@@ -12,7 +14,6 @@ Set-StrictMode -Version Latest
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $tool = Join-Path $PSScriptRoot 'remove-worktree.ps1'
 $root = Join-Path $repo ('artifacts\worktree-tool-tests\' + [guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $root
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $recycle = Join-Path ([IO.Path]::GetPathRoot($repo)) ("`$Recycle.Bin\$sid")
 $passed = 0
@@ -25,16 +26,17 @@ function Check([bool]$Condition, [string]$Name) {
 
 function Remove-TestRoot([string]$Target) {
     if (-not (Test-Path -LiteralPath $Target)) { return }
-    Get-ChildItem -LiteralPath $Target -Recurse -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Attributes -band [IO.FileAttributes]::ReadOnly } |
-        ForEach-Object { $_.Attributes = $_.Attributes -bxor [IO.FileAttributes]::ReadOnly }
-    if (Test-Path -LiteralPath $recycle -PathType Container) {
-        $holding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
-        [IO.Directory]::Move($Target, $holding)
-        [IO.Directory]::Delete($holding, $true)
-    } else {
-        [IO.Directory]::Delete($Target, $true)
+    $null = Remove-TestDirectory $Target
+}
+
+function Remove-TestDirectory([string]$Target) {
+    $resolved = [IO.Path]::GetFullPath($Target).TrimEnd('\')
+    if ($resolved -ine $root -and
+        -not $resolved.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "测试只能清理自己的夹具目录：$resolved"
     }
+    $testHolding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    return Move-WorktreeToDeleteHolding -Path $resolved -HoldingPath $testHolding
 }
 
 function Recycle-Count {
@@ -48,6 +50,10 @@ function Invoke-Git([string]$WorkingDirectory, [string[]]$Arguments) {
     return $output
 }
 
+Assert-WorktreeRecycleDirectory -Path $recycle
+$recycleBefore = Recycle-Count
+$holdingBefore = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZ*' -ErrorAction Stop).Count
+$null = New-Item -ItemType Directory -Path $root
 $fixture = Join-Path $root 'repo'
 $null = New-Item -ItemType Directory -Path $fixture
 try {
@@ -56,7 +62,8 @@ try {
     $null = Invoke-Git $fixture @('config', 'user.email', 'fixture@example.invalid')
     $null = Invoke-Git $fixture @('config', 'core.autocrlf', 'false')
     Set-Content -LiteralPath (Join-Path $fixture 'README.md') -Value 'fixture' -Encoding utf8
-    $null = Invoke-Git $fixture @('add', 'README.md')
+    Set-Content -LiteralPath (Join-Path $fixture '.gitignore') -Value "artifacts/`n" -Encoding utf8
+    $null = Invoke-Git $fixture @('add', 'README.md', '.gitignore')
     $null = Invoke-Git $fixture @('commit', '-q', '-m', 'init')
 
     $null = New-Item -ItemType Directory -Path (Join-Path $fixture '.agents\worktrees') -Force
@@ -66,33 +73,209 @@ try {
     Set-Content -LiteralPath (Join-Path $worktree 'feature.txt') -Value 'feature' -Encoding utf8
     $null = Invoke-Git $worktree @('add', 'feature.txt')
     $null = Invoke-Git $worktree @('commit', '-q', '-m', 'feature work')
-    $junk = Join-Path $worktree 'artifacts\junk'
-    $null = New-Item -ItemType Directory -Path $junk -Force
-    Set-Content -LiteralPath (Join-Path $junk 'a.txt') -Value 'junk' -Encoding utf8
+    $refused = $false
+    try { & $tool -Path $worktree -Repo $fixture | Out-Null } catch {
+        $refused = $_.Exception.Message -match '未全部进入 master'
+        if (-not $refused) { throw }
+    }
+    Check ($refused -and (Test-Path -LiteralPath (Join-Path $worktree 'feature.txt'))) '不传分支时仍拒绝未合入的工作树 HEAD'
+    $junk = Join-Path $worktree '.scratch\junk'
+    for ($index = 0; $index -lt 512; $index++) {
+        $nested = Join-Path $junk ("nested\level-$index")
+        $null = New-Item -ItemType Directory -Path $nested -Force
+        Set-Content -LiteralPath (Join-Path $nested "item-$index.txt") -Value "fixture $index" -Encoding utf8
+    }
 
     $refused = $false
-    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $true }
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '未全部进入 master' }
     Check $refused '未合入分支被拒绝'
     Check (Test-Path -LiteralPath $worktree) '拒绝后工作树仍在'
     Check (@(& git -C $fixture branch --list feature).Count -eq 1) '拒绝后分支仍在'
+    Check ([IO.File]::ReadAllText((Join-Path $junk 'nested\level-511\item-511.txt')).Trim() -eq 'fixture 511') '拒绝前多层未跟踪样例完整'
 
     $null = Invoke-Git $fixture @('merge', '-q', '--no-edit', 'feature')
+    $null = Invoke-Git $fixture @('config', 'status.showUntrackedFiles', 'no')
     $refused = $false
-    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $true }
-    Check $refused '工作树有未跟踪内容时被拒绝'
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '未提交或未跟踪' }
+    Check $refused '工作树有大量未跟踪内容时被拒绝'
     Check (Test-Path -LiteralPath $worktree) '拒绝后未删除工作树'
+    Check (Test-Path -LiteralPath (Join-Path $junk 'nested\level-511\item-511.txt')) '拒绝后多层未跟踪样例完整'
+    $null = Invoke-Git $fixture @('config', '--unset', 'status.showUntrackedFiles')
 
     Remove-TestRoot $junk
+    $null = Invoke-Git $fixture @('branch', 'other-feature')
+    $refused = $false
+    try { & $tool -Path $worktree -Branch other-feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '不匹配' }
+    Check ($refused -and (Test-Path -LiteralPath $worktree) -and
+        @(& git -C $fixture branch --list other-feature).Count -eq 1) '错误的分支参数被拒绝且两个目标均保留'
+
+    $null = Invoke-Git $fixture @('worktree', 'lock', '--reason', 'fixture active session', $worktree)
+    $refused = $false
+    try { & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '已锁定' }
+    Check ($refused -and (Test-Path -LiteralPath $worktree)) '带原因的 Git 工作树锁阻止清理'
+    $null = Invoke-Git $fixture @('worktree', 'unlock', $worktree)
+
+    $refused = $false
+    try { & $tool -Path $fixture -Repo $worktree | Out-Null } catch { $refused = $_.Exception.Message -match '主工作树' }
+    Check ($refused -and (Test-Path -LiteralPath (Join-Path $fixture 'README.md'))) '通过附属树调用也不能删除真正主树'
+
+    $unregistered = Join-Path $fixture '.agents\worktrees\unregistered'
+    $null = New-Item -ItemType Directory -Path $unregistered
+    [IO.File]::WriteAllText((Join-Path $unregistered 'keep.txt'), 'preserve unregistered fixture')
+    $refused = $false
+    try { & $tool -Path $unregistered -Repo $fixture | Out-Null } catch { $refused = $_.Exception.Message -match '已登记' }
+    Check ($refused -and (Test-Path -LiteralPath (Join-Path $unregistered 'keep.txt'))) '未登记目录即使位于旧工作树目录内也保留'
+    $junk = Join-Path $worktree 'artifacts\junk'
+    for ($index = 0; $index -lt 512; $index++) {
+        $nested = Join-Path $junk ("nested\level-$index")
+        $null = New-Item -ItemType Directory -Path $nested -Force
+        Set-Content -LiteralPath (Join-Path $nested "item-$index.txt") -Value "fixture $index" -Encoding utf8
+    }
+    $readOnlyFile = Join-Path $junk 'nested\level-511\item-511.txt'
+    [IO.File]::SetAttributes($readOnlyFile, [IO.FileAttributes]::ReadOnly)
     $before = Recycle-Count
+    $beforeHolding = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZDEL_*' -ErrorAction SilentlyContinue).Count
     & $tool -Path $worktree -Branch feature -Repo $fixture | Out-Null
     $after = Recycle-Count
+    $afterHolding = @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZDEL_*' -ErrorAction SilentlyContinue).Count
     Check (-not (Test-Path -LiteralPath $worktree)) '合入且干净后工作树已删除'
     Check (@(& git -C $fixture branch --list feature).Count -eq 0) '已合入分支已删除'
     $listing = @(& git -C $fixture worktree list --porcelain)
-    Check (-not ($listing -like "*$worktree*")) '工作树登记已清理'
-    Check ($after -eq $before) "回收站条目未增加（前 $before，后 $after）"
+    Check (@($listing | Where-Object { $_ -like 'worktree *' }).Count -eq 1) '工作树登记已清理且仅保留主树'
+    Check ($after -eq $before -and $afterHolding -eq $beforeHolding) "普通清理及只读回退都未增加回收站条目或残留暂存目录（前 $before/$beforeHolding，后 $after/$afterHolding）"
+
+    $outsideWorktree = Join-Path $root 'codex 工作树\带 空格'
+    $null = Invoke-Git $fixture @('worktree', 'add', '-q', '-b', 'codex-fixture', $outsideWorktree, 'master')
+    & $tool -Path $outsideWorktree -Branch codex-fixture -Repo $fixture | Out-Null
+    Check (-not (Test-Path -LiteralPath $outsideWorktree) -and
+        @(& git -C $fixture branch --list codex-fixture).Count -eq 0) '旧工作树目录外的已登记中文空格路径可以清理'
+
+    $fastPath = Join-Path $root 'fast-path'
+    $null = New-Item -ItemType Directory -Path (Join-Path $fastPath 'nested') -Force
+    [IO.File]::WriteAllText((Join-Path $fastPath 'nested\item.txt'), 'fixture')
+    $fastPathResult = Remove-TestDirectory $fastPath
+    Check (-not $fastPathResult.UsedReadOnlyFallback -and $fastPathResult.FallbackScans -eq 0 -and
+        $fastPathResult.DeleteAttempts -eq 1 -and -not (Test-Path -LiteralPath $fastPath)) '普通目录直接递归删除，不触发只读扫描'
+
+    $readOnlyPath = Join-Path $root 'readonly-path'
+    $null = New-Item -ItemType Directory -Path (Join-Path $readOnlyPath 'nested') -Force
+    $readOnlyFixture = Join-Path $readOnlyPath 'nested\readonly.txt'
+    [IO.File]::WriteAllText($readOnlyFixture, 'fixture')
+    [IO.File]::SetAttributes($readOnlyFixture, [IO.FileAttributes]::ReadOnly)
+    $readOnlyResult = Remove-TestDirectory $readOnlyPath
+    Check ($readOnlyResult.UsedReadOnlyFallback -and $readOnlyResult.FallbackScans -eq 1 -and
+        $readOnlyResult.AttributesCleared -gt 0 -and $readOnlyResult.DeleteAttempts -eq 2 -and
+        -not (Test-Path -LiteralPath $readOnlyPath)) '只读文件仅在首次删除失败后回退清理'
+
+    $restorePath = Join-Path $root 'restore-path'
+    $restoreFile = Join-Path $restorePath 'nested\keep.txt'
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $restoreFile) -Force
+    [IO.File]::WriteAllText($restoreFile, 'preserve this fixture')
+    $restoreHolding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    $restoreFailed = $false
+    try {
+        Move-WorktreeToDeleteHolding -Path $restorePath -HoldingPath $restoreHolding -Delete {
+            param([string]$Path)
+            throw [IO.IOException]::new('Fixture sharing violation.')
+        }
+    } catch { $restoreFailed = $_.Exception.Message -match 'Fixture sharing violation' }
+    Check ($restoreFailed -and (Test-Path -LiteralPath $restoreFile) -and
+        [IO.File]::ReadAllText($restoreFile) -eq 'preserve this fixture' -and -not (Test-Path -LiteralPath $restoreHolding)) '删除开始前失败会恢复原目录并保留内容'
+
+    $partialPath = Join-Path $root 'partial-delete'
+    $null = New-Item -ItemType Directory -Path $partialPath
+    [IO.File]::WriteAllText((Join-Path $partialPath 'disposable.txt'), 'disposable fixture')
+    [IO.File]::WriteAllText((Join-Path $partialPath 'remaining.txt'), 'preserve remaining fixture')
+    $partialHolding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    $partialFailed = $false
+    try {
+        Move-WorktreeToDeleteHolding -Path $partialPath -HoldingPath $partialHolding -Delete {
+            param([string]$Path)
+            [IO.File]::Delete((Join-Path $Path 'disposable.txt'))
+            throw [IO.IOException]::new('Fixture partial deletion.')
+        }
+    } catch { $partialFailed = $_.Exception.Message -match 'Fixture partial deletion' }
+    Check ($partialFailed -and (Test-Path -LiteralPath (Join-Path $partialPath 'remaining.txt')) -and
+        [IO.File]::ReadAllText((Join-Path $partialPath 'remaining.txt')) -eq 'preserve remaining fixture' -and
+        -not (Test-Path -LiteralPath (Join-Path $partialPath 'disposable.txt')) -and
+        -not (Test-Path -LiteralPath $partialHolding)) '部分删除失败后原路径仅恢复剩余内容'
+
+    $noopPath = Join-Path $root 'noop-delete'
+    $null = New-Item -ItemType Directory -Path $noopPath
+    [IO.File]::WriteAllText((Join-Path $noopPath 'keep.txt'), 'preserve no-op fixture')
+    $noopHolding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    $noopFailed = $false
+    try {
+        Move-WorktreeToDeleteHolding -Path $noopPath -HoldingPath $noopHolding -Delete { param([string]$Path) }
+    } catch { $noopFailed = $_.Exception.Message -match 'Deletion left the staging directory in place' }
+    Check ($noopFailed -and (Test-Path -LiteralPath (Join-Path $noopPath 'keep.txt')) -and
+        [IO.File]::ReadAllText((Join-Path $noopPath 'keep.txt')) -eq 'preserve no-op fixture' -and
+        -not (Test-Path -LiteralPath $noopHolding)) '删除委托未清除目录时按失败恢复内容'
+
+    $occupiedPath = Join-Path $root 'occupied-original'
+    $null = New-Item -ItemType Directory -Path $occupiedPath
+    [IO.File]::WriteAllText((Join-Path $occupiedPath 'keep.txt'), 'preserve held fixture')
+    $occupiedHolding = Join-Path $recycle ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    $occupiedFailed = $false
+    try {
+        try {
+            Move-WorktreeToDeleteHolding -Path $occupiedPath -HoldingPath $occupiedHolding -Delete {
+                param([string]$Path)
+                $null = New-Item -ItemType Directory -Path $occupiedPath
+                [IO.File]::WriteAllText((Join-Path $occupiedPath 'marker.txt'), 'preserve replacement fixture')
+                throw [IO.IOException]::new('Fixture original path is occupied.')
+            }
+        } catch {
+            $occupiedFailed = $_.Exception.Message.Contains($occupiedHolding)
+        }
+        Check ($occupiedFailed -and (Test-Path -LiteralPath (Join-Path $occupiedPath 'marker.txt')) -and
+            [IO.File]::ReadAllText((Join-Path $occupiedPath 'marker.txt')) -eq 'preserve replacement fixture' -and
+            (Test-Path -LiteralPath (Join-Path $occupiedHolding 'keep.txt')) -and
+            [IO.File]::ReadAllText((Join-Path $occupiedHolding 'keep.txt')) -eq 'preserve held fixture') '原路径被占用时保留两侧内容并报告暂存路径'
+    } finally {
+        if (Test-Path -LiteralPath $occupiedHolding -PathType Container) {
+            [IO.Directory]::Move($occupiedHolding, (Join-Path $root 'recovered-occupied-holding'))
+        }
+    }
+
+    $junctionTarget = Join-Path $root 'junction-target'
+    $junctionPath = Join-Path $root 'junction-staging'
+    $null = New-Item -ItemType Directory -Path $junctionTarget
+    [IO.File]::WriteAllText((Join-Path $junctionTarget 'keep.txt'), 'preserve junction target fixture')
+    try {
+        $null = New-Item -ItemType Junction -Path $junctionPath -Target $junctionTarget
+        $junctionRefused = $false
+        try { Assert-WorktreeRecycleDirectory -Path $junctionPath } catch {
+            $junctionRefused = $_.Exception.Message -match 'reparse point'
+        }
+        Check ($junctionRefused -and
+            [IO.File]::ReadAllText((Join-Path $junctionTarget 'keep.txt')) -eq 'preserve junction target fixture') '重解析暂存目录被拒绝且链接目标内容不变'
+    } finally {
+        if (Test-Path -LiteralPath $junctionPath) { [IO.Directory]::Delete($junctionPath) }
+    }
+
+    $blockedRecycle = Join-Path $root 'recycle-is-a-file'
+    [IO.File]::WriteAllText($blockedRecycle, 'fixture')
+    $refusedRecycle = $false
+    try { Assert-WorktreeRecycleDirectory -Path $blockedRecycle } catch { $refusedRecycle = $true }
+    Check ($refusedRecycle -and [IO.File]::ReadAllText($blockedRecycle) -eq 'fixture') '暂存目录不可用时拒绝操作并保留源数据'
+
+    $unavailablePath = Join-Path $root 'unavailable-tree\tree'
+    $unavailableFile = Join-Path $unavailablePath 'keep.txt'
+    $null = New-Item -ItemType Directory -Path $unavailablePath -Force
+    [IO.File]::WriteAllText($unavailableFile, 'preserve this fixture')
+    $unavailableParent = Join-Path $root 'unavailable-staging'
+    [IO.File]::WriteAllText($unavailableParent, 'cannot hold a directory')
+    $unavailableFailed = $false
+    try {
+        Move-WorktreeToDeleteHolding -Path $unavailablePath -HoldingPath (Join-Path $unavailableParent 'holding')
+    } catch { $unavailableFailed = $true }
+    Check ($unavailableFailed -and (Test-Path -LiteralPath $unavailableFile) -and
+        [IO.File]::ReadAllText($unavailableFile) -eq 'preserve this fixture') '暂存失败时原工作树和文件均保留'
 } finally {
     Remove-TestRoot $root
 }
+Check ((Recycle-Count) -eq $recycleBefore -and
+    @(Get-ChildItem -LiteralPath $recycle -Directory -Filter '$RZZ*' -ErrorAction Stop).Count -eq $holdingBefore) "全部夹具与自清理均未新增回收站条目（前 $recycleBefore，后 $(Recycle-Count)）"
 
 Write-Output "remove-worktree 回归通过：$passed 项。"
