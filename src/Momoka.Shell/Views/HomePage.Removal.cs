@@ -8,6 +8,9 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class HomePage
 {
+    // 删除后返回：封面返回与摘卡完成前不启动后台核对，交由 AfterDeleteArrivalAsync 收尾。
+    private bool _refreshAfterDeleteReturn;
+
     private Action<CardItem> CaptureResumeRemoval()
     {
         var navigation = _navigation;
@@ -42,6 +45,39 @@ public sealed partial class HomePage
                 return views;
             });
             return motion.LeaveAsync(target, token);
+        }
+    }
+
+    /// <summary>
+    /// 从详情页删除后回到主页：等封面返回转场落定（返回还在飞时先不动目标卡，免得把落点一起淡掉、缩小），
+    /// 主页恢复出卡片后再走同一套离场动画把这一件摘掉；最后才启动被推迟的后台核对。已经离页或换了页时
+    /// 只做安全清理，不再动卡片。
+    /// </summary>
+    internal async Task AfterDeleteArrivalAsync(EmbyItem removed, bool removeCard)
+    {
+        if (Frame is { } frame && CardDetailTransition.Returning(frame))
+        {
+            for (var waited = 0; waited < 1500 && CardDetailTransition.Returning(frame); waited += 16)
+                await Task.Delay(16);
+        }
+        if (!IsLoaded)
+        {
+            var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RoutedEventHandler? handler = null;
+            handler = (_, _) => { Loaded -= handler; loaded.TrySetResult(); };
+            Loaded += handler;
+            if (IsLoaded) { Loaded -= handler; loaded.TrySetResult(); }
+            await loaded.Task;
+        }
+        if (!_released && ReferenceEquals(Frame?.Content, this))
+        {
+            UpdateLayout();
+            if (removeCard) await RemoveAsync(removed);
+        }
+        if (_refreshAfterDeleteReturn)
+        {
+            _refreshAfterDeleteReturn = false;
+            if (!_released && ReferenceEquals(Frame?.Content, this)) _ = ViewModel.BackgroundRefreshAsync();
         }
     }
 

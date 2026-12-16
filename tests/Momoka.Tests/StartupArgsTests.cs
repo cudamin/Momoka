@@ -54,6 +54,18 @@ internal static class StartupArgsTests
             Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
                 ["--probe-shell", "--probe-section", "moviepilot-resources", "--play"]));
         });
+        Test("MoviePilot 详情删除回首页探针：独立匿名分区保留分区与互斥约束", () =>
+        {
+            const string section = ShellProbeSections.MoviePilotDetailDelete;
+            Assert.True(ShellProbeSections.All.Contains(section));
+            var args = new[] { "--probe-shell", "--probe-section", section, "--screen=-2" };
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([section]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(section, ShellProbeSections.CaseSection(selected, section, false));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+        });
         Test("MoviePilot 订阅详情探针：隔离页面布局与菜单回归", () =>
         {
             var args = new[] { "--probe-shell", "--probe-section", "moviepilot-subscription-detail", "--screen=-2" };

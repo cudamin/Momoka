@@ -573,6 +573,66 @@ internal static class MoviePilotMediaManagementTests
             Assert.Equal("/library/one.mkv", string.Join("|", result.RemovedLibraryPaths(plan)));
             Assert.False(result.RemovesSubject(plan));
         });
+        Test("MP 删除范围：仅删源按回执列出已确认源文件，目标步骤不参与", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteSource, true);
+            var result = new MoviePilotHistoryResult(false, "", [],
+                [new(1, "deleted", "not_requested", "deleted", ""), new(2, "already_missing", "not_requested", "deleted", "")], 2);
+            Assert.Equal("/downloads/one.mkv|/downloads/two.mkv", string.Join("|", result.RemovedSourcePaths(plan)));
+        });
+        Test("MP 删除范围：源失败、未知、未请求或仅删记录/目标/智能均不报告已删源", () =>
+        {
+            using var f = new HistoryFixture();
+            var sourcePlan = f.Prepare(MoviePilotHistoryAction.DeleteSource);
+            foreach (var status in new[] { "failed", "unknown", "not_requested" })
+            {
+                var result = new MoviePilotHistoryResult(false, "", [], [new(1, status, "not_requested", "deleted", "")], 1);
+                Assert.Equal(0, result.RemovedSourcePaths(sourcePlan).Count);
+            }
+            foreach (var action in new[] { MoviePilotHistoryAction.DeleteRecord, MoviePilotHistoryAction.DeleteDestination,
+                MoviePilotHistoryAction.SmartReorganize })
+            {
+                var plan = f.Prepare(action);
+                var result = new MoviePilotHistoryResult(action == MoviePilotHistoryAction.SmartReorganize, "", [],
+                    [new(1, "deleted", "deleted", "deleted", "")], 1);
+                Assert.Equal(0, result.RemovedSourcePaths(plan).Count);
+            }
+            var all = f.Prepare(MoviePilotHistoryAction.DeleteAll);
+            var both = new MoviePilotHistoryResult(false, "", [], [new(1, "deleted", "deleted", "deleted", "")], 1);
+            Assert.Equal("/downloads/one.mkv", string.Join("|", both.RemovedSourcePaths(all)));
+        });
+        Test("MP 删除范围：源删除部分成功仍报告已确认源，未发送版本或不存在的回执不扩大范围", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteSource, true);
+            var partial = new MoviePilotHistoryResult(false, "", [],
+                [new(1, "deleted", "not_requested", "deleted", ""), new(2, "failed", "not_requested", "retained", "源失败")], 2);
+            Assert.True(partial.NeedsReview);
+            Assert.Equal("/downloads/one.mkv", string.Join("|", partial.RemovedSourcePaths(plan)));
+            var extra = new MoviePilotHistoryResult(false, "", [],
+                [new(1, "already_missing", "not_requested", "deleted", ""), new(99, "deleted", "not_requested", "deleted", "")], 2);
+            Assert.Equal("/downloads/one.mkv", string.Join("|", extra.RemovedSourcePaths(plan)));
+        });
+        Test("MP 删除范围：已删源按路径归一化去重，远端大小写不同仍分别保留", () =>
+        {
+            var localPlan = new MoviePilotHistoryPlan("Fixture", MoviePilotHistoryAction.DeleteSource, false, "fixture",
+            [
+                new MoviePilotTransferHistory { Id = 1, SourcePath = "C:\\Downloads\\One.mkv" },
+                new MoviePilotTransferHistory { Id = 2, SourcePath = "c:\\downloads\\one.mkv" }
+            ]);
+            var local = new MoviePilotHistoryResult(false, "", [],
+                [new(1, "deleted", "not_requested", "deleted", ""), new(2, "already_missing", "not_requested", "deleted", "")], 2);
+            Assert.Equal("C:\\Downloads\\One.mkv", string.Join("|", local.RemovedSourcePaths(localPlan)));
+            var remotePlan = new MoviePilotHistoryPlan("Fixture", MoviePilotHistoryAction.DeleteSource, false, "fixture",
+            [
+                new MoviePilotTransferHistory { Id = 1, SourcePath = "/Downloads/One.mkv" },
+                new MoviePilotTransferHistory { Id = 2, SourcePath = "/downloads/one.mkv" }
+            ]);
+            Assert.Equal("/Downloads/One.mkv|/downloads/one.mkv", string.Join("|", local.RemovedSourcePaths(remotePlan)));
+        });
         foreach (var keepDeletedHistory in new[] { false, true })
         {
             Test("MP 连续删除版本：媒体库旧清单仍有 A+B，A 历史" + (keepDeletedHistory ? "仍可见" : "已移除") + "时只准备剩余 B", () =>

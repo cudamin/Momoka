@@ -140,6 +140,21 @@ public sealed record MoviePilotHistoryResult(bool Smart, string ProgressKey, IRe
         return removed.AsReadOnly();
     }
 
+    /// <summary>只返回明确完成的源文件删除；目标步骤失败或未知不影响已确认的源文件。</summary>
+    public IReadOnlyList<string> RemovedSourcePaths(MoviePilotHistoryPlan plan)
+    {
+        if (Smart || !plan.DeleteSource) return [];
+        var removed = new List<string>();
+        foreach (var receipt in Receipts.Where(receipt => receipt.Source is "deleted" or "already_missing"))
+        {
+            var history = plan.Histories.FirstOrDefault(history => history.Id == receipt.Id);
+            if (history is null || string.IsNullOrWhiteSpace(history.SourcePath) ||
+                removed.Any(path => MoviePilotTransfer.SamePath(path, history.SourcePath))) continue;
+            removed.Add(history.SourcePath);
+        }
+        return removed.AsReadOnly();
+    }
+
     public bool RemovesSubject(MoviePilotHistoryPlan plan)
     {
         var removed = RemovedLibraryPaths(plan);

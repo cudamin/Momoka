@@ -199,6 +199,8 @@ namespace Momoka.Shell.Views
         internal Action<string>? OpenSubscriptionLibrary { get; init; }
         internal Func<IReadOnlyList<EmbyItem>>? CurrentLibraryViews { get; init; }
         internal Action<EmbySessionScope, IReadOnlyList<EmbyItem>>? LibraryDirectoryUpdated { get; init; }
+        internal bool SuppressShelfEntrance { get; init; }
+        internal bool DeferRefresh { get; set; }
     }
     public sealed class HomePage : Page
     {

@@ -36,7 +36,9 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
     /// </summary>
     internal bool LibraryFilesRemovalSubmitted { get; private set; }
     internal IReadOnlyList<string> RemovedLibraryPaths { get; private set; } = [];
+    internal IReadOnlyList<string> RemovedSourcePaths { get; private set; } = [];
     internal bool LibrarySubjectRemoved { get; private set; }
+    internal bool SourceFilesRemoved => RemovedSourcePaths.Count > 0;
     internal MoviePilotHistoryResult? CompletedResult { get; private set; }
 
     internal MoviePilotMediaManagementDialog(MoviePilotService service, EmbySessionScope scope, EmbyItem item,
@@ -137,6 +139,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
             if (_closed) return;
             CompletedResult = result;
             RemovedLibraryPaths = result.RemovedLibraryPaths(plan);
+            RemovedSourcePaths = result.RemovedSourcePaths(plan);
             LibrarySubjectRemoved = result.RemovesSubject(plan);
             ShowResult(plan, result);
             PrimaryButtonText = "";

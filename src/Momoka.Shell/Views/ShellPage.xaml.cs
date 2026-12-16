@@ -1415,19 +1415,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         if (tag == "home")
         {
-            var homeScope = _session?.IsSignedIn == true ? _session.Capture() : null;
-            var homeSources = SourcesStamp();
-            Open(typeof(HomePage), new HomeRequest(_services, _libraryViews.ToArray(), _window, OpenSubscription)
-            {
-                OpenSubscriptionLibrary = key => GoTo(key),
-                CurrentLibraryViews = () => !_closing && homeScope?.IsCurrent == true && SourcesStamp() == homeSources
-                    ? _libraryViews.ToArray() : [],
-                LibraryDirectoryUpdated = (source, views) =>
-                {
-                    if (!_closing && homeScope?.IsCurrent == true && source.IsAvailable && SourcesStamp() == homeSources)
-                        ApplyLibraryDirectory(source, views);
-                }
-            }, UiText.Translate("主页"), tag);
+            OpenHome();
             return;
         }
 
@@ -1470,6 +1458,29 @@ public sealed partial class ShellPage : UserControl, IShellActions
         }
 
         Log.Warn(Category, $"未知的导航目标 {tag}");
+    }
+
+    /// <summary>
+    /// 打开主页。删除完成后回到主页时抑制货架入场，看起来是返回而不是重新进场；普通侧栏/主页按钮仍照常入场。
+    /// </summary>
+    private void OpenHome(bool suppressShelfEntrance = false, bool deferRefresh = false)
+    {
+        if (_services is null) return;
+        var homeScope = _session?.IsSignedIn == true ? _session.Capture() : null;
+        var homeSources = SourcesStamp();
+        Open(typeof(HomePage), new HomeRequest(_services, _libraryViews.ToArray(), _window, OpenSubscription)
+        {
+            OpenSubscriptionLibrary = key => GoTo(key),
+            CurrentLibraryViews = () => !_closing && homeScope?.IsCurrent == true && SourcesStamp() == homeSources
+                ? _libraryViews.ToArray() : [],
+            LibraryDirectoryUpdated = (source, views) =>
+            {
+                if (!_closing && homeScope?.IsCurrent == true && source.IsAvailable && SourcesStamp() == homeSources)
+                    ApplyLibraryDirectory(source, views);
+            },
+            SuppressShelfEntrance = suppressShelfEntrance,
+            DeferRefresh = deferRefresh
+        }, UiText.Translate("主页"), "home");
     }
 
     /// <summary>

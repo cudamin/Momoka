@@ -77,8 +77,8 @@ namespace Momoka.Shell.Views
         internal void StopForFixture() => _moviePilotEpisodeDelete?.Cancel();
         private void Notify(string message, InfoBarSeverity severity) => Notices.Add((message, severity));
         // 页面重读归外壳探针；这里只验证提交与防重，不让主页/详情页类型进入提取范围。
-        private Task RefreshAfterMoviePilotLibraryDeleteAsync(EmbyItem item,
-            IReadOnlyCollection<string> removedPaths, bool subjectRemoved) => Task.CompletedTask;
+        private Task RefreshAfterMoviePilotDeleteAsync(EmbyItem item,
+            IReadOnlyCollection<string> removedPaths, bool subjectRemoved, bool sourceRemoved) => Task.CompletedTask;
     }
 
     // Native dialog boundary only: observing cancellation must never submit a request.
@@ -87,7 +87,9 @@ namespace Momoka.Shell.Views
         internal static int Constructions { get; private set; }
         internal bool LibraryFilesRemovalSubmitted { get; set; }
         internal IReadOnlyList<string> RemovedLibraryPaths { get; } = [];
+        internal IReadOnlyList<string> RemovedSourcePaths { get; } = [];
         internal bool LibrarySubjectRemoved { get; }
+        internal bool SourceFilesRemoved { get; }
         internal MoviePilotHistoryResult? CompletedResult { get; }
         internal MoviePilotMediaManagementDialog(MoviePilotService service, EmbySessionScope scope, EmbyItem item,
             MoviePilotHistoryAction action, Frame frame, EmbySession? sourceSession, MoviePilotHistoryPlan? preparedPlan = null,

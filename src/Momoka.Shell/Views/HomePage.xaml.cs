@@ -26,6 +26,13 @@ internal sealed record HomeRequest(
     internal Action<string>? OpenSubscriptionLibrary { get; init; }
     internal Func<IReadOnlyList<EmbyItem>>? CurrentLibraryViews { get; init; }
     internal Action<EmbySessionScope, IReadOnlyList<EmbyItem>>? LibraryDirectoryUpdated { get; init; }
+    /// <summary>删除后回主页是返回而非重新进场：不补播货架入场，其余暖恢复照常。</summary>
+    internal bool SuppressShelfEntrance { get; init; }
+    /// <summary>
+    /// 删除后的返回先让封面返回与摘卡落定，再由主页启动后台核对；否则核对会抢先按「已删」把正在飞/正在
+    /// 离场的卡片从货架上撤掉，转场和离场动画都看不到目标。返回栈里那份请求复用同一个对象，读后即清。
+    /// </summary>
+    internal bool DeferRefresh { get; set; }
     internal IReadOnlyList<EmbyItem> EffectiveLibraryViews => CurrentLibraryViews?.Invoke() ?? LibraryViews;
     /// <summary>返回栈里的那一份请求记着离开时的滚动位置；暖缓存恢复后按它落回原处。</summary>
     public double ScrollOffset { get; set; }
@@ -1383,9 +1390,12 @@ public sealed partial class HomePage : Page, IShellContent
         _navigation++;
         _foldScheduled = false;
         _overlayAgain = false;
+        _refreshAfterDeleteReturn = request.DeferRefresh;
+        request.DeferRefresh = false;
         _timing = NavigationTiming.Capture();
         _entranceSuppressed = false;
-        _shelfEntranceSuppressed = e.NavigationMode is NavigationMode.Back or NavigationMode.Forward;
+        _shelfEntranceSuppressed = e.NavigationMode is NavigationMode.Back or NavigationMode.Forward
+            || request.SuppressShelfEntrance;
         _window = request.Window;
         Tag = "home";
         NavigationTiming.Mark("attach-begin");
@@ -1464,10 +1474,11 @@ public sealed partial class HomePage : Page, IShellContent
         if (restored)
         {
             _restoredScroll = request.ScrollOffset;
-            _ = ViewModel.BackgroundRefreshAsync();
+            if (!_refreshAfterDeleteReturn) _ = ViewModel.BackgroundRefreshAsync();
         }
         else
         {
+            _refreshAfterDeleteReturn = false;
             _ = ViewModel.ReloadAsync();
         }
         // Cached empty slides need not raise SlideChanged again on return.

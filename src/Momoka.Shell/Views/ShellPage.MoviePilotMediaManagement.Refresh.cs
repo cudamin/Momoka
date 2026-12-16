@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Playback;
 
@@ -7,24 +8,29 @@ namespace Momoka.Shell.Views;
 public sealed partial class ShellPage
 {
     /// <summary>
-    /// 删掉媒体库文件之后，当前页手里的条目和海报已经过期。主页原地把这一件连同它的相关媒体摘掉，不重读整页 ——
-    /// 重读会换掉一页海报并把滚动位置推回顶上（用户令 2026-11-03：删除后保持当前页与滚动位置，用动画衔接）。
-    /// 详情页当前单集删除后选上一集，首集选下一集，仅剩一集时回主页。删除一版只撤精确路径，保留主体与当前页面。
+    /// 删除完成后的页面去处。删光主体：从详情页平滑回主页，等返回转场落定再走主页离场动画摘卡并记进
+    /// <see cref="RemovedMedia"/>；仅删源文件：主体还在，平滑回首页但保留卡片；单集还有其他集时仍切到相邻集
+    /// （用户确认 2026-12-16）。只删一版仍留在当前详情并重读（用户令 2026-11-05）。
     /// <para>
-    /// 动手之前先记进 <see cref="RemovedMedia"/>：Emby 的元数据可能还没随文件一起消失，回主页那一趟读回来的
-    /// 仍会有它；这份记忆是进程内的，关掉 Momoka 即清空。
+    /// 主页那一趟先不写 <see cref="RemovedMedia"/>：暖主页的后台核对若抢先按「已删」把正在飞／正在离场的卡片
+    /// 撤掉，封面返回转场和离场动画都没有落点；摘卡由 <see cref="HomePage.RemoveAsync"/> 负责记住，之后的重读
+    /// 才带走它。别的页面分支仍在重读前记住，服务器元数据晚一步消失也不会把它带回来；记忆只在进程内。
     /// </para>
     /// <para>
     /// 这一份单独成文件：<c>Momoka.TransferSubmissionTests</c> 只链接 <c>ShellPage.MoviePilotMediaManagement.cs</c>
     /// 来测提交与防重，那里没有主页、详情页和 Frame 的替身；刷新是真实页面的职责，由外壳探针验收。
     /// </para>
     /// </summary>
-    private async Task RefreshAfterMoviePilotLibraryDeleteAsync(EmbyItem item,
-        IReadOnlyCollection<string> removedPaths, bool subjectRemoved)
+    private async Task RefreshAfterMoviePilotDeleteAsync(EmbyItem item,
+        IReadOnlyCollection<string> removedPaths, bool subjectRemoved, bool sourceRemoved)
     {
         if (!subjectRemoved)
         {
-            if (removedPaths.Count == 0) return;
+            if (removedPaths.Count == 0)
+            {
+                if (sourceRemoved) await LeaveDetailAfterSourceDeleteAsync(item);
+                return;
+            }
             switch (ContentFrame.Content)
             {
                 case DetailPage detail:
@@ -38,7 +44,6 @@ public sealed partial class ShellPage
             return;
         }
         var removed = _services?.GetRequiredService<RemovedMedia>();
-        removed?.Remember(item);
 
         switch (ContentFrame.Content)
         {
@@ -46,26 +51,91 @@ public sealed partial class ShellPage
                 await home.RemoveAsync(item);
                 break;
             case DetailPage detail when detail.ViewModel.CurrentItem is { } current && RemovedMedia.Covers(item, current):
-                var next = item.IdentityKey == current.IdentityKey
-                    ? EpisodeNavigation.AfterRemoval(current, detail.ViewModel.Episodes
-                        .Where(episode => episode.IdentityKey == current.IdentityKey || removed?.Hides(episode) != true).ToArray())
-                    : null;
-                detail.ViewModel.Cancel();
-                if (next is not null)
+                if (item.IdentityKey == current.IdentityKey)
                 {
-                    OpenItem(next);
-                    break;
+                    var next = EpisodeNavigation.AfterRemoval(current, detail.ViewModel.Episodes
+                        .Where(episode => episode.IdentityKey == current.IdentityKey || removed?.Hides(episode) != true).ToArray());
+                    if (next is not null)
+                    {
+                        detail.ViewModel.Cancel();
+                        removed?.Remember(item);
+                        OpenItem(next);
+                        break;
+                    }
                 }
-                GoTo("home", force: true);
-                if (ContentFrame.Content is HomePage landed) await landed.RemoveAsync(item);
+                await ReturnHomeFromDetailAfterDeleteAsync(detail, item, removeCard: true);
                 break;
             case DetailPage detail:
+                removed?.Remember(item);
                 await detail.ViewModel.ReloadAsync();
                 break;
             case LibraryPage library:
+                removed?.Remember(item);
                 library.ViewModel.RememberRemoved(item);
                 await library.ViewModel.ReloadAsync();
                 break;
         }
+    }
+
+    /// <summary>仅删源文件：库文件仍在，主体不摘卡；单集有其他集时按既有规则切到相邻集，否则平滑回首页。</summary>
+    private async Task LeaveDetailAfterSourceDeleteAsync(EmbyItem item)
+    {
+        if (ContentFrame.Content is not DetailPage detail) return;
+        if (detail.ViewModel.CurrentItem is not { } current || !RemovedMedia.Covers(item, current)) return;
+        if (item.Type == EmbyItemType.Episode && item.IdentityKey == current.IdentityKey)
+        {
+            var next = EpisodeNavigation.AfterRemoval(current, detail.ViewModel.Episodes);
+            if (next is not null)
+            {
+                detail.ViewModel.Cancel();
+                OpenItem(next);
+                return;
+            }
+        }
+        await ReturnHomeFromDetailAfterDeleteAsync(detail, item, removeCard: false);
+    }
+
+    /// <summary>
+    /// 详情页删除后回主页：历史里有主页就按返回走（暖恢复主页与滚动位置、可接封面返回转场），否则显式回主页
+    /// 并抑制货架入场；两条路都推迟主页后台核对，并把已经删掉的详情页从可返回／可前进的历史里清掉。
+    /// </summary>
+    private async Task ReturnHomeFromDetailAfterDeleteAsync(DetailPage detail, EmbyItem item, bool removeCard)
+    {
+        var frame = ContentFrame;
+        if (!ReferenceEquals(frame.Content, detail)) return;
+        if (!ReturnToHome(frame)) return;
+        if (frame.Content is HomePage home)
+            await home.AfterDeleteArrivalAsync(item, removeCard);
+    }
+
+    private bool ReturnToHome(Frame frame)
+    {
+        for (var index = frame.BackStack.Count - 1; index >= 0; index--)
+        {
+            if (frame.BackStack[index].SourcePageType != typeof(HomePage)) continue;
+            while (frame.BackStack.Count - 1 > index)
+            {
+                frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+                if (_backTrails.Count > 0) _backTrails.RemoveAt(_backTrails.Count - 1);
+            }
+            if (frame.BackStack[index].Parameter is HomeRequest pending) pending.DeferRefresh = true;
+            GoBack();
+            if (frame.Content is not HomePage) return false;
+            // 返回把刚删掉的详情页放进了前进栈；它已经不存在，不能再让前进键翻回去。
+            frame.ForwardStack.Clear();
+            _forwardTrails.Clear();
+            SyncChrome();
+            return true;
+        }
+        OpenHome(suppressShelfEntrance: true, deferRefresh: true);
+        if (frame.Content is not HomePage) return false;
+        // 新走一趟主页会在返回栈顶压着刚删掉的详情页；摘掉它，返回键不回已删条目。
+        if (frame.BackStack.Count > 0 && frame.BackStack[^1].SourcePageType == typeof(DetailPage))
+        {
+            frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+            if (_backTrails.Count > 0) _backTrails.RemoveAt(_backTrails.Count - 1);
+        }
+        SyncChrome();
+        return true;
     }
 }

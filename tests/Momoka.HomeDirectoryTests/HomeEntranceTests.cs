@@ -37,6 +37,18 @@ namespace Momoka.Tests
                     });
                 }
             }
+            test("主页货架入场：删除后返回推迟后台核对且标记只消费一次", () =>
+            {
+                var request = new HomeRequest(null!, [], null) { DeferRefresh = true };
+                var page = new HomePage(request);
+                page.WireLoaded();
+                page.Visit(NavigationMode.Back, restored: true);
+                page.RaiseLoaded();
+                Assert.Equal(0, page.ViewModel.BackgroundReads);
+                Assert.Equal(0, page.ViewModel.InitialReads);
+                Assert.False(request.DeferRefresh, "推迟标记只能被这一趟导航消费一次");
+                return Task.CompletedTask;
+            });
             test("主页货架入场：暖返回之后新冷访问重新入场", () =>
             {
                 var page = new HomePage(new HomeRequest(null!, [], null));
@@ -120,6 +132,8 @@ namespace Momoka.Shell.Views
     internal sealed partial class HomePage
     {
         private bool _shelfEntranceSuppressed;
+        // 生产字段在 HomePage.Removal.cs；提取的导航控制流读写它，推迟后台核对的收尾由外壳探针覆盖。
+        private bool _refreshAfterDeleteReturn;
         private bool _foldScheduled;
         private bool _overlayAgain;
         private HomeRequest? _request;

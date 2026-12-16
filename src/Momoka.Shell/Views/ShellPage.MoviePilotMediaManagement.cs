@@ -30,6 +30,7 @@ public sealed partial class ShellPage
         var originalPage = ContentFrame.Content;
         IReadOnlyList<string> removedPaths = [];
         var subjectRemoved = false;
+        var sourceRemoved = false;
         try
         {
             if (directDelete)
@@ -44,6 +45,7 @@ public sealed partial class ShellPage
             await dialog.ShowAsync().AsTask();
             removedPaths = dialog.RemovedLibraryPaths;
             subjectRemoved = dialog.LibrarySubjectRemoved;
+            sourceRemoved = dialog.SourceFilesRemoved;
         }
         catch (Exception error)
         {
@@ -57,11 +59,12 @@ public sealed partial class ShellPage
         }
 
         // 确认窗关掉之后才动页面：在窗开着的时候导航会把回执一起关掉。删除媒体库文件之后，主页的货架和
-        // 轮播已经不代表服务器上的样子（用户令 2026-10-31：删除完成后必须自动刷新或回主页）。
-        if (removedPaths.Count == 0 || !scope.IsAvailable || !ReferenceEquals(ContentFrame.Content, originalPage)) return;
+        // 轮播已经不代表服务器上的样子（用户令 2026-10-31：删除完成后必须自动刷新或回主页）。仅删源文件也回
+        // 首页（用户令 2026-12-16：详情页三项删除完成后丝滑切回首页）。
+        if ((removedPaths.Count == 0 && !sourceRemoved) || !scope.IsAvailable || !ReferenceEquals(ContentFrame.Content, originalPage)) return;
         try
         {
-            await RefreshAfterMoviePilotLibraryDeleteAsync(item, removedPaths, subjectRemoved);
+            await RefreshAfterMoviePilotDeleteAsync(item, removedPaths, subjectRemoved, sourceRemoved);
         }
         catch (Exception error)
         {
@@ -137,11 +140,12 @@ public sealed partial class ShellPage
                         Notify($"「{item.Name}」{completed.Summary}",
                             completed.NeedsReview ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
                     }
-                    if (dialog.RemovedLibraryPaths.Count > 0)
+                    if (dialog.RemovedLibraryPaths.Count > 0 || dialog.SourceFilesRemoved)
                     {
                         try
                         {
-                            await RefreshAfterMoviePilotLibraryDeleteAsync(item, dialog.RemovedLibraryPaths, dialog.LibrarySubjectRemoved);
+                            await RefreshAfterMoviePilotDeleteAsync(item, dialog.RemovedLibraryPaths, dialog.LibrarySubjectRemoved,
+                                dialog.SourceFilesRemoved);
                         }
                         catch (Exception error)
                         {
@@ -161,11 +165,12 @@ public sealed partial class ShellPage
             if (OwnsPage()) Notify($"「{item.Name}」{result.Summary}",
                 result.NeedsReview ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             var removed = result.RemovedLibraryPaths(plan);
-            if (removed.Count > 0 && OwnsPage())
+            var sourceRemoved = result.RemovedSourcePaths(plan).Count > 0;
+            if ((removed.Count > 0 || sourceRemoved) && OwnsPage())
             {
                 try
                 {
-                    await RefreshAfterMoviePilotLibraryDeleteAsync(item, removed, result.RemovesSubject(plan));
+                    await RefreshAfterMoviePilotDeleteAsync(item, removed, result.RemovesSubject(plan), sourceRemoved);
                 }
                 catch (Exception error)
                 {
