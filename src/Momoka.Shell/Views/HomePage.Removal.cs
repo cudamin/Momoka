@@ -8,8 +8,9 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class HomePage
 {
-    // 删除后返回：封面返回与摘卡完成前不启动后台核对，交由 AfterDeleteArrivalAsync 收尾。
-    private bool _refreshAfterDeleteReturn;
+    // 删除后返回：0=无推迟，1=推迟暖主页后台核对，2=推迟冷主页首次重载；
+    // 封面返回与摘卡/记住完成前不启动核对或重载，交由 AfterDeleteArrivalAsync 收尾。
+    private int _deferredDeleteRefresh;
 
     private Action<CardItem> CaptureResumeRemoval()
     {
@@ -50,35 +51,56 @@ public sealed partial class HomePage
 
     /// <summary>
     /// 从详情页删除后回到主页：等封面返回转场落定（返回还在飞时先不动目标卡，免得把落点一起淡掉、缩小），
-    /// 主页恢复出卡片后再走同一套离场动画把这一件摘掉；最后才启动被推迟的后台核对。已经离页或换了页时
-    /// 只做安全清理，不再动卡片。
+    /// 主页恢复出卡片后再走同一套离场动画把这一件摘掉；最后才启动被推迟的后台核对或冷重载。已经离页、
+    /// 换了页或进入新导航代次时仍先兜底记住已删条目，不再动卡片或泄漏等待。
     /// </summary>
     internal async Task AfterDeleteArrivalAsync(EmbyItem removed, bool removeCard)
     {
-        if (Frame is { } frame && CardDetailTransition.Returning(frame))
+        var navigation = _navigation;
+        bool StillHere() => !_released && navigation == _navigation && ReferenceEquals(Frame?.Content, this);
+
+        if (StillHere() && Frame is { } frame && CardDetailTransition.Returning(frame))
         {
-            for (var waited = 0; waited < 1500 && CardDetailTransition.Returning(frame); waited += 16)
+            for (var waited = 0; waited < 1500 && StillHere() && CardDetailTransition.Returning(frame); waited += 16)
                 await Task.Delay(16);
+        }
+        if (!StillHere())
+        {
+            if (removeCard) ViewModel.Remember(removed);
+            return;
         }
         if (!IsLoaded)
         {
-            var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            RoutedEventHandler? handler = null;
-            handler = (_, _) => { Loaded -= handler; loaded.TrySetResult(); };
-            Loaded += handler;
-            if (IsLoaded) { Loaded -= handler; loaded.TrySetResult(); }
-            await loaded.Task;
+            var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RoutedEventHandler? onLoaded = null;
+            RoutedEventHandler? onUnloaded = null;
+            onLoaded = (_, _) => settled.TrySetResult();
+            onUnloaded = (_, _) => settled.TrySetResult();
+            Loaded += onLoaded;
+            Unloaded += onUnloaded;
+            try
+            {
+                if (IsLoaded || !StillHere()) settled.TrySetResult();
+                await Task.WhenAny(settled.Task, Task.Delay(1500));
+            }
+            finally
+            {
+                Loaded -= onLoaded;
+                Unloaded -= onUnloaded;
+            }
         }
-        if (!_released && ReferenceEquals(Frame?.Content, this))
+        if (!StillHere())
         {
-            UpdateLayout();
-            if (removeCard) await RemoveAsync(removed);
+            if (removeCard) ViewModel.Remember(removed);
+            return;
         }
-        if (_refreshAfterDeleteReturn)
-        {
-            _refreshAfterDeleteReturn = false;
-            if (!_released && ReferenceEquals(Frame?.Content, this)) _ = ViewModel.BackgroundRefreshAsync();
-        }
+        UpdateLayout();
+        if (removeCard) await RemoveAsync(removed);
+        if (!StillHere()) return;
+        var deferred = _deferredDeleteRefresh;
+        _deferredDeleteRefresh = 0;
+        if (deferred == 2) _ = ViewModel.ReloadAsync();
+        else if (deferred == 1) _ = ViewModel.BackgroundRefreshAsync();
     }
 
     /// <summary>

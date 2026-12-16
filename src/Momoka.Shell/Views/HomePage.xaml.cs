@@ -1390,7 +1390,7 @@ public sealed partial class HomePage : Page, IShellContent
         _navigation++;
         _foldScheduled = false;
         _overlayAgain = false;
-        _refreshAfterDeleteReturn = request.DeferRefresh;
+        _deferredDeleteRefresh = request.DeferRefresh ? 1 : 0;
         request.DeferRefresh = false;
         _timing = NavigationTiming.Capture();
         _entranceSuppressed = false;
@@ -1474,12 +1474,12 @@ public sealed partial class HomePage : Page, IShellContent
         if (restored)
         {
             _restoredScroll = request.ScrollOffset;
-            if (!_refreshAfterDeleteReturn) _ = ViewModel.BackgroundRefreshAsync();
+            if (_deferredDeleteRefresh == 0) _ = ViewModel.BackgroundRefreshAsync();
         }
         else
         {
-            _refreshAfterDeleteReturn = false;
-            _ = ViewModel.ReloadAsync();
+            if (_deferredDeleteRefresh != 0) _deferredDeleteRefresh = 2;
+            else _ = ViewModel.ReloadAsync();
         }
         // Cached empty slides need not raise SlideChanged again on return.
         ResetHeaderScroll();

@@ -23,8 +23,10 @@ internal sealed partial class ShellNavigationProbe
                 await CheckMovie(action);
             await CheckMovie(MoviePilotHistoryAction.DeleteRecord);
             await CheckIntermediatePage();
-            await CheckDetachedHistory();
+            await CheckDetachedHistory(clearSnapshot: false);
+            await CheckDetachedHistory(clearSnapshot: true);
             await CheckEpisode(episodes: 2, MoviePilotHistoryAction.DeleteSource);
+            await CheckEpisode(episodes: 2, MoviePilotHistoryAction.DeleteSource, hidePrevious: true);
             await CheckEpisode(episodes: 1, MoviePilotHistoryAction.DeleteSource);
         }
         finally { HomeMotion.ApplyPreference(motion); }
@@ -229,7 +231,8 @@ internal sealed partial class ShellNavigationProbe
         }
 
         // 返回栈里没有主页（例如直接落在详情）：显式导航回主页，抑制货架入场并清掉已删详情，不留下可返回/前进的详情。
-        async Task CheckDetachedHistory()
+        // clearSnapshot=true 进一步清掉主页缓存与快照，验证冷主页重载也在记住已删条目后启动且不带回已删项。
+        async Task CheckDetachedHistory(bool clearSnapshot)
         {
             var server = new DetailDeleteReturnServer { Poster = await FixtureImageAsync(260, 375) };
             using var fixture = await CreateFixture(server).SelectDefaultAsync();
@@ -257,6 +260,13 @@ internal sealed partial class ShellNavigationProbe
                 var detail = (DetailPage)frame.Content;
                 await UntilAsync(() => detail.IsReady);
                 frame.BackStack.Clear();
+                if (clearSnapshot)
+                {
+                    var cacheSize = frame.CacheSize;
+                    frame.CacheSize = 0;
+                    frame.CacheSize = cacheSize;
+                    ((BrowseSnapshotStore)fixture.Services.GetService(typeof(BrowseSnapshotStore))!).Clear();
+                }
                 Require(frame.BackStack.Count == 0, "前置条件不成立：返回栈里仍留着主页");
                 var latestBefore = server.LatestReads;
                 var operation = (Task)Call(shell, "ShowMoviePilotHistoryActionAsync", scope, item,
@@ -269,7 +279,7 @@ internal sealed partial class ShellNavigationProbe
                 await operation;
                 Require(frame.Content is HomePage, "历史里没有主页时删除完成没有切回首页");
                 var landed = (HomePage)frame.Content;
-                await UntilAsync(() => landed.IsLoaded && !landed.ViewModel.Busy, 200);
+                await UntilAsync(() => landed.IsLoaded && !landed.ViewModel.Busy && server.LatestReads > latestBefore, 200);
                 await LayoutAsync(landed);
                 Require(frame.BackStack.Count == 0 && frame.ForwardStack.Count == 0
                     && !Get<Button>(shell, "BackButton").IsEnabled && !Get<Button>(shell, "ForwardButton").IsEnabled,
@@ -278,11 +288,12 @@ internal sealed partial class ShellNavigationProbe
                 Require(Cards(landed).All(card => card.Item.Id != DetailDeleteReturnServer.MovieId)
                     && Cards(landed).Any(card => card.Item.Id == DetailDeleteReturnServer.OtherId),
                     "显式回首页后没有摘掉已删卡片或误删对照卡片");
-                await UntilAsync(() => server.LatestReads > latestBefore, 200);
+                var removed = (RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!;
+                Require(removed.Hides(item), "显式回首页后没有记住本次运行内隐藏");
                 await Task.Delay(150);
                 await LayoutAsync(landed);
                 Require(Cards(landed).All(card => card.Item.Id != DetailDeleteReturnServer.MovieId),
-                    "显式回首页后的后台核对把已删条目带回来了");
+                    "显式回首页后的核对或冷重载把已删条目带回来了");
             }
             finally
             {
@@ -293,7 +304,7 @@ internal sealed partial class ShellNavigationProbe
             }
         }
 
-        async Task CheckEpisode(int episodes, MoviePilotHistoryAction action)
+        async Task CheckEpisode(int episodes, MoviePilotHistoryAction action, bool hidePrevious = false)
         {
             var server = new EpisodeDetailReturnServer(episodes) { Poster = await FixtureImageAsync(260, 375) };
             using var fixture = await CreateFixture(server).SelectDefaultAsync();
@@ -312,15 +323,16 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => shell.ActiveContentReady);
                 var scope = fixture.Session.Capture();
                 var item = scope.Bind(server.Current());
+                var removed = (RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!;
                 frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
                 var detail = (DetailPage)frame.Content;
                 await UntilAsync(() => detail.IsReady && detail.ViewModel.Episodes.Count == episodes);
+                if (hidePrevious) removed.Remember(scope.Bind(server.EpisodeItem(1)));
                 await LayoutAsync(detail);
                 await (Task)Call(shell, "ShowMoviePilotHistoryActionAsync", scope, item, action)!;
                 Require(server.Writes == 1 && server.LastQuery == "?deletesrc=true&deletedest=false",
                     "单集仅删源没有按选定范围提交一次");
-                var removed = (RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!;
-                if (episodes > 1)
+                if (episodes > 1 && !hidePrevious)
                 {
                     await UntilAsync(() => frame.Content is DetailPage { IsReady: true } landed
                         && landed.ViewModel.CurrentItem?.IndexNumber == 1, 160);
@@ -330,8 +342,10 @@ internal sealed partial class ShellNavigationProbe
                 }
                 else
                 {
-                    Require(frame.Content is HomePage, "唯一一集仅删源后没有回首页");
-                    Require(!removed.Hides(item), "唯一一集仅删源仍保留库文件，却把主页卡片记成已删");
+                    Require(frame.Content is HomePage, hidePrevious
+                        ? "其余相邻集已隐藏时单集仅删源没有回首页"
+                        : "唯一一集仅删源后没有回首页");
+                    Require(!removed.Hides(item), "单集仅删源仍保留库文件，却把主页卡片记成已删");
                 }
             }
             finally
@@ -482,6 +496,7 @@ internal sealed partial class ShellNavigationProbe
             SeriesName = "离线详情删除回首页剧集"
         };
         internal EmbyItem Current() => Episode(episodes);
+        internal EmbyItem EpisodeItem(int number) => Episode(number);
         private EmbyItem Episode(int number) => new()
         {
             Id = $"detail-return-e{number}",

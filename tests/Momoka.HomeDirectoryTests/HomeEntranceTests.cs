@@ -47,6 +47,23 @@ namespace Momoka.Tests
                 Assert.Equal(0, page.ViewModel.BackgroundReads);
                 Assert.Equal(0, page.ViewModel.InitialReads);
                 Assert.False(request.DeferRefresh, "推迟标记只能被这一趟导航消费一次");
+
+                page.Visit(NavigationMode.Back, restored: true);
+                page.RaiseLoaded();
+                Assert.Equal(1, page.ViewModel.BackgroundReads, "同一请求二次返回不再推迟后台核对");
+                return Task.CompletedTask;
+            });
+            test("主页货架入场：删除后冷主页返回推迟首次重载且标记只消费一次", () =>
+            {
+                var request = new HomeRequest(null!, [], null) { SuppressShelfEntrance = true, DeferRefresh = true };
+                var page = new HomePage(request);
+                page.WireLoaded();
+                page.Visit(NavigationMode.New, restored: false);
+                page.RaiseLoaded();
+                Assert.Equal(0, page.ViewModel.InitialReads, "冷主页删除返回须等记住已删条目后再启动重载");
+                Assert.Equal(0, page.ViewModel.BackgroundReads);
+                Assert.Equal(0, page.EnterCalls, "SuppressShelfEntrance 时冷主页也不播货架入场");
+                Assert.False(request.DeferRefresh, "冷主页推迟标记同样只消费一次");
                 return Task.CompletedTask;
             });
             test("主页货架入场：暖返回之后新冷访问重新入场", () =>
@@ -132,8 +149,8 @@ namespace Momoka.Shell.Views
     internal sealed partial class HomePage
     {
         private bool _shelfEntranceSuppressed;
-        // 生产字段在 HomePage.Removal.cs；提取的导航控制流读写它，推迟后台核对的收尾由外壳探针覆盖。
-        private bool _refreshAfterDeleteReturn;
+        // 生产字段在 HomePage.Removal.cs；提取的导航控制流读写它，推迟核对与冷重载的收尾由外壳探针覆盖。
+        private int _deferredDeleteRefresh;
         private bool _foldScheduled;
         private bool _overlayAgain;
         private HomeRequest? _request;

@@ -84,7 +84,9 @@ public sealed partial class ShellPage
         if (detail.ViewModel.CurrentItem is not { } current || !RemovedMedia.Covers(item, current)) return;
         if (item.Type == EmbyItemType.Episode && item.IdentityKey == current.IdentityKey)
         {
-            var next = EpisodeNavigation.AfterRemoval(current, detail.ViewModel.Episodes);
+            var removed = _services?.GetRequiredService<RemovedMedia>();
+            var next = EpisodeNavigation.AfterRemoval(current, detail.ViewModel.Episodes
+                .Where(episode => episode.IdentityKey == current.IdentityKey || removed?.Hides(episode) != true).ToArray());
             if (next is not null)
             {
                 detail.ViewModel.Cancel();
@@ -97,19 +99,23 @@ public sealed partial class ShellPage
 
     /// <summary>
     /// 详情页删除后回主页：历史里有主页就按返回走（暖恢复主页与滚动位置、可接封面返回转场），否则显式回主页
-    /// 并抑制货架入场；两条路都推迟主页后台核对，并把已经删掉的详情页从可返回／可前进的历史里清掉。
+    /// 并抑制货架入场；两条路都推迟主页后台核对或冷重载，并把已经删掉的详情页从可返回／可前进的历史里清掉。
+    /// 若未能落到主页且主体已删，仍兜底记进 <see cref="RemovedMedia"/>，避免已删条目被后续刷新带回。
     /// </summary>
     private async Task ReturnHomeFromDetailAfterDeleteAsync(DetailPage detail, EmbyItem item, bool removeCard)
     {
         var frame = ContentFrame;
-        if (!ReferenceEquals(frame.Content, detail)) return;
-        if (!ReturnToHome(frame)) return;
-        if (frame.Content is HomePage home)
-            await home.AfterDeleteArrivalAsync(item, removeCard);
+        if (!ReferenceEquals(frame.Content, detail) || !ReturnToHome(frame) || frame.Content is not HomePage home)
+        {
+            if (removeCard) _services?.GetRequiredService<RemovedMedia>().Remember(item);
+            return;
+        }
+        await home.AfterDeleteArrivalAsync(item, removeCard);
     }
 
     private bool ReturnToHome(Frame frame)
     {
+        if (MoviePilotSearch.IsOpen) CloseMoviePilotSearch();
         for (var index = frame.BackStack.Count - 1; index >= 0; index--)
         {
             if (frame.BackStack[index].SourcePageType != typeof(HomePage)) continue;
@@ -118,9 +124,14 @@ public sealed partial class ShellPage
                 frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
                 if (_backTrails.Count > 0) _backTrails.RemoveAt(_backTrails.Count - 1);
             }
-            if (frame.BackStack[index].Parameter is HomeRequest pending) pending.DeferRefresh = true;
+            var pending = frame.BackStack[index].Parameter as HomeRequest;
+            if (pending is not null) pending.DeferRefresh = true;
             GoBack();
-            if (frame.Content is not HomePage) return false;
+            if (frame.Content is not HomePage)
+            {
+                if (pending is not null) pending.DeferRefresh = false;
+                return false;
+            }
             // 返回把刚删掉的详情页放进了前进栈；它已经不存在，不能再让前进键翻回去。
             frame.ForwardStack.Clear();
             _forwardTrails.Clear();
