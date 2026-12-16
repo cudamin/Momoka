@@ -433,12 +433,14 @@
                     </Border.Background>
                 </Border>
             </Grid>
-                <!-- 商店宽版式右上角的艺术图（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示
+                <!-- 商店宽版式右上角的艺术图（用户明确选择，或条目没有任何背景候选时自动回退；2026-11-17 用户令
+                     「商店模式新增去掉背景图、渐变，右上角改为显示
                      艺术图的功能。做个选择框，选择背景图/预告 或者 艺术图」）：选艺术图时上面那一块剧照、
                      环境色与渐变整块让开，预告片也不起播，这一张顶在右边。位置与尺寸按用户随后的两句改：
                      高与左边封面一样（StoreArtHeight = StillHeight），宽按这张图自己的比例乘出来；
                      上沿与封面同一条线、右沿贴住下方卡片的内容右沿（StoreArtMargin），不再贴着窗口边。
-                     显隐仍由视图模型给（StoreCornerArtVisibility），窄窗没有这一角。读屏跳过它：这是装饰。 -->
+                     显隐仍由视图模型给（StoreCornerArtVisibility），窄窗没有这一角。没有背景候选的回退按媒体计算，不写设置。
+                     读屏跳过它：这是装饰。 -->
                 <Border x:Name="StoreArt"
                         Width="{x:Bind ViewModel.StoreArtWidth, Mode=OneWay}"
                         Height="{x:Bind ViewModel.StoreArtHeight, Mode=OneWay}"

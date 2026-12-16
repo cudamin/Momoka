@@ -59,8 +59,8 @@ public sealed partial class SettingsViewModel
             // 预告片卡里的「详情页自动播放」跟着收起（RefreshTrailerApplicability）。
             rows.Add(Choice("右上角显示", new[] { ("背景图/预告", false), ("艺术图", true) },
                 () => ui.StoreCornerArt, value => ui.StoreCornerArt = value,
-                "商店宽版式的媒体详情页右上角：背景图/预告铺这条目的剧照、环境色与渐变，有预告片时自动播放；"
-                    + "艺术图去掉背景图与渐变，只显示该条目的艺术图（电影、剧、集有效，窄窗口没有这一角）。",
+                "商店宽版式的媒体详情页右上角：有背景图或缩略图时按此选择背景图/预告或艺术图；商店模式没有背景图来源时自动回退到艺术图，"
+                    + "不改变设置。背景图/预告档有预告片时自动播放；窄窗口没有这一角。",
                 after: () =>
                 {
                     ShellPrefs.ApplyAppearance(ui);

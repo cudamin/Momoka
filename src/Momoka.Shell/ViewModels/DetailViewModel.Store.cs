@@ -9,20 +9,23 @@ public sealed partial class DetailViewModel
         && ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode;
 
     /// <summary>
-    /// 设置里商店详情页右上角选的是不是「艺术图」（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为
+    /// 商店详情页右上角这一次走不走「艺术图」：设置明确选了艺术图，或者这条媒体没有任何可用的背景来源
+    /// （含集／季继承的剧集背景）。（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为
     /// 显示艺术图的功能。做个选择框，选择背景图/预告 或者 艺术图」）。
     /// <para>
-    /// 只回答设置那一格；「这一档摆不摆得出来」另外看模式、页宽和艺术图有没有解出来
+    /// 缺背景时的回退只影响当前页面，不写入全局偏好；遇到带背景来源的媒体仍由设置决定。
+    /// 「这一档摆不摆得出来」另外看模式、页宽和艺术图有没有解出来
     /// （<see cref="StoreBackdropVisibility"/>／<see cref="StoreCornerArtVisibility"/>）。
     /// </para>
     /// </summary>
-    internal bool StoreArtSelected => _settings?.Settings.Ui.StoreCornerArt == true;
+    internal bool StoreArtSelected => _settings?.Settings.Ui.StoreCornerArt == true
+        || StoreMode && _detail is { } item && ItemArtwork.Hero(item).Count == 0;
 
     public Visibility StoreBackdropVisibility => Show(
         DetailHero.StoreBackdropShown(StoreMode, StoreArtSelected, HeroImage is not null));
 
     /// <summary>
-    /// 商店宽版式右上角的艺术图显不显 —— 选了艺术图、宽版式、且这张条目的艺术图已经解出来
+    /// 商店宽版式右上角的艺术图显不显 —— 当前进入艺术图档、宽版式、且这张条目的艺术图已经解出来
     /// （<see cref="CornerImage"/>；季页没有这一张，自然收着）。窄窗没有这一角，只在宽版式出现。
     /// </summary>
     public Visibility StoreCornerArtVisibility => Show(DetailHero.StoreCornerArtShown(

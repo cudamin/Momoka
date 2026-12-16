@@ -10,6 +10,53 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("简洁详情：没有背景图时回退艺术图档，有图时等待解码且不改显式偏好", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Movie);
+            Await(f.Load());
+            Assert.False((bool)f.Get("StoreArtSelected")!, "沉浸模式不应启用商店艺术图回退");
+
+            var notices = Watch(f, "StoreCornerArtVisibility");
+            f.Ui.EnableImmersive = false;
+            var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
+            refresh.Invoke(f.Vm, null);
+            Assert.True((bool)f.Get("StoreArtSelected")!, "没有背景候选时应自动选择艺术图档");
+            Assert.False(f.Ui.StoreCornerArt, "自动回退不得写入全局设置");
+            Assert.Equal("Collapsed", f.Get("StoreBackdropVisibility")!.ToString());
+            Assert.True(notices.Count > 0, "条目应用时没有通知右上角显示绑定");
+
+            // 候选由元数据判断，不能等解码结果：当前夹具的匿名图片请求返回 404，
+            // 但有背景标签的条目仍保持原选择，不会因图片未到而短暂切成艺术图档。
+            var item = f.Transport.Catalog["movie"];
+            item.BackdropImageTags.Add("pending-backdrop");
+            notices.Clear();
+            Await(f.Load());
+            Assert.False((bool)f.Get("StoreArtSelected")!, "背景图尚未解码时不应误触发回退");
+            Assert.False(f.Ui.StoreCornerArt, "检测背景候选时偏好应保持关闭");
+            Assert.True(notices.Count > 0, "重新应用条目时没有通知右上角显示绑定");
+
+            item.BackdropImageTags.Clear();
+            item.ImageTags["Thumb"] = "fallback-thumb";
+            Await(f.Load());
+            Assert.False((bool)f.Get("StoreArtSelected")!, "缩略图是背景候选，也应保留背景图/预告档");
+            item.ImageTags.Remove("Thumb");
+
+            // 单集/季的父级背景同样属于 Hero 候选；不要在其自身无标签时误判为缺图。
+            var episode = f.Transport.Catalog["episode"];
+            episode.ParentBackdropItemId = "series";
+            episode.ParentBackdropImageTags = ["parent-backdrop"];
+            f.Reattach(episode);
+            Await(f.Load());
+            Assert.False((bool)f.Get("StoreArtSelected")!, "剧集继承的背景候选也应保留背景图/预告档");
+            Assert.False(f.Ui.StoreCornerArt, "父级背景判断不得改写用户设置");
+
+            // 用户明确打开艺术图时，已有背景候选也不覆盖该设置。
+            f.Ui.StoreCornerArt = true;
+            f.Reattach(item);
+            Await(f.Load());
+            Assert.True((bool)f.Get("StoreArtSelected")!, "显式艺术图设置必须优先保留");
+            Assert.True(f.Ui.StoreCornerArt, "显式艺术图选择被自动逻辑改写");
+        });
         Test("详情首载、读预告和商店重排保留剧集、卡片与嵌套高度通知的先后次序", () =>
         {
             using var f = TrailersFixture(assembly, root);

@@ -175,6 +175,40 @@ internal sealed partial class ShellNavigationProbe
                         && Get<Button>(page, "ColumnMoreButton").Foreground is SolidColorBrush buttonInk
                         && buttonInk.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Text), "浅色商店正文或按钮仍使用白墨");
             }
+
+            // 缺少背景图和缩略图时，商店宽版详情按艺术图档回退；该回退不写全局选择。
+            // 使用全新匿名剧集，明确只给海报和艺术图，避免前一条目的背景标签或缓存进入此场景。
+            var fallback = Series();
+            fallback.Id = "store-no-backdrop-fallback";
+            fallback.Name = "无背景图回退验证";
+            fallback.ImageTags["Primary"] = "fallback-poster";
+            fallback.ImageTags["Art"] = "fallback-art";
+            Require(ItemArtwork.Hero(fallback).Count == 0, "回退夹具意外带有背景图候选");
+            fixture.Settings.Ui.StoreCornerArt = false;
+            fixture.Transport.Reply = DetailReplies([fallback], DetailImages(poster, backdrop));
+            Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, fallback)),
+                "无背景艺术图回退检查导航失败");
+            var fallbackPage = (DetailPage)frame.Content;
+            fallbackPage.SetStorePreviewActive(false);
+            fallbackPage.AttachWindow(_window!);
+            await UntilAsync(() => fallbackPage.IsReady && fallbackPage.IsLoaded
+                && fallbackPage.ViewModel.StillImage is not null && fallbackPage.ViewModel.CornerImage is not null
+                && Get<bool>(fallbackPage, "_appearanceObserved"));
+            await ResizeResponsiveAsync(fallbackPage, 1240, 900);
+            await LayoutAsync(fallbackPage);
+            Require(!fixture.Settings.Ui.StoreCornerArt && fallbackPage.ViewModel.StoreArtSelected,
+                "缺背景回退覆盖或写入了用户的艺术图设置");
+            Require(fallbackPage.ViewModel.HeroImage is null
+                && Get<Grid>(fallbackPage, "StoreBackdrop").Visibility == Visibility.Collapsed,
+                "无背景回退仍显示了剧照层");
+            Require(Get<Border>(fallbackPage, "StoreArt").Visibility == Visibility.Visible,
+                "宽版式无背景媒体没有显示已加载的艺术图");
+            Require(Get<Border>(fallbackPage, "StoreArtWash").Visibility == Visibility.Visible,
+                "宽版式艺术图回退没有显示顶部取色底");
+            Require(Get<Grid>(fallbackPage, "StoreBackdropAcrylic").Visibility == Visibility.Collapsed,
+                "无背景艺术图回退留下了背景亚克力层");
+            await SaveProbeScreenAsync("store-detail-no-backdrop-artwork-fallback-screen.png");
+
             Require(fixture.Actions.Plays == 0 && !fixture.Transport.Requests.Any(request => request.Contains("/Playing", StringComparison.Ordinal)),
                 "商店顶部布局检查意外播放或上报");
             Require(Get<Windows.Media.Playback.MediaPlayer?>(page.StoreTrailer, "_storeTrailerPlayer") is null

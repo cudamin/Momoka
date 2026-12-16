@@ -50,7 +50,7 @@ public readonly record struct ArtworkKind(string ImageType, string Name, double 
 /// 上方显示徽标」 puts one just above the text title on every detail page (<see cref="Plate"/>).</item>
 /// <item>艺术图 <c>Art</c> 是 16:9 的透明片名图（Emby 的 clearart：片名与角色抠图，底是透明的）。
 /// 它摆在详情页右上角那一格（<see cref="Corner"/>，2026-09-12 「给集页面右上角添加艺术图」；
-/// 2026-11-07 电影、剧两页在简洁模式回补，2026-11-08 沉浸档也摆）；商店版式里显式选「艺术图」时，
+/// 2026-11-07 电影、剧两页在简洁模式回补，2026-11-08 沉浸档也摆）；商店版式里显式选「艺术图」或没有背景候选时回退，
 /// 右上角那一格也是它。它不再当任何一档背景或头图的备选 —— 见 <see cref="HeroOrder"/> 与
 /// <see cref="BannerOrder"/>。</item>
 /// <item>背景图 <c>Backdrop</c> is what the hero wants first; 缩略图 <c>Thumb</c> is what a 16:9 card wants
@@ -86,7 +86,7 @@ public static class ItemArtwork
     /// 徽标 is the show's wordmark, and a 横幅图 carries the title across its own artwork. 海报 is the title
     /// page rather than the title, and would land beside the poster already in the band; 艺术图 也是印着片名的
     /// 透明图，缩到名牌那么大是一张小画而不是一行名字 —— 它只归详情页右上角（<see cref="Corner"/>），
-    /// 以及商店版式里显式选「艺术图」的那一格。
+    /// 以及商店版式里显式选「艺术图」或背景候选为空时自动回退的那一格。
     /// </para>
     /// </summary>
     public static readonly IReadOnlyList<string> PlateOrder = [EmbyImageStore.Logo, EmbyImageStore.Banner];
@@ -96,8 +96,8 @@ public static class ItemArtwork
     /// <para>
     /// 艺术图与海报都不在里头（2026-11-18 用户令「改成 背景图 → 缩略图，艺术图只留给显式的『艺术图』档」）。
     /// 艺术图是透明 clearart，铺到整页背后就是黑底加一行巨型片名；海报是 2:3，裁进整页那条带子是「一条下巴」，
-    /// 两条规矩和轮播一样（<see cref="BannerOrder"/>）。艺术图走 <see cref="Corner"/>，由商店版式里那个显式的
-    /// 「艺术图」档来画，不再当任何一档的备选。
+    /// 两条规矩和轮播一样（<see cref="BannerOrder"/>）。艺术图走 <see cref="Corner"/>，由商店版式里显式选择或
+    /// 在没有背景候选时回退到的「艺术图」档来画，不再当头图或轮播底图的备选。
     /// </para>
     /// <para>
     /// 「自己的」是这条序的全部范围 —— 集页和季页在这几档之前还要先问剧集那一层，那一段在 <see cref="Hero"/>。

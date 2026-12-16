@@ -503,7 +503,7 @@
   "右上角显示": "Top-right content",
   "背景图/预告": "Backdrop / trailer",
   "艺术图": "Artwork",
-  "商店宽版式的媒体详情页右上角：背景图/预告铺这条目的剧照、环境色与渐变，有预告片时自动播放；艺术图去掉背景图与渐变，只显示该条目的艺术图（电影、剧、集有效，窄窗口没有这一角）。": "In wide Store details pages, Backdrop / trailer shows the item's image, ambient color, and gradient, and automatically plays an available trailer. Artwork removes the backdrop and gradient and shows only item artwork. Applies to movies, series, and episodes; this area is absent in narrow windows.",
+  "商店宽版式的媒体详情页右上角：有背景图或缩略图时按此选择背景图/预告或艺术图；商店模式没有背景图来源时自动回退到艺术图，不改变设置。背景图/预告档有预告片时自动播放；窄窗口没有这一角。": "In wide Store details pages, choose Backdrop / trailer or Artwork when a backdrop or thumb is available. In Store mode, when no backdrop source exists, the page automatically falls back to Artwork without changing this setting. Available trailers play automatically in Backdrop / trailer mode. This area is absent in narrow windows.",
   "详情页外观": "Details appearance",
   "调整媒体库详情页的显示模式、按钮材质与背景图亚克力。": "Display mode, button material, and backdrop acrylic for media details pages.",
   "调整媒体库详情页的显示模式、按钮底色与背景图亚克力。": "Display mode, button background color, and backdrop acrylic for media details pages.",

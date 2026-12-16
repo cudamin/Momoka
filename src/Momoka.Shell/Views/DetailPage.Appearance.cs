@@ -201,6 +201,12 @@ public sealed partial class DetailPage
 
     private void OnBackdropImageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        // 媒体背景候选随详情条目更新时，「艺术图」回退档也会切换；重画环境底并停掉剧照档的预告。
+        if (args.PropertyName == nameof(ViewModels.DetailViewModel.StoreArtSelected))
+        {
+            PaintStoreBackdrop();
+            return;
+        }
         // 封面的取色像素到了：艺术图那一档的顶部环境底要按它重画一遍。
         if (args.PropertyName == nameof(ViewModels.DetailViewModel.StillColorPixels))
         {

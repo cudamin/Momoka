@@ -50,7 +50,7 @@ public sealed partial class DetailViewModel : PageViewModel
         nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
 
     private void AnnounceStoreArtwork() => AnnounceLayout(nameof(StoreBackdropVisibility), nameof(StoreCornerArtVisibility),
-        nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtMargin), nameof(StoreArtWashHeight));
+        nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtMargin), nameof(StoreArtWashHeight), nameof(StoreArtSelected));
 
     private void AnnounceHeroSurfaces() => AnnounceLayout(nameof(HeroCardVisibility), nameof(HeroCardShown),
         nameof(HeroPlainVisibility), nameof(ScrimVisibility), nameof(HeroContentAlignment), nameof(CoverAlignment));
