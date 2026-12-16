@@ -20,6 +20,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var section = RenderMusicLayout ? ShellProbeSections.MusicLayout : ShellProbeSections.Music;
         await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section);
+        await CaseAsync("音乐播放详情页标题栏隐藏导航开关并将返回换为主页", MusicPlayerTitleBarAsync, 60, section);
         await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section);
     }
 
@@ -324,6 +325,129 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme.Id);
         }
     }
+    private async Task MusicPlayerTitleBarAsync()
+    {
+        var originalAnimations = HomeMotion.PreferenceEnabled;
+        var originalTheme = ThemeHost.Current;
+        using var fixture = CreateFixture();
+        fixture.Settings.Ui.AnimationsEnabled = false;
+        fixture.Settings.Ui.EnableImmersive = false;
+        var cover = await MusicCoverAsync(0);
+        var track = new EmbyItem
+        {
+            Id = "music-titlebar-1",
+            Name = "夜航",
+            Type = EmbyItemType.Audio,
+            Artists = ["南屿"],
+            Album = "远处的灯塔",
+            RunTimeTicks = TimeSpan.FromSeconds(215).Ticks,
+            ImageTags = new() { ["Primary"] = "music-art" }
+        };
+        fixture.Transport.Reply = (request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Contains("/Images/", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(cover) });
+            if (path.EndsWith("/Views", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { Items = new[] { ProbeLibrary("music", "音乐库", "music") } }));
+            if (Query(request, "IncludeItemTypes") == EmbyItemType.Audio)
+                return Task.FromResult(Json(new ItemsResult { Items = [track], TotalRecordCount = 1 }));
+            return Task.FromResult(FakeTransport.Standard(request));
+        };
+
+        var playback = new PlaybackService(fixture.Session, fixture.Settings,
+            () => new MusicProbeBackend(), new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)), allowPlayback: false);
+        using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images, fixture.Dispatcher, fixture.SettingsService);
+        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
+        var musicPlayer = Get<MusicPlayerPage>(shell, "MusicPlayer");
+        var backButton = Get<Button>(shell, "BackButton");
+        var navToggle = Get<Button>(shell, "NavToggleButton");
+        var homeButton = Get<Button>(shell, "HomeButton");
+        var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+        var collapseButton = Get<Button>(musicPlayer, "CollapseButton");
+        try
+        {
+            HomeMotion.ApplyPreference(false);
+            ThemeHost.Apply(UiThemes.DefaultId);
+            await fixture.SelectAsync();
+            fixture.Session.Capture().Bind(track);
+            Field(shell, "_music", vm);
+            Call(shell, "AttachMusic");
+            await LayoutAtClientSizeAsync(shell, 1240, 820);
+            await EnterSidebarAsync(shell);
+
+            var musicKey = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "music"));
+            shell.GoTo(musicKey);
+            await UntilAsync(() => shell.Pages.Content is MusicLibraryPage musicLib && musicLib.ViewModel.IsReady);
+            await LayoutAsync(shell);
+            Require(backButton.Visibility == Visibility.Visible
+                && navToggle.Visibility == Visibility.Visible
+                && homeButton.Visibility == Visibility.Collapsed,
+                $"进入音乐库前标题栏初始状态不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
+
+            vm.Title = track.Name;
+            vm.Subtitle = MusicCatalog.Subtitle(track);
+            vm.CoverArtwork = new CardItem(track, fixture.Images, 320, aspect: 1);
+            vm.CoverArtwork.ClaimCard(musicPlayer);
+            await vm.CoverArtwork.EnsurePosterAsync(Task.CompletedTask);
+            vm.Visible = true;
+            vm.Paused = true;
+            await LayoutAsync(shell);
+
+            Call(shell, "OpenMusicPage");
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
+            await LayoutAsync(shell);
+            Require(navToggle.Visibility == Visibility.Collapsed, "音乐播放详情页标题栏未隐藏打开导航按钮");
+            Require(backButton.Visibility == Visibility.Collapsed, "音乐播放详情页标题栏未隐藏返回按钮");
+            Require(homeButton.Visibility == Visibility.Visible && homeButton.IsEnabled, "音乐播放详情页标题栏未显示可用主页按钮");
+            Require(homeButton.Content is Viewbox { Width: 20, Height: 20 }, "音乐播放详情页标题栏主页按钮字形未与返回键保持 20");
+            Require(appTitle.Visibility == Visibility.Visible, "音乐播放详情页标题栏应用名异常消失");
+            await SaveMusicLayoutAsync("music-player-titlebar");
+
+            ((IInvokeProvider)new ButtonAutomationPeer(collapseButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed);
+            await LayoutAsync(shell);
+            Require(backButton.Visibility == Visibility.Visible
+                && navToggle.Visibility == Visibility.Visible
+                && homeButton.Visibility == Visibility.Collapsed,
+                $"收起音乐播放详情页后标题栏未恢复：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
+
+            Call(shell, "OpenMusicPage");
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
+            await LayoutAsync(shell);
+            ((IInvokeProvider)new ButtonAutomationPeer(homeButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed && shell.Pages.Content is HomePage);
+            await LayoutAsync(shell);
+            Require(navToggle.Visibility == Visibility.Visible
+                && backButton.Visibility == Visibility.Collapsed
+                && homeButton.Visibility == Visibility.Collapsed,
+                $"从音乐播放详情页点主页返回主页后标题栏不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}");
+
+            Call(shell, "OpenMusicPage");
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Visible);
+            await LayoutAsync(shell);
+            Require(navToggle.Visibility == Visibility.Collapsed
+                && backButton.Visibility == Visibility.Collapsed
+                && homeButton.Visibility == Visibility.Visible
+                && homeButton.IsEnabled,
+                $"从主页打开音乐播放详情页后标题栏不对：back={backButton.Visibility} nav={navToggle.Visibility} home={homeButton.Visibility}/{homeButton.IsEnabled}");
+            ((IInvokeProvider)new ButtonAutomationPeer(homeButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => musicPlayer.Visibility == Visibility.Collapsed && shell.Pages.Content is HomePage);
+            await LayoutAsync(shell);
+            Require(navToggle.Visibility == Visibility.Visible
+                && homeButton.Visibility == Visibility.Collapsed,
+                $"主页直开播放页再点主页收起后标题栏未恢复：nav={navToggle.Visibility} home={homeButton.Visibility}");
+        }
+        finally
+        {
+            musicPlayer.Release();
+            vm.CoverArtwork?.AbandonPoster();
+            RemoveNavigatingSidebar(shell);
+            HomeMotion.ApplyPreference(originalAnimations);
+            ThemeHost.Apply(originalTheme.Id);
+        }
+    }
+
     // 本地生成方形唱片封面，切换分区后可辨认串图、裁切和占位符未消失的问题。
     private static Task<byte[]> MusicCoverAsync(int index)
     {

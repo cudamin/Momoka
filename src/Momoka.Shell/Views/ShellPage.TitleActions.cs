@@ -35,10 +35,11 @@ public sealed partial class ShellPage
 
         // 前进仅在沉浸浏览态出现，主页也保留：从媒体库退回主页之后仍能补回刚才那一步。
         // 商店登录/播放时 SidebarShown 也可能为 false，不能用它代替显示模式。
-        var forward = !_sidebarMode && !_sidebarPlaying && ContentHost.Visibility == Visibility.Visible;
+        // 音乐播放详情页上隐藏返回与前进，左上角改为展示主页按钮（见 SyncSidebar）。
+        var forward = !_sidebarMode && !_sidebarPlaying && !_musicPageOpen && ContentHost.Visibility == Visibility.Visible;
         ForwardButton.Visibility = forward ? Visibility.Visible : Visibility.Collapsed;
         ForwardButton.Margin = new Thickness(0);
-        BackButton.Visibility = ContentHost.Visibility == Visibility.Visible
+        BackButton.Visibility = !_musicPageOpen && ContentHost.Visibility == Visibility.Visible
             ? _sidebarMode ? BackVisibilityFor(_current) : Visibility.Visible
             : Visibility.Collapsed;
 
@@ -60,7 +61,8 @@ public sealed partial class ShellPage
             button.Width = _sidebarMode ? 40 : 42;
             button.Height = _sidebarMode ? 40 : 32;
             if (button.Content is not Viewbox box) continue;
-            var size = !_sidebarMode ? 26 : button == BackButton || button == ForwardButton ? 20 : 28;
+            var size = !_sidebarMode ? 26
+                : button == BackButton || button == ForwardButton || (_musicPageOpen && button == HomeButton) ? 20 : 28;
             box.Width = size;
             box.Height = size;
         }

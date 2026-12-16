@@ -56,7 +56,7 @@ public sealed partial class ShellPage
     private readonly Dictionary<NavigationViewItem, PosterHoverDwell> _previewDwells = [];
     private string? _previewTag;
 
-    private bool CanPreviewLibrary => _settings is not null && SidebarShown && !Sidebar.IsPaneOpen;
+    private bool CanPreviewLibrary => _settings is not null && SidebarPaneShown && !Sidebar.IsPaneOpen;
 
     /// <summary>
     /// 面板沿图标栏的方向进出：从栏边往右滑入，收起时往左淡回栏边，横移不超过 <see cref="PreviewRailGap"/>

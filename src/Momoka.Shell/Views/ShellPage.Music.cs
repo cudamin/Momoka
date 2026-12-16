@@ -53,6 +53,8 @@ public sealed partial class ShellPage
         // 收起时恢复跟随主题（ElementTheme.Default）。播放栏同时收起，它的控制已在页面里。
         Chrome.RequestedTheme = ElementTheme.Dark;
         AccountCluster.RequestedTheme = ElementTheme.Dark;
+        _sidebarTitleLayoutPending = true;
+        SyncChrome();
         var artworkPrepared = MusicPlayer.PrepareArtworkTransition(MusicBar, returning: false);
         // 页面是盖在内容上的整层，等它淡入盖满再收起下面（HideCoveredContent）：淡入途中先收，
         // 这一段透出来的是空窗，像闪了一下。
@@ -78,7 +80,8 @@ public sealed partial class ShellPage
         {
             if (_session is { IsSignedIn: true }) ContentHost.Visibility = Visibility.Visible;
             else SignIn.Visibility = Visibility.Visible;
-            SyncSidebar();
+            _sidebarTitleLayoutPending = true;
+            SyncChrome();
         }
         PlaceMusicBarCore(skipEntranceMotion: artworkPrepared);
         if (artworkPrepared) MusicPlayer.StartArtworkTransition();
@@ -93,9 +96,8 @@ public sealed partial class ShellPage
     {
         if (!_musicPageOpen) return;
         ContentHost.Visibility = Visibility.Collapsed;
-        SidebarHost.Visibility = Visibility.Collapsed;
-        SidebarDismissScrim.Visibility = Visibility.Collapsed;
         SignIn.Visibility = Visibility.Collapsed;
+        ApplySidebarLayout();
     }
 
     private void PlaceMusicBar() => PlaceMusicBarCore(skipEntranceMotion: false);

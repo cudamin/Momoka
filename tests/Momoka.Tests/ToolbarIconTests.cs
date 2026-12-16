@@ -218,7 +218,7 @@ internal static class ToolbarIconTests
             Assert.Contains("signInGlyph.Width = 32;", titleActions);
 
             var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
-            Assert.Contains("HomeButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
+            Assert.Contains("HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
             Assert.Contains("SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
 
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Sidebar.cs"));
@@ -244,6 +244,28 @@ internal static class ToolbarIconTests
                         element.Attribute("name")?.Value == "ShellPage_SignInReturnButton." + property).Element("value")?.Value),
                         $"{locale} 缺登录卡返回按钮的本地化资源");
             }
+        });
+        TestHarness.Test("音乐播放详情页标题栏：隐藏打开导航按钮，返回按钮更换为主页按钮", () =>
+        {
+            var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
+            Assert.Contains("NavToggleButton.Visibility = shown && !_musicPageOpen ? Visibility.Visible : Visibility.Collapsed;", sidebar);
+            Assert.Contains("HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
+            Assert.Contains("if (!SidebarPaneShown || _musicPageOpen) return;", sidebar);
+
+            var titleActions = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.TitleActions.cs"));
+            Assert.Contains("BackButton.Visibility = !_musicPageOpen && ContentHost.Visibility == Visibility.Visible", titleActions);
+            Assert.Contains("(_musicPageOpen && button == HomeButton) ? 20 : 28", titleActions);
+
+            var shell = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            Assert.Contains("var homeEnabled = _session?.IsSignedIn == true && (_musicPageOpen || _current != \"home\" || _librariesFailed);", shell);
+            Assert.Contains("if (_musicPageOpen && !_librariesFailed && _current == \"home\")", shell);
+
+            var music = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Music.cs"));
+            Assert.Contains("SyncChrome();", music);
+
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Music.cs"));
+            Assert.Contains("MusicPlayerTitleBarAsync", probe);
+            Assert.Contains("new ButtonAutomationPeer(homeButton)", probe);
         });
     }
 

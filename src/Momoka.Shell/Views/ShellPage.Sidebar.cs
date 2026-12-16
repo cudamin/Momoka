@@ -220,7 +220,7 @@ public sealed partial class ShellPage
     private void OnSidebarResizePointerPressed(object sender, PointerRoutedEventArgs e)
     {
         // 只有展开档能拖；收成图标栏时这条拖动条根本不在屏上（见 ApplySidebarLayout）。
-        if (!SidebarShown || !Sidebar.IsPaneOpen) return;
+        if (!SidebarPaneShown || !Sidebar.IsPaneOpen) return;
         var point = e.GetCurrentPoint(Root);
         if (!point.Properties.IsLeftButtonPressed) return;
         _resizingSidebar = true;
@@ -266,25 +266,30 @@ public sealed partial class ShellPage
     }
 
     private bool SidebarShown => _sidebarMode && !_sidebarPlaying && _session?.IsSignedIn == true
-        && ContentHost.Visibility == Visibility.Visible;
+        && (ContentHost.Visibility == Visibility.Visible || _musicPageOpen);
+
+    private bool SidebarPaneShown => SidebarShown && ContentHost.Visibility == Visibility.Visible;
 
     private void SyncSidebar()
     {
         var shown = SidebarShown;
-        SidebarHost.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        var paneShown = SidebarPaneShown;
+        SidebarHost.Visibility = paneShown ? Visibility.Visible : Visibility.Collapsed;
         // 标题栏那一条与栏同色（2026-11-14 用户令「标题栏的颜色要和侧边栏一样」）：栏在屏上时整条铺
         // EgSidebarBrush，栏顶那一格也归它画；栏收起（沉浸模式、登录页、播放）时整条撤下，让标题栏回到透明。
         TitleBarBackground.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         AppTitleLabel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
 
-        // 折叠开关只在商店侧栏出现时显示，主页位于最左，其他浏览页跟在返回右侧。
-        NavToggleButton.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        // 折叠开关只在商店侧栏出现且未打开音乐播放详情页时显示，主页位于最左，其他浏览页跟在返回右侧。
+        // 音乐播放详情页打开时隐藏打开导航按钮，并将返回位置换成主页按钮（见 SyncTitleActions）。
+        NavToggleButton.Visibility = shown && !_musicPageOpen ? Visibility.Visible : Visibility.Collapsed;
         // 应用名只在商店侧栏浏览态显示，独立于按钮行，位于导航按钮右侧；沉浸整块收起。
         // 主页与收藏也在这条栏出现时让给栏里的入口（2026-11-12 晚）：那一档左边只剩返回 · 折叠，
         // 栏里第一项就是「主页」、收藏那条也在栏里 —— 同一页不出两个同样的入口。
         // 登录卡上这一整排收起（2026-12-11 用户令）：栏不在屏上，主页与设置也没有可去的地方。
+        // 音乐播放详情页上侧边栏已收起，左上角展示主页按钮以替代返回按钮。
         var signIn = SignInVisible;
-        HomeButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;
+        HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;
         SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;
         // 搜索框（标题栏正中）与工具排的放大镜（含 TitleUtilities 容器显隐）：门槛与顶班规则在 SyncTitleSearch 里。
         SyncTitleSearch();
@@ -345,16 +350,17 @@ public sealed partial class ShellPage
         }
         AlignSidebarPaneClip();
         var shown = SidebarShown;
-        if (!shown || Sidebar.IsPaneOpen || minimal) HideLibraryPreview();
-        var width = shown ? Sidebar.IsPaneOpen ? Sidebar.OpenPaneLength : minimal ? 0 : Sidebar.CompactPaneLength : 0;
-        SidebarHost.Visibility = shown && (!minimal || Sidebar.IsPaneOpen) ? Visibility.Visible : Visibility.Collapsed;
+        var paneShown = SidebarPaneShown;
+        if (!paneShown || Sidebar.IsPaneOpen || minimal) HideLibraryPreview();
+        var width = paneShown ? Sidebar.IsPaneOpen ? Sidebar.OpenPaneLength : minimal ? 0 : Sidebar.CompactPaneLength : 0;
+        SidebarHost.Visibility = paneShown && (!minimal || Sidebar.IsPaneOpen) ? Visibility.Visible : Visibility.Collapsed;
         SidebarHost.Width = width;
-        var minimalOpen = shown && minimal && Sidebar.IsPaneOpen;
+        var minimalOpen = paneShown && minimal && Sidebar.IsPaneOpen;
         SidebarOverlayBackdrop.Visibility = minimalOpen ? Visibility.Visible : Visibility.Collapsed;
         SidebarDismissScrim.Visibility = minimalOpen ? Visibility.Visible : Visibility.Collapsed;
         // 拖动条只跟着非窄窗展开档走：收成 56 的图标栏或 Minimal 覆盖抽屉都不支持拖宽，开合仍归折叠键。
         // 它整个站在内容区一侧（左沿 = 栏的右沿），所以栏里的条目与滚动条照旧拿得到命中。
-        var resizable = shown && Sidebar.IsPaneOpen;
+        var resizable = paneShown && Sidebar.IsPaneOpen;
         if (minimal) resizable = false;
         if (!resizable && _resizingSidebar) EndSidebarResize(persist: false);
         SidebarResizeGrip.Visibility = resizable ? Visibility.Visible : Visibility.Collapsed;
@@ -454,7 +460,7 @@ public sealed partial class ShellPage
     /// 开合只剩这一处入口 —— 它也把菜单项从栏顶那一格解放出来，让它们往上顶到标题栏下沿。</summary>
     private void OnNavToggleClicked(object sender, RoutedEventArgs e)
     {
-        if (!SidebarShown) return;
+        if (!SidebarPaneShown || _musicPageOpen) return;
         // 用户自己按了开关：还没落定的启动初值作废，免得那一拍回来把用户刚选的档改掉。
         _sidebarPanePending = false;
         _sidebarPaneTimer?.Stop();
@@ -618,7 +624,7 @@ public sealed partial class ShellPage
     private void OnSidebarItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
         SuppressLibraryPreview(args.InvokedItemContainer as NavigationViewItem);
-        if (!SidebarShown || args.InvokedItemContainer is not NavigationViewItem { Tag: string tag }) return;
+        if (!SidebarPaneShown || args.InvokedItemContainer is not NavigationViewItem { Tag: string tag }) return;
         // 页脚那颗设置开的是另一个窗口，不改变这一页的选中目的地（SelectsOnInvoked="False" 已把选中挡在
         // 外面，这里连 GoTo 也不走）。
         if (tag == "settings")
@@ -640,7 +646,7 @@ public sealed partial class ShellPage
 
     private void OnSidebarSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (_syncingSidebar || !SidebarShown || args.SelectedItem is not NavigationViewItem { Tag: string tag }
+        if (_syncingSidebar || !SidebarPaneShown || args.SelectedItem is not NavigationViewItem { Tag: string tag }
             || tag == "settings") return;
         SuppressLibraryPreview(args.SelectedItem as NavigationViewItem);
         GoToSidebarDestination(tag);
@@ -668,14 +674,14 @@ public sealed partial class ShellPage
 
     private void OnSidebarDismissPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!SidebarShown || !MinimalSidebar || !Sidebar.IsPaneOpen) return;
+        if (!SidebarPaneShown || !MinimalSidebar || !Sidebar.IsPaneOpen) return;
         Sidebar.IsPaneOpen = false;
         e.Handled = true;
     }
 
     private void OnSidebarHostKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.Escape || !SidebarShown || !MinimalSidebar || !Sidebar.IsPaneOpen) return;
+        if (e.Key != Windows.System.VirtualKey.Escape || !SidebarPaneShown || !MinimalSidebar || !Sidebar.IsPaneOpen) return;
         Sidebar.IsPaneOpen = false;
         NavToggleButton.Focus(FocusState.Keyboard);
         e.Handled = true;

@@ -2386,8 +2386,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
         while (_forwardTrails.Count > ContentFrame.ForwardStack.Count) _forwardTrails.RemoveAt(_forwardTrails.Count - 1);
 
         // 主页那颗按钮在主页上自己变暗（同两支箭头「走不动就暗」的规矩）：_current 是 "home" 就是已经在主页，
-        // 下钻和别的页面会把它清空，那时按钮亮着、一按回主页。
-        var homeEnabled = _session?.IsSignedIn == true && (_current != "home" || _librariesFailed);
+        // 下钻和别的页面会把它清空，那时按钮亮着、一按回主页；音乐播放详情页浮在页面上方，无论从哪一页打开
+        // 都要保持可点，按一下收起播放页并回到主页。
+        var homeEnabled = _session?.IsSignedIn == true && (_musicPageOpen || _current != "home" || _librariesFailed);
         if (!homeEnabled && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), HomeButton)
             && ContentFrame.Content is HomePage homePage)
         {
@@ -2598,9 +2599,22 @@ public sealed partial class ShellPage : UserControl, IShellActions
             _ = EnterShellAsync();
             return;
         }
+        if (_musicPageOpen && !_librariesFailed && _current == "home")
+        {
+            CloseMusicPageCore(focusBar: false);
+            return;
+        }
         _ = Favorites.RefreshAsync();
-        if (_librariesFailed) _ = RetryLibrariesAsync();
-        else GoTo("home");
+        if (_librariesFailed)
+        {
+            CloseMusicPageCore(focusBar: false);
+            _ = RetryLibrariesAsync();
+        }
+        else
+        {
+            GoTo("home");
+            if (_musicPageOpen) CloseMusicPageCore(focusBar: false);
+        }
     }
 
     public void RefreshFavorites(EmbyItem? changed = null)

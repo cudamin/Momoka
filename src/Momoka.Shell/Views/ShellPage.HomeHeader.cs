@@ -8,7 +8,7 @@ public sealed partial class ShellPage
 
     private void SyncHomeHeaderChrome()
     {
-        var mode = !_sidebarMode && !_sidebarPlaying && Chrome.Visibility == Visibility.Visible
+        var mode = !_sidebarMode && !_sidebarPlaying && !_musicPageOpen && Chrome.Visibility == Visibility.Visible
             && ContentHost.Visibility == Visibility.Visible && ContentFrame.Content is HomePage home
             ? home.HeaderMode : HomeHeaderMode.Top;
         var hidden = mode == HomeHeaderMode.Hidden;
