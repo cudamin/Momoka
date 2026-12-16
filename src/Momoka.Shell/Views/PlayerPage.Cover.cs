@@ -52,7 +52,7 @@ public sealed partial class PlayerPage
                 ArrangeDanmakuInput();
                 break;
             case nameof(PlayerViewModel.SpeedValue):
-                RenderSpeedNotches();
+                if (_speedDrag is null) RenderSpeedNotches();
                 break;
             case nameof(PlayerViewModel.EpisodeControlsVisible):
             case nameof(PlayerViewModel.VersionControlsVisible):
@@ -62,7 +62,7 @@ public sealed partial class PlayerPage
                 if (ViewModel.CoverUp)
                 {
                     SeekSlider.CancelDrag();
-                    InlineSpeedSlider.CancelDrag();
+                    EndSpeedDrag();
                     ShowCoverPlate();
                 }
                 else HideCoverPlate();

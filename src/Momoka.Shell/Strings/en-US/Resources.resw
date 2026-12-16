@@ -3547,8 +3547,8 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Playback speed</value>
   </data>
-  <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Scroll or drag left and right to adjust; right-click to reset to 1×</value>
+  <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>Drag left or scroll up to speed up. Drag right or scroll down to slow down. Right-click to reset to 1×.</value>
   </data>
   <data name="PlayerPage_NextChapterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Next chapter</value>

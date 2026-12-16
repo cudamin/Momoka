@@ -66,11 +66,11 @@ public sealed partial class PlayerPage
         var compact = logicalWidth < 680;
         var tiny = logicalWidth < 520;
         var minimal = logicalWidth < 300;
-        var chapters = ViewModel.ChapterMarks.Count > 0;
+        var chapters = ViewModel.TimelineChapters.Chapters.Count;
         TransportStatsButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        ChapterButton.Visibility = compact || !chapters ? Visibility.Collapsed : Visibility.Visible;
-        PreviousChapterButton.Visibility = compact || !chapters ? Visibility.Collapsed : Visibility.Visible;
-        NextChapterButton.Visibility = compact || !chapters ? Visibility.Collapsed : Visibility.Visible;
+        ChapterButton.Visibility = compact || chapters == 0 ? Visibility.Collapsed : Visibility.Visible;
+        PreviousChapterButton.Visibility = NextChapterButton.Visibility =
+            compact || chapters < 2 ? Visibility.Collapsed : Visibility.Visible;
         PlayButton.Visibility = compact && logicalWidth >= 188 ? Visibility.Visible : Visibility.Collapsed;
         PreviousButton.Visibility = tiny ? Visibility.Collapsed : ViewModel.EpisodeControlsVisibility;
         NextButton.Visibility = PreviousButton.Visibility;
@@ -144,19 +144,18 @@ public sealed partial class PlayerPage
     {
         if (!Attached) return;
         var delta = e.GetCurrentPoint(SpeedButton).Properties.MouseWheelDelta;
-        if (delta != 0) ViewModel.NudgeSpeed(delta > 0 ? 0.1 : -0.1);
+        if (!_inputSuspended && delta != 0) RollSpeed(delta);
         e.Handled = true;
     }
 
     private void OnSpeedReset(object sender, RightTappedRoutedEventArgs e)
     {
-        if (!Attached) return;
-        ViewModel.SetSpeed(1);
+        ResetSpeed();
         e.Handled = true;
     }
 
-    private void OnPreviousChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(-1);
-    private void OnNextChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(1);
+    private void OnPreviousChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(-1, notice: false);
+    private void OnNextChapter(object sender, RoutedEventArgs e) => ViewModel.StepChapter(1, notice: false);
 
     private void OnChapterMenuOpening(object sender, object e)
     {

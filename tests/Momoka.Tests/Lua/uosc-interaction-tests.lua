@@ -432,22 +432,181 @@ do
 				require_equal(last[3], 'absolute+exact')
 				require_equal(properties.pause, false)
 			end)
+			local function point_at(item)
+				cursor.x, cursor.y = (item.ax + item.bx) / 2, (item.ay + item.by) / 2
+				Elements:update_proximities()
+				return assert(item:render()).text
+			end
+			local function speed_bar(value)
+				properties.speed = value
+				fixture_observers.speed('speed', value)
+				Elements.timeline:update_dimensions()
+				Elements.controls:reflow()
+				local item = Elements.speed
+				point_at(item)
+				return item
+			end
+			local function wheel(event) cursor:trigger(event, create_shortcut(event)) end
+			test('speed ruler uses the timeline background even after an opacity change', function()
+				local item = speed_bar(1.25)
+				local opacity = config.opacity.timeline
+				local function background(drawing)
+					return assert(drawing:match('\\1c&H(%x+)')) .. assert(drawing:match('\\alpha&H(%x+)&'))
+				end
+				for _, value in ipairs({opacity, 0.37}) do
+					config.opacity.timeline = value
+					local timeline, ruler = Elements.timeline:render().text, item:render().text
+					config.opacity.timeline = opacity
+					require_equal(background(ruler), background(timeline))
+					assert(ruler:find('1.25x', 1, true), 'incorrect speed label')
+				end
+			end)
+			test('speed wheel accumulates fast input and clamps both limits', function()
+				speed_bar(1.25)
+				wheel('wheel_up'); wheel('wheel_up')
+				require_equal(properties.speed, 1.45, 'two ticks before the observer fires')
+				wheel('wheel_down'); require_equal(properties.speed, 1.35)
+				speed_bar(19.95); wheel('wheel_up'); require_equal(properties.speed, 20)
+				speed_bar(0.1); wheel('wheel_down'); require_equal(properties.speed, 0.1)
+			end)
+			test('speed wheel preserves custom linear and factor steps', function()
+				speed_bar(1.25)
+				local step, factor = options.speed_step, options.speed_step_is_factor
+				options.speed_step = 0.25
+				wheel('wheel_up')
+				local linear = properties.speed
+				options.speed_step, options.speed_step_is_factor = 1.5, true
+				wheel('wheel_up')
+				local multiplied = properties.speed
+				wheel('wheel_down')
+				options.speed_step, options.speed_step_is_factor = step, factor
+				require_equal(linear, 1.5); require_equal(multiplied, 2.25); require_equal(properties.speed, 1.5)
+			end)
+			test('speed drag tracks fractional movement and snaps half a notch away from the press', function()
+				local item = speed_bar(1.25)
+				item:set_coordinates(345, 300, 455, 342)
+				local initial = point_at(item)
+				down(); require_equal(properties.speed, 1.25)
+				local function move(x)
+					cursor:move(x - 0.5, cursor.y - 0.5)
+				end
+				move(396); require_equal(properties.speed, 1.25)
+				assert(initial ~= item:render().text, 'notches did not follow a sub-step drag')
+				move(395); require_equal(properties.speed, 1.35)
+				assert(item:render().text:find('1.35x', 1, true), 'label waited for the speed observer')
+				move(405); require_equal(properties.speed, 1.15)
+				move(375); require_equal(properties.speed, 1.55)
+				move(400); require_equal(properties.speed, 1.25)
+				move(700); require_equal(properties.speed, 0.1)
+				move(380); require_equal(properties.speed, 1.45)
+				up(); move(410); require_equal(properties.speed, 1.45)
+				speed_bar(19.95); down(); move(cursor.x - 20); require_equal(properties.speed, 20)
+				up()
+			end)
+			test('right click cancels a speed drag and wheel input waits for release', function()
+				local item = speed_bar(1.5)
+				down(); wheel('wheel_up'); require_equal(properties.speed, 1.5)
+				cursor:move(item.ax - 20, cursor.y)
+				cursor:clear_zones(); item:render()
+				local speed = properties.speed
+				wheel('wheel_down')
+				require_equal(properties.speed, speed)
+				cursor:trigger('secondary_down', create_shortcut('secondary_down'))
+				cursor:trigger('secondary_up', create_shortcut('secondary_up'))
+				wheel('wheel_up'); require_equal(properties.speed, 1, 'released drag still covers the screen')
+				cursor:move(item.ax + 10, cursor.y); up()
+				require_equal(properties.speed, 1)
+				require_equal(item.dragging, nil)
+				wheel('wheel_down'); require_equal(properties.speed, 0.9)
+			end)
+			test('speed stays captured over the volume slider until release', function()
+				local item = speed_bar(1.5)
+				local volume = Elements.volume_slider
+				down(); cursor:move((volume.ax + volume.bx) / 2, (volume.ay + volume.by) / 2)
+				cursor:clear_zones()
+				for _, element in Elements:ipairs() do
+					if element == item or element == volume then element:render() end
+				end
+				local speed, before = properties.speed, #commands
+				wheel('wheel_up')
+				require_equal(properties.speed, speed)
+				require_equal(#commands, before, 'wheel leaked into volume')
+				up()
+			end)
+			local function chapter_controls(count)
+				local chapters = {}
+				for index = 1, count do chapters[index] = {time = index * 60} end
+				properties.chapters = count
+				fixture_observers['chapter-list']('chapter-list', chapters)
+				local controls = {}
+				for _, control in ipairs(Elements.controls.layout) do
+					local item = control.element
+					if item and item.enabled and item.tooltip then controls[item.tooltip] = item end
+				end
+				return controls['上一章节'], controls['下一章节']
+			end
+			test('chapter buttons flank speed as a pair only when there are multiple chapters', function()
+				speed_bar(1)
+				for _, count in ipairs({0, 2, 1, 3, 0}) do
+					local left, right = chapter_controls(count)
+					require_equal(left ~= nil, count > 1)
+					require_equal(right ~= nil, count > 1)
+					if left then
+						local item = Elements.speed
+						require_equal(item.ax - round(left.bx), options.controls_spacing)
+						require_equal(right.ax - round(item.bx), options.controls_spacing)
+					end
+				end
+				for width = 300, 560, 10 do
+					display.width = width
+					local left, right = chapter_controls(3)
+					require_equal(left ~= nil, right ~= nil, 'unpaired buttons at width ' .. width)
+					assert(not left or Elements.speed.enabled, 'chapter buttons without speed')
+				end
+				chapter_controls(0)
+			end)
+			test('chapter clicks stay within this file and leave episode controls separate', function()
+				speed_bar(1)
+				local left, right = chapter_controls(3)
+				local function click(item)
+					cursor:clear_zones(); point_at(item); down(); up(); advance(0.02)
+				end
+				properties.chapter = 1
+				click(left); require_equal(properties.chapter, 0)
+				click(left); require_equal(properties.chapter, 0)
+				click(right); require_equal(properties.chapter, 1)
+				click(right); require_equal(properties.chapter, 2)
+				click(right); require_equal(properties.chapter, 2)
+				properties.chapter = -1
+				click(right); require_equal(properties.chapter, 0)
+				properties.chapters = 1
+				click(right); require_equal(properties.chapter, 0, 'stale button jumped after chapters disappeared')
+				properties.chapters = 3
+				point_at(right); down(); emit('start-file'); up(); advance(0.02)
+				require_equal(properties.chapter, 0, 'release leaked to successor')
+				require_equal(#commands, 0, 'chapter control sent a relative or episode command')
+				click(Elements.controls.layout[1].element); click(Elements.controls.layout[2].element)
+				require_equal(count_command('command', 'script-binding uosc/momoka-ui-prev'), 1)
+				require_equal(count_command('command', 'script-binding uosc/momoka-ui-next'), 1)
+				chapter_controls(0)
+			end)
 			test('file boundaries cancel speed and volume dragging without changing successor', function()
-				local speed = require('elements/Speed'):new()
+				local speed = speed_bar(1)
 				assert(Elements.volume_slider, 'volume slider missing')
 				local volume = Elements.volume_slider
-				Elements.speed = speed
-				speed.notch_spacing = 10
-				state.speed = 1
-				cursor.x = 200
-				speed:handle_cursor_down(); volume.pressed = true
+				local handlers = #cursor.handlers.primary_up
+				down(); volume.pressed = true
+				assert(speed.dragging)
+				local registered = #commands
 				emit('start-file')
 				require_equal(speed.dragging, nil); require_equal(volume.pressed, false)
+				require_equal(#cursor.handlers.primary_up, handlers)
 				cursor.x, cursor.y = 400, 0
 				speed:on_global_mouse_move(); volume:on_global_mouse_move()
-				require_equal(properties.speed, nil); require_equal(#commands, 0)
-				speed:handle_cursor_down(); volume.pressed = true; emit('end-file')
+				require_equal(properties.speed, 1); require_equal(#commands, registered)
+				point_at(speed); down(); volume.pressed = true; emit('end-file')
 				require_equal(speed.dragging, nil); require_equal(volume.pressed, false)
+				require_equal(#cursor.handlers.primary_up, handlers)
 			end)
 			test('timeline paused drag stays paused after cancellation', function()
 				state.pause = true

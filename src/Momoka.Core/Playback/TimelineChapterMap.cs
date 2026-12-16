@@ -122,6 +122,13 @@ public sealed partial class TimelineChapterMap
         return -1;
     }
 
+    public TimelineChapter? Adjacent(double seconds, int direction)
+    {
+        if (Chapters.Count < 2 || direction is not (-1 or 1) || !double.IsFinite(seconds)) return null;
+        var target = IndexAt(seconds) + direction;
+        return target >= 0 && target < Chapters.Count ? Chapters[target] : null;
+    }
+
     public string CaptionAt(double seconds)
     {
         var index = IndexAt(seconds);

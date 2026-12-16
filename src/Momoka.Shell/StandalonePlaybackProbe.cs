@@ -120,6 +120,19 @@ internal static class StandalonePlaybackProbe
             await RequirePlaybackAdvanceAsync(handle, token);
             RequireSampleWindow(window);
             await RequireRenderedColorAsync(window, "同窗换片", red: false, token);
+            // 样片只有四秒，暂停后在当前播放会话临时写入章节，不改动固定哈希素材。
+            await handle.SetPropertyAsync("pause", true, token);
+            await handle.SetPropertyAsync("speed", 1.5, token);
+            const string chapters = """[{"time":0,"title":"A"},{"time":1.5,"title":"B"},{"time":3,"title":"C"}]""";
+            Require(await handle.CommandAsync(["script-message-to", MpvAnalysis.ScriptName, "chapters", chapters], token),
+                "已发出本地章节更新");
+            await UntilAsync(() => handle.Status.Chapters?.Count == 3 && Math.Abs(handle.Status.Speed - 1.5) < 0.001,
+                token, "独占窗口已载入三章，倍速为 1.5×");
+            Require(await handle.CommandAsync(["script-message-to", "uosc", "set-min-visibility", "1", "timeline,controls,speed"], token),
+                "已请求展开独占控制条");
+            await Task.Delay(2600, token); // 等待「章节已更新」的临时提示淡出。
+            RequireSampleWindow(window);
+            await CompositionPlaybackProbe.SaveScreenAsync(window, Path.Combine(options.Paths.LogDirectory, "standalone-speed-screen.png"));
             await CloseWindowAsync(handle, window, token);
             await handle.DisposeAsync();
             await handle.NativeShutdownCompletion.WaitAsync(TimeSpan.FromSeconds(8), token);

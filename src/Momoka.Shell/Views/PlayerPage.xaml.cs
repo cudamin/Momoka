@@ -427,7 +427,7 @@ public sealed partial class PlayerPage : UserControl
         Unloaded += (_, _) =>
         {
             SeekSlider.CancelDrag();
-            InlineSpeedSlider.CancelDrag();
+            EndSpeedDrag();
         };
     }
 
@@ -785,6 +785,7 @@ public sealed partial class PlayerPage : UserControl
         CancelWindowChange();
         _onStage = false;
         _inputSuspended = true;
+        EndSpeedDrag();
         _pendingModifierShortcut = null;
         _ticker.Stop();
         ResetCover();

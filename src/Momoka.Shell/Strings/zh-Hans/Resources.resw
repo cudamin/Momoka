@@ -3568,8 +3568,8 @@
   <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>播放速度</value>
   </data>
-  <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>滚轮调速，左右拖动，右键恢复 1×</value>
+  <data name="PlayerPage_InlineSpeedSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve">
+    <value>左拖或向上滚动加速，右拖或向下滚动减速，右键恢复 1×</value>
   </data>
   <data name="PlayerPage_NextChapterButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>下一章节</value>

@@ -231,6 +231,7 @@ internal static class Program
         (nameof(TimelineScaleTests), TimelineScaleTests.Register),
         (nameof(TimelineParityTests), TimelineParityTests.Register),
         (nameof(SpeedWheelTests), SpeedWheelTests.Register),
+        (nameof(SpeedScaleTests), SpeedScaleTests.Register),
         (nameof(MpvUiTests), MpvUiTests.Register),
         (nameof(MediaVersionTests), MediaVersionTests.Register),
         (nameof(ReleaseGroupTests), ReleaseGroupTests.Register),

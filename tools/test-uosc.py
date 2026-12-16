@@ -24,6 +24,12 @@ main = script / 'main.lua'
 prelude = '''local fixture_mp = require('mp')
 fixture_events = {}
 fixture_messages = {}
+fixture_observers = {}
+local fixture_observe = fixture_mp.observe_property
+fixture_mp.observe_property = function(name, kind, callback)
+    fixture_observers[name] = callback
+    return fixture_observe(name, kind, callback)
+end
 local fixture_message = fixture_mp.register_script_message
 fixture_mp.register_script_message = function(name, callback)
     fixture_messages[name] = callback

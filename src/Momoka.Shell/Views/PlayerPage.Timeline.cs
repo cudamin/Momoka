@@ -39,7 +39,7 @@ public sealed partial class PlayerPage
     private void WireTimelineArtwork()
     {
         SeekSlider.Foreground = _timelineInk;
-        TimelineMaterial.Background = _timelineFallback;
+        TimelineMaterial.Background = SpeedStrip.Background = _timelineFallback;
         PositionText.Foreground = DurationText.Foreground = _timelineInk;
         foreach (var label in TimelinePlayedLabels.Children.OfType<TextBlock>()) label.Foreground = _timelinePaper;
         Bar.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);

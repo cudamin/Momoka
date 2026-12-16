@@ -75,28 +75,20 @@ public sealed partial class PlayerViewModel
         seconds.ToString("0.###", CultureInfo.InvariantCulture),
         "relative+exact");
 
-    /// <summary>
-    /// 章节前后跳. mpv's own <c>add chapter</c> rather than a seek to a mark this class holds, because mpv
-    /// knows where it is: it lands on the boundary, it clamps at both ends of the file, and it does
-    /// nothing at all on a file with no chapters. The notice is the only part it will not say by itself —
-    /// commands issued through libmpv produce no OSD, unlike the same command from a key binding.
-    /// </summary>
-    internal void StepChapter(int offset)
+    // 使用时间轴上的相邻章起点。mpv 的相对回退可能重播本章，末章往前则可能切换文件。
+    internal void StepChapter(int offset, bool notice = true)
     {
-        if (ChapterMarks.Count < 2)
+        if (TimelineChapters.Chapters.Count < 2)
         {
-            _ = _playback.CommandAsync("show-text", "这个文件没有章节", "1500");
+            if (notice) _ = _playback.CommandAsync("show-text", "没有可切换的章节", "1500");
             return;
         }
 
-        _ = _playback.CommandAsync("add", "chapter", offset.ToString(CultureInfo.InvariantCulture));
-
-        // ${chapter} is expanded by mpv after the jump, so what the notice reads cannot disagree with
-        // where playback actually landed. The 1-based number is what a viewer counts in.
-        _ = _playback.CommandAsync(
-            "show-text",
-            "章节 ${=chapter}/" + ChapterMarks.Count + "  ${chapter-metadata/title}",
-            "1500");
+        if (TimelineBusy || !Status.HasDuration) return;
+        var target = TimelineChapters.Adjacent(TimelinePosition, offset);
+        if (target is null || target.Start >= Status.Duration) return;
+        SeekTimelineChapter(target.Start);
+        if (notice) _ = _playback.CommandAsync("show-text", target.Title, "1500");
     }
 
     /// <summary>倍速微调, clamped to the range the 倍速轮盘 offers so the two cannot disagree.</summary>

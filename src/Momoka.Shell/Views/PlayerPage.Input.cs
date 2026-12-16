@@ -226,8 +226,8 @@ public sealed partial class PlayerPage : IWin32KeySink
         if (_cursorHidden) _woke = "滚轮调音量";
 
         var region = WheelRegion(point.Position);
-        if (region == WheelArea.Speed)
-            ViewModel.NudgeSpeed(delta > 0 ? 0.1 : -0.1);
+        if (_speedDrag is not null || region == WheelArea.Speed)
+            RollSpeed(delta);
         else if (region == WheelArea.Timeline)
             ViewModel.SeekTimelineBy(delta > 0 ? 5 : -5);
         else

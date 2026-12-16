@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-23、2026-09-26、2026-09-29、2026-10-08、2026-10-23、2026-11-04、2026-11-18）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-23、2026-09-26、2026-09-29、2026-10-08、2026-10-23、2026-11-04、2026-11-18、2026-12-16）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')
@@ -17,6 +17,15 @@ local Speed = require('elements/Speed')
 
 ---@class Controls : Element
 local Controls = class(Element)
+
+-- MOMOKA[chapter-step] add chapter 会受回退阈值影响，末章再向前还可能切到下一文件。
+local function step_chapter(direction)
+	local count = mp.get_property_native('chapters', 0)
+	local current = mp.get_property_native('chapter')
+	if count < 2 or not current or current >= count then return end
+	local target = current + direction
+	if target >= 0 and target < count then mp.set_property_native('chapter', target) end
+end
 
 function Controls:new() return Class.new(self) --[[@as Controls]] end
 function Controls:init()
@@ -213,9 +222,20 @@ function Controls:init_options()
 				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
 				if params[1] == 'momoka-danmaku-toggle' then self.danmaku_toggle = element end
 			end
+		elseif kind == 'chapter-prev' or kind == 'chapter-next' then
+			-- MOMOKA[chapter-step] 只写属性，不会打开弹层，松键立即执行，避免延迟到下一文件。
+			local previous = kind == 'chapter-prev'
+			local element = Button:new('control_' .. i, {
+				render_order = self.render_order, anchor_id = 'controls', tooltip = tooltip,
+				icon = previous and 'skip_previous' or 'skip_next',
+				on_click = function() step_chapter(previous and -1 or 1) end,
+			})
+			element.handle_cursor_click = element.on_click
+			table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
 		elseif kind == 'speed' then
 			if not Elements.speed then
-				local element = Speed:new({anchor_id = 'controls', render_order = self.render_order})
+				-- MOMOKA[speed] 拖动时最后登记滚轮命中区，避免被音量条（第 7 层）接管。
+				local element = Speed:new({anchor_id = 'controls', render_order = 8})
 				local scale = tonumber(params[1]) or 1.3
 				table_assign(control, {
 					element = element, sizing = 'dynamic', scale = scale, ratio = 3.5, ratio_min = 2,
@@ -371,6 +391,17 @@ function Controls:update_dimensions()
 		end
 	end
 
+	-- MOMOKA[chapter-step] 先成对收起切章按钮，避免挤掉中间的倍速尺或只留下一个方向。
+	if min_content_width > available_width then
+		for _, control in ipairs(self.layout) do
+			if control.kind == 'chapter-prev' or control.kind == 'chapter-next' then
+				control.hide, control.element.enabled = true, false
+				min_content_width = min_content_width - size - spacing
+				statics_width = statics_width - size - spacing
+			end
+		end
+	end
+
 	-- Hide & disable elements in the middle until we fit into available width
 	if min_content_width > available_width then
 		local i = math.ceil(#self.layout / 2 + 0.1)
@@ -380,7 +411,7 @@ function Controls:update_dimensions()
 
 			-- Leave the independent danmaku recovery toggle reachable before hiding other controls.
 			local danmaku_toggle = control.element and control.element == self.danmaku_toggle
-			if control.sizing ~= 'gap' and control.sizing ~= 'space' and not danmaku_toggle then
+			if not control.hide and control.sizing ~= 'gap' and control.sizing ~= 'space' and not danmaku_toggle then
 				control.hide = true
 				if control.element then control.element.enabled = false end
 				if control.sizing == 'static' then

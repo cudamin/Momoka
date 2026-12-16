@@ -370,6 +370,21 @@ internal sealed partial class ShellNavigationProbe
             && Math.Abs(actual.Width - width) < 2 && Math.Abs(actual.Height - height) < 2);
     }
 
+    private static ShortcutProbeHandle AttachControlHandle(Fixture fixture, PlaybackService playback)
+    {
+        var handle = new ShortcutProbeHandle();
+        // 模拟完整在播身份，让 SetProperty 的生命周期守卫也参与测试；构造不会启动后端或上报。
+        var request = new PlaybackRequest { MediaUrl = new Uri("file:///C:/offline/not-played.mp4"), Title = "离线播放控件夹具" };
+        var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var tracksType = typeof(PlaybackService).Assembly.GetType("Momoka.Playback.PlaybackTrackState")!;
+        var tracks = Activator.CreateInstance(tracksType, flags, null, [new Momoka.Emby.MediaSource(), request], null)!;
+        var attemptType = typeof(PlaybackService).GetNestedType("PlayingAttempt", System.Reflection.BindingFlags.NonPublic)!;
+        var attempt = Activator.CreateInstance(attemptType, flags, null, [handle, request, playback.Generation, tracks, fixture.Session.Capture()], null)!;
+        Field(playback, "_current", handle);
+        Field(playback, "_active", attempt);
+        return handle;
+    }
+
     private async Task PlayerAdditionalShortcutsAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
@@ -381,16 +396,7 @@ internal sealed partial class ShellNavigationProbe
         var playback = new PlaybackService(fixture.Session, fixture.Settings, () => throw new InvalidOperationException("快捷键探针禁止创建真实后端"),
             new PlaybackPlanner(fixture.Settings, shaders, paths.ShaderCacheDirectory, paths.ScreenshotDirectory), allowPlayback: false);
         var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
-        var handle = new ShortcutProbeHandle();
-        Field(playback, "_current", handle);
-        // 模拟完整在播身份，让 SetProperty/音频延迟的生命周期守卫也参与测试；构造不会启动后端或上报。
-        var request = new PlaybackRequest { MediaUrl = new Uri("file:///C:/offline/not-played.mp4"), Title = "离线快捷键夹具" };
-        var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-        var tracksType = typeof(PlaybackService).Assembly.GetType("Momoka.Playback.PlaybackTrackState")!;
-        var tracks = Activator.CreateInstance(tracksType, flags, null, [new Momoka.Emby.MediaSource(), request], null)!;
-        var attemptType = typeof(PlaybackService).GetNestedType("PlayingAttempt", System.Reflection.BindingFlags.NonPublic)!;
-        var attempt = Activator.CreateInstance(attemptType, flags, null, [handle, request, playback.Generation, tracks, fixture.Session.Capture()], null)!;
-        Field(playback, "_active", attempt);
+        var handle = AttachControlHandle(fixture, playback);
         var page = new PlayerPage();
         page.Attach(vm, new ShellPage(), _window!);
         _root.Children.Add(page);

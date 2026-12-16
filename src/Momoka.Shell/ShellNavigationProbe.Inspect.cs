@@ -77,6 +77,7 @@ internal sealed partial class ShellNavigationProbe
             };
             controls.Children.Add(button);
         }
+        AddCheck("InspectPlayerSpeed", "播放倍速与跳章", () => PlayerSpeedAsync(inspect: true), ShellProbeSections.Playback, 740);
         Add("InspectHome", "首页", () =>
         {
             frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services,

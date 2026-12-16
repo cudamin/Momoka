@@ -1033,7 +1033,7 @@
         <!-- The timeline shares the bottom edge with uosc; its controls sit above it.
              2026-09-27 晚用户令「移除集成模式进度条上方的一大块背景」：控制条原先铺的那层半透明近黑
              （PlayerGlassBrush，不透明度 GlassAlpha=0x40）整块撤掉 —— 按钮与进度条现在直接压在画面上。
-             进度条那一行仍有自己的轨道底（SeekTrack 的 PlayerRailBrush），所以拖拽目标照旧看得见；
+             进度条那一行仍有自己的轨道底（SeekTrack 的 TimelineMaterial），所以拖拽目标照旧看得见；
              只去掉「按钮那一行」背后那块罩子。标题条（TitleStrip）那支玻璃不受影响。 -->
         <Grid x:Name="Bar" VerticalAlignment="Bottom"
               SizeChanged="OnBarResized" Visibility="Collapsed">
@@ -1098,17 +1098,18 @@
                     <Button x:Uid="PlayerPage_PreviousChapterButton" x:Name="PreviousChapterButton" VerticalAlignment="Bottom"  Style="{StaticResource TransportButtonStyle}" Click="OnPreviousChapter" AutomationProperties.Name="上一章节" ToolTipService.ToolTip="上一章节">
                         <FontIcon Glyph="&#xE892;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
-                    <Grid x:Name="SpeedStrip" Width="146" Height="42" Background="{StaticResource PlayerRailBrush}">
+                    <Grid x:Name="SpeedStrip" Width="146" Height="42" CornerRadius="{StaticResource EgPlayerControlCornerRadius}">
                         <local:PlayerSlider x:Uid="PlayerPage_InlineSpeedSlider" x:Name="InlineSpeedSlider" Style="{StaticResource BlockSliderStyle}"
                                             Minimum="0.1" Maximum="20" StepFrequency="0.1" SmallChange="0.1" LargeChange="0.5"
                                             Foreground="Transparent" IsThumbToolTipEnabled="False"
                                             Value="{x:Bind ViewModel.SpeedValue, Mode=TwoWay}" AutomationProperties.Name="播放速度"
-                                            ToolTipService.Placement="Top"
-                                            ToolTipService.ToolTip="滚轮调速，左右拖动，右键恢复 1×" />
-                        <TextBlock Text="{x:Bind ViewModel.SpeedLabel, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Top"
-                                   Foreground="{StaticResource PlayerInkBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-                        <Canvas x:Name="SpeedNotches" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
-                        <Path Data="M 0,4 L 4,0 L 8,4 Z" Fill="{StaticResource PlayerInkBrush}" HorizontalAlignment="Center"
+                                            AutomationProperties.HelpText="左拖或向上滚动加速，右拖或向下滚动减速，右键恢复 1×" />
+                        <Grid x:Name="SpeedInk" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="SpeedReadout" Text="{x:Bind ViewModel.SpeedLabel, Mode=OneWay}" HorizontalAlignment="Center"
+                                   VerticalAlignment="Top" FontWeight="SemiBold" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+                        <!-- 让整块尺面先接指针，避免 Slider 模板把按下位置当作 0.1～20 的绝对值。 -->
+                        <Canvas x:Name="SpeedNotches" Background="Transparent" ManipulationMode="None" AutomationProperties.AccessibilityView="Raw" />
+                        <Path x:Name="SpeedGuide" Data="M 0,5 L 5,0 L 10,5 Z" Stretch="Fill" HorizontalAlignment="Center"
                               VerticalAlignment="Bottom" Margin="0,0,0,2" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                     <Button x:Name="SpeedButton"

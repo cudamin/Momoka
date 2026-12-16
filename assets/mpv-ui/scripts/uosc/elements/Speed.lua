@@ -1,6 +1,9 @@
+-- Momoka 修改（2026-12-16）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
----@alias Dragging { start_time: number; start_x: number; distance: number; speed_distance: number; start_speed: number; }
+-- MOMOKA[speed] 与集成模式共用范围。按起点计算总位移，避免快速反向时依赖异步观察值。
+local min_speed, max_speed = 0.1, 20
+---@alias Dragging { start_x: number; start_speed: number; center: number; speed: number; release: function; }
 
 ---@class Speed : Element
 local Speed = class(Element)
@@ -33,75 +36,58 @@ function Speed:on_coordinates()
 end
 function Speed:on_options() self:on_coordinates() end
 
-function Speed:speed_step(speed, up)
-	if options.speed_step_is_factor then
-		if up then
-			return speed * options.speed_step
-		else
-			return speed * 1 / options.speed_step
-		end
-	else
-		if up then
-			return speed + options.speed_step
-		else
-			return speed - options.speed_step
-		end
-	end
+local function stepped_speed(start, steps)
+	local step = options.speed_step
+	local speed = options.speed_step_is_factor and start * step ^ steps or start + step * steps
+	return round(clamp(min_speed, speed, max_speed) * 1000000) / 1000000
 end
 
 function Speed:handle_cursor_down()
+	if self.dragging or not self.notch_spacing or self.notch_spacing <= 0 then return end
 	self:tween_stop() -- Stop and cleanup possible ongoing animations
+	local speed = mp.get_property_native('speed', state.speed)
 	self.dragging = {
-		start_time = mp.get_time(),
 		start_x = cursor.x,
-		distance = 0,
-		speed_distance = 0,
-		start_speed = state.speed,
+		start_speed = speed,
+		center = speed,
+		speed = speed,
+		release = cursor:on('primary_up', function() self:handle_cursor_up() end),
 	}
+	request_render()
 end
 
 function Speed:on_global_mouse_move()
-	if not self.dragging then return end
-
-	self.dragging.distance = cursor.x - self.dragging.start_x
-	self.dragging.speed_distance = (-self.dragging.distance / self.notch_spacing * self.notch_every)
-
-	local speed_current = state.speed
-	local speed_drag_current = self.dragging.start_speed + self.dragging.speed_distance
-	speed_drag_current = clamp(0.01, speed_drag_current, 100)
-	local drag_dir_up = speed_drag_current > speed_current
-
-	local speed_step_next = speed_current
-	local speed_drag_diff = math.abs(speed_drag_current - speed_current)
-	while math.abs(speed_step_next - speed_current) < speed_drag_diff do
-		speed_step_next = self:speed_step(speed_step_next, drag_dir_up)
-	end
-	local speed_step_prev = self:speed_step(speed_step_next, not drag_dir_up)
-
-	local speed_new = speed_step_prev
-	local speed_next_diff = math.abs(speed_drag_current - speed_step_next)
-	local speed_prev_diff = math.abs(speed_drag_current - speed_step_prev)
-	if speed_next_diff < speed_prev_diff then
-		speed_new = speed_step_next
-	end
-
-	if speed_new ~= speed_current then
-		mp.set_property_native('speed', speed_new)
+	local drag = self.dragging
+	if not drag then return end
+	-- 刻度连续跟手，实际速度按整格变化。半格时往拖动方向进一档，保留 1.25 等起始值的零头。
+	local distance = (drag.start_x - cursor.x) / self.notch_spacing
+	drag.center = stepped_speed(drag.start_speed, distance)
+	local steps = round(math.abs(distance) + 1e-9) * (distance < 0 and -1 or 1)
+	local speed = stepped_speed(drag.start_speed, steps)
+	if speed ~= drag.speed and mp.set_property_native('speed', speed) then
+		drag.speed = speed
 	end
 end
 
 function Speed:handle_cursor_up()
+	if not self.dragging then return end
+	self.dragging.release()
 	self.dragging = nil
 	request_render()
 end
 
-function Speed:on_global_mouse_leave()
-	self.dragging = nil
-	request_render()
+function Speed:on_global_mouse_leave() self:handle_cursor_up() end
+
+function Speed:destroy()
+	self:handle_cursor_up()
+	Element.destroy(self)
 end
 
-function Speed:handle_wheel_up() mp.set_property_native('speed', self:speed_step(state.speed, true)) end
-function Speed:handle_wheel_down() mp.set_property_native('speed', self:speed_step(state.speed, false)) end
+function Speed:handle_wheel(direction)
+	if self.dragging or not cursor:collides_with(self) then return end
+	local speed = mp.get_property_native('speed', state.speed)
+	mp.set_property_native('speed', stepped_speed(speed, direction))
+end
 
 function Speed:render()
 	local visibility = self:get_visibility()
@@ -109,19 +95,22 @@ function Speed:render()
 
 	if opacity <= 0 then return end
 
-	cursor:zone('primary_down', self, function()
-		self:handle_cursor_down()
-		cursor:once('primary_up', function() self:handle_cursor_up() end)
+	cursor:zone('primary_down', self, function() self:handle_cursor_down() end)
+	-- MOMOKA[speed] 拖出尺面时也能右键复位，滚轮不穿透到音量或时间轴。
+	local hitbox = self.dragging and display or self
+	cursor:zone('secondary_click', hitbox, function()
+		if not self.dragging and not cursor:collides_with(self) then return end
+		self:handle_cursor_up()
+		mp.set_property_native('speed', 1)
 	end)
-	cursor:zone('secondary_click', self, function() mp.set_property_native('speed', 1) end)
-	cursor:zone('wheel_down', self, function() self:handle_wheel_down() end)
-	cursor:zone('wheel_up', self, function() self:handle_wheel_up() end)
+	cursor:zone('wheel_down', hitbox, function() self:handle_wheel(-1) end)
+	cursor:zone('wheel_up', hitbox, function() self:handle_wheel(1) end)
 
 	local ass = assdraw.ass_new()
 
 	-- Background
 	ass:rect(self.ax, self.ay, self.bx, self.by, {
-		color = bg, radius = state.radius, opacity = opacity * config.opacity.speed,
+		color = bg, radius = state.radius, opacity = opacity * config.opacity.timeline,
 	})
 
 	-- Coordinates
@@ -131,13 +120,9 @@ function Speed:render()
 	local half_x = ax + half_width
 
 	-- Notches
-	local speed_at_center = state.speed
-	if self.dragging then
-		speed_at_center = self.dragging.start_speed + self.dragging.speed_distance
-		speed_at_center = clamp(0.01, speed_at_center, 100)
-	end
-	local nearest_notch_speed = round(speed_at_center / self.notch_every) * self.notch_every
-	local nearest_notch_x = half_x + (((nearest_notch_speed - speed_at_center) / self.notch_every) * self.notch_spacing)
+	local center = (self.dragging and self.dragging.center or state.speed) / self.notch_every
+	local nearest_notch = round(center)
+	local nearest_notch_x = half_x + (nearest_notch - center) * self.notch_spacing
 	local guide_size = math.floor(self.height / 7.5)
 	local notch_by = by - guide_size
 	local notch_ay_big = ay + round(self.font_size * 1.1)
@@ -146,16 +131,17 @@ function Speed:render()
 	local from_to_index = math.floor(self.notches / 2)
 
 	for i = -from_to_index, from_to_index do
-		local notch_speed = nearest_notch_speed + (i * self.notch_every)
+		local notch = nearest_notch + i
+		local notch_speed = notch * self.notch_every
 
-		if notch_speed >= 0 and notch_speed <= 100 then
+		if notch_speed >= min_speed and notch_speed <= max_speed then
 			local notch_x = nearest_notch_x + (i * self.notch_spacing)
 			local notch_thickness = 1
 			local notch_ay = notch_ay_small
-			if (notch_speed % (self.notch_every * 10)) < 0.00000001 then
+			if notch % 10 == 0 then
 				notch_ay = notch_ay_big
 				notch_thickness = 1.5
-			elseif (notch_speed % (self.notch_every * 5)) < 0.00000001 then
+			elseif notch % 5 == 0 then
 				notch_ay = notch_ay_medium
 			end
 
@@ -180,7 +166,8 @@ function Speed:render()
 	ass:draw_stop()
 
 	-- Speed value
-	local speed_text = (round(state.speed * 100) / 100) .. 'x'
+	local speed = self.dragging and self.dragging.speed or state.speed
+	local speed_text = (round(speed * 100) / 100) .. 'x'
 	ass:txt(half_x, ay + (notch_ay_big - ay) / 2, 5, speed_text, {
 		size = self.font_size,
 		color = bgt,

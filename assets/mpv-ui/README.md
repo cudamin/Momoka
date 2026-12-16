@@ -24,6 +24,8 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 
 2026-12-14 修改 `elements/DanmakuPanel.lua` 与 `elements/Menu.lua`。独占播放的弹幕设置首层可调字号、不透明度、滚动速度和显示区域，标题与字幕、音频、章节等独占菜单共用浅色格纹标题样式。长状态可展开阅读，自动匹配来源与手动匹配分开显示，手动搜索完成后可直接选择结果。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
+2026-12-16 修改 `main.lua`、`elements/Controls.lua` 与 `elements/Speed.lua`。倍速尺改用与下方时间轴一致的背景色与不透明度（不再单独使用 `opacity.speed`），拖动按起点总位移计算并保留起始小数、半格进档，拖动期间拦截滚轮避免穿透到音量条，右键取消并复位 1×；两侧的上一章节／下一章节按钮改用 `has_many_chapters`（两章起显示），直接设置 `chapter` 属性不跨片，窄窗先成对收起。修改后的 uosc 整体继续按 LGPL-2.1 提供。
+
 ## 出处与版本
 
 - 上游项目：https://github.com/tomasklaen/uosc ，基线版本 **5.12.0**（`main.lua` 里的 `uosc_version`）。

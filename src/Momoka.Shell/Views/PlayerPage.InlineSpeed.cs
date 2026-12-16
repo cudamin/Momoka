@@ -1,55 +1,130 @@
+using Microsoft.UI.Input;
+using Momoka.Playback;
+using Momoka.Shell.ViewModels;
+
 namespace Momoka.Shell.Views;
 
 public sealed partial class PlayerPage
 {
-    private readonly List<Border> _speedNotches = [];
-    private double _speedDragX = double.NaN;
-    private double _speedDragStart;
+    private readonly Border[] _speedNotches = new Border[SpeedScale.TickCount];
+    private (Pointer Pointer, PlayerViewModel.InteractionContext Context, double Speed, double X, double Center)? _speedDrag;
 
     private void WireInlineSpeed()
     {
-        InlineSpeedSlider.BeginDrag = () =>
-        {
-            if (!Attached || _inputSuspended) return false;
-            _speedDragX = double.NaN;
-            _speedDragStart = ViewModel.SpeedValue;
-            HideChapterPeek();
-            Hold(true, ChromeHold.Speed);
-            return true;
-        };
-        InlineSpeedSlider.PositionValue = (x, _) =>
-        {
-            if (double.IsNaN(_speedDragX)) _speedDragX = x;
-            return Math.Round(Math.Clamp(_speedDragStart - (x - _speedDragX) / (SpeedStrip.ActualWidth / 11) * 0.1, 0.1, 20), 1);
-        };
-        InlineSpeedSlider.FinishDrag = () => Hold(false, ChromeHold.Speed);
+        SpeedStrip.PointerPressed += BeginSpeedDrag;
+        SpeedStrip.PointerMoved += MoveSpeed;
+        SpeedStrip.PointerReleased += MoveSpeed;
+        SpeedStrip.PointerCanceled += CancelSpeedDrag;
+        SpeedStrip.PointerCaptureLost += CancelSpeedDrag;
         SpeedStrip.RightTapped += OnSpeedReset;
-        SpeedStrip.SizeChanged += (_, _) => RenderSpeedNotches();
-        for (var index = 0; index < 11; index++)
+        SpeedStrip.ContextRequested += (sender, e) => e.Handled = e.TryGetPosition(sender, out _);
+        SpeedStrip.SizeChanged += (_, _) =>
         {
-            var tick = new Border { Width = 1, Background = BrushFor("PlayerInkBrush"), IsHitTestVisible = false };
-            _speedNotches.Add(tick);
+            EndSpeedDrag();
+            RenderSpeedNotches();
+        };
+
+        SpeedReadout.Foreground = SpeedGuide.Fill = _timelineInk;
+        TextInk.Attach(SpeedInk, SpeedReadout, GlyphInkBlur);
+        for (var index = 0; index < _speedNotches.Length; index++)
+        {
+            var tick = new Border { Background = _timelineInk, IsHitTestVisible = false };
+            _speedNotches[index] = tick;
             SpeedNotches.Children.Add(tick);
         }
     }
 
+    private void BeginSpeedDrag(object sender, PointerRoutedEventArgs e)
+    {
+        if (!Attached || _inputSuspended || _speedDrag is not null) return;
+        var point = e.GetCurrentPoint(SpeedStrip);
+        if (!point.Properties.IsLeftButtonPressed || !SpeedStrip.CapturePointer(e.Pointer)) return;
+        var speed = ViewModel.SpeedValue;
+        _speedDrag = (e.Pointer, ViewModel.CaptureInteraction(), speed, point.Position.X, speed);
+        InlineSpeedSlider.Focus(FocusState.Pointer);
+        HideChapterPeek();
+        Hold(true, ChromeHold.Speed);
+        e.Handled = true;
+    }
+
+    private void MoveSpeed(object sender, PointerRoutedEventArgs e)
+    {
+        if (_speedDrag is not { } drag || drag.Pointer.PointerId != e.Pointer.PointerId) return;
+        e.Handled = true;
+        if (!Attached || _inputSuspended || !ViewModel.IsCurrentInteraction(drag.Context))
+        {
+            EndSpeedDrag();
+            return;
+        }
+
+        // 同时按下第二个鼠标键时，WinUI 通过 PointerMoved 报告右键。
+        var point = e.GetCurrentPoint(SpeedStrip);
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+        {
+            ResetSpeed();
+            return;
+        }
+
+        var (center, speed) = SpeedScale.Drag(drag.Speed, point.Position.X - drag.X, SpeedStrip.ActualWidth);
+        drag.Center = center;
+        _speedDrag = drag;
+        if (speed != ViewModel.SpeedValue) ViewModel.SetSpeed(speed, notice: false);
+        if (point.Properties.IsLeftButtonPressed) RenderSpeedNotches();
+        else EndSpeedDrag();
+    }
+
+    private void CancelSpeedDrag(object sender, PointerRoutedEventArgs e)
+    {
+        if (_speedDrag?.Pointer.PointerId == e.Pointer.PointerId) EndSpeedDrag();
+    }
+
+    private void EndSpeedDrag()
+    {
+        if (_speedDrag is not { } drag) return;
+        _speedDrag = null;
+        SpeedStrip.ReleasePointerCapture(drag.Pointer);
+        RenderSpeedNotches();
+        Hold(false, ChromeHold.Speed);
+    }
+
+    private void RollSpeed(int delta)
+    {
+        if (_speedDrag is null)
+            ViewModel.SetSpeed(SpeedScale.Shift(ViewModel.SpeedValue, Math.Sign(delta)), notice: false);
+    }
+
+    private void ResetSpeed()
+    {
+        if (!Attached || _inputSuspended) return;
+        EndSpeedDrag();
+        ViewModel.SetSpeed(1, notice: false);
+    }
+
+    // uosc 5.12.0，elements/Speed.lua 的 render：整数、半倍、普通三档，刻度越靠边越淡。
     private void RenderSpeedNotches()
     {
-        if (!Attached || SpeedStrip.ActualWidth <= 0) return;
-        var value = ViewModel.SpeedValue;
-        var nearest = Math.Round(value * 10) / 10;
-        var spacing = SpeedStrip.ActualWidth / 11;
-        for (var index = 0; index < _speedNotches.Count; index++)
+        var width = SpeedStrip.ActualWidth;
+        var height = SpeedStrip.ActualHeight;
+        if (!Attached || width <= 0 || height <= 0) return;
+        var center = _speedDrag?.Center ?? ViewModel.SpeedValue;
+        var guide = Math.Floor(height / 7.5);
+        var bottom = height - guide;
+        var labelHeight = Math.Round(height * 0.48 * 1.1);
+        SpeedReadout.FontSize = Math.Round(height * 0.48) * 0.75;
+        SpeedReadout.LineHeight = labelHeight;
+        SpeedReadout.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        SpeedGuide.Height = guide;
+        SpeedGuide.Width = guide * 2;
+        for (var index = 0; index < _speedNotches.Length; index++)
         {
-            var rate = Math.Round(nearest + (index - 5) * 0.1, 1);
+            var (notch, x, opacity) = SpeedScale.Tick(center, index, width);
             var tick = _speedNotches[index];
-            var major = Math.Abs(rate - Math.Round(rate)) < 0.001;
-            var height = major ? 13 : 7;
-            tick.Height = height;
-            tick.Opacity = Math.Max(0.1, 1 - Math.Abs(index - 5) / 6d);
-            tick.Visibility = rate is >= 0.1 and <= 20 ? Visibility.Visible : Visibility.Collapsed;
-            Canvas.SetTop(tick, 35 - height);
-            Canvas.SetLeft(tick, SpeedStrip.ActualWidth / 2 + (rate - value) / 0.1 * spacing);
+            tick.Visibility = notch is >= 1 and <= 200 ? Visibility.Visible : Visibility.Collapsed;
+            tick.Width = notch % 10 == 0 ? 3 : 2;
+            tick.Height = (bottom - labelHeight) * (notch % 10 == 0 ? 1 : notch % 5 == 0 ? 0.8 : 0.6);
+            tick.Opacity = opacity;
+            Canvas.SetTop(tick, bottom - tick.Height);
+            Canvas.SetLeft(tick, x - tick.Width / 2);
         }
     }
 }

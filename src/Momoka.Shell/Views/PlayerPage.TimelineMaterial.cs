@@ -37,7 +37,7 @@ public sealed partial class PlayerPage
             _timelineContrastActive = contrast;
             _timelineEffectsActive = effects;
             _timelineContrast.Color = _timelineUiSettings.GetColorValue(UIColorType.Background);
-            TimelineMaterial.Background = contrast ? _timelineContrast : effects ? _timelineFallback : _timelinePaper;
+            TimelineMaterial.Background = SpeedStrip.Background = contrast ? _timelineContrast : effects ? _timelineFallback : _timelinePaper;
             _timelineInk.Color = contrast ? _timelineUiSettings.GetColorValue(UIColorType.Foreground)
                 : ThemeHost.ToColor(TimelineChapterMap.Foreground);
             _timelinePaper.Color = contrast ? _timelineUiSettings.GetColorValue(UIColorType.Background)

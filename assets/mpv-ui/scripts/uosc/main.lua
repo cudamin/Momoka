@@ -6,7 +6,7 @@
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
 -- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
 -- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
--- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -16,6 +16,7 @@
 -- │     MOMOKA[host]          宿主通道：momoka_notify 与 momoka-ready 握手
 -- │     MOMOKA[pkgpath]       模块搜索路径自举（load-script 不加 package.path；lib/intl.lua、lib/char_conv.lua 的 script_directory 兜底同属此槽）
 -- │     MOMOKA[controls]      控制条默认值与排布（换集/选集/版本/画面菜单顶替播放列表入口）
+-- │     MOMOKA[chapter-step]  有至少两章时才在倍速尺两侧显示切章按钮
 -- │     MOMOKA[topbar]        无边框顶栏（系统标题栏不存在，顶栏画窗口按钮）
 -- │     MOMOKA[color]         用户原配色（Fluent 深色一档）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮的状态来源：state.ontop 初值＋ontop 属性的观察器
@@ -74,6 +75,10 @@
 -- │   elements/Controls.lua
 -- │     MOMOKA[episode]       控制条快捷项映射到上面的绑定
 -- │     MOMOKA[controls]      控制条新加的两项快捷项：版本、画面菜单
+-- │     MOMOKA[chapter-step]  直接切至相邻章，首尾不跨片，空间不足时成对收起
+-- │     MOMOKA[speed]         倍速尺优先于音量条处理拖动期间的滚轮
+-- │   elements/Speed.lua
+-- │     MOMOKA[speed]         倍速尺跟随时间轴底色和透明度，按起点和位移调速，右键取消并复位
 -- │   elements/Menu.lua
 -- │     MOMOKA[menu-anchor]   只有右键/菜单键呼出的画面菜单带 momoka_anchor：在光标处弹出、不屏幕
 -- │                             居中、不压暗幕布（与集成模式的右键浮层一致）。选集/版本与字幕/音频
@@ -214,7 +219,7 @@ defaults = {
 	-- MOMOKA[controls] — 控制条默认值与排布（2026-09-23 用户令两轮；09-24 再一轮：字幕与音频互换；
 	--   09-27 再一轮：撤下左下那颗画面菜单按钮）：
 	--   左下：上一集、下一集、统计、章节（有章节时）、**选集、版本**；
-	--   中下：上一章节、倍速、下一章节（有章节时）；
+	--   中下：上一章节、倍速、下一章节（MOMOKA[chapter-step] 两章起才显示左右两键）；
 	--   右下：字幕、audio、（空一个按钮宽）、全屏。
 	-- 与旧版不同处，各有原因：
 	--   · **左下角那颗 `momoka-ui-picture-menu` 撤下了**（2026-09-27 用户令「移除集成模式和独占模式左下角的
@@ -241,7 +246,7 @@ defaults = {
 	--     只会让人点错；要看 mpv 的剪辑版本，≡ 菜单的「工具 → 剪辑版本」还在）。
 	-- 播放列表/目录导航、打开文件、单曲循环（宿主裁定连播归宿主）、流画质（外部脚本）不设。
 	controls =
-	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,command:analytics:script-binding stats/cycle-stats?统计：播放统计 → 着色器统计 → 关闭,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_chapter>command:skip_previous:add chapter -1?上一章节,<video,audio>speed,<has_chapter>command:skip_next:add chapter 1?下一章节,space,<video,audio>subtitles,audio,gap:1,fullscreen',
+	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,command:analytics:script-binding stats/cycle-stats?统计：播放统计 → 着色器统计 → 关闭,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_many_chapters>chapter-prev?上一章节,<video,audio>speed,<has_many_chapters>chapter-next?下一章节,space,<video,audio>subtitles,audio,gap:1,fullscreen',
 	controls_size = 32,
 	controls_margin = 8,
 	controls_spacing = 2,
@@ -466,13 +471,12 @@ local config_defaults = {
 		heatmap = serialize_rgba('00adee').color,
 	},
 	opacity = {
-		timeline = 0.9,
+		timeline = 0.9, -- MOMOKA[speed] 倍速尺也用这份透明度。
 		position = 1,
 		chapters = 0.8,
 		slider = 0.9,
 		slider_gauge = 1,
 		controls = 0,
-		speed = 0.6,
 		menu = 1,
 		submenu = 0.4,
 		border = 1,
@@ -709,6 +713,7 @@ state = {
 	has_audio = false,
 	has_sub = false,
 	has_chapter = false,
+	has_many_chapters = false,
 	-- MOMOKA[version-count] — 这个条目挂了几版文件，由宿主的 momoka-version-count 消息写进来
 	-- （uosc 自己问不出 Emby 的媒体源表）。默认 false＝那颗「版本」按钮先不画：宿主在装载握手那一刻
 	-- 就会把真答案送过来（它能早答，是因为「播哪一条、这条有几版」在 mpv 起来之前就已经在它手上了）。
@@ -966,6 +971,7 @@ mp.observe_property('chapter-list', 'native', function(_, chapters)
 	set_state('chapters', chapters)
 	set_state('chapter_ranges', chapter_ranges)
 	set_state('has_chapter', #chapters > 0)
+	set_state('has_many_chapters', #chapters > 1) -- MOMOKA[chapter-step]
 	Elements:trigger('dispositions')
 end)
 mp.observe_property('border', 'bool', create_state_setter('border'))

@@ -595,6 +595,7 @@ public sealed partial class PlayerPage
         // AudioButton 的右边距（＝格宽），StackPanel 的 Spacing 在它右侧补那一道缝；XAML 初值 32 是窗口档。
         AudioButton.Margin = new Thickness(0, 0, cell, 0);
         // 倍速条是这一格里唯一不是 Button 的（Grid）：高度随档，宽度归 ArrangeTransport。
+        SpeedStrip.CornerRadius = corners;
         SpeedStrip.Height = fullscreen ? FullscreenSpeedStripHeight : WindowSpeedStripHeight;
     }
 

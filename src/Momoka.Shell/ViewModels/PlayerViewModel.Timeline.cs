@@ -116,11 +116,14 @@ public sealed partial class PlayerViewModel
         _timelineQuietUntil = 0;
     }
 
+    // 连续跳转时沿用刚发出的目标，避免播放器的旧时间把下一次点击带回原章。
+    private double TimelinePosition => Scrubbing || _seekSent is not null || _seekPending is not null
+        ? SeekValue / SeekScale * Status.Duration : Status.Position;
+
     internal void SeekTimelineBy(int seconds)
     {
         if (!Status.HasDuration || TimelineBusy) return;
-        var position = Scrubbing || _seekSent is not null ? SeekValue / SeekScale * Status.Duration : Status.Position;
-        MoveTimeline((position + seconds) / Status.Duration);
+        MoveTimeline((TimelinePosition + seconds) / Status.Duration);
     }
 
     internal void SeekTimelineChapter(double seconds)
