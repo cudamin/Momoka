@@ -1,8 +1,9 @@
-## 2026-12-16 音乐播放详情页标题栏隐藏导航开关并换主页按钮（已合并本地 master，待统一验收）
+## 2026-12-16 商店详情无背景时回退艺术图（待合入）
 
-- **用户令与合并。** 用户令「合并这个分支到主树」。来源工作树 `C:/Users/89400/.gemini/antigravity/worktrees/Momoka/orbital_ray_hovers_12h50`，分支 `orbital_ray_hovers_12h50`（基点 `46f494e`），源工作树里的未提交改动先在分支提交 `5332da1`，主树 `master` 以快进方式合入 `5332da1`（`46f494e..5332da1`），无冲突；主树同时存在另一会话的未提交改动，本次合并没有触碰或提交它们。未推送、未发布、未刷新快捷方式。源工作树同名分支已无独有提交与未提交改动，登记待清理（确认无会话占用后走 `tools/remove-worktree.ps1`）。
-- **改了什么。** 音乐播放详情页打开时，标题栏隐藏打开导航（侧栏折叠）按钮与返回、前进按钮，左上角返回位换成 20 字形主页按钮且在播放页打开期间始终可点；点主页按钮收起播放页并回到主页；收起播放页后标题栏恢复原状。`SidebarShown` 将播放页打开计入、新增 `SidebarPaneShown` 仍要求内容区可见，侧栏宿主、悬停预览、拖动调宽、折叠键与栏内条目只在浏览态生效；播放页打开时主页标题头不再按 Hidden 收起。Shell 探针音乐分区新增「音乐播放详情页标题栏隐藏导航开关并将返回换为主页」（音乐库进播放页、收起恢复、点主页回主页、主页直开播放页再收起），`ToolbarIconTests` 新增同名源码契约。登记[待交付批次 281](docs/待交付批次.md#281-音乐播放详情页标题栏隐藏导航开关并换主页按钮2026-12-16已合入本地-master待统一验收)。
-- **验证。** 源工作树 Release 构建产物（13:18:44）：`tools/probe-gate.ps1 -Section music-layout` **3/3 通过**（`artifacts/probes/20261216-131924-music-layout`，新增标题栏用例通过）；`toolbar-icon-fixture` **21/21 通过**。主树快进合入后（工作区同时含有另一会话未提交的轮播默认改动）：`dotnet build ./src/Momoka.Shell/Momoka.Shell.csproj -c Release --no-restore` **0 警告 0 错误**，`dotnet build ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` **0 警告 0 错误**，`toolbar-icon-fixture` **21/21 通过**（含新增契约）。按「仅合并不触发全量验证、探针或发布」未在主树重跑探针；分支证据只覆盖分支代码，交付时按最终代码重跑。
+- 分支 `codex/store-detail-artwork-fallback`，工作树 `C:\Users\89400\.codex\worktrees\1c5e\Momoka`。本地提交 `a5340fe`：商店详情在条目没有任何背景候选时临时进入艺术图档，不修改用户偏好；候选沿用 `ItemArtwork.Hero`，包含背景图、缩略图及集／季继承的剧集背景。沉浸详情不启用该回退。
+- 本次 Release x64 Shell 与 Tests 构建均为 0 警告、0 错误。当前 Shell DLL 上 `detail-action-readiness-fixture` 通过 **115/115**；主测试通过 **5963/5963**，0 失败、0 跳过。`git diff --check` 与 `tools/check-diff.ps1` 通过（11 个实现／测试文件）。
+- `tools/probe-gate.ps1 -Section detail-cards -Exe <本树 Momoka.exe> -CopyScreenshots` 的报告 `artifacts/probes/20261216-160638-detail-cards/summary.json` 记录主屏 **3/3** 通过；回退画面为 `artifacts/probes/20261216-160638-detail-cards/screens/logs/store-detail-no-backdrop-artwork-fallback-screen.png`。重建后的 EXE 与 DLL SHA-256 均和探针回执一致。截图是匿名探针 UI，不代表真实媒体服务器数据。
+- 尚未合入主树、未推送或发布；真实服务数据、跨设备／读屏及全量探针未覆盖。
 
 ## 2026-12-16 用户令关闭全台账开放条目（86 条，未经验证）
 
