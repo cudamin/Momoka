@@ -14,6 +14,89 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("启用动画时仅祖先滚动的一千次全局布局不重测静止优先级行", () => With(fixture =>
+        {
+            fixture.Layout();
+            var samples = FrameworkElement.TransformCalls;
+            var containers = fixture.List.ContainerReads;
+            for (var index = 0; index < 1000; index++)
+            {
+                fixture.List.LayoutY = index * -2;
+                fixture.Layout();
+            }
+            Assert.Equal(samples, FrameworkElement.TransformCalls);
+            Assert.Equal(containers, fixture.List.ContainerReads);
+            fixture.AssertClean();
+        }));
+        Test("两行高度对换而列表总高不变后仍按最新位置回弹", () => With(fixture =>
+        {
+            var first = fixture.Row.Rules[0];
+            var second = fixture.Row.Rules[1];
+            fixture.Roots[first].Resize(80);
+            fixture.Roots[second].Resize(20);
+            fixture.Layout();
+            fixture.Move();
+            fixture.Start();
+            Assert.Equal(80d, fixture.Roots[second].RenderTransform!.Y);
+            Assert.Equal(-20d, fixture.Roots[first].RenderTransform!.Y);
+        }));
+        Test("内部滚动18DIP未回收容器后换位不会让未移动行假回弹", () => With(fixture =>
+        {
+            var last = fixture.Row.Rules.Last();
+            fixture.Panel.LayoutY = -18;
+            fixture.Layout();
+            fixture.Move();
+            fixture.Start();
+            Assert.Equal(0d, fixture.Roots[last].RenderTransform!.Y);
+            Assert.Equal(2, Storyboard.Active.Count);
+        }));
+        Test("内部滚动不改变内容坐标时后续全局布局也不扫描行", () => With(fixture =>
+        {
+            fixture.Layout();
+            var samples = FrameworkElement.TransformCalls;
+            var containers = fixture.List.ContainerReads;
+            for (var index = 0; index < 100; index++)
+            {
+                fixture.Panel.LayoutY = index * -0.18;
+                fixture.Layout();
+            }
+            Assert.Equal(samples, FrameworkElement.TransformCalls);
+            Assert.Equal(containers, fixture.List.ContainerReads);
+        }));
+        Test("局部尺寸改变只刷新一次快照后恢复静止布局零扫描", () => With(fixture =>
+        {
+            fixture.Roots[fixture.Row.Rules[0]].Resize(80);
+            var samples = FrameworkElement.TransformCalls;
+            fixture.Layout();
+            Assert.Equal(samples + 3, FrameworkElement.TransformCalls);
+            samples = FrameworkElement.TransformCalls;
+            for (var index = 0; index < 100; index++) fixture.Layout();
+            Assert.Equal(samples, FrameworkElement.TransformCalls);
+        }));
+        Test("虚拟化未创建的屏外行不会使后续布局一直重试扫描", () => With(fixture =>
+        {
+            var last = fixture.Row.Rules.Last();
+            fixture.List.Containers.Remove(last);
+            fixture.List.RaiseContainerChange();
+            fixture.Layout();
+            var containers = fixture.List.ContainerReads;
+            for (var index = 0; index < 100; index++) fixture.Layout();
+            Assert.Equal(containers, fixture.List.ContainerReads);
+        }));
+        Test("容器实现后更新位置快照并在后续移动保留回弹", () => With(fixture =>
+        {
+            var last = fixture.Row.Rules.Last();
+            var container = fixture.List.Containers[last];
+            fixture.List.Containers.Remove(last);
+            fixture.List.RaiseContainerChange();
+            fixture.Layout();
+            fixture.List.Containers.Add(last, container);
+            fixture.List.RaiseContainerChange();
+            fixture.Layout();
+            fixture.Row.Rules.Move(2, 0);
+            fixture.Start();
+            Assert.Equal(100d, fixture.Roots[last].RenderTransform!.Y);
+        }));
         Test("禁动画一万次布局回调不再产生三万次Transform采样", () => With(fixture =>
         {
             HomeMotion.ApplyPreference(false);
@@ -433,6 +516,7 @@ internal static class Program
 internal sealed class PriorityFixture : IDisposable
 {
     internal ListView List { get; } = new();
+    internal FrameworkElement Panel { get; } = new();
     internal SettingTitleRulesRow Row { get; } = new();
     internal Dictionary<TitleRuleChoice, FrameworkElement> Roots { get; } = [];
     internal SettingsPriorityMotion Motion { get; }
@@ -444,6 +528,8 @@ internal sealed class PriorityFixture : IDisposable
         UISettings.Reset();
         HomeMotion.Reset();
         Storyboard.Reset();
+        List.ItemsPanelRoot = Panel;
+        List.AddChild(Panel);
         foreach (var term in new[] { "双语", "SDH", "简体" })
         {
             var rule = new TitleRuleChoice(term);
@@ -451,7 +537,7 @@ internal sealed class PriorityFixture : IDisposable
             var container = new FrameworkElement();
             var wrapper = new FrameworkElement();
             var root = new FrameworkElement { Name = "PriorityRuleRoot", RenderTransform = new() };
-            List.AddChild(container);
+            Panel.AddChild(container);
             container.AddChild(wrapper);
             wrapper.AddChild(root);
             List.Containers.Add(rule, container);
@@ -460,8 +546,12 @@ internal sealed class PriorityFixture : IDisposable
         List.LayoutReading = () =>
         {
             LayoutReads++;
-            for (var index = 0; index < Row.Rules.Count; index++)
-                List.Containers[Row.Rules[index]].LayoutY = index * 50;
+            var top = 0d;
+            foreach (var rule in Row.Rules)
+            {
+                if (List.Containers.TryGetValue(rule, out var container)) container.LayoutY = top;
+                top += Roots[rule].ActualHeight;
+            }
             AfterLayout?.Invoke();
         };
         Motion = new SettingsPriorityMotion(List, Row);
@@ -481,6 +571,9 @@ internal sealed class PriorityFixture : IDisposable
     {
         Motion.Detach();
         Assert.Equal(0, List.LayoutSubscriberCount);
+        Assert.Equal(0, List.SizeSubscriberCount);
+        Assert.Equal(0, List.ContainerSubscriberCount);
+        foreach (var root in Roots.Values) Assert.Equal(0, root.SizeSubscriberCount);
         Assert.Equal(0, HomeMotion.Subscribers);
         Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
         Storyboard.Reset();

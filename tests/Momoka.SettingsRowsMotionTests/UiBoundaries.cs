@@ -222,10 +222,12 @@ namespace Microsoft.UI.Xaml
         };
         public GeneralTransform TransformToVisual(UIElement? relative)
         {
+            TransformReads++;
             var own = Origin();
             var other = relative is FrameworkElement element ? element.Origin() : new Windows.Foundation.Point();
             return new(own.X - other.X, own.Y - other.Y);
         }
+        public int TransformReads { get; private set; }
     }
 
     public sealed class DataTemplate;

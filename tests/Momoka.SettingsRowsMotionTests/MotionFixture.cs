@@ -132,9 +132,11 @@ internal sealed class MotionFixture : IDisposable
         Assert.Equal(0, SystemPreference.SubscriptionCount);
         Assert.Equal(0, Section.PropertySubscriptionCount);
         Assert.Equal(0, List.LayoutSubscriptionCount);
+        Assert.Equal(0, List.SizeSubscriptionCount);
         Assert.Equal(0, List.UnloadedSubscriptionCount);
         Assert.Equal(0, Surface.SizeSubscriptionCount);
         foreach (var element in new FrameworkElement[] { Page, Scroll, Surface, List }) Assert.Equal(0, element.PropertySubscriptionCount);
+        foreach (var visual in AllVisuals) Assert.Equal(0, visual.Target.SizeSubscriptionCount);
         Storyboard.Reset();
         HomeMotion.Reset();
         UISettings.Reset();

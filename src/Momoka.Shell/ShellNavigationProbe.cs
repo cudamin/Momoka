@@ -320,6 +320,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Anime4K 固定配置组选择与恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
             await CaseAsync("Anime4K 固定配置组选择与恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
             await CaseAsync("聚合设置窗口首开与缓存重开", SettingsOpeningAsync, 45, section: ShellProbeSections.Settings);
+            await CaseAsync("性能：匿名设置长页往返滚动、三轮帧节奏与UI线程成本", PerformanceSettingsScrollAsync, 120, section: ShellProbeSections.SettingsScroll);
             await CaseAsync("设置分类动效与快速切换", SettingsEntranceAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("卡片焦点宿主与设置控件具体名称", CardFocusAndSettingNamesAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, 60, section: ShellProbeSections.Settings);

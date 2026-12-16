@@ -29,6 +29,8 @@ internal sealed class SettingsRowsMotion : IDisposable
     private readonly List<(FrameworkElement Element, long Token)> _visibilitySubscriptions = [];
     private readonly Dictionary<SettingRow, RowFrame> _known = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FrameworkElement, RowRestore> _animated = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<FrameworkElement> _measuredRows = new(ReferenceEqualityComparer.Instance);
+    private bool _rowsDirty = true;
     private RowFrame[] _fromRows = [];
     private Storyboard? _board;
     private EventHandler<object>? _completed;
@@ -53,6 +55,7 @@ internal sealed class SettingsRowsMotion : IDisposable
         _section.Rows.CollectionChanged += OnChanged;
         _section.PropertyChanged += OnSectionChanged;
         _list.LayoutUpdated += OnLayoutUpdated;
+        _list.SizeChanged += OnRowsSizeChanged;
         _list.Unloaded += OnUnloaded;
         HomeMotion.PreferenceChanged += ApplyPreference;
         _systemSettings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
@@ -72,6 +75,7 @@ internal sealed class SettingsRowsMotion : IDisposable
     internal void ApplyPreference()
     {
         if (_detached) return;
+        _rowsDirty = true;
         _list.ItemContainerTransitions = new TransitionCollection();
         if (!HomeMotion.AnimationsEnabled) Stop();
     }
@@ -222,9 +226,21 @@ internal sealed class SettingsRowsMotion : IDisposable
     private void RememberRows()
     {
         if (_detached || IsAnimating || _arranging || _list.XamlRoot is null) return;
+        var previous = new HashSet<FrameworkElement>(_measuredRows, ReferenceEqualityComparer.Instance);
+        _measuredRows.Clear();
         _known.Clear();
-        foreach (var frame in CurrentRows()) _known.Add(frame.Row, frame);
+        foreach (var frame in CurrentRows())
+        {
+            _known.Add(frame.Row, frame);
+            _measuredRows.Add(frame.Target);
+            if (!previous.Remove(frame.Target)) frame.Target.SizeChanged += OnRowsSizeChanged;
+        }
+        foreach (var target in previous) target.SizeChanged -= OnRowsSizeChanged;
+        // A first Loaded can precede container realization; retry until every row is measured.
+        _rowsDirty = _known.Count != _section.Rows.Count;
     }
+
+    private void OnRowsSizeChanged(object sender, SizeChangedEventArgs args) => _rowsDirty = true;
 
     private void AddRemovedRows(Storyboard board, IReadOnlyList<RowFrame> removed)
     {
@@ -319,12 +335,16 @@ internal sealed class SettingsRowsMotion : IDisposable
     private void OnLayoutUpdated(object? sender, object args)
     {
         if (_arranging || _handlingLayout || _detached) return;
+        // LayoutUpdated covers the whole tree, including scrollbars and other cached pages.
+        // Row coordinates relative to this list only change after a local layout change.
+        if (!IsAnimating && !_rowsDirty) return;
         _handlingLayout = true;
         try
         {
             if (!CanAnimate)
             {
                 if (IsAnimating || _ghost is not null || _clip is not null) Stop();
+                _rowsDirty = false;
             }
             else if (IsAnimating) PositionRemovedRows();
             else RememberRows();
@@ -334,17 +354,21 @@ internal sealed class SettingsRowsMotion : IDisposable
 
     private void OnSurfaceSizeChanged(object sender, SizeChangedEventArgs args)
     {
+        _rowsDirty = true;
         if (_clip is not null) _clip.Rect = new Rect(0, 0, args.NewSize.Width, args.NewSize.Height);
         if (!_arranging && IsAnimating && Math.Abs(args.NewSize.Width - args.PreviousSize.Width) >= 0.5) Stop();
     }
 
     private void OnSectionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(SettingSection.IsVisible) && !_section.IsVisible) Stop();
+        if (args.PropertyName != nameof(SettingSection.IsVisible)) return;
+        _rowsDirty = true;
+        if (!_section.IsVisible) Stop();
     }
 
     private void OnVisibilityChanged(DependencyObject sender, DependencyProperty property)
     {
+        _rowsDirty = true;
         if (!CanAnimate) Stop();
     }
 
@@ -362,6 +386,7 @@ internal sealed class SettingsRowsMotion : IDisposable
     internal void Stop()
     {
         if (_detached) return;
+        _rowsDirty = true;
         _generation++;
         _queued = false;
         var board = _board;
@@ -409,6 +434,7 @@ internal sealed class SettingsRowsMotion : IDisposable
         _section.Rows.CollectionChanged -= OnChanged;
         _section.PropertyChanged -= OnSectionChanged;
         _list.LayoutUpdated -= OnLayoutUpdated;
+        _list.SizeChanged -= OnRowsSizeChanged;
         _list.Unloaded -= OnUnloaded;
         HomeMotion.PreferenceChanged -= ApplyPreference;
         _systemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged;
@@ -416,6 +442,8 @@ internal sealed class SettingsRowsMotion : IDisposable
         foreach (var (element, token) in _visibilitySubscriptions)
             element.UnregisterPropertyChangedCallback(UIElement.VisibilityProperty, token);
         _visibilitySubscriptions.Clear();
+        foreach (var target in _measuredRows) target.SizeChanged -= OnRowsSizeChanged;
+        _measuredRows.Clear();
         _known.Clear();
         _list.ItemContainerTransitions = new TransitionCollection();
     }

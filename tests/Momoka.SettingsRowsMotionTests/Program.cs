@@ -30,6 +30,53 @@ internal static class Program
             Assert.Equal(writes, fixture.Surface.SetValueCalls);
             fixture.AssertClean();
         }));
+        Test("滚动和无关布局不重复读取未变化的设置行位置", () => With(fixture =>
+        {
+            fixture.Layout();
+            var targets = fixture.AllVisuals.Select(visual => visual.Target).ToArray();
+            var reads = targets.Sum(target => target.TransformReads);
+            for (var index = 0; index < 100; index++)
+            {
+                fixture.Surface.LayoutY -= index % 2 == 0 ? 18 : -18;
+                fixture.List.RaiseLayout();
+            }
+            var repeated = targets.Sum(target => target.TransformReads) - reads;
+            Console.WriteLine($"设置滚动：4 行、100 次全局布局，额外位置测量 {repeated} 次");
+            Assert.Equal(0, repeated, "仅移动祖先视口不应重测设置行");
+            fixture.AssertClean();
+        }));
+        Test("行高度变化即使整卡总高度相同仍更新下一次动画起点", () => With(fixture =>
+        {
+            fixture.Layout();
+            fixture.SetHeight(fixture.Parent, 70);
+            fixture.Visual(fixture.Parent).Target.Resize(fixture.List.ActualWidth, 70);
+            fixture.SetHeight(fixture.Tail, 30);
+            fixture.Visual(fixture.Tail).Target.Resize(fixture.List.ActualWidth, 30);
+            fixture.Layout();
+            var before = fixture.Visual(fixture.Tail).Container.LayoutY;
+            fixture.RemoveDependencies();
+            var board = fixture.Start();
+            var drift = (TransformGroup)fixture.Visual(fixture.Tail).Target.RenderTransform!;
+            Assert.Equal(before - fixture.Visual(fixture.Tail).Container.LayoutY, ((TranslateTransform)drift.Children.Last()).Y);
+            Assert.True(board.Children.Any(animation => animation.Property == "Y"));
+            fixture.Finish();
+            fixture.AssertClean();
+        }));
+        Test("初次布局晚到的行容器仍纳入下一次动画快照", () => With(fixture =>
+        {
+            var tail = fixture.Visual(fixture.Tail);
+            fixture.List.RemoveContainer(fixture.Tail);
+            fixture.Reattach();
+            fixture.List.RaiseLayout();
+            fixture.List.SetContainer(fixture.Tail, tail.Container);
+            fixture.List.RaiseLayout();
+            fixture.RemoveDependencies();
+            fixture.Start();
+            Assert.Equal(1d, tail.Target.Opacity, "已实现的保留行不能误作新行淡入");
+            Assert.True(tail.Target.RenderTransform is TransformGroup);
+            fixture.Finish();
+            fixture.AssertClean();
+        }));
         Test("静止淡出副本的全局布局通知不重建Clip或反复安排Popup", () => With(fixture =>
         {
             fixture.RemoveDependencies();

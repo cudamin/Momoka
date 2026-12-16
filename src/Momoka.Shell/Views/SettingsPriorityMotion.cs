@@ -26,12 +26,14 @@ internal sealed class SettingsPriorityMotion
     private readonly Func<object, bool> _isItem;
     private readonly UISettings _systemSettings = new();
     private readonly Dictionary<FrameworkElement, Storyboard> _active = [];
+    private readonly HashSet<FrameworkElement> _measuredRoots = [];
     private Dictionary<object, double> _positions = [];
     private Dictionary<object, double>? _before;
     private bool _dragging;
     private bool _queued;
     private bool _detached;
     private bool _systemMotionWatching;
+    private bool _positionsDirty = true;
     private int _generation;
 
     internal SettingsPriorityMotion(ListView list, SettingTitleRulesRow row)
@@ -56,6 +58,8 @@ internal sealed class SettingsPriorityMotion
         _positions = HomeMotion.AnimationsEnabled ? Measure() : [];
         _collection.CollectionChanged += OnChanged;
         _list.LayoutUpdated += OnLayoutUpdated;
+        _list.SizeChanged += OnSizeChanged;
+        _list.ContainerContentChanging += OnContainerContentChanging;
         HomeMotion.PreferenceChanged += OnPreferenceChanged;
         try
         {
@@ -78,17 +82,35 @@ internal sealed class SettingsPriorityMotion
     private Dictionary<object, double> Measure()
     {
         var positions = new Dictionary<object, double>();
+        var roots = new HashSet<FrameworkElement>();
+        // Content coordinates keep the list's own scroll offset out of the reorder snapshot.
+        // A short scroll can move the viewport without resizing or recycling any container.
+        var coordinateRoot = (FrameworkElement?)_list.ItemsPanelRoot ?? _list;
         foreach (var item in _items())
         {
-            if (Root(item) is not { ActualHeight: > 0 } root) continue;
-            positions[item] = root.TransformToVisual(_list).TransformPoint(new Point()).Y;
+            if (Root(item) is not { } root) continue;
+            roots.Add(root);
+            if (root.ActualHeight <= 0) continue;
+            positions[item] = root.TransformToVisual(coordinateRoot).TransformPoint(new Point()).Y;
         }
+        foreach (var root in _measuredRoots)
+            if (!roots.Contains(root)) root.SizeChanged -= OnSizeChanged;
+        foreach (var root in roots)
+            if (!_measuredRoots.Contains(root)) root.SizeChanged += OnSizeChanged;
+        _measuredRoots.Clear();
+        _measuredRoots.UnionWith(roots);
+        _positionsDirty = false;
         return positions;
     }
 
+    private void OnSizeChanged(object sender, SizeChangedEventArgs args) => _positionsDirty = true;
+    private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args) => _positionsDirty = true;
+
     private void OnLayoutUpdated(object? sender, object args)
     {
-        if (_detached || _list.XamlRoot is null) return;
+        // LayoutUpdated is global; ancestor scrolling leaves positions inside this list unchanged.
+        // Revisit containers only after a local size/data change or a canceled/completed motion.
+        if (_detached || (!_positionsDirty && !IsAnimating && _before is null) || _list.XamlRoot is null) return;
         if (!MotionEnabled)
         {
             if (IsAnimating || _before is not null) Stop();
@@ -99,7 +121,9 @@ internal sealed class SettingsPriorityMotion
 
     private void OnChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
-        if (_dragging || _detached) return;
+        if (_detached) return;
+        _positionsDirty = true;
+        if (_dragging) return;
         if (!MotionEnabled || _list.XamlRoot is null)
         {
             Stop();
@@ -209,6 +233,7 @@ internal sealed class SettingsPriorityMotion
             _active.Remove(root);
             board.Stop();
             drift.Y = 0;
+            _positionsDirty = true;
         };
         board.Begin();
     }
@@ -224,6 +249,7 @@ internal sealed class SettingsPriorityMotion
     private void OnPreferenceChanged()
     {
         if (_detached) return;
+        _positionsDirty = true;
         if (!MotionEnabled) Stop();
         else if (!_dragging && _list.XamlRoot is not null) _list.UpdateLayout();
     }
@@ -246,6 +272,7 @@ internal sealed class SettingsPriorityMotion
     internal void Stop()
     {
         _generation++;
+        _positionsDirty = true;
         _queued = false;
         _before = null;
         foreach (var (root, board) in _active)
@@ -263,6 +290,10 @@ internal sealed class SettingsPriorityMotion
         _systemMotionWatching = false;
         _collection.CollectionChanged -= OnChanged;
         _list.LayoutUpdated -= OnLayoutUpdated;
+        _list.SizeChanged -= OnSizeChanged;
+        _list.ContainerContentChanging -= OnContainerContentChanging;
+        foreach (var root in _measuredRoots) root.SizeChanged -= OnSizeChanged;
+        _measuredRoots.Clear();
         HomeMotion.PreferenceChanged -= OnPreferenceChanged;
         try { _systemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
         catch (Exception)

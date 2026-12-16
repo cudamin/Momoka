@@ -14,6 +14,30 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("设置滚动探针：独立分区、大小写去重与匿名播放互斥", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "settings-scroll,SETTINGS-SCROLL", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([ShellProbeSections.SettingsScroll]));
+            Assert.Equal(1, ShellProbeSections.All.Count(section => section == ShellProbeSections.SettingsScroll));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.False(selected.Contains(ShellProbeSections.Settings));
+            Assert.False(selected.Contains(ShellProbeSections.Performance));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(
+                ["--probe-shell", "--probe-section", "settings-scroll,invalid"]));
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var runner = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
+            Assert.Contains("PerformanceSettingsScrollAsync, 120, section: ShellProbeSections.SettingsScroll", runner);
+            var gate = File.ReadAllText(Path.Combine(root, "tools/probe-gate.ps1"));
+            Assert.Contains("'settings-scroll'", gate);
+            var guide = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
+            Assert.Contains("-Section settings-scroll -Strict -CopyScreenshots", guide);
+            Assert.Contains("performance-settings-scroll.json", guide);
+        });
         Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>
         {
             foreach (var (parent, controls) in new[] { (ShellProbeSections.Library, "library-controls"),

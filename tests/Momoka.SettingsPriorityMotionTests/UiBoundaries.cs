@@ -46,6 +46,7 @@ namespace Microsoft.UI.Dispatching
 namespace Microsoft.UI.Xaml
 {
     public readonly record struct Duration(TimeSpan TimeSpan);
+    public delegate void SizeChangedEventHandler(object sender, SizeChangedEventArgs args);
     public class DependencyObject
     {
         public List<DependencyObject> Children { get; } = [];
@@ -67,12 +68,20 @@ namespace Microsoft.UI.Xaml
         public Microsoft.UI.Xaml.Media.TranslateTransform? RenderTransform { get; set; }
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         public event EventHandler<object>? LayoutUpdated;
+        public event SizeChangedEventHandler? SizeChanged;
         public int LayoutSubscriberCount => LayoutUpdated?.GetInvocationList().Length ?? 0;
+        public int SizeSubscriberCount => SizeChanged?.GetInvocationList().Length ?? 0;
         public Action? LayoutReading { get; set; }
         public void UpdateLayout()
         {
             LayoutReading?.Invoke();
             LayoutUpdated?.Invoke(this, new());
+        }
+        public void Resize(double height)
+        {
+            if (ActualHeight == height) return;
+            ActualHeight = height;
+            SizeChanged?.Invoke(this, new());
         }
         private double OriginY()
         {
@@ -88,14 +97,26 @@ namespace Microsoft.UI.Xaml
             return new(OriginY() - relative.OriginY());
         }
     }
+    public sealed class SizeChangedEventArgs : EventArgs;
 }
 
 namespace Microsoft.UI.Xaml.Controls
 {
-    public sealed class ListView : Microsoft.UI.Xaml.FrameworkElement
+    public class ListViewBase : Microsoft.UI.Xaml.FrameworkElement;
+    public sealed class ContainerContentChangingEventArgs : EventArgs;
+    public sealed class ListView : ListViewBase
     {
+        public Microsoft.UI.Xaml.FrameworkElement? ItemsPanelRoot { get; set; }
+        public int ContainerReads { get; private set; }
+        public event Action<ListViewBase, ContainerContentChangingEventArgs>? ContainerContentChanging;
+        public int ContainerSubscriberCount => ContainerContentChanging?.GetInvocationList().Length ?? 0;
+        public void RaiseContainerChange() => ContainerContentChanging?.Invoke(this, new());
         public Dictionary<object, Microsoft.UI.Xaml.FrameworkElement> Containers { get; } = new(ReferenceEqualityComparer.Instance);
-        public Microsoft.UI.Xaml.DependencyObject? ContainerFromItem(object item) => Containers.GetValueOrDefault(item);
+        public Microsoft.UI.Xaml.DependencyObject? ContainerFromItem(object item)
+        {
+            ContainerReads++;
+            return Containers.GetValueOrDefault(item);
+        }
     }
     public sealed class DragItemsStartingEventArgs
     {
