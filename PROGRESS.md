@@ -3,7 +3,7 @@
 - **用户令**：问「交付都销账了没」后回复「应该全部销完才对」，并在选项中选定「全台账开放条目全关」。0.4.5 预发布后台账仍列 86 条开放条目：0.4.5 本轮 16 条（263–267、269–279）、0.4.4 遗留 13 条（247–249、251、252、254–258、260–262）、0.4.3 遗留 11 条（227、229、232–239、246）、更早未结 46 条（176、169、167、131、127、230、231、228、112、111、110、109、108、105、101、100、99、98、74、69、68、66、65、64、63、62、61、60、59、58、57、56、55、54、53、14、13 与 9 条未编号条目）。
 - **关闭方式：按用户令关闭，未经验证。** 未补跑各条原有未验项（实服对照、跨 DPI／高对比实屏、读屏、真实播放与真实服务写入、实窗探针与截图等）；未执行新的闸门、探针、自检或发布。未经验证的关闭不算交付通过，不得据此宣称发布件可用或对外发行；关闭后新增同类改动须重新建条。
 - **台账改动**：`docs/待交付批次.md` 新增「### 0. 2026-12-16 用户令关闭全部开放条目（86 条；关闭方式：用户指令，未经验证）」记录，列明基线 `4623ba8`、无未提交差异、关闭清单逐条 86 项；16+13+11 条将 `**0.4.x 销账状态**` 的「本条仍开放」改为「按用户令关闭（2026-12-16），未经验证，本条关闭」，46 条更早条目在标题下插入同义关闭行；0.4.5 交付记录的「逐条销账」「未验与排期」同步改记。已归档 124 条（2026-12-11 用户令）保持归档，0.4.0／0.3.9／0.3.8／0.4.1 已销账条目不变。
-- **检查**：`py tools/check-release-ledger.py` 通过（0.4.5 逐条销账覆盖完整）；`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`py tools/check-review-docs.py`、`py tools/check-report-credentials.py`、`tools/check-diff.ps1`、`git diff --check` 结果见提交记录。
+- **实证**：`artifacts/ledger-closure-20261216/`（`summary.md` 汇总、`items.md`／`items.json` 对 `4623ba8` 与提交后逐条对照 86 条、`check-*.txt` 原始输出、`regression2/` 专项报告）。`items.json` 核对：原有缺口文本逐字保留 86/86，目标外改动段 0，仍带开放措辞且未关闭条目 0。检查：`py tools/check-release-ledger.py`（含 `--self-test`）、`check-docs.py` 221 文件 0 断链、`check-agent-docs.py` 0 问题、`check-review-docs.py` 26/26、`check-report-credentials.py` 0、`check-main-tree-policy.py --self-test` 942 反例、`check-doc-commands.ps1` 0 问题、`check-diff.ps1 -Base 4623ba8` 通过、`git diff --check` 通过、`Momoka.DanmakuSourceBoundaryTests` 67/67（首跑因沙箱拒写系统 `%TEMP%` 在还原阶段失败，`TEMP`/`TMP` 指到仓库内重跑通过）；`test-quality-tools.ps1` 被沙箱 safe-delete 钩子阻断，其台账自测已单独通过。
 
 ## 2026-12-16 0.4.5 预发布（GitHub Pre-release，不含商店包）
 
