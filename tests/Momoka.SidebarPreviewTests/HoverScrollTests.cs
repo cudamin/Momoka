@@ -10,7 +10,7 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
-        Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上不触发，重新移动并静止500ms才触发", () =>
+        Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上只显示遮罩，重新移动并静止500ms才放大预览", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);
 
@@ -19,13 +19,13 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             card.TestEnter(HoverPointerEvent());
             card.Move(HoverPointerEvent());
-            Assert.False(card.HoverOverlay, "滚动停下时不应弹出遮罩和操作层");
-            Assert.False(card.DwellPending, "静止指针不应启动静止计时");
+            Assert.True(card.HoverOverlay, "滚动停在封面上时仍应显示操作层遮罩");
+            Assert.False(card.DwellPending, "静止指针不应启动静止放大计时");
             Assert.False(card.TimerRunning, "静止指针不应启动计时器");
             Assert.Equal(0, card.PreviewOpens);
             Assert.Equal(0, card.AnimateCalls);
 
-            // 滚动停止后指针继续停在封面上：补发多少次移动/经过多久都不能触发。
+            // 滚动停止后指针继续停在封面上：补发多少次移动/经过多久都只保留遮罩，不进入悬浮态。
             for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
             {
                 HoverTestClock.Now += 100;
@@ -33,32 +33,32 @@ internal static partial class Program
                 card.TestEnter(HoverPointerEvent());
                 if (card.TimerRunning) card.FireTimer();
             }
-            Assert.False(card.DwellReady, "滚动停止后未移动的指针触发了悬停");
-            Assert.False(card.HoverOverlay);
+            Assert.False(card.DwellReady, "滚动停止后未移动的指针触发了悬浮");
+            Assert.True(card.HoverOverlay, "遮罩应跟随静止指针继续显示");
             Assert.Equal(0, card.PreviewOpens);
             Assert.Equal(0, card.AnimateCalls);
 
-            // 指针真实移动一格：重新出现即时悬停反馈并开始半秒静止计时。
+            // 指针真实移动一格：重新开始半秒静止计时，到点才进入悬浮态。
             Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
             card.Move(HoverPointerEvent());
-            Assert.True(card.HoverOverlay, "指针重新移动后应恢复即时悬停反馈");
+            Assert.True(card.HoverOverlay, "指针重新移动后遮罩保持显示");
             Assert.True(card.DwellPending, "指针重新移动后应重新开始静止计时");
             Assert.True(card.TimerRunning);
             Assert.Equal(500d, card.TimerIntervalMs);
 
             HoverTestClock.Now += 499;
             card.FireTimer();
-            Assert.False(card.DwellReady, "移动后不足500ms不得触发");
+            Assert.False(card.DwellReady, "移动后不足500ms不得触发悬浮");
             Assert.Equal(1d, card.TimerIntervalMs);
 
             HoverTestClock.Now += 1;
             card.FireTimer();
-            Assert.True(card.DwellReady, "重新移动后连续静止500ms应触发悬停");
+            Assert.True(card.DwellReady, "重新移动后连续静止500ms应触发悬浮");
             Assert.Equal(1, card.PreviewOpens);
             Assert.Equal(1, card.AnimateCalls);
         });
 
-        Test("封面滚动悬停：指针原已悬停时开始滚轮，立即取消计时并缩回，停止后不自行恢复", () =>
+        Test("封面滚动悬停：指针原已悬停时开始滚轮，只取消悬浮与计时并保留遮罩，停止后不自行恢复", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);
             card.TestEnter(HoverPointerEvent());
@@ -66,7 +66,7 @@ internal static partial class Program
             HoverTestClock.Now += 200;
 
             scroll.RaiseViewChanged();
-            Assert.False(card.HoverOverlay, "滚动开始应撤掉悬停遮罩");
+            Assert.True(card.HoverOverlay, "滚动开始应保留操作层遮罩");
             Assert.False(card.DwellPending, "滚动开始应取消静止计时");
             Assert.False(card.TimerRunning);
             Assert.Equal(1, card.AnimateCalls);
@@ -79,6 +79,7 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             HoverTestClock.Now += 1000;
             card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "滚动停止后未移动的指针仍显示遮罩");
             Assert.False(card.DwellPending, "滚动停止后未移动的指针不能再次开始计时");
             Assert.Equal(0, card.PreviewOpens);
 
@@ -102,8 +103,9 @@ internal static partial class Program
             Assert.True(card.DwellPending, "滚动中真实移动应允许即时反馈和计时");
             Assert.True(card.TimerRunning);
 
-            // 页面仍在滚动，下一帧以新位置重新上锁并取消计时。
+            // 页面仍在滚动，下一帧以新位置重新上锁并取消计时；遮罩仍在。
             scroll.RaiseViewChanged();
+            Assert.True(card.HoverOverlay, "滚动中遮罩仍随指针保留");
             Assert.False(card.DwellPending);
             Assert.False(card.TimerRunning);
             HoverTestClock.Now += 600;
@@ -111,8 +113,9 @@ internal static partial class Program
             Assert.False(card.DwellReady);
             Assert.Equal(0, card.PreviewOpens);
 
-            // 滚动停止后指针停在新位置，没有再次移动时补发事件也不触发。
+            // 滚动停止后指针停在新位置，没有再次移动时补发事件只保留遮罩、不开始计时。
             card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay);
             Assert.False(card.DwellPending);
             Assert.Equal(0, card.PreviewOpens);
 
@@ -125,7 +128,7 @@ internal static partial class Program
             Assert.Equal(1, card.PreviewOpens);
         });
 
-        Test("封面滚动悬停：主页与详情页的 ScrollView 整页滚动同样取消悬停并锁住静止指针", () =>
+        Test("封面滚动悬停：主页与详情页的 ScrollView 整页滚动取消悬浮与计时但保留遮罩", () =>
         {
             var (card, view) = NewHoverCardInScrollView(20, 30);
 
@@ -135,25 +138,25 @@ internal static partial class Program
             HoverTestClock.Now += 200;
 
             view.RaiseViewChanged();
-            Assert.False(card.HoverOverlay, "ScrollView 滚动开始应撤掉悬停遮罩");
+            Assert.True(card.HoverOverlay, "ScrollView 滚动开始应保留操作层遮罩");
             Assert.False(card.DwellPending, "ScrollView 滚动开始应取消静止计时");
             Assert.False(card.TimerRunning);
             Assert.Equal(1, card.AnimateCalls);
 
-            // 滚动停下时指针恰好停在新封面上：补发的进入/移动事件不能开始新的半秒计时。
+            // 滚动停下时指针恰好停在新封面上：补发的进入/移动事件只显示遮罩，不能开始新的半秒计时。
             HoverTestClock.Now += 1000;
             view.RaiseViewChanged();
             card.TestEnter(HoverPointerEvent());
             card.Move(HoverPointerEvent());
-            Assert.False(card.HoverOverlay);
+            Assert.True(card.HoverOverlay, "ScrollView 滚动停止后应显示操作层遮罩");
             Assert.False(card.DwellPending);
             Assert.False(card.TimerRunning);
             Assert.Equal(0, card.PreviewOpens);
 
-            // 只有物理指针真的移动后才恢复；
+            // 只有物理指针真的移动后才进入悬浮态；
             Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
             card.Move(HoverPointerEvent());
-            Assert.True(card.HoverOverlay, "重新移动后应恢复即时悬停反馈");
+            Assert.True(card.HoverOverlay, "重新移动后遮罩保持显示");
             Assert.True(card.DwellPending && card.TimerRunning);
             Assert.Equal(500d, card.TimerIntervalMs);
             HoverTestClock.Now += 500;
@@ -177,10 +180,11 @@ internal static partial class Program
                 if (ReferenceEquals(scroll, shelf)) shelf.RaiseViewChanged();
                 else page.RaiseViewChanged();
 
-                Assert.False(card.HoverOverlay, "任一层 ScrollView 滚动都应撤掉悬停");
+                Assert.True(card.HoverOverlay, "任一层 ScrollView 滚动都应保留操作层遮罩");
                 Assert.False(card.DwellPending, "任一层 ScrollView 滚动都应取消静止计时");
                 HoverTestClock.Now += 600;
                 card.Move(HoverPointerEvent());
+                Assert.True(card.HoverOverlay, "滚动停止后遮罩继续显示");
                 Assert.False(card.DwellPending, "滚动后未移动的指针不得重新计时");
                 Assert.Equal(0, card.PreviewOpens);
             }

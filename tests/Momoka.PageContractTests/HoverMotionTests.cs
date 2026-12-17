@@ -29,6 +29,7 @@ internal static class HoverMotionTests
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("private const double HoverScale = 1.03;", source);
+            Assert.Contains("var actionsVisible = _hovered || keyboardFocused;", source);
             Assert.Contains("var lifted = _hoverDwell.IsReady || _previewOpen;", source);
             Assert.Contains("var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen;", source);
             Assert.Contains("new BackEase", source);
@@ -96,14 +97,15 @@ internal static class HoverMotionTests
             var scrolled = Block(poster, "private void OnSurfaceScrolled(");
             Assert.Contains("HoverScrollSensor.Scrolled();", scrolled);
             Assert.Contains("CancelHoverDwell();", scrolled);
-            Assert.Contains("_watch.Leave();", scrolled);
+            Assert.Contains("AnimateCard();", scrolled);
+            Assert.DoesNotContain("_watch.Leave();", scrolled);
             var entered = Block(poster, "private void OnPointerEntered(");
-            Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
-            Assert.True(entered.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal)
-                < entered.IndexOf("_watch.Enter();", StringComparison.Ordinal), "进入封面必须先核对滚动闸门");
+            Assert.Contains("_watch.Enter();", entered);
+            Assert.DoesNotContain("HoverScrollSensor.AllowsPointer()", entered);
             var moved = Block(poster, "private void OnPointerMoved(");
-            Assert.True(moved.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal)
-                < moved.IndexOf("_watch.Enter();", StringComparison.Ordinal), "指针移动必须先核对滚动闸门");
+            Assert.True(moved.IndexOf("_watch.Enter();", StringComparison.Ordinal)
+                < moved.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal),
+                "滚动后静止指针先露出操作层遮罩，再由闸门拦住静止放大计时");
             var tickStart = poster.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
             var tick = Block(poster, "private void OnHoverDwellTick(", tickStart);
             Assert.Contains("HoverScrollSensor.AllowsPointer()", tick);

@@ -1,3 +1,11 @@
+## 2026-12-17 封面滚轮停止：保留操作层遮罩，不触发悬浮放大与预览（分支待合并、待统一验证）
+
+- **用户令**：虽然不希望显示悬浮，但希望显示封面上的遮罩（暗罩＋中央播放键＋右下已看/收藏/更多操作层）。
+- **改动**：`PosterCard` 把「指针在卡片上」与「静止悬浮计时」拆开：`OnPointerEntered`/`OnPointerMoved` 先 `_watch.Enter()` 露出操作层遮罩，再由 `HoverScrollSensor.AllowsPointer()` 闸门拦住 500ms 静止计时；滚动时 `OnSurfaceScrolled` 只取消静止计时、调 `AnimateCard()` 缩回 1.03/1.045 与关闭预览（预览滚动监听同时收起面板），不再 `_watch.Leave()`，遮罩保留。真实移动后闸门放行，静止 500ms 才恢复放大与预览。`MoviePilotSubscriptionPoster` 维持原行为（其暗罩与放大未分离，不在本次截图范围）。
+- **验证**：Shell Release/x64 编译 0 警告 0 错误；`Momoka.SidebarPreviewTests` 65/65 通过（调整 5 条滚动回归：滚动后静止指针保持 `HoverOverlay=true` 但 `DwellPending/TimerRunning/PreviewOpens=0`，移动后 500ms 才 `DwellReady`）；`Momoka.PageContractTests` 534/534 通过（契约改为断言滚动保留遮罩、`OnSurfaceScrolled` 不含 `_watch.Leave()`、`actionsVisible` 只看 `_hovered`，`lifted/active` 只看 `_hoverDwell.IsReady`）。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-mask -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 已指向 `artifacts\desktop-preview-mask\publish\win-x64\Momoka.exe`；`Momoka.dll` SHA-256 `CB89DDB75AF55A07D2CB52EDE337BDCF169F28004E06CD6CD73D87BF14085C6C`。未改主树 `Momoka.lnk`。
+- **未验／提醒**：真实鼠标滚轮与实屏遮罩观感待用户验收；应用全机单实例互斥，验收前必须完全退出旧 `Momoka.exe`，否则只会唤起旧窗口。`tools/quality.ps1`、全量探针与统一验收仍待批次 284。
+
 ## 2026-12-17 补修封面滚轮：页面 ScrollView 也接入滚动闸门（分支待合并、待统一验证）
 
 - **用户复报**：鼠标停在封面上上下滚动仍会触发悬停。复查发现主页、详情页与货架使用的是 WinUI 3 `ScrollView`（`HomePage.Scroller`、`DetailPage.Body`、`ShelfStrip.Scroller`），媒体库 `CardWall` 是 `ItemsView` 内建 `ScrollView`；上一轮 `PreviewScrollWatch` 只订阅祖先 `ScrollViewer.ViewChanged`，这些整页滚动一条都收不到，滚动闸门没有上锁。

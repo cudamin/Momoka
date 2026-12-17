@@ -789,26 +789,23 @@ public sealed partial class PosterCard : UserControl
     }
 
     /// <summary>
-    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再撤掉本卡片的悬停与静止计时。
-    /// 内容从静止指针下方滚过时，WinUI 仍会补发进入/移动事件；这些事件没有改变真实光标位置，不能重新开始计时。
+    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再取消静止计时并缩回放大/预览。
+    /// 操作层遮罩仍按「指针在卡片上」保留（<see cref="_hovered"/> 不撤），用户令：滚动停在封面上时不要悬浮放大
+    /// 与预览，但遮罩和操作按钮要显示。内容从静止指针下方滚过时 WinUI 补发的进入/移动事件只能维持这层遮罩，
+    /// 因为闸门挡着，不能启动 500ms 静止计时。
     /// </summary>
     private void OnSurfaceScrolled()
     {
         HoverScrollSensor.Scrolled();
-        if (!_hovered && !_hoverDwell.IsPending && !_hoverDwell.IsReady) return;
+        if (!_hoverDwell.IsPending && !_hoverDwell.IsReady) return;
 
         CancelHoverDwell();
-        if (_hovered)
-        {
-            _watch.Leave();
-            return;
-        }
         AnimateCard();
     }
 
     private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !HoverScrollSensor.AllowsPointer()) return;
+        // 操作层遮罩跟指针在不在卡片上走，不受滚动闸门限制；静止计时另由 OnPointerMoved 过闸门。
         _watch.Enter();
         OnPointerMoved(sender, e);
     }
@@ -816,13 +813,18 @@ public sealed partial class PosterCard : UserControl
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        _watch.Enter();
+        if (_pressed || _previewOpen || _hoverDwell.IsReady)
+        {
+            if (!HoverScrollSensor.AllowsPointer()) CancelHoverDwell();
+            return;
+        }
+        // 滚动后未真实移动的指针只配显示操作层遮罩，不能开始静止放大与预览计时。
         if (!HoverScrollSensor.AllowsPointer())
         {
             CancelHoverDwell();
             return;
         }
-        _watch.Enter();
-        if (_pressed || _previewOpen || _hoverDwell.IsReady) return;
 
         // Root 还包含标题区；只在 Art 封面范围内等。使用物理屏幕坐标，不把布局/缩放误认成鼠标移动。
         if (!_live || !TryReadCoverPointer(out var position))
