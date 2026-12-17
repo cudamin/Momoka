@@ -1,7 +1,7 @@
 ## 2026-12-17 合并批次 284 到 master（封面滚轮遮罩修复，待统一验收）
 
 - **合并**：按用户令 `git merge --no-ff workbuddy/master-508e6b5b` 生成合并提交 `8ca02bf`，将 `1dbbf12` / `0c4267c` / `432faec` 合入本地 `master`（基线 `ad229b1`），无冲突。合并内容与分支末次提交一致，未在主树重跑构建与测试；分支侧验证：Shell Release/x64 0 警告 0 错误、`Momoka.PageContractTests` 534/534、`Momoka.SidebarPreviewTests` 65/65（`Momoka.Tests` 5970/5970 为首轮闸门改动后的记录）。
-- **清理**：删除分支验收快捷方式 `封面滚动悬停.lnk`，经 `tools/remove-worktree.ps1` 删除已合入工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-508e6b5b` 与分支 `workbuddy/master-508e6b5b`。主树 `Momoka.lnk` 与正式发布目录未动，主树未重新发布；未推送。
+- **清理**：已删除分支验收快捷方式 `封面滚动悬停.lnk`。`tools/remove-worktree.ps1` 移动工作树时因当前会话仍占用 `master-508e6b5b` 目录而报 `IOException`（另一个进程正在使用此文件），脚本按规则停止、未在原地递归删除；工作树目录、Git 登记与分支 `workbuddy/master-508e6b5b` 暂保留，已登记待清理（关闭本会话后从主树重新执行 `tools/remove-worktree.ps1 -Path ... -Branch workbuddy/master-508e6b5b`）。主树 `Momoka.lnk` 与正式发布目录未动，主树未重新发布；未推送。
 - **待办**：真实鼠标滚轮「保留遮罩、不触发静止悬浮」与五主题/宽窄实屏仍待统一验收，按批次 284 继续开放。
 
 ## 2026-12-17 封面滚轮停止：保留操作层遮罩，不触发悬浮放大与预览（已合入 master 8ca02bf，待统一验收）
