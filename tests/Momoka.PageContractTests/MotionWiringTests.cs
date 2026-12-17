@@ -263,7 +263,7 @@ internal static class MotionWiringTests
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
             var shell = File.ReadAllText(Path.Combine(views, "ShellPage.Music.cs")).Replace("\r\n", "\n");
-            var covered = new[] { "ContentHost", "SidebarHost", "SidebarDismissScrim", "SignIn" };
+            var covered = new[] { "ContentHost", "SignIn" };
             var open = Between(shell, "    private void OpenMusicPage()", "    private void CloseMusicPage()");
             Assert.Contains("MusicPlayer.Open(covered: HideCoveredContent);", open);
             foreach (var host in covered)
@@ -274,6 +274,13 @@ internal static class MotionWiringTests
             Assert.True(guard >= 0, "盖满时没有复查播放页是否还开着");
             foreach (var host in covered)
                 Assert.True(hide.IndexOf(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal) > guard, host + " 没在盖满后收起");
+            Assert.True(hide.IndexOf("ApplySidebarLayout();", StringComparison.Ordinal) > guard, "侧栏没有在播放页盖满后重算显隐");
+            var sidebar = File.ReadAllText(Path.Combine(views, "ShellPage.Sidebar.cs")).Replace("\r\n", "\n");
+            Assert.Contains("private bool SidebarPaneShown => SidebarShown && ContentHost.Visibility == Visibility.Visible;", sidebar);
+            var sidebarLayout = Between(sidebar, "    private void ApplySidebarLayout()", "    private void OnNavToggleClicked(");
+            Assert.Contains("SidebarHost.Visibility = paneShown && (!minimal || Sidebar.IsPaneOpen) ? Visibility.Visible : Visibility.Collapsed;", sidebarLayout);
+            Assert.Contains("var minimalOpen = paneShown && minimal && Sidebar.IsPaneOpen;", sidebarLayout);
+            Assert.Contains("SidebarDismissScrim.Visibility = minimalOpen ? Visibility.Visible : Visibility.Collapsed;", sidebarLayout);
 
             var page = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
             var enter = Between(page, "    internal void Open(Action? covered = null)", "    internal void Close()");

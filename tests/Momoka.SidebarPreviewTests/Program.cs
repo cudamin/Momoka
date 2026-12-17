@@ -111,7 +111,7 @@ internal static class Program
         });
         Test("tick发现指针已离开、读指针失败或侧栏展开时取消", () =>
         {
-            foreach (var reason in new[] { "leave", "unavailable", "expanded", "hidden" })
+            foreach (var reason in new[] { "leave", "unavailable", "expanded", "hidden", "covered" })
             {
                 using var f = new AnonymousFixture(); var s = f.Shell; var a = f.Anchors.Movies;
                 s.At(a, 0); s.Enter(a); PreviewClock.Now = 500;
@@ -119,6 +119,7 @@ internal static class Program
                 if (reason == "unavailable") Native.PointerAvailable = false;
                 if (reason == "expanded") s.Sidebar.IsPaneOpen = true;
                 if (reason == "hidden") s.SidebarShown = false;
+                if (reason == "covered") s.ContentHostVisibility = Visibility.Collapsed;
                 s.OpenTimer.Fire(); Assert.False(s.Visible, reason); Assert.False(s.OpenTimer.IsRunning, reason);
             }
         });

@@ -80,7 +80,7 @@ internal static class SettingsPageStateTests
         });
         foreach (var immersive in new[] { false, true })
             foreach (var preference in Enum.GetValues<HomeLibraryPlacement>())
-                TestHarness.Test($"轮播商店版式：{preference}／沉浸{immersive} 位置行即时隐藏恢复且排序行保留", () =>
+                TestHarness.Test($"轮播商店版式：{preference}／沉浸{immersive} 位置行随全宽即时显隐且排序行保留", () =>
                 {
                     var settings = new FakeSettings();
                     settings.Settings.Ui.EnableImmersive = immersive;
@@ -89,53 +89,65 @@ internal static class SettingsPageStateTests
                     fixture.Attach(vm, settings, fixture.NewLauncher());
                     try
                     {
+                        // 2026-12-16 用户令：「主页媒体库位置」挪进「轮播图」卡、紧接「轮播图版式」下面，
+                        // 并且只在全宽大图时显示；「主页版面」卡只剩「拖动封面翻页」和「主页栏目顺序」两行。
                         var sections = ((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ToArray();
                         foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
                         var carousel = fixture.List(sections[0], "Rows");
                         var layout = fixture.List(sections[1], "Rows");
                         var homeRows = layout.Cast<object>().Single(row => Label(row) == "主页栏目顺序");
-                        var style = carousel.Cast<object>().Single(row => Label(row) == "轮播图版式");
                         var toggle = carousel.Cast<object>().Single(row => Label(row) == "显示主页轮播大图");
+                        var style = carousel.Cast<object>().Single(row => Label(row) == "轮播图版式");
                         var choices = fixture.List(style, "Choices").Cast<object>().ToArray();
-                        var position = layout.Cast<object>().Single(row => Label(row) == "主页媒体库位置");
+                        Assert.Equal(7, carousel.Count);
+                        Assert.Equal("主页媒体库位置", Label(carousel[2]!));
+                        Assert.Equal(2, layout.Count);
+                        Assert.True(layout.Cast<object>().Select(Label).SequenceEqual(["拖动封面翻页", "主页栏目顺序"]),
+                            "主页版面卡行序变了：" + string.Join("、", layout.Cast<object>().Select(Label)));
+                        var position = carousel.Cast<object>().Single(row => Label(row) == "主页媒体库位置");
+                        var positionLabel = fixture.Get<string>(fixture.Get<object>(position, "Selected"), "Label");
                         fixture.Set(vm, "SettingsSearchQuery", "主页媒体库位置");
                         var oldSuggestion = fixture.List(vm, "SettingsSearchResults").Cast<object>()
                             .Single(result => fixture.Get<string>(result, "Label") == "主页媒体库位置");
                         fixture.Set(style, "Selected", choices.Single(choice => Label(choice) == "商店版式"));
                         Assert.Equal(CarouselLayout.Store, settings.Settings.Ui.CarouselLayout);
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
-                        // 主页版面第一行是「拖动封面翻页」，位置行收起后它仍与排序行一起保留。
+                        // 商店版式固定下方：位置行即时收起，其余轮播行与主页版面两行原样保留。
+                        Assert.Equal(6, carousel.Count);
+                        Assert.True(!carousel.Cast<object>().Any(row => Label(row) == "主页媒体库位置"), "商店版式仍显示位置行");
+                        Assert.True(ReferenceEquals(toggle, carousel.Cast<object>().Single(row => Label(row) == "显示主页轮播大图")));
+                        Assert.True(ReferenceEquals(style, carousel.Cast<object>().Single(row => Label(row) == "轮播图版式")));
                         Assert.Equal(2, layout.Count);
                         Assert.True(ReferenceEquals(homeRows, layout[1]));
                         Assert.True(ReferenceEquals(homeRows, fixture.Get<object>(vm, "HomeRows")));
-                        Assert.True(ReferenceEquals(style, carousel.Cast<object>().Single(row => Label(row) == "轮播图版式")));
                         Assert.Equal(0, fixture.List(vm, "SettingsSearchResults").Count);
                         Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", oldSuggestion)!);
                         fixture.Set(toggle, "IsOn", false);
                         Assert.Equal(2, layout.Count);
                         fixture.Set(toggle, "IsOn", true);
-                        Assert.Equal(2, layout.Count);
+                        Assert.Equal(6, carousel.Count);
                         // 整个轮播关闭再开启会重新创建其从属行；接下来操作当前行，不使用已离树的旧下拉。
                         style = carousel.Cast<object>().Single(row => Label(row) == "轮播图版式");
                         choices = fixture.List(style, "Choices").Cast<object>().ToArray();
                         fixture.Set(style, "Selected", choices.Single(choice => Label(choice) == "全宽大图"));
-                        var restored = layout.Cast<object>().Single(row => Label(row) == "主页媒体库位置");
-                        Assert.Equal(fixture.Get<string>(fixture.Get<object>(position, "Selected"), "Label"),
-                            fixture.Get<string>(fixture.Get<object>(restored, "Selected"), "Label"));
+                        Assert.Equal(7, carousel.Count);
+                        Assert.Equal("主页媒体库位置", Label(carousel[2]!));
+                        var restored = carousel.Cast<object>().Single(row => Label(row) == "主页媒体库位置");
+                        Assert.Equal(positionLabel, fixture.Get<string>(fixture.Get<object>(restored, "Selected"), "Label"));
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
-                        // 全宽恢复后行序为「位置、拖动封面翻页、媒体库顺序」，排序行仍在末尾。
-                        Assert.True(ReferenceEquals(homeRows, layout[2]));
                         Assert.True(ReferenceEquals(style, carousel.Cast<object>().Single(row => Label(row) == "轮播图版式")));
+                        Assert.Equal(2, layout.Count);
+                        Assert.True(ReferenceEquals(homeRows, layout[1]));
                         Assert.Equal(1, fixture.List(vm, "SettingsSearchResults").Count);
                         fixture.Set(toggle, "IsOn", false);
                         Assert.Equal(2, layout.Count);
                         fixture.Set(toggle, "IsOn", true);
-                        Assert.Equal(3, layout.Count);
+                        Assert.Equal(7, carousel.Count);
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
                         settings.Settings.Ui.CarouselLayout = CarouselLayout.Store;
-                        Assert.Equal(2, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(1), "Rows").Count);
+                        Assert.Equal(6, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(0), "Rows").Count);
                         settings.Settings.Ui.CarouselLayout = CarouselLayout.Full;
-                        Assert.Equal(3, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(1), "Rows").Count);
+                        Assert.Equal(7, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(0), "Rows").Count);
                     }
                     finally { ((IDisposable)vm).Dispose(); }
 
@@ -155,7 +167,8 @@ internal static class SettingsPageStateTests
             Assert.Equal(1, rows.Count);
             var toggle = rows[0]!;
             fixture.Set(toggle, "IsOn", true);
-            Assert.Equal(6, rows.Count);
+            Assert.Equal(7, rows.Count);
+            Assert.Equal("主页媒体库位置", fixture.Get<string>(rows[2]!, "Label"));
             Assert.True(ReferenceEquals(toggle, rows[0]));
             var layoutRow = fixture.List(sections[1], "Rows").Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "主页栏目顺序");
             Assert.True(ReferenceEquals(layoutRow, fixture.Get<object>(vm, "HomeRows")), "轮播显隐不能把主页排序行的所有者换掉");

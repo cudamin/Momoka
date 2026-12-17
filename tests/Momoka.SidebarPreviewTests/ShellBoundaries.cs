@@ -112,6 +112,8 @@ namespace Momoka.Shell.Views
         private readonly List<EmbyItem> _libraryViews = [];
         internal AppSettings Settings => _settings!;
         internal bool SidebarShown { get; set; } = true;
+        internal Visibility ContentHostVisibility { get; set; } = Visibility.Visible;
+        internal bool SidebarPaneShown => SidebarShown && ContentHostVisibility == Visibility.Visible;
         internal NavigationView Sidebar { get; } = new();
         internal FrameworkElement SidebarHost { get; } = new() { ActualWidth = 56 };
         // 订阅入口：接线与预览面板与库项共用，这里只给两项让浮层认得出 Tag 与标题。

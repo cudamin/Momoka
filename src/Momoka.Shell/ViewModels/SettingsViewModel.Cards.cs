@@ -608,7 +608,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         // 2026-10-27 拆卡（用户令「其他页也拆一下」）：轮播图那几行自己一张，主页版面（媒体库那一排摆在哪、
         // 各排什么次序）一张。原来七行挤在一张卡里，两种问题（大图怎么走 / 版面怎么排）各读一半。
-        // 2026-11-16 起这张卡多一行「轮播图版式」，总共六行。
+        // 2026-11-16 起这张卡多一行「轮播图版式」；2026-12-16 用户令把「主页媒体库位置」也挪进这张卡、
+        // 紧接「轮播图版式」下面，并且只在全宽大图时显示（商店版式固定在下方，不需要问位置）：全宽时七行，
+        // 商店版式六行。关掉轮播时整卡只留开关，位置行跟着收；切版式由 RefreshHomeCarouselRows 当场增删。
         var carouselRows = new List<SettingRow>
         {
             // 「在设置中新增关闭轮播图的功能」（用户的话，2026-09-05）。摆在其余轮播设置和拖拽表上面，
@@ -678,14 +680,12 @@ public sealed partial class SettingsViewModel : PageViewModel
                 "一张封面站多少秒再换下一张，指针停在带上的时候不计时"),
         };
 
-        var layoutRows = new List<SettingRow>();
-        if (ui.ShowHomeBanner && ui.CarouselLayout != Emby.CarouselLayout.Store)
-        {
-            // 「主页媒体库位置」（用户 2026-10-12 令，当时叫「首页媒体库位置」、摆在界面卡上；2026-10-16 令改名
-            // 并挪进主页卡）。三档的判定在 Core（<see cref="Emby.HomeFold.LibraryOnBanner"/>），主页那一头只管量
-            // 几何和搬那一排。改完当场喊一声（ShellPrefs）：主页在另一个窗口里，它照这一档重新摆一次，不等回到
-            // 主页、不用重启。
-            layoutRows.Add(Pick("主页媒体库位置",
+        // 「主页媒体库位置」（用户 2026-10-12 令，当时叫「首页媒体库位置」、摆在界面卡上；2026-10-16 令改名
+        // 并挪进主页卡；2026-12-16 令从「主页版面」挪进「轮播图」卡、紧接「轮播图版式」下面，且只在全宽大图时
+        // 显示）。三档的判定在 Core（<see cref="Emby.HomeFold.LibraryOnBanner"/>），主页那一头只管量几何和搬
+        // 那一排。改完当场喊一声（ShellPrefs）：主页在另一个窗口里，它照这一档重新摆一次，不等回到主页、不用重启。
+        if (ui.CarouselLayout == Emby.CarouselLayout.Full)
+            carouselRows.Insert(2, Pick("主页媒体库位置",
                 "媒体库那一排（进各媒体库的入口）摆在主页第一屏的哪儿。「随窗口高度变换」是装机默认：继续观看卡片的季集文字行快被裁切时，"
                     + "媒体库上移到轮播封面的左下角，文字行有足够空间时落回下方；按内容实际位置判断，不设窗口宽高门槛。另两档固定位置。"
                     + "轮播收起来时（关掉大图，或一张幻灯片都没有），「固定在轮播图中」按「在下方」显示。",
@@ -698,7 +698,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                 value => ui.HomeLibraryPlacement = value,
                 EqualityComparer<Emby.HomeLibraryPlacement>.Default,
                 after: () => ShellPrefs.Apply(ui)));
-        }
+
+        var layoutRows = new List<SettingRow>();
         // 「主页的封面列表新增支持拖拽封面翻页」＋「在设置中新增一个开关来开启和关闭拖拽翻页」（2026-11-23
         // 用户令）。摆在版面表前面：它管的是所有主页封面排的交互，不是某一排的次序。改完当场喊一声专用通知，
         // 主页把新档交给每一排，不用回主页、不用重载。
@@ -717,10 +718,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         return
         [
             new SettingSection("主页", "轮播图",
-                "主页顶部的轮播大图：是否显示、使用哪种版式、展示哪类媒体、条目来源、张数与轮换秒数。",
+                "主页顶部的轮播大图：是否显示、使用哪种版式（全宽大图时还能选媒体库那一排摆在哪）、展示哪类媒体、条目来源、张数与轮换秒数。",
                 ui.ShowHomeBanner ? carouselRows : carouselRows.Take(1).ToArray()),
             new SettingSection("主页", "主页版面",
-                "媒体库那一排的摆放方式（全宽轮播开启时可选）、封面列表是否支持拖动翻页，以及主页各栏目的显示与排列顺序。",
+                "封面列表是否支持拖动翻页，以及主页各栏目的显示与排列顺序。",
                 layoutRows),
             HomeLibraryCoverCard()
         ];

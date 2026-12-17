@@ -39,7 +39,8 @@ internal static class SidebarResizeContractTests
             Assert.Contains("SidebarResizeGrip.CapturePointer", source);
             Assert.Contains("InputSystemCursorShape.SizeWestEast", source, "拖动时光标不是左右箭头");
             // 只有展开档才露出拖动条；展开与收起的门在 ApplySidebarLayout 里。
-            Assert.Contains("var resizable = shown && Sidebar.IsPaneOpen;", source);
+            Assert.Contains("var resizable = paneShown && Sidebar.IsPaneOpen;", source);
+            Assert.Contains("private bool SidebarPaneShown => SidebarShown && ContentHost.Visibility == Visibility.Visible;", source);
             Assert.Contains("SidebarResizeGrip.Visibility = resizable", source);
             // 上下限与拖动那一头共用 Core 的常量；夹取不写回，松手才写。
             Assert.Contains("UiSettings.MinSidebarWidth", source);
