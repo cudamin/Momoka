@@ -51,6 +51,7 @@ Connect **Emby, Jellyfin, and fnOS Media** in one clean app, with optional **Mov
 1. **Requirements:** Windows 10 version 1809 or later (x64) with access to an Emby, Jellyfin, or fnOS Media server (subscriptions and organization require a separately hosted MoviePilot instance).
 2. **Install Momoka:**
    - **Microsoft Store (Recommended):** [Install from Microsoft Store](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) — signed and auto-updated by the Store with no SmartScreen warning.
+   - **Winget (CLI):** `winget install 9NQJL7K0H8X0` (installs the signed Microsoft Store build).
    - **GitHub Releases:** [Download installer or portable ZIP](https://github.com/cudamin/Momoka/releases) — unsigned builds, so Windows SmartScreen may prompt on first launch.
 3. **Connect:** Open **Settings → Servers**, enter your server URL, sign in, and pick the libraries you want to browse.
 

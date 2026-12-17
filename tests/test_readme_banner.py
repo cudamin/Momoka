@@ -25,6 +25,7 @@ class BannerTests(unittest.TestCase):
             '## 为什么选择 Momoka',
             '## 核心能力一览',
             '## 下载与运行',
+            'winget install 9NQJL7K0H8X0',
             '## 开发与验证',
         ):
             self.assertIn(token, rest)
@@ -46,6 +47,7 @@ class BannerTests(unittest.TestCase):
             '## Screenshots',
             '## Why Momoka',
             '## Features',
+            'winget install 9NQJL7K0H8X0',
             '## Development and verification',
         ):
             self.assertIn(token, rest)

@@ -51,6 +51,7 @@
 1. **系统要求**：Windows 10 1809 或更高版本（x64），以及可访问的 Emby、Jellyfin 或飞牛影视服务器（订阅与整理功能需另行部署 MoviePilot）。
 2. **获取应用**：
    - **Microsoft Store（推荐）**：[点此安装 Momoka](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN) — 由微软商店签名并自动更新，无 SmartScreen 警告。
+   - **Winget（命令行安装）**：`winget install 9NQJL7K0H8X0`（直接拉取微软商店签名版）。
    - **GitHub Releases**：[下载安装器或免安装压缩包](https://github.com/cudamin/Momoka/releases) — 未做代码签名，首次运行可能出现 SmartScreen 提示。
 3. **连接服务器**：启动后打开 **设置 → 服务器**，填入服务器地址并登录，选择需要展示的媒体库即可开播。
 
