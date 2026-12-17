@@ -71,9 +71,9 @@ namespace Momoka.Shell.Views
             _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
         }
 
-        internal void AttachTo(ScrollViewer viewer)
+        internal void AttachTo(FrameworkElement ancestor)
         {
-            TreeParent = viewer;
+            TreeParent = ancestor;
             _hoverScrollWatch.Watch();
         }
 

@@ -126,7 +126,11 @@ internal static class HoverMotionTests
             Assert.Contains("HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y);", sensor);
             Assert.Contains("gate.Allows(cursor.X, cursor.Y);", sensor);
             Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
-            Assert.Contains("viewer.ViewChanged += OnScrolled;", Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs"));
+            var scrollWatch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
+            Assert.Contains("case ScrollViewer viewer:", scrollWatch);
+            Assert.Contains("viewer.ViewChanged += OnViewerScrolled;", scrollWatch);
+            Assert.Contains("case ScrollView view:", scrollWatch);
+            Assert.Contains("view.ViewChanged += OnViewScrolled;", scrollWatch);
         });
 
         Test("悬停放大：指针按下和所有动作统一抑制，鼠标点击焦点不推近封面", () =>
@@ -328,7 +332,11 @@ internal static class HoverMotionTests
             Assert.Contains("if (keep()) return;", shared);
             Assert.Contains("GraceMilliseconds = 180", shared);
             Assert.Contains("internal static bool AnotherOpen(XamlRoot? root, Popup? own)", shared);
-            Assert.Contains("viewer.ViewChanged += OnScrolled;", Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs"));
+            var scrollWatch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
+            Assert.Contains("case ScrollViewer viewer:", scrollWatch);
+            Assert.Contains("viewer.ViewChanged += OnViewerScrolled;", scrollWatch);
+            Assert.Contains("case ScrollView view:", scrollWatch);
+            Assert.Contains("view.ViewChanged += OnViewScrolled;", scrollWatch);
 
             var view = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml");
             Assert.Contains("PreviewRequested=\"OnPosterPreviewRequested\"", view);

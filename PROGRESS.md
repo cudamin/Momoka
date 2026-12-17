@@ -1,3 +1,11 @@
+## 2026-12-17 补修封面滚轮：页面 ScrollView 也接入滚动闸门（分支待合并、待统一验证）
+
+- **用户复报**：鼠标停在封面上上下滚动仍会触发悬停。复查发现主页、详情页与货架使用的是 WinUI 3 `ScrollView`（`HomePage.Scroller`、`DetailPage.Body`、`ShelfStrip.Scroller`），媒体库 `CardWall` 是 `ItemsView` 内建 `ScrollView`；上一轮 `PreviewScrollWatch` 只订阅祖先 `ScrollViewer.ViewChanged`，这些整页滚动一条都收不到，滚动闸门没有上锁。
+- **改动**：`PreviewScrollWatch` 同时遍历并订阅祖先 `ScrollView` 与 `ScrollViewer` 的 `ViewChanged`，两种滚动面都触发 `OnSurfaceScrolled`（取消静止计时、收回悬停/预览、以物理光标坐标锁住全局闸门）；`Stop()` 分别退订并清空两个列表，未挂树时不留假已接状态。`PosterCard` 与 `MoviePilotSubscriptionPoster` 共用，预览弹层的滚动收起也一并覆盖主页/详情页。
+- **验证**：Shell Release/x64 编译 0 警告 0 错误；`Momoka.PageContractTests` 534/534（滚动监听断言改为同时核查 `ScrollView` 与 `ScrollViewer`）；`Momoka.SidebarPreviewTests` 65/65（新增 2 条真实 `PreviewScrollWatch` 链路回归：`ScrollView` 整页滚动、货架 `ScrollView` 套主页 `ScrollView` 嵌套）。
+- **体验件与快捷方式**：旧发布目录清理触发安全删除策略后改用新输出目录 `artifacts/desktop-preview-scrollview` 执行 `tools/publish.ps1 -DesktopPreview -OutputRoot ... -Shortcut -ShortcutName '封面滚动悬停'`；551 个文件、198.1 MB，`desktop-preview.json` 标记 `desktopPreview:true`、`omittedLibMpv:true`。桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 已改指 `artifacts\desktop-preview-scrollview\publish\win-x64\Momoka.exe`；`Momoka.dll` SHA-256 `A1A47731F1A02B53CC75999B9064E50234F8D1154A8C25692185BABAFF025277`（含 `OnViewScrolled` 新监听代码），`Momoka.exe` 671,744 字节。未改主树 `Momoka.lnk`。
+- **未验／提醒**：真实滚轮仍待用户把正在运行的旧实例（含主树 `Momoka.lnk` 启动的窗口）完全退出后，用新快捷方式验收——应用使用全机单实例互斥 `Local\Momoka.SingleInstance.v3`，旧实例在运行会把旧窗口叫到前台而非启动新构建。`tools/quality.ps1`、全量探针与统一验收仍待批次 284。
+
 ## 2026-12-17 封面滚轮滚动停止不触发悬停（分支待合并、待统一验证）
 
 - **用户令**：鼠标静止时用滚轮滚动页面，滚动突然停止且指针恰好停在封面上时不应触发悬浮效果；只有指针重新移动后再次静止才触发。完成后生成快捷方式供用户自己验收。

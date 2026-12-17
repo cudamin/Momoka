@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Shell.Interop;
@@ -124,6 +125,67 @@ internal static partial class Program
             Assert.Equal(1, card.PreviewOpens);
         });
 
+        Test("封面滚动悬停：主页与详情页的 ScrollView 整页滚动同样取消悬停并锁住静止指针", () =>
+        {
+            var (card, view) = NewHoverCardInScrollView(20, 30);
+
+            // 指针已经在封面上悬停时，用滚轮上下滚动主页/详情页（两者都是 ScrollView，不是 ScrollViewer）。
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay && card.DwellPending && card.TimerRunning);
+            HoverTestClock.Now += 200;
+
+            view.RaiseViewChanged();
+            Assert.False(card.HoverOverlay, "ScrollView 滚动开始应撤掉悬停遮罩");
+            Assert.False(card.DwellPending, "ScrollView 滚动开始应取消静止计时");
+            Assert.False(card.TimerRunning);
+            Assert.Equal(1, card.AnimateCalls);
+
+            // 滚动停下时指针恰好停在新封面上：补发的进入/移动事件不能开始新的半秒计时。
+            HoverTestClock.Now += 1000;
+            view.RaiseViewChanged();
+            card.TestEnter(HoverPointerEvent());
+            card.Move(HoverPointerEvent());
+            Assert.False(card.HoverOverlay);
+            Assert.False(card.DwellPending);
+            Assert.False(card.TimerRunning);
+            Assert.Equal(0, card.PreviewOpens);
+
+            // 只有物理指针真的移动后才恢复；
+            Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "重新移动后应恢复即时悬停反馈");
+            Assert.True(card.DwellPending && card.TimerRunning);
+            Assert.Equal(500d, card.TimerIntervalMs);
+            HoverTestClock.Now += 500;
+            card.FireTimer();
+            Assert.True(card.DwellReady);
+            Assert.Equal(1, card.PreviewOpens);
+        });
+
+        Test("封面滚动悬停：货架 ScrollView 套在主页 ScrollView 里时两条滚动都能拦住静止指针", () =>
+        {
+            var (card, shelf, page) = NewNestedScrollViewCard(20, 30);
+            foreach (var scroll in new FrameworkElement[] { shelf, page })
+            {
+                HoverScrollSensor.Reset();
+                HoverTestClock.Now = 0;
+                Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+                card.TestEnter(HoverPointerEvent());
+                Assert.True(card.DwellPending && card.TimerRunning);
+                HoverTestClock.Now += 200;
+
+                if (ReferenceEquals(scroll, shelf)) shelf.RaiseViewChanged();
+                else page.RaiseViewChanged();
+
+                Assert.False(card.HoverOverlay, "任一层 ScrollView 滚动都应撤掉悬停");
+                Assert.False(card.DwellPending, "任一层 ScrollView 滚动都应取消静止计时");
+                HoverTestClock.Now += 600;
+                card.Move(HoverPointerEvent());
+                Assert.False(card.DwellPending, "滚动后未移动的指针不得重新计时");
+                Assert.Equal(0, card.PreviewOpens);
+            }
+        });
+
         Test("封面滚动悬停：触控/笔不启动静止计时，滚轮后的静止指针不能被当成移动", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);
@@ -139,12 +201,36 @@ internal static partial class Program
         });
     }
 
-    private static (PosterCard Card, ScrollViewer Scroll) NewHoverCard(int cursorX, int cursorY)
+    private static (PosterCard Card, ScrollView Scroll) NewHoverCardInScrollView(int cursorX, int cursorY)
+    {
+        ResetHoverCursor(cursorX, cursorY);
+        var scroll = new ScrollView();
+        var card = new PosterCard();
+        card.AttachTo(scroll);
+        return (card, scroll);
+    }
+
+    private static (PosterCard Card, ScrollView Shelf, ScrollView Page) NewNestedScrollViewCard(int cursorX, int cursorY)
+    {
+        ResetHoverCursor(cursorX, cursorY);
+        var page = new ScrollView();
+        var shelf = new ScrollView { TreeParent = page };
+        var card = new PosterCard();
+        card.AttachTo(shelf);
+        return (card, shelf, page);
+    }
+
+    private static void ResetHoverCursor(int cursorX, int cursorY)
     {
         HoverScrollSensor.Reset();
         HoverTestClock.Now = 0;
         Native.PointerAvailable = true;
         Native.PointerPosition = new NativePoint { X = cursorX, Y = cursorY };
+    }
+
+    private static (PosterCard Card, ScrollViewer Scroll) NewHoverCard(int cursorX, int cursorY)
+    {
+        ResetHoverCursor(cursorX, cursorY);
         var scroll = new ScrollViewer();
         var card = new PosterCard();
         card.AttachTo(scroll);

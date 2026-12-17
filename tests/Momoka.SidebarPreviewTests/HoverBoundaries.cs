@@ -2,11 +2,18 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class ScrollViewerViewChangedEventArgs : EventArgs;
 
-    /// <summary>生产 PreviewScrollWatch 只订阅 ViewChanged；由夹具主动触发滚动事件。</summary>
+    /// <summary>生产 PreviewScrollWatch 订阅两种滚动面的 ViewChanged；由夹具主动触发滚动事件。</summary>
     public class ScrollViewer : FrameworkElement
     {
         public event Action<object?, ScrollViewerViewChangedEventArgs>? ViewChanged;
         internal void RaiseViewChanged() => ViewChanged?.Invoke(this, new());
+    }
+
+    /// <summary>主页、详情页和货架实际使用的 ScrollView；生产代码按 TypedEventHandler&lt;ScrollView, object&gt; 处理。</summary>
+    public class ScrollView : FrameworkElement
+    {
+        public event Action<ScrollView, object>? ViewChanged;
+        internal void RaiseViewChanged() => ViewChanged?.Invoke(this, new object());
     }
 }
 
