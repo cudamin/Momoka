@@ -1,3 +1,12 @@
+## 2026-12-17 封面滚轮滚动停止不触发悬停（分支待合并、待统一验证）
+
+- **用户令**：鼠标静止时用滚轮滚动页面，滚动突然停止且指针恰好停在封面上时不应触发悬浮效果；只有指针重新移动后再次静止才触发。完成后生成快捷方式供用户自己验收。
+- **改动**：新增 `HoverScrollGate`（按物理光标坐标记录滚动锚点，只有坐标变化才重新放行）与 `HoverScrollSensor`（读取 `GetCursorPos` 接入闸门）；把 `PreviewScrollWatch` 从 `PreviewPopupSupport.cs` 独立到 `PreviewScrollWatch.cs` 供预览与常驻悬停守卫共用。`PosterCard` 与 `MoviePilotSubscriptionPoster` 在加载/换卡时订阅祖先 `ScrollViewer.ViewChanged`，滚动时取消静止计时并收回当前悬停与预览；进入、移动与计时到点回查都先过闸门，未真实移动的指针不能启动或继续 500ms 静止计时；`PosterCard` 滚动取消后负责缩回。`PreviewPopupSupport.cs` 只保留弹层、关闭宽限与弹窗闸门。
+- **验证**：Shell Release/x64 编译 0 错误；本机应用程序控制策略阻止加载 `tools/analyzers/Microsoft.WindowsAppSDK.Analyzers.dll`，构建出现 2 条 CS8034 环境警告（非代码警告），0 警告需在策略解除后复验。`Momoka.PageContractTests` 534/534 通过（新增 `HoverScrollGate` 三种滚动/移动序列与悬停接线断言，原 `PreviewScrollWatch` 断言移读新文件）；`Momoka.SidebarPreviewTests` 63/63 通过（构建时提取当前 `PosterCard` 的指针/滚动/静止计时方法，在惰性 WinUI、调度器与系统光标边界上复演「静止指针滚动停止不触发→移动→499/500ms」「已悬停开始滚动取消且迟到计时无效」「滚动中移动后仍须再移动」「触控不启动计时」4 条生产调用链）。主测试 5970/5970 通过（含受影响分组 121/121）；`git diff --check` 通过。
+- **快捷方式**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '封面滚动悬停'` 通过：551 个文件、198.1 MB，`desktop-preview.json` 标记 `desktopPreview:true`、`omittedLibMpv:true`；桌面生成 `C:\Users\89400\Desktop\封面滚动悬停.lnk`，目标与工作目录均为 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-508e6b5b\artifacts\desktop-preview\publish\win-x64`（回读快捷方式目标 `Momoka.exe`）。`Momoka.exe` SHA-256 `6122DC6435A689DF8771CE43B79C21E5FBC0887B6C5F2D30A4FA5B9557B9C51A`，`Momoka.dll` SHA-256 `369AC9917AFC6CF7B1166FDCC955E096EC0D3CE8B1D9C08DEE217BD5C2FDAA78`。未改主树 `Momoka.lnk`。
+- **未验／受阻**：体验件按设计缺 `libmpv-2.dll`，只供本地封面交互验收，不代表完整发布或播放验证；真实鼠标滚轮与各页面/主题/DPI 的实屏观感未在自动化中驱动（当前主树 `Momoka.exe` 正在用户桌面运行，未打断），待用户用快捷方式实机验收。分支 `workbuddy/master-508e6b5b` 未合并、未推送。
+- **后台候选记录**：本轮为提交级验证，未跑 `tools/quality.ps1`、全量探针或完整发布闸门；待统一交付时按批次 284 补齐。
+
 ## 2026-12-17 刷新桌面快捷方式（发布当前 master 到正式目录并重建 Momoka.lnk）
 
 - **用户令**：刷新桌面快捷方式。此前 `Momoka.lnk` 指向 `artifacts/publish/win-x64/Momoka.exe` 的旧正式构建（`0.4.5+06af822`，2026-12-16 03:16），正式目录的 `THIRD-PARTY-NOTICES.md`（44,802 字节）已与更新后的批准清单（45,275 字节）不一致，12-17 上午维护候选件未切换。

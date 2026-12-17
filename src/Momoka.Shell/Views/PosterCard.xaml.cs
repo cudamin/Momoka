@@ -192,6 +192,12 @@ public sealed partial class PosterCard : UserControl
     private PreviewCloseDelay? _previewClose;
     private PreviewScrollWatch? _previewScrollWatch;
 
+    /// <summary>
+    /// 常驻盯住卡片所在的滚动：内容从静止指针下方滚过时取消悬停状态并挡住没有真实移动的指针，
+    /// 滚动停止后仍停在封面上也不会重新启动静止计时。
+    /// </summary>
+    private readonly PreviewScrollWatch _hoverScrollWatch;
+
     private Popup? _previewHost;
     private CardPreview? _preview;
     private HoverWatch? _previewWatch;
@@ -264,6 +270,7 @@ public sealed partial class PosterCard : UserControl
     public PosterCard()
     {
         InitializeComponent();
+        _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
 
         _watch = new HoverWatch(Root, up =>
         {
@@ -465,6 +472,7 @@ public sealed partial class PosterCard : UserControl
         card.ClosePreview(immediately: true);
         card.CancelHoverDwell();
         card._watch.Leave();
+        card._hoverScrollWatch.Watch();
         card.ResetMotion();
 
         // 已在树的容器始终可请求。**信不过 _live 这道门**：回收池会对看得到的容器喊一声 Unloaded 而此后 Loaded 再也不来
@@ -492,6 +500,7 @@ public sealed partial class PosterCard : UserControl
         // （媒体库那一格的网格），保持本来那一档。
         if (Up<ShelfStrip>(this) is { } strip) OnScrim = strip.OnScrim;
 
+        _hoverScrollWatch.Watch();
         ResumePoster();
     }
 
@@ -525,6 +534,7 @@ public sealed partial class PosterCard : UserControl
         // them is nowhere near wherever this container is reused.
         CancelHoverDwell();
         ClosePreview(immediately: true);
+        _hoverScrollWatch.Stop();
         _watch.Leave();
         _hovered = false;
         _focus.Detach();
@@ -778,8 +788,27 @@ public sealed partial class PosterCard : UserControl
         _ = Card?.EnsurePosterAsync(BrowsePresentation.WaitForImagesAsync(this));
     }
 
+    /// <summary>
+    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再撤掉本卡片的悬停与静止计时。
+    /// 内容从静止指针下方滚过时，WinUI 仍会补发进入/移动事件；这些事件没有改变真实光标位置，不能重新开始计时。
+    /// </summary>
+    private void OnSurfaceScrolled()
+    {
+        HoverScrollSensor.Scrolled();
+        if (!_hovered && !_hoverDwell.IsPending && !_hoverDwell.IsReady) return;
+
+        CancelHoverDwell();
+        if (_hovered)
+        {
+            _watch.Leave();
+            return;
+        }
+        AnimateCard();
+    }
+
     private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
     {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !HoverScrollSensor.AllowsPointer()) return;
         _watch.Enter();
         OnPointerMoved(sender, e);
     }
@@ -787,6 +816,11 @@ public sealed partial class PosterCard : UserControl
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        if (!HoverScrollSensor.AllowsPointer())
+        {
+            CancelHoverDwell();
+            return;
+        }
         _watch.Enter();
         if (_pressed || _previewOpen || _hoverDwell.IsReady) return;
 
@@ -882,7 +916,8 @@ public sealed partial class PosterCard : UserControl
         sender.Stop();
         if (!_hoverDwell.IsPending) return;
         // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。
-        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !TryReadCoverPointer(out var position))
+        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !TryReadCoverPointer(out var position)
+            || !HoverScrollSensor.AllowsPointer())
         {
             CancelHoverDwell();
             return;

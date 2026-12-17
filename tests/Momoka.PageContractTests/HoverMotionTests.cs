@@ -82,6 +82,53 @@ internal static class HoverMotionTests
             }
         });
 
+        Test("悬停放大：滚轮滚动经过静止指针时取消悬停，未真实移动的指针不再开始静止计时", () =>
+        {
+            var poster = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            Assert.Contains("private readonly PreviewScrollWatch _hoverScrollWatch;", poster);
+            Assert.Contains("_hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);", poster);
+            var loaded = Block(poster, "private void OnLoaded(");
+            Assert.Contains("_hoverScrollWatch.Watch();", loaded);
+            var cardChanged = Block(poster, "private static void OnCardChanged(");
+            Assert.Contains("card._hoverScrollWatch.Watch();", cardChanged);
+            var unloaded = Block(poster, "private void OnUnloaded(");
+            Assert.Contains("_hoverScrollWatch.Stop();", unloaded);
+            var scrolled = Block(poster, "private void OnSurfaceScrolled(");
+            Assert.Contains("HoverScrollSensor.Scrolled();", scrolled);
+            Assert.Contains("CancelHoverDwell();", scrolled);
+            Assert.Contains("_watch.Leave();", scrolled);
+            var entered = Block(poster, "private void OnPointerEntered(");
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
+            Assert.True(entered.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal)
+                < entered.IndexOf("_watch.Enter();", StringComparison.Ordinal), "进入封面必须先核对滚动闸门");
+            var moved = Block(poster, "private void OnPointerMoved(");
+            Assert.True(moved.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal)
+                < moved.IndexOf("_watch.Enter();", StringComparison.Ordinal), "指针移动必须先核对滚动闸门");
+            var tickStart = poster.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
+            var tick = Block(poster, "private void OnHoverDwellTick(", tickStart);
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", tick);
+
+            var subscription = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
+            Assert.Contains("private readonly PreviewScrollWatch _hoverScrollWatch;", subscription);
+            Assert.Contains("_hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);", subscription);
+            Assert.Contains("_hoverScrollWatch.Watch();", subscription);
+            Assert.Contains("_hoverScrollWatch.Stop();", subscription);
+            var subScrolled = Block(subscription, "private void OnSurfaceScrolled(");
+            Assert.Contains("HoverScrollSensor.Scrolled();", subScrolled);
+            Assert.Contains("_previewDwell.Cancel();", subScrolled);
+            Assert.Contains("_watch.Leave();", subScrolled);
+            Assert.True(Block(subscription, "private void OnPointerEntered(").Contains("HoverScrollSensor.AllowsPointer()"));
+            Assert.True(Block(subscription, "private void OnPointerMoved(").Contains("HoverScrollSensor.AllowsPointer()"));
+            Assert.True(Block(subscription, "private void OnPreviewDwellTick(").Contains("HoverScrollSensor.AllowsPointer()"));
+
+            var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
+            Assert.Contains("Native.GetCursorPos(out var cursor)", sensor);
+            Assert.Contains("HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y);", sensor);
+            Assert.Contains("gate.Allows(cursor.X, cursor.Y);", sensor);
+            Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
+            Assert.Contains("viewer.ViewChanged += OnScrolled;", Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs"));
+        });
+
         Test("悬停放大：指针按下和所有动作统一抑制，鼠标点击焦点不推近封面", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
@@ -278,10 +325,10 @@ internal static class HoverMotionTests
             Assert.Contains("ShouldConstrainToRootBounds = true,", shared);
             Assert.Contains("Child = preview,", shared);
             Assert.Contains("XamlRoot = root,", shared);
-            Assert.Contains("viewer.ViewChanged += OnScrolled;", shared);
             Assert.Contains("if (keep()) return;", shared);
             Assert.Contains("GraceMilliseconds = 180", shared);
             Assert.Contains("internal static bool AnotherOpen(XamlRoot? root, Popup? own)", shared);
+            Assert.Contains("viewer.ViewChanged += OnScrolled;", Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs"));
 
             var view = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml");
             Assert.Contains("PreviewRequested=\"OnPosterPreviewRequested\"", view);
@@ -435,6 +482,22 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("Grid.Row=\"2\"", more);
             Assert.DoesNotContain("HorizontalAlignment=\"Stretch\"", more);
         });
+    }
+
+    private static string Block(string source, string marker, int start = 0)
+    {
+        var at = source.IndexOf(marker, start, StringComparison.Ordinal);
+        Assert.True(at >= 0, "找不到方法：" + marker);
+        var open = source.IndexOf('{', at);
+        Assert.True(open > at, "方法缺少方法体：" + marker);
+        var depth = 0;
+        for (var index = open; index < source.Length; index++)
+        {
+            if (source[index] == '{') depth++;
+            if (source[index] == '}' && --depth == 0) return source[open..(index + 1)];
+        }
+        Assert.True(false, "方法体未闭合：" + marker);
+        return "";
     }
 
     private static string Read(string relativePath)

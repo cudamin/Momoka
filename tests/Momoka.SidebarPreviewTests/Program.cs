@@ -10,7 +10,7 @@ using Microsoft.UI.Xaml.Input;
 
 namespace Momoka.Tests;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly List<(string Name, Func<Task> Run)> Cases = [];
 
@@ -27,6 +27,7 @@ internal static class Program
         RegisterProbeTests();
         RegisterSubscriptionEntryProbeTests();
         RegisterWiringTests();
+        RegisterHoverScrollTests();
         var failures = 0;
         foreach (var (name, run) in Cases)
         {

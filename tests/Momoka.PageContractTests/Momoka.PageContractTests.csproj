@@ -32,6 +32,7 @@
     <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterCard.Caption.cs" Link="Production\PosterCard.Caption.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterHoverDwell.cs" Link="Production\PosterHoverDwell.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\HoverScrollGate.cs" Link="Production\HoverScrollGate.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ShellPage.SidebarIcons.cs" Link="Production\ShellPage.SidebarIcons.cs" />
     <Compile Include="..\Momoka.Tests\ToolbarIconTests.cs" Link="ToolbarIconTests.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Theme\SystemManagedThemeRole.cs" Link="Production\SystemManagedThemeRole.cs" />

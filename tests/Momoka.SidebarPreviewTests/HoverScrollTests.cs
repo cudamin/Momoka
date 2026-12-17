@@ -1,0 +1,156 @@
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Momoka.Shell.Interop;
+using Momoka.Shell.Views;
+
+namespace Momoka.Tests;
+
+internal static partial class Program
+{
+    private static void RegisterHoverScrollTests()
+    {
+        Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上不触发，重新移动并静止500ms才触发", () =>
+        {
+            var (card, scroll) = NewHoverCard(20, 30);
+
+            // 滚轮滚动：内容从静止指针下方经过，滚轮停止时指针恰好落在新封面上。
+            scroll.RaiseViewChanged();
+            scroll.RaiseViewChanged();
+            card.TestEnter(HoverPointerEvent());
+            card.Move(HoverPointerEvent());
+            Assert.False(card.HoverOverlay, "滚动停下时不应弹出遮罩和操作层");
+            Assert.False(card.DwellPending, "静止指针不应启动静止计时");
+            Assert.False(card.TimerRunning, "静止指针不应启动计时器");
+            Assert.Equal(0, card.PreviewOpens);
+            Assert.Equal(0, card.AnimateCalls);
+
+            // 滚动停止后指针继续停在封面上：补发多少次移动/经过多久都不能触发。
+            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            {
+                HoverTestClock.Now += 100;
+                card.Move(HoverPointerEvent());
+                card.TestEnter(HoverPointerEvent());
+                if (card.TimerRunning) card.FireTimer();
+            }
+            Assert.False(card.DwellReady, "滚动停止后未移动的指针触发了悬停");
+            Assert.False(card.HoverOverlay);
+            Assert.Equal(0, card.PreviewOpens);
+            Assert.Equal(0, card.AnimateCalls);
+
+            // 指针真实移动一格：重新出现即时悬停反馈并开始半秒静止计时。
+            Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "指针重新移动后应恢复即时悬停反馈");
+            Assert.True(card.DwellPending, "指针重新移动后应重新开始静止计时");
+            Assert.True(card.TimerRunning);
+            Assert.Equal(500d, card.TimerIntervalMs);
+
+            HoverTestClock.Now += 499;
+            card.FireTimer();
+            Assert.False(card.DwellReady, "移动后不足500ms不得触发");
+            Assert.Equal(1d, card.TimerIntervalMs);
+
+            HoverTestClock.Now += 1;
+            card.FireTimer();
+            Assert.True(card.DwellReady, "重新移动后连续静止500ms应触发悬停");
+            Assert.Equal(1, card.PreviewOpens);
+            Assert.Equal(1, card.AnimateCalls);
+        });
+
+        Test("封面滚动悬停：指针原已悬停时开始滚轮，立即取消计时并缩回，停止后不自行恢复", () =>
+        {
+            var (card, scroll) = NewHoverCard(20, 30);
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay && card.DwellPending && card.TimerRunning);
+            HoverTestClock.Now += 200;
+
+            scroll.RaiseViewChanged();
+            Assert.False(card.HoverOverlay, "滚动开始应撤掉悬停遮罩");
+            Assert.False(card.DwellPending, "滚动开始应取消静止计时");
+            Assert.False(card.TimerRunning);
+            Assert.Equal(1, card.AnimateCalls);
+
+            // 旧计时器迟到触发也不能在滚动停下来后把预览弹出来。
+            HoverTestClock.Now += 400;
+            card.FireTimer();
+            Assert.False(card.DwellReady);
+            Assert.Equal(0, card.PreviewOpens);
+            scroll.RaiseViewChanged();
+            HoverTestClock.Now += 1000;
+            card.Move(HoverPointerEvent());
+            Assert.False(card.DwellPending, "滚动停止后未移动的指针不能再次开始计时");
+            Assert.Equal(0, card.PreviewOpens);
+
+            Native.PointerPosition = new NativePoint { X = 20, Y = 31 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.DwellPending && card.TimerRunning);
+            HoverTestClock.Now += 500;
+            card.FireTimer();
+            Assert.True(card.DwellReady);
+            Assert.Equal(1, card.PreviewOpens);
+        });
+
+        Test("封面滚动悬停：滚动中移动了指针，停止后仍须再移动一次才能触发", () =>
+        {
+            var (card, scroll) = NewHoverCard(20, 30);
+            scroll.RaiseViewChanged();
+
+            // 滚动尚未停止时指针移动到新位置并产生事件。
+            Native.PointerPosition = new NativePoint { X = 26, Y = 30 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.DwellPending, "滚动中真实移动应允许即时反馈和计时");
+            Assert.True(card.TimerRunning);
+
+            // 页面仍在滚动，下一帧以新位置重新上锁并取消计时。
+            scroll.RaiseViewChanged();
+            Assert.False(card.DwellPending);
+            Assert.False(card.TimerRunning);
+            HoverTestClock.Now += 600;
+            card.FireTimer();
+            Assert.False(card.DwellReady);
+            Assert.Equal(0, card.PreviewOpens);
+
+            // 滚动停止后指针停在新位置，没有再次移动时补发事件也不触发。
+            card.Move(HoverPointerEvent());
+            Assert.False(card.DwellPending);
+            Assert.Equal(0, card.PreviewOpens);
+
+            Native.PointerPosition = new NativePoint { X = 27, Y = 30 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.DwellPending && card.TimerRunning);
+            HoverTestClock.Now += 500;
+            card.FireTimer();
+            Assert.True(card.DwellReady);
+            Assert.Equal(1, card.PreviewOpens);
+        });
+
+        Test("封面滚动悬停：触控/笔不启动静止计时，滚轮后的静止指针不能被当成移动", () =>
+        {
+            var (card, scroll) = NewHoverCard(20, 30);
+            card.TestEnter(HoverPointerEvent(Microsoft.UI.Input.PointerDeviceType.Touch));
+            Assert.False(card.DwellPending);
+            Assert.False(card.TimerRunning);
+            scroll.RaiseViewChanged();
+            HoverTestClock.Now += 600;
+            card.Move(HoverPointerEvent());
+            Assert.False(card.DwellPending);
+            Assert.False(card.TimerRunning);
+            Assert.Equal(0, card.PreviewOpens);
+        });
+    }
+
+    private static (PosterCard Card, ScrollViewer Scroll) NewHoverCard(int cursorX, int cursorY)
+    {
+        HoverScrollSensor.Reset();
+        HoverTestClock.Now = 0;
+        Native.PointerAvailable = true;
+        Native.PointerPosition = new NativePoint { X = cursorX, Y = cursorY };
+        var scroll = new ScrollViewer();
+        var card = new PosterCard();
+        card.AttachTo(scroll);
+        return (card, scroll);
+    }
+
+    private static PointerRoutedEventArgs HoverPointerEvent(Microsoft.UI.Input.PointerDeviceType device = Microsoft.UI.Input.PointerDeviceType.Mouse)
+        => new() { Pointer = { PointerDeviceType = device } };
+}
