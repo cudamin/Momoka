@@ -1,59 +1,78 @@
 <div align="center">
 
-<img src="assets/app-icon.png" alt="Momoka app icon" width="96" height="96">
+<img src="assets/readme/banner.jpg" alt="Momoka · Native Windows Media Client" width="100%">
 
-# Momoka
+**Native WinUI 3 + libmpv desktop media client for Windows**
+Connect **Emby, Jellyfin, and fnOS Media** in one clean app, with optional **MoviePilot** subscription & download management.
 
-**An all-in-one Windows media client for playback, subscriptions, downloads, metadata scraping, and file management.**
+[简体中文](README.md) · [Microsoft Store](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) · [GitHub Releases](https://github.com/cudamin/Momoka/releases) · [Issues](https://github.com/cudamin/Momoka/issues) · [Discussions](https://github.com/cudamin/Momoka/discussions)
 
-[简体中文](README.md) · [Microsoft Store](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) · [GitHub Releases](https://github.com/cudamin/Momoka/releases) · [Issues and feedback](https://github.com/cudamin/Momoka/issues)
-
+[![GitHub Stars](https://img.shields.io/github/stars/cudamin/Momoka?style=flat-square&logo=github)](https://github.com/cudamin/Momoka/stargazers)
+[![GitHub Release](https://img.shields.io/github/v/release/cudamin/Momoka?style=flat-square&color=0078D4)](https://github.com/cudamin/Momoka/releases)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-Install-0078D4?style=flat-square&logo=microsoft)](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US)
 ![Windows](https://img.shields.io/badge/Windows-10%201809%2B%20%7C%20x64-0078D4?style=flat-square&logo=windows)
 ![License](https://img.shields.io/github/license/cudamin/Momoka?style=flat-square)
 
 </div>
-
-## Who It Is For and Getting Started
-
-Momoka is for Windows users who already have an Emby, Jellyfin, or fnOS Media server and want to browse and play it from one desktop app. Subscriptions, downloads, and server-side organization also require a separately hosted and configured MoviePilot instance.
-
-1. Make sure your PC runs Windows 10 version 1809 or later (x64) and can reach your media server.
-2. Install from the [Microsoft Store](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) (recommended: the Store signs and updates the app, so no SmartScreen warning), or download the installer or portable ZIP from [GitHub Releases](https://github.com/cudamin/Momoka/releases). The GitHub builds are unsigned, so Windows SmartScreen may show a warning on first launch.
-3. Start Momoka, open **Settings → Servers**, add your server address, and sign in. Then select the libraries you want to browse.
 
 ## Screenshots
 
 <table width="100%">
   <tr>
     <td width="33%" align="center" valign="top"><img src="assets/readme/home.jpg" alt="Momoka home screen with media libraries, continue watching, and recently added items" width="100%"><br><em>Libraries, continue watching, and recent additions</em></td>
-    <td width="33%" align="center" valign="top"><img src="assets/readme/detail.jpg" alt="Momoka movie details with playback, media information, cast, and similar titles" width="100%"><br><em>Movie details and media information</em></td>
-    <td width="33%" align="center" valign="top"><img src="assets/readme/library.gif" alt="Browsing movies, series, and subscribed content in Momoka's library" width="100%"><br><em>Library browsing demo</em></td>
+    <td width="33%" align="center" valign="top"><img src="assets/readme/detail.jpg" alt="Momoka movie details with playback, media information, cast, and similar titles" width="100%"><br><em>Movie details, versions, and cast</em></td>
+    <td width="33%" align="center" valign="top"><img src="assets/readme/library.gif" alt="Browsing movies, series, and subscribed content in Momoka's library" width="100%"><br><em>Native WinUI 3 library browsing</em></td>
   </tr>
 </table>
 
+## Why Momoka
+
+- **True Native Windows UI:** Built with WinUI 3 and .NET 10 instead of an Electron or web wrapper—fast startup, crisp high-DPI rendering, smooth animations, and multiple dark/light themes.
+- **Built-in `libmpv` Powerhouse:** Play embedded inside the main window, switch to a dedicated player window with `uosc` controls, or launch your own external `mpv`.
+- **Enthusiast Playback Upgrades:** Ships with Anime4K, ArtCNN, CfL, and ravu GPU shaders; optionally enables **SVP frame interpolation**, **danmaku** (DanDanPlay / `danmu_api`), subtitle filtering, and **real-time subtitle translation**.
+- **All-in-One Self-Hosted Workflow:** Browse Emby, Jellyfin, and fnOS Media (video & music) in one place, and optionally pair with **MoviePilot** and **AniBT** to search, subscribe, confirm downloads, and track organization jobs.
+- **Private & Open Source:** Zero telemetry, zero ads, zero analytics. Credentials are encrypted locally with Windows DPAPI.
+
 ## Features
 
-- **Media server playback:** Connect to Emby, Jellyfin, and fnOS Media. Plex support is experimental and has not been verified against a live server. The built-in libmpv player runs embedded in the main window or in a dedicated window; Momoka can also launch a local mpv executable.
-- **Subscriptions and media organization:** Connect to MoviePilot to search for resources, manage subscriptions, confirm downloads, and review organization jobs and history. AniBT helps find and check anime releases, then hands download or organization tasks to MoviePilot.
-- **Library management:** Browse server libraries and, where supported by the server, edit metadata, change artwork, manage subtitles, update watched status, and work with collections or playlists.
-- **Music:** Emby, Jellyfin, fnOS Music, and Plex share a music interface and playback bar. Plex music library access and playback still need live-server verification.
-- **Optional playback features:** Shaders, SVP frame interpolation integration, danmaku, subtitle selection, and real-time subtitle translation. SVP and translation are off by default. Translation requires your own service credentials and sends subtitle text to the selected provider when enabled.
-- **Chapter authoring:** Mark, edit, and remove chapters during playback, then export CHP or OGM chapter files without changing the original media or server chapters.
+| Area | Capabilities |
+| --- | --- |
+| **Media Servers** | Emby, Jellyfin, and fnOS Media (unified video & music experience); Plex support is experimental |
+| **Playback Engine** | Built-in `libmpv` (embedded or dedicated window with `uosc`), plus external local `mpv` launch |
+| **Video & Enhancements** | Bundled Anime4K / ArtCNN / ravu shaders, optional SVP interpolation, danmaku caching, Bangumi ratings & scrobbling |
+| **Subtitles & Chapters** | Dual-subtitle preferences, custom fonts/styles, optional real-time translation (BYO API key), and CHP / OGM chapter authoring & export |
+| **Subscriptions & Media Ops** | MoviePilot search, subscriptions, download confirmation, and organization history; AniBT anime release matching |
+| **Library Management** | Browse libraries, edit metadata, change artwork, manage subtitles, toggle watched status, and organize collections or playlists (where supported) |
 
-## Download and requirements
+> **Privacy note on optional features:** SVP and real-time subtitle translation are disabled by default. Translation requires your own service credentials and sends subtitle text to the provider you choose when enabled.
 
-- **Microsoft Store:** [Install Momoka](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) (recommended)
-- **GitHub:** [Browse Releases](https://github.com/cudamin/Momoka/releases). The installer and portable ZIP are unsigned, so Windows SmartScreen may show a warning on first launch.
+## Getting Started
 
-Requires Windows 10 version 1809 or later, x64. Emby, Jellyfin, or fnOS features require access to the corresponding media server. Resource subscriptions, downloads, and server-side organization require a separately hosted and configured MoviePilot instance.
+1. **Requirements:** Windows 10 version 1809 or later (x64) with access to an Emby, Jellyfin, or fnOS Media server (subscriptions and organization require a separately hosted MoviePilot instance).
+2. **Install Momoka:**
+   - **Microsoft Store (Recommended):** [Install from Microsoft Store](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=en-US&gl=US) — signed and auto-updated by the Store with no SmartScreen warning.
+   - **GitHub Releases:** [Download installer or portable ZIP](https://github.com/cudamin/Momoka/releases) — unsigned builds, so Windows SmartScreen may prompt on first launch.
+3. **Connect:** Open **Settings → Servers**, enter your server URL, sign in, and pick the libraries you want to browse.
 
-Verified compatibility notes: Jellyfin 10.10.7 has been checked for saved-login restoration, library reads, original-quality playback, and resume. The same scope has been checked with fnOS Media Web 0.9.8 / Service 0.8.43. Management writes have not been verified for Jellyfin or fnOS Media. Other coverage boundaries are documented in the [Jellyfin notes](docs/Jellyfin支持.md) and [fnOS notes](docs/飞牛影视.md). Plex has offline protocol and feature coverage. Connecting to, browsing, and playing media from a live Plex server still need verification. See the [Plex notes](docs/Plex支持.md). These version records are not guarantees of compatibility with every release.
+## Verified Compatibility Notes
+
+- **Jellyfin:** `10.10.7` has been checked for saved-login restoration, library reads, original-quality playback, and resume. Management writes have not been verified. See [Jellyfin notes](docs/Jellyfin支持.md).
+- **fnOS Media:** Web `0.9.8` / Service `0.8.43` has been checked for the same scope. Management writes have not been verified. See [fnOS notes](docs/飞牛影视.md).
+- **Plex:** Offline protocol and feature coverage exist; connecting to, browsing, and playing media from a live Plex server still need verification. See [Plex notes](docs/Plex支持.md).
+
+These version records reflect tested baselines and are not guarantees of compatibility with every release.
 
 ## Development and verification
 
-Momoka is built with WinUI 3, .NET 10, and libmpv. Start with the [project rules](CLAUDE.md), then use the [contribution guide](CONTRIBUTING.md), [architecture overview and document map](docs/架构总览.md), and [development and verification guide](docs/开发与验证.md).
+Momoka is built with WinUI 3, .NET 10, and libmpv. Issues, feedback, and pull requests are welcome:
+
+- Project rules: [CLAUDE.md](CLAUDE.md)
+- Development setup & pre-commit checks: [Contribution guide](CONTRIBUTING.md)
+- Architecture & verification: [Architecture overview](docs/架构总览.md) · [Development and verification guide](docs/开发与验证.md)
 
 The main branch retired local file organization and its associated media libraries on December 5, 2026. See the [retirement notes](docs/本机整理.md).
+
+If Momoka makes your Windows media setup better, consider giving the repository a **Star** to support ongoing development.
 
 ## Acknowledgements
 

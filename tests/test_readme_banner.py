@@ -15,15 +15,68 @@ class BannerTests(unittest.TestCase):
         for word in ('飞牛影视', 'Emby', 'Jellyfin', 'MoviePilot'):
             self.assertIn(word, header)
         self.assertTrue(separator)
-        self.assertIn('https://github.com/cudamin/Momoka/releases', rest)
-        self.assertIn('assets/readme/library.gif', rest)
+        for token in (
+            'https://github.com/cudamin/Momoka/releases',
+            'https://github.com/cudamin/Momoka/discussions',
+            'https://img.shields.io/github/stars/cudamin/Momoka',
+            'https://img.shields.io/github/v/release/cudamin/Momoka',
+            'assets/readme/library.gif',
+            '## 界面预览',
+            '## 为什么选择 Momoka',
+            '## 核心能力一览',
+            '## 下载与运行',
+            '## 开发与验证',
+        ):
+            self.assertIn(token, rest)
+        self.assertLess(rest.index('## 界面预览'), rest.index('## 为什么选择 Momoka'))
+
+    def check_english_readme(self, text):
+        header, separator, rest = text.partition('[简体中文](README.md)')
+        self.assertIn('<img src="assets/readme/banner.jpg" alt="Momoka · Native Windows Media Client" width="100%">', header)
+        self.assertNotIn('# Momoka', header)
+        for word in ('Emby', 'Jellyfin', 'fnOS Media', 'MoviePilot'):
+            self.assertIn(word, header)
+        self.assertTrue(separator)
+        for token in (
+            'https://github.com/cudamin/Momoka/releases',
+            'https://github.com/cudamin/Momoka/discussions',
+            'https://img.shields.io/github/stars/cudamin/Momoka',
+            'https://img.shields.io/github/v/release/cudamin/Momoka',
+            'assets/readme/library.gif',
+            '## Screenshots',
+            '## Why Momoka',
+            '## Features',
+            '## Development and verification',
+        ):
+            self.assertIn(token, rest)
+        self.assertLess(rest.index('## Screenshots'), rest.index('## Why Momoka'))
 
     def test_header_and_links(self):
         text = (ROOT / 'README.md').read_text(encoding='utf-8')
         self.check_header(text)
-        for word in ('banner.jpg', 'README_EN.md', 'cudamin/Momoka/releases'):
+        for word in (
+            'banner.jpg',
+            'README_EN.md',
+            'cudamin/Momoka/releases',
+            'cudamin/Momoka/discussions',
+            'img.shields.io/github/stars/cudamin/Momoka',
+            '## 核心能力一览',
+        ):
             with self.assertRaises(AssertionError):
                 self.check_header(text.replace(word, 'missing'))
+
+    def test_english_readme_parity(self):
+        text = (ROOT / 'README_EN.md').read_text(encoding='utf-8')
+        self.check_english_readme(text)
+        for word in (
+            'banner.jpg',
+            'README.md',
+            'cudamin/Momoka/discussions',
+            'img.shields.io/github/stars/cudamin/Momoka',
+            '## Features',
+        ):
+            with self.assertRaises(AssertionError):
+                self.check_english_readme(text.replace(word, 'missing'))
 
     def test_approved_banner(self):
         data = (ROOT / 'assets/readme/banner.jpg').read_bytes()
