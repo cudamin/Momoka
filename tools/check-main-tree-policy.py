@@ -49,7 +49,7 @@ WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
 GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 RELEASE_PACKAGING = "Close delivery items, package, and publish"
 RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
-RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
+RELEASE_STEP_COUNTS = {"日常维护": 4, RELEASE_PACKAGING: 4}
 
 # Each entry maps owner file -> section title -> tuples of fragments belonging to one decision
 # (a paragraph, bullet or table row) inside that section.
@@ -238,7 +238,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("1. ", "补齐", "剩余工作", "最终整合代码", "统一交付验证", "复验", "核对交付结果后关闭", "仍受阻的部分保留"),
             ("2. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
              "补测试", "重新验收受影响的交付事项", "恢复为待交付", "覆盖缺口"),
-            ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+            ("3. ", "刷新桌面快捷方式", "tools/shortcut.ps1", "Momoka.lnk", "artifacts/publish/win-x64/Momoka.exe",
+             "TargetPath", "WorkingDirectory", "libmpv-2.dll", "不改为指向候选件或体验件", "补验入口"),
+            ("4. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
         ),
         "Select the candidate": (
             ("1. ", "pending-delivery ledger", "complete the remaining work for each included batch"),
@@ -983,6 +985,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_VERIFY, "缺 `libmpv-2.dll` 时禁止绕过发布", "缺 `libmpv-2.dll` 时可跳过发布"),
         (RULE_VERIFY, "拿不准时按播放相关处理", "拿不准时按无播放改动处理"),
         (RULE_VERIFY, "缺该 DLL 的体验件只写带 `<中文简述>` 的独立快捷方式", "缺该 DLL 的体验件也可写主树 `Momoka.lnk`"),
+        (RELEASE, "不改为指向候选件或体验件", "也可以指向候选件或体验件"),
         (RULE_VERIFY, "新增红禁止直接写入基线", "新增红可直接写入基线"),
         (RULE_VERIFY, "含本次改动的运行或重试结果不能当基线", "含本次改动的运行或重试结果也可当基线"),
         (RULE_VERIFY, "重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由",

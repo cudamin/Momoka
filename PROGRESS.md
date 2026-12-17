@@ -1,3 +1,9 @@
+## 2026-12-17 日常维护技能增加快捷方式刷新步骤（纯规则与检查器改动）
+
+- **用户令**：跑日常维护时要刷新快捷方式。
+- **改动**：`.claude/skills/momoka-release/SKILL.md` 的「日常维护」由 3 步改为 4 步。新增第 3 步「刷新桌面快捷方式」：运行 `tools/shortcut.ps1` 重建本树主快捷方式 `Momoka.lnk`，默认目标为本工作树 `artifacts/publish/win-x64/Momoka.exe` 对应的发布件；写完回读 `TargetPath` 与 `WorkingDirectory` 核对指向该程序及其所在目录并记入本文件；主快捷方式只能指向含批准 `libmpv-2.dll` 且通过校验的发布件，正式发布目录缺失、发布件未通过校验或写入受阻时保留旧快捷方式，不改为指向候选件或体验件，汇报中写明阻碍、当前目标与补验入口。原「提交并推送到 GitHub」顺延为第 4 步，汇报项补充快捷方式目标与刷新结果。`tools/check-main-tree-policy.py` 同步把 `RELEASE_STEP_COUNTS["日常维护"]` 改为 4，新增第 3 步的逐项片段断言、第 4 步提交断言与「不改为指向候选件或体验件」反例。
+- **验证**：`py tools/check-main-tree-policy.py --self-test` 通过（21 文档，967 个反例，原 956 个）；`py tools/check-docs.py` 221 文件 0 断链；`py tools/check-agent-docs.py` 0 问题；`tools/check-doc-commands.ps1` 221 文档 203 代码块 0 问题；`tools/check-diff.ps1` 2 个变更文件通过；`git diff --check` 通过；`py tools/check-report-credentials.py` 0。纯文档与检查器改动，未构建应用、未跑探针、未发布或刷新快捷方式。
+
 ## 2026-12-17 日常维护续轮：复验待交付批次、日志复查与候选件验收（未升版、未发布）
 
 - **范围与授权。** 按用户「跑日常维护」及上一轮交接续做：复验工作区既有的主页设置行改动与 17 个未推送提交之后的整合结果、复查应用日志、以正确参数校验批准载荷、生成唯一候选件并在其上串行验收批次 280–282 与新增主页设置行（283），更新台账与 PROGRESS 后提交并推送 `origin master`。未要求升版、发行包、标签或 GitHub Release，本轮均未执行。基线 `6555fd8`，工作区保留 11 个未提交路径（主页媒体库位置行改动与测试同步、两条测试契约修正、`approved-payload.json` 第三方声明摘要、PROGRESS）。
