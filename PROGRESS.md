@@ -1,3 +1,12 @@
+## 2026-12-17 0.4.6 正式版发布（GitHub Latest + 未签名商店 MSIX）
+
+- **用户令与范围**：「按照项目技能流程打包发布正式版」。上一版 `v0.4.5`（`06af822`）为 GitHub `Pre-release`，`Latest` 仍为 `v0.4.4`；本轮发行号 `0.4.6`，目标渠道 GitHub 正式版 `Latest` 加未签名微软商店 MSIX。纳入台账批次 280–284，并补登本轮前已直接进入 master、未登记的两笔产品提交：`5c2b497`（商店详情无背景时回退艺术图，批次 285）与 `51e2484`（统一集成与独占模式横向倍速尺、时间轴底色与左右切章行为，批次 286）。
+- **日志复查（发布前）**：`artifacts/maintenance/log-review.json` 覆盖 376 个现存 `app-*.log` 分卷；新增 11 个分卷（`app-20261217-000001..000011`，11:36:55–18:43:14，0.4.5 正式目录运行）从字节 0 全读：DEBUG 12,539、INFO 525、WARN 6、ERROR/FATAL 0；38 个 `app-20261203-*` 分卷已轮转（覆盖缺口保留）。6 条 WARN：切集瞬间 HTTP 转发告警（11:51:09，上一集收尾请求，新集 1 秒内正常起播）不修；Emby 图片 500（13:56:58）服务器端单次错误并重试不修；更新检查网络失败（14:04:10）与三条启动更新超时 INFO 为既有类别；Bangumi 打格子「对应集号无法确认」（17:56:15，政盗鲁邦 S01E10）因该剧媒体库为 4 个多集合并文件、`IndexNumberEnd > IndexNumber`，按 `docs/打格子.md`「Bangumi 同步需要常规单集」设计跳过，不修；**播放中界面线程停顿**（17:18:22–17:18:32，`app-20261217-000010.log:355/356/358`：看门狗 17:18:26 报「心跳停了 3672ms」，17:18:32.342 才执行重挂，界面线程取样中断约 10.1 秒，全屏播放《政盗鲁邦 S01E10》未中断，17:40:24 正常结束）为首次在真实播放中记录到的长停顿（此前 12-08、12-10 两次为重新进入播放页读到上一场旧时间戳的误报），Windows 系统／应用日志该时段无驱动重置或应用挂起，隔离环境不可复现，未改代码，登记为待定位观察项。脱敏记录 `artifacts/maintenance/20261217-release-log-review-findings.md`（`check-report-credentials.py --file` 0）。
+- **升版与夹具修复**：`c6a0628` 升 `Directory.Build.props` 至 `0.4.6`／`0.4.6.0`，`NOTICE.txt` 源码标签与链接改 `v0.4.6`（4,502 字节、`0417840d…`），`approved-payload.json` 同步；`UpdateTests` 与 `ShellChromeTests` 23/23，构建产物 FileVersion `0.4.6.0`。首次全方案构建失败于 `Momoka.HomeFoldCompletionTests` 抽取夹具未跟批次 284 的 `PosterCard` 常驻滚动监听，`59c7633` 补入生产 `PosterHoverDwell` 与惰性边界后该套件 142/142。
+- **闸门 1**：`tools/quality.ps1` **12/12**（`artifacts/quality/20261217-190917`），Release 0 警告 0 错误、架构 10/10；首跑 `20261217-190328` 因残留构建服务锁住抽取器 DLL 失败（`MSBUILDDISABLENODEREUSE=1` 并关闭构建服务后复跑通过），首份失败日志保留。
+- **闸门 2**：主测试 **5970/5970**、0 失败 0 跳过（`artifacts/release-0.4.6/main-test.log`）；全量专项 `-All -IncludeExternal -ExcludeSuite Momoka.Tests` **78/78 套通过**，`includeExternal=true`、`deferredExternal=[]`、`excluded=['Momoka.Tests']`（`artifacts/regressions/20261217-111718146-2ffcb06423474f3088368e5ea03a0cc4/summary.json`，head `c6a0628`）。
+- **待续**：候选件构建与 `-Profile all` 探针、`selfcheck-diff`、目录切换、快捷方式、ZIP／MSIX／EXE 打包与 GitHub 正式版发布。
+
 ## 2026-12-17 合并批次 284 到 master（封面滚轮遮罩修复，待统一验收）
 
 - **合并**：按用户令 `git merge --no-ff workbuddy/master-508e6b5b` 生成合并提交 `8ca02bf`，将 `1dbbf12` / `0c4267c` / `432faec` 合入本地 `master`（基线 `ad229b1`），无冲突。合并内容与分支末次提交一致，未在主树重跑构建与测试；分支侧验证：Shell Release/x64 0 警告 0 错误、`Momoka.PageContractTests` 534/534、`Momoka.SidebarPreviewTests` 65/65（`Momoka.Tests` 5970/5970 为首轮闸门改动后的记录）。
