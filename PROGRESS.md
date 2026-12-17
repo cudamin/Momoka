@@ -1,3 +1,9 @@
+## 2026-12-17 刷新桌面快捷方式（发布当前 master 到正式目录并重建 Momoka.lnk）
+
+- **用户令**：刷新桌面快捷方式。此前 `Momoka.lnk` 指向 `artifacts/publish/win-x64/Momoka.exe` 的旧正式构建（`0.4.5+06af822`，2026-12-16 03:16），正式目录的 `THIRD-PARTY-NOTICES.md`（44,802 字节）已与更新后的批准清单（45,275 字节）不一致，12-17 上午维护候选件未切换。
+- **发布**：当前 master `2de5cd5`（含 `c548a27` 的产品改动；之后两笔只改 README 与测试）执行 `tools/publish.ps1 -NoArchive`，发布验证通过：551 个文件、296.2 MB，14 个 GLSL、4 个 HOOK 着色器，批准 mpv 清单 62 个文件（52 个 UI、2 个 native），来源 mpv-lgpl-2026-12-10-afd386480。新正式目录 `Momoka.exe` 671,744 字节、2026-12-17 13:53:50、版本 `0.4.5+2de5cd5343a7af70cedc67be4832049d166245bf`、SHA-256 `780376D14955DCC6D81A524EE07D7616D7D235D12C00DC24269F2C67EA2E3453`；`Momoka.dll` `11266E36…`、`Momoka.Core.dll` `A9C0F0C3…`。发布前把同版本 `artifacts/Momoka-0.4.5-win-x64.zip` 暂移到 `work/backup-0.4.5-zip`，发布后原样移回并核对 SHA-256 `c0a4e74f…` 不变。
+- **快捷方式**：`tools/shortcut.ps1` 退出 0，桌面 `C:\Users\89400\Desktop\Momoka.lnk` 改写于 2026-12-17 13:54:41；回读目标 `C:\Users\89400\Momoka\artifacts\publish\win-x64\Momoka.exe`、工作目录 `C:\Users\89400\Momoka\artifacts\publish\win-x64`。日志与回执在 `artifacts/shortcut-refresh-20261217-1350/`。未升版、未打标签、未创建 Release、未生成分发包。
+
 ## 2026-12-17 日常维护技能增加快捷方式刷新步骤（纯规则与检查器改动）
 
 - **用户令**：跑日常维护时要刷新快捷方式。
