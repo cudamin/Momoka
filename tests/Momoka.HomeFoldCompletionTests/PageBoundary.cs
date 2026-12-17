@@ -36,6 +36,9 @@ namespace Momoka.Shell.Views
     internal sealed partial class PosterCard : FrameworkElement
     {
         private readonly CaptionWatchBoundary _watch = new();
+        private readonly PosterHoverDwell _hoverDwell = new();
+        private readonly HoverScrollWatchBoundary _hoverScrollWatch = new();
+        private void AnimateCard() { }
         internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
         internal Grid? WideBackground { get; private set; }
         internal Grid? FolderTiles { get; private set; }
@@ -135,6 +138,19 @@ namespace Momoka.Shell.Views
     internal sealed class CaptionWatchBoundary
     {
         internal void Leave() { }
+    }
+    /// <summary>滚动监听是 UI 归属边界；本夹具只编译常驻订阅调用，不驱动滚动事件。</summary>
+    internal sealed class HoverScrollWatchBoundary
+    {
+        internal void Watch() { }
+        internal void Stop() { }
+    }
+    /// <summary>物理光标读数边界；本夹具不模拟滚轮后的静止闸门。</summary>
+    internal static class HoverScrollSensor
+    {
+        internal static void Scrolled() { }
+        internal static bool AllowsPointer() => true;
+        internal static void Reset() { }
     }
     internal sealed class HomeRowsLayout
     {

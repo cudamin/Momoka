@@ -5,6 +5,9 @@ namespace Momoka.Shell.Views;
 // The complete production methods decide when to ask. Only owner resolution and the image client are inert.
 internal sealed partial class PosterDemandFixture
 {
+    private readonly PosterHoverDwell _hoverDwell = new();
+    private void CancelHoverDwell() { }
+    private void AnimateCard() { }
     internal object? XamlRoot { get; set; }
     internal DemandCard Card { get; } = new();
     internal void Request() => ResumePoster();
