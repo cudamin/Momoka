@@ -23,6 +23,9 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private CardPreview? _preview;
     private HoverWatch? _previewWatch;
     private PreviewScrollWatch? _previewScrollWatch;
+
+    /// <summary>常驻盯住卡片所在的滚动：内容滚过静止指针时取消预览计时并挡住未真实移动的指针。</summary>
+    private readonly PreviewScrollWatch _hoverScrollWatch;
     private bool _previewOpen;
     private bool _previewHovered;
 
@@ -37,16 +40,18 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     public MoviePilotSubscriptionPoster()
     {
         InitializeComponent();
+        _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
         _watch = new HoverWatch(Root, SetHovered);
         Root.AddHandler(PointerPressedEvent, new PointerEventHandler(OnPressed), true);
         Root.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);
-        Loaded += (_, _) => { _live = true; ObserveCard(Card); RequestPoster(); };
+        Loaded += (_, _) => { _live = true; _hoverScrollWatch.Watch(); ObserveCard(Card); RequestPoster(); };
         Unloaded += (_, _) =>
         {
             if (XamlRoot is not null) return;
+            _hoverScrollWatch.Stop();
             _live = false; _requestedCard = null; ObserveCard(null); ResetMotion();
             ClosePreview(immediately: true);
         };
@@ -77,6 +82,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         var poster = (MoviePilotSubscriptionPoster)sender;
         poster.ClosePreview(immediately: true);
         poster._previewDwell.Reset();
+        poster._hoverScrollWatch.Watch();
         poster.ResetMotion();
         poster.ObserveCard(poster.Card);
         poster.RequestPoster();
@@ -118,6 +124,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void OnPointerEntered(object sender, PointerRoutedEventArgs args)
     {
         PointerEntries++;
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !HoverScrollSensor.AllowsPointer()) return;
         _watch.Enter();
         OnPointerMoved(sender, args);
     }
@@ -190,11 +197,26 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         board.Begin();
     }
 
+    /// <summary>
+    /// 卡片所在的任一滚动改变时撤掉悬停与静止计时；静止指针不会因为内容滚过而开始新的半秒等待。
+    /// </summary>
+    private void OnSurfaceScrolled()
+    {
+        HoverScrollSensor.Scrolled();
+        if (!_hovered && !_previewDwell.IsPending && !_previewDwell.IsReady) return;
+        _previewDwellTimer?.Stop();
+        _previewDwell.Cancel();
+        if (_hovered) _watch.Leave();
+    }
+
     /// <summary>鼠标移动才重计时；触控与触控笔不弹预览，菜单和按压期间也不开始计时。</summary>
     private void OnPointerMoved(object sender, PointerRoutedEventArgs args)
     {
-        if (!_live || Card is null || _previewOpen) return;
+        if (!_live || Card is null) return;
         if (args.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        if (!HoverScrollSensor.AllowsPointer()) return;
+        _watch.Enter();
+        if (_previewOpen) return;
         var point = args.GetCurrentPoint(Root);
         var buttons = point.Properties;
         if (buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed)
@@ -231,7 +253,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         sender.Stop();
         if (!_previewDwell.IsPending) return;
-        if (!_hovered || !_live || _pressed || AnotherPopupOpen())
+        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !HoverScrollSensor.AllowsPointer())
         {
             _previewDwell.Cancel();
             return;

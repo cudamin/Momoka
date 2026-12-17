@@ -124,5 +124,67 @@ internal static class PosterHoverDwellTests
             Assert.False(dwell.TryComplete(1499));
             Assert.True(dwell.TryComplete(1500));
         });
+
+        Test("封面滚轮：指针未动时滚动停止不算重新静止，指针真正移动后重新等半秒", () =>
+        {
+            var gate = new HoverScrollGate();
+            var dwell = new PosterHoverDwell();
+            var now = 0L;
+
+            // 滚轮滚动时内容从静止指针下方经过；屏幕上的指针位置始终是 (20, 30)。
+            for (var frame = 0; frame < 20; frame++)
+            {
+                now += 16;
+                gate.Scrolled(20, 30);
+                foreach (var (x, y) in new[] { (20, 30) })
+                    if (gate.Allows(x, y)) dwell.Observe(x, y, now);
+                Assert.False(dwell.TryComplete(now + 500));
+            }
+
+            // 滚动突然停止，指针仍停在同一封面上；即使再等很久也不触发。
+            Assert.False(gate.Allows(20, 30));
+            Assert.False(dwell.IsPending);
+            Assert.False(dwell.IsReady);
+            Assert.False(dwell.TryComplete(now + 1000));
+
+            // 指针重新移动一格后再次静止，才开始新一轮半秒计时。
+            now += 1000;
+            Assert.True(gate.Allows(21, 30));
+            Assert.True(dwell.Observe(21, 30, now));
+            Assert.True(dwell.IsPending);
+            Assert.False(dwell.TryComplete(now + 499));
+            Assert.True(dwell.TryComplete(now + 500));
+            Assert.True(dwell.IsReady);
+        });
+
+        Test("封面滚轮：滚动持续期间指针移动也会被下一帧重新上锁，滚动停止后仍须再次移动", () =>
+        {
+            var gate = new HoverScrollGate();
+            gate.Scrolled(20, 30);
+            Assert.False(gate.Allows(20, 30));
+
+            // 指针在滚动过程中挪到新位置并产生事件：先放行一次。
+            Assert.True(gate.Allows(26, 30));
+            // 但页面仍在滚动，下一帧以指针的最新位置重新上锁。
+            gate.Scrolled(26, 30);
+            Assert.False(gate.Allows(26, 30));
+
+            // 只有滚动停下之后再次移动才放行。
+            Assert.True(gate.Allows(27, 30));
+            Assert.True(gate.Allows(27, 30));
+        });
+
+        Test("封面滚轮：滚动消失并真正移动后，下一次滚动会重新要求移动", () =>
+        {
+            var gate = new HoverScrollGate();
+            Assert.True(gate.Allows(20, 30));
+            gate.Scrolled(20, 30);
+            Assert.False(gate.Allows(20, 30));
+            Assert.True(gate.Allows(21, 30));
+            gate.Scrolled(21, 30);
+            Assert.False(gate.Allows(21, 30));
+            gate.Reset();
+            Assert.True(gate.Allows(21, 30));
+        });
     }
 }

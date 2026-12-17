@@ -26,6 +26,7 @@ namespace Microsoft.UI.Dispatching
     public sealed class DispatcherQueue
     {
         public DispatcherQueueTimer CreateTimer() => new();
+        public static DispatcherQueue? GetForCurrentThread() => new();
     }
     public sealed class DispatcherQueueTimer
     {
@@ -54,7 +55,11 @@ namespace Microsoft.UI.Xaml
     }
     public sealed class Style;
     public sealed class RoutedEventArgs : EventArgs;
-    public class UIElement
+    public class DependencyObject
+    {
+        internal DependencyObject? TreeParent { get; set; }
+    }
+    public class UIElement : DependencyObject
     {
         public static object PointerPressedEvent { get; } = new();
         public static object PointerMovedEvent { get; } = new();

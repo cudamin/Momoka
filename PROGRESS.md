@@ -1,3 +1,28 @@
+## 2026-12-17 封面滚轮停止：保留操作层遮罩，不触发悬浮放大与预览（分支待合并、待统一验证）
+
+- **用户令**：虽然不希望显示悬浮，但希望显示封面上的遮罩（暗罩＋中央播放键＋右下已看/收藏/更多操作层）。
+- **改动**：`PosterCard` 把「指针在卡片上」与「静止悬浮计时」拆开：`OnPointerEntered`/`OnPointerMoved` 先 `_watch.Enter()` 露出操作层遮罩，再由 `HoverScrollSensor.AllowsPointer()` 闸门拦住 500ms 静止计时；滚动时 `OnSurfaceScrolled` 只取消静止计时、调 `AnimateCard()` 缩回 1.03/1.045 与关闭预览（预览滚动监听同时收起面板），不再 `_watch.Leave()`，遮罩保留。真实移动后闸门放行，静止 500ms 才恢复放大与预览。`MoviePilotSubscriptionPoster` 维持原行为（其暗罩与放大未分离，不在本次截图范围）。
+- **验证**：Shell Release/x64 编译 0 警告 0 错误；`Momoka.SidebarPreviewTests` 65/65 通过（调整 5 条滚动回归：滚动后静止指针保持 `HoverOverlay=true` 但 `DwellPending/TimerRunning/PreviewOpens=0`，移动后 500ms 才 `DwellReady`）；`Momoka.PageContractTests` 534/534 通过（契约改为断言滚动保留遮罩、`OnSurfaceScrolled` 不含 `_watch.Leave()`、`actionsVisible` 只看 `_hovered`，`lifted/active` 只看 `_hoverDwell.IsReady`）。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-mask -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 已指向 `artifacts\desktop-preview-mask\publish\win-x64\Momoka.exe`；`Momoka.dll` SHA-256 `CB89DDB75AF55A07D2CB52EDE337BDCF169F28004E06CD6CD73D87BF14085C6C`。未改主树 `Momoka.lnk`。
+- **未验／提醒**：真实鼠标滚轮与实屏遮罩观感待用户验收；应用全机单实例互斥，验收前必须完全退出旧 `Momoka.exe`，否则只会唤起旧窗口。`tools/quality.ps1`、全量探针与统一验收仍待批次 284。
+
+## 2026-12-17 补修封面滚轮：页面 ScrollView 也接入滚动闸门（分支待合并、待统一验证）
+
+- **用户复报**：鼠标停在封面上上下滚动仍会触发悬停。复查发现主页、详情页与货架使用的是 WinUI 3 `ScrollView`（`HomePage.Scroller`、`DetailPage.Body`、`ShelfStrip.Scroller`），媒体库 `CardWall` 是 `ItemsView` 内建 `ScrollView`；上一轮 `PreviewScrollWatch` 只订阅祖先 `ScrollViewer.ViewChanged`，这些整页滚动一条都收不到，滚动闸门没有上锁。
+- **改动**：`PreviewScrollWatch` 同时遍历并订阅祖先 `ScrollView` 与 `ScrollViewer` 的 `ViewChanged`，两种滚动面都触发 `OnSurfaceScrolled`（取消静止计时、收回悬停/预览、以物理光标坐标锁住全局闸门）；`Stop()` 分别退订并清空两个列表，未挂树时不留假已接状态。`PosterCard` 与 `MoviePilotSubscriptionPoster` 共用，预览弹层的滚动收起也一并覆盖主页/详情页。
+- **验证**：Shell Release/x64 编译 0 警告 0 错误；`Momoka.PageContractTests` 534/534（滚动监听断言改为同时核查 `ScrollView` 与 `ScrollViewer`）；`Momoka.SidebarPreviewTests` 65/65（新增 2 条真实 `PreviewScrollWatch` 链路回归：`ScrollView` 整页滚动、货架 `ScrollView` 套主页 `ScrollView` 嵌套）。
+- **体验件与快捷方式**：旧发布目录清理触发安全删除策略后改用新输出目录 `artifacts/desktop-preview-scrollview` 执行 `tools/publish.ps1 -DesktopPreview -OutputRoot ... -Shortcut -ShortcutName '封面滚动悬停'`；551 个文件、198.1 MB，`desktop-preview.json` 标记 `desktopPreview:true`、`omittedLibMpv:true`。桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 已改指 `artifacts\desktop-preview-scrollview\publish\win-x64\Momoka.exe`；`Momoka.dll` SHA-256 `A1A47731F1A02B53CC75999B9064E50234F8D1154A8C25692185BABAFF025277`（含 `OnViewScrolled` 新监听代码），`Momoka.exe` 671,744 字节。未改主树 `Momoka.lnk`。
+- **未验／提醒**：真实滚轮仍待用户把正在运行的旧实例（含主树 `Momoka.lnk` 启动的窗口）完全退出后，用新快捷方式验收——应用使用全机单实例互斥 `Local\Momoka.SingleInstance.v3`，旧实例在运行会把旧窗口叫到前台而非启动新构建。`tools/quality.ps1`、全量探针与统一验收仍待批次 284。
+
+## 2026-12-17 封面滚轮滚动停止不触发悬停（分支待合并、待统一验证）
+
+- **用户令**：鼠标静止时用滚轮滚动页面，滚动突然停止且指针恰好停在封面上时不应触发悬浮效果；只有指针重新移动后再次静止才触发。完成后生成快捷方式供用户自己验收。
+- **改动**：新增 `HoverScrollGate`（按物理光标坐标记录滚动锚点，只有坐标变化才重新放行）与 `HoverScrollSensor`（读取 `GetCursorPos` 接入闸门）；把 `PreviewScrollWatch` 从 `PreviewPopupSupport.cs` 独立到 `PreviewScrollWatch.cs` 供预览与常驻悬停守卫共用。`PosterCard` 与 `MoviePilotSubscriptionPoster` 在加载/换卡时订阅祖先 `ScrollViewer.ViewChanged`，滚动时取消静止计时并收回当前悬停与预览；进入、移动与计时到点回查都先过闸门，未真实移动的指针不能启动或继续 500ms 静止计时；`PosterCard` 滚动取消后负责缩回。`PreviewPopupSupport.cs` 只保留弹层、关闭宽限与弹窗闸门。
+- **验证**：Shell Release/x64 编译 0 错误；本机应用程序控制策略阻止加载 `tools/analyzers/Microsoft.WindowsAppSDK.Analyzers.dll`，构建出现 2 条 CS8034 环境警告（非代码警告），0 警告需在策略解除后复验。`Momoka.PageContractTests` 534/534 通过（新增 `HoverScrollGate` 三种滚动/移动序列与悬停接线断言，原 `PreviewScrollWatch` 断言移读新文件）；`Momoka.SidebarPreviewTests` 63/63 通过（构建时提取当前 `PosterCard` 的指针/滚动/静止计时方法，在惰性 WinUI、调度器与系统光标边界上复演「静止指针滚动停止不触发→移动→499/500ms」「已悬停开始滚动取消且迟到计时无效」「滚动中移动后仍须再移动」「触控不启动计时」4 条生产调用链）。主测试 5970/5970 通过（含受影响分组 121/121）；`git diff --check` 通过。
+- **快捷方式**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '封面滚动悬停'` 通过：551 个文件、198.1 MB，`desktop-preview.json` 标记 `desktopPreview:true`、`omittedLibMpv:true`；桌面生成 `C:\Users\89400\Desktop\封面滚动悬停.lnk`，目标与工作目录均为 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-508e6b5b\artifacts\desktop-preview\publish\win-x64`（回读快捷方式目标 `Momoka.exe`）。`Momoka.exe` SHA-256 `6122DC6435A689DF8771CE43B79C21E5FBC0887B6C5F2D30A4FA5B9557B9C51A`，`Momoka.dll` SHA-256 `369AC9917AFC6CF7B1166FDCC955E096EC0D3CE8B1D9C08DEE217BD5C2FDAA78`。未改主树 `Momoka.lnk`。
+- **未验／受阻**：体验件按设计缺 `libmpv-2.dll`，只供本地封面交互验收，不代表完整发布或播放验证；真实鼠标滚轮与各页面/主题/DPI 的实屏观感未在自动化中驱动（当前主树 `Momoka.exe` 正在用户桌面运行，未打断），待用户用快捷方式实机验收。分支 `workbuddy/master-508e6b5b` 未合并、未推送。
+- **后台候选记录**：本轮为提交级验证，未跑 `tools/quality.ps1`、全量探针或完整发布闸门；待统一交付时按批次 284 补齐。
+
 ## 2026-12-17 刷新桌面快捷方式（发布当前 master 到正式目录并重建 Momoka.lnk）
 
 - **用户令**：刷新桌面快捷方式。此前 `Momoka.lnk` 指向 `artifacts/publish/win-x64/Momoka.exe` 的旧正式构建（`0.4.5+06af822`，2026-12-16 03:16），正式目录的 `THIRD-PARTY-NOTICES.md`（44,802 字节）已与更新后的批准清单（45,275 字节）不一致，12-17 上午维护候选件未切换。
