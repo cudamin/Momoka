@@ -9,9 +9,12 @@ internal sealed partial class PosterDemandFixture
     private readonly PosterHoverDwell _hoverDwell = new();
     private readonly CaptionWatchBoundary _watch = new();
     private bool _live = true;
+    // 抽取的生产切片只读 _hovered、只写 _snapHoverOverlay，夹具替身保留字段供切片编译。
+#pragma warning disable CS0649, CS0414
     private bool _hovered;
     private bool _scrollMaskShown;
     private bool _snapHoverOverlay;
+#pragma warning restore CS0649, CS0414
     internal FrameworkElement Root { get; } = new();
     private void CancelHoverDwell() { }
     private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }

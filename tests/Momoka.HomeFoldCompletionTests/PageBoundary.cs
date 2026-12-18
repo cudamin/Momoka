@@ -39,9 +39,12 @@ namespace Momoka.Shell.Views
         private readonly PosterHoverDwell _hoverDwell = new();
         private readonly HoverScrollWatchBoundary _hoverScrollWatch = new();
         private bool _live = true;
+        // 抽取的生产切片只读 _hovered、只写 _snapHoverOverlay，夹具替身保留字段供切片编译。
+#pragma warning disable CS0649, CS0414
         private bool _hovered;
         private bool _scrollMaskShown;
         private bool _snapHoverOverlay;
+#pragma warning restore CS0649, CS0414
         private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }
         internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
         internal Grid? WideBackground { get; private set; }
