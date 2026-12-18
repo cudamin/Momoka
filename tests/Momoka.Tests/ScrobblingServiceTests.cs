@@ -127,9 +127,11 @@ internal static partial class ScrobblingServiceTests
                 fixture.EnableBangumi();
                 fixture.SeriesProviderIds["Tmdb"] = "123";
                 fixture.SeriesProviderIds["Bangumi"] = "77";
+                fixture.BangumiTransport.SubjectId = 77;
                 fixture.Refresh();
                 await fixture.Create(fixture.Ticket()).FinishAsync(90, true);
                 Assert.Equal(0, sink.Entries.Count(item => item.Category == "scrobbling"));
+                Assert.Equal(ScrobblingRecordOutcome.Watched, fixture.Service.GetRecords().Single().Outcome);
 
                 fixture.Identity.Reply = (_, _) => Task.FromResult<MoviePilotScrobblingMatch?>(null);
                 await fixture.Create(fixture.Ticket()).FinishAsync(90, true);
@@ -283,6 +285,97 @@ internal static partial class ScrobblingServiceTests
                 Assert.Contains("季 1 集 1", entry.Message);
                 Assert.Contains("Tmdb=123", entry.Message);
                 Assert.Contains("请先连接 MoviePilot，已跳过打格子", entry.Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：Bangumi 核对失败也写入警告日志", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.EnableBangumi();
+                fixture.SeriesProviderIds["Bangumi"] = "101";
+                fixture.BangumiTransport.FailureStatus = HttpStatusCode.ServiceUnavailable;
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(90, true);
+
+                var record = fixture.Service.GetRecords().Single();
+                Assert.Equal(ScrobblingRecordOutcome.Failed, record.Outcome);
+                Assert.Equal("Bangumi 单集核对失败，已跳过同步", record.Detail);
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Equal(LogLevel.Warn, entry.Level);
+                Assert.Contains("打格子匹配失败：站点 Bangumi", entry.Message);
+                Assert.Contains("作品「Offline Series」", entry.Message);
+                Assert.Contains("季 1 集 1", entry.Message);
+                Assert.Contains("Bangumi=101", entry.Message);
+                Assert.Contains("Bangumi 单集核对失败，已跳过同步", entry.Message);
+                Assert.Null(entry.Detail);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：查询作品超时也写入警告日志", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture(syncTimeout: TimeSpan.FromMilliseconds(150));
+                fixture.EnableBangumi();
+                fixture.SeriesProviderIds["Bangumi"] = "101";
+                fixture.BangumiTransport.SubjectGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(90, true);
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+                while ((fixture.Service.GetRecords().Count == 0
+                        || sink.Entries.Count(item => item.Category == "scrobbling") == 0)
+                    && DateTime.UtcNow < deadline)
+                    await Task.Delay(10);
+
+                var record = fixture.Service.GetRecords().Single();
+                Assert.Equal(ScrobblingRecordOutcome.Failed, record.Outcome);
+                Assert.Equal("查询作品超时，已跳过同步", record.Detail);
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Equal(LogLevel.Warn, entry.Level);
+                Assert.Contains("打格子匹配失败：站点 Bangumi", entry.Message);
+                Assert.Contains("作品「Offline Series」", entry.Message);
+                Assert.Contains("季 1 集 1", entry.Message);
+                Assert.Contains("Bangumi=101", entry.Message);
+                Assert.Contains("查询作品超时，已跳过同步", entry.Message);
+                Assert.Null(entry.Detail);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：写入收藏失败也写入警告日志且不带私有错误", async () =>
+        {
+            const string PrivateError = "synthetic-private-error";
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.EnableBangumi();
+                fixture.SeriesProviderIds["Bangumi"] = "101";
+                fixture.BangumiTransport.PatchDelay = _ => Task.FromException(new HttpRequestException(PrivateError));
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(90, true);
+
+                var record = fixture.Service.GetRecords().Single();
+                Assert.Equal(ScrobblingRecordOutcome.Failed, record.Outcome);
+                Assert.Equal("未能确认同步结果，请到站点核对", record.Detail);
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Equal(LogLevel.Warn, entry.Level);
+                Assert.Contains("打格子同步失败：站点 Bangumi", entry.Message);
+                Assert.Contains("作品「Offline Series」", entry.Message);
+                Assert.Contains("季 1 集 1", entry.Message);
+                Assert.Contains("Bangumi=101", entry.Message);
+                Assert.Contains("未能确认同步结果，请到站点核对", entry.Message);
+                Assert.DoesNotContain(PrivateError, entry.Message);
+                Assert.Null(entry.Detail);
             }
             finally { Log.UseSink(NullLogSink.Instance); }
         });
@@ -743,6 +836,7 @@ internal static partial class ScrobblingServiceTests
         public bool Reject { get; set; }
         public HttpStatusCode? FailureStatus { get; set; }
         public TaskCompletionSource? CheckGate { get; set; }
+        public TaskCompletionSource? SubjectGate { get; set; }
         public Func<CancellationToken, Task>? PatchDelay { get; set; }
         public int SubjectId { get; set; } = 101;
         public int SubjectEpisodeCount { get; set; } = 12;
@@ -768,6 +862,10 @@ internal static partial class ScrobblingServiceTests
             if (sent.Key == "GET /v0/me" && CheckGate is { } gate)
             {
                 await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (sent.Key == $"GET /v0/subjects/{SubjectId}" && SubjectGate is { } subjectGate)
+            {
+                await subjectGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             }
             if (sent.Method == "PATCH" && PatchDelay is { } delay)
             {

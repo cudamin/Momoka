@@ -96,9 +96,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         void RecordShared(ScrobblingRecordOutcome outcome, string reason, PlayingEpisode? knownEpisode = null, EmbyItem? knownSeries = null)
         {
             var episode = knownEpisode ?? sourceEpisode;
-            AddIssueRecord(episode, outcome, reason);
-            NotifyIssue(outcome, reason);
-            LogMatchIssue(episode, knownSeries, reason);
+            RecordIssue(episode, knownSeries, outcome, reason);
         }
 
         async Task<LibraryEpisode?> ReadLibraryAsync(CancellationToken token)
@@ -128,7 +126,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             var episode = library.Episode;
             if (!episode.Regular)
             {
-                RecordMatchIssue(episode, series, ScrobblingRecordOutcome.Skipped, "对应集号无法确认，已跳过");
+                RecordIssue(episode, series, ScrobblingRecordOutcome.Skipped, "对应集号无法确认，已跳过");
                 return null;
             }
 
@@ -137,7 +135,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 AddIssueRecord(episode, outcome, reason);
                 if (Interlocked.Exchange(ref lastLookupIssue, reason) != reason)
                     NotifyIssue(outcome, reason);
-                LogMatchIssue(episode, series, reason, detail);
+                LogIssue(episode, series, reason, detail);
             }
 
             var season = Math.Max(0, episode.Season ?? 0);
@@ -242,17 +240,17 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (!current()) return;
         if (match.Identity.BangumiLookupFailed && match.Identity.BangumiId is null)
         {
-            RecordMatchIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
+            RecordIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
                 "MoviePilot 查询 Bangumi 作品失败，请检查连接和 Bangumi 数据源", match.Identity.BangumiLookupDiagnostic);
             return;
         }
         var result = await RunStageAsync(() => FindBangumiEpisodeAsync(snapshot, scope, match, token), current, token,
             error => ProviderFailure(error, "Bangumi 单集核对失败，已跳过同步"), "查询作品超时，已跳过同步",
-            reason => RecordIssue(match.Episode, ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
+            reason => RecordIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
         if (result is null || !current()) return;
         if (result.EpisodeId is not { } episodeId)
         {
-            RecordMatchIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
+            RecordIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
                 result.SkipReason ?? "对应集号无法确认，已跳过");
             return;
         }
@@ -264,7 +262,8 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 return new SyncResult(ScrobblingRecordOutcome.Watched, "对应集已标记看过");
             }, current, token, error => ProviderFailure(error, "未能确认同步结果，请到站点核对"),
             "同步超时，结果未确认，请到站点核对",
-            reason => RecordIssue(match.Episode, ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
+            reason => RecordIssue(match.Episode, match.Series, ScrobblingRecordOutcome.Failed, reason,
+                action: "打格子同步失败")).ConfigureAwait(false);
         if (written is not null && current())
             AddRecord(match.Episode.Title, match.Episode.Number, written.Outcome, written.Detail);
     }
@@ -333,31 +332,26 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         return regular.Length;
     }
 
-    private void RecordIssue(PlayingEpisode episode, ScrobblingRecordOutcome outcome, string reason)
+    /// <summary>记录问题结果、发送通知，并把作品、季集和媒体库编号一并写入日志。</summary>
+    private void RecordIssue(PlayingEpisode episode, EmbyItem? series, ScrobblingRecordOutcome outcome,
+        string reason, string? detail = null, string action = "打格子匹配失败")
     {
         AddIssueRecord(episode, outcome, reason);
         NotifyIssue(outcome, reason);
+        LogIssue(episode, series, reason, detail, action);
     }
 
     private void AddIssueRecord(PlayingEpisode episode, ScrobblingRecordOutcome outcome, string reason) =>
         AddRecord(episode.Title, episode.Number is > 0 ? episode.Number : null, outcome, reason);
 
-    /// <summary>记录无法建立站点身份的匹配失败，并把作品、季集和媒体库编号一并写入日志。</summary>
-    private void RecordMatchIssue(PlayingEpisode episode, EmbyItem? series,
-        ScrobblingRecordOutcome outcome, string reason, string? detail = null)
-    {
-        RecordIssue(episode, outcome, reason);
-        LogMatchIssue(episode, series, reason, detail);
-    }
-
-    private static void LogMatchIssue(PlayingEpisode episode, EmbyItem? series,
-        string reason, string? detail = null)
+    private static void LogIssue(PlayingEpisode episode, EmbyItem? series,
+        string reason, string? detail = null, string action = "打格子匹配失败")
     {
         var anchors = series is { ProviderIds.Count: > 0 } identified
             ? string.Join("，", identified.ProviderIds.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(pair => $"{pair.Key}={pair.Value}"))
             : "无";
-        Log.Warn("scrobbling", $"打格子匹配失败：站点 Bangumi，作品「{episode.Title}」，"
+        Log.Warn("scrobbling", $"{action}：站点 Bangumi，作品「{episode.Title}」，"
             + $"季 {episode.Season?.ToString(CultureInfo.InvariantCulture) ?? "无"} "
             + $"集 {episode.Number?.ToString(CultureInfo.InvariantCulture) ?? "无"}，媒体库编号 {anchors}；{reason}"
             + (detail is null ? "" : $"（{detail}）"));
