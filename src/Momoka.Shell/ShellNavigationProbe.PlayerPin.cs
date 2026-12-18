@@ -13,7 +13,8 @@ internal sealed partial class ShellNavigationProbe
     /// 置顶图钉：中空轮廓与跟着姿势走的影子（2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）。
     /// <para>
     /// 走真实按钮（<see cref="ButtonAutomationPeer.Invoke"/> → <c>OnTogglePin</c> → <c>SetPinned</c>）把未置顶斜 35°
-    /// 与已置顶立正两档都拨一遍，核对：几何是同一外轮廓里的中空双轮廓（两条子路径、偶奇填充、墨框仍是 9.793×14）；
+    /// 与已置顶立正两档都拨一遍，核对：几何是同一外轮廓里的中空双轮廓（两条子路径、偶奇填充、几何框仍是 9.793×14），
+    /// 显示实框是它的 1.2 倍（窗口档 11.75×16.8、全屏档 15.275×21.84）；
     /// 合成树上的影子精灵旋转跟着姿势走（未置顶 35°、置顶 0°、再拨回仍是 35°），模糊与不透明度是图钉那一档；
     /// 并在亮底上各留一张实屏 —— 影子压在亮画面上才看得出来，而中空窗口有没有被影子糊住也只有照片能回答。
     /// 匿名夹具、不登录、不播放、不写服务器。
@@ -53,7 +54,11 @@ internal sealed partial class ShellNavigationProbe
             trace.Add($"geometry hollow={hollow} bounds={bounds.Width:0.###}x{bounds.Height:0.###}@({bounds.X:0.###},{bounds.Y:0.###})");
             Require(hollow, "置顶图钉不是中空双轮廓（两条子路径、偶奇填充）");
             Require(Math.Abs(bounds.Width - 9.793) < 0.02 && Math.Abs(bounds.Height - 14) < 0.02 && Math.Abs(bounds.X) < 0.02 && Math.Abs(bounds.Y) < 0.02,
-                $"置顶图钉墨框不是窗口档那一对 9.793×14：{bounds.Width:0.###}×{bounds.Height:0.###}@({bounds.X:0.###},{bounds.Y:0.###})");
+                $"置顶图钉墨框不是几何那一对 9.793×14：{bounds.Width:0.###}×{bounds.Height:0.###}@({bounds.X:0.###},{bounds.Y:0.###})");
+            trace.Add($"box window={box.ActualWidth:0.###}x{box.ActualHeight:0.###}");
+            // PinGlyphBox 关掉布局取整（UseLayoutRounding=False），两档读到的都是精确的 1.2 / 1.56 倍。
+            Require(Math.Abs(box.ActualWidth - 11.75) < 0.2 && Math.Abs(box.ActualHeight - 16.8) < 0.2,
+                $"窗口档图钉实框不是 11.75×16.8（几何 9.793×14 的 1.2 倍）：{box.ActualWidth:0.###}×{box.ActualHeight:0.###}");
 
             var inkCheck = page.ProbeGlyphInk();
             trace.Add("glyph-ink " + inkCheck.Detail);
@@ -77,8 +82,9 @@ internal sealed partial class ShellNavigationProbe
             _window.Fullscreen = true;
             page.ApplyChromeScale();
             await LayoutAsync(page);
-            Require(Math.Abs(box.ActualWidth - 12.731) < 0.2 && Math.Abs(box.ActualHeight - 18.2) < 0.2,
-                $"全屏档图钉实框不是 12.731×18.2：{box.ActualWidth:0.###}×{box.ActualHeight:0.###}");
+            trace.Add($"box fullscreen={box.ActualWidth:0.###}x{box.ActualHeight:0.###}");
+            Require(Math.Abs(box.ActualWidth - 15.275) < 0.2 && Math.Abs(box.ActualHeight - 21.84) < 0.2,
+                $"全屏档图钉实框不是 15.275×21.84：{box.ActualWidth:0.###}×{box.ActualHeight:0.###}");
             CheckPinInk("全屏已置顶", 0);
             await SaveProbeScreenAsync("player-pin-hollow-fullscreen-screen.png");
             _window.Fullscreen = false;

@@ -429,9 +429,11 @@ internal static class PlayerInteractionTests
             const string hole = " Z M 3.303 1.38 V 4.897 C 3.303 5.95 2.68 6.82 2.347 7.213 H 7.446 "
                 + "C 7.113 6.82 6.49 5.95 6.49 4.897 V 1.38 Z";
             Assert.True(data.EndsWith(hole, StringComparison.Ordinal), "置顶图钉的内孔轮廓或镜像位置不对");
+            // 2026-12-18 用户令「感觉图标有点偏小了」：几何坐标框（PathIcon 与 Data）仍是 9.793×14，显示框
+            // （PinGlyphBox）等比放大 1.2 倍到 11.75×16.8（全屏档 15.275×21.84 由 ApplyWindowGlyphScale 摆）。
             var box = Named("PinGlyphBox");
-            Assert.Equal("9.793", box.Attribute("Width")?.Value);
-            Assert.Equal("14", box.Attribute("Height")?.Value);
+            Assert.Equal("11.75", box.Attribute("Width")?.Value);
+            Assert.Equal("16.8", box.Attribute("Height")?.Value);
         });
 
         TestHarness.Test("集成置顶图钉：影子收紧并跟随姿势重摆", () =>

@@ -158,8 +158,9 @@ internal static class TextInk
                 // **单位**：Composition 的 RotationAngle 是弧度，写 35 会转 35 rad ≈ 205° —— 斜着时影子整颗
                 // 倒过来、和立正的图钉对不上（用户 2026-12-18 实屏「斜着的时候阴影对不上」的根因）；
                 // 这里必须写 RotationAngleInDegrees（同日二修）。
-                // **尺寸也跟变换走**：全屏档图钉框是 12.731×18.2（1.3 倍，Viewbox 缩上去的），变换里带的
-                // 缩放要落到精灵尺寸上，否则影子还按 10×14 画在框心左上角（同日探针「影子落位」抓到的红）。
+                // **尺寸也跟变换走**：置顶图钉框是几何 9.793×14 经 Viewbox 放大的（窗口档 11.75×16.8、全屏档
+                // 15.275×21.84），变换里带的缩放要落到精灵尺寸上，否则影子还按 9.793×14 画在框心左上角
+                // （同日探针「影子落位」抓到的红）。
                 var origin = transform.TransformPoint(new Windows.Foundation.Point(0, 0));
                 var alongX = transform.TransformPoint(new Windows.Foundation.Point(width, 0));
                 var alongY = transform.TransformPoint(new Windows.Foundation.Point(0, height));
