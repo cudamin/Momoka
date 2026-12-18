@@ -1,3 +1,4 @@
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Shapes;
 
 namespace Momoka.Shell.Views;
@@ -27,6 +28,12 @@ namespace Momoka.Shell.Views;
 /// <see cref="Image"/> 和 <see cref="Shape"/> 上（<c>FontIcon</c>／<c>PathIcon</c> 没有这个方法），而那一层
 /// 在图标自己的模板里 —— 模板套上之前树里没有它，所以第一次找不到就等图标的 <c>Loaded</c> 再来一次。
 /// </para>
+/// <para>
+/// 置顶图钉 2026-12-18 起单独一档（用户令「图标改成中空的，顺便改下阴影」）：它从实心改中空后只剩一圈约
+/// 1.2 宽的笔画，模糊半径与不透明度从通用的 5／0.9 收到 <see cref="PinInkBlur"/>／<see cref="PinInkOpacity"/>，
+/// 否则影子会把中空窗口糊回一团灰；它的姿势（斜 35° ↔ 立正）由 <c>SetPinned</c> 拨完角度后调
+/// <see cref="RefreshGlyphInk"/>，让 <see cref="TextInk"/> 把精灵的旋转按 <c>TransformToVisual</c> 重摆一次。
+/// </para>
 /// </summary>
 public sealed partial class PlayerPage
 {
@@ -37,6 +44,17 @@ public sealed partial class PlayerPage
     private const double GlyphInkBlur = 5;
 
     /// <summary>
+    /// 置顶图钉自己的两档影子参数（2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）。
+    /// 那颗从实心改成中空之后，轮廓只剩一圈约 1.2 宽的笔画：照其余图标那档 5 的模糊半径会把中空窗口整个
+    /// 糊成一团灰（等于又填回去了），所以这一颗单独收紧到 2.2、不透明度从 0.9 降到 0.65 —— 孔里留白、
+    /// 笔画外仍有一圈暗托住白线。其余十七颗仍走 <see cref="GlyphInkBlur"/> 与 <see cref="TextInk"/> 的 0.9。
+    /// </summary>
+    internal const double PinInkBlur = 2.2;
+
+    /// <inheritdoc cref="PinInkBlur"/>
+    internal const float PinInkOpacity = 0.65f;
+
+    /// <summary>
     /// 已经挂上影子的那几颗按钮（自检读它，见 <c>ProbeGlyphInk</c>）。挂不上的那颗在屏上就是「这页别处都有
     /// 影子、它一颗没有」，而那种少一颗的样子没人报得出来 —— 所以这里留一份名单而不是静默。
     /// </summary>
@@ -44,6 +62,12 @@ public sealed partial class PlayerPage
 
     /// <summary>同上，取不到字形蒙版、退回按外框那一块软影的那几颗（自检分开报，见 <see cref="ProbeGlyphInk"/>）。</summary>
     private readonly List<Button> _haloed = [];
+
+    /// <summary>
+    /// 每颗按钮的影子宿主（<see cref="InkContent"/> 造的那一格）。置顶图钉拨角度后要按宿主找到那层影子，
+    /// 让 <see cref="TextInk.Refresh"/> 把精灵的旋转重摆一次（见 <see cref="RefreshGlyphInk"/>）。
+    /// </summary>
+    private readonly Dictionary<Button, FrameworkElement> _inkHosts = [];
 
     /// <summary>
     /// 给这一页压在画面上的那颗图标挂影子。构造时跑一次；字形换（播放/暂停）、字号换（全屏那一档）都不必
@@ -84,13 +108,14 @@ public sealed partial class PlayerPage
         cell.Children.Add(host);
         cell.Children.Add(glyph);
         button.Content = cell;
+        _inkHosts[button] = host;
 
         if (Ink(button, glyph, host)) return;
 
         // **先挂按外框那一块**，而且就在这一刻挂：这一页起步是收起的，收起页里的图标根本不发 Loaded
         // （2026-11-03 自检实测：十六颗里只有一颗走到过），而这一块不需要字形、也不需要尺寸 ——
         // 它按图标这一格算，大小由 TextInk 跟着 SizeChanged 补。
-        TextInk.AttachHalo(host, glyph, GlyphInkBlur);
+        TextInk.AttachHalo(host, glyph, InkBlurOf(button), InkOpacityOf(button));
         _haloed.Add(button);
 
         // 真的上屏之后（第一次量到尺寸，或迟到的 Loaded）再找一次：那时 FontIcon 里的 `Grid → TextBlock`
@@ -109,12 +134,41 @@ public sealed partial class PlayerPage
             if (_inked.Contains(button)) return;
             if (InkSource(glyph) is not { } source) return;
 
-            TextInk.AttachGlyph(host, source, GlyphInkBlur);
+            TextInk.AttachGlyph(host, source, InkBlurOf(button), InkOpacityOf(button));
             _haloed.Remove(button);
             _inked.Add(button);
             glyph.Loaded -= Upgrade;
             glyph.SizeChanged -= OnSize;
         }
+    }
+
+    /// <summary>这颗按钮用哪一档模糊半径：置顶图钉单独收紧（见 <see cref="PinInkBlur"/>），其余照旧。</summary>
+    private double InkBlurOf(Button button) => ReferenceEquals(button, PinButton) ? PinInkBlur : GlyphInkBlur;
+
+    /// <inheritdoc cref="InkBlurOf"/>
+    private float InkOpacityOf(Button button) => ReferenceEquals(button, PinButton) ? PinInkOpacity : 0.9f;
+
+    /// <summary>
+    /// 某颗按钮的姿势变了（今天是置顶图钉的 35° ↔ 0°）之后把它的影子重摆一次：蒙版取的是源元素未旋转的
+    /// alpha，<see cref="TextInk"/> 要靠 <see cref="TextInk.Refresh"/> 把精灵的 <c>RotationAngle</c> 与偏移
+    /// 重新读一遍 <c>TransformToVisual</c>，影子才会跟着图钉转，而不是停在初次落位那一格。
+    /// </summary>
+    private void RefreshGlyphInk(Button button)
+    {
+        if (_inkHosts.TryGetValue(button, out var host)) TextInk.Refresh(host);
+    }
+
+    /// <summary>
+    /// 自检／探针读置顶图钉那层影子的实况（合成树上的精灵旋转与 <c>DropShadow</c> 的模糊、不透明度、下偏）。
+    /// 没有宿主或还没有精灵视觉时返回 null。
+    /// </summary>
+    internal (double Rotation, double Blur, double Opacity, double OffsetY)? ReadPinInk()
+    {
+        if (!_inkHosts.TryGetValue(PinButton, out var host)) return null;
+        if (ElementCompositionPreview.GetElementChildVisual(host) is not SpriteVisual { Shadow: DropShadow shadow } sprite)
+            return null;
+
+        return (sprite.RotationAngle, shadow.BlurRadius, shadow.Opacity, shadow.Offset.Y);
     }
 
     /// <summary>
@@ -126,7 +180,7 @@ public sealed partial class PlayerPage
     {
         if (InkSource(glyph) is not { } source) return false;
 
-        TextInk.AttachGlyph(host, source, GlyphInkBlur);
+        TextInk.AttachGlyph(host, source, InkBlurOf(button), InkOpacityOf(button));
         _inked.Add(button);
         return true;
     }

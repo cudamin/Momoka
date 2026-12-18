@@ -28,10 +28,23 @@ internal static class TextInk
 {
     private static readonly ConditionalWeakTable<FrameworkElement, DropShadow> Shadows = new();
 
+    /// <summary>
+    /// 每一层影子重新落位的入口（宿主 → <see cref="Paint"/> 里那个 <c>Place</c>）。<c>SizeChanged</c> 只在尺寸
+    /// 变了才来；纯 <c>RenderTransform</c> 变角度（播放页置顶图钉的 35°↔0°）不会触发它，调用方拨完角度后走
+    /// <see cref="Refresh"/> 让精灵的偏移与旋转跟上去。
+    /// </summary>
+    private static readonly ConditionalWeakTable<FrameworkElement, Action> Placements = new();
+
     internal static void SetForeground(FrameworkElement host, Momoka.Theming.ThemeColor foreground)
     {
         if (Shadows.TryGetValue(host, out var shadow))
             shadow.Color = foreground.Luminance > 0.5 ? Ink : Windows.UI.Color.FromArgb(255, 255, 255, 255);
+    }
+
+    /// <summary>按当前变换把某一层影子重新摆一次；没有挂过影子的宿主什么也不做。</summary>
+    internal static void Refresh(FrameworkElement host)
+    {
+        if (Placements.TryGetValue(host, out var place)) place();
     }
     /// <summary>
     /// 影子的墨。同轮播那四条边缘渐变和详情页头图那道罩子（<c>#0C0E11</c>）：它压的是一张照片，不是主题色 ——
@@ -49,19 +62,19 @@ internal static class TextInk
     internal const double PlateBlur = 10;
 
     /// <summary>一行字的影子。<paramref name="host"/> 是同一格里排在它前面的那个空元素。</summary>
-    internal static void Attach(FrameworkElement host, TextBlock text, double blur = SmallBlur) =>
-        Paint(host, text, text.GetAlphaMask(), blur);
+    internal static void Attach(FrameworkElement host, TextBlock text, double blur = SmallBlur, float opacity = 0.9f) =>
+        Paint(host, text, text.GetAlphaMask(), blur, opacity);
 
     /// <summary>一张图（徽标）的影子。同上，只是 alpha 来自图自己。</summary>
-    internal static void Attach(FrameworkElement host, Image image, double blur = PlateBlur) =>
-        Paint(host, image, image.GetAlphaMask(), blur);
+    internal static void Attach(FrameworkElement host, Image image, double blur = PlateBlur, float opacity = 0.9f) =>
+        Paint(host, image, image.GetAlphaMask(), blur, opacity);
 
     /// <summary>
     /// 一颗图标（<c>FontIcon</c>、<c>PathIcon</c> 或包着它的 <c>Viewbox</c>）的影子。与上面两支同一套：
     /// alpha 来自元素自己，所以影子是那几个笔画的形状。播放页压在画面上的那些按钮吃的是这一支
     /// （见 <c>PlayerPage.Ink.cs</c>）—— 白图标压在亮画面上时，唯一还认得出形状的就是它周围那圈暗。
     /// </summary>
-    internal static void AttachGlyph(FrameworkElement host, FrameworkElement glyph, double blur)
+    internal static void AttachGlyph(FrameworkElement host, FrameworkElement glyph, double blur, float opacity = 0.9f)
     {
         // 蒙版只能从这三类身上取（<c>GetAlphaMask</c> 只长在它们身上）；FontIcon／PathIcon 自己那一层
         // 就是模板里的 TextBlock／Path，调用方已经找好了才进来。
@@ -73,7 +86,7 @@ internal static class TextInk
             _ => null
         };
 
-        if (mask is not null) Paint(host, glyph, mask, blur);
+        if (mask is not null) Paint(host, glyph, mask, blur, opacity);
     }
 
     /// <summary>
@@ -84,10 +97,10 @@ internal static class TextInk
     /// 自检会把两种各几颗报出来）。有蒙版的路子（<see cref="AttachGlyph"/>）永远优先。
     /// </para>
     /// </summary>
-    internal static void AttachHalo(FrameworkElement host, FrameworkElement source, double blur)
+    internal static void AttachHalo(FrameworkElement host, FrameworkElement source, double blur, float opacity = 0.9f)
     {
         var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
-        Paint(host, source, compositor.CreateColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)), blur);
+        Paint(host, source, compositor.CreateColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)), blur, opacity);
     }
 
     /// <summary>
@@ -99,7 +112,8 @@ internal static class TextInk
     /// 不解绑：这一层是控件自己的一部分，和控件同生共死，而订的是自己那个孩子的事件。
     /// </para>
     /// </summary>
-    private static void Paint(FrameworkElement host, FrameworkElement source, CompositionBrush mask, double blur)
+    private static void Paint(FrameworkElement host, FrameworkElement source, CompositionBrush mask, double blur,
+        float opacity = 0.9f)
     {
         var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
 
@@ -107,7 +121,7 @@ internal static class TextInk
         shadow.Mask = mask;
         shadow.Color = Ink;
         shadow.BlurRadius = (float)blur;
-        shadow.Opacity = 0.9f;
+        shadow.Opacity = opacity;
         Shadows.Remove(host);
         Shadows.Add(host, shadow);
 
@@ -119,18 +133,33 @@ internal static class TextInk
 
         ElementCompositionPreview.SetElementChildVisual(host, sprite);
 
+        Placements.Remove(host);
+        Placements.Add(host, Place);
         Place();
         source.SizeChanged += (_, _) => Place();
 
         void Place()
         {
-            sprite.Size = new Vector2((float)source.ActualWidth, (float)source.ActualHeight);
+            var width = (float)source.ActualWidth;
+            var height = (float)source.ActualHeight;
+            sprite.Size = new Vector2(width, height);
 
             // 布局之前问不出坐标（两者还不在同一棵树里），SizeChanged 会再来一次。
             try
             {
-                var origin = source.TransformToVisual(host).TransformPoint(new Windows.Foundation.Point(0, 0));
-                sprite.Offset = new Vector3((float)origin.X, (float)origin.Y, 0);
+                var transform = source.TransformToVisual(host);
+
+                // 2026-12-18：只搬左上角不够 —— 置顶图钉的姿势是一个 RotateTransform（斜 35° ↔ 立正），
+                // 而蒙版取的是源元素自己那份未旋转的 alpha。按中心落位、再拿中心到「中心右侧 1px」那条
+                // 局部轴的夹角当精灵的 RotationAngle，影子才会跟着图钉一起转（未旋转时夹角为 0，读数与
+                // 旧写法逐点相同）。Offset 相应改成「变换后的中心 − 半个精灵」，旋转围绕 CenterPoint。
+                var half = new Windows.Foundation.Point(source.ActualWidth / 2, source.ActualHeight / 2);
+                var center = transform.TransformPoint(half);
+                var axis = transform.TransformPoint(new Windows.Foundation.Point(half.X + 1, half.Y));
+                var angle = Math.Atan2(axis.Y - center.Y, axis.X - center.X) * (180 / Math.PI);
+                sprite.CenterPoint = new Vector3(width / 2, height / 2, 0);
+                sprite.RotationAngle = (float)angle;
+                sprite.Offset = new Vector3((float)(center.X - (width / 2)), (float)(center.Y - (height / 2)), 0);
             }
             catch (ArgumentException)
             {

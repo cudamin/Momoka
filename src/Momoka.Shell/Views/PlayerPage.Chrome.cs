@@ -310,6 +310,11 @@ public sealed partial class PlayerPage
     /// 同理，全屏档那个 1.3 也只能在外面那层 Viewbox 上做。判据见 <c>PlayerPage.SelfCheck.Window.cs</c> 里
     /// 「图钉的墨框就是窗口档那一对」那一条。
     /// </para>
+    /// <para>
+    /// **2026-12-18 起是同一外轮廓的中空版**（用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）：
+    /// 外轮廓、墨框仍是 9.793 × 14（上面这些数一个没动），只在轮廓里面多挖了一条内孔（`F0` 偶奇填充）；
+    /// 独占那颗仍是装箱字体里的实心 `push_pin`。
+    /// </para>
     /// </summary>
     private static readonly (double Width, double Height) WindowPinGlyph = (9.793, 14);
 
