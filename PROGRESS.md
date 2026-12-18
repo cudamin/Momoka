@@ -1,3 +1,10 @@
+## 2026-12-18 打格子失败与超时的诊断日志（修复）
+
+- **用户报告**：「打格子失败诊断日志里怎么没有警告或者错误日志？ 修复」。核对本机 0.4.6 日志：`app-20261218*.log` 四份中 `scrobbling` 分类 0 条，而 `scrobbling-records.json` 最后一条为 15:32（UTC 07:32）《被放逐的作弊赋予魔术师享受随心所欲的第二人生。》第 11 集「查询作品超时，已跳过同步」（Failed）。原因：`SyncBangumiAsync` 中 Bangumi 单集核对与写入两个 `RunStageAsync` 失败回调仍调用只记录／通知、不写日志的旧 `RecordIssue`；其余匹配／跳过路径已写日志。
+- **改动（`b0ce75e`）**：`ScrobblingService` 把 `RecordIssue` 收口为记录、通知和 `scrobbling` 分类 Warn 日志的统一入口（作品、季集、媒体库提供方编号、原因；不写令牌、请求地址、响应正文或异常原文）。Bangumi 单集核对失败／超时记「打格子匹配失败」，写入收藏失败／超时记「打格子同步失败」。`docs/打格子.md` 同步。
+- **测试（TDD）**：先加三条用例在修复前失败（记录为空或找不到 scrobbling 日志），修复后 `ScrobblingServiceTests` 38/38、`scrobbling-fixture` 125/125 通过；其中原「成功保持静默」用例的夹具把 Bangumi 编号 77 指向只实现 101 的假传输器，实际一直静默失败，本次改为真正写入并断言 Watched。Release 编译 Core 与 `Momoka.Tests` 0 警告 0 错误；`dotnet format whitespace --verify-no-changes` 退出 0；`check-docs.py` 223 文件 0 断链、`check-agent-docs.py` 0 问题。真实 Bangumi 写入未执行（无当次授权）。
+- **未验／边界**：真实网络超时或 401 时的日志与同步记录生成需真实服务时复核；未跑全量闸门 2 与发布。主树原有未提交 `CLAUDE.md` 与未跟踪 `.claude/skills/momoka-upstream-sync/` 未纳入本提交。
+
 ## 2026-12-17 0.4.6 正式版发布（GitHub Latest + 未签名商店 MSIX）
 
 - **用户令与范围**：「按照项目技能流程打包发布正式版」。上一版 `v0.4.5`（`06af822`）为 GitHub `Pre-release`，`Latest` 仍为 `v0.4.4`；本轮发行号 `0.4.6`，目标渠道 GitHub 正式版 `Latest` 加未签名微软商店 MSIX。纳入台账批次 280–284，并补登本轮前已直接进入 master、未登记的两笔产品提交：`5c2b497`（商店详情无背景时回退艺术图，批次 285）与 `51e2484`（统一集成与独占模式横向倍速尺、时间轴底色与左右切章行为，批次 286）。
