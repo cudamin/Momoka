@@ -84,6 +84,37 @@ internal static partial class Program
             Assert.False(poster.DwellPending || poster.TimerRunning);
         });
 
+        Test("订阅封面滚动：静止指针上补发离开或定时收起立即落定遮罩，真实移动后恢复淡出", () =>
+        {
+            ResetHoverCursor(20, 30);
+            HoverScrollGate.Shared.Reset();
+            var scroll = new ScrollViewer();
+            var poster = new MoviePilotSubscriptionPoster();
+            poster.AttachTo(scroll);
+            poster.TestEnter(HoverPointerEvent());
+            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
+            Assert.False(poster.LastAnimateSnap, "普通悬停不应跳过淡入");
+
+            // 滚动后遮罩已经亮着；滚动落定窗口内补发离开或 100ms 兜底收起（即使手在滚轮上轻微抖动）
+            // 必须直接落到 0，不等 180ms 淡出。
+            scroll.RaiseViewChanged();
+            Native.PointerPosition = new NativePoint { X = 21, Y = 31 };
+            poster.WatchLeave();
+            Assert.False(poster.Hovered);
+            Assert.Equal(0d, poster.ShadeOpacity);
+            Assert.True(poster.LastAnimateSnap, "滚动落定窗口内的离开必须立即落定遮罩");
+
+            // 滚动落定窗口过后恢复普通淡入淡出。
+            HoverScrollGate.Shared.Reset();
+            Native.PointerPosition = new NativePoint { X = 120, Y = 60 };
+            poster.TestEnter(HoverPointerEvent());
+            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
+            Assert.False(poster.LastAnimateSnap, "滚动落定后的悬停应恢复淡入");
+            poster.WatchLeave();
+            Assert.False(poster.Hovered);
+            Assert.False(poster.LastAnimateSnap, "滚动落定后的离开应恢复淡出");
+        });
+
         Test("订阅封面滚动：已展开的预览随滚动立即收起，遮罩保留且不重新计时", () =>
         {
             ResetHoverCursor(20, 30);

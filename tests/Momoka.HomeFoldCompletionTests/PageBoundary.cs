@@ -38,7 +38,11 @@ namespace Momoka.Shell.Views
         private readonly CaptionWatchBoundary _watch = new();
         private readonly PosterHoverDwell _hoverDwell = new();
         private readonly HoverScrollWatchBoundary _hoverScrollWatch = new();
-        private void AnimateCard() { }
+        private bool _live = true;
+        private bool _hovered;
+        private bool _maskLifted;
+        private bool _snapHoverOverlay;
+        private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }
         internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
         internal Grid? WideBackground { get; private set; }
         internal Grid? FolderTiles { get; private set; }
@@ -137,6 +141,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed class CaptionWatchBoundary
     {
+        internal void Enter() { }
         internal void Leave() { }
     }
     /// <summary>滚动监听是 UI 归属边界；本夹具只编译常驻订阅调用，不驱动滚动事件。</summary>
@@ -150,6 +155,12 @@ namespace Momoka.Shell.Views
     {
         internal static void Scrolled() { }
         internal static bool AllowsPointer() => true;
+        internal static bool ScrollingRecently() => false;
+        internal static bool TryReadPointerOver(FrameworkElement target, out (int X, int Y) position)
+        {
+            position = default;
+            return false;
+        }
         internal static void Reset() { }
     }
     internal sealed class HomeRowsLayout

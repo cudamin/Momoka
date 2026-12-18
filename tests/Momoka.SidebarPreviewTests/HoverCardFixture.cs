@@ -70,7 +70,7 @@ namespace Momoka.Shell.Views
             _previewOpen = false;
             _watch = new HoverWatch(up =>
             {
-                var snap = _snapHoverOverlay;
+                var snap = _snapHoverOverlay || HoverScrollSensor.ScrollingRecently();
                 _snapHoverOverlay = false;
                 _hovered = up;
                 if (!up)
@@ -93,6 +93,7 @@ namespace Momoka.Shell.Views
         internal void Move(PointerRoutedEventArgs args) => OnPointerMoved(this, args);
         internal void Scroll() => OnSurfaceScrolled();
         internal void FireTimer() => _hoverDwellTimer?.Fire();
+        internal void WatchLeave() => _watch.Leave();
 
         private void AnimateCard(bool snapOverlay = false)
         {

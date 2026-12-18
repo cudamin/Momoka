@@ -25,6 +25,16 @@ internal static class HoverScrollSensor
     }
 
     /// <summary>
+    /// 滚动落定窗口：滚动动画的每一拍都会刷新闸门时刻，静止指针下补发的指针事件或 100ms 兜底收起
+    /// 都落在这个窗口内，遮罩必须当场落定，不再等 180ms／240ms 淡入淡出。指针轻微抖动或补发事件
+    /// 早于同一拍滚动回调时坐标闸门可能已经放行，时间窗口仍然成立。
+    /// </summary>
+    internal const long ScrollSnapWindowMs = 180;
+
+    internal static bool ScrollingRecently() =>
+        HoverScrollGate.Shared.ScrolledWithin(Environment.TickCount64, ScrollSnapWindowMs);
+
+    /// <summary>
     /// 按物理光标判断指针此刻是否压在目标元素上；滚动时内容从静止指针下方经过也立即算数，
     /// 不等待 WinUI 补发的进入／移动事件。
     /// </summary>

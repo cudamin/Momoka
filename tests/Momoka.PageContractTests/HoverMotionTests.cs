@@ -112,6 +112,7 @@ internal static class HoverMotionTests
             Assert.Contains("_maskLifted = false;", Block(poster, "private void ResetMotion()"));
             var watchCtor = poster[poster.IndexOf("_watch = new HoverWatch(", StringComparison.Ordinal)..poster.IndexOf("_focus = new FocusWatch(", StringComparison.Ordinal)];
             Assert.Contains("_maskLifted = false;", watchCtor);
+            Assert.Contains("HoverScrollSensor.ScrollingRecently()", watchCtor);
             var entered = Block(poster, "private void OnPointerEntered(");
             Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
             Assert.Contains("SnapReveal();", entered);
@@ -168,13 +169,16 @@ internal static class HoverMotionTests
             Assert.Contains("if (snapOverlay)", subAnimate);
             Assert.Contains("HoverShade.Opacity = shade;", subAnimate);
             Assert.Contains("board.AddDouble(HoverShade, \"Opacity\", fromShade, shade, duration);", subAnimate);
-            Assert.Contains("ApplyHovered(up, snap);",
-                Block(subscription, "private void OnHoverRevealed(bool up)"));
+            var subRevealed = Block(subscription, "private void OnHoverRevealed(bool up)");
+            Assert.Contains("HoverScrollSensor.ScrollingRecently()", subRevealed);
+            Assert.Contains("ApplyHovered(up, snap);", subRevealed);
 
             var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
             Assert.Contains("Native.GetCursorPos(out var cursor)", sensor);
             Assert.Contains("HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y);", sensor);
             Assert.Contains("gate.Allows(cursor.X, cursor.Y);", sensor);
+            Assert.Contains("internal static bool ScrollingRecently()", sensor);
+            Assert.Contains("HoverScrollGate.Shared.ScrolledWithin(Environment.TickCount64, ScrollSnapWindowMs)", sensor);
             Assert.Contains("TryReadPointerOver(FrameworkElement target", sensor);
             Assert.Contains("target.TransformToVisual(content)", sensor);
             Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
@@ -206,6 +210,8 @@ internal static class HoverMotionTests
             var mask = Read("src/Momoka.Shell/Views/HoverMask.cs");
             Assert.Contains("internal const double ShadeOpacity = 0.78;", mask);
             Assert.Contains("new PreviewScrollWatch(shade, OnSurfaceScrolled)", mask);
+            Assert.Contains("HoverScrollSensor.Scrolled();", mask);
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", mask);
             Assert.Contains("HoverScrollSensor.TryReadPointerOver(_target, out _)", mask);
             Assert.Contains("_shade.Opacity = up ? ShadeOpacity : 0;", mask);
             Assert.Contains("target.PointerEntered += OnPointerEntered;", mask);

@@ -247,6 +247,40 @@ internal static partial class Program
             Assert.Equal(1, card.PreviewOpens);
         });
 
+        Test("封面滚动悬停：滚动锁住静止指针后补发离开与定时收起直接落定，不算淡出延迟", () =>
+        {
+            var (card, scroll) = NewHoverCard(20, 30);
+
+            // 普通指针进入仍走原有淡入过渡。
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay);
+            Assert.False(card.LastAnimateSnap, "普通悬停不应跳过淡入");
+
+            // 滚轮开始：内容从静止指针下方经过，遮罩当拍落定。
+            scroll.RaiseViewChanged();
+            Assert.True(card.HoverOverlay);
+            Assert.True(card.LastAnimateSnap, "开始滚动后遮罩须立即落定");
+
+            // 100ms 兜底计时或 WinUI 补发的 PointerExited 收起时（哪怕手在滚轮上轻微抖动了一两格像素）：
+            // 遮罩必须当场收回，不再启动 180ms 淡出。
+            Native.PointerPosition = new NativePoint { X = 21, Y = 31 };
+            var before = card.AnimateCalls;
+            card.WatchLeave();
+            Assert.False(card.HoverOverlay, "指针滚离封面后遮罩应收起");
+            Assert.Equal(before + 1, card.AnimateCalls);
+            Assert.True(card.LastAnimateSnap, "滚动落定窗口内的补发离开也必须立即落定遮罩");
+
+            // 滚动落定窗口过后指针真的挪动：恢复普通淡入淡出。
+            HoverScrollGate.Shared.Reset();
+            Native.PointerPosition = new NativePoint { X = 120, Y = 60 };
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay);
+            Assert.False(card.LastAnimateSnap, "滚动落定后的普通悬停应恢复淡入");
+            card.WatchLeave();
+            Assert.False(card.HoverOverlay);
+            Assert.False(card.LastAnimateSnap, "滚动落定后的普通离开应恢复淡出");
+        });
+
         Test("封面滚动悬停：触控/笔不启动静止计时，滚轮后的静止指针不能被当成移动", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);

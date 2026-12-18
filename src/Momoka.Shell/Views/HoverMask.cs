@@ -69,6 +69,8 @@ internal sealed class HoverMask : IDisposable
     private void OnPointerEntered(object sender, PointerRoutedEventArgs args)
     {
         if (!_live || args.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        // 滚动时 WinUI 会按滞后的命中给静止指针补发进入／离开；闸门未放行时以物理光标为准。
+        if (!HoverScrollSensor.AllowsPointer() && !HoverScrollSensor.TryReadPointerOver(_target, out _)) return;
         _watch.Enter();
     }
 
@@ -77,6 +79,7 @@ internal sealed class HoverMask : IDisposable
         if (!_live) return;
         var point = args.GetCurrentPoint(_target).Position;
         if (point.X >= 0 && point.Y >= 0 && point.X < _target.ActualWidth && point.Y < _target.ActualHeight) return;
+        if (!HoverScrollSensor.AllowsPointer() && HoverScrollSensor.TryReadPointerOver(_target, out _)) return;
         _watch.Leave();
     }
 
@@ -89,6 +92,7 @@ internal sealed class HoverMask : IDisposable
     private void OnSurfaceScrolled()
     {
         if (!_live) return;
+        HoverScrollSensor.Scrolled();
         if (HoverScrollSensor.TryReadPointerOver(_target, out _)) _watch.Enter();
         else _watch.Leave();
     }

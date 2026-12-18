@@ -283,7 +283,9 @@ public sealed partial class PosterCard : UserControl
 
         _watch = new HoverWatch(Root, up =>
         {
-            var snapOverlay = _snapHoverOverlay;
+            // 滚动刚落定：补发的离开／进入或定时兜底收起直接落定遮罩，不再走淡入淡出等待；
+            // 窗口过后普通悬停恢复原过渡。
+            var snapOverlay = _snapHoverOverlay || HoverScrollSensor.ScrollingRecently();
             _snapHoverOverlay = false;
             _hovered = up;
             if (!up)
