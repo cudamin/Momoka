@@ -91,6 +91,20 @@ internal static class PrivacyTests
             Assert.True(translations.RootElement.TryGetProperty(note, out var entry), "当前提示缺英文翻译");
             ContainsAll(entry.GetString()!, "TMDB", "fall back", "edits", "year", "season", "episode");
         });
+        Test("弹幕缩放说明覆盖各分辨率并同步英文翻译", () =>
+        {
+            var settings = new AppSettings();
+            settings.Danmaku.Enabled = true;
+            var note = new SettingsRows(settings).Note("弹幕随窗口缩放");
+            ContainsAll(note, "1080p", "1440p", "4K", "自动适配", "极小窗口", "固定像素");
+            Assert.DoesNotContain("以 2560×1440", note);
+            using var translations = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(),
+                "src/Momoka.Shell/Localization/SettingsEnglish.json")));
+            Assert.True(translations.RootElement.TryGetProperty(note, out var entry), "弹幕缩放说明缺英文翻译");
+            ContainsAll(entry.GetString()!, "1080p", "1440p", "4K", "proportionally", "fixed pixel");
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
+            ContainsAll(guide, "1080p、1440p、4K", "等比换算", "33 像素", "25 像素", "约 50 像素");
+        });
         Test("弹幕维护说明保留匹配、关闭和共用行的修复契约", () =>
         {
             var root = Root();
