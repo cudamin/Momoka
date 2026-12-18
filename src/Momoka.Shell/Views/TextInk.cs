@@ -137,12 +137,14 @@ internal static class TextInk
         Placements.Add(host, Place);
         Place();
         source.SizeChanged += (_, _) => Place();
+        // 源元素被外层 Viewbox 缩放时（置顶图钉全屏档 1.3 倍）它自己的 ActualWidth 不变、不发 SizeChanged，
+        // 变的是这一格宿主（10×14 → 13×18）：宿主尺寸一变就按新变换重摆，影子才跟得上放大后的框心。
+        host.SizeChanged += (_, _) => Place();
 
         void Place()
         {
             var width = (float)source.ActualWidth;
             var height = (float)source.ActualHeight;
-            sprite.Size = new Vector2(width, height);
 
             // 布局之前问不出坐标（两者还不在同一棵树里），SizeChanged 会再来一次。
             try
@@ -151,18 +153,36 @@ internal static class TextInk
 
                 // 2026-12-18：只搬左上角不够 —— 置顶图钉的姿势是一个 RotateTransform（斜 35° ↔ 立正），
                 // 而蒙版取的是源元素自己那份未旋转的 alpha。按中心落位、再拿中心到「中心右侧 1px」那条
-                // 局部轴的夹角当精灵的 RotationAngle，影子才会跟着图钉一起转（未旋转时夹角为 0，读数与
+                // 局部轴的夹角当精灵的旋转角，影子才会跟着图钉一起转（未旋转时夹角为 0，读数与
                 // 旧写法逐点相同）。Offset 相应改成「变换后的中心 − 半个精灵」，旋转围绕 CenterPoint。
-                var half = new Windows.Foundation.Point(source.ActualWidth / 2, source.ActualHeight / 2);
-                var center = transform.TransformPoint(half);
-                var axis = transform.TransformPoint(new Windows.Foundation.Point(half.X + 1, half.Y));
-                var angle = Math.Atan2(axis.Y - center.Y, axis.X - center.X) * (180 / Math.PI);
-                sprite.CenterPoint = new Vector3(width / 2, height / 2, 0);
-                sprite.RotationAngle = (float)angle;
-                sprite.Offset = new Vector3((float)(center.X - (width / 2)), (float)(center.Y - (height / 2)), 0);
+                // **单位**：Composition 的 RotationAngle 是弧度，写 35 会转 35 rad ≈ 205° —— 斜着时影子整颗
+                // 倒过来、和立正的图钉对不上（用户 2026-12-18 实屏「斜着的时候阴影对不上」的根因）；
+                // 这里必须写 RotationAngleInDegrees（同日二修）。
+                // **尺寸也跟变换走**：全屏档图钉框是 12.731×18.2（1.3 倍，Viewbox 缩上去的），变换里带的
+                // 缩放要落到精灵尺寸上，否则影子还按 10×14 画在框心左上角（同日探针「影子落位」抓到的红）。
+                var origin = transform.TransformPoint(new Windows.Foundation.Point(0, 0));
+                var alongX = transform.TransformPoint(new Windows.Foundation.Point(width, 0));
+                var alongY = transform.TransformPoint(new Windows.Foundation.Point(0, height));
+                var ux = alongX.X - origin.X;
+                var uy = alongX.Y - origin.Y;
+                var vx = alongY.X - origin.X;
+                var vy = alongY.Y - origin.Y;
+                var scaleX = width > 0 ? Math.Sqrt(ux * ux + uy * uy) / width : 1;
+                var scaleY = height > 0 ? Math.Sqrt(vx * vx + vy * vy) / height : 1;
+                var angle = Math.Atan2(uy, ux) * (180 / Math.PI);
+                var spriteWidth = (float)(width * scaleX);
+                var spriteHeight = (float)(height * scaleY);
+                var centerX = origin.X + (ux + vx) / 2;
+                var centerY = origin.Y + (uy + vy) / 2;
+
+                sprite.Size = new Vector2(spriteWidth, spriteHeight);
+                sprite.CenterPoint = new Vector3(spriteWidth / 2, spriteHeight / 2, 0);
+                sprite.RotationAngleInDegrees = (float)angle;
+                sprite.Offset = new Vector3((float)(centerX - (spriteWidth / 2)), (float)(centerY - (spriteHeight / 2)), 0);
             }
             catch (ArgumentException)
             {
+                sprite.Size = new Vector2(width, height);
             }
         }
     }

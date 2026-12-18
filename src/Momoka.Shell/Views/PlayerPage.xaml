@@ -815,8 +815,9 @@
                  MaterialIconsRound 的实心 `push_pin`（装箱字体里没有空心字形，形状差异按动作语义保留）。
                  影子只对这一颗收紧（`PlayerPage.Ink.cs` 的 `PinInkBlur` / `PinInkOpacity`）：中空轮廓用原来那档
                  5／0.9 会把孔糊成一团灰；同时 `TextInk` 按 `TransformToVisual` 的中心与轴向把影子精灵的
-                 `RotationAngle` 一起摆上，`SetPinned` 拨完角度调 `RefreshGlyphInk`，斜 35° 与立正两档影子都跟着
-                 图钉走，不再停在初次落位的那一格。 -->
+                 `RotationAngleInDegrees` 一起摆上（Composition 的 `RotationAngle` 是弧度，写 35 会转约 205°，
+                 斜着时影子整颗倒过来 —— 同日二修），`SetPinned` 拨完角度调 `RefreshGlyphInk`，斜 35° 与立正
+                 两档影子都跟着图钉走，不再停在初次落位的那一格。 -->
             <StackPanel
                 x:Name="WindowButtons"
                 Grid.Column="2"

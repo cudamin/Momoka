@@ -150,8 +150,8 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// 某颗按钮的姿势变了（今天是置顶图钉的 35° ↔ 0°）之后把它的影子重摆一次：蒙版取的是源元素未旋转的
-    /// alpha，<see cref="TextInk"/> 要靠 <see cref="TextInk.Refresh"/> 把精灵的 <c>RotationAngle</c> 与偏移
-    /// 重新读一遍 <c>TransformToVisual</c>，影子才会跟着图钉转，而不是停在初次落位那一格。
+    /// alpha，<see cref="TextInk"/> 要靠 <see cref="TextInk.Refresh"/> 把精灵的 <c>RotationAngleInDegrees</c>
+    /// 与偏移重新读一遍 <c>TransformToVisual</c>，影子才会跟着图钉转，而不是停在初次落位那一格。
     /// </summary>
     private void RefreshGlyphInk(Button button)
     {
@@ -160,6 +160,8 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// 自检／探针读置顶图钉那层影子的实况（合成树上的精灵旋转与 <c>DropShadow</c> 的模糊、不透明度、下偏）。
+    /// 旋转读的是 <c>RotationAngleInDegrees</c>（度）—— <c>RotationAngle</c> 是弧度，2026-12-18 第一次
+    /// 改完把 35 写进了弧度属性，实屏斜着时影子转了约 205°、与图钉对不上，读数却仍是 35。
     /// 没有宿主或还没有精灵视觉时返回 null。
     /// </summary>
     internal (double Rotation, double Blur, double Opacity, double OffsetY)? ReadPinInk()
@@ -168,7 +170,7 @@ public sealed partial class PlayerPage
         if (ElementCompositionPreview.GetElementChildVisual(host) is not SpriteVisual { Shadow: DropShadow shadow } sprite)
             return null;
 
-        return (sprite.RotationAngle, shadow.BlurRadius, shadow.Opacity, shadow.Offset.Y);
+        return (sprite.RotationAngleInDegrees, shadow.BlurRadius, shadow.Opacity, shadow.Offset.Y);
     }
 
     /// <summary>

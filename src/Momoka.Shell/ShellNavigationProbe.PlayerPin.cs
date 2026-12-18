@@ -122,6 +122,22 @@ internal sealed partial class ShellNavigationProbe
                 Require(Math.Abs(ink.Value.Blur - PlayerPage.PinInkBlur) < 0.01 && Math.Abs(ink.Value.Opacity - PlayerPage.PinInkOpacity) < 0.01,
                     $"{state}：图钉影子参数不是收紧后的那一档（要 {PlayerPage.PinInkBlur}/{PlayerPage.PinInkOpacity}，"
                     + $"读到 {ink.Value.Blur:0.##}/{ink.Value.Opacity:0.##}）");
+
+                // 精灵的中心必须落在图钉框心上：2026-12-18 第一次改完把角度 35 写进了弧度属性
+                // （Composition 的 RotationAngle 是弧度，35 rad ≈ 205°），读数仍像 35°，实屏斜着时影子
+                // 却整颗倒过来。角度现在读 RotationAngleInDegrees，中心也一起量，别再让单位把读数骗过去。
+                if (Get<Dictionary<Button, FrameworkElement>>(page, "_inkHosts").TryGetValue(pin, out var host)
+                    && Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(host) is Microsoft.UI.Composition.SpriteVisual sprite)
+                {
+                    var glyphCentre = box.TransformToVisual(host)
+                        .TransformPoint(new Windows.Foundation.Point(box.ActualWidth / 2, box.ActualHeight / 2));
+                    var spriteCentreX = sprite.Offset.X + sprite.CenterPoint.X;
+                    var spriteCentreY = sprite.Offset.Y + sprite.CenterPoint.Y;
+                    trace.Add($"{state} 影子落位：精灵中心 ({spriteCentreX:0.##},{spriteCentreY:0.##})，图钉框心 ({glyphCentre.X:0.##},{glyphCentre.Y:0.##})");
+                    Require(Math.Abs(spriteCentreX - glyphCentre.X) < 0.75 && Math.Abs(spriteCentreY - glyphCentre.Y) < 0.75,
+                        $"{state}：影子精灵没有落在图钉框心上（精灵 ({spriteCentreX:0.##},{spriteCentreY:0.##})，"
+                        + $"图钉 ({glyphCentre.X:0.##},{glyphCentre.Y:0.##})）");
+                }
             }
         }
         finally

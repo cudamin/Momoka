@@ -437,8 +437,11 @@ internal static class PlayerInteractionTests
         TestHarness.Test("集成置顶图钉：影子收紧并跟随姿势重摆", () =>
         {
             // 中空轮廓照通用那档 5／0.9 会把孔糊成一团灰，这一颗单独收紧；姿势变角度（RotateTransform）不触发
-            // SizeChanged，SetPinned 拨完角度必须调 RefreshGlyphInk，TextInk 必须把精灵的 RotationAngle 按
+            // SizeChanged，SetPinned 拨完角度必须调 RefreshGlyphInk，TextInk 必须把精灵的旋转按
             // TransformToVisual 摆上并留下 Refresh 入口 —— 否则影子停在初次落位那一格，或与图钉转反方向。
+            // Composition 的 RotationAngle 是弧度：2026-12-18 第一次改完把 35 写进 RotationAngle，实际转了
+            // 35 rad ≈ 205°，实屏斜着时影子整颗倒过来（用户截图「斜着的时候阴影对不上」）；必须写
+            // RotationAngleInDegrees，这里连弧度属性不许再出现一起钉住。
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
             var ink = File.ReadAllText(Path.Combine(views, "PlayerPage.Ink.cs"));
             Assert.Contains("internal const double PinInkBlur = 2.2;", ink);
@@ -448,7 +451,9 @@ internal static class PlayerInteractionTests
             Assert.Contains("RefreshGlyphInk(PinButton);", File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs")));
             var textInk = File.ReadAllText(Path.Combine(views, "TextInk.cs"));
             Assert.Contains("Placements.Add(host, Place);", textInk);
-            Assert.Contains("sprite.RotationAngle = (float)angle;", textInk);
+            Assert.Contains("sprite.RotationAngleInDegrees = (float)angle;", textInk);
+            Assert.DoesNotContain("sprite.RotationAngle =", textInk, "Composition 的 RotationAngle 是弧度，写度数会让影子转过约 205°");
+            Assert.Contains("sprite.RotationAngleInDegrees, shadow.BlurRadius", ink);
             Assert.Contains("internal static void Refresh(FrameworkElement host)", textInk);
         });
     }
