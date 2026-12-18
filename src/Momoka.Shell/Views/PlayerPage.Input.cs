@@ -1069,6 +1069,8 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 模板那两档，与其余几颗同一套。
         if (PinGlyphBox.RenderTransform is Microsoft.UI.Xaml.Media.RotateTransform tilt)
             tilt.Angle = pinned ? 0 : PinTiltDegrees;
+        // 影子的蒙版不跟 RenderTransform 走：角度改完让那层精灵按新姿势重新落位（见 RefreshGlyphInk）。
+        RefreshGlyphInk(PinButton);
 
         SetStripGlyphInk(_stripHot);
 

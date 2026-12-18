@@ -1,0 +1,165 @@
+using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
+using Momoka.Danmaku;
+using Momoka.Playback;
+using Momoka.Shell.ViewModels;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    /// <summary>
+    /// 置顶图钉：中空轮廓与跟着姿势走的影子（2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）。
+    /// <para>
+    /// 走真实按钮（<see cref="ButtonAutomationPeer.Invoke"/> → <c>OnTogglePin</c> → <c>SetPinned</c>）把未置顶斜 35°
+    /// 与已置顶立正两档都拨一遍，核对：几何是同一外轮廓里的中空双轮廓（两条子路径、偶奇填充、几何框仍是 9.793×14），
+    /// 显示实框是它的 1.2 倍（窗口档 11.75×16.8、全屏档 15.275×21.84）；
+    /// 合成树上的影子精灵旋转跟着姿势走（未置顶 35°、置顶 0°、再拨回仍是 35°），模糊与不透明度是图钉那一档；
+    /// 并在亮底上各留一张实屏 —— 影子压在亮画面上才看得出来，而中空窗口有没有被影子糊住也只有照片能回答。
+    /// 匿名夹具、不登录、不播放、不写服务器。
+    /// </para>
+    /// </summary>
+    private async Task PlayerPinInkAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var settings = fixture.Settings;
+        settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
+        settings.Danmaku.Enabled = false;
+        var paths = CreateProbePaths("player-pin");
+        using var client = new DandanPlayClient(settings, paths.Root, new RejectNetwork());
+        var shaders = new ShaderGroupResolver(settings.Shaders);
+        var playback = new PlaybackService(fixture.Session, settings, () => throw new InvalidOperationException("置顶图钉检查禁止真实播放"),
+            new PlaybackPlanner(settings, shaders), allowPlayback: false);
+        var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client)
+        { Title = "置顶图钉 · 离线验证" };
+        var handle = AttachControlHandle(fixture, playback);
+        var page = new PlayerPage();
+        page.Attach(vm, new ShellPage(), _window!);
+        _root.Children.Add(page);
+        var trace = new List<string>();
+        try
+        {
+            // 亮底：与用户截图里那帧近白画面同一档，白图标只剩影子勾边，中空孔里有没有被糊住一眼可见。
+            Get<Grid>(page, "VideoHost").Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xF2, 0xF2, 0xF2));
+            page.ShowChromeForShot(null);
+            await LayoutAtClientSizeAsync(page, 1100, 640);
+
+            var pin = Get<Button>(page, "PinButton");
+            var glyph = Get<PathIcon>(page, "PinGlyph");
+            var box = Get<Viewbox>(page, "PinGlyphBox");
+
+            var hollow = glyph.Data is PathGeometry { Figures.Count: 2 } geometry && geometry.FillRule == FillRule.EvenOdd;
+            var bounds = glyph.Data?.Bounds ?? default;
+            trace.Add($"geometry hollow={hollow} bounds={bounds.Width:0.###}x{bounds.Height:0.###}@({bounds.X:0.###},{bounds.Y:0.###})");
+            Require(hollow, "置顶图钉不是中空双轮廓（两条子路径、偶奇填充）");
+            Require(Math.Abs(bounds.Width - 9.793) < 0.02 && Math.Abs(bounds.Height - 14) < 0.02 && Math.Abs(bounds.X) < 0.02 && Math.Abs(bounds.Y) < 0.02,
+                $"置顶图钉墨框不是几何那一对 9.793×14：{bounds.Width:0.###}×{bounds.Height:0.###}@({bounds.X:0.###},{bounds.Y:0.###})");
+            trace.Add($"box window={box.ActualWidth:0.###}x{box.ActualHeight:0.###}");
+            // PinGlyphBox 关掉布局取整（UseLayoutRounding=False），两档读到的都是精确的 1.2 / 1.56 倍。
+            Require(Math.Abs(box.ActualWidth - 11.75) < 0.2 && Math.Abs(box.ActualHeight - 16.8) < 0.2,
+                $"窗口档图钉实框不是 11.75×16.8（几何 9.793×14 的 1.2 倍）：{box.ActualWidth:0.###}×{box.ActualHeight:0.###}");
+
+            var inkCheck = page.ProbeGlyphInk();
+            trace.Add("glyph-ink " + inkCheck.Detail);
+            Require(inkCheck.Ok, "图标影子名单不完整：" + inkCheck.Detail);
+
+            // 第一档：未置顶（出厂默认，斜 35°）。
+            Require(!_window!.TopMost && Math.Abs(Tilt(box) - PlayerPage.PinTiltDegrees) < 0.01,
+                $"起步应为未置顶斜 {PlayerPage.PinTiltDegrees}°（TopMost={_window!.TopMost}，角度 {Tilt(box):0.#}）");
+            CheckPinInk("未置顶", PlayerPage.PinTiltDegrees);
+            await SaveProbeScreenAsync("player-pin-hollow-unpinned-screen.png");
+
+            // 真实按钮拨到已置顶：窗口置顶、图钉立正、影子跟着回正。
+            new ButtonAutomationPeer(pin).Invoke();
+            await LayoutAsync(page);
+            Require(_window.TopMost && Math.Abs(Tilt(box)) < 0.01,
+                $"按下置顶键后窗口未置顶或图钉未立正（TopMost={_window.TopMost}，角度 {Tilt(box):0.#}）");
+            CheckPinInk("已置顶", 0);
+            await SaveProbeScreenAsync("player-pin-hollow-pinned-screen.png");
+
+            // 全屏档（1.3 倍）：同一份几何与影子随 Viewbox 放大。
+            _window.Fullscreen = true;
+            page.ApplyChromeScale();
+            await LayoutAsync(page);
+            trace.Add($"box fullscreen={box.ActualWidth:0.###}x{box.ActualHeight:0.###}");
+            Require(Math.Abs(box.ActualWidth - 15.275) < 0.2 && Math.Abs(box.ActualHeight - 21.84) < 0.2,
+                $"全屏档图钉实框不是 15.275×21.84：{box.ActualWidth:0.###}×{box.ActualHeight:0.###}");
+            CheckPinInk("全屏已置顶", 0);
+            await SaveProbeScreenAsync("player-pin-hollow-fullscreen-screen.png");
+            _window.Fullscreen = false;
+            page.ApplyChromeScale();
+            await LayoutAsync(page);
+
+            // 再拨回未置顶：影子必须重新斜回去，不能停在立正那一格（这是改前旧写法最明显的一处：精灵只在
+            // 初次量到尺寸时落位一次，之后角度怎么变影子都不跟）。
+            new ButtonAutomationPeer(pin).Invoke();
+            await LayoutAsync(page);
+            Require(!_window.TopMost && Math.Abs(Tilt(box) - PlayerPage.PinTiltDegrees) < 0.01,
+                $"再按一次置顶键后窗口未取消置顶或图钉未放斜（TopMost={_window.TopMost}，角度 {Tilt(box):0.#}）");
+            CheckPinInk("再次未置顶", PlayerPage.PinTiltDegrees);
+            await SaveProbeScreenAsync("player-pin-hollow-unpinned-again-screen.png");
+
+            // 换回探针标准假图（右上角是偏暖的亮底）：白色笔画与影子同时看得见，看的是日常画面上的观感。
+            var image = new BitmapImage();
+            using (var stream = new MemoryStream(await FixtureImageAsync(640, 360)).AsRandomAccessStream()) await image.SetSourceAsync(stream);
+            Get<Grid>(page, "VideoHost").Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+            await LayoutAsync(page);
+            await SaveProbeScreenAsync("player-pin-hollow-scene-unpinned-screen.png");
+            new ButtonAutomationPeer(pin).Invoke();
+            await LayoutAsync(page);
+            Require(_window.TopMost && Math.Abs(Tilt(box)) < 0.01, "假图背景下拨回置顶后图钉未立正");
+            CheckPinInk("假图已置顶", 0);
+            await SaveProbeScreenAsync("player-pin-hollow-scene-pinned-screen.png");
+
+            Require(fixture.Actions.Plays == 0, "置顶图钉检查不应触发播放");
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-pin.txt"), trace);
+
+            void CheckPinInk(string state, double wantRotation)
+            {
+                var ink = page.ReadPinInk();
+                trace.Add($"{state}: topmost={_window.TopMost} tilt={Tilt(box):0.#} ink="
+                    + (ink is { } reading
+                        ? $"rotation={reading.Rotation:0.##} blur={reading.Blur:0.##} opacity={reading.Opacity:0.##} offsetY={reading.OffsetY:0.##}"
+                        : "无"));
+                Require(ink is { } value, $"{state}：读不到置顶图钉的影子精灵");
+                Require(Math.Abs(ink!.Value.Rotation - wantRotation) < 0.5,
+                    $"{state}：影子没有跟着图钉姿势走（要 {wantRotation:0.#}°，读到 {ink.Value.Rotation:0.##}°）");
+                Require(Math.Abs(ink.Value.Blur - PlayerPage.PinInkBlur) < 0.01 && Math.Abs(ink.Value.Opacity - PlayerPage.PinInkOpacity) < 0.01,
+                    $"{state}：图钉影子参数不是收紧后的那一档（要 {PlayerPage.PinInkBlur}/{PlayerPage.PinInkOpacity}，"
+                    + $"读到 {ink.Value.Blur:0.##}/{ink.Value.Opacity:0.##}）");
+
+                // 精灵的中心必须落在图钉框心上：2026-12-18 第一次改完把角度 35 写进了弧度属性
+                // （Composition 的 RotationAngle 是弧度，35 rad ≈ 205°），读数仍像 35°，实屏斜着时影子
+                // 却整颗倒过来。角度现在读 RotationAngleInDegrees，中心也一起量，别再让单位把读数骗过去。
+                if (Get<Dictionary<Button, FrameworkElement>>(page, "_inkHosts").TryGetValue(pin, out var host)
+                    && Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(host) is Microsoft.UI.Composition.SpriteVisual sprite)
+                {
+                    var glyphCentre = box.TransformToVisual(host)
+                        .TransformPoint(new Windows.Foundation.Point(box.ActualWidth / 2, box.ActualHeight / 2));
+                    var spriteCentreX = sprite.Offset.X + sprite.CenterPoint.X;
+                    var spriteCentreY = sprite.Offset.Y + sprite.CenterPoint.Y;
+                    trace.Add($"{state} 影子落位：精灵中心 ({spriteCentreX:0.##},{spriteCentreY:0.##})，图钉框心 ({glyphCentre.X:0.##},{glyphCentre.Y:0.##})");
+                    Require(Math.Abs(spriteCentreX - glyphCentre.X) < 0.75 && Math.Abs(spriteCentreY - glyphCentre.Y) < 0.75,
+                        $"{state}：影子精灵没有落在图钉框心上（精灵 ({spriteCentreX:0.##},{spriteCentreY:0.##})，"
+                        + $"图钉 ({glyphCentre.X:0.##},{glyphCentre.Y:0.##})）");
+                }
+            }
+        }
+        finally
+        {
+            _window!.Fullscreen = false;
+            _window.TopMost = false;
+            Field(playback, "_active", null);
+            Field(playback, "_current", null);
+            page.Detach();
+            page.Shutdown();
+            _root.Children.Remove(page);
+            await vm.ShutdownAsync();
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-pin.txt"), trace.Concat(handle.Commands));
+        }
+    }
+
+    private static double Tilt(FrameworkElement element) =>
+        element.RenderTransform is Microsoft.UI.Xaml.Media.RotateTransform tilt ? tilt.Angle : -1;
+}

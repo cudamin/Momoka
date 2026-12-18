@@ -410,5 +410,53 @@ internal static class PlayerInteractionTests
             Assert.True(chrome.CursorHidden);
             Assert.True(chrome.State.Bar);
         });
+
+        TestHarness.Test("集成置顶图钉：同一外轮廓挖出中空双轮廓", () =>
+        {
+            // 2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」：外轮廓与 9.793×14 的
+            // 墨框一个数没动，只在里面多挖一条内孔（F0 偶奇填充、两条子路径）；退回实心、改错填充规则、内孔
+            // 不居中或外框被撑大都在这里拦住。
+            var document = XDocument.Load(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XElement Named(string name) => document.Descendants().Single(element => element.Attribute(xaml + "Name")?.Value == name);
+            var glyph = Named("PinGlyph");
+            Assert.Equal("PathIcon", glyph.Name.LocalName);
+            Assert.Equal("9.793", glyph.Attribute("Width")?.Value);
+            Assert.Equal("14", glyph.Attribute("Height")?.Value);
+            var data = glyph.Attribute("Data")?.Value ?? string.Empty;
+            Assert.True(data.StartsWith("F0 M 9.793 7.624 ", StringComparison.Ordinal), "置顶图钉应是偶奇填充，且外轮廓起点不变");
+            Assert.Equal(2, data.Count(character => character == 'M'));
+            const string hole = " Z M 3.303 1.38 V 4.897 C 3.303 5.95 2.68 6.82 2.347 7.213 H 7.446 "
+                + "C 7.113 6.82 6.49 5.95 6.49 4.897 V 1.38 Z";
+            Assert.True(data.EndsWith(hole, StringComparison.Ordinal), "置顶图钉的内孔轮廓或镜像位置不对");
+            // 2026-12-18 用户令「感觉图标有点偏小了」：几何坐标框（PathIcon 与 Data）仍是 9.793×14，显示框
+            // （PinGlyphBox）等比放大 1.2 倍到 11.75×16.8（全屏档 15.275×21.84 由 ApplyWindowGlyphScale 摆）。
+            var box = Named("PinGlyphBox");
+            Assert.Equal("11.75", box.Attribute("Width")?.Value);
+            Assert.Equal("16.8", box.Attribute("Height")?.Value);
+        });
+
+        TestHarness.Test("集成置顶图钉：影子收紧并跟随姿势重摆", () =>
+        {
+            // 中空轮廓照通用那档 5／0.9 会把孔糊成一团灰，这一颗单独收紧；姿势变角度（RotateTransform）不触发
+            // SizeChanged，SetPinned 拨完角度必须调 RefreshGlyphInk，TextInk 必须把精灵的旋转按
+            // TransformToVisual 摆上并留下 Refresh 入口 —— 否则影子停在初次落位那一格，或与图钉转反方向。
+            // Composition 的 RotationAngle 是弧度：2026-12-18 第一次改完把 35 写进 RotationAngle，实际转了
+            // 35 rad ≈ 205°，实屏斜着时影子整颗倒过来（用户截图「斜着的时候阴影对不上」）；必须写
+            // RotationAngleInDegrees，这里连弧度属性不许再出现一起钉住。
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var ink = File.ReadAllText(Path.Combine(views, "PlayerPage.Ink.cs"));
+            Assert.Contains("internal const double PinInkBlur = 2.2;", ink);
+            Assert.Contains("internal const float PinInkOpacity = 0.65f;", ink);
+            Assert.Contains("TextInk.AttachGlyph(host, source, InkBlurOf(button), InkOpacityOf(button));", ink);
+            Assert.Contains("TextInk.Refresh(host)", ink);
+            Assert.Contains("RefreshGlyphInk(PinButton);", File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs")));
+            var textInk = File.ReadAllText(Path.Combine(views, "TextInk.cs"));
+            Assert.Contains("Placements.Add(host, Place);", textInk);
+            Assert.Contains("sprite.RotationAngleInDegrees = (float)angle;", textInk);
+            Assert.DoesNotContain("sprite.RotationAngle =", textInk, "Composition 的 RotationAngle 是弧度，写度数会让影子转过约 205°");
+            Assert.Contains("sprite.RotationAngleInDegrees, shadow.BlurRadius", ink);
+            Assert.Contains("internal static void Refresh(FrameworkElement host)", textInk);
+        });
     }
 }

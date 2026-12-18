@@ -186,7 +186,9 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
      集成那头照这一颗办（用户令「把集成模式右上角的置顶图标换成跟独占模式一样的」）：它现在也是**一颗**
      实心 `push_pin`（形状与尺寸都取自这一支字体的同一颗字形，见 `PlayerPage.xaml` 的 `PinGlyph` 与
      `PlayerPage.Chrome.cs` 的 `WindowPinGlyph`）、已置顶时同样整颗常亮；从前那句「uosc 画不出集成那两颗
-     躺着的空心钉／立着的实心钉」随这条令作废，两边不再有那两颗。状态由 main.lua 观察 mpv 的 `ontop` 属性
+     躺着的空心钉／立着的实心钉」随这条令作废，两边不再有那两颗。**2026-12-18 起集成那颗改成同一外轮廓的
+     中空版**（用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）；独占这一头仍是装箱字体里的
+     实心 `push_pin`（字体没有空心字形），状态画在姿势上这一条两边照旧。状态由 main.lua 观察 mpv 的 `ontop` 属性
      送进顶栏（同一个 `create_state_setter`，谁改的都从这里回来）。
    - **独占菜单按 uosc 尺寸 + 本项目暗色皮**（`MOMOKA[menu-style]` / `MOMOKA[menu-title]`）：2026-11-29
      晚用户令「复刻 https://github.com/tomasklaen/uosc 弹窗的大小」并「参考 uosc 加上标题」「去掉加载

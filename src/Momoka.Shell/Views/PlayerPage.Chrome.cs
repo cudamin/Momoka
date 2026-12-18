@@ -287,34 +287,47 @@ public sealed partial class PlayerPage
     private const double FullscreenCommandGlyph = 17.25;
 
     /// <summary>
-    /// 右上角**置顶那一颗**的实框边长（宽 × 高），两档。它和三颗窗口命令不一样：那三颗是
-    /// <c>FontIcon</c>、只报一个字号，这一颗是 <c>PathIcon</c>、几何自己带比例，所以宽高各一个数。
+    /// 右上角**置顶那一颗**的**几何坐标框**（宽 × 高）：<c>PinGlyph</c> 那份 Data 的坐标范围，也是它自己
+    /// 的 <c>Width</c>／<c>Height</c>。它和三颗窗口命令不一样：那三颗是 <c>FontIcon</c>、只报一个字号，
+    /// 这一颗是 <c>PathIcon</c>、几何自己带比例，所以宽高各一个数。
     /// <para>
     /// 数的来历是**独占同一支字体的同一个字形**：独占那颗是 uosc 的
     /// <c>ass:icon(…, bg_size * 0.5, 'push_pin', …)</c>，字号 17.5；字形取自装箱的
     /// <c>MaterialIconsRound-Regular.otf</c>（upem 512），<c>push_pin</c> 的墨框是 298 × 426 单位
     /// ⇒ 屏幕上 17.5 × 298/512 ＝ 10.2 宽、17.5 × 426/512 ＝ 14.6 高。实拍（`work/probe-topbar-pin.txt`，
     /// 1280×720、阈值 200 的白核连通域）读到 **9 × 14** —— 边缘约一个像素被抗锯齿吃掉，取的是实拍值。
-    /// 宽跟着高走：14 × 298/426 ＝ **9.793**，于是这一颗在集成里的墨迹与独占那颗**同一个大小、同一个形状**
+    /// 宽跟着高走：14 × 298/426 ＝ **9.793**，于是这一颗的几何与独占那颗**同一个大小、同一个形状**
     /// （几何就是从那一支字体里取的轮廓，见 PlayerPage.xaml 里 <c>PinGlyph</c> 的 Data）。
     /// </para>
     /// <para>
-    /// 全屏档＝独占有 <c>state.scale</c>＝1.3 的那一档整条顶栏等比放大，那两个数乘 1.3：
-    /// 9.793 → <b>12.731</b>、14 → <b>18.2</b>。两档由 <see cref="ApplyWindowGlyphScale"/> 摆上 ——
-    /// 摆的是外面那层 <c>PinGlyphBox</c>（Viewbox）。
-    /// </para>
-    /// <para>
-    /// <b>XAML 里那份 Data 的坐标也是按窗口档这两个数给的（0~9.793 × 0~14，由字体单位等比缩来）。</b>
+    /// <b>XAML 里那份 Data 的坐标也是按这两个数给的（0~9.793 × 0~14，由字体单位等比缩来）。</b>
     /// 这一步不能省：<c>PathIcon</c> **不缩放几何**，把字体的原始坐标（0~512）直接填进去，整颗会落在框外，
     /// 屏上什么都看不见 —— 2026-09-28 深夜第五批的第一版正是这样（轮廓抠得一个单位不差，实拍里却是空的）。
-    /// 同理，全屏档那个 1.3 也只能在外面那层 Viewbox 上做。判据见 <c>PlayerPage.SelfCheck.Window.cs</c> 里
-    /// 「图钉的墨框就是窗口档那一对」那一条。
+    /// 判据见 <c>PlayerPage.SelfCheck.Window.cs</c> 里「图钉的墨框就是窗口档那一对」那一条。
+    /// </para>
+    /// <para>
+    /// **2026-12-18 起是同一外轮廓的中空版**（用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）：
+    /// 外轮廓、墨框仍是 9.793 × 14（上面这些数一个没动），只在轮廓里面多挖了一条内孔（`F0` 偶奇填充）；
+    /// 独占那颗仍是装箱字体里的实心 `push_pin`。显示时按 <see cref="WindowPinGlyph"/> 整体放大 1.2 倍。
     /// </para>
     /// </summary>
-    private static readonly (double Width, double Height) WindowPinGlyph = (9.793, 14);
+    private static readonly (double Width, double Height) PinGlyphBounds = (9.793, 14);
+
+    /// <summary>
+    /// 置顶图钉在两档里的**显示实框**（摆在外层 Viewbox <c>PinGlyphBox</c> 上，Viewbox 等比缩放几何）。
+    /// 几何坐标框仍是 <see cref="PinGlyphBounds"/>（9.793 × 14），显示时整体放大 **1.2 倍** ⇒ 窗口档
+    /// **11.75 × 16.8**，全屏档再乘独占的 1.3 ⇒ **15.275 × 21.84**。
+    /// <para>
+    /// **2026-12-18 用户令「感觉图标有点偏小了」**：中空之后只剩约 1.2 宽的轮廓笔画，视觉重量比旁边三颗
+    /// 实心字形轻一档，按 9.793 × 14 原尺寸画着看就偏小。几何坐标（字体等比缩来的那对，自检与单测钉住）
+    /// 一个数没动，只把显示框放大 1.2 倍 —— 笔画跟着粗一点，整排观感与其余三颗对得齐。
+    /// 斜 35° 时墨迹外接框约 19.3 × 20.5，35 见方的格仍装得下。
+    /// </para>
+    /// </summary>
+    private static readonly (double Width, double Height) WindowPinGlyph = (11.75, 16.8);
 
     /// <inheritdoc cref="WindowPinGlyph"/>
-    private static readonly (double Width, double Height) FullscreenPinGlyph = (12.731, 18.2);
+    private static readonly (double Width, double Height) FullscreenPinGlyph = (15.275, 21.84);
 
     /// <summary>
     /// 右上四颗（置顶＋三颗窗口命令）的**可见底、彼此的缝、贴角让位**，两档（2026-09-28 深夜第六批补批，

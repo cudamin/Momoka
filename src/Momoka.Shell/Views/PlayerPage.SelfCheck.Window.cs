@@ -255,6 +255,7 @@ public sealed partial class PlayerPage
         var report = new List<string>();
         var wrong = new List<string>();
         var reads = new List<(bool Pinned, string Bed, double Angle, string Name, bool Top)>();
+        var inks = new List<(double Rotation, double Blur, double Opacity, double OffsetY)?>();
 
         foreach (var pinned in new[] { false, true })
         {
@@ -262,6 +263,7 @@ public sealed partial class PlayerPage
             UpdateLayout();
 
             reads.Add((pinned, Fill(PinButton), Tilt(PinGlyphBox), PeerName(PinButton), _window.TopMost));
+            inks.Add(ReadPinInk());
         }
 
         // 底色那一支从调色板里现取（不写字面量）：2026-09-29 起两档都**不画底** —— 常亮那一档撤了，
@@ -292,19 +294,35 @@ public sealed partial class PlayerPage
         report.Add($"墨框 {box.Width:0.###}×{box.Height:0.###} 中心 {box.X + box.Width / 2:0.###},{box.Y + box.Height / 2:0.###}；"
             + $"实框 {PinGlyphBox.ActualWidth:0.###}×{PinGlyphBox.ActualHeight:0.###}（这一档要 {want.Width}×{want.Height}）");
 
-        // 墨框那一对是**窗口档**的尺寸，而且要与实框同尺度，两个理由：
+        // 墨框那一对是**几何坐标框**（`PinGlyphBounds`，窗口档 9.793 × 14），显示框（`WindowPinGlyph`）是它的
+        // 1.2 倍（2026-12-18「感觉图标有点偏小了」）；两个理由：
         // ① 它是从 MaterialIconsRound 的 push_pin 抠出来、**等比缩到 0~9.793 × 0~14** 的（不是字体的原始
         //    0~512 单位）—— PathIcon 不缩放几何，坐标比控件大，整颗就落在框外、屏上空白（2026-09-28 深夜
         //    第五批第一版的实测：白底上一个深色像素都没有；这一条就是为它钉的）。
-        // ② 全屏档的 1.3 落在外面的 Viewbox 上，所以墨框**不跟着变**，跟着变的是实框。
-        Want("图钉的墨框就是窗口档那一对（坐标与控件同尺度）",
-            Math.Abs(box.Width - WindowPinGlyph.Width) < 0.02
-            && Math.Abs(box.Height - WindowPinGlyph.Height) < 0.02);
+        // ② 全屏档的 1.3 落在外面的 Viewbox 上，所以几何框**不跟着变**，跟着变的是显示实框。
+        Want("图钉的墨框就是窗口档几何那一对（坐标与控件同尺度）",
+            Math.Abs(box.Width - PinGlyphBounds.Width) < 0.02
+            && Math.Abs(box.Height - PinGlyphBounds.Height) < 0.02);
         Want("图钉的实框是这一档那一对",
             Math.Abs(PinGlyphBox.ActualWidth - want.Width) < GeometrySlack
             && Math.Abs(PinGlyphBox.ActualHeight - want.Height) < GeometrySlack);
         Want("图钉的实框比可点的那一格小（40 的步进没被它撑开）",
             PinGlyphBox.ActualHeight < 40 - GeometrySlack);
+
+        // 中空与影子（2026-12-18 用户令「把播放页面的置顶按钮的图标改成中空的，顺便改下阴影」）：
+        // 几何是同一外轮廓 + 一条内孔（两条子路径、偶奇填充）；影子精灵的旋转跟着姿势走（斜 35° ↔ 立正），
+        // 且这一颗的模糊与不透明度是收紧后的那一档。影子的旋转与参数在合成树上，构建与单测都看不见它。
+        var hollow = PinGlyph.Data is PathGeometry { Figures.Count: 2 } pinGeometry
+            && pinGeometry.FillRule == FillRule.EvenOdd;
+        report.Add($"图钉几何：{(hollow ? "中空（两条子路径、偶奇填充）" : "不是中空双轮廓")}；"
+            + $"影子：未置顶 旋转 {inks[0]?.Rotation:0.#}°／模糊 {inks[0]?.Blur:0.##}／不透明 {inks[0]?.Opacity:0.##}，"
+            + $"已置顶 旋转 {inks[1]?.Rotation:0.#}°／模糊 {inks[1]?.Blur:0.##}／不透明 {inks[1]?.Opacity:0.##}"
+            + $"（要 {PinInkBlur}／{PinInkOpacity}）");
+        Want("置顶图钉是中空双轮廓（两条子路径、偶奇填充）", hollow);
+        Want("未置顶时影子跟着图钉斜", inks[0] is { } offInk && Math.Abs(offInk.Rotation - PinTiltDegrees) < 0.5);
+        Want("已置顶时影子立正", inks[1] is { } onInk && Math.Abs(onInk.Rotation) < 0.5);
+        Want("图钉影子用收紧后的模糊与不透明度", inks.All(ink => ink is { } value
+            && Math.Abs(value.Blur - PinInkBlur) < 0.01 && Math.Abs(value.Opacity - PinInkOpacity) < 0.01));
 
         // 只报不判：拍照裁图要按这个框定位，而它跟着字体、缩放和这一排别的控件走。
         report.Add($"按钮 {BoundsOf(PinButton).Width:0}×{BoundsOf(PinButton).Height:0} @ {BoundsOf(PinButton).Left:0},{BoundsOf(PinButton).Top:0}");

@@ -595,17 +595,17 @@ public sealed partial class PlayerPage
 
         // **四个**图标里的第四个：置顶那颗图钉。它 2026-09-28 深夜第五批换成了独占同一支字体的同一颗
         // （用户令「把集成模式右上角的置顶图标换成跟独占模式一样的」），尺寸于是跟三颗窗口命令分开量 —— 它是
-        // `PathIcon`、几何自己带比例、不吃 FontSize，报的是一对实框（`WindowPinGlyph`，窗口档 9.793 × 14
-        // ＝ 独占实拍的白核 9 × 14）。判据读的是**布局之后**的 `ActualWidth`／`ActualHeight`，不是 XAML 里
-        // 写的 `Width`：这一栏的可点格是 40 的步进，若这层布局没吃到那个数（Stretch 填满格、或外面套了别的
-        // 东西），只读设置值就会「写着 9.793、画出来却是 40」而这一关照样绿。
+        // `PathIcon`、几何自己带比例、不吃 FontSize，报的是一对显示实框（`WindowPinGlyph`，窗口档 11.75 × 16.8
+        // ＝ 几何框 9.793 × 14 的 1.2 倍，2026-12-18「感觉图标有点偏小了」放大）。判据读的是**布局之后**的
+        // `ActualWidth`／`ActualHeight`，不是 XAML 里写的 `Width`：这一栏的可点格是 40 的步进，若这层布局没吃到
+        // 那个数（Stretch 填满格、或外面套了别的东西），只读设置值就会「写着 11.75、画出来却是 40」而这一关照样绿。
         var pinWant = BigChrome ? FullscreenPinGlyph : WindowPinGlyph;
 
         report.Add($"置顶图钉：实框 {PinGlyphBox.ActualWidth:0.###}×{PinGlyphBox.ActualHeight:0.###}"
             + $"（写的是 {PinGlyphBox.Width:0.###}×{PinGlyphBox.Height:0.###}；这一档要 "
             + $"{pinWant.Width}×{pinWant.Height}；里面那份几何是 {PinGlyph.Data?.Bounds.Width:0.###}×"
             + $"{PinGlyph.Data?.Bounds.Height:0.###}）");
-        Want("置顶那颗图钉是这一档那一对实框（窗口档 9.793×14，与独占实拍同数）",
+        Want("置顶那颗图钉是这一档那一对实框（窗口档 11.75×16.8＝几何 9.793×14 的 1.2 倍）",
             Math.Abs(PinGlyphBox.ActualWidth - pinWant.Width) < GeometrySlack
             && Math.Abs(PinGlyphBox.ActualHeight - pinWant.Height) < GeometrySlack);
         Want("置顶那颗图钉的实框比它自己那一格小（40 的步进没有被拉伸填满）",
