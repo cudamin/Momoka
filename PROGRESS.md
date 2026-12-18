@@ -1,3 +1,12 @@
+## 2026-12-18 订阅列表封面悬停去掉放大动画
+
+- **用户令**：「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」。
+- **改动（`3b76298`）**：`MoviePilotSubscriptionPoster.xaml/.cs` 删除封面图片的 `PosterMotion` 缩放变换与 Storyboard 缩放分支；悬停与聚焦只压暗罩、露出管理按钮，按下保留回弹，悬停预览、点击和菜单照旧。主页两排、订阅列表页、订阅海报墙与搜索匹配共用此封面，全部生效。`ShellNavigationProbe.Subscriptions` 的悬停检查改为等暗罩落定后同时断言 `Zoom` 恒 1 与图片容器屏幕边界不变；`HoverMotionTests` 新增契约，`MoviePilotMediaManagementTests` 更新探针契约。同步 `docs/MoviePilot订阅.md`、`docs/前端一致性.md` 与[待交付批次 288](docs/待交付批次.md#288-订阅列表封面悬停去掉放大动画2026-12-18主树-master-3b76298待统一验收)。
+- **验证**：Shell/x64 与 `Momoka.Tests` Release 编译 0 警告 0 错误；`Momoka.PageContractTests` 535/535；主测试 5973 项通过 5972、失败 1（既有：`弹幕：字号缩放说明采用 2K 基准…` 断言旧句而 `docs/弹幕与快捷键.md` 已由 `31a94b9` 改写，不在本条改动面），相关 `NeutralFeedbackTests`+`MoviePilotMediaManagementTests` 99/99；`--probe-section moviepilot --screen=-2` 40 项、通过 39，目标「MoviePilot 订阅分区、封面与管理操作」通过，唯一红「主页媒体库与订阅混排、显隐及偏好恢复 — 订阅混排的轮播折叠阈值漂移：1128.8 → 0.0」在 `artifacts/probes/probe-baseline.json` 已记为失败（既有）；`dotnet format whitespace --verify-no-changes` 退出 0，`check-docs.py` 222 文件 0 断链，`check-agent-docs.py` 0 问题，`check-doc-commands.ps1` 222 文档 210 代码块 0 问题。
+- **截图**：`artifacts/verification/20261218-subscription-hover/mp-subscription-hover-screen.png`（实屏）与 `mp-subscription-hover.png`（窗口内），悬停第一张订阅封面时只压暗罩并显示右下管理按钮、尺寸与相邻卡一致；同目录归档探针报告与摘要。
+- **发布与快捷方式**：标准发布 `tools/publish.ps1 -NoArchive -Shortcut` 在本机被安全删除沙箱拦在清理旧 `artifacts/publish/win-x64` 之前（`C:\WINDOWS\TEMP\codebuddy-safe-delete-bulk` EPERM），正式目录 551 文件未动；依「本地桌面体验」改跑 `tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-subscription-still -Shortcut -ShortcutName '订阅封面静止'` 成功：552 个文件、296.2 MB、`desktopPreview:true`、`omittedLibMpv:false`，桌面 `C:\Users\89400\Desktop\订阅封面静止.lnk` 指向 `artifacts\desktop-preview-subscription-still\publish\win-x64\Momoka.exe`（生成于 2026-12-18 18:10）；`Momoka.dll` SHA-256 `54A71F2674F52286F33A111BE161DFE5F29904D8055A92456B2CC797B5B2695C`，`Momoka.exe` `F4A48A3441344115B83B8A899E95D10858C08659CBCE0AEED03FBA7022C10BD0`。未覆盖主树 `Momoka.lnk`。
+- **未验／边界**：真实指针移动（探针使用 `SetHovered` 合成悬停）与按下回弹手感、五套深色／跟随系统／高对比度／窄窗实屏待统一验收；未做真实服务或播放。主树原有未提交的 `.claude`、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 改动未纳入本提交。
+
 ## 2026-12-18 打格子失败与超时的诊断日志（修复）
 
 - **用户报告**：「打格子失败诊断日志里怎么没有警告或者错误日志？ 修复」。核对本机 0.4.6 日志：`app-20261218*.log` 四份中 `scrobbling` 分类 0 条，而 `scrobbling-records.json` 最后一条为 15:32（UTC 07:32）《被放逐的作弊赋予魔术师享受随心所欲的第二人生。》第 11 集「查询作品超时，已跳过同步」（Failed）。原因：`SyncBangumiAsync` 中 Bangumi 单集核对与写入两个 `RunStageAsync` 失败回调仍调用只记录／通知、不写日志的旧 `RecordIssue`；其余匹配／跳过路径已写日志。
