@@ -17,6 +17,8 @@ namespace Momoka.Shell.Views
 
         internal HoverWatch(Action<bool> reveal) => _reveal = reveal;
 
+        internal HoverWatch(FrameworkElement target, Action<bool> reveal) : this(reveal) { }
+
         internal bool Watching { get; private set; }
 
         internal void Enter()
@@ -45,16 +47,21 @@ namespace Momoka.Shell.Views
         private readonly PreviewScrollWatch _hoverScrollWatch;
         private bool _live = true;
         private bool _hovered;
+        private bool _snapHoverOverlay;
+        private bool _maskLifted;
         private bool _pressed;
         private bool _previewOpen;
 
         internal int AnimateCalls { get; private set; }
+        internal bool LastAnimateSnap { get; private set; }
+        internal bool LastAnimateLifted { get; private set; }
         internal int PreviewOpens { get; private set; }
         internal bool HoverOverlay => _hovered;
         internal bool DwellPending => _hoverDwell.IsPending;
         internal bool DwellReady => _hoverDwell.IsReady;
         internal bool TimerRunning => _hoverDwellTimer?.IsRunning == true;
         internal double TimerIntervalMs => _hoverDwellTimer?.Interval.TotalMilliseconds ?? 0;
+        private FrameworkElement Root => this;
         internal FrameworkElement Art { get; } = new() { ActualWidth = 160, ActualHeight = 240 };
 
         internal PosterCard()
@@ -63,10 +70,15 @@ namespace Momoka.Shell.Views
             _previewOpen = false;
             _watch = new HoverWatch(up =>
             {
+                var snap = _snapHoverOverlay;
+                _snapHoverOverlay = false;
                 _hovered = up;
-                if (up) return;
-                CancelHoverDwell();
-                AnimateCalls++;
+                if (!up)
+                {
+                    _maskLifted = false;
+                    CancelHoverDwell();
+                }
+                AnimateCard(snap);
             });
             _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
         }
@@ -82,7 +94,13 @@ namespace Momoka.Shell.Views
         internal void Scroll() => OnSurfaceScrolled();
         internal void FireTimer() => _hoverDwellTimer?.Fire();
 
-        private void AnimateCard() => AnimateCalls++;
+        private void AnimateCard(bool snapOverlay = false)
+        {
+            AnimateCalls++;
+            LastAnimateSnap = snapOverlay;
+            // Mirrors production lift/zoom conditions; real Storyboard runs only in the Shell.
+            LastAnimateLifted = _hoverDwell.IsReady || _previewOpen || _maskLifted;
+        }
         private Task OpenPreviewAfterDetailsAsync()
         {
             PreviewOpens++;

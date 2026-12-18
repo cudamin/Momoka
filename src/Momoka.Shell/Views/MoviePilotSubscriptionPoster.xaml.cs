@@ -34,14 +34,18 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private MoviePilotSubscriptionCard? _requestedCard;
     private bool _live;
     private bool _hovered;
+
+    /// <summary>滚动同步出来的遮罩透明度要立即落定，不等待 240ms 淡入；由下一次 _watch 回调消费。</summary>
+    private bool _snapHoverShade;
     private bool _focused;
     private bool _pressed;
+    private const double HoverShadeOpacity = 0.78;
 
     public MoviePilotSubscriptionPoster()
     {
         InitializeComponent();
         _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
-        _watch = new HoverWatch(Root, SetHovered);
+        _watch = new HoverWatch(Root, OnHoverRevealed);
         Root.AddHandler(PointerPressedEvent, new PointerEventHandler(OnPressed), true);
         Root.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnReleased), true);
@@ -125,7 +129,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void OnPointerEntered(object sender, PointerRoutedEventArgs args)
     {
         PointerEntries++;
-        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !HoverScrollSensor.AllowsPointer()) return;
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !HoverScrollSensor.AllowsPointer())
+        {
+            RevealScrollMask();
+            return;
+        }
         _watch.Enter();
         OnPointerMoved(sender, args);
     }
@@ -148,7 +156,16 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         Animate();
     }
     private void OnReleased(object sender, PointerRoutedEventArgs args) { _pressed = false; Animate(); }
-    internal void SetHovered(bool value)
+    internal void SetHovered(bool value) => ApplyHovered(value, snapOverlay: false);
+
+    private void OnHoverRevealed(bool up)
+    {
+        var snap = _snapHoverShade;
+        _snapHoverShade = false;
+        ApplyHovered(up, snap);
+    }
+
+    private void ApplyHovered(bool value, bool snapOverlay)
     {
         _hovered = value;
         SubscriptionMore.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
@@ -158,21 +175,22 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             _previewDwell.Reset();
             SchedulePreviewClose();
         }
-        Animate();
+        Animate(snapOverlay);
     }
 
-    private void Animate()
+    private void Animate(bool snapOverlay = false)
     {
-        // 2026-12-18 用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」：悬停与聚焦只压暗罩、
-        // 露出管理按钮，按下仍有回弹；封面图片不再缩放。
+        // 2026-12-18 用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」：悬停、聚焦与滚动露出遮罩时
+        // 只压暗罩、露出管理按钮，按下仍有回弹；封面图片不再缩放。
         var fromPress = PressMotion.ScaleX;
         var fromShade = HoverShade.Opacity;
         _motion?.Stop();
         _motion = null;
+        // 半秒静止只说明何时弹预览；滚动经过封面时遮罩立即落定。
         var active = _hovered || _focused;
         var enabled = HomeMotion.AnimationsEnabled;
         var press = enabled && _pressed ? 0.985 : 1;
-        var shade = _hovered ? 0.78 : 0;
+        var shade = _hovered ? HoverShadeOpacity : 0;
         // 与媒体库封面使用相同的暗罩和过渡，关闭动画后仍提供悬停反馈。
         Art.Style = (Style)Application.Current.Resources["EgFrameStyle"];
         void Settle()
@@ -181,6 +199,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             HoverShade.Opacity = shade;
         }
         if (!_live || XamlRoot is null || !enabled) { Settle(); return; }
+        if (snapOverlay) { Settle(); return; }
         if (Math.Abs(fromPress - press) < 0.0001 && Math.Abs(fromShade - shade) < 0.0001) { Settle(); return; }
         var board = new Storyboard();
         var duration = _pressed ? 90 : active ? 240 : 180;
@@ -197,15 +216,55 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     }
 
     /// <summary>
-    /// 卡片所在的任一滚动改变时撤掉悬停与静止计时；静止指针不会因为内容滚过而开始新的半秒等待。
+    /// 卡片所在的任一滚动改变时：按物理光标同步遮罩（停在哪张封面就立即亮哪张），
+    /// 同时取消静止计时与关闭预览。静止指针要等真实移动后才重新开始半秒预览计时。
     /// </summary>
     private void OnSurfaceScrolled()
     {
         HoverScrollSensor.Scrolled();
-        if (!_hovered && !_previewDwell.IsPending && !_previewDwell.IsReady) return;
+        if (_previewOpen) ClosePreview(immediately: true);
         _previewDwellTimer?.Stop();
         _previewDwell.Cancel();
-        if (_hovered) _watch.Leave();
+        var over = _live && Card is not null && HoverScrollSensor.TryReadPointerOver(Root, out _);
+        if (over)
+        {
+            if (!_hovered)
+            {
+                _snapHoverShade = true;
+                try { _watch.Enter(); } finally { _snapHoverShade = false; }
+                return;
+            }
+            if (Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001) Animate(snapOverlay: true);
+            return;
+        }
+        if (_hovered)
+        {
+            _snapHoverShade = true;
+            try { _watch.Leave(); } finally { _snapHoverShade = false; }
+        }
+    }
+
+    /// <summary>滚动闸门未放行时由补发的进入／移动事件走到这里：保留遮罩，但不开始半秒计时。</summary>
+    private void RevealScrollMask()
+    {
+        _previewDwellTimer?.Stop();
+        _previewDwell.Cancel();
+        if (!HoverScrollSensor.TryReadPointerOver(Root, out _))
+        {
+            if (_hovered)
+            {
+                _snapHoverShade = true;
+                try { _watch.Leave(); } finally { _snapHoverShade = false; }
+            }
+            return;
+        }
+        if (!_hovered)
+        {
+            _snapHoverShade = true;
+            try { _watch.Enter(); } finally { _snapHoverShade = false; }
+            return;
+        }
+        if (Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001) Animate(snapOverlay: true);
     }
 
     /// <summary>鼠标移动才重计时；触控与触控笔不弹预览，菜单和按压期间也不开始计时。</summary>
@@ -213,7 +272,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         if (!_live || Card is null) return;
         if (args.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
-        if (!HoverScrollSensor.AllowsPointer()) return;
+        if (!HoverScrollSensor.AllowsPointer())
+        {
+            RevealScrollMask();
+            return;
+        }
         _watch.Enter();
         if (_previewOpen) return;
         var point = args.GetCurrentPoint(Root);
@@ -347,7 +410,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void ResetMotion()
     {
         _watch?.Leave();
-        _hovered = _focused = _pressed = false;
+        _hovered = _focused = _pressed = _snapHoverShade = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;
         _motion?.Stop(); _motion = null;
         PressMotion.ScaleX = PressMotion.ScaleY = 1;

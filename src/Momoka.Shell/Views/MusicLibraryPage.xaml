@@ -80,12 +80,14 @@
                     Background="{ThemeResource EgSurfaceAltBrush}"
                     CornerRadius="{StaticResource EgSmallArtworkCornerRadius}"
                     VerticalAlignment="Center">
-                    <Grid>
+                    <Grid Background="Transparent">
                         <FontIcon
                             FontSize="18"
                             Foreground="{ThemeResource EgTextFaintBrush}"
                             Glyph="&#xE8D6;" />
                         <Image local:CardArtwork.Item="{x:Bind Mode=OneWay}" Stretch="UniformToFill" />
+                        <Border x:Name="TrackHoverShade" Background="{ThemeResource EgScrimBrush}" IsHitTestVisible="False" Opacity="0"
+                            Loaded="OnCoverShadeLoaded" Unloaded="OnCoverShadeUnloaded" />
                     </Grid>
                 </Border>
 
@@ -120,12 +122,14 @@
             <ItemContainer CornerRadius="{StaticResource EgPosterCornerRadius}" Width="{x:Bind CardWidth, Mode=OneWay}">
                 <Grid RowSpacing="10" RowDefinitions="Auto,Auto">
                     <Border Height="{x:Bind CardWidth, Mode=OneWay}" Style="{StaticResource EgFrameStyle}">
-                        <Grid>
+                        <Grid Background="Transparent">
                             <FontIcon
                                 FontSize="30"
                                 Foreground="{ThemeResource EgTextFaintBrush}"
                                 Glyph="{x:Bind Glyph, Mode=OneWay}" />
                             <Image local:CardArtwork.Item="{x:Bind Mode=OneWay}" Stretch="UniformToFill" />
+                            <Border x:Name="TileHoverShade" Background="{ThemeResource EgScrimBrush}" IsHitTestVisible="False" Opacity="0"
+                                Loaded="OnCoverShadeLoaded" Unloaded="OnCoverShadeUnloaded" />
                         </Grid>
                     </Border>
                     <StackPanel Grid.Row="1" Spacing="4">

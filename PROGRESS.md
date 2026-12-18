@@ -1,3 +1,10 @@
+## 2026-12-18 合并封面遮罩与滚动同步批次到 master（订阅封面不放大）
+
+- **合并**：按用户令「合并」将 WorkBuddy 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-508e6b5b` 的提交 `7c5c40c`、`ad93921` 合入本地 `master`（基线 `432faec`），解决 `MoviePilotSubscriptionPoster.xaml.cs`、`PROGRESS.md`、`docs/待交付批次.md` 冲突。`7c5c40c` 带入共享物理光标命中 `HoverScrollSensor.TryReadPointerOver`、`HoverMask` 与音乐曲目行／封面墙暗罩、`PosterCard` 与订阅封面滚动即时遮罩；`ad93921` 带入 `PosterCard` 滚动遮罩时恢复整卡 1.03 与封面 1.045 放大。
+- **冲突取舍**：保留主树 2026-12-18 稍后用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」（`3b76298`）：`MoviePilotSubscriptionPoster` 不恢复 `PosterMotion`／`Zoom` 放大，悬停与滚动只显示暗罩、「更多」键和按下回弹，滚动即时同步遮罩后仍须真实移动并静止 500ms 才弹预览；`PosterCard` 的滚动放大按分支原样保留。订阅探针、页面契约、`SubscriptionHoverTests`／fixture 一并改为断言遮罩而不放大；`docs/MoviePilot订阅.md`、`docs/前端一致性.md`、`docs/开发与验证.md` 与[待交付批次 289](docs/待交付批次.md#289-封面遮罩与滚动即时同步音乐封面暗罩2026-12-18已合入本地-master待统一验收) 同步。
+- **验证（合并后主树）**：Shell/x64 Release 0 警告 0 错误；`Momoka.SidebarPreviewTests` 72/72（含 `PosterCard` 滚动放大、音乐遮罩与订阅封面只显示遮罩不放大回归）；`Momoka.PageContractTests` 536/536；主测试 5973 项通过 5972、失败 1（既有「弹幕：字号缩放说明采用 2K 基准」文案断言，与本次无关）；`dotnet format whitespace --verify-no-changes` 退出 0，`check-docs.py` 222 文件 0 断链，`check-agent-docs.py` 0 问题；`--probe-section moviepilot --screen=-2` 目标「MoviePilot 订阅分区、封面与管理操作」通过，总 40 项通过 36：1 项为 `artifacts/probes/probe-baseline.json` 既有红「主页媒体库与订阅混排…」，3 项为 `SearchHost.exe`（pid 9248）遮挡造成的截图/像素环境红，均与本次无关。分支侧原始验证记录见下方两条 2026-12-18 条目。
+- **未验／边界**：真实鼠标滚轮、订阅封面悬停/滚动观感、五主题与宽窄／DPI 实屏待统一验收；合并后的桌面体验件未重新发布，主树 `Momoka.lnk` 与正式目录未动，未推送。来源工作树 `master-508e6b5b` 与桌面 `封面滚动悬停.lnk` 暂保留（其它会话可能仍在使用），确认会话退出后再按清理规则处理。主树原有未提交的 `.claude`、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 改动未纳入合并。
+
 ## 2026-12-18 订阅列表封面悬停去掉放大动画
 
 - **用户令**：「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」。
@@ -6,6 +13,29 @@
 - **截图**：`artifacts/verification/20261218-subscription-hover/mp-subscription-hover-screen.png`（实屏）与 `mp-subscription-hover.png`（窗口内），悬停第一张订阅封面时只压暗罩并显示右下管理按钮、尺寸与相邻卡一致；同目录归档探针报告与摘要。
 - **发布与快捷方式**：标准发布 `tools/publish.ps1 -NoArchive -Shortcut` 在本机被安全删除沙箱拦在清理旧 `artifacts/publish/win-x64` 之前（`C:\WINDOWS\TEMP\codebuddy-safe-delete-bulk` EPERM），正式目录 551 文件未动；依「本地桌面体验」改跑 `tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-subscription-still -Shortcut -ShortcutName '订阅封面静止'` 成功：552 个文件、296.2 MB、`desktopPreview:true`、`omittedLibMpv:false`，桌面 `C:\Users\89400\Desktop\订阅封面静止.lnk` 指向 `artifacts\desktop-preview-subscription-still\publish\win-x64\Momoka.exe`（生成于 2026-12-18 18:10）；`Momoka.dll` SHA-256 `54A71F2674F52286F33A111BE161DFE5F29904D8055A92456B2CC797B5B2695C`，`Momoka.exe` `F4A48A3441344115B83B8A899E95D10858C08659CBCE0AEED03FBA7022C10BD0`。未覆盖主树 `Momoka.lnk`。
 - **未验／边界**：真实指针移动（探针使用 `SetHovered` 合成悬停）与按下回弹手感、五套深色／跟随系统／高对比度／窄窗实屏待统一验收；未做真实服务或播放。主树原有未提交的 `.claude`、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 改动未纳入本提交。
+
+## 2026-12-18 滚动露出的遮罩恢复轻微放大（批次 285 补修，分支待合并、待统一验证）
+
+- **用户令**：「滚动时，鼠标刚好在封面上触发遮罩，封面稍微放大的动画怎么没了」。
+- **改动**：
+  - `PosterCard` 新增 `_maskLifted`：滚动经过封面时 `SnapReveal`／`OnSurfaceScrolled` 在保留遮罩、跳过 240ms 淡入的同时，让整卡 1.03 与封面 1.045 的撑开动画继续按 240ms（BackEase 抬起）播放；离开封面、换卡、卸载、播放移除与复位清掉标记。普通指针进入仍按 2026-11-14 规则等静止 500ms 才放大并弹预览；滚动停止后静止指针仍不启动 500ms 计时，真实移动后才重新计时预览。
+  - `MoviePilotSubscriptionPoster` 移除 `_lifted`／`_maskOnly` 拆分，放大重新跟随 `_hovered || _focused`；滚动按物理光标露出的遮罩立即可见并带 1.045 放大动画（`_snapHoverShade` 只跳过遮罩淡入），滚走收回；预览仍只在真实移动并静止 500ms 后弹出。音乐封面遮罩无放大，维持上一轮行为。
+- **验证结果**：Shell Release/x64 0 警告 0 错误；`Momoka.SidebarPreviewTests` 72/72（新增普通悬停仍等 500ms 才放大回归，并校验滚动遮罩的放大活动态与离开复位）；`Momoka.PageContractTests` 535/535（同步契约断言并移除旧 `_lifted`／`_maskOnly`）；`Momoka.Tests` 5970/5970。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-zoom -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C://Users//89400//Desktop//封面滚动悬停.lnk` 指向 `artifacts\desktop-preview-zoom\publish\win-x64\Momoka.exe`。`Momoka.exe` SHA-256 `E46E8AE0D8B9809A2526B8709A10C4BA3973E684752EB530EBD709A99B6A7B85`；`Momoka.dll` SHA-256 `2341D6DE4F817EDCE80A7774713484CEB32CC9E7354019ED8A7C6BC9F166F418`；`Momoka.Core.dll` SHA-256 `0B2F1FE68D798B13E53C238362D6860F463A5422B3ECEDD0FA7DDDD03F2DCD29`。主树 `Momoka.lnk` 与正式发布目录未动。
+- **未验／边界**：真实滚轮与实屏观感仍需用户用桌面快捷方式实机验收（先完全退出旧 `Momoka.exe`，单实例互斥）。体验件仅供本地界面体验，不代表闸门 3/4 或播放验收；未合入主树、未推送，主树 `Momoka.lnk` 未动。
+
+## 2026-12-18 订阅封面与音乐封面遮罩及滚动即时同步（分支待合并、待统一验证）
+
+- **用户令**：①「订阅媒体列表和音乐媒体列表也要显示遮罩」；②「修复滚动时遮罩显示会有延迟的问题」。
+- **改动**：
+  - 共享物理光标命中：`HoverScrollSensor.TryReadPointerOver` 把屏幕坐标换算到目标元素矩形，滚动每一拍都能判断指针当前压在哪张封面上。
+  - `PosterCard`：`OnSurfaceScrolled` 不再只取消静止计时；内容滚到静止指针下方立即 `SnapReveal()` 亮遮罩、滚走立即 `_watch.Leave()` 收回。`AnimateCard(snapOverlay)` 滚动时直接落定遮罩与按钮不透明度（跳过 240ms 淡入），整卡放大仍按原节奏过渡。滚动闸门挡住补发进入／移动事件时只走 `SnapReveal()`，普通指针进入仍是原动画与 500ms 静止计时。
+  - `MoviePilotSubscriptionPoster`：把「遮罩／更多键」（`_hovered`）与「放大」（`_lifted`）拆开。`OnSurfaceScrolled` 按物理光标立即保留／显示遮罩，同时取消 500ms 计时、清掉放大并关闭已开预览；真实指针移动通过闸门后恢复放大并重新计时 500ms 再开预览；`RevealScrollMask()` 处理闸门未放行时的进入／移动事件；`Animate(snapOverlay)` 滚动时遮罩直接落定。`SetHovered` 探针入口仍保持立即放大。
+  - 音乐库：新增 `HoverMask`（0.78 `EgScrimBrush`，指针进入显示、离开收回、`PreviewScrollWatch` 驱动滚动即时切换）与 `MusicLibraryPage.Hover.cs`。`MusicLibraryPage.xaml` 的曲目行 44 DIP 缩略图（`TrackHoverShade`）与封面墙方形封面（`TileHoverShade`）各挂一层 `IsHitTestVisible=False` 暗罩，`Loaded` 接入、真离树（`XamlRoot=null`）释放；封面 `Grid` 设透明背景保证整块命中。
+- **测试**：`Momoka.SidebarPreviewTests` 新增/扩展 7 条：PosterCard 滚动当拍亮起/物理滚走收回/不启动计时，提取真实 `MoviePilotSubscriptionPoster` 指针与滚动处理跑「滚动只遮罩、真实移动 500ms 才放大预览、已开预览随滚动关闭」，`HoverMask` 真实指针与滚动切换及页面接入/释放；`HoverMotionTests` 更新滚动契约并新增音乐暗罩模板/接入契约；`NeutralFeedbackTests` 调整 PosterCard 构造动画调用断言。
+- **验证结果**：Shell Release/x64 0 警告 0 错误；`Momoka.SidebarPreviewTests` 71/71；`Momoka.PageContractTests` 535/535；`Momoka.Tests` 5970/5970（最终源码重跑）；`Momoka.MusicArtworkTests` 39/39；`Momoka.MusicViewModelTests` 61/61；`Momoka.NavigationStateTests` 30/30。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-20261218 -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 指向 `artifacts\desktop-preview-20261218\publish\win-x64\Momoka.exe`。`Momoka.exe` SHA-256 `85918784484D3C410FE11B87CAD158BC025B945B74CD98EB5AA372662188118D`；`Momoka.dll` SHA-256 `15D4557B711B4E9317D702D5EA3D44E081D99156B5B316AD5B68DB4AE6422A19`。主树 `Momoka.lnk` 与正式发布目录未动。
+- **未验／提醒**：真实鼠标滚轮与实屏观感待用户用桌面体验快捷方式验收；应用全机单实例互斥，验收前须完全退出旧 `Momoka.exe`。未合入当前主树 `master`、未推送；体验件缺 `libmpv-2.dll`，只作本地交互体验，不代表完整播放验收或发布闸门 3/4。
 
 ## 2026-12-18 打格子失败与超时的诊断日志（修复）
 
