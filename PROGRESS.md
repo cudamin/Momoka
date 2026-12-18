@@ -1,3 +1,13 @@
+## 2026-12-18 滚动露出的遮罩恢复轻微放大（批次 285 补修，分支待合并、待统一验证）
+
+- **用户令**：「滚动时，鼠标刚好在封面上触发遮罩，封面稍微放大的动画怎么没了」。
+- **改动**：
+  - `PosterCard` 新增 `_maskLifted`：滚动经过封面时 `SnapReveal`／`OnSurfaceScrolled` 在保留遮罩、跳过 240ms 淡入的同时，让整卡 1.03 与封面 1.045 的撑开动画继续按 240ms（BackEase 抬起）播放；离开封面、换卡、卸载、播放移除与复位清掉标记。普通指针进入仍按 2026-11-14 规则等静止 500ms 才放大并弹预览；滚动停止后静止指针仍不启动 500ms 计时，真实移动后才重新计时预览。
+  - `MoviePilotSubscriptionPoster` 移除 `_lifted`／`_maskOnly` 拆分，放大重新跟随 `_hovered || _focused`；滚动按物理光标露出的遮罩立即可见并带 1.045 放大动画（`_snapHoverShade` 只跳过遮罩淡入），滚走收回；预览仍只在真实移动并静止 500ms 后弹出。音乐封面遮罩无放大，维持上一轮行为。
+- **验证结果**：Shell Release/x64 0 警告 0 错误；`Momoka.SidebarPreviewTests` 72/72（新增普通悬停仍等 500ms 才放大回归，并校验滚动遮罩的放大活动态与离开复位）；`Momoka.PageContractTests` 535/535（同步契约断言并移除旧 `_lifted`／`_maskOnly`）；`Momoka.Tests` 5970/5970。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-zoom -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C://Users//89400//Desktop//封面滚动悬停.lnk` 指向 `artifacts\desktop-preview-zoom\publish\win-x64\Momoka.exe`。`Momoka.exe` SHA-256 `E46E8AE0D8B9809A2526B8709A10C4BA3973E684752EB530EBD709A99B6A7B85`；`Momoka.dll` SHA-256 `2341D6DE4F817EDCE80A7774713484CEB32CC9E7354019ED8A7C6BC9F166F418`；`Momoka.Core.dll` SHA-256 `0B2F1FE68D798B13E53C238362D6860F463A5422B3ECEDD0FA7DDDD03F2DCD29`。主树 `Momoka.lnk` 与正式发布目录未动。
+- **未验／边界**：真实滚轮与实屏观感仍需用户用桌面快捷方式实机验收（先完全退出旧 `Momoka.exe`，单实例互斥）。体验件仅供本地界面体验，不代表闸门 3/4 或播放验收；未合入主树、未推送，主树 `Momoka.lnk` 未动。
+
 ## 2026-12-18 订阅封面与音乐封面遮罩及滚动即时同步（分支待合并、待统一验证）
 
 - **用户令**：①「订阅媒体列表和音乐媒体列表也要显示遮罩」；②「修复滚动时遮罩显示会有延迟的问题」。

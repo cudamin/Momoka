@@ -10,7 +10,7 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
-        Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上只显示遮罩，重新移动并静止500ms才放大预览", () =>
+        Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上显示遮罩与轻微放大，重新移动并静止500ms才预览", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);
 
@@ -18,6 +18,7 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             Assert.True(card.HoverOverlay, "滚动经过封面应立即可见操作层遮罩");
             Assert.True(card.LastAnimateSnap, "滚动露出的遮罩必须跳过淡入直接落定");
+            Assert.True(card.LastAnimateLifted, "滚动露出的遮罩应同时带出轻微放大动画");
             Assert.Equal(1, card.AnimateCalls);
             scroll.RaiseViewChanged();
             card.TestEnter(HoverPointerEvent());
@@ -76,6 +77,7 @@ internal static partial class Program
             Assert.False(card.TimerRunning);
             Assert.Equal(2, card.AnimateCalls);
             Assert.True(card.LastAnimateSnap, "滚动时保留的遮罩应直接落定");
+            Assert.True(card.LastAnimateLifted, "滚动开始后遮罩应保持轻微放大反馈");
 
             // 旧计时器迟到触发也不能在滚动停下来后把预览弹出来。
             HoverTestClock.Now += 400;
@@ -149,6 +151,7 @@ internal static partial class Program
             Assert.False(card.TimerRunning);
             Assert.Equal(2, card.AnimateCalls);
             Assert.True(card.LastAnimateSnap);
+            Assert.True(card.LastAnimateLifted, "ScrollView 滚动时遮罩应带轻微放大动画");
 
             // 滚动停下时指针恰好停在新封面上：补发的进入/移动事件只显示遮罩，不能开始新的半秒计时。
             HoverTestClock.Now += 1000;
@@ -206,6 +209,7 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             Assert.True(card.HoverOverlay);
             Assert.True(card.LastAnimateSnap);
+            Assert.True(card.LastAnimateLifted, "静止指针下滚来的封面应立即带轻微放大动画");
             Assert.Equal(1, card.AnimateCalls);
             Assert.False(card.DwellPending);
             Assert.False(card.TimerRunning);
@@ -215,6 +219,7 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             Assert.False(card.HoverOverlay);
             Assert.True(card.LastAnimateSnap);
+            Assert.False(card.LastAnimateLifted, "滚走后应收回轻微放大");
             Assert.Equal(2, card.AnimateCalls);
 
             // 内容再滚回指针下方：再次立即亮起，仍不启动静止计时（指针坐标没变）。
@@ -222,9 +227,24 @@ internal static partial class Program
             scroll.RaiseViewChanged();
             Assert.True(card.HoverOverlay);
             Assert.True(card.LastAnimateSnap);
+            Assert.True(card.LastAnimateLifted, "再次滚回封面应重新带出轻微放大动画");
             Assert.Equal(3, card.AnimateCalls);
             Assert.False(card.DwellPending);
             Assert.False(card.TimerRunning);
+        });
+
+        Test("封面悬停：普通指针进入仍先等静止半秒放大，不走滚动遮罩的即时放大", () =>
+        {
+            var (card, _) = NewHoverCard(20, 30);
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "普通悬停应立即显示遮罩");
+            Assert.False(card.LastAnimateLifted, "普通悬停不得跳过静止半秒提前放大");
+            Assert.True(card.DwellPending && card.TimerRunning);
+            HoverTestClock.Now += 500;
+            card.FireTimer();
+            Assert.True(card.DwellReady);
+            Assert.True(card.LastAnimateLifted, "静止半秒后才放大并预览");
+            Assert.Equal(1, card.PreviewOpens);
         });
 
         Test("封面滚动悬停：触控/笔不启动静止计时，滚轮后的静止指针不能被当成移动", () =>

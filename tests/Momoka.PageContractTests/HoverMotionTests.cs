@@ -30,8 +30,9 @@ internal static class HoverMotionTests
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("private const double HoverScale = 1.03;", source);
             Assert.Contains("var actionsVisible = _hovered || keyboardFocused;", source);
-            Assert.Contains("var lifted = _hoverDwell.IsReady || _previewOpen;", source);
-            Assert.Contains("var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen;", source);
+            Assert.Contains("private bool _maskLifted;", source);
+            Assert.Contains("var lifted = _hoverDwell.IsReady || _previewOpen || _maskLifted;", source);
+            Assert.Contains("var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen || _maskLifted;", source);
             Assert.Contains("new BackEase", source);
             Assert.Contains("XamlCompInterop", source);
             Assert.Contains("6de91fe", source);
@@ -100,9 +101,17 @@ internal static class HoverMotionTests
             Assert.Contains("HoverScrollSensor.Scrolled();", scrolled);
             Assert.Contains("HoverScrollSensor.TryReadPointerOver(Root, out _)", scrolled);
             Assert.Contains("SnapReveal();", scrolled);
+            Assert.Contains("_maskLifted = true;", scrolled);
             Assert.Contains("CancelHoverDwell();", scrolled);
             Assert.Contains("AnimateCard(snapOverlay: true);", scrolled);
             Assert.Contains("_watch.Leave();", scrolled);
+            var snapReveal = Block(poster, "private void SnapReveal()");
+            Assert.Contains("_maskLifted = true;", snapReveal);
+            Assert.Contains("_snapHoverOverlay = true;", snapReveal);
+            Assert.Contains("_watch.Enter();", snapReveal);
+            Assert.Contains("_maskLifted = false;", Block(poster, "private void ResetMotion()"));
+            var watchCtor = poster[poster.IndexOf("_watch = new HoverWatch(", StringComparison.Ordinal)..poster.IndexOf("_focus = new FocusWatch(", StringComparison.Ordinal)];
+            Assert.Contains("_maskLifted = false;", watchCtor);
             var entered = Block(poster, "private void OnPointerEntered(");
             Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
             Assert.Contains("SnapReveal();", entered);
@@ -136,26 +145,30 @@ internal static class HoverMotionTests
             Assert.Contains("_previewDwell.Cancel();", subScrolled);
             Assert.Contains("_watch.Enter();", subScrolled);
             Assert.Contains("_watch.Leave();", subScrolled);
-            Assert.Contains("_lifted = false;", subScrolled);
             Assert.Contains("Animate(snapOverlay: true);", subScrolled);
             Assert.Contains("if (_previewOpen) ClosePreview(immediately: true);", subScrolled);
+            var subReveal = Block(subscription, "private void RevealScrollMask()");
+            Assert.Contains("_snapHoverShade = true;", subReveal);
+            Assert.Contains("Animate(snapOverlay: true);", subReveal);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Root, out _)", subReveal);
             var subEntered = Block(subscription, "private void OnPointerEntered(");
             Assert.Contains("HoverScrollSensor.AllowsPointer()", subEntered);
             Assert.Contains("RevealScrollMask();", subEntered);
             var subMoved = Block(subscription, "private void OnPointerMoved(");
             Assert.Contains("HoverScrollSensor.AllowsPointer()", subMoved);
             Assert.Contains("RevealScrollMask();", subMoved);
-            Assert.Contains("if (_hovered && !_lifted)", subMoved);
-            Assert.Contains("_lifted = true;", subMoved);
-            Assert.True(Block(subscription, "private void OnPreviewDwellTick(").Contains("HoverScrollSensor.AllowsPointer()"));
-            Assert.True(Block(subscription, "private void OnPreviewDwellTick(").Contains("!_lifted"));
+            Assert.DoesNotContain("_lifted", subscription);
+            Assert.DoesNotContain("_maskOnly", subscription);
+            var subTick = Block(subscription, "private void OnPreviewDwellTick(");
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", subTick);
+            Assert.Contains("!_hovered", subTick);
             var subAnimate = Block(subscription, "private void Animate(bool snapOverlay = false)");
-            Assert.Contains("var active = _lifted || _focused;", subAnimate);
+            Assert.Contains("var active = _hovered || _focused;", subAnimate);
             Assert.Contains("var shade = _hovered ? HoverShadeOpacity : 0;", subAnimate);
             Assert.Contains("if (snapOverlay)", subAnimate);
             Assert.Contains("HoverShade.Opacity = shade;", subAnimate);
             Assert.Contains("board.AddDouble(HoverShade, \"Opacity\", fromShade, shade, duration);", subAnimate);
-            Assert.Contains("ApplyHovered(up, snap, up && !_maskOnly);",
+            Assert.Contains("ApplyHovered(up, snap);",
                 Block(subscription, "private void OnHoverRevealed(bool up)"));
 
             var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");

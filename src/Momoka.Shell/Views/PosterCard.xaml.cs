@@ -165,6 +165,12 @@ public sealed partial class PosterCard : UserControl
     /// <summary>滚动同步出来的遮罩开关要立即落定，不再走 240ms 淡入；只在下一次 _watch 回调里消费。</summary>
     private bool _snapHoverOverlay;
 
+    /// <summary>
+    /// 滚动经过封面时露出的遮罩与轻微放大一起出现，不再等静止半秒；它只抬高视觉反馈，
+    /// 不启动静止计时或预览。离开封面、换卡、卸载与复位时清零。
+    /// </summary>
+    private bool _maskLifted;
+
     private bool _focused;
 
     private bool _pressed;
@@ -280,7 +286,11 @@ public sealed partial class PosterCard : UserControl
             var snapOverlay = _snapHoverOverlay;
             _snapHoverOverlay = false;
             _hovered = up;
-            if (!up) _pressed = false;
+            if (!up)
+            {
+                _pressed = false;
+                _maskLifted = false;
+            }
 
             // 操作按钮立即显示，放大另等鼠标静止半秒。收起留宽限，好让指针从卡片走到面板上。
             if (up)
@@ -575,10 +585,11 @@ public sealed partial class PosterCard : UserControl
             && FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard } focusedControl
             && (_focused || IsDescendantOf(focusedControl, Root));
         var actionsVisible = _hovered || keyboardFocused;
-        var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen;
+        // 滚动经过封面时露出的遮罩也带轻微放大；静止半秒仍只决定预览，不额外多等一次放大。
+        var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen || _maskLifted;
         // 指针在卡上（或预览面板还开着）整卡抬起一档；键盘焦点只推近封面，不让 Tab 扫过时整排卡片跟着跳。
         // 1.03 只让描边向外多出三四个像素，外层按钮和滚动视口仍按布局尺寸裁剪。
-        var lifted = _hoverDwell.IsReady || _previewOpen;
+        var lifted = _hoverDwell.IsReady || _previewOpen || _maskLifted;
         var hover = Hover;
         if (hover is null && !actionsVisible && !_pressed && !lifted) return;
         hover ??= EnsureActionLayer();
@@ -682,6 +693,7 @@ public sealed partial class PosterCard : UserControl
         _motion = null;
         ResetRemoval();
         _hovered = _pressed = false;
+        _maskLifted = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
         PosterMotion.ScaleX = PosterMotion.ScaleY = 1;
         HoverShade.Opacity = 0;
@@ -713,6 +725,7 @@ public sealed partial class PosterCard : UserControl
         _removal?.Stop();
         _removal = null;
         _hovered = _pressed = false;
+        _maskLifted = false;
         if (Hover is not null) Hover.IsHitTestVisible = false;
 
         if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled) return Task.CompletedTask;
@@ -804,10 +817,10 @@ public sealed partial class PosterCard : UserControl
     }
 
     /// <summary>
-    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再取消静止计时并缩回放大/预览。
-    /// 操作层遮罩仍按「指针在卡片上」保留（<see cref="_hovered"/> 不撤），用户令：滚动停在封面上时不要悬浮放大
-    /// 与预览，但遮罩和操作按钮要显示。内容从静止指针下方滚过时 WinUI 补发的进入/移动事件只能维持这层遮罩，
-    /// 因为闸门挡着，不能启动 500ms 静止计时。
+    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再取消静止计时并关闭预览。
+    /// 操作层遮罩按「指针在卡片上」保留（<see cref="_hovered"/> 不撤），并带轻微放大反馈；滚动停止时
+    /// 不启动 500ms 静止计时，只有物理指针真实移动后才重新计时并弹预览。内容从静止指针下方滚过时
+    /// WinUI 补发的进入/移动事件只能维持这层遮罩，不能开始计时。
     /// </summary>
     private void OnSurfaceScrolled()
     {
@@ -817,12 +830,13 @@ public sealed partial class PosterCard : UserControl
         {
             if (!_hovered)
             {
-                // 内容滚到静止指针下方：遮罩立即亮起，但不放大、不开始静止计时。
+                // 内容滚到静止指针下方：遮罩与轻微放大立即出现，但不开始静止计时。
                 SnapReveal();
                 CancelHoverDwell();
                 return;
             }
-            if (!_hoverDwell.IsPending && !_hoverDwell.IsReady) return;
+            if (!_hoverDwell.IsPending && !_hoverDwell.IsReady && _maskLifted) return;
+            _maskLifted = true;
             CancelHoverDwell();
             AnimateCard(snapOverlay: true);
             return;
@@ -840,9 +854,10 @@ public sealed partial class PosterCard : UserControl
         AnimateCard();
     }
 
-    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度。</summary>
+    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度，并带轻微放大反馈。</summary>
     private void SnapReveal()
     {
+        _maskLifted = true;
         _snapHoverOverlay = true;
         try { _watch.Enter(); } finally { _snapHoverOverlay = false; }
     }

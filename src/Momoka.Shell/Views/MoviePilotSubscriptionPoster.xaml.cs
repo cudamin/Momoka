@@ -35,12 +35,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private bool _live;
     private bool _hovered;
 
-    /// <summary>完整悬停（放大）只跟真实指针移动走；滚动停在封面上只留遮罩，不把放大带上来。</summary>
-    private bool _lifted;
-
-    /// <summary>滚动同步正把封面切到「只显示遮罩」状态。</summary>
-    private bool _maskOnly;
-
     /// <summary>滚动同步出来的遮罩透明度要立即落定，不等待 240ms 淡入；由下一次 _watch 回调消费。</summary>
     private bool _snapHoverShade;
     private bool _focused;
@@ -161,19 +155,18 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         Animate();
     }
     private void OnReleased(object sender, PointerRoutedEventArgs args) { _pressed = false; Animate(); }
-    internal void SetHovered(bool value) => ApplyHovered(value, snapOverlay: false, lift: value);
+    internal void SetHovered(bool value) => ApplyHovered(value, snapOverlay: false);
 
     private void OnHoverRevealed(bool up)
     {
         var snap = _snapHoverShade;
         _snapHoverShade = false;
-        ApplyHovered(up, snap, up && !_maskOnly);
+        ApplyHovered(up, snap);
     }
 
-    private void ApplyHovered(bool value, bool snapOverlay, bool lift)
+    private void ApplyHovered(bool value, bool snapOverlay)
     {
         _hovered = value;
-        _lifted = value && lift;
         SubscriptionMore.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         if (!value)
         {
@@ -191,8 +184,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         var fromShade = HoverShade.Opacity;
         _motion?.Stop();
         _motion = null;
-        // 放大只跟真实悬停（_lifted）或键盘焦点走；滚动停在封面上时 _hovered 仍为真，但只亮遮罩。
-        var active = _lifted || _focused;
+        // 遮罩与轻微放大一起出现，滚动经过封面时也立即带出；半秒静止只说明何时弹预览。
+        var active = _hovered || _focused;
         var enabled = HomeMotion.AnimationsEnabled;
         var zoom = enabled && active ? 1.045 : 1;
         var press = enabled && _pressed ? 0.985 : 1;
@@ -236,8 +229,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     }
 
     /// <summary>
-    /// 卡片所在的任一滚动改变时：按物理光标同步遮罩（停在哪张封面就立即亮哪张），
-    /// 同时取消静止计时、收回放大与预览。静止指针要等真实移动后才能重新进入悬浮态。
+    /// 卡片所在的任一滚动改变时：按物理光标同步遮罩与轻微放大（停在哪张封面就立即亮哪张），
+    /// 同时取消静止计时与关闭预览。静止指针要等真实移动后才重新开始半秒预览计时。
     /// </summary>
     private void OnSurfaceScrolled()
     {
@@ -250,16 +243,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         {
             if (!_hovered)
             {
-                _maskOnly = true;
                 _snapHoverShade = true;
-                try { _watch.Enter(); } finally { _maskOnly = false; _snapHoverShade = false; }
+                try { _watch.Enter(); } finally { _snapHoverShade = false; }
                 return;
             }
-            if (_lifted || Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001)
-            {
-                _lifted = false;
-                Animate(snapOverlay: true);
-            }
+            if (Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001) Animate(snapOverlay: true);
             return;
         }
         if (_hovered)
@@ -269,7 +257,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         }
     }
 
-    /// <summary>滚动闸门未放行时由补发的进入／移动事件走到这里：只显示遮罩，不放大也不开始半秒计时。</summary>
+    /// <summary>滚动闸门未放行时由补发的进入／移动事件走到这里：保留遮罩与轻微放大，但不开始半秒计时。</summary>
     private void RevealScrollMask()
     {
         _previewDwellTimer?.Stop();
@@ -285,16 +273,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         }
         if (!_hovered)
         {
-            _maskOnly = true;
             _snapHoverShade = true;
-            try { _watch.Enter(); } finally { _maskOnly = false; _snapHoverShade = false; }
+            try { _watch.Enter(); } finally { _snapHoverShade = false; }
             return;
         }
-        if (_lifted || Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001)
-        {
-            _lifted = false;
-            Animate(snapOverlay: true);
-        }
+        if (Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001) Animate(snapOverlay: true);
     }
 
     /// <summary>鼠标移动才重计时；触控与触控笔不弹预览，菜单和按压期间也不开始计时。</summary>
@@ -306,13 +289,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         {
             RevealScrollMask();
             return;
-        }
-        _maskOnly = false;
-        if (_hovered && !_lifted)
-        {
-            // 滚动之后指针真的换到了新位置：从只亮遮罩恢复完整悬停并重新等半秒。
-            _lifted = true;
-            Animate();
         }
         _watch.Enter();
         if (_previewOpen) return;
@@ -352,7 +328,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         sender.Stop();
         if (!_previewDwell.IsPending) return;
-        if (!_hovered || !_lifted || !_live || _pressed || AnotherPopupOpen() || !HoverScrollSensor.AllowsPointer())
+        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !HoverScrollSensor.AllowsPointer())
         {
             _previewDwell.Cancel();
             return;
@@ -447,7 +423,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void ResetMotion()
     {
         _watch?.Leave();
-        _hovered = _focused = _pressed = _lifted = _maskOnly = _snapHoverShade = false;
+        _hovered = _focused = _pressed = _snapHoverShade = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;
         _motion?.Stop(); _motion = null;
         PosterMotion.ScaleX = PosterMotion.ScaleY = PressMotion.ScaleX = PressMotion.ScaleY = 1;

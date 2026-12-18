@@ -133,8 +133,8 @@
             + Block("    private void OnSurfaceScrolled()", "    private void SuppressPreview()");
         if (handlers.IndexOf("HoverScrollSensor.TryReadPointerOver(Root", StringComparison.Ordinal) < 0
             || handlers.IndexOf("Animate(snapOverlay: true);", StringComparison.Ordinal) < 0
-            || handlers.IndexOf("ApplyHovered(up, snap, up && !_maskOnly);", StringComparison.Ordinal) < 0
-            || handlers.IndexOf("!_lifted", StringComparison.Ordinal) < 0)
+            || handlers.IndexOf("ApplyHovered(up, snap);", StringComparison.Ordinal) < 0
+            || handlers.IndexOf("!_hovered", StringComparison.Ordinal) < 0)
             throw new InvalidOperationException("Production subscription hover slice is missing mask/scroll wiring");
         var combined = handlers.Replace("Environment.TickCount64", "HoverTestClock.Now");
         var generated = "// Exact current production subscription hover handlers; only monotonic clock reads use the fixture clock.\n#nullable enable\n" +

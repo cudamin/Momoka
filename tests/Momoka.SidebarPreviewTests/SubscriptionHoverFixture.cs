@@ -20,19 +20,17 @@ namespace Momoka.Shell.Views
         private readonly Border _hoverShade = new() { Opacity = 0 };
         private bool _live = true;
         private bool _hovered;
-        private bool _lifted;
-        private bool _maskOnly;
         private bool _snapHoverShade;
         private bool _pressed;
         private bool _previewOpen;
 
         internal int AnimateCalls { get; private set; }
         internal bool LastAnimateSnap { get; private set; }
+        internal bool LastAnimateActive { get; private set; }
         internal int PreviewOpens { get; private set; }
         internal int CloseCalls { get; private set; }
         internal int PointerEntries { get; private set; }
         internal bool Hovered => _hovered;
-        internal bool Lifted => _lifted;
         internal bool DwellPending => _previewDwell.IsPending;
         internal bool TimerRunning => _previewDwellTimer?.IsRunning == true;
         internal double TimerIntervalMs => _previewDwellTimer?.Interval.TotalMilliseconds ?? 0;
@@ -64,6 +62,8 @@ namespace Momoka.Shell.Views
         {
             AnimateCalls++;
             LastAnimateSnap = snapOverlay;
+            // Mirrors production active = _hovered || _focused; this extracted slice has no focus path.
+            LastAnimateActive = _hovered;
             HoverShade.Opacity = _hovered ? HoverShadeOpacity : 0;
         }
 

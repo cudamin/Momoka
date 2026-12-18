@@ -9,7 +9,7 @@ internal static partial class Program
 {
     private static void RegisterSubscriptionHoverTests()
     {
-        Test("订阅封面滚动：停留在封面只亮遮罩不放大不预览，重新移动静止500ms才放大预览", () =>
+        Test("订阅封面滚动：停留在封面保留遮罩与轻微放大，重新移动静止500ms才弹预览", () =>
         {
             ResetHoverCursor(20, 30);
             HoverScrollGate.Shared.Reset();
@@ -17,31 +17,32 @@ internal static partial class Program
             var poster = new MoviePilotSubscriptionPoster();
             poster.AttachTo(scroll);
 
-            // 指针已停在这张封面上（完整悬停），开始滚轮：立即收到遮罩、取消放大与计时、关闭预览。
+            // 指针已停在这张封面上（完整悬停），开始滚轮：保留遮罩与轻微放大、取消计时、关闭预览。
             poster.TestEnter(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.Lifted && poster.ShadeOpacity > 0.77);
+            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
+            Assert.True(poster.LastAnimateActive, "悬停应放大封面");
             Assert.True(poster.MoreVisible && poster.DwellPending && poster.TimerRunning);
             var beforeScrollAnimate = poster.AnimateCalls;
 
             scroll.RaiseViewChanged();
             Assert.True(poster.Hovered, "滚动停在封面上时遮罩必须保留");
-            Assert.False(poster.Lifted, "滚动时不得保留放大档");
+            Assert.True(poster.LastAnimateActive, "滚动停在封面上时应保留轻微放大");
             Assert.True(poster.ShadeOpacity > 0.77, "滚动时遮罩应直接亮着");
             Assert.False(poster.DwellPending, "滚动开始应取消静止计时");
-            Assert.True(poster.LastAnimateSnap, "滚动同步的遮罩应跳过淡入立即落定");
-            Assert.Equal(beforeScrollAnimate + 1, poster.AnimateCalls);
+            Assert.False(poster.TimerRunning);
+            Assert.Equal(beforeScrollAnimate, poster.AnimateCalls);
 
-            // 窗口与静止指针补发的进入/移动只维持遮罩，不放大、不开始计时。
+            // 窗口与静止指针补发的进入/移动只维持遮罩与轻微放大，不开始计时。
             poster.TestEnter(HoverPointerEvent());
             poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered && !poster.Lifted);
+            Assert.True(poster.Hovered && poster.LastAnimateActive);
             Assert.False(poster.DwellPending && poster.TimerRunning);
             Assert.Equal(0, poster.PreviewOpens);
 
-            // 物理指针真的挪了一格：恢复完整悬停并等 500ms。
+            // 物理指针真的挪了一格：重新开始 500ms 预览计时（放大已随遮罩保留，不抖回）。
             Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
             poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.Lifted, "真实移动后应恢复放大");
+            Assert.True(poster.Hovered && poster.LastAnimateActive, "真实移动后保持遮罩与放大");
             Assert.True(poster.DwellPending && poster.TimerRunning);
             Assert.Equal(500d, poster.TimerIntervalMs);
 
@@ -55,7 +56,7 @@ internal static partial class Program
             Assert.Equal(1, poster.PreviewOpens);
         });
 
-        Test("订阅封面滚动：静止指针下方滚来/滚走封面时遮罩立即可见与收回，无需指针事件", () =>
+        Test("订阅封面滚动：静止指针下方滚来/滚走封面时遮罩与轻微放大立即可见与收回，无需指针事件", () =>
         {
             ResetHoverCursor(20, 30);
             HoverScrollGate.Shared.Reset();
@@ -67,19 +68,23 @@ internal static partial class Program
 
             scroll.RaiseViewChanged();
             Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77, "滚到静止指针下方应立即显示遮罩");
-            Assert.False(poster.Lifted, "滚动显示的遮罩不得带出放大");
-            Assert.False(poster.DwellPending && poster.TimerRunning);
+            Assert.True(poster.LastAnimateActive, "滚动带出的遮罩应带轻微放大");
+            Assert.True(poster.LastAnimateSnap, "滚动带出的遮罩应跳过淡入立即落定");
+            Assert.Equal(1, poster.AnimateCalls);
+            Assert.False(poster.DwellPending || poster.TimerRunning);
             Assert.Equal(0, poster.PreviewOpens);
 
             Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
             scroll.RaiseViewChanged();
             Assert.False(poster.Hovered);
             Assert.Equal(0, poster.ShadeOpacity);
+            Assert.False(poster.LastAnimateActive, "滚走应收回轻微放大");
 
             Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
             scroll.RaiseViewChanged();
             Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.False(poster.Lifted || poster.DwellPending || poster.TimerRunning);
+            Assert.True(poster.LastAnimateActive, "再次滚回应重新带出轻微放大");
+            Assert.False(poster.DwellPending || poster.TimerRunning);
         });
 
         Test("订阅封面滚动：已展开的预览随滚动立即收起，遮罩保留且不重新计时", () =>
@@ -93,12 +98,12 @@ internal static partial class Program
             HoverTestClock.Now += 500;
             poster.FireTimer();
             Assert.Equal(1, poster.PreviewOpens);
-            Assert.True(poster.Lifted);
+            Assert.True(poster.LastAnimateActive);
 
             scroll.RaiseViewChanged();
             Assert.True(poster.CloseCalls > 0, "滚动开始应收起已打开的预览");
             Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77, "收起预览仍保留遮罩");
-            Assert.False(poster.Lifted);
+            Assert.True(poster.LastAnimateActive, "收起预览仍保留轻微放大");
             Assert.False(poster.DwellPending || poster.TimerRunning);
         });
     }
