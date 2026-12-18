@@ -43,6 +43,8 @@ MPV_NOTICE = "assets/mpv-runtime/NOTICE.txt"
 GALLERY_ROUTES = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 WINUI_SKILL = ".claude/skills/momoka-winui-shell/SKILL.md"
 WINUI_MATERIALS = ".claude/skills/momoka-winui-shell/references/materials.md"
+WINUI_FEATURES = ".claude/skills/momoka-winui-shell/references/winui-features.md"
+WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -54,7 +56,7 @@ FILES = (
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
     FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
     MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, SKIP_MARKERS,
-    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, GALLERY_ROUTES, WINUI_SKILL, WINUI_MATERIALS,
+    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION,
 )
 
 
@@ -114,8 +116,11 @@ def check(root: Path) -> dict[str, bool]:
         and "两组一起收起" not in texts[FNNAS_SKILL],
         "mpv video manuals match approved payload": video_sources_match_payload(
             texts[VIDEO_SOURCES], texts[MPV_PAYLOAD], texts[MPV_NOTICE]),
-        "WinUI Gallery remains optional": "Optional Gallery examples" in texts[GALLERY_ROUTES]
-        and "must be read in their own sample routes" not in texts[GALLERY_ROUTES]
+        "WinUI shell skill omits Gallery source references": not (root / GALLERY_ROUTES).exists()
+        and all(
+            re.search(r"\bgallery\b|gallery-source-map\.md", texts[path], re.I) is None
+            for path in (WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION)
+        )
         and "as needed" in next((line for line in texts[WINUI_SKILL].splitlines()
                                  if line.startswith("| Plan further UI work |")), ""),
         "R13-001": "[English](README_EN.md)" in texts["README.md"]

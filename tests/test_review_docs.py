@@ -132,10 +132,24 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.MOVIEPILOT_SERVICE, "由客户端根据 HTTP 状态或业务拒绝回执生成",
                     "由客户端优先带上服务器自己的话", "MoviePilot subscription rejection")
 
-    def test_winui_gallery_is_optional(self):
-        self.mutate(docs.GALLERY_ROUTES, "Optional Gallery examples", "Required Gallery examples",
-                    "WinUI Gallery remains optional")
-        self.mutate(docs.WINUI_SKILL, "Gallery source map as needed", "before any change", "WinUI Gallery remains optional")
+    def test_winui_shell_skill_omits_gallery_source_references(self):
+        finding = "WinUI shell skill omits Gallery source references"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.copy_inputs(root)
+            retired = root / docs.GALLERY_ROUTES
+            retired.parent.mkdir(parents=True, exist_ok=True)
+            retired.write_text("# Retired Gallery source map\n", encoding="utf-8", newline="\n")
+            self.assertFalse(docs.check(root)[finding])
+        self.mutate(docs.WINUI_SKILL, "as needed", "before any change", finding)
+        self.mutate(docs.WINUI_SKILL, "official Microsoft Learn guidance",
+                    "official guidance with Gallery source as a reference", finding)
+        self.mutate(docs.WINUI_MATERIALS, "winui-app` skill.",
+                    "winui-app` skill and the [source map](gallery-source-map.md).", finding)
+        self.mutate(docs.WINUI_FEATURES, "detailed guide](materials.md).",
+                    "detailed guide](materials.md); see [source routes](gallery-source-map.md).", finding)
+        self.mutate(docs.WINUI_VALIDATION, "Source / package metadata",
+                    "Source / fixed Gallery commit / package metadata", finding)
 
     def test_whole_series_playback(self):
         self.mutate(docs.PLAYBACK, "whole-series", "one-season", "R18-008")

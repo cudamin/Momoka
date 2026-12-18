@@ -312,6 +312,14 @@ $result = Run-Script $commandChecker @('-Repo', $defaultFixture) $gbk
 Check ($result.ExitCode -eq 1 -and $result.Output -match '：2 个文档，2 个 PowerShell/pwsh 代码块，1 个问题' -and
     $result.Output -match '中文目录[\\/]未跟踪坏命令\.md:4: UnexpectedToken') '文档命令默认模式在 936 控制台下按中文路径报出未跟踪文档的错误行'
 
+Remove-Item -LiteralPath (Join-Path $defaultFixture '中文目录/未跟踪坏命令.md')
+Save-Bytes (Join-Path $defaultFixture '中文目录/待删文档.md') ($utf8.GetBytes("# 待删`n"))
+& git -C $defaultFixture add --all
+if ($LASTEXITCODE -ne 0) { throw '无法暂存待删文档夹具。' }
+Remove-Item -LiteralPath (Join-Path $defaultFixture '中文目录/待删文档.md')
+$result = Run-Script $commandChecker @('-Repo', $defaultFixture) $gbk
+Check ($result.ExitCode -eq 0 -and $result.Output -match '：1 个文档，1 个 PowerShell/pwsh 代码块，0 个问题') '文档命令默认模式跳过工作区已删除但尚未暂存的已跟踪文档'
+
 # ---- probe-gate -------------------------------------------------------------------------------
 $probeGate = Join-Path $PSScriptRoot 'probe-gate.ps1'
 $result = Run-Script $probeGate @('-Mode', 'selftest')

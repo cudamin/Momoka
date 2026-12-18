@@ -19,7 +19,7 @@ Record the affected surface and state, the expected result and the observed evid
 
 | Evidence | Establishes | Does not establish |
 | --- | --- | --- |
-| Source / fixed Gallery commit / package metadata | Actual implementation route, API declaration and version assumptions | Rendered behavior in Momoka |
+| Source / package metadata | Actual implementation route, API declaration and version assumptions | Rendered behavior in Momoka |
 | Core or source-linked contract test | Decision/lifetime/ordering behavior within its stated boundary | Actual XAML layout, composition, focus, power use or native input |
 | Runtime UIA / property readback | The observed live tree/state/geometry | Correct system material pixels or user-visible cursor |
 | Real screen capture | Visible result for a particular app, state, OS, DPI and desktop | Correct event lifecycle, performance or another monitor configuration |

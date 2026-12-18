@@ -21,7 +21,7 @@ if (-not $Path) {
     } finally {
         [Console]::OutputEncoding = $previousEncoding
     }
-    $Path = @($relative | Sort-Object -Unique | ForEach-Object { Join-Path $repoRoot $_ })
+    $Path = @($relative | Sort-Object -Unique | ForEach-Object { Join-Path $repoRoot $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
 }
 if ($Path.Count -eq 0) { throw '没有可检查的 Markdown 文档。' }
 

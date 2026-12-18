@@ -1,3 +1,13 @@
+## 2026-12-18 日常维护：上游版本同步技能入库、Gallery 来源地图退役与台账表头恢复
+
+- **用户令**：「按照项目技能跑日常维护」。本轮先收尾主树遗留的未提交改动（`.claude` 技能文档、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 与未跟踪 `.claude/skills/momoka-upstream-sync/`），再做统一交付验证、日志复查、快捷方式刷新与推送。本段只记收尾的文档／技能／检查器改动，产品验证见同日「日常维护」续段。
+- **上游版本同步技能**：新增 `.claude/skills/momoka-upstream-sync/`（`SKILL.md`、`references/baseline.json`、`references/service-rules.md`、`scripts/check_upstream.py`、`scripts/test_check_upstream.py`），`CLAUDE.md` 按任务选用技能新增一条路由。脚本按六服务基线查询最新正式版并输出筛选清单，飞牛地址强制脱敏，单元测试不联网。
+- **WinUI Gallery 来源地图退役**：删除 `.claude/skills/momoka-winui-shell/references/gallery-source-map.md`，`momoka-winui-shell` 的 `SKILL.md`／`materials.md`／`winui-features.md` 与 `momoka-verification/references/winui-validation.md` 去掉 Gallery 引用，只保留 Microsoft Learn 官方指引与「实际复制外部代码才记来源、版本与许可」。`tools/check-main-tree-policy.py` 把该文件列为禁存在项、`FORBIDDEN` 增 Gallery 措辞并补反例；`tools/check-review-docs.py` 与 `tests/test_review_docs.py` 改为检查技能不再引用 Gallery 来源地图。
+- **文档命令检查器**：`tools/check-doc-commands.ps1` 默认模式只纳入仍存在于工作区的文档，避免已删除未暂存的跟踪文档阻断检查；`tools/test-quality-tools.ps1` 新增对应正例。
+- **台账恢复**：合并提交 `cbbe55c` 解决台账冲突时丢掉了 `docs/待交付批次.md` 顶部 116 行（`# 待交付批次台账`、记录口径、`## 待交付` 与条目 0 的 2026-12-16 用户令关闭记录），`check-main-tree-policy.py` 因此报「pending-delivery ledger must start with '# 待交付批次台账'」。已从合并前主树 `2b80f1b` 取回第 1～118 行接回当前正文（第 7 行起与 `2b80f1b` 第 119 行起逐字节一致），条目 292 与后续内容不变。
+- **验证**：`py tools/check-docs.py` 222 文件 0 断链；`py tools/check-agent-docs.py` 0 问题；`py tools/check-review-docs.py` 26/26；`py tools/check-main-tree-policy.py --self-test` 通过（20 文档、994 个反例）；`py tools/check-main-tree-policy.py` 通过；`py tools/check-server-support-docs.py` 通过；`py tools/check-release-ledger.py` 与 `--self-test` 通过；`py tools/check-report-credentials.py` 0；`py -X utf8 tests/test_review_docs.py` 31 项通过；`py -B -X utf8 .claude/skills/momoka-upstream-sync/scripts/test_check_upstream.py -v` 31 项通过；`tools/check-doc-commands.ps1` 222 文档 210 代码块 0 问题；`tools/check-scripts.ps1` 76 脚本通过；`tools/check-diff.ps1` 通过。
+- **环境受阻**：`tools/test-quality-tools.ps1` 在临时夹具删除步骤被本机安全删除沙箱拦截（`C:\WINDOWS\TEMP\codebuddy-safe-delete-bulk` EPERM），改用隔离夹具手工验证新行为：跟踪文档被移出工作区（`git status` 记 ` D`）后 `check-doc-commands.ps1 -Repo <夹具>` 报「1 个文档、1 个代码块、0 个问题」退出 0。
+
 ## 2026-12-18 合并置顶图钉中空／影子修正／显示框放大到 master（待统一验收）
 
 - **合并**：按用户令「合并到主树」将 WorkBuddy 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-f4c23a4a`（分支 `workbuddy/master-f4c23a4a`）的六个提交 `252cb61`、`618f5b5`、`95fa85a`、`4ee13c7`、`28c75e7`、`f10d454` 合入本地 `master`（基线 `2b80f1b`）。

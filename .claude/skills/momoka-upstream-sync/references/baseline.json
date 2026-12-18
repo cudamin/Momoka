@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-17",
+  "services": {
+    "moviepilot": {
+      "display_name": "MoviePilot",
+      "source_type": "github",
+      "repos": [
+        "jxxghp/MoviePilot",
+        "jxxghp/MoviePilot-Frontend"
+      ],
+      "include_prereleases": false,
+      "adapted_version": "v3.2.17",
+      "adapted_ref": "backend 39e6617a975078f17c1ab649cc6afdd6235f9e72 / frontend df34668939d4b65050c7e1ed7dcc24ca0f76afa7",
+      "adapted_date": "2026-12-04",
+      "scope_policy": "existing_features_only",
+      "scope_summary": "仅适配 Momoka 当前已有功能及其子功能；当前项目未添加的大型独立功能一律默认不添加。",
+      "momoka_skill": ".claude/skills/momoka-moviepilot/SKILL.md",
+      "momoka_doc": "docs/MoviePilot订阅.md",
+      "notes": "含搜索/精确搜片/AI推荐/搜索诊断/订阅管理/订阅日历/订阅活动/历史/洗版进度/文件统计/执行日志/下载确认/多存储实例整理/二步验证码/更多菜单搜字幕。"
+    },
+    "emby": {
+      "display_name": "Emby Server",
+      "source_type": "github",
+      "repos": [
+        "MediaBrowser/Emby.Releases"
+      ],
+      "include_prereleases": false,
+      "adapted_version": "4.10.1.0",
+      "adapted_ref": "4.10.1.0",
+      "adapted_date": "2026-11-10",
+      "scope_policy": "no_transcoding",
+      "scope_summary": "跟进协议兼容、现有功能与接口变更；服务端转码功能暂时不做。",
+      "momoka_skill": ".claude/skills/momoka-emby-api/SKILL.md",
+      "momoka_doc": "docs/媒体库实时更新.md",
+      "notes": "默认仅追踪正式版（排除 beta 预发布）；协议核对优先拉取目标服务器 openapi。"
+    },
+    "jellyfin": {
+      "display_name": "Jellyfin",
+      "source_type": "github",
+      "repos": [
+        "jellyfin/jellyfin",
+        "jellyfin/jellyfin-web"
+      ],
+      "include_prereleases": false,
+      "adapted_version": "12.2.0",
+      "adapted_ref": "spec 12.2.0 / live-tested 10.10.7",
+      "adapted_date": "2026-11-12",
+      "scope_policy": "no_transcoding",
+      "scope_summary": "跟进 10.x/12.x 协议兼容、路由变更与现有功能；服务端转码功能暂时不做。",
+      "momoka_skill": ".claude/skills/momoka-jellyfin-api/SKILL.md",
+      "momoka_doc": "docs/Jellyfin支持.md",
+      "notes": "同时兼容 10.x 与 12.x 路由方言；协议核对以 /openapi.json 结构比对为准。"
+    },
+    "fnnas-media": {
+      "display_name": "飞牛影视",
+      "source_type": "fnnas_live",
+      "repos": [],
+      "include_prereleases": false,
+      "adapted_version": "web 0.9.8 / mediasrv 0.8.45",
+      "adapted_ref": "web 0.9.8 / mediasrv 0.8.45",
+      "adapted_date": "2026-11-10",
+      "scope_policy": "no_transcoding",
+      "scope_summary": "跟进登录/签名/浏览/详情/原画播放/原生设置兼容与现有功能；服务端转码（及网盘直链）暂时不做。",
+      "momoka_skill": ".claude/skills/momoka-fnnas-media-api/SKILL.md",
+      "momoka_doc": "docs/飞牛影视.md",
+      "notes": "无公开 GitHub Release API；公开渠道缺接口细节时直接走授权后的实机抓包与官方网页 JS 产物比对。"
+    },
+    "fnnas-music": {
+      "display_name": "飞牛音乐",
+      "source_type": "fnnas_live",
+      "repos": [],
+      "include_prereleases": false,
+      "adapted_version": "server 1.1.19 / mediasrv 0.8.45",
+      "adapted_ref": "server 1.1.19 / mediasrv 0.8.45",
+      "adapted_date": "2026-11-10",
+      "scope_policy": "compatibility_only",
+      "scope_summary": "只保证现有连接、浏览、搜索、封面、歌词、喜欢、原流播放和历史事件正常可用；暂不新增功能。",
+      "momoka_skill": ".claude/skills/momoka-fnnas-media-api/SKILL.md",
+      "momoka_doc": "docs/飞牛音乐协议.md",
+      "notes": "独立 /music 应用；通过匿名 GET /music/api/v1/sys/config 核对 serverVersion 与 mediasrvVersion，接口变化直接走实机抓包与前端产物核对。"
+    },
+    "plex": {
+      "display_name": "Plex Media Server",
+      "source_type": "plex_downloads",
+      "repos": [],
+      "include_prereleases": false,
+      "adapted_version": "web 4.163.0",
+      "adapted_ref": "plex-web 4.163.0 / 8246fd2 (PMS 离线协议级)",
+      "adapted_date": "2026-11-10",
+      "scope_policy": "no_transcoding",
+      "scope_summary": "跟进登录/认证/浏览/详情/多段原流/通知/播放列表与合集兼容；服务端转码功能暂时不做。",
+      "momoka_skill": ".claude/skills/momoka-plex-api/SKILL.md",
+      "momoka_doc": "docs/Plex支持.md",
+      "notes": "通过官方 plex.tv/api/downloads/5.json 获取最新 PMS 版本与发行说明；当前 Momoka 仍为离线协议级验证，无真实 PMS 实测。"
+    }
+  }
+}

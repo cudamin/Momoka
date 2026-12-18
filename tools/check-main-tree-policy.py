@@ -55,7 +55,7 @@ LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
 PULL_REQUEST_TEMPLATE = ".github/PULL_REQUEST_TEMPLATE.md"
 WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
-GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
+RETIRED_GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 RELEASE_PACKAGING = "Close delivery items, package, and publish"
 RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
 RELEASE_STEP_COUNTS = {"日常维护": 4, RELEASE_PACKAGING: 4}
@@ -390,18 +390,13 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     WINUI_VALIDATION: (
         (RULE_ARCH, "界面材质与平台冲突确认"),
     ),
-    GALLERY_MAP: (
-        (RULE_ARCH, "参考与复刻先读源码"),
-    ),
 }
 REQUIRED = {
     AGENTS: ("(CLAUDE.md)", "(docs/rules/架构与代码规范.md)", "(docs/rules/安全与凭据.md)",
              "(docs/rules/验证与交付.md)", "(docs/rules/发布与依赖.md)", "(docs/rules/协作与文档.md)"),
     WINUI_SHELL: ("**requires** the applicable Learn guidance",
-                  "WinUI Gallery source is a reference only, not the standard", "code is actually copied",
+                  "code is actually copied",
                   "../../../docs/前端一致性.md"),
-    GALLERY_MAP: ("Gallery source is a reference, not the standard",
-                  "When consulting a Gallery sample", "when copying code"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
           "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
@@ -449,8 +444,14 @@ RETIRED_UI_RULES = (
     "fluent2-design",
 )
 FORBIDDEN = {
-    WINUI_SHELL: ("a matching Gallery comparison", "copy that implementation rather than rewriting it") + RETIRED_UI_RULES,
-    GALLERY_MAP: ("copying it is the default", "copy-first rule") + RETIRED_UI_RULES,
+    WINUI_SHELL: (
+        "a matching Gallery comparison",
+        "copy that implementation rather than rewriting it",
+        "gallery-source-map.md",
+        "WinUI Gallery",
+        "WinUI-Gallery",
+        "Gallery source",
+    ) + RETIRED_UI_RULES,
     POLICY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         ".cc-switch",
         "### 规则与执行",
@@ -776,6 +777,8 @@ def validate_sources(root: Path) -> None:
                 if name in MIRRORED_NAMES or Path(name).suffix == ".mdc":
                     mirrored = (Path(current) / name).relative_to(root)
                     raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
+    if (root / RETIRED_GALLERY_MAP).exists():
+        raise ValueError(f"retired WinUI Gallery source map must not exist: {RETIRED_GALLERY_MAP}")
     for offender in dangerous_delete_instructions(root):
         raise ValueError(f"worktree cleanup must use tools/remove-worktree.ps1: {offender}")
 
@@ -990,6 +993,13 @@ def self_test(texts: dict[str, str]) -> int:
                                                                               encoding="utf-8")
 
     source_fixture(mirrored_skill)
+
+    def retired_gallery_map(fixture: Path) -> None:
+        target = fixture / RETIRED_GALLERY_MAP
+        target.parent.mkdir(parents=True)
+        target.write_text("# Official evidence and Gallery source map\n", encoding="utf-8")
+
+    source_fixture(retired_gallery_map)
 
     def dangerous_cleanup_example(fixture: Path) -> None:
         (fixture / ".claude" / "skills" / "example").mkdir(parents=True)

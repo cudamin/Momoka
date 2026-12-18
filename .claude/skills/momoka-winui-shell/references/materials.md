@@ -1,6 +1,6 @@
 # Mica, Acrylic and surface composition
 
-Read for every material/background change, including a new opacity slider or a restyled control. Project rules live in [CLAUDE.md](../../../../CLAUDE.md) and [前端一致性](../../../../docs/前端一致性.md); evidence sources and the Gallery revision are in the [source map](gallery-source-map.md). This guide specifies selection, implementation and verification methods. It does not silently authorize replacing existing product choices.
+Read for every material/background change, including a new opacity slider or a restyled control. Project rules live in [CLAUDE.md](../../../../CLAUDE.md) and [前端一致性](../../../../docs/前端一致性.md). This guide specifies selection, implementation and verification methods. It does not silently authorize replacing existing product choices.
 
 ## 1. Name the material correctly
 
@@ -27,15 +27,15 @@ Use these labels in a proposal:
 
 ### Version-sensitive local backdrops
 
-The older Mica design page says "Don't apply backdrop material to a UI element" and "Don't apply backdrop material more than once in an application." The newer system-backdrop documentation describes `SystemBackdropElement` for a bounded card/panel and explicitly allows coexistence with a window backdrop, stating Windows App SDK 2.0 or later. Gallery demonstrates the element. Read the new API as an explicit supported mechanism; do not turn the older broad recommendation into a permanent API prohibition.
+The older Mica design page says "Don't apply backdrop material to a UI element" and "Don't apply backdrop material more than once in an application." The newer system-backdrop documentation describes `SystemBackdropElement` for a bounded card/panel and explicitly allows coexistence with a window backdrop, stating Windows App SDK 2.0 or later. Read the new API as an explicit supported mechanism; do not turn the older broad recommendation into a permanent API prohibition.
 
 For the 2026-11-12 planning base, public `SystemBackdropElement`, `SystemBackdrop` and `CornerRadius` members were found by metadata inspection in Momoka's restored WinUI 2.3.9 `.winmd`; its XML comments did not list the type. This establishes a reference API, not successful rendering in Momoka. The framework source at `2a73274618c3f1042ee617dca5f64be782f93261`, `controls/dev/SystemBackdropElement/SystemBackdropElement.cpp`, sizes a placement visual, applies a rectangular/corner clip and connects/disconnects its target with lifecycle. That framework revision is not proven to be the exact installed binary source.
 
-Use a bounded system backdrop only for an identified need after checking package, target, theme propagation, lifetime, clipping and cost. Avoid instantiating one controller/target for every recycled poster; its existence does not make per-card Mica or a wall of Acrylic the preferred design. Gallery's note says theme changes come from app/OS changes, not arbitrary parent `RequestedTheme`; Momoka's custom role updates therefore need an explicit runtime test.
+Use a bounded system backdrop only for an identified need after checking package, target, theme propagation, lifetime, clipping and cost. Avoid instantiating one controller/target for every recycled poster; its existence does not make per-card Mica or a wall of Acrylic the preferred design. Theme updates on a bounded system backdrop follow app/OS theme changes rather than arbitrary parent `RequestedTheme`; Momoka's custom role updates therefore need an explicit runtime test.
 
 ## 3. Surface choices live in 前端一致性
 
-Use [前端一致性 §3](../../../../docs/前端一致性.md#3-材质与表面分层) as the authority for project surfaces: it names the actual brushes/styles for the main window, page root/sidebar, settings window, cards, buttons/closed selectors, dialogs, standard flyouts/menus, the detail More menu exception, playback surfaces and high contrast. Do not infer a material from an old resource name or from Gallery; read the actual control Background -> style/template -> local resource -> theme resource -> runtime override -> system fallback.
+Use [前端一致性 §3](../../../../docs/前端一致性.md#3-材质与表面分层) as the authority for project surfaces: it names the actual brushes/styles for the main window, page root/sidebar, settings window, cards, buttons/closed selectors, dialogs, standard flyouts/menus, the detail More menu exception, playback surfaces and high contrast. Do not infer a material from an old resource name; read the actual control Background -> style/template -> local resource -> theme resource -> runtime override -> system fallback.
 
 On 2026-11-28 the user chose a semi-transparent overlay for detail action buttons and closed selectors and retired the button Acrylic option. See the [original decision](../../../../PROGRESS.md#2026-11-28-详情按钮改为半透明叠层按钮亚克力档退役主树-master已合并待统一验证).
 
@@ -43,11 +43,11 @@ On 2026-11-28 the user chose a semi-transparent overlay for detail action button
 - Controller attachment, the system fallback and a presenter's XAML solid fallback are separate results; a log that says "solid fallback" is not proof a brush was painted.
 - A XAML material cannot sample native mpv or WebView pixels; do not restore the retired timeline capture/blur chain.
 - Keep title-bar/caption colors coherent with actual theme and activation; do not set input-active true forever to keep a material bright.
-- A direct solid fallback can be the right product choice; Gallery's Mica -> Acrylic -> solid chain is an example, not a requirement.
+- A direct solid fallback can be the right product choice; a Mica -> Acrylic -> solid chain is optional, not a requirement.
 
 ## 4. Selecting and wiring the API
 
-General framework setup and samples are in the `winui-app` skill and the [source map](gallery-source-map.md). Momoka-specific implementation rules:
+General framework setup and official guidance are in the `winui-app` skill. Momoka-specific implementation rules:
 
 - **Framework Window:** confirm the owner really is `Microsoft.UI.Xaml.Window`; prefer its `SystemBackdrop` with MicaBackdrop/DesktopAcrylicBackdrop when the scenario fits. Use per-window state: a second window must not move the first window's controller/target or assume the same `XamlRoot`.
 - **HWND/XAML island:** read `Windowing/HostWindow.cs`, its `DesktopWindowXamlSource`, DWM attributes, `ApplyBackdrop`, `UseBackdrop` and `VideoVisible` with `CompositionVideoTarget`. Apply the backdrop to the real supported target; do not paste `Window.As<ICompositionSupportsSystemBackdrop>()` into a host that is not that object. Keep native frame treatment separate from client layers and playback visuals; old comments about a child video HWND may describe retired pipelines. A framework-Window migration needs a focused compatibility investigation for composition, resizing, fullscreen, HDR/color and state restoration; do not bundle it into a brush cleanup.
