@@ -40,7 +40,7 @@ namespace Momoka.Shell.Views
         private readonly HoverScrollWatchBoundary _hoverScrollWatch = new();
         private bool _live = true;
         private bool _hovered;
-        private bool _maskLifted;
+        private bool _scrollMaskShown;
         private bool _snapHoverOverlay;
         private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }
         internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });

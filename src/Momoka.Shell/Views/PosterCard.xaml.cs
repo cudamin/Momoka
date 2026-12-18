@@ -166,10 +166,10 @@ public sealed partial class PosterCard : UserControl
     private bool _snapHoverOverlay;
 
     /// <summary>
-    /// 滚动经过封面时露出的遮罩与轻微放大一起出现，不再等静止半秒；它只抬高视觉反馈，
-    /// 不启动静止计时或预览。离开封面、换卡、卸载与复位时清零。
+    /// 滚动露出的遮罩已经亮起；重复的 ViewChanged 不再重复驱动同一条遮罩动画。
+    /// 离开封面、换卡、卸载、播放移除与复位时清零。
     /// </summary>
-    private bool _maskLifted;
+    private bool _scrollMaskShown;
 
     private bool _focused;
 
@@ -178,8 +178,8 @@ public sealed partial class PosterCard : UserControl
     private readonly ImageArrivalFade _posterArrival;
 
     /// <summary>
-    /// 用户令（2026-11-14）：鼠标在封面上连续静止半秒才放大并展开预览；移动重计，离开或按下取消。
-    /// Gallery 6de91fe 的 XamlCompInterop / ToolTip 样例没有静止计时，保留现有动画，单独守住触发条件。
+    /// 用户令（2026-11-14）：鼠标在封面上连续静止半秒才展开预览；移动重计，离开或按下取消。
+    /// 2026-12-18 用户令移除封面放大动画后，静止半秒只决定何时预览，不再改变卡片或封面尺寸。
     /// </summary>
     private readonly PosterHoverDwell _hoverDwell = new();
 
@@ -187,13 +187,6 @@ public sealed partial class PosterCard : UserControl
     /// 卡片与面板之间那一点空隙的宽限：指针从卡片跨到面板上时先经过一小段谁都不属于的地方，
     /// 太短会在半路把面板收掉，太长又像卡住。收起动画本身还要 120 毫秒，两者不叠加。
     /// </summary>
-    /// <summary>
-    /// 指针停在卡片上时整卡抬起的幅度。参考 WinUI Gallery 的悬停缩放（<c>Samples/XamlCompInterop</c>，
-    /// 固定提交 6de91fe）：那份示例把 Scale 从 1 弹到 1.5，但那是单颗按钮的尺度；卡片在货架和网格里
-    /// 挨着邻居，取 1.03 —— 一张 208 宽的卡每边只多出三四个像素，不碰邻卡也不改布局步长。
-    /// </summary>
-    private const double HoverScale = 1.03;
-
     /// <summary>静止计时。只在鼠标停在封面上时跑；半秒到了才去建面板。</summary>
     private DispatcherQueueTimer? _hoverDwellTimer;
 
@@ -291,10 +284,10 @@ public sealed partial class PosterCard : UserControl
             if (!up)
             {
                 _pressed = false;
-                _maskLifted = false;
+                _scrollMaskShown = false;
             }
 
-            // 操作按钮立即显示，放大另等鼠标静止半秒。收起留宽限，好让指针从卡片走到面板上。
+            // 操作按钮立即显示，预览另等鼠标静止半秒。收起留宽限，好让指针从卡片走到面板上。
             if (up)
             {
                 CancelPreviewClose();
@@ -566,15 +559,11 @@ public sealed partial class PosterCard : UserControl
     }
 
     /// <summary>
-    /// 卡片、图片和操作层共享同一段短动画。中途换向从当前值继续，离开时立即停止命中，避免透明按钮拦住点击。
-    /// 动画不写宽高和 Margin，虚拟化和横向滚动仍使用原来的卡片尺寸。
+    /// 操作层遮罩、播放键与按下回弹共享同一段短动画。中途换向从当前值继续，离开时立即停止命中，
+    /// 避免透明按钮拦住点击。动画不写宽高和 Margin，虚拟化和横向滚动仍使用原来的卡片尺寸。
     /// <para>
-    /// 指针停在卡上时整卡抬到 <see cref="HoverScale"/>，参考 WinUI Gallery 的悬停缩放
-    /// （<c>WinUIGallery/Samples/XamlCompInterop/XamlCompInteropPage.xaml.cs</c>，固定提交 6de91fe）。
-    /// 那一份用 <c>CreateSpringVector3Animation</c> 直接驱动元素的 Scale；这里不取 Composition 的
-    /// visual Scale —— <see cref="HomeMotion"/> 记着 2026-09-16 那次事故：对框架同时也在调 Scale 的元素
-    /// 取 visual 并起动画，渲染遍会抛「Calling Scale API is not allowed」把进程带走。弹簧只借它的手感：
-    /// 抬起那一下用 <c>BackEase</c> 在终点前过冲一点再落定，其余仍走 <see cref="CardMotion"/>。
+    /// 2026-12-18 用户令「谁让你自作主张添加封面放大的动画了去掉」：悬停、键盘焦点、预览与滚动露出遮罩
+    /// 都不再放大整卡或推近封面，卡片与封面保持静止尺寸；只保留暗罩渐显、播放键缩放与按下回弹。
     /// </para>
     /// </summary>
     private void AnimateCard(bool snapOverlay = false)
@@ -587,21 +576,15 @@ public sealed partial class PosterCard : UserControl
             && FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard } focusedControl
             && (_focused || IsDescendantOf(focusedControl, Root));
         var actionsVisible = _hovered || keyboardFocused;
-        // 滚动经过封面时露出的遮罩也带轻微放大；静止半秒仍只决定预览，不额外多等一次放大。
-        var active = _hoverDwell.IsReady || keyboardFocused || _previewOpen || _maskLifted;
-        // 指针在卡上（或预览面板还开着）整卡抬起一档；键盘焦点只推近封面，不让 Tab 扫过时整排卡片跟着跳。
-        // 1.03 只让描边向外多出三四个像素，外层按钮和滚动视口仍按布局尺寸裁剪。
-        var lifted = _hoverDwell.IsReady || _previewOpen || _maskLifted;
         var hover = Hover;
-        if (hover is null && !actionsVisible && !_pressed && !lifted) return;
+        if (hover is null && !actionsVisible && !_pressed) return;
         hover ??= EnsureActionLayer();
-        var from = (CardMotion.ScaleX, PosterMotion.ScaleX,
-            hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
+        var from = (CardMotion.ScaleX, hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
         _motion?.Stop();
         _motion = null;
 
-        var scale = enabled && _pressed ? 0.985 : lifted ? HoverScale : 1;
-        var zoom = enabled && active ? 1.045 : 1;
+        // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
+        var scale = enabled && _pressed ? 0.985 : 1;
         var opacity = actionsVisible ? 1 : 0;
         var shade = actionsVisible || _previewOpen ? 0.78 : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
@@ -612,7 +595,6 @@ public sealed partial class PosterCard : UserControl
         void Settle()
         {
             CardMotion.ScaleX = CardMotion.ScaleY = scale;
-            PosterMotion.ScaleX = PosterMotion.ScaleY = zoom;
             hover.Opacity = opacity;
             HoverShade.Opacity = shade;
             PlayMotion.ScaleX = PlayMotion.ScaleY = play;
@@ -626,13 +608,12 @@ public sealed partial class PosterCard : UserControl
             return false;
         }
 
-        // 初次挂焦点监听、回收时重复 Leave 都会要求静止。保留命中与显隐收尾，跳过八条空动画。
+        // 初次挂焦点监听、回收时重复 Leave 都会要求静止。保留命中与显隐收尾，跳过空动画。
         // WinUI 部分变换属性按单精度存储，按实际绘制精度比较两个轴，正在变化的值仍从当前帧接续。
         if (!_live || XamlRoot is null || !enabled
             || (float)from.Item1 == (float)scale && (float)CardMotion.ScaleY == (float)scale
-            && (float)from.Item2 == (float)zoom && (float)PosterMotion.ScaleY == (float)zoom
-            && from.Item3 == opacity && (float)from.Item4 == (float)shade
-            && (float)from.Item5 == (float)play && (float)PlayMotion.ScaleY == (float)play)
+            && from.Item2 == opacity && (float)from.Item3 == (float)shade
+            && (float)from.Item4 == (float)play && (float)PlayMotion.ScaleY == (float)play)
         {
             Settle();
             return;
@@ -640,28 +621,22 @@ public sealed partial class PosterCard : UserControl
 
         var board = new Storyboard();
         var duration = _pressed ? 90 : _hovered ? 240 : 180;
-        // 抬起那一下借用弹簧的手感：BackEase 在终点前过冲一点再落定（Gallery 的
-        // CreateSpringVector3Animation 做的就是这件事，只是它在合成线程上一直弹到静止）；
-        // 缩回去和按下去仍是一次 EaseOut，免得离场时先缩过头再弹回来。
-        var spring = scale > from.Item1 ? new BackEase { Amplitude = 0.3, EasingMode = EasingMode.EaseOut } : null;
-        board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration, spring);
-        board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration, spring);
-        board.AddDouble(PosterMotion, "ScaleX", from.Item2, zoom, duration);
-        board.AddDouble(PosterMotion, "ScaleY", from.Item2, zoom, duration);
+        board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration);
+        board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration);
         if (snapOverlay)
         {
-            // 滚动经过封面时遮罩要跟手立即亮起／收回，不再等 240ms 淡入淡出；缩放仍按原节奏接续。
+            // 滚动经过封面时遮罩要跟手立即亮起／收回，不再等 240ms 淡入淡出。
             hover.Opacity = opacity;
             HoverShade.Opacity = shade;
             if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
         }
         else
         {
-            board.AddDouble(hover, "Opacity", from.Item3, opacity, duration);
-            board.AddDouble(HoverShade, "Opacity", from.Item4, shade, duration);
+            board.AddDouble(hover, "Opacity", from.Item2, opacity, duration);
+            board.AddDouble(HoverShade, "Opacity", from.Item3, shade, duration);
         }
-        board.AddDouble(PlayMotion, "ScaleX", from.Item5, play, duration);
-        board.AddDouble(PlayMotion, "ScaleY", from.Item5, play, duration);
+        board.AddDouble(PlayMotion, "ScaleX", from.Item4, play, duration);
+        board.AddDouble(PlayMotion, "ScaleY", from.Item4, play, duration);
         _motion = board;
         board.Completed += (_, _) =>
         {
@@ -674,17 +649,15 @@ public sealed partial class PosterCard : UserControl
     }
 
     /// <summary>
-    /// 关联动画返回的落点必须是卡片的静止几何。指针还停在刚点过的卡上时，整卡 1.045、
-    /// 图片推近那一层和 BackEase 的过冲都还在，平台按放大态算终点；指针一动卡片缩回 1，
-    /// 封面就跟着缩一下。这里只停这段动画、把两层缩放归 1，不动 _hovered —— 指针确实还在卡上，
-    /// 操作层该留着。
+    /// 关联动画返回的落点必须是卡片的静止几何。指针还停在刚点过的卡上时，按下回弹可能仍在收尾，
+    /// 平台会按当时的卡片缩放算终点；这里只停这段动画、把整卡缩放归 1，不动 _hovered ——
+    /// 指针确实还在卡上，操作层该留着。
     /// </summary>
     internal void SettleForConnectedReturn()
     {
         _motion?.Stop();
         _motion = null;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
-        PosterMotion.ScaleX = PosterMotion.ScaleY = 1;
     }
 
     private void ResetMotion()
@@ -695,9 +668,8 @@ public sealed partial class PosterCard : UserControl
         _motion = null;
         ResetRemoval();
         _hovered = _pressed = false;
-        _maskLifted = false;
+        _scrollMaskShown = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
-        PosterMotion.ScaleX = PosterMotion.ScaleY = 1;
         HoverShade.Opacity = 0;
         if (Hover is not null)
         {
@@ -727,7 +699,7 @@ public sealed partial class PosterCard : UserControl
         _removal?.Stop();
         _removal = null;
         _hovered = _pressed = false;
-        _maskLifted = false;
+        _scrollMaskShown = false;
         if (Hover is not null) Hover.IsHitTestVisible = false;
 
         if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled) return Task.CompletedTask;
@@ -791,8 +763,8 @@ public sealed partial class PosterCard : UserControl
     /// <summary>
     /// 封面那圈线：文件夹卡换自己那一张皮，其余一律是词表里的静止档。
     /// <para>
-    /// 2026-10-27 用户令「去掉主页所有封面四周绿色的框」之后，指针和键盘焦点都不再换框线：悬停由封面推近、
-    /// 压暗和那层按钮说，键盘焦点由外层按钮自己的中性焦点环说。所以这里只剩「是不是文件夹」一个判断，
+    /// 2026-10-27 用户令「去掉主页所有封面四周绿色的框」之后，指针和键盘焦点都不再换框线：悬停由压暗、
+    /// 操作按钮与预览面板说，键盘焦点由外层按钮自己的中性焦点环说。所以这里只剩「是不是文件夹」一个判断，
     /// 换卡时由 <see cref="ResetMotion"/> 叫一次。
     /// </para>
     /// </summary>
@@ -820,8 +792,8 @@ public sealed partial class PosterCard : UserControl
 
     /// <summary>
     /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再取消静止计时并关闭预览。
-    /// 操作层遮罩按「指针在卡片上」保留（<see cref="_hovered"/> 不撤），并带轻微放大反馈；滚动停止时
-    /// 不启动 500ms 静止计时，只有物理指针真实移动后才重新计时并弹预览。内容从静止指针下方滚过时
+    /// 操作层遮罩按「指针在卡片上」保留（<see cref="_hovered"/> 不撤）并立即落定；滚动停止时不启动
+    /// 500ms 静止计时，只有物理指针真实移动后才重新计时并弹预览。内容从静止指针下方滚过时
     /// WinUI 补发的进入/移动事件只能维持这层遮罩，不能开始计时。
     /// </summary>
     private void OnSurfaceScrolled()
@@ -832,13 +804,13 @@ public sealed partial class PosterCard : UserControl
         {
             if (!_hovered)
             {
-                // 内容滚到静止指针下方：遮罩与轻微放大立即出现，但不开始静止计时。
+                // 内容滚到静止指针下方：遮罩立即出现，但不开始静止计时。
                 SnapReveal();
                 CancelHoverDwell();
                 return;
             }
-            if (!_hoverDwell.IsPending && !_hoverDwell.IsReady && _maskLifted) return;
-            _maskLifted = true;
+            if (!_hoverDwell.IsPending && !_hoverDwell.IsReady && _scrollMaskShown) return;
+            _scrollMaskShown = true;
             CancelHoverDwell();
             AnimateCard(snapOverlay: true);
             return;
@@ -856,10 +828,10 @@ public sealed partial class PosterCard : UserControl
         AnimateCard();
     }
 
-    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度，并带轻微放大反馈。</summary>
+    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度。</summary>
     private void SnapReveal()
     {
-        _maskLifted = true;
+        _scrollMaskShown = true;
         _snapHoverOverlay = true;
         try { _watch.Enter(); } finally { _snapHoverOverlay = false; }
     }
@@ -887,7 +859,7 @@ public sealed partial class PosterCard : UserControl
         if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
         if (!HoverScrollSensor.AllowsPointer())
         {
-            // 滚动后未真实移动的指针只配显示操作层遮罩，不能开始静止放大与预览计时。
+            // 滚动后未真实移动的指针只配显示操作层遮罩，不能开始静止预览计时。
             if (!_hovered) SnapReveal();
             CancelHoverDwell();
             return;

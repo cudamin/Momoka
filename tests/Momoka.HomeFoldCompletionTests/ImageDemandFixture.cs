@@ -10,7 +10,7 @@ internal sealed partial class PosterDemandFixture
     private readonly CaptionWatchBoundary _watch = new();
     private bool _live = true;
     private bool _hovered;
-    private bool _maskLifted;
+    private bool _scrollMaskShown;
     private bool _snapHoverOverlay;
     internal FrameworkElement Root { get; } = new();
     private void CancelHoverDwell() { }

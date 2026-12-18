@@ -578,7 +578,6 @@ handle  Views/PosterCard.xaml  MoreButton
 handle  Views/PosterCard.xaml  PlayButton
 handle  Views/PosterCard.xaml  PlayMotion
 handle  Views/PosterCard.xaml  Poster
-handle  Views/PosterCard.xaml  PosterMotion
 handle  Views/PosterCard.xaml  Root
 handle  Views/PosterCard.xaml  SubLine
 handle  Views/PosterCard.xaml  TitleLine

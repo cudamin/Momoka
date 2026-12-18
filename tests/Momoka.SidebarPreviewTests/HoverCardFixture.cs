@@ -48,13 +48,12 @@ namespace Momoka.Shell.Views
         private bool _live = true;
         private bool _hovered;
         private bool _snapHoverOverlay;
-        private bool _maskLifted;
+        private bool _scrollMaskShown;
         private bool _pressed;
         private bool _previewOpen;
 
         internal int AnimateCalls { get; private set; }
         internal bool LastAnimateSnap { get; private set; }
-        internal bool LastAnimateLifted { get; private set; }
         internal int PreviewOpens { get; private set; }
         internal bool HoverOverlay => _hovered;
         internal bool DwellPending => _hoverDwell.IsPending;
@@ -75,7 +74,7 @@ namespace Momoka.Shell.Views
                 _hovered = up;
                 if (!up)
                 {
-                    _maskLifted = false;
+                    _scrollMaskShown = false;
                     CancelHoverDwell();
                 }
                 AnimateCard(snap);
@@ -99,8 +98,6 @@ namespace Momoka.Shell.Views
         {
             AnimateCalls++;
             LastAnimateSnap = snapOverlay;
-            // Mirrors production lift/zoom conditions; real Storyboard runs only in the Shell.
-            LastAnimateLifted = _hoverDwell.IsReady || _previewOpen || _maskLifted;
         }
         private Task OpenPreviewAfterDetailsAsync()
         {
