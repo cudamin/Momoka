@@ -9,9 +9,8 @@
             Click="OnOpen" ContextRequested="OnContext" Tag="{x:Bind Card, Mode=OneWay}" AutomationProperties.Name="{x:Bind Card.Title, Mode=OneWay}">
             <Border x:Name="Art" Style="{StaticResource EgFrameStyle}">
                 <Grid>
-                    <!-- 只推近框内图片，边框及按钮不越过横向货架的裁剪边界。 -->
-                    <Grid x:Name="Picture" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform><ScaleTransform x:Name="PosterMotion" /></Grid.RenderTransform>
+                    <!-- 悬停只叠加暗罩并露出管理按钮，封面图片保持静止、不再推近（2026-12-18 用户令）。 -->
+                    <Grid x:Name="Picture">
                         <Grid.Background><ImageBrush ImageSource="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" /></Grid.Background>
                     </Grid>
                     <FontIcon Glyph="{x:Bind Card.Glyph, Mode=OneWay}" Style="{StaticResource EgArtworkEmptyGlyphStyle}"

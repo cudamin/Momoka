@@ -157,26 +157,30 @@ internal sealed partial class ShellNavigationProbe
                 "封面集数丢失或仍带有订阅进度标签");
             Require(!Descendants(view).OfType<TextBlock>().Any(text => text.Text is "订阅中" or "入库情况见文件统计" or "订阅进度"), "旧状态标签或说明仍然显示");
             // 焦点停在订阅区外面的滚动器上：刷新按钮已经按主页要求收起，不能再拿它当焦点目标；
-            // 焦点若落回封面，卡片会一直按「有焦点」画，离开后缩放不会复原。
+            // 同时避免外部焦点残留干扰下面的合成悬停状态。
             scroll.IsTabStop = true;
             Require(scroll.Focus(FocusState.Programmatic), "订阅区外的焦点目标未取得焦点");
             await UntilAsync(() => ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(scroll.XamlRoot), scroll));
             // 这是由 SetHovered 驱动的状态探针，不要求用户停住鼠标。先结束上一步真实指针的watch，
-            // 避免100ms定时退出覆盖本次合成状态，再等Storyboard实际有进度而非假定80ms已经提交一帧。
+            // 避免100ms定时退出覆盖本次合成状态，再等Storyboard实际落定而非假定固定毫秒已经提交一帧。
             Call(poster, "ResetMotion");
             poster.SetHovered(false);
             await UntilAsync(() => Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed);
+            var picture = Get<Grid>(poster, "Picture");
+            var stillBounds = Bounds(picture, poster);
             poster.SetHovered(true);
-            if (HomeMotion.AnimationsEnabled)
-            {
-                await UntilAsync(() => poster.Zoom > 1);
-                Require(poster.Zoom > 1 && poster.Zoom <= 1.045, "悬停未产生图片推近动画");
-            }
+            // 暗罩与旧版推近同为 240ms；等暗罩落定再量，旧版的 1.045 放大此刻必然已经到达，不能靠采样时机漏掉。
+            await UntilAsync(() => Math.Abs(shade.Opacity - 0.78) < 0.001 && more.Visibility == Visibility.Visible);
+            var hoverBounds = Bounds(picture, poster);
+            Require(Math.Abs(poster.Zoom - 1) < 0.001, "悬停仍放大了订阅封面");
+            Require(Math.Abs(stillBounds.X - hoverBounds.X) < 0.01 && Math.Abs(stillBounds.Y - hoverBounds.Y) < 0.01
+                && Math.Abs(stillBounds.Width - hoverBounds.Width) < 0.01 && Math.Abs(stillBounds.Height - hoverBounds.Height) < 0.01,
+                "悬停改变了订阅封面画面尺寸或位置");
             await SaveSettledFrameAsync(host, "mp-subscription-hover.png");
             await SaveProbeScreenAsync("mp-subscription-hover-screen.png");
             poster.SetHovered(false);
             await UntilAsync(() => Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed);
-            Require(Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed, "鼠标离开后缩放没有复原或管理按钮没有隐藏");
+            Require(Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed, "鼠标离开后封面缩放异常或管理按钮没有隐藏");
             await UntilAsync(() => shade.Opacity < 0.001);
             seriesPoster.SetHovered(false);
             var first = vm.Movies[0];

@@ -75,7 +75,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     /// <summary>点预览面板右上角「编辑订阅」：先收起面板，再交给宿主打开编辑窗口。</summary>
     public event EventHandler? EditRequested;
     internal FrameworkElement MenuAnchor => SubscriptionMore.Visibility == Visibility.Visible ? SubscriptionMore : SubscriptionCover;
-    internal double Zoom => PosterMotion.ScaleX;
+    /// <summary>封面图片的缩放倍数。2026-12-18 用户令去掉悬停放大后恒为 1，保留读数供探针核对没有回潮。</summary>
+    internal double Zoom => (Picture.RenderTransform as ScaleTransform)?.ScaleX ?? 1;
     internal int PointerEntries { get; private set; }
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
@@ -162,29 +163,27 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void Animate()
     {
-        var fromZoom = PosterMotion.ScaleX;
+        // 2026-12-18 用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」：悬停与聚焦只压暗罩、
+        // 露出管理按钮，按下仍有回弹；封面图片不再缩放。
         var fromPress = PressMotion.ScaleX;
         var fromShade = HoverShade.Opacity;
         _motion?.Stop();
         _motion = null;
         var active = _hovered || _focused;
         var enabled = HomeMotion.AnimationsEnabled;
-        var zoom = enabled && active ? 1.045 : 1;
         var press = enabled && _pressed ? 0.985 : 1;
         var shade = _hovered ? 0.78 : 0;
         // 与媒体库封面使用相同的暗罩和过渡，关闭动画后仍提供悬停反馈。
         Art.Style = (Style)Application.Current.Resources["EgFrameStyle"];
         void Settle()
         {
-            PosterMotion.ScaleX = PosterMotion.ScaleY = zoom;
             PressMotion.ScaleX = PressMotion.ScaleY = press;
             HoverShade.Opacity = shade;
         }
         if (!_live || XamlRoot is null || !enabled) { Settle(); return; }
+        if (Math.Abs(fromPress - press) < 0.0001 && Math.Abs(fromShade - shade) < 0.0001) { Settle(); return; }
         var board = new Storyboard();
         var duration = _pressed ? 90 : active ? 240 : 180;
-        board.AddDouble(PosterMotion, "ScaleX", fromZoom, zoom, duration);
-        board.AddDouble(PosterMotion, "ScaleY", fromZoom, zoom, duration);
         board.AddDouble(PressMotion, "ScaleX", fromPress, press, duration);
         board.AddDouble(PressMotion, "ScaleY", fromPress, press, duration);
         board.AddDouble(HoverShade, "Opacity", fromShade, shade, duration);
@@ -351,7 +350,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         _hovered = _focused = _pressed = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;
         _motion?.Stop(); _motion = null;
-        PosterMotion.ScaleX = PosterMotion.ScaleY = PressMotion.ScaleX = PressMotion.ScaleY = 1;
+        PressMotion.ScaleX = PressMotion.ScaleY = 1;
         HoverShade.Opacity = 0;
         Art.Style = (Style)Application.Current.Resources["EgFrameStyle"];
     }

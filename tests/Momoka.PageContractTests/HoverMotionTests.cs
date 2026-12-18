@@ -353,6 +353,38 @@ internal static class HoverMotionTests
             var model = Read("src/Momoka.Shell/ViewModels/MoviePilotSubscriptionsViewModel.cs");
             Assert.Contains("public Task LoadPreviewBackdropAsync(MoviePilotSubscriptionCard card)", model);
         });
+        Test("订阅封面悬停：只保留暗罩、管理按钮与按下反馈，封面图片不再放大", () =>
+        {
+            // 2026-12-18 用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」。
+            // 主页两排、订阅列表页与订阅海报墙共用这一张封面，图片缩放的变换与动画分支全部移除；
+            // 暗罩、更多按钮、按下回弹和悬停预览照旧。
+            var xaml = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml");
+            Assert.DoesNotContain("PosterMotion", xaml);
+            Assert.DoesNotContain("ScaleTransform", xaml);
+            var pictureStart = xaml.IndexOf("x:Name=\"Picture\"", StringComparison.Ordinal);
+            Assert.True(pictureStart >= 0, "找不到订阅封面图片容器");
+            var pictureTag = xaml[pictureStart..xaml.IndexOf('>', pictureStart)];
+            Assert.DoesNotContain("RenderTransform", pictureTag);
+            Assert.Contains("HoverShade", xaml);
+
+            var source = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
+            Assert.DoesNotContain("PosterMotion", source);
+            Assert.DoesNotContain("1.045", source);
+            Assert.Contains("internal double Zoom => (Picture.RenderTransform as ScaleTransform)?.ScaleX ?? 1;", source);
+            var animate = Block(source, "private void Animate()");
+            Assert.Contains("board.AddDouble(PressMotion, \"ScaleX\"", animate);
+            Assert.Contains("board.AddDouble(HoverShade, \"Opacity\"", animate);
+            Assert.DoesNotContain("AddDouble(Picture", animate);
+            Assert.DoesNotContain("Zoom", animate);
+            var reset = Block(source, "private void ResetMotion()");
+            Assert.Contains("PressMotion.ScaleX = PressMotion.ScaleY = 1;", reset);
+            Assert.DoesNotContain("PosterMotion", reset);
+
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.Subscriptions.cs");
+            Assert.Contains("Require(Math.Abs(poster.Zoom - 1) < 0.001, \"悬停仍放大了订阅封面\");", probe);
+            Assert.Contains("悬停改变了订阅封面画面尺寸或位置", probe);
+            Assert.DoesNotContain("poster.Zoom > 1", probe);
+        });
         Test("悬停放大：预览面板用弹簧驱动 Progress，不再用关键帧", () =>
         {
             var source = Read("src/Momoka.Shell/Views/CardPreview.xaml.cs");

@@ -120,7 +120,7 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("before.IsSubsetOf(after)", commands);
             Assert.Contains("Apply(menu, rows);", commands);
         });
-        Test("MP 发布件悬停探针：真实焦点、初态与动画进度均确认，原缩放边界不放宽", () =>
+        Test("MP 发布件悬停探针：真实焦点、归一化初态与悬停静止封面均确认", () =>
         {
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
@@ -130,10 +130,11 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("FocusManager.GetFocusedElement(scroll.XamlRoot), scroll)", source);
             var reset = source.IndexOf("Call(poster, \"ResetMotion\");", StringComparison.Ordinal);
             var entered = source.IndexOf("poster.SetHovered(true);", reset, StringComparison.Ordinal);
-            var progressed = source.IndexOf("await UntilAsync(() => poster.Zoom > 1);", entered, StringComparison.Ordinal);
-            var guarded = source.IndexOf("poster.Zoom > 1 && poster.Zoom <= 1.045", progressed, StringComparison.Ordinal);
-            Assert.True(reset >= 0 && entered > reset && progressed > entered && guarded > progressed);
-            Assert.Contains("Math.Abs(poster.Zoom - 1) < 0.001 && more.Visibility == Visibility.Collapsed", source);
+            var settled = source.IndexOf("Math.Abs(shade.Opacity - 0.78) < 0.001 && more.Visibility == Visibility.Visible", entered, StringComparison.Ordinal);
+            Assert.True(reset >= 0 && entered > reset && settled > entered);
+            Assert.Contains("Require(Math.Abs(poster.Zoom - 1) < 0.001, \"悬停仍放大了订阅封面\");", source[entered..]);
+            Assert.Contains("悬停改变了订阅封面画面尺寸或位置", source[entered..]);
+            Assert.False(source.Contains("poster.Zoom > 1", StringComparison.Ordinal));
             Assert.False(source.Contains("poster.SetHovered(true); await Task.Delay(80);", StringComparison.Ordinal));
         });
         Test("MP 媒体管理菜单：库卡和合集不加，缺权限或关闭助手时完整隐藏", () =>
