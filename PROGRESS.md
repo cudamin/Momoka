@@ -2,7 +2,7 @@
 
 - **合并**：按用户令「合并到主树」将 WorkBuddy 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-c2e2da4e` 的四个提交 `33f23e1`、`e5f52b9`、`06b71cf`、`5f9d9d9` 合入本地 `master`（基线 `6f6d380`），合并提交 `f32bced`。无冲突自动合并，涉及滚动落定窗口补齐、`PosterCard` 移除整卡 1.03／封面 1.045 放大动画、相关探针／测试／文档与台账 290、291。
 - **主树状态**：主树原有未提交的 `.claude`、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 改动全部保留、未纳入合并。按规则仅合并记录，不触发全量验证、探针或发布；主树 `Momoka.lnk` 与正式发布目录仍指向 18:40 的 `b56c0a0` 正式件（不含这两批），本次未在主树重跑构建／测试／探针，未推送。分支侧验证证据与待验项见下方两条及台账 290、291；后续统一验证需在主树最终代码上重跑。
-- **清理**：分支工作树 `master-c2e2da4e` 与分支 `workbuddy/master-c2e2da4e` 暂保留待清理登记；桌面 `滚动遮罩.lnk` 仍指向该工作树 `artifacts\desktop-preview\publish\win-x64\Momoka.exe`。
+- **清理**：已把桌面分支快捷方式 `滚动遮罩.lnk` 移入回收站；分支侧验证日志归档主树 `artifacts/verification/20261218-hover-mask-snap/` 与 `artifacts/verification/20261218-remove-cover-zoom/`，工作树 `git status --porcelain --untracked-files=all` 为空（`.tmp` 已清）。从主树运行 `tools/remove-worktree.ps1 -Path C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-c2e2da4e -Branch workbuddy/master-c2e2da4e` 时目录仍被当前 WorkBuddy 会话占用，移入回收站暂存失败（`IOException`，脚本未回退逐文件删除并停止）；工作树 `master-c2e2da4e` 与分支 `workbuddy/master-c2e2da4e` 暂保留待清理，关闭本会话后从主树重跑同一命令即可。
 
 ## 2026-12-18 媒体卡移除封面放大动画（工作树 master-c2e2da4e，待合并、待统一验收）
 
