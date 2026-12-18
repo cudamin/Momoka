@@ -106,7 +106,7 @@ internal static class DanmakuTests
             Assert.Equal(2160, fourK.RootElement.GetProperty("monitorHeight").GetInt32());
         });
 
-        Test("弹幕：字号缩放说明采用 2K 基准，旧配置和恢复外观沿用字号设置", () =>
+        Test("弹幕：字号缩放说明按显示器分辨率等比换算，旧配置和恢复外观沿用字号设置", () =>
         {
             var legacy = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
             legacy.Normalize();
@@ -123,9 +123,11 @@ internal static class DanmakuTests
 
             var root = RepositoryRoot();
             var guide = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
-            Assert.Contains("默认字号 36 在 2560×1440 屏幕上对应 33 像素", guide);
+            Assert.Contains("字号随播放窗口所在显示器的分辨率等比换算", guide);
+            Assert.Contains("1080p、1440p、4K 等屏幕都会自动适配", guide);
             Assert.Contains("普通窗口、最大化与全屏共用", guide);
             Assert.Contains("直接使用设置中的字号作为物理像素值", guide);
+            Assert.DoesNotContain("以 2560×1440 显示器为字号基准", guide);
         });
 
         Test("弹幕：全屏缩放修复后的随包脚本摘要与固定批准清单一致", () =>
