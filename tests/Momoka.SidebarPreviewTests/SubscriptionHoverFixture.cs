@@ -56,6 +56,7 @@ namespace Momoka.Shell.Views
         internal void Move(PointerRoutedEventArgs args) => OnPointerMoved(this, args);
         internal void Scroll() => OnSurfaceScrolled();
         internal void FireTimer() => _previewDwellTimer?.Fire();
+        internal void WatchLeave() => _watch.Leave();
 
         private void Animate(bool snapOverlay = false)
         {

@@ -420,21 +420,21 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed && !hover.IsHitTestVisible);
             Require(host.Focus(FocusState.Keyboard), "无法聚焦海报宿主");
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Visible && hover.Opacity == 1);
-            // 键盘已聚焦，再放大到悬停终点。模拟资料补读晚于动画完成后，预览再次请求同一个目标。
+            // 键盘已聚焦，悬停计时到点：2026-12-18 用户令移除封面放大动画后，悬停不再改变卡片或封面尺寸，
+            // 只保留操作层遮罩。模拟资料补读晚于动画完成后，预览再次请求同一个目标。
             var dwell = Get<PosterHoverDwell>(poster, "_hoverDwell");
             Require(dwell.Observe(0, 0, 0) && dwell.TryComplete(PosterHoverDwell.DelayMs), "未进入封面悬停状态");
             Call(poster, "AnimateCard");
             await UntilAsync(() => !Moving());
             var lift = Get<CompositeTransform>(poster, "CardMotion");
-            var zoom = Get<ScaleTransform>(poster, "PosterMotion");
-            Require((float)lift.ScaleX == 1.03f && (float)lift.ScaleY == 1.03f
-                && (float)zoom.ScaleX == (HomeMotion.AnimationsEnabled ? 1.045f : 1f), "悬停未达到原缩放终点");
+            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f && main.RenderTransform is null,
+                "悬停仍放大了媒体库封面");
             Call(poster, "AnimateCard");
             Require(!Moving(), "悬停已经落定，重复请求仍创建空动画");
             dwell.Reset();
             Call(poster, "AnimateCard");
-            Require(Moving() == HomeMotion.AnimationsEnabled, "悬停退回键盘焦点时丢失真实动画");
-            await UntilAsync(() => !Moving() && lift.ScaleX == 1 && lift.ScaleY == 1);
+            Require(!Moving() && (float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f,
+                "悬停状态重复请求仍触发缩放动画");
             Require(!hover.IsHitTestVisible && exit.Focus(FocusState.Keyboard), "键盘焦点改变了指针命中或无法移出");
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
 

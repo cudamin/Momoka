@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 共用的影院海报卡：圆角封面、清晰的标题层级，以及轻按压、图片推近和渐显操作层。 -->
+<!-- 共用的影院海报卡：圆角封面、清晰的标题层级，以及轻按压和渐显操作层。 -->
 <UserControl
     x:Class="Momoka.Shell.Views.PosterCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -118,13 +118,8 @@
                 <Border x:Name="PosterSurface" CornerRadius="{StaticResource EgPosterCornerRadius}">
                     <Image
                         x:Name="Poster"
-                        RenderTransformOrigin="0.5,0.5"
                         Source="{x:Bind Card.Poster, Mode=OneWay}"
-                        Stretch="{x:Bind Card.PosterStretch, Mode=OneWay}">
-                        <Image.RenderTransform>
-                            <ScaleTransform x:Name="PosterMotion" />
-                        </Image.RenderTransform>
-                    </Image>
+                        Stretch="{x:Bind Card.PosterStretch, Mode=OneWay}" />
                 </Border>
                 <!-- 飞牛文件夹的封面墙：官方前端读 poster_list，1～4 张按张数排版（见 CardItem.FolderTileSlot）。
                      格子先留着透明，图陆续到达；一张也没有时仍透出下面的字形占位。 -->

@@ -160,7 +160,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void OnHoverRevealed(bool up)
     {
-        var snap = _snapHoverShade;
+        // 滚动刚落定：补发的离开或定时兜底收起也直接落定遮罩，不再等 180ms 淡出。
+        var snap = _snapHoverShade || HoverScrollSensor.ScrollingRecently();
         _snapHoverShade = false;
         ApplyHovered(up, snap);
     }

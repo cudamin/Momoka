@@ -64,6 +64,38 @@ namespace Momoka.Tests
                 Assert.Equal(0d, shade.Opacity);
             });
 
+            Test("音乐封面遮罩：滚动锁住静止指针后补发的进入／离开以物理光标为准", () =>
+            {
+                var (cover, shade, _, scroll) = NewMaskTile(170, 170);
+                Assert.True(HoverMask.TryGet(shade, out var mask));
+
+                // 指针停在封面外（此处离封面很远），滚动锁住指针位置；随后补发的进入不得亮起遮罩。
+                Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
+                scroll.RaiseViewChanged();
+                cover.Enter(HoverPointerEvent());
+                Assert.False(mask!.Hovered, "物理光标不在封面上的补发进入不应显示遮罩");
+                Assert.Equal(0d, shade.Opacity);
+
+                // 静止指针压在封面上滚过：遮罩立即亮起并锁住指针位置。
+                Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+                scroll.RaiseViewChanged();
+                Assert.True(mask.Hovered);
+                Assert.True(HoverScrollGate.Shared.IsBlocked);
+
+                // 滞后的离开事件（事件坐标在封面外）但物理光标仍压在封面上：不收回遮罩。
+                var outside = HoverPointerEvent();
+                outside.Point.Position = new Windows.Foundation.Point(220, 220);
+                cover.Exit(outside);
+                Assert.True(mask.Hovered, "物理光标仍在封面上的补发离开不应收回遮罩");
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+
+                // 物理光标真的移开：离开事件解除闸门并收回遮罩。
+                Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
+                cover.Exit(outside);
+                Assert.False(mask.Hovered);
+                Assert.Equal(0d, shade.Opacity);
+            });
+
             Test("音乐封面遮罩：滚轮滚过静止指针立即切换遮罩，不等待补发指针事件", () =>
             {
                 var (cover, shade, _, scroll) = NewMaskTile(170, 170);

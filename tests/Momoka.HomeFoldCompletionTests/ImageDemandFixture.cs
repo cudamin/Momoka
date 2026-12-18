@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Momoka.Emby;
 
 namespace Momoka.Shell.Views;
@@ -6,8 +7,14 @@ namespace Momoka.Shell.Views;
 internal sealed partial class PosterDemandFixture
 {
     private readonly PosterHoverDwell _hoverDwell = new();
+    private readonly CaptionWatchBoundary _watch = new();
+    private bool _live = true;
+    private bool _hovered;
+    private bool _scrollMaskShown;
+    private bool _snapHoverOverlay;
+    internal FrameworkElement Root { get; } = new();
     private void CancelHoverDwell() { }
-    private void AnimateCard() { }
+    private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }
     internal object? XamlRoot { get; set; }
     internal DemandCard Card { get; } = new();
     internal void Request() => ResumePoster();

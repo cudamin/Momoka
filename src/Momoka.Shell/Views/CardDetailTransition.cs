@@ -332,8 +332,8 @@ internal static class CardDetailTransition
                 Report(Started, completed: false, ConnectedMotionReason.Superseded, terminal: true);
                 if (IsDisposed || previousGeneration != Generation) return false;
                 StopAnimation();
-                // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，整卡 1.045 与图片推近那一层
-                // 都还在，平台会按放大态算终点；指针一动卡片缩回 1，封面就跟着缩一下。
+                // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，按下回弹的卡片缩放可能仍在收尾，
+                // 平台会按当时的状态算终点；这里先把卡片缩放归 1，避免返回落地时跟着缩一下。
                 source.SettleForConnectedReturn();
                 Animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
                 Lifecycle = new("card", "return", Clock, Clock.GetTimestamp());

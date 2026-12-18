@@ -218,7 +218,7 @@ internal sealed partial class ShellNavigationProbe
             async Task CheckCardAlignmentAsync(int width)
             {
                 var cards = Descendants(strip).OfType<PosterCard>().Where(card => card.Card is not null).ToArray();
-                // 本项量普通布局；真实指针落在第一张卡会抬到1.03，不能把悬停变换当布局尺寸。
+                // 本项量普通布局；封面悬停不改变几何，操作层与按下回弹都只是绘制变换，不能当布局尺寸。
                 // 卡片区禁用真实命中，标题与翻页控件仍参与本项命中/UIA检查，后续主题状态显式设置。
                 foreach (var card in cards)
                 {
