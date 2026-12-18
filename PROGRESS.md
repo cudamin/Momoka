@@ -3,6 +3,9 @@
 - **合并**：按用户令「合并到主树」将 WorkBuddy 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-f4c23a4a`（分支 `workbuddy/master-f4c23a4a`）的六个提交 `252cb61`、`618f5b5`、`95fa85a`、`4ee13c7`、`28c75e7`、`f10d454` 合入本地 `master`（基线 `2b80f1b`）。
 - **冲突取舍**：`PROGRESS.md` 与 `docs/待交付批次.md` 双方都在顶部追加记录——保留主树 290/291/289 各节全文与本分支记录；本分支条目因与主树 289 重号顺延为 **292** 并改记为已合入本地 master。代码文件与主树无重叠、自动合并；`docs/前端一致性.md` 自动合并（主树改动与本分支图钉说明并存）。
 - **主树状态**：主树原有未提交的 `.claude`、`CLAUDE.md`、`tools`、`tests/test_review_docs.py` 改动与未跟踪 `.claude/skills/momoka-upstream-sync/` 全部保留、未纳入合并。按规则仅合并记录，不触发全量验证、探针或发布；主树 `Momoka.lnk` 与正式发布目录未动。
+- **合并后主树自检**：`Momoka.Shell` Release/x64 编译 0 警告 0 错误；`Momoka.Tests` Release 编译通过，`--group PlayerInteractionTests` **25/25**（含两条置顶图钉契约）。未跑全量验证、探针与发布。
+- **证据归档**：分支侧 `artifacts/verification/20261218-pin-hollow`、`20261218-pin-shadow-fix`、`20261218-pin-size` 已复制到主树 `artifacts/verification/` 同名目录。
+- **待清理**：桌面分支快捷方式 `置顶图钉中空.lnk`、`置顶图钉中空2.lnk`、`置顶图钉中空3.lnk` 与工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-f4c23a4a`、分支 `workbuddy/master-f4c23a4a` 暂留：环境拦截了回收站删除（Add-Type／COM 被安全策略阻止），未改用永久删除；用户手动删掉三个快捷方式后即可执行 `git worktree remove --force` 与 `git branch -d workbuddy/master-f4c23a4a`。
 
 ## 2026-12-18 集成播放页置顶图钉改中空并调整影子
 
