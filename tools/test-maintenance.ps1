@@ -77,6 +77,7 @@ foreach ($directory in @('tools', 'src\Momoka.Shell', 'assets\shaders', 'assets\
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'publish.ps1') -Destination (Join-Path $fixture 'tools\publish.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $fixture 'tools\mpv-payload-common.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $fixture 'tools\release-ledger-common.ps1')
 [System.IO.File]::WriteAllText((Join-Path $fixture 'Directory.Build.props'), '<Project><PropertyGroup><Version>0.0.0</Version></PropertyGroup></Project>')
 foreach ($file in @('src\Momoka.Shell\Momoka.Shell.csproj', 'libmpv-2.dll', 'assets\mpv-runtime\vulkan-1.dll')) {
     [System.IO.File]::WriteAllText((Join-Path $fixture $file), 'fixture')
@@ -86,6 +87,13 @@ Save-Script (Join-Path $fixture 'tools\verify-publish.ps1') @'
 param([string]$PublishRoot, [string]$RepositoryRoot, [switch]$SelfContained, [switch]$DesktopPreview)
 [System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'verify-args.json'),
     (ConvertTo-Json -InputObject @{ publishRoot=$PublishRoot; desktopPreview=$DesktopPreview.IsPresent }))
+$global:LASTEXITCODE = 0
+'@
+Save-Script (Join-Path $fixture 'tools\shortcut.ps1') @'
+[CmdletBinding()]
+param([string]$Exe, [string]$Name)
+[System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'shortcut-args.json'),
+    (ConvertTo-Json -InputObject @{ exe=$Exe; name=$Name }))
 $global:LASTEXITCODE = 0
 '@
 $fakeDotnet = Join-Path $fixture 'dotnet.ps1'
@@ -213,6 +221,13 @@ try {
     $result = Run-Script $publish @('-NoArchive', '-DotnetPath', $fakeDotnet)
     Check ($result.ExitCode -ne 0 -and $result.Output.Contains('libmpv-2.dll')) '普通发布继续拒绝缺失根目录 libmpv'
     Check ([IO.File]::ReadAllText($releaseZip) -eq 'keep ordinary archive') '普通发布缺内核时在清理归档前拒绝'
+    $callsBefore = [IO.File]::ReadAllText((Join-Path $fixture 'publish-calls.txt'))
+    $result = Run-Script $publish @('-DesktopPreview', '-Shortcut', '-DotnetPath', $fakeDotnet)
+    Check ($result.ExitCode -ne 0 -and $result.Output.Contains('Momoka.lnk') -and
+        [IO.File]::ReadAllText((Join-Path $fixture 'publish-calls.txt')) -eq $callsBefore) '缺 libmpv 的桌面体验拒绝写入主树 Momoka.lnk'
+    $result = Run-Script $publish @('-DesktopPreview', '-Shortcut', '-ShortcutName', '界面预览', '-DotnetPath', $fakeDotnet)
+    $shortcutRecorded = [IO.File]::ReadAllText((Join-Path $fixture 'shortcut-args.json')) | ConvertFrom-Json
+    Check ($result.ExitCode -eq 0 -and $shortcutRecorded.name -eq '界面预览') '缺 libmpv 的桌面体验允许写入带中文简述的独立快捷方式'
 } finally { [IO.File]::WriteAllBytes($native, $nativeBytes) }
 
 $restricted = Join-Path $root 'preview-restricted-output'

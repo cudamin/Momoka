@@ -69,10 +69,16 @@ $project = Join-Path $repo 'src\Momoka.Shell\Momoka.Shell.csproj'
 $verify = Join-Path $PSScriptRoot 'verify-publish.ps1'
 $shortcutScript = Join-Path $PSScriptRoot 'shortcut.ps1'
 
+if ($Shortcut -and $ShortcutName -match '^Momoka-') {
+    throw "分支快捷方式名称不得带 Momoka- 前缀，请直接传简短中文功能名（如 通知接管）：$ShortcutName"
+}
 if ($DesktopPreview) {
     if ($Msix -or $Store -or $Sign -or $SkipPublish -or $PSBoundParameters.ContainsKey('CertPassword') -or
         -not [string]::IsNullOrWhiteSpace($CertPath) -or -not [string]::IsNullOrWhiteSpace($Timestamp)) {
         throw '-DesktopPreview 仅用于本地桌面体验，不能与 -Msix / -Store / -Sign / -CertPath / -CertPassword / -Timestamp / -SkipPublish 同时使用。'
+    }
+    if ($Shortcut -and $ShortcutName -ieq 'Momoka' -and -not (Test-Path -LiteralPath (Join-Path $repo 'libmpv-2.dll') -PathType Leaf)) {
+        throw '-DesktopPreview 缺少 libmpv-2.dll 时禁止覆盖主树 Momoka.lnk；请传 -ShortcutName <中文简述> 创建独立快捷方式。'
     }
     $NoArchive = $true
 }

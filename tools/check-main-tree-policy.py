@@ -5,15 +5,20 @@ Reads selected repository documents and runs in-memory counterexamples. The chec
 pin decisions and links to their owners and catch specific retired or conflicting
 phrases. They cannot validate arbitrary wording or product behavior.
 It also enforces the structural rules that prose alone used to carry: forbidden
-package kinds and policy or skill mirrors in tool-private directories.
+package kinds, policy or skill mirrors in tool-private directories, static project
+layering, release version / NOTICE / approved-payload consistency, and personal
+machine paths in core rule documents.
 No application or Git mutations.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import subprocess
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from posixpath import dirname, relpath
 import re
@@ -28,7 +33,11 @@ RULE_COLLAB = "docs/rules/协作与文档.md"
 POLICY_FILES = (POLICY, AGENTS, RULE_ARCH, RULE_SECURITY, RULE_VERIFY, RULE_RELEASE, RULE_COLLAB)
 
 PACKAGE_REF = re.compile(r"<PackageReference\b[^>]*>")
+PROJECT_REF = re.compile(r"<ProjectReference\b[^>]*>")
 ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+PERSONAL_PATH = re.compile(r"(?:[A-Za-z]:\\Users\\|(?<![A-Za-z0-9_])/[a-z]/Users/|(?<![A-Za-z0-9_])/Users/)")
+VERSION_FORMAT = re.compile(r"^\d+\.\d\.\d$")
+REPO_TREE_URL = "https://github.com/cudamin/Momoka/tree/v"
 # 工具私有目录不得镜像政策或技能；.claude 是唯一允许放技能的位置。
 MIRRORED_NAMES = ("SKILL.md", "CLAUDE.md", "AGENTS.md")
 ALLOWED_HIDDEN_DIRS = {".claude", ".github", ".git"}
@@ -206,6 +215,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "原样切换到主树实际目录", "刷新并核对快捷方式"),
             ("先完成目标范围内的待交付事项", "打发行包前销账已满足条件的条目",
              "要求核对发行包或上传结果的条目，在取得对应证据后销账"),
+            ("check-release-ledger.py", "promote-publish.ps1", "installer.ps1", "publish.ps1", "本条关闭", "本条仍开放"),
             ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
         ),
         "依赖与分析器升级": (
@@ -443,6 +453,7 @@ FORBIDDEN = {
     GALLERY_MAP: ("copying it is the default", "copy-first rule") + RETIRED_UI_RULES,
     POLICY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         ".cc-switch",
+        "### 规则与执行",
         "文件锁须请用户关闭",
         "分支做完只合并",
         "临时分支完成后主动合入主树",
@@ -657,6 +668,91 @@ def package_references(root: Path, nested: set[Path]) -> list[tuple[Path, str, s
     return values
 
 
+def validate_project_layering(root: Path, nested: set[Path]) -> None:
+    """Enforce static project-reference and Core package boundaries from .csproj files."""
+    core_csproj = root / "src" / "Momoka.Core" / "Momoka.Core.csproj"
+    if core_csproj.is_file():
+        core_text = core_csproj.read_text(encoding="utf-8-sig")
+        for tag in PROJECT_REF.findall(core_text):
+            include = dict(ATTRIBUTE.findall(tag)).get("Include", "")
+            raise ValueError(f"Momoka.Core must not reference other projects: {include}")
+        for tag in PACKAGE_REF.findall(core_text):
+            attributes = dict(ATTRIBUTE.findall(tag))
+            if attributes.get("PrivateAssets", "").lower() != "all":
+                raise ValueError(
+                    f"Momoka.Core must not reference runtime packages: {attributes.get('Include', '')}")
+
+    src_dir = root / "src"
+    if src_dir.is_dir():
+        for csproj in sorted(src_dir.rglob("*.csproj")):
+            if any(parent in nested for parent in csproj.parents):
+                continue
+            relative = csproj.relative_to(root).as_posix()
+            for tag in PROJECT_REF.findall(csproj.read_text(encoding="utf-8-sig")):
+                include = dict(ATTRIBUTE.findall(tag)).get("Include", "").replace("\\", "/")
+                lower = include.lower()
+                if "/tests/" in f"/{lower}" or lower.endswith("tests.csproj"):
+                    raise ValueError(f"production project must not reference test project: {relative}: {include}")
+
+    main_tests = root / "tests" / "Momoka.Tests" / "Momoka.Tests.csproj"
+    if main_tests.is_file():
+        for tag in PROJECT_REF.findall(main_tests.read_text(encoding="utf-8-sig")):
+            include = dict(ATTRIBUTE.findall(tag)).get("Include", "").replace("\\", "/")
+            if "momoka.shell.csproj" in include.lower():
+                raise ValueError(f"Momoka.Tests must only project-reference Core, not Shell: {include}")
+
+
+def validate_version_and_payload(root: Path) -> None:
+    """Verify Directory.Build.props version rollover, NOTICE.txt tag, and tracked payload digests."""
+    props_path = root / "Directory.Build.props"
+    payload_path = root / "assets" / "mpv-runtime" / "approved-payload.json"
+    if not props_path.is_file() and not payload_path.is_file():
+        return
+
+    version = ""
+    if props_path.is_file():
+        tree = ET.fromstring(props_path.read_text(encoding="utf-8-sig"))
+        version = (tree.findtext(".//Version") or "").strip()
+        assembly_version = (tree.findtext(".//AssemblyVersion") or "").strip()
+        file_version = (tree.findtext(".//FileVersion") or "").strip()
+        if not VERSION_FORMAT.fullmatch(version):
+            raise ValueError(
+                f"Directory.Build.props Version must be X.Y.Z with single-digit Y and Z (rollover at 10): {version!r}")
+        expected_four = f"{version}.0"
+        if assembly_version != expected_four or file_version != expected_four:
+            raise ValueError(
+                f"Directory.Build.props AssemblyVersion/FileVersion must match {expected_four}: "
+                f"AssemblyVersion={assembly_version!r}, FileVersion={file_version!r}")
+
+        notice_path = root / "assets" / "mpv-runtime" / "NOTICE.txt"
+        if notice_path.is_file():
+            notice_text = notice_path.read_text(encoding="utf-8-sig")
+            expected_tag = f"tag v{version}"
+            expected_url = f"{REPO_TREE_URL}{version}"
+            if expected_tag not in notice_text or expected_url not in notice_text:
+                raise ValueError(
+                    f"assets/mpv-runtime/NOTICE.txt must match Directory.Build.props version v{version}")
+
+    if payload_path.is_file():
+        manifest = json.loads(payload_path.read_text(encoding="utf-8-sig"))
+        for group in ("native", "files", "evidence"):
+            for entry in manifest.get(group, ()):
+                source = entry.get("source", "")
+                if not source or source == "libmpv-2.dll":
+                    continue
+                target = root / source
+                if target.is_symlink() or not target.is_file():
+                    raise ValueError(f"approved-payload.json tracked source missing or invalid: {source}")
+                data = target.read_bytes()
+                if len(data) != entry.get("size"):
+                    raise ValueError(
+                        f"approved-payload.json size mismatch for {source}: "
+                        f"expected {entry.get('size')}, got {len(data)}")
+                digest = hashlib.sha256(data).hexdigest()
+                if digest != str(entry.get("sha256", "")).lower():
+                    raise ValueError(f"approved-payload.json sha256 mismatch for {source}")
+
+
 def validate_sources(root: Path) -> None:
     """Enforce the structural rules that used to live only in prose."""
     root = root.resolve()
@@ -669,6 +765,8 @@ def validate_sources(root: Path) -> None:
             continue
         if "-" in version:
             raise ValueError(f"prerelease package is not allowed: {relative}: {include} {version}")
+    validate_project_layering(root, nested)
+    validate_version_and_payload(root)
     for path in sorted(root.iterdir()):
         if not path.is_dir() or not path.name.startswith(".") or path.name in ALLOWED_HIDDEN_DIRS or path in nested:
             continue
@@ -708,6 +806,11 @@ def validate(texts: dict[str, str]) -> None:
         control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[policy_file])
         if control:
             raise ValueError(f"unexpected control character in {policy_file}: U+{ord(control[0]):04X}")
+        personal = PERSONAL_PATH.search(texts[policy_file])
+        if personal:
+            raise ValueError(f"personal developer path is not allowed in {policy_file}: {personal[0]}")
+        if ".cc-switch" in texts[policy_file]:
+            raise ValueError(f"tool-specific switcher path is not allowed in {policy_file}: .cc-switch")
 
     prose: dict[str, str] = {}
     for name, text in texts.items():
@@ -807,6 +910,79 @@ def self_test(texts: dict[str, str]) -> int:
         fixture, '<PackageReference Include="CommunityToolkit.Mvvm" Version="8.5.0-preview.1" />'))
     source_fixture(lambda fixture: project(
         fixture, '<PackageReference Include="SonarAnalyzer.CSharp" Version="10.0.0" />'))
+
+    def write_csproj(fixture: Path, rel: str, body: str) -> None:
+        target = fixture / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f"<Project>\n  <ItemGroup>\n    {body}\n  </ItemGroup>\n</Project>\n", encoding="utf-8")
+
+    # Core may hold compile-time analyzers (PrivateAssets="all"), never project or runtime package references.
+    with tempfile.TemporaryDirectory() as directory:
+        layer_clean = Path(directory)
+        write_csproj(layer_clean, "src/Momoka.Core/Momoka.Core.csproj",
+                     '<PackageReference Include="Example.Analyzer" Version="1.0.0" PrivateAssets="all" />')
+        write_csproj(layer_clean, "src/Momoka.Shell/Momoka.Shell.csproj",
+                     '<ProjectReference Include="..\\Momoka.Core\\Momoka.Core.csproj" />')
+        write_csproj(layer_clean, "tests/Momoka.Tests/Momoka.Tests.csproj",
+                     '<ProjectReference Include="..\\..\\src\\Momoka.Core\\Momoka.Core.csproj" />')
+        validate_sources(layer_clean)
+
+    source_fixture(lambda fixture: write_csproj(
+        fixture, "src/Momoka.Core/Momoka.Core.csproj",
+        '<ProjectReference Include="..\\Momoka.Shell\\Momoka.Shell.csproj" />'))
+    source_fixture(lambda fixture: write_csproj(
+        fixture, "src/Momoka.Core/Momoka.Core.csproj",
+        '<PackageReference Include="Newtonsoft.Json" Version="13.0.3" />'))
+    source_fixture(lambda fixture: write_csproj(
+        fixture, "src/Momoka.Shell/Momoka.Shell.csproj",
+        '<ProjectReference Include="..\\..\\tests\\Momoka.Tests\\Momoka.Tests.csproj" />'))
+    source_fixture(lambda fixture: write_csproj(
+        fixture, "tests/Momoka.Tests/Momoka.Tests.csproj",
+        '<ProjectReference Include="..\\..\\src\\Momoka.Shell\\Momoka.Shell.csproj" />'))
+
+    def write_release_fixture(fixture: Path, *, version: str = "0.4.6", assembly: str = "0.4.6.0",
+                              file_version: str = "0.4.6.0", notice_version: str = "0.4.6",
+                              tamper_size: bool = False, tamper_hash: bool = False,
+                              drop_file: bool = False) -> None:
+        (fixture / "Directory.Build.props").write_text(
+            f"<Project><PropertyGroup><Version>{version}</Version>"
+            f"<AssemblyVersion>{assembly}</AssemblyVersion>"
+            f"<FileVersion>{file_version}</FileVersion></PropertyGroup></Project>\n",
+            encoding="utf-8",
+        )
+        notice_path = fixture / "assets" / "mpv-runtime" / "NOTICE.txt"
+        notice_path.parent.mkdir(parents=True, exist_ok=True)
+        notice_bytes = (
+            f"The corresponding Momoka source and build scripts are fixed by tag v{notice_version}\n"
+            f"  {REPO_TREE_URL}{notice_version}\n"
+        ).encode("utf-8")
+        notice_path.write_bytes(notice_bytes)
+        payload = {
+            "native": [{"path": "libmpv-2.dll", "source": "libmpv-2.dll", "size": 1, "sha256": "0" * 64}],
+            "files": [{
+                "path": "NOTICE.txt",
+                "source": "assets/mpv-runtime/NOTICE.txt",
+                "size": len(notice_bytes) + (1 if tamper_size else 0),
+                "sha256": ("f" * 64) if tamper_hash else hashlib.sha256(notice_bytes).hexdigest(),
+            }],
+        }
+        (fixture / "assets" / "mpv-runtime" / "approved-payload.json").write_text(
+            json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        if drop_file:
+            notice_path.unlink()
+
+    with tempfile.TemporaryDirectory() as directory:
+        release_clean = Path(directory)
+        write_release_fixture(release_clean)
+        validate_sources(release_clean)
+
+    source_fixture(lambda fixture: write_release_fixture(fixture, version="0.1.10", assembly="0.1.10.0", file_version="0.1.10.0", notice_version="0.1.10"))
+    source_fixture(lambda fixture: write_release_fixture(fixture, assembly="0.4.5.0"))
+    source_fixture(lambda fixture: write_release_fixture(fixture, file_version="0.4.5.0"))
+    source_fixture(lambda fixture: write_release_fixture(fixture, notice_version="0.4.5"))
+    source_fixture(lambda fixture: write_release_fixture(fixture, tamper_size=True))
+    source_fixture(lambda fixture: write_release_fixture(fixture, tamper_hash=True))
+    source_fixture(lambda fixture: write_release_fixture(fixture, drop_file=True))
 
     def mirrored_skill(fixture: Path) -> None:
         (fixture / ".opencode" / "skills" / "mirror").mkdir(parents=True)
@@ -908,6 +1084,8 @@ def self_test(texts: dict[str, str]) -> int:
     for policy_file in POLICY_FILES:
         for control in ("\x08", "\x07", "\x09"):
             must_reject(policy_file, "", control, append=True)
+        must_reject(policy_file, "", "C:\\Users\\developer\\skills\\handoff\\SKILL.md", append=True)
+        must_reject(policy_file, "", ".cc-switch", append=True)
 
     for owner, owner_decisions in DECISIONS.items():
         for rules in owner_decisions.values():
@@ -1053,12 +1231,15 @@ def main() -> int:
         all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES))
         texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in all_docs}
         validate(texts)
+        for required_file in ("Directory.Build.props", "assets/mpv-runtime/approved-payload.json"):
+            if not (args.root / required_file).is_file():
+                raise ValueError(f"missing required structural source file: {required_file}")
         validate_sources(args.root)
         count = self_test(texts) if args.self_test else 0
     except (OSError, ValueError) as error:
         print(f"Policy check failed: {error}")
         return 1
-    print(f"Policy check passed: {len(texts)} documents, package bans, private-mirror bans, "
+    print(f"Policy check passed: {len(texts)} documents, package/layering/version/payload/path/mirror guards, "
           f"{count} rejected negative fixtures; no app or publish.")
     return 0
 

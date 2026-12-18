@@ -103,15 +103,18 @@ foreach ($case in @(@{ name='native-failure'; code=23; mode='valid'; expected=1 
 # Execute the full publish script against anonymous build/packaging endpoints. The test checks
 # parameter delivery, not MSIX validity, certificates, installation or publication.
 $packageRoot = Join-Path $run 'package-source'
-foreach ($directory in @('tools', 'src/Momoka.Shell', 'assets/shaders', 'assets/mpv-runtime', 'artifacts/publish/win-x64')) {
+foreach ($directory in @('tools', 'docs', 'src/Momoka.Shell', 'assets/shaders', 'assets/mpv-runtime', 'artifacts/publish/win-x64')) {
     [IO.Directory]::CreateDirectory((Join-Path $packageRoot $directory)) | Out-Null
 }
 Save (Join-Path $packageRoot 'tools/publish.ps1') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish.ps1')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $packageRoot 'tools/mpv-payload-common.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $packageRoot 'tools/release-ledger-common.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'check-release-ledger.py') -Destination (Join-Path $packageRoot 'tools/check-release-ledger.py')
 Copy-Item -LiteralPath (Join-Path $repo 'src/Momoka.Shell/Package.appxmanifest') -Destination (Join-Path $packageRoot 'src/Momoka.Shell/Package.appxmanifest')
 Copy-Item -LiteralPath (Join-Path $repo 'app.ico') -Destination (Join-Path $packageRoot 'app.ico')
 foreach ($file in @('src/Momoka.Shell/Momoka.Shell.csproj', 'libmpv-2.dll', 'assets/mpv-runtime/vulkan-1.dll', 'artifacts/publish/win-x64/Momoka.exe', 'requested.pfx')) { Save (Join-Path $packageRoot $file) 'anonymous placeholder' }
 Save (Join-Path $packageRoot 'Directory.Build.props') '<Project><PropertyGroup><Version>0.0.0</Version></PropertyGroup></Project>'
+Save (Join-Path $packageRoot 'docs/待交付批次.md') "# 待交付批次台账`n`n### 0.0.0 交付记录`n- **本轮纳入批次**：999`n`n### 999. 匿名夹具批次`n- **0.0.0 销账状态**：本条关闭（匿名夹具）。"
 Save (Join-Path $packageRoot 'tools/verify-publish.ps1') '$global:LASTEXITCODE = 0'
 Save (Join-Path $packageRoot 'fake-dotnet.ps1') "Write-Output '10.0.400'`n`$global:LASTEXITCODE = 0"
 Save (Join-Path $packageRoot 'fake-winapp.ps1') @'
@@ -132,6 +135,7 @@ function Get-Command {
     param([string]$Name, [string]$ErrorAction)
     if ($Name -eq 'winapp') { return [pscustomobject]@{ Path=(Join-Path $PSScriptRoot 'fake-winapp.ps1') } }
     if ($Name -eq 'dotnet') { return [pscustomobject]@{ Source=(Join-Path $PSScriptRoot 'fake-dotnet.ps1') } }
+    if ($Name -eq 'py') { return Microsoft.PowerShell.Core\Get-Command py -ErrorAction $ErrorAction }
     throw 'Unexpected command lookup'
 }
 $options = @{ SkipPublish=$true; NoArchive=$true; Msix=$true; DotnetPath=(Join-Path $PSScriptRoot 'fake-dotnet.ps1'); CertPath=(Join-Path $PSScriptRoot 'requested.pfx'); OutputRoot=(Join-Path $PSScriptRoot 'artifacts'); Sign=$WithSign; Store=$Store }
@@ -147,11 +151,18 @@ foreach ($explicit in @($false, $true)) {
 }
 $code = Invoke-Fixture 'store-certificate-rejected' $packageDriver @('-Store')
 Check ($code -ne 0) 'Store rejects certificate before packaging'
-$code = Invoke-Fixture 'shortcut-name-delivered' $packageDriver @('-Shortcut','-ShortcutName','Momoka-test')
-$capturedShortcut = Get-Content -LiteralPath (Join-Path $packageRoot 'tools/shortcut-captured.json') -Raw | ConvertFrom-Json
-Check ($code -eq 0 -and $capturedShortcut.Name -eq 'Momoka-test' -and $capturedShortcut.Exe -like '*Momoka.exe') "shortcut name delivered (exit=$code)"
+$code = Invoke-Fixture 'shortcut-name-delivered' $packageDriver @('-Shortcut','-ShortcutName','通知接管')
+$capturedShortcut = [IO.File]::ReadAllText((Join-Path $packageRoot 'tools/shortcut-captured.json')) | ConvertFrom-Json
+Check ($code -eq 0 -and $capturedShortcut.Name -eq '通知接管' -and $capturedShortcut.Exe -like '*Momoka.exe') "shortcut name delivered (exit=$code)"
+$code = Invoke-Fixture 'shortcut-name-rejects-prefix' $packageDriver @('-Shortcut','-ShortcutName','Momoka-test')
+Check ($code -ne 0) 'publish shortcut name rejects Momoka- prefix'
 $code = Invoke-Fixture 'shortcut-name-rejects-path' $packageDriver @('-Shortcut','-ShortcutName','bad/name')
 Check ($code -ne 0) 'shortcut name rejects path separators'
+$realShortcut = Join-Path $PSScriptRoot 'shortcut.ps1'
+$code = Invoke-Fixture 'shortcut-script-rejects-prefix' $realShortcut @('-Name','Momoka-test')
+Check ($code -ne 0) 'shortcut.ps1 rejects Momoka- prefix before touching Desktop'
+$code = Invoke-Fixture 'shortcut-script-rejects-spaces' $realShortcut @('-Name','bad name')
+Check ($code -ne 0) 'shortcut.ps1 rejects spaces and punctuation'
 
 # 执行实际占用守卫，只替换进程枚举边界。
 . (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
@@ -181,9 +192,13 @@ $publishFixture = New-MpvPayloadFixture $repo (Join-Path $run 'promotion')
 $fixtureTools = Join-Path $publishFixture.repository 'tools'
 [IO.Directory]::CreateDirectory($fixtureTools) | Out-Null
 foreach ($file in @('promote-publish.ps1', 'verify-publish.ps1', 'verify-mpv-payload.ps1',
-        'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1')) {
+        'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1',
+        'release-ledger-common.ps1', 'check-release-ledger.py')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $fixtureTools
 }
+$fixtureProps = [xml]([IO.File]::ReadAllText((Join-Path $publishFixture.repository 'Directory.Build.props')))
+$fixtureVersion = [string]($fixtureProps.SelectSingleNode('/Project/PropertyGroup/Version').InnerText)
+Save (Join-Path $publishFixture.repository 'docs/待交付批次.md') "# 待交付批次台账`n`n### $fixtureVersion 交付记录`n- **本轮纳入批次**：999`n`n### 999. 匿名夹具批次`n- **$fixtureVersion 销账状态**：本条关闭（匿名夹具）。"
 
 $candidateRelative = 'artifacts/candidates/fixture candidate/publish/win-x64'
 $candidate = Join-Path $publishFixture.repository $candidateRelative

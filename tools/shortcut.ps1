@@ -20,6 +20,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $Remove -and $Name -match '^Momoka-') {
+    throw "分支快捷方式名称不得带 Momoka- 前缀，请直接传简短中文功能名（如 通知接管）：$Name"
+}
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 
 # GetFolderPath rather than $env:USERPROFILE\Desktop: a OneDrive-redirected desktop lives somewhere else
