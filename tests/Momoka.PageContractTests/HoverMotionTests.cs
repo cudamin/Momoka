@@ -52,10 +52,12 @@ internal static class HoverMotionTests
         Test("悬停放大：鼠标移动与计时都核对真实封面位置，保留按钮即时反馈", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
             Assert.Contains("Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);", source);
             Assert.Contains("e.Pointer.PointerDeviceType != PointerDeviceType.Mouse", source);
-            Assert.Contains("Art.TransformToVisual(content)", source);
-            Assert.Contains("position = (cursor.X, cursor.Y);", source);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Art, out position)", source);
+            Assert.Contains("target.TransformToVisual(content)", sensor);
+            Assert.Contains("position = (cursor.X, cursor.Y);", sensor);
             var tickStart = source.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
             var tickEnd = source.IndexOf("private void OpenPreview(", tickStart, StringComparison.Ordinal);
             var tick = source[tickStart..tickEnd];
@@ -96,19 +98,32 @@ internal static class HoverMotionTests
             Assert.Contains("_hoverScrollWatch.Stop();", unloaded);
             var scrolled = Block(poster, "private void OnSurfaceScrolled(");
             Assert.Contains("HoverScrollSensor.Scrolled();", scrolled);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Root, out _)", scrolled);
+            Assert.Contains("SnapReveal();", scrolled);
             Assert.Contains("CancelHoverDwell();", scrolled);
-            Assert.Contains("AnimateCard();", scrolled);
-            Assert.DoesNotContain("_watch.Leave();", scrolled);
+            Assert.Contains("AnimateCard(snapOverlay: true);", scrolled);
+            Assert.Contains("_watch.Leave();", scrolled);
             var entered = Block(poster, "private void OnPointerEntered(");
-            Assert.Contains("_watch.Enter();", entered);
-            Assert.DoesNotContain("HoverScrollSensor.AllowsPointer()", entered);
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
+            Assert.Contains("SnapReveal();", entered);
+            var blockedEntry = entered[entered.IndexOf("if (!HoverScrollSensor.AllowsPointer())", StringComparison.Ordinal)..];
+            Assert.True(blockedEntry.IndexOf("SnapReveal();", StringComparison.Ordinal)
+                < blockedEntry.IndexOf("_watch.Enter();", StringComparison.Ordinal),
+                "滚动后静止指针进入时先立即亮遮罩再看是否放行静止计时");
             var moved = Block(poster, "private void OnPointerMoved(");
-            Assert.True(moved.IndexOf("_watch.Enter();", StringComparison.Ordinal)
-                < moved.IndexOf("HoverScrollSensor.AllowsPointer()", StringComparison.Ordinal),
-                "滚动后静止指针先露出操作层遮罩，再由闸门拦住静止放大计时");
+            Assert.True(moved.IndexOf("if (!HoverScrollSensor.AllowsPointer())", StringComparison.Ordinal)
+                < moved.IndexOf("_watch.Enter();", StringComparison.Ordinal),
+                "滚动闸门先于静止计时，补发事件只走 SnapReveal 遮罩");
+            Assert.Contains("SnapReveal();", moved);
             var tickStart = poster.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
             var tick = Block(poster, "private void OnHoverDwellTick(", tickStart);
             Assert.Contains("HoverScrollSensor.AllowsPointer()", tick);
+            var animate = Block(poster, "private void AnimateCard(bool snapOverlay = false)");
+            Assert.Contains("if (snapOverlay)", animate);
+            Assert.Contains("hover.Opacity = opacity;", animate);
+            Assert.Contains("HoverShade.Opacity = shade;", animate);
+            Assert.Contains("board.AddDouble(hover, \"Opacity\", from.Item3, opacity, duration);", animate);
+            Assert.Contains("board.AddDouble(HoverShade, \"Opacity\", from.Item4, shade, duration);", animate);
 
             var subscription = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
             Assert.Contains("private readonly PreviewScrollWatch _hoverScrollWatch;", subscription);
@@ -117,22 +132,72 @@ internal static class HoverMotionTests
             Assert.Contains("_hoverScrollWatch.Stop();", subscription);
             var subScrolled = Block(subscription, "private void OnSurfaceScrolled(");
             Assert.Contains("HoverScrollSensor.Scrolled();", subScrolled);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Root, out _)", subScrolled);
             Assert.Contains("_previewDwell.Cancel();", subScrolled);
+            Assert.Contains("_watch.Enter();", subScrolled);
             Assert.Contains("_watch.Leave();", subScrolled);
-            Assert.True(Block(subscription, "private void OnPointerEntered(").Contains("HoverScrollSensor.AllowsPointer()"));
-            Assert.True(Block(subscription, "private void OnPointerMoved(").Contains("HoverScrollSensor.AllowsPointer()"));
+            Assert.Contains("_lifted = false;", subScrolled);
+            Assert.Contains("Animate(snapOverlay: true);", subScrolled);
+            Assert.Contains("if (_previewOpen) ClosePreview(immediately: true);", subScrolled);
+            var subEntered = Block(subscription, "private void OnPointerEntered(");
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", subEntered);
+            Assert.Contains("RevealScrollMask();", subEntered);
+            var subMoved = Block(subscription, "private void OnPointerMoved(");
+            Assert.Contains("HoverScrollSensor.AllowsPointer()", subMoved);
+            Assert.Contains("RevealScrollMask();", subMoved);
+            Assert.Contains("if (_hovered && !_lifted)", subMoved);
+            Assert.Contains("_lifted = true;", subMoved);
             Assert.True(Block(subscription, "private void OnPreviewDwellTick(").Contains("HoverScrollSensor.AllowsPointer()"));
+            Assert.True(Block(subscription, "private void OnPreviewDwellTick(").Contains("!_lifted"));
+            var subAnimate = Block(subscription, "private void Animate(bool snapOverlay = false)");
+            Assert.Contains("var active = _lifted || _focused;", subAnimate);
+            Assert.Contains("var shade = _hovered ? HoverShadeOpacity : 0;", subAnimate);
+            Assert.Contains("if (snapOverlay)", subAnimate);
+            Assert.Contains("HoverShade.Opacity = shade;", subAnimate);
+            Assert.Contains("board.AddDouble(HoverShade, \"Opacity\", fromShade, shade, duration);", subAnimate);
+            Assert.Contains("ApplyHovered(up, snap, up && !_maskOnly);",
+                Block(subscription, "private void OnHoverRevealed(bool up)"));
 
             var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
             Assert.Contains("Native.GetCursorPos(out var cursor)", sensor);
             Assert.Contains("HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y);", sensor);
             Assert.Contains("gate.Allows(cursor.X, cursor.Y);", sensor);
+            Assert.Contains("TryReadPointerOver(FrameworkElement target", sensor);
+            Assert.Contains("target.TransformToVisual(content)", sensor);
             Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
             var scrollWatch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
             Assert.Contains("case ScrollViewer viewer:", scrollWatch);
             Assert.Contains("viewer.ViewChanged += OnViewerScrolled;", scrollWatch);
             Assert.Contains("case ScrollView view:", scrollWatch);
             Assert.Contains("view.ViewChanged += OnViewScrolled;", scrollWatch);
+        });
+
+        Test("音乐封面遮罩：曲目缩略图与封面墙都挂滚动同步暗罩，与媒体卡共用遮罩色", () =>
+        {
+            var xaml = Read("src/Momoka.Shell/Views/MusicLibraryPage.xaml");
+            foreach (var name in new[] { "TrackHoverShade", "TileHoverShade" })
+            {
+                Assert.Contains($"x:Name=\"{name}\"", xaml);
+                var start = xaml.IndexOf($"x:Name=\"{name}\"", StringComparison.Ordinal);
+                var tag = xaml[start..xaml.IndexOf("/>", start, StringComparison.Ordinal)];
+                Assert.Contains("Background=\"{ThemeResource EgScrimBrush}\"", tag);
+                Assert.Contains("IsHitTestVisible=\"False\"", tag);
+                Assert.Contains("Opacity=\"0\"", tag);
+                Assert.Contains("Loaded=\"OnCoverShadeLoaded\"", tag);
+                Assert.Contains("Unloaded=\"OnCoverShadeUnloaded\"", tag);
+            }
+            var page = Read("src/Momoka.Shell/Views/MusicLibraryPage.Hover.cs");
+            Assert.Contains("HoverMask.Attach(shade)", page);
+            Assert.Contains("HoverMask.Detach(shade)", page);
+            Assert.Contains("{ XamlRoot: null }", page);
+            var mask = Read("src/Momoka.Shell/Views/HoverMask.cs");
+            Assert.Contains("internal const double ShadeOpacity = 0.78;", mask);
+            Assert.Contains("new PreviewScrollWatch(shade, OnSurfaceScrolled)", mask);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(_target, out _)", mask);
+            Assert.Contains("_shade.Opacity = up ? ShadeOpacity : 0;", mask);
+            Assert.Contains("target.PointerEntered += OnPointerEntered;", mask);
+            Assert.Contains("target.PointerExited += OnPointerExited;", mask);
+            Assert.Contains("point.X >= 0 && point.Y >= 0 && point.X < _target.ActualWidth", mask);
         });
 
         Test("悬停放大：指针按下和所有动作统一抑制，鼠标点击焦点不推近封面", () =>

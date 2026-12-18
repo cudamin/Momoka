@@ -1,3 +1,16 @@
+## 2026-12-18 订阅封面与音乐封面遮罩及滚动即时同步（分支待合并、待统一验证）
+
+- **用户令**：①「订阅媒体列表和音乐媒体列表也要显示遮罩」；②「修复滚动时遮罩显示会有延迟的问题」。
+- **改动**：
+  - 共享物理光标命中：`HoverScrollSensor.TryReadPointerOver` 把屏幕坐标换算到目标元素矩形，滚动每一拍都能判断指针当前压在哪张封面上。
+  - `PosterCard`：`OnSurfaceScrolled` 不再只取消静止计时；内容滚到静止指针下方立即 `SnapReveal()` 亮遮罩、滚走立即 `_watch.Leave()` 收回。`AnimateCard(snapOverlay)` 滚动时直接落定遮罩与按钮不透明度（跳过 240ms 淡入），整卡放大仍按原节奏过渡。滚动闸门挡住补发进入／移动事件时只走 `SnapReveal()`，普通指针进入仍是原动画与 500ms 静止计时。
+  - `MoviePilotSubscriptionPoster`：把「遮罩／更多键」（`_hovered`）与「放大」（`_lifted`）拆开。`OnSurfaceScrolled` 按物理光标立即保留／显示遮罩，同时取消 500ms 计时、清掉放大并关闭已开预览；真实指针移动通过闸门后恢复放大并重新计时 500ms 再开预览；`RevealScrollMask()` 处理闸门未放行时的进入／移动事件；`Animate(snapOverlay)` 滚动时遮罩直接落定。`SetHovered` 探针入口仍保持立即放大。
+  - 音乐库：新增 `HoverMask`（0.78 `EgScrimBrush`，指针进入显示、离开收回、`PreviewScrollWatch` 驱动滚动即时切换）与 `MusicLibraryPage.Hover.cs`。`MusicLibraryPage.xaml` 的曲目行 44 DIP 缩略图（`TrackHoverShade`）与封面墙方形封面（`TileHoverShade`）各挂一层 `IsHitTestVisible=False` 暗罩，`Loaded` 接入、真离树（`XamlRoot=null`）释放；封面 `Grid` 设透明背景保证整块命中。
+- **测试**：`Momoka.SidebarPreviewTests` 新增/扩展 7 条：PosterCard 滚动当拍亮起/物理滚走收回/不启动计时，提取真实 `MoviePilotSubscriptionPoster` 指针与滚动处理跑「滚动只遮罩、真实移动 500ms 才放大预览、已开预览随滚动关闭」，`HoverMask` 真实指针与滚动切换及页面接入/释放；`HoverMotionTests` 更新滚动契约并新增音乐暗罩模板/接入契约；`NeutralFeedbackTests` 调整 PosterCard 构造动画调用断言。
+- **验证结果**：Shell Release/x64 0 警告 0 错误；`Momoka.SidebarPreviewTests` 71/71；`Momoka.PageContractTests` 535/535；`Momoka.Tests` 5970/5970（最终源码重跑）；`Momoka.MusicArtworkTests` 39/39；`Momoka.MusicViewModelTests` 61/61；`Momoka.NavigationStateTests` 30/30。
+- **体验件与快捷方式**：`tools/publish.ps1 -DesktopPreview -OutputRoot artifacts/desktop-preview-20261218 -Shortcut -ShortcutName '封面滚动悬停'` 成功：551 个文件、198.1 MB、`desktopPreview:true`/`omittedLibMpv:true`；桌面 `C:\Users\89400\Desktop\封面滚动悬停.lnk` 指向 `artifacts\desktop-preview-20261218\publish\win-x64\Momoka.exe`。`Momoka.exe` SHA-256 `85918784484D3C410FE11B87CAD158BC025B945B74CD98EB5AA372662188118D`；`Momoka.dll` SHA-256 `15D4557B711B4E9317D702D5EA3D44E081D99156B5B316AD5B68DB4AE6422A19`。主树 `Momoka.lnk` 与正式发布目录未动。
+- **未验／提醒**：真实鼠标滚轮与实屏观感待用户用桌面体验快捷方式验收；应用全机单实例互斥，验收前须完全退出旧 `Momoka.exe`。未合入当前主树 `master`、未推送；体验件缺 `libmpv-2.dll`，只作本地交互体验，不代表完整播放验收或发布闸门 3/4。
+
 ## 2026-12-17 封面滚轮停止：保留操作层遮罩，不触发悬浮放大与预览（分支待合并、待统一验证）
 
 - **用户令**：虽然不希望显示悬浮，但希望显示封面上的遮罩（暗罩＋中央播放键＋右下已看/收藏/更多操作层）。

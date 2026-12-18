@@ -12,6 +12,8 @@
     <Compile Include="../../src/Momoka.Shell/Views/PosterHoverDwell.cs" Link="Production/PosterHoverDwell.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollGate.cs" Link="Production/HoverScrollGate.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollSensor.cs" Link="Production/HoverScrollSensor.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/HoverMask.cs" Link="Production/HoverMask.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/MusicLibraryPage.Hover.cs" Link="Production/MusicLibraryPage.Hover.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PreviewScrollWatch.cs" Link="Production/PreviewScrollWatch.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -107,9 +109,48 @@
       ]]></Code>
     </Task>
   </UsingTask>
+  <UsingTask TaskName="ExtractSubscriptionHoverSource" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <PosterFile ParameterType="System.String" Required="true" />
+      <OutputSource ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var poster = File.ReadAllText(PosterFile).Replace("\r\n", "\n");
+        string Block(string start, string end)
+        {
+            var first = poster.IndexOf(start, StringComparison.Ordinal);
+            if (first < 0 || poster.IndexOf(start, first + start.Length, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException("Missing or ambiguous subscription start: " + start);
+            var last = poster.IndexOf(end, first + start.Length, StringComparison.Ordinal);
+            if (last <= first || poster.IndexOf(end, last + end.Length, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException("Missing or ambiguous subscription end: " + end);
+            return poster.Substring(first, last - first);
+        }
+        var handlers = Block("    private void OnPointerEntered(", "    private void OnPointerExited(")
+            + Block("    internal void SetHovered(bool value)", "    private void Animate(bool")
+            + Block("    private void OnSurfaceScrolled()", "    private void SuppressPreview()");
+        if (handlers.IndexOf("HoverScrollSensor.TryReadPointerOver(Root", StringComparison.Ordinal) < 0
+            || handlers.IndexOf("Animate(snapOverlay: true);", StringComparison.Ordinal) < 0
+            || handlers.IndexOf("ApplyHovered(up, snap, up && !_maskOnly);", StringComparison.Ordinal) < 0
+            || handlers.IndexOf("!_lifted", StringComparison.Ordinal) < 0)
+            throw new InvalidOperationException("Production subscription hover slice is missing mask/scroll wiring");
+        var combined = handlers.Replace("Environment.TickCount64", "HoverTestClock.Now");
+        var generated = "// Exact current production subscription hover handlers; only monotonic clock reads use the fixture clock.\n#nullable enable\n" +
+            "using Microsoft.UI.Dispatching;\nusing Microsoft.UI.Input;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Input;\n" +
+            "namespace Momoka.Shell.Views;\ninternal sealed partial class MoviePilotSubscriptionPoster\n{\n" + combined + "\n}\n";
+        Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
+        if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
+            File.WriteAllText(OutputSource, generated, new UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <Target Name="GenerateHoverCardSource" BeforeTargets="CoreCompile">
     <ExtractHoverCardSource PosterFile="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PosterCard.xaml.cs" OutputSource="$(IntermediateOutputPath)HoverCard.g.cs" />
+    <ExtractSubscriptionHoverSource PosterFile="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs" OutputSource="$(IntermediateOutputPath)SubscriptionHover.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)HoverCard.g.cs" /></ItemGroup>
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)SubscriptionHover.g.cs" /></ItemGroup>
   </Target>
   <Target Name="GenerateSidebarPreviewSource" BeforeTargets="CoreCompile">
     <ExtractSidebarPreviewSource SourceFile="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/ShellPage.LibraryPreview.cs" ProbeFile="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs" OutputSource="$(IntermediateOutputPath)SidebarPreview.g.cs" />

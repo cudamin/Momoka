@@ -28,6 +28,8 @@ internal static partial class Program
         RegisterSubscriptionEntryProbeTests();
         RegisterWiringTests();
         RegisterHoverScrollTests();
+        RegisterSubscriptionHoverTests();
+        RegisterHoverMaskTests();
         var failures = 0;
         foreach (var (name, run) in Cases)
         {
