@@ -113,6 +113,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "分层与代码风格": (
             ("禁止 Core 引用 Shell", "框架外运行时", "ViewModels 禁止回依赖 Views", "架构专项"),
+            ("Core.Diagnostics 不依赖其他 Core 命名空间", "Core.Infrastructure 仅允许依赖 Momoka 与 Core.Diagnostics",
+             "Core 命名空间双向环只减不增"),
             ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
             ("ViewModel 行数预算由", "DevelopmentStructureTests", "登记[源码结构]"),
             ("文本编码与行尾由", "tools/check-diff.ps1", "tools/check-scripts.ps1"),

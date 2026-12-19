@@ -1,6 +1,17 @@
-using Momoka.Emby;
-
 namespace Momoka.Diagnostics;
+
+/// <summary>
+/// An exception that knows the fixed sentence a person should read instead of its raw message.
+/// <para>
+/// Declared here rather than in the exception's own namespace so <see cref="Failure"/> stays a leaf:
+/// the wording layer decides how to present an error without depending on any protocol or business
+/// namespace, and each exception names its own sentence where it is thrown.
+/// </para>
+/// </summary>
+public interface IUserFacingException
+{
+    string UserMessage { get; }
+}
 
 /// <summary>
 /// 把一个异常变成一句能摆在用户面前的话。
@@ -18,20 +29,13 @@ namespace Momoka.Diagnostics;
 public static class Failure
 {
     /// <summary>
-    /// 一句话。次序是要紧的：<see cref="EmbyUnreachableException"/> 和
-    /// <see cref="EmbyTokenExpiredException"/> 都是 <see cref="EmbyApiException"/> 的子类，排在它后面就永远轮不到，
-    /// 用户看到的会是那两种情况下毫无意义的服务器原文。
+    /// 一句话。次序是要紧的：带固定用户措辞的异常先答自己的句子，其余才按 .NET 异常类型归并 ——
+    /// 一次超时说成「操作已取消」，用户会以为是自己点了别处；一个过期的令牌说成
+    /// 「无法连接到服务器」，用户会去查网线，而该做的是重新登录一次。
     /// </summary>
     public static string Describe(Exception error) => error switch
     {
-        EmbyUnreachableException => "无法连接到服务器，请检查地址和网络",
-        EmbyTokenExpiredException => "登录状态已过期，请重新登录",
-
-        // 这两种用服务器（或者登录握手）自己那句话：「用户名或密码不正确」比任何改写都准确，而 API 那一层的消息
-        // 里带着状态码和服务器返回的正文，出错时唯一有用的线索就在里面。
-        EmbyAuthenticationException authentication => authentication.Message,
-        EmbyApiException api => api.Message,
-
+        IUserFacingException friendly => friendly.UserMessage,
         UnauthorizedAccessException => "没有访问权限",
         IOException io => io.Message,
         OperationCanceledException => "操作已取消",

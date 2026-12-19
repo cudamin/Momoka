@@ -1,4 +1,4 @@
-namespace Momoka.Configuration;
+namespace Momoka.Infrastructure;
 
 /// <summary>
 /// A filesystem path the way a person hands one over: with stray whitespace, and possibly wearing a pair of

@@ -1,5 +1,3 @@
-using Momoka.Configuration;
-
 namespace Momoka.Infrastructure;
 
 /// <summary>

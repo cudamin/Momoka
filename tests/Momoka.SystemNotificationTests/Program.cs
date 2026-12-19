@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 using Microsoft.Win32;
 using Microsoft.Windows.AppNotifications;
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Infrastructure;
 using Momoka.Shell.Platform;

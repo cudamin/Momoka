@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Momoka.Configuration;
+using Momoka.Infrastructure;
 
-namespace Momoka.Infrastructure;
+namespace Momoka.Configuration;
 
 /// <summary>
 /// Owns a single desktop self-check. Only settings.json is read from the real profile; all writes,

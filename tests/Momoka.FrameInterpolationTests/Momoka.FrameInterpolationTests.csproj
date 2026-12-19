@@ -49,7 +49,7 @@
         };
         var imports = "// Verbatim production setting rows/section/factories; no rendered UI or real persistence.\n" +
             "#nullable enable\nusing System.Collections.ObjectModel;\nusing CommunityToolkit.Mvvm.ComponentModel;\n" +
-            "using CommunityToolkit.Mvvm.Input;\nusing Momoka.Configuration;\nusing Momoka.Mpv;\n" +
+            "using CommunityToolkit.Mvvm.Input;\nusing Momoka.Configuration;\nusing Momoka.Infrastructure;\nusing Momoka.Mpv;\n" +
             "using Microsoft.UI.Xaml;\nnamespace Momoka.Shell.ViewModels;\n";
         var section = between(vm, "public sealed partial class SettingSection : ObservableObject", "public sealed partial class SettingsViewModel : PageViewModel");
         var rows = between(row, "/// <summary>\n/// One line on the settings page:", "public sealed partial class SettingColorRow : SettingRow") +
