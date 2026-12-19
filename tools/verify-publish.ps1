@@ -48,6 +48,37 @@ Require-File (Join-Path $root 'THIRD-PARTY-NOTICES.md') '第三方组件归属�
 # 与 assets\shaders（着色器源文件指向的那一份）。发布件里同样是两处 —— exe 根与 shaders\。改了一处
 # 忘了另一处谁都不会发现，所以两头都比：仓库里那两份必须一致，发布根的那一份必须与源头一致。
 $repositoryPath = (Resolve-Path -LiteralPath $RepositoryRoot).Path
+
+# 匿名测试夹具（tests/fixtures/*.mp4）不得混入发布件：商店预告夹具只在探测/开发配置复制到输出目录
+# （Debug 或 -p:MomokaProbeAssets=true，且 CopyToPublishDirectory=Never），发布根里既不许出现
+# ProbeAssets 目录，也不许出现视频文件、夹具同名文件或与仓库夹具逐字节相同的改名副本。
+$probeDirectories = @(Get-ChildItem -LiteralPath $root -Recurse -Directory -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ieq 'ProbeAssets' })
+if ($probeDirectories.Count -gt 0) {
+    $relative = $probeDirectories[0].FullName.Substring($root.Length).TrimStart('\', '/')
+    throw "发布验证失败：发布根里混入测试夹具目录：$relative"
+}
+$fixtureHashes = @{}
+$fixtureSizes = @{}
+$fixtureDirectory = Join-Path $repositoryPath 'tests\fixtures'
+if (Test-Path -LiteralPath $fixtureDirectory -PathType Container) {
+    foreach ($fixture in @(Get-ChildItem -LiteralPath $fixtureDirectory -File -Force -ErrorAction SilentlyContinue)) {
+        $fixtureHash = (Get-FileHash -LiteralPath $fixture.FullName -Algorithm SHA256).Hash
+        $fixtureHashes[$fixtureHash] = $fixture.Name
+        $fixtureSizes[[long]$fixture.Length] = $true
+    }
+}
+$fixtureNames = @('store-trailer.mp4', 'standalone-red.mp4', 'standalone-cyan.mp4')
+foreach ($published in @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue)) {
+    $relative = $published.FullName.Substring($root.Length).TrimStart('\', '/')
+    if ($published.Extension -ieq '.mp4' -or $fixtureNames -contains $published.Name) {
+        throw "发布验证失败：发布根里混入测试视频或夹具文件：$relative"
+    }
+    if ($fixtureHashes.Count -gt 0 -and $fixtureSizes.ContainsKey([long]$published.Length) -and
+        $fixtureHashes.ContainsKey((Get-FileHash -LiteralPath $published.FullName -Algorithm SHA256).Hash)) {
+        throw "发布验证失败：发布根里出现与匿名测试夹具同字节的文件：$relative"
+    }
+}
 foreach ($shared in @('LICENSE.LGPL-2.1.txt', 'LICENSE.LGPL-3.0.txt', 'LICENSE.GPL-3.0.txt')) {
     $runtimeCopy = Join-Path $repositoryPath "assets\mpv-runtime\$shared"
     $shaderCopy = Join-Path $repositoryPath "assets\shaders\$shared"

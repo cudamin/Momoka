@@ -70,7 +70,7 @@ internal sealed partial class ShellNavigationProbe
             var video = Get<Grid>(page, "StoreTrailerContent");
             var trailerHost = Get<Grid>(page, "StoreTrailerHost");
             Call(page, "LayoutStoreTrailer");
-            var source = MediaSource.CreateFromUri(new Uri(Path.Combine(AppContext.BaseDirectory, "ProbeAssets", "store-trailer.mp4")));
+            var source = MediaSource.CreateFromUri(new Uri(ResolveProbeAsset("store-trailer.mp4")));
             var captions = new TimedMetadataTrack("fixture-subtitle", "zh", TimedMetadataKind.Subtitle);
             captions.Label = "匿名字幕";
             var cue = new TimedTextCue { StartTime = TimeSpan.Zero, Duration = TimeSpan.FromSeconds(2) };

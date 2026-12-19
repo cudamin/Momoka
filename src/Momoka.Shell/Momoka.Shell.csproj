@@ -402,7 +402,21 @@
              Condition="'@(_FrameworkPri)' == ''" />
   </Target>
 
-  <ItemGroup>
-    <Content Include="..\..\tests\fixtures\store-trailer.mp4" Link="ProbeAssets\store-trailer.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <!--
+    商店预告探针的匿名视频夹具（tests/fixtures/store-trailer.mp4）只属于探测/开发构建：
+    Debug 默认复制到输出目录的 ProbeAssets\，Release 与发布默认不复制；显式传
+    -p:MomokaProbeAssets=true 可在任意配置打开。任何配置都不许让它进入发布目录 ——
+    CopyToPublishDirectory="Never" 是必须写死的，因为 SDK 在缺省时会沿用 CopyToOutputDirectory。
+    发布输出没有这份夹具时，ShellNavigationProbe.ResolveProbeAsset 会按 MOMOKA_PROBE_ASSETS
+    或本树 tests/fixtures 定位仓库原件；tools/verify-publish.ps1 拒绝发布根里的 ProbeAssets、
+    视频文件以及与测试夹具同字节的任何文件。
+  -->
+  <PropertyGroup>
+    <MomokaProbeAssets Condition="'$(MomokaProbeAssets)' == '' and '$(Configuration)' == 'Debug'">true</MomokaProbeAssets>
+    <MomokaProbeAssets Condition="'$(MomokaProbeAssets)' == ''">false</MomokaProbeAssets>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MomokaProbeAssets)' == 'true'">
+    <Content Include="..\..\tests\fixtures\store-trailer.mp4" Link="ProbeAssets\store-trailer.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

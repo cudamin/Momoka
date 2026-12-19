@@ -141,6 +141,36 @@ foreach ($name in $dependencyMaterials.Keys) {
 Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejection' $false '发布载荷 libmpv-2.dll 字节大小与批准清单不一致' -Repository $repo
 
 Invoke-Check 'complete synthetic approved payload' $true
+# 匿名测试夹具不得混入发布根：ProbeAssets 目录、视频扩展名、夹具同名文件或仓库夹具的同字节改名副本都拒绝。
+$probeAssetDirectory = Assert-FixtureTarget (Join-Path $fixture.publish 'ProbeAssets')
+$probeAssetFile = Assert-FixtureTarget (Join-Path $probeAssetDirectory 'store-trailer.mp4')
+try {
+    [IO.Directory]::CreateDirectory($probeAssetDirectory) | Out-Null
+    [IO.File]::WriteAllText($probeAssetFile, 'anonymous probe fixture', $encoding)
+    Invoke-Check 'probe asset directory rejects publish' $false 'ProbeAssets'
+} finally {
+    if (Test-Path -LiteralPath $probeAssetDirectory) { Remove-Item -LiteralPath $probeAssetDirectory -Recurse -Force }
+}
+Invoke-FileMutation 'video extension rejects publish' (Join-Path $fixture.publish 'shaders\nested\clip.mp4') {
+    param($target); [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+    [IO.File]::WriteAllText($target, 'anonymous video', $encoding)
+} 'clip.mp4'
+Invoke-FileMutation 'known fixture name rejects publish' (Join-Path $fixture.publish 'standalone-red.mp4') {
+    param($target); [IO.File]::WriteAllText($target, 'anonymous fixture', $encoding)
+} 'standalone-red.mp4'
+$fixtureRepositoryDirectory = Assert-FixtureTarget (Join-Path $fixture.repository 'tests\fixtures')
+$fixtureRepositoryFile = Join-Path $fixtureRepositoryDirectory 'store-trailer.mp4'
+$renamedFixture = Assert-FixtureTarget (Join-Path $fixture.publish 'renamed-fixture.dat')
+try {
+    [IO.Directory]::CreateDirectory($fixtureRepositoryDirectory) | Out-Null
+    [IO.File]::WriteAllText($fixtureRepositoryFile, 'anonymous synthetic fixture bytes', $encoding)
+    [IO.File]::WriteAllText($renamedFixture, 'anonymous synthetic fixture bytes', $encoding)
+    Invoke-Check 'renamed same-byte fixture copy rejects publish' $false '同字节'
+} finally {
+    if (Test-Path -LiteralPath $renamedFixture) { Remove-Item -LiteralPath $renamedFixture -Force }
+    if (Test-Path -LiteralPath $fixtureRepositoryDirectory) { Remove-Item -LiteralPath $fixtureRepositoryDirectory -Recurse -Force }
+}
+Invoke-Check 'complete synthetic payload still accepted after fixture guard checks' $true
 Invoke-ManifestMutation 'wrong danmaku source approval hash' {
     param($m); ($m.files | Where-Object { $_.path -ceq 'mpv-ui/scripts/momoka_danmaku.lua' }).sha256=('0' * 64)
 } '批准来源 assets/mpv-ui/scripts/momoka_danmaku.lua SHA256'
