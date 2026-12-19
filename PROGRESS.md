@@ -1,3 +1,11 @@
+## 2026-12-19 合并探针与自检发布隔离到 master（待统一验收）
+
+- **合并**：按用户令「合并」将 WorkBuddy 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-75292c9a`（分支 `workbuddy/master-75292c9a`）的五个提交 `fb0d1a7`、`df72148`、`a4c1ee8`、`2cd1b98`、`e9ae27e` 合入本地 `master`（基线 `3a134ac`），合并提交 `1cd4cfd`。无冲突自动合并，涉及匿名夹具发布隔离与发布闸门、`MomokaProbes` 构建开关与 269 条显式排除清单、`Program.cs`/`App.xaml.cs`/`ShellServices` 入口分层与 `ProbeEntry` 门面、`publish.ps1 -WithProbes` 双轨验证、探针/自检/取证工具默认目标与规则技能文档同步，以及独立审查发现的 4 项缺陷与 3 项小瑕疵修复。
+- **主树状态**：合并前后主树跟踪文件干净；仅本地合并，未推送 `origin/master`。按规则仅合并记录，不触发全量验证、探针或发布；主树 `Momoka.lnk` 与正式发布目录未动。
+- **合并后主树自检**：`Momoka.Shell` Release/x64 编译 **0 警告 0 错误**；`Momoka.PageContractTests` Release 编译 0 警告 0 错误并 **549/549** 通过（含 `ProbeAssetResolutionTests` 6 条与 `ProbeIsolationTests` 6 条）；`Momoka.Tests` Release 编译 0 警告 0 错误，`--group DevelopmentStructureTests AgreementsTests StartupArgsTests StartupEntryTests SelfCheckTests` **60/60**。`check-docs.py`（223 文件 0 断链）、`check-agent-docs.py`、`check-main-tree-policy.py --self-test`（994 反例）、`check-review-docs.py` 26/26、`check-report-credentials.py`、`test_verification_skill.py`、`git diff --check` 通过。未跑全量验证、探针与发布。
+- **证据归档**：分支侧关键日志与证据已复制主树 `artifacts/verification/20261219-probe-isolation/`（`logs/` 含完整发布与交叉校验、长测 141 项、载荷回归 192 项、失败关闭 13 项、页面契约与主测试分组输出；`probe-20261219-shortcuts` 为实屏探针被遮挡记录；`selfcheck-run-ca7193b5` 为真实自检 190/191 与 WebView2 崩溃证据；`dn-f443c23b207d` 为运行时包内容回归 141 项证据）。分支验证报告只覆盖分支本身，后续统一验收需在最终 master 上重跑。
+- **待清理**：工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-75292c9a` 与分支 `workbuddy/master-75292c9a` 已合入本地 master，但 `tools/remove-worktree.ps1` 移入回收站暂存失败（`IOException`：另一个进程正在使用此文件，当前 WorkBuddy 会话占用工作树目录），脚本按设计停止且未逐文件删除；桌面无该分支快捷方式。关闭本会话后从主树重跑 `tools/remove-worktree.ps1 -Path 'C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-75292c9a' -Branch 'workbuddy/master-75292c9a'` 即可完成清理。
+
 ## 2026-12-19 修复探针隔离独立审查发现（用户转发审查交接文档）
 
 - **范围。** 用户给出独立只读审查文档 `momoka-probe-isolation-review-findings-handoff.md`，列出 4 项缺陷与 3 项小瑕疵。逐条复核属实后全部修复，不改变探针隔离口径与产品行为。
