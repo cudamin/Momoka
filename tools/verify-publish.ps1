@@ -134,14 +134,8 @@ foreach ($file in @(Get-ChildItem -LiteralPath $shaderRoot -Recurse -File)) {
 $shaderCount = @($expectedShaders | Where-Object { $_.Extension -eq '.glsl' }).Count
 $hookCount = @($expectedShaders | Where-Object { $_.Extension -eq '.hook' }).Count
 
-# R-067：完整 shipping 清单逐路径/size/SHA256 核验 UI、原生内核及 LICENSE/NOTICE 批准来源。
-# 不从待供应 DLL 生成批准值，不影响用户外部 mpv；无真实批准载荷就拒绝真实发布。
-$payloadVerification = @{ PublishRoot = $root; RepositoryRoot = $repositoryPath; SelfContained = $SelfContained }
-if ($DesktopPreview) { $payloadVerification.DesktopPreview = $true }
-if ($WithProbes) { $payloadVerification.WithProbes = $true }
-$mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') @payloadVerification
-
-# 载荷验证已确认 Momoka.dll 存在且与当前编译资产一致；再按程序集元数据区分上架件与带探针验证件。
+# 先按程序集元数据区分上架件与带探针验证件：标记只读 Momoka.dll 字节，不依赖当前编译资产。
+# 两种产物混用时立即按标记拒绝，不能等到载荷比对阶段才以「字节不符」间接失败。
 $assemblyPath = Join-Path $root 'Momoka.dll'
 Require-File $assemblyPath '应用程序集'
 $assemblyBytes = [IO.File]::ReadAllBytes($assemblyPath)
@@ -155,6 +149,13 @@ if ($WithProbes) {
 } elseif (-not $hasReleaseMarker -or $hasProbeMarker -or $hasIsolationMarker) {
     throw '发布验证失败：上架发布件必须是剥离探针的构建（Momoka.Probes=0），不得含 Momoka.Probes=1 或 Momoka.SelfCheckIsolation=1；带探针验证件只能留在 artifacts\probe-publish。'
 }
+
+# R-067：完整 shipping 清单逐路径/size/SHA256 核验 UI、原生内核及 LICENSE/NOTICE 批准来源。
+# 不从待供应 DLL 生成批准值，不影响用户外部 mpv；无真实批准载荷就拒绝真实发布。
+$payloadVerification = @{ PublishRoot = $root; RepositoryRoot = $repositoryPath; SelfContained = $SelfContained }
+if ($DesktopPreview) { $payloadVerification.DesktopPreview = $true }
+if ($WithProbes) { $payloadVerification.WithProbes = $true }
+$mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') @payloadVerification
 
 # Momoka.pri 必须把框架那几份 .pri 并进来，否则程序在 App.xaml 那一步就崩：
 # 「Cannot locate resource from 'ms-appx:///Microsoft.UI.Xaml/Themes/themeresources.xaml'」。

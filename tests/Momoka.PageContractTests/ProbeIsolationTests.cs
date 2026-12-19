@@ -163,6 +163,10 @@ internal static class ProbeIsolationTests
             Assert.Contains("Momoka.Probes=0", verify);
             Assert.Contains("Momoka.Probes=1", verify);
             Assert.Contains("Momoka.SelfCheckIsolation=1", verify);
+            Assert.True(
+                verify.IndexOf("$hasProbeMarker = Test-MomokaMetadata", StringComparison.Ordinal)
+                < verify.IndexOf("verify-mpv-payload.ps1') @payloadVerification", StringComparison.Ordinal),
+                "探针标记断言必须早于载荷校验：混用上架件与带探针件时应按标记立即拒绝");
 
             var gate = Read("tools/probe-gate.ps1");
             Assert.Contains("artifacts/probe-publish/win-x64/Momoka.exe", gate);
