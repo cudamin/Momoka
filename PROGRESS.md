@@ -3,7 +3,7 @@
 - **补齐完整发布。** 从主树复制已批准 `libmpv-2.dll`（SHA-256 `e20608e3…f046d1`，gitignore）到工作树根，实测 `tools/publish.ps1 -WithProbes` 完整自包含发布通过（550 文件 / 296.2 MB，`Momoka.dll` 12,097,536 字节，`artifacts\probe-publish\win-x64`）；`tools/publish.ps1 -OutputRoot artifacts\candidates\<guid> -NoArchive` 上架候选件通过（550 文件 / 290.8 MB，`Momoka.dll` 6,454,784 字节，`artifacts\candidates\3be0d86678c04688bf31ec36cd04ff1c`）。真实产物交叉校验：带探针件按上架件验收退出 1（`Momoka.Probes=0`）、上架件按带探针件验收退出 1（`Momoka.Probes=1`）、各自按正确身份退出 0。
 - **修正两处验证工具缺陷。** ① `tools/verify-publish.ps1` 探针标记断言前移到载荷校验之前（只读 `Momoka.dll` 字节），混用产物立即按标记文案拒绝；`ProbeIsolationTests` 增加顺序断言，页面契约 549/549。② `tools/test-mpv-dotnet-runtimepack-content.ps1` 的 `Invoke-Tool` 改用 `Process` 直读 stdout/stderr 并对断言折行归一化，解决长错误文案被控制台宽度折行导致的 2 个误报。
 - **验证结果。** 长测 `test-mpv-dotnet-runtimepack-content.ps1` 完整 **141 项 / 0 失败 / 0 跳过**（`artifacts/dn/f443c23b207d`）；改后再跑 `test-mpv-payload.ps1` 全量 **192/192**；`test-probe-isolation.ps1` 13/13；`probe-gate.ps1 -Mode selftest` 55 路径；文档/规则/脚本检查复跑通过。
-- **真实桌面自检。** `tools/selfcheck-diff.ps1` 在带探针验证件上跑到 191 项检查、190 项通过；唯一失败「服务器控制台」为内嵌 WebView2 渲染进程崩溃（`RenderProcessExited exit=5, Crashed`），基线对应项计 1 项降级、脚本判红退出 1。用主树改动前旧发布件同参数隔离自检复现同一失败，确认属本机 WebView2 会话环境问题，不是本次隔离改动回归；自检未改动生产设置。`--show-*` 实屏探针分区未跑。
+- **真实桌面自检。** `tools/selfcheck-diff.ps1` 在带探针验证件上跑到 191 项检查、190 项通过；唯一失败「服务器控制台」为内嵌 WebView2 渲染进程崩溃（`RenderProcessExited exit=5, Crashed`），基线对应项计 1 项降级、脚本判红退出 1。用主树改动前旧发布件同参数隔离自检复现同一失败，确认属本机 WebView2 会话环境问题，不是本次隔离改动回归；自检未改动生产设置。实屏探针 `probe-gate.ps1 -Exe artifacts\probe-publish\win-x64\Momoka.exe -Section shortcuts` 3 项中 1 通过、2 红，均为像素探针窗口被前台窗口遮挡（`under=… class=MozillaWindowClass`），非产品断言失败；其余 `--show-*` 实屏分区因当前桌面被占用未跑。
 
 ## 2026-12-19 探针与自检发布隔离阶段 1～4（用户令继续任务，读完方案后实施）
 
