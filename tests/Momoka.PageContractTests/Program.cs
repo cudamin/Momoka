@@ -131,6 +131,8 @@ internal static class Program
         DetailTrailerMenuTests.Register();
         AlphaLaneLayoutTests.Register();
         MotionWiringTests.Register();
+        ProbeAssetResolutionTests.Register();
+        ProbeIsolationTests.Register();
         return TestHarness.Run();
     }
 

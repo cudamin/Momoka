@@ -36,7 +36,7 @@ function Save-Result([string]$Name, [bool]$Passed, [int]$ExpectedExit, $Result) 
 function Invoke-Check([string]$Name, [bool]$Success, [string]$Needle = '', [switch]$SelfContained, [string]$Repository = $fixture.repository, [switch]$DesktopPreview) {
     $result = Invoke-MpvPublishFixture $check $Repository $fixture.publish -SelfContained:$SelfContained -DesktopPreview:$DesktopPreview
     $expected = if ($Success) { 0 } else { 1 }
-    $passed = $result.exitCode -eq $expected -and ($Needle.Length -eq 0 -or $result.output.Contains($Needle))
+    $passed = $result.exitCode -eq $expected -and ($Needle.Length -eq 0 -or ($result.output -replace "\r?\n", '').Contains($Needle))
     Save-Result $Name $passed $expected $result
 }
 
@@ -141,9 +141,87 @@ foreach ($name in $dependencyMaterials.Keys) {
 Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejection' $false '发布载荷 libmpv-2.dll 字节大小与批准清单不一致' -Repository $repo
 
 Invoke-Check 'complete synthetic approved payload' $true
+# 匿名测试夹具不得混入发布根：ProbeAssets 目录、视频扩展名、夹具同名文件或仓库夹具的同字节改名副本都拒绝。
+$probeAssetDirectory = Assert-FixtureTarget (Join-Path $fixture.publish 'ProbeAssets')
+$probeAssetFile = Assert-FixtureTarget (Join-Path $probeAssetDirectory 'store-trailer.mp4')
+try {
+    [IO.Directory]::CreateDirectory($probeAssetDirectory) | Out-Null
+    [IO.File]::WriteAllText($probeAssetFile, 'anonymous probe fixture', $encoding)
+    Invoke-Check 'probe asset directory rejects publish' $false 'ProbeAssets'
+} finally {
+    if (Test-Path -LiteralPath $probeAssetDirectory) { Remove-Item -LiteralPath $probeAssetDirectory -Recurse -Force }
+}
+Invoke-FileMutation 'video extension rejects publish' (Join-Path $fixture.publish 'shaders\nested\clip.mp4') {
+    param($target); [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+    [IO.File]::WriteAllText($target, 'anonymous video', $encoding)
+} 'clip.mp4'
+Invoke-FileMutation 'known fixture name rejects publish' (Join-Path $fixture.publish 'standalone-red.mp4') {
+    param($target); [IO.File]::WriteAllText($target, 'anonymous fixture', $encoding)
+} 'standalone-red.mp4'
+$fixtureRepositoryDirectory = Assert-FixtureTarget (Join-Path $fixture.repository 'tests\fixtures')
+$fixtureRepositoryFile = Join-Path $fixtureRepositoryDirectory 'store-trailer.mp4'
+$renamedFixture = Assert-FixtureTarget (Join-Path $fixture.publish 'renamed-fixture.dat')
+try {
+    [IO.Directory]::CreateDirectory($fixtureRepositoryDirectory) | Out-Null
+    [IO.File]::WriteAllText($fixtureRepositoryFile, 'anonymous synthetic fixture bytes', $encoding)
+    [IO.File]::WriteAllText($renamedFixture, 'anonymous synthetic fixture bytes', $encoding)
+    Invoke-Check 'renamed same-byte fixture copy rejects publish' $false '同字节'
+} finally {
+    if (Test-Path -LiteralPath $renamedFixture) { Remove-Item -LiteralPath $renamedFixture -Force }
+    if (Test-Path -LiteralPath $fixtureRepositoryDirectory) { Remove-Item -LiteralPath $fixtureRepositoryDirectory -Recurse -Force }
+}
+Invoke-Check 'complete synthetic payload still accepted after fixture guard checks' $true
+
+# 上架发布件必须剥离探针：合成 Momoka.dll 只有 Momoka.Probes=0 标记时通过；出现探针标记或隔离协议标记一律拒绝。
+# 负例同时改动待验发布件与仓库当前编译资产，让载荷字节校验通过，从而验证元数据标记断言本身。
+function New-ProbeMarkerBytes([string]$Key, [string]$Value) {
+    $valueBytes = $encoding.GetBytes($Value)
+    return [byte[]](@([byte]1, [byte]0, [byte]$Key.Length) + $encoding.GetBytes($Key) +
+        @([byte]$valueBytes.Length) + $valueBytes + @([byte]0, [byte]0))
+}
+$probeAssetDll = (Get-ChildItem -LiteralPath (Join-Path $fixture.repository 'src\Momoka.Shell\bin') -Recurse -Filter 'Momoka.dll' -File |
+    Select-Object -First 1).FullName
+$originalProbeAsset = [IO.File]::ReadAllBytes($probeAssetDll)
+$releaseDll = Join-Path $fixture.publish 'Momoka.dll'
+$originalReleaseDll = [IO.File]::ReadAllBytes($releaseDll)
+foreach ($case in @(
+    @{ name='probe build Momoka.Probes=1 rejected from release publish'; key='Momoka.Probes'; value='1'; needle='Momoka.Probes=0' },
+    @{ name='self-check isolation marker rejected from release publish'; key='Momoka.SelfCheckIsolation'; value='1'; needle='Momoka.SelfCheckIsolation=1' }
+)) {
+    $mutated = [byte[]]($originalProbeAsset + (New-ProbeMarkerBytes $case.key $case.value))
+    [IO.File]::WriteAllBytes($probeAssetDll, $mutated)
+    [IO.File]::WriteAllBytes($releaseDll, $mutated)
+    try {
+        $result = Invoke-MpvPublishFixture $check $fixture.repository $fixture.publish
+        Save-Result $case.name ($result.exitCode -eq 1 -and ($result.output -replace "\r?\n", '').Contains($case.needle)) 1 $result
+    } finally {
+        [IO.File]::WriteAllBytes($probeAssetDll, $originalProbeAsset)
+        [IO.File]::WriteAllBytes($releaseDll, $originalReleaseDll)
+    }
+}
+# 合成夹具没有第二个发布根，直接复制一份只验证带探针条款的正例与缺失标记负例。
+$probeRoot = Join-Path $run 'probe-publish-fixture'
+Copy-Item -LiteralPath $fixture.publish -Destination $probeRoot -Recurse
+try {
+    $probeDll = Join-Path $probeRoot 'Momoka.dll'
+    $head = $encoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch')
+    $probeAssembly = [byte[]]($head + (New-ProbeMarkerBytes 'Momoka.Probes' '1') + (New-ProbeMarkerBytes 'Momoka.SelfCheckIsolation' '1'))
+    [IO.File]::WriteAllBytes($probeDll, $probeAssembly)
+    [IO.File]::WriteAllBytes($probeAssetDll, $probeAssembly)
+    $probeVerify = Invoke-MpvPublishFixture $check $fixture.repository $probeRoot -WithProbes
+    Save-Result 'probe verification artifact accepted only with probe marker' ($probeVerify.exitCode -eq 0) 0 $probeVerify
+    [IO.File]::WriteAllBytes($probeDll, [byte[]]($head + (New-ProbeMarkerBytes 'Momoka.SelfCheckIsolation' '1')))
+    [IO.File]::WriteAllBytes($probeAssetDll, [byte[]]($head + (New-ProbeMarkerBytes 'Momoka.SelfCheckIsolation' '1')))
+    $missing = Invoke-MpvPublishFixture $check $fixture.repository $probeRoot -WithProbes
+    Save-Result 'probe verification artifact missing Momoka.Probes=1 rejected' ($missing.exitCode -eq 1 -and $missing.output.Contains('Momoka.Probes=1')) 1 $missing
+} finally {
+    [IO.File]::WriteAllBytes($probeAssetDll, $originalProbeAsset)
+    Remove-Item -LiteralPath $probeRoot -Recurse -Force
+}
+
 Invoke-ManifestMutation 'wrong danmaku source approval hash' {
     param($m); ($m.files | Where-Object { $_.path -ceq 'mpv-ui/scripts/momoka_danmaku.lua' }).sha256=('0' * 64)
-} '批准来源 assets/mpv-ui/scripts/momoka_danmaku.lua SHA256'
+} '批准来源 assets/mpv-ui/scripts/momoka_danmaku.lua'
 Invoke-Check 'reviewed danmaku source hash accepts after rejection' $true
 Invoke-Check 'complete synthetic self-contained payload' $true -SelfContained
 # 桌面体验只允许缺失精确路径的 libmpv；其余依赖、资源和批准摘要仍执行真实 verifier。

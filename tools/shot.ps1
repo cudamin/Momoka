@@ -24,10 +24,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Resolve-ShotExecutable([string]$Executable, [string]$RepositoryRoot, [switch]$Attach) {
+function Resolve-ShotExecutable([string]$Executable, [string]$RepositoryRoot, [string]$Arguments = '', [switch]$Attach) {
     if ($Attach) { return $null }
     $path = if ([string]::IsNullOrWhiteSpace($Executable)) {
-        Join-Path $RepositoryRoot 'artifacts/publish/win-x64/Momoka.exe'
+        if ($Arguments -match '(?:^|[\s,])[-/]+(?:show-|probe-|play(?:\s|$|=)|theme(?:\s|$|=)|dump-ui\b|hide-cursor\b|navigation-timing\b|scroll-(?:end|half)\b|self-check\b)') {
+            Join-Path $RepositoryRoot 'artifacts/probe-publish/win-x64/Momoka.exe'
+        } else {
+            Join-Path $RepositoryRoot 'artifacts/publish/win-x64/Momoka.exe'
+        }
     } else { $Executable }
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw '截图程序不存在，请先发布当前树或用 -Exe 指定已有程序。'
@@ -35,7 +39,7 @@ function Resolve-ShotExecutable([string]$Executable, [string]$RepositoryRoot, [s
     return (Resolve-Path -LiteralPath $path).ProviderPath
 }
 
-$launchExe = Resolve-ShotExecutable -Executable $Exe -RepositoryRoot (Join-Path $PSScriptRoot '..') -Attach:$Attach
+$launchExe = Resolve-ShotExecutable -Executable $Exe -RepositoryRoot (Join-Path $PSScriptRoot '..') -Arguments $ExeArgs -Attach:$Attach
 
 Add-Type -AssemblyName System.Drawing
 Add-Type @"

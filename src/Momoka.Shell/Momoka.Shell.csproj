@@ -62,6 +62,33 @@
   </PropertyGroup>
 
   <!--
+    探针/自检构建开关（默认 true，保证日常 dotnet build、主测试与反射 bin/x64/Release 的测试行为不变）。
+    默认发布由 tools/publish.ps1 显式传 -p:MomokaProbes=false 剥离探针与自检；-WithProbes 验证件保持 true。
+    false 时把编译产物与中间文件导向独立目录，避免覆盖默认 Release 的 Momoka.dll（反射 ShellNavigationProbe
+    的测试依赖它），也避免切换开关时残留 WinUI XAML/PRI 增量缓存；project.assets.json 仍留在默认 obj 根。
+  -->
+  <PropertyGroup>
+    <MomokaProbes Condition="'$(MomokaProbes)' == ''">true</MomokaProbes>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MomokaProbes)' == 'false'">
+    <BaseOutputPath>bin\noprobes\</BaseOutputPath>
+    <!-- 只换 IntermediateOutputPath，不换 BaseIntermediateOutputPath：后者会改变 MSBuildProjectExtensionsPath
+         让默认 Compile glob 与新生成的 XAML 文件重复。project.assets.json 仍留在默认 obj 根，不需要重还原。
+         用 $(Platform)（本文件上方已固定为 x64）；$(PlatformName) 要到 SDK targets 才赋值，项目求值时是空串。 -->
+    <IntermediateOutputPath>obj\noprobes\$(Platform)\$(Configuration)\</IntermediateOutputPath>
+    <!-- BaseOutputPath 换到 bin\noprobes 后，SDK 的默认排除项只含 bin\noprobes\**，bin\x64 下的既有产物会漏进
+         默认 None/Content glob。显式把 bin/obj 整棵排除，保持默认项干净；显式加入的生成文件不受影响。 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <!-- 独立中间目录时旧的 obj\x64 与新生成文件都会落进默认 **/*.cs 通配符；移除默认项里的构建产物目录，
+       XAML 目标随后显式加入的新生成文件不受影响。 -->
+  <ItemGroup Condition="'$(MomokaProbes)' == 'false'">
+    <Compile Remove="obj\**;bin\**" />
+  </ItemGroup>
+
+  <!--
     WUI2010 — 「Nested x:Bind path 'ViewModel.EpisodeShelf.Title' will crash if any segment is null at
     startup」 — is the one Microsoft.WindowsAppSDK.Analyzers rule this project turns off, and it is off
     here rather than solution-wide so Core and the test project keep the full set. The analyzer is wired
@@ -402,7 +429,41 @@
              Condition="'@(_FrameworkPri)' == ''" />
   </Target>
 
-  <ItemGroup>
-    <Content Include="..\..\tests\fixtures\store-trailer.mp4" Link="ProbeAssets\store-trailer.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <!--
+    商店预告探针的匿名视频夹具（tests/fixtures/store-trailer.mp4）只属于探测/开发构建：
+    Debug 默认复制到输出目录的 ProbeAssets\，Release 与发布默认不复制；显式传
+    -p:MomokaProbeAssets=true 可在任意配置打开。任何配置都不许让它进入发布目录 ——
+    CopyToPublishDirectory="Never" 是必须写死的，因为 SDK 在缺省时会沿用 CopyToOutputDirectory。
+    发布输出没有这份夹具时，ShellNavigationProbe.ResolveProbeAsset 会按 MOMOKA_PROBE_ASSETS
+    或本树 tests/fixtures 定位仓库原件；tools/verify-publish.ps1 拒绝发布根里的 ProbeAssets、
+    视频文件以及与测试夹具同字节的任何文件。
+  -->
+  <PropertyGroup>
+    <MomokaProbeAssets Condition="'$(MomokaProbeAssets)' == '' and '$(Configuration)' == 'Debug'">true</MomokaProbeAssets>
+    <MomokaProbeAssets Condition="'$(MomokaProbeAssets)' == ''">false</MomokaProbeAssets>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MomokaProbeAssets)' == 'true'">
+    <Content Include="..\..\tests\fixtures\store-trailer.mp4" Link="ProbeAssets\store-trailer.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
+
+  <!--
+    探针构建的编译边界。默认（MomokaProbes=true）排除精简件专用桩 ProbeEntry.Disabled.cs，全部探针/自检
+    源码照常参与编译并由 Program.Probes.cs 写入 Momoka.Probes=1 与 Momoka.SelfCheckIsolation=1 元数据。
+    MomokaProbes=false 时导入显式排除清单 Probes.Exclude.props（逐文件登记，测试守护与磁盘一致），
+    且只由下面的程序集属性写入 Momoka.Probes=0、绝不写 SelfCheckIsolation——旧脚本在启动进程前就会因缺少
+    隔离协议标记而拒绝执行。
+  -->
+  <ItemGroup Condition="'$(MomokaProbes)' == 'true'">
+    <Compile Remove="ProbeEntry.Disabled.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MomokaProbes)' == 'false'">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Momoka.Probes</_Parameter1>
+      <_Parameter2>0</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <Import Project="Probes.Exclude.props" Condition="'$(MomokaProbes)' == 'false'" />
 </Project>

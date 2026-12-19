@@ -26,7 +26,7 @@ internal sealed partial class ShellNavigationProbe
         host.Visibility = Visibility.Visible;
         host.Opacity = 0;
         Get<Grid>(page, "StoreTrailerContent").Children.Add(preview.Element);
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "ProbeAssets", "store-trailer.mp4"), Path.Combine(folder, "store-trailer.mp4"));
+        File.Copy(ResolveProbeAsset("store-trailer.mp4"), Path.Combine(folder, "store-trailer.mp4"));
         var blocked = 0;
         var apiRequests = 0;
         var embedRequests = 0;

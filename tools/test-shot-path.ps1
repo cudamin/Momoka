@@ -13,9 +13,21 @@ $root = Join-Path $repo ('artifacts/shot-path-tests/' + [guid]::NewGuid().ToStri
 $publish = Join-Path $root 'artifacts/publish/win-x64/Momoka.exe'
 [IO.Directory]::CreateDirectory((Split-Path -Parent $publish)) | Out-Null
 [IO.File]::WriteAllText($publish, 'anonymous fixture, never launched')
+$probePublish = Join-Path $root 'artifacts/probe-publish/win-x64/Momoka.exe'
+[IO.Directory]::CreateDirectory((Split-Path -Parent $probePublish)) | Out-Null
+[IO.File]::WriteAllText($probePublish, 'anonymous fixture, never launched')
 $passed = 0
 function Check([bool]$Condition) { if (-not $Condition) { throw 'Executable resolution contract failed.' }; $script:passed++ }
 Check ((Resolve-ShotExecutable '' $root) -eq $publish)
+Check ((Resolve-ShotExecutable '' $root '' ) -eq $publish)
+Check ((Resolve-ShotExecutable '' $root '--show-library') -eq $probePublish)
+Check ((Resolve-ShotExecutable '' $root '--show-detail, --show-cover') -eq $probePublish)
+foreach ($probeArgs in @('-show-library', '/probe-shell', '--theme', '--theme=midnight', '--theme midnight', '--play', '--play=1', '--dump-ui', '--hide-cursor', '--navigation-timing', '--scroll-end', '--self-check')) {
+    Check ((Resolve-ShotExecutable '' $root $probeArgs) -eq $probePublish)
+}
+foreach ($normalArgs in @('--maximized', '--screen 1', '--screen=-2', '--maximized --screen 1')) {
+    Check ((Resolve-ShotExecutable '' $root $normalArgs) -eq $publish)
+}
 $explicit = Join-Path $root 'explicit [fixture].exe'
 [IO.File]::WriteAllText($explicit, 'anonymous fixture, never launched')
 Check ((Resolve-ShotExecutable $explicit $root) -eq $explicit)

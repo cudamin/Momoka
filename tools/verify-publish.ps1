@@ -7,6 +7,8 @@ param(
 
     [switch]$DesktopPreview,
 
+    [switch]$WithProbes,
+
     [string]$RepositoryRoot
 )
 
@@ -18,6 +20,14 @@ function Require-File([string]$Path, [string]$Description) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "发布验证失败：缺少 $Description：$Path"
     }
+}
+
+# 按字节读取 AssemblyMetadata 自定义属性块（prolog 0x0001 + 键长/键 UTF-8 + 值长/值 UTF-8 + 命名参数数 0）。
+# 不解码或加载程序集：Windows PowerShell 5.1 无法反射加载 .NET 10 程序集，且这里只认构建写入的标记。
+function Test-MomokaMetadata([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($AssemblyBytes)
+    $blob = [string][char]1 + [char]0 + [char]$Key.Length + $Key + [char]$Value.Length + $Value + [char]0 + [char]0
+    return $text.Contains($blob)
 }
 
 $root = (Resolve-Path -LiteralPath $PublishRoot).Path
@@ -48,6 +58,37 @@ Require-File (Join-Path $root 'THIRD-PARTY-NOTICES.md') '第三方组件归属�
 # 与 assets\shaders（着色器源文件指向的那一份）。发布件里同样是两处 —— exe 根与 shaders\。改了一处
 # 忘了另一处谁都不会发现，所以两头都比：仓库里那两份必须一致，发布根的那一份必须与源头一致。
 $repositoryPath = (Resolve-Path -LiteralPath $RepositoryRoot).Path
+
+# 匿名测试夹具（tests/fixtures/*.mp4）不得混入发布件：商店预告夹具只在探测/开发配置复制到输出目录
+# （Debug 或 -p:MomokaProbeAssets=true，且 CopyToPublishDirectory=Never），发布根里既不许出现
+# ProbeAssets 目录，也不许出现视频文件、夹具同名文件或与仓库夹具逐字节相同的改名副本。
+$probeDirectories = @(Get-ChildItem -LiteralPath $root -Recurse -Directory -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ieq 'ProbeAssets' })
+if ($probeDirectories.Count -gt 0) {
+    $relative = $probeDirectories[0].FullName.Substring($root.Length).TrimStart('\', '/')
+    throw "发布验证失败：发布根里混入测试夹具目录：$relative"
+}
+$fixtureHashes = @{}
+$fixtureSizes = @{}
+$fixtureDirectory = Join-Path $repositoryPath 'tests\fixtures'
+if (Test-Path -LiteralPath $fixtureDirectory -PathType Container) {
+    foreach ($fixture in @(Get-ChildItem -LiteralPath $fixtureDirectory -File -Force -Recurse -ErrorAction SilentlyContinue)) {
+        $fixtureHash = (Get-FileHash -LiteralPath $fixture.FullName -Algorithm SHA256).Hash
+        $fixtureHashes[$fixtureHash] = $fixture.Name
+        $fixtureSizes[[long]$fixture.Length] = $true
+    }
+}
+$fixtureNames = @('store-trailer.mp4', 'standalone-red.mp4', 'standalone-cyan.mp4')
+foreach ($published in @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue)) {
+    $relative = $published.FullName.Substring($root.Length).TrimStart('\', '/')
+    if ($published.Extension -ieq '.mp4' -or $fixtureNames -contains $published.Name) {
+        throw "发布验证失败：发布根里混入测试视频或夹具文件：$relative"
+    }
+    if ($fixtureHashes.Count -gt 0 -and $fixtureSizes.ContainsKey([long]$published.Length) -and
+        $fixtureHashes.ContainsKey((Get-FileHash -LiteralPath $published.FullName -Algorithm SHA256).Hash)) {
+        throw "发布验证失败：发布根里出现与匿名测试夹具同字节的文件：$relative"
+    }
+}
 foreach ($shared in @('LICENSE.LGPL-2.1.txt', 'LICENSE.LGPL-3.0.txt', 'LICENSE.GPL-3.0.txt')) {
     $runtimeCopy = Join-Path $repositoryPath "assets\mpv-runtime\$shared"
     $shaderCopy = Join-Path $repositoryPath "assets\shaders\$shared"
@@ -93,10 +134,27 @@ foreach ($file in @(Get-ChildItem -LiteralPath $shaderRoot -Recurse -File)) {
 $shaderCount = @($expectedShaders | Where-Object { $_.Extension -eq '.glsl' }).Count
 $hookCount = @($expectedShaders | Where-Object { $_.Extension -eq '.hook' }).Count
 
+# 先按程序集元数据区分上架件与带探针验证件：标记只读 Momoka.dll 字节，不依赖当前编译资产。
+# 两种产物混用时立即按标记拒绝，不能等到载荷比对阶段才以「字节不符」间接失败。
+$assemblyPath = Join-Path $root 'Momoka.dll'
+Require-File $assemblyPath '应用程序集'
+$assemblyBytes = [IO.File]::ReadAllBytes($assemblyPath)
+$hasProbeMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.Probes' '1'
+$hasReleaseMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.Probes' '0'
+$hasIsolationMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.SelfCheckIsolation' '1'
+if ($WithProbes) {
+    if (-not $hasProbeMarker -or -not $hasIsolationMarker -or $hasReleaseMarker) {
+        throw '发布验证失败：带探针验证件必须声明 Momoka.Probes=1 与 Momoka.SelfCheckIsolation=1，且不得含 Momoka.Probes=0。'
+    }
+} elseif (-not $hasReleaseMarker -or $hasProbeMarker -or $hasIsolationMarker) {
+    throw '发布验证失败：上架发布件必须是剥离探针的构建（Momoka.Probes=0），不得含 Momoka.Probes=1 或 Momoka.SelfCheckIsolation=1；带探针验证件只能留在 artifacts\probe-publish。'
+}
+
 # R-067：完整 shipping 清单逐路径/size/SHA256 核验 UI、原生内核及 LICENSE/NOTICE 批准来源。
 # 不从待供应 DLL 生成批准值，不影响用户外部 mpv；无真实批准载荷就拒绝真实发布。
 $payloadVerification = @{ PublishRoot = $root; RepositoryRoot = $repositoryPath; SelfContained = $SelfContained }
 if ($DesktopPreview) { $payloadVerification.DesktopPreview = $true }
+if ($WithProbes) { $payloadVerification.WithProbes = $true }
 $mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') @payloadVerification
 
 # Momoka.pri 必须把框架那几份 .pri 并进来，否则程序在 App.xaml 那一步就崩：

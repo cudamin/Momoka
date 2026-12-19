@@ -23,6 +23,7 @@ function Get-ProofScenario([string]$Name) {
 }
 
 function Resolve-ProofExecutable([string]$Executable, [string]$RepositoryRoot) {
+    # 显式 -Exe 必须看场景：home 可验上架发布件，--show-* 场景由 prove.ps1 默认改指带探针验证件。
     $path = if ([string]::IsNullOrWhiteSpace($Executable)) {
         Join-Path $RepositoryRoot 'artifacts/publish/win-x64/Momoka.exe'
     }

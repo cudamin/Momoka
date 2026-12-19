@@ -130,13 +130,24 @@ function Sentinel-State {
     return State-Text $rows.ToArray()
 }
 function Invoke-Tool([string[]]$Arguments) {
-    $saved = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
+    # 用 Process 直读子进程 stdout/stderr，避免外层 PowerShell 把原生 stderr 包装成按控制台宽度折行的
+    # ErrorRecord；长错误消息在不同窗口宽度下会被拆开，断言侧再做一次折行归一化。
+    $start = [Diagnostics.ProcessStartInfo]::new($powershell)
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Arguments = (($Arguments | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+    }) -join ' ')
+    $process = [Diagnostics.Process]::Start($start)
     try {
-        $lines = @(& $powershell @Arguments 2>&1)
-        $code = $LASTEXITCODE
-    } finally { $ErrorActionPreference = $saved }
-    return [pscustomobject]@{exitCode=$code; output=($lines | Out-String -Width 4096); executable=$powershell; arguments=$Arguments}
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $code = $process.ExitCode
+        $text = $stdoutTask.Result + $stderrTask.Result
+    } finally { $process.Dispose() }
+    return [pscustomobject]@{exitCode=$code; output=$text; executable=$powershell; arguments=$Arguments}
 }
 function Invoke-Checker([switch]$FrameworkDependent, [switch]$ExplicitRoot) {
     $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $check, '-PublishRoot', $fixture.publish)
@@ -208,7 +219,11 @@ function Run-Case([string]$Name, [int]$Expected, [string[]]$MutablePaths = @(), 
     if ($null -eq $result) { $result = [pscustomobject]@{exitCode=-1; output='Checker not executed: harness failure.'; executable=$powershell; arguments=@()} }
     if ($failure) { $result.output += [char]10 + 'HARNESS ERROR (NOT EXPECTED REFUSAL): ' + $failure }
     $matched = $true
-    foreach ($needle in $Needles) { $matched = $matched -and $result.output.Contains($needle) }
+    $flattenedOutput = $result.output -replace "\r?\n", ''
+    foreach ($needle in $Needles) {
+        $matched = $matched -and ($result.output.Contains($needle) -or
+            $flattenedOutput.Contains(($needle -replace "\r?\n", '')))
+    }
     $passed = -not $failure -and $result.exitCode -eq $Expected -and $matched -and $asserted -and
         $details.fixtureInputsRestored -and $details.undeclaredTrustInputsUnchanged -and
         $details.outsideSentinelUnchanged -and $details.sourceRepositoryInputsUnchanged
@@ -435,10 +450,13 @@ try {
     $coreAnyCpu = Fixture-Path $fixture.repository 'src/Momoka.Core/bin/Release/net10.0/Momoka.Core.dll'
     $coreX64 = Fixture-Path $fixture.repository 'src/Momoka.Core/bin/x64/Release/net10.0/Momoka.Core.dll'
     $corePublish = Fixture-Path $fixture.publish 'Momoka.Core.dll'
+    $fixtureProbeMarker = [byte[]](@([byte]1, [byte]0, [byte]13) + $assetEncoding.GetBytes('Momoka.Probes') +
+        @([byte]1, [byte]48, [byte]0, [byte]0))
+    $fixtureAssembly = [byte[]]($assetEncoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch') + $fixtureProbeMarker)
     if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($corePublish)) -cne
         [Convert]::ToBase64String($assetEncoding.GetBytes('registered dependency fixture')) -or
         [Convert]::ToBase64String([IO.File]::ReadAllBytes((Fixture-Path $fixture.publish 'Momoka.dll'))) -cne
-        [Convert]::ToBase64String($assetEncoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch'))) {
+        [Convert]::ToBase64String($fixtureAssembly)) {
         throw '既有 fixture 的固定主程序集副本字节不匹配。'
     }
     if (-not (Test-Path -LiteralPath $apphost -PathType Leaf) -or -not (Test-Path -LiteralPath $coreCopy -PathType Leaf)) {

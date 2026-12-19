@@ -150,6 +150,8 @@ internal static class AgreementsTests
         }
 
         foreach (var name in SwitchNames(Path.Combine(shell, "Program.cs"))
+            .Concat(SwitchNames(Path.Combine(shell, "ProbeEntry.cs")))
+            .Concat(SwitchNames(Path.Combine(shell, "Program.Probes.cs")))
             .Concat(SwitchNames(Path.Combine(root, "src", "Momoka.Core", "Infrastructure", "StartupArgs.cs"))))
             entries.Add($"switch  {name}");
 

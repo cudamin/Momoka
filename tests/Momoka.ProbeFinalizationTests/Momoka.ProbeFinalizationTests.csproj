@@ -105,7 +105,7 @@
                     "        void Add(string id, string label, Func<Task> action) => Action = action;\n" +
                     addCheck + "\n        AddCheck(\"fixture\", \"inspect ownership\", Check, selectedSection, selectedTimeout);\n    }\n}\n";
                 var program = File.ReadAllText(ProgramSource).Replace("\r\n", "\n");
-                var exit = between(program, "            return options.ProbeShell ?", "\n        }\n        catch (Exception error)");
+                var exit = between(program, "        return options.ProbeShell ?", "\n    }\n}");
                 generated += "\ninternal static class ProgramExitFixture\n{\n    internal static int Exit(StartupOptions options)\n    {\n" + exit + "\n    }\n}\n";
                 var reads = File.ReadAllText(ReadsSource).Replace("\r\n", "\n");
                 var theme = File.ReadAllText(ThemeSource).Replace("\r\n", "\n");
@@ -167,7 +167,7 @@
             SubtitleSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\SubtitleSettingsProbe.cs"
             NavigationSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.cs"
             InspectSource="$(InspectOwnerSource)"
-            ProgramSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Program.cs"
+            ProgramSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ProbeEntry.cs"
             ReadsSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellSelfCheck.Reads.cs"
             ThemeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellSelfCheck.Theme.cs"
             PagesSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellSelfCheck.Pages.cs"

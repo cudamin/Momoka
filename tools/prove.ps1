@@ -265,18 +265,23 @@ function New-ProofCompare([string]$Previous, [string]$Destination) {
 function Invoke-Prove {
     $scenarioName = if ([string]::IsNullOrWhiteSpace($Scenario)) { '' } else { $Scenario.Trim().ToLowerInvariant() }
     $definition = Get-ProofScenario $scenarioName
-    $exePath = Resolve-ProofExecutable $Exe $repo
-    $exeItem = Get-Item -LiteralPath $exePath
-    $freshness = Compare-ProofFreshness $exePath $repo
-    $running = @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue)
-    $instance = Test-ProofNoRunningInstance $running
-    $lock = Test-ProofDesktopLock ($env:USERDOMAIN + '\' + $env:USERNAME)
 
     if (-not $definition) {
         if ($Doctor) { $scenarioName = 'home'; $definition = Get-ProofScenario 'home' }
         elseif ($scenarioName) { throw "未知场景「$scenarioName」；可用：$((Get-ProofScenarioTable).Keys -join '、')" }
         else { throw "缺少 -Scenario；可用：$((Get-ProofScenarioTable).Keys -join '、')" }
     }
+
+    # --show-* 取证开关只存在于带探针验证件；home 场景仍默认验证上架发布件。
+    if ([string]::IsNullOrWhiteSpace($Exe) -and $scenarioName -ne 'home') {
+        $Exe = Join-Path $repo 'artifacts/probe-publish/win-x64/Momoka.exe'
+    }
+    $exePath = Resolve-ProofExecutable $Exe $repo
+    $exeItem = Get-Item -LiteralPath $exePath
+    $freshness = Compare-ProofFreshness $exePath $repo
+    $running = @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue)
+    $instance = Test-ProofNoRunningInstance $running
+    $lock = Test-ProofDesktopLock ($env:USERDOMAIN + '\' + $env:USERNAME)
 
     $checks = [Collections.Generic.List[object]]::new()
     $checks.Add((New-ProofCheck '取证程序存在且叫 Momoka.exe' $true $exePath))

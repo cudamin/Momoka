@@ -8,7 +8,9 @@ param(
 
     [switch]$SelfContained,
 
-    [switch]$DesktopPreview
+    [switch]$DesktopPreview,
+
+    [switch]$WithProbes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -157,7 +159,7 @@ foreach ($file in @(Get-PlainFiles $uiRoot -Recurse)) {
 }
 # 待验 deps 不授予白名单；信任当前树固定 restore/selected TFM-RID/包归档与 Release 编译输出。
 . (Join-Path $PSScriptRoot 'mpv-payload-dependencies.ps1')
-$dependencySources = Assert-TrustedDependencies $repository $publish $project $appVersion -SelfContained:$SelfContained
+$dependencySources = Assert-TrustedDependencies $repository $publish $project $appVersion -SelfContained:$SelfContained -WithProbes:$WithProbes
 foreach ($file in @(Get-PlainFiles $publish)) {
     if ($expected.ContainsKey($file.Name)) { continue }
     if ($file.Extension -ieq '.txt' -or $file.Name -match '^(LICENSE|.*NOTICE|(?:lib)?mpv|vulkan|lua).*') {

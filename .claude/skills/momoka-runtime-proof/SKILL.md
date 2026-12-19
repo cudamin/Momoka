@@ -9,7 +9,7 @@ description: "Prove a Momoka change by running the real published program and ca
 
 ## 选场景并预检
 
-1. 从[功能地图](features/README.md)选择入口和目标窗口。新增功能时补上对应场景。命令和产物见[开发与验证](../../../docs/开发与验证.md#实跑取证截图与启动数字)。默认运行本树 `artifacts/publish/win-x64/Momoka.exe`，候选件或体验件用 `-Exe` 指定。
+1. 从[功能地图](features/README.md)选择入口和目标窗口。新增功能时补上对应场景。命令和产物见[开发与验证](../../../docs/开发与验证.md#实跑取证截图与启动数字)。`home` 场景默认运行本树上架发布件 `artifacts/publish/win-x64/Momoka.exe`；带 `--show-*` / `--play` 的其他场景默认运行同提交的带探针验证件 `artifacts/probe-publish/win-x64/Momoka.exe`（`tools/publish.ps1 -WithProbes` 生成），候选件或体验件用 `-Exe` 指定。
 2. 先跑 `-Doctor`，任一项失败就停。遇到单实例或桌面锁占用，等持有者退出，不结束别人的进程。程序过旧时先发布本树。仅在核对旧版时用 `-AllowStale`，并说明版本差异。
 3. 需要预览参数、等待时间和目标窗口时用 `-Plan`。两种预检都写 `plan.json`，都不启动程序。
 

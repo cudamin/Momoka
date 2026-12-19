@@ -47,15 +47,13 @@ public partial class App : Application
         _options = options;
         // Resolve the preference before InitializeComponent loads any localized XAML. Anonymous
         // probes must not construct the production container or read saved accounts.
-        var anonymous = options.ProbeShell || options.ProbeSubtitles || options.ProbeStandalonePlayback
-            || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion
-            || options.ProbeMediaSession;
+        var anonymous = ProbeEntry.IsAnonymous(options);
         try
         {
             var language = UiLanguages.System;
             if (!anonymous)
             {
-                _container = ShellServices.Build(options.Paths, selfCheck: options.SelfCheck);
+                _container = ShellServices.Build(options.Paths, selfCheck: ProbeEntry.IsSelfCheck(options));
                 language = _container.GetRequiredService<ISettingsService>().Settings.Ui.Language;
             }
             Localization.UiLanguage.Initialize(language);
@@ -65,7 +63,7 @@ public partial class App : Application
         {
             // Strict-load failures must still produce this run's self-check report even though
             // settings now load before OnLaunched, where startup errors were previously caught.
-            if (options.SelfCheck) ShellSelfCheck.ReportCrash(options, error, "自检界面初始化失败");
+            ProbeEntry.ReportSelfCheckCrash(options, error, "自检界面初始化失败");
             _container?.Dispose();
             _container = null;
             throw;
@@ -87,56 +85,11 @@ public partial class App : Application
 
     internal HostWindow? Window => _window;
 
-    internal bool SubtitleProbeActive => _options.ProbeSubtitles;
-
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Instance = this;
 
-        if (_options.ProbeShell)
-        {
-            _ = ShellNavigationProbe.RunAsync(_options);
-            return;
-        }
-
-        if (_options.ProbeSubtitles)
-        {
-            _ = SubtitleSettingsProbe.RunAsync(_options);
-            return;
-        }
-
-        if (_options.ProbeStandalonePlayback)
-        {
-            _ = StandalonePlaybackProbe.RunAsync(_options);
-            return;
-        }
-
-        // 与 Program.cs 的探针分派同一套次序（Composition → Cursor → Motion）：两个开关同时出现时，
-        // 这里执行的那一个必须就是 Program 选定目录与退出码的那一个。
-        if (_options.ProbeComposition)
-        {
-            // No DI, settings, login, activation listener or PlaybackService in this process.
-            _ = CompositionPlaybackProbe.RunAsync(_options);
-            return;
-        }
-
-        if (_options.ProbeCursor)
-        {
-            _ = CursorVisibilityProbe.RunAsync(_options);
-            return;
-        }
-
-        if (_options.ProbePlayerMotion)
-        {
-            _ = PlayerMotionProbe.RunAsync(_options);
-            return;
-        }
-
-        if (_options.ProbeMediaSession)
-        {
-            _ = MediaSessionProbe.RunAsync(_options);
-            return;
-        }
+        if (ProbeEntry.TryLaunch(_options)) return;
 
         _ = LaunchWindowAsync();
     }
@@ -159,17 +112,7 @@ public partial class App : Application
             //
             // 平常按整份界面设置合成（色板、选择模式、主题色、透明效果）；--theme 只压住这一次运行看到的
             // 色板，故意不写回 ui.Theme：关窗时 OnWindowClosed 会把整份设置存盘，赋一次值就等于替用户改了主题。
-            if (_options.Theme is { Length: > 0 } asked)
-            {
-                var theme = UiThemes.Resolve(asked);
-                ThemeHost.Apply(theme, ui.TransparencyEffects);
-
-                Log.Info(Category, string.Equals(theme.Id, asked, StringComparison.OrdinalIgnoreCase)
-                    ? $"--theme：这一次用「{theme.Name}」（{theme.Id}），设置文件里仍是「{ui.Theme}」"
-                    : $"--theme：认不出「{asked}」，回落到「{theme.Name}」（{theme.Id}）");
-            }
-            else
-                ThemeHost.Apply(ui);
+            if (!ProbeEntry.ApplyThemeOverride(_options, ui)) ThemeHost.Apply(ui);
 
             var icon = new StartupIconView();
             _window = new HostWindow { Content = icon };
@@ -179,7 +122,7 @@ public partial class App : Application
             // 上次关掉时的尺寸、位置和最大化状态。`--maximized` 说了就最大化，没说就照上次那一档 —— 命令行是
             // 「这一次这么开」，记下来的那一份是「平时就这么开」，两者不冲突。摆得下摆不下由 HostWindow 问屏幕。
             _window.Show(
-                !_options.SelfCheck && (_options.StartMaximized || ui.WindowMaximized),
+                !ProbeEntry.IsSelfCheck(_options) && (_options.StartMaximized || ui.WindowMaximized),
                 _options.Screen,
                 new WindowBounds(
                     ui.WindowLeft,
@@ -188,7 +131,7 @@ public partial class App : Application
                     ui.WindowTop + ui.WindowHeight));
 
             // A self-check must never consume the production activation signal.
-            if (!_options.SelfCheck)
+            if (!ProbeEntry.IsSelfCheck(_options))
             {
                 var dispatcher = DispatcherQueue.GetForCurrentThread();
                 _activation = ActivationListener.Start(
@@ -284,7 +227,7 @@ public partial class App : Application
                 Log.Warn(Category, "系统媒体会话初始化失败；本次运行不显示系统媒体卡片", error);
             }
 
-            if (_options.SelfCheck) ShellSelfCheck.ScheduleFor(_window, shell, services, _options);
+            ProbeEntry.ScheduleSelfCheck(_window, shell, services, _options);
 
             // After the window is up, not before: restoring a saved token is a round trip to the
             // server, and there is no reason for the user to watch a blank screen during it.
@@ -293,7 +236,7 @@ public partial class App : Application
         catch (Exception error)
         {
             Log.Error(Category, "创建主窗口失败", error);
-            if (_options.SelfCheck) ShellSelfCheck.ReportCrash(_options, error, "自检窗口初始化失败");
+            ProbeEntry.ReportSelfCheckCrash(_options, error, "自检窗口初始化失败");
             Exit();
         }
     }
@@ -314,69 +257,7 @@ public partial class App : Application
         // 一个「发现新版本」的对话框会压在正要拍的那一页上。
         if (!_options.Tooling) _ = shell.CheckForUpdatesAsync();
 
-        // Tooling: --show-settings presses 设置, which is a second window and therefore the one part of the
-        // UI a screenshot cannot reach by waiting. Defaults to 界面 rather than the card the button opens on,
-        // because what a shot of this window is usually wanted for is the theme swatches; another card is
-        // 「--show-settings 关于」. First of the four, because it takes activation: a flyout left open by
-        // --show-library would light-dismiss the moment it appeared.
-        if (_options.ShowSettings) shell.ShowSettings(_options.SettingsCategory ?? "界面");
-
-        // Tooling: --show-library leaves the app on a library with its sort menu open, which is the
-        // one state a screenshot has to be taken from and cannot be reached by waiting.
-        if (_options.ShowLibrary) await shell.ShowLibrarySortAsync().ConfigureAwait(true);
-
-        // Tooling: --show-menu 把主页第一张卡的「更多」菜单弹开 —— 同上，一张浮层等不出来，而这台机器上注不进
-        // 鼠标事件。摆在换页的那几个开关之前：一次导航就把浮层散掉了。
-        if (_options.ShowMenu) await shell.ShowCardMenuAsync().ConfigureAwait(true);
-
-        // Tooling: --show-preview 把主页一张看得见的卡的封面预览摆出来留着。同 --show-menu 的理由：这块
-        // 面板要指针停满一秒才出现，而这台机器上注不进鼠标事件；照片里要看的是它自己的排版，不是等不等得到。
-        if (_options.ShowPreview) await shell.ShowCardPreviewAsync().ConfigureAwait(true);
-
-        // Tooling: --show-detail clicks a poster and stays on whatever that click opened, which is how a
-        // screenshot can be compared against Emby Theater's own detail page. --show-episode clicks one
-        // card further, onto the page of a file, which is the only page 媒体信息 appears on. --scroll-end
-        // then pulls that page to the bottom, where the body's glass panels and the picture behind them are;
-        // --scroll-half stops halfway, which is the only place the title strip's wash is visibly a gradient.
-        if (_options.ShowDetail || _options.ShowEpisode)
-            await shell.ShowDetailAsync(_options.ShowEpisode, _options.ScrollEnd, _options.ScrollHalf)
-                .ConfigureAwait(true);
-
-        // Tooling: --show-cover 在详情页之上把「修改媒体封面图」那一张面板弹开留着。对话框只在一条命令跑着
-        // 的时候存在，而这条路上什么都点不进去（这台机器注不进鼠标事件），所以它必须是自己的一个开关。摆在
-        // --show-detail 之后 —— 它自己就走一遍那一步，先弹面板再走就白走了。
-        if (_options.ShowCover) await shell.ShowCoverAsync().ConfigureAwait(true);
-
-        // Tooling: --show-missing 在详情页之上把「查看遗漏集」那张表弹开留着。同 --show-cover 的位置和理由 ——
-        // 对话框只在一条命令跑着的时候存在，它自己就走一遍 --show-detail 那一步。
-        if (_options.ShowMissing) await shell.ShowMissingAsync().ConfigureAwait(true);
-
-        // Tooling: --show-identify 在详情页之上把「识别」那张表弹开留着。同 --show-cover 的位置和理由 ——
-        // 对话框只在一条命令跑着的时候存在，它自己就走一遍 --show-detail 那一步。
-        if (_options.ShowIdentify) await shell.ShowIdentifyAsync().ConfigureAwait(true);
-
-        // Tooling: --show-refresh 在详情页之上把「刷新元数据」那张表弹开留着。同 --show-cover 的位置和理由 ——
-        // 对话框只在一条命令跑着的时候存在，它自己就走一遍 --show-detail 那一步。这一条对服务器是只读的：
-        // 表弹开之后没有人按那颗「刷新」，所以一个字节都不会发出去。
-        if (_options.ShowRefresh) await shell.ShowRefreshAsync().ConfigureAwait(true);
-
-        // Tooling: --show-picker 把详情页的一颗下拉弹开留着（字幕优先，没有字幕轨的片子退到音频）。
-        // 同 --show-cover 的位置：它自己就走一遍 --show-detail 那两步（已经在详情页上就不走），
-        // 所以摆在那一步之后。
-        if (_options.ShowPicker) await shell.ShowPickerMenuAsync().ConfigureAwait(true);
-
-        // Tooling: --play puts real video on screen. Last, because it does not come back until playback
-        // has ended, and because it collapses everything --show-library was for.
-        if (_options.PlayFirst) await shell.PlayFirstAsync().ConfigureAwait(true);
-
-        // Tooling: --show-osd 把播放浮层摆上来留着，一个字节的视频都不播。摆在最后一个不换页的位置 —— 它画在
-        // 当前页之上，而上面那几个开关都会换页或者抢走激活，一次导航就把它抹掉了；--play 之后就更没意义（那一句
-        // 不回来）。
-        if (_options.ShowOsd) shell.ShowPlayerChrome(_options.OsdState);
-
-        // Tooling: --hide-cursor 把播放层摆上来、计时器照常跑，然后什么都不动 —— 两秒后指针就该消失。摆在
-        // --show-osd 之后：那一个把浮层钉住不许收，两个一起用互相打架（注释里已经写了别一起用）。
-        if (_options.HideCursor) shell.HoldCursorForDemo();
+        await ProbeEntry.ApplyToolingAsync(shell, _options).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -387,7 +268,7 @@ public partial class App : Application
     private void OnXamlException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         Log.Error(Category, $"界面线程未处理异常：{e.Message}", e.Exception);
-        if (_options.SelfCheck) ShellSelfCheck.ReportCrash(_options, e.Exception, e.Message);
+        ProbeEntry.ReportSelfCheckCrash(_options, e.Exception, e.Message);
     }
 
     private async Task PrepareWindowCloseAsync()

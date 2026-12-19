@@ -13,7 +13,8 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[4]
-BIN = ROOT / 'src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64'
+# 探针与自检只存在于带探针验证件；上架发布件（artifacts/publish/win-x64）已剥离探针。
+BIN = ROOT / 'artifacts/probe-publish/win-x64'
 EXE = BIN / 'Momoka.exe'
 ARGS = ['--probe-shell', 'inspect', '--screen=-2']
 CASES = {
@@ -39,7 +40,8 @@ def digest(path):
 
 
 def doctor():
-    require(os.name == 'nt' and EXE.is_file() and EXE.resolve() == EXE, f'请先构建本树 {EXE}')
+    require(os.name == 'nt' and EXE.is_file() and EXE.resolve() == EXE,
+            f'请先运行 tools/publish.ps1 -WithProbes 生成带探针验证件 {EXE}')
     version = command('winapp', '--version')
     require(tuple(map(int, version.split('.')[:2])) >= (0, 7), '需要 WinApp CLI 0.7+')
     # Reuse the repository predicates. prove.ps1 -Doctor itself creates a plan directory.

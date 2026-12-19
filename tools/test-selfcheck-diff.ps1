@@ -119,6 +119,7 @@ try {
 using System;
 using System.IO;
 using System.Reflection;
+[assembly: AssemblyMetadata("Momoka.Probes", "1")]
 [assembly: AssemblyMetadata("Momoka.SelfCheckIsolation", "1")]
 public static class Fixture {
     public static int Main(string[] args) {
@@ -161,6 +162,13 @@ public static class Fixture {
     Put $dll 'old assembly without isolation protocol'
     Check '旧exe无隔离声明时不启动' $false @('-Exe', $exe, '-Baseline', $baseline)
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'invoked.txt'))) '旧exe被启动'
+    # 只有自检隔离协议、缺 Momoka.Probes=1 的程序集（如上架发布件）也必须在启动前拒绝。
+    $isolationKey = 'Momoka.SelfCheckIsolation'
+    $isolationOnly = [string][char]1 + [char]0 + [char]$isolationKey.Length + $isolationKey + [char]1 + '1' + [char]0 + [char]0
+    Put $dll $isolationOnly
+    Check '缺少探针标记时拒绝启动' $false @('-Exe', $exe, '-Baseline', $baseline)
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'invoked.txt'))) '缺少探针标记的 exe 被启动'
+    Assert-True (($script:lastOutput -join "`n") -match 'Momoka\.Probes=1') '缺少探针标记的拒绝原因不明确'
     Write-Output "脚本离线回归：$script:count 项通过，0 失败，0 跳过；未使用应用/真实设置/媒体库。"
 }
 finally {

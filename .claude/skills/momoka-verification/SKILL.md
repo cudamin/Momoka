@@ -23,7 +23,7 @@ $verifyRun
 
 需要仓库固定的 .NET SDK、Windows SDK、包还原与本机可引导的 Windows App Runtime；以本次构建和启动错误判断缺件，不借用其他树的二进制。无播放的匿名检查台不需要 `libmpv-2.dll`，这不证明发布件或播放可用。纯文档的常规验收遵循文档规则；创建或修改本控制流程时须另外实跑它，不自动发布或刷新桌面快捷方式。
 
-Start 只启动 `--probe-shell inspect --screen=-2`。该[生产诊断入口](../../../src/Momoka.Shell/Program.cs)在 profile 迁移/真实设置加载前，取得共享诊断互斥锁并创建全新匿名目录；检查台用内存服务与假身份，无需真实账号或预置生产数据。不要追加 `--show-*`、`--self-check` 或其他探针。普通启动没有通用的隔离数据目录参数；不要臆造 `--data-dir`，也不要把改环境目录当隔离。
+Start 只启动 `--probe-shell inspect --screen=-2`。该[生产诊断入口](../../../src/Momoka.Shell/ProbeEntry.cs)在 profile 迁移/真实设置加载前，取得共享诊断互斥锁并创建全新匿名目录；检查台用内存服务与假身份，无需真实账号或预置生产数据。不要追加 `--show-*`、`--self-check` 或其他探针。普通启动没有通用的隔离数据目录参数；不要臆造 `--data-dir`，也不要把改环境目录当隔离。该入口只存在于带探针验证件（`tools/publish.ps1 -WithProbes`，默认 `artifacts/probe-publish/win-x64/Momoka.exe`）；默认上架发布件已剥离探针并会拒绝探针/自检开关。
 
 Start 返回的 `ProbeRoot` 是本次临时目录，`Run` 是本树的持久证据目录；磁盘 session.json 将同一目录保存为 `EvidenceRoot`。就绪必须同时满足本次 PID、窗口句柄和 `logs/shell-probe-ready.txt` 内的 PID；再读实际窗口确认有「媒体库」「点外关闭（小表）」等检查台按钮和可用页面。进程存活或端口健康不等于可用。检查台一般等待 8 分钟；需要更长流程时拆成多次独立运行，不能拿超时后的树继续点击。
 
@@ -147,7 +147,7 @@ Use a read-only probe to identify the owning process and executable path, then r
 
 ## Comparing self-check reports
 
-Run `tools/selfcheck-diff.ps1`. It reads this run's isolated log and compares check names and statuses rather than volatile detail numbers. Non-maximized settings apply to the copy only; never edit and restore the real settings file as a workaround. Concurrent self-checks are rejected; coordinate other desktop-driving verification as well.
+Run `tools/selfcheck-diff.ps1`. It defaults to the same-commit probe verification artifact `artifacts/probe-publish/win-x64/Momoka.exe` (built with `tools/publish.ps1 -WithProbes`), rejects a trimmed release build that lacks `Momoka.Probes=1`, reads this run's isolated log and compares check names and statuses rather than volatile detail numbers. Non-maximized settings apply to the copy only; never edit and restore the real settings file as a workaround. Concurrent self-checks are rejected; coordinate other desktop-driving verification as well.
 
 `-Log` compares an existing report without launching the app. This proves only what is in that report, not that the current source was built or exercised. Report the source executable and run directory. Missing/incomplete reports and baseline failures are not green.
 

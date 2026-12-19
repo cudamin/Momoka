@@ -17,6 +17,7 @@
   <UsingTask TaskName="ExtractInfoScrollSource" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <Source ParameterType="System.String" Required="true" />
+      <PlaybackSource ParameterType="System.String" Required="true" />
       <OutputSource ParameterType="System.String" Required="true" />
     </ParameterGroup>
     <Task>
@@ -49,6 +50,14 @@
             between("    internal (bool Ok, string Detail) ReturnRead(double scrollBefore, double afterRefresh, double afterHide)",
                 "\n    /// <summary>\n    /// 自检：集页上那行剧名") +
             between("    internal void KeepScrollThroughReveal(double offset)", "\n    /// <summary>\n    /// Every non-empty piece of text") + "\n}\n";
+        var readingSource = File.ReadAllText(PlaybackSource).Replace("\r\n", "\n");
+        var readingStart = "    internal PlaybackReturnReading PlaybackReturnReading() =>";
+        var readingBegin = readingSource.IndexOf(readingStart, StringComparison.Ordinal);
+        if (readingBegin < 0 || readingSource.IndexOf(readingStart, readingBegin + readingStart.Length, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException("Missing or ambiguous PlaybackReturnReading start.");
+        var readingEnd = readingSource.IndexOf(");\n", readingBegin, StringComparison.Ordinal);
+        if (readingEnd < 0) throw new InvalidOperationException("Missing PlaybackReturnReading end.");
+        generated += "\ninternal sealed partial class DetailPage\n{\n" + readingSource.Substring(readingBegin, readingEnd + 2 - readingBegin) + "\n}\n";
         generated = generated.Replace("using Microsoft.UI.Xaml;\n", "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Dispatching;\nusing Microsoft.UI.Xaml.Input;\nusing System.ComponentModel;\n");
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
@@ -57,7 +66,7 @@
     </Task>
   </UsingTask>
   <Target Name="GenerateInfoScrollSource" BeforeTargets="CoreCompile">
-    <ExtractInfoScrollSource Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/DetailPage.xaml.cs" OutputSource="$(IntermediateOutputPath)InfoScrollSource.g.cs" />
+    <ExtractInfoScrollSource Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/DetailPage.xaml.cs" PlaybackSource="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/DetailPage.SelfCheck.cs" OutputSource="$(IntermediateOutputPath)InfoScrollSource.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)InfoScrollSource.g.cs" /></ItemGroup>
   </Target>
   <UsingTask TaskName="ExtractNotificationsVisit" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">

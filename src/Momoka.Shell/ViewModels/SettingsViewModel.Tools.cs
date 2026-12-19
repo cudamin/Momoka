@@ -198,49 +198,4 @@ public sealed partial class SettingsViewModel : PageViewModel
             _restoring = false;
         }
     }
-
-    /// <summary>
-    /// 恢复默认 / 恢复配置 改完设置文档之后的善后（落盘那一步在各自调用方，因为两条各 Save 一次）。三件一件都
-    /// 不能少，而少了哪一件屏上都只是「设置了但没用」：主题当场重刷（不然颜色要等下次启动才变），
-    /// <see cref="ShellPrefs"/> 喊一声（侧边栏、图片缓存上限、主页版面改完当场生效的唯一一根线 —— 设置页开在
-    /// 另一个窗口，手上没有主窗口的 HWND、也没有主页那一页），整页重建（每一行只在造出来时读一次设置、此后
-    /// 只写，见类注释，不重建的话文件已经变了、屏上六十行还是旧的）。重建走 <see cref="ReloadAsync"/> 本身，
-    /// 字体名单按进程缓存；音频设备每次重建重新枚举，旧名单不能当成设备仍在线的依据。
-    /// </summary>
-    internal async Task<bool> ProbeSubtitleRestoreAsync()
-    {
-        if (App.Instance?.SubtitleProbeActive != true || _settings is null || _paths is null) return false;
-        var push = _pushSubtitleStyle;
-        var count = 0;
-        _pushSubtitleStyle = async () => { count++; if (push is not null) await push(); };
-        UseConfirm((_, _, _) => Task.FromResult(true));
-        try
-        {
-            Settings.Playback.SubtitleFontSize = 72;
-            await RestoreDefaultsAsync();
-            var reset = count == 1 && Settings.Playback.SubtitleFontSize == new PlaybackSettings().SubtitleFontSize;
-            var backup = Path.Combine(_paths.Root, "subtitle-probe-backup.json");
-            Settings.Playback.SubtitleFontSize = 64;
-            _settings.ExportPreferences(backup);
-            Settings.Playback.SubtitleFontSize = 80;
-            _openFile = () => Task.FromResult<string?>(backup);
-            await RestoreFromFileAsync();
-            return reset && count == 2 && Settings.Playback.SubtitleFontSize == 64 && !HasUnsavedChanges;
-        }
-        finally { _pushSubtitleStyle = push; }
-    }
-
-    internal async Task<bool> ProbeSubtitlePushFailureAsync()
-    {
-        if (App.Instance?.SubtitleProbeActive != true) return false;
-        var push = _pushSubtitleStyle;
-        _pushSubtitleStyle = () => Task.FromException(new InvalidOperationException("离线模拟：字幕选项读数失败"));
-        try
-        {
-            var applied = await PushSubtitleStyleAsync();
-            return !applied && NoticeOpen && NoticeTitle == UiText.Translate("当前播放的字幕外观未完全更新")
-                && NoticeMessage?.Contains("字幕选项读数失败", StringComparison.Ordinal) == true;
-        }
-        finally { _pushSubtitleStyle = push; }
-    }
 }
