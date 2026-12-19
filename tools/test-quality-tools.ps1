@@ -228,7 +228,8 @@ try {
     $pyGuardOutput = @(& py -m unittest `
         (Join-Path $repo 'tests/test_review_docs.py') `
         (Join-Path $repo 'tests/test_server_support_docs.py') `
-        (Join-Path $repo 'tests/test_report_credentials.py') 2>&1)
+        (Join-Path $repo 'tests/test_report_credentials.py') `
+        (Join-Path $repo 'tests/test_progress_archive.py') 2>&1)
     $pyGuardExit = $LASTEXITCODE
 } finally {
     [Console]::OutputEncoding = $savedEncoding

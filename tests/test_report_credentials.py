@@ -66,6 +66,19 @@ class ReportCredentialTests(unittest.TestCase):
         self.assertEqual(1, len(findings))
         self.assertTrue(findings[0].path.endswith("PROGRESS-2026-09.md"))
 
+    def test_progress_archive_directory_is_scanned_recursively(self):
+        root = self.fixture()
+        archive = root / "docs" / "archive" / "progress"
+        archive.mkdir(parents=True)
+        (root / "PROGRESS.md").write_text("# 进展记录\n\n干净\n", encoding="utf-8")
+        (archive / "PROGRESS-2026-11.md").write_text(
+            "# PROGRESS 归档（2026-11）\n\nAuthorization: Bearer fixture-archive-secret\n", encoding="utf-8"
+        )
+        findings = scanner.scan_defaults(root)
+        self.assertEqual(1, len(findings))
+        self.assertTrue(findings[0].path.endswith("docs/archive/progress/PROGRESS-2026-11.md"))
+        self.assertNotIn("fixture-archive-secret", "\n".join(item.render() for item in findings))
+
     def test_redaction_preserves_context_and_placeholders(self):
         text = (
             "https://example.invalid/item?api_key=fixture-secret#frag\n"
