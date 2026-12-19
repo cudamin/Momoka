@@ -866,7 +866,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
         StopStartup();
-        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Dispose();
+        // 仅停止新场次并取消进行中同步；容器单例的最终 Dispose 归 App.OnWindowClosed 的容器释放。
+        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Stop();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
         _aggregateLoads.Cancel();
@@ -881,7 +882,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             MusicPlayer.Release();
             MusicBar.Release();
             await Music.StopAsync();
-            Music.Dispose();
+            // 事件已解绑、播放已停止；MusicPlaybackViewModel 单例由容器统一 Dispose，Shell 不越权释放。
         }
         if (_services?.GetService<Momoka.Shell.Services.SubtitleTranslationController>() is { } translation)
         {

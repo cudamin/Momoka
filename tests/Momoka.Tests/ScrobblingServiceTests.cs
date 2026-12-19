@@ -630,6 +630,23 @@ internal static partial class ScrobblingServiceTests
             Assert.Equal(1001L, body.RootElement.GetProperty("episode_id")[0].GetInt64());
         });
 
+        Case("打格子服务：Stop 停止接纳并取消进行中同步，Dispose 仍幂等", async () =>
+        {
+            using var fixture = new Fixture();
+            fixture.EnableBangumi();
+            fixture.Refresh();
+            var attempt = fixture.Create(fixture.Ticket(1));
+            fixture.Service.Stop();
+            fixture.Service.Stop();
+            Assert.Null(fixture.Service.CreateAttempt(fixture.Ticket(), fixture.Scope, Request()));
+            await attempt.FinishAsync(90, true);
+            Assert.Equal(0, fixture.BangumiTransport.Requests.Count);
+            fixture.Service.ConfigurationChanged();
+            fixture.Service.Dispose();
+            fixture.Service.Dispose();
+            Assert.Null(fixture.Service.CreateAttempt(fixture.Ticket(), fixture.Scope, Request()));
+        });
+
         Case("打格子服务：双次释放和释放后配置更新均安全", async () =>
         {
             using var fixture = new Fixture();

@@ -440,7 +440,10 @@ internal static class Program
             Assert.True(app.Remembered);
             Assert.True(app.Exited);
             Assert.True(app.ContainerBoundary.Disposed);
-            Assert.True(fixture.Read().Ui.EnableImmersive);
+            Assert.Equal(1, app.ContainerBoundary.Disposals);
+            app.Close();
+            Assert.Equal(1, app.ContainerBoundary.Disposals, "重复关闭不能重复释放同一容器");
+            Assert.True(fixture.Read().Ui.EnableImmersive, "容器释放不能越过关闭流程丢弃最终同步保存");
         });
         Case("播放收尾异常仍执行真实App finally的设置flush", async fixture =>
         {

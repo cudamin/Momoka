@@ -23,8 +23,9 @@ namespace Momoka.Shell
     internal sealed class FlushContainer(ISettingsService settings) : IDisposable
     {
         internal ISettingsService Settings { get; } = settings;
-        internal bool Disposed { get; private set; }
-        public void Dispose() => Disposed = true;
+        internal int Disposals { get; private set; }
+        internal bool Disposed => Disposals > 0;
+        public void Dispose() => Disposals++;
     }
     internal sealed class InertActivation : IDisposable
     {

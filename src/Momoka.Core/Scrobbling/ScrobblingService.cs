@@ -18,7 +18,8 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     private readonly TimeSpan _syncTimeout;
     private Snapshot _snapshot;
     private string _lastStatus = "尚未同步观看记录";
-    private volatile bool _disposed;
+    private volatile bool _stopped;
+    private bool _disposed;
 
     private sealed record Snapshot(bool Bangumi, string Token, CancellationTokenSource Lifetime, CancellationToken Cancellation);
     private sealed record PlayingEpisode(string Id, string? SeriesId, string? SeasonId, int? Season, int? Number,
@@ -59,7 +60,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     /// <summary>Called on the settings owner thread; old work loses permission before a new snapshot is published.</summary>
     public void ConfigurationChanged()
     {
-        if (_disposed) return;
+        if (_stopped) return;
         var next = Capture();
         var previous = Interlocked.Exchange(ref _snapshot, next);
         previous.Lifetime.Cancel();
@@ -78,7 +79,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     public PlaybackScrobblingAttempt? CreateAttempt(PlaybackTicket ticket, EmbySessionScope scope, PlaybackRequest request)
     {
         var item = ticket.Item;
-        if (_disposed || request.AudioOnly || item.Type != EmbyItemType.Episode) return null;
+        if (_stopped || request.AudioOnly || item.Type != EmbyItemType.Episode) return null;
         var snapshot = Volatile.Read(ref _snapshot);
         var sourceEpisode = new PlayingEpisode(item.Id, item.SeriesId, item.SeasonId, item.ParentIndexNumber,
             item.IndexNumber, item.IndexNumberEnd, item.SeriesName ?? item.Name);
@@ -86,7 +87,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (!(snapshot.Bangumi && snapshot.Token.Length > 0 && sourceEpisode.Season is not <= 0
             && sourceEpisode.Number is not <= 0 && !(sourceEpisode.LastNumber > sourceEpisode.Number))) return null;
         var stamp = _identityLookup?.ScrobblingConnectionStamp ?? "";
-        bool Allowed() => !_disposed && scope.IsAvailable && !snapshot.Cancellation.IsCancellationRequested
+        bool Allowed() => !_stopped && scope.IsAvailable && !snapshot.Cancellation.IsCancellationRequested
             && ReferenceEquals(Volatile.Read(ref _snapshot), snapshot);
         bool Current() => Allowed() && _identityLookup?.IsCurrentScrobblingConnection(stamp) == true;
         bool CanSync() => stamp.Length == 0 ? Allowed() : Current();
@@ -398,11 +399,22 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         catch (Exception) { /* The optional notification sink cannot change sync results or interrupt playback. */ }
     }
 
+    /// <summary>
+    /// Stops admitting new playback attempts and cancels the active snapshot. Called when the shell
+    /// starts closing; the composition root still owns the final <see cref="Dispose"/>.
+    /// </summary>
+    public void Stop()
+    {
+        if (_stopped) return;
+        _stopped = true;
+        _snapshot.Lifetime.Cancel();
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _snapshot.Lifetime.Cancel();
+        Stop();
         _snapshot.Lifetime.Dispose();
     }
 }

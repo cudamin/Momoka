@@ -317,8 +317,14 @@ public partial class App : Application
         // registration writes it on dispose. BeforeClose 已排空滑块；这里的同步保存再包含最终窗口几何量。
         _container?.GetService<ISettingsService>()?.Save();
 
-        // Closes the session's sockets. The session is the only registration that implements IDisposable —
-        // everything else holds nothing the OS will not clean up on its own.
+        // The single owner of final disposal for every singleton registration that implements
+        // IDisposable — EmbySession, MusicPlaybackViewModel, ScrobblingService, DandanPlayClient and the
+        // other long-lived services, not only the session. Normal close already awaited Shell
+        // shutdown, which stopped music and scrobbling and awaited PlayerViewModel.ShutdownAsync (that
+        // awaits DandanPlayClient.ShutdownAsync before the playback service); container dispose is the
+        // idempotent last step. DandanPlayClient's synchronous Dispose only starts its already-owned
+        // ShutdownAsync without blocking, so a close timeout that skipped that await still leaves the
+        // async cleanup to the process exit rather than blocking the UI thread here.
         _container?.Dispose();
         _container = null;
 

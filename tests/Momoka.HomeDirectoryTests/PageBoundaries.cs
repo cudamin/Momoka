@@ -172,11 +172,12 @@ namespace Momoka.Shell.Views
         private sealed record Crumb(string Label, string Tag);
 
         internal ShellPage(EmbySession session, AppSettings settings, ISettingsService? settingsService = null,
-            CredentialVault? vault = null, Momoka.Shell.Services.SubtitleTranslationController? translation = null)
+            CredentialVault? vault = null, Momoka.Shell.Services.SubtitleTranslationController? translation = null,
+            Momoka.Scrobbling.ScrobblingService? scrobbling = null)
         {
             _session = session;
             _capabilities = new CapabilitiesBoundary();
-            _services = new ServicesBoundary(translation);
+            _services = new ServicesBoundary(translation, scrobbling);
             Settings = settings;
             _settings = settingsService;
             if (settingsService is not null && vault is not null)
@@ -221,10 +222,12 @@ namespace Momoka.Shell.Views
             public bool? IsAdministrator => false;
             public Task ProbeAsync(CancellationToken token = default) => Task.CompletedTask;
         }
-        private sealed class ServicesBoundary(Momoka.Shell.Services.SubtitleTranslationController? translation) : IServiceProvider
+        private sealed class ServicesBoundary(Momoka.Shell.Services.SubtitleTranslationController? translation,
+            Momoka.Scrobbling.ScrobblingService? scrobbling) : IServiceProvider
         {
             public object? GetService(Type serviceType) => serviceType == typeof(Momoka.Shell.Services.SubtitleTranslationController) ? translation
-                : serviceType == typeof(Momoka.Scrobbling.ScrobblingService) || serviceType == typeof(Momoka.Shell.Media.DoubanSession) ? null
+                : serviceType == typeof(Momoka.Scrobbling.ScrobblingService) ? scrobbling
+                : serviceType == typeof(Momoka.Shell.Media.DoubanSession) ? null
                 : throw new Momoka.Tests.AssertionException("夹具不创建产品服务");
         }
     }

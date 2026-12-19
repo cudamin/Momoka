@@ -56,6 +56,18 @@ internal static class DevelopmentStructureTests
             Assert.Contains("<PackageReference Include=\"Microsoft.WindowsAppSDK\" Version=\"1.6.250108002\" ExcludeAssets=\"all\" PrivateAssets=\"all\" />", project);
             Assert.False(project.Contains("上面三个 Toolkit 包", StringComparison.Ordinal), "依赖注释不能残留已卸载的三个 Toolkit 包说法");
         });
+        Test("开发结构：容器单例释放归属写入架构总览与 Shell 架构参考", () =>
+        {
+            var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
+            Assert.Contains("App.OnWindowClosed", overview);
+            Assert.Contains("_container.Dispose()", overview);
+            Assert.Contains("ScrobblingService.Stop()", overview);
+            Assert.Contains("IAsyncDisposable", overview);
+            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            Assert.Contains("container owns singleton disposal", reference);
+            Assert.Contains("ScrobblingService.Stop()", reference);
+            Assert.Contains("DandanPlayClient", reference);
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");
