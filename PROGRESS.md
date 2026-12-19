@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-19 Core 基础层解耦与 Bangumi 代理收口（T2b）
+
+- **用户令与范围。** 用户要求按《Momoka 架构后续演进任务方案》继续推进，本轮完成 T2b 的机器可判定出口：拆掉 Diagnostics/Infrastructure 基础层回边、固化 Core 命名空间环基线、收口双 Bangumi HTTP 客户端；不改变业务行为，不发布。
+- **基础层 4 类型（`3aa7b7d3`）。** `Diagnostics/Failure.cs` 去掉 `using Momoka.Emby;`，新增 `IUserFacingException.UserMessage` 由 `EmbyTokenExpiredException`／`EmbyUnreachableException` 自报固定文案，其余 `EmbyApiException` 仍按原 Message 展示，全部既有失败措辞用例保持通过；`WindowBounds` 从 `Playback/AspectLock.cs` 拆到 `Infrastructure/WindowBounds.cs`；`TypedPath` 由 `Configuration/` 迁入 `Infrastructure/`；`SelfCheckRun` 由 `Infrastructure/` 迁入 `Configuration/`。同步 `AppPaths`/`Mpv` 三个文件/`SettingsViewModel.Rows`/探针与测试 using、`Momoka.FrameInterpolationTests` 生成导入与 `Momoka.SystemNotificationTests`。
+- **架构守卫与文档。** `Momoka.ArchitectureTests` 新增「Core.Diagnostics 不依赖其他 Core 命名空间」「Core.Infrastructure 仅允许依赖 Momoka 与 Core.Diagnostics」「Core 命名空间双向环计数不超过基线（16）」三条规则；用 Mono.Cecil 直接构建 Core 命名空间有向图并新增互指/单向命名空间夹具验证正反例；同步 README、`docs/rules/架构与代码规范.md`、`docs/源码结构.md`、架构技能与 `tools/check-main-tree-policy.py` 自检 token。IL 复核：Core 双向环 19→16，SCC[15]→SCC[13]（Diagnostics、Infrastructure 退出巨环），Diagnostics 跨命名空间出边 0，Infrastructure 仅剩 `Momoka` 与 `Momoka.Diagnostics`。
+- **Bangumi 代理收口（`d4e89761`）。** `Scrobbling.BangumiClient` 默认构造改用 `Infrastructure.ProxiedHttpClient` 按 `Network.ProxyServer` 选择出口（保留注入 `HttpClient` 的测试通道），固定 `https://api.bgm.tv/`、逐请求 Bearer、禁止自动重定向与 Cookie；`SendCoreAsync` 对 3xx 显式按 HTTP 状态失败，不读取 `Location` 也不发第二跳。`ShellServices` 注册的 `Momoka.Scrobbling.BangumiClient` 与 `Momoka.Bangumi.BangumiClient` 共用同一代理读取点，移除原默认构造无代理注册。新增同步客户端本地代理 CONNECT、302 不转发令牌与默认 SocketsHttpHandler 配置断言。其余 Core `new HttpClient` 审计结果：媒体服务器（Emby/FnNas/FnMusic/Plex）、MoviePilot、更新、字幕翻译、弹幕与播放传输各自持有明确超时/重定向策略且不消费 `Network.ProxyServer`，本次不改其范围。
+- **未拆项说明。** `SettingsMigration` 家族（含 `SettingsStore`、`SettingsPreferences`）仍留 `Momoka.Configuration`：实测 `EmbySession` 等反向引用 `SettingsStore`，只把迁移/存储类迁入新命名空间或 `Momoka.Services` 会把双向环从 16 推高到 17 并使 SCC 回扩；按验收出口“环数只减不增（基线 16）”本轮不引入该回退，等后续上移 Emby 上层编排辅助时一并处理。
+- **验证。** Shell 完整与 `-p:MomokaProbes=false` 精简 Release/x64 均 0 警告 0 错误（精简产物 6.32 MB 量级不变）；`Momoka.sln` Release 0 警告 0 错误；`Momoka.ArchitectureTests` 在完整与精简两份 `Momoka.dll` 上均 **15/15**；`Momoka.Tests` 全量 **5978/5978**（含新增 3 条）；受影响专项：`Momoka.FrameInterpolationTests` **49/49**、`Momoka.SettingsLifetimeTests` **66/66**、`Momoka.ProbeFinalizationTests` **138/138**、`Momoka.CurrentPermissionSnapshotTests` **58/58**、`Momoka.SettingsPersistenceTests` **42/42**、`Momoka.FnNasAccountEditTests` **69/69**、`Momoka.AtomicFileWriteTests` 通过。文档/工具检查：`check-main-tree-policy.py --self-test` 1005 反例、`check-docs.py` 227 文件 0 断链、`check-agent-docs.py` 0 问题、`check-review-docs.py` 26/26、`check-report-credentials.py` 0 命中、Python 离线单测 44/44、`check-doc-commands.ps1` 227 文档、`check-scripts.ps1` 77 脚本、`check-diff.ps1` 28 路径、`dotnet format whitespace --verify-no-changes` 与 `git diff --check` 通过。
+- **状态。** 两个代码提交位于本工作树分支 `workbuddy/master-f3d29600`（基线 `9e9650ba`），未合并 `master`、未推送、未发布。T3a／T3b／T4 尚未开始。
+
 ## 2026-12-19 Shell 呈现/导航契约迁入 Presentation 与 ViewModels 边界守卫（T2a）
 
 - **用户令与范围。** 用户要求按《Momoka 架构后续演进任务方案》继续推进，本轮完成 T2a：解除 Shell `ViewModels → Views` 反向耦合，不改业务行为、不发布。
