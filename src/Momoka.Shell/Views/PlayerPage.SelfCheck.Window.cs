@@ -741,4 +741,6 @@ public sealed partial class PlayerPage
                   + $"（播放形状 {shapedRect.Width}×{shapedRect.Height}），应回到 {was.Width}×{was.Height} @ {was.Left},{was.Top}"
                   + " —— 播放形状被记成了浏览几何"));
     }
+
+    private static readonly (double Width, double Height) PinGlyphBounds = (9.793, 14);
 }

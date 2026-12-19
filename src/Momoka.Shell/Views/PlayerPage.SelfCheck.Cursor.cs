@@ -342,19 +342,6 @@ public sealed partial class PlayerPage
         static IntPtr Moving() => new((int)((Native.WmMouseMove << 16) | Native.HtClient));
     }
 
-    /// <summary>
-    /// Which window is which, in the OS's own words. The island is several windows deep and only one of them
-    /// is under the pointer; a subclass on the wrong one answers nothing.
-    /// </summary>
-    private static string ClassOf(IntPtr window)
-    {
-        if (window == IntPtr.Zero) return "无";
-
-        var buffer = new char[256];
-        var length = Native.GetClassName(window, buffer, buffer.Length);
-        return length > 0 ? new string(buffer, 0, length) : "问不出";
-    }
-
     /// <summary>Only a successful system snapshot with no visible pixels proves the cursor is hidden.</summary>
     private bool ScreenHasNoCursor() =>
         Native.CursorSnapshot() is { } cursor && ScreenCursorGone(cursor.Flags, cursor.Shape);

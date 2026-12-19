@@ -237,4 +237,42 @@ public sealed partial class SubtitleDialog
         for (var index = 0; index < 40 && dialog._busy; index++) await Task.Delay(50);
         if (dialog._busy) throw new TimeoutException("离线字幕操作未完成");
     }
+
+    internal void ShowDeleteConfirmationForProbe()
+    {
+        if (App.Instance?.SubtitleProbeActive == true && _tracks.Count > 0) BeginDelete(_tracks[0]);
+    }
+
+    internal static async Task<(bool Ok, string Detail)> ProbeDeleteConfirmationAsync()
+    {
+        var stream = new MediaStream { Index = 1, Type = "Subtitle", Codec = "srt", IsExternal = true, Title = "离线字幕" };
+        var source = new MediaSource { Id = "fixture", Name = "离线文件", MediaStreams = [stream] };
+        var calls = 0;
+        var fail = false;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dialog = new SubtitleDialog(new EmbyItem { Id = "fixture", Name = "离线夹具" }, source,
+            _ => Task.FromResult(new List<RemoteSubtitleInfo>()), _ => Task.CompletedTask,
+            _ => { calls++; return fail ? Task.FromException(new IOException("模拟失败")) : completion.Task; });
+        var track = dialog._tracks[0];
+        dialog.BeginDelete(track);
+        var asked = calls == 0 && !dialog.Touched && dialog.DeleteConfirmation.Visibility == Visibility.Visible
+            && dialog.DeleteConfirmationText.Text.Contains("无法撤销");
+        dialog.CancelDelete();
+        await dialog.DeleteConfirmedAsync();
+        var cancelled = calls == 0 && dialog._tracks.Count == 1 && !dialog.Touched;
+        fail = true;
+        dialog.BeginDelete(track);
+        await dialog.DeleteConfirmedAsync();
+        var failed = calls == 1 && dialog._tracks.Count == 1 && !dialog.Touched && !dialog._deleting;
+        fail = false;
+        dialog.BeginDelete(track);
+        var pending = dialog.DeleteConfirmedAsync();
+        await dialog.DeleteConfirmedAsync();
+        var once = calls == 2 && dialog._deleting;
+        completion.SetResult();
+        await pending;
+        var deleted = dialog._tracks.Count == 0 && dialog.Touched && !dialog._deleting;
+        return (asked && cancelled && failed && once && deleted,
+            $"假委托：确认前零请求={asked}、取消={cancelled}、失败保留={failed}、重复点击只发一次={once}、确认后删除={deleted}");
+    }
 }

@@ -11,6 +11,11 @@ param(
     # 本地桌面体验：未改播放功能时可省略 libmpv，独立输出且不生成分发包。
     [switch]$DesktopPreview,
 
+    # 带探针验证件：保留探针/自检/取证开关（-p:MomokaProbes=true），输出到独立目录
+    # artifacts\probe-publish\win-x64。只用于验证，不进入 ZIP/MSIX、不能签名、不能刷新快捷方式、
+    # 不参与 promote-publish.ps1；默认发布（不带本开关）会显式传 -p:MomokaProbes=false 剥离探针。
+    [switch]$WithProbes,
+
     [switch]$Msix,
 
     # 打 Microsoft Store 上架包：包身份换成 Partner Center 预留的那一组（tools\store-identity.json），
@@ -72,6 +77,14 @@ $shortcutScript = Join-Path $PSScriptRoot 'shortcut.ps1'
 if ($Shortcut -and $ShortcutName -match '^Momoka-') {
     throw "分支快捷方式名称不得带 Momoka- 前缀，请直接传简短中文功能名（如 通知接管）：$ShortcutName"
 }
+if ($WithProbes) {
+    if ($Msix -or $Store -or $Sign -or $Shortcut -or $DesktopPreview -or $SkipPublish -or
+        $PSBoundParameters.ContainsKey('CertPassword') -or
+        -not [string]::IsNullOrWhiteSpace($CertPath) -or -not [string]::IsNullOrWhiteSpace($Timestamp)) {
+        throw '-WithProbes 只生成带探针验证件，不能与 -Msix / -Store / -Sign / -CertPath / -CertPassword / -Timestamp / -Shortcut / -DesktopPreview / -SkipPublish 同时使用。'
+    }
+    $NoArchive = $true
+}
 if ($DesktopPreview) {
     if ($Msix -or $Store -or $Sign -or $SkipPublish -or $PSBoundParameters.ContainsKey('CertPassword') -or
         -not [string]::IsNullOrWhiteSpace($CertPath) -or -not [string]::IsNullOrWhiteSpace($Timestamp)) {
@@ -83,7 +96,9 @@ if ($DesktopPreview) {
     $NoArchive = $true
 }
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
-    $OutputRoot = if ($DesktopPreview) { Join-Path $repo 'artifacts\desktop-preview' } else { Join-Path $repo 'artifacts' }
+    $OutputRoot = if ($DesktopPreview) { Join-Path $repo 'artifacts\desktop-preview' }
+        elseif ($WithProbes) { Join-Path $repo 'artifacts\probe-publish' }
+        else { Join-Path $repo 'artifacts' }
 }
 # 从正式目录复用打包（-SkipPublish）或生成商店包就是对外打包；先要求本版交付记录逐条销账，别等压缩完才想起台账。
 if (-not $DesktopPreview -and ($Store -or $SkipPublish)) {
@@ -162,7 +177,8 @@ $version = ($versionText -split '\.')[0..2] -join '.'
 $packageVersion = "$version.0"
 
 $outputRootResolved = [System.IO.Path]::GetFullPath($OutputRoot)
-$publishRoot = Join-Path $outputRootResolved "publish\$Runtime"
+# 带探针验证件直接落在 artifacts\probe-publish\win-x64；正式候选件保留 publish\win-x64 布局给 promote/installer 消费。
+$publishRoot = if ($WithProbes) { Join-Path $outputRootResolved $Runtime } else { Join-Path $outputRootResolved "publish\$Runtime" }
 $zipPath = Join-Path $outputRootResolved "Momoka-$version-$Runtime.zip"
 # 上架包与旁加载包分开命名：两者包身份不同，混在一个文件名下迟早拿错。
 $msixPath = if ($Store) {
@@ -227,6 +243,7 @@ try {
         '--self-contained', ($selfContained.ToString().ToLowerInvariant()),
         '-p:Platform=x64',
         ('-p:WindowsAppSDKSelfContained=' + $selfContained.ToString().ToLowerInvariant()),
+        ('-p:MomokaProbes=' + $(if ($WithProbes) { 'true' } else { 'false' })),
         '-p:PublishSingleFile=false',
         '-p:PublishReadyToRun=false',
         '-p:DebugSymbols=false',
@@ -246,6 +263,7 @@ try {
     }
 
     $verification = @{ PublishRoot = $publishRoot; RepositoryRoot = $repo; SelfContained = $selfContained }
+    if ($WithProbes) { $verification.WithProbes = $true }
     if ($DesktopPreview) {
         # 显式标记，即使后来补上 DLL，正式验证和安装包仍拒绝复用本地体验件。
         $previewMetadata = [ordered]@{ schemaVersion = 1; desktopPreview = $true; playbackVerified = $false;

@@ -1,0 +1,194 @@
+using System.Text.RegularExpressions;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>
+/// 探针与自检发布隔离的护栏：MomokaProbes 构建开关、显式排除清单与磁盘一致、生产入口只经 ProbeEntry 门面、
+/// 精简件失败关闭以及验证脚本的标记断言。源码与工程断言不启动应用，发布流程由 PowerShell 回归覆盖。
+/// </summary>
+internal static class ProbeIsolationTests
+{
+    private static readonly string[] ProbeOnlyHelpers =
+    [
+        "CompositionPositionReadiness.cs",
+        "MotionScreenSampler.cs",
+        "SettingsBackdropCheck.cs",
+        "PlaybackReturnTrace.cs",
+    ];
+
+    private static readonly Regex ForbiddenProbeTypes = new(
+        @"\b(?:ShellNavigationProbe|ShellSelfCheck|CompositionPlaybackProbe|CursorVisibilityProbe|PlayerMotionProbe|" +
+        @"MediaSessionProbe|StandalonePlaybackProbe|SubtitleSettingsProbe|DesktopProbeSession|SelfCheckRun|" +
+        @"MotionScreenSampler|CompositionPositionReadiness|SettingsBackdropCheck|PlaybackReturnTrace|" +
+        @"PlaybackReturnReading|SubtitleProbeActive)\b",
+        RegexOptions.CultureInvariant);
+
+    internal static void Register()
+    {
+        Test("探针隔离：MomokaProbes 开关、元数据与输出目录隔离写入 Shell 项目", () =>
+        {
+            var project = Read("src/Momoka.Shell/Momoka.Shell.csproj");
+            Assert.Contains("<MomokaProbes Condition=\"'$(MomokaProbes)' == ''\">true</MomokaProbes>", project);
+            Assert.Contains("<BaseOutputPath>bin\\noprobes\\</BaseOutputPath>", project);
+            Assert.Contains("<IntermediateOutputPath>obj\\noprobes\\$(PlatformName)\\$(Configuration)\\</IntermediateOutputPath>", project);
+            Assert.Contains("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", project);
+            Assert.Contains("<Import Project=\"Probes.Exclude.props\" Condition=\"'$(MomokaProbes)' == 'false'\" />", project);
+            Assert.Contains("<_Parameter1>Momoka.Probes</_Parameter1>", project);
+            Assert.Contains("<_Parameter2>0</_Parameter2>", project);
+            Assert.DoesNotContain("<_Parameter1>Momoka.SelfCheckIsolation</_Parameter1>", project);
+            var probePart = Read("src/Momoka.Shell/Program.Probes.cs");
+            Assert.Contains("AssemblyMetadata(\"Momoka.Probes\", \"1\")", probePart);
+            Assert.Contains("AssemblyMetadata(\"Momoka.SelfCheckIsolation\", \"1\")", probePart);
+        });
+        Test("探针隔离：显式排除清单与磁盘上的探针/自检源文件集合一致", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var all = Directory.EnumerateFiles(shell, "*.cs", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(shell, path).Replace('\\', '/'))
+                .Where(relative => !relative.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                    && !relative.StartsWith("obj/", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var probePattern = all.Where(relative =>
+            {
+                var name = Path.GetFileName(relative);
+                return name.Contains("Probe", StringComparison.Ordinal) || name.Contains("SelfCheck", StringComparison.Ordinal);
+            }).Where(relative => !relative.EndsWith("ProbeEntry.Disabled.cs", StringComparison.Ordinal)).ToList();
+            var expected = probePattern.Concat(ProbeOnlyHelpers).OrderBy(value => value, StringComparer.Ordinal).ToArray();
+            var props = Read("src/Momoka.Shell/Probes.Exclude.props");
+            var listed = Regex.Matches(props, "<Compile Remove=\"([^\"]+)\" />")
+                .Select(match => match.Groups[1].Value.Replace('\\', '/'))
+                .OrderBy(value => value, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(listed.Length, listed.Distinct(StringComparer.Ordinal).Count(), "排除清单存在重复项");
+            Assert.Equal(string.Join('\n', expected), string.Join('\n', listed));
+            foreach (var relative in listed)
+                Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
+            Assert.DoesNotContain("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", props);
+        });
+        Test("探针隔离：生产入口与生产页面只经 ProbeEntry 门面接触探针", () =>
+        {
+            var program = Read("src/Momoka.Shell/Program.cs");
+            Assert.Contains("ProbeEntry.TryRun(args, paths, out var probeExitCode)", program);
+            Assert.Contains("ProbeEntry.Apply(", program);
+            Assert.Contains("ProbeEntry.CreateDesktopSession(options)", program);
+            Assert.Contains("ProbeEntry.IsToolingRun(options)", program);
+            Assert.Contains("ProbeEntry.ExitCode(options)", program);
+            Assert.True(program.IndexOf("ProbeEntry.TryRun(", StringComparison.Ordinal)
+                < program.IndexOf("PrepareStartupData(", StringComparison.Ordinal), "探针拒绝必须早于数据迁移");
+            foreach (var forbidden in new[] { "ShellNavigationProbe", "ShellSelfCheck", "SelfCheckRun", "DesktopProbeSession", "\"--probe-", "\"--show-" })
+                Assert.DoesNotContain(forbidden, program);
+
+            var app = Read("src/Momoka.Shell/App.xaml.cs");
+            foreach (var forbidden in new[] { "ShellNavigationProbe", "ShellSelfCheck", "SubtitleProbeActive", "_options.Probe", "_options.SelfCheck", "_options.Show", "_options.Theme", "_options.HideCursor", "_options.PlayFirst" })
+                Assert.DoesNotContain(forbidden, app);
+            foreach (var required in new[] { "ProbeEntry.TryLaunch(_options)", "ProbeEntry.IsAnonymous(options)", "ProbeEntry.IsSelfCheck(options)", "ProbeEntry.IsSelfCheck(_options)", "ProbeEntry.ApplyThemeOverride", "ProbeEntry.ScheduleSelfCheck", "ProbeEntry.ReportSelfCheckCrash", "ProbeEntry.ApplyToolingAsync" })
+                Assert.Contains(required, app);
+
+            var services = Read("src/Momoka.Shell/Composition/ShellServices.cs");
+            Assert.Contains("ProbeEntry.IsolateSettingsForSelfCheck(paths, settings)", services);
+            Assert.DoesNotContain("SelfCheckRun.IsolateSettings", services);
+
+            var detail = Read("src/Momoka.Shell/Views/DetailPage.xaml.cs");
+            Assert.DoesNotContain("PlaybackReturnReading", detail);
+            Assert.Contains("PlaybackReturnReading()", Read("src/Momoka.Shell/Views/DetailPage.SelfCheck.cs"));
+
+            var tools = Read("src/Momoka.Shell/ViewModels/SettingsViewModel.Tools.cs");
+            Assert.DoesNotContain("SubtitleProbeActive", tools);
+            Assert.DoesNotContain("ProbeSubtitle", tools);
+            var settingsProbe = Read("src/Momoka.Shell/ViewModels/SettingsViewModel.Probe.cs");
+            Assert.Contains("ProbeSubtitleRestoreAsync", settingsProbe);
+            Assert.Contains("ProbeSubtitlePushFailureAsync", settingsProbe);
+            Assert.Contains("App.Instance?.SubtitleProbeActive", settingsProbe);
+
+            var dialog = Read("src/Momoka.Shell/Views/SubtitleDialog.xaml.cs");
+            foreach (var forbidden in new[] { "SubtitleProbeActive", "ShowDeleteConfirmationForProbe", "ProbeDeleteConfirmationAsync" })
+                Assert.DoesNotContain(forbidden, dialog);
+            var dialogProbe = Read("src/Momoka.Shell/Views/SubtitleDialog.Probe.cs");
+            Assert.Contains("ShowDeleteConfirmationForProbe", dialogProbe);
+            Assert.Contains("ProbeDeleteConfirmationAsync", dialogProbe);
+        });
+        Test("探针隔离：精简构建内参与编译的生产源文件不直接引用探针类型", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var props = Read("src/Momoka.Shell/Probes.Exclude.props");
+            var excluded = Regex.Matches(props, "<Compile Remove=\"([^\"]+)\" />")
+                .Select(match => match.Groups[1].Value.Replace('\\', '/'))
+                .ToHashSet(StringComparer.Ordinal);
+            var offenders = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(shell, "*.cs", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(shell, path).Replace('\\', '/');
+                if (relative.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
+                    || excluded.Contains(relative)) continue;
+                var code = StripComments(File.ReadAllText(path));
+                var match = ForbiddenProbeTypes.Match(code);
+                if (match.Success) offenders.Add($"{relative}:{match.Value}");
+            }
+            Assert.True(offenders.Count == 0, "生产源文件直接引用了探针类型（只允许 ProbeEntry 门面）：" + string.Join("；", offenders));
+        });
+        Test("探针隔离：精简件失败关闭覆盖全部探针/自检/取证开关并返回非零", () =>
+        {
+            var disabled = Read("src/Momoka.Shell/ProbeEntry.Disabled.cs");
+            foreach (var name in new[]
+            {
+                "self-check", "self-check-data", "probe-shell", "probe-section", "probe-subtitles",
+                "probe-standalone-playback", "probe-standalone-playback-next", "probe-composition",
+                "probe-cursor", "probe-player-motion", "probe-resize", "probe-resize-manual", "probe-smtc",
+                "dump-ui", "navigation-timing", "show-library", "show-menu", "show-osd", "hide-cursor",
+                "show-settings", "show-detail", "show-episode", "show-cover", "show-preview",
+                "show-missing", "show-identify", "show-refresh", "show-picker", "scroll-end",
+                "scroll-half", "play", "theme",
+            })
+                Assert.Contains($"\"{name}\"", disabled);
+            Assert.Contains("发布精简版", disabled);
+            Assert.Contains("Split('=', 2)[0]", disabled);
+            Assert.Contains("TrimStart('-', '/')", disabled);
+            Assert.Contains("exitCode = 1;", disabled);
+            var disabledCode = StripComments(disabled);
+            Assert.DoesNotContain("maximized", disabledCode);
+            Assert.DoesNotContain("screen", disabledCode);
+        });
+        Test("探针隔离：发布脚本与验证脚本按标记区分上架件与带探针验证件", () =>
+        {
+            var publish = Read("tools/publish.ps1");
+            Assert.Contains("[switch]$WithProbes", publish);
+            Assert.Contains("'-p:MomokaProbes='", publish);
+            Assert.Contains("artifacts\\probe-publish", publish);
+            Assert.Contains("-WithProbes 只生成带探针验证件", publish);
+
+            var verify = Read("tools/verify-publish.ps1");
+            Assert.Contains("[switch]$WithProbes", verify);
+            Assert.Contains("Momoka.Probes=0", verify);
+            Assert.Contains("Momoka.Probes=1", verify);
+            Assert.Contains("Momoka.SelfCheckIsolation=1", verify);
+
+            var gate = Read("tools/probe-gate.ps1");
+            Assert.Contains("artifacts/probe-publish/win-x64/Momoka.exe", gate);
+            Assert.Contains("Assert-ProbeExecutable", gate);
+            Assert.Contains("Momoka.Probes", gate);
+            Assert.Contains("probe-build-marker-guard", gate);
+
+            var selfcheck = Read("tools/selfcheck-diff.ps1");
+            Assert.Contains("artifacts\\probe-publish\\win-x64\\Momoka.exe", selfcheck);
+            Assert.Contains("Momoka.Probes=1", selfcheck);
+            Assert.Contains("Momoka.SelfCheckIsolation", selfcheck);
+        });
+    }
+
+    private static string StripComments(string source)
+    {
+        var withoutBlocks = Regex.Replace(source, @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+        return Regex.Replace(withoutBlocks, @"//[^\r\n]*", string.Empty);
+    }
+
+    private static string Read(string relative) => File.ReadAllText(Path.Combine(RepositoryRoot(), relative));
+
+    private static string RepositoryRoot()
+    {
+        for (var root = new DirectoryInfo(AppContext.BaseDirectory); root is not null; root = root.Parent)
+            if (File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) return root.FullName;
+        throw new AssertionException("找不到本树测试源");
+    }
+}

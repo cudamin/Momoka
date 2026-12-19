@@ -1,6 +1,8 @@
 ﻿# 闸门 4：只比较本次确定的完整报告；任何失败、缺项、降级都判红。
 # -Log <文件> 只读已有报告，不代表当前构建运行过。
-# 默认运行当前树发布件。自检用全新 artifacts/selfcheck/run-<随机值>，只复制已保存设置，
+# 默认运行当前树的带探针验证件 artifacts\probe-publish\win-x64\Momoka.exe；上架发布件已剥离探针与自检，
+# 必须在同提交的带探针验证件上自检（tools/publish.ps1 -WithProbes）。
+# 自检用全新 artifacts/selfcheck/run-<随机值>，只复制已保存设置，
 # 不修改/恢复生产设置，不停用户进程。自检仍可登录并读取保存的真实媒体库，不是离线探针。
 # -UpdateBaseline 只接纳通过复核的新增检查；有失败/消失/降级不能整份更新。
 # 合法改名/合并/退役按 CLAUDE.md 复核后逐行修改基线，再运行本脚本。
@@ -15,7 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $Baseline) { $Baseline = Join-Path $repo 'docs\selfcheck-baseline.txt' }
-if (-not $Exe) { $Exe = Join-Path $repo 'artifacts\publish\win-x64\Momoka.exe' }
+if (-not $Exe) { $Exe = Join-Path $repo 'artifacts\probe-publish\win-x64\Momoka.exe' }
 
 function Shorten([string]$Text) {
     if ($Text.Length -le 220) { return $Text }
@@ -47,14 +49,20 @@ try {
     else {
         $exePath = (Resolve-Path -LiteralPath $Exe).Path
         if ([IO.Path]::GetExtension($exePath) -ne '.exe') { throw '自检入口必须是应用 exe。' }
-        # Do NOT probe an old exe with an unknown switch: that could open the production profile.
-        # The managed assembly has this AssemblyMetadata custom-attribute blob. Inspect it without
+        # Do NOT probe an old or trimmed exe with an unknown switch: that could open the production profile.
+        # The managed assembly has the AssemblyMetadata custom-attribute blob. Inspect it without
         # loading/running code (Windows PowerShell cannot reflection-load a .NET 10 assembly).
         $assemblyPath = [IO.Path]::ChangeExtension($exePath, '.dll')
-        if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) { throw '缺少带隔离协议声明的应用程序集；未启动。' }
+        if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) { throw '缺少带探针标记的应用程序集；未启动。' }
+        $assemblyBytes = [IO.File]::ReadAllBytes($assemblyPath)
+        $assemblyText = [Text.Encoding]::GetEncoding(28591).GetString($assemblyBytes)
+        $probeKey = 'Momoka.Probes'
+        $probeBlob = [string][char]1 + [char]0 + [char]$probeKey.Length + $probeKey + [char]1 + '1' + [char]0 + [char]0
+        if (-not $assemblyText.Contains($probeBlob)) {
+            throw '该构建不是带探针验证件（缺少 Momoka.Probes=1）；请用 tools/publish.ps1 -WithProbes 生成同提交验证件。'
+        }
         $key = 'Momoka.SelfCheckIsolation'
         $blob = [string][char]1 + [char]0 + [char]$key.Length + $key + [char]1 + '1' + [char]0 + [char]0
-        $assemblyText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($assemblyPath))
         if (-not $assemblyText.Contains($blob)) { throw '该构建未声明自检隔离协议 1；拒绝启动旧 exe。' }
 
         $runParent = Join-Path $repo 'artifacts\selfcheck'

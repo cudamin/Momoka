@@ -78,6 +78,22 @@ internal static class ProbeAssetResolutionTests
             Assert.Contains("video extension rejects publish", test);
             Assert.Contains("renamed same-byte fixture copy rejects publish", test);
         });
+        Test("探针发布隔离方案：覆盖生产类残留点、元数据隔离与 bin/obj 输出隔离", () =>
+        {
+            var plan = Read("docs/探针与自检发布隔离方案.md");
+            Assert.Contains("SettingsViewModel.Tools.cs", plan);
+            Assert.Contains("SubtitleDialog.xaml.cs", plan);
+            Assert.Contains("SubtitleProbeActive", plan);
+            Assert.Contains("--probe-smtc", plan);
+            Assert.Contains("Momoka.SelfCheckIsolation=1", plan);
+            Assert.Contains("Momoka.Probes=0", plan);
+            Assert.Contains("AgreementsTests.cs", plan);
+            Assert.Contains("StartupReapplyNoticeTests.cs", plan);
+            Assert.Contains("OutputPath", plan);
+            Assert.Contains("IntermediateOutputPath", plan);
+            Assert.DoesNotContain("--probe-media-session", plan);
+            Assert.DoesNotContain("随探索剥离", plan);
+        });
     }
 
     private static string Read(string relative)

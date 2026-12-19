@@ -22,7 +22,7 @@ if ($LASTEXITCODE) { throw '还原失败' }
 if ($LASTEXITCODE) { throw '编译失败' }
 ```
 
-运行下方任一功能命令即完成预检、启动、操作、取证和退出。脚本固定启动 `src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe --probe-shell inspect --screen=-2`。不要另开一份。检查台在全新目录生成临时设置、内存服务与匿名媒体，不用端口、账号、真实库、libmpv 或手工迁移。禁止拼接其他模式，普通启动、`--show-*` 和 `--self-check` 可能读真实账号。
+运行下方任一功能命令即完成预检、启动、操作、取证和退出。脚本固定启动带探针验证件 `artifacts/probe-publish/win-x64/Momoka.exe --probe-shell inspect --screen=-2`（先用 `tools/publish.ps1 -WithProbes` 生成）。不要另开一份。检查台在全新目录生成临时设置、内存服务与匿名媒体，不用端口、账号、真实库、libmpv 或手工迁移。禁止拼接其他模式，普通启动、`--show-*` 和 `--self-check` 可能读真实账号。
 
 ## Doctor
 

@@ -796,14 +796,22 @@ def validate(texts: dict[str, str]) -> None:
         raise ValueError("Store-only command must reuse the isolated publish directory and generate just the MSIX")
     guide = re.search(r"(?ms)^### 候选件验收与正式目录切换\n(.*?)(?=^#{1,3} |\Z)", texts[DOC])
     commands = re.findall(r"^& \./tools/(\S+\.ps1) (.+)$", guide[1] if guide else "", re.M)
-    required_steps = {"publish.ps1": "-OutputRoot $candidateOutput", "probe-gate.ps1": "-Exe $candidateExe",
-                      "selfcheck-diff.ps1": "-Exe $candidateExe", "promote-publish.ps1": "-CandidateRoot $candidateRoot",
-                      "shortcut.ps1": "-Exe"}
-    if [name for name, _ in commands if name in required_steps] != list(required_steps):
-        raise ValueError("candidate guide must build, verify, promote, then refresh the shortcut")
+    expected_sequence = ["publish.ps1", "publish.ps1", "probe-gate.ps1", "selfcheck-diff.ps1",
+                         "promote-publish.ps1", "shortcut.ps1"]
+    if [name for name, _ in commands if name in expected_sequence] != expected_sequence:
+        raise ValueError("candidate guide must build release and probe verification artifacts, verify with the probe artifact, promote, then refresh the shortcut")
+    publish_commands = [arguments for name, arguments in commands if name == "publish.ps1"]
+    if len(publish_commands) != 2:
+        raise ValueError("candidate guide must have both release and probe verification publish commands")
+    release_args, probe_args = publish_commands
+    if "-OutputRoot $candidateOutput" not in release_args or "-Shortcut" in release_args or "-WithProbes" in release_args:
+        raise ValueError("candidate guide release publish must strip probes and use the candidate output")
+    if "-WithProbes" not in probe_args or "-OutputRoot $probeOutput" not in probe_args:
+        raise ValueError("candidate guide probe verification publish must keep probes and use its own output")
+    required_steps = {"probe-gate.ps1": "-Exe $probeExe", "selfcheck-diff.ps1": "-Exe $probeExe",
+                      "promote-publish.ps1": "-CandidateRoot $candidateRoot", "shortcut.ps1": "-Exe"}
     for name, arguments in commands:
-        if name in required_steps and (required_steps[name] not in arguments or
-                                       (name == "publish.ps1" and "-Shortcut" in arguments)):
+        if name in required_steps and required_steps[name] not in arguments:
             raise ValueError(f"candidate guide points at the wrong output: {name}")
     for policy_file in POLICY_FILES:
         control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[policy_file])
@@ -1131,7 +1139,7 @@ def self_test(texts: dict[str, str]) -> int:
     must_reject(RELEASE, texts[RELEASE],
                 before_verification + packaging_heading + packaging + verification_heading + verification)
 
-    must_reject(DOC, "probe-gate.ps1 -Exe $candidateExe -Section library",
+    must_reject(DOC, "probe-gate.ps1 -Exe $probeExe -Section library",
                 "probe-gate.ps1 -Section library")
     for option in ("-ExternalNode ", "-ExternalNodeModules ", "-ExternalBrowser "):
         must_reject(DOC, option, "")

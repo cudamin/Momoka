@@ -256,7 +256,12 @@ function Start-MvkVerification([string]$ExePath, [int]$TimeoutSeconds) {
 
 if ($MyInvocation.InvocationName -ne '.') {
     switch ($Action) {
-        'Start' { Start-MvkVerification $Exe $ReadyTimeoutSeconds }
+        'Start' {
+            $target = if ([string]::IsNullOrWhiteSpace($Exe)) {
+                Join-Path $script:MvkRepo 'artifacts/probe-publish/win-x64/Momoka.exe'
+            } else { $Exe }
+            Start-MvkVerification $target $ReadyTimeoutSeconds
+        }
         'Doctor' { Get-MvkDoctor (Read-MvkSession $Run) }
         'Cleanup' { Complete-MvkCleanup (Read-MvkSession $Run) }
         default { throw '请指定 -Action Start、Doctor 或 Cleanup。' }

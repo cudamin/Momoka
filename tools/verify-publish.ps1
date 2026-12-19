@@ -7,6 +7,8 @@ param(
 
     [switch]$DesktopPreview,
 
+    [switch]$WithProbes,
+
     [string]$RepositoryRoot
 )
 
@@ -18,6 +20,14 @@ function Require-File([string]$Path, [string]$Description) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "发布验证失败：缺少 $Description：$Path"
     }
+}
+
+# 按字节读取 AssemblyMetadata 自定义属性块（prolog 0x0001 + 键长/键 UTF-8 + 值长/值 UTF-8 + 命名参数数 0）。
+# 不解码或加载程序集：Windows PowerShell 5.1 无法反射加载 .NET 10 程序集，且这里只认构建写入的标记。
+function Test-MomokaMetadata([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($AssemblyBytes)
+    $blob = [string][char]1 + [char]0 + [char]$Key.Length + $Key + [char]$Value.Length + $Value + [char]0 + [char]0
+    return $text.Contains($blob)
 }
 
 $root = (Resolve-Path -LiteralPath $PublishRoot).Path
@@ -128,7 +138,23 @@ $hookCount = @($expectedShaders | Where-Object { $_.Extension -eq '.hook' }).Cou
 # 不从待供应 DLL 生成批准值，不影响用户外部 mpv；无真实批准载荷就拒绝真实发布。
 $payloadVerification = @{ PublishRoot = $root; RepositoryRoot = $repositoryPath; SelfContained = $SelfContained }
 if ($DesktopPreview) { $payloadVerification.DesktopPreview = $true }
+if ($WithProbes) { $payloadVerification.WithProbes = $true }
 $mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') @payloadVerification
+
+# 载荷验证已确认 Momoka.dll 存在且与当前编译资产一致；再按程序集元数据区分上架件与带探针验证件。
+$assemblyPath = Join-Path $root 'Momoka.dll'
+Require-File $assemblyPath '应用程序集'
+$assemblyBytes = [IO.File]::ReadAllBytes($assemblyPath)
+$hasProbeMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.Probes' '1'
+$hasReleaseMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.Probes' '0'
+$hasIsolationMarker = Test-MomokaMetadata $assemblyBytes 'Momoka.SelfCheckIsolation' '1'
+if ($WithProbes) {
+    if (-not $hasProbeMarker -or -not $hasIsolationMarker -or $hasReleaseMarker) {
+        throw '发布验证失败：带探针验证件必须声明 Momoka.Probes=1 与 Momoka.SelfCheckIsolation=1，且不得含 Momoka.Probes=0。'
+    }
+} elseif (-not $hasReleaseMarker -or $hasProbeMarker -or $hasIsolationMarker) {
+    throw '发布验证失败：上架发布件必须是剥离探针的构建（Momoka.Probes=0），不得含 Momoka.Probes=1 或 Momoka.SelfCheckIsolation=1；带探针验证件只能留在 artifacts\probe-publish。'
+}
 
 # Momoka.pri 必须把框架那几份 .pri 并进来，否则程序在 App.xaml 那一步就崩：
 # 「Cannot locate resource from 'ms-appx:///Microsoft.UI.Xaml/Themes/themeresources.xaml'」。

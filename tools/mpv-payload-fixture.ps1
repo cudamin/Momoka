@@ -100,10 +100,15 @@ function New-MpvDependencyFixturePlan([string]$SourceRepository,[string]$Reposit
     $output='src/Momoka.Shell/bin/x64/Release/'+$tfm+'/'+$rid
     Plan-Bytes $Repository 'src/Momoka.Shell/obj/project.assets.json' $encoding.GetBytes(($assets|ConvertTo-Json -Depth 16))
     Plan-Bytes $Repository ($output+'/Momoka.deps.json') $encoding.GetBytes(($deps|ConvertTo-Json -Depth 16))
-    Plan-Bytes $Repository ($output+'/Momoka.dll') $encoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch')
+    $assemblyHead = $encoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch')
+    $probeMarker = [byte[]](@([byte]1, [byte]0, [byte]13) + $encoding.GetBytes('Momoka.Probes') + @([byte]1, [byte]48, [byte]0, [byte]0))
+    $syntheticAssembly = [byte[]]::new($assemblyHead.Length + $probeMarker.Length)
+    [Array]::Copy($assemblyHead, 0, $syntheticAssembly, 0, $assemblyHead.Length)
+    [Array]::Copy($probeMarker, 0, $syntheticAssembly, $assemblyHead.Length, $probeMarker.Length)
+    Plan-Bytes $Repository ($output+'/Momoka.dll') $syntheticAssembly
     Plan-Bytes $Repository ($output+'/Momoka.exe') $encoding.GetBytes('R067 offline host fixture themeresources -- never launch')
     Plan-Bytes $Repository ($output+'/Momoka.Core.dll') $encoding.GetBytes('registered dependency fixture')
-    Plan-Bytes $Publish 'Momoka.dll' $encoding.GetBytes('R067 fixed synthetic compiled Momoka DLL -- never launch')
+    Plan-Bytes $Publish 'Momoka.dll' $syntheticAssembly
     Plan-Bytes $Publish 'Momoka.Core.dll' $encoding.GetBytes('registered dependency fixture')
     Plan-Bytes $Repository 'src/Momoka.Core/bin/Release/net10.0/Momoka.Core.dll' $encoding.GetBytes('registered dependency fixture')
     Plan-Bytes $Publish 'Momoka.deps.json' $encoding.GetBytes(($deps|ConvertTo-Json -Depth 16))
@@ -254,15 +259,27 @@ function New-MpvPayloadFixture([string]$RepositoryRoot, [string]$FixtureRoot) {
     [pscustomobject]@{ repository=$repository; publish=$publish; manifest=$manifestPath; fixture=$fixture; nativeIsSynthetic=$true }
 }
 
-function Invoke-MpvPublishFixture([string]$Check, [string]$RepositoryRoot, [string]$PublishRoot, [switch]$SelfContained, [switch]$DesktopPreview) {
-    $saved = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
+function Invoke-MpvPublishFixture([string]$Check, [string]$RepositoryRoot, [string]$PublishRoot, [switch]$SelfContained, [switch]$DesktopPreview, [switch]$WithProbes) {
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Check, '-PublishRoot', $PublishRoot, '-RepositoryRoot', $RepositoryRoot)
+    if ($SelfContained) { $arguments += '-SelfContained' }
+    if ($DesktopPreview) { $arguments += '-DesktopPreview' }
+    if ($WithProbes) { $arguments += '-WithProbes' }
+    # 用 Process 直读子进程 stdout/stderr，避免外层 PowerShell 把原生命令 stderr 包装成按控制台宽度折行的
+    # ErrorRecord；否则长路径错误消息在不同窗口宽度下会被拆开，测试断言随终端宽度漂移。
+    $start = [Diagnostics.ProcessStartInfo]::new('powershell.exe')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Arguments = (($arguments | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+    }) -join ' ')
+    $process = [Diagnostics.Process]::Start($start)
     try {
-        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Check, '-PublishRoot', $PublishRoot, '-RepositoryRoot', $RepositoryRoot)
-        if ($SelfContained) { $arguments += '-SelfContained' }
-        if ($DesktopPreview) { $arguments += '-DesktopPreview' }
-        $lines = @(& powershell @arguments 2>&1)
-        $code = $LASTEXITCODE
-    } finally { $ErrorActionPreference = $saved }
-    [pscustomobject]@{ exitCode=$code; output=($lines | Out-String); executable='powershell'; arguments=$arguments }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $code = $process.ExitCode
+        $text = $stdoutTask.Result + $stderrTask.Result
+    } finally { $process.Dispose() }
+    [pscustomobject]@{ exitCode=$code; output=$text; executable='powershell'; arguments=$arguments }
 }

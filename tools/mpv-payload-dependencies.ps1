@@ -63,7 +63,7 @@ function Read-RuntimepackApproval([string]$Repository,[string]$Tfm,[string]$Rid,
 
 # 只读信任输入：当前树 restore 的单一 TFM/RID + 固定包归档 + 当前项目 Release 输出。
 # PublishRoot/Momoka.deps.json 是待验数据，任何 target/library/path 都不能自行授权 extra DLL。
-function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Project, [string]$AppVersion, [switch]$SelfContained) {
+function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Project, [string]$AppVersion, [switch]$SelfContained, [switch]$WithProbes) {
     $tfms = @($Project.SelectNodes('/Project/PropertyGroup/TargetFramework') | ForEach-Object { $_.InnerText } | Select-Object -Unique)
     $rids = @($Project.SelectNodes('/Project/PropertyGroup/RuntimeIdentifier') | ForEach-Object { $_.InnerText } | Select-Object -Unique)
     if ($tfms.Count -ne 1 -or $rids.Count -ne 1 -or $rids[0] -cne 'win-x64') { Fail-Payload '可信构建 TFM/RID 不唯一或不是 win-x64。' }
@@ -88,7 +88,14 @@ function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Proj
     }
     $assembly=[string]($Project.SelectSingleNode('/Project/PropertyGroup/AssemblyName').InnerText)
     if ([string]::IsNullOrWhiteSpace($assembly)) { Fail-Payload '缺少可信项目程序集名。' }
-    $output=Get-ChildPath $Repository ('src/Momoka.Shell/bin/x64/Release/'+$tfm+'/'+$rid)
+    # 上架发布件由 -p:MomokaProbes=false 构建，产物隔离在 bin\noprobes；带探针验证件仍取默认 Release 输出。
+    # 精简输出存在时默认发布只能与它比对，避免误用带探针构建的字节；旧合成夹具没有 noprobes 目录时保持原路径。
+    $defaultOutput=Get-ChildPath $Repository ('src/Momoka.Shell/bin/x64/Release/'+$tfm+'/'+$rid)
+    $trimmedOutput=Get-ChildPath $Repository ('src/Momoka.Shell/bin/noprobes/x64/Release/'+$tfm+'/'+$rid)
+    $output=$defaultOutput
+    if (-not $WithProbes -and (Test-Path -LiteralPath (Get-ChildPath $trimmedOutput ($assembly+'.deps.json')) -PathType Leaf)) {
+        $output=$trimmedOutput
+    }
     $trustedDepsPath=Get-ChildPath $output ($assembly+'.deps.json')
     if (-not (Test-Path -LiteralPath $trustedDepsPath -PathType Leaf)) { Fail-Payload '缺少当前 Release 可信构建 deps；不能借待验数据放行。' }
     $trustedDeps=ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($trustedDepsPath))

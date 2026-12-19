@@ -21,7 +21,7 @@
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- danmaku-fixture
 ```
 
-实窗通道要先有本轮候选件，`probe-gate` 默认指向 `artifacts/publish/win-x64/Momoka.exe`：
+实窗通道要先有同提交的带探针验证件，`probe-gate` 默认指向 `artifacts/probe-publish/win-x64/Momoka.exe`（由 `tools/publish.ps1 -WithProbes` 生成）：
 
 ```powershell
 & ./tools/probe-gate.ps1 -Section settings,playback -CopyScreenshots
@@ -59,13 +59,13 @@
 检查台里可以单独跑其中一项（例如只查热力）：
 
 ```powershell
-& ./artifacts/publish/win-x64/Momoka.exe --probe-shell inspect
+& ./artifacts/probe-publish/win-x64/Momoka.exe --probe-shell inspect
 ```
 
 定向排查也可以直接跑候选件，但取证与交付走门禁：
 
 ```powershell
-& ./artifacts/publish/win-x64/Momoka.exe --probe-shell --probe-section settings,playback --screen=-2
+& ./artifacts/probe-publish/win-x64/Momoka.exe --probe-shell --probe-section settings,playback --screen=-2
 ```
 
 `--screen=-2` 是按 Windows 的 `IsPrimary` 点名主屏；`probe-gate` 的 `-Screen` 默认 0 是同一件事。副屏放不下 1240 DIP 宽窗，落在副屏或没有主屏记录的轮次不算取证。

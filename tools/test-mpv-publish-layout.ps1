@@ -23,7 +23,7 @@ function Save([string]$Name,[bool]$Passed,[int]$Expected,$Result,$Details=$null)
 function Check([string]$Name,[bool]$Success,[string]$Needle='', [switch]$SelfContained) {
     $result=Invoke-MpvPublishFixture $check $fixture.repository $fixture.publish -SelfContained:$SelfContained
     $expected=if($Success){0}else{1}
-    Save $Name ($result.exitCode-eq $expected -and ($Needle-eq '' -or $result.output.Contains($Needle))) $expected $result
+    Save $Name ($result.exitCode-eq $expected -and ($Needle-eq '' -or ($result.output -replace "\r?\n",'').Contains($Needle))) $expected $result
 }
 function Mutate([string]$Name,[string]$Path,[scriptblock]$Action,[string]$Needle='') {
     Assert-PlainPath $Path

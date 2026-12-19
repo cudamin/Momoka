@@ -311,11 +311,9 @@ public sealed partial class PlayerPage
     /// 独占那颗仍是装箱字体里的实心 `push_pin`。显示时按 <see cref="WindowPinGlyph"/> 整体放大 1.2 倍。
     /// </para>
     /// </summary>
-    private static readonly (double Width, double Height) PinGlyphBounds = (9.793, 14);
-
     /// <summary>
     /// 置顶图钉在两档里的**显示实框**（摆在外层 Viewbox <c>PinGlyphBox</c> 上，Viewbox 等比缩放几何）。
-    /// 几何坐标框仍是 <see cref="PinGlyphBounds"/>（9.793 × 14），显示时整体放大 **1.2 倍** ⇒ 窗口档
+    /// 几何坐标框仍是 <c>PinGlyphBounds</c>（9.793 × 14），显示时整体放大 **1.2 倍** ⇒ 窗口档
     /// **11.75 × 16.8**，全屏档再乘独占的 1.3 ⇒ **15.275 × 21.84**。
     /// <para>
     /// **2026-12-18 用户令「感觉图标有点偏小了」**：中空之后只剩约 1.2 宽的轮廓笔画，视觉重量比旁边三颗
@@ -1754,6 +1752,19 @@ public sealed partial class PlayerPage
         {
             return $"命中测试问不出（{Failure.Describe(error)}）";
         }
+    }
+
+    /// <summary>
+    /// Which window is which, in the OS's own words. The island is several windows deep and only one of them
+    /// is under the pointer; a subclass on the wrong one answers nothing.
+    /// </summary>
+    private static string ClassOf(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return "无";
+
+        var buffer = new char[256];
+        var length = Native.GetClassName(window, buffer, buffer.Length);
+        return length > 0 ? new string(buffer, 0, length) : "问不出";
     }
 
     /// <summary>

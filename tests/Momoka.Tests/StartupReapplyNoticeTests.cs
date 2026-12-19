@@ -41,7 +41,7 @@ internal static class StartupReapplyNoticeTests
             foreach (var (begin, end) in new[]
             {
                 ("    private async Task RestoreDefaultsAsync()", "    private async Task BackupAsync()"),
-                ("    private async Task RestoreFromFileAsync()", "    internal async Task<bool> ProbeSubtitleRestoreAsync()")
+                ("    private async Task RestoreFromFileAsync()", "\npublic sealed partial class SettingsViewModel")
             })
             {
                 var first = source.IndexOf(begin, StringComparison.Ordinal);

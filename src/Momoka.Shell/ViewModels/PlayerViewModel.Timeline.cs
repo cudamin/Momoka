@@ -15,7 +15,7 @@ public sealed partial class PlayerViewModel
     private long _timelineLastSeek;
     private double _timelineLastFraction;
     private bool _timelineKeyframes;
-    private IPlaybackHandle? _timelineProbeHandle;
+    private IPlaybackHandle? _timelineProbeHandle = null;
 
     private Task SetTimelinePausedAsync(bool paused) => _timelineProbeHandle is { } probe
         ? probe.SetPropertyAsync("pause", paused, _lifetime.Token) : _playback.SetPropertyAsync("pause", paused);

@@ -132,6 +132,7 @@ internal static class Program
         AlphaLaneLayoutTests.Register();
         MotionWiringTests.Register();
         ProbeAssetResolutionTests.Register();
+        ProbeIsolationTests.Register();
         return TestHarness.Run();
     }
 

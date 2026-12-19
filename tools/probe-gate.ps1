@@ -21,6 +21,23 @@ Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
 
+# 带探针验证件标记（AssemblyMetadata：prolog + 键长/键 + 值长/值 + 命名参数数 0），按字节读，不启动进程。
+function Test-ProbeMarker([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($AssemblyBytes)
+    $blob = [string][char]1 + [char]0 + [char]$Key.Length + $Key + [char]$Value.Length + $Value + [char]0 + [char]0
+    return $text.Contains($blob)
+}
+
+function Assert-ProbeExecutable([string]$Target) {
+    $assembly = [IO.Path]::ChangeExtension($Target, '.dll')
+    if (-not (Test-Path -LiteralPath $assembly -PathType Leaf)) {
+        throw "缺少程序集，无法确认带探针构建：$assembly"
+    }
+    if (-not (Test-ProbeMarker ([IO.File]::ReadAllBytes($assembly)) 'Momoka.Probes' '1')) {
+        throw "该程序不是带探针验证件（缺少 Momoka.Probes=1）：$Target；请用 tools/publish.ps1 -WithProbes 生成验证件，或用 -Exe 指向带探针验证件。"
+    }
+}
+
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
@@ -424,9 +441,10 @@ function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$Proc
 
 function Invoke-Run([string[]]$Selected) {
     $target = if ($Exe) { [IO.Path]::GetFullPath($Exe) } else {
-        Join-Path $root 'artifacts/publish/win-x64/Momoka.exe'
+        Join-Path $root 'artifacts/probe-publish/win-x64/Momoka.exe'
     }
-    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "发布件不存在：$target" }
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "带探针验证件不存在：$target；请先运行 tools/publish.ps1 -WithProbes。" }
+    Assert-ProbeExecutable $target
     $running = @(Get-LiveMomoka)
     if ($running.Count) {
         throw "Momoka.exe 正在运行（PID $($running[0].Id)）；探针需要独占单实例与桌面，请先正常关闭，不结束他人进程。"
@@ -724,6 +742,23 @@ if ($Mode -eq 'selftest') {
         Check ($_.Exception.Message.Contains('未找到唯一对应的新日志目录')) '没有对应日志时必须明确报错。'
     }
     $cases.Add([pscustomobject]@{ name = 'run-directory-identity'; passed = $true })
+
+    # 精简发布件（Momoka.Probes=0）必须在启动前被拒绝；带探针验证件（Momoka.Probes=1）通过标记检查。
+    $fixtureExe = Join-Path $testRoot 'probe-marker-fixture.exe'
+    [IO.File]::WriteAllText($fixtureExe, 'fixture')
+    $fixtureDll = [IO.Path]::ChangeExtension($fixtureExe, '.dll')
+    $markerKey = 'Momoka.Probes'
+    function New-MarkerBytes([string]$Value) {
+        $blob = [string][char]1 + [char]0 + [char]$markerKey.Length + $markerKey + [char]1 + $Value + [char]0 + [char]0
+        return [Text.Encoding]::GetEncoding(28591).GetBytes($blob)
+    }
+    [IO.File]::WriteAllBytes($fixtureDll, (New-MarkerBytes '0'))
+    $rejectedRelease = $false
+    try { Assert-ProbeExecutable $fixtureExe | Out-Null } catch { $rejectedRelease = $_.Exception.Message.Contains('Momoka.Probes=1') }
+    Check $rejectedRelease '精简发布件必须被探针门禁拒绝。'
+    [IO.File]::WriteAllBytes($fixtureDll, (New-MarkerBytes '1'))
+    Assert-ProbeExecutable $fixtureExe
+    $cases.Add([pscustomobject]@{ name = 'probe-build-marker-guard'; passed = $true })
 
     $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
     Check ($guide.Contains('-Section moviepilot-subscription-detail -Strict -CopyScreenshots')) '手册须包含订阅详情独立实屏检查命令。'
