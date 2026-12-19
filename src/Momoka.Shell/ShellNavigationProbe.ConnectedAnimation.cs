@@ -2,6 +2,7 @@ using Momoka.Emby;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

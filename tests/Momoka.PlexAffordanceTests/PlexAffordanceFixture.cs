@@ -334,16 +334,16 @@ internal sealed class ShellAssembly
     public static void Set(object target, string name, object? value) => target.GetType().GetProperty(name, Members)!.SetValue(target, value);
     public object Request(EmbyItem item)
     {
-        var request = Activator.CreateInstance(Type("Views.DetailRequest"), nonPublic: true)!;
+        var request = Activator.CreateInstance(Type("Presentation.DetailRequest"), nonPublic: true)!;
         Set(request, "Services", new NoServices());
         Set(request, "Item", item);
         return request;
     }
     public void Attach(object vm, PlexAffordanceFixture fixture, EmbyItem item, PlexActionsProxy actions) =>
         Invoke(vm, "Attach", Request(item), actions, fixture.Settings, fixture.Session, fixture.Images);
-    public object GenreRequest(string genre, EmbySessionScope? scope) => Type("Views.LibraryRequest")
+    public object GenreRequest(string genre, EmbySessionScope? scope) => Type("Presentation.LibraryRequest")
         .GetMethod("ForGenre", BindingFlags.Static | BindingFlags.Public)!.Invoke(null, [new NoServices(), genre, scope])!;
-    public object RelationRequest(EmbyItem item) => Type("Views.LibraryRequest")
+    public object RelationRequest(EmbyItem item) => Type("Presentation.LibraryRequest")
         .GetMethod("ForPlexRelation", BindingFlags.Static | BindingFlags.Public)!.Invoke(null, [new NoServices(), item])!;
     public ItemQuery RelationQuery(object request, int start, int limit)
     {

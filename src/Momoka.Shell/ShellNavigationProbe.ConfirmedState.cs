@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

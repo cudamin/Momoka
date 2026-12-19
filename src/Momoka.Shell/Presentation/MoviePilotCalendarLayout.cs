@@ -1,4 +1,4 @@
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 internal static class MoviePilotCalendarLayout
 {

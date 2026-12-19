@@ -4,6 +4,7 @@ using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

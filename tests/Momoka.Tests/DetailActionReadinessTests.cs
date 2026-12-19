@@ -297,7 +297,7 @@ internal static partial class DetailActionReadinessTests
         public void Reattach(EmbyItem item)
         {
             var assembly = _assembly;
-            var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
+            var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!, nonPublic: true)!;
             request.GetType().GetProperty("Item")!.SetValue(request, item);
             request.GetType().GetProperty("Services")!.SetValue(request, new TrailerServices(Launcher, _bangumi));
             Invoke(Vm, "Attach", request, Actions, _settings, _session, _images);

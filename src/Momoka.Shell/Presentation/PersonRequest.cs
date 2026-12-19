@@ -1,6 +1,6 @@
 using Momoka.Emby;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// 人物页的导航参数。带的是演职人员卡上那张存根（名字、id、头像标签和来源）—— 页面先用它把名字和

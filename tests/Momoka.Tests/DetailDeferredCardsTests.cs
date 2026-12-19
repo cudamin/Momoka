@@ -314,7 +314,7 @@ internal static class DetailDeferredCardsTests
                 UserData = new(),
                 MediaSources = _detail.MediaSources
             });
-            var requestType = Vm.GetType().Assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!;
+            var requestType = Vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!;
             var request = Activator.CreateInstance(requestType, nonPublic: true)!;
             requestType.GetProperty("Item")!.SetValue(request, _detail);
             Invoke("Attach", request, _actions, _settings, _session, _images);

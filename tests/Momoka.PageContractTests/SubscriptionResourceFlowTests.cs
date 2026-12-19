@@ -73,7 +73,7 @@ internal static class SubscriptionResourceFlowTests
             Assert.Contains("OpenResourceSearch: OpenMoviePilotResourceSearch,", mediaOpen);
             Assert.Contains("OpenDetailSearch: OpenMoviePilotDetailSearch)", mediaOpen);
 
-            var request = Source("Views/LibraryRequest.cs");
+            var request = Source("Presentation/LibraryRequest.cs");
             Assert.Contains("public bool MoviePilotResourceSearchNow { get; set; }", request);
             Assert.Contains("public MoviePilot.MoviePilotDetailSearch? MoviePilotDetailSearch { get; set; }", request);
         });

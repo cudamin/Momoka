@@ -5,6 +5,7 @@ using System.Text.Json;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

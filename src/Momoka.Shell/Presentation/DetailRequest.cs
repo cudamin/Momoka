@@ -1,6 +1,6 @@
 using Momoka.Emby;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// Everything <see cref="DetailPage"/> needs. Carries the container and the shell for the same reason

@@ -13,7 +13,7 @@ internal static class FnNasDetailViewTests
         {
             using var fixture = new Fixture(shell, 2, firstKind: MediaServerKind.FnNas);
             var assembly = fixture.Vm.GetType().Assembly;
-            var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Views.LibraryRequest", true)!)!;
+            var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Presentation.LibraryRequest", true)!)!;
             shell.Set(request, "Services", new NoServices());
             shell.Set(request, "Title", "演员");
             shell.Set(request, "Source", fixture.Session.Capture());

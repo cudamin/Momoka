@@ -280,7 +280,7 @@ internal static class FnNasLibraryEditorTests
                 case 1: Set("PlaylistText", Playlist); break;
                 case 2: Set("PlaylistPath", "/volume/fixture/list.m3u8"); break;
                 case 3:
-                    var type = _vm.GetType().Assembly.GetType("Momoka.Shell.Views.PickedFnNasPlaylist", throwOnError: true)!;
+                    var type = _vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.PickedFnNasPlaylist", throwOnError: true)!;
                     var file = Activator.CreateInstance(type, Members, binder: null, [Encoding.UTF8.GetBytes(Playlist), "fixture.m3u8"], culture: null)!;
                     _vm.GetType().GetField("_playlist", Members)!.SetValue(_vm, file);
                     break;

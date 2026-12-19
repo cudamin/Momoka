@@ -269,7 +269,7 @@ internal static class FnNasUserStateWriteTests
         var vm = shell.NewRow("DetailViewModel");
         var contract = vm.GetType().Assembly.GetType("Momoka.Shell.Views.IShellActions", throwOnError: true)!;
         actions = (FnNasStateActionsProxy)DispatchProxy.Create(contract, typeof(FnNasStateActionsProxy));
-        var request = Activator.CreateInstance(vm.GetType().Assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
+        var request = Activator.CreateInstance(vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!, nonPublic: true)!;
         request.GetType().GetProperty("Item")!.SetValue(request, item);
         var images = new EmbyImageStore(state.Session, Path.Combine(shell.Root, "artifacts", "media-recovery", "fnnas-images"));
         shell.Invoke(vm, "Attach", request, actions, new FakeSettings(), state.Session, images);

@@ -401,7 +401,7 @@ internal static class DetailSubjectRemovalTests
                 RunTimeTicks = 600_000_000,
                 MediaSources = [new MediaSource { Id = "version-1", ItemId = id, Path = "/anonymous/one.mkv", Container = "mkv" }]
             });
-            var request = Activator.CreateInstance(_assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
+            var request = Activator.CreateInstance(_assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!, nonPublic: true)!;
             request.GetType().GetProperty("Item")!.SetValue(request, item);
             request.GetType().GetProperty("Services")!.SetValue(request, new RemovedServices(Removed));
             Invoke(Vm, "Attach", request, Actions, _settings, _session, _images);

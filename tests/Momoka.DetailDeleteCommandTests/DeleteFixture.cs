@@ -64,7 +64,7 @@ internal sealed class DeleteFixture : IDisposable
     public void Attach(string id, int sourceCount = 1)
     {
         var item = NewItem(id, sourceCount);
-        var request = Program.Runtime.New("Momoka.Shell.Views.DetailRequest");
+        var request = Program.Runtime.New("Momoka.Shell.Presentation.DetailRequest");
         request.GetType().GetProperty("Item")!.SetValue(request, item);
         ShellRuntime.Invoke(Vm, "Attach", request, Actions, _settings, Session, Images);
         ShellRuntime.Invoke(Vm, "Apply", item);

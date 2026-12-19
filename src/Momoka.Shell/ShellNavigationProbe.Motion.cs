@@ -4,6 +4,7 @@ using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Foundation;
 using Windows.UI;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

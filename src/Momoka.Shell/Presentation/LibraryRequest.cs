@@ -1,7 +1,7 @@
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// Everything <see cref="LibraryPage"/> needs to show one grid. A library root, a folder, a season and

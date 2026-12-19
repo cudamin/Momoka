@@ -3,6 +3,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Playback;
+using Momoka.Shell.Presentation;
 namespace Momoka.Shell.Views;
 
 /// <summary>

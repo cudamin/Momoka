@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Emby;
 using Momoka.Plex;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -112,7 +113,7 @@ public sealed partial class LibraryViewModel
     }
 
     private async Task LoadPlexCatalogAsync(EmbySessionScope scope, string section, long epoch,
-        Views.LibraryRequest request, CancellationToken token, bool refresh)
+        Presentation.LibraryRequest request, CancellationToken token, bool refresh)
     {
         PlexFilterLoading = true;
         PlexFilterError = "";
@@ -161,7 +162,7 @@ public sealed partial class LibraryViewModel
         }
     }
 
-    private async Task LoadPlexRowsAsync(EmbySessionScope scope, Views.LibraryRequest request, long epoch, CancellationToken token)
+    private async Task LoadPlexRowsAsync(EmbySessionScope scope, Presentation.LibraryRequest request, long epoch, CancellationToken token)
     {
         var rows = new List<PlexFilterRow>();
         if (PlexType is { } type)
@@ -195,7 +196,7 @@ public sealed partial class LibraryViewModel
         }
     }
 
-    private bool PlexCurrent(EmbySessionScope scope, Views.LibraryRequest request, long epoch, CancellationToken token) =>
+    private bool PlexCurrent(EmbySessionScope scope, Presentation.LibraryRequest request, long epoch, CancellationToken token) =>
         _active && !token.IsCancellationRequested && _plexEpoch == epoch && ReferenceEquals(_scope, scope)
         && ReferenceEquals(_request, request) && scope.IsAvailable;
 

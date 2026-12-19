@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

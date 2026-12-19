@@ -17,7 +17,7 @@
     <Compile Include="../../src/Momoka.Shell/StoreTrailerScrollProbeEvidence.cs" Link="Production/StoreTrailerScrollProbeEvidence.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellNavigationProbe.ProbeAssets.cs" Link="Production/ShellNavigationProbe.ProbeAssets.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HomeHeaderScrollState.cs" Link="Production/HomeHeaderScrollState.cs" />
-    <Compile Include="../../src/Momoka.Shell/Views/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
+    <Compile Include="../../src/Momoka.Shell/Presentation/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/HomeHeaderChromeProbeReadings.cs" Link="Production/HomeHeaderChromeProbeReadings.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/DetailSectionCard.cs" Link="Production/DetailSectionCard.cs" />
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
@@ -59,5 +59,6 @@
     <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
     <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
     <Using Include="Momoka.Shell.Localization" />
+    <Using Include="Momoka.Shell.Presentation" />
   </ItemGroup>
 </Project>
