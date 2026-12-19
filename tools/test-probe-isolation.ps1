@@ -76,9 +76,15 @@ function Invoke-Rejection([string]$Name, [string[]]$Arguments) {
     }) -join ' ')
     $process = [Diagnostics.Process]::Start($start)
     try {
-        $stdout = $process.StandardOutput.ReadToEnd()
-        $stderr = $process.StandardError.ReadToEnd()
-        if (-not $process.WaitForExit(15000)) { $process.Kill(); throw "$Name 未在 15 秒内退出。" }
+        # 先异步读流再等退出：同步 ReadToEnd() 会在进程挂死时永久阻塞，使 15 秒超时形同虚设。
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(15000)) {
+            try { $process.Kill() } catch { }
+            throw "$Name 未在 15 秒内退出。"
+        }
+        $stdout = $stdoutTask.Result
+        $stderr = $stderrTask.Result
         $code = $process.ExitCode
     } finally { $process.Dispose() }
     $combined = $stdout + $stderr

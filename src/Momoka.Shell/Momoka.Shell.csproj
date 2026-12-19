@@ -74,8 +74,12 @@
   <PropertyGroup Condition="'$(MomokaProbes)' == 'false'">
     <BaseOutputPath>bin\noprobes\</BaseOutputPath>
     <!-- 只换 IntermediateOutputPath，不换 BaseIntermediateOutputPath：后者会改变 MSBuildProjectExtensionsPath
-         让默认 Compile glob 与新生成的 XAML 文件重复。project.assets.json 仍留在默认 obj 根，不需要重还原。 -->
-    <IntermediateOutputPath>obj\noprobes\$(PlatformName)\$(Configuration)\</IntermediateOutputPath>
+         让默认 Compile glob 与新生成的 XAML 文件重复。project.assets.json 仍留在默认 obj 根，不需要重还原。
+         用 $(Platform)（本文件上方已固定为 x64）；$(PlatformName) 要到 SDK targets 才赋值，项目求值时是空串。 -->
+    <IntermediateOutputPath>obj\noprobes\$(Platform)\$(Configuration)\</IntermediateOutputPath>
+    <!-- BaseOutputPath 换到 bin\noprobes 后，SDK 的默认排除项只含 bin\noprobes\**，bin\x64 下的既有产物会漏进
+         默认 None/Content glob。显式把 bin/obj 整棵排除，保持默认项干净；显式加入的生成文件不受影响。 -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <!-- 独立中间目录时旧的 obj\x64 与新生成文件都会落进默认 **/*.cs 通配符；移除默认项里的构建产物目录，

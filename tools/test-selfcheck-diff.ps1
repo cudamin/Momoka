@@ -163,7 +163,8 @@ public static class Fixture {
     Check '旧exe无隔离声明时不启动' $false @('-Exe', $exe, '-Baseline', $baseline)
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'invoked.txt'))) '旧exe被启动'
     # 只有自检隔离协议、缺 Momoka.Probes=1 的程序集（如上架发布件）也必须在启动前拒绝。
-    $isolationOnly = [string][char]1 + [char]0 + [char]23 + 'Momoka.SelfCheckIsolation' + [char]1 + '1' + [char]0 + [char]0
+    $isolationKey = 'Momoka.SelfCheckIsolation'
+    $isolationOnly = [string][char]1 + [char]0 + [char]$isolationKey.Length + $isolationKey + [char]1 + '1' + [char]0 + [char]0
     Put $dll $isolationOnly
     Check '缺少探针标记时拒绝启动' $false @('-Exe', $exe, '-Baseline', $baseline)
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'invoked.txt'))) '缺少探针标记的 exe 被启动'

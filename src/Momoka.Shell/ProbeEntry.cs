@@ -36,12 +36,13 @@ internal static class ProbeEntry
         }
 
         // logs 下只有 app-*.log 有自己的保留期；探针一次运行留下的截图、WebView2 配置和测量文件没有。
-        // 探针/自检在开窗前同步回收（避免清理 IO 混进计时和截图），正常启动放到后台。见 LogProbeArtifacts。
-        Program.PruneProbeArtifacts(paths.LogDirectory, beforeToolRun:
-            RequestsShellProbe(args) || RequestsSubtitleProbe(args) || RequestsSelfCheck(args)
+        // 探针/自检在开窗前同步回收（避免清理 IO 混进计时和截图）；普通启动不在这里清理，交回 Program.Main
+        // 统一启动一次后台回收，避免同一次启动并发跑两遍删除。
+        var tooling = RequestsShellProbe(args) || RequestsSubtitleProbe(args) || RequestsSelfCheck(args)
             || RequestsStandalonePlaybackProbe(args)
             || CompositionPlaybackProbe.IsRequested(args) || CursorVisibilityProbe.IsRequested(args)
-            || PlayerMotionProbe.IsRequested(args) || MediaSessionProbe.IsRequested(args));
+            || PlayerMotionProbe.IsRequested(args) || MediaSessionProbe.IsRequested(args);
+        if (tooling) Program.PruneProbeArtifacts(paths.LogDirectory, beforeToolRun: true);
 
         if (RequestsShellProbe(args))
         {

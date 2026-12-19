@@ -72,7 +72,7 @@ $fixtureHashes = @{}
 $fixtureSizes = @{}
 $fixtureDirectory = Join-Path $repositoryPath 'tests\fixtures'
 if (Test-Path -LiteralPath $fixtureDirectory -PathType Container) {
-    foreach ($fixture in @(Get-ChildItem -LiteralPath $fixtureDirectory -File -Force -ErrorAction SilentlyContinue)) {
+    foreach ($fixture in @(Get-ChildItem -LiteralPath $fixtureDirectory -File -Force -Recurse -ErrorAction SilentlyContinue)) {
         $fixtureHash = (Get-FileHash -LiteralPath $fixture.FullName -Algorithm SHA256).Hash
         $fixtureHashes[$fixtureHash] = $fixture.Name
         $fixtureSizes[[long]$fixture.Length] = $true

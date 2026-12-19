@@ -31,7 +31,9 @@ internal static class ProbeIsolationTests
             var project = Read("src/Momoka.Shell/Momoka.Shell.csproj");
             Assert.Contains("<MomokaProbes Condition=\"'$(MomokaProbes)' == ''\">true</MomokaProbes>", project);
             Assert.Contains("<BaseOutputPath>bin\\noprobes\\</BaseOutputPath>", project);
-            Assert.Contains("<IntermediateOutputPath>obj\\noprobes\\$(PlatformName)\\$(Configuration)\\</IntermediateOutputPath>", project);
+            Assert.Contains("<IntermediateOutputPath>obj\\noprobes\\$(Platform)\\$(Configuration)\\</IntermediateOutputPath>", project);
+            Assert.DoesNotContain("obj\\noprobes\\$(PlatformName)", project);
+            Assert.Contains("<DefaultItemExcludes>$(DefaultItemExcludes);bin\\**;obj\\**</DefaultItemExcludes>", project);
             Assert.Contains("<Compile Remove=\"ProbeEntry.Disabled.cs\" />", project);
             Assert.Contains("<Import Project=\"Probes.Exclude.props\" Condition=\"'$(MomokaProbes)' == 'false'\" />", project);
             Assert.Contains("<_Parameter1>Momoka.Probes</_Parameter1>", project);
@@ -78,6 +80,13 @@ internal static class ProbeIsolationTests
                 < program.IndexOf("PrepareStartupData(", StringComparison.Ordinal), "探针拒绝必须早于数据迁移");
             foreach (var forbidden in new[] { "ShellNavigationProbe", "ShellSelfCheck", "SelfCheckRun", "DesktopProbeSession", "\"--probe-", "\"--show-" })
                 Assert.DoesNotContain(forbidden, program);
+
+            var probeEntry = Read("src/Momoka.Shell/ProbeEntry.cs");
+            Assert.True(
+                Regex.Matches(probeEntry, @"Program\.PruneProbeArtifacts\(").Count == 1
+                && probeEntry.Contains("if (tooling) Program.PruneProbeArtifacts(paths.LogDirectory, beforeToolRun: true);"),
+                "普通启动的探针产物回收只能在 Program.Main 执行一次；TryRun 只负责带探针请求的同步回收");
+            Assert.Equal(1, Regex.Matches(program, @"PruneProbeArtifacts\(paths\.LogDirectory, beforeToolRun: false\)").Count);
 
             var app = Read("src/Momoka.Shell/App.xaml.cs");
             foreach (var forbidden in new[] { "ShellNavigationProbe", "ShellSelfCheck", "SubtitleProbeActive", "_options.Probe", "_options.SelfCheck", "_options.Show", "_options.Theme", "_options.HideCursor", "_options.PlayFirst" })
@@ -178,6 +187,21 @@ internal static class ProbeIsolationTests
             Assert.Contains("artifacts\\probe-publish\\win-x64\\Momoka.exe", selfcheck);
             Assert.Contains("Momoka.Probes=1", selfcheck);
             Assert.Contains("Momoka.SelfCheckIsolation", selfcheck);
+
+            var isolation = Read("tools/test-probe-isolation.ps1");
+            Assert.Contains("ReadToEndAsync()", isolation);
+            Assert.True(
+                isolation.IndexOf("ReadToEndAsync()", StringComparison.Ordinal)
+                < isolation.IndexOf("WaitForExit(15000)", StringComparison.Ordinal),
+                "失败关闭回归必须先异步读流再等退出，避免挂死时同步 ReadToEnd() 永久阻塞");
+
+            var selfcheckRegression = Read("tools/test-selfcheck-diff.ps1");
+            Assert.DoesNotContain("[char]23", selfcheckRegression);
+            Assert.Contains("$isolationKey = 'Momoka.SelfCheckIsolation'", selfcheckRegression);
+            Assert.Contains("[char]$isolationKey.Length", selfcheckRegression);
+
+            var fixtureScan = Read("tools/verify-publish.ps1");
+            Assert.Contains("Get-ChildItem -LiteralPath $fixtureDirectory -File -Force -Recurse", fixtureScan);
         });
     }
 

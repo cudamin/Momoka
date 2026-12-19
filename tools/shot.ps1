@@ -27,7 +27,7 @@ $ErrorActionPreference = "Stop"
 function Resolve-ShotExecutable([string]$Executable, [string]$RepositoryRoot, [string]$Arguments = '', [switch]$Attach) {
     if ($Attach) { return $null }
     $path = if ([string]::IsNullOrWhiteSpace($Executable)) {
-        if ($Arguments -match '(?:^|[\s,])(?:--show-|--probe-|--play(?:\s|$|=)|--theme(?:\s|=)|--dump-ui\b|--hide-cursor\b|--navigation-timing\b|--scroll-(?:end|half)\b|--self-check\b)') {
+        if ($Arguments -match '(?:^|[\s,])[-/]+(?:show-|probe-|play(?:\s|$|=)|theme(?:\s|$|=)|dump-ui\b|hide-cursor\b|navigation-timing\b|scroll-(?:end|half)\b|self-check\b)') {
             Join-Path $RepositoryRoot 'artifacts/probe-publish/win-x64/Momoka.exe'
         } else {
             Join-Path $RepositoryRoot 'artifacts/publish/win-x64/Momoka.exe'
