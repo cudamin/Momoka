@@ -2,6 +2,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 

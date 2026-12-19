@@ -153,7 +153,7 @@ namespace Momoka.Shell.Media
     }
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     // These command fixtures have no browse Frame or artwork presentation lifecycle.
     internal static class BrowsePresentation
@@ -161,7 +161,10 @@ namespace Momoka.Shell.Views
         internal static Task WaitForImagesAsync() => Task.CompletedTask;
         internal static Task WaitForImagesAsync(object owner) => Task.CompletedTask;
     }
+}
 
+namespace Momoka.Shell.Views
+{
     // 这一套夹具没有悬停面板，也就没有徽标/片名的交接；这一句什么也不接。
     internal static class PreviewHeadingTransition
     {

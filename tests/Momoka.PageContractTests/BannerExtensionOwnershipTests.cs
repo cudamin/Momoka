@@ -77,7 +77,7 @@ internal static partial class BannerCacheTests
     }
 
     private static string Mark(bool extended) => extended ? "|extended" : "|original";
-    private static string Key(Momoka.Shell.Views.BannerSlide slide, bool extended) =>
+    private static string Key(Momoka.Shell.Presentation.BannerSlide slide, bool extended) =>
         BannerBackdropCache.Key(slide.Item.Source!.Connection, ItemArtwork.Banner(slide.Item)!.Value, 1280, extended);
 }
 #endif

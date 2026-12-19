@@ -13,6 +13,7 @@
 | Shell.Services 不依赖 Views | 服务层不回头摸视图 |
 | Shell.Media 不依赖 Views | 同上，媒体层 |
 | Shell.Windowing 不依赖 Views | 同上，窗口层 |
+| Shell.ViewModels 不依赖 Views | 同上，视图模型；呈现/导航契约统一走 `Momoka.Shell.Presentation` |
 | Core 的程序集引用只有框架 | 直接读引用表：Core 只允许 `System.*`、`Microsoft.Win32.Primitives`、`netstandard`、`mscorlib`，防止悄悄拖进 NuGet 运行时包 |
 
 这里只登记当前代码能守住且有明确反例的约束。

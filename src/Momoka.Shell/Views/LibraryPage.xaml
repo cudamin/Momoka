@@ -23,6 +23,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
     xmlns:local="using:Momoka.Shell.Views"
+    xmlns:presentation="using:Momoka.Shell.Presentation"
     xmlns:tkcontrols="using:CommunityToolkit.WinUI.Controls"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
@@ -97,7 +98,7 @@
 
         <!-- 一排卡里的一张。Button 保留点击、键盘激活和焦点框；三态底色一律透明，卡片自己的悬停由
              PosterCard 画（与主页同一份写法）。 -->
-        <DataTemplate x:Key="ShelfCardTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="ShelfCardTemplate" x:DataType="presentation:CardItem">
             <Button
                 AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
                 Background="Transparent"
@@ -168,7 +169,7 @@
             </StackPanel>
         </DataTemplate>
 
-        <DataTemplate x:Key="PosterTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="PosterTemplate" x:DataType="presentation:CardItem">
             <!-- ItemContainer, not a Button in a Border: it is the one element that gives an
                  ItemsView child its hover state, keyboard focus and invoke handling for free. -->
             <ItemContainer x:Name="PosterContainer" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
@@ -195,7 +196,7 @@
 
         <!-- 缩略图视图：16:9 宽卡。PosterCard 本身就支持宽幅（CardItem 的 wide 决定取剧照优先），
              这里只需要让卡片以自己的宽高绘制 —— 数据驱动，模板零分支。 -->
-        <DataTemplate x:Key="ThumbTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="ThumbTemplate" x:DataType="presentation:CardItem">
             <ItemContainer x:Name="ThumbContainer" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}">
                 <ItemContainer.Resources>
                     <HorizontalAlignment x:Key="ItemContainerCheckboxHorizontalAlignment">Left</HorizontalAlignment>
@@ -253,7 +254,7 @@
         <!-- 列表视图：EpisodeRow —— 详情页单集列表的同一个行控件，列表视图就是那个样子：左小图
              右标题/信息行/简介。ItemContainer 提供悬浮/焦点/调用；右键菜单和另外两个模板一样挂在
              行上 —— 行的悬浮层只有一个播放键，已观看/收藏/更多都在这个菜单里。 -->
-        <DataTemplate x:Key="ListTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="ListTemplate" x:DataType="presentation:CardItem">
             <ItemContainer>
                 <local:EpisodeRow
                     ActionRequested="OnCardActionRequested"
@@ -277,7 +278,7 @@
 
         <!-- 表格的一行：每一格由 CardItem 算好（文字 + 列宽），这里只负责摆出来。列头在
              LibraryPage.BuildTableHeader 里用同一份宽度生成，两处不会各算一套。 -->
-        <DataTemplate x:Key="TableRowTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="TableRowTemplate" x:DataType="presentation:CardItem">
             <ItemContainer>
                 <Grid Padding="12,0" MinHeight="44" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,0,0,1">
                     <ItemsControl ItemsSource="{x:Bind Cells}">
@@ -287,7 +288,7 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="local:CardCell">
+                            <DataTemplate x:DataType="presentation:CardCell">
                                 <TextBlock
                                     Width="{x:Bind Width}"
                                     Padding="0,0,12,0"

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

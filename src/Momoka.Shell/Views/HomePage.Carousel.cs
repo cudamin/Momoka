@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

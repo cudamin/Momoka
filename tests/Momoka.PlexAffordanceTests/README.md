@@ -73,7 +73,7 @@ if ($LASTEXITCODE -ne 0) { throw '状态兼容专项编译失败' }
 & $sdk run --project 'tests\Momoka.ItemUserStateOrderTests\Momoka.ItemUserStateOrderTests.csproj' -c Release --no-build --no-restore
 
 $env:Configuration = 'Release'
-& $sdk format whitespace 'src\Momoka.Shell\Momoka.Shell.csproj' --verify-no-changes --no-restore --include "$tree\src\Momoka.Shell\Views\CardItem.cs" "$tree\src\Momoka.Shell\Views\ItemCommands.cs" "$tree\src\Momoka.Shell\Views\DetailPage.xaml.cs" "$tree\src\Momoka.Shell\ViewModels\DetailViewModel.cs" --verbosity diagnostic
+& $sdk format whitespace 'src\Momoka.Shell\Momoka.Shell.csproj' --verify-no-changes --no-restore --include "$tree\src\Momoka.Shell\Presentation\CardItem.cs" "$tree\src\Momoka.Shell\Views\ItemCommands.cs" "$tree\src\Momoka.Shell\Views\DetailPage.xaml.cs" "$tree\src\Momoka.Shell\ViewModels\DetailViewModel.cs" --verbosity diagnostic
 & $sdk format whitespace 'tests\Momoka.PlexAffordanceTests\Momoka.PlexAffordanceTests.csproj' --verify-no-changes --no-restore --include "$tree\tests\Momoka.PlexAffordanceTests\PlexAffordanceTests.cs" "$tree\tests\Momoka.PlexAffordanceTests\PlexAffordanceFixture.cs" "$tree\tests\Momoka.PlexAffordanceTests\GenrePageContract.cs" "$tree\tests\Momoka.PlexAffordanceTests\InlineBoundaries.cs" --verbosity detailed
 node 'tools\scan-automation-ids.js'
 git diff --check

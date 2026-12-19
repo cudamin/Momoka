@@ -291,8 +291,8 @@ internal static class DetailDeferredCardsTests
             _images = new(_session, paths.ImageCacheDirectory);
             var assembly = typeof(ShellFixture).GetField("_viewModel", Members)!.GetValue(shell) as Type;
             var shellAssembly = assembly!.Assembly;
-            _actions = DispatchProxy.Create(shellAssembly.GetType("Momoka.Shell.Views.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
-            _cardType = shellAssembly.GetType("Momoka.Shell.Views.CardItem", true)!;
+            _actions = DispatchProxy.Create(shellAssembly.GetType("Momoka.Shell.Presentation.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
+            _cardType = shellAssembly.GetType("Momoka.Shell.Presentation.CardItem", true)!;
             Vm = Activator.CreateInstance(shellAssembly.GetType("Momoka.Shell.ViewModels.DetailViewModel", true)!)!;
             _detail = Scope.Bind(DetailReadTransport.Episode(1500));
             if (type == EmbyItemType.Series) _detail = Scope.Bind(new EmbyItem { Id = "series", Name = "长剧", Type = type });

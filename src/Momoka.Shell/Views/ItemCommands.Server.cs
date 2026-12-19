@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

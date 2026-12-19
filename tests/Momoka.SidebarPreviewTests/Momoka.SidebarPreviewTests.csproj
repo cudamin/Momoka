@@ -21,6 +21,7 @@
     <Using Include="Microsoft.UI.Xaml.Controls" />
     <Using Include="Microsoft.UI.Xaml.Media" />
     <Using Include="Microsoft.UI.Dispatching" />
+    <Using Include="Momoka.Shell.Presentation" />
   </ItemGroup>
   <!-- Compile the complete production partial; substitute only its monotonic clock read.
        HWND, pointer, dispatcher, bitmap and playback endpoints are inert fixture boundaries. -->

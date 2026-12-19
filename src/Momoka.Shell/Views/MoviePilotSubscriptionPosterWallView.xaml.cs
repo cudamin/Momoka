@@ -4,6 +4,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

@@ -50,13 +50,16 @@ namespace Microsoft.UI.Xaml.Controls
     }
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     public interface IShellActions
     {
         void ShowMoviePilotHistoryAction(EmbySessionScope scope, EmbyItem item, MoviePilotHistoryAction action);
     }
+}
 
+namespace Momoka.Shell.Views
+{
     public sealed partial class ShellPage : FrameworkElement, IShellActions
     {
         private readonly MoviePilotService? _moviePilotService;

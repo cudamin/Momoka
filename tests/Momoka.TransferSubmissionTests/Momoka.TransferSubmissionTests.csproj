@@ -15,4 +15,7 @@
     <Compile Include="..\Momoka.Tests\MoviePilotTransferSubmissionTests.cs" Link="MoviePilotTransferSubmissionTests.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Presentation" />
+  </ItemGroup>
 </Project>

@@ -5,8 +5,9 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Media;
+using Momoka.Shell.Views;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// One slide of the home page's carousel: what it says, and the two pictures it says it over.

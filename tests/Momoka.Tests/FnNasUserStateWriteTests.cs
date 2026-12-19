@@ -267,7 +267,7 @@ internal static class FnNasUserStateWriteTests
     private static object PrepareDetail(SettingsPageStateTests.ShellFixture shell, State state, EmbyItem item, out FnNasStateActionsProxy actions)
     {
         var vm = shell.NewRow("DetailViewModel");
-        var contract = vm.GetType().Assembly.GetType("Momoka.Shell.Views.IShellActions", throwOnError: true)!;
+        var contract = vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.IShellActions", throwOnError: true)!;
         actions = (FnNasStateActionsProxy)DispatchProxy.Create(contract, typeof(FnNasStateActionsProxy));
         var request = Activator.CreateInstance(vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!, nonPublic: true)!;
         request.GetType().GetProperty("Item")!.SetValue(request, item);

@@ -10,6 +10,7 @@ using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 using Momoka.Updates;
 using Windows.System;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

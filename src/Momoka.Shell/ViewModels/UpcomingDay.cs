@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Momoka.Emby;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 

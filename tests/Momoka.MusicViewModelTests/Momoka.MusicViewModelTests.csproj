@@ -91,5 +91,6 @@
     <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
     <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
     <Using Include="Momoka.Shell.Localization" />
+    <Using Include="Momoka.Shell.Presentation" />
   </ItemGroup>
 </Project>

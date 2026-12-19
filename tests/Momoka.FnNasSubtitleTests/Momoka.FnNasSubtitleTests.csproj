@@ -55,4 +55,7 @@
         OutputSource="$(IntermediateOutputPath)FnNasSubtitleCallerHelpers.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)FnNasSubtitleCallerHelpers.g.cs" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Presentation" />
+  </ItemGroup>
 </Project>

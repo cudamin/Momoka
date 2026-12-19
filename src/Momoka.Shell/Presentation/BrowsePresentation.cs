@@ -5,9 +5,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
+using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>每次导航独立选择呈现方式；首帧与图片门控不依赖动效完成。</summary>
 internal enum BrowseMotion

@@ -4,8 +4,9 @@ using Microsoft.UI.Xaml;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
+using Momoka.Shell.Views;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>主页两排订阅共用一次读取和一套连接生命周期；只在进入、手动刷新或连接恢复时读取。</summary>
 internal sealed class MoviePilotHomeSubscriptions

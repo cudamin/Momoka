@@ -6,7 +6,7 @@ using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     // Only the presentation boundary is controlled. Production card, slide, HTTP/store and caches execute.
     internal static class BrowsePresentation

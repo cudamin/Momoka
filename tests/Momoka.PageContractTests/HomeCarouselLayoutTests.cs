@@ -229,7 +229,7 @@ internal static class HomeCarouselLayoutTests
             Assert.Contains("slide.SetLeftExtension(layout != CarouselLayout.Store)", banner);
             Assert.Contains("slide.SetLeftExtension(_layout != CarouselLayout.Store)", banner);
 
-            var slide = Source("Momoka.Shell/Views/BannerSlide.cs");
+            var slide = Source("Momoka.Shell/Presentation/BannerSlide.cs");
             Assert.Contains("internal void SetLeftExtension(bool enabled)", slide);
             Assert.Contains("var extendLeft = _extendLeft;", slide);
             Assert.Contains("DecodePixelsAsync(bytes, PictureWidth, extendLeft, cts.Token)", slide);

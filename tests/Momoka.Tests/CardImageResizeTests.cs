@@ -26,7 +26,7 @@ internal static class CardImageResizeTests
         Test("飞牛列表首图：目录拼图到达及释放会更新单图投影，普通海报不受影响", () =>
         {
             var item = new Momoka.Emby.EmbyItem { Id = "folder", Type = Momoka.Emby.EmbyItemType.Folder };
-            var card = new Momoka.Shell.Views.CardItem(item, null!, 170, navigate: () => { });
+            var card = new Momoka.Shell.Presentation.CardItem(item, null!, 170, navigate: () => { });
             var property = card.GetType().GetProperty("RowPoster");
             Assert.True(property is not null, "列表行缺少目录封面首图投影");
             var changes = new List<string?>();

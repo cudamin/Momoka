@@ -271,4 +271,7 @@
       <Compile Include="$(IntermediateOutputPath)CompactImagesProbe.g.cs" />
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Presentation" />
+  </ItemGroup>
 </Project>

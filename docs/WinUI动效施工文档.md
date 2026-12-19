@@ -58,7 +58,7 @@
 | 详情的剧季、类似作品 | 为新卡片准备，旧页退出不能撤销新票据 | [DetailPage.xaml.cs](../src/Momoka.Shell/Views/DetailPage.xaml.cs)，`OnCardClicked`、`OnCardActionRequested` |
 | 演职人员到人物页 | PersonTransition 只做前进；目标先接来源照片 | [PersonTransition.cs](../src/Momoka.Shell/Views/PersonTransition.cs)，Prepare、Attach、TryStart |
 | 详情返回 | 源页和源卡仍有效、同项同图时尝试 Direct 返回 | [CardDetailTransition.cs](../src/Momoka.Shell/Views/CardDetailTransition.cs)，BeginReturn、CompleteReturn |
-| 导航协调 | 关联成功不叠普通页面淡入，失败恢复普通呈现 | [BrowsePresentation.cs](../src/Momoka.Shell/Views/BrowsePresentation.cs)，ResolveConnectedMotion；[ShellPage.xaml.cs](../src/Momoka.Shell/Views/ShellPage.xaml.cs)，构造函数的 Frame 事件 |
+| 导航协调 | 关联成功不叠普通页面淡入，失败恢复普通呈现 | [BrowsePresentation.cs](../src/Momoka.Shell/Presentation/BrowsePresentation.cs)，ResolveConnectedMotion；[ShellPage.xaml.cs](../src/Momoka.Shell/Views/ShellPage.xaml.cs)，构造函数的 Frame 事件 |
 
 当前前进保留平台默认配置，没有自设固定播放时长。前进等待目标就绪的 700ms、启动后的完成观察 1200ms，以及返回路径的 1200ms 观察/取消期限，都是生命周期保护参数，不能写成动画播放时长。
 

@@ -5,6 +5,7 @@ using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using CardMetrics = Momoka.Infrastructure.CardSize;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 

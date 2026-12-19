@@ -85,7 +85,7 @@ internal sealed class ShellRuntime
     public object New(string name) => Activator.CreateInstance(Type(name), nonPublic: true)!;
     public object Card(EmbyItem item, EmbyImageStore images)
     {
-        var constructor = Type("Momoka.Shell.Views.CardItem").GetConstructors().Single();
+        var constructor = Type("Momoka.Shell.Presentation.CardItem").GetConstructors().Single();
         return constructor.Invoke(constructor.GetParameters().Select(parameter => parameter.Name switch
         {
             "item" => (object)item,

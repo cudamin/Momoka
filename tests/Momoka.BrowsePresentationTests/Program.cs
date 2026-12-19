@@ -514,7 +514,7 @@ internal static class Program
         return Run();
     }
 
-    private static Type Production => Assembly.GetExecutingAssembly().GetType("Momoka.Shell.Views.BrowsePresentation")
+    private static Type Production => Assembly.GetExecutingAssembly().GetType("Momoka.Shell.Presentation.BrowsePresentation")
         ?? throw new AssertionException("Current production BrowsePresentation is missing");
 
     private static Task Gate() => (Task)Production.GetMethod("WaitForImagesAsync", BindingFlags.Static | BindingFlags.NonPublic, [])!.Invoke(null, null)!;

@@ -3,7 +3,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Media;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 public sealed partial class CardItem
 {

@@ -425,6 +425,10 @@ namespace Momoka.Shell.Views
         public static event Action? PreferenceChanged { add => Handlers += value; remove => Handlers -= value; }
         public static void Change(bool value) { Preference = value; Handlers?.Invoke(); }
     }
+}
+
+namespace Momoka.Shell.Presentation
+{
     public static class BrowsePresentation
     {
         public static List<(Microsoft.UI.Xaml.Controls.Frame Frame, bool Started)> Results { get; } = [];

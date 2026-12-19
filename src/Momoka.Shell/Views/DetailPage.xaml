@@ -17,6 +17,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
+    xmlns:presentation="using:Momoka.Shell.Presentation"
     xmlns:emby="using:Momoka.Emby"
     Background="Transparent">
 
@@ -118,7 +119,7 @@
         <!-- 卡片：单集、季、推荐都用这一个 —— 普通海报卡，有悬浮播放键（有未看集时可整季续播）、
              右键菜单、已看角标。三处的点击都只是「打开这张卡的条目」，所以一个模板一个处理器。
              Background 只管常态；悬停与按压的模板画刷也保持透明，反馈由 PosterCard 自己提供。 -->
-        <DataTemplate x:Key="CardTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="CardTemplate" x:DataType="presentation:CardItem">
             <Button
                 AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
                 AutomationProperties.ItemStatus="{x:Bind local:PosterCard.EpisodeStatus(IsCurrentEpisode), Mode=OneWay}"
@@ -143,7 +144,7 @@
              CanFavorite 仍按 TracksUserState 收着）；但右键菜单按人物排：收藏、编辑元数据、修改照片、
              识别、刷新，合集和删除仍不出现。人物页自己有一颗收藏的心（见 PersonViewModel）。没有服务器
              身份的 Plex 署名仍是死的，没有 Button，自然也没有菜单。水洗底同上压掉。 -->
-        <DataTemplate x:Key="PersonTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="PersonTemplate" x:DataType="presentation:CardItem">
             <Grid>
                 <Button
                     AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
@@ -178,7 +179,7 @@
 
              两个 Stretch 都得写：Button 默认把内容居中并只要内容那么宽，不写的话一行只在页面
              中间占着剧照加文字的宽度，右边一大片点不着，也对不齐。 -->
-        <DataTemplate x:Key="EpisodeRowTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="EpisodeRowTemplate" x:DataType="presentation:CardItem">
             <Button
                 Background="Transparent"
                 BorderThickness="0"

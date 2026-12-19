@@ -112,7 +112,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("未跟踪的原生库", "libmpv-2.dll", "ReparsePoint", "隐式依赖", "记录缺件及受阻的检查"),
         ),
         "分层与代码风格": (
-            ("禁止 Core 引用 Shell", "框架外运行时", "Windowing 禁止回依赖 Views", "架构专项"),
+            ("禁止 Core 引用 Shell", "框架外运行时", "ViewModels 禁止回依赖 Views", "架构专项"),
             ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
             ("ViewModel 行数预算由", "DevelopmentStructureTests", "登记[源码结构]"),
             ("文本编码与行尾由", "tools/check-diff.ps1", "tools/check-scripts.ps1"),

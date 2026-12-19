@@ -9,6 +9,7 @@ using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

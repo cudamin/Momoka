@@ -9,7 +9,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Media;
 
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// One poster card's worth of state: what to draw, and the artwork once it has arrived.

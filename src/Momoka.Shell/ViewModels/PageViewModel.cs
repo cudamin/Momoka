@@ -31,7 +31,7 @@ internal delegate Task<bool> ConfirmRequest(string title, string message, string
 /// cannot drift from its element, and it can be read in a test.
 /// </para>
 /// <para>
-/// Public, like <see cref="Views.CardItem"/>, because <c>x:Bind</c> compiles against the type by name.
+/// Public, like <see cref="Presentation.CardItem"/>, because <c>x:Bind</c> compiles against the type by name.
 /// Nothing about the shell's own plumbing appears on this surface — a derived view model keeps the
 /// services it needs in private fields and takes them through an <c>internal</c> method — so making the
 /// type visible to XAML does not make the container visible to anything else.
@@ -100,7 +100,7 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Visibility rather than a bool plus a converter, which is the choice
-    /// <see cref="Views.CardItem"/> already made and for the same reason: a converter per flag is a
+    /// <see cref="Presentation.CardItem"/> already made and for the same reason: a converter per flag is a
     /// file per flag, and <c>[NotifyPropertyChangedFor]</c> is what makes the derived form safe —
     /// the generator raises this property's change notification from <see cref="Busy"/>'s setter, so
     /// the pair cannot come apart the way a hand-written <c>Raise()</c> list can.

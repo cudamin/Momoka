@@ -130,7 +130,7 @@ internal static class HomeLibraryCoverStaticTests
         });
         Test("主页媒体库静态封面：九宫格图片取齐后一次发布", () =>
         {
-            var source = Source("CardItem.HomeLibraryCover.cs");
+            var source = PresentationSource("CardItem.HomeLibraryCover.cs");
             Assert.Contains("var arrived = new List<BitmapImage>();", source);
             Assert.Contains("先攒齐再一次性通知", source);
             var guard = source.IndexOf("if (!Current() || !_wanted || arrived.Count == 0) return;", StringComparison.Ordinal);
@@ -150,12 +150,14 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("MoviePilotLibraryArtwork.CoverPosters", subscriptions);
             Assert.Contains("MoviePilotLibraryEntry", subscriptions);
             Assert.Contains("_settledLibraryRows.Add(load.Row.Key)", Read("src/Momoka.Shell/ViewModels/HomeViewModel.cs"));
-            Assert.Contains("if (_homeLibraryCoverFromOwner) return;", Source("CardItem.cs"));
+            Assert.Contains("if (_homeLibraryCoverFromOwner) return;", PresentationSource("CardItem.cs"));
             Assert.Contains("LoadTilesAsync", Read("src/Momoka.Shell/Media/MoviePilotLibraryCoverLoader.cs"));
         });
     }
 
     private static string Source(string file) => Read("src/Momoka.Shell/Views", file);
+
+    private static string PresentationSource(string file) => Read("src/Momoka.Shell/Presentation", file);
 
     private static string ViewModelSource(string file) => Read("src/Momoka.Shell/ViewModels", file);
 

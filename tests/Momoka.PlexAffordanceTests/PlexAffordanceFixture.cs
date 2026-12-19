@@ -318,7 +318,7 @@ internal sealed class ShellAssembly
     }
     public Type Type(string name) => _assembly.GetType("Momoka.Shell." + name, throwOnError: true)!;
     public object NewViewModel() => Activator.CreateInstance(Type("ViewModels.DetailViewModel"))!;
-    public PlexActionsProxy Actions() => (PlexActionsProxy)DispatchProxy.Create(Type("Views.IShellActions"), typeof(PlexActionsProxy));
+    public PlexActionsProxy Actions() => (PlexActionsProxy)DispatchProxy.Create(Type("Presentation.IShellActions"), typeof(PlexActionsProxy));
     public static object? Invoke(object target, string name, params object?[] args)
     {
         var method = target.GetType().GetMethod(name, Members) ?? throw new AssertionException("缺少真实入口：" + name);

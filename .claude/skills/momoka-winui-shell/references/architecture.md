@@ -4,7 +4,7 @@ Read only for the affected code path. Policy is in [CLAUDE.md](../../../../CLAUD
 
 ## Layering
 
-- `src/Momoka.Core` holds framework-independent domain rules. Shell Services, Media and Windowing must not depend back on Views, and production projects must not reference test projects. The project files are authoritative for packages and versions; do not carry an old package story from this skill.
+- `src/Momoka.Core` holds framework-independent domain rules. Shell Services, Media, Windowing and ViewModels must not depend back on Views (shared presentation/navigation contracts live in `Presentation/`), and production projects must not reference test projects. The project files are authoritative for packages and versions; do not carry an old package story from this skill.
 - `tests/Momoka.Tests` references Core and compile-links selected framework-free Shell sources. `tests/Momoka.PageContractTests` compile-links selected page code-behind and view models with boundary substitutes. Neither establishes real WinUI layout, input, rendering or `Frame` history; read their READMEs and runners before extending them.
 
 ## Registration and ownership

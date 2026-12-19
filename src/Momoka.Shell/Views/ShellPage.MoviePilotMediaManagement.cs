@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

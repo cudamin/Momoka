@@ -50,7 +50,7 @@ namespace Momoka.Shell
             internal Task SelectAsync() => Task.CompletedTask;
             public void Dispose() => _environment.Dispose();
         }
-        private sealed class TitleActions : Views.IShellActions
+        private sealed class TitleActions : Presentation.IShellActions
         {
             internal int Plays => 0;
             public void Notify(string message, InfoBarSeverity severity) => throw new InvalidOperationException("Title probe cannot notify");

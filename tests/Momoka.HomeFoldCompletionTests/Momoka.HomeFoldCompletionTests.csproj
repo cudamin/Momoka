@@ -120,7 +120,7 @@
             BannerSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\HomeBanner.xaml.cs"
             CountdownSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\HomeBanner.Countdown.cs"
             PosterSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\PosterCard.xaml.cs"
-            CardSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\CardItem.cs"
+            CardSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Presentation\CardItem.cs"
             EpisodeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\EpisodeRow.xaml.cs"
             ProbeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.HomeFold.cs"
             ResumeRemovalSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\ResumeRemoval.cs"
@@ -129,4 +129,7 @@
             <Compile Include="$(IntermediateOutputPath)HomeFoldPage.g.cs" />
         </ItemGroup>
     </Target>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Presentation" />
+  </ItemGroup>
 </Project>

@@ -3,8 +3,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Playback;
-using Momoka.Shell.Presentation;
-namespace Momoka.Shell.Views;
+namespace Momoka.Shell.Presentation;
 
 /// <summary>
 /// The small set of actions that a page or view model can ask of the browsing shell. Navigation payloads

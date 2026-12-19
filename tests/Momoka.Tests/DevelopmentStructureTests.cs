@@ -32,7 +32,7 @@ internal static class DevelopmentStructureTests
                 ("Controls.Primitives", "ShellNavigationProbe.DanmakuSend.cs"),
                 ("Hosting", "Views/DetailPage.StickyHeader.cs"),
                 ("Input", "ShellNavigationProbe.AniBt.cs"),
-                ("Media.Animation", "Views/BrowsePresentation.cs"),
+                ("Media.Animation", "Presentation/BrowsePresentation.cs"),
                 ("Media.Imaging", "Media/BannerBackdropCache.cs"),
                 ("Navigation", "Views/DashboardPage.xaml.cs")
             })

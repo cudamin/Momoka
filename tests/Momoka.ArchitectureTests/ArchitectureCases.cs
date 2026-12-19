@@ -4,11 +4,11 @@ using NetArchTest.Rules;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 把 CLAUDE.md 里「Core 不依赖 UI 框架」「Shell 的服务层不回头摸视图」这些句子变成一扫就红的东西。
+/// 把 CLAUDE.md 里「Core 不依赖 UI 框架」「Shell 的服务层/媒体层/窗口层/视图模型不回头摸视图」这些句子
+/// 变成一扫就红的东西。
 ///
-/// 每条规则都先在这棵树上跑过：当前全部通过，不是照搬别人的架构模板。规则只收真实存在、并且
-/// 有明确反例方向的东西——「ViewModels 不许 using Views」这类会在这里立刻红掉十几处，说明它是
-/// 一次重构的目标，不是一条今天就能守住的线，所以没有写进来。
+/// 每条规则都先在这棵树上跑过：当前全部通过，不是照搬别人的架构模板。规则只收真实存在、并且有明确
+/// 反例方向的东西。
 ///
 /// 失败信息必须能直接干活：类型全名 + NetArchTest 给出的依赖解释，而不是只说「有条规则没过」。
 /// </summary>
@@ -81,6 +81,12 @@ internal static class ArchitectureCases
         TestHarness.Test("架构：Shell.Windowing 不依赖 Views", () =>
             Pass("窗口层依赖了视图",
                 shell.That().ResideInNamespaceMatching("^Momoka\\.Shell\\.Windowing")
+                    .ShouldNot().HaveDependencyOnAny("Momoka.Shell.Views"),
+                requireSelection: true));
+
+        TestHarness.Test("架构：Shell.ViewModels 不依赖 Views", () =>
+            Pass("视图模型依赖了视图",
+                shell.That().ResideInNamespaceMatching("^Momoka\\.Shell\\.ViewModels")
                     .ShouldNot().HaveDependencyOnAny("Momoka.Shell.Views"),
                 requireSelection: true));
 
