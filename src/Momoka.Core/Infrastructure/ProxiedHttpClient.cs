@@ -10,7 +10,7 @@ internal sealed class ProxiedHttpClient(string owner, HttpMessageHandler? handle
     private readonly Func<string?>? _readProxyServer = handler is null ? readProxyServer : null;
     private Connection? _current = new(createHttp(handler ?? CreateHandler(null)), null);
 
-    private static SocketsHttpHandler CreateHandler(string? proxy) => new()
+    internal static SocketsHttpHandler CreateHandler(string? proxy) => new()
     {
         AllowAutoRedirect = false,
         UseCookies = false,

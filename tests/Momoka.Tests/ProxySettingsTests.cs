@@ -105,6 +105,16 @@ internal static class ProxySettingsTests
             Assert.Equal("", live.Network.ProxyServer);
         });
 
+        TestHarness.Test("代理：Bangumi 同步默认传输固定不跟随重定向且不带 Cookie", () =>
+        {
+            using var handler = ProxiedHttpClient.CreateHandler("127.0.0.1:1080");
+            Assert.False(handler.AllowAutoRedirect);
+            Assert.False(handler.UseCookies);
+            Assert.Null(handler.Credentials);
+            var proxy = (WebProxy)handler.Proxy!;
+            Assert.Equal("http://127.0.0.1:1080/", proxy.Address!.ToString());
+        });
+
         TestHarness.Test("代理：注入传输不读代理，关闭 AniBT 中止当前请求，Bangumi 等最后一项完成", async () =>
         {
             static string UnexpectedProxy() => throw new InvalidOperationException("不应读取系统设置");

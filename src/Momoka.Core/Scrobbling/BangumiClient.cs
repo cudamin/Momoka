@@ -16,14 +16,15 @@ public sealed class BangumiClient : IDisposable
     private const int MaxResponseBytes = 2 * 1024 * 1024;
     private const int SearchLimit = 20;
     private static readonly Uri ApiRoot = new("https://api.bgm.tv/");
-    private readonly HttpClient _http;
-    private readonly bool _ownsHttp;
+    private readonly HttpClient? _http;
+    private readonly ProxiedHttpClient? _connections;
 
-    public BangumiClient(HttpClient? http = null)
+    public BangumiClient(HttpClient? http = null, Func<string?>? readProxyServer = null)
     {
-        _ownsHttp = http is null;
-        _http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-        { Timeout = TimeSpan.FromSeconds(20) };
+        _http = http;
+        if (http is null)
+            _connections = new(nameof(BangumiClient), null, readProxyServer,
+                handler => new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) });
     }
 
     public async Task<ScrobblingSubject> SubjectAsync(long id, string token, CancellationToken cancellationToken) =>
@@ -248,8 +249,27 @@ public sealed class BangumiClient : IDisposable
             request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(payload));
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         }
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (_connections is null)
+            return await SendCoreAsync(_http!, request, method, allowNotFound, expectJson, cancellationToken).ConfigureAwait(false);
+        var connection = _connections.Acquire();
+        try
+        {
+            return await SendCoreAsync(connection.Http, request, method, allowNotFound, expectJson, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _connections.Release(connection);
+        }
+    }
+
+    private static async Task<JsonDocument?> SendCoreAsync(HttpClient http, HttpRequestMessage request,
+        HttpMethod method, bool allowNotFound, bool expectJson, CancellationToken cancellationToken)
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (allowNotFound && response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            throw new HttpRequestException($"Bangumi 请求失败（HTTP {(int)response.StatusCode}）", null, response.StatusCode);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Bangumi 请求失败（HTTP {(int)response.StatusCode}）", null, response.StatusCode);
         if (method != HttpMethod.Get && !expectJson) return null;
@@ -273,5 +293,5 @@ public sealed class BangumiClient : IDisposable
         token.ThrowIfCancellationRequested();
         if (!allowed()) throw new OperationCanceledException("同步配置已改变", token);
     }
-    public void Dispose() { if (_ownsHttp) _http.Dispose(); }
+    public void Dispose() => _connections?.Close(cancelPending: false);
 }
