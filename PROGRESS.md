@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-19 Shell 呈现/导航契约迁入 Presentation 与 ViewModels 边界守卫（T2a）
+
+- **用户令与范围。** 用户要求按《Momoka 架构后续演进任务方案》继续推进，本轮完成 T2a：解除 Shell `ViewModels → Views` 反向耦合，不改业务行为、不发布。
+- **第一提交（`2fffc5ae`）。** 将 6 个纯导航/布局契约迁入 `src/Momoka.Shell/Presentation`：`LibraryRequest`、`DetailRequest`、`MoviePilotCalendarLayout`、`PersonRequest` 整文件移动；`CardAction` 从 `PosterCard.xaml.cs`、`PickedFnNasPlaylist` 从 `FnNasPlaylistFile.cs` 拆出。Shell 与探针补 `using Momoka.Shell.Presentation;`，ViewModels 的 `Views.*` 引用改为 `Presentation.*`；浅层测试链接路径与反射类型名同步，旧 CardAction 提取夹具改为链接新文件并继续从 PosterCard 提取事件参数。
+- **第二提交（`9a2705c7`）。** 将 `CardItem`（含 `CardCell`，连同 partial）、`IShellActions`（含 `TitleStrip`）、`BannerSlide`、`MoviePilotHomeSubscriptions`（含 `MoviePilotHomeRow`）与 `BrowsePresentation`（含 `BrowseMotion`）迁入 `Momoka.Shell.Presentation`。5 个页面 XAML 增加 Presentation 命名空间并切换 `x:DataType`；切片/链接测试工程同步源文件路径、反射类型名、边界替身命名空间及 Presentation 全局 using；`HomeLibraryCoverStaticTests` 与 `SidebarPreviewTests` 的源码扫描/提取边界同步。
+- **架构守卫与文档。** `tests/Momoka.ArchitectureTests/ArchitectureCases.cs` 新增「Shell.ViewModels 不依赖 Views」规则（`requireSelection: true`），删除旧豁免注释；README 登记规则；`docs/rules/架构与代码规范.md`、`docs/源码结构.md`、`.claude/skills/momoka-winui-shell/references/architecture.md`、`docs/WinUI动效施工文档.md` 同步；`tools/check-main-tree-policy.py` 自检 token 更新。
+- **验证。** 完整与 `MomokaProbes=false` 两套 Shell Release/x64 构建均 0 警告 0 错误；`Momoka.ArchitectureTests` 在两份 `Momoka.dll` 上均 **11/11**；`Momoka.sln` Release 构建 0 警告 0 错误。受影响的 19 个测试工程均通过：`Momoka.Tests` **5975/5975**、PageContract **549/549**、HomeFoldCompletion **142/142**、FnNasSubtitle **111/111**、TransferSubmission **96/96**、ConnectedAnimation **93/93**、SubtitleDialog **89/89**、PerfListDiagnostics **88/88**、PlexAffordance **85/85**、ItemUserStateOrder **84/84**、SidebarPreview **75/75**、SearchLifetime **62/62**、MusicViewModel **61/61**、CurrentPermissionSnapshot **58/58**、DetailDeleteCommand **51/51**、AniBtEntry **51/51**、MusicArtwork **39/39**、BrowsePresentation **36/36**、NavigationState **30/30**。`check-docs.py` 227 文件 0 断链、`check-agent-docs.py` 0 问题、`check-main-tree-policy.py --self-test` 1002 反例、`check-review-docs.py` 26/26、`check-report-credentials.py` 0 命中、`check-doc-commands.ps1`/`check-diff.ps1` 通过、`dotnet format whitespace --verify-no-changes` 通过。
+- **状态。** 两提交位于本工作树分支 `workbuddy/master-f3d29600`（基线 `9e9650ba`），未合并 `master`、未推送、未发布。T2b 及后续尚未开始。
+
 ## 2026-12-19 仓库对象库修复、历史快照引用清理与 PROGRESS 按月分卷（T1）
 
 - **用户令与范围。** 用户指定《Momoka 架构后续演进任务方案》并要求从 T1 按序推进。T1 只处理 Git 对象库完整性、过期工具引用与工作树清理、`PROGRESS.md` 分卷归档；不改产品代码与探针行为。
