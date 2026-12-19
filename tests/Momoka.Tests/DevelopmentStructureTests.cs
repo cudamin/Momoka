@@ -46,6 +46,16 @@ internal static class DevelopmentStructureTests
             Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()
                 .Any(reference => reference.Name is "Microsoft.WinUI" or "Microsoft.WindowsAppRuntime"));
         });
+        Test("开发结构：Shell 只保留实际消费的 CommunityToolkit 包", () =>
+        {
+            var project = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Momoka.Shell.csproj"));
+            Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.Primitives", project);
+            Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.SettingsControls", project);
+            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Animations\" Version=\"8.2.251219\" />", project);
+            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.2.251219\" />", project);
+            Assert.Contains("<PackageReference Include=\"Microsoft.WindowsAppSDK\" Version=\"1.6.250108002\" ExcludeAssets=\"all\" PrivateAssets=\"all\" />", project);
+            Assert.False(project.Contains("上面三个 Toolkit 包", StringComparison.Ordinal), "依赖注释不能残留已卸载的三个 Toolkit 包说法");
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");
