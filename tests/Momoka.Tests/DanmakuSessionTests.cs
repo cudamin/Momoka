@@ -7,6 +7,7 @@ using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Mpv;
 using static Momoka.Tests.TestHarness;
 
@@ -78,8 +79,9 @@ internal static partial class DanmakuSessionTests
                 MpvDanmakuWire.Translate(new DanmakuCommand.Visibility(false)), "Visibility");
             Same(["script-message", MpvDanmaku.Shown, "yes"],
                 MpvDanmakuWire.Translate(new DanmakuCommand.Shown(true)), "Shown");
-            Same(["script-message", MpvDanmaku.PanelState, """{"action":"close"}"""],
-                MpvDanmakuWire.Translate(new DanmakuCommand.PanelState(3, 2, """{"action":"close"}""")), "PanelState");
+            var panel = SamplePanelState();
+            Same(["script-message", MpvDanmaku.PanelState, MpvDanmaku.SerializePanelState(panel)],
+                MpvDanmakuWire.Translate(new DanmakuCommand.PanelState(3, 2, panel)), "PanelState");
             Same(["script-message", MpvDanmaku.InputState,
                     """{"visible":true,"canSend":true,"busy":false,"context":"0123456789abcdef0123456789abcdef","preserveDraft":true}"""],
                 MpvDanmakuWire.Translate(new DanmakuCommand.InputState(true, true, false,
@@ -99,12 +101,14 @@ internal static partial class DanmakuSessionTests
         {
             var receiver = new RecordingReceiver();
             var wire = new MpvDanmakuWire(receiver);
-            var panel = new DanmakuCommand.PanelState(11, 4, """{"action":"close"}""");
+            var panelState = SamplePanelState();
+            var panel = new DanmakuCommand.PanelState(11, 4, panelState);
             Assert.True(wire.DispatchAsync(panel).GetAwaiter().GetResult());
             Assert.Equal(1, receiver.Guarded.Count);
             Assert.Equal(11L, receiver.Guarded[0].Generation);
             Assert.Equal(4L, receiver.Guarded[0].FileGeneration);
-            Same(["script-message", MpvDanmaku.PanelState, """{"action":"close"}"""], receiver.Guarded[0].Arguments);
+            Same(["script-message", MpvDanmaku.PanelState, MpvDanmaku.SerializePanelState(panelState)],
+                receiver.Guarded[0].Arguments);
 
             var guardedText = new DanmakuCommand.ShowText("提示", 2500, new DanmakuFileTarget(7, null));
             Assert.True(wire.DispatchAsync(guardedText).GetAwaiter().GetResult());
@@ -1116,6 +1120,15 @@ internal static partial class DanmakuSessionTests
         }
     }
 
+    private static DanmakuPanelState SamplePanelState() => new(
+        "0123456789abcdef0123456789abcdef", 7, true, true, "匿名状态", DanmakuSourceMode.Both,
+        [new(0, "弹弹play")], [new(1, "danmu_api")],
+        new DanmakuPanelPreferences(true, true, false, true, true, false, true, true, true, true, true,
+            80, 36, 1, 50, 40, 0, 1, "Microsoft YaHei Semibold", ""),
+        new DanmakuPanelDefaults("匿名作品", "2", "1", "2020-01-02", "765", false),
+        ["匿名字体"], [new("候选作品", "第 2 集")], DanmakuSource.DanmuApi,
+        "0123456789abcdef0123456789abcdef", false);
+
     private sealed class FakeHost : IDanmakuPlaybackHost
     {
         private readonly List<DanmakuCommand> _commands = [];
@@ -1162,6 +1175,9 @@ internal static partial class DanmakuSessionTests
                 return Task.FromResult<IReadOnlyList<EmbyItem>>([.. Seasons]);
             }
         }
+
+        public Task<FontCatalogue> GetFontsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(FontCatalogue.Empty);
 
         public Task<bool> DispatchAsync(DanmakuCommand command, CancellationToken cancellationToken = default)
         {

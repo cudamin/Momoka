@@ -284,7 +284,7 @@ public sealed partial class PlayerViewModel
         }
     }
 
-    private void ApplyNativeDanmakuPanelSetting(MpvDanmaku.PanelRequest request)
+    private void ApplyNativeDanmakuPanelSetting(DanmakuPanelRequest request)
     {
         var value = request.Value;
         bool? flag = value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
@@ -340,7 +340,7 @@ public sealed partial class PlayerViewModel
         _nativeDanmakuPanelConnection = DanmakuConnectionVersion;
     }
 
-    private async Task SearchNativeDanmakuPanelAsync(MpvDanmaku.PanelRequest input)
+    private async Task SearchNativeDanmakuPanelAsync(DanmakuPanelRequest input)
     {
         var source = (DanmakuSource)input.Source!.Value;
         if (!DanmakuSourceRules.AvailableSources(Settings).Contains(source)) return;

@@ -75,12 +75,58 @@ public static class MpvDanmaku
         comments.Select(comment => new { time = comment.Time, mode = comment.Mode, color = comment.Color, text = comment.Text }),
         WireJson);
 
-    public sealed record PanelRequest(string Context, string Action, string Key, JsonElement Value,
-        int? Source, string Title, string Episode, string Season, string AirDate, string Tmdb,
-        string ResultId, int? Index, string MatchMode);
+    /// <summary>核心弹幕会话的面板状态快照 → 白名单脚本状态 JSON；不含连接地址、令牌或任何凭据。</summary>
+    public static string SerializePanelState(DanmakuPanelState state) => JsonSerializer.Serialize(new
+    {
+        context = state.Context,
+        serial = state.Serial,
+        open = state.Open,
+        available = state.Available,
+        status = state.Status,
+        sourceMode = (int)state.SourceMode,
+        sourceModes = state.SourceModes.Select(option => new { id = option.Id, title = option.Title }),
+        sources = state.Sources.Select(option => new { id = option.Id, title = option.Title }),
+        preferences = new
+        {
+            show = state.Preferences.Show,
+            scaleWithWindow = state.Preferences.ScaleWithWindow,
+            avoidSubtitles = state.Preferences.AvoidSubtitles,
+            preventOverlap = state.Preferences.PreventOverlap,
+            speedSyncPlayback = state.Preferences.SpeedSyncPlayback,
+            bold = state.Preferences.Bold,
+            scroll = state.Preferences.Scroll,
+            top = state.Preferences.Top,
+            bottom = state.Preferences.Bottom,
+            color = state.Preferences.Color,
+            deduplicate = state.Preferences.Deduplicate,
+            opacity = state.Preferences.Opacity,
+            fontSize = state.Preferences.FontSize,
+            speed = state.Preferences.Speed,
+            area = state.Preferences.Area,
+            density = state.Preferences.Density,
+            densityMode = state.Preferences.DensityMode,
+            borderStyle = state.Preferences.BorderStyle,
+            fontFamily = state.Preferences.FontFamily,
+            blockedWords = state.Preferences.BlockedWords
+        },
+        defaults = new
+        {
+            title = state.Defaults.Title,
+            episode = state.Defaults.Episode,
+            season = state.Defaults.Season,
+            airDate = state.Defaults.AirDate,
+            tmdb = state.Defaults.Tmdb,
+            isMovie = state.Defaults.IsMovie
+        },
+        fonts = state.Fonts,
+        results = state.Results.Select(result => new { title = result.Title, hint = result.Hint }),
+        resultSource = (int)state.ResultSource,
+        resultId = state.ResultId,
+        busy = state.Busy
+    }, WireJson);
 
     /// <summary>独占面板只提交白名单动作和有界输入；来源、播放与结果归属由驻留宿主复查。</summary>
-    public static PanelRequest? ParsePanelRequest(string payload)
+    public static DanmakuPanelRequest? ParsePanelRequest(string payload)
     {
         if (payload.Length > 16384) return null;
         try

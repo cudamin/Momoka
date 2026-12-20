@@ -26,6 +26,12 @@ public sealed class MpvDanmakuWire(IMpvDanmakuCommandReceiver receiver)
         _ => receiver.CommandAsync(Translate(command), cancellationToken)
     };
 
+    /// <summary>原生面板状态的线协议白名单序列化。</summary>
+    public static string SerializePanelState(DanmakuPanelState state) => MpvDanmaku.SerializePanelState(state);
+
+    /// <summary>原生面板动作的线协议输入校验与解析。</summary>
+    public static DanmakuPanelRequest? ParsePanelRequest(string payload) => MpvDanmaku.ParsePanelRequest(payload);
+
     public static IReadOnlyList<string> Translate(DanmakuCommand command) => command switch
     {
         DanmakuCommand.Ping => ["script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Ping],
@@ -41,7 +47,8 @@ public sealed class MpvDanmakuWire(IMpvDanmakuCommandReceiver receiver)
         DanmakuCommand.Visibility visibility => ["script-message", MpvDanmaku.Visibility,
             visibility.Available ? "yes" : "no"],
         DanmakuCommand.Shown shown => ["script-message", MpvDanmaku.Shown, shown.Visible ? "yes" : "no"],
-        DanmakuCommand.PanelState panel => ["script-message", MpvDanmaku.PanelState, panel.Payload],
+        DanmakuCommand.PanelState panel => ["script-message", MpvDanmaku.PanelState,
+            MpvDanmaku.SerializePanelState(panel.State)],
         DanmakuCommand.InputState input => ["script-message", MpvDanmaku.InputState,
             MpvDanmaku.SerializeInputState(input.Visible, input.CanSend, input.Busy, input.Context, input.PreserveDraft)],
         DanmakuCommand.InputResult result => ["script-message", MpvDanmaku.InputResult,

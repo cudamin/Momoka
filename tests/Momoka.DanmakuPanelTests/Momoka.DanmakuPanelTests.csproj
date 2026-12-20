@@ -9,7 +9,5 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
-        <!-- Execute the complete production JSON bridge. Service, playback and settings endpoints stay inert. -->
-        <Compile Include="..\..\src\Momoka.Shell\ViewModels\PlayerViewModel.DanmakuPanel.cs" Link="Shell\PlayerViewModel.DanmakuPanel.cs" />
     </ItemGroup>
 </Project>

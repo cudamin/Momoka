@@ -42,6 +42,7 @@ public sealed partial class DanmakuSession
         }
         _ = PushVisibilityAsync();
         ShowFailureNotice();
+        RefreshNativePanel();
     }
 
     private void ReloadForConnectionChange(string connection)

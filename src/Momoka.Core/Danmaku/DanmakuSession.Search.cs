@@ -105,6 +105,7 @@ public sealed partial class DanmakuSession
         Raise(nameof(Candidates));
         Raise(nameof(CandidatesSource));
         Raise(nameof(CandidatesVersion));
+        RefreshNativePanel();
     }
 
     private void ClearCandidates()
@@ -115,6 +116,7 @@ public sealed partial class DanmakuSession
         Raise(nameof(Candidates));
         Raise(nameof(CandidatesSource));
         Raise(nameof(CandidatesVersion));
+        RefreshNativePanel();
     }
 
     private void BeginSearch(CancellationToken cancellationToken, out CancellationToken token, out int request)

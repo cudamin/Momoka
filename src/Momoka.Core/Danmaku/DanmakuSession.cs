@@ -157,6 +157,7 @@ public sealed partial class DanmakuSession : IDisposable
     public void Reset(EmbyItem? item, EmbyItem? parent = null)
     {
         if (_disposed) return;
+        InvalidateNativePanel();
         _nowPlaying = item;
         _parent = parent;
         CancelRequests();
@@ -201,6 +202,7 @@ public sealed partial class DanmakuSession : IDisposable
         // file-loaded 与 ping 回执可能连着到，序号相同：只补可见性与失败提示，不重复推送整库。
         if (serial == _serial)
         {
+            NativePanelReady();
             _ = PushVisibilityAsync();
             _ = PushInputStateAsync();
             ShowFailureNotice();
@@ -212,6 +214,7 @@ public sealed partial class DanmakuSession : IDisposable
         _previousSerial = serial;
         Raise(nameof(Serial));
         Raise(nameof(PreviousSerial));
+        NativePanelReady();
         _ = PushVisibilityAsync();
         _ = PushInputStateAsync();
         ShowFailureNotice();
@@ -319,6 +322,7 @@ public sealed partial class DanmakuSession : IDisposable
         if (string.Equals(_status, value, StringComparison.Ordinal)) return;
         _status = value;
         Raise(nameof(Status));
+        RefreshNativePanel();
     }
 
     private Task<bool> PingAsync() => _host.DispatchAsync(new DanmakuCommand.Ping());
@@ -387,6 +391,8 @@ public sealed partial class DanmakuSession : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        InvalidateNativePanel();
+        CancelPanelSearch();
         _disposed = true;
         _send?.Cancel();
         _send?.Dispose();

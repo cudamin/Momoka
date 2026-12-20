@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 
 namespace Momoka.Danmaku;
 
@@ -85,7 +87,7 @@ public abstract record DanmakuCommand
 
     public sealed record Shown(bool Visible) : DanmakuCommand;
 
-    public sealed record PanelState(long Generation, long? FileGeneration, string Payload) : DanmakuCommand;
+    public sealed record PanelState(long Generation, long? FileGeneration, DanmakuPanelState State) : DanmakuCommand;
 
     public sealed record InputState(bool Visible, bool CanSend, bool Busy, string Context, bool PreserveDraft)
         : DanmakuCommand;
@@ -96,6 +98,63 @@ public abstract record DanmakuCommand
     public sealed record ShowText(string Message, int DurationMilliseconds, DanmakuFileTarget? Target = null)
         : DanmakuCommand;
 }
+
+/// <summary>原生面板提交的白名单动作与有界输入；归属校验由会话复查。</summary>
+public sealed record DanmakuPanelRequest(string Context, string Action, string Key, JsonElement Value,
+    int? Source, string Title, string Episode, string Season, string AirDate, string Tmdb,
+    string ResultId, int? Index, string MatchMode);
+
+public sealed record DanmakuPanelOption(int Id, string Title);
+
+public sealed record DanmakuPanelPreferences(
+    bool Show,
+    bool ScaleWithWindow,
+    bool AvoidSubtitles,
+    bool PreventOverlap,
+    bool SpeedSyncPlayback,
+    bool Bold,
+    bool Scroll,
+    bool Top,
+    bool Bottom,
+    bool Color,
+    bool Deduplicate,
+    double Opacity,
+    double FontSize,
+    double Speed,
+    double Area,
+    int Density,
+    int DensityMode,
+    int BorderStyle,
+    string FontFamily,
+    string BlockedWords);
+
+public sealed record DanmakuPanelDefaults(
+    string Title,
+    string Episode,
+    string Season,
+    string AirDate,
+    string Tmdb,
+    bool IsMovie);
+
+public sealed record DanmakuPanelResult(string Title, string Hint);
+
+/// <summary>原生面板状态快照：只含白名单外观偏好、搜索默认值、字体名与候选摘要。</summary>
+public sealed record DanmakuPanelState(
+    string Context,
+    long Serial,
+    bool Open,
+    bool Available,
+    string Status,
+    DanmakuSourceMode SourceMode,
+    IReadOnlyList<DanmakuPanelOption> SourceModes,
+    IReadOnlyList<DanmakuPanelOption> Sources,
+    DanmakuPanelPreferences Preferences,
+    DanmakuPanelDefaults Defaults,
+    IReadOnlyList<string> Fonts,
+    IReadOnlyList<DanmakuPanelResult> Results,
+    DanmakuSource ResultSource,
+    string ResultId,
+    bool Busy);
 
 /// <summary>
 /// 弹幕会话与桌面壳之间的唯一高层次接缝：播放快照与代次核验、媒体元数据查询、
@@ -113,6 +172,9 @@ public interface IDanmakuPlaybackHost
 
     /// <summary>读取所属剧的全部季条目；没有可用来源或读取失败返回空。</summary>
     Task<IReadOnlyList<EmbyItem>> GetSeasonItemsAsync(EmbyItem anchor, string seriesId, CancellationToken cancellationToken);
+
+    /// <summary>读取应用已扫描的字体目录；原生面板只取字体族名称。</summary>
+    Task<FontCatalogue> GetFontsAsync(CancellationToken cancellationToken = default);
 
     Task<bool> DispatchAsync(DanmakuCommand command, CancellationToken cancellationToken = default);
 
