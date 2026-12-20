@@ -349,6 +349,39 @@ internal static partial class DanmakuSessionTests
                 Assert.False(f.Session.Sending);
             });
         });
+
+        Test("弹幕会话：输入状态推送等待闸门时关闭会话立即取消且不抛异常", () =>
+        {
+            InFixture(f =>
+            {
+                PrepareOfficialLoaded(f);
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                f.Host.Intercept = command => command is DanmakuCommand.InputState
+                    ? WaitAsync()
+                    : Task.FromResult(true);
+                async Task<bool> WaitAsync()
+                {
+                    entered.TrySetResult();
+                    return await release.Task.ConfigureAwait(false);
+                }
+
+                var holding = f.Session.PushInputStateAsync();
+                Await(entered.Task);
+                var waiting = f.Session.PushInputStateAsync();
+                f.Session.Dispose();
+                try
+                {
+                    Assert.False(waiting.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult(),
+                        "关闭后等待输入闸门的推送应取消并返回 false");
+                }
+                finally
+                {
+                    release.TrySetResult(true);
+                    Await(holding);
+                }
+            });
+        });
     }
 
     private static void PrepareOfficialLoaded(SessionFixture f)

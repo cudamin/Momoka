@@ -70,20 +70,26 @@ public sealed partial class DanmakuSession
         _ = PushInputStateAsync();
     }
 
-    private async Task<bool> PushInputStateAsync()
+    internal async Task<bool> PushInputStateAsync()
     {
         if (_disposed || !_host.Playback.HeadlessPlayback) return false;
         var snapshot = _host.Playback;
         var context = _inputContext;
-        await _inputGate.WaitAsync().ConfigureAwait(true);
         try
         {
-            if (_disposed || !string.Equals(context, _inputContext, StringComparison.Ordinal)
-                || !_host.IsCurrentPlayback(snapshot)) return false;
-            return await _host.DispatchAsync(new DanmakuCommand.InputState(
-                InputVisible, CanSend, _sending, context, _preserveDraft)).ConfigureAwait(true);
+            await _inputGate.WaitAsync(_lifetime.Token).ConfigureAwait(true);
+            try
+            {
+                if (_disposed || !_host.Playback.HeadlessPlayback
+                    || !string.Equals(context, _inputContext, StringComparison.Ordinal)
+                    || !_host.IsCurrentPlayback(snapshot)) return false;
+                return await _host.DispatchAsync(new DanmakuCommand.InputState(
+                    InputVisible, CanSend, _sending, context, _preserveDraft)).ConfigureAwait(true);
+            }
+            finally { _inputGate.Release(); }
         }
-        finally { _inputGate.Release(); }
+        catch (OperationCanceledException) { return false; }
+        catch (ObjectDisposedException) { return false; }
     }
 
     /// <summary>发送当前草稿；集成播放页输入框入口使用。</summary>
