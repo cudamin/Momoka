@@ -62,7 +62,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 foreach (var source in sources)
                     group.Add(NotificationsCategory, source.Key,
                         sourceDisplayName: sources.Length > 1 ? source.ServerName : null);
-            if (category != "弹幕" || _settings is null || Momoka.Danmaku.DandanPlayMatching.CanRender(Settings.Mpv)) group.Add(category);
+            if (category != "弹幕" || _settings is null || Momoka.Danmaku.DanmakuSourceRules.CanRender(Settings.Mpv)) group.Add(category);
         }
         return group;
     }
@@ -143,7 +143,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }),
         (DanmakuCategory, static vm =>
         {
-            if (Momoka.Danmaku.DandanPlayMatching.CanRender(vm.Settings.Mpv))
+            if (Momoka.Danmaku.DanmakuSourceRules.CanRender(vm.Settings.Mpv))
                 vm.AddCards(vm.DanmakuSections());
         }),
         ("快捷键", static vm => vm.AddCards(vm.ShortcutSections())),

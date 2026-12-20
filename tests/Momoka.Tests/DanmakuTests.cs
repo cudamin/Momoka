@@ -221,7 +221,7 @@ internal static class DanmakuTests
             var settings = SettingsMigration.FromJson(legacy, new PrefixProtector());
             Assert.True(settings.Danmaku.Enabled);
             Assert.Equal(35d, settings.Danmaku.Opacity);
-            Assert.True(DandanPlayMatching.IsConfigured(settings));
+            Assert.True(DanmakuSourceRules.IsConfigured(settings));
             Assert.DoesNotContain("legacy-app", JsonSerializer.Serialize(settings));
             Assert.DoesNotContain("legacy-secret", JsonSerializer.Serialize(settings));
         });
@@ -248,19 +248,23 @@ internal static class DanmakuTests
         Test("弹幕：服务开启且内置后端即可用，外部后端与关闭都不算", () =>
         {
             var settings = new AppSettings();
-            Assert.False(DandanPlayMatching.IsConfigured(settings));
+            Assert.False(DanmakuSourceRules.IsConfigured(settings));
+            Assert.True(DanmakuSourceRules.CanRender(settings.Mpv));
             settings.Danmaku.Enabled = true;
             foreach (var pipeline in new[] { VideoPipelineKind.Integrated, VideoPipelineKind.Standalone })
             {
                 settings.Mpv.Pipeline = pipeline;
-                Assert.True(DandanPlayMatching.IsConfigured(settings));
+                Assert.True(DanmakuSourceRules.CanRender(settings.Mpv));
+                Assert.True(DanmakuSourceRules.IsConfigured(settings));
             }
 
             settings.Mpv.Backend = MpvBackendKind.ExternalMpv;
-            Assert.False(DandanPlayMatching.IsConfigured(settings));
+            Assert.False(DanmakuSourceRules.CanRender(settings.Mpv));
+            Assert.False(DanmakuSourceRules.IsConfigured(settings));
             settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
             settings.Danmaku.Enabled = false;
-            Assert.False(DandanPlayMatching.IsConfigured(settings));
+            Assert.True(DanmakuSourceRules.CanRender(settings.Mpv));
+            Assert.False(DanmakuSourceRules.IsConfigured(settings));
         });
 
         Test("弹幕：参数只认有限时间、三种普通模式、24位颜色与限长文本", () =>
@@ -345,44 +349,44 @@ internal static class DanmakuTests
         {
             var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "测试作品", Name = "第1集", IndexNumber = 1, ParentIndexNumber = 1 };
             var episode = new DandanPlayEpisode(230001, "测试作品", "第1话");
-            Assert.Equal("测试作品", DandanPlayMatching.Title(item));
-            Assert.Equal("1", DandanPlayMatching.EpisodeNumber(item));
-            Assert.Equal(episode, DandanPlayMatching.UniqueMatch(item, [episode]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [episode, episode with { EpisodeId = 230002 }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [episode with { AnimeTitle = "测试作品第二季" }]));
+            Assert.Equal("测试作品", DanmakuMatchRules.Title(item));
+            Assert.Equal("1", DanmakuMatchRules.EpisodeNumber(item));
+            Assert.Equal(episode, DanmakuMatchRules.UniqueMatch(item, [episode]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [episode, episode with { EpisodeId = 230002 }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [episode with { AnimeTitle = "测试作品第二季" }]));
             item.ParentIndexNumber = 2;
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [episode]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [episode]));
             var sequel = episode with { AnimeTitle = "测试作品 第二季" };
-            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(item, [episode, sequel]));
-            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(item, [sequel]));
-            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(item, [sequel, episode with { AnimeTitle = "测试作品第三季" }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [sequel, sequel with { EpisodeId = 230002 }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [episode with { AnimeTitle = "测试作品第三季" }]));
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueMatch(item, [episode, sequel]));
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueMatch(item, [sequel]));
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueMatch(item, [sequel, episode with { AnimeTitle = "测试作品第三季" }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [sequel, sequel with { EpisodeId = 230002 }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [episode with { AnimeTitle = "测试作品第三季" }]));
             var named = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "测试作品 第二季", IndexNumber = 1, ParentIndexNumber = 2 };
-            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(named, [sequel]));
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueMatch(named, [sequel]));
             var real = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "青之箱", IndexNumber = 6, ParentIndexNumber = 2 };
             var realMatch = new DandanPlayEpisode(192490006, "青之箱 第二季", "第6话 Christmas Eve");
-            Assert.Equal(realMatch, DandanPlayMatching.UniqueMatch(real,
+            Assert.Equal(realMatch, DanmakuMatchRules.UniqueMatch(real,
                 [realMatch, new DandanPlayEpisode(182780006, "蓝箱", "第6话 祝我好运"), new DandanPlayEpisode(163580006, "青之芦苇", "第6话 最初的粉丝")]));
             item.ParentIndexNumber = 0;
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [episode]));
-            Assert.Null(DandanPlayMatching.EpisodeNumber(item));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [episode]));
+            Assert.Null(DanmakuMatchRules.EpisodeNumber(item));
         });
 
         Test("弹幕：官方连载按篇章拆行时，唯一写出当前集号的篇章可自动选中", () =>
         {
             var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "凡人修仙传", Name = "第204集", IndexNumber = 204, ParentIndexNumber = 1 };
             var arc = new DandanPlayEpisode(200980028, "凡人修仙传 慕兰之战", "第204话");
-            Assert.Equal(arc, DandanPlayMatching.UniqueMatch(item, [arc]));
+            Assert.Equal(arc, DanmakuMatchRules.UniqueMatch(item, [arc]));
             // 两个篇章同集号、集号写错、没写集号或另起季号的候选都不接受。
-            Assert.Null(DandanPlayMatching.UniqueMatch(item,
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item,
                 [arc, arc with { EpisodeId = 200980029, AnimeTitle = "凡人修仙传 星海飞驰篇" }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { EpisodeTitle = "第203话" }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { EpisodeTitle = "慕兰之战28" }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { AnimeTitle = "凡人修仙传 第三季" }]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { AnimeTitle = "另一个作品 慕兰之战" }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc with { EpisodeTitle = "第203话" }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc with { EpisodeTitle = "慕兰之战28" }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc with { AnimeTitle = "凡人修仙传 第三季" }]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc with { AnimeTitle = "另一个作品 慕兰之战" }]));
             item.ParentIndexNumber = 2;
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc]));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc]));
         });
 
         Test("弹幕：作品标题的季集和零季标记不被篇章匹配剥掉", () =>
@@ -409,21 +413,21 @@ internal static class DanmakuTests
             })
             {
                 var candidate = new DandanPlayEpisode(15, title, "S01E15");
-                Assert.Null(DandanPlayMatching.UniqueMatch(item, [candidate], requireExplicitNumber: true));
-                Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [candidate], requireExplicitNumber: true));
+                Assert.Null(DanmakuMatchRules.UniqueMatch(item, [candidate], requireExplicitNumber: true));
+                Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [candidate], requireExplicitNumber: true));
                 Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item, [candidate], null, null, null).Rows.Count);
             }
 
             var continuousEpisode = new DandanPlayEpisode(55, "山川纪行 山间篇", "S7 山川纪行 Episode 15");
             Assert.Equal(continuousEpisode,
-                DandanPlayMatching.UniqueMatch(item, [continuousEpisode], requireExplicitNumber: true));
+                DanmakuMatchRules.UniqueMatch(item, [continuousEpisode], requireExplicitNumber: true));
             Assert.Equal(continuousEpisode,
                 DanmakuMatchRules.ConfirmCandidates(item, [continuousEpisode], null, null, null).Rows.Single());
         });
 
         Test("弹幕：紧邻汉字的季号完整保留片名并支持同季匹配", () =>
         {
-            Assert.True(DandanPlayMatching.TrySplitSeason("山川纪行S02", out var baseTitle, out var season));
+            Assert.True(DanmakuMatchRules.TrySplitSeason("山川纪行S02", out var baseTitle, out var season));
             Assert.Equal("山川纪行", baseTitle);
             Assert.Equal(2, season);
 
@@ -436,7 +440,7 @@ internal static class DanmakuTests
                 ParentIndexNumber = 2
             };
             var candidate = new DandanPlayEpisode(22001, "山川纪行S02", "S02E15");
-            Assert.Equal(candidate, DandanPlayMatching.UniqueMatch(item, [candidate], requireExplicitNumber: true));
+            Assert.Equal(candidate, DanmakuMatchRules.UniqueMatch(item, [candidate], requireExplicitNumber: true));
             Assert.True(DanmakuMatchRules.SameWork(item, candidate, null));
         });
 
@@ -453,32 +457,32 @@ internal static class DanmakuTests
             foreach (var title in new[] { "山间篇（S00）", "山间篇（S03E15）" })
             {
                 var invalid = new DandanPlayEpisode(22002, title, "S02E15");
-                Assert.Null(DandanPlayMatching.UniqueMatch(item, [invalid], seasonTitle: "山间篇"), title);
+                Assert.Null(DanmakuMatchRules.UniqueMatch(item, [invalid], seasonTitle: "山间篇"), title);
             }
 
             var valid = new DandanPlayEpisode(22003, "山间篇", "S02E15");
-            Assert.Equal(valid, DandanPlayMatching.UniqueMatch(item, [valid], seasonTitle: "山间篇"));
+            Assert.Equal(valid, DanmakuMatchRules.UniqueMatch(item, [valid], seasonTitle: "山间篇"));
         });
 
         Test("弹幕：续季标记识别中文、英文与序数写法", () =>
         {
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 第二季"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 第2季"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 Season 2"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 2nd Season"));
-            Assert.Equal(3, DandanPlayMatching.SeasonNumber("测试作品 S3"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 (Season 2)"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 [S2]"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品（S2）"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("山川纪行S02"));
-            Assert.Equal(2, DandanPlayMatching.SeasonNumber("山川纪行S02山间篇"));
-            Assert.Equal(12, DandanPlayMatching.SeasonNumber("测试作品 第十二季"));
-            Assert.Equal(20, DandanPlayMatching.SeasonNumber("测试作品 第二十季"));
-            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品"));
-            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S01E05"));
-            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S2E05"));
-            Assert.Null(DandanPlayMatching.SeasonNumber("86 -不存在的战区-"));
-            Assert.Null(DandanPlayMatching.SeasonNumber(""));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 第二季"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 第2季"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 Season 2"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 2nd Season"));
+            Assert.Equal(3, DanmakuMatchRules.SeasonNumber("测试作品 S3"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 (Season 2)"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品 [S2]"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("测试作品（S2）"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("山川纪行S02"));
+            Assert.Equal(2, DanmakuMatchRules.SeasonNumber("山川纪行S02山间篇"));
+            Assert.Equal(12, DanmakuMatchRules.SeasonNumber("测试作品 第十二季"));
+            Assert.Equal(20, DanmakuMatchRules.SeasonNumber("测试作品 第二十季"));
+            Assert.Null(DanmakuMatchRules.SeasonNumber("测试作品"));
+            Assert.Null(DanmakuMatchRules.SeasonNumber("测试作品 S01E05"));
+            Assert.Null(DanmakuMatchRules.SeasonNumber("测试作品 S2E05"));
+            Assert.Null(DanmakuMatchRules.SeasonNumber("86 -不存在的战区-"));
+            Assert.Null(DanmakuMatchRules.SeasonNumber(""));
         });
 
         Test("弹幕：自动匹配到零弹幕时只改选同作品同集的来源行", () =>
@@ -660,14 +664,14 @@ internal static class DanmakuTests
                 ParentIndexNumber = 1
             };
             var localized = new DandanPlayEpisode(192490006, "Frieren - Beyond Journey's End", "第6话");
-            Assert.Equal(localized, DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized], hasMore: true));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { EpisodeId = 2 }]));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { AnimeTitle = "另一个作品" }]));
+            Assert.Equal(localized, DanmakuMatchRules.UniqueTmdbMatch(item, [localized]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [localized], hasMore: true));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [localized, localized with { EpisodeId = 2 }]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [localized, localized with { AnimeTitle = "另一个作品" }]));
             item.ParentIndexNumber = 2;
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [localized]));
             var sequel = localized with { AnimeTitle = "葬送的芙莉莲 第二季" };
-            Assert.Equal(sequel, DandanPlayMatching.UniqueTmdbMatch(item,
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueTmdbMatch(item,
                 [localized with { AnimeTitle = "第一季" }, sequel]));
             var inconsistent = new EmbyItem
             {
@@ -676,16 +680,16 @@ internal static class DanmakuTests
                 IndexNumber = 6,
                 ParentIndexNumber = 1
             };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(inconsistent, [sequel]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(inconsistent, [sequel]));
             var special = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "测试", IndexNumber = 1, ParentIndexNumber = 0 };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(special, [localized]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(special, [localized]));
 
             var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试电影" };
             var movieRow = new DandanPlayEpisode(42, "Test Movie", "正片");
-            Assert.Equal(movieRow, DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow]));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
+            Assert.Equal(movieRow, DanmakuMatchRules.UniqueTmdbMatch(movie, [movieRow]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
             var series = new EmbyItem { Type = EmbyItemType.Series, Name = "测试" };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(series, [movieRow]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(series, [movieRow]));
         });
 
         Test("弹弹play：TMDB 候选按 AnimeId 归并平台行，不同作品不合并", () =>
@@ -693,49 +697,49 @@ internal static class DanmakuTests
             var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "工作细胞", IndexNumber = 1, ParentIndexNumber = 1 };
             var row = new DandanPlayEpisode(10842, "工作细胞(2018)【日番】from bilibili", "第1话", AnimeId: 975);
             var mirror = row with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
-            Assert.Equal(row, DandanPlayMatching.UniqueTmdbMatch(item, [row, mirror]));
+            Assert.Equal(row, DanmakuMatchRules.UniqueTmdbMatch(item, [row, mirror]));
 
             // 去标点归一化会把《工作细胞》与《工作细胞!!》并成同名；AnimeId 不同时必须拒绝合并。
             var plain = row with { AnimeTitle = "工作细胞", AnimeId = 976 };
             var excl = plain with { AnimeTitle = "工作细胞!!", AnimeId = 977 };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [plain, excl]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [plain, excl]));
 
             // 缺失 AnimeId 的旧格式仍按完整标题分组，跨平台后缀不冒充同一行。
             var untagged = row with { AnimeId = 0 };
             var untaggedMirror = untagged with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [untagged, untaggedMirror]));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [untagged, untaggedMirror]));
         });
 
         Test("弹弹play：TMDB 编号只从电影自身和所属剧读取，非法值不采用", () =>
         {
             var movie = new EmbyItem { Type = EmbyItemType.Movie, ProviderIds = { ["tmdb"] = "21832" } };
-            Assert.Equal(new DandanPlayTmdbId(21832, true), DandanPlayMatching.MovieTmdb(movie));
-            Assert.Null(DandanPlayMatching.SeriesTmdb(movie));
+            Assert.Equal(new DandanPlayTmdbId(21832, true), DanmakuMatchRules.MovieTmdb(movie));
+            Assert.Null(DanmakuMatchRules.SeriesTmdb(movie));
 
             var series = new EmbyItem { Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "12345" } };
-            Assert.Equal(new DandanPlayTmdbId(12345, false), DandanPlayMatching.SeriesTmdb(series));
-            Assert.Null(DandanPlayMatching.MovieTmdb(series));
+            Assert.Equal(new DandanPlayTmdbId(12345, false), DanmakuMatchRules.SeriesTmdb(series));
+            Assert.Null(DanmakuMatchRules.MovieTmdb(series));
 
             var episode = new EmbyItem { Type = EmbyItemType.Episode, ProviderIds = { ["Tmdb"] = "999" } };
-            Assert.Null(DandanPlayMatching.MovieTmdb(episode));
-            Assert.Null(DandanPlayMatching.SeriesTmdb(episode));
+            Assert.Null(DanmakuMatchRules.MovieTmdb(episode));
+            Assert.Null(DanmakuMatchRules.SeriesTmdb(episode));
 
             foreach (var value in new[] { "0", "-5", "abc", "", "21832.0", "99999999999" })
             {
                 movie.ProviderIds.Clear();
                 movie.ProviderIds["Tmdb"] = value;
-                Assert.Null(DandanPlayMatching.MovieTmdb(movie));
+                Assert.Null(DanmakuMatchRules.MovieTmdb(movie));
             }
         });
 
         Test("弹幕：季条目换名时按季名认作品，通用季名不算片名", () =>
         {
-            Assert.True(DandanPlayMatching.TrySeasonWorkTitle("青春猪头少年不会梦到圣诞服女郎", out var work));
+            Assert.True(DanmakuMatchRules.TrySeasonWorkTitle("青春猪头少年不会梦到圣诞服女郎", out var work));
             Assert.Equal("青春猪头少年不会梦到圣诞服女郎", work);
-            Assert.True(DandanPlayMatching.TrySeasonWorkTitle("青之箱 第二季", out var marked));
+            Assert.True(DanmakuMatchRules.TrySeasonWorkTitle("青之箱 第二季", out var marked));
             Assert.Equal("青之箱", marked);
             foreach (var generic in new[] { "第 2 季", "第二季", "Season 2", "S2", "  ", "第2期" })
-                Assert.False(DandanPlayMatching.TrySeasonWorkTitle(generic, out _), generic);
+                Assert.False(DanmakuMatchRules.TrySeasonWorkTitle(generic, out _), generic);
 
             // 第 2 季换名（「圣诞服女郎」）：季条目的名字才认得出这一季，候选根本没有季号标记。
             var item = new EmbyItem
@@ -749,15 +753,15 @@ internal static class DanmakuTests
             var first = new DandanPlayEpisode(139000001, "青春猪头少年不会梦到兔女郎学姐", "第1话 学姐是兔女郎");
             var movie = new DandanPlayEpisode(143970001, "青春猪头少年不会梦到怀梦美少女", "第1话 青春笨蛋少年不做怀梦少女的梦");
             var sequel = new DandanPlayEpisode(183000001, "青春猪头少年不会梦到圣诞服女郎", "第1话 思春期不会结束");
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel]));
-            Assert.Equal(sequel, DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel],
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [first, movie, sequel]));
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueTmdbMatch(item, [first, movie, sequel],
                 seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
-            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(item, [first, movie, sequel],
+            Assert.Equal(sequel, DanmakuMatchRules.UniqueMatch(item, [first, movie, sequel],
                 seriesTitle: "青春猪头少年不会梦到兔女郎学姐", seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
             // 通用季名照旧按季标记核对：三份候选都没有季号，仍然不猜。
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel], seasonTitle: "第 2 季"));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [first, movie, sequel], seasonTitle: "第 2 季"));
             // 同名却分属两个弹幕库时仍不猜。
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item,
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item,
                 [sequel, sequel with { EpisodeId = 183000002 }],
                 seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
         });
@@ -812,6 +816,80 @@ internal static class DanmakuTests
             Assert.Equal(1, DanmakuMatchRules.Alternatives(item, [unmarkedSeasonTitle], 0, 2024, "原系列名", seasonTitle).Count);
         });
 
+        Test("弹幕：合并后的匹配规则共用全半角、大小写与标点归一化", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "测试作品：ＡＢＣ！",
+                Name = "第1集",
+                IndexNumber = 1,
+                ParentIndexNumber = 1,
+                ProductionYear = 2024
+            };
+            var candidate = new DandanPlayEpisode(1, "测试作品abc(2024) from fixture", "第1话");
+            Assert.True(DanmakuMatchRules.SameWork(item, candidate, 2024));
+            Assert.False(DanmakuMatchRules.SameWork(item,
+                candidate with { AnimeTitle = "测试作品abd(2024) from fixture" }, 2024));
+            Assert.Equal("测试作品abc", DanmakuMatchRules.WorkTitle(candidate.AnimeTitle));
+
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "Rｅ:Ｚｅｒｏ 异世界！" };
+            var localized = new DandanPlayEpisode(2, "ｒｅ：ｚｅｒｏ异世界", "正片");
+            Assert.Equal(localized, DanmakuMatchRules.UniqueMatch(movie, [localized]));
+        });
+
+        Test("弹幕：长篇篇章候选在合并规则中共用归一化、年份与单字系列名边界", () =>
+        {
+            EmbyItem Series(string name) => new()
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = name,
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 1,
+                ProductionYear = 2025
+            };
+            DandanPlayEpisode Arc(string animeTitle, string episodeTitle = "第15话 出发") =>
+                new(20, animeTitle, episodeTitle);
+
+            var item = Series("山川·纪行");
+            var arc = Arc("山川纪行 山间篇(2024)【国漫】from bilibili");
+            Assert.Equal(arc, DanmakuMatchRules.ConfirmCandidates(item, [arc], 2024, "山川纪行", null).Rows.Single());
+            Assert.Equal(arc, DanmakuMatchRules.UniqueMatch(item, [arc], seriesTitle: "山川纪行"));
+
+            // 缺剧名时借父剧名，两源仍共用同一份篇章前缀核对。
+            var nameless = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 1,
+                ProductionYear = 2025
+            };
+            Assert.Equal(arc, DanmakuMatchRules.ConfirmCandidates(nameless, [arc], 2024, "山川纪行", null).Rows.Single());
+            Assert.Equal(arc, DanmakuMatchRules.UniqueMatch(nameless, [arc], seriesTitle: "山川纪行"));
+
+            // 年份证据只接受剧首播年到当前集播出年之间的篇章行。
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item,
+                [Arc("山川纪行 山间篇(2023)【国漫】from bilibili")], 2024, "山川纪行", null).Rows.Count);
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item,
+                [Arc("山川纪行 山间篇(2026)【国漫】from bilibili")], 2024, "山川纪行", null).Rows.Count);
+
+            // 篇章前缀必须是归一化后的系列名加更长副标题；单字系列名不能把别的作品误挂成篇章。
+            var singleChar = Series("山");
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(singleChar, [arc], 2024, "山", null).Rows.Count);
+            Assert.Null(DanmakuMatchRules.UniqueMatch(singleChar, [arc], seriesTitle: "山"));
+            var wrongEpisode = Arc("山川纪行 山间篇(2024)", "第16话 出发");
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item, [wrongEpisode], 2024, "山川纪行", null).Rows.Count);
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [wrongEpisode], seriesTitle: "山川纪行"));
+            var marked = Arc("山川纪行 山间篇 Season 2(2024)");
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item, [marked], 2024, "山川纪行", null).Rows.Count);
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [marked], seriesTitle: "山川纪行"));
+            var sequelSeries = Series("山川纪行 第二季");
+            Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(sequelSeries, [arc], 2024, "山川纪行 第二季", null).Rows.Count);
+            Assert.Null(DanmakuMatchRules.UniqueMatch(sequelSeries, [arc], seriesTitle: "山川纪行 第二季"));
+        });
+
         Test("弹幕说明涵盖全剧目录、跨平台零条恢复、回执与手动入口", () =>
         {
             var root = RepositoryRoot();
@@ -863,10 +941,10 @@ internal static class DanmakuTests
                 IndexNumber = 6,
                 ParentIndexNumber = 1
             };
-            var tmdb = DandanPlayMatching.SeriesTmdb(series);
+            var tmdb = DanmakuMatchRules.SeriesTmdb(series);
             Assert.NotNull(tmdb);
             var search = fixture.Client.SearchByTmdbAsync(tmdb!.Value, "6").GetAwaiter().GetResult();
-            var match = DandanPlayMatching.UniqueTmdbMatch(item, search.Episodes, search.HasMore);
+            var match = DanmakuMatchRules.UniqueTmdbMatch(item, search.Episodes, search.HasMore);
             Assert.Equal(192490006L, match!.EpisodeId);
             var comments = fixture.Client.GetCommentsAsync(match.EpisodeId, false).GetAwaiter().GetResult();
             Assert.Equal(3, comments.Count);
@@ -883,7 +961,7 @@ internal static class DanmakuTests
             Assert.True(search.HasMore);
             Assert.Equal(1, search.Episodes.Count);
             var item = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, search.Episodes, search.HasMore));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, search.Episodes, search.HasMore));
             Assert.True(fixture.Client.SearchAsync("测试作品", "1").GetAwaiter().GetResult().HasMore);
             Assert.Equal(1, fixture.Transport.Requests.Count);
             foreach (var count in new[] { 1000, 1001 })
@@ -1811,9 +1889,9 @@ internal static class DanmakuTests
                 Assert.False(DanmakuMatchRules.Accepts(unsupported, new DandanPlayEpisode(1, "电影", "正片")), type);
                 Assert.Equal(0, DanmakuMatchRules.Alternatives(unsupported,
                     [new DandanPlayEpisode(1, "电影", "正片")], 0, 2024).Count, type);
-                Assert.Null(DandanPlayMatching.UniqueMatch(unsupported,
+                Assert.Null(DanmakuMatchRules.UniqueMatch(unsupported,
                     [new DandanPlayEpisode(1, "电影", "正片")]));
-                Assert.Null(DandanPlayMatching.UniqueTmdbMatch(unsupported,
+                Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(unsupported,
                     [new DandanPlayEpisode(1, "电影", "正片")]));
             }
             var sequelEpisode = new EmbyItem
@@ -1826,14 +1904,14 @@ internal static class DanmakuTests
             var bareCollection = new DandanPlayEpisode(10, "城际线 Season 2", "全集合集");
             Assert.True(DanmakuMatchRules.CanAutoMatch(sequelEpisode));
             Assert.False(DanmakuMatchRules.Accepts(sequelEpisode, bareCollection, requireExplicitNumber: true));
-            Assert.Null(DandanPlayMatching.UniqueMatch(sequelEpisode, [bareCollection], requireExplicitNumber: true));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(sequelEpisode, [bareCollection], requireExplicitNumber: true));
+            Assert.Null(DanmakuMatchRules.UniqueMatch(sequelEpisode, [bareCollection], requireExplicitNumber: true));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(sequelEpisode, [bareCollection], requireExplicitNumber: true));
             Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelEpisode, [bareCollection], 0, null).Count);
             var explicitEpisode = bareCollection with { EpisodeTitle = "S02E07" };
             Assert.True(DanmakuMatchRules.Accepts(sequelEpisode, explicitEpisode, requireExplicitNumber: true));
-            Assert.Null(DandanPlayMatching.UniqueMatch(sequelEpisode, [explicitEpisode], hasMore: true,
+            Assert.Null(DanmakuMatchRules.UniqueMatch(sequelEpisode, [explicitEpisode], hasMore: true,
                 requireExplicitNumber: true));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(sequelEpisode, [explicitEpisode], hasMore: true,
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(sequelEpisode, [explicitEpisode], hasMore: true,
                 requireExplicitNumber: true));
             Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelEpisode, [explicitEpisode], 0, null, hasMore: true).Count);
 
@@ -1882,9 +1960,9 @@ internal static class DanmakuTests
             var previous = target with { EpisodeId = 55_054, EpisodeTitle = "S6 Maomao no Hitorigoto Episode 54" };
             var unknown = target with { EpisodeId = 55_057, EpisodeTitle = "S8 The Bet" };
             DandanPlayEpisode? Match(params DandanPlayEpisode[] rows) =>
-                DandanPlayMatching.UniqueTmdbMatch(item, rows, requireExplicitNumber: true);
+                DanmakuMatchRules.UniqueTmdbMatch(item, rows, requireExplicitNumber: true);
             Assert.Equal(target, Match(previous, target, unknown));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [target], hasMore: true, requireExplicitNumber: true));
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [target], hasMore: true, requireExplicitNumber: true));
             Assert.Null(Match(target, target with { EpisodeId = 75_055, AnimeId = 8 }));
             Assert.Null(Match(target with { AnimeTitle = "另译名 第二季" }));
             Assert.Null(Match(target with { EpisodeTitle = "S02E55 The Bet" }));
@@ -1895,13 +1973,13 @@ internal static class DanmakuTests
             Assert.Null(Match(inlineSeason with { AnimeTitle = "另译名 第一季" }));
             Assert.Null(Match(target));
             var bare = target with { AnimeTitle = item.SeriesName! };
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [bare], seasonTitle: item.SeriesName + " Season 2",
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item, [bare], seasonTitle: item.SeriesName + " Season 2",
                 requireExplicitNumber: true));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item, [bare], seasonTitle: item.SeriesName + " Season 2",
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [bare], seasonTitle: item.SeriesName + " Season 2",
                 requireExplicitNumber: true));
             item.ParentIndexNumber = 0;
             Assert.Null(Match(target));
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(new EmbyItem { Type = EmbyItemType.Movie }, [target],
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(new EmbyItem { Type = EmbyItemType.Movie }, [target],
                 requireExplicitNumber: true));
         });
 
@@ -1923,9 +2001,9 @@ internal static class DanmakuTests
                 "EP55 The Bet"
             })
                 Assert.Equal(55, DanmakuMatchRules.ExplicitEpisodeNumber(title), title);
-            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item,
+            Assert.Null(DanmakuMatchRules.UniqueTmdbMatch(item,
                 [new DandanPlayEpisode(7, "译名", "第7话 同名集")]));
-            Assert.Null(DandanPlayMatching.UniqueMatch(item,
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item,
                 [new DandanPlayEpisode(7, "测试作品", "EP7 同名集")]));
         });
 
