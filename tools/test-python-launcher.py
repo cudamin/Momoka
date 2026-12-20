@@ -45,6 +45,15 @@ try:
           and retired_tree.find(".//Target[@Name='ExtractDanmakuLoadOwnership']") is None
           and not (retired / "extract-ownership.py").exists(),
           "Momoka.DanmakuPerformanceTests/slicer-retired")
+    boundary = root / "tests" / "Momoka.DanmakuSourceBoundaryTests"
+    boundary_tree = ET.parse(boundary / "Momoka.DanmakuSourceBoundaryTests.csproj").getroot()
+    boundary_script = (boundary / "extract.py").read_text(encoding="utf-8")
+    boundary_target = boundary_tree.find(".//Target[@Name='ExtractDanmakuBoundaries']")
+    check(boundary_tree.find(".//Compile[@Include='$(IntermediateOutputPath)Host.g.cs']") is None
+          and "PlayerViewModel.Danmaku" not in (boundary_target.get("Inputs", "") if boundary_target is not None else "")
+          and "PlayerViewModel.Danmaku" not in boundary_script
+          and "Host.g.cs" not in boundary_script,
+          "Momoka.DanmakuSourceBoundaryTests/player-viewmodel-slicer-retired")
     for name, script, target, source_path in entries:
         project = root / "tests" / name / (name + ".csproj")
         tree = ET.parse(project).getroot()

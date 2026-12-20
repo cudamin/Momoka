@@ -13,6 +13,7 @@ internal static class Program
     {
         var sendProbeFailures = await SendProbeTests.RunAsync();
         PrivacyTests.Register();
+        SessionBoundaryTests.Register();
         Momoka.Tests.TestHarness.Test("TMDB 面板搜索：意外失败有提示且按钮恢复，不逸出UI事件", () =>
         {
             using var context = new QueueContext();
@@ -375,24 +376,6 @@ internal static class Program
             context.Drain();
             Momoka.Tests.Assert.Equal(0, panel.Count);
         });
-        Momoka.Tests.TestHarness.Test("R14-003 service off/on keeps current draft while revoking send context", () =>
-        {
-            var settings = Settings();
-            settings.Danmaku.AutoMatch = false;
-            var host = new Host(settings);
-            host.Seed(new(10001, "anonymous", "one"));
-            host.DanmakuDraft = "draft";
-            var original = host.InputContext;
-            settings.Danmaku.Enabled = false;
-            host.Change();
-            Momoka.Tests.Assert.Equal("draft", host.DanmakuDraft);
-            Momoka.Tests.Assert.True(original != host.InputContext);
-            settings.Danmaku.Enabled = true;
-            host.Change();
-            Momoka.Tests.Assert.Equal("draft", host.DanmakuDraft);
-            host.ResetForNewVideo();
-            Momoka.Tests.Assert.Equal("", host.DanmakuDraft);
-        });
         foreach (var switched in new[] { false, true })
             Momoka.Tests.TestHarness.Test($"danmaku source late search switched={switched}", () =>
             {
@@ -444,58 +427,6 @@ internal static class Program
             context.Drain();
             Momoka.Tests.Assert.Equal(0, panel.Count);
             Momoka.Tests.Assert.True(panel.SearchEnabled);
-        });
-        foreach (var change in new[] { "related", "address", "token" })
-            foreach (var dandan in new[] { false, true })
-                Momoka.Tests.TestHarness.Test($"danmaku reload identity {change} dandan={dandan}", () =>
-                {
-                    var settings = Settings();
-                    settings.Danmaku.Source = dandan ? DanmakuSourceMode.Both : DanmakuSourceMode.DanmuApi;
-                    var host = new Host(settings);
-                    host.Seed(new DandanPlayEpisode(10002, "anonymous A result", "episode 1"));
-                    if (dandan) host.SeedDandan(new DandanPlayEpisode(20001, "dandan result", "episode 1"));
-                    if (change == "address") settings.Danmaku.DanmuApiBaseUrl = "https://source-b.invalid/";
-                    else if (change == "token") settings.Danmaku.ProtectedDanmuApiToken = "different anonymous token";
-                    else settings.Danmaku.WithRelated = !settings.Danmaku.WithRelated;
-                    host.Change();
-                    Momoka.Tests.Assert.Equal(change == "related", host.LoadSelections.Any(x => x.Source == DanmakuSource.DanmuApi));
-                    Momoka.Tests.Assert.Equal(dandan, host.LoadSelections.Any(x => x.Source == DanmakuSource.DandanPlay));
-                    Momoka.Tests.Assert.Equal(change == "address" && !dandan ? 1 : 0, host.AutoMatches);
-                    Momoka.Tests.Assert.Equal((0, 0, "", ""), host.ResetSnapshot);
-                });
-        foreach (var original in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi })
-            foreach (var autoMatch in new[] { false, true })
-                Momoka.Tests.TestHarness.Test($"DM-002 扩充来源保留原选择 original={original} auto={autoMatch}", () =>
-                {
-                    var settings = Settings();
-                    settings.Danmaku.Source = original;
-                    settings.Danmaku.AutoMatch = autoMatch;
-                    var host = new Host(settings);
-                    var custom = new DandanPlayEpisode(10002, "manual custom selection", "one");
-                    var official = new DandanPlayEpisode(20001, "manual official selection", "one");
-                    host.Seed(custom);
-                    host.SeedDandan(official);
-                    settings.Danmaku.Source = DanmakuSourceMode.Both;
-                    host.Change();
-                    var expected = original == DanmakuSourceMode.DandanPlay
-                        ? (DanmakuSource.DandanPlay, official) : (DanmakuSource.DanmuApi, custom);
-                    Momoka.Tests.Assert.Equal(autoMatch ? 1 : 0, host.AutoMatches);
-                    var selections = autoMatch ? host.KeptSelections : host.LoadSelections;
-                    Momoka.Tests.Assert.Equal(1, selections.Count);
-                    Momoka.Tests.Assert.Equal(expected, selections[0]);
-                });
-        Momoka.Tests.TestHarness.Test("DM-002 缩减来源只重载保留选择，不再自动匹配", () =>
-        {
-            var settings = Settings();
-            var host = new Host(settings);
-            host.Seed(new(10002, "custom", "one"));
-            var official = new DandanPlayEpisode(20001, "official", "one");
-            host.SeedDandan(official);
-            settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
-            host.Change();
-            Momoka.Tests.Assert.Equal(0, host.AutoMatches);
-            Momoka.Tests.Assert.Equal(1, host.LoadSelections.Count);
-            Momoka.Tests.Assert.Equal((DanmakuSource.DandanPlay, official), host.LoadSelections[0]);
         });
         foreach (var pipeline in new[] { VideoPipelineKind.Integrated, VideoPipelineKind.Standalone })
             foreach (var source in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi, DanmakuSourceMode.Both })
@@ -732,71 +663,26 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     { CustomResults.SelectedItem = _customResults.First(); OnLoad(this, new()); }
 }
 
-internal sealed partial class Host(AppSettings settings)
+// 2026-12-20：来源边界不再切片 PlayerViewModel.Danmaku*.cs；本类型只作为发送探针夹具的
+// PlayerViewModel 替身，保留探针反射调用的转发入口（ResetDanmakuInput、AutoMatchDanmakuAsync），
+// 下一单 Contract 把视图模型收口为薄适配器时同步调整。
+internal sealed partial class Host
 {
-    private string _danmakuInputContext = "original";
-    // 2026-12-08：生产宿主在状态变化时同步独占面板；本夹具只核对集成面板与来源边界，
-    // 原生面板桥接由 Momoka.DanmakuPanelTests 覆盖，这里保持无副作用。
-    private void RefreshNativeDanmakuPanel() { }
-    private readonly HashSet<string> _danmakuNativeRequests = [];
-    private CancellationTokenSource? _danmakuSend;
-    private bool _preserveDanmakuDraft;
-    private bool DanmakuSending;
+    internal Host(AppSettings settings) => _ = settings;
     internal string DanmakuDraft { get; set; } = "";
-    private string DanmakuSendStatus = "";
-    internal string InputContext => _danmakuInputContext;
-    internal void ResetForNewVideo() => ResetDanmakuInput();
-    private AppSettings Settings { get; } = settings;
-    private readonly CancellationTokenSource _lifetime = new();
-    private readonly EmbyItem? _nowPlaying = new() { Type = EmbyItemType.Movie, Name = "anonymous movie" };
-    private string _danmakuConnection = "";
-    private string _danmuApiConnection = "";
-    private DanmakuSourceMode _danmakuSourceMode = settings.Danmaku.Source;
-    private bool _danmakuAutoMatch = settings.Danmaku.AutoMatch;
-    internal int DanmakuConnectionVersion { get; private set; }
-    private DandanPlayEpisode? _danmakuEpisode;
-    private DandanPlayEpisode? _danmakuDanmuApiEpisode;
-    private IReadOnlyList<DanmakuComment> _danmakuComments = [];
-    private bool _danmakuFetched;
-    private int _danmakuDandanCount, _danmakuDanmuApiCount;
-    private string _danmakuLabel = "", _danmakuWarning = "", _danmakuSourceSummary = "";
-    private long _danmakuTransfer;
-    private bool DanmakuAvailable => DanmakuSourceRules.IsAvailable(Settings);
-    private string DanmakuStatus { get; set; } = "";
-    private string DefaultDanmakuStatus => "anonymous default";
-    internal IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)> LoadSelections { get; private set; } = [];
-    internal string? LoadEndpoint { get; private set; }
     internal int AutoMatches { get; private set; }
     internal IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)> KeptSelections { get; private set; } = [];
-    internal (int DandanCount, int CustomCount, string Label, string Warning) ResetSnapshot =>
-        (_danmakuDandanCount, _danmakuDanmuApiCount, _danmakuLabel, _danmakuWarning);
-    internal void Seed(DandanPlayEpisode episode)
+
+    private void ResetDanmakuInput(bool preserveDraft = false)
     {
-        _danmakuDanmuApiEpisode = DanmakuSourceRules.IncludesDanmuApi(Settings.Danmaku.Source) ? episode : null;
-        _danmakuDandanCount = 2;
-        _danmakuDanmuApiCount = 3;
-        _danmakuLabel = "previous label";
-        _danmakuWarning = "previous warning";
-        _danmakuConnection = DanmakuConnection();
-        _danmuApiConnection = DanmuApiConnection();
+        if (!preserveDraft) DanmakuDraft = "";
     }
-    internal void SeedDandan(DandanPlayEpisode episode) =>
-        _danmakuEpisode = DanmakuSourceRules.IncludesDandanPlay(Settings.Danmaku.Source) ? episode : null;
-    internal void Change() => DanmakuSettingsChanged();
-    private void RefreshDanmakuProperties() { }
-    private void ClearDanmakuCandidates() { }
-    private void RefreshDanmakuHeat() { }
-    private void OnPropertyChanged(string name) { }
-    private void CancelDanmakuRequests() { }
-    private void RefreshDanmakuInput() { _ = DanmakuSending; _ = DanmakuSendStatus; _ = _preserveDanmakuDraft; }
-    private Task ClearDanmakuAsync() => Task.CompletedTask;
-    private Task PingDanmakuAsync() => Task.CompletedTask;
-    private Task LoadSourcesAsync(IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)> selections)
-    { LoadSelections = selections; LoadEndpoint = Settings.Danmaku.DanmuApiBaseUrl; return Task.CompletedTask; }
+
     private Task AutoMatchDanmakuAsync(EmbyItem item,
         IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)>? keep = null)
-    { AutoMatches++; KeptSelections = keep ?? []; return Task.CompletedTask; }
-    private Task ScheduleDanmakuPushAsync() => Task.CompletedTask;
-    private Task PushDanmakuVisibilityAsync() => Task.CompletedTask;
-    private void ShowDanmakuMatchFailureNotice() { }
+    {
+        AutoMatches++;
+        KeptSelections = keep ?? [];
+        return Task.CompletedTask;
+    }
 }

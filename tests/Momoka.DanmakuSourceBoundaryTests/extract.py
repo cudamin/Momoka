@@ -31,11 +31,6 @@ methods += '\n\n' + extract(panel, '    private void SeedSources(', '    private
 methods = methods.replace('PlayerViewModel', 'PanelEndpoint')
 (here / 'Panel.g.cs').write_text('#nullable enable\nusing System.Collections.ObjectModel;\nusing System.ComponentModel;\nusing System.Globalization;\nusing System.Linq;\nusing Momoka.Danmaku;\nnamespace DanmakuReview;\ninternal sealed partial class Panel\n{\n' + methods + '\n}\n', encoding='utf-8', newline='\n')
 
-host = 'src/Momoka.Shell/ViewModels/PlayerViewModel.Danmaku.cs'
-methods = extract(host, '    private string DanmakuConnection() =>', '    private void RefreshDanmakuProperties()')
-methods += '\n\n' + extract(host, '    private void DanmakuSettingsChanged()', '    private async Task ScheduleDanmakuPushAsync()')
-methods += '\n\n' + extract('src/Momoka.Shell/ViewModels/PlayerViewModel.DanmakuSend.cs', '    private void ResetDanmakuInput(', '    private void RefreshDanmakuInput()')
-(here / 'Host.g.cs').write_text('#nullable enable\nusing Momoka.Configuration;\nusing Momoka.Danmaku;\nnamespace DanmakuReview;\ninternal sealed partial class Host\n{\n' + methods + '\n}\n', encoding='utf-8', newline='\n')
 settings = 'src/Momoka.Shell/ViewModels/SettingsViewModel.Danmaku.cs'
 methods = extract(settings, '    private IReadOnlyList<SettingSection> DanmakuSections()', '    private SettingFontRow DanmakuFont(')
 (here / 'Settings.g.cs').write_text('#nullable enable\nusing Momoka.Configuration;\nusing Momoka.Danmaku;\nnamespace DanmakuReview;\ninternal sealed partial class SettingsRows\n{\n' + methods + '\n}\n', encoding='utf-8', newline='\n')
@@ -76,4 +71,4 @@ generated += reset + '''            vm.DanmakuDraft = "新影片草稿";
 ''' + cleanup + '\n    }\n' + reflection + transport + '\n}\n'
 (here / 'SendProbe.g.cs').write_text(generated, encoding='utf-8', newline='\n')
 (here / 'source-evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-print("Extracted current danmaku panel, host and settings boundaries.")
+print("Extracted current danmaku panel, settings and send-probe boundaries.")
