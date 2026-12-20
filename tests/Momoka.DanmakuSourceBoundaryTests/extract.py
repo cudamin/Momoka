@@ -36,8 +36,8 @@ methods = extract(settings, '    private IReadOnlyList<SettingSection> DanmakuSe
 (here / 'Settings.g.cs').write_text('#nullable enable\nusing Momoka.Configuration;\nusing Momoka.Danmaku;\nnamespace DanmakuReview;\ninternal sealed partial class SettingsRows\n{\n' + methods + '\n}\n', encoding='utf-8', newline='\n')
 
 probe = 'src/Momoka.Shell/ShellNavigationProbe.DanmakuSend.cs'
-auto_match = extract(probe, '            await (Task)Call(vm, "AutoMatchDanmakuAsync"', '            Require(vm.DanmakuStatus.Contains("搜索结果过多"')
-reset = extract(probe, '            Call(vm, "ResetDanmakuInput"', '            vm.DanmakuDraft = "新影片草稿";')
+auto_match = extract(probe, '            await vm.AutoMatchDanmakuAsync(item);', '            Require(vm.DanmakuStatus.Contains("搜索结果过多"')
+reset = extract(probe, '            vm.ResetDanmakuInput(false);', '            vm.DanmakuDraft = "新影片草稿";')
 cleanup = extract(probe, '            Require(!vm.DanmakuCanSend && button.Visibility == Visibility.Collapsed,',
                   '\n\n        Rect Bounds(FrameworkElement element)\n        {\n            var point = element.TransformToVisual(page).TransformPoint(new Point());\n            return new(point.X, point.Y, element.ActualWidth, element.ActualHeight);\n        }\n    }\n\n    private async Task PlayerDanmakuControlsAsync')
 cleanup = cleanup[cleanup.index('        finally\n'):]

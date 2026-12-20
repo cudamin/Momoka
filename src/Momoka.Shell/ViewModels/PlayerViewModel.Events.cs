@@ -91,8 +91,7 @@ public sealed partial class PlayerViewModel
             // 没有设置文件，握手这一拍先把值摆对，之后拨开关由 ShellPrefs.ApplyActivationClick 再推。
             NoteActivationClick();
             _ = PushNativeShortcutsAsync(force: true);
-            _ = PushDanmakuVisibilityAsync();
-            _ = PushDanmakuInputAsync();
+            _danmaku.PushOverlayState();
             return;
         }
 
@@ -1089,7 +1088,7 @@ public sealed partial class PlayerViewModel
     {
         var previous = Status;
         Status = status;
-        RefreshDanmakuHeat();
+        _danmaku.RefreshHeat();
         if (status.Loaded && status.Chapters is { } chapters)
         {
             var chaptersChanged = !ReferenceEquals(chapters, ChapterMarks) && !chapters.SequenceEqual(ChapterMarks);

@@ -59,14 +59,14 @@ internal sealed partial class ShellNavigationProbe
         {
             await PlayerDanmakuControlsAsync(page, vm, fixture.Settings);
             var item = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
-            await (Task)Call(vm, "AutoMatchDanmakuAsync", item, null)!;
+            await vm.AutoMatchDanmakuAsync(item);
             Require(vm.DanmakuStatus.Contains("搜索结果过多", StringComparison.Ordinal) && transport.GetComments == 0,
                 "不完整结果未提示细化或自动取了弹幕");
             var result = await vm.SearchDanmakuAsync("测试作品", "1");
             Require(result.Episodes.Count == 1 && result.HasMore, "手选结果被截断状态丢弃");
             await vm.LoadDanmakuAsync(result.Episodes[0]);
             Require(vm.DanmakuCanSend, "手选加载后未允许发送");
-            Field(vm, "_danmakuDelay", 10d);
+            vm.NudgeDanmakuDelay(10d);
             foreach (var width in new[] { 1000, 760, 360 })
             {
                 ResizeProbeClient(width, 720);
@@ -92,17 +92,17 @@ internal sealed partial class ShellNavigationProbe
                     $"{width}播放器玻璃输入框聚焦后被普通表单底色盖住");
                 await SaveProbeScreenAsync($"danmaku-input-{width}-screen.png");
                 fixture.Settings.Danmaku.ShowInput = false;
-                Call(vm, "RefreshDanmakuProperties");
+                vm.RefreshDanmakuProperties();
                 await LayoutAsync(page);
                 Require(bar.Visibility == Visibility.Collapsed && fixture.Settings.Danmaku.Show && vm.DanmakuDraft == "中文弹幕 空格 D", "独立关闭输入栏影响了弹幕或草稿");
                 await SaveProbeScreenAsync($"danmaku-input-hidden-{width}-screen.png");
                 fixture.Settings.Danmaku.ShowInput = true;
                 fixture.Settings.Danmaku.Show = false;
-                Call(vm, "RefreshDanmakuProperties");
+                vm.RefreshDanmakuProperties();
                 await LayoutAsync(page);
                 Require(bar.Visibility == Visibility.Collapsed, "关闭弹幕未隐藏输入栏");
                 fixture.Settings.Danmaku.Show = true;
-                Call(vm, "RefreshDanmakuProperties");
+                vm.RefreshDanmakuProperties();
                 await LayoutAsync(page);
             }
             transport.Pending = Pending<HttpResponseMessage>();
@@ -115,14 +115,14 @@ internal sealed partial class ShellNavigationProbe
             Require(transport.Posts == 1, "并发发送重复写入");
             input.Text = "下一条草稿";
             fixture.Settings.Danmaku.ShowInput = false;
-            Call(vm, "RefreshDanmakuProperties");
+            vm.RefreshDanmakuProperties();
             transport.Pending.SetResult(Json(new { success = true, errorCode = 0, cid = 12L }));
             await UntilAsync(() => !vm.DanmakuSending);
             Require(vm.DanmakuSendStatus == "已发送" && vm.DanmakuDraft == "下一条草稿", "隐藏后丢失已确认结果或清掉新草稿");
             Require(transport.Time == 90, "发送时间未减去10秒弹幕延迟");
             transport.Pending = null;
             fixture.Settings.Danmaku.ShowInput = true;
-            Call(vm, "RefreshDanmakuProperties");
+            vm.RefreshDanmakuProperties();
             await vm.SendDanmakuCommand.ExecuteAsync(null);
             Require(vm.DanmakuDraft.Length == 0 && transport.Posts == 2, "成功没有清除已发草稿");
             transport.Fail = true;
@@ -133,7 +133,7 @@ internal sealed partial class ShellNavigationProbe
             transport.Pending = Pending<HttpResponseMessage>();
             var sending = vm.SendDanmakuCommand.ExecuteAsync(null);
             await UntilAsync(() => transport.Posts == 4);
-            Call(vm, "ResetDanmakuInput", false);
+            vm.ResetDanmakuInput(false);
             vm.DanmakuDraft = "新影片草稿";
             transport.Pending.SetResult(Json(new { success = true, errorCode = 0, cid = 14L }));
             await sending;

@@ -199,6 +199,34 @@ internal static partial class DanmakuSessionTests
             });
         });
 
+        Test("弹幕会话：视频窗就绪补推当前可见性与输入栏状态且不改序号", () =>
+        {
+            InFixture(f =>
+            {
+                f.Session.Reset(Episode());
+                f.Session.OnScriptReady(1);
+                var before = f.Host.Commands.Count;
+                f.Session.PushOverlayState();
+                var pushed = f.Host.Commands.Skip(before).ToArray();
+                Assert.Equal(3, pushed.Length);
+                Assert.True(pushed.Any(command =>
+                    command is DanmakuCommand.Visibility visibility && visibility.Available == f.Session.Available));
+                Assert.True(pushed.Any(command =>
+                    command is DanmakuCommand.Shown shown && shown.Visible == f.Session.Shown));
+                var input = pushed.OfType<DanmakuCommand.InputState>().Single();
+                Assert.Equal(f.Session.InputVisible, input.Visible);
+                Assert.Equal(f.Session.CanSend, input.CanSend);
+                Assert.Equal(f.Session.Sending, input.Busy);
+                Assert.Equal(f.Session.InputContext, input.Context);
+                Assert.Equal(1L, f.Session.Serial, "补推外观不改脚本握手序号");
+
+                f.Session.Dispose();
+                var afterDispose = f.Host.Commands.Count;
+                f.Session.PushOverlayState();
+                Assert.Equal(afterDispose, f.Host.Commands.Count, "已释放会话不再推送");
+            });
+        });
+
         Test("弹幕会话：多源加载合并保留来源身份、条数与局部失败原因", () =>
         {
             InFixture(f =>

@@ -245,6 +245,7 @@ internal static class Program
         (nameof(AboutTests), AboutTests.Register),
         (nameof(DanmakuTests), DanmakuTests.Register),
         (nameof(DanmakuSessionTests), DanmakuSessionTests.Register),
+        (nameof(PlayerDanmakuHostTests), PlayerDanmakuHostTests.Register),
         (nameof(UpdateTests), UpdateTests.Register),
         (nameof(MoviePilotTests), MoviePilotTests.Register),
         (nameof(AniBtTests), AniBtTests.Register),

@@ -24,7 +24,9 @@ internal static partial class DanmakuSessionTests
                     var item = Episode(id: "ep-55", title: "药屋少女的呢喃", episode: 55);
                     var parent = new EmbyItem
                     {
-                        Id = "series-1", Type = EmbyItemType.Series, Name = "药屋少女的呢喃",
+                        Id = "series-1",
+                        Type = EmbyItemType.Series,
+                        Name = "药屋少女的呢喃",
                         ProviderIds = { ["Tmdb"] = "123456" }
                     };
                     f.CommentBodies["official:40001"] = CommentsJson(("2,1,16777215,user", "TMDB 通道弹幕"));
@@ -278,18 +280,30 @@ internal static partial class DanmakuSessionTests
                 f.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
                 var item = new EmbyItem
                 {
-                    Id = "ep-1", Type = EmbyItemType.Episode, Name = "第1集", SeriesId = "series-1",
-                    SeriesName = "星海", ParentIndexNumber = 2, IndexNumber = 1
+                    Id = "ep-1",
+                    Type = EmbyItemType.Episode,
+                    Name = "第1集",
+                    SeriesId = "series-1",
+                    SeriesName = "星海",
+                    ParentIndexNumber = 2,
+                    IndexNumber = 1
                 };
                 var parent = new EmbyItem
                 {
-                    Id = "series-1", Type = EmbyItemType.Series, Name = "星海", ProductionYear = 2018,
+                    Id = "series-1",
+                    Type = EmbyItemType.Series,
+                    Name = "星海",
+                    ProductionYear = 2018,
                     ProviderIds = { ["Tmdb"] = "209867" }
                 };
                 f.Host.Seasons.Add(new EmbyItem
                 {
-                    Id = "season-2", Type = EmbyItemType.Season, SeriesId = "series-1", IndexNumber = 2,
-                    Name = "星海续篇", PremiereDate = new DateTime(2025, 10, 4)
+                    Id = "season-2",
+                    Type = EmbyItemType.Season,
+                    SeriesId = "series-1",
+                    IndexNumber = 2,
+                    Name = "星海续篇",
+                    PremiereDate = new DateTime(2025, 10, 4)
                 });
                 f.TmdbSearchBody = """
                     {"success":true,"errorCode":0,"animes":[
@@ -317,17 +331,28 @@ internal static partial class DanmakuSessionTests
             {
                 var item = new EmbyItem
                 {
-                    Id = "ep-2", Type = EmbyItemType.Episode, Name = "第1集", SeriesId = "series-1",
-                    SeriesName = "星海", ParentIndexNumber = 2, IndexNumber = 1
+                    Id = "ep-2",
+                    Type = EmbyItemType.Episode,
+                    Name = "第1集",
+                    SeriesId = "series-1",
+                    SeriesName = "星海",
+                    ParentIndexNumber = 2,
+                    IndexNumber = 1
                 };
                 var parent = new EmbyItem
                 {
-                    Id = "series-1", Type = EmbyItemType.Series, Name = "星海",
-                    PremiereDate = new DateTime(2018, 4, 7), ProductionYear = 2018
+                    Id = "series-1",
+                    Type = EmbyItemType.Series,
+                    Name = "星海",
+                    PremiereDate = new DateTime(2018, 4, 7),
+                    ProductionYear = 2018
                 };
                 f.Host.Seasons.Add(new EmbyItem
                 {
-                    Id = "season-2", Type = EmbyItemType.Season, SeriesId = "series-1", IndexNumber = 2,
+                    Id = "season-2",
+                    Type = EmbyItemType.Season,
+                    SeriesId = "series-1",
+                    IndexNumber = 2,
                     Name = "第二季"
                 });
                 f.Session.Reset(item, parent);
@@ -337,8 +362,13 @@ internal static partial class DanmakuSessionTests
 
                 var firstSeason = new EmbyItem
                 {
-                    Id = "ep-1", Type = EmbyItemType.Episode, Name = "第1集", SeriesId = "series-1",
-                    SeriesName = "星海", ParentIndexNumber = 1, IndexNumber = 1
+                    Id = "ep-1",
+                    Type = EmbyItemType.Episode,
+                    Name = "第1集",
+                    SeriesId = "series-1",
+                    SeriesName = "星海",
+                    ParentIndexNumber = 1,
+                    IndexNumber = 1
                 };
                 f.Session.Reset(firstSeason, parent);
                 Assert.Equal("2018-04-07", Await(f.Session.EntryAirDateAsync()));
@@ -346,7 +376,9 @@ internal static partial class DanmakuSessionTests
 
                 var movie = new EmbyItem
                 {
-                    Id = "movie-1", Type = EmbyItemType.Movie, Name = "电影",
+                    Id = "movie-1",
+                    Type = EmbyItemType.Movie,
+                    Name = "电影",
                     PremiereDate = new DateTime(2024, 12, 25)
                 };
                 f.Session.Reset(movie);
@@ -363,13 +395,22 @@ internal static partial class DanmakuSessionTests
                 f.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
                 var item = new EmbyItem
                 {
-                    Id = "ep-2", Type = EmbyItemType.Episode, Name = "第2集", SeriesId = "series-1",
-                    SeriesName = "系列剧", ParentIndexNumber = 1, IndexNumber = 2, ProductionYear = 2024
+                    Id = "ep-2",
+                    Type = EmbyItemType.Episode,
+                    Name = "第2集",
+                    SeriesId = "series-1",
+                    SeriesName = "系列剧",
+                    ParentIndexNumber = 1,
+                    IndexNumber = 2,
+                    ProductionYear = 2024
                 };
                 var parent = new EmbyItem
                 {
-                    Id = "series-1", Type = EmbyItemType.Series, Name = "系列剧",
-                    ProductionYear = 2001, PremiereDate = new DateTime(2001, 1, 1)
+                    Id = "series-1",
+                    Type = EmbyItemType.Series,
+                    Name = "系列剧",
+                    ProductionYear = 2001,
+                    PremiereDate = new DateTime(2001, 1, 1)
                 };
                 f.MatchBody = """{"success":true,"errorCode":0,"isMatched":false,"matches":[]}""";
                 f.CustomSearchBody = """
@@ -416,17 +457,29 @@ internal static partial class DanmakuSessionTests
                 f.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
                 var item = new EmbyItem
                 {
-                    Id = "ep-1", Type = EmbyItemType.Episode, Name = "第1集", SeriesId = "series-1",
-                    SeriesName = "", ParentIndexNumber = 2, IndexNumber = 1
+                    Id = "ep-1",
+                    Type = EmbyItemType.Episode,
+                    Name = "第1集",
+                    SeriesId = "series-1",
+                    SeriesName = "",
+                    ParentIndexNumber = 2,
+                    IndexNumber = 1
                 };
                 f.Host.Items["series-1"] = new EmbyItem
                 {
-                    Id = "series-1", Type = EmbyItemType.Series, Name = "宿主剧名", ProductionYear = 2001
+                    Id = "series-1",
+                    Type = EmbyItemType.Series,
+                    Name = "宿主剧名",
+                    ProductionYear = 2001
                 };
                 f.Host.Seasons.Add(new EmbyItem
                 {
-                    Id = "season-2", Type = EmbyItemType.Season, SeriesId = "series-1", IndexNumber = 2,
-                    Name = "宿主续篇", PremiereDate = new DateTime(2005, 6, 7)
+                    Id = "season-2",
+                    Type = EmbyItemType.Season,
+                    SeriesId = "series-1",
+                    IndexNumber = 2,
+                    Name = "宿主续篇",
+                    PremiereDate = new DateTime(2005, 6, 7)
                 });
                 f.MatchBody = """{"success":true,"errorCode":0,"isMatched":false,"matches":[]}""";
                 f.CustomSearchBody = """

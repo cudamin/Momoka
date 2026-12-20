@@ -664,8 +664,7 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
 }
 
 // 2026-12-20：来源边界不再切片 PlayerViewModel.Danmaku*.cs；本类型只作为发送探针夹具的
-// PlayerViewModel 替身，保留探针反射调用的转发入口（ResetDanmakuInput、AutoMatchDanmakuAsync），
-// 下一单 Contract 把视图模型收口为薄适配器时同步调整。
+// PlayerViewModel 薄适配器替身，承接探针直接调用的内部转发入口（ResetDanmakuInput、AutoMatchDanmakuAsync）。
 internal sealed partial class Host
 {
     internal Host(AppSettings settings) => _ = settings;
@@ -673,12 +672,12 @@ internal sealed partial class Host
     internal int AutoMatches { get; private set; }
     internal IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)> KeptSelections { get; private set; } = [];
 
-    private void ResetDanmakuInput(bool preserveDraft = false)
+    internal void ResetDanmakuInput(bool preserveDraft = false)
     {
         if (!preserveDraft) DanmakuDraft = "";
     }
 
-    private Task AutoMatchDanmakuAsync(EmbyItem item,
+    internal Task AutoMatchDanmakuAsync(EmbyItem item,
         IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)>? keep = null)
     {
         AutoMatches++;

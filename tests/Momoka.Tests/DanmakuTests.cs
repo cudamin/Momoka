@@ -1486,8 +1486,10 @@ internal static class DanmakuTests
                 Assert.NotNull(directory);
                 var source = File.ReadAllText(Path.Combine(
                     directory!.FullName, "src", "Momoka.Core", "Playback", "LibMpvBackend.cs"));
-                var shellDanmaku = File.ReadAllText(Path.Combine(directory.FullName,
-                    "src", "Momoka.Shell", "ViewModels", "PlayerViewModel.Danmaku.cs"));
+                var coreDanmakuSession = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Core", "Danmaku", "DanmakuSession.Load.cs"));
+                var coreDanmakuWire = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Core", "Mpv", "MpvDanmakuWire.cs"));
                 var shellChrome = File.ReadAllText(Path.Combine(directory.FullName,
                     "src", "Momoka.Shell", "Views", "PlayerPage.Chrome.cs"));
                 var shellPage = File.ReadAllText(Path.Combine(directory.FullName,
@@ -1502,14 +1504,42 @@ internal static class DanmakuTests
                 Assert.Contains("SetDanmakuWindowForm(BigChrome, _window?.MonitorSize().Height ?? 0);", shellPage);
                 Assert.Contains("case Native.WmMove:\n                var monitor = Native.MonitorFromWindow", hostWindow);
                 Assert.Contains("case Native.WmDisplayChange:\n                GeometryChanged?.Invoke();", hostWindow);
-                Assert.Contains("MpvDanmaku.WindowForm,", shellDanmaku);
-                Assert.Contains("integrated ? _danmakuMonitorHeight : 0", shellDanmaku);
-                Assert.Contains("integrated ? _danmakuWindowRevision : 0", shellDanmaku);
+                Assert.Contains("MpvDanmaku.WindowForm,", coreDanmakuWire);
+                Assert.Contains("integrated ? _monitorHeight : 0", coreDanmakuSession);
+                Assert.Contains("integrated ? _windowRevision : 0", coreDanmakuSession);
             }
             finally
             {
                 if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
             }
+        });
+
+        Test("弹幕：播放器视图模型只转发弹幕会话，不再持有匹配加载推送发送编排", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
+                directory = directory.Parent;
+            Assert.NotNull(directory);
+            var shell = Path.Combine(directory!.FullName, "src", "Momoka.Shell");
+            var adapter = File.ReadAllText(Path.Combine(shell, "ViewModels", "PlayerViewModel.Danmaku.cs"));
+            var player = File.ReadAllText(Path.Combine(shell, "ViewModels", "PlayerViewModel.cs"));
+            var host = File.ReadAllText(Path.Combine(shell, "Services", "PlayerDanmakuHost.cs"));
+            Assert.False(File.Exists(Path.Combine(shell, "ViewModels", "PlayerViewModel.DanmakuPanel.cs")));
+            Assert.False(File.Exists(Path.Combine(shell, "ViewModels", "PlayerViewModel.DanmakuSend.cs")));
+            Assert.Contains("new DanmakuSession(dandanPlay, Settings, _danmakuHost, _lifetime.Token, danmakuMatches)", player);
+            Assert.Contains("_danmaku.PropertyChanged -= OnDanmakuPropertyChanged;", player);
+            Assert.Contains("_danmaku.Dispose();", player);
+            Assert.Contains("new PlayerDanmakuHost(", player);
+            Assert.Contains("_danmaku.AutoMatchAsync(", adapter);
+            Assert.Contains("_danmaku.ResetInput(", adapter);
+            Assert.Contains("_danmaku.SendAsync()", adapter);
+            Assert.Contains("_danmaku.Reset(item, item is null ? null : _parent)", adapter);
+            Assert.Contains("_danmaku.HandlePanelRequestAsync(request)", adapter);
+            Assert.DoesNotContain("SendCommentAsync(", adapter);
+            Assert.DoesNotContain("_danmakuComments", adapter);
+            Assert.DoesNotContain("MpvDanmaku.Begin", adapter);
+            Assert.Contains("class PlayerDanmakuHost : IDanmakuPlaybackHost, IMpvDanmakuCommandReceiver", host);
+            Assert.Contains("ShellPrefs.ApplyDanmaku", player);
         });
 
         Test("新增快捷键：旧用户自定义绑定优先，新增默认键不抢旧键", () =>

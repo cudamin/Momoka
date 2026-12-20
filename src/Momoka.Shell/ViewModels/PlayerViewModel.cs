@@ -7,6 +7,7 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Platform;
+using Momoka.Shell.Services;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -309,9 +310,16 @@ public sealed partial class PlayerViewModel : ObservableObject
         _shaders = shaders;
         _ui = ui;
         _dandanPlay = dandanPlay;
-        _danmakuFonts = fonts ?? new FontLibrary();
         _playerCapabilities = playerCapabilities;
         DanmakuMatches = danmakuMatches;
+        _danmakuHost = new PlayerDanmakuHost(_playback, _settings, _session, fonts ?? new FontLibrary(),
+            OnDanmakuNotice, ShellPrefs.ApplyDanmaku,
+            status: () => Status,
+            canRender: () => Embedded,
+            pictureInHostWindow: () => PictureInHostWindow,
+            revision: DanmakuRevision);
+        _danmaku = new DanmakuSession(dandanPlay, Settings, _danmakuHost, _lifetime.Token, danmakuMatches);
+        _danmaku.PropertyChanged += OnDanmakuPropertyChanged;
 
         // Every number the bar shows starts from the same empty snapshot the stop path returns it to, so
         // the clock reads 0:00 and the glyph reads 播放 before anything has ever played.
@@ -339,7 +347,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _playback.VideoWindowUpdated += OnVideoWindowMessage;
         _playback.WindowPinChanged += OnWindowPinChanged;
         ShellPrefs.ShortcutsChanged += NativeShortcutsChanged;
-        ShellPrefs.DanmakuChanged += DanmakuSettingsChanged;
+        ShellPrefs.DanmakuChanged += RefreshDanmakuProperties;
         ShellPrefs.ActivationClickChanged += NoteActivationClick;
         _session.SourcesChanged += OnVersionSourcesChanged;
     }
@@ -377,9 +385,10 @@ public sealed partial class PlayerViewModel : ObservableObject
         _playback.VideoWindowUpdated -= OnVideoWindowMessage;
         ShellPrefs.ShortcutsChanged -= NativeShortcutsChanged;
         _nativeShortcutLayoutTimer?.Stop();
-        ShellPrefs.DanmakuChanged -= DanmakuSettingsChanged;
+        ShellPrefs.DanmakuChanged -= RefreshDanmakuProperties;
         ShellPrefs.ActivationClickChanged -= NoteActivationClick;
-        CancelDanmakuRequests();
+        _danmaku.PropertyChanged -= OnDanmakuPropertyChanged;
+        _danmaku.Dispose();
         _session.SourcesChanged -= OnVersionSourcesChanged;
         _lifetime.Cancel();
         _generation++;

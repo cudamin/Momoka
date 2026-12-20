@@ -15,7 +15,7 @@ internal static class DevelopmentStructureTests
         ("DetailPage", "Views", 5240),
         ("ShellPage", "Views", 6513),
         ("SettingsViewModel", "ViewModels", 6003),
-        ("PlayerViewModel", "ViewModels", 7930),
+        ("PlayerViewModel", "ViewModels", 6202),
         ("PlayerPage", "Views", 14599),
         ("DetailViewModel", "ViewModels", 5207),
         ("LibraryPage", "Views", 3882),

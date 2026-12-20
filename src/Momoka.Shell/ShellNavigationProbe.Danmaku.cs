@@ -305,14 +305,16 @@ internal sealed partial class ShellNavigationProbe
         var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
         Field(playback, "_current", new DanmakuProbeHandle());
         vm.Connect();
-        Field(vm, "_nowPlaying", new EmbyItem
+        var movie = new EmbyItem
         {
             Type = EmbyItemType.Movie,
             Name = "测试作品",
             ProductionYear = 2020,
             PremiereDate = new DateTimeOffset(2024, 4, 7, 0, 0, 0, TimeSpan.Zero),
             ProviderIds = { ["Tmdb"] = "209867" }
-        });
+        };
+        Field(vm, "_nowPlaying", movie);
+        vm.ResetDanmaku(movie);
         var panel = new DanmakuPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24), Width = width < 500 ? 300 : 440 };
         panel.Attach(vm);
         var yearBox = Get<TextBox>(panel, "DateYearBox");
@@ -427,14 +429,14 @@ internal sealed partial class ShellNavigationProbe
                 Field(holder, "_danmakuFlyout", oldFlyout);
                 Field(holder, "_danmakuPanel", panel);
                 Call(holder, "CloseDanmakuPanel");
-                var request = Get<int>(vm, "_danmakuSearchRequest");
+                var request = vm.DanmakuSearchRequest;
                 panel.Close();
-                Require(Get<int>(vm, "_danmakuSearchRequest") == request, "重复关闭旧面板取消了后续搜索");
+                Require(vm.DanmakuSearchRequest == request, "重复关闭旧面板取消了后续搜索");
                 Field(holder, "_danmakuFlyout", nextFlyout);
                 Field(holder, "_danmakuPanel", nextPanel);
                 Call(holder, "OnDanmakuFlyoutClosed", oldFlyout, panel);
                 Require(ReferenceEquals(Get<DanmakuPanel>(holder, "_danmakuPanel"), nextPanel)
-                    && !Get<bool>(nextPanel, "_closed") && Get<int>(vm, "_danmakuSearchRequest") == request,
+                    && !Get<bool>(nextPanel, "_closed") && vm.DanmakuSearchRequest == request,
                     "旧浮层的迟到关闭影响了新面板或新搜索");
                 Call(holder, "OnDanmakuFlyoutClosed", nextFlyout, nextPanel);
                 Require(Get<bool>(nextPanel, "_closed") && Get<Flyout?>(holder, "_danmakuFlyout") is null,
@@ -553,7 +555,7 @@ internal sealed partial class ShellNavigationProbe
         await SaveProbeScreenAsync($"player-danmaku-title-{width}-screen.png");
 
         // 换成一集：两栏的集数都回来，TMDB 类型变成剧集，各自照常搜索。
-        Field(vm, "_nowPlaying", new EmbyItem
+        var episodeItem = new EmbyItem
         {
             Type = EmbyItemType.Episode,
             Name = "测试单集",
@@ -561,7 +563,8 @@ internal sealed partial class ShellNavigationProbe
             IndexNumber = 7,
             ParentIndexNumber = 1,
             PremiereDate = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)
-        });
+        };
+        Field(vm, "_nowPlaying", episodeItem);
         Field(vm, "_parent", new EmbyItem
         {
             Type = EmbyItemType.Series,
@@ -569,6 +572,7 @@ internal sealed partial class ShellNavigationProbe
             Name = "测试剧",
             PremiereDate = new DateTimeOffset(2024, 4, 7, 0, 0, 0, TimeSpan.Zero)
         });
+        vm.ResetDanmaku(episodeItem);
         panel.Attach(vm);
         Get<SelectorBar>(panel, "PanelTabs").SelectedItem = Get<SelectorBarItem>(panel, "MatchTab");
         await LayoutAsync(libraries);

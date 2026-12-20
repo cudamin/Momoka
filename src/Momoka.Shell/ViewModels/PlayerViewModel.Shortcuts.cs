@@ -170,7 +170,7 @@ public sealed partial class PlayerViewModel
         ["toggle-danmaku"] = ToggleDanmaku,
         ["danmaku-delay-decrease"] = () => NudgeDanmakuDelay(-0.5),
         ["danmaku-delay-increase"] = () => NudgeDanmakuDelay(0.5),
-        ["danmaku-delay-reset"] = () => NudgeDanmakuDelay(-_danmakuDelay),
+        ["danmaku-delay-reset"] = () => NudgeDanmakuDelay(-_danmaku.Delay),
         ["subtitle-delay-reset"] = () => ResetDelay(subtitle: true),
         ["audio-delay-reset"] = () => ResetDelay(subtitle: false),
         ["speed-half"] = () => SetSpeed(0.5),

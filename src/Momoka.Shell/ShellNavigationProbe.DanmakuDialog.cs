@@ -44,13 +44,15 @@ internal sealed partial class ShellNavigationProbe
         Field(playback, "_active", attempt);
         var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
         vm.Connect();
-        Field(vm, "_nowPlaying", new EmbyItem
+        var item = new EmbyItem
         {
             Type = EmbyItemType.Movie,
             Name = "匿名独占弹幕面板",
             ProviderIds = { ["Tmdb"] = "209867" }
-        });
-        Field(vm, "_danmakuSerial", 1L);
+        };
+        Field(vm, "_nowPlaying", item);
+        vm.ResetDanmaku(item);
+        vm.DanmakuScriptReady(1L);
         var dialogRequests = 0;
         void Requested() => dialogRequests++;
         vm.DanmakuRequested += Requested;

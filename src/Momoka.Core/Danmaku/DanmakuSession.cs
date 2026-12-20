@@ -233,6 +233,14 @@ public sealed partial class DanmakuSession : IDisposable
             + (_warning.Length > 0 ? $"；{_warning}" : ""));
     }
 
+    /// <summary>播放器外壳就绪时补推当前可见性与输入栏状态；不改弹幕序号，也不重发已加载图层。</summary>
+    public void PushOverlayState()
+    {
+        if (_disposed) return;
+        _ = PushVisibilityAsync();
+        _ = PushInputStateAsync();
+    }
+
     /// <summary>保留失败原因并通知一次；搜索或播放身份变化前一直可见。</summary>
     public void ReportLoadFailure(int request, string status, string notice)
     {
