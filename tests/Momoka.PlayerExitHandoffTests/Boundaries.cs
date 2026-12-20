@@ -1,4 +1,4 @@
-namespace Momoka.PlayerExitHandoffTests;
+namespace Momoka.Shell.Views;
 
 /// <summary>窗口矩形。生产里是 <c>Momoka.Shell.Interop.NativeRect</c>，这里要值相等，所以用 record struct。</summary>
 internal readonly record struct NativeRect(int Left, int Top, int Right, int Bottom)
@@ -8,7 +8,7 @@ internal readonly record struct NativeRect(int Left, int Top, int Right, int Bot
 }
 
 /// <summary>逐字抽取的退场流程所需的成员：时钟、就绪/打断开关、以及它调用到的那几个小方法。</summary>
-internal sealed partial class PlayerPage
+public sealed partial class PlayerPage
 {
     private const string Category = "anonymous-player-exit";
     private const int PoseTickMilliseconds = 16;

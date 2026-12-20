@@ -334,7 +334,7 @@ internal static class MoviePilotLifetimeTests
             using var stream = typeof(MoviePilotLifetimeTests).Assembly.GetManifestResourceStream("Production.LibraryPage.xaml.cs")!;
             using var reader = new StreamReader(stream); var source = await reader.ReadToEndAsync();
             var release = Between(source, "    public void Release()", "    protected override void OnNavigatedFrom(");
-            var switchSource = Between(source, "    private void ApplySource()", "    private void OnSearchCategoryChanged(");
+            var switchSource = Between(source, "    private void ApplySource()", "\n    }\n");
             Check.Contains("_moviePilotPanel?.Release();", release);
             Check.Contains("_moviePilotPanel?.CancelSearch();", switchSource);
             Check.False(switchSource.Contains("_moviePilotPanel?.Release();", StringComparison.Ordinal));

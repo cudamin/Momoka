@@ -412,7 +412,7 @@ internal static class Program
         Case("SettingsWindow实际Hide→正式VM.Cancel触发排空，缓存重入无补写", async fixture =>
         {
             fixture.Value = 165;
-            var window = new FlushWindowFixture(() => ShellRuntime.Current.Invoke(fixture.ViewModel, "Cancel"));
+            var window = new SettingsWindow(() => ShellRuntime.Current.Invoke(fixture.ViewModel, "Cancel"));
             window.Hide();
             Assert.True(window.IsHidden);
             Assert.True(await fixture.Flush());
@@ -427,7 +427,7 @@ internal static class Program
         Case("实际App关窗前置等待flush，最终同步保存仍覆盖窗口/非滑块尾项", async fixture =>
         {
             fixture.Value = 175;
-            var app = new FlushAppFixture(fixture.Service);
+            var app = new App(fixture.Service);
             var prepare = app.Prepare();
             Assert.False(prepare.IsCompleted);
             app.ShutdownBoundary.Completion.SetResult();
@@ -448,7 +448,7 @@ internal static class Program
         Case("播放收尾异常仍执行真实App finally的设置flush", async fixture =>
         {
             fixture.Value = 180;
-            var app = new FlushAppFixture(fixture.Service);
+            var app = new App(fixture.Service);
             var prepare = app.Prepare();
             app.ShutdownBoundary.Completion.SetException(new IOException("假播放收尾失败"));
             try { await prepare.WaitAsync(TimeSpan.FromSeconds(10)); throw new AssertionException("应保留播放异常"); }
@@ -460,7 +460,7 @@ internal static class Program
         {
             fixture.RejectPosts = true;
             fixture.Value = 185;
-            var app = new FlushAppFixture(fixture.Service);
+            var app = new App(fixture.Service);
             app.ShutdownBoundary.Completion.SetResult();
             await app.Prepare().WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(fixture.Service.HasUnsavedChanges);

@@ -40,15 +40,6 @@ public sealed partial class PlayerViewModel
     [RelayCommand]
     internal void Stop() => _ = StopAsync();
 
-    /// <summary>播放/暂停.</summary>
-    [RelayCommand]
-    internal void TogglePause()
-    {
-        // 让当前播放文件直接切换暂停，即使上一次命令的状态还没回到界面，每一次按下仍会切换。
-        var context = CaptureFreeze();
-        _ = _playback.CommandForActiveFileAsync(context.Generation, context.FileGeneration, "cycle", "pause");
-    }
-
     [RelayCommand]
     internal void PreviousEpisode() => _ = StepEpisodeAsync(-1);
 

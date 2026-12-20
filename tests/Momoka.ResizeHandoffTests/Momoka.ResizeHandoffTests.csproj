@@ -24,7 +24,8 @@
         };
         Func<string,string> read = path => File.ReadAllText(Path.Combine(Root,path)).Replace("\r\n","\n");
         string page=read("src/Momoka.Shell/Views/PlayerPage.ClientRect.cs");
-        string interaction=read("src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs");
+        string recovery=read("src/Momoka.Shell/Views/PlayerPage.InputRecovery.cs");
+        string interaction=read("src/Momoka.Shell/ViewModels/PlayerViewModel.InputRecovery.cs");
         string host=read("src/Momoka.Shell/Windowing/HostWindow.cs");
         string dialogFront=read("src/Momoka.Shell/Windowing/HostWindow.DialogFront.cs");
         string shell=read("src/Momoka.Shell/Views/ShellPage.xaml.cs");
@@ -36,7 +37,7 @@
           between(interaction,"    internal readonly record struct InteractionContext","\n    internal async Task<bool?> ScrollStatsAsync")+"\n} }\n"+
           "namespace Momoka.Shell.Views { public sealed partial class PlayerPage {\n"+
           windowFields+
-          between(page,"    private void SetPaused(bool paused)","\n    /// <summary>\n    /// 缓冲与布局")+
+          between(recovery,"    private void SetPaused(bool paused)","\n    private bool CanHandlePlaybackShortcuts")+
           between(page,"    private const int HandoffSettleMilliseconds","\n    /// <summary>\n    /// 客户区跳变")+
           between(page,"    private bool OnClientSizeChanging(","\n    private void EnterAutoFullscreen()")+"\n} }\n"+
           "namespace Momoka.Shell.Windowing { public sealed partial class HostWindow {\n"+
@@ -55,7 +56,7 @@
     <Compile Include="$(IntermediateOutputPath)ResizeHandoff.g.cs" />
   </ItemGroup>
   <Target Name="ExtractHandoff" BeforeTargets="CoreCompile"
-          Inputs="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.ClientRect.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Windowing/HostWindow.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Windowing/HostWindow.DialogFront.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/ShellPage.xaml.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Interop/Native.cs"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.ClientRect.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.InputRecovery.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.InputRecovery.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Windowing/HostWindow.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Windowing/HostWindow.DialogFront.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/ShellPage.xaml.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Interop/Native.cs"
           Outputs="$(IntermediateOutputPath)ResizeHandoff.g.cs">
     <ExtractResizeHandoff Root="$(SourceRoot)" Output="$(IntermediateOutputPath)ResizeHandoff.g.cs" />
   </Target>

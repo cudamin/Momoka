@@ -30,61 +30,6 @@ internal static partial class ItemCommands
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
 
     /// <summary>
-    /// 这几条命令共用的外壳：出错写日志加一句提示，取消和「窗口已经没了」两种照旧不出声。
-    /// <para>
-    /// 一处而不是八处 —— 八份一模一样的 try/catch 里，迟早有一份漏掉最后那句 <see cref="IShellActions.Notify"/>，
-    /// 而那种漏法的症状是「点了没反应」，最难查。
-    /// </para>
-    /// </summary>
-    private static async Task GuardAsync(IShellActions shell, string failure, Func<Task> work)
-    {
-        try
-        {
-            await work().ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-        catch (Exception error)
-        {
-            Log.Warn(Category, failure, error);
-            shell.Notify($"{failure}：{Failure.Describe(error)}", InfoBarSeverity.Error);
-        }
-    }
-
-    /// <summary>
-    /// 一次请求。每一条命令都是「问服务器一次」，取消令牌一律给 <see cref="CancellationToken.None"/>：菜单点下去
-    /// 之后翻到别的页，这一趟照样该走完 —— 用户要的是那件事做成，不是那一页还在。
-    /// </summary>
-    private static async Task<T> AskAsync<T>(EmbySessionScope session, Func<EmbyClient, CancellationToken, Task<T>> work)
-    {
-        session.ThrowIfUnavailable();
-        var result = await session.ExecuteAsync(work, CancellationToken.None).ConfigureAwait(false);
-        session.ThrowIfUnavailable();
-        return result;
-    }
-
-    /// <inheritdoc cref="AskAsync{T}"/>
-    private static async Task TellAsync(EmbySessionScope session, Func<EmbyClient, CancellationToken, Task> work,
-        IShellActions? shell = null, ItemCommand? command = null)
-    {
-        session.ThrowIfUnavailable();
-        if (shell is not null && command is { } action && !ItemMenu.Allows(action, shell.MenuPermissionsFor(session), session.Connection.ServerKind))
-            throw new InvalidOperationException("当前账号已不允许此操作，请重新打开菜单核对权限");
-        await session.ExecuteAsync(work, CancellationToken.None).ConfigureAwait(false);
-        session.ThrowIfUnavailable();
-    }
-
-    private static void RequirePermission(IShellActions shell, EmbySessionScope session, ItemCommand command)
-    {
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(session), session.Connection.ServerKind))
-            throw new InvalidOperationException("当前账号已不允许此操作，请重新打开菜单核对权限");
-    }
-
-    /// <summary>
     /// 取一段字节，取不到就是空。
     /// <para>
     /// 单独一个而不是直接用 <see cref="AskAsync{T}"/>：<c>EmbyClient</c> 那几个取字节的接口返回的是
@@ -106,11 +51,6 @@ internal static partial class ItemCommands
     /// <summary>重新问一遍这个条目，问不到就是空。理由同 <see cref="FetchAsync"/>。</summary>
     private static async Task<EmbyItem?> ReloadAsync(EmbySessionScope session, string itemId) =>
         await AskAsync(session, (client, token) => client.GetItemAsync(itemId, token)).ConfigureAwait(false);
-
-    /// <summary>
-    /// 弹对话框要的那个根。取不到就什么都不做 —— 这一句只在窗口已经关掉的路上成立，那时候也没有人在等这张表。
-    /// </summary>
-    private static XamlRoot? Root(FrameworkElement owner) => owner.XamlRoot;
 
     /// <summary>打开所属剧集。手上只有剧集 id，所以先按 id 问回那个条目再交给外壳。</summary>
     private static void OpenSeries(EmbySessionScope session, IShellActions shell, EmbyItem item)
@@ -166,63 +106,6 @@ internal static partial class ItemCommands
                 : missing;
 
             shell.ShowMissingEpisodes(item, rows);
-        });
-
-    /// <summary>
-    /// 编辑元数据. Reads the item back before showing the form — the grid's copy came from a browse query
-    /// with a limited field set, so editing from it would offer a blank 简介 and then save that blank
-    /// over the real one.
-    /// </summary>
-    private static Task EditAsync(
-        EmbySessionScope session,
-        IShellActions shell,
-        FrameworkElement owner,
-        CardItem card,
-        Action? changed) =>
-        session.Connection.IsFnNas
-            ? FnNasEditAsync(session, shell, owner, card, changed)
-            : GuardAsync(shell, "编辑元数据失败", async () =>
-        {
-            if (Root(owner) is not { } root) return;
-
-            var item = card.Item;
-            if (session.Connection.ServerKind == MediaServerKind.Emby)
-            {
-                var editor = new EmbyMetadataEditor(session);
-                var document = await editor.LoadAsync(item.Id, CancellationToken.None).ConfigureAwait(true);
-                var embyDialog = new EmbyMetadataDialog(item.Name, document.Edit, document.Info,
-                    edit => { RequirePermission(shell, session, ItemCommand.EditMetadata); return editor.SaveAsync(document, edit, CancellationToken.None); })
-                { XamlRoot = root };
-                embyDialog.SetItemType(item.Type);
-                if (await embyDialog.ShowAsync() == ContentDialogResult.Primary && embyDialog.Changed)
-                {
-                    shell.Notify($"已保存「{embyDialog.Edit.Basic.Name}」的元数据");
-                    changed?.Invoke();
-                }
-                return;
-            }
-
-            var json = await AskAsync(session, (client, token) => client.GetItemJsonAsync(item.Id, token))
-                .ConfigureAwait(true);
-
-            var dialog = new MetadataDialog(item, ItemMetadataEdit.Read(json), async edit =>
-            {
-                // A failed request must not mutate the baseline and make the retry look unchanged.
-                var updated = (System.Text.Json.Nodes.JsonObject)json.DeepClone();
-                if (!edit.ApplyTo(updated)) return false;
-                await TellAsync(session, (client, token) => client.UpdateItemAsync(item.Id, updated, token), shell, ItemCommand.EditMetadata)
-                    .ConfigureAwait(true);
-                return true;
-            })
-            { XamlRoot = root };
-
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || !dialog.Changed) return;
-
-            shell.Notify($"已保存「{dialog.Edit.Name}」的元数据");
-
-            // A metadata save can change the title, the sort position and the artwork at once, and no
-            // amount of patching one card covers that.
-            changed?.Invoke();
         });
 
     /// <summary>

@@ -74,17 +74,6 @@ public sealed partial class PlayerPage
     internal Action<bool>? PauseRequested { get; set; }
 
     /// <summary>拖边这一趟发「暂停／恢复」的唯一出口。没接出口就是真实那条路（见 <see cref="PauseRequested"/>）。</summary>
-    private void SetPaused(bool paused)
-    {
-        if (PauseRequested is { } sink)
-        {
-            sink(paused);
-            return;
-        }
-
-        _freezePauseWrite = ViewModel.SetFrozenPausedAsync(_resizeFreezeContext, paused);
-    }
-
     /// <summary>
     /// 缓冲与布局追上客户区后，仍给合成器一小段提交时间；描述符更新不等于新画面已上屏。
     /// </summary>
@@ -684,73 +673,6 @@ public sealed partial class PlayerPage
     /// （<see cref="ResizeFreeze.Freezes"/> 的第一问），那时这一位也不会立起来，收尾自然也不会替他放开。
     /// </para>
     /// </summary>
-    private void BeginResizeFreeze()
-    {
-        if (_resizePaused) return;
-        if (!ResizeFreeze.Freezes(ViewModel.Paused, _onStage, ViewModel.PictureInHostWindow)) return;
-
-        _resizePaused = true;
-        _resizePauseContext = ViewModel.CaptureInteraction();
-        _resizeFreezeContext = ViewModel.CaptureFreeze();
-        _freezePauseAccepted = PauseRequested is not null;
-        _resizeFreeze = FreezeForResizeAsync();
-    }
-
-    private async Task FreezeForResizeAsync()
-    {
-        // 与抓帧那一趟同一笔账：暂停徽标不该冒出来（见 PlayerPage.Muted 与 HandoffPulseMuteMilliseconds）。
-        _handoffMutedAt = Now;
-        SetPaused(true);
-        if (PauseRequested is null) _freezePauseAccepted = await _freezePauseWrite.ConfigureAwait(true);
-
-        // 命令已确认，再等状态观察到暂停后抓帧；确认失败不取得恢复责任。
-        // 上限只给 12 拍（约 190ms）：真等不到也照走，坏处不过是覆盖层上那帧还在动，
-        // 不至于把用户松手那一下拖住。
-        for (var step = 0; step < 12 && !ViewModel.Paused; step++)
-            await Task.Delay(16);
-    }
-
-    /// <summary>
-    /// 松手之后替用户放开（2026-11-08 起固定如此：设置里那一格已删，冻过的那一趟收尾就接着放）。
-    /// <para>
-    /// <b>先等我们那一下 <c>pause=yes</c> 落地再发放开</b>：两条命令要是次序倒了，净结果就是「停着」，
-    /// 而此后没有任何人会再来放开它 —— 那正是这条路上唯一一个不可接受的坏法。等错方向不花钱：
-    /// 那时它顶多多停几十毫秒，而这段本来就被覆盖层盖着。
-    /// </para>
-    /// <para>
-    /// 放开之后还要等状态真的翻过来才报「收尾完了」，因为读它的人（探针、自检）要的是屏上的事实，
-    /// 而 mpv 把 <c>pause</c> 报回来还隔着一次往返。
-    /// </para>
-    /// </summary>
-    private async Task ReleaseResizeFreezeAsync()
-    {
-        if (!_resizePaused) return;
-        var generation = _resizeGeneration;
-        var context = _resizePauseContext;
-        var window = _window;
-        var freeze = _resizeFreeze;
-        await freeze;
-        if (!_resizePaused || generation != _resizeGeneration || _resizeLoop
-            || !ReferenceEquals(freeze, _resizeFreeze)) return;
-        if (!Attached || _window != window || window?.Handle == IntPtr.Zero || !_onStage
-            || !(PauseRequested is not null ? ViewModel.IsCurrentInteraction(context) : ViewModel.IsCurrentFreeze(_resizeFreezeContext)))
-        {
-            _resizePaused = false;
-            return;
-        }
-        // 放开只对「真的冻过、而且那一下暂停是我们发的」这一趟：`_resizePaused` 已在上面判过，
-        // `_freezePauseAccepted` 是「暂停指令确实落地了」—— 没落地就没有可放开的东西。
-        var resume = _freezePauseAccepted;
-        _resizePaused = false;
-        if (!resume) return;
-        _handoffMutedAt = Now;
-        SetPaused(false);
-        if (PauseRequested is null) await _freezePauseWrite.ConfigureAwait(true);
-        for (var step = 0; step < 12 && generation == _resizeGeneration
-             && (PauseRequested is not null ? ViewModel.IsCurrentInteraction(context) : ViewModel.IsCurrentFreeze(_resizeFreezeContext)) && ViewModel.Paused; step++)
-            await Task.Delay(16);
-    }
-
     private void CancelResizeChange()
     {
         _resizeGeneration++;

@@ -23,6 +23,7 @@
       <AppearanceColorsSource ParameterType="System.String" Required="true" />
       <ScrobblingSource ParameterType="System.String" Required="true" />
       <WindowSource ParameterType="System.String" Required="true" />
+      <WindowHideSource ParameterType="System.String" Required="true" />
       <OutputSource ParameterType="System.String" Required="true" />
     </ParameterGroup>
     <Task>
@@ -43,6 +44,7 @@
         var colors = File.ReadAllText(AppearanceColorsSource).Replace("\r\n", "\n");
         var scrobbling = File.ReadAllText(ScrobblingSource).Replace("\r\n", "\n");
         var window = File.ReadAllText(WindowSource).Replace("\r\n", "\n");
+        var windowHide = File.ReadAllText(WindowHideSource).Replace("\r\n", "\n");
         var generated = "// Extracted verbatim from current production at build time; do not edit.\n#nullable enable\n" +
             "using System.ComponentModel;\nusing Momoka.Infrastructure;\nusing Momoka.Configuration;\nusing Momoka.Diagnostics;\n" +
             "using Momoka.Emby;\nusing Momoka.MoviePilot;\nusing Momoka.Playback;\nusing Momoka.Services;\nusing Momoka.Updates;\n" +
@@ -66,6 +68,7 @@
             between(window, "    internal event Action? Hidden;", "\n    /// <summary>\n    /// What is on screen") +
             between(window, "    internal SettingsPage? Page =>", "\n    /// <summary>\n    /// Builds the window") +
             between(window, "    internal void Show(SettingsRequest request)", "\n    /// <summary>\n    /// Centred on the owner's monitor") +
+            between(windowHide, "    internal void Hide()", "\n}") + "\n" +
             "\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
@@ -79,6 +82,7 @@
       AppearanceColorsSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\SettingsPage.AppearanceColors.cs"
       ScrobblingSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\SettingsPage.Scrobbling.cs"
       WindowSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\SettingsWindow.cs"
+      WindowHideSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\SettingsWindow.Hide.cs"
       OutputSource="$(IntermediateOutputPath)SettingsLifetime.g.cs" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)SettingsLifetime.g.cs" />

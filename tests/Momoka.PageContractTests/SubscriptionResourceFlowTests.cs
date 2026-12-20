@@ -217,8 +217,15 @@ internal static class SubscriptionResourceFlowTests
     private static XDocument Load(string relative) => XDocument.Load(Path.Combine(
         FindRoot(), "src", "Momoka.Shell", relative.Replace('/', Path.DirectorySeparatorChar)));
 
-    private static string Source(string relative) => File.ReadAllText(Path.Combine(
-        FindRoot(), "src", "Momoka.Shell", relative.Replace('/', Path.DirectorySeparatorChar)));
+    private static string Source(string relative)
+    {
+        if (relative == "Views/LibraryPage.xaml.cs")
+            return string.Join("\n",
+                File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "LibraryPage.Header.cs")),
+                File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "LibraryPage.SearchLifecycle.cs")),
+                File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "LibraryPage.xaml.cs")));
+        return File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", relative.Replace('/', Path.DirectorySeparatorChar)));
+    }
 
     private static string FindRoot()
     {

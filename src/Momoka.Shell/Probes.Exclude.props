@@ -71,6 +71,7 @@
     <Compile Remove="ShellNavigationProbe.DetailMica.cs" />
     <Compile Remove="ShellNavigationProbe.DetailResize.cs" />
     <Compile Remove="ShellNavigationProbe.DetailResponsive.cs" />
+    <Compile Remove="ShellNavigationProbe.HeroGap.cs" />
     <Compile Remove="ShellNavigationProbe.DetailScrollPerformance.cs" />
     <Compile Remove="ShellNavigationProbe.DetailSeries.cs" />
     <Compile Remove="ShellNavigationProbe.DetailShape.cs" />

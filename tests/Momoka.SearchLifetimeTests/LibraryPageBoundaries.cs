@@ -25,7 +25,7 @@ namespace Momoka.Shell
 }
 namespace Momoka.Shell.Views
 {
-    public sealed partial class LibraryPage
+    public sealed partial class LibraryPage : Microsoft.UI.Xaml.Controls.Page
     {
         private bool _released;
         internal Momoka.Diagnostics.NavigationTimingRun? _timing;

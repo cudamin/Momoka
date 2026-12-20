@@ -8,6 +8,28 @@ internal static class DevelopmentStructureTests
     private const int MaxViewModelLines = 2000;
     private const int MaxMainViewModelLines = 1200;
 
+    // 180 天热点矩阵的 Top 8 类型族：按类型总行数冻结，不能靠继续拆 partial 绕开单文件预算。
+    // 预算只在测试中维护；新增复杂功能须抽成持有独立状态的无 UI 协作者，而不是加到这些类型上。
+    private static readonly (string Name, string Folder, int Lines)[] FamilyBudgets =
+    [
+        ("DetailPage", "Views", 5240),
+        ("ShellPage", "Views", 6513),
+        ("SettingsViewModel", "ViewModels", 6003),
+        ("PlayerViewModel", "ViewModels", 7930),
+        ("PlayerPage", "Views", 14599),
+        ("DetailViewModel", "ViewModels", 5207),
+        ("LibraryPage", "Views", 3882),
+        ("LibraryViewModel", "ViewModels", 5268)
+    ];
+
+    // 这三族已明确停止新增 partial 文件；行总数与文件数一起冻结。
+    private static readonly (string Name, string Folder, int Files)[] PartialFileCaps =
+    [
+        ("DetailPage", "Views", 16),
+        ("ShellPage", "Views", 20),
+        ("SettingsViewModel", "ViewModels", 19)
+    ];
+
     internal static void Register()
     {
         Test("开发结构：核心库只集中区域、文本和 JSON 框架引用，独立编译源码保留自身导入", () =>
@@ -78,6 +100,42 @@ internal static class DevelopmentStructureTests
                 Assert.True(lines <= MaxViewModelLines,
                     $"{Path.GetFileName(file)} 有 {lines} 行，超过 ViewModel 预算 {MaxViewModelLines}；请按责任拆 partial");
             }
+        });
+        Test("开发结构：Top 8 类型族总行数不超过冻结基线", () =>
+        {
+            foreach (var (name, folder, budget) in FamilyBudgets)
+            {
+                var files = FamilyFiles(name, folder);
+                Assert.True(files.Length > 0, $"{name} 类型族没有源文件");
+                var lines = files.Sum(file => File.ReadAllLines(file).Length);
+                Assert.True(lines <= budget,
+                    $"{name} 类型族共 {lines} 行（{files.Length} 个文件），超过冻结基线 {budget}；"
+                    + "新增复杂功能必须抽成无 UI 协作者，不能继续往这个类型族堆 partial");
+            }
+        });
+        Test("开发结构：DetailPage/ShellPage/SettingsViewModel 不再新增 partial 文件", () =>
+        {
+            foreach (var (name, folder, cap) in PartialFileCaps)
+            {
+                var files = FamilyFiles(name, folder);
+                Assert.True(files.Length <= cap,
+                    $"{name} 类型族现有 {files.Length} 个文件，超过上限 {cap}；禁止继续给这个类型堆 partial");
+            }
+        });
+        Test("开发结构：使用编译期源码切片的测试工程不超过 20 个", () =>
+        {
+            var projects = Directory.GetFiles(Path.Combine(Root(), "tests"), "*.csproj", SearchOption.AllDirectories)
+                .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .Where(path => File.ReadAllText(path).Contains("RoslynCodeTaskFactory", StringComparison.Ordinal))
+                .ToArray();
+            // ProbeFinalizationTests 只切探针源码；其余才是拖慢重构的生产文件切片工程。
+            var productionSlices = projects
+                .Where(path => !path.EndsWith("Momoka.ProbeFinalizationTests.csproj", StringComparison.Ordinal))
+                .ToArray();
+            Assert.True(productionSlices.Length < 20,
+                $"生产源码切片测试工程有 {productionSlices.Length} 个，超过目标上限 19；"
+                + "被切片的逻辑应提炼为可直引分部或独立无 UI 协作者，转为常规编译引用测试");
         });
         Test("开发结构：三个大页面主文件保持在 1200 行以内", () =>
         {
@@ -213,6 +271,15 @@ internal static class DevelopmentStructureTests
                 Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
         });
     }
+
+    private static string[] FamilyFiles(string name, string folder) =>
+        Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", folder), "*.cs")
+            .Where(path =>
+            {
+                var stem = Path.GetFileNameWithoutExtension(path);
+                return stem == name || stem.StartsWith(name + ".", StringComparison.Ordinal);
+            })
+            .ToArray();
 
     private static IEnumerable<string> BacktickedPaths(string text)
     {

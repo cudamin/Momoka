@@ -45,12 +45,12 @@
             if (finish < 0) throw new InvalidOperationException("Missing production end: " + end);
             return source.Substring(begin, finish - begin);
         };
-        var server = read("Views/ItemCommands.Server.cs");
-        var poster = read("Views/PosterCard.xaml.cs");
+        var server = read("Views/ItemCommands.Requests.cs");
+        var poster = read("Views/CardActionEventArgs.cs");
         var page = read("Views/DetailPage.xaml.cs");
         var guard = between(server, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。");
         var ask = between(server, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>");
-        var args = between(poster, "/// <summary>\n/// What <see cref=\"PosterCard.ActionRequested\"/> carries.", "\n/// <summary>\n/// The control every card");
+        var args = poster.Substring(poster.IndexOf("/// <summary>\n/// What <see cref=\"PosterCard.ActionRequested\"/> carries.", StringComparison.Ordinal));
         var changed = between(page, "    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)\n", "\n    /// <summary>\n    /// 自检：详情页的第一屏");
         var enter = between(page, "        ViewModel.Attach(\n", "\n    }\n\n    private void OnViewModelChanged(");
         var paint = between(page, "    private void PaintGenres()\n", "\n    public void Release()");
@@ -58,7 +58,9 @@
         var generated = "#nullable enable\n// Extracted verbatim from this tree at every build; missing boundaries fail the build.\n" +
             "using System.ComponentModel;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Microsoft.UI.Xaml;\n" +
             "using Momoka.Services;\nusing Momoka.Shell.Views;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Documents;\nusing DetailViewModel = Momoka.Tests.ReflectedDetail;\n" +
-            "namespace Momoka.Shell.Views\n{\ninternal static partial class ItemCommands\n{\n" + guard + "\n" + ask + "\n}\n" + args + "\n}\n" +
+            "namespace Momoka.Shell.Views\n{\ninternal static partial class ItemCommands\n{\n" +
+            between(server, "    private const string RequestCategory", "\n\n    /// <summary>\n    /// 这几条命令共用的外壳") + "\n\n" +
+            guard + "\n" + ask + "\n}\n" + args + "\n}\n" +
             "namespace Momoka.Tests\n{\ninternal sealed partial class GenrePageContract\n{\n" + changed + "\n" + paint + "\n" + reading + "\n" +
             "    private void EnterCore(ReflectedDetailRequest request, PlexActionsProxy _actions, FixtureServices services, EmbySession _session, EmbyImageStore images)\n    {\n" + enter + "\n    }\n}\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));

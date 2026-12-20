@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
@@ -267,17 +268,17 @@ internal sealed partial class ShellNavigationProbe
                 nativePlayback = false
             });
 
-            async Task SaveVolumeScreenAsync(string name)
-            {
-                Guard();
-                await SaveProbeScreenAsync(name, VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                    .Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
-                // 截图可能等待弹层收尾并暂时挪开指针。继续滚轮前重新核对窗口归属和实际按钮命中。
-                Guard();
-                Require(Native.MovePointerTo(target.X, target.Y), "音量截图后恢复悬停指针失败");
-                await UntilAsync(PointerAtButton);
-                Guard();
-            }
+            Task SaveVolumeScreenAsync(string name) => MusicVolumeCapture.SaveVolumeScreenAsync(
+                name,
+                () => tooltip,
+                () => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Cast<object>(),
+                popup => ((Popup)popup).Child,
+                (target.X, target.Y),
+                Guard,
+                (label, popups) => SaveProbeScreenAsync(label, popups.Cast<Popup>().ToArray()),
+                Native.MovePointerTo,
+                PointerAtButton,
+                ready => UntilAsync(ready));
 
             async Task RollAsync(int delta, double expected, string step)
             {

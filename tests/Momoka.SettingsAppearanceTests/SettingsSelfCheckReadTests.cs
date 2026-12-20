@@ -36,7 +36,7 @@ namespace Momoka.Tests
         {
             var calls = new List<(string, bool, string)>();
             var shell = new SettingsReadShell(assigned, alpha);
-            SettingsSelfCheckReadFixture.Run(shell, (name, passed, detail) => calls.Add((name, passed, detail)));
+            SettingsBackdropCheck.Report(shell.SettingsBackdrop, (name, passed, detail) => calls.Add((name, passed, detail)));
             Assert.Equal(1, shell.Reads, "自检必须取得当前窗口读数");
             Assert.Equal(1, calls.Count, "原block必须只报告这一条判据");
             return calls.Single();

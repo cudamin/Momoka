@@ -80,6 +80,7 @@ public sealed class ExtractR045Production : BuildTask
             var transition = readClass("Views/PlayerPage.Transition.cs", "PlayerPage");
             var vm = readClass("ViewModels/PlayerViewModel.cs", "PlayerViewModel");
             var interaction = readClass("ViewModels/PlayerViewModel.Interaction.cs", "PlayerViewModel");
+            var recovery = readClass("ViewModels/PlayerViewModel.InputRecovery.cs", "PlayerViewModel");
             var mpv = readClass("ViewModels/PlayerViewModel.Mpv.cs", "PlayerViewModel");
             var events = readClass("ViewModels/PlayerViewModel.Events.cs", "PlayerViewModel");
             var header = "// Complete production syntax nodes, extracted verbatim at every build.\n#nullable enable\n";
@@ -96,8 +97,8 @@ public sealed class ExtractR045Production : BuildTask
             vmCode += member(vm, "event", "Noticed");
             foreach (var name in new[] { "Settings", "PictureInHostWindow" }) vmCode += member(vm, "property", name);
             vmCode += member(interaction, "field", "_interactionVersion");
-            vmCode += member(interaction, "record", "InteractionContext");
-            foreach (var name in new[] { "CaptureInteraction", "IsCurrentInteraction" }) vmCode += member(interaction, "method", name);
+            vmCode += member(recovery, "record", "InteractionContext");
+            foreach (var name in new[] { "CaptureInteraction", "IsCurrentInteraction" }) vmCode += member(recovery, "method", name);
             vmCode += member(mpv, "method", "AddExternalSubtitlesAsync");
             vmCode += member(events, "method", "OnTracksChanged");
             // 2026-11-24 长按快进状态机进入页面 Detach 的收尾路径。本套件只验证页面分离与字幕拖放归属，

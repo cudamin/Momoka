@@ -57,7 +57,7 @@ namespace Momoka.Tests
 namespace Momoka.Shell.Views
 {
     // UI and IO endpoint boundaries. ChooseSeasonsAsync is extracted verbatim from production at build time.
-    public sealed partial class MoviePilotSubscriptionPage
+    public sealed partial class MoviePilotSubscriptionPage : Microsoft.UI.Xaml.Controls.Page
     {
         private SubscriptionPageRequest? _request;
         private CancellationTokenSource? _pageLifetime;

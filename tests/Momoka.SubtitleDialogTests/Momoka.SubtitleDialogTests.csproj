@@ -49,6 +49,8 @@
             return source.Substring(begin, finish - begin + 1);
         };
         var server = File.ReadAllText(Path.Combine(SourceRoot, "Views", "ItemCommands.Server.cs")).Replace("\r\n", "\n");
+        var requests = File.ReadAllText(Path.Combine(SourceRoot, "Views", "ItemCommands.Requests.cs")).Replace("\r\n", "\n");
+        var root = File.ReadAllText(Path.Combine(SourceRoot, "Views", "ItemCommands.Root.cs")).Replace("\r\n", "\n");
         var detailDirectory = Path.Combine(SourceRoot, "ViewModels");
         var detail = string.Join("\n", new[] { Path.Combine(detailDirectory, "DetailViewModel.cs") }
             .Concat(Directory.GetFiles(detailDirectory, "DetailViewModel.*.cs").OrderBy(path => path, StringComparer.Ordinal))
@@ -57,10 +59,11 @@
         var generated = "#nullable enable\n// Extracted verbatim from this tree at every build; do not edit.\n" +
             "using System.ComponentModel;\nusing Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Momoka.Playback;\nusing Momoka.Shell.Views;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\n" +
             "namespace Momoka.Shell.Views\n{\ninternal static partial class ItemCommands\n{\n" +
-            between(server, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。") +
-            between(server, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>") +
-            between(server, "    private static void RequirePermission(", "\n    /// <summary>\n    /// 取一段字节，") +
-            line(server, "    private static XamlRoot? Root(FrameworkElement owner)") +
+            between(requests, "    private const string RequestCategory", "\n\n    /// <summary>\n    /// 这几条命令共用的外壳") + "\n\n" +
+            between(requests, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。") +
+            between(requests, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>") +
+            between(requests, "    private static void RequirePermission(", "\n}") +
+            line(root, "    private static XamlRoot? Root(FrameworkElement owner)") +
             between(server, "    private static Task SubtitlesAsync(\n", "\n    /// <summary>\n    /// 识别：打开那张表") +
             "\n}\n}\nnamespace Momoka.Shell.ViewModels\n{\ninternal sealed partial class DetailViewModel\n{\n" +
             line(detail, "    private bool Attached =>") +

@@ -30,7 +30,7 @@ public sealed partial class DashboardPage
         _immersive = false;
         _core = true;
         _seeded = false;
-        FixtureWire(core); // The exact production StartAsync subscription statements.
+        WireCore(core); // The exact production StartAsync subscription statements.
     }
 
     internal Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();

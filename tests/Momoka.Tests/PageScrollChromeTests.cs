@@ -156,7 +156,9 @@ internal static class PageScrollChromeTests
             Assert.Equal("Disabled", Named(library, "TableScroll").Attribute("VerticalScrollMode")?.Value);
             Assert.Equal("ItemsView", Named(library, "CardWall").Name.LocalName);
             Assert.True(Named(library, "RecentSearchSection").Attribute("MaxWidth") is null);
-            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.xaml.cs"));
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "LibraryPage.xaml.cs"))
+                + "\n" + File.ReadAllText(Path.Combine(views, "LibraryPage.Header.cs"));
             Assert.Contains("-PageRoot.Margin.Right", source);
             Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
             Assert.Contains("UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right", source);

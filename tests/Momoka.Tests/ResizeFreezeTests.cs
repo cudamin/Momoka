@@ -40,7 +40,8 @@ internal static class ResizeFreezeTests
         TestHarness.Test("拖边放开：固定接着放，设置里不再有这一档", () =>
         {
             var shell = Source("src", "Momoka.Shell");
-            var page = shell[Path.Combine("Views", "PlayerPage.ClientRect.cs")];
+            var page = shell[Path.Combine("Views", "PlayerPage.ClientRect.cs")]
+                + shell[Path.Combine("Views", "PlayerPage.InputRecovery.cs")];
             Assert.Contains("if (!_resizePaused) return;", page);
             Assert.Contains("var resume = _freezePauseAccepted;", page);
             Assert.DoesNotContain("ResizeFreeze.Resumes", page);
@@ -55,7 +56,8 @@ internal static class ResizeFreezeTests
         TestHarness.Test("拖边冻结的四条接线都在", () =>
         {
             var shell = Source("src", "Momoka.Shell");
-            var page = shell[Path.Combine("Views", "PlayerPage.ClientRect.cs")];
+            var page = shell[Path.Combine("Views", "PlayerPage.ClientRect.cs")]
+                + shell[Path.Combine("Views", "PlayerPage.InputRecovery.cs")];
 
             Assert.Contains("ResizeFreeze.Freezes(", page);
             Assert.Contains("if (_resizeLoop) BeginResizeFreeze();", page);

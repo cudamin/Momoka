@@ -4,14 +4,14 @@ using Momoka.Shell.Views;
 
 namespace Momoka.Shell.Views;
 
-// Only the realized-card/owner value boundary. MenuRead itself is extracted from the real page.
-internal sealed partial class HomeMenuContract
+// Only the realized-card/owner value boundary. MenuRead itself is linked from the real page partial.
+public sealed partial class HomePage : FrameworkElement
 {
     private EmbySession? _session;
     private IShellActions? _actions;
     private List<PosterCard> _cards = [];
-    internal HomeMenuContract() { }
-    internal HomeMenuContract(EmbySession session, IShellActions actions, CardItem card)
+    internal HomePage() { }
+    internal HomePage(EmbySession session, IShellActions actions, CardItem card)
     {
         _session = session;
         _actions = actions;
