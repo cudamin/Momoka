@@ -7,6 +7,17 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 弹幕会话深化审查后续修复与收尾
+
+- **用户令与范围。** 按交接单 `momoka-danmaku-review-handoff-20261221.md` 处理 DanmakuSession 深化系列审查遗留项 1～5，不执行 P3 实窗探针与统一交付，不推送、不发布。
+- **临时票据卫生（`c45a9ab6`）。** `.gitignore` 增加 `.scratch/`，`git rm -r --cached .scratch` 停止跟踪八份票据，本地文件保留。此前误提交 `804fb525` 仍在未推送历史中，本轮不做历史改写；工作树不再含票据脏改动。
+- **播放宿主判活与修订号（`abefb9d9`）。** `PlayerDanmakuHost` 注入 `isAlive`（取 `!PlayerViewModel._lifetime.IsCancellationRequested`），`IsCurrentPlayback` 先判活，关闭后旧快照不再算当前播放。`DanmakuRevision` 去掉 `HashCode.Combine` 并在生命周期取消后仍相等的缺陷，改由 `DanmakuRevisionTracker<InteractionContext>` 按交互上下文变化单调递增；上下文回到旧值也取得新修订号。`Momoka.Tests` 链接该无 UI 跟踪器并补关闭判活、修订号单调与回退不复活用例。
+- **原生面板首播日期等待（`b71223a6`）。** `DanmakuSession.OpenPanelAsync` 等待 `EntryAirDateAsync` 时传入 `_lifetime.Token`，返回后先 `PanelCurrent(context)` 复核，再写 `_panelAutoDate` 并按需 `Ping` / `PushPanelState(open: true)`；取消直接返回。`Momoka.DanmakuPanelTests` 夹具支持季号与可挂起季条目读取，新增重开面板、换片关闭、会话取消三组异步栅栏回归。
+- **已加载零条库不覆盖（`ae1ecc07`）。** `OnSettingsChanged` 的自动匹配条件改为 `!_fetched && _comments.Count == 0`，已成功加载零条弹幕库后开启自动匹配不再触发 `AutoMatchAsync`；未加载时仍立即匹配，补两组回归。
+- **输入状态推送取消（`34e912fc`）。** `PushInputStateAsync` 等待 `_inputGate` 传入 `_lifetime.Token`，捕获 `OperationCanceledException` / `ObjectDisposedException` 返回 `false`，并在闸门后复查 `HeadlessPlayback`；改为 `internal` 供测试直接断言关闭时等待立即取消。
+- **验证。** 新增/修改用例先在旧实现上复验：Panel 3 项失败、主测试 3 项失败，恢复后全过。`tools/quality.ps1` 12/12 通过（`artifacts/quality/20261221-002745`）；Shell `-p:MomokaProbes=false -p:Platform=x64` Release 构建 0 警告 0 错误；`Momoka.Tests` 全量 6049/6049（`artifacts/review-fixes-20261221/momoka-tests-full.log`）；`Momoka.DanmakuPanelTests` 37/37；`Momoka.DanmakuPerformanceTests` 358/358；`Momoka.DanmakuSourceBoundaryTests` 70/70；`tools/test-python-launcher.py` 14/14。
+- **状态。** 改动已提交到 `master`（`c45a9ab6`～`34e912fc`），未推送、未升版、未发布；P3 实窗探针与统一交付未执行。
+
 ## 2026-12-20 多后端端口抽取与 Core 命名空间环降至 13（T4 阶段 2）
 
 - **用户令与范围。** 按《Momoka 架构后续演进任务方案》推进 T4 阶段 2：让 `Momoka.Emby` 不再引用飞牛影视／飞牛音乐／Plex 类型，抽出对称多后端端口并把 `EmbyClient`／`EmbySession` 收为薄路由与会话协调器；不改变业务行为，不合并 `master`、不推送、不发布。
