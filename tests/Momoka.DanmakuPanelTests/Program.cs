@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
+using Momoka.Emby;
 using Momoka.Mpv;
 using static Momoka.Tests.TestHarness;
 
@@ -137,6 +138,88 @@ internal static class Program
             switched.SwitchFile();
             switched.Session.OnScriptReady(8);
             Assert.False(switched.PanelStates.Any(panel => panel.GetProperty("open").GetBoolean()));
+        });
+        TestAsync("Lua 面板打开：等待首播日期期间重开面板，旧等待返回不得覆盖新面板或补发状态", async () =>
+        {
+            foreach (var ready in new[] { true, false })
+            {
+                using var f = new PanelFixture(ready: ready, season: 2);
+                var oldEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var oldRelease = new TaskCompletionSource<IReadOnlyList<EmbyItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var newEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var newRelease = new TaskCompletionSource<IReadOnlyList<EmbyItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var calls = 0;
+                f.Host.SeasonItemsHandler = async (_, _, token) =>
+                {
+                    if (Interlocked.Increment(ref calls) == 1)
+                    {
+                        oldEntered.TrySetResult();
+                        return await oldRelease.Task.WaitAsync(token).ConfigureAwait(false);
+                    }
+                    newEntered.TrySetResult();
+                    return await newRelease.Task.WaitAsync(token).ConfigureAwait(false);
+                };
+                var oldOpen = f.OpenAsync();
+                await oldEntered.Task.WaitAsync(Deadline);
+                var newOpen = f.OpenAsync();
+                await newEntered.Task.WaitAsync(Deadline);
+                newRelease.SetResult([SeasonItem("season-new", "第二季", new DateTimeOffset(2021, 5, 6, 0, 0, 0, TimeSpan.Zero))]);
+                await newOpen.WaitAsync(Deadline);
+                if (ready)
+                {
+                    Assert.True(f.PanelStates.Any(panel => panel.GetProperty("open").GetBoolean()));
+                    Assert.Equal("2021-05-06", f.LastState.GetProperty("defaults").GetProperty("airDate").GetString());
+                }
+                else Assert.Equal(1, f.Pings);
+                var count = f.Commands.Count;
+                var lastJson = ready ? f.LastJson : "";
+                oldRelease.SetResult([SeasonItem("season-old", "旧季", new DateTimeOffset(2010, 1, 2, 0, 0, 0, TimeSpan.Zero))]);
+                await oldOpen.WaitAsync(Deadline);
+                Assert.Equal(count, f.Commands.Count, $"ready={ready} 旧等待返回后不得补发 Ping 或 PanelState");
+                if (ready) Assert.Equal(lastJson, f.LastJson, "旧日期不得覆盖新面板");
+                else Assert.Equal(1, f.Pings, "旧等待返回后不得补发 Ping");
+            }
+        });
+        TestAsync("Lua 面板打开：等待首播日期期间换片关闭面板，迟到日期不补发状态", async () =>
+        {
+            using var f = new PanelFixture(season: 2);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<IReadOnlyList<EmbyItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Host.SeasonItemsHandler = async (_, _, token) =>
+            {
+                entered.TrySetResult();
+                return await release.Task.WaitAsync(token).ConfigureAwait(false);
+            };
+            var open = f.OpenAsync();
+            await entered.Task.WaitAsync(Deadline);
+            f.Session.Reset(f.Item, f.Parent);
+            var count = f.Commands.Count;
+            release.SetResult([SeasonItem("season-old", "旧季", new DateTimeOffset(2010, 1, 2, 0, 0, 0, TimeSpan.Zero))]);
+            await open.WaitAsync(Deadline);
+            Assert.Equal(count, f.Commands.Count, "面板已关闭后旧等待返回不得补发 Ping 或 PanelState");
+            Assert.False(f.PanelStates.Any(panel => panel.GetProperty("open").GetBoolean()));
+        });
+        TestAsync("Lua 面板打开：等待季条目时关闭会话取消令牌且不补发状态", async () =>
+        {
+            using var f = new PanelFixture(season: 2);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken observed = default;
+            f.Host.SeasonItemsHandler = async (_, _, token) =>
+            {
+                observed = token;
+                entered.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
+                return [];
+            };
+            var open = f.OpenAsync();
+            await entered.Task.WaitAsync(Deadline);
+            f.Session.Dispose();
+            var count = f.Commands.Count;
+            await open.WaitAsync(Deadline);
+            Assert.True(observed.CanBeCanceled, "等待季条目必须传入会话生命周期令牌");
+            Assert.True(observed.IsCancellationRequested);
+            Assert.Equal(count, f.Commands.Count, "关闭后旧等待返回不得补发状态");
+            Assert.False(f.PanelStates.Any(panel => panel.GetProperty("open").GetBoolean()));
         });
         TestAsync("Lua 面板设置：未知字段、错误类型与非法数值不能写盘", async () =>
         {
@@ -512,6 +595,15 @@ internal static class Program
                 }
         });
     }
+
+    private static EmbyItem SeasonItem(string id, string name, DateTimeOffset premiere) => new()
+    {
+        Id = id,
+        Type = EmbyItemType.Season,
+        Name = name,
+        IndexNumber = 2,
+        PremiereDate = premiere
+    };
 
     private static string QueryValue(Uri uri, string key)
     {

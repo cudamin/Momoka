@@ -56,8 +56,11 @@ public sealed partial class DanmakuSession
         _panelOpenPending = _serial <= 0;
         try
         {
-            try { _panelAutoDate = await EntryAirDateAsync().ConfigureAwait(true); }
-            catch (OperationCanceledException) { _panelAutoDate = ""; }
+            string autoDate;
+            try { autoDate = await EntryAirDateAsync(_lifetime.Token).ConfigureAwait(true); }
+            catch (OperationCanceledException) { return; }
+            if (!PanelCurrent(context)) return;
+            _panelAutoDate = autoDate;
             if (_panelOpenPending) await PingAsync().ConfigureAwait(true);
             else await PushPanelStateAsync(open: true).ConfigureAwait(true);
             if (PanelCurrent(context)) _ = LoadPanelFontsAsync(context);

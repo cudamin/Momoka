@@ -31,7 +31,7 @@ internal sealed class PanelFixture : IDisposable
     public IReadOnlyList<DandanPlayEpisode> NextResults { get; set; } =
         [new(123, "匿名作品", "第 2 集", 99, 1, "2020-01-02")];
 
-    public PanelFixture(bool ready = true, bool movie = false)
+    public PanelFixture(bool ready = true, bool movie = false, int season = 1)
     {
         if (movie)
         {
@@ -47,7 +47,7 @@ internal sealed class PanelFixture : IDisposable
                 Name = "第 2 集",
                 SeriesId = "series-1",
                 SeriesName = "匿名作品",
-                ParentIndexNumber = 1,
+                ParentIndexNumber = season,
                 IndexNumber = 2
             };
             Parent = new EmbyItem
@@ -221,8 +221,12 @@ internal sealed class PanelHost : IDanmakuPlaybackHost
     public Task<EmbyItem?> GetItemAsync(EmbyItem anchor, string itemId, string fields,
         CancellationToken cancellationToken) => Task.FromResult<EmbyItem?>(null);
 
+    public Func<EmbyItem, string, CancellationToken, Task<IReadOnlyList<EmbyItem>>>? SeasonItemsHandler { get; set; }
+
     public Task<IReadOnlyList<EmbyItem>> GetSeasonItemsAsync(EmbyItem anchor, string seriesId,
-        CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<EmbyItem>>([]);
+        CancellationToken cancellationToken) => SeasonItemsHandler is { } handler
+            ? handler(anchor, seriesId, cancellationToken)
+            : Task.FromResult<IReadOnlyList<EmbyItem>>([]);
 
     public Task<FontCatalogue> GetFontsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(FontCatalogue.Empty.Including("匿名字体"));
