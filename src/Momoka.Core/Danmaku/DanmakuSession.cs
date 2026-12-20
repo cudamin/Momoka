@@ -184,6 +184,7 @@ public sealed partial class DanmakuSession : IDisposable
         _customConnection = CustomConnectionFingerprint();
         _connectionVersion++;
         Raise(nameof(ConnectionVersion));
+        ResetInput();
         RaiseSnapshotState();
         SetStatus(DefaultStatus);
         StartupTask = null;
@@ -201,6 +202,7 @@ public sealed partial class DanmakuSession : IDisposable
         if (serial == _serial)
         {
             _ = PushVisibilityAsync();
+            _ = PushInputStateAsync();
             ShowFailureNotice();
             return;
         }
@@ -211,6 +213,7 @@ public sealed partial class DanmakuSession : IDisposable
         Raise(nameof(Serial));
         Raise(nameof(PreviousSerial));
         _ = PushVisibilityAsync();
+        _ = PushInputStateAsync();
         ShowFailureNotice();
         if (_fetched) _ = PushAsync();
     }
@@ -243,6 +246,7 @@ public sealed partial class DanmakuSession : IDisposable
         _host.BroadcastPreferences();
         Raise(nameof(Shown));
         Raise(nameof(HeatVisible));
+        RefreshInput();
         _ = PushVisibilityAsync();
     }
 
@@ -384,6 +388,9 @@ public sealed partial class DanmakuSession : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _send?.Cancel();
+        _send?.Dispose();
+        _send = null;
         CancelRequests();
         _lifetime.Cancel();
         _lifetime.Dispose();

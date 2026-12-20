@@ -75,8 +75,6 @@ public static class MpvDanmaku
         comments.Select(comment => new { time = comment.Time, mode = comment.Mode, color = comment.Color, text = comment.Text }),
         WireJson);
 
-    public sealed record SendRequest(string Context, string RequestId, string Text);
-
     public sealed record PanelRequest(string Context, string Action, string Key, JsonElement Value,
         int? Source, string Title, string Episode, string Season, string AirDate, string Tmdb,
         string ResultId, int? Index, string MatchMode);
@@ -123,31 +121,18 @@ public static class MpvDanmaku
         catch (JsonException) { return null; }
     }
 
-    public static SendRequest? ParseSend(string payload)
-    {
-        var input = ParseSendEnvelope(payload);
-        return input is { Text.Length: > 0 and <= 100 } && !input.Text.Any(char.IsControl) ? input : null;
-    }
+    /// <summary>独占原生输入栏的状态回推 JSON；字段顺序与旧宿主脚本消息一致。</summary>
+    public static string SerializeInputState(bool visible, bool canSend, bool busy, string context, bool preserveDraft) =>
+        JsonSerializer.Serialize(new { visible, canSend, busy, context, preserveDraft }, WireJson);
+
+    /// <summary>独占原生输入栏的发送结果回执 JSON；消息原文下发，不做 \\uXXXX 转义。</summary>
+    public static string SerializeInputResult(string context, string requestId, bool success, string message) =>
+        JsonSerializer.Serialize(new { context, requestId, success, message }, WireJson);
+
+    public static DanmakuSendRequest? ParseSend(string payload) => DanmakuSendPayload.Parse(payload);
 
     /// <summary>只核请求归属，非法正文也能带回失败回执以解除独占输入的 pending。</summary>
-    public static SendRequest? ParseSendEnvelope(string payload)
-    {
-        if (payload.Length > 2048) return null;
-        try
-        {
-            using var document = JsonDocument.Parse(payload);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-            string? Read(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-            var context = Read("context");
-            var request = Read("requestId");
-            var text = Read("text");
-            if (context is not { Length: 32 } || !context.All(char.IsAsciiHexDigit)
-                || request is not { Length: > 0 and <= 80 } || request.Any(char.IsControl)) return null;
-            return new(context, request, text ?? "");
-        }
-        catch (JsonException) { return null; }
-    }
+    public static DanmakuSendRequest? ParseSendEnvelope(string payload) => DanmakuSendPayload.ParseEnvelope(payload);
 
     public static string ScriptPath(string baseDirectory) => Path.Combine(baseDirectory, ScriptRelativePath.Replace('/', Path.DirectorySeparatorChar));
 

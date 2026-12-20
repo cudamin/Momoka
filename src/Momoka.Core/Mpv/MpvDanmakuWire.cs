@@ -42,8 +42,10 @@ public sealed class MpvDanmakuWire(IMpvDanmakuCommandReceiver receiver)
             visibility.Available ? "yes" : "no"],
         DanmakuCommand.Shown shown => ["script-message", MpvDanmaku.Shown, shown.Visible ? "yes" : "no"],
         DanmakuCommand.PanelState panel => ["script-message", MpvDanmaku.PanelState, panel.Payload],
-        DanmakuCommand.InputState input => ["script-message", MpvDanmaku.InputState, input.Payload],
-        DanmakuCommand.InputResult result => ["script-message", MpvDanmaku.InputResult, result.Payload],
+        DanmakuCommand.InputState input => ["script-message", MpvDanmaku.InputState,
+            MpvDanmaku.SerializeInputState(input.Visible, input.CanSend, input.Busy, input.Context, input.PreserveDraft)],
+        DanmakuCommand.InputResult result => ["script-message", MpvDanmaku.InputResult,
+            MpvDanmaku.SerializeInputResult(result.Context, result.RequestId, result.Success, result.Message)],
         DanmakuCommand.ShowText text => ["show-text", text.Message,
             text.DurationMilliseconds.ToString(CultureInfo.InvariantCulture)],
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, null)

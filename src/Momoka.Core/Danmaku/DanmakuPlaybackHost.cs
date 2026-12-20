@@ -87,9 +87,11 @@ public abstract record DanmakuCommand
 
     public sealed record PanelState(long Generation, long? FileGeneration, string Payload) : DanmakuCommand;
 
-    public sealed record InputState(string Payload) : DanmakuCommand;
+    public sealed record InputState(bool Visible, bool CanSend, bool Busy, string Context, bool PreserveDraft)
+        : DanmakuCommand;
 
-    public sealed record InputResult(string Payload) : DanmakuCommand;
+    public sealed record InputResult(string Context, string RequestId, bool Success, string Message)
+        : DanmakuCommand;
 
     public sealed record ShowText(string Message, int DurationMilliseconds, DanmakuFileTarget? Target = null)
         : DanmakuCommand;

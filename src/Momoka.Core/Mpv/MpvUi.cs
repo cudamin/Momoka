@@ -364,7 +364,8 @@ public static class VideoWindowContract
         if (key == MpvDanmaku.Ready)
             return long.TryParse(value, out var serial) && serial > 0 ? new(key, value) : null;
         if (key == MpvDanmaku.Loaded) return MpvDanmaku.IsReceipt(value) ? new(key, value) : null;
-        if (key == MpvDanmaku.Send) return MpvDanmaku.ParseSend(value) is not null ? new(key, value) : null;
+        // 只按信封收口：非法正文也要交给宿主回失败回执，否则独占输入栏会一直等回执。
+        if (key == MpvDanmaku.Send) return MpvDanmaku.ParseSendEnvelope(value) is not null ? new(key, value) : null;
         if (key == MpvDanmaku.Menu) return value == "open" ? new(key, value) : null;
         if (key == MpvDanmaku.Panel) return MpvDanmaku.ParsePanelRequest(value) is not null ? new(key, value) : null;
 

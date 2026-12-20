@@ -30,6 +30,7 @@ internal static partial class DanmakuSessionTests
         RegisterAdapterTests();
         RegisterSpineTests();
         RegisterMatchRecoveryTests();
+        RegisterSendTests();
     }
 
     private static void RegisterAdapterTests()
@@ -79,10 +80,14 @@ internal static partial class DanmakuSessionTests
                 MpvDanmakuWire.Translate(new DanmakuCommand.Shown(true)), "Shown");
             Same(["script-message", MpvDanmaku.PanelState, """{"action":"close"}"""],
                 MpvDanmakuWire.Translate(new DanmakuCommand.PanelState(3, 2, """{"action":"close"}""")), "PanelState");
-            Same(["script-message", MpvDanmaku.InputState, """{"draft":"弹幕"}"""],
-                MpvDanmakuWire.Translate(new DanmakuCommand.InputState("""{"draft":"弹幕"}""")), "InputState");
-            Same(["script-message", MpvDanmaku.InputResult, """{"ok":true}"""],
-                MpvDanmakuWire.Translate(new DanmakuCommand.InputResult("""{"ok":true}""")), "InputResult");
+            Same(["script-message", MpvDanmaku.InputState,
+                    """{"visible":true,"canSend":true,"busy":false,"context":"0123456789abcdef0123456789abcdef","preserveDraft":true}"""],
+                MpvDanmakuWire.Translate(new DanmakuCommand.InputState(true, true, false,
+                    "0123456789abcdef0123456789abcdef", true)), "InputState");
+            Same(["script-message", MpvDanmaku.InputResult,
+                    """{"context":"0123456789abcdef0123456789abcdef","requestId":"req-1","success":false,"message":"结果未确认，可能已经送达"}"""],
+                MpvDanmakuWire.Translate(new DanmakuCommand.InputResult(
+                    "0123456789abcdef0123456789abcdef", "req-1", false, "结果未确认，可能已经送达")), "InputResult");
             Same(["show-text", "弹幕延迟：+0.5 秒", "1200"],
                 MpvDanmakuWire.Translate(new DanmakuCommand.ShowText("弹幕延迟：+0.5 秒", 1200)), "ShowText");
             Same(["show-text", "独占提示", "2500"],
@@ -169,15 +174,17 @@ internal static partial class DanmakuSessionTests
 
                 var before = f.Host.Commands.Count;
                 f.Session.OnScriptReady(1);
-                Assert.Equal(before + 2, f.Host.Commands.Count);
+                Assert.Equal(before + 3, f.Host.Commands.Count);
                 Assert.True(f.Host.Commands.Skip(before)
-                    .All(command => command is DanmakuCommand.Visibility or DanmakuCommand.Shown));
+                    .All(command => command is DanmakuCommand.Visibility or DanmakuCommand.Shown or DanmakuCommand.InputState));
+                var handshakeState = f.Host.Commands.Skip(before).OfType<DanmakuCommand.InputState>().Single();
+                Assert.Equal(f.Session.InputContext, handshakeState.Context);
                 Assert.Equal(1, f.Host.Count<DanmakuCommand.Begin>(), "重复握手不重推整库");
 
                 f.Session.OnScriptReady(0);
                 f.Session.OnScriptReady(-3);
                 Assert.Equal(1L, f.Session.Serial);
-                Assert.Equal(before + 2, f.Host.Commands.Count);
+                Assert.Equal(before + 3, f.Host.Commands.Count);
 
                 var repushed = f.Host.WaitForAsync<DanmakuCommand.Begin>(begin => begin.Serial == 2);
                 f.Session.OnScriptReady(2);
@@ -1001,6 +1008,7 @@ internal static partial class DanmakuSessionTests
         public DanmakuSession Session { get; }
         public Dictionary<string, string> CommentBodies { get; } = [];
         public string StorePath => Path.Combine(_root, "cache", "danmaku", "manual-matches.json");
+        public string CacheDirectory => Path.Combine(_root, "cache");
         public DanmakuMatchStore NewStore() => new(StorePath);
         public string OfficialSearchBody { get; set; } = OfficialSearchJson;
         public string CustomSearchBody { get; set; } = CustomSearchJson;

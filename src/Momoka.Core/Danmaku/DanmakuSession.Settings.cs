@@ -32,6 +32,7 @@ public sealed partial class DanmakuSession
             Raise(nameof(Shown));
             Raise(nameof(HeatVisible));
             Raise(nameof(SendSupported));
+            RefreshInput();
             if (Available)
             {
                 if (autoMatchEnabled && _nowPlaying is { } item && _comments.Count == 0)
@@ -73,6 +74,7 @@ public sealed partial class DanmakuSession
         _sourceSummary = DanmakuSourceRules.ModeLabel(mode);
         RefreshHeat();
         SetStatus(DefaultStatus);
+        ResetInput(preserveDraft: true);
         _transfer++;
         _ = ClearLayerAsync();
         Log.Info("danmaku", $"弹幕连接变更：来源={_sourceSummary}，关联弹幕={_settings.Danmaku.WithRelated}，"
