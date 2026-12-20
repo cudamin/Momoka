@@ -11,4 +11,3 @@
 - 不要让并行的 agent 各自追加同一个文件 —— 九个写手交错写一份 Markdown 的结果不是进度记录。
 - `resumeFromRunId` **只在同一会话内有效**。换了窗口，run id 就是死的；活下来的只有磁盘上的脚本、`journal.jsonl` 里已提交的结果，和写进本文件的东西。
 - 教训是实打实的：`wf_8809d3d7-9eb`（journal 在 `.claude/projects/C--Users-89400/6e28ff25-…/subagents/workflows/wf_8809d3d7-9eb/journal.jsonl`）跑了 23 分钟、16 份记录，10 个 agent 里只有 1 个把结果提交上来 —— 就是被抢救成 `artifacts/shellhost-recipe.md` 的那份。另外 9 个全部 `started` 而没有返回，进程一换全部丢光，而当时本文件里一个字都没有。
-

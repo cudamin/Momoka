@@ -28,20 +28,11 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
     internal EmbyHttp Transport => http;
 
-    private IMediaBackendSession? _backend;
-    private bool _backendResolved;
-    private IMediaBackendSession? Backend
-    {
-        get
-        {
-            if (!_backendResolved)
-            {
-                _backend = MediaBackends.Provider.Session(Connection.ServerKind, http, Connection);
-                _backendResolved = true;
-            }
-            return _backend;
-        }
-    }
+    private readonly Lazy<IMediaBackendSession?> _backend = new(
+        () => MediaBackends.Provider.Session(connection.ServerKind, http, connection),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private IMediaBackendSession? Backend => _backend.Value;
 
     /// <summary>供同命名空间内的会话/编排按端口访问后端；Emby/Jellyfin 为 <see langword="null"/>。</summary>
     internal IMediaBackendSession? BackendSession => Backend;

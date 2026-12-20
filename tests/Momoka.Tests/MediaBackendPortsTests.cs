@@ -75,6 +75,53 @@ internal static class MediaBackendPortsTests
                 [EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Folder, EmbyItemType.Video]));
             Assert.True(FnNasLibraryQuery.Types("music").Count == 0);
         });
+
+        Test("多后端端口：EmbyClient 并发首次解析后端会话只构造一次", () =>
+        {
+            var previous = MediaBackends.Provider;
+            var device = DeviceIdentity.Create("fixture-device", "1.0");
+            using var http = new EmbyHttp();
+            var client = new EmbyClient(http, Connection(MediaServerKind.FnNas, device));
+            var count = 0;
+            using var ready = new ManualResetEventSlim(false);
+            var counting = new CountingBackendProvider(previous, () =>
+            {
+                Interlocked.Increment(ref count);
+                Thread.Sleep(20);
+            });
+            MediaBackends.Reset(counting);
+            try
+            {
+                const int workers = 8;
+                var tasks = Enumerable.Range(0, workers).Select(_ => Task.Run(() =>
+                {
+                    ready.Wait();
+                    return client.BackendSession;
+                })).ToArray();
+                ready.Set();
+                var sessions = Task.WhenAll(tasks).GetAwaiter().GetResult();
+                Assert.Equal(1, Volatile.Read(ref count));
+                Assert.NotNull(sessions[0]);
+                foreach (var session in sessions)
+                    Assert.True(ReferenceEquals(sessions[0], session));
+            }
+            finally
+            {
+                MediaBackends.Reset(previous);
+            }
+        });
+    }
+
+    private sealed class CountingBackendProvider(IMediaBackendProvider inner, Action onSession) : IMediaBackendProvider
+    {
+        public IMediaBackendAuthentication? Authentication(MediaServerKind kind, EmbyHttp http, DeviceIdentity device) =>
+            inner.Authentication(kind, http, device);
+
+        public IMediaBackendSession? Session(MediaServerKind kind, EmbyHttp http, EmbyConnection connection)
+        {
+            onSession();
+            return inner.Session(kind, http, connection);
+        }
     }
 
     private static EmbyConnection Connection(MediaServerKind kind, DeviceIdentity device) =>

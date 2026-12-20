@@ -57,6 +57,8 @@ class ProgressArchiveTests(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertTrue(text.startswith(f"# PROGRESS 归档（{month}）\n"))
                 self.assertIn("](../../../PROGRESS.md)", text)
+                self.assertTrue(text.endswith("\n"), f"{path.name} 应以单个换行结尾")
+                self.assertFalse(text.endswith("\n\n"), f"{path.name} 末尾不应留多余空行")
 
 
 if __name__ == "__main__":

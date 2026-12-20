@@ -4873,4 +4873,3 @@ Gauss独立反证生产正文native写持gate时3607ms公开Dispose仍pending、
 - 窗口检查：主树开发件与实际发布件 `--probe-shell --probe-section accounts --screen 1` 各 **5/5**，包含1100／760菜单、开关滑块实际位置、五主题实屏、在线身份选择、行内下线、失效目标、最后账号下线与迟到连接拒绝。最终发布 run `shell-probe-20261102-041929085-21608`；截图与报告保存在 `artifacts/ui-review/account-aggregate-20261102/published/`。
 - 交付：`tools/publish.ps1 -Shortcut -NoArchive` 成功，546文件／285.6MB；开发件与发布件 Momoka.dll SHA256 均 `e330aa2dfe602970fd40357d1e7f5bb64c2c8a550ae1bdb2d088743994f190bc`。桌面 Momoka.lnk 指向主树 `artifacts/publish/win-x64/Momoka.exe`。版本保持0.2.2，未上传 origin。
 - 范围：只匿名假HTTP和临时设置，无真实登录、媒体播放或服务器写入；离线账号行选择、无账号服务器行及侧栏朝上浮层未做直接运行操作，仅源码复核。临时分支与工作树内容已全部进入master，分支已删除；归档工具因该检出是本聊天当前主检出而拒绝移除，保留干净的 detached 检出（bb67d8e），未绕过工具删除。
-
