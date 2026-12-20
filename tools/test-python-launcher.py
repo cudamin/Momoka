@@ -17,8 +17,6 @@ output = root / "artifacts" / "python-launcher-tests" / uuid.uuid4().hex
 output.mkdir(parents=True)
 cases = []
 entries = [
-    ("Momoka.DanmakuPerformanceTests", "extract-ownership.py", "ExtractDanmakuLoadOwnership",
-     "src/Momoka.Shell/ViewModels/PlayerViewModel.Danmaku.cs"),
     ("Momoka.DanmakuSourceBoundaryTests", "extract.py", "ExtractDanmakuBoundaries",
      "src/Momoka.Shell/Views/DanmakuPanel.xaml.cs"),
     ("Momoka.SubscriptionIdentityTests", "extract.py", "ExtractSeasonRows",
@@ -41,6 +39,12 @@ def check(condition, name):
 
 
 try:
+    retired = root / "tests" / "Momoka.DanmakuPerformanceTests"
+    retired_tree = ET.parse(retired / "Momoka.DanmakuPerformanceTests.csproj").getroot()
+    check(retired_tree.find(".//PythonLauncher") is None
+          and retired_tree.find(".//Target[@Name='ExtractDanmakuLoadOwnership']") is None
+          and not (retired / "extract-ownership.py").exists(),
+          "Momoka.DanmakuPerformanceTests/slicer-retired")
     for name, script, target, source_path in entries:
         project = root / "tests" / name / (name + ".csproj")
         tree = ET.parse(project).getroot()

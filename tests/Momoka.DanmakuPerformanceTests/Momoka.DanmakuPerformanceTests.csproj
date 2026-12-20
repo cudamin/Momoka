@@ -5,7 +5,6 @@
         <AssemblyName>Momoka.DanmakuPerformanceTests</AssemblyName>
         <RootNamespace>Momoka.Tests</RootNamespace>
         <IsPackable>false</IsPackable>
-        <PythonLauncher Condition="'$(PythonLauncher)' == ''">py</PythonLauncher>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
@@ -13,11 +12,5 @@
         <Compile Include="..\Momoka.Tests\DanmakuTests.cs" Link="DanmakuTests.cs" />
         <Compile Include="..\..\src\Momoka.Shell\DanmakuMotionProbe.cs" Link="DanmakuMotionProbe.cs" />
         <Compile Include="..\..\src\Momoka.Shell\PlayerMotionProbe.Danmaku.cs" Link="PlayerMotionProbe.Danmaku.cs" />
-        <Compile Include="$(IntermediateOutputPath)PlayerViewModel.Danmaku.Load.g.cs" />
     </ItemGroup>
-    <Target Name="ExtractDanmakuLoadOwnership" BeforeTargets="BeforeCompile"
-            Inputs="$(MSBuildThisFileDirectory)extract-ownership.py;$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ViewModels\PlayerViewModel.Danmaku.cs;$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ViewModels\PlayerViewModel.InputRecovery.cs"
-            Outputs="$(IntermediateOutputPath)PlayerViewModel.Danmaku.Load.g.cs">
-        <Exec Command="&quot;$(PythonLauncher)&quot; &quot;$(MSBuildThisFileDirectory)extract-ownership.py&quot; --root &quot;$(MSBuildThisFileDirectory)..\..&quot; --output &quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)PlayerViewModel.Danmaku.Load.g.cs&quot;" />
-    </Target>
 </Project>

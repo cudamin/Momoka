@@ -56,7 +56,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         await using var client = new DandanPlayClient(settings,
             Path.Combine(Program.OutputRoot, "credential-auto-" + Guid.NewGuid().ToString("N")),
             transport, credentials: credentials);
-        using var vm = new PlayerViewModel(client, settings, transport.Session);
+        using var vm = new DanmakuSessionTestFixture(client, settings);
         await context.InvokeAsync(async () =>
         {
             var item = Movie("Anonymous movie");

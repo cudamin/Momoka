@@ -1,207 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
 using Momoka.Mpv;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
-
-// Match, load, and cancellation come from production. Only the UI and playback backend are substitutes.
-internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettings settings, EmbySession? session = null) : IDisposable
-{
-    private readonly DandanPlayClient _dandanPlay = client;
-    private readonly EmbySession _session = session!;
-    private bool _disposed;
-    private readonly CancellationTokenSource _lifetime = new();
-    private readonly SyntheticPlayback _playback = new();
-    private CancellationTokenSource? _danmakuLoad;
-    private CancellationTokenSource? _danmakuSearch;
-    private CancellationTokenSource? _danmakuStylePush;
-    private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer, _danmakuNotifiedMatchRequest;
-    private (int Request, string Notice)? _danmakuMatchFailure;
-    private long _danmakuSerial = 1;
-    private long _danmakuPreviousSerial;
-    private long? _danmakuFileGeneration;
-    private readonly int _playbackAttempt = 1;
-    private readonly int _interactionVersion = 1;
-    private int _generation;
-    private EmbyItem? _nowPlaying;
-    private EmbyItem? _parent;
-    private IReadOnlyList<DanmakuComment> _danmakuComments = [];
-    private DandanPlayEpisode? _danmakuEpisode;
-    private DandanPlayEpisode? _danmakuDanmuApiEpisode;
-    private bool _danmakuFetched;
-    private int _danmakuDandanCount;
-    private int _danmakuDanmuApiCount;
-    private double _danmakuDelay;
-    private string _danmakuConnection = "";
-    private string _danmuApiConnection = "";
-    private string _danmakuLabel = "";
-    private string _danmakuWarning = "";
-    private string _danmakuSourceSummary = "";
-    private IReadOnlyList<DandanPlayEpisode> _danmakuCandidates = [];
-    private DanmakuSource _danmakuCandidatesSource;
-    private DanmakuSourceMode _danmakuSourceMode;
-    private bool _danmakuAutoMatch;
-    private int _danmakuCandidatesVersion;
-    private readonly Dictionary<string, (string? Title, string? Premiere)> _danmakuSeasons = [];
-    private int DanmakuConnectionVersion { get; set; }
-    private int DanmakuCandidatesVersion => _danmakuCandidatesVersion;
-    internal AppSettings Settings { get; } = settings;
-    internal bool DanmakuAvailable { get; set; } = true;
-    internal bool PictureInHostWindow { get; set; } = true;
-    internal bool HeadlessPlayback { get; set; }
-    internal bool DanmakuShown => Settings.Danmaku.Show;
-    internal DanmakuMatchStore? DanmakuMatches { get; set; }
-    internal string DanmakuStatus { get; set; } = "";
-    internal List<string> MatchNotices { get; } = [];
-    internal int Generation { get => _generation; set => _generation = value; }
-    internal int Pushes => _playback.Commands.Count(command =>
-        command.Length > 2 && command[2] == MpvDanmaku.Begin);
-    internal IReadOnlyList<string[]> Commands => _playback.Commands;
-    internal bool Fetched => _danmakuFetched;
-    internal async Task WaitForDanmakuReadyAsync()
-    {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            if (_danmakuFetched || DanmakuStatus.Contains("已保存的弹幕匹配无法加载", StringComparison.Ordinal)) return;
-            await Task.Delay(10).ConfigureAwait(true);
-        }
-        throw new TimeoutException("已保存的弹幕匹配既没有加载成功，也没有报告无法加载：" + DanmakuStatus);
-    }
-    internal IReadOnlyList<DanmakuComment> Applied => _danmakuComments;
-    internal IReadOnlyList<DandanPlayEpisode> Candidates => _danmakuCandidates;
-    internal DandanPlayEpisode? CustomEpisode => _danmakuDanmuApiEpisode;
-    internal DandanPlayEpisode? DandanEpisode => _danmakuEpisode;
-    internal Func<Task>? ClearHook { get; set; }
-    internal Func<Task>? PresentHook
-    {
-        get => _playback.PresentHook;
-        set => _playback.PresentHook = value;
-    }
-    internal List<bool> InputResetPreferences { get; } = [];
-    internal void LoadedForFixture(int serial, int transfer, int count) =>
-        DanmakuScriptLoaded($"{serial}:{transfer}:{count.ToString(CultureInfo.InvariantCulture)}");
-    internal void SwitchForFixture(EmbyItem item, EmbyItem? parent = null, bool sameWindow = false)
-    {
-        ResetPlaybackForFixture(item, parent, sameWindow);
-        // 新起后端时脚本序号从 1 开始；同窗换片保留 0，等生产 DanmakuScriptReady 收到新序号。
-        _danmakuSerial = sameWindow ? 0 : 1;
-    }
-
-    internal void HandshakeSwitchForFixture(EmbyItem item, bool sameWindow) =>
-        ResetPlaybackForFixture(item, null, sameWindow);
-
-    internal void ChangeSourceForFixture(DanmakuSourceMode mode)
-    {
-        Settings.Danmaku.Source = mode;
-        DanmakuSettingsChanged();
-    }
-
-    internal void ChangeAutoMatchForFixture(bool value)
-    {
-        Settings.Danmaku.AutoMatch = value;
-        DanmakuSettingsChanged();
-    }
-
-    internal void ChangeDanmakuShownForFixture(bool value)
-    {
-        Settings.Danmaku.Show = value;
-        DanmakuSettingsChanged();
-    }
-
-    internal void ClearCommandsForFixture() => _playback.Commands.Clear();
-
-    internal Task PushForFixtureAsync(IReadOnlyList<DanmakuComment>? comments = null)
-    {
-        if (comments is not null) _danmakuComments = comments;
-        return PushDanmakuAsync();
-    }
-
-    private void ResetPlaybackForFixture(EmbyItem? item, EmbyItem? parent, bool sameWindow)
-    {
-        _playback.Generation++;
-        if (sameWindow) _playback.FileGeneration++;
-        else _playback.FileGeneration = 0;
-        Generation++;
-        _nowPlaying = item;
-        _parent = parent;
-        ResetDanmaku(item);
-    }
-
-    internal long SerialForFixture => _danmakuSerial;
-    internal int TransferForFixture => _danmakuTransfer;
-    internal long PreviousSerialForFixture => _danmakuPreviousSerial;
-    internal void ReadyForFixture(long serial) => DanmakuScriptReady(serial);
-    internal void ConfirmLastCommitForFixture(int count)
-    {
-        var commit = Commands.Last(command => command.Length > 4 && command[2] == MpvDanmaku.Commit);
-        DanmakuScriptLoaded($"{commit[3]}:{commit[4]}:{count.ToString(CultureInfo.InvariantCulture)}");
-    }
-
-    internal Task MatchForFixture(EmbyItem item) => AutoMatchDanmakuAsync(item);
-    internal void ChangeConnectionForFixture(string address)
-    {
-        Settings.Danmaku.DanmuApiBaseUrl = address;
-        DanmakuSettingsChanged();
-    }
-
-    private void ResetDanmakuInput(bool preserveDraft = false) => InputResetPreferences.Add(preserveDraft);
-    private void RefreshDanmakuInput() { }
-    private void RefreshDanmakuHeat() { }
-    private void RefreshDanmakuProperties() { }
-    private void InvalidateNativeDanmakuPanel() { }
-    private void RefreshNativeDanmakuPanel() { }
-    private void NativeDanmakuPanelReady() { }
-    private enum InfoBarSeverity { Warning }
-    private Action<string, InfoBarSeverity> Noticed => (message, _) => MatchNotices.Add(message);
-    private void OnPropertyChanged(string property)
-    {
-        _ = (_danmakuDelay, _danmakuCandidatesSource);
-    }
-    private Task ClearDanmakuAsync() => ClearHook?.Invoke() ?? Task.CompletedTask;
-    private Task PingDanmakuAsync() => Task.CompletedTask;
-    private Task PushDanmakuVisibilityAsync() => Task.CompletedTask;
-    private Task PushDanmakuInputAsync() => Task.CompletedTask;
-    private Task ScheduleDanmakuPushAsync() => Task.CompletedTask;
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        CancelDanmakuRequests();
-        _lifetime.Cancel();
-        _lifetime.Dispose();
-    }
-
-    private sealed class SyntheticPlayback
-    {
-        internal bool IsPlaying { get; } = true;
-        internal bool PlayingWithSvp => false;
-        internal long Generation { get; set; }
-        internal long FileGeneration { get; set; }
-        internal long? ActiveFileGeneration => FileGeneration;
-        internal bool CanControl => true;
-        internal Func<Task>? PresentHook { get; set; }
-        internal List<string[]> Commands { get; } = [];
-        internal Task<bool> CommandForActiveFileAsync(long generation, long? fileGeneration, params string[] arguments) =>
-            generation == Generation && fileGeneration == FileGeneration ? CommandAsync(arguments) : Task.FromResult(false);
-        internal Task<bool> CommandAsync(params string[] arguments)
-        {
-            Commands.Add(arguments);
-            return arguments.Length > 2 && arguments[2] == MpvDanmaku.Begin && PresentHook is { } hook
-                ? AwaitAsync(hook) : Task.FromResult(true);
-        }
-        private static async Task<bool> AwaitAsync(Func<Task> hook)
-        {
-            await hook();
-            return true;
-        }
-    }
-}
 
 internal static class DanmakuLoadOwnershipTests
 {
@@ -213,9 +18,14 @@ internal static class DanmakuLoadOwnershipTests
         Test("PERF-05 宿主真实加载方法：同片重选保稿参数送达输入边界", () =>
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings) { HeadlessPlayback = true };
+            model.Session.Draft = "未发送草稿";
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
-            Assert.True(model.InputResetPreferences.SequenceEqual(new[] { true }));
+            Assert.Equal("未发送草稿", model.Session.Draft);
+            var inputStates = model.Host.Commands.OfType<DanmakuCommand.InputState>().ToArray();
+            Assert.True(inputStates.Length > 0, "同片重选必须把输入状态送到输入边界");
+            foreach (var state in inputStates)
+                Assert.True(state.PreserveDraft, "同片重选必须把保稿标记送到输入边界");
             Assert.Equal(40, model.Applied.Count);
             Assert.Equal(1, model.Pushes);
             model.ConfirmLastCommitForFixture(40);
@@ -230,17 +40,17 @@ internal static class DanmakuLoadOwnershipTests
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             fixture.Credentials.BeforeReturn = async _ => { reached.TrySetResult(); await release.Task.ConfigureAwait(false); };
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             var old = model.LoadDanmakuAsync(Episode);
             reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-            model.Generation++;
-            model.DanmakuStatus = "successor";
+            model.InvalidatePlayback();
+            var status = model.DanmakuStatus;
             release.SetResult();
             old.GetAwaiter().GetResult();
             Assert.Equal(0, model.Applied.Count);
             Assert.False(model.Fetched);
             Assert.Equal(0, model.Pushes);
-            Assert.Equal("successor", model.DanmakuStatus);
+            Assert.Equal(status, model.DanmakuStatus);
             Assert.Equal(1, fixture.Transport.Requests);
         });
         Test("PERF-05 宿主真实加载方法：新请求取消旧后台读，旧结果/错误不覆盖新播放", () =>
@@ -255,10 +65,10 @@ internal static class DanmakuLoadOwnershipTests
             {
                 if (Interlocked.Increment(ref reads) == 1) { reached.TrySetResult(); await release.Task.ConfigureAwait(false); }
             };
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             var old = model.LoadDanmakuAsync(Episode);
             reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-            model.Generation++;
+            model.InvalidatePlayback();
             var next = model.LoadDanmakuAsync(Episode with { EpisodeTitle = "successor" });
             release.SetResult();
             Task.WhenAll(old, next).GetAwaiter().GetResult();
@@ -276,7 +86,7 @@ internal static class DanmakuLoadOwnershipTests
             var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             fixture.Credentials.BeforeReturn = async _ => { reached.TrySetResult(); await release.Task.ConfigureAwait(false); };
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             var old = model.LoadDanmakuAsync(Episode);
             reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             model.DanmakuAvailable = false;
@@ -296,9 +106,9 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings) { ClearHook = () => release.Task };
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings) { ClearHook = () => release.Task };
             var old = model.LoadDanmakuAsync(Episode);
-            model.Generation++;
+            model.InvalidatePlayback();
             release.SetResult();
             old.GetAwaiter().GetResult();
             Assert.Equal(0, fixture.Credentials.Calls);
@@ -309,7 +119,7 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             fixture.Settings.Danmaku.AutoMatch = false;
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             model.SwitchForFixture(Movie("first"));
             model.ReadyForFixture(1);
             Assert.Equal(1, model.SerialForFixture);
@@ -326,7 +136,7 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             fixture.Settings.Danmaku.AutoMatch = false;
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             model.SwitchForFixture(Movie("first"));
             model.ReadyForFixture(2);
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
@@ -342,7 +152,7 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             fixture.Settings.Danmaku.AutoMatch = false;
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             model.SwitchForFixture(Movie("first"));
             model.ReadyForFixture(3);
             Assert.Equal(3, model.PreviousSerialForFixture);
@@ -357,7 +167,7 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             fixture.Settings.Danmaku.AutoMatch = false;
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             model.SwitchForFixture(Movie("first"));
             model.ReadyForFixture(1);
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
@@ -372,7 +182,7 @@ internal static class DanmakuLoadOwnershipTests
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
             fixture.Settings.Danmaku.AutoMatch = false;
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings) { DanmakuAvailable = false };
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings) { DanmakuAvailable = false };
             model.HandshakeSwitchForFixture(Movie("first"), sameWindow: false);
             model.ReadyForFixture(1);
             Assert.Equal(0, model.SerialForFixture);
@@ -380,8 +190,8 @@ internal static class DanmakuLoadOwnershipTests
         Test("PERF-05 宿主真实推送：后台过滤期间切全屏并跨屏，首条配置采用新窗口状态", () =>
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(4));
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
-            model.SetDanmakuWindowForm(false, 1080);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
+            model.Session.SetWindowForm(false, 1080);
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
             model.ClearCommandsForFixture();
             using var filtering = new ManualResetEventSlim();
@@ -390,7 +200,7 @@ internal static class DanmakuLoadOwnershipTests
             try
             {
                 Assert.True(filtering.Wait(TimeSpan.FromSeconds(10)), "后台过滤没有读到弹幕");
-                model.SetDanmakuWindowForm(true, 2160);
+                model.Session.SetWindowForm(true, 2160);
             }
             finally
             {
@@ -398,42 +208,43 @@ internal static class DanmakuLoadOwnershipTests
                 pending.GetAwaiter().GetResult();
             }
 
-            var begin = model.Commands.Single(command => command.Length > 5 && command[2] == MpvDanmaku.Begin);
-            using var snapshot = JsonDocument.Parse(begin[5]);
-            Assert.True(snapshot.RootElement.GetProperty("windowFormBig").GetBoolean(), "迟到的外观传输带回了窗口化状态");
-            Assert.Equal(2160, snapshot.RootElement.GetProperty("monitorHeight").GetInt32());
-            var live = model.Commands.Single(command => command.Contains(MpvDanmaku.WindowForm));
-            Assert.True(model.Commands.TakeWhile(command => command != begin).Contains(live), "夹具没有在 Begin 前完成窗口切换");
-            Assert.True(live.TakeLast(3).SequenceEqual(new[] { "yes", "2160",
-                snapshot.RootElement.GetProperty("windowRevision").GetInt64().ToString(CultureInfo.InvariantCulture) }));
+            var commands = model.Host.Commands;
+            var begin = commands.OfType<DanmakuCommand.Begin>().Single();
+            Assert.True(begin.Options.WindowFormBig, "迟到的外观传输带回了窗口化状态");
+            Assert.Equal(2160, begin.Options.MonitorHeight);
+            var live = commands.OfType<DanmakuCommand.WindowForm>().Single();
+            Assert.True(commands.TakeWhile(command => !ReferenceEquals(command, begin)).Any(command => ReferenceEquals(command, live)),
+                "夹具没有在 Begin 前完成窗口切换");
+            Assert.True(live.Big);
+            Assert.Equal(2160, live.MonitorHeight);
+            Assert.Equal(begin.Options.WindowRevision, live.Revision);
         });
         Test("弹幕窗口：集成与独占分别从画面所属窗口取得显示器", () =>
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(4));
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
-            model.SetDanmakuWindowForm(true, 2160);
-            model.SetDanmakuWindowForm(false, 0);
-            model.SetDanmakuWindowForm(false, 2160);
-            var updates = model.Commands.Where(command => command.Contains(MpvDanmaku.WindowForm)).ToArray();
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
+            model.Session.SetWindowForm(true, 2160);
+            model.Session.SetWindowForm(false, 0);
+            model.Session.SetWindowForm(false, 2160);
+            var updates = model.Host.Commands.OfType<DanmakuCommand.WindowForm>().ToArray();
             Assert.Equal(2, updates.Length);
-            Assert.True(updates[0].TakeLast(3).SequenceEqual(new[] { "yes", "2160", "1" }));
-            Assert.True(updates[1].TakeLast(3).SequenceEqual(new[] { "no", "2160", "2" }));
+            Assert.True(updates[0] is { Big: true, MonitorHeight: 2160, Revision: 1 });
+            Assert.True(updates[1] is { Big: false, MonitorHeight: 2160, Revision: 2 });
 
             model.PictureInHostWindow = false;
             model.ClearCommandsForFixture();
-            model.SetDanmakuWindowForm(true, 1080);
+            model.Session.SetWindowForm(true, 1080);
             model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
-            Assert.False(model.Commands.Any(command => command.Contains(MpvDanmaku.WindowForm)));
-            var begin = model.Commands.Single(command => command.Length > 5 && command[2] == MpvDanmaku.Begin);
-            using var native = JsonDocument.Parse(begin[5]);
-            Assert.False(native.RootElement.GetProperty("windowFormBig").GetBoolean());
-            Assert.Equal(0, native.RootElement.GetProperty("monitorHeight").GetInt32());
+            Assert.False(model.Host.Commands.Any(command => command is DanmakuCommand.WindowForm));
+            var begin = model.Host.Commands.OfType<DanmakuCommand.Begin>().Single();
+            Assert.False(begin.Options.WindowFormBig);
+            Assert.Equal(0, begin.Options.MonitorHeight);
         });
         Test("PERF-05 宿主真实推送：过滤与分块序列化在后台，中文不转义", () =>
         {
             using var fixture = new DanmakuFixture(ChineseBody(40000));
             using var ui = new FifoContext();
-            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            using var model = new DanmakuSessionTestFixture(fixture.Client, fixture.Settings);
             var sample = ui.InvokeAsync(async () =>
             {
                 await model.LoadDanmakuAsync(Episode);
@@ -452,9 +263,10 @@ internal static class DanmakuLoadOwnershipTests
             }).GetAwaiter().GetResult();
             Assert.False(sample.CompletedAtReturn, "推送调用返回前不能同步扫完四万条弹幕。");
             Assert.True(sample.MarkerBeforeCompletion, "推送期间的 UI FIFO 标记被后台过滤堵住。");
-            var chunk = model.Commands.First(command => command.Length > 5 && command[2] == MpvDanmaku.Chunk)[5];
-            Assert.Contains("中文弹幕", chunk);
-            Assert.DoesNotContain("\\u4E2D", chunk);
+            var chunk = model.Host.Commands.OfType<DanmakuCommand.Chunk>().First();
+            var payload = MpvDanmakuWire.Translate(chunk)[5];
+            Assert.Contains("中文弹幕", payload);
+            Assert.DoesNotContain("\\u4E2D", payload);
         });
     }
 

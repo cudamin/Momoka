@@ -125,8 +125,8 @@ internal static class DanmakuPersistenceTests
         ProductionYear = 2024,
     };
 
-    private static PlayerViewModel NewModel(DanmakuFixture fixture, string storePath) =>
-        new(fixture.Client, fixture.Settings) { DanmakuMatches = new(storePath) };
+    private static DanmakuSessionTestFixture NewModel(DanmakuFixture fixture, string storePath) =>
+        new(fixture.Client, fixture.Settings, new DanmakuMatchStore(storePath));
 
     private static void Run(Func<DanmakuFixture, string, Task> test)
     {

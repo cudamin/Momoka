@@ -6,7 +6,6 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
-using Momoka.Mpv;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -606,7 +605,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             source.Bind(otherParent);
             vm.SwitchForFixture(another, otherParent);
             Assert.Equal("", await vm.DanmakuEntryAirDateAsync());
-            Assert.Null(typeof(PlayerViewModel).GetProperty("DanmakuSearchAirDate",
+            Assert.Null(typeof(DanmakuSession).GetProperty("SearchAirDate",
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
         }));
         Test("TMDB 优先：编号候选季标记对不上时回退标题搜索", () => Run(async (vm, transport) =>
@@ -739,7 +738,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         }));
         Test("TMDB 面板：没有来源身份的父剧不当作同源预填", () => Run((vm, transport) =>
         {
-            vm.SwitchForFixture(new EmbyItem { Id = "episode", Type = EmbyItemType.Episode, SeriesId = "series" },
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem { Id = "episode", Type = EmbyItemType.Episode, SeriesId = "series" };
+            source.Bind(item);
+            vm.SwitchForFixture(item,
                 new EmbyItem { Id = "series", Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "209867" } });
             Assert.Null(vm.DanmakuSearchTmdb);
             Assert.Equal(0, transport.Calls.Count);
@@ -1128,7 +1130,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Contains("没有弹幕", result);
             Assert.Equal(1, vm.MatchNotices.Count);
             vm.ReadyForFixture(1);
-            await UntilAsync(() => vm.Commands.Any(command => command.Length > 4 && command[2] == MpvDanmaku.Commit));
+            await UntilAsync(() => vm.Host.Commands.OfType<DanmakuCommand.Commit>().Any());
             vm.ConfirmLastCommitForFixture(0);
             Assert.Equal(result, vm.DanmakuStatus);
             Assert.Equal(1, vm.MatchNotices.Count);
@@ -1161,10 +1163,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             vm.HandshakeSwitchForFixture(item, sameWindow: false);
             await vm.MatchForFixture(item).WaitAsync(Deadline);
 
-            Assert.False(vm.Commands.Any(command => command[0] == "show-text"));
+            Assert.False(vm.Host.Commands.OfType<DanmakuCommand.ShowText>().Any());
             vm.ReadyForFixture(1);
             vm.ReadyForFixture(1);
-            Assert.Contains("手动搜索", vm.Commands.Single(command => command[0] == "show-text")[1]);
+            Assert.Contains("手动搜索", vm.Host.Commands.OfType<DanmakuCommand.ShowText>().Single().Message);
         }));
     }
 
@@ -1204,7 +1206,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 Assert.Equal(0, transport.Calls.Count);
                 vm.Settings.Danmaku.AutoMatch = true;
                 vm.ChangeSourceForFixture(DanmakuSourceMode.DanmuApi);
-                await UntilAsync(() => vm.Commands.Any(command => command.Length > 2 && command[2] == MpvDanmaku.Chunk)
+                await UntilAsync(() => vm.Host.Commands.OfType<DanmakuCommand.Chunk>().Any()
                     || vm.Candidates.Count > 0 || vm.MatchNotices.Count > 0);
 
                 Assert.Equal(30L, vm.CustomEpisode?.EpisodeId);
@@ -1274,7 +1276,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         Assert.True(condition(), "等待弹幕状态超时");
     }
 
-    private static void Run(Func<PlayerViewModel, MatchTransport, Task> test)
+    private static void Run(Func<DanmakuSessionTestFixture, MatchTransport, Task> test)
     {
         using var context = new FifoContext();
         var settings = new AppSettings
@@ -1290,7 +1292,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         using var transport = new MatchTransport(settings);
         using var client = new DandanPlayClient(settings, Path.Combine(Program.OutputRoot, Guid.NewGuid().ToString("N")),
             transport, credentials: new DanmakuFixture.FakeCredentials());
-        using var vm = new PlayerViewModel(client, settings, transport.Session);
+        using var vm = new DanmakuSessionTestFixture(client, settings);
         context.InvokeAsync(async () =>
         {
             await test(vm, transport);
@@ -1298,7 +1300,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         }).WaitAsync(Deadline).GetAwaiter().GetResult();
     }
 
-    private static async Task SupersedeZeroAsync(PlayerViewModel vm, MatchTransport transport, string race,
+    private static async Task SupersedeZeroAsync(DanmakuSessionTestFixture vm, MatchTransport transport, string race,
         int newCount, bool afterFallbackSearch, bool beforeComments = false)
     {
         var item = Movie("Original work");

@@ -261,7 +261,7 @@
       ],
       "wrapper": null,
       "readme": "tests/Momoka.DanmakuPerformanceTests/README.md",
-      "notes": "实际Core弹幕与原样宿主Load方法；匿名合成缓存和内存HTTP，Lua运行另走独立工具。"
+      "notes": "真实Core DanmakuSession与内存播放宿主；匿名合成缓存和内存HTTP，Lua运行另走独立工具。"
     },
     {
       "id": "Momoka.DashboardNavigation.Tests",

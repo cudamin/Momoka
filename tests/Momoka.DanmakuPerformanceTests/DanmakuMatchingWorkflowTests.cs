@@ -1102,8 +1102,8 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(20L, vm.DandanEpisode?.EpisodeId);
             Assert.Equal(2, vm.Applied.Count);
             var entry = log.Single("danmaku", "自动匹配成功");
-            Assert.Contains("20「Series title 慕兰之战」/「第2话」", entry.Message);
-            Assert.Contains("片名通道 1 个", entry.Message);
+            Assert.Contains("弹弹play 「Series title 慕兰之战」第2话（20）", entry.Message);
+            Assert.Contains("片名通道：「Series title 慕兰之战」第2话（20）", entry.Message);
         }));
 
         Test("DM-018 自动匹配失败：日志给出被拒候选的编号、作品名与集名", () => Run(async (vm, transport) =>
@@ -1127,8 +1127,8 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             await vm.MatchForFixture(item).WaitAsync(Deadline);
 
             var entry = log.Single("danmaku", "自动匹配失败");
-            Assert.Contains("片名通道 1 个：10「Series title 第二季」/「第2话」", entry.Message);
-            Assert.Contains("目录通道 1 个", entry.Message);
+            Assert.Contains("片名通道：「Series title 第二季」第2话（10）", entry.Message);
+            Assert.Contains("目录通道：「Series title 第二季」第2话（10）", entry.Message);
         }));
     }
 

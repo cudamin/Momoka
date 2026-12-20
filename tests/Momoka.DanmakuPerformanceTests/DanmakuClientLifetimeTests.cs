@@ -1,5 +1,4 @@
 using System.Net;
-using System.Reflection;
 using System.Text;
 using Momoka.Configuration;
 using Momoka.Danmaku;
@@ -119,8 +118,8 @@ internal static class DanmakuClientLifetimeTests
             var shutdown = f.Client.ShutdownAsync();
             Assert.False(shutdown.IsCompleted, "关闭不能释放仍由后台finally拥有的HTTP/semaphore");
             Assert.True(ReferenceEquals(shutdown, f.Client.ShutdownAsync()));
-            var gate = (SemaphoreSlim)typeof(DandanPlayClient).GetField("_requests", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Client)!;
-            Assert.Equal(0, gate.CurrentCount, "在途读取仍持有未释放的实际请求闸门");
+            await CancelledAsync(f.Client.GetCommentsAsync(8, true));
+            Assert.Equal(1, f.Transport.Requests, "关闭中的客户端拒绝新请求，且不释放或不增加HTTP");
             release.Set();
             await CancelledAsync(reading);
             await shutdown.WaitAsync(TimeSpan.FromSeconds(3));
@@ -147,7 +146,7 @@ internal static class DanmakuClientLifetimeTests
             entered.TrySetResult();
             if (!release.Wait(TimeSpan.FromSeconds(6))) throw new AssertionException("旧宿主缓存读边界未放开");
         };
-        using var model = new PlayerViewModel(f.Client, f.Settings);
+        using var model = new DanmakuSessionTestFixture(f.Client, f.Settings);
         var old = model.LoadDanmakuAsync(new DandanPlayEpisode(7, "fixture", "old"));
         Task? next = null;
         try

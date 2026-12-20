@@ -1,10 +1,10 @@
 # PERF-05 / PERF-07 / PERF-15 离线专项夹具
 
-编译前源码提取默认`py`；若MSBuild无法解析当前启动器，build传`-p:PythonLauncher=<当前启动器绝对路径>`，首参数按整体加引号支持空格。不改PATH/提取算法。2026-11-13显式启动器Release构建0警告0错误、当前73/73；运行仍必须`--output <全新目录>`。工具回归见`tools/test-python-launcher.py`，缺启动器或源标记错误必须构建失败。
+运行必须 `--output <全新目录>`。本工程不再有构建期 Python 源码提取步骤：直接引用本树实际 `Momoka.Core` 并通过内存 `IDanmakuPlaybackHost` 适配器驱动真实 `DanmakuSession`、`DanmakuMatchRules` 与 `DandanPlayClient`，链接原有 `DanmakuTests.cs` 与 Shell 探针类。加载归属、自动匹配归属、凭据边界、持久化与工作流测试不再读取或拼接 `PlayerViewModel` 源码。Python 启动器与失败出口回归仍覆盖其余两个源提取工程，并核对本工程已无源提取目标或 `extract-ownership.py`：`tools/test-python-launcher.py`。
 
-本轮同步提取加载方法的 `ResetDanmakuInput(preserveDraft: true)` 参数边界，记录送达值并新增同片重选保稿参数回归。完整LoadSourcesAsync与旧断言保持，边界不实现草稿清理算法；实际草稿保留由弹幕发送/来源专项验证，不能拿此参数测试当真实输入框验收。
+同片重选保稿回归直接观察 `DanmakuSession.Draft` 与发送到宿主的 `DanmakuCommand.InputState(PreserveDraft: true)`；实际输入框草稿保留仍由弹幕发送/来源专项验证，不能拿此参数测试当真实输入框验收。
 
-独立入口，不修改 `Momoka.sln`、原有测试 `Program.cs` / csproj、共享 Lua 工具或批准清单。构建引用本树实际 Core，链接原有 `DanmakuTests.cs`，并在编译前提取生产代码的自动匹配、加载、零条兜底、连接更新和播放身份判断。只替代 UI 呈现、播放器后端和宿主发送边界；不将它当作真实 WinUI 或 native 播放验收。
+独立入口，不修改 `Momoka.sln`、原有测试 `Program.cs` / csproj、共享 Lua 工具或批准清单。只替代 UI 呈现、播放器后端和宿主发送边界；不将它当作真实 WinUI 或 native 播放验收。
 
 ## C#（先 Release 编译，再运行）
 
