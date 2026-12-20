@@ -1,4 +1,6 @@
-namespace Momoka.Plex;
+using System.Text.Json;
+
+namespace Momoka.Media;
 
 /// <summary>Plex Web's notifications envelope. Source versions and local filtering are recorded in docs/媒体库实时更新.md.</summary>
 internal static class PlexRealtimeProtocol

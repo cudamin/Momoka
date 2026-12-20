@@ -1,18 +1,14 @@
 using Momoka.Emby;
-using Momoka.Infrastructure;
 
 namespace Momoka.FnMusic;
 
 /// <summary>The independently deployed /music application, including reverse-proxy mounts.</summary>
 public static class FnMusicEndpoint
 {
-    private static readonly ServerEndpoint Endpoint = new("飞牛音乐", "请填写飞牛音乐服务器地址",
-        parsed => ServerEndpoint.Mount(parsed, "music"));
-
-    public static Uri Normalize(string input) => Endpoint.Normalize(input);
+    public static Uri Normalize(string input) => Momoka.Media.MusicServerEndpoint.Normalize(input);
 
     public static bool TryNormalize(string input, out Uri address, out string error) =>
-        Endpoint.TryNormalize(input, out address, out error);
+        Momoka.Media.MusicServerEndpoint.TryNormalize(input, out address, out error);
 
     public static Uri Api(Uri mount, string path, params (string Key, string? Value)[] query)
     {

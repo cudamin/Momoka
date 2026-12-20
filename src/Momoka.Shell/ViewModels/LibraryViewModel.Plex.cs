@@ -8,7 +8,7 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class LibraryViewModel
 {
-    private PlexFilterSelection _plexFilters = new();
+    private Momoka.Media.PlexFilterSelection _plexFilters = new();
     private CancellationTokenSource? _plexLifetime;
     private Task? _plexCatalogTask;
     private long _plexEpoch;

@@ -1,14 +1,10 @@
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Playback;
 
 namespace Momoka.Plex;
 
-/// <summary>
-/// The item metadata key and whole-version duration used by Plex timeline reports.
-/// Part keys identify files to fetch; official clients report the item key and a global position.
-/// Credentials remain in transport headers.
-/// </summary>
-public sealed record PlexPlaybackSelection(string RatingKey, string MetadataKey, long DurationTicks)
+public static class PlexPlaybackSelectionPaths
 {
     public static PlexPlaybackSelection FromSource(string itemId, Uri apiBase, MediaSource source, long duration)
     {

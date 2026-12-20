@@ -1,6 +1,7 @@
 using Momoka.Emby;
 using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
+using Momoka.Media;
 
 namespace Momoka.Tests;
 

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
+using Momoka.FnNas;
 
 namespace Momoka.Shell.ViewModels;
 

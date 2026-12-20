@@ -4,6 +4,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.FnNas;
 using Momoka.Infrastructure;
+using Momoka.Media;
 using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
 
@@ -485,7 +486,7 @@ internal static partial class FnNasMediaTests
             Assert.Equal("subtitle", Record(selection, 0, subtitle: 3)["subtitle_guid"]!.GetValue<string>());
             Assert.Equal("_no_display_", Record(selection, 0)["subtitle_guid"]!.GetValue<string>());
 
-            var noTracks = FnNasPlaybackSelection.FromSource(Source(Video()), 0);
+            var noTracks = FnNasPlaybackSelectionPaths.FromSource(Source(Video()), 0);
             Assert.Equal("_no_display_", Record(noTracks, 0)["subtitle_guid"]!.GetValue<string>());
         });
         Test("飞牛进度：音轨索引缺失或失效时回退默认音轨", () =>
@@ -498,16 +499,16 @@ internal static partial class FnNasMediaTests
             Assert.Equal("audio-default", Record(selection, 0)["audio_guid"]!.GetValue<string>());
 
             var unnamed = Source(Video(), Audio(1, "audio-first"), Audio(2, "audio-second"));
-            Assert.Equal("audio-first", FnNasPlaybackSelection.FromSource(unnamed, 0).AudioGuid(null),
+            Assert.Equal("audio-first", FnNasPlaybackSelectionPaths.FromSource(unnamed, 0).AudioGuid(null),
                 "服务器没点默认音轨时退到第一条带 GUID 的音轨");
 
             var blankDefault = Source(Video(),
                 new MediaStream { Index = 1, Type = "Audio", IsDefault = true }, Audio(2, "audio-second"));
             blankDefault.DefaultAudioStreamIndex = 1;
-            Assert.Equal("audio-second", FnNasPlaybackSelection.FromSource(blankDefault, 0).AudioGuid(null),
+            Assert.Equal("audio-second", FnNasPlaybackSelectionPaths.FromSource(blankDefault, 0).AudioGuid(null),
                 "点名的默认音轨没有 GUID 时也要退到第一条带 GUID 的");
 
-            var noAudio = FnNasPlaybackSelection.FromSource(Source(Video()), 0);
+            var noAudio = FnNasPlaybackSelectionPaths.FromSource(Source(Video()), 0);
             Assert.Equal("", noAudio.AudioGuid(null), "一条音轨都没有时播放器也没音轨可报");
             Assert.Equal("", Record(noAudio, 0)["audio_guid"]!.GetValue<string>());
         });
@@ -520,13 +521,13 @@ internal static partial class FnNasMediaTests
             Assert.Equal("1080p", record["resolution"]!.GetValue<string>());
             Assert.Equal(8_000_000, record["bitrate"]!.GetValue<int>());
 
-            var unknown = FnNasPlaybackSelection.FromSource(Source(Video(resolutionType: null, bitrate: null)), 0);
+            var unknown = FnNasPlaybackSelectionPaths.FromSource(Source(Video(resolutionType: null, bitrate: null)), 0);
             Assert.Equal("", unknown.Resolution);
             Assert.Equal(0, unknown.Bitrate);
             Assert.Equal("", Record(unknown, 0)["resolution"]!.GetValue<string>());
             Assert.Equal(0, Record(unknown, 0)["bitrate"]!.GetValue<int>());
 
-            var audioOnly = FnNasPlaybackSelection.FromSource(Source(Audio(1, "audio")), 0);
+            var audioOnly = FnNasPlaybackSelectionPaths.FromSource(Source(Audio(1, "audio")), 0);
             Assert.Equal("", audioOnly.Resolution, "没有视频流时不能发 original");
             Assert.Equal(0, audioOnly.Bitrate);
         });
@@ -897,7 +898,7 @@ internal static partial class FnNasMediaTests
         var source = Source(Video(), Audio(1, "audio-default", isDefault: true), Audio(2, "audio-second"),
             Subtitle(3, "subtitle"));
         source.DefaultAudioStreamIndex = 1;
-        return FnNasPlaybackSelection.FromSource(source, durationTicks);
+        return FnNasPlaybackSelectionPaths.FromSource(source, durationTicks);
     }
 
     private static MediaSource Source(params MediaStream[] streams) => new() { Id = "file", MediaStreams = [.. streams] };

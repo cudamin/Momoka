@@ -1,4 +1,5 @@
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Presentation;
@@ -124,7 +125,7 @@ internal sealed record LibraryRequest
     /// </summary>
     public string? PersonType { get; init; }
 
-    public Plex.PlexBrowseRelation? PlexRelation { get; init; }
+    public PlexBrowseRelation? PlexRelation { get; init; }
 
     /// <summary>
     /// 主页某一排点进来的那一页，装的是那一排自己的清单（2026-09-14「新增点击图中红框的标题可以进入对应的

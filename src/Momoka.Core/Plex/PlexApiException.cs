@@ -1,4 +1,5 @@
 using System.Net;
+using Momoka.Emby;
 
 namespace Momoka.Plex;
 
@@ -6,8 +7,9 @@ namespace Momoka.Plex;
 /// Messages are locally generated on purpose: a Plex error body can echo the account name, and the
 /// request that produced it carried the access token. Nothing the server wrote is ever surfaced.
 /// </summary>
-public sealed class PlexApiException(string message, HttpStatusCode? statusCode = null) : Exception(message)
+public sealed class PlexApiException(string message, HttpStatusCode? statusCode = null) : MediaBackendException(message)
 {
+    public override EmbyApiException Translate() => PlexMediaAdapter.Translate(this);
     public HttpStatusCode? StatusCode { get; } = statusCode;
 
     /// <summary>

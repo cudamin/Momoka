@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
 using Momoka.FnNas;
+using Momoka.Media;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;

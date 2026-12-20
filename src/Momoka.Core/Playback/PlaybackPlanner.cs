@@ -64,15 +64,15 @@ public sealed class PlaybackPlanner(
         if (ticket.AudioOnly) return PlanAudio(ticket, connection, audioDevice);
         var item = ticket.Item;
         var source = ticket.Source;
-        var mediaParts = connection.IsPlex ? Momoka.Plex.PlexPlaybackSelection.MediaParts(connection.ApiBase, source) : [];
+        var mediaParts = connection.IsPlex ? Momoka.Plex.PlexPlaybackSelectionPaths.MediaParts(connection.ApiBase, source) : [];
         var map = MpvTrackMap.Build(source);
 
         var externalSubtitles = map.ExternalSubtitleIndexes
             .Select(index => source.MediaStreams.First(stream => stream.Index == index))
             .Select(stream => connection.IsFnNas
-                ? Momoka.FnNas.FnNasPlaybackSelection.SubtitleUrl(connection.ApiBase, stream)
+                ? Momoka.FnNas.FnNasPlaybackSelectionPaths.SubtitleUrl(connection.ApiBase, stream)
                 : connection.IsPlex
-                ? Momoka.Plex.PlexPlaybackSelection.SubtitleUrl(connection.ApiBase, stream)
+                ? Momoka.Plex.PlexPlaybackSelectionPaths.SubtitleUrl(connection.ApiBase, stream)
                 : EmbyUrl.Subtitle(connection.ApiBase, item.Id, source.Id, stream.Index, stream.Codec))
             .ToList();
 
@@ -106,14 +106,14 @@ public sealed class PlaybackPlanner(
 
         var request = new PlaybackRequest
         {
-            MediaUrl = connection.IsFnNas ? Momoka.FnNas.FnNasPlaybackSelection.MediaUrl(connection, source)
-                : connection.IsPlex ? Momoka.Plex.PlexPlaybackSelection.MediaUrl(connection.ApiBase, source)
+            MediaUrl = connection.IsFnNas ? Momoka.FnNas.FnNasPlaybackSelectionPaths.MediaUrl(connection, source)
+                : connection.IsPlex ? Momoka.Plex.PlexPlaybackSelectionPaths.MediaUrl(connection.ApiBase, source)
                 : EmbyUrl.Stream(connection.ApiBase, item.Id, source.Id, source.Container),
             MediaParts = mediaParts,
             FnNasSelection = connection.IsFnNas
-                ? Momoka.FnNas.FnNasPlaybackSelection.FromSource(source, runTimeTicks) : null,
+                ? Momoka.FnNas.FnNasPlaybackSelectionPaths.FromSource(source, runTimeTicks) : null,
             PlexSelection = connection.IsPlex
-                ? Momoka.Plex.PlexPlaybackSelection.FromSource(item.Id, connection.ApiBase, source,
+                ? Momoka.Plex.PlexPlaybackSelectionPaths.FromSource(item.Id, connection.ApiBase, source,
                     runTimeTicks) : null,
             Title = title,
             SvpEnabled = MpvSvp.IsEnabled(settings.Mpv),
@@ -189,7 +189,7 @@ public sealed class PlaybackPlanner(
             || address.Scheme != connection.ApiBase.Scheme || address.Host != connection.ApiBase.Host
             || address.Port != connection.ApiBase.Port || HasCredentialQuery(address)))
             throw new InvalidOperationException("音乐媒体地址必须是同源且不含凭据的 HTTP(S) 原始文件");
-        if (connection.IsPlex) address = Momoka.Plex.PlexPlaybackSelection.MediaUrl(connection.ApiBase, source);
+        if (connection.IsPlex) address = Momoka.Plex.PlexPlaybackSelectionPaths.MediaUrl(connection.ApiBase, source);
         address ??= EmbyUrl.Stream(connection.ApiBase, ticket.Item.Id, source.Id, source.Container, audioOnly: true);
         var duration = source.RunTimeTicks ?? ticket.Item.RunTimeTicks ?? 0;
         var map = MpvTrackMap.Build(source);
@@ -197,9 +197,9 @@ public sealed class PlaybackPlanner(
         {
             AudioOnly = true,
             MediaUrl = address,
-            MediaParts = connection.IsPlex ? Momoka.Plex.PlexPlaybackSelection.MediaParts(connection.ApiBase, source) : [],
+            MediaParts = connection.IsPlex ? Momoka.Plex.PlexPlaybackSelectionPaths.MediaParts(connection.ApiBase, source) : [],
             PlexSelection = connection.IsPlex
-                ? Momoka.Plex.PlexPlaybackSelection.FromSource(ticket.Item.Id, connection.ApiBase, source, duration) : null,
+                ? Momoka.Plex.PlexPlaybackSelectionPaths.FromSource(ticket.Item.Id, connection.ApiBase, source, duration) : null,
             Title = ticket.Item.Name,
             HttpHeaders = BuildHeaders(connection),
             StartSeconds = TimeFormat.ToSeconds(Math.Max(0, ticket.StartTicks)),

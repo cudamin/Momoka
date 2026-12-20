@@ -1,4 +1,4 @@
-namespace Momoka.Plex;
+namespace Momoka.Media;
 
 /// <summary>A local PMS tag identity, scoped to the library and media type that supplied it.</summary>
 public sealed record PlexBrowseRelation(string SectionId, int ItemType, string Field, string Value)

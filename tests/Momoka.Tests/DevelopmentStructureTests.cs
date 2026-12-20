@@ -90,6 +90,28 @@ internal static class DevelopmentStructureTests
             Assert.Contains("ScrobblingService.Stop()", reference);
             Assert.Contains("DandanPlayClient", reference);
         });
+        Test("开发结构：多后端端口边界与命名空间环基线写入架构文档与守卫说明", () =>
+        {
+            var rules = File.ReadAllText(Path.Combine(Root(), "docs", "rules", "架构与代码规范.md"));
+            Assert.Contains("基线 13", rules);
+            Assert.Contains("MediaBackendPorts.cs", rules);
+            Assert.Contains("Momoka.Media", rules);
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            Assert.Contains("MediaBackendPorts.cs", map);
+            Assert.Contains("MediaBackendProvider.cs", map);
+            Assert.Contains("Momoka.Media", map);
+            var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
+            Assert.Contains("MediaBackendPorts.cs", overview);
+            Assert.Contains("基线为 13", overview);
+            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            Assert.Contains("baseline of 13", reference);
+            Assert.Contains("MediaBackendPorts.cs", reference);
+            var cases = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "ArchitectureCases.cs"));
+            Assert.Contains("双向环计数不超过基线（13）", cases);
+            Assert.Contains("ResideInNamespaceMatching(\"^Momoka\\\\.Emby$\")", cases);
+            var readme = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "README.md"));
+            Assert.Contains("基线（13）", readme);
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");

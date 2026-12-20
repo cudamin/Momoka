@@ -1,4 +1,3 @@
-using Momoka.FnNas;
 using Momoka.Music;
 
 namespace Momoka.Emby;
@@ -74,7 +73,16 @@ public static class HomeLatest
         if (library.Source?.Connection.IsFnNas != true) return null;
 
         // 所有飞牛库根都照官网页端 All 问电影、节目、文件夹、视频；飞牛的 category 不描述内容。
-        var types = FnNasLibraryQuery.Types(library.CollectionType);
+        var types = LibraryTypesFor(library.CollectionType);
         return types.Count == 0 ? null : string.Join(',', types);
     }
+
+    /// <summary>按库分类取 <c>item/list</c> 的 <c>tags.type</c>；飞牛适配器与主页货架共用这一份规则。</summary>
+    public static IReadOnlyList<string> LibraryTypesFor(string? collectionType) => collectionType switch
+    {
+        "homevideos" => [EmbyItemType.Folder, EmbyItemType.Video],
+        "movies" or "tvshows" or "mixed" =>
+            [EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Folder, EmbyItemType.Video],
+        _ => []
+    };
 }

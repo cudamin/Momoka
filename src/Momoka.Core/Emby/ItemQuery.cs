@@ -1,3 +1,5 @@
+using Momoka.Media;
+
 namespace Momoka.Emby;
 
 /// <summary>
@@ -215,7 +217,7 @@ public sealed class ItemQuery
     public IReadOnlyList<string> PersonTypes { get; init; } = [];
 
     /// <summary>Fixed local Plex tag identity of a drill-down, independent of removable toolbar filters.</summary>
-    public Plex.PlexBrowseRelation? PlexRelation { get; init; }
+    public PlexBrowseRelation? PlexRelation { get; init; }
 
     /// <summary>
     /// 需求 5：the filter panel's selection, or null for none. Merged with <see cref="IsPlayed"/> and
@@ -230,10 +232,10 @@ public sealed class ItemQuery
     /// 与 Emby 的 <see cref="Filters"/> 不是同一组词，单独一格交给 <c>FnNasMediaAdapter</c> 拼进
     /// <c>item/list</c> 的 <c>tags</c>；其他后端不读它。
     /// </summary>
-    public Momoka.FnNas.FnNasFilterSelection? FnNasFilters { get; set; }
+    public FnNasFilterSelection? FnNasFilters { get; set; }
 
     /// <summary>Plex's section-scoped native selection, validated against its server directory.</summary>
-    public Momoka.Plex.PlexFilterSelection? PlexFilters { get; set; }
+    public PlexFilterSelection? PlexFilters { get; set; }
     public string? PlexSortKey { get; set; }
 
     /// <summary>

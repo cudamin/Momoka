@@ -118,11 +118,17 @@ internal static class ArchitectureCases
                         CoreDependencyPrefixes(corePath, "Momoka.Infrastructure", "Momoka.Diagnostics", "Momoka")),
                 requireSelection: true));
 
-        TestHarness.Test("架构：Core 命名空间双向环计数不超过基线（16）", () =>
+        TestHarness.Test("架构：Core.Emby 不依赖 FnNas/FnMusic/Plex 后端命名空间", () =>
+            Pass("Emby 协议命名空间回头依赖了其他后端命名空间",
+                core.That().ResideInNamespaceMatching("^Momoka\\.Emby$")
+                    .ShouldNot().HaveDependencyOnAny("Momoka.FnNas", "Momoka.FnMusic", "Momoka.Plex"),
+                requireSelection: true));
+
+        TestHarness.Test("架构：Core 命名空间双向环计数不超过基线（13）", () =>
         {
             var pairs = NamespaceCyclePairs(corePath);
-            Assert.True(pairs.Count <= 16,
-                "Core 命名空间双向环由基线 16 增至 " + pairs.Count + "："
+            Assert.True(pairs.Count <= 13,
+                "Core 命名空间双向环由基线 13 增至 " + pairs.Count + "："
                 + string.Join("、", pairs.Select(pair => pair.First + " ↔ " + pair.Second)));
         });
 

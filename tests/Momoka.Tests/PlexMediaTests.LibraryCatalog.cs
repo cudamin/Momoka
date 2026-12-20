@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using Momoka.Emby;
 using Momoka.Configuration;
+using Momoka.Media;
 using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
 
@@ -164,7 +165,7 @@ internal static partial class PlexMediaTests
 
     private static object Selection(string json)
     {
-        var type = typeof(PlexMediaAdapter).Assembly.GetType("Momoka.Plex.PlexFilterSelection");
+        var type = typeof(PlexMediaAdapter).Assembly.GetType("Momoka.Media.PlexFilterSelection");
         Assert.NotNull(type, "Plex 独立选择模型必须存在");
         return JsonSerializer.Deserialize(json, type!)!;
     }

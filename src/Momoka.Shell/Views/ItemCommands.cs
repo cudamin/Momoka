@@ -8,6 +8,8 @@ using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
+using Momoka.FnNas;
+using Momoka.Plex;
 
 namespace Momoka.Shell.Views;
 

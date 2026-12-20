@@ -182,7 +182,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     public double FilterButtonWidth => UsesNativeLayout || UsesListLayoutPage ? FilterCount > 0 ? 84 : 70 : FilterCount > 0 ? 52 : 32;
 
     /// <summary>飞牛那一套筛选的选择；Emby 的 <see cref="_filters"/> 对它无效。</summary>
-    private readonly FnNasFilterSelection _fnNasFilters = new();
+    private readonly Momoka.Media.FnNasFilterSelection _fnNasFilters = new();
     private CancellationTokenSource? _fnNasFilterLifetime;
 
     /// <summary>飞牛筛选面板在屏上、正在读标签、以及它自己那几行。</summary>

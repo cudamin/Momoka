@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Momoka.Diagnostics;
+using Momoka.Media;
 
 namespace Momoka.Emby;
 
@@ -30,10 +31,15 @@ public sealed class EmbyServerGateway(EmbyHttp http, DeviceIdentity device)
         // An explicit /music entry is strong product evidence: probe it before unrelated products.
         var explicitMusic = !embyFamilyOnly && Uri.TryCreate(address.Contains("://", StringComparison.Ordinal) ? address : "http://" + address,
             UriKind.Absolute, out var entered) && entered.AbsolutePath.Split('/').Contains("music", StringComparer.Ordinal);
-        if (explicitMusic) return await Momoka.FnMusic.FnMusicMediaAdapter.DetectAsync(http.FnMusicClient, address, cancellationToken).ConfigureAwait(false);
+        if (explicitMusic)
+        {
+            var music = MediaBackends.Provider.Authentication(MediaServerKind.FnMusic, http, device)
+                ?? throw new NotSupportedException("当前服务器不支持飞牛音乐");
+            return await music.DetectAsync(address, cancellationToken).ConfigureAwait(false);
+        }
         var plain = EmbyServerAddress.Normalize(address, MediaServerKind.Jellyfin);
         var emby = EmbyServerAddress.Normalize(address);
-        var plex = Momoka.Plex.PlexEndpoint.Normalize(address);
+        var plex = Momoka.Media.PlexEndpoint.Normalize(address);
         var hasSeparatePlexEndpoint = !embyFamilyOnly && !EmbyHttpRedirect.SameOrigin(plain, plex);
         var candidates = new[] { plain, emby }.Distinct();
         EmbyApiException? failure = null;
@@ -62,39 +68,29 @@ public sealed class EmbyServerGateway(EmbyHttp http, DeviceIdentity device)
             }
         }
         if (embyFamilyOnly) throw failure ?? new EmbyApiException("无法确认 Emby 或 Jellyfin 服务器信息");
-        try
+        if (MediaBackends.Provider.Authentication(MediaServerKind.FnNas, http, device) is { } fnNas)
         {
-            return await Momoka.FnNas.FnNasMediaAdapter.DetectAsync(http.FnNasClient, address, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Momoka.FnNas.FnNasApiException error)
-        {
+            var probe = await fnNas.ProbeAsync(address, cancellationToken).ConfigureAwait(false);
+            if (probe.Status == BackendProbeStatus.Detected && probe.Info is not null) return probe.Info;
             // 路由不存在仍可继续探测 Plex；已返回的身份／签名／服务故障必须保留，不能被最后一个 404 覆盖。
-            if (failure is not EmbyUnreachableException
-                && error.StatusCode != System.Net.HttpStatusCode.NotFound && error.Code is not (-6 or -13 or -60))
-                failure = Momoka.FnNas.FnNasMediaAdapter.Translate(error);
+            if (probe.Status == BackendProbeStatus.AuthoritativeFailure && failure is not EmbyUnreachableException
+                && probe.Failure is not null)
+                failure = probe.Failure;
         }
-        try
-        {
-            return await Momoka.Plex.PlexMediaAdapter
-                .DetectAsync(http.PlexClient, address, PlexCall, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (Momoka.Plex.PlexApiException)
+        if (MediaBackends.Provider.Authentication(MediaServerKind.Plex, http, device) is { } plexAuth)
         {
             // No credential has been sent; an unspecified origin may also host the music application.
+            var probe = await plexAuth.ProbeAsync(address, cancellationToken).ConfigureAwait(false);
+            if (probe.Status == BackendProbeStatus.Detected && probe.Info is not null) return probe.Info;
         }
-        try
+        if (MediaBackends.Provider.Authentication(MediaServerKind.FnMusic, http, device) is { } fnMusic)
         {
-            return await Momoka.FnMusic.FnMusicMediaAdapter.DetectAsync(http.FnMusicClient, address, cancellationToken).ConfigureAwait(false);
+            var probe = await fnMusic.ProbeAsync(address, cancellationToken).ConfigureAwait(false);
+            if (probe.Status == BackendProbeStatus.Detected && probe.Info is not null) return probe.Info;
+            throw failure ?? probe.Failure ?? new EmbyApiException("无法确认媒体服务器信息");
         }
-        catch (EmbyApiException error)
-        {
-            throw failure ?? error;
-        }
+        throw failure ?? new EmbyApiException("无法确认媒体服务器信息");
     }
-
-    /// <summary>Plex's anonymous probe identifies the client but carries no credential.</summary>
-    private Momoka.Plex.PlexCall PlexCall => Momoka.Plex.PlexCall.For(null, device.DeviceId, device.Version);
 
     /// <summary>
     /// The users the server is willing to advertise, so the login page can offer a
@@ -121,17 +117,9 @@ public sealed class EmbyServerGateway(EmbyHttp http, DeviceIdentity device)
     {
         if (string.IsNullOrWhiteSpace(username)) throw new EmbyAuthenticationException("请填写用户名");
 
-        if (kind == MediaServerKind.FnMusic)
-            return await Momoka.FnMusic.FnMusicMediaAdapter.SignInAsync(http.FnMusicClient, apiBase, username, password, device,
-                serverVersion, serverId, cancellationToken).ConfigureAwait(false);
-
-        if (kind == MediaServerKind.FnNas)
-            return await Momoka.FnNas.FnNasMediaAdapter.SignInAsync(http.FnNasClient, apiBase, username, password, device,
-                serverVersion, serverId, cancellationToken).ConfigureAwait(false);
-
-        if (kind == MediaServerKind.Plex)
-            return await Momoka.Plex.PlexMediaAdapter.SignInAsync(http.PlexClient, apiBase, username, password, device,
-                serverVersion, serverId, cancellationToken).ConfigureAwait(false);
+        if (MediaBackends.Provider.Authentication(kind, http, device) is { } backend)
+            return await backend.SignInAsync(apiBase, username, password, device, serverVersion, serverId,
+                cancellationToken).ConfigureAwait(false);
 
         var url = EmbyUrl.Combine(apiBase, "Users/AuthenticateByName");
         object body = kind == MediaServerKind.Jellyfin

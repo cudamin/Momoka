@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Momoka.FnMusic;
 using Momoka.FnNas;
 using static Momoka.Tests.TestHarness;
+using Momoka.Media;
 
 namespace Momoka.Tests;
 

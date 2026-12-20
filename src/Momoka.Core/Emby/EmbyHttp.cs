@@ -32,59 +32,28 @@ public sealed partial class EmbyHttp : IDisposable
 
     private readonly HttpMessageHandler _handler;
     private readonly bool _handlerInjected;
-    private Momoka.FnNas.FnNasHttp? _fnNasHttp;
-    private Momoka.FnNas.FnNasClient? _fnNasClient;
-    private readonly object _fnNasGate = new();
-    private Momoka.Plex.PlexHttp? _plexHttp;
-    private Momoka.Plex.PlexClient? _plexClient;
-    private readonly object _plexGate = new();
-    private Momoka.FnMusic.FnMusicHttp? _fnMusicHttp;
-    private Momoka.FnMusic.FnMusicClient? _fnMusicClient;
-    private readonly object _fnMusicGate = new();
-
-    internal Momoka.FnMusic.FnMusicClient FnMusicClient
-    {
-        get
-        {
-            lock (_fnMusicGate)
-            {
-                _fnMusicHttp ??= _handlerInjected ? new Momoka.FnMusic.FnMusicHttp(_handler, disposeHandler: false)
-                    : new Momoka.FnMusic.FnMusicHttp();
-                return _fnMusicClient ??= new Momoka.FnMusic.FnMusicClient(_fnMusicHttp);
-            }
-        }
-    }
-
-    internal Momoka.FnNas.FnNasClient FnNasClient
-    {
-        get
-        {
-            lock (_fnNasGate)
-            {
-                // Emby 禁用 Cookie；飞牛访问码由自己的 Cookie 容器保存，不能共用生产 handler。
-                _fnNasHttp ??= _handlerInjected ? new Momoka.FnNas.FnNasHttp(_handler, disposeHandler: false)
-                    : new Momoka.FnNas.FnNasHttp();
-                return _fnNasClient ??= new Momoka.FnNas.FnNasClient(_fnNasHttp);
-            }
-        }
-    }
+    private readonly Dictionary<Type, object> _backendTransports = new();
+    private readonly List<IDisposable> _backendDisposables = [];
+    private readonly object _backendGate = new();
 
     /// <summary>
-    /// Plex's own transport. Same arrangement as the 飞牛 one: a second client over the same handler,
-    /// because Plex needs headers Emby must not carry, and an injected handler still has to be shared so
-    /// one offline test can drive both.
+    /// 后端自己的传输/客户端由对应后端命名空间通过 <see cref="BackendTransport{T}"/> 惰性创建并缓存；
+    /// Emby 核心只负责把同一个事件处理器交给它们并随自己一起释放，不再认识后端类型。
     /// </summary>
-    internal Momoka.Plex.PlexClient PlexClient
+    internal T BackendTransport<T>(Func<HttpMessageHandler, bool, T> create) where T : class
     {
-        get
+        lock (_backendGate)
         {
-            lock (_plexGate)
-            {
-                _plexHttp ??= _handlerInjected ? new Momoka.Plex.PlexHttp(_handler, disposeHandler: false)
-                    : new Momoka.Plex.PlexHttp();
-                return _plexClient ??= new Momoka.Plex.PlexClient(_plexHttp);
-            }
+            if (_backendTransports.TryGetValue(typeof(T), out var existing)) return (T)existing;
+            var created = create(_handler, _handlerInjected);
+            _backendTransports[typeof(T)] = created;
+            return created;
         }
+    }
+
+    internal void TrackBackendDisposable(IDisposable disposable)
+    {
+        lock (_backendGate) _backendDisposables.Add(disposable);
     }
 
     public EmbyHttp(HttpMessageHandler? handler = null)
@@ -517,9 +486,12 @@ public sealed partial class EmbyHttp : IDisposable
         // 两个客户端都不持有 handler（disposeHandler: false），所以它在这里放，而且只放一次。
         _http.Dispose();
         _long.Dispose();
-        _fnNasHttp?.Dispose();
-        _plexHttp?.Dispose();
-        _fnMusicHttp?.Dispose();
+        lock (_backendGate)
+        {
+            foreach (var disposable in _backendDisposables) disposable.Dispose();
+            _backendDisposables.Clear();
+            _backendTransports.Clear();
+        }
         _handler.Dispose();
     }
 

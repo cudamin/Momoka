@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Documents;
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Plex;
 
 namespace Momoka.Tests;

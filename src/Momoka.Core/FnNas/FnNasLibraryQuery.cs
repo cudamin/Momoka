@@ -27,13 +27,7 @@ public static class FnNasLibraryQuery
     /// 「电视节目」里还有 2 部电影和 7 个文件夹；照分类收窄会只剩一小半。
     /// </para>
     /// </summary>
-    public static IReadOnlyList<string> Types(string? collectionType) => collectionType switch
-    {
-        "homevideos" => [EmbyItemType.Folder, EmbyItemType.Video],
-        "movies" or "tvshows" or "mixed" =>
-            [EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Folder, EmbyItemType.Video],
-        _ => []
-    };
+    public static IReadOnlyList<string> Types(string? collectionType) => HomeLatest.LibraryTypesFor(collectionType);
 
     /// <summary>
     /// <c>tag/list</c> 的 <c>type</c> 参数。官方只对「其他」问文件夹与视频；All 与文件夹页省略，
