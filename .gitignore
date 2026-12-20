@@ -10,6 +10,8 @@ artifacts/
 work/
 work-*/
 outputs/
+# 会话临时票据目录只留本机，不纳入版本控制
+.scratch/
 *.log
 
 # 117 MB 的 mpv 运行库，仅在存在时被复制进发布目录（见 Shell 项目），不入库
