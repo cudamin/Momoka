@@ -10,6 +10,7 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Services;
+using Momoka.Shell.ViewModels;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -60,6 +61,29 @@ internal static class PlayerDanmakuHostTests
             Field(fixture.Playback, "_playbackGeneration", 9L);
             Assert.False(fixture.Host.IsCurrentPlayback(fresh), "播放代次变化后旧快照失效");
             Assert.Equal(9L, fixture.Host.Playback.Generation);
+        });
+
+        Test("弹幕播放宿主：视图模型关闭后旧快照即使代次与修订号相同也不再属于当前播放", () =>
+        {
+            using var fixture = new Harness();
+            var snapshot = fixture.Host.Playback;
+            Assert.True(fixture.Host.IsCurrentPlayback(snapshot));
+            fixture.Alive = false;
+            Assert.Equal(fixture.Playback.Generation, snapshot.Generation);
+            Assert.Equal(7L, snapshot.Revision);
+            Assert.False(fixture.Host.IsCurrentPlayback(snapshot), "视图模型已关闭时必须显式判活，不能靠修订号");
+        });
+
+        Test("弹幕修订号：上下文变化单调前进，回到旧上下文也必须取得新修订号", () =>
+        {
+            var tracker = new DanmakuRevisionTracker<(int Attempt, long Generation)>();
+            var first = tracker.Next((1, 1));
+            Assert.Equal(first, tracker.Next((1, 1)));
+            var changed = tracker.Next((2, 1));
+            Assert.True(changed > first);
+            var returned = tracker.Next((1, 1));
+            Assert.True(returned > changed, "上下文变回旧值后旧快照也不能重新生效");
+            Assert.Equal(returned, tracker.Next((1, 1)));
         });
 
         Test("弹幕播放宿主：线协议命令经当前播放服务写入句柄，并遵守取消信号", () =>
@@ -157,6 +181,7 @@ internal static class PlayerDanmakuHostTests
         public PlayerStatus Status { get; set; } = new();
         public bool CanRender { get; set; } = true;
         public bool PictureInHostWindow { get; set; }
+        public bool Alive { get; set; } = true;
         public long Revision { get; set; } = 7;
         public List<IReadOnlyList<string>> Commands { get; } = [];
         public PlayerDanmakuHost Host { get; }
@@ -193,7 +218,7 @@ internal static class PlayerDanmakuHostTests
 
             Host = new PlayerDanmakuHost(Playback, SettingsService, Session, Fonts,
                 notice => Notices.Add(notice), () => Broadcasts++, () => Status,
-                () => CanRender, () => PictureInHostWindow, () => Revision);
+                () => CanRender, () => PictureInHostWindow, () => Revision, () => Alive);
         }
 
         public void Dispose() => Session.Dispose();

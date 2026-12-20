@@ -21,10 +21,11 @@ internal sealed class PlayerDanmakuHost : IDanmakuPlaybackHost, IMpvDanmakuComma
     private readonly Func<bool> _canRender;
     private readonly Func<bool> _pictureInHostWindow;
     private readonly Func<long> _revision;
+    private readonly Func<bool> _isAlive;
 
     internal PlayerDanmakuHost(PlaybackService playback, ISettingsService settings, EmbySession session,
         FontLibrary fonts, Action<DanmakuNotice> notify, Action broadcastPreferences, Func<PlayerStatus> status,
-        Func<bool> canRender, Func<bool> pictureInHostWindow, Func<long> revision)
+        Func<bool> canRender, Func<bool> pictureInHostWindow, Func<long> revision, Func<bool> isAlive)
     {
         _playback = playback;
         _settings = settings;
@@ -36,6 +37,7 @@ internal sealed class PlayerDanmakuHost : IDanmakuPlaybackHost, IMpvDanmakuComma
         _canRender = canRender;
         _pictureInHostWindow = pictureInHostWindow;
         _revision = revision;
+        _isAlive = isAlive;
         _wire = new MpvDanmakuWire(this);
     }
 
@@ -64,7 +66,7 @@ internal sealed class PlayerDanmakuHost : IDanmakuPlaybackHost, IMpvDanmakuComma
     }
 
     public bool IsCurrentPlayback(DanmakuPlaybackSnapshot snapshot) =>
-        snapshot.Generation == _playback.Generation && snapshot.Revision == _revision();
+        _isAlive() && snapshot.Generation == _playback.Generation && snapshot.Revision == _revision();
 
     public Task<bool> DispatchAsync(DanmakuCommand command, CancellationToken cancellationToken = default) =>
         _wire.DispatchAsync(command, cancellationToken);

@@ -16,6 +16,7 @@ public sealed partial class PlayerViewModel
     private readonly DandanPlayClient _dandanPlay;
     private readonly PlayerDanmakuHost _danmakuHost;
     private readonly DanmakuSession _danmaku;
+    private readonly DanmakuRevisionTracker<InteractionContext> _danmakuRevision = new();
 
     [ObservableProperty]
     public partial string DanmakuStatus { get; set; } = "弹幕来源：弹弹play；搜索作品后选择对应剧集。";
@@ -136,11 +137,7 @@ public sealed partial class PlayerViewModel
         Noticed?.Invoke(notice.Message, notice.Level == DanmakuNoticeLevel.Warning
             ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
 
-    private long DanmakuRevision()
-    {
-        var context = CaptureInteraction();
-        return HashCode.Combine(_lifetime.IsCancellationRequested, context.Attempt, context.Generation, context.Item);
-    }
+    private long DanmakuRevision() => _danmakuRevision.Next(CaptureInteraction());
 
     private void OnDanmakuPropertyChanged(string property)
     {

@@ -317,7 +317,8 @@ public sealed partial class PlayerViewModel : ObservableObject
             status: () => Status,
             canRender: () => Embedded,
             pictureInHostWindow: () => PictureInHostWindow,
-            revision: DanmakuRevision);
+            revision: DanmakuRevision,
+            isAlive: () => !_lifetime.IsCancellationRequested);
         _danmaku = new DanmakuSession(dandanPlay, Settings, _danmakuHost, _lifetime.Token, danmakuMatches);
         _danmaku.PropertyChanged += OnDanmakuPropertyChanged;
 
