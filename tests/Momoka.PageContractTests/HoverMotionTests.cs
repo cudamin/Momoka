@@ -19,7 +19,7 @@ internal static class HoverMotionTests
             Assert.Contains("ReferenceEquals(_previewAnimation.OriginalSource, artwork)", source);
             Assert.Contains("_pendingArtwork ?? TransitionImage.Source", source);
             Assert.Contains("if (Poster is { } poster && PosterCache.IsAnimated(poster))",
-                Read("src/Momoka.Shell/Views/CardItem.cs"));
+                Read("src/Momoka.Shell/Presentation/CardItem.cs"));
             Assert.Contains("PreviewImage.Source = TransitionImage.Source = LogoImage.Source = null;", source);
             var loader = Read("src/Momoka.Shell/Media/PosterLoader.cs");
             Assert.Contains("DecodePixelWidth = PosterDecodeSize.Width(bytes, logicalWidth)", loader);

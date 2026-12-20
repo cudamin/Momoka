@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Momoka.Scrobbling;
@@ -315,6 +316,40 @@ internal static class ScrobblingBangumiTests
             cancellation.Cancel();
             Assert.Throws<OperationCanceledException>(() => client.MarkEpisodeAsync(8, 10, Token, () => true, cancellation.Token).GetAwaiter().GetResult());
             Assert.Equal(0, transport.Sent.Count);
+        });
+
+        Case("Bangumi：同步客户端经由当前代理出口连接固定源站", async () =>
+        {
+            using var proxy = new TcpListener(IPAddress.Loopback, 0);
+            proxy.Start();
+            var endpoint = "127.0.0.1:" + ((IPEndPoint)proxy.LocalEndpoint).Port;
+            using var client = new BangumiClient(readProxyServer: () => endpoint);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var request = client.SubjectAsync(8, Token, timeout.Token);
+            using var tunnel = await proxy.AcceptTcpClientAsync(timeout.Token);
+            using var reader = new StreamReader(tunnel.GetStream(), Encoding.ASCII, leaveOpen: true);
+            Assert.Equal("CONNECT api.bgm.tv:443 HTTP/1.1", await reader.ReadLineAsync(timeout.Token));
+            while (await reader.ReadLineAsync(timeout.Token) is { Length: > 0 }) { }
+            await tunnel.GetStream().WriteAsync(
+                "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), timeout.Token);
+            Assert.Throws<HttpRequestException>(() => request.GetAwaiter().GetResult());
+        });
+
+        Case("Bangumi：同步客户端遇到重定向即失败，不把 Bearer 令牌交给别的地址", async () =>
+        {
+            using var transport = new Transport(_ => new HttpResponseMessage(HttpStatusCode.Found)
+            {
+                Headers = { Location = new Uri("https://evil.invalid/steal") }
+            });
+            using var http = new HttpClient(transport);
+            using var client = new BangumiClient(http);
+            var error = Assert.Catch<HttpRequestException>(() =>
+                client.SubjectAsync(8, Token, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Equal(HttpStatusCode.Found, error.StatusCode);
+            Assert.Equal(1, transport.Sent.Count);
+            Assert.Equal("api.bgm.tv", transport.Sent[0].Uri.Host);
+            Assert.Equal(Token, transport.Sent[0].AuthValue);
+            transport.AssertComplete();
         });
     }
 

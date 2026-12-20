@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Momoka.Emby;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Media;
 
 namespace Momoka.Configuration;
 
@@ -1972,7 +1973,7 @@ public sealed class UiSettings
     /// </summary>
     public Dictionary<string, ItemFilters> Filters { get; set; } = new(StringComparer.Ordinal);
 
-    public Dictionary<string, Momoka.Plex.PlexFilterSelection> PlexFilters { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, Momoka.Media.PlexFilterSelection> PlexFilters { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The view shape (海报 / 缩略图 / 列表) each library was last left in, keyed by library id, on the

@@ -19,4 +19,7 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\ConnectedMotionReceipt.cs" Link="Production\ConnectedMotionReceipt.cs" />
         <Compile Include="..\..\src\Momoka.Core\Diagnostics\NavigationTiming.cs" Link="Production\NavigationTiming.cs" />
     </ItemGroup>
+  <ItemGroup>
+    <Using Include="Momoka.Shell.Presentation" />
+  </ItemGroup>
 </Project>

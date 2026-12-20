@@ -6,6 +6,7 @@ using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 using Momoka.Theming;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

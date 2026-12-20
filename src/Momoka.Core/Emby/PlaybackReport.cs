@@ -1,3 +1,4 @@
+using Momoka.Media;
 namespace Momoka.Emby;
 
 /// <summary>
@@ -7,7 +8,7 @@ namespace Momoka.Emby;
 public sealed class PlaybackReport
 {
     [System.Text.Json.Serialization.JsonIgnore]
-    public Momoka.FnNas.FnNasPlaybackSelection? FnNasSelection { get; init; }
+    public Momoka.Media.FnNasPlaybackSelection? FnNasSelection { get; init; }
 
     /// <summary>
     /// Plex's part key and duration, which its timeline report needs and Emby has no equivalent for.
@@ -15,7 +16,7 @@ public sealed class PlaybackReport
     /// also the Emby request body, and Plex's fields must not leak into it.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public Momoka.Plex.PlexPlaybackSelection? PlexSelection { get; init; }
+    public Momoka.Media.PlexPlaybackSelection? PlexSelection { get; init; }
 
     public required string ItemId { get; init; }
 

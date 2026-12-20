@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Momoka.Emby;
 using Momoka.FnNas;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
@@ -152,7 +153,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(works.ViewModel.FilterVisibility == Visibility.Collapsed
                     && works.ViewModel.FnNasFilterVisibility == Visibility.Collapsed
                     && works.ViewModel.FnNasFilterTextVisibility == Visibility.Collapsed,
-                    $"人物作品页仍显示无效筛选：Filter={works.ViewModel.FilterVisibility}, FnPanel={works.ViewModel.FnNasFilterVisibility}, FnText={works.ViewModel.FnNasFilterTextVisibility}, FnNas={works.ViewModel.IsFnNas}, Person={person.Id}");
+                    $"人物作品页仍显示无效筛选：Filter={works.ViewModel.FilterVisibility}, FnPanel={works.ViewModel.FnNasFilterVisibility}, FnText={works.ViewModel.FnNasFilterTextVisibility}, FnNas={works.ViewModel.UsesNativeLayout}, Person={person.Id}");
                 await works.ViewModel.ToggleFnNasFilterAsync();
                 Require(!works.ViewModel.FnNasFilterOpen, "人物作品页命令打开无效筛选");
                 await LayoutAsync(shell);

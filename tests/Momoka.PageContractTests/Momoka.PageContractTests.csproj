@@ -17,7 +17,7 @@
     <Compile Include="../../src/Momoka.Shell/StoreTrailerScrollProbeEvidence.cs" Link="Production/StoreTrailerScrollProbeEvidence.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellNavigationProbe.ProbeAssets.cs" Link="Production/ShellNavigationProbe.ProbeAssets.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HomeHeaderScrollState.cs" Link="Production/HomeHeaderScrollState.cs" />
-    <Compile Include="../../src/Momoka.Shell/Views/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
+    <Compile Include="../../src/Momoka.Shell/Presentation/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/HomeHeaderChromeProbeReadings.cs" Link="Production/HomeHeaderChromeProbeReadings.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/DetailSectionCard.cs" Link="Production/DetailSectionCard.cs" />
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
@@ -29,8 +29,8 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\FilterSection.cs" Link="Production\FilterSection.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\FilterPanelViewModel.cs" Link="Production\FilterPanelViewModel.cs" />
     <Compile Include="..\Momoka.Tests\DiagnosticsTests.cs" Link="DiagnosticsTests.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.cs" Link="Production\CardItem.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.cs" Link="Production\CardItem.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterCard.Caption.cs" Link="Production\PosterCard.Caption.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterHoverDwell.cs" Link="Production\PosterHoverDwell.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\HoverScrollGate.cs" Link="Production\HoverScrollGate.cs" />
@@ -40,14 +40,14 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardShelf.cs" Link="Production\CardShelf.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardRefresh.cs" Link="Production\CardRefresh.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardCollection.cs" Link="Production\CardCollection.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Views\BannerSlide.cs" Link="Production\BannerSlide.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\BannerSlide.cs" Link="Production\BannerSlide.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\BannerBackdropCache.cs" Link="Production\BannerBackdropCache.cs" />
     <Compile Include="..\Momoka.Tests\CardImageResizeTests*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\Momoka.Tests\ImageRecoveryTests.cs" Link="ImageRecoveryTests.cs" />
     <!-- Exact page control-flow source; fixtures replace XAML/framework boundaries, not Attach logic. -->
     <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotSubscriptionsPage.xaml.cs" Link="Production\MoviePilotSubscriptionsPage.xaml.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotHomeSubscriptions.cs" Link="Production\MoviePilotHomeSubscriptions.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\MoviePilotHomeSubscriptions.cs" Link="Production\MoviePilotHomeSubscriptions.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\IShellContent.cs" Link="Production\IShellContent.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\FocusWatch.cs" Link="Production\FocusWatch.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPage.Anchor.cs" Link="Production\LibraryPage.Anchor.cs" />
@@ -59,5 +59,6 @@
     <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
     <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
     <Using Include="Momoka.Shell.Localization" />
+    <Using Include="Momoka.Shell.Presentation" />
   </ItemGroup>
 </Project>

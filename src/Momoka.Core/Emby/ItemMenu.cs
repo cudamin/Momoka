@@ -186,6 +186,11 @@ public readonly record struct ItemMenuPermissions(
 /// </summary>
 public static class ItemMenu
 {
+    /// <summary>能力视图入口：页面只交当前来源的能力档，不再直接比较产品。</summary>
+    public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
+        ServerCapabilitiesProfile capabilities, EmbyItem? item = null) =>
+        Allows(command, permissions, capabilities.Kind, item);
+
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
         MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null) => command switch
         {
@@ -221,6 +226,16 @@ public static class ItemMenu
     /// True for the 「更多」 button on a page that is already this item's own page: the 打开 row would push
     /// a second copy of the page that is already open, so it is left out. Every other row is unchanged.
     /// </param>
+    /// <summary>能力视图入口；飞牛/Jellyfin/Plex 的菜单行由能力位决定。</summary>
+    public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, ServerCapabilitiesProfile capabilities,
+        bool moviePilotEnabled = false, bool animeGenre = false, bool aniBtScrapeAvailable = true,
+        bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
+        ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
+        CollectionMembership? collectionMembership = null, bool self = false) =>
+        For(item, moviePilotEnabled, animeGenre, jellyfin: capabilities.UsesListLayout, fnNas: capabilities.UsesNativeLayout,
+            plex: capabilities.UsesSectionCatalog, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
+            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self);
+
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, bool moviePilotEnabled = false, bool animeGenre = false,
         bool jellyfin = false, bool fnNas = false, bool plex = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
@@ -250,6 +265,10 @@ public static class ItemMenu
     /// 菜单和迟到的点击共用同一能力判断；Jellyfin 没有保留续播点的隐藏接口，飞牛没有合集与
     /// HideFromResume，Plex 既没有收藏也没有保留续播点。
     /// </summary>
+    /// <summary>能力视图入口：判断某条命令在当前来源的支持范围内。</summary>
+    public static bool Supports(ItemCommand command, ServerCapabilitiesProfile capabilities) =>
+        Supports(command, capabilities.UsesListLayout, capabilities.UsesNativeLayout, capabilities.UsesSectionCatalog);
+
     public static bool Supports(ItemCommand command, bool jellyfin, bool fnNas = false, bool plex = false)
     {
         if (command == ItemCommand.RemoveFromLibrary) return fnNas;

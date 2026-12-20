@@ -8,6 +8,7 @@ using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -25,7 +26,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private void RefreshBrowseChrome()
     {
-        if (IsFnNas || _gridTarget != MinimumCardWidth) RaiseDisplay();
+        if (UsesNativeLayout || _gridTarget != MinimumCardWidth) RaiseDisplay();
         // 换页会换字段表（文件夹 / 集 / 索引页 / 其余），生效的字段跟着这一页重算。
         _fields = LibraryDisplayCatalog.Applied(_display.Fields, Section, View, IndexKind, CollectionType);
         RefreshEmptyNotice();
@@ -63,7 +64,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             : request.Row == HomeLayout.HomeRowTarget.Resume ? UiText.Translate("这里还没有看到一半的内容")
             : IsJellyfinNextUpPage ? UiText.Translate("这里还没有下一集")
             : request.Row is not null ? UiText.Translate("这里还没有看过的内容")
-            : IsJellyfin && request.Section is LibrarySection.Trailers or LibrarySection.Collections or LibrarySection.Recommended
+            : UsesListLayout && request.Section is LibrarySection.Trailers or LibrarySection.Collections or LibrarySection.Recommended
                 ? JellyfinLibrary.EmptyNotice(request.CollectionType, request.Section)
             : request.CollectionType == "movies" && request.Section == LibrarySection.Trailers
                 ? UiText.Translate("未找到预告片。要添加预告片，请在 Emby 插件目录中安装 Trailers 插件。")
@@ -106,7 +107,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>这一页是货架页而不是网格页。</summary>
     internal bool IsRecommendedPage => IsSectionLibrary && Section == LibrarySection.Recommended
-        && LibraryRecommended.Rows(_request!.CollectionType, SourceServerKind).Count > 0;
+        && Caps.RecommendedRows(_request!.CollectionType).Count > 0;
 
     /// <summary>
     /// 这一页的排数不固定：电影库还要等服务器那几组推荐回来才知道一共几排。
@@ -117,7 +118,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </para>
     /// </summary>
     private bool IsEmbyMovieRecommended => IsSectionLibrary && Section == LibrarySection.Recommended
-        && SourceServerKind == MediaServerKind.Emby && _request?.CollectionType == "movies";
+        && Caps.UsesMovieRecommendationShelf && _request?.CollectionType == "movies";
 
     /// <summary>货架在不在（网格由 <see cref="GridVisibility"/> 收起来，两者互斥）。</summary>
     public Visibility RecommendedVisibility => Show(IsRecommendedPage);
@@ -279,7 +280,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             if (IsEmbyMovieRecommended)
             {
-                var rows = LibraryRecommended.Rows(request.CollectionType, SourceServerKind);
+                var rows = Caps.RecommendedRows(request.CollectionType);
                 var fixedItems = await Task.WhenAll(rows.Select(row => ReadRecommendedAsync(row, request, token))).ConfigureAwait(true);
                 var categories = await ReadEmbyMovieRecommendationCategoriesAsync(request, token).ConfigureAwait(true);
                 if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
@@ -295,8 +296,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             }
             else
             {
-                EnsureRecommendedShelves(LibraryRecommended.Rows(request.CollectionType, SourceServerKind));
-                var rows = LibraryRecommended.Rows(request.CollectionType, SourceServerKind);
+                EnsureRecommendedShelves(Caps.RecommendedRows(request.CollectionType));
+                var rows = Caps.RecommendedRows(request.CollectionType);
                 var items = await Task.WhenAll(rows.Select(row => ReadRecommendedAsync(row, request, token))).ConfigureAwait(true);
                 if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
 
@@ -376,7 +377,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                 // Jellyfin 把 Video 也算电影，这一条是它原来就有的收法，照旧。
                 items = request.CollectionType switch
                 {
-                    "movies" when scope.Connection.IsJellyfin => items.Where(item => item.Type is EmbyItemType.Movie or EmbyItemType.Video),
+                    "movies" when ProfileOf(scope).UsesListLayout => items.Where(item => item.Type is EmbyItemType.Movie or EmbyItemType.Video),
                     "movies" => items.Where(item => item.Type == EmbyItemType.Movie),
                     "tvshows" => items.Where(item => item.Type == EmbyItemType.Episode),
                     _ => items
@@ -389,7 +390,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             // under several reasons, so it is kept once.
             if (row.Shelf == RecommendedShelf.MovieRecommendations)
             {
-                if (!scope.Connection.IsJellyfin || request.ParentId is not { Length: > 0 } parent) return [];
+                if (!ProfileOf(scope).UsesListLayout || request.ParentId is not { Length: > 0 } parent) return [];
                 var recommendations = await scope.ExecuteAsync((client, ct) =>
                     client.GetMovieRecommendationsAsync(parent, LibraryRecommended.Size, ct), token).ConfigureAwait(true);
                 return [.. recommendations
@@ -417,7 +418,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                 return [.. items.Where(item => !EmbyItemType.IsMusic(item.Type))];
             }
 
-            if (row.Shelf == RecommendedShelf.LatestEpisodes && scope.Connection.IsJellyfin)
+            if (row.Shelf == RecommendedShelf.LatestEpisodes && ProfileOf(scope).UsesListLayout)
             {
                 var items = await scope.ExecuteAsync((client, ct) => client.GetLatestAsync(
                     request.ParentId, LibraryRecommended.Size, ct, EmbyItemType.Episode,
@@ -458,7 +459,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </para>
     /// </summary>
     private bool IsJellyfinNextUpPage =>
-        !Aggregated && IsJellyfin && _request?.Row == HomeLayout.HomeRowTarget.NextUp;
+        !Aggregated && UsesListLayout && _request?.Row == HomeLayout.HomeRowTarget.NextUp;
 
     /// <summary>
     /// 「排序」与「筛选」这两颗键在这一页在不在。
@@ -477,15 +478,15 @@ public sealed partial class LibraryViewModel : PageViewModel
         && !IsBrowseIndex
         && (!IsPlexSection || PlexHasSorts)
         // 飞牛搜索走 /search/list，排序参数不会随搜索发出；摆一颗按了不动的排序键比不摆更糟。
-        && !(IsFnNas && _request?.IsSearch == true));
+        && !(UsesNativeLayout && _request?.IsSearch == true));
 
     /// <summary>
     /// Jellyfin's filter button: its own row catalogue, and its own pages that do not have one. A null
     /// collection type only means the list page; a season or episode grid also has no collection type
     /// and must not borrow the list page's filter menu through <see cref="JellyfinLibrary.HasFilter"/>.
     /// </summary>
-    private bool JellyfinFiltersSupported => IsJellyfin
-        && (IsJellyfinListPage
+    private bool JellyfinFiltersSupported => UsesListLayout
+        && (UsesListLayoutPage
             || _request?.IsSearch == true
             || (FilterCollectionType is not null && JellyfinLibrary.HasFilter(FilterCollectionType, Section)));
 
@@ -498,9 +499,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility FilterVisibility => Show(HasToolbar && !IsResumePage && !IsJellyfinNextUpPage && !IsServerPlaylistPage && !Aggregated
         && !IsBrowseIndex
         && Section != LibrarySection.Folders && Section != LibrarySection.Collections
-        && (IsJellyfin ? JellyfinFiltersSupported : SupportsFilterPanel)
+        && (UsesListLayout ? JellyfinFiltersSupported : SupportsFilterPanel)
         // 飞牛搜索走的是 /search/list，它没有标签参数；在搜索页摆一个不起作用的筛选比不摆更糟。
-        && !(IsFnNas && (_request?.IsSearch == true || _request?.PersonId is not null)));
+        && !(UsesNativeLayout && (_request?.IsSearch == true || _request?.PersonId is not null)));
 
     /// <summary>
     /// Handed the navigation payload and the four capabilities one grid draws from, once per navigation to
@@ -542,7 +543,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             if (_sources.Count == 1) _scope = _sources[0];
         }
         _request = request;
-        if (request.IsSearch && !_sources.Any(source => LibrarySearch.SupportsCategory(source.Connection.ServerKind, request.SearchCategory)))
+        if (request.IsSearch && !_sources.Any(source => ProfileOf(source).SupportsSearchCategory(request.SearchCategory)))
             request.SearchCategory = LibrarySearchCategory.TopResults;
         _removed = request.Services.GetService(typeof(RemovedMedia)) as RemovedMedia ?? _removed;
         _sourceTokens = BrowseSnapshotKeys.Sources(_sources);

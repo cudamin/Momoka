@@ -7,6 +7,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -178,7 +179,7 @@ public sealed partial class PersonViewModel : PageViewModel
 
         FavoriteActionVisibility = Show(scope.Connection.SupportsFavorites);
         EditVisibility = Show(ItemMenu.Allows(ItemCommand.EditMetadata,
-            actions.MenuPermissionsFor(scope), scope.Connection.ServerKind, request.Person));
+            actions.MenuPermissionsFor(scope), scope.Connection.Capabilities, request.Person));
     }
 
     /// <summary>
@@ -323,7 +324,7 @@ public sealed partial class PersonViewModel : PageViewModel
         Favorite = person.UserData?.IsFavorite == true;
         FavoriteActionVisibility = Show(scope.Connection.SupportsFavorites);
         EditVisibility = Show(_actions is { } actions && ItemMenu.Allows(ItemCommand.EditMetadata,
-            actions.MenuPermissionsFor(scope), scope.Connection.ServerKind, person));
+            actions.MenuPermissionsFor(scope), scope.Connection.Capabilities, person));
         ToggleFavoriteCommand.NotifyCanExecuteChanged();
 
         ReplaceCommandCard(person);

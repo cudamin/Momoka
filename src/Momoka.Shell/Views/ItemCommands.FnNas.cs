@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -13,7 +14,6 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal static partial class ItemCommands
 {
-    private const string FnNasLanguage = "zh-CN";
     private static readonly ConditionalWeakTable<object, HashSet<string>> ContinueRemovals = new();
 
     private static Task FnNasRemoveContinueAsync(
@@ -25,7 +25,7 @@ internal static partial class ItemCommands
         GuardAsync(shell, "从继续观看移除失败", async () =>
         {
             var item = card.Item;
-            if (!session.Connection.IsFnNas || !card.IsCurrent || !card.AllowResumeRemoval
+            if (!session.Connection.Capabilities.UsesNativeLayout || !card.IsCurrent || !card.AllowResumeRemoval
                 || !item.IsFnNasResumeRecord || string.IsNullOrWhiteSpace(item.Id)) return;
             var pending = ContinueRemovals.GetValue(session.UserStateOwner, static _ => new(StringComparer.Ordinal));
             lock (pending)
@@ -122,7 +122,7 @@ internal static partial class ItemCommands
             }
 
             var allowRemoval = shell.FnNasRemovalAvailable && ItemMenu.Allows(ItemCommand.RemoveFromLibrary,
-                shell.MenuPermissionsFor(session), session.Connection.ServerKind, item);
+                shell.MenuPermissionsFor(session), session.Connection.Capabilities, item);
             var dialog = new FnNasVersionsDialog(item.Name, versions, allowRemoval) { XamlRoot = root };
             var result = await dialog.ShowAsync();
             if (result == ContentDialogResult.Secondary && allowRemoval && dialog.Selected is { } selected)
@@ -152,46 +152,6 @@ internal static partial class ItemCommands
             if (versions.Count == 1 && files.Count == 1 && removed is not null) removed(card);
             else changed?.Invoke();
             shell.RefreshFavorites();
-        });
-
-    private static Task FnNasMatchAsync(
-        EmbySessionScope session,
-        IShellActions shell,
-        FrameworkElement owner,
-        CardItem card,
-        Action? changed) =>
-        GuardAsync(shell, "手动匹配失败", async () =>
-        {
-            if (Root(owner) is not { } root) return;
-
-            var item = card.Item;
-            var files = await AskAsync(session, (client, token) =>
-                client.FnNas.GetItemFilesAsync(client.FnNasConnection, item.Id, token)).ConfigureAwait(true);
-            var versions = files.Select(FnNasVersion.From).ToList();
-
-            var dialog = new FnNasMatchDialog(item.Name, async (source, keyword, cancellationToken) =>
-            {
-                session.ThrowIfUnavailable();
-                var found = await session.ExecuteAsync((client, token) => client.FnNas.SearchScrapAsync(
-                        client.FnNasConnection,
-                        FnNasItemActions.SearchScrap(item.Id, source, keyword, FnNasLanguage), token), cancellationToken)
-                    .ConfigureAwait(true);
-                cancellationToken.ThrowIfCancellationRequested();
-                session.ThrowIfUnavailable();
-                return found.Select(FnNasScrapResult.From).Where(result => result.SourceId.Length > 0).ToList();
-            })
-            {
-                XamlRoot = root
-            };
-
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Selected is not { } selected) return;
-
-            var body = FnNasItemActions.Rescrap(item, selected.Result, versions);
-            await TellAsync(session, (client, token) =>
-                client.FnNas.RescrapAsync(client.FnNasConnection, body, token), shell, ItemCommand.FnNasMatch).ConfigureAwait(true);
-
-            shell.Notify($"已提交「{item.Name}」的手动匹配，服务器在后台处理");
-            changed?.Invoke();
         });
 
     private static Task FnNasUnmatchAsync(

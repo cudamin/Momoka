@@ -52,8 +52,6 @@ public sealed partial class EmbyClient
     }
 
     public Task<EmbyUser> GetCurrentUserAsync(CancellationToken cancellationToken) =>
-        Connection.IsFnMusic ? FnMusicMedia.GetCurrentUserAsync(cancellationToken)
-        : Connection.IsFnNas ? FnNasMedia.GetCurrentUserAsync(cancellationToken)
-        : Connection.IsPlex ? PlexMedia.GetCurrentUserAsync(cancellationToken)
+        Backend is { } backend ? backend.Browse.GetCurrentUserAsync(cancellationToken)
         : http.GetJsonAsync<EmbyUser>(Url(Connection.IsJellyfin ? "Users/Me" : $"Users/{Connection.UserId}"), Context, cancellationToken);
 }

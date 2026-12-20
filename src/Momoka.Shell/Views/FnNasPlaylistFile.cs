@@ -2,9 +2,9 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Windows.Storage.Pickers;
 
-namespace Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
-internal readonly record struct PickedFnNasPlaylist(byte[] Bytes, string FileName);
+namespace Momoka.Shell.Views;
 
 internal static class FnNasPlaylistFile
 {

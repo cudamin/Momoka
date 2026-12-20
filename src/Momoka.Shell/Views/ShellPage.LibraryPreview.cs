@@ -16,6 +16,7 @@ using Momoka.Music;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Media;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

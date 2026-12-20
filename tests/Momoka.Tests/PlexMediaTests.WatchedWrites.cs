@@ -1,5 +1,6 @@
 using System.Net;
 using Momoka.Emby;
+using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;

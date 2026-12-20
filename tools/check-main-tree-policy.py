@@ -112,7 +112,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("未跟踪的原生库", "libmpv-2.dll", "ReparsePoint", "隐式依赖", "记录缺件及受阻的检查"),
         ),
         "分层与代码风格": (
-            ("禁止 Core 引用 Shell", "框架外运行时", "Windowing 禁止回依赖 Views", "架构专项"),
+            ("禁止 Core 引用 Shell", "框架外运行时", "ViewModels 禁止回依赖 Views", "架构专项"),
+            ("Core.Diagnostics 不依赖其他 Core 命名空间", "Core.Infrastructure 仅允许依赖 Momoka 与 Core.Diagnostics",
+             "Core 命名空间双向环只减不增"),
             ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
             ("ViewModel 行数预算由", "DevelopmentStructureTests", "登记[源码结构]"),
             ("文本编码与行尾由", "tools/check-diff.ps1", "tools/check-scripts.ps1"),
@@ -240,6 +242,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("可复用的结论放回维护入口", "删除重复文档前核对链接", "保留独有的许可、证据及未决事项"),
             ("交接文档", "handoff", "系统临时目录", "脱敏且不重复已有产物"),
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
+            ("进展按月分卷", "只保留当月记录与归档索引", "docs/archive/progress/", "PROGRESS-<YYYY-MM>.md",
+             "跨文档锚点改指对应月份卷", "规则、技能、检查工具与测试按根文件与归档卷并集读取"),
         ),
     },
     RELEASE: {
@@ -1213,6 +1217,8 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_COLLAB, "禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
         (RULE_COLLAB, "严禁写入私网 IP", "可保留内网测试地址"),
         (RULE_COLLAB, "本仓库不保留", "本仓库保留"),
+        (RULE_COLLAB, "只保留当月记录与归档索引", "根 PROGRESS.md 永久保留全部历史记录"),
+        (RULE_COLLAB, "跨文档锚点改指对应月份卷", "归档后跨文档锚点仍指向根 PROGRESS.md"),
     ):
         must_reject(owner, old, wrong)
 

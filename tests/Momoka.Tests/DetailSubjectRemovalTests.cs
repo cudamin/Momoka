@@ -387,7 +387,7 @@ internal static class DetailSubjectRemovalTests
             ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(_session)!).Add(_scope.Key, _scope);
             typeof(EmbySession).GetField("_current", Members)!.SetValue(_session, _scope);
             _images = new EmbyImageStore(_session, Path.Combine(output, "images"));
-            Actions = (DetailDeleteActionsProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Views.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
+            Actions = (DetailDeleteActionsProxy)DispatchProxy.Create(assembly.GetType("Momoka.Shell.Presentation.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
             Vm = Activator.CreateInstance(assembly.GetType("Momoka.Shell.ViewModels.DetailViewModel", true)!)!;
             Reattach("item");
         }
@@ -401,12 +401,12 @@ internal static class DetailSubjectRemovalTests
                 RunTimeTicks = 600_000_000,
                 MediaSources = [new MediaSource { Id = "version-1", ItemId = id, Path = "/anonymous/one.mkv", Container = "mkv" }]
             });
-            var request = Activator.CreateInstance(_assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
+            var request = Activator.CreateInstance(_assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!, nonPublic: true)!;
             request.GetType().GetProperty("Item")!.SetValue(request, item);
             request.GetType().GetProperty("Services")!.SetValue(request, new RemovedServices(Removed));
             Invoke(Vm, "Attach", request, Actions, _settings, _session, _images);
             Invoke(Vm, "Apply", item); // Actual detail publication; no login or initial HTTP is needed.
-            var cardType = _assembly.GetType("Momoka.Shell.Views.CardItem", true)!;
+            var cardType = _assembly.GetType("Momoka.Shell.Presentation.CardItem", true)!;
             var constructor = cardType.GetConstructors().Single();
             var args = constructor.GetParameters().Select(parameter => parameter.Name switch
             { "item" => (object)item, "images" => _images, "width" => 170, _ => parameter.DefaultValue }).ToArray();

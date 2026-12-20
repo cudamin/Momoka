@@ -15,7 +15,7 @@ public sealed partial class DetailViewModel
     private bool _trailersEmpty;
 
     public Visibility TrailerVisibility => Show(CanAct && _trailersReady && !_trailersEmpty
-        && _detail is { } item && ItemTrailers.HasAny(item, _scope!.Connection.ServerKind));
+        && _detail is { } item && _scope!.Connection.Capabilities.HasTrailers(item));
 
     private void AnnounceTrailerLayout() => AnnounceLayout(nameof(TrailerVisibility),
         nameof(TailMinHeight), nameof(TrailerButtonVisibility));
@@ -82,7 +82,7 @@ public sealed partial class DetailViewModel
             {
                 var current = OwnsTrailers(selection);
                 if (current || error is EmbyTokenExpiredException)
-                    TrailerDiagnostics.Failed("媒体详情读取预告列表", error, scope.Connection.ServerKind);
+                    TrailerDiagnostics.Failed("媒体详情读取预告列表", error, scope.Connection);
                 if (!current) return null;
                 selection.Error = "读取服务器预告片失败：" + Failure.Describe(error);
             }
@@ -136,7 +136,7 @@ public sealed partial class DetailViewModel
         {
             if (OwnsTrailers(selection))
             {
-                TrailerDiagnostics.Failed("媒体详情打开预告片", error, selection.Source.Connection.ServerKind);
+                TrailerDiagnostics.Failed("媒体详情打开预告片", error, selection.Source.Connection);
                 Report("打开预告片失败", error);
             }
         }

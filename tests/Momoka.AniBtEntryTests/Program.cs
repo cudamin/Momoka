@@ -157,7 +157,7 @@ internal static class Program
         Case("当前主页实际MenuRead与构建计划一致", () =>
         {
             using var f = new EntryFixture(_root);
-            var page = new HomeMenuContract(f.Session, f.Actions, f.Card);
+            var page = new HomePage(f.Session, f.Actions, f.Card);
             Assert.True(page.MenuRead() is { Ok: true });
             return Task.CompletedTask;
         });
@@ -165,13 +165,13 @@ internal static class Program
         {
             using var f = new EntryFixture(_root);
             f.Select(f.B);
-            var page = new HomeMenuContract(f.Session, f.Actions, f.Card);
+            var page = new HomePage(f.Session, f.Actions, f.Card);
             Assert.True(page.MenuRead() is { Ok: true });
             return Task.CompletedTask;
         });
         Case("未附加主页MenuRead仍为空", () =>
         {
-            Assert.Null(new HomeMenuContract().MenuRead());
+            Assert.Null(new HomePage().MenuRead());
             return Task.CompletedTask;
         });
         Case("MP不可用不留依赖组", () =>

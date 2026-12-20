@@ -8,7 +8,7 @@ internal static class TrailerDiagnostics
 {
     internal const string Category = "预告";
 
-    internal static void Failed(string stage, Exception error, MediaServerKind? server = null)
+    internal static void Failed(string stage, Exception error, EmbyConnection? connection = null)
     {
         var reason = error switch
         {
@@ -25,7 +25,7 @@ internal static class TrailerDiagnostics
             UnauthorizedAccessException => "访问被拒绝",
             _ => $"{error.GetType().Name}（0x{error.HResult:X8}）"
         };
-        var source = server is { } kind ? $"（{kind}）" : "";
+        var source = connection is { } server ? $"（{server.Capabilities.ProductName}）" : "";
         Log.Warn(Category, $"{stage}失败{source}：{reason}");
     }
 

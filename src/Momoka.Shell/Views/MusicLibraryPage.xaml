@@ -5,6 +5,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
+    xmlns:presentation="using:Momoka.Shell.Presentation"
     xmlns:music="using:Momoka.Music"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
@@ -69,7 +70,7 @@
         </Style>
 
         <!-- 封面、文字与时长的边线对应下方表头。收放列时不替换模板或封面。 -->
-        <DataTemplate x:Key="MusicTrackTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="MusicTrackTemplate" x:DataType="presentation:CardItem">
             <Grid ColumnSpacing="16" Padding="12,0" MinHeight="64" ColumnDefinitions="44,*,64">
                 <Border Grid.ColumnSpan="3" Margin="-12,2" Background="{ThemeResource EgAccentSoftBrush}"
                     CornerRadius="{StaticResource EgListRowCornerRadius}"
@@ -118,7 +119,7 @@
         </DataTemplate>
 
         <!-- 封面墙的一格：方封面加两行字。专辑第二行是艺术家；艺术家与歌单没有稳定可说的话，那一行收起。 -->
-        <DataTemplate x:Key="MusicTileTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="MusicTileTemplate" x:DataType="presentation:CardItem">
             <ItemContainer CornerRadius="{StaticResource EgPosterCornerRadius}" Width="{x:Bind CardWidth, Mode=OneWay}">
                 <Grid RowSpacing="10" RowDefinitions="Auto,Auto">
                     <Border Height="{x:Bind CardWidth, Mode=OneWay}" Style="{StaticResource EgFrameStyle}">

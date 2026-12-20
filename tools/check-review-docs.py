@@ -45,12 +45,17 @@ WINUI_SKILL = ".claude/skills/momoka-winui-shell/SKILL.md"
 WINUI_MATERIALS = ".claude/skills/momoka-winui-shell/references/materials.md"
 WINUI_FEATURES = ".claude/skills/momoka-winui-shell/references/winui-features.md"
 WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
+PROGRESS_ARCHIVE_DIR = "docs/archive/progress"
+PROGRESS_ARCHIVE = tuple(
+    f"{PROGRESS_ARCHIVE_DIR}/{path.name}"
+    for path in sorted((Path(__file__).resolve().parent.parent / PROGRESS_ARCHIVE_DIR).glob("PROGRESS-*.md"))
+)
 
 FILES = (
     "PRIVACY.md", "README.md",
     "docs/开发与验证.md", "docs/MoviePilot订阅.md", "docs/Plex支持.md",
     DANMAKU_GUIDE, DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, FNNAS_TRANSPORT,
-    IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
+    IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md", *PROGRESS_ARCHIVE,
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
     SUBTITLES_SKILL, VIDEO_SKILL, SHADER_SKILL,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
@@ -58,6 +63,13 @@ FILES = (
     MPV_PITFALLS, JELLYFIN_ENDPOINTS, EMBY_SDK, SKIP_MARKERS,
     VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, WINUI_SKILL, WINUI_MATERIALS, WINUI_FEATURES, WINUI_VALIDATION,
 )
+
+
+def progress_text_clean(name: str, text: str) -> bool:
+    """Current-month progress log and every archived monthly volume must stay free of private URLs or query tokens."""
+    return not private_urls(text) and not re.search(
+        r"https?://[^\s`\"]*[?&](?:api_key|token)=(?!\[redacted\]|placeholder)[^&\s`\"]+", text
+    )
 
 
 def private_urls(text: str) -> list[str]:
@@ -144,9 +156,11 @@ def check(root: Path) -> dict[str, bool]:
         and "shared folder" in en and "only files" in en
         and "以及你自己设置的截图目录与下载目录" not in cn
         and "(and any screenshot or download folders you configured)" not in en,
-        "R18-003": not private_urls(texts["PROGRESS.md"])
-        and not re.search(r"https?://[^\s`\"]*[?&](?:api_key|token)=(?!\[redacted\]|placeholder)[^&\s`\"]+",
-                          texts["PROGRESS.md"]),
+        "R18-003": all(
+            progress_text_clean(name, text)
+            for name, text in texts.items()
+            if name == "PROGRESS.md" or name.startswith(PROGRESS_ARCHIVE_DIR + "/")
+        ),
         "R18-004": "`api_key` 与 `deviceId` 进查询串" not in dev
         and "deviceId" in dev and "Handshake" in dev,
         "R18-005": "用户可改用自定义凭据" not in endpoint

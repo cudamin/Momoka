@@ -6,6 +6,7 @@ using Momoka.Playback;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Services;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -124,7 +125,7 @@ public sealed partial class DetailViewModel : PageViewModel
             // Re-read rather than flipped locally: marking a season watched moves every episode's tick
             // and the show's unplayed count with it, and only the server knows what it did.
             if (Attached && lifetime == _lifetime && ReferenceEquals(item, _detail) && scope.IsAvailable)
-                await LoadAsync(scope.Connection.IsFnNas || scope.Connection.IsPlex
+                await LoadAsync(scope.Connection.Capabilities.UsesNativeLayout || scope.Connection.Capabilities.UsesSectionCatalog
                     ? "观看状态已保存，但刷新详情失败" : null).ConfigureAwait(true);
         }
         catch (OperationCanceledException) { }
@@ -238,7 +239,7 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         // The version command removes only a confirmed deleted file from its captured DTO. Refresh
         // local pickers immediately; a failed GET must not leave that vanished version executable.
-        if (Attached && _scope!.Connection.IsFnNas && PlayTarget is { } target
+        if (Attached && _scope!.Connection.Capabilities.UsesNativeLayout && PlayTarget is { } target
             && _versions.Any(version => ReferenceEquals(version.Item, target) && !target.MediaSources.Contains(version.Source)))
             ShowTarget(target);
         _ = LoadAsync();
@@ -302,7 +303,7 @@ public sealed partial class DetailViewModel : PageViewModel
             // A normal same-ID read may have replaced the DTO while the delete dialog was open.
             // Compare the captured source list to the confirmed command's edited DTO and apply only
             // removed file IDs to this still-owned subject, including late version/detail reads.
-            if (_scope!.Connection.IsFnNas)
+            if (_scope!.Connection.Capabilities.UsesNativeLayout)
             {
                 foreach (var id in beforeSources.Except(item.MediaSources.Select(media => media.Id), StringComparer.Ordinal))
                     if (id.Length > 0) _deletedSourceIds.Add(id);

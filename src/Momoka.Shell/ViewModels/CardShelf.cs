@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -45,7 +46,7 @@ public sealed partial class CardShelf : ObservableObject
     /// </summary>
     private readonly double? _aspect;
 
-    /// <summary>这一排的宽卡先要剧集那一层的缩略图；见 <see cref="Views.CardItem"/> 的同名参数。</summary>
+    /// <summary>这一排的宽卡先要剧集那一层的缩略图；见 <see cref="Presentation.CardItem"/> 的同名参数。</summary>
     private readonly bool _preferShowThumb;
     private Func<EmbyItem, string?>? _cardSubtitle;
     private Func<EmbyItem, string?>? _cardTitle;

@@ -122,7 +122,7 @@ namespace Momoka.Shell.ViewModels
         public int Releases { get; private set; }
         public bool Busy { get; set; }
         public bool IsReady { get; set; }
-        internal void Attach(Views.LibraryRequest request, EmbySession session, EmbyImageStore images) => Attaches++;
+        internal void Attach(Presentation.LibraryRequest request, EmbySession session, EmbyImageStore images) => Attaches++;
         internal void MarkPlaying(string key) { }
         internal Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
         internal void Release() => Releases++;

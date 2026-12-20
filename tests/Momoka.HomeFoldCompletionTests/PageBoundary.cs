@@ -220,7 +220,6 @@ namespace Momoka.Shell.Views
             PlayerLayerEnded?.Invoke();
         }
     }
-    internal enum TitleStrip { Plain, OnScrim }
     internal sealed class TestShellActions
     {
         internal TitleStrip Current { get; private set; }
@@ -378,4 +377,9 @@ namespace Momoka.Shell.Views
             Ui = new() { EnableImmersive = true }
         };
     }
+}
+
+namespace Momoka.Shell.Presentation
+{
+    internal enum TitleStrip { Plain, OnScrim }
 }

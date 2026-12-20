@@ -149,14 +149,17 @@ namespace Momoka.Shell.ViewModels
     internal delegate Task<bool> ConfirmRequest(string title, string message, string primary);
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     // Deletion contracts do not mount a browse Frame or load artwork.
     internal static class BrowsePresentation
     {
         internal static Task WaitForImagesAsync() => Task.CompletedTask;
     }
+}
 
+namespace Momoka.Shell.Views
+{
     internal static class ThemeHost
     {
         public static ThemeValue Current { get; } = new();

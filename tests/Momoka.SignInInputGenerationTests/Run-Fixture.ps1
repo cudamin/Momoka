@@ -154,7 +154,7 @@ try {
     $inputs = @($source, $pageSource, $project, $PSCommandPath) + @(
         'src\Momoka.Core\Infrastructure\LoadGeneration.cs',
         'src\Momoka.Core\Emby\EmbySignInIdentity.cs', 'src\Momoka.Core\Emby\EmbyServerAddress.cs',
-        'src\Momoka.Core\FnNas\FnNasEndpoint.cs', 'src\Momoka.Core\Plex\PlexEndpoint.cs',
+        'src\Momoka.Core\Media\ServerEndpoints.cs',
         'src\Momoka.Shell\Views\SignInPage.xaml', 'src\Momoka.Shell\Views\SignInPage.xaml.cs',
         'tests\Momoka.Tests\TestHarness.cs', 'tests\Momoka.SubtitleDialogTests\UiQueue.cs',
         'tests\Momoka.SignInInputGenerationTests\Boundaries.cs', 'tests\Momoka.SignInInputGenerationTests\FakeSignInAttempt.cs',

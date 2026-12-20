@@ -108,8 +108,9 @@ internal static class PlayerInteractionTests
         });
         TestHarness.Test("跳过键位：退出和提示走可重绑目录，预览接线先于焦点控件", () =>
         {
-            var code = File.ReadAllText(Path.Combine(
-                RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var code = File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs"))
+                + "\n" + File.ReadAllText(Path.Combine(views, "PlayerPage.InputRecovery.cs"));
 
             Assert.Contains("ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered)", code);
             Assert.Contains("[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop", code);
@@ -135,8 +136,9 @@ internal static class PlayerInteractionTests
         TestHarness.Test("快捷键派发：音量滑条未改绑的方向键仍归滑条自己", () =>
         {
             // 焦点优先级由匿名回归执行，主测试另外钉住 XamlRoot 查询和页面可见性。
-            var input = File.ReadAllText(Path.Combine(
-                RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var input = File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs"))
+                + "\n" + File.ReadAllText(Path.Combine(views, "PlayerPage.InputRecovery.cs"));
             // WinUI 3 的无参 GetFocusedElement() 恒返回 null（靠 CoreWindow 的 API 桌面岛没有），
             // 只能走 XamlRoot 重载。用错时窗口键盘兜底永远以为「岛内没人接键」，会把播放器快捷键里
             // 的字母从搜索框手里抢走（2026-11-25 用户报搜索框无法直接输入字母）。

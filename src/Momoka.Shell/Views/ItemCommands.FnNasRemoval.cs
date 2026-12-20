@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.FnNas;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -14,7 +15,7 @@ internal static partial class ItemCommands
         CardItem card, Action? changed, Action<CardItem>? removed) => GuardAsync(shell, "移出媒体库失败", async () =>
     {
         if (!card.IsCurrent || !ItemMenu.Allows(ItemCommand.RemoveFromLibrary, shell.MenuPermissionsFor(session),
-                session.Connection.ServerKind, card.Item) || !shell.FnNasRemovalAvailable) return;
+                session.Connection.Capabilities, card.Item) || !shell.FnNasRemovalAvailable) return;
         var revision = session.PermissionRevision;
         var item = card.Item;
         var files = await AskAsync(session, (client, token) => client.FnNas.GetItemFilesAsync(client.FnNasConnection, item.Id, token)).ConfigureAwait(true);

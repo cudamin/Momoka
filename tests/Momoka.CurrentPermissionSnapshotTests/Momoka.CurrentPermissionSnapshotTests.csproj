@@ -23,6 +23,7 @@
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\FnNasTasksViewModel.cs" Link="Production\FnNasTasksViewModel.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\FnNasAdminRows.cs" Link="Production\FnNasAdminRows.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ViewModels\PageViewModel.cs" Link="Production\PageViewModel.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Presentation\PickedFnNasPlaylist.cs" Link="Production\PickedFnNasPlaylist.cs" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
     </ItemGroup>
     <UsingTask TaskName="ExtractPermissionPageSources" TaskFactory="RoslynCodeTaskFactory"
@@ -47,15 +48,12 @@
                     return text.Substring(begin, finish - begin);
                 };
                 var pagePath = Path.Combine(SourceRoot, "src", "Momoka.Shell", "Views", "SettingsPage.xaml.cs");
-                var playlistPath = Path.Combine(SourceRoot, "src", "Momoka.Shell", "Views", "FnNasPlaylistFile.cs");
                 var pageBytes = File.ReadAllBytes(pagePath);
                 var page = Encoding.UTF8.GetString(pageBytes).Replace("\r\n", "\n");
-                var playlist = File.ReadAllText(playlistPath).Replace("\r\n", "\n");
                 var output = "// Extracted verbatim from current production; framework endpoints are boundaries.\n#nullable enable\n" +
                     "using System.ComponentModel;\nusing Momoka.Emby;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\n" +
                     "using Microsoft.Extensions.DependencyInjection;\nusing SettingsViewModel = Momoka.Tests.SettingsVmProxy;\n" +
                     "namespace Momoka.Shell.Views;\n" +
-                    between(playlist, "internal readonly record struct PickedFnNasPlaylist", "\n\ninternal static class FnNasPlaylistFile") +
                     "\ninternal sealed partial class PermissionPage\n{\n" +
                     "    internal const string ProductionPageSha256 = \"" + BitConverter.ToString(SHA256.Create().ComputeHash(pageBytes)).Replace("-", "").ToLowerInvariant() + "\";\n" +
                     "    internal void SubscribeProduction(EmbySession session)\n    {\n        var request = new PermissionRequest(new PermissionServices(session));\n" +
@@ -88,5 +86,6 @@
         <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
         <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
         <Using Include="Momoka.Shell.Localization" />
+        <Using Include="Momoka.Shell.Presentation" />
     </ItemGroup>
 </Project>

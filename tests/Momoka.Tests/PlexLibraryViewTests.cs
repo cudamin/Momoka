@@ -305,7 +305,7 @@ internal static class PlexLibraryViewTests
             typeof(EmbySession).GetField("_current", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(_session, Scope);
             _images = new EmbyImageStore(_session, Path.Combine(shell.Root, "artifacts", "plex-library-vm", "images"));
             var assembly = ShellAssembly();
-            _request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Views.LibraryRequest", true)!)!;
+            _request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Presentation.LibraryRequest", true)!)!;
             shell.Set(_request, "Services", new NoServices());
             shell.Set(_request, "Title", "离线库");
             shell.Set(_request, "Source", Scope);
@@ -313,7 +313,7 @@ internal static class PlexLibraryViewTests
             shell.Set(_request, "CollectionType", "movies");
             Vm = Create();
         }
-        private static Assembly ShellAssembly() => AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetType("Momoka.Shell.Views.LibraryRequest") is not null);
+        private static Assembly ShellAssembly() => AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetType("Momoka.Shell.Presentation.LibraryRequest") is not null);
         private object Create() => _shell.CreateLibrary(_session, _images, Settings, Scope, _snapshots, _request, "movies", null, LibrarySection.Items);
         public void Reattach() { ((IDisposable)Vm).Dispose(); Vm = Create(); }
         public Task Load() => (Task)_shell.Invoke(Vm, "LoadAsync", true)!;

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

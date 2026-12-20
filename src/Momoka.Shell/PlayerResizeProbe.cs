@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
+using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Shell.Composition;
 using Momoka.Shell.Interop;

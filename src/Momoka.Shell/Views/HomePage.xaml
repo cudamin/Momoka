@@ -26,13 +26,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
+    xmlns:presentation="using:Momoka.Shell.Presentation"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
 
     <Page.Resources>
         <!-- Declared before the shelf template that reaches for it: a StaticResource inside a
              DataTemplate is resolved as the dictionary is parsed, so a forward reference fails. -->
-        <DataTemplate x:Key="CardTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="CardTemplate" x:DataType="presentation:CardItem">
             <!-- A Button preserves click, keyboard activation and focus visuals.
                  Background="Transparent" only covers Normal; the template's hover/pressed brushes
                  must also be transparent because PosterCard supplies its own hover feedback. -->
@@ -145,7 +146,7 @@
             </Grid>
         </DataTemplate>
 
-        <DataTemplate x:Key="SubscriptionShelfTemplate" x:DataType="local:MoviePilotHomeRow">
+        <DataTemplate x:Key="SubscriptionShelfTemplate" x:DataType="presentation:MoviePilotHomeRow">
             <Grid>
                 <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
                 <local:MoviePilotSubscriptionsView Row="{x:Bind}">

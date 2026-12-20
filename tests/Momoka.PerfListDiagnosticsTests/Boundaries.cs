@@ -64,7 +64,7 @@ namespace Momoka.Shell.Platform
         void OpenUrl(string url);
     }
 }
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     // The diagnostics fixture measures list ownership without a browse Frame.
     internal static class BrowsePresentation

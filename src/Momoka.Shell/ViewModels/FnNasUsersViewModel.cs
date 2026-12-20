@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
+using Momoka.FnNas;
 
 namespace Momoka.Shell.ViewModels;
 

@@ -10,6 +10,7 @@ using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -411,7 +412,7 @@ public sealed partial class HomeViewModel : PageViewModel
     private string RetainedFingerprint(IReadOnlyList<EmbyItem> libraries, ISettingsService settings,
         IReadOnlyList<EmbySessionScope> sources) => JsonSerializer.Serialize(new
         {
-            sources = sources.Select(source => new { source.Key, source.DisplayName, source.Connection.ServerKind }),
+            sources = sources.Select(source => new { source.Key, source.DisplayName, source.Connection.Capabilities.ProductName }),
             libraries = libraries.Select(item => new
             {
                 source = item.Source?.Key,
@@ -1098,7 +1099,7 @@ public sealed partial class HomeViewModel : PageViewModel
         IReadOnlyDictionary<string, string>? carouselStamps = null)
     {
         var visit = _visit;
-        var sources = _sources.Where(scope => scope.IsAvailable && EmbyRealtimeProtocol.Supports(scope.Connection.ServerKind)).ToArray();
+        var sources = _sources.Where(scope => scope.IsAvailable && scope.Connection.Capabilities.SupportsRealtimeEvents).ToArray();
         if (sources.Length == 0) return null;
 
         async Task<(string Key, string? Stamp, Exception? Error)> ReadAsync(EmbySessionScope scope)
@@ -1248,7 +1249,7 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             if (HomeLayout.LibraryId(key) is not { Length: > 0 }) return null;
             if (_libraryViews.FirstOrDefault(library => HomeLayout.LibraryKey(library) == key) is not { } library) return null;
-            if (library.Source?.Connection.IsFnNas == true && library.RecursiveItemCount is > 0 and var count)
+            if (library.Source?.Connection.Capabilities.UsesNativeLayout == true && library.RecursiveItemCount is > 0 and var count)
                 return $"{count} 项";
             return _libraryTotals.TryGetValue(key, out var total) && total > 0 ? $"{total} 项" : null;
         }
@@ -1406,7 +1407,7 @@ public sealed partial class HomeViewModel : PageViewModel
             if (HomeLayout.LibraryId(row.Key) is not { Length: > 0 } id) continue;
             if (_libraryViews.FirstOrDefault(library => HomeLayout.LibraryKey(library) == row.Key) is not { } library) continue;
             // 飞牛官方首页只挂载 sum>0 的货架；其他来源推送引起的整页刷新也不能把已知空库重新读回来。
-            if (library.Source?.Connection.IsFnNas == true && library.RecursiveItemCount == 0)
+            if (library.Source?.Connection.Capabilities.UsesNativeLayout == true && library.RecursiveItemCount == 0)
             {
                 shelf.Clear();
                 shelf.NoteOverride = UiText.Translate("0 项");

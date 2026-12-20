@@ -114,7 +114,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     internal bool CanOpenGenreValue(string genre) => Attached && _detail is { } item
         && item.Id == _seed?.Id && item.Source?.Key == _scope!.Key
-        && (_scope.Connection.IsPlex ? item.PlexGenres.TryGetValue(genre, out var relation) && relation.IsValid
+        && (_scope.Connection.Capabilities.UsesSectionCatalog ? item.PlexGenres.TryGetValue(genre, out var relation) && relation.IsValid
             : _scope.Connection.SupportsGenreBrowse);
 
     /// <summary>
@@ -134,7 +134,7 @@ public sealed partial class DetailViewModel : PageViewModel
         var subject = _seed!;
         var source = _scope!;
         var actions = _actions;
-        var relation = source.Connection.IsPlex ? _detail!.PlexGenres[genre] : null;
+        var relation = source.Connection.Capabilities.UsesSectionCatalog ? _detail!.PlexGenres[genre] : null;
         return () =>
         {
             if (!Attached || !ReferenceEquals(visit, _browseVisit) || !ReferenceEquals(subject, _seed)

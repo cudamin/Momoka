@@ -39,7 +39,7 @@ public sealed partial class PlayerViewModel
     {
         if (!IsCurrentQueueArrangement(arrangement)) return [];
         if (!Settings.AggregateMode) return [arrangement.Scope];
-        return [arrangement.Scope, .. _session.Sources.Where(scope => scope.IsAvailable && !scope.Connection.IsFnMusic
+        return [arrangement.Scope, .. _session.Sources.Where(scope => scope.IsAvailable && !scope.Connection.Capabilities.UsesMusicCatalog
             && !ReferenceEquals(scope.UserStateOwner, arrangement.Scope.UserStateOwner))];
     }
 

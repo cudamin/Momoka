@@ -20,7 +20,7 @@ internal static class SearchCompactMergeTests
             var motion = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/TitleSearchTransition.cs"));
             Assert.Contains("ConnectedAnimationService.GetForCurrentView()", motion);
             Assert.Contains("DirectConnectedAnimationConfiguration", motion);
-            var page = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var page = LibraryPageSource(sourceRoot);
             Assert.Contains("TitleSearchTransition.Attach(Frame, SearchInput", page);
             Assert.Contains("SearchEntry.Width = formWidth", page);
             Assert.DoesNotContain("_titleSearchInput", page);
@@ -30,7 +30,7 @@ internal static class SearchCompactMergeTests
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
             Assert.Equal("Collapsed", Named(xml, "ToolbarSurface").Attribute("Visibility")?.Value);
-            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var source = LibraryPageSource(sourceRoot);
             Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.ToolbarVisibility))", source);
             Assert.Contains("ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility", source);
         });
@@ -42,7 +42,7 @@ internal static class SearchCompactMergeTests
 
         Test("搜索来源：固定五入口，不因完成、焦点或连接改变导航", () =>
         {
-            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var source = LibraryPageSource(sourceRoot);
             Assert.Contains("SourceTabs.Visibility = ViewModel.MoviePilotTabsVisibility", source);
             Assert.DoesNotContain("_searchOptionsCollapsed", source);
             Assert.DoesNotContain("_searchPresentationVersion", source);
@@ -77,7 +77,7 @@ internal static class SearchCompactMergeTests
 
         Test("搜索来源：进入 MP 资源时自动铺 MoviePilot 网页端上次搜索缓存", () =>
         {
-            var page = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var page = LibraryPageSource(sourceRoot);
             Assert.Contains(
                 "if (available && source == 2 && _moviePilotResources is { } cached && ViewModel.SearchText.Trim().Length == 0)",
                 page);
@@ -166,7 +166,7 @@ internal static class SearchCompactMergeTests
             Assert.Equal("{x:Bind ViewModel.Heading, Mode=OneWay}", title.Attribute("Text")?.Value);
             Assert.Equal("{x:Bind local:LibraryPage.BrowseHintVisibility(ViewModel.SearchVisibility), Mode=OneWay}",
                 title.Attribute("Visibility")?.Value);
-            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var source = LibraryPageSource(sourceRoot);
             Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown ? Visibility.Collapsed : Visibility.Visible", source);
             Assert.Contains("Grid.SetRow(SearchSurface, search ? 0 : 1)", source);
             Assert.DoesNotContain("HeaderTitle(", source);
@@ -217,7 +217,7 @@ internal static class SearchCompactMergeTests
 
         Test("搜索胶囊：窄窗宽度扣除内边距和间隔且不会回退查询来源", () =>
         {
-            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            var source = LibraryPageSource(sourceRoot);
             Assert.Contains("SearchEntry.Width = formWidth", source);
             Assert.Contains("SourceTabs.Width = Math.Min(600, formWidth)", source);
             Assert.Contains("(SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length)", source);
@@ -273,6 +273,12 @@ internal static class SearchCompactMergeTests
             Assert.Throws<AssertionException>(() => CheckSubscriptionPanel(xml));
         });
     }
+
+    /// <summary>库页已拆分为多个 partial，源码契约按 Header → SearchLifecycle → 主文件的顺序读整体。</summary>
+    private static string LibraryPageSource(string root) => string.Join("\n",
+        File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/LibraryPage.Header.cs")),
+        File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/LibraryPage.SearchLifecycle.cs")),
+        File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/LibraryPage.xaml.cs")));
 
     private static XDocument Load(string root, string file) =>
         XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views", file));

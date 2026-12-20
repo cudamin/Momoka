@@ -466,7 +466,7 @@ namespace Microsoft.UI.Xaml.Controls
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     // Only external/UI values are substitutes. PlaySelectedAsync is compile-linked production source.
     public sealed class CardItem(EmbyItem item)
@@ -481,7 +481,10 @@ namespace Momoka.Shell.Views
         Task PlayAsync(EmbyItem item, EmbyItem? parent = null, PlaybackChoice? choice = null, IReadOnlyList<EmbyItem>? episodes = null);
         void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational);
     }
+}
 
+namespace Momoka.Shell.Views
+{
     internal sealed class BatchPlaybackActions : IShellActions
     {
         internal List<(EmbyItem Item, PlaybackChoice? Choice, IReadOnlyList<EmbyItem>? Queue)> Plays { get; } = [];

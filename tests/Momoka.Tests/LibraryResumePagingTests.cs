@@ -981,8 +981,8 @@ internal static class LibraryResumePagingTests
             };
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
             _viewModel = assembly.GetType("Momoka.Shell.ViewModels.LibraryViewModel", throwOnError: true)!;
-            _request = assembly.GetType("Momoka.Shell.Views.LibraryRequest", throwOnError: true)!;
-            _actions = assembly.GetType("Momoka.Shell.Views.IShellActions", throwOnError: true)!;
+            _request = assembly.GetType("Momoka.Shell.Presentation.LibraryRequest", throwOnError: true)!;
+            _actions = assembly.GetType("Momoka.Shell.Presentation.IShellActions", throwOnError: true)!;
         }
 
         public object Create(EmbySession session, EmbyImageStore images, ISettingsService settings, EmbySessionScope? source,

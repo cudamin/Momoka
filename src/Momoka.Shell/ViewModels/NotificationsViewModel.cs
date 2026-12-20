@@ -66,8 +66,8 @@ public sealed partial class NotificationsViewModel : PageViewModel
     private bool Live => _lifetime is { IsCancellationRequested: false } && IsCurrentSession;
 
     internal bool IsCurrentSession => _scope is { IsAvailable: true } scope
-        && scope.Connection.ServerKind == MediaServerKind.Emby
-        && ServerAccess.CanAdminister(MediaServerKind.Emby, scope.IsAdministrator)
+        && scope.Connection.Capabilities.SupportsNotificationsCategory
+        && ServerAccess.CanAdminister(scope.Connection.Capabilities.Kind, scope.IsAdministrator)
         && (SourceKey is not null || scope.IsCurrent);
 
     public override void Cancel()
@@ -323,11 +323,11 @@ public sealed partial class NotificationsViewModel : PageViewModel
             entry = await scope.ExecuteAsync((client, ct) => client.GetNotificationDefaultsAsync(notifierKey, ct), token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
         entry ??= new UserNotificationInfo { NotifierKey = notifierKey, Enabled = true };
-        var users = await TryAsync((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationUsersAsync(inner), ct), "用户", token).ConfigureAwait(true);
+        var users = await NotificationFetch.Fetch((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationUsersAsync(inner), ct), "用户", token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
-        var libraries = await TryAsync((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationLibrariesAsync(inner), ct), "媒体库", token).ConfigureAwait(true);
+        var libraries = await NotificationFetch.Fetch((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationLibrariesAsync(inner), ct), "媒体库", token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
-        var devices = await TryAsync((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationDevicesAsync(inner), ct), "设备", token).ConfigureAwait(true);
+        var devices = await NotificationFetch.Fetch((ct) => scope.ExecuteAsync((client, inner) => client.GetNotificationDevicesAsync(inner), ct), "设备", token).ConfigureAwait(true);
         EnsureCurrent(scope, token);
         var context = new NotificationEditorContext(entry, isNew, Categories, users, libraries, devices,
             SaveAsync: async saved =>
@@ -356,16 +356,6 @@ public sealed partial class NotificationsViewModel : PageViewModel
         if (ShowEditor is { } show) await show(context).ConfigureAwait(true);
     }
 
-    private static async Task<List<T>?> TryAsync<T>(Func<CancellationToken, Task<List<T>>> fetch, string what, CancellationToken token)
-    {
-        try { return await fetch(token).ConfigureAwait(true); }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception)
-        {
-            Log.Warn(Category, $"读取{what}名单失败，编辑器保留已有范围限制");
-            return null;
-        }
-    }
 }
 
 /// <summary>

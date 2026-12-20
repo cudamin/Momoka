@@ -108,7 +108,7 @@ namespace Momoka.Shell.Platform
     }
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     public sealed class CardItem
     {

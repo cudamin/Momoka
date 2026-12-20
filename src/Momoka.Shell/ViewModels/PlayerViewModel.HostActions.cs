@@ -12,7 +12,7 @@ public sealed partial class PlayerViewModel
         get
         {
             if (_playbackScope is not { IsAvailable: true } scope || _nowPlaying is null || PlayingSource is null
-                || scope.Connection.ServerKind is not (Momoka.Emby.MediaServerKind.Emby or Momoka.Emby.MediaServerKind.Jellyfin)) return false;
+                || !scope.Connection.Capabilities.SupportsHostSubtitleActions) return false;
             var permissions = _playerCapabilities?.PermissionsFor(scope.Key)
                 ?? new Momoka.Emby.ItemMenuPermissions(scope.IsAdministrator, CanManageSubtitles: scope.Connection.CanManageSubtitles);
             return Momoka.Emby.ItemMenu.Allows(Momoka.Emby.ItemCommand.Subtitles, permissions);

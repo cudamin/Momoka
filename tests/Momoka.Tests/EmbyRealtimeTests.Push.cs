@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
+using Momoka.Media;
 
 namespace Momoka.Tests;
 
@@ -71,7 +72,7 @@ internal static partial class EmbyRealtimeTests
             PlexCreated.Replace("\"42\"", "null", StringComparison.Ordinal)
         })
         {
-            Assert.False(Momoka.Plex.PlexRealtimeProtocol.IsLibraryChanged(ignored), ignored);
+            Assert.False(Momoka.Media.PlexRealtimeProtocol.IsLibraryChanged(ignored), ignored);
             await SendTextAsync(accepted.Socket, ignored);
         }
         foreach (var valid in new[]
@@ -84,7 +85,7 @@ internal static partial class EmbyRealtimeTests
             """{"_elementType":"NotificationContainer","type":"status","_children":[{"notificationName":"LIBRARY_UPDATE"}]}"""
         })
         {
-            Assert.True(Momoka.Plex.PlexRealtimeProtocol.IsLibraryChanged(valid), valid);
+            Assert.True(Momoka.Media.PlexRealtimeProtocol.IsLibraryChanged(valid), valid);
             await SendTextAsync(accepted.Socket, valid);
         }
         await complete.Task.WaitAsync(TimeSpan.FromSeconds(3));

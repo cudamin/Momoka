@@ -2,19 +2,19 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Emby;
 using Momoka.Plex;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
 public sealed partial class LibraryViewModel
 {
-    private PlexFilterSelection _plexFilters = new();
+    private Momoka.Media.PlexFilterSelection _plexFilters = new();
     private CancellationTokenSource? _plexLifetime;
     private Task? _plexCatalogTask;
     private long _plexEpoch;
     private bool _plexTypeRestoring;
     private readonly Dictionary<string, long> _plexSelectionOperations = new(StringComparer.Ordinal);
     private bool _plexRefreshCatalog;
-    internal bool IsPlex => _scope?.Connection.IsPlex == true;
     internal PlexLibraryCatalog? PlexCatalog { get; private set; }
     public ObservableCollection<PlexFilterChoice> PlexTypes { get; } = [];
     public ObservableCollection<PlexFilterRow> PlexFilterRows { get; } = [];
@@ -29,12 +29,12 @@ public sealed partial class LibraryViewModel
     public partial string PlexFilterError { get; set; } = "";
     [ObservableProperty]
     public partial PlexFilterChoice? PlexSelectedType { get; set; }
-    public Visibility PlexFilterVisibility => Show(IsPlex && PlexFilterOpen && _active);
+    public Visibility PlexFilterVisibility => Show(UsesSectionCatalog && PlexFilterOpen && _active);
     public Visibility PlexFilterLoadingVisibility => Show(PlexFilterLoading);
     public Visibility PlexFilterErrorVisibility => Show(PlexFilterError.Length > 0);
     public Visibility PlexTypeVisibility => Show(PlexTypes.Count > 1);
     private bool PlexHasSorts => IsPlexSection && PlexType?.Sorts.Count > 0;
-    private bool IsPlexSection => IsPlex && _request is
+    private bool IsPlexSection => UsesSectionCatalog && _request is
     {
         IsSearch: false, Row: null, PersonId: null, Genre: null,
         ParentId.Length: > 0, ParentType: null or EmbyItemType.CollectionFolder, CollectionType: "movies" or "tvshows" or "homevideos" or "mixed"
@@ -58,7 +58,7 @@ public sealed partial class LibraryViewModel
         PlexFilterOpen = false;
         PlexFilterLoading = false;
         PlexFilterError = "";
-        _plexFilters = IsPlex && MemoryKey() is { } key && Settings.Ui.PlexFilters.TryGetValue(key, out var saved)
+        _plexFilters = UsesSectionCatalog && MemoryKey() is { } key && Settings.Ui.PlexFilters.TryGetValue(key, out var saved)
             ? saved.Clone() : new();
         if (IsPlexSection && _scope is { IsAvailable: true } scope && _request?.PlexReturnCatalog is { } prior
             && prior.Source == SnapshotSource.Of(scope) && prior.Revision == scope.PermissionRevision
@@ -112,7 +112,7 @@ public sealed partial class LibraryViewModel
     }
 
     private async Task LoadPlexCatalogAsync(EmbySessionScope scope, string section, long epoch,
-        Views.LibraryRequest request, CancellationToken token, bool refresh)
+        Presentation.LibraryRequest request, CancellationToken token, bool refresh)
     {
         PlexFilterLoading = true;
         PlexFilterError = "";
@@ -161,7 +161,7 @@ public sealed partial class LibraryViewModel
         }
     }
 
-    private async Task LoadPlexRowsAsync(EmbySessionScope scope, Views.LibraryRequest request, long epoch, CancellationToken token)
+    private async Task LoadPlexRowsAsync(EmbySessionScope scope, Presentation.LibraryRequest request, long epoch, CancellationToken token)
     {
         var rows = new List<PlexFilterRow>();
         if (PlexType is { } type)
@@ -195,7 +195,7 @@ public sealed partial class LibraryViewModel
         }
     }
 
-    private bool PlexCurrent(EmbySessionScope scope, Views.LibraryRequest request, long epoch, CancellationToken token) =>
+    private bool PlexCurrent(EmbySessionScope scope, Presentation.LibraryRequest request, long epoch, CancellationToken token) =>
         _active && !token.IsCancellationRequested && _plexEpoch == epoch && ReferenceEquals(_scope, scope)
         && ReferenceEquals(_request, request) && scope.IsAvailable;
 

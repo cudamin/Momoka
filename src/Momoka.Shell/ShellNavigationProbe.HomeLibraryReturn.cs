@@ -3,6 +3,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

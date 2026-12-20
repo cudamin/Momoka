@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using Momoka.Diagnostics;
+using Momoka.Media;
 
 namespace Momoka.Emby;
 
@@ -149,7 +150,7 @@ internal sealed class EmbyRealtimeConnection : IAsyncDisposable
             // binary data (even JSON-looking bytes) into a library refresh.
             if (frame?.Text is not { } text) continue;
             if (heartbeat is not null) await heartbeat.ReceiveAsync(text).ConfigureAwait(false);
-            var changed = connection.IsPlex ? Momoka.Plex.PlexRealtimeProtocol.IsLibraryChanged(text)
+            var changed = connection.IsPlex ? PlexRealtimeProtocol.IsLibraryChanged(text)
                 : EmbyRealtimeProtocol.IsLibraryChanged(EmbyRealtimeProtocol.ReadMessageType(text));
             if (!changed) continue;
 

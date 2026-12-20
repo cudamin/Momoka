@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
 

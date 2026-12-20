@@ -180,7 +180,7 @@ public sealed partial class MoviePilotSubscriptionPage
             {
                 var current = !lifetime.IsCancellationRequested && scope.IsAvailable && ReferenceEquals(_trailerMenu, menu);
                 if (current || failure is EmbyTokenExpiredException)
-                    TrailerDiagnostics.Failed("订阅详情读取预告列表", failure, scope.Connection.ServerKind);
+                    TrailerDiagnostics.Failed("订阅详情读取预告列表", failure, scope.Connection);
                 if (!current) return;
                 error = "读取服务器预告片失败：" + Failure.Describe(failure);
             }

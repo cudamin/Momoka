@@ -182,11 +182,11 @@ sealed class ChangedServer(string returnedId) : HttpMessageHandler
 
 namespace Momoka.Shell.ViewModels
 {
-    internal sealed record ServerRow(ServerProfile Profile);
+    public sealed record ServerRow(ServerProfile Profile);
 
-    // Only UI load/notice boundaries are replaced. The contested TestAsync method is extracted
+    // Only UI load/notice boundaries are replaced. The contested TestAsync method is linked
     // verbatim; the actual session, gateway, vault, store and HTTP implementations remain in Core.
-    internal sealed partial class ServersViewModel(EmbySession session, ISettingsService settings)
+    public sealed partial class ServersViewModel(EmbySession session, ISettingsService settings)
     {
         private enum InfoBarSeverity { Error, Success }
         private const string Category = "服务器";
@@ -196,6 +196,7 @@ namespace Momoka.Shell.ViewModels
         private bool Attached => true;
         public string? Notice { get; private set; }
         public Task RunTest(ServerRow row) => TestAsync(row);
+        private bool CanTest(ServerRow? row) => row is not null;
         private CancellationToken BeginLoad() => _loads.Begin();
         private bool IsCurrent(CancellationToken token) => _loads.IsCurrent(token);
         private void EndLoad(CancellationToken token) { }

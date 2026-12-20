@@ -26,42 +26,22 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
     private EmbyHttp.RequestContext Context => new(Connection.Device, Connection.AccessToken, ServerKind: Connection.ServerKind);
 
-    private Momoka.FnNas.FnNasMediaAdapter? _fnNasAdapter;
-    private Momoka.FnNas.FnNasMediaAdapter FnNasMedia => _fnNasAdapter ??= new(FnNas, FnNasConnection);
+    internal EmbyHttp Transport => http;
 
-    private Momoka.Plex.PlexMediaAdapter? _plexAdapter;
-    private Momoka.Plex.PlexMediaAdapter PlexMedia => _plexAdapter ??= new(Plex, PlexConnection);
-    private Momoka.FnMusic.FnMusicMediaAdapter? _fnMusicAdapter;
-    private Momoka.FnMusic.FnMusicMediaAdapter FnMusicMedia => _fnMusicAdapter ??= new(http.FnMusicClient,
-        new(Connection.ApiBase, Connection.AccessToken));
+    private readonly Lazy<IMediaBackendSession?> _backend = new(
+        () => MediaBackends.Provider.Session(connection.ServerKind, http, connection),
+        LazyThreadSafetyMode.ExecutionAndPublication);
 
-    /// <summary>飞牛管理页通过已捕获的 session scope 取得协议客户端，不另保存或复制当前账号。</summary>
-    public Momoka.FnNas.FnNasClient FnNas => Connection.IsFnNas ? http.FnNasClient
-        : throw new NotSupportedException("当前连接不是飞牛影视");
+    private IMediaBackendSession? Backend => _backend.Value;
 
-    public Momoka.FnNas.FnNasConnection FnNasConnection => Connection.IsFnNas
-        ? new(Connection.ApiBase, Connection.AccessToken)
-        : throw new NotSupportedException("当前连接不是飞牛影视");
-
-    public Momoka.Plex.PlexClient Plex => Connection.IsPlex ? http.PlexClient
-        : throw new NotSupportedException("当前连接不是 Plex");
-
-    /// <summary>
-    /// The Plex view of the same connection. The client identifier is carried across so the server can
-    /// attribute a stream to this device instead of inventing a new player per launch.
-    /// </summary>
-    public Momoka.Plex.PlexConnection PlexConnection => Connection.IsPlex
-        ? new(Connection.ApiBase, Connection.AccessToken, Connection.UserId, Connection.UserName,
-            Connection.Device.DeviceId, Connection.Device.Version)
-        : throw new NotSupportedException("当前连接不是 Plex");
+    /// <summary>供同命名空间内的会话/编排按端口访问后端；Emby/Jellyfin 为 <see langword="null"/>。</summary>
+    internal IMediaBackendSession? BackendSession => Backend;
 
     // ---- browsing -------------------------------------------------------------
 
     public async Task<List<EmbyItem>> GetViewsAsync(CancellationToken cancellationToken)
     {
-        if (Connection.IsFnMusic) return await FnMusicMedia.GetViewsAsync(cancellationToken).ConfigureAwait(false);
-        if (Connection.IsFnNas) return await FnNasMedia.GetViewsAsync(cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetViewsAsync(cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend) return await backend.Browse.GetViewsAsync(cancellationToken).ConfigureAwait(false);
         // The only browse call that used to ask for no fields, and it shows on the library cards: no
         // ChildCount for the 「N 项」 line under one, and no PrimaryImageAspectRatio, which is the only
         // thing that says whether a library's cover art is poster-shaped or a wide banner before the
@@ -76,19 +56,11 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (query.PlexRelation is not null && !Connection.IsPlex)
             throw new NotSupportedException("Plex 关联条件不能用于其他服务器");
-        if (Connection.IsFnMusic) return FnMusicMedia.GetItemsAsync(query, cancellationToken);
-        if (Connection.IsFnNas) return FnNasMedia.GetItemsAsync(query, cancellationToken);
-        if (Connection.IsPlex) return PlexMedia.GetItemsAsync(query, cancellationToken);
+        if (Backend is { } backend) return backend.Browse.GetItemsAsync(query, cancellationToken);
         if (MusicItems(query, cancellationToken) is { } music) return music;
         var url = Url($"Users/{Connection.UserId}/Items", query.ToParameters());
         return http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken);
     }
-
-    /// <summary>飞牛筛选面板的可选标签，与 <c>item/list</c> 的 <c>tags</c> 同一套名字。</summary>
-    public Task<Momoka.FnNas.FnNasFilterOptions> GetFnNasFilterOptionsAsync(
-        string? ancestorGuid, string? parentGuid, string? type, bool favorites, string language, CancellationToken cancellationToken) =>
-        Connection.IsFnNas ? FnNasMedia.GetFilterOptionsAsync(ancestorGuid, parentGuid, type, favorites, language, cancellationToken)
-        : throw new NotSupportedException("当前服务器不支持飞牛筛选标签");
 
     /// <summary>
     /// 需求 5：the choices for one of <see cref="EmbyFilterBy.Lists"/> — which genres, tags or years the
@@ -176,10 +148,10 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     public async Task<EmbyItem> GetItemAsync(string itemId, CancellationToken cancellationToken,
         string fields = EmbyFields.Detail, MediaSourceOrder order = MediaSourceOrder.Default)
     {
-        if (Connection.IsFnMusic) return await FnMusicMedia.GetItemAsync(itemId, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsFnNas) return await FnNasMedia.GetItemAsync(itemId, cancellationToken,
-            includePeople: fields == EmbyFields.Detail || fields.Split(',').Contains("People", StringComparer.Ordinal)).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetItemAsync(itemId, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend)
+            return await backend.Detail.GetItemAsync(itemId,
+                includePeople: fields == EmbyFields.Detail || fields.Split(',').Contains("People", StringComparer.Ordinal),
+                cancellationToken).ConfigureAwait(false);
         var url = Url($"Users/{Connection.UserId}/Items/{PathSegment(itemId)}", ("Fields", fields));
         var item = await http.GetJsonAsync<EmbyItem>(url, Context, cancellationToken).ConfigureAwait(false);
         ApplyItemFileSize(item);
@@ -338,9 +310,8 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     public async Task<ItemsResult> QueryResumeAsync(int startIndex, int limit, CancellationToken cancellationToken,
         string? parentId = null)
     {
-        if (Connection.IsFnMusic) return new();
-        if (Connection.IsFnNas) return await FnNasMedia.QueryResumeAsync(startIndex, limit, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.QueryResumeAsync(startIndex, limit, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend)
+            return await backend.Browse.QueryResumeAsync(startIndex, limit, cancellationToken).ConfigureAwait(false);
         var url = Url($"Users/{Connection.UserId}/Items/Resume",
             ("StartIndex", startIndex.ToString()),
             ("Limit", limit.ToString()),
@@ -366,9 +337,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         bool unplayedOnly = true,
         bool groupItems = true)
     {
-        if (Connection.IsFnMusic) return Task.FromResult(new List<EmbyItem>());
-        if (Connection.IsFnNas) return FnNasMedia.GetLatestAsync(parentId, limit, includeItemTypes, cancellationToken);
-        if (Connection.IsPlex) return PlexMedia.GetLatestAsync(parentId, limit, includeItemTypes, cancellationToken);
+        if (Backend is { } backend) return backend.Browse.GetLatestAsync(parentId, limit, includeItemTypes, cancellationToken);
         var url = Url($"Users/{Connection.UserId}/Items/Latest",
             ("Limit", limit.ToString()),
             ("Fields", EmbyFields.Browse),
@@ -390,9 +359,8 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         IReadOnlyList<string> includeItemTypes,
         CancellationToken cancellationToken)
     {
-        if (Connection.IsFnMusic) return [];
-        if (Connection.IsFnNas) return await FnNasMedia.GetRandomAsync(limit, includeItemTypes, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetRandomAsync(limit, includeItemTypes, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend)
+            return await backend.Browse.GetRandomAsync(limit, includeItemTypes, cancellationToken).ConfigureAwait(false);
         var url = Url($"Users/{Connection.UserId}/Items", new ItemQuery
         {
             Recursive = true,
@@ -414,8 +382,8 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         IReadOnlyList<EmbyItem> items,
         int slots,
         CancellationToken cancellationToken) =>
-        Connection.IsFnNas
-            ? FnNasMedia.WithCarouselArtworkAsync(items, slots, cancellationToken)
+        Backend is { } backend
+            ? backend.Browse.WithCarouselArtworkAsync(items, slots, cancellationToken)
             : Task.FromResult(items.ToList());
 
     /// <summary>
@@ -446,18 +414,9 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         string? seriesId = null, string? parentId = null,
         bool? enableResumable = null, DateTime? nextUpDateCutoff = null)
     {
-        if (Connection.IsFnMusic) return new();
         // 飞牛与 Plex 的适配只做「一部剧的下一集」，不分页也没有全服清单。
-        if (Connection.IsFnNas)
-        {
-            var items = await FnNasMedia.GetNextUpAsync(seriesId, limit, cancellationToken).ConfigureAwait(false);
-            return new ItemsResult { Items = items, TotalRecordCount = items.Count };
-        }
-        if (Connection.IsPlex)
-        {
-            var items = await PlexMedia.GetNextUpAsync(seriesId, limit, cancellationToken).ConfigureAwait(false);
-            return new ItemsResult { Items = items, TotalRecordCount = items.Count };
-        }
+        if (Backend is { } backend)
+            return await backend.Browse.QueryNextUpAsync(seriesId, limit, cancellationToken).ConfigureAwait(false);
         var url = Url("Shows/NextUp",
             ("UserId", Connection.UserId),
             ("SeriesId", seriesId),
@@ -526,8 +485,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
     public async Task<List<EmbyItem>> GetSeasonsAsync(string seriesId, CancellationToken cancellationToken)
     {
-        if (Connection.IsFnNas) return await FnNasMedia.GetSeasonsAsync(seriesId, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetSeasonsAsync(seriesId, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend) return await backend.Browse.GetSeasonsAsync(seriesId, cancellationToken).ConfigureAwait(false);
         var url = Url($"Shows/{PathSegment(seriesId)}/Seasons",
             ("UserId", Connection.UserId),
             ("Fields", EmbyFields.Browse));
@@ -537,8 +495,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
     public async Task<List<EmbyItem>> GetEpisodesAsync(string seriesId, string? seasonId, CancellationToken cancellationToken, string fields = EmbyFields.Browse)
     {
-        if (Connection.IsFnNas) return await FnNasMedia.GetEpisodesAsync(seriesId, seasonId, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetEpisodesAsync(seriesId, seasonId, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend) return await backend.Browse.GetEpisodesAsync(seriesId, seasonId, cancellationToken).ConfigureAwait(false);
         var url = Url($"Shows/{PathSegment(seriesId)}/Episodes",
             ("UserId", Connection.UserId),
             ("SeasonId", seasonId),
@@ -632,8 +589,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public async Task<List<EmbyItem>> GetSimilarAsync(string itemId, int limit, CancellationToken cancellationToken)
     {
-        if (Connection.IsFnNas) return await FnNasMedia.GetSimilarAsync(itemId, limit, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetSimilarAsync(itemId, limit, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend) return await backend.Browse.GetSimilarAsync(itemId, limit, cancellationToken).ConfigureAwait(false);
         var url = Url($"Items/{PathSegment(itemId)}/Similar",
             ("UserId", Connection.UserId),
             ("Limit", limit.ToString()),
@@ -652,8 +608,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public Task<EmbyUserData?> MarkPlayedAsync(string itemId, CancellationToken cancellationToken)
     {
-        if (Connection.IsFnNas) return FnNasMedia.SetWatchedAsync(itemId, true, cancellationToken);
-        if (Connection.IsPlex) return PlexMedia.SetWatchedAsync(itemId, true, cancellationToken);
+        if (Backend is { } backend) return backend.Detail.SetWatchedAsync(itemId, true, cancellationToken);
         var url = Url($"Users/{Connection.UserId}/PlayedItems/{PathSegment(itemId)}");
         return http.PostForJsonAsync<EmbyUserData>(url, null, Context, cancellationToken);
     }
@@ -661,8 +616,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// <inheritdoc cref="MarkPlayedAsync"/>
     public Task<EmbyUserData?> MarkUnplayedAsync(string itemId, CancellationToken cancellationToken)
     {
-        if (Connection.IsFnNas) return FnNasMedia.SetWatchedAsync(itemId, false, cancellationToken);
-        if (Connection.IsPlex) return PlexMedia.SetWatchedAsync(itemId, false, cancellationToken);
+        if (Backend is { } backend) return backend.Detail.SetWatchedAsync(itemId, false, cancellationToken);
         var url = Url($"Users/{Connection.UserId}/PlayedItems/{PathSegment(itemId)}");
         return http.DeleteForJsonAsync<EmbyUserData>(url, Context, cancellationToken);
     }
@@ -670,31 +624,14 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// <inheritdoc cref="MarkPlayedAsync"/>
     public Task<EmbyUserData?> SetFavoriteAsync(string itemId, bool isFavorite, CancellationToken cancellationToken)
     {
-        if (Connection.IsFnMusic) return FnMusicMedia.SetFavoriteAsync(itemId, isFavorite, cancellationToken);
-        if (Connection.IsFnNas) return FnNasMedia.SetFavoriteAsync(itemId, isFavorite, cancellationToken);
         // Plex's server API has no per-item favourite flag at all — favourites there belong to the
-        // account service, not to the library — so this is refused rather than faked as a label.
-        if (Connection.IsPlex) throw new NotSupportedException("Plex 不支持收藏条目");
+        // account service, not to the library — so its port refuses this rather than faking a label.
+        if (Backend is { } backend) return backend.Detail.SetFavoriteAsync(itemId, isFavorite, cancellationToken);
         var url = Url($"Users/{Connection.UserId}/FavoriteItems/{PathSegment(itemId)}");
         return isFavorite
             ? http.PostForJsonAsync<EmbyUserData>(url, null, Context, cancellationToken)
             : http.DeleteForJsonAsync<EmbyUserData>(url, Context, cancellationToken);
     }
-
-    /// <summary>飞牛状态写入确认后的独立补读；只取条目用户状态，不重新提交已确认的操作。</summary>
-    public Task<EmbyUserData?> GetFnNasUserDataAsync(string itemId, CancellationToken cancellationToken) =>
-        Connection.IsFnNas ? FnNasMedia.GetUserDataAsync(itemId, cancellationToken)
-            : throw new NotSupportedException("当前服务器不是飞牛影视");
-
-    /// <summary>删除飞牛单条播放记录；独立于 Emby 隐藏续播，不伪造进度或已看状态。</summary>
-    public Task RemoveFnNasContinueWatchingAsync(string itemId, CancellationToken cancellationToken) =>
-        Connection.IsFnNas ? FnNas.RemoveContinueWatchingAsync(FnNasConnection, itemId, cancellationToken)
-            : throw new NotSupportedException("当前服务器不是飞牛影视");
-
-    /// <summary>Plex 已看写入确认后的独立补读；认证重试只重读，不重新提交已确认操作。</summary>
-    public Task<EmbyUserData?> GetPlexUserDataAsync(string itemId, CancellationToken cancellationToken) =>
-        Connection.IsPlex ? PlexMedia.GetUserDataAsync(itemId, cancellationToken)
-            : throw new NotSupportedException("当前服务器不是 Plex");
 
     /// <summary>
     /// 从继续观看中移除。**进度留着** —— 服务器只是给这个条目按下一位「不要列进继续观看」，下次打开它照旧从
@@ -926,21 +863,15 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     // ---- playback reporting ---------------------------------------------------
 
     public Task ReportPlaybackStartAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        Connection.IsFnMusic ? FnMusicMedia.ReportPlaybackStartAsync(report, cancellationToken)
-        : Connection.IsFnNas ? FnNasMedia.ReportPlaybackAsync(report, cancellationToken)
-        : Connection.IsPlex ? PlexMedia.ReportPlaybackStartAsync(report, cancellationToken)
+        Backend is { } backend ? backend.Playback.ReportStartAsync(report, cancellationToken)
         : http.PostAsync(Url("Sessions/Playing"), report, Context, cancellationToken);
 
     public Task ReportPlaybackProgressAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        Connection.IsFnMusic ? Task.CompletedTask
-        : Connection.IsFnNas ? FnNasMedia.ReportPlaybackAsync(report, cancellationToken)
-        : Connection.IsPlex ? PlexMedia.ReportPlaybackProgressAsync(report, cancellationToken)
+        Backend is { } backend ? backend.Playback.ReportProgressAsync(report, cancellationToken)
         : http.PostAsync(Url("Sessions/Playing/Progress"), report, Context, cancellationToken);
 
     public Task ReportPlaybackStoppedAsync(PlaybackReport report, CancellationToken cancellationToken) =>
-        Connection.IsFnMusic ? Task.CompletedTask
-        : Connection.IsFnNas ? FnNasMedia.ReportPlaybackAsync(report, cancellationToken)
-        : Connection.IsPlex ? PlexMedia.ReportPlaybackStoppedAsync(report, cancellationToken)
+        Backend is { } backend ? backend.Playback.ReportStoppedAsync(report, cancellationToken)
         : http.PostAsync(Url("Sessions/Playing/Stopped"), report, Context, cancellationToken);
 
     // ---- notifications ---------------------------------------------------------
@@ -1017,15 +948,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public async Task<EmbySystemInfo> GetSystemInfoAsync(CancellationToken cancellationToken)
     {
-        if (Connection.IsFnMusic) return new()
-        {
-            ServerName = Connection.ServerName,
-            Version = Connection.ServerVersion,
-            Id = Connection.ServerId,
-            IsRestricted = true
-        };
-        if (Connection.IsFnNas) return await FnNasMedia.GetSystemInfoAsync(Connection.ServerName, Connection.ServerVersion, cancellationToken).ConfigureAwait(false);
-        if (Connection.IsPlex) return await PlexMedia.GetSystemInfoAsync(Connection.ServerName, Connection.ServerVersion, cancellationToken).ConfigureAwait(false);
+        if (Backend is { } backend) return await backend.Browse.GetSystemInfoAsync(cancellationToken).ConfigureAwait(false);
         if (Connection.IsJellyfin)
         {
             var user = await GetCurrentUserAsync(cancellationToken).ConfigureAwait(false);
@@ -1057,10 +980,8 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     public Task<byte[]> GetImageBytesAsync(string itemId, string imageType, string? tag, int maxWidth, CancellationToken cancellationToken,
         int? index = null)
     {
-        if (Connection.IsFnMusic) return imageType == EmbyImageStore.Primary ? FnMusicMedia.GetImageAsync(tag, maxWidth, cancellationToken)
-            : throw new NotSupportedException("飞牛音乐不支持此图像类型");
-        if (Connection.IsFnNas) return FnNasMedia.GetImageAsync(tag, maxWidth, cancellationToken);
-        if (Connection.IsPlex) return PlexMedia.GetImageAsync(tag, maxWidth, cancellationToken);
+        if (Backend is { } backend)
+            return backend.Detail.GetImageAsync(itemId, imageType, tag, maxWidth, index, cancellationToken);
         var url = EmbyUrl.Image(ApiBase, itemId, imageType, tag, maxWidth, index);
         return http.GetBytesAsync(url, Context, cancellationToken);
     }
@@ -1076,15 +997,11 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     }
 
     public Uri StreamUrl(EmbyItem item, MediaSource? source) =>
-        Connection.IsFnMusic ? source?.DirectStreamUrl ?? throw new NotSupportedException("飞牛音乐不支持播放此曲目格式")
-        : Connection.IsFnNas ? Momoka.FnNas.FnNasPlaybackSelection.MediaUrl(Connection, source)
-        : Connection.IsPlex ? Momoka.Plex.PlexPlaybackSelection.MediaUrl(Connection.ApiBase, source)
+        Backend is { } backend ? backend.Playback.StreamUrl(item, source)
         : EmbyUrl.Stream(ApiBase, item.Id, source?.Id, source?.Container);
 
     public Uri SubtitleUrl(EmbyItem item, MediaSource source, MediaStream subtitle) =>
-        Connection.IsFnMusic ? throw new NotSupportedException("飞牛音乐不支持字幕操作")
-        : Connection.IsFnNas ? Momoka.FnNas.FnNasPlaybackSelection.SubtitleUrl(ApiBase, subtitle)
-        : Connection.IsPlex ? Momoka.Plex.PlexPlaybackSelection.SubtitleUrl(Connection.ApiBase, subtitle)
+        Backend is { } backend ? backend.Playback.SubtitleUrl(item, source, subtitle)
         : EmbyUrl.Subtitle(ApiBase, item.Id, source.Id, subtitle.Index, subtitle.Codec);
 
     // ---- 封面图与字幕 ---------------------------------------------------------

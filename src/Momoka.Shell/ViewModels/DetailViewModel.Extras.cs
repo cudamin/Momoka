@@ -15,7 +15,7 @@ public sealed partial class DetailViewModel
     private long _extraEpoch;
 
     public Visibility ExtraVisibility => Show(CanAct && _extrasReady && _extrasChecked && !_extrasEmpty
-        && _detail is { } item && ItemExtras.CanRead(item, _scope!.Connection.ServerKind));
+        && _detail is { } item && _scope!.Connection.Capabilities.CanReadExtras(item));
 
     private void ResetExtras()
     {
@@ -54,12 +54,12 @@ public sealed partial class DetailViewModel
         && ReferenceEquals(_extraSelection, selection) && !selection.Token.IsCancellationRequested
         && ReferenceEquals(_detail, selection.Subject) && selection.Subject.Id == selection.SubjectId
         && ReferenceEquals(_scope, selection.Source) && selection.Source.IsAvailable
-        && ItemExtras.CanRead(selection.Subject, selection.Source.Connection.ServerKind);
+        && selection.Source.Connection.Capabilities.CanReadExtras(selection.Subject);
 
     internal bool CanRetryExtras(ExtraSelection selection) => CanAct && _extrasReady
         && selection.Epoch == _extraEpoch && ReferenceEquals(_detail, selection.Subject)
         && selection.Subject.Id == selection.SubjectId && ReferenceEquals(_scope, selection.Source)
-        && selection.Source.IsAvailable && ItemExtras.CanRead(selection.Subject, selection.Source.Connection.ServerKind);
+        && selection.Source.IsAvailable && selection.Source.Connection.Capabilities.CanReadExtras(selection.Subject);
 
     /// <summary>Closing only ends this menu's selection and read, leaving the detail's entry available.</summary>
     internal void CloseExtras(ExtraSelection? selection)
@@ -94,7 +94,7 @@ public sealed partial class DetailViewModel
     private async Task<ExtraSelection?> ReadExtrasAsync()
     {
         if (!CanAct || !_extrasReady || _detail is not { } subject || _scope is not { } scope
-            || !ItemExtras.CanRead(subject, scope.Connection.ServerKind)) return null;
+            || !scope.Connection.Capabilities.CanReadExtras(subject)) return null;
         _extraLoad?.Cancel();
         _extraLoad?.Dispose();
         _extraLoad = new CancellationTokenSource();

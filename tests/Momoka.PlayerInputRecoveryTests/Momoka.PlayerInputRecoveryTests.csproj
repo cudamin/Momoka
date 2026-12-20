@@ -8,39 +8,7 @@
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../Momoka.Tests/ResizeFreezeTests.cs" Link="ResizeFreezeTests.cs" />
+    <Compile Include="../../src/Momoka.Shell/ViewModels/PlayerViewModel.InputRecovery.cs" Link="Production/PlayerViewModel.InputRecovery.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/PlayerPage.InputRecovery.cs" Link="Production/PlayerPage.InputRecovery.cs" />
   </ItemGroup>
-  <UsingTask TaskName="ExtractInputRecovery" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
-    <ParameterGroup><Root ParameterType="System.String" Required="true" /><Output ParameterType="System.String" Required="true" /></ParameterGroup>
-    <Task><Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Text" />
-      <Code Type="Fragment" Language="cs"><![CDATA[
-        Func<string,string,string,string> between = (text,start,end) => {
-          int at=text.IndexOf(start,StringComparison.Ordinal), finish=at < 0 ? -1 : text.IndexOf(end,at+start.Length,StringComparison.Ordinal);
-          if(at<0 || finish<0 || text.IndexOf(start,at+start.Length,StringComparison.Ordinal)>=0) throw new InvalidOperationException("Missing/ambiguous source " + start);
-          return text.Substring(at,finish-at);
-        };
-        string interaction=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs")).Replace("\r\n","\n");
-        string transport=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs")).Replace("\r\n","\n");
-        string page=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.ClientRect.cs")).Replace("\r\n","\n");
-        string input=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.Input.cs")).Replace("\r\n","\n");
-        string source="#nullable enable\nusing Momoka.Emby; using Momoka.Playback; using Momoka.Mpv; using System; using System.Threading; using System.Threading.Tasks;\n" +
-          "namespace Momoka.Shell.ViewModels { public sealed partial class PlayerViewModel {\n"+
-          between(interaction,"    internal readonly record struct InteractionContext","\n    private VideoMenuSnapshot") + "\n"+
-          between(transport,"    internal void TogglePause()","\n\n") + "\n} }\n"+
-          "namespace Momoka.Shell.Views { using Microsoft.UI.Xaml; using Microsoft.UI.Xaml.Controls; using Microsoft.UI.Xaml.Controls.Primitives; using Microsoft.UI.Xaml.Input; using Windows.System; using Momoka.Shell.Interop; using Momoka.Diagnostics; using Momoka.Shell.ViewModels; public sealed partial class PlayerPage {\n"+
-          between(page,"    private void SetPaused(bool paused)","\n    /// <summary>\n    /// 缓冲与布局") +
-          between(page,"    private void BeginResizeFreeze()","\n    private void CancelResizeChange()") +
-          between(input,"    private bool CanHandlePlaybackShortcuts","\n    /// <summary>\n    /// 这一下可重绑键") +
-          between(input,"    bool IWin32KeySink.Handle","    internal bool ShortcutWiringArmed") + "\n} }\n";
-        Directory.CreateDirectory(Path.GetDirectoryName(Output));File.WriteAllText(Output,source,new UTF8Encoding(false));
-      ]]></Code>
-    </Task>
-  </UsingTask>
-  <ItemGroup>
-    <Compile Include="$(IntermediateOutputPath)Recovery.g.cs" />
-  </ItemGroup>
-  <Target Name="ExtractRecovery" BeforeTargets="CoreCompile"
-          Inputs="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.ClientRect.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.Input.cs;$(MSBuildProjectFullPath)"
-          Outputs="$(IntermediateOutputPath)Recovery.g.cs">
-    <ExtractInputRecovery Root="$(MSBuildProjectDirectory)/../.." Output="$(IntermediateOutputPath)Recovery.g.cs" />
-  </Target>
 </Project>

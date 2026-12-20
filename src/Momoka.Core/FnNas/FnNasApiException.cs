@@ -1,11 +1,13 @@
 using System.Net;
+using Momoka.Emby;
 
 namespace Momoka.FnNas;
 
 /// <summary>Messages are locally generated: server error bodies may echo passwords or tokens.</summary>
 public sealed class FnNasApiException(string message, int? code = null, HttpStatusCode? statusCode = null,
-    bool isTransportFailure = false) : Exception(message)
+    bool isTransportFailure = false) : MediaBackendException(message)
 {
+    public override EmbyApiException Translate() => FnNasMediaAdapter.Translate(this);
     public int? Code { get; } = code;
     public HttpStatusCode? StatusCode { get; } = statusCode;
     public bool IsTokenExpired => Code == -2 || StatusCode == HttpStatusCode.Unauthorized;

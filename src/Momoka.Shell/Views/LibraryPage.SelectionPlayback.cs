@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Playback;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -10,7 +11,7 @@ public sealed partial class LibraryPage
     private async Task PlaySelectedAsync(CardItem[] cards, bool shuffle, bool fromBeginning)
     {
         if (!_selecting || _batchBusy || _released || cards.Length == 0 || _actions is not { } actions
-            || cards[0].Scope is not { IsAvailable: true, Connection.ServerKind: MediaServerKind.Emby } source) return;
+            || cards[0].Scope is not { IsAvailable: true } source || !source.Connection.Capabilities.SupportsSelectionPlayback) return;
         var query = _selectionQuery;
         var visit = _navigation;
         var generation = _selectionGeneration;

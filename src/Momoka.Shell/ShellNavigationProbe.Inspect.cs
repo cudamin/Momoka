@@ -12,6 +12,7 @@ using Momoka.Playback;
 using Momoka.Shell.Views;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

@@ -23,8 +23,9 @@ namespace Momoka.Shell
     internal sealed class FlushContainer(ISettingsService settings) : IDisposable
     {
         internal ISettingsService Settings { get; } = settings;
-        internal bool Disposed { get; private set; }
-        public void Dispose() => Disposed = true;
+        internal int Disposals { get; private set; }
+        internal bool Disposed => Disposals > 0;
+        public void Dispose() => Disposals++;
     }
     internal sealed class InertActivation : IDisposable
     {
@@ -42,9 +43,11 @@ namespace Momoka.Shell
         }
         internal void Shutdown() { }
     }
-    internal sealed partial class FlushAppFixture
+    public partial class App
     {
         private const string Category = "app";
+        private IDisposable? _mediaCoordinator;
+        private IDisposable? _mediaSession;
         private InertActivation? _activation = new();
         private readonly object _options = new();
         private InertShutdown? _shell;
@@ -53,7 +56,7 @@ namespace Momoka.Shell
         internal bool Remembered { get; private set; }
         internal InertShutdown ShutdownBoundary { get; }
         internal FlushContainer ContainerBoundary { get; }
-        internal FlushAppFixture(ISettingsService settings)
+        internal App(ISettingsService settings)
         {
             _shell = ShutdownBoundary = new();
             _container = ContainerBoundary = new(settings);
@@ -80,7 +83,7 @@ namespace Momoka.Shell.Views
         internal bool Hidden { get; private set; }
         internal void Hide() => Hidden = true;
     }
-    internal sealed partial class FlushWindowFixture
+    internal sealed partial class SettingsWindow
     {
         private bool _open = true;
         // 置顶带只在真实 HWND 上有意义，夹具没有窗口；字段与方法随 Show/Hide 的抽取段一起编过即可，
@@ -91,7 +94,7 @@ namespace Momoka.Shell.Views
         private InertSettingsPage? Page { get; }
         internal event Action? Hidden;
         internal bool IsHidden => _window.AppWindow.Hidden;
-        internal FlushWindowFixture(Action release) => Page = new(release);
+        internal SettingsWindow(Action release) => Page = new(release);
 
         // 设置窗口拆成三个分部之后，Hide() 收场时要先停掉系统外观观察（SettingsWindow.Appearance.cs）。
         // 这个夹具不订阅系统外观事件，停不停都一样，所以什么也不做。

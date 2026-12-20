@@ -15,6 +15,7 @@ using Momoka.Infrastructure;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
+using Momoka.Shell.Presentation;
 using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
@@ -60,36 +61,6 @@ internal sealed record CardHoverProbe(
     Windows.UI.Color PlayHover,
     bool FrameFocus,
     bool FrameBorderless);
-
-/// <summary>需求 6：which of the card's hover buttons was pressed.</summary>
-public enum CardAction
-{
-    /// <summary>
-    /// Starts the item straight away. In the middle of the artwork, where the eye already is, because
-    /// the card body itself opens the detail page (「把播放按钮移动到媒体封面的中心」).
-    /// </summary>
-    Play,
-    Watched,
-    Favorite,
-    More,
-    Details
-}
-
-/// <summary>
-/// What <see cref="PosterCard.ActionRequested"/> carries. The card itself is not in here: the sender is
-/// the <see cref="PosterCard"/>, whose <see cref="PosterCard.Card"/> is the only copy that is certain
-/// to be the one on screen after a container has been recycled.
-/// </summary>
-public sealed class CardActionEventArgs(CardAction action, FrameworkElement anchor) : EventArgs
-{
-    public CardAction Action { get; } = action;
-
-    /// <summary>The button that was pressed, so 更多 opens its menu at the button and not at the card.</summary>
-    public FrameworkElement Anchor { get; } = anchor;
-
-    /// <summary>只随本次按钮写入传递。菜单与共享状态的其他副本没有这份回执。</summary>
-    internal Action? Confirmed { get; init; }
-}
 
 /// <summary>
 /// The control every card in the app is drawn with. It owns the shape; <see cref="CardItem"/> owns
@@ -1128,7 +1099,7 @@ public sealed partial class PosterCard : UserControl
         {
             if (stage is not null && !cts.IsCancellationRequested && _previewOpen
                 && ReferenceEquals(Card, card) && ReferenceEquals(_preview, preview))
-                TrailerDiagnostics.Failed(stage, error, card.Scope?.Connection.ServerKind);
+                TrailerDiagnostics.Failed(stage, error, card.Scope?.Connection);
         }
         finally
         {

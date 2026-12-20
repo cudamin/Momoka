@@ -1,3 +1,6 @@
+using Microsoft.UI.Xaml.Media;
+using Momoka.Shell;
+
 namespace Momoka.MusicViewModelTests
 {
     internal static class MusicVolumeCaptureTests
@@ -88,6 +91,18 @@ namespace Momoka.MusicViewModelTests
         internal int Moves { get; private set; }
 
         internal MusicVolumeCaptureBoundary() => MusicVolumeCaptureNative.Current = this;
+
+        internal Task CaptureAsync(string name) => MusicVolumeCapture.SaveVolumeScreenAsync(
+            name,
+            () => Tooltip,
+            () => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Cast<object>(),
+            popup => ((MusicVolumeCapturePopup)popup).Child,
+            Target,
+            Guard,
+            (label, popups) => SaveProbeScreenAsync(label, popups.Cast<MusicVolumeCapturePopup>().ToArray()),
+            Move,
+            PointerAtButton,
+            ready => UntilAsync(ready));
 
         private Task SaveProbeScreenAsync(string name, params MusicVolumeCapturePopup[] popups)
         {

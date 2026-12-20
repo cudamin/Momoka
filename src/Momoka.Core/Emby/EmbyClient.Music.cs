@@ -9,8 +9,8 @@ public sealed partial class EmbyClient
     /// 其他服务器没有核对过的歌词接口，返回 null 让调用方退回文件标签，不发无谓请求。
     /// </summary>
     public Task<MusicLyrics?> GetLyricsAsync(string itemId, CancellationToken cancellationToken) =>
-        Connection.IsFnMusic
-            ? FnMusicMedia.GetLyricsAsync(itemId, cancellationToken)
+        Backend is { } backend
+            ? backend.Browse.GetLyricsAsync(itemId, cancellationToken)
             : Task.FromResult<MusicLyrics?>(null);
 
     /// <summary>Artists are a named index, not descendants; artist songs use an association filter.</summary>

@@ -8,6 +8,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.ViewModels;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -27,8 +28,6 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         Root.SizeChanged += (_, _) => PlaceSearchBox();
         SectionSurface.SizeChanged += (_, _) => PlaceSearchBox();
     }
-
-    public static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     protected override async void OnNavigatedTo(NavigationEventArgs args)
     {
@@ -117,8 +116,6 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
 
     private async void OnRefresh(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
 
-    private async void OnMore(object sender, RoutedEventArgs args) => await ViewModel.LoadMoreAsync();
-
     /// <summary>
     /// 分区互斥由这里保证：<see cref="ToggleButton"/> 只认得自己，点第二颗不会替第一颗取消；
     /// 再点已选中的那一颗则要把它按回去，否则一排里会一颗都不亮。
@@ -166,14 +163,5 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         ViewModel.MarkPlaying(_music?.CurrentKey);
     }
 
-    /// <summary>
-    /// 播放栏悬浮压在封面墙上（外壳不再整行预留），滚动区自己留避让：末行／「加载更多」
-    /// 能滚到栏上方。clearance 为 0 时回到出厂内边距。墙保留原有的 32 底边。
-    /// </summary>
-    internal void SetPlayerClearance(double clearance)
-    {
-        MusicWall.Padding = new Thickness(0, 0, 20, 32 + clearance);
-        WallMoreButton.Margin = new Thickness(0, 16, 20, clearance);
-        MusicRows.Padding = new Thickness(0, 0, 20, clearance);
-    }
+
 }

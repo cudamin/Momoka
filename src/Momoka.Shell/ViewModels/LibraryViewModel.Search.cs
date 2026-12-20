@@ -5,6 +5,7 @@ using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using CardMetrics = Momoka.Infrastructure.CardSize;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -60,10 +61,10 @@ public sealed partial class LibraryViewModel
     public Visibility SearchResultsVisibility => Show(_request?.IsSearch != true || SearchText.Length > 0);
     public Visibility SearchCategoriesVisibility => Show(_request?.IsSearch == true && SearchText.Length > 0);
     public Visibility ExtendedSearchCategoriesVisibility => Show(_sources.Any(source => source.IsAvailable
-        && LibrarySearch.SupportsCategory(source.Connection.ServerKind, LibrarySearchCategory.People)));
+        && ProfileOf(source).SupportsSearchCategory(LibrarySearchCategory.People)));
 
     private bool IsServerPlaylistPage => _request is { IsSearch: false, ParentId.Length: > 0, ParentType: EmbyItemType.Playlist }
-        && _scope?.Connection.ServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
+        && Caps.SupportsServerPlaylists;
 
     /// <summary>一个服务器里的媒体和人物拥有各自偏移；不能把人物数量加到媒体的 startIndex。</summary>
     private IReadOnlyList<SearchChannel> SearchChannels()
@@ -71,10 +72,10 @@ public sealed partial class LibraryViewModel
         if (_request is not { IsSearch: true } request) return [];
         var channels = new List<SearchChannel>();
         foreach (var source in _sources.Where(source => source.IsAvailable
-            && LibrarySearch.SupportsCategory(source.Connection.ServerKind, request.SearchCategory)))
+            && ProfileOf(source).SupportsSearchCategory(request.SearchCategory)))
         {
             channels.Add(new("items:" + source.Key, source, false));
-            if (source.Connection.IsJellyfin && request.SearchCategory == LibrarySearchCategory.TopResults)
+            if (ProfileOf(source).UsesListLayout && request.SearchCategory == LibrarySearchCategory.TopResults)
                 channels.Add(new("people:" + source.Key, source, true));
         }
         return channels;
@@ -238,7 +239,7 @@ public sealed partial class LibraryViewModel
     {
         if (!_active || _request is not { IsSearch: true } request || request.SearchCategory == category)
             return Task.CompletedTask;
-        if (!_sources.Any(source => source.IsAvailable && LibrarySearch.SupportsCategory(source.Connection.ServerKind, category)))
+        if (!_sources.Any(source => source.IsAvailable && ProfileOf(source).SupportsSearchCategory(category)))
             return Task.CompletedTask;
         request.SearchCategory = category;
         request.ScrollOffset = 0;

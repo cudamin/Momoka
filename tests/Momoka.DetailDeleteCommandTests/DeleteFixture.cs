@@ -54,7 +54,7 @@ internal sealed class DeleteFixture : IDisposable
         ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(Session)!).Add(Scope.Key, Scope);
         typeof(EmbySession).GetField("_current", Members)!.SetValue(Session, Scope);
         Images = new EmbyImageStore(Session, path);
-        Actions = (DetailActionsProxy)DispatchProxy.Create(Program.Runtime.Type("Momoka.Shell.Views.IShellActions"), typeof(DetailActionsProxy));
+        Actions = (DetailActionsProxy)DispatchProxy.Create(Program.Runtime.Type("Momoka.Shell.Presentation.IShellActions"), typeof(DetailActionsProxy));
         Vm = Program.Runtime.New("Momoka.Shell.ViewModels.DetailViewModel");
         Bridge = new DetailVmBridge(Vm, Images);
         Attach("item", sourceCount);
@@ -64,7 +64,7 @@ internal sealed class DeleteFixture : IDisposable
     public void Attach(string id, int sourceCount = 1)
     {
         var item = NewItem(id, sourceCount);
-        var request = Program.Runtime.New("Momoka.Shell.Views.DetailRequest");
+        var request = Program.Runtime.New("Momoka.Shell.Presentation.DetailRequest");
         request.GetType().GetProperty("Item")!.SetValue(request, item);
         ShellRuntime.Invoke(Vm, "Attach", request, Actions, _settings, Session, Images);
         ShellRuntime.Invoke(Vm, "Apply", item);

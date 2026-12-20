@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

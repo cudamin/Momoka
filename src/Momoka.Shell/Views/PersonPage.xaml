@@ -16,6 +16,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:emby="using:Momoka.Emby"
     xmlns:local="using:Momoka.Shell.Views"
+    xmlns:presentation="using:Momoka.Shell.Presentation"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
 
@@ -33,7 +34,7 @@
 
         <!-- 一排卡片。和详情页那张模板同一份写法：Button 保留点击、键盘和焦点框，三态底色透明，
              PosterCard 自己画悬停和封面框。 -->
-        <DataTemplate x:Key="CardTemplate" x:DataType="local:CardItem">
+        <DataTemplate x:Key="CardTemplate" x:DataType="presentation:CardItem">
             <Button
                 AutomationProperties.Name="{x:Bind Title, Mode=OneWay}"
                 Background="Transparent"

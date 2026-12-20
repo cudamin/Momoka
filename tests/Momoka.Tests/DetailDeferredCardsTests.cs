@@ -291,8 +291,8 @@ internal static class DetailDeferredCardsTests
             _images = new(_session, paths.ImageCacheDirectory);
             var assembly = typeof(ShellFixture).GetField("_viewModel", Members)!.GetValue(shell) as Type;
             var shellAssembly = assembly!.Assembly;
-            _actions = DispatchProxy.Create(shellAssembly.GetType("Momoka.Shell.Views.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
-            _cardType = shellAssembly.GetType("Momoka.Shell.Views.CardItem", true)!;
+            _actions = DispatchProxy.Create(shellAssembly.GetType("Momoka.Shell.Presentation.IShellActions", true)!, typeof(DetailDeleteActionsProxy));
+            _cardType = shellAssembly.GetType("Momoka.Shell.Presentation.CardItem", true)!;
             Vm = Activator.CreateInstance(shellAssembly.GetType("Momoka.Shell.ViewModels.DetailViewModel", true)!)!;
             _detail = Scope.Bind(DetailReadTransport.Episode(1500));
             if (type == EmbyItemType.Series) _detail = Scope.Bind(new EmbyItem { Id = "series", Name = "长剧", Type = type });
@@ -314,7 +314,7 @@ internal static class DetailDeferredCardsTests
                 UserData = new(),
                 MediaSources = _detail.MediaSources
             });
-            var requestType = Vm.GetType().Assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!;
+            var requestType = Vm.GetType().Assembly.GetType("Momoka.Shell.Presentation.DetailRequest", true)!;
             var request = Activator.CreateInstance(requestType, nonPublic: true)!;
             requestType.GetProperty("Item")!.SetValue(request, _detail);
             Invoke("Attach", request, _actions, _settings, _session, _images);

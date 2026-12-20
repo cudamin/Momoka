@@ -15,6 +15,7 @@ using Momoka.Shell.Security;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Updates;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Composition;
 
@@ -56,13 +57,15 @@ internal static class ShellServices
             Path.Combine(paths.WebViewDirectory, "youtube"),
             () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton<ISecretProtector>(DpapiSecretProtector.Instance);
-        services.AddSingleton<BangumiClient>();
+        // 两个 Bangumi 客户端共用同一个代理读取点：设置页改代理后，评分读取与打格子写入走同一条出口。
+        services.AddSingleton(provider => new Momoka.Scrobbling.BangumiClient(
+            readProxyServer: () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton(provider =>
         {
             var settings = provider.GetRequiredService<AppSettings>();
             var dispatcher = provider.GetRequiredService<IUiDispatcher>();
             return new ScrobblingService(settings, provider.GetRequiredService<ISecretProtector>(),
-                provider.GetRequiredService<BangumiClient>(),
+                provider.GetRequiredService<Momoka.Scrobbling.BangumiClient>(),
                 (outcome, reason) => dispatcher.Post(() =>
                 {
                     if (!settings.Scrobbling.NotifyOnFailure) return;

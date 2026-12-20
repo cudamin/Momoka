@@ -4,7 +4,9 @@ using System.Text;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.FnNas;
+using Momoka.Media;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -63,7 +65,7 @@ internal static class BrowseSnapshotKeys
         ItemFilters filters,
         FnNasFilterSelection fnNasFilters,
         LibraryDisplay display,
-        Momoka.Plex.PlexFilterSelection? plexFilters,
+        PlexFilterSelection? plexFilters,
         string? alphaPrefix)
     {
         var text = new StringBuilder(320);

@@ -36,7 +36,6 @@ namespace Momoka.Shell.Views
         internal static long Now;
     }
 
-    internal sealed record LibraryRequest(string Title, string ParentId, string CollectionType);
     internal static class HomePage { internal const double ChromeHeight = 48; }
     /// <summary>
     /// 面板进出的替身。真实时间轴（淡入淡出、打断接续、关动画当场落定）由 UiMotionTests 用生产 SurfaceMotion 证明；
@@ -250,4 +249,9 @@ namespace Momoka.Shell.Media
         internal static Func<byte[], int, Task<Bitmap?>> Decode { get; set; } = (_, _) => Task.FromResult<Bitmap?>(new());
         internal static Task<Bitmap?> DecodeAsync(byte[] bytes, int width) => Decode(bytes, width);
     }
+}
+
+namespace Momoka.Shell.Presentation
+{
+    internal sealed record LibraryRequest(string Title, string ParentId, string CollectionType);
 }

@@ -1,5 +1,6 @@
 using Momoka.Emby;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
@@ -25,7 +26,7 @@ internal sealed partial class ShellNavigationProbe
         {
             page = NavigateLibrary(frame, fixture.LibraryRoot("离线 Jellyfin 电影", "jf-movies", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            Require(page.ViewModel.IsJellyfin, "探针没有落在 Jellyfin 库上");
+            Require(page.ViewModel.UsesListLayout, "探针没有落在 Jellyfin 库上");
 
             Require(TabLabels(page) == "电影,建议,预告片,我的最爱,合集,类型",
                 $"Jellyfin 电影库标签与网页端不同：{TabLabels(page)}");
@@ -135,7 +136,7 @@ internal sealed partial class ShellNavigationProbe
             });
             page = NavigateLibrary(frame, fixture.LibraryRoot("混合内容", "jf-mixed"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            Require(page.ViewModel.IsJellyfinListPage && !page.ViewModel.IsSectionLibrary
+            Require(page.ViewModel.UsesListLayoutPage && !page.ViewModel.IsSectionLibrary
                 && !page.ViewModel.IsFolderDrillDown, "Jellyfin 混合内容根没有按 list 页处理");
             Require(TabLabels(page).Length == 0, $"Jellyfin 混合内容页仍画了分区签：{TabLabels(page)}");
             var mixedTitle = Get<TextBlock>(page, "LibraryTitle");
@@ -241,7 +242,7 @@ internal sealed partial class ShellNavigationProbe
             });
             page = NavigateLibrary(frame, fixture.LibraryFolder("文件夹", "jf-folder"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            Require(page.ViewModel.IsJellyfinListPage && page.ViewModel.IsFolderDrillDown,
+            Require(page.ViewModel.UsesListLayoutPage && page.ViewModel.IsFolderDrillDown,
                 "Jellyfin 文件夹页没有走 list 组件");
             Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Collapsed,
                 "Jellyfin 文件夹页仍显示页内标题");

@@ -29,7 +29,7 @@ methods = [
     between(text, '    private void ShowDanmakuMatchFailureNotice(', '\n}'),
 ]
 
-interaction_source = source.with_name('PlayerViewModel.Interaction.cs')
+interaction_source = source.with_name('PlayerViewModel.InputRecovery.cs')
 interaction = interaction_source.read_text(encoding='utf-8')
 methods += [
     between(interaction, '    internal readonly record struct InteractionContext(', '    internal bool IsCurrentInteraction('),

@@ -8,6 +8,28 @@ internal static class DevelopmentStructureTests
     private const int MaxViewModelLines = 2000;
     private const int MaxMainViewModelLines = 1200;
 
+    // 180 天热点矩阵的 Top 8 类型族：按类型总行数冻结，不能靠继续拆 partial 绕开单文件预算。
+    // 预算只在测试中维护；新增复杂功能须抽成持有独立状态的无 UI 协作者，而不是加到这些类型上。
+    private static readonly (string Name, string Folder, int Lines)[] FamilyBudgets =
+    [
+        ("DetailPage", "Views", 5240),
+        ("ShellPage", "Views", 6513),
+        ("SettingsViewModel", "ViewModels", 6003),
+        ("PlayerViewModel", "ViewModels", 7930),
+        ("PlayerPage", "Views", 14599),
+        ("DetailViewModel", "ViewModels", 5207),
+        ("LibraryPage", "Views", 3882),
+        ("LibraryViewModel", "ViewModels", 5268)
+    ];
+
+    // 这三族已明确停止新增 partial 文件；行总数与文件数一起冻结。
+    private static readonly (string Name, string Folder, int Files)[] PartialFileCaps =
+    [
+        ("DetailPage", "Views", 16),
+        ("ShellPage", "Views", 20),
+        ("SettingsViewModel", "ViewModels", 19)
+    ];
+
     internal static void Register()
     {
         Test("开发结构：核心库只集中区域、文本和 JSON 框架引用，独立编译源码保留自身导入", () =>
@@ -32,7 +54,7 @@ internal static class DevelopmentStructureTests
                 ("Controls.Primitives", "ShellNavigationProbe.DanmakuSend.cs"),
                 ("Hosting", "Views/DetailPage.StickyHeader.cs"),
                 ("Input", "ShellNavigationProbe.AniBt.cs"),
-                ("Media.Animation", "Views/BrowsePresentation.cs"),
+                ("Media.Animation", "Presentation/BrowsePresentation.cs"),
                 ("Media.Imaging", "Media/BannerBackdropCache.cs"),
                 ("Navigation", "Views/DashboardPage.xaml.cs")
             })
@@ -46,6 +68,50 @@ internal static class DevelopmentStructureTests
             Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()
                 .Any(reference => reference.Name is "Microsoft.WinUI" or "Microsoft.WindowsAppRuntime"));
         });
+        Test("开发结构：Shell 只保留实际消费的 CommunityToolkit 包", () =>
+        {
+            var project = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Momoka.Shell.csproj"));
+            Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.Primitives", project);
+            Assert.DoesNotContain("CommunityToolkit.WinUI.Controls.SettingsControls", project);
+            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Animations\" Version=\"8.2.251219\" />", project);
+            Assert.Contains("<PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.2.251219\" />", project);
+            Assert.Contains("<PackageReference Include=\"Microsoft.WindowsAppSDK\" Version=\"1.6.250108002\" ExcludeAssets=\"all\" PrivateAssets=\"all\" />", project);
+            Assert.False(project.Contains("上面三个 Toolkit 包", StringComparison.Ordinal), "依赖注释不能残留已卸载的三个 Toolkit 包说法");
+        });
+        Test("开发结构：容器单例释放归属写入架构总览与 Shell 架构参考", () =>
+        {
+            var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
+            Assert.Contains("App.OnWindowClosed", overview);
+            Assert.Contains("_container.Dispose()", overview);
+            Assert.Contains("ScrobblingService.Stop()", overview);
+            Assert.Contains("IAsyncDisposable", overview);
+            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            Assert.Contains("container owns singleton disposal", reference);
+            Assert.Contains("ScrobblingService.Stop()", reference);
+            Assert.Contains("DandanPlayClient", reference);
+        });
+        Test("开发结构：多后端端口边界与命名空间环基线写入架构文档与守卫说明", () =>
+        {
+            var rules = File.ReadAllText(Path.Combine(Root(), "docs", "rules", "架构与代码规范.md"));
+            Assert.Contains("基线 13", rules);
+            Assert.Contains("MediaBackendPorts.cs", rules);
+            Assert.Contains("Momoka.Media", rules);
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            Assert.Contains("MediaBackendPorts.cs", map);
+            Assert.Contains("MediaBackendProvider.cs", map);
+            Assert.Contains("Momoka.Media", map);
+            var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
+            Assert.Contains("MediaBackendPorts.cs", overview);
+            Assert.Contains("基线为 13", overview);
+            var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
+            Assert.Contains("baseline of 13", reference);
+            Assert.Contains("MediaBackendPorts.cs", reference);
+            var cases = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "ArchitectureCases.cs"));
+            Assert.Contains("双向环计数不超过基线（13）", cases);
+            Assert.Contains("ResideInNamespaceMatching(\"^Momoka\\\\.Emby$\")", cases);
+            var readme = File.ReadAllText(Path.Combine(Root(), "tests", "Momoka.ArchitectureTests", "README.md"));
+            Assert.Contains("基线（13）", readme);
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");
@@ -56,6 +122,66 @@ internal static class DevelopmentStructureTests
                 Assert.True(lines <= MaxViewModelLines,
                     $"{Path.GetFileName(file)} 有 {lines} 行，超过 ViewModel 预算 {MaxViewModelLines}；请按责任拆 partial");
             }
+        });
+        Test("开发结构：Top 8 类型族总行数不超过冻结基线", () =>
+        {
+            foreach (var (name, folder, budget) in FamilyBudgets)
+            {
+                var files = FamilyFiles(name, folder);
+                Assert.True(files.Length > 0, $"{name} 类型族没有源文件");
+                var lines = files.Sum(file => File.ReadAllLines(file).Length);
+                Assert.True(lines <= budget,
+                    $"{name} 类型族共 {lines} 行（{files.Length} 个文件），超过冻结基线 {budget}；"
+                    + "新增复杂功能必须抽成无 UI 协作者，不能继续往这个类型族堆 partial");
+            }
+        });
+        Test("开发结构：DetailPage/ShellPage/SettingsViewModel 不再新增 partial 文件", () =>
+        {
+            foreach (var (name, folder, cap) in PartialFileCaps)
+            {
+                var files = FamilyFiles(name, folder);
+                Assert.True(files.Length <= cap,
+                    $"{name} 类型族现有 {files.Length} 个文件，超过上限 {cap}；禁止继续给这个类型堆 partial");
+            }
+        });
+        Test("开发结构：使用编译期源码切片的测试工程不超过 20 个", () =>
+        {
+            var projects = Directory.GetFiles(Path.Combine(Root(), "tests"), "*.csproj", SearchOption.AllDirectories)
+                .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .Where(path => File.ReadAllText(path).Contains("RoslynCodeTaskFactory", StringComparison.Ordinal))
+                .ToArray();
+            // ProbeFinalizationTests 只切探针源码；其余才是拖慢重构的生产文件切片工程。
+            var productionSlices = projects
+                .Where(path => !path.EndsWith("Momoka.ProbeFinalizationTests.csproj", StringComparison.Ordinal))
+                .ToArray();
+            Assert.True(productionSlices.Length < 20,
+                $"生产源码切片测试工程有 {productionSlices.Length} 个，超过目标上限 19；"
+                + "被切片的逻辑应提炼为可直引分部或独立无 UI 协作者，转为常规编译引用测试");
+        });
+        Test("开发结构：Shell 页面层的后端产品判断收口到能力视图（不超过 50 行）", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var kindPattern = new System.Text.RegularExpressions.Regex(@"\b(ServerKind|IsFnNas|IsJellyfin|IsPlex|IsFnMusic)\b");
+            var hits = new List<string>();
+            foreach (var folder in new[] { "ViewModels", "Views" })
+                foreach (var file in Directory.GetFiles(Path.Combine(shell, folder), "*.cs"))
+                    foreach (var (number, code) in CodeLines(file))
+                        if (kindPattern.IsMatch(code)) hits.Add($"{folder}/{Path.GetFileName(file)}:{number}: {code.Trim()}");
+            Assert.True(hits.Count <= 50,
+                $"Shell ViewModels/Views 仍有 {hits.Count} 行后端产品判断，超过上限 50；页面逻辑应读取能力位而不是比较产品：\n"
+                + string.Join("\n", hits));
+        });
+        Test("开发结构：LibraryViewModel 不再直接判断后端产品名", () =>
+        {
+            var directory = Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels");
+            var kindPattern = new System.Text.RegularExpressions.Regex(@"\bIs(FnNas|Plex|Jellyfin|FnMusic)\b");
+            var hits = new List<string>();
+            foreach (var file in Directory.GetFiles(directory, "LibraryViewModel*.cs"))
+                foreach (var (number, code) in CodeLines(file))
+                    if (kindPattern.IsMatch(code)) hits.Add($"{Path.GetFileName(file)}:{number}: {code.Trim()}");
+            Assert.True(hits.Count == 0,
+                "LibraryViewModel 仍直接判断后端产品名，应改为读取能力视图：\n" + string.Join("\n", hits));
         });
         Test("开发结构：三个大页面主文件保持在 1200 行以内", () =>
         {
@@ -191,6 +317,39 @@ internal static class DevelopmentStructureTests
                 Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
         });
     }
+
+    // 跳过整行与块注释，并去掉行尾注释；用于统计源码里真正参与判断的后端产品标识。
+    private static IEnumerable<(int Number, string Code)> CodeLines(string file)
+    {
+        var inBlock = false;
+        var lines = File.ReadAllLines(file);
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var trimmed = lines[index].Trim();
+            if (inBlock)
+            {
+                if (trimmed.Contains("*/", StringComparison.Ordinal)) inBlock = false;
+                continue;
+            }
+            if (trimmed.StartsWith("/*", StringComparison.Ordinal))
+            {
+                if (!trimmed.Contains("*/", StringComparison.Ordinal)) inBlock = true;
+                continue;
+            }
+            if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("*", StringComparison.Ordinal)) continue;
+            var comment = trimmed.IndexOf("//", StringComparison.Ordinal);
+            yield return (index + 1, comment >= 0 ? trimmed[..comment] : trimmed);
+        }
+    }
+
+    private static string[] FamilyFiles(string name, string folder) =>
+        Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", folder), "*.cs")
+            .Where(path =>
+            {
+                var stem = Path.GetFileNameWithoutExtension(path);
+                return stem == name || stem.StartsWith(name + ".", StringComparison.Ordinal);
+            })
+            .ToArray();
 
     private static IEnumerable<string> BacktickedPaths(string text)
     {

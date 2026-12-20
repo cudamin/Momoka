@@ -1,3 +1,5 @@
+using Momoka.Shell.Views;
+
 namespace Momoka.PlayerExitHandoffTests;
 
 /// <summary>

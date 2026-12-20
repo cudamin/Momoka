@@ -283,7 +283,9 @@ public sealed class EmbySession : IDisposable
             await scope.ExecuteAsync(async (client, token) =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var freshToken = await client.FnNas.ChangePasswordAsync(client.FnNasConnection, newPassword, token).ConfigureAwait(false);
+                var freshToken = await (client.BackendSession?.Management
+                    ?? throw new NotSupportedException("该账号不是飞牛影视账号"))
+                    .ChangePasswordAsync(newPassword, token).ConfigureAwait(false);
                 lock (_lifecycleGate)
                 {
                     if (!CanCommit(scope.Key, generation) || !IsAvailable(scope)
@@ -635,8 +637,7 @@ public sealed class EmbySession : IDisposable
     private static async Task<T> InvokeAsync<T>(EmbyClient client, Func<EmbyClient, CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
     {
         try { return await operation(client, cancellationToken).ConfigureAwait(false); }
-        catch (Momoka.FnNas.FnNasApiException error) { throw Momoka.FnNas.FnNasMediaAdapter.Translate(error); }
-        catch (Momoka.Plex.PlexApiException error) { throw Momoka.Plex.PlexMediaAdapter.Translate(error); }
+        catch (MediaBackendException error) { throw error.Translate(); }
     }
 
     // Called under the lifecycle lock. Permission probes can replace Client while retaining authentication.
@@ -725,8 +726,9 @@ public sealed class EmbySession : IDisposable
             // A saved FnMusic profile may still contain the NAS gateway root. Probe its normalized
             // music mount directly so an independently installed video application cannot replace it.
             info = connection.IsFnMusic
-                ? await Momoka.FnMusic.FnMusicMediaAdapter.DetectAsync(_http.FnMusicClient,
-                    connection.ApiBase.AbsoluteUri, cancellationToken).ConfigureAwait(false)
+                ? await (MediaBackends.Provider.Authentication(MediaServerKind.FnMusic, _http, connection.Device)
+                    ?? throw new NotSupportedException("当前服务器不支持飞牛音乐"))
+                    .DetectAsync(connection.ApiBase.AbsoluteUri, cancellationToken).ConfigureAwait(false)
                 : connection.IsProbedProduct
                 ? await Gateway.DetectAsync(address, cancellationToken).ConfigureAwait(false)
                 : await Gateway.DetectEmbyFamilyAsync(address, cancellationToken).ConfigureAwait(false);

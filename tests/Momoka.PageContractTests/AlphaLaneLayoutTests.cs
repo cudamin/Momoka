@@ -250,6 +250,11 @@ internal static class AlphaLaneLayoutTests
         if (relativePath.StartsWith("src/Momoka.Shell/ViewModels/", StringComparison.Ordinal)
             && relativePath.EndsWith("ViewModel.cs", StringComparison.Ordinal))
             return TestHarness.ViewModelSource(RepositoryRoot(), Path.GetFileName(relativePath));
+        if (relativePath == "src/Momoka.Shell/Views/LibraryPage.xaml.cs")
+            return string.Join("\n",
+                File.ReadAllText(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/LibraryPage.Header.cs")),
+                File.ReadAllText(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/LibraryPage.SearchLifecycle.cs")),
+                File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath)));
         return File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath));
     }
 

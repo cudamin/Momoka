@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Momoka.Media;
 
 namespace Momoka.Emby;
 
@@ -219,6 +220,10 @@ public sealed record EmbyConnection(
 
     /// <summary>合集管理独立于删除媒体和管理服务器；null 为尚未确认。</summary>
     public bool? CanManageCollections { get; init; }
+
+    /// <summary>这一连接的服务器能力视图；页面与服务据此决定功能显隐，不直接比较产品。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ServerCapabilitiesProfile Capabilities => ServerCapabilitiesProfile.For(this);
 
     public bool IsJellyfin => ServerKind == MediaServerKind.Jellyfin;
     public bool IsFnNas => ServerKind == MediaServerKind.FnNas;

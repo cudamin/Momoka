@@ -133,7 +133,7 @@ namespace Microsoft.UI.Xaml.Media
     }
 }
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.Presentation
 {
     internal static class BrowsePresentation
     {
@@ -146,6 +146,10 @@ namespace Momoka.Shell.Views
             return Ready;
         }
     }
+}
+
+namespace Momoka.Shell.Views
+{
     internal sealed class ImageArrivalFade(Microsoft.UI.Xaml.Controls.Image image) : IDisposable
     {
         internal static int Living { get; private set; }

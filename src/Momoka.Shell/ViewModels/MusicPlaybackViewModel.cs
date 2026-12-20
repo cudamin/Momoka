@@ -13,6 +13,7 @@ using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -228,7 +229,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
                 Title = item.Name;
                 Subtitle = MusicCatalog.Subtitle(item);
                 Favorite = item.UserData?.IsFavorite == true;
-                FavoriteVisibility = scope.Connection.IsPlex ? Visibility.Collapsed : Visibility.Visible;
+                FavoriteVisibility = scope.Connection.Capabilities.UsesSectionCatalog ? Visibility.Collapsed : Visibility.Visible;
                 Preparing = true;
                 Paused = false;
                 Position = 0;
@@ -352,7 +353,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         if (_favoriteBusy || _queue.Index < 0 || _intent is not { } owner || _loadingQueue) return false;
         var item = _queue.Items[_queue.Index];
         var scope = item.Source;
-        if (scope is not { IsAvailable: true } || scope.Connection.IsPlex || !ReferenceEquals(item, CurrentItem)) return false;
+        if (scope is not { IsAvailable: true } || scope.Connection.Capabilities.UsesSectionCatalog || !ReferenceEquals(item, CurrentItem)) return false;
         var trackVersion = _trackVersion;
         var requested = !Favorite;
         _favoriteBusy = true;

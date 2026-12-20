@@ -22,6 +22,7 @@ using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Windowing;
 using Momoka.Updates;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -865,7 +866,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
         StopStartup();
-        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Dispose();
+        // 仅停止新场次并取消进行中同步；容器单例的最终 Dispose 归 App.OnWindowClosed 的容器释放。
+        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Stop();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
         _aggregateLoads.Cancel();
@@ -880,7 +882,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             MusicPlayer.Release();
             MusicBar.Release();
             await Music.StopAsync();
-            Music.Dispose();
+            // 事件已解绑、播放已停止；MusicPlaybackViewModel 单例由容器统一 Dispose，Shell 不越权释放。
         }
         if (_services?.GetService<Momoka.Shell.Services.SubtitleTranslationController>() is { } translation)
         {
@@ -1822,7 +1824,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         if (item.PlexRelation is { } relation)
         {
-            if (item.Source?.Connection.IsPlex != true || !relation.IsValid) return;
+            if (item.Source?.Connection.Capabilities.UsesSectionCatalog != true || !relation.IsValid) return;
             OpenChild(LibraryRequest.ForPlexRelation(_services, item));
             return;
         }
@@ -1849,8 +1851,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 身份（见 EmbyPerson.DisplayWithoutIdentity），走不到这里。
         if (item.Type == EmbyItemType.Person)
         {
-            var kind = item.Source?.Connection.ServerKind ?? _session?.Connection?.ServerKind;
-            if (kind is MediaServerKind.Emby or MediaServerKind.Jellyfin)
+            var capabilities = item.Source?.Connection.Capabilities ?? _session?.Connection?.Capabilities ?? ServerCapabilitiesProfile.Default;
+            if (capabilities.SupportsPersonNavigation)
             {
                 OpenPerson(PersonRequest.For(_services, item));
                 return;

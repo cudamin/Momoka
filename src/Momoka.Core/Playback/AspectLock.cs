@@ -1,3 +1,5 @@
+using Momoka.Infrastructure;
+
 namespace Momoka.Playback;
 
 /// <summary>
@@ -15,14 +17,6 @@ public enum ResizeEdge
     Bottom = 6,
     BottomLeft = 7,
     BottomRight = 8
-}
-
-/// <summary>A window rectangle in screen pixels, in <c>RECT</c>'s own field order.</summary>
-public readonly record struct WindowBounds(int Left, int Top, int Right, int Bottom)
-{
-    public int Width => Right - Left;
-
-    public int Height => Bottom - Top;
 }
 
 /// <summary>

@@ -118,8 +118,9 @@ public sealed class ItemBatchService
             {
                 try
                 {
-                    var data = await source.ExecuteAsync((client, token) => client.GetPlexUserDataAsync(entry.Item.Id, token),
-                        CancellationToken.None).ConfigureAwait(true);
+                    var data = await source.ExecuteAsync((client, token) => client.BackendSession is { } backend
+                        ? backend.Detail.GetUserDataAsync(entry.Item.Id, token)
+                        : Task.FromResult<EmbyUserData?>(null), CancellationToken.None).ConfigureAwait(true);
                     result = result with { RefreshedUserData = data };
                     refreshed?.Invoke(result);
                 }

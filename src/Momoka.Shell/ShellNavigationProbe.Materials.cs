@@ -7,6 +7,7 @@ using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 

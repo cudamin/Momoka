@@ -18,7 +18,7 @@ public sealed partial class HomeViewModel
     private void StartFnNasTasks()
     {
         var visit = _visit;
-        var eligible = _sources.Where(source => source.Connection.IsFnNas && source.IsAvailable && source.IsAdministrator == true).ToArray();
+        var eligible = _sources.Where(source => source.Connection.Capabilities.UsesNativeLayout && source.IsAvailable && source.IsAdministrator == true).ToArray();
         _fnNasTasks.Attach(eligible, key =>
         {
             if (Volatile.Read(ref _visit) == visit) OnFnNasDirectoryChanged(key);
@@ -27,7 +27,7 @@ public sealed partial class HomeViewModel
         if (_taskPermissionsChanged is not null) _session.PermissionsChanged -= _taskPermissionsChanged;
         _taskPermissionsChanged = (_, scope) =>
         {
-            if (!scope.Connection.IsFnNas) return;
+            if (!scope.Connection.Capabilities.UsesNativeLayout) return;
             _dispatcher?.Post(() =>
             {
                 if (visit == _visit && Live) StartFnNasTasks();
@@ -54,7 +54,7 @@ public sealed partial class HomeViewModel
     private async Task RefreshFnNasDirectoryAsync(string sourceKey)
     {
         var scope = _sources.FirstOrDefault(source => source.Key == sourceKey);
-        if (!Live || scope is not { IsAvailable: true, IsAdministrator: true } || !scope.Connection.IsFnNas) return;
+        if (!Live || scope is not { IsAvailable: true, IsAdministrator: true } || !scope.Connection.Capabilities.UsesNativeLayout) return;
         if (Busy || _watchBusy || _directoryBusy)
         {
             OnFnNasDirectoryChanged(sourceKey);

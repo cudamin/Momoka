@@ -67,8 +67,12 @@ internal static class DashboardConsoleTests
         });
     }
 
-    private static string DashboardSource() =>
-        File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DashboardPage.xaml.cs"));
+    private static string DashboardSource()
+    {
+        var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+        return File.ReadAllText(Path.Combine(views, "DashboardPage.xaml.cs"))
+            + "\n" + File.ReadAllText(Path.Combine(views, "DashboardPage.Navigation.cs"));
+    }
 
     /// <summary>从一个方法签名截到下一个方法签名之前；只用于读源码契约。</summary>
     private static string Section(string source, string signature)

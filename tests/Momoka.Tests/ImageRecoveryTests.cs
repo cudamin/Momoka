@@ -190,7 +190,7 @@ internal static class ImageRecoveryTests
             await CardImageFixture.UntilAsync(() => PosterLoader.Calls.Count == 2, "new decode not started");
             old.Fail(new IOException("obsolete decode IO"));
             await initial;
-            var failed = typeof(Momoka.Shell.Views.CardItem).GetField("_failedAt",
+            var failed = typeof(Momoka.Shell.Presentation.CardItem).GetField("_failedAt",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             Assert.Equal(default(DateTime), (DateTime)failed.GetValue(fixture.Card)!, "已取消旧任务不应更新失败冷却");
             PosterLoader.Calls[1].Complete();

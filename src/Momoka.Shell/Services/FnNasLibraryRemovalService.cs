@@ -11,7 +11,7 @@ public sealed class FnNasLibraryRemovalService(RemovedMedia removed)
     private readonly ConcurrentDictionary<string, List<Removal>> _confirmed = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HashSet<(string Library, string Path)>> _restored = new(StringComparer.Ordinal);
 
-    internal static bool CanManage(EmbySessionScope scope) => scope.IsAvailable && scope.Connection.IsFnNas && scope.IsAdministrator == true;
+    internal static bool CanManage(EmbySessionScope scope) => scope.IsAvailable && scope.Connection.Capabilities.UsesNativeLayout && scope.IsAdministrator == true;
 
     internal async Task<FnNasRemovalReceipt> RemoveAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<FnNasVersion> versions,
         string? mediaGuid, CancellationToken cancellationToken = default)

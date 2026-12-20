@@ -16,6 +16,7 @@ using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 
@@ -914,76 +915,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
     }
 
-    public void Release()
-    {
-        if (_released) return;
-        EndSelectionImmediately();
-        if (_session is { } batchSession)
-        {
-            batchSession.PermissionsChanged -= OnBatchPermissionsChanged;
-            batchSession.SourcesChanged -= OnBatchSourcesChanged;
-        }
-        // Frame caches one instance per page type. Non-root, incomplete and oversized pages must not
-        // turn search/results or unbounded card histories into an application-lifetime cache.
-        if (!ViewModel.NavigationReuseEligible || ViewModel.WindowStart > 0 || ContentScrollOffset > 1)
-            NavigationCacheMode = NavigationCacheMode.Disabled;
-        _timing = null;
-        _released = true;
-        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
-        ResetWallReveal();
-        if (_moviePilot is { } moviePilot) moviePilot.AvailabilityChanged -= OnMoviePilotAvailabilityChanged;
-        _moviePilot = null;
-        if (_settings is { } settings) settings.Settings.MoviePilot.AniBtChanged -= OnAniBtSettingChanged;
-        CancelTyping();
-        DetachSearchTextBox();
-        _navigation++;
-        SearchSitePicker.ClosePopup();
-        if (_request is { } request)
-        {
-            if (!_waitingForNavigationFrame)
-            {
-                RememberScrollAnchor(allowReleased: true);
-                request.ScrollOffset = ContentScrollOffset;
-                request.LoadedCount = ViewModel.LoadedCount;
-            }
-            if (request.IsSearch)
-            {
-                request.SearchTerm = ViewModel.SearchText;
-                request.SearchSource = SearchSource;
-                if (_moviePilotPanel is { } panel)
-                {
-                    var snapshot = panel.ViewModel.Capture();
-                    request.MoviePilotSearch = snapshot is not null
-                        && string.Equals(snapshot.Term, request.SearchTerm.Trim(), StringComparison.Ordinal) ? snapshot : null;
-                    request.MoviePilotScrollOffset = request.MoviePilotSearch is not null ? panel.ScrollOffset : 0;
-                }
-            }
-        }
-        _waitingForNavigationFrame = false;
-        UpdateLoadingPosters();
-        StopViewSwitch();
-        ViewModel.Cancel();
-        _pendingAnchor = null;
-        _pendingScroll = null;
-        _restoringAnchor = false;
-        ViewModel.ReleaseSearchPosters();
-        _filterPane?.Dismiss();
-        // 离开这一页不播淡出：把两层的值复位，回来时看到的仍是原来那一档。
-        _filterScrimMotion?.Collapse();
-        _filterMotion?.Collapse();
-        CloseSettings(animated: false);
-        StopSourcePin();
-        _moviePilotPanel?.Release();
-        _moviePilotResources?.Release();
-        _moviePilotSubtitles?.Release();
-        _aniBtPanel?.Release();
-    }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        Release();
-        base.OnNavigatedFrom(e);
-    }
 
     private void UpdateLoadingPosters()
     {
@@ -1035,7 +967,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         ThemeHost.Changed -= UpdateTabColors;
         ThemeHost.Changed += UpdateTabColors;
         UpdateTabColors(ThemeHost.Current);
-        if (ViewModel.IsFnNas && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
+        if (ViewModel.UsesNativeLayout && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -1129,182 +1061,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// 这一让只能落在卡片墙的右内边距上：让出「栏宽 + 空档」（<see cref="AlphaReserve"/>），栏收起时回到
     /// 页面原有的右侧留白。卡片墙改了 Padding 要当场重算格宽，商店表格由视口 SizeChanged 重算画布。
     /// </summary>
-    private void ApplyAlphaResize()
-    {
-        // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
-        var shown = ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn;
-        var right = shown ? Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve : _storeInset ?? _lanePadding.Right;
-        // 商店表格从滚动视口留白，让横向滚动经过的列始终留在字母栏左侧。
-        var insetTable = _storeInset.HasValue && ViewModel.View == LibraryView.Table && !ViewModel.IsBrowseIndex;
-        var wanted = new Thickness(_lanePadding.Left, _lanePadding.Top, insetTable ? 0 : right, _lanePadding.Bottom);
-        var tableMargin = new Thickness(0, 0, insetTable ? right : 0, 0);
-        if (CardWall.Padding.Equals(wanted) && TableScroll.Margin.Equals(tableMargin)) return;
-
-        CardWall.Padding = wanted;
-        TableScroll.Margin = tableMargin;
-        RefreshWallMetrics();
-    }
-
-    /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>
-    private void ApplyHeaderLayout()
-    {
-        if (_attaching) return;
-
-        var width = HeaderLayout.ActualWidth;
-        if (width <= 0) return;
-        HeaderApplies++;
-
-        var search = _request?.IsSearch == true;
-        var sectionLibrary = ViewModel.IsSectionLibrary;
-        var folderDrillDown = ViewModel.IsFolderDrillDown;
-        // 飞牛库根：只留筛选、排序、布局，摆到左上角（2026-11-01 用户令，照官网页端）。
-        var fnNasRoot = ViewModel.IsFnNas && !folderDrillDown && !search;
-        // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
-        var jellyfinList = ViewModel.IsJellyfinListPage;
-        var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
-        // 截图整理仅保留 Emby/Jellyfin 继续观看的小标题与紧凑留白，其他页面沿用原版。
-        var compactResume = !search && _request?.Row == HomeLayout.HomeRowTarget.Resume
-            && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
-        // 分区库（Emby／Jellyfin／飞牛）的头部有一批只在特定状态下出现的行：浏览分组、筛选条、状态条、
-        // 搜索分类栏、飞牛的筛选面板。Grid 的 RowSpacing 连收起的行也照算，工具栏到封面因此空出 100 像素。
-        // 这一档把这些间距改由元素自己的外边距表达：行收起就一个像素不占，显示时仍是原来的 12／16。
-        // 文件夹下钻页同理：页内大标题收起，工具条是头部唯一的一行。Jellyfin list 页没有分区签，
-        // 也不该被 Grid 里那两行空位撑出百来像素的空白，所以同样改由外边距控制。
-        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume;
-        var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
-        var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
-        // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
-        pageMargin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
-            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList ? new Thickness(20) : pageMargin;
-        var storeInset = StoreContentInset;
-        PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
-        PageRoot.RowSpacing = search ? 0 : contentPage ? 4 : headerByMargin ? 0 : 20;
-        HeaderGrid.RowSpacing = search || contentPage || headerByMargin ? 0 : 16;
-        HeaderLayout.RowSpacing = search || headerByMargin ? 0 : sectionLibrary ? 12 : 20;
-        ((Grid)UpcomingScroll.Parent).RowSpacing = search || contentPage || headerByMargin ? 0 : 16;
-        SearchCategoriesScroll.Margin = search ? new Thickness(0, 0, 0, 12) : new Thickness(0);
-        LibrarySectionsSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-        ToolbarSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-        LibraryBrowseGroup.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-        LibraryFilterChips.Margin = headerByMargin ? new Thickness(0, 16, 0, 0) : new Thickness(0);
-        // 飞牛的筛选面板也在头部那一列里，但它有自己的 4 像素下边距；展开时补 16 上边距，
-        // 收起时整行不占位置。
-        FnNasFilterPanel.Margin = headerByMargin ? new Thickness(0, 16, 0, 4) : new Thickness(0, 0, 0, 4);
-        // 搜索页没有标题和外卡；间距放在可见内容上，收起状态行不会留下空槽。
-        var searchGap = search ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-        var contentMargin = headerByMargin ? contentGap : searchGap;
-        // 与详情页一样，滚动视口一直铺到页面右沿；安全留白由滚动内容提供。
-        EmbyContent.Margin = new Thickness(0, contentMargin.Top, -PageRoot.Margin.Right, contentMargin.Bottom);
-        ApplyResultInsets(storeInset);
-        ApplySearchPanelMargins(searchGap);
-        LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
-            : headerByMargin ? contentGap : searchGap;
-        // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
-        // 页内不再重复一道大标题；标题收起后工具条独占头部，居中摆放。
-        LibraryTitle.Visibility = search || folderDrillDown ? Visibility.Collapsed : Visibility.Visible;
-        // 库页左上角标题一律是 Emby 媒体库那一档（2026-11-12 用户令：参考 emby 媒体库左上角标题的大小，
-        // 统一其他库左上角标题的大小）。从前分类库、飞牛库根、Jellyfin list 与继续观看会落到分区库那一档
-        // （36 → 20，2026-11-01 用户令），同一个库名在不同页面大小不一。档位只由 EgPageTitleStyle 决定，
-        // 页面差异仍由下面的间距与对齐表达。
-        LibraryTitle.Style = (Style)Application.Current.Resources["EgPageTitleStyle"];
-        LibrarySectionsSurface.MaxWidth = width;
-        LibrarySectionsSurface.HorizontalAlignment = HorizontalAlignment.Center;
-        Grid.SetRow(LibrarySectionsSurface, 1);
-        Grid.SetColumn(LibrarySectionsSurface, 0);
-        Grid.SetColumnSpan(LibrarySectionsSurface, 2);
-        ToolbarSurface.HorizontalAlignment = search ? HorizontalAlignment.Right
-            : fnNasRoot ? HorizontalAlignment.Left
-            : sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Toolbar.CenterRows = !fnNasRoot && (sectionLibrary || folderDrillDown || jellyfinList);
-        Grid.SetRow(SearchSurface, search ? 0 : 1);
-        Grid.SetRow(LibraryTitle, 0);
-        Grid.SetColumnSpan(LibraryTitle, search ? 1 : 2);
-        Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNasRoot ? 1 : sectionLibrary ? 2 : 1);
-        LibraryTitle.MaxWidth = width;
-        ToolbarSurface.MaxWidth = width;
-        if (!search) return;
-
-        var formWidth = Math.Min(900, width);
-        SourceTabs.Visibility = ViewModel.MoviePilotTabsVisibility;
-        // 资源与字幕两格都要站点入口：字幕接口同样按站点范围搜（2026-11-23 用户令「搜索字幕也要能选站点」）。
-        SearchSitePicker.Visibility = SearchSource is 2 or 3 && SearchSourceAvailable ? Visibility.Visible : Visibility.Collapsed;
-        SearchSitePicker.MaxWidth = formWidth < 520 ? 108 : 180;
-        SearchSitePicker.SetCompact(SearchSitePicker.MaxWidth);
-        SearchSurface.Margin = new Thickness(0, 8, 0, 0);
-        ApplySearchPanelMargins(searchGap);
-        SearchSurface.Width = formWidth;
-        SearchSurface.MaxWidth = width;
-        SearchEntry.Width = formWidth;
-        // 间距放在可见来源栏上；第3行站点入口收起后不能留下 Grid 的额外行距。
-        SearchForm.RowSpacing = 0;
-        SourceTabs.Margin = SourceTabs.Visibility == Visibility.Visible
-            ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-        // 600：五个来源平分之后每格仍和原来的四格差不多宽，长标签不至于一上来就省略。
-        SourceTabs.Width = Math.Min(600, formWidth);
-        var visibleTabs = SourceTabs.Items.OfType<CommunityToolkit.WinUI.Controls.SegmentedItem>()
-            .Where(item => item.Visibility == Visibility.Visible).ToArray();
-        foreach (var item in visibleTabs)
-        {
-            // 五个来源始终保留；窄窗只缩短文案，不改查询来源或移走入口。
-            item.Width = item.MaxWidth = Math.Max(0, (SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length));
-            // 360 宽时五个来源平分后每格只有 69 DIP，4 DIP 的左右内边距会把「MP 订阅」挤出省略号；
-            // 窄档收到 2 DIP，标签仍用短文案，不换行也不截断。
-            var horizontalPadding = formWidth < 520 ? 2 : 8;
-            item.Padding = new Thickness(horizontalPadding, 2, horizontalPadding, 2);
-            if (item.Content is TextBlock label)
-            {
-                label.MaxWidth = Math.Max(0, item.MaxWidth - horizontalPadding * 2);
-                label.Text = SourceTabs.Items.IndexOf(item) switch
-                {
-                    1 => formWidth < 520 ? UiText.Translate("MP 订阅") : UiText.Translate("MoviePilot 订阅"),
-                    2 => formWidth < 520 ? UiText.Translate("MP 资源") : UiText.Translate("MoviePilot 资源"),
-                    3 => formWidth < 520 ? UiText.Translate("MP 字幕") : UiText.Translate("MoviePilot 字幕"),
-                    4 => "AniBT",
-                    _ => UiText.Translate("媒体库")
-                };
-            }
-        }
-    }
-
-    /// <summary>搜索页各段共用的内容边距；只拨已经建出来的面板。</summary>
-    private void ApplySearchPanelMargins(Thickness margin)
-    {
-        margin = new Thickness(margin.Left, margin.Top, -PageRoot.Margin.Right, margin.Bottom);
-        if (_moviePilotPanel is { } moviePilot) moviePilot.Margin = margin;
-        if (_moviePilotResources is { } resources) resources.Margin = margin;
-        if (_moviePilotSubtitles is { } subtitles) subtitles.Margin = margin;
-        if (_aniBtPanel is { } aniBt) aniBt.Margin = margin;
-    }
-
-    private double? StoreContentInset => _request?.IsSearch != true && _settings?.Settings.Ui.EnableImmersive == false
-        ? StorePageLayout.HorizontalInset(XamlRoot?.Size.Width ?? ActualWidth)
-        : null;
-
-    private void ApplyResultInsets(double? inset)
-    {
-        if (_storeInset == inset) return;
-        _storeInset = inset;
-
-        var right = inset ?? _lanePadding.Right;
-        var groupsMargin = new Thickness(0, 0, right, UpcomingGroups.Margin.Bottom);
-        RecommendedRows.Margin = FavoritesGroups.Margin = UpcomingGroups.Margin = groupsMargin;
-        LibraryBatchSurface.Margin = new Thickness(0, 0, inset ?? 0, 0);
-        UpcomingLoadingPanel.Margin = UpcomingRetryButton.Margin = LibraryBatchSurface.Margin;
-        var emptyMargin = LibraryEmptyPanel.Margin;
-        LibraryEmptyPanel.Margin = new Thickness(emptyMargin.Left, emptyMargin.Top,
-            emptyMargin.Left + (inset ?? 0), emptyMargin.Bottom);
-        Alpha.Margin = inset is double alphaInset
-            ? new Thickness(0, _alphaMargin.Top, alphaInset - Alpha.RailRightInset, _alphaMargin.Bottom)
-            : _alphaMargin;
-        ApplyAlphaResize();
-        ResizeUpcomingGroups();
-        ResizeFavoriteGroups();
-    }
-
-    private void ResizeUpcomingGroups() => ViewModel.ResizeUpcoming(UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right);
-
-    private void ResizeFavoriteGroups() => ViewModel.ResizeFavorites(FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right);
-
     /// <summary>官网页端的三件顺序：筛选、排序、布局。只对飞牛库根重排，其它服务器保持原顺序。</summary>
     private void ReorderFnNasToolbar()
     {
@@ -1718,12 +1474,12 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnFilterClicked(object sender, RoutedEventArgs e)
     {
         // 飞牛的筛选是工具栏下面展开的一条，不是 Emby 那块盖住整页的浮层。
-        if (ViewModel.IsFnNas)
+        if (ViewModel.UsesNativeLayout)
         {
             _ = ViewModel.ToggleFnNasFilterAsync();
             return;
         }
-        if (ViewModel.IsPlex)
+        if (ViewModel.UsesSectionCatalog)
         {
             _ = ViewModel.TogglePlexFilterAsync();
             return;
@@ -1782,7 +1538,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// </summary>
     internal void OpenFilter()
     {
-        if (ViewModel.IsPlex) { _ = ViewModel.TogglePlexFilterAsync(); return; }
+        if (ViewModel.UsesSectionCatalog) { _ = ViewModel.TogglePlexFilterAsync(); return; }
         PrepareFilterPanel();
         if (_capabilities is null) return;
 
@@ -1996,51 +1752,10 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     // 来源是用户明确选的分段，连接变化不能偷偷把 MP / AniBT 查询改成媒体库查询。
-    private int SearchSource
-    {
-        get => SourceTabs is null ? 0 : Math.Clamp(SourceTabs.SelectedIndex, 0, 4);
-    }
-
-    private bool SearchSourceAvailable => SearchSource == 0 || (_moviePilot?.Available == true
-        && (SearchSource != 4 || _settings?.Settings.MoviePilot.AniBtEnabled != false));
-
     private void CancelTyping()
     {
         _typing?.Cancel();
         _typing = null;
-    }
-
-    private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressSourceApply) return;
-        if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)
-        {
-            // 控件在落定过程中把导航时写进去的选择改回了第一项：钉回这次请求要显示的来源。
-            // 这里不能再走 ApplySource —— 那会把刚由请求触发的自动搜索／字幕读取当成「用户切走」收掉。
-            _suppressSourceApply = true;
-            try { SourceTabs.SelectedIndex = _requestedSource; }
-            finally { _suppressSourceApply = false; }
-            return;
-        }
-        // 指针按下或方向键已经先记下这是用户自己的选择；来源标签加载后补发的那一次不算，不播淡入。
-        var chosen = _sourceChosen;
-        _sourceChosen = true;
-        _pinningSource = false;
-        ResetSearchResultReveal();
-        ApplySource();
-        if (chosen) RevealSource();
-    }
-
-    /// <summary>
-    /// 用户换来源后，新露面的那一格（媒体库结果区、搜索面板那一格或恢复说明）从下方 6 DIP 淡入 150ms，
-    /// 与整面墙重新查询落定的那一段同档（2026-12-01 动效审查）。导航、来源标签加载补发与连接变化只走
-    /// <see cref="ApplySource"/>，不播。
-    /// </summary>
-    private void RevealSource()
-    {
-        FrameworkElement shown = !SearchSourceAvailable ? SearchUnavailableSurface
-            : SearchSource == 0 ? EmbyContent : SearchSourceHost;
-        HomeMotion.Reveal(shown, 0, 150, 6);
     }
 
     /// <summary>来源标签第一次真正落定（已加载且选中项就是这次请求的来源）就结束钉定窗口。</summary>
@@ -2334,76 +2049,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// 显隐、收起旧请求、按新来源改占位文案；把光标交给搜索框那一手在
     /// <see cref="OnSourceTabsPointerReleased"/>。
     /// </summary>
-    private void ApplySource()
-    {
-        CancelTyping();
-        SearchSitePicker.ClosePopup();
-        var source = SearchSource;
-        var available = SearchSourceAvailable;
-
-        // 先把要显示的那一格接上、再让别的收手。跨页跳来的自动搜索／字幕读取就在 Ensure 里消费 ——
-        // 提前 Release 会把刚发出去的那一趟取消掉（来源标签加载后补发的 SelectionChanged 会再走一遍这里）。
-        FrameworkElement? active = null;
-        if (available)
-        {
-            active = source switch
-            {
-                1 => EnsureMoviePilotPanel(),
-                2 => EnsureMoviePilotResources(),
-                3 => EnsureMoviePilotSubtitles(),
-                4 => EnsureAniBtPanel(),
-                _ => null
-            };
-        }
-        if (!ReferenceEquals(_moviePilotPanel, active)) _moviePilotPanel?.CancelSearch();
-        if (!ReferenceEquals(_moviePilotResources, active)) _moviePilotResources?.Release();
-        if (!ReferenceEquals(_moviePilotSubtitles, active)) _moviePilotSubtitles?.Release();
-        if (!ReferenceEquals(_aniBtPanel, active)) _aniBtPanel?.Release();
-
-        if (_moviePilotPanel is { } moviePilot)
-            moviePilot.Visibility = ReferenceEquals(moviePilot, active) ? Visibility.Visible : Visibility.Collapsed;
-        if (_moviePilotResources is { } resources)
-            resources.Visibility = ReferenceEquals(resources, active) ? Visibility.Visible : Visibility.Collapsed;
-        if (_moviePilotSubtitles is { } subtitles)
-            subtitles.Visibility = ReferenceEquals(subtitles, active) ? Visibility.Visible : Visibility.Collapsed;
-        if (_aniBtPanel is { } aniBt)
-            aniBt.Visibility = ReferenceEquals(aniBt, active) ? Visibility.Visible : Visibility.Collapsed;
-        EmbyContent.Visibility = source == 0 ? Visibility.Visible : Visibility.Collapsed;
-        // MoviePilot 网页端上次搜索的结果就是网页「资源搜索结果」页打开时看到的那一份。这一来源刚露面、
-        // 页上还没有结果、框里也没有待搜的词时把缓存铺出来；读取失败留在空态，不挡用户自己搜。
-        if (available && source == 2 && _moviePilotResources is { } cached && ViewModel.SearchText.Trim().Length == 0)
-            _ = cached.LoadCachedResultsAsync();
-        SearchUnavailableSurface.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
-        SearchUnavailableTitle.Text = source == 4 && _settings?.Settings.MoviePilot.AniBtEnabled == false
-            ? UiText.Translate("AniBT 尚未启用") : UiText.Translate("MoviePilot 尚未连接");
-        SearchUnavailableMessage.Text = source == 4 && _settings?.Settings.MoviePilot.AniBtEnabled == false
-            ? UiText.Translate("请在设置 → MoviePilot 中启用 AniBT；此入口会一直保留。")
-            : UiText.Translate("请在设置 → MoviePilot 中启用并连接服务，然后在这里继续搜索。");
-        ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility;
-        SearchInput.PlaceholderText = source switch
-        {
-            1 => UiText.Translate("输入关键词，按回车搜索可订阅的影视"),
-            2 => UiText.Translate("输入资源关键词，按回车搜索"),
-            3 => UiText.Translate("输入片名，按回车查找影片，再点一部查看字幕"),
-            4 => UiText.Translate("输入番剧名称，按回车搜索 AniBT"),
-            _ => ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible
-                ? UiText.Translate("搜索影片、节目、人物、合集和播放列表") : UiText.Translate("搜索媒体库中的影片、节目和单集")
-        };
-        ApplyHeaderLayout();
-        ViewModel.Cancel();
-        ViewModel.NoticeOpen = false;
-        if (_released) return;
-        if (source == 0)
-        {
-            ViewModel.Resume(reload: false);
-            ViewModel.SetEmbySourceActive(true);
-        }
-        else
-        {
-            ViewModel.SetEmbySourceActive(false);
-        }
-    }
-
     private void OnSearchCategoryChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (!_released && sender.SelectedItem?.Tag is string name && Enum.TryParse<LibrarySearchCategory>(name, out var category))
@@ -2437,27 +2082,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     /// <summary>面板上那颗 ✕，或者面板外面那片空位。收起面板层，回到原来的网格。</summary>
-    internal void CloseSettings() => CloseSettings(animated: true);
-
-    /// <summary>探针与页面释放用：不播淡出，立即收起。理由同 <see cref="CloseFilterImmediately"/>。</summary>
-    internal void CloseSettingsImmediately() => CloseSettings(animated: false);
-
-    private void CloseSettings(bool animated)
-    {
-        if (!animated)
-        {
-            _settingsScrimMotion?.Collapse();
-            _settingsMotion?.Collapse();
-            FinishSettingsClose();
-            return;
-        }
-
-        (_settingsScrimMotion ??= new SurfaceMotion(SettingsScrim)).Exit(120, 0);
-        if (_settingsPane is { } settings)
-            (_settingsMotion ??= new SurfaceMotion(settings)).Exit(140, 8, FinishSettingsClose);
-        else FinishSettingsClose();
-    }
-
     /// <summary>点面板外面。遮罩铺满整层，点它就是把面板收起来。</summary>
     private void OnSettingsScrimClicked(object sender, RoutedEventArgs e) => CloseSettings();
 

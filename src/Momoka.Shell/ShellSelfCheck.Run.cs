@@ -10,6 +10,7 @@ using Momoka.Services;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 using Momoka.Shell.Windowing;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
@@ -290,17 +291,7 @@ internal static partial class ShellSelfCheck
 
             // 设置窗口使用 Mica Base，普通状态直接显示系统云母；高对比或关闭透明时画布应为实色，
             // controller 是否连接与最终可见回退分开检查。
-            var micaSupported = MicaController.IsSupported();
-            var backdrop = shell.SettingsBackdrop;
-            var backdropOk = SettingsBackdropCheck.Matches(micaSupported, backdrop.Mica, backdrop.CanvasAlpha,
-                new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast,
-                new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled);
-            Check("设置窗口底材", backdropOk,
-                micaSupported
-                    ? $"窗口 {(backdrop.Mica ? "Mica Base" : "没有材质")}，画布 {backdrop.CanvasAlpha}/255"
-                    : backdrop.Mica
-                        ? "本机说不出支持 Mica，窗口却挂着材质"
-                        : $"本机不支持 Mica，已回退纯色底（画布 {backdrop.CanvasAlpha}/255）");
+            SettingsBackdropCheck.Report(shell.SettingsBackdrop, Check);
 
             // Put away before anything looks at the screen: everything past this point either samples the
             // display or photographs the shell, and a second window parked over the middle of the main one

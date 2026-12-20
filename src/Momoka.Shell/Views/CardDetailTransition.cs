@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
 

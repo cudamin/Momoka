@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Momoka.Infrastructure;
+using Momoka.Media;
 using Momoka.Playback;
 
 namespace Momoka.Emby;
@@ -625,7 +626,7 @@ public sealed class EmbyPerson
 {
     /// <summary>Local Plex tag navigation; never an Emby person id or a cloud URL.</summary>
     [JsonIgnore]
-    public Plex.PlexBrowseRelation? PlexRelation { get; set; }
+    public PlexBrowseRelation? PlexRelation { get; set; }
 
     /// <summary>Plex may supply a readable credit without a navigable tag identity.</summary>
     [JsonIgnore]
@@ -1010,11 +1011,11 @@ public sealed class EmbyItem
     public string? PlexPlaylistType { get; set; }
 
     [JsonIgnore]
-    public Plex.PlexBrowseRelation? PlexRelation { get; set; }
+    public PlexBrowseRelation? PlexRelation { get; set; }
 
     /// <summary>Genres retain the tag id supplied by this library alongside their readable names.</summary>
     [JsonIgnore]
-    public Dictionary<string, Plex.PlexBrowseRelation> PlexGenres { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, PlexBrowseRelation> PlexGenres { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>An unidentifiable credit is display content and cannot open a browse page.</summary>
     [JsonIgnore]

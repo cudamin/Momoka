@@ -7,6 +7,9 @@ using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Windows.Foundation;
+using Momoka.Shell.Presentation;
+using Momoka.FnNas;
+using Momoka.Plex;
 
 namespace Momoka.Shell.Views;
 
@@ -214,8 +217,7 @@ internal static partial class ItemCommands
                 var eligible = await scope.ExecuteAsync((client, token) =>
                     Momoka.AniBt.AniBtEligibility.ResolveAsync(client, original, token), lifetime.Token);
                 if (!CanContinue() || !eligible || lifetime.IsCancellationRequested || !scope.IsAvailable || !card.IsCurrent || card.Item.IdentityKey != original.IdentityKey || !shell.MoviePilotEnabled || !shell.AniBtEnabled) return;
-                var plan = ItemMenu.For(original, true, animeGenre: true,
-                    fnNas: scope.Connection.IsFnNas, plex: scope.Connection.IsPlex,
+                var plan = ItemMenu.For(original, scope.Connection.Capabilities, moviePilotEnabled: true, animeGenre: true,
                     aniBtScrapeAvailable: scope.IsCurrent,
                     moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
                     moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
@@ -285,7 +287,7 @@ internal static partial class ItemCommands
         // Keep an open menu from advertising a now-inapplicable action; reopening recomputes the rows.
         if (shell.MoviePilotEnabled && shell.AniBtEnabled && card.Scope is { IsAvailable: true } menuScope
             && Momoka.AniBt.AniBtEligibility.Supports(card.Item)
-            && ItemMenu.Supports(ItemCommand.AniBtScrape, menuScope.Connection.IsJellyfin, menuScope.Connection.IsFnNas, menuScope.Connection.IsPlex))
+            && ItemMenu.Supports(ItemCommand.AniBtScrape, menuScope.Connection.Capabilities))
         {
             var currentAtBuild = menuScope.IsCurrent;
             var open = false;
@@ -382,9 +384,8 @@ internal static partial class ItemCommands
             rows.Add(new MenuFlyoutSeparator());
         }
 
-        foreach (var row in ItemMenu.For(card.Item, shell.MoviePilotEnabled,
-            jellyfin: card.Scope?.Connection.IsJellyfin == true, fnNas: card.Scope?.Connection.IsFnNas == true,
-            plex: card.Scope?.Connection.IsPlex == true, aniBtScrapeAvailable: card.Scope?.IsCurrent == true,
+        foreach (var row in ItemMenu.For(card.Item, card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default,
+            moviePilotEnabled: shell.MoviePilotEnabled, aniBtScrapeAvailable: card.Scope?.IsCurrent == true,
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
@@ -535,8 +536,8 @@ internal static partial class ItemCommands
         Action<CardItem>? watched)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.ServerKind, card.Item)) return;
-        if (!ItemMenu.Supports(command, scope.Connection.IsJellyfin, scope.Connection.IsFnNas, scope.Connection.IsPlex)) return;
+        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
+        if (!ItemMenu.Supports(command, scope.Connection.Capabilities)) return;
         if ((ItemMenu.IsMoviePilot(command) || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.MoviePilotEnabled) return;
         if (command is (ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.AniBtEnabled) return;
         if (command is ItemCommand.MoviePilotDeleteRecord or ItemCommand.MoviePilotDeleteSource or ItemCommand.MoviePilotDeleteDestination
@@ -806,7 +807,7 @@ internal static partial class ItemCommands
         // 人物是唯一的例外：它的悬浮层不长收藏键（CanFavorite 仍按 TracksUserState 收着），
         // 但人物页和右键菜单上那一行是成立的。飞牛的人物只有 person_guid，没有可收藏的媒体条目，
         // 所以那一家仍拒绝。
-        var person = card.Item.Type == EmbyItemType.Person && !session.Connection.IsFnNas;
+        var person = card.Item.Type == EmbyItemType.Person && !session.Connection.Capabilities.UsesNativeLayout;
         if ((!card.CanFavorite && !person) || !session.IsAvailable || !session.Connection.SupportsFavorites) return;
 
         var item = card.Item;
@@ -875,11 +876,11 @@ internal static partial class ItemCommands
     private static async Task RefreshConfirmedUserStateAsync(EmbySessionScope scope, IShellActions shell, CardItem card,
         string identity, ItemUserStateOrder order, ItemUserStateOrder.Change change)
     {
-        if (!(scope.Connection.IsFnNas || scope.Connection.IsPlex && change.Watched)
+        if (!(scope.Connection.Capabilities.UsesNativeLayout || scope.Connection.Capabilities.UsesSectionCatalog && change.Watched)
             || !card.IsCurrent || card.Item.IdentityKey != identity) return;
         try
         {
-            var data = await scope.ExecuteAsync((client, token) => scope.Connection.IsPlex
+            var data = await scope.ExecuteAsync((client, token) => scope.Connection.Capabilities.UsesSectionCatalog
                     ? client.GetPlexUserDataAsync(card.Item.Id, token) : client.GetFnNasUserDataAsync(card.Item.Id, token),
                 CancellationToken.None).ConfigureAwait(true);
             if (!card.IsCurrent || card.Item.IdentityKey != identity || data is null) return;

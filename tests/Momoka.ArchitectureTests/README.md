@@ -1,6 +1,6 @@
 # 架构依赖专项（NetArchTest）
 
-用 NetArchTest 读取已编译的 Shell（`Momoka.dll`）及与它配套的 `Momoka.Core.dll`，检查分层方向。检查只读程序集元数据。
+用 NetArchTest 与只读 Mono.Cecil 检查已编译的 Shell（`Momoka.dll`）及与它配套的 `Momoka.Core.dll`，检查分层方向与 Core 命名空间图。检查只读程序集元数据。
 
 ## 规则
 
@@ -13,7 +13,12 @@
 | Shell.Services 不依赖 Views | 服务层不回头摸视图 |
 | Shell.Media 不依赖 Views | 同上，媒体层 |
 | Shell.Windowing 不依赖 Views | 同上，窗口层 |
+| Shell.ViewModels 不依赖 Views | 同上，视图模型；呈现/导航契约统一走 `Momoka.Shell.Presentation` |
 | Core 的程序集引用只有框架 | 直接读引用表：Core 只允许 `System.*`、`Microsoft.Win32.Primitives`、`netstandard`、`mscorlib`，防止悄悄拖进 NuGet 运行时包 |
+| Core.Diagnostics 不依赖其他 Core 命名空间 | 失败措辞层是叶节点，不反向依赖协议或业务命名空间；固定用户措辞由异常的 `IUserFacingException` 自报 |
+| Core.Infrastructure 仅允许依赖 Momoka 与 Core.Diagnostics | 基础层（路径、传输、屏幕几何等）不得回依赖 Configuration、Playback 等业务命名空间 |
+| Core 命名空间双向环计数不超过基线（13） | 读取 Core IL 构建命名空间有向图，双向依赖对不得超过 13，只减不增；Diagnostics 与 Infrastructure 不得再回到 SCC |
+| Core.Emby 不依赖 FnNas/FnMusic/Plex 后端命名空间 | Emby 协议命名空间只通过自身端口接口路由，后端由 `Momoka.Services` 组合根注册；T4 阶段 2 后其出边归零 |
 
 这里只登记当前代码能守住且有明确反例的约束。
 

@@ -6,6 +6,7 @@ using Momoka.Infrastructure;
 using Momoka.Music;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -60,8 +61,8 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         Search = request.SearchTerm ?? "";
         Section = MusicSection.Tracks;
         TabsVisibility = request.MusicContainerType is null ? Visibility.Visible : Visibility.Collapsed;
-        FavoriteTabVisibility = _scope.Connection.IsPlex ? Visibility.Collapsed : Visibility.Visible;
-        SearchVisibility = (_scope.Connection.IsFnMusic || _scope.Connection.IsPlex) && request.MusicContainerType is not null
+        FavoriteTabVisibility = _scope.Connection.Capabilities.UsesSectionCatalog ? Visibility.Collapsed : Visibility.Visible;
+        SearchVisibility = (_scope.Connection.Capabilities.UsesMusicCatalog || _scope.Connection.Capabilities.UsesSectionCatalog) && request.MusicContainerType is not null
             ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -110,13 +111,13 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     internal async Task SelectAsync(MusicSection section)
     {
         Section = section;
-        if (_scope?.Connection.IsFnMusic == true)
+        if (_scope?.Connection.Capabilities.UsesMusicCatalog == true)
         {
             SearchVisibility = section == MusicSection.Favorites || _request?.MusicContainerType is not null
                 ? Visibility.Collapsed : Visibility.Visible;
             if (section == MusicSection.Favorites) Search = "";
         }
-        if (_scope?.Connection.IsPlex == true)
+        if (_scope?.Connection.Capabilities.UsesSectionCatalog == true)
         {
             SearchVisibility = section == MusicSection.Playlists || _request?.MusicContainerType is not null
                 ? Visibility.Collapsed : Visibility.Visible;

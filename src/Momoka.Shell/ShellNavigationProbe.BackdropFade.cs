@@ -2,6 +2,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Momoka.Theming;
+using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell;
 
