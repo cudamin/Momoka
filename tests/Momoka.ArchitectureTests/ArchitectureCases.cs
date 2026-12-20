@@ -124,6 +124,12 @@ internal static class ArchitectureCases
                     .ShouldNot().HaveDependencyOnAny("Momoka.FnNas", "Momoka.FnMusic", "Momoka.Plex"),
                 requireSelection: true));
 
+        TestHarness.Test("架构：Core.Danmaku 不反向依赖 mpv 或播放命名空间", () =>
+            Pass("弹幕核心命名空间反向依赖了 mpv 或播放命名空间",
+                core.That().ResideInNamespaceMatching("^Momoka\\.Danmaku($|\\.)")
+                    .ShouldNot().HaveDependencyOnAny("Momoka.Mpv", "Momoka.Playback"),
+                requireSelection: true));
+
         TestHarness.Test("架构：Core 命名空间双向环计数不超过基线（13）", () =>
         {
             var pairs = NamespaceCyclePairs(corePath);

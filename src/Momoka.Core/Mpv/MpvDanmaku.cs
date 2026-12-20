@@ -40,28 +40,32 @@ public static class MpvDanmaku
         bool preserveVideoSync = false,
         bool windowFormBig = false,
         int monitorHeight = 0,
-        long windowRevision = 0) => JsonSerializer.Serialize(new
-        {
-            show = settings.Show,
-            opacity = settings.Opacity,
-            fontSize = settings.FontSize,
-            speed = settings.Speed,
-            area = settings.Area,
-            density = settings.Density,
-            delay,
-            windowFormBig,
-            monitorHeight,
-            windowRevision,
-            scaleWithWindow = settings.ScaleWithWindow,
-            avoidSubtitles = settings.AvoidSubtitles,
-            preventOverlap = settings.PreventOverlap,
-            speedSyncPlayback = settings.SpeedSyncPlayback,
-            preserveVideoSync,
-            fontFamily = settings.FontFamily,
-            bold = settings.Bold,
-            borderStyle = settings.BorderStyle,
-            densityMode = settings.DensityMode
-        }, WireJson);
+        long windowRevision = 0) => RenderOptions(DanmakuRenderOptions.From(
+            settings, delay, preserveVideoSync, windowFormBig, monitorHeight, windowRevision));
+
+    /// <summary>核心弹幕会话的强类型渲染选项 → 既有脚本选项 JSON；字段顺序与旧设置重载一致。</summary>
+    public static string RenderOptions(DanmakuRenderOptions options) => JsonSerializer.Serialize(new
+    {
+        show = options.Show,
+        opacity = options.Opacity,
+        fontSize = options.FontSize,
+        speed = options.Speed,
+        area = options.Area,
+        density = options.Density,
+        delay = options.Delay,
+        windowFormBig = options.WindowFormBig,
+        monitorHeight = options.MonitorHeight,
+        windowRevision = options.WindowRevision,
+        scaleWithWindow = options.ScaleWithWindow,
+        avoidSubtitles = options.AvoidSubtitles,
+        preventOverlap = options.PreventOverlap,
+        speedSyncPlayback = options.SpeedSyncPlayback,
+        preserveVideoSync = options.PreserveVideoSync,
+        fontFamily = options.FontFamily,
+        bold = options.Bold,
+        borderStyle = options.BorderStyle,
+        densityMode = options.DensityMode
+    }, WireJson);
 
     /// <summary>
     /// 一批弹幕的传输 JSON。中文按原字符下发，不转成 \\uXXXX；
