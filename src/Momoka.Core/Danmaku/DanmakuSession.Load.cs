@@ -7,7 +7,7 @@ public readonly record struct DanmakuLoadResult(DandanPlayEpisode? EmptyDanmuApi
 public sealed partial class DanmakuSession
 {
     private readonly record struct LoadOwner(DanmakuPlaybackSnapshot Playback, int ConnectionVersion,
-        int SearchRequest, int LoadRequest, CancellationToken Token);
+        int SearchRequest, int LoadRequest, CancellationToken Token, bool Fallback);
 
     public Task LoadAsync(DandanPlayEpisode episode) => LoadAsync(episode, DanmakuSource.DandanPlay);
 
@@ -19,15 +19,26 @@ public sealed partial class DanmakuSession
             SetStatus($"当前弹幕来源未包含或尚未配置 {DanmakuSourceRules.SourceName(source)}。");
             return;
         }
-        await LoadSourcesAsync([new DanmakuSelection(source, episode)]).ConfigureAwait(true);
+        var snapshot = _host.Playback;
+        var result = await LoadSourcesAsync([new DanmakuSelection(source, episode)]).ConfigureAwait(true);
+        // 只有用户手动选择并成功加载后才记住；自动匹配、恢复与零条兜底都不覆盖手动记录。
+        if (result is not null && _fetched && _host.IsCurrentPlayback(snapshot) && Available)
+            Remember(episode, source);
     }
 
     /// <summary>按来源选择列表拉取并合并弹幕；来源身份贯穿读取、条数统计与结果摘要。</summary>
-    public async Task<DanmakuLoadResult?> LoadSourcesAsync(IReadOnlyList<DanmakuSelection> selections,
+    public Task<DanmakuLoadResult?> LoadSourcesAsync(IReadOnlyList<DanmakuSelection> selections,
         CancellationToken cancellationToken = default)
     {
+        if (!Available || !_host.Playback.IsPlaying || selections.Count == 0)
+            return Task.FromResult<DanmakuLoadResult?>(null);
+        return LoadSourcesCoreAsync(selections, BeginLoad(cancellationToken));
+    }
+
+    private async Task<DanmakuLoadResult?> LoadSourcesCoreAsync(IReadOnlyList<DanmakuSelection> selections,
+        LoadOwner owner)
+    {
         if (!Available || !_host.Playback.IsPlaying || selections.Count == 0) return null;
-        var owner = BeginLoad(cancellationToken);
         bool Current() => IsCurrentLoad(owner);
         if (!Current()) return null;
 
@@ -124,7 +135,7 @@ public sealed partial class DanmakuSession
             await PingAsync().ConfigureAwait(true);
         }
         else await PushAsync().ConfigureAwait(true);
-        return new DanmakuLoadResult(empty, failures.Count > 0 ? _warning : null);
+        return Current() ? new DanmakuLoadResult(empty, failures.Count > 0 ? _warning : null) : null;
     }
 
     /// <summary>把当前已加载评论过滤、按 128 条分片推给图层；每次异步恢复点都核对播放代次与传输代数。</summary>
@@ -177,7 +188,7 @@ public sealed partial class DanmakuSession
         [.. DanmakuComments.Filter(comments, filter).Chunk(128)
             .Select(chunk => (DanmakuCommand)new DanmakuCommand.Chunk(serial, transfer, chunk.ToArray()))];
 
-    private LoadOwner BeginLoad(CancellationToken cancellationToken)
+    private LoadOwner BeginLoad(CancellationToken cancellationToken, bool fallback = false)
     {
         var playback = _host.Playback;
         var version = _connectionVersion;
@@ -186,10 +197,13 @@ public sealed partial class DanmakuSession
         _load?.Dispose();
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
         _load = cancellation;
-        return new LoadOwner(playback, version, searchRequest, ++_request, cancellation.Token);
+        return new LoadOwner(playback, version, searchRequest, ++_request, cancellation.Token, fallback);
     }
 
     private bool IsCurrentLoad(LoadOwner owner) => Available && _host.Playback.IsPlaying
         && _host.IsCurrentPlayback(owner.Playback) && !owner.Token.IsCancellationRequested
-        && owner.ConnectionVersion == _connectionVersion && owner.LoadRequest == _request;
+        && owner.ConnectionVersion == _connectionVersion && owner.LoadRequest == _request
+        && (!owner.Fallback || owner.SearchRequest == _searchRequest);
+
+    private bool IsCurrentFallbackLoad(LoadOwner owner) => owner.Fallback && IsCurrentLoad(owner);
 }

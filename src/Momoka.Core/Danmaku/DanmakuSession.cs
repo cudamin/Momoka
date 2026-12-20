@@ -54,20 +54,23 @@ public sealed partial class DanmakuSession : IDisposable
     private DanmakuSource _candidatesSource = DanmakuSource.DandanPlay;
     private int _candidatesVersion;
     private DanmakuSourceMode _sourceMode;
+    private bool _autoMatch;
     private EmbyItem? _nowPlaying;
     private EmbyItem? _parent;
     private string _status;
 
     public DanmakuSession(DandanPlayClient client, AppSettings settings, IDanmakuPlaybackHost host,
-        CancellationToken lifetimeToken = default)
+        CancellationToken lifetimeToken = default, DanmakuMatchStore? matches = null)
     {
         _client = client;
         _settings = settings;
         _host = host;
+        Matches = matches;
         _lifetime = lifetimeToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken)
             : new CancellationTokenSource();
         _sourceMode = settings.Danmaku.Source;
+        _autoMatch = settings.Danmaku.AutoMatch;
         _connection = ConnectionFingerprint();
         _customConnection = CustomConnectionFingerprint();
         _sourceSummary = DanmakuSourceRules.ModeLabel(settings.Danmaku.Source);
@@ -84,6 +87,15 @@ public sealed partial class DanmakuSession : IDisposable
     internal int HeatRecomputations { get; private set; }
 
     internal int SearchRequest => _searchRequest;
+
+    /// <summary>换片时启动的已保存匹配恢复或自动匹配；测试可等待它完成。</summary>
+    internal Task? StartupTask { get; private set; }
+
+    /// <summary>设置变化时启动的自动匹配；测试可等待它完成。</summary>
+    internal Task? SettingsTask { get; private set; }
+
+    /// <summary>手动选过的弹幕库按媒体条目缓存；为空时本机不保存也不复用。</summary>
+    public DanmakuMatchStore? Matches { get; set; }
 
     public DanmakuSettings Preferences => _settings.Danmaku;
     public string Status => _status;
@@ -167,13 +179,19 @@ public sealed partial class DanmakuSession : IDisposable
         ClearCandidates();
         _sourceSummary = DanmakuSourceRules.ModeLabel(_settings.Danmaku.Source);
         _sourceMode = _settings.Danmaku.Source;
+        _autoMatch = _settings.Danmaku.AutoMatch;
         _connection = ConnectionFingerprint();
         _customConnection = CustomConnectionFingerprint();
         _connectionVersion++;
         Raise(nameof(ConnectionVersion));
         RaiseSnapshotState();
         SetStatus(DefaultStatus);
-        if (item is not null && Available) _ = PingAsync();
+        StartupTask = null;
+        if (item is not null && Available)
+        {
+            _ = PingAsync();
+            StartupTask = StartRemembered(item) ?? (_autoMatch ? AutoMatchAsync(item) : null);
+        }
     }
 
     public void OnScriptReady(long serial)

@@ -12,7 +12,7 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class DanmakuSessionTests
+internal static partial class DanmakuSessionTests
 {
     private const string OfficialSearchJson =
         """{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","episodes":[{"episodeId":230001,"episodeTitle":"第1话"},{"episodeId":230002,"episodeTitle":"第2话"}]}]}""";
@@ -29,6 +29,7 @@ internal static class DanmakuSessionTests
     {
         RegisterAdapterTests();
         RegisterSpineTests();
+        RegisterMatchRecoveryTests();
     }
 
     private static void RegisterAdapterTests()
@@ -999,6 +1000,8 @@ internal static class DanmakuSessionTests
         public DandanPlayClient Client { get; }
         public DanmakuSession Session { get; }
         public Dictionary<string, string> CommentBodies { get; } = [];
+        public string StorePath => Path.Combine(_root, "cache", "danmaku", "manual-matches.json");
+        public DanmakuMatchStore NewStore() => new(StorePath);
         public string OfficialSearchBody { get; set; } = OfficialSearchJson;
         public string CustomSearchBody { get; set; } = CustomSearchJson;
         public string TmdbSearchBody { get; set; } = TmdbSearchJson;
@@ -1118,6 +1121,7 @@ internal static class DanmakuSessionTests
         public List<(string ItemId, string Fields)> ItemQueries { get; } = [];
         public Dictionary<string, EmbyItem> Items { get; } = new(StringComparer.Ordinal);
         public List<EmbyItem> Seasons { get; } = [];
+        public List<string> SeasonQueries { get; } = [];
 
         public IReadOnlyList<DanmakuCommand> Commands
         {
@@ -1144,7 +1148,11 @@ internal static class DanmakuSessionTests
         public Task<IReadOnlyList<EmbyItem>> GetSeasonItemsAsync(EmbyItem anchor, string seriesId,
             CancellationToken cancellationToken)
         {
-            lock (Seasons) return Task.FromResult<IReadOnlyList<EmbyItem>>([.. Seasons]);
+            lock (Seasons)
+            {
+                SeasonQueries.Add(seriesId);
+                return Task.FromResult<IReadOnlyList<EmbyItem>>([.. Seasons]);
+            }
         }
 
         public Task<bool> DispatchAsync(DanmakuCommand command, CancellationToken cancellationToken = default)

@@ -18,6 +18,8 @@ public sealed partial class DanmakuSession
     public void OnSettingsChanged()
     {
         if (_disposed || _lifetime.IsCancellationRequested) return;
+        var autoMatchEnabled = _settings.Danmaku.AutoMatch && !_autoMatch;
+        _autoMatch = _settings.Danmaku.AutoMatch;
         var connection = ConnectionFingerprint();
         if (!string.Equals(connection, _connection, StringComparison.Ordinal))
         {
@@ -30,7 +32,12 @@ public sealed partial class DanmakuSession
             Raise(nameof(Shown));
             Raise(nameof(HeatVisible));
             Raise(nameof(SendSupported));
-            if (Available && _fetched) _ = ScheduleStylePushAsync();
+            if (Available)
+            {
+                if (autoMatchEnabled && _nowPlaying is { } item && _comments.Count == 0)
+                    SettingsTask = AutoMatchAsync(item);
+                else if (_fetched) _ = ScheduleStylePushAsync();
+            }
         }
         _ = PushVisibilityAsync();
         ShowFailureNotice();
@@ -82,12 +89,12 @@ public sealed partial class DanmakuSession
         if (selections.Count > 0)
         {
             if ((expanded || retainedEmptySource) && _settings.Danmaku.AutoMatch && DanmakuMatchRules.CanAutoMatch(current))
-                _ = MatchAddedSourcesAsync(current, selections);
+                _ = AutoMatchAsync(current, selections);
             else _ = LoadSourcesAsync(selections);
         }
-        else if (_settings.Danmaku.AutoMatch && DanmakuMatchRules.CanAutoMatch(current))
+        else if (_settings.Danmaku.AutoMatch)
         {
-            _ = MatchAddedSourcesAsync(current, []);
+            _ = AutoMatchAsync(current);
         }
     }
 
@@ -107,96 +114,4 @@ public sealed partial class DanmakuSession
         catch (OperationCanceledException) { }
     }
 
-    /// <summary>
-    /// 连接/来源模式变化后为新增来源补齐选择的最小匹配通道：保留有效旧选择，仅对缺少的来源做一次
-    /// 标题/TMDB/文件名匹配。完整的自动匹配级联、事实缓存、镜像兜底与已保存匹配恢复由后续工单扩展。
-    /// </summary>
-    private async Task MatchAddedSourcesAsync(EmbyItem item, IReadOnlyList<DanmakuSelection> keep)
-    {
-        if (!Available) return;
-        BeginSearch(CancellationToken.None, out var token, out var request);
-        var snapshot = _host.Playback;
-        var retained = keep.Where(selection => DanmakuSourceRules.Includes(_settings.Danmaku.Source, selection.Source)
-            && SourceReady(selection.Source)).ToList();
-        var wantDandan = DanmakuSourceRules.Includes(_settings.Danmaku.Source, DanmakuSource.DandanPlay)
-            && SourceReady(DanmakuSource.DandanPlay)
-            && retained.All(selection => selection.Source != DanmakuSource.DandanPlay);
-        var wantCustom = DanmakuSourceRules.Includes(_settings.Danmaku.Source, DanmakuSource.DanmuApi)
-            && SourceReady(DanmakuSource.DanmuApi)
-            && retained.All(selection => selection.Source != DanmakuSource.DanmuApi);
-        if (!wantDandan && !wantCustom)
-        {
-            if (retained.Count > 0) await LoadSourcesAsync(retained).ConfigureAwait(true);
-            return;
-        }
-        bool Current() => _host.IsCurrentPlayback(snapshot) && request == _searchRequest && Available;
-        SetStatus("正在匹配新增来源弹幕…");
-        try
-        {
-            var title = DanmakuMatchRules.Title(item);
-            var episode = DanmakuMatchRules.EpisodeNumber(item);
-            DandanPlayEpisode? dandanMatch = null;
-            DandanPlayEpisode? customMatch = null;
-            if (wantDandan)
-            {
-                var tmdb = await CurrentTmdbAsync(item, token).ConfigureAwait(true);
-                if (!Current()) return;
-                if (tmdb is not null)
-                {
-                    var (byTmdb, tmdbError, _) = await SearchSourceAsync(title, episode, null, null,
-                        DanmakuSource.DandanPlay, token, tmdb).ConfigureAwait(true);
-                    if (!Current()) return;
-                    if (tmdbError.Length == 0)
-                        dandanMatch = DanmakuMatchRules.UniqueTmdbMatch(item, byTmdb.Episodes, byTmdb.HasMore,
-                            null, false, item.SeriesName);
-                }
-                if (dandanMatch is null && title.Trim().Length >= 2)
-                {
-                    var (byTitle, titleError, _) = await SearchSourceAsync(title, episode, null, null,
-                        DanmakuSource.DandanPlay, token).ConfigureAwait(true);
-                    if (!Current()) return;
-                    if (titleError.Length == 0)
-                        dandanMatch = DanmakuMatchRules.UniqueMatch(item, byTitle.Episodes, byTitle.HasMore,
-                            item.SeriesName, null);
-                }
-            }
-            if (wantCustom)
-            {
-                var matched = await _client.MatchAsync(DanmakuMatchRules.MatchFileName(item), token).ConfigureAwait(true);
-                if (!Current()) return;
-                var (rows, ambiguous) = DanmakuMatchRules.ConfirmCandidates(item, matched.Episodes,
-                    DanmakuMatchRules.ReferenceYear(item), item.SeriesName, null, filenameMatch: true);
-                if (!matched.HasMore && !ambiguous && rows.Count == 1) customMatch = rows[0];
-                if (customMatch is null && title.Trim().Length >= 2)
-                {
-                    var (searched, searchError, _) = await SearchSourceAsync(title, episode,
-                        item.ParentIndexNumber is > 1 ? item.ParentIndexNumber : null, null,
-                        DanmakuSource.DanmuApi, token).ConfigureAwait(true);
-                    if (!Current()) return;
-                    if (searchError.Length == 0 && !searched.HasMore)
-                    {
-                        var (confirmed, bad) = DanmakuMatchRules.ConfirmCandidates(item, searched.Episodes,
-                            DanmakuMatchRules.ReferenceYear(item), item.SeriesName, null);
-                        if (!bad && confirmed.Count == 1) customMatch = confirmed[0];
-                    }
-                }
-            }
-            if (!Current()) return;
-            var selections = new List<DanmakuSelection>(retained);
-            if (dandanMatch is not null) selections.Add(new DanmakuSelection(DanmakuSource.DandanPlay, dandanMatch));
-            if (customMatch is not null) selections.Add(new DanmakuSelection(DanmakuSource.DanmuApi, customMatch));
-            if (selections.Count > 0)
-            {
-                await LoadSourcesAsync(selections).ConfigureAwait(true);
-                return;
-            }
-            const string reason = "新增弹幕来源匹配失败：没有找到唯一匹配；可打开弹幕面板手动搜索。";
-            ReportLoadFailure(request, reason, reason);
-        }
-        catch (OperationCanceledException) { }
-        catch (DandanPlayException error)
-        {
-            if (_host.IsCurrentPlayback(snapshot)) ReportLoadFailure(request, error.Message, error.Message);
-        }
-    }
 }
