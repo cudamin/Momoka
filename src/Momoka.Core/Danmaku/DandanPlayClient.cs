@@ -153,7 +153,7 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
             // 日期只用于展示；没有筛选要求时，元数据读取失败不阻断剧集列表。
             return new(episodes.Episodes.Select(episodeRow => episodeRow with
             {
-                Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
+                Season = DanmakuMatchRules.SeasonNumber(episodeRow.AnimeTitle),
             }).ToArray(), episodes.HasMore);
         }
 
@@ -168,13 +168,13 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
                 {
                     // 有筛选条件时无法核对这条结果；无筛选时保留原行，只是缺日期。
                     if (season is not null || requestedDate is not null) continue;
-                    rows.Add(episodeRow with { Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle) });
+                    rows.Add(episodeRow with { Season = DanmakuMatchRules.SeasonNumber(episodeRow.AnimeTitle) });
                     continue;
                 }
                 if (requestedDate is { } requestedAirDate && !requestedAirDate.Matches(anime.StartDate)) continue;
                 rows.Add(episodeRow with
                 {
-                    Season = season ?? DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
+                    Season = season ?? DanmakuMatchRules.SeasonNumber(episodeRow.AnimeTitle),
                     AirDate = AirDateText(anime.StartDate),
                 });
             }

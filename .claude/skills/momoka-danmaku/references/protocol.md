@@ -1,6 +1,6 @@
 # 弹弹play v2 协议参考
 
-返回 [弹幕技能](../SKILL.md)。本页仅适用于弹弹play官方来源；[danmu_api](danmu-api.md) 使用另一套鉴权与自动匹配。依据是 `src/Momoka.Core/Danmaku/DandanPlayClient*.cs`、`DanmakuComment.cs`、`DandanPlayMatching.cs`；官方 [开放弹幕网络](https://doc.dandanplay.com/open/) 与 [Swagger](https://api.dandanplay.net/swagger) 用于核对接口。额度和审核状态以开发者中心当前值为准。
+返回 [弹幕技能](../SKILL.md)。本页仅适用于弹弹play官方来源；[danmu_api](danmu-api.md) 使用另一套鉴权与自动匹配。依据是 `src/Momoka.Core/Danmaku/DandanPlayClient*.cs`、`DanmakuComment.cs`、`DanmakuMatchRules.cs`；官方 [开放弹幕网络](https://doc.dandanplay.com/open/) 与 [Swagger](https://api.dandanplay.net/swagger) 用于核对接口。额度和审核状态以开发者中心当前值为准。
 
 ## 基址与签名
 

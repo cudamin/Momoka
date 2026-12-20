@@ -20,10 +20,16 @@ public static class DanmakuSourceRules
 
     public static bool CanSend(DanmakuSourceMode mode) => IncludesDandanPlay(mode);
 
+    /// <summary>只有内置 libmpv 后端能渲染弹幕；外部播放器后端由外部自行负责。</summary>
+    public static bool CanRender(MpvSettings settings) => settings.Backend == MpvBackendKind.BuiltInLibMpv;
+
+    /// <summary>弹幕服务已开启且当前播放后端能渲染弹幕。</summary>
+    public static bool IsConfigured(AppSettings settings) => settings.Danmaku.Enabled && CanRender(settings.Mpv);
+
     public static bool IsSourceReady(AppSettings settings, DanmakuSource source) => source switch
     {
-        DanmakuSource.DandanPlay => settings.Danmaku.Enabled && DandanPlayMatching.CanRender(settings.Mpv),
-        DanmakuSource.DanmuApi => settings.Danmaku.Enabled && DandanPlayMatching.CanRender(settings.Mpv)
+        DanmakuSource.DandanPlay => IsConfigured(settings),
+        DanmakuSource.DanmuApi => IsConfigured(settings)
             && !settings.Danmaku.HasLegacyDanmuApiToken()
             && DanmuApiEndpoint.TryCreate(settings.Danmaku.DanmuApiBaseUrl, out _, out _),
         _ => false

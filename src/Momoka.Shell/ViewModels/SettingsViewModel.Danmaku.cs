@@ -59,7 +59,7 @@ public sealed partial class SettingsViewModel
         }
 
         var sourceRows = new List<SettingRow>();
-        if (settings.Enabled && DandanPlayMatching.CanRender(Settings.Mpv))
+        if (settings.Enabled && DanmakuSourceRules.CanRender(Settings.Mpv))
         {
             sourceRows.Add(Choice("弹幕来源", DanmakuSources, () => settings.Source, value => settings.Source = value,
                 "每个人填自己部署的 danmu_api；Momoka 不提供公共服务。两者合并会请求当前可用的来源，"
@@ -191,7 +191,7 @@ public sealed partial class SettingsViewModel
 
     private void RefreshDanmakuAvailability()
     {
-        var available = DandanPlayMatching.CanRender(Settings.Mpv);
+        var available = DanmakuSourceRules.CanRender(Settings.Mpv);
         var categoryIndex = Array.FindIndex(CardCategories, category => category.Label == DanmakuCategory);
         var existing = Sections.Where(section => section.Category == DanmakuCategory).ToList();
         if (!available)

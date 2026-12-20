@@ -197,12 +197,12 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 var plain = MissingSeriesTitle();
                 jellyfinScope.Bind(plain);
                 plain.SeriesName = "Series title (2021)";
-                Assert.Equal("Series title (2021)", DandanPlayMatching.Title(plain));
+                Assert.Equal("Series title (2021)", DanmakuMatchRules.Title(plain));
 
                 var emby = MissingSeriesTitle();
                 transport.Scope("fixture-media-emby", MediaServerKind.Emby).Bind(emby);
                 emby.SeriesName = tagged;
-                Assert.Equal(tagged, DandanPlayMatching.Title(emby));
+                Assert.Equal(tagged, DanmakuMatchRules.Title(emby));
             }));
         }
 
@@ -888,6 +888,24 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             item.ParentIndexNumber = 2;
             Assert.False(DanmakuMatchRules.SameWork(item, first, 2024));
             Assert.False(DanmakuMatchRules.SameWork(item, first with { AnimeTitle = "Series title (2024) from fixture" }, 2024));
+        });
+        Test("DM-004 合并规则：归一化后的篇章候选只接受更长前缀", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "山川·纪行",
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 1,
+                ProductionYear = 2025
+            };
+            var arc = new DandanPlayEpisode(20, "山川纪行 山间篇(2024)【国漫】from bilibili", "第15话");
+            Assert.Equal(arc, DanmakuMatchRules.UniqueMatch(item, [arc], seriesTitle: "山川纪行"));
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(item, [arc], 0, 2024, "山川纪行").Count);
+            item.SeriesName = "山";
+            Assert.Null(DanmakuMatchRules.UniqueMatch(item, [arc], seriesTitle: "山"));
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [arc], 0, 2024, "山").Count);
         });
     }
 
