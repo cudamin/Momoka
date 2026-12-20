@@ -97,6 +97,47 @@ internal static partial class DanmakuSessionTests
             });
         });
 
+        Test("弹幕会话：已加载零条弹幕库时开启自动匹配不覆盖用户选择，未加载时仍立即匹配", () =>
+        {
+            InFixture(f =>
+            {
+                f.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+                f.Settings.Danmaku.AutoMatch = false;
+                f.CommentBodies["official:230001"] = """{"count":0,"comments":[]}""";
+                f.Session.Reset(Episode());
+                f.Session.OnScriptReady(1);
+                f.Session.LoadAsync(new DandanPlayEpisode(230001, "空库作品", "第1话")).GetAwaiter().GetResult();
+                Assert.True(f.Session.Fetched);
+                Assert.Equal(0, f.Session.DandanCount);
+                Assert.Equal(0, f.Session.Comments.Count);
+                Assert.Equal(230001L, f.Session.DandanEpisode!.EpisodeId);
+                f.Settings.Danmaku.AutoMatch = true;
+                f.Session.OnSettingsChanged();
+                Assert.Null(f.Session.SettingsTask);
+                Assert.False(f.Transport.Requests.Any(request =>
+                    request.Uri.AbsolutePath.Contains("/search/", StringComparison.Ordinal)));
+                Assert.True(f.Session.Fetched);
+                Assert.Equal(0, f.Session.DandanCount);
+                Assert.Equal(230001L, f.Session.DandanEpisode!.EpisodeId);
+            });
+
+            InFixture(f =>
+            {
+                f.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+                f.Settings.Danmaku.AutoMatch = false;
+                var movie = Movie("测试作品", 2025);
+                f.MatchBody = """{"success":true,"errorCode":0,"isMatched":true,"matches":[{"episodeId":330001,"animeTitle":"测试作品","episodeTitle":"正片"}]}""";
+                f.Session.Reset(movie);
+                f.Settings.Danmaku.AutoMatch = true;
+                f.Session.OnSettingsChanged();
+                Assert.NotNull(f.Session.SettingsTask);
+                Await(f.Session.SettingsTask);
+                Assert.True(f.Session.Fetched);
+                Assert.Equal(330001L, f.Session.DanmuApiEpisode!.EpisodeId);
+                Assert.Equal(1, f.Session.DanmuApiCount);
+            });
+        });
+
         Test("弹幕会话：官方 TMDB 通道非限流错误回退片名通道", () =>
         {
             InFixture(f =>

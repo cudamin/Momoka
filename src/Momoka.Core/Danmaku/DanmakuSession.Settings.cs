@@ -35,7 +35,7 @@ public sealed partial class DanmakuSession
             RefreshInput();
             if (Available)
             {
-                if (autoMatchEnabled && _nowPlaying is { } item && _comments.Count == 0)
+                if (autoMatchEnabled && _nowPlaying is { } item && !_fetched && _comments.Count == 0)
                     SettingsTask = AutoMatchAsync(item);
                 else if (_fetched) _ = ScheduleStylePushAsync();
             }
