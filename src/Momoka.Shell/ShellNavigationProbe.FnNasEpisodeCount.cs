@@ -39,7 +39,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var page = NavigateLibrary(frame, fixture.LibraryRoot("电视节目", "fn-tv", "tvshows"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            Require(page.ViewModel.IsFnNas, "探针没有落进飞牛媒体库页");
+            Require(page.ViewModel.UsesNativeLayout, "探针没有落进飞牛媒体库页");
 
             foreach (var width in new[] { 1280, 760 })
             {

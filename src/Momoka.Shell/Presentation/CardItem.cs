@@ -549,7 +549,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </summary>
     private static bool MusicLibraryWideCover(EmbyItem item) =>
         item.Type == EmbyItemType.CollectionFolder && item.CollectionType == "music"
-        && item.Source?.Connection.IsFnMusic == true && item.PrimaryImageTag is { Length: > 0 };
+        && item.Source?.Connection.Capabilities.UsesMusicCatalog == true && item.PrimaryImageTag is { Length: > 0 };
 
     /// <summary>
     /// 官方列表卡片的 object-cover 判据（前端 <c>aB</c>）：1:1 不裁；图片宽高比在卡片比例的
@@ -559,7 +559,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private static Stretch PosterStretchFor(EmbyItem item, double? aspect, bool wide, bool containArtwork, bool fnNasWide)
     {
         if (containArtwork || fnNasWide) return Stretch.Uniform;
-        if (item.Source?.Connection.IsFnNas != true || item.PrimaryImageAspectRatio is not { } imageAspect
+        if (item.Source?.Connection.Capabilities.UsesNativeLayout != true || item.PrimaryImageAspectRatio is not { } imageAspect
             || !double.IsFinite(imageAspect) || imageAspect <= 0)
             return Stretch.UniformToFill;
 

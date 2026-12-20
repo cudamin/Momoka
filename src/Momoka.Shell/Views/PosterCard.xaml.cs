@@ -1099,7 +1099,7 @@ public sealed partial class PosterCard : UserControl
         {
             if (stage is not null && !cts.IsCancellationRequested && _previewOpen
                 && ReferenceEquals(Card, card) && ReferenceEquals(_preview, preview))
-                TrailerDiagnostics.Failed(stage, error, card.Scope?.Connection.ServerKind);
+                TrailerDiagnostics.Failed(stage, error, card.Scope?.Connection);
         }
         finally
         {

@@ -967,7 +967,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         ThemeHost.Changed -= UpdateTabColors;
         ThemeHost.Changed += UpdateTabColors;
         UpdateTabColors(ThemeHost.Current);
-        if (ViewModel.IsFnNas && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
+        if (ViewModel.UsesNativeLayout && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -1474,12 +1474,12 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnFilterClicked(object sender, RoutedEventArgs e)
     {
         // 飞牛的筛选是工具栏下面展开的一条，不是 Emby 那块盖住整页的浮层。
-        if (ViewModel.IsFnNas)
+        if (ViewModel.UsesNativeLayout)
         {
             _ = ViewModel.ToggleFnNasFilterAsync();
             return;
         }
-        if (ViewModel.IsPlex)
+        if (ViewModel.UsesSectionCatalog)
         {
             _ = ViewModel.TogglePlexFilterAsync();
             return;
@@ -1538,7 +1538,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// </summary>
     internal void OpenFilter()
     {
-        if (ViewModel.IsPlex) { _ = ViewModel.TogglePlexFilterAsync(); return; }
+        if (ViewModel.UsesSectionCatalog) { _ = ViewModel.TogglePlexFilterAsync(); return; }
         PrepareFilterPanel();
         if (_capabilities is null) return;
 

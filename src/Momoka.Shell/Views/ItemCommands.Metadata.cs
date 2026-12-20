@@ -20,14 +20,14 @@ internal static partial class ItemCommands
         FrameworkElement owner,
         CardItem card,
         Action? changed) =>
-        session.Connection.IsFnNas
+        session.Connection.Capabilities.UsesNativeLayout
             ? FnNasEditAsync(session, shell, owner, card, changed)
             : GuardAsync(shell, "编辑元数据失败", async () =>
         {
             if (Root(owner) is not { } root) return;
 
             var item = card.Item;
-            if (session.Connection.ServerKind == MediaServerKind.Emby)
+            if (session.Connection.Capabilities.UsesEmbyMetadataEditor)
             {
                 var editor = new EmbyMetadataEditor(session);
                 var document = await editor.LoadAsync(item.Id, CancellationToken.None).ConfigureAwait(true);

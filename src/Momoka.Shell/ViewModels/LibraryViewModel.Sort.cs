@@ -25,11 +25,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         if (IsPlexSection) return PlexSortEntries();
 
-        if (IsFnNas)
+        if (UsesNativeLayout)
             return [.. FnNasSortCatalog.Options.Select(option =>
                 new SortEntry(option, option.Value == SortKey, SortDescending))];
 
-        if (IsJellyfin)
+        if (UsesListLayout)
             return [.. JellyfinLibrary.SortOptions(_request.CollectionType, Section)
                 .Where(option => SupportsSort(option.Value))
                 .Select(option => new SortEntry(option, option.Value == SortKey, SortDescending))];
@@ -53,7 +53,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal void FlipSort(EmbySortOption option)
     {
         if (!_active || !SourcesAvailable || _request is null || Aggregated) return;
-        if ((IsJellyfin || IsPlex ? option.Value : option.ValueOf(SortPreset)) != SortKey) return;
+        if ((UsesListLayout || UsesSectionCatalog ? option.Value : option.ValueOf(SortPreset)) != SortKey) return;
         if (IsPlexSection && PlexType?.Sorts.Any(sort => sort.Key == SortKey && sort.DescKey.Length > 0) != true) return;
 
         SortDescending = !SortDescending;
@@ -64,14 +64,14 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (!_active || !SourcesAvailable || _request is null || _actions is null || Aggregated) return;
 
-        var key = IsJellyfin || IsPlex ? option.Value : option.ValueOf(SortPreset);
+        var key = UsesListLayout || UsesSectionCatalog ? option.Value : option.ValueOf(SortPreset);
         if (!SupportsSort(key)) return;
 
         // Emby's own behaviour, and the only sensible one: a date key opens newest first and a name key
         // A to Z. Choosing 加入日期 and being shown the oldest thing in the library is never what was
         // meant, however the direction happened to be left by the previous key.
         if (SortFilterVisibility != Visibility.Visible) return;
-        if (IsJellyfin)
+        if (UsesListLayout)
         {
             if (!JellyfinLibrary.SortOptions(_request.CollectionType, Section).Any(entry => entry.Value == key)) return;
         }
@@ -79,7 +79,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             if (PlexType?.Sorts.Any(sort => sort.Key == key) != true) return;
         }
-        else if (!IsFnNas && !option.AppliesTo(SortPreset, SourceServerVersion)) return;
+        else if (!UsesNativeLayout && !option.AppliesTo(SortPreset, SourceServerVersion)) return;
         if (key == SortKey && option.DescendingByDefault == SortDescending) return;
 
         SortKey = key;
@@ -241,8 +241,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (!_active || Aggregated || Busy || !_firstPage || _scope is not { IsAvailable: true } scope || BuildQuery(0) is not { } source)
             return null;
-        if (IsPlex) return await JumpPlexAsync(letter).ConfigureAwait(true);
-        if (IsFnNas || scope.Connection.IsFnMusic) return null;
+        if (UsesSectionCatalog) return await JumpPlexAsync(letter).ConfigureAwait(true);
+        if (!Caps.SupportsAlphabetJump || !Caps.SupportsBrowseConditions) return null;
         var failureTitle = UiText.Translate("字母跳转失败");
         var section = Section;
         var group = _request!.BrowseGroup;
@@ -317,7 +317,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     internal async Task ToggleFnNasFilterAsync()
     {
-        if (!IsFnNas || _request?.PersonId is not null) return;
+        if (!UsesNativeLayout || _request?.PersonId is not null) return;
         if (FnNasFilterOpen)
         {
             FnNasFilterOpen = false;
@@ -488,10 +488,10 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>The layout choices Jellyfin Web offers on this tab, in the web client's menu order.</summary>
     internal IReadOnlyList<LibraryView> JellyfinViews() =>
-        IsJellyfin ? JellyfinLibrary.Views(CollectionType, Section) : [];
+        UsesListLayout ? JellyfinLibrary.Views(CollectionType, Section) : [];
 
     /// <summary>The label the list page's 图片类型 menu puts on a view; the movie tabs keep their own names.</summary>
-    internal string JellyfinViewLabel(LibraryView view) => IsJellyfinListPage
+    internal string JellyfinViewLabel(LibraryView view) => UsesListLayoutPage
         ? JellyfinLibrary.ViewLabel(view) : LibraryDisplayCatalog.LabelOf(view);
 
     /// <summary>list.js's 显示标题 checkbox. It drives the card's title and year together, as the web
@@ -500,7 +500,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     internal void SetJellyfinListShowTitles(bool show)
     {
-        if (!IsJellyfinListPage) return;
+        if (!UsesListLayoutPage) return;
         var display = _display.Clone();
         var fields = display.Fields.Where(field => field is not (LibraryField.Title or LibraryField.ProductionYear)).ToList();
         if (show)
@@ -515,7 +515,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>Jellyfin's 布局 menu picked a shape. Same display pipeline as every other view change.</summary>
     internal void ChooseJellyfinView(LibraryView view)
     {
-        if (!IsJellyfin || !JellyfinViews().Contains(view) || View == view) return;
+        if (!UsesListLayout || !JellyfinViews().Contains(view) || View == view) return;
         var display = _display.Clone();
         display.View = view;
         ApplyDisplay(display);

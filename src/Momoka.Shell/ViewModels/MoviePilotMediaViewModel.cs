@@ -797,7 +797,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         try
         {
             if (_playbackScope is not { IsCurrent: true } scope
-                || !ItemTrailers.Supports(scope.Connection.ServerKind)) return;
+                || !scope.Connection.Capabilities.SupportsTrailers) return;
             var series = detail.Media.Type == "电视剧";
             var primary = MoviePilotLibraryPlayback.Provider(detail.Media);
             var subject = await FindTrailerSubjectAsync(scope, primary, detail.Media.MediaId, series, lookup.Token);
@@ -827,7 +827,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             item.Type == (series ? EmbyItemType.Series : EmbyItemType.Movie)
             && item.ProviderIds.Any(pair => pair.Key.Equals(provider, StringComparison.OrdinalIgnoreCase)
                 && pair.Value == mediaId)
-            && ItemTrailers.HasAny(item, scope.Connection.ServerKind));
+            && scope.Connection.Capabilities.HasTrailers(item));
     }
 
     private void FillGroups(IEnumerable<MoviePilotEpisodeGroup> groups)

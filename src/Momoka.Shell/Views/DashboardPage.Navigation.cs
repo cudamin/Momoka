@@ -580,7 +580,7 @@ public sealed partial class DashboardPage
 
         try
         {
-            var recordLabel = _scope?.Connection.IsJellyfin == true ? "服务器记录已配置 " : "服务器 id ";
+            var recordLabel = _scope?.Connection.Capabilities.UsesListLayout == true ? "服务器记录已配置 " : "服务器 id ";
             var json = await Web.ExecuteScriptAsync($$"""
                 (function () {
                   try {
@@ -681,7 +681,7 @@ public sealed partial class DashboardPage
             if (_signInScript is { } old) core.RemoveScriptToExecuteOnDocumentCreated(old);
             _signInScript = null;
             _seedConnection = null;
-            if (connection.IsJellyfin && string.IsNullOrWhiteSpace(connection.ServerId)) return false;
+            if (connection.Capabilities.UsesJellyfinWebConsole && string.IsNullOrWhiteSpace(connection.ServerId)) return false;
 
             // 登记不上不等于打不开：宁可让网页自己要求登录，也不能把整页卡在加载态上（见 StartupTimeout）。
             // 未登记时 _seeded 保持 false，自检与读数都照实说「没注入」。

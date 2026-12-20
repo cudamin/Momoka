@@ -66,8 +66,8 @@ public sealed partial class NotificationsViewModel : PageViewModel
     private bool Live => _lifetime is { IsCancellationRequested: false } && IsCurrentSession;
 
     internal bool IsCurrentSession => _scope is { IsAvailable: true } scope
-        && scope.Connection.ServerKind == MediaServerKind.Emby
-        && ServerAccess.CanAdminister(MediaServerKind.Emby, scope.IsAdministrator)
+        && scope.Connection.Capabilities.SupportsNotificationsCategory
+        && ServerAccess.CanAdminister(scope.Connection.Capabilities.Kind, scope.IsAdministrator)
         && (SourceKey is not null || scope.IsCurrent);
 
     public override void Cancel()

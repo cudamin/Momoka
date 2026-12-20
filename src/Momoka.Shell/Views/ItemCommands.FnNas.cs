@@ -25,7 +25,7 @@ internal static partial class ItemCommands
         GuardAsync(shell, "从继续观看移除失败", async () =>
         {
             var item = card.Item;
-            if (!session.Connection.IsFnNas || !card.IsCurrent || !card.AllowResumeRemoval
+            if (!session.Connection.Capabilities.UsesNativeLayout || !card.IsCurrent || !card.AllowResumeRemoval
                 || !item.IsFnNasResumeRecord || string.IsNullOrWhiteSpace(item.Id)) return;
             var pending = ContinueRemovals.GetValue(session.UserStateOwner, static _ => new(StringComparer.Ordinal));
             lock (pending)
@@ -122,7 +122,7 @@ internal static partial class ItemCommands
             }
 
             var allowRemoval = shell.FnNasRemovalAvailable && ItemMenu.Allows(ItemCommand.RemoveFromLibrary,
-                shell.MenuPermissionsFor(session), session.Connection.ServerKind, item);
+                shell.MenuPermissionsFor(session), session.Connection.Capabilities, item);
             var dialog = new FnNasVersionsDialog(item.Name, versions, allowRemoval) { XamlRoot = root };
             var result = await dialog.ShowAsync();
             if (result == ContentDialogResult.Secondary && allowRemoval && dialog.Selected is { } selected)

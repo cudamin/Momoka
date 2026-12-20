@@ -811,8 +811,7 @@ public sealed partial class PlayerViewModel
             int? TaggedYear(string? title) => string.IsNullOrWhiteSpace(title)
                 ? null : DandanPlayMatching.JellyfinTaggedTitleYear(episode, title);
         }
-        static bool SupportsTmdb(EmbySessionScope scope) => scope.Connection.ServerKind
-            is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex;
+        static bool SupportsTmdb(EmbySessionScope scope) => scope.Connection.Capabilities.SupportsTmdbRecommendations;
     }
 
     /// <summary>单集补上季条目自己的片名，供候选核对使用；电影、第 1 季与读取失败都退回空。</summary>

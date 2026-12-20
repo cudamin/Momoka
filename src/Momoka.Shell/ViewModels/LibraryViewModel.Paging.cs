@@ -161,13 +161,13 @@ public sealed partial class LibraryViewModel : PageViewModel
                 CardBuildWide || (_request?.IsSearch == true && item.Type == EmbyItemType.Episode),
                 subtitle: CardLine(item),
                 // 飞牛横卡把竖版海报摆在正中、同一张图铺底，所以先要 Primary；别的视图照旧。
-                imageTypes: IsFnNas && View == LibraryView.Thumb
+                imageTypes: UsesNativeLayout && View == LibraryView.Thumb
                     ? [EmbyImageStore.Primary, EmbyImageStore.Thumb] : CardImageTypes,
                 tableFields: View == LibraryView.Table ? Fields : null,
                 note: LibraryCardText.Note(item, Fields),
                 title: Section is LibrarySection.Episodes or LibrarySection.Folders
                     ? LibraryCardText.Title(item, Fields, Section) : null,
-                fnNasWide: IsFnNas && View == LibraryView.Thumb,
+                fnNasWide: UsesNativeLayout && View == LibraryView.Thumb,
                 folderFrame: Section == LibrarySection.Folders && View == LibraryView.Poster,
                 cardLayout: IsCardFrameView,
                 // 搜索结果里的单集用另一档框线（见 PosterCard 的 EpisodeFrameStyle）；别的页面不动。
@@ -182,7 +182,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         foreach (var card in Cards)
             card.CollectionMembership = _active && _scope is { IsAvailable: true } source
                 && _request is { ParentType: EmbyItemType.BoxSet, ParentId.Length: > 0, IsSearch: false, Row: null }
-                && source.Connection.ServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin
+                && ProfileOf(source).SupportsCollectionMembers
                 && card.Scope is { } owner && ReferenceEquals(owner.UserStateOwner, source.UserStateOwner)
                     ? new CollectionMembership(source, _request.ParentId, card.Item.Id, _queryToken) : null;
     }
@@ -701,7 +701,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (_active) return;
         _active = SourcesAvailable;
-        if (_active && IsPlex) ResumePlex();
+        if (_active && UsesSectionCatalog) ResumePlex();
         if (_active)
         {
             EnsureMoviePilotSubscriptions();

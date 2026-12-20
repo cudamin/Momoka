@@ -154,7 +154,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             var requested = ServerSettingsMenu.NormalizeRoute(request.Route);
             _route = requested is not null && ServerSettingsMenu.IsSafeRoute(requested)
                 ? requested
-                : JellyfinServerSettingsMenu.DefaultRouteFor(connection.ServerKind);
+                : JellyfinServerSettingsMenu.DefaultRouteFor(connection.Capabilities.Kind);
             _url = EmbyWebConsole.RouteUrl(connection, _route);
         }
         catch (ArgumentException)
@@ -227,7 +227,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             WireCore(core);
 
             // 缺少公开服务器 ID 时保留网页自己的登录流程，不构造一个猜测的 Jellyfin 身份。
-            if (!connection.IsJellyfin || !string.IsNullOrWhiteSpace(connection.ServerId))
+            if (!connection.Capabilities.UsesJellyfinWebConsole || !string.IsNullOrWhiteSpace(connection.ServerId))
             {
                 var seeded = await EnsureSignInSeedAsync(core);
                 if (!Live) return;
@@ -235,7 +235,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
                 if (seeded) _seeded = true;
             }
 
-            if (!connection.IsJellyfin)
+            if (!connection.Capabilities.UsesJellyfinWebConsole)
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     EmbyWebConsole.ThemeScript(connection.ApiBase, connection.UserId));
             if (!Live) return;
@@ -247,7 +247,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             var colors = skin.Theme.Colors;
             // 导航前后的空白也取窗口色：网页还没画出来时不闪白，也不让控件默认底露出来。
             Web.DefaultBackgroundColor = ThemeHost.ToColor(colors.Window);
-            if (!connection.IsJellyfin)
+            if (!connection.Capabilities.UsesJellyfinWebConsole)
             {
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     EmbyWebConsole.ThemeVariablesScript(colors.Window, colors.Text, colors.Accent, colors.TextOnAccent));
@@ -264,7 +264,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             // 左栏已经是本应用画的那一份；网页端自己的抽屉收起来。Emby 与 Jellyfin 的抽屉类名不同，
             // 各用一段脚本：Emby 那套还顺手收掉顶栏那颗开抽屉的按钮，Jellyfin 则把永久抽屉与 MUI
             // 顶栏让出的空间还回去。
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(connection.IsJellyfin
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(connection.Capabilities.UsesJellyfinWebConsole
                 ? EmbyWebConsole.HideJellyfinDrawerScript()
                 : EmbyWebConsole.HideDrawerScript());
             if (!Live) return;

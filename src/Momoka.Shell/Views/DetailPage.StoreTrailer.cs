@@ -76,7 +76,7 @@ public sealed partial class DetailPage
             || ViewModel.StoreArtSelected
             || !ShellPrefs.Trailers.DetailAutoplay
             || subject is null || subject.Source?.IsAvailable != true
-            || !(ItemTrailers.HasAny(subject, subject.Source.Connection.ServerKind)
+            || !(subject.Source.Connection.Capabilities.HasTrailers(subject)
                 || TrailerPreview.YouTubeId(subject) is not null))
         {
             StopStoreTrailer();

@@ -140,10 +140,10 @@ namespace Momoka.Shell.Views
     public sealed class HeaderViewModel
     {
         public string SearchText { get; set; } = "";
-        public bool IsSectionLibrary, IsFolderDrillDown, IsJellyfinListPage, IsUpcomingPage, IsFavoritesPage;
+        public bool IsSectionLibrary, IsFolderDrillDown, UsesListLayoutPage, IsUpcomingPage, IsFavoritesPage;
         public Momoka.Emby.MediaServerKind SourceServerKind { get; set; }
-        public bool IsFnNas => SourceServerKind == Momoka.Emby.MediaServerKind.FnNas;
-        public bool IsJellyfin => SourceServerKind == Momoka.Emby.MediaServerKind.Jellyfin;
+        public bool UsesNativeLayout => SourceServerKind == Momoka.Emby.MediaServerKind.FnNas;
+        public bool UsesListLayout => SourceServerKind == Momoka.Emby.MediaServerKind.Jellyfin;
         public Visibility MoviePilotTabsVisibility { get; set; }
         public Visibility AlphaVisibility { get; set; } = Visibility.Collapsed;
         public LibraryView View { get; set; }

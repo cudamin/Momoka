@@ -30,9 +30,9 @@ public abstract partial class FnNasSessionViewModel : PageViewModel
     public bool CanUse => Live && !Busy;
 
     /// <summary>设置页用它判断内嵌的原生页是不是还属于这台飞牛服务器 / 这个账号。</summary>
-    internal bool IsCurrentSession => Scope is { IsAvailable: true } scope && scope.Connection.IsFnNas
+    internal bool IsCurrentSession => Scope is { IsAvailable: true } scope && scope.Connection.Capabilities.UsesNativeLayout
         && (SourceKey is not null || scope.IsCurrent);
-    protected bool Live => _active && Scope is { IsAvailable: true } scope && scope.Connection.IsFnNas && Allowed(scope)
+    protected bool Live => _active && Scope is { IsAvailable: true } scope && scope.Connection.Capabilities.UsesNativeLayout && Allowed(scope)
         && (SourceKey is not null || scope.IsCurrent);
     public Visibility ContentVisibility => Show(Live);
 

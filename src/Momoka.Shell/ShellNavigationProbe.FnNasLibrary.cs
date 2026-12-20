@@ -31,7 +31,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var page = NavigateLibrary(frame, fixture.LibraryRoot("飞牛电影", "fn-library", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            Require(page.ViewModel.IsFnNas, "探针没有落进飞牛媒体库页");
+            Require(page.ViewModel.UsesNativeLayout, "探针没有落进飞牛媒体库页");
             Require(page.ViewModel.Cards.Count == 1, "飞牛媒体库首屏未载入");
             Require(Get<Border>(page, "LibrarySectionsSurface").Visibility == Visibility.Collapsed,
                 "飞牛媒体库不该画分区签");

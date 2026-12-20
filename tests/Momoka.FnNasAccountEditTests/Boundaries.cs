@@ -26,9 +26,15 @@ namespace Momoka.Diagnostics
 
 namespace Momoka.Emby
 {
+    public sealed class FixtureCapabilities(bool usesNativeLayout)
+    {
+        public bool UsesNativeLayout { get; } = usesNativeLayout;
+    }
+
     public sealed class FixtureConnection(bool isFnNas)
     {
         public bool IsFnNas { get; } = isFnNas;
+        public FixtureCapabilities Capabilities { get; } = new(isFnNas);
     }
 
     public sealed class FixtureFnNasConnection(string key)

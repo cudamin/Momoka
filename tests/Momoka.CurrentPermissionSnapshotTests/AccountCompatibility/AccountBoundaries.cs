@@ -48,9 +48,14 @@ public sealed class EmbySession
     }
 }
 
+public sealed class AnonymousCapabilities
+{
+    public bool UsesNativeLayout => true;
+}
 public sealed class AnonymousConnection
 {
     public bool IsFnNas => true;
+    public AnonymousCapabilities Capabilities { get; } = new();
 }
 public sealed class AnonymousNativeConnection
 {

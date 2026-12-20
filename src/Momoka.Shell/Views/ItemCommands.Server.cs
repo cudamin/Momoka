@@ -337,7 +337,7 @@ internal static partial class ItemCommands
                 (id, type, picked) => TellAsync(session, (client, token) => client.UploadImageAsync(
                     id, type, picked.Bytes, ArtworkFile.ContentType(picked.FileName), token), shell, ItemCommand.ChangeCover),
                 id => ReloadAsync(session, id),
-                session.Connection.IsJellyfin ? null : (address, cancellationToken) => FetchAsync(session, (client, token) =>
+                session.Connection.Capabilities.UsesListLayout ? null : (address, cancellationToken) => FetchAsync(session, (client, token) =>
                     client.GetRemoteImageBytesAsync(address, token), cancellationToken))
             {
                 XamlRoot = root
@@ -370,7 +370,7 @@ internal static partial class ItemCommands
         {
             if (Root(owner) is not { } root) return;
 
-            if (session.Connection.IsFnNas)
+            if (session.Connection.Capabilities.UsesNativeLayout)
             {
                 await FnNasSubtitlesAsync(session, shell, owner, card, changed).ConfigureAwait(true);
                 return;
@@ -410,7 +410,7 @@ internal static partial class ItemCommands
                 if (!PageIsCurrent()) return;
                 var targets = new List<SubtitleDialogTarget>();
                 var operations = new List<ServerSubtitles>();
-                foreach (var file in session.Connection.IsJellyfin ? full.MediaSources : [source])
+                foreach (var file in session.Connection.Capabilities.UsesListLayout ? full.MediaSources : [source])
                 {
                     var subtitles = new ServerSubtitles(session, full, file, pageLifetime.Token);
                     operations.Add(subtitles);
@@ -492,7 +492,7 @@ internal static partial class ItemCommands
                 full.Path,
                 () => AskAsync(session, (client, token) => client.GetExternalIdInfosAsync(item.Id, token)),
                 query => AskAsync(session, (client, token) => client.SearchRemoteAsync(item.Type, query, token)),
-                session.Connection.IsJellyfin ? null : result => result.ImageUrl is { Length: > 0 } url
+                session.Connection.Capabilities.UsesListLayout ? null : result => result.ImageUrl is { Length: > 0 } url
                     ? FetchAsync(session, (client, token) =>
                         client.GetRemoteSearchImageAsync(url, result.SearchProviderName, token))
                     : Task.FromResult<byte[]?>(null),
@@ -558,13 +558,13 @@ internal static partial class ItemCommands
         IShellActions shell,
         FrameworkElement owner,
         CardItem card) =>
-        session.Connection.IsFnNas
+        session.Connection.Capabilities.UsesNativeLayout
             ? FnNasRefreshAsync(session, shell, owner, card)
             : GuardAsync(shell, "刷新元数据失败", async () =>
         {
             if (Root(owner) is not { } root) return;
 
-            var dialog = new RefreshMetadataDialog(!session.Connection.IsJellyfin) { XamlRoot = root };
+            var dialog = new RefreshMetadataDialog(!session.Connection.Capabilities.UsesListLayout) { XamlRoot = root };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
             await TellAsync(session, (client, token) => client.RefreshItemAsync(
@@ -617,7 +617,7 @@ internal static partial class ItemCommands
         CardItem card,
         Action? changed,
         Action<CardItem>? removed) =>
-        session.Connection.IsFnNas
+        session.Connection.Capabilities.UsesNativeLayout
             ? FnNasDeleteAsync(session, shell, owner, card, changed, removed)
             : GuardAsync(shell, "删除失败", async () =>
         {

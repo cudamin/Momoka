@@ -167,7 +167,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             ShowSort("列表顺序", false);
             return;
         }
-        if (IsFnNas)
+        if (UsesNativeLayout)
         {
             var fnNasFallback = FnNasSortCatalog.Default;
             SortKey = fnNasFallback.Value;
@@ -187,7 +187,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             return;
         }
 
-        if (IsJellyfin)
+        if (UsesListLayout)
         {
             var jellyfinOptions = JellyfinLibrary.SortOptions(request.CollectionType, Section)
                 .Where(option => SupportsSort(option.Value)).ToList();
@@ -238,11 +238,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         ShowSort(label, descending);
     }
 
-    private bool SupportsSort(string value) => _scope?.Connection.IsFnNas == true
+    private bool SupportsSort(string value) => Caps.UsesFixedSortCatalog
         ? Momoka.FnNas.FnNasMediaAdapter.SupportsSort(value)
-        : _scope?.Connection.IsPlex == true
+        : Caps.UsesSectionSortCatalog
             ? IsPlexSection ? PlexType?.Sorts.Any(sort => sort.Key == value) == true : Momoka.Plex.PlexMediaAdapter.SupportsSort(value)
-            : _scope?.Connection.IsJellyfin != true || JellyfinQuery.SupportsSort(value);
+            : !Caps.UsesListLayout || JellyfinQuery.SupportsSort(value);
 
     private void RememberSort()
     {
@@ -290,7 +290,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // Jellyfin's tabs have their own layout menus; an Emby-only shape (表格, 光盘封面, 徽标) restored
         // from a shared library entry becomes a poster rather than a view the Jellyfin 布局 menu cannot
         // offer or change back from.
-        if (IsJellyfin) _display = JellyfinLibrary.Fit(_display, CollectionType, Section);
+        if (UsesListLayout) _display = JellyfinLibrary.Fit(_display, CollectionType, Section);
 
         RaiseDisplay();
     }
@@ -327,11 +327,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         if (switchShape)
         {
-            if (IsFnNas) _fnNasCardView = View;
+            if (UsesNativeLayout) _fnNasCardView = View;
             var wide = CardBuildWide;
             foreach (var card in Cards) card.SwitchLibraryShape(CardBuildWidth, wide);
         }
-        else if (IsFnNas)
+        else if (UsesNativeLayout)
         {
             var changedView = _fnNasCardView is { } previous && previous != View;
             _fnNasCardView = View;
@@ -363,7 +363,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     private void RestoreFilters()
     {
-        if (IsPlex)
+        if (UsesSectionCatalog)
         {
             _filters = new();
             ShowPlexFilterState();
@@ -377,7 +377,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // A library that switched product (or a settings file written while it was Emby) may carry ids
         // Jellyfin's panel cannot show. They would not be counted or drawn, but they would still be sent;
         // pruning keeps the visible selection and the query saying the same thing.
-        if (IsJellyfin) _filters = JellyfinLibrary.Prune(_filters);
+        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters);
 
         ShowFilterState();
     }
@@ -396,15 +396,15 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private void ShowFilterState()
     {
-        if (IsPlex) { ShowPlexFilterState(); return; }
-        if (IsFnNas)
+        if (UsesSectionCatalog) { ShowPlexFilterState(); return; }
+        if (UsesNativeLayout)
         {
             ShowFnNasFilterState();
             return;
         }
 
         FilterCount = _filters.Count;
-        var fields = IsJellyfin ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : EmbyFilterBy.Fields;
+        var fields = UsesListLayout ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : EmbyFilterBy.Fields;
         FilterTooltip = FilterCount == 0 ? UiText.Translate("筛选") : _filters.Describe(fields);
 
         // 工具栏底下那一行：一条筛选一格，点一下去掉那一条。整行重建而不是逐格对账 —— 一次改动最多动一格，
@@ -443,8 +443,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     [RelayCommand]
     private void ClearFilters()
     {
-        if (IsPlex) { _ = ClearPlexFiltersAsync(); return; }
-        if (IsFnNas)
+        if (UsesSectionCatalog) { _ = ClearPlexFiltersAsync(); return; }
+        if (UsesNativeLayout)
         {
             if (FnNasFilterRows.Count == 0) return;
             foreach (var row in FnNasFilterRows) row.Reset();
@@ -466,7 +466,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// every time one was opened.
     /// </summary>
     private string? MemoryKey() =>
-        _request is { ParentId: { Length: > 0 } id } && (CollectionType is not null || IsFnNas && IsFolderDrillDown)
+        _request is { ParentId: { Length: > 0 } id } && (CollectionType is not null || UsesNativeLayout && IsFolderDrillDown)
             && _scope is { IsAvailable: true } scope
             ? BrowsingPreferences.LibraryKey(scope.Connection, id)
                 + (Section == LibrarySection.Items ? "" : "/section/" + Section) : null;
@@ -499,7 +499,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             else query.NamePrefix = prefix;
         }
 
-        if (query is not null) query.FnNasFilters = IsFnNas ? _fnNasFilters.Clone() : null;
+        if (query is not null) query.FnNasFilters = UsesNativeLayout ? _fnNasFilters.Clone() : null;
         if (query is not null && IsPlexSection && (PlexCatalog?.Types.Count > 0 || _plexFilters.HasConditions))
         {
             query.PlexFilters = _plexFilters.Clone();
@@ -612,7 +612,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // Jellyfin's list page asks for the item's children, not the whole library: list.js's getItems
         // sends ParentId + SortBy and leaves Recursive/IncludeItemTypes unset whenever the request has a
         // parent item. That is what turns a mixed-content root into its 44 folder rows.
-        if (IsJellyfinListPage)
+        if (UsesListLayoutPage)
             return new ItemQuery
             {
                 ParentId = request.ParentId,
@@ -631,7 +631,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         // 飞牛库根（电影、节目、混合）都照官网页端问电影、节目、文件夹、视频 —— 飞牛的库分类不描述
         // 内容，按分类收窄会漏项；Emby 的 mixed 预设不含文件夹。
-        var types = IsFnNas
+        var types = UsesNativeLayout
             ? FnNasLibraryQuery.Types(request.CollectionType)
             : ItemQuery.FlattenedTypes(request.CollectionType);
 

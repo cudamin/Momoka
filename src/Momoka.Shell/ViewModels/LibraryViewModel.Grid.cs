@@ -81,7 +81,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private LibraryView? _fnNasCardView;
 
     /// <summary>这一面墙的视图形状。改它走 <see cref="ApplyDisplay"/>，不要直接赋值。</summary>
-    public LibraryView View => IsFnNas && _request?.Row is null && _request?.IsSearch != true && _request?.PersonId is null
+    public LibraryView View => UsesNativeLayout && _request?.Row is null && _request?.IsSearch != true && _request?.PersonId is null
         ? FnNasLibraryDisplay.EffectiveView(_display, CollectionType, IsFolderDrillDown) : _display.View;
 
     /// <summary>网页端「图像大小」那一档。</summary>
@@ -179,7 +179,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     public partial int FilterCount { get; set; }
 
     public Visibility FilterBadgeVisibility => Show(FilterCount > 0);
-    public double FilterButtonWidth => IsFnNas || IsJellyfinListPage ? FilterCount > 0 ? 84 : 70 : FilterCount > 0 ? 52 : 32;
+    public double FilterButtonWidth => UsesNativeLayout || UsesListLayoutPage ? FilterCount > 0 ? 84 : 70 : FilterCount > 0 ? 52 : 32;
 
     /// <summary>飞牛那一套筛选的选择；Emby 的 <see cref="_filters"/> 对它无效。</summary>
     private readonly FnNasFilterSelection _fnNasFilters = new();
@@ -196,14 +196,15 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public ObservableCollection<FnNasFilterRow> FnNasFilterRows { get; } = [];
 
-    public Visibility FnNasFilterVisibility => Show(IsFnNas && _request?.PersonId is null && FnNasFilterOpen);
-    public Visibility FnNasFilterTextVisibility => Show(IsFnNas && _request?.PersonId is null);
+    public Visibility FnNasFilterVisibility => Show(UsesNativeLayout && _request?.PersonId is null && FnNasFilterOpen);
+    public Visibility FnNasFilterTextVisibility => Show(UsesNativeLayout && _request?.PersonId is null);
     public Visibility FnNasFilterLoadingVisibility => Show(FnNasFilterLoading);
 
-    internal bool IsFnNas => _scope?.Connection.IsFnNas == true;
-
-    /// <summary>This grid belongs to a Jellyfin server; its tabs, sorts, filters and layouts are Jellyfin Web's.</summary>
-    internal bool IsJellyfin => _scope?.Connection.IsJellyfin == true;
+    internal ServerCapabilitiesProfile ProfileOf(EmbySessionScope? scope) => _capabilities?.ProfileFor(scope) ?? ServerCapabilitiesProfile.For(scope?.Connection);
+    internal ServerCapabilitiesProfile Caps => ProfileOf(_scope);
+    internal bool UsesNativeLayout => Caps.UsesNativeLayout;
+    internal bool UsesListLayout => Caps.UsesListLayout;
+    internal bool UsesSectionCatalog => Caps.UsesSectionCatalog;
 
     /// <summary>
     /// 工具栏底下那一行筛选条，一条筛选一格。见 <see cref="EmbyFilterBy.Chips"/>：那颗按钮上的数字说「筛了
@@ -212,7 +213,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     public ObservableCollection<FilterChipRow> FilterChips { get; } = [];
 
     public Visibility FilterChipsVisibility => Show(
-        LibraryFilterChips.ShowsActiveChips(IsFnNas) && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
+        LibraryFilterChips.ShowsActiveChips(UsesNativeLayout) && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
 
     /// <summary>
     /// Whether the letter bar belongs on this grid — Emby's own rule: name-ordered, and enough rows
@@ -228,8 +229,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility AlphaVisibility => Show(
         !Aggregated && !IsUpcomingPage && !IsFavoritesPage && Section != LibrarySection.Recommended
         && Section != LibrarySection.Collections && !IsJellyfinNextUpPage && !IsServerPlaylistPage
-        && (IsPlex ? PlexHasAlphabet : SupportsBrowseConditions) && _request?.IsSearch != true && IsNameSortInForce
-        && (!IsJellyfin || JellyfinLibrary.HasAlphabetPicker(CollectionType, Section))
+        && (UsesSectionCatalog ? PlexHasAlphabet : SupportsBrowseConditions) && _request?.IsSearch != true && IsNameSortInForce
+        && (!UsesListLayout || Caps.HasAlphabetPicker(CollectionType, Section))
         && !SortDescending
         // 筛着的时候总数可能只剩几部，这一列必须留着：再点同一格是唯一的取消方式（Jellyfin 也这样）。
         && (AlphaPrefix is not null || _total is > 30));
@@ -318,7 +319,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <c>NameStartsWith</c>。
     /// </para>
     /// </summary>
-    private bool CanFilterByAlpha => _active && IsJellyfin && (IsSectionLibrary || IsJellyfinListPage)
+    private bool CanFilterByAlpha => _active && Caps.FiltersAlphaByPrefix && (IsSectionLibrary || UsesListLayoutPage)
         && !IsBrowseIndex && AlphaVisibility == Visibility.Visible;
 
     /// <summary>Jellyfin 库页这一趟要带上的精准筛选；其它页面与平台为 <c>null</c>（不发这两个参数）。</summary>
@@ -328,7 +329,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// Jellyfin's name sort carries a year tie-breaker (<c>SortName,ProductionYear</c>) and the mixed
     /// library's default starts with <c>IsFolder</c>; both are still name orderings for the letter bar.
     /// </summary>
-    private bool IsNameSortInForce => IsPlex ? PlexHasAlphabet : IsJellyfin ? JellyfinLibrary.IsNameSort(SortKey) : SortKey == EmbySortBy.Name;
+    private bool IsNameSortInForce => UsesSectionCatalog ? PlexHasAlphabet : Caps.IsNameSort(SortKey);
 
     /// <summary>For the self-check: the letter bar's first half, in the active server's own sort language.</summary>
     internal bool NameSortInForce => IsNameSortInForce;
@@ -338,10 +339,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 查询语言，装不出同一套条件，所以这三样在它们名下一起收起来（排序仍按各自支持的那几档单独裁剪，
     /// 见 <see cref="SupportsSort"/>）。
     /// </summary>
-    private bool SupportsBrowseConditions => _scope?.Connection.IsFnNas != true && _scope?.Connection.IsPlex != true;
+    private bool SupportsBrowseConditions => Caps.SupportsBrowseConditions;
 
     /// <summary>飞牛有自己的一套标签筛选；Emby 那套条件与 Plex 仍按原样收起。</summary>
-    private bool SupportsFilterPanel => IsPlex ? PlexHasFilters : IsFnNas || SupportsBrowseConditions;
+    private bool SupportsFilterPanel => UsesSectionCatalog ? PlexHasFilters : UsesNativeLayout || SupportsBrowseConditions;
 
     /// <summary>Whether this grid has anything the player could start, for the two play buttons.</summary>
     /// <remarks>
@@ -401,7 +402,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private void RefreshAlphaLetters()
     {
         // A–Z 对这几家就是正解，不是「还没问到」：字表要真空着，指纹也一并清掉。
-        if (_request is null || IsJellyfin || IsPlex || IsFnNas || _scope?.Connection.IsFnMusic == true || IsBrowseIndex)
+        if (_request is null || !Caps.UsesServerAlphaPrefixes || IsBrowseIndex)
         {
             _alphaKey = null;
             _alphaLoading = null;
@@ -746,7 +747,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// page with no filter rows.
     /// </summary>
     internal IReadOnlyList<EmbyFilterField>? FilterFieldsForPage() =>
-        IsJellyfin ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : null;
+        UsesListLayout ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : null;
 
     internal string? CollectionType => _request?.CollectionType;
 
@@ -754,13 +755,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// A library root with the web client's own tab strip. Jellyfin's mixed-content library is not one:
     /// its CollectionType is null in the API (the "mixed" value only exists in the creation options),
     /// and Jellyfin Web routes that root to <c>list.html</c> — one tabless list, see
-    /// <see cref="IsJellyfinListPage"/>. Neither is any 飞牛 library: its official page has no tabs, and
+    /// <see cref="UsesListLayoutPage"/>. Neither is any 飞牛 library: its official page has no tabs, and
     /// its category does not describe the contents (a Movie-category library can be full of shows).
     /// </summary>
-    internal bool IsSectionLibrary => !IsFnNas && _request is { ParentId.Length: > 0, IsSearch: false }
+    internal bool IsSectionLibrary => !UsesNativeLayout && _request is { ParentId.Length: > 0, IsSearch: false }
         && (_request.CollectionType is "movies" or "tvshows"
             // 飞牛任何分类的库都不摆 Emby 那套分区签：官网页端就是一个 list 页。
-            || (!IsJellyfin && _request.CollectionType is "mixed"));
+            || (!UsesListLayout && _request.CollectionType is "mixed"));
 
     /// <summary>
     /// 从任一媒体库的「文件夹」点进一个文件夹后的那一页。网页端这一页是 <c>list.html</c>：顶栏是
@@ -792,7 +793,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// their own query and toolbar.
     /// </para>
     /// </summary>
-    internal bool IsJellyfinListPage => IsJellyfin && !Aggregated && _request is
+    internal bool UsesListLayoutPage => UsesListLayout && !Aggregated && _request is
     {
         IsSearch: false, ParentId.Length: > 0, Row: null, Genre: null, PersonId: null
     }
@@ -810,9 +811,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool IsBrowseIndex => IsSectionLibrary && LibraryBrowse.IsIndex(Section, _request!.BrowseGroup);
 
     internal IReadOnlyList<LibrarySectionEntry> BrowseSections => IsSectionLibrary
-        ? LibraryBrowse.Sections(_request!.CollectionType, _scope?.Connection.ServerKind ?? MediaServerKind.Emby) : [];
+        ? Caps.BrowseSections(_request!.CollectionType) : [];
     /// <summary>飞牛媒体库不摆分区签：官网页端也没有这一条，分区表因此只剩「内容」一项，收藏仍在别处可达。</summary>
-    public Visibility SectionVisibility => Show(!IsFnNas && IsSectionLibrary && BrowseSections.Count > 1);
+    public Visibility SectionVisibility => Show(!UsesNativeLayout && IsSectionLibrary && BrowseSections.Count > 1);
 
     /// <summary>
     /// 这一页底下那一条工具栏（总数、播放、排序、筛选、设置）在不在。网页端不是每一页都有：
@@ -826,10 +827,10 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public Visibility ToolbarVisibility => Show(HasToolbar);
     /// <summary>Emby 的分组与显示字段对飞牛不生效，飞牛使用按页面条件裁剪的原生布局菜单。</summary>
-    public Visibility SettingsVisibility => Show((IsSectionLibrary || IsFolderDrillDown) && HasToolbar && !IsFnNas && !IsJellyfin);
+    public Visibility SettingsVisibility => Show((IsSectionLibrary || IsFolderDrillDown) && HasToolbar && !UsesNativeLayout && !UsesListLayout);
     public Visibility LayoutVisibility => Show(CanChooseFnNasLayout);
 
-    private bool CanChooseFnNasLayout => _active && IsFnNas && _scope?.IsAvailable == true && HasToolbar
+    private bool CanChooseFnNasLayout => _active && UsesNativeLayout && _scope?.IsAvailable == true && HasToolbar
         && !IsResumePage && !Aggregated && !IsBrowseIndex && _request is { IsSearch: false, PersonId: null, Genre: null, IsFavorites: false }
         && (CollectionType is not null || IsFolderDrillDown);
 
@@ -838,19 +839,19 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// and field switches are Emby settings, while Jellyfin's tabs offer the six layout shapes (three on
     /// the episodes tab). Trailers and the index pages have no layout button in the web client.
     /// </summary>
-    public Visibility JellyfinLayoutVisibility => Show(IsJellyfin && IsSectionLibrary && HasToolbar
+    public Visibility JellyfinLayoutVisibility => Show(UsesListLayout && IsSectionLibrary && HasToolbar
         && !IsResumePage && !Aggregated && !IsBrowseIndex && _request?.IsSearch != true
         && JellyfinLibrary.HasLayout(CollectionType, Section));
 
     /// <summary>
     /// The list page's last toolbar button: <c>btnViewSettings</c>, the vertical ⋮ (title 更多) that opens
     /// <c>viewSettings.template.html</c>. The movie/series pages keep their 布局 button instead; this one
-    /// belongs to <see cref="IsJellyfinListPage"/> only.
+    /// belongs to <see cref="UsesListLayoutPage"/> only.
     /// </summary>
-    public Visibility JellyfinMoreVisibility => Show(IsJellyfinListPage && HasToolbar
+    public Visibility JellyfinMoreVisibility => Show(UsesListLayoutPage && HasToolbar
         && !IsResumePage && !Aggregated && !IsBrowseIndex && _request?.IsSearch != true);
 
-    public bool FnNasLayoutWide => IsFnNas && View == LibraryView.Thumb;
+    public bool FnNasLayoutWide => UsesNativeLayout && View == LibraryView.Thumb;
     public Visibility BrowseGroupVisibility => Show(IsSectionLibrary && _request?.BrowseGroup is not null);
     public string BrowseGroupLabel => _request?.BrowseGroup ?? "";
     /// <summary>
@@ -889,12 +890,12 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private bool CanDirectPlay =>
         // 飞牛官网页端没有这两颗键；2026-11-01 用户令「飞牛媒体库上方只留筛选／排序／布局」。
-        !IsFnNas
+        !UsesNativeLayout
         // list.js hides 播放/随机播放 on a CollectionFolder unless that collection is Home Videos:
         // `!(itemType === 'CollectionFolder' && item.CollectionType !== Homevideos)`. The mixed root is
         // a CollectionFolder, so the web page shows neither button; a folder drill-down (itemType
         // Folder) shows both and plays its contents recursively.
-        && !(IsJellyfinListPage && _request?.ParentType is null)
+        && !(UsesListLayoutPage && _request?.ParentType is null)
         && (!IsSectionLibrary
             || (Section == LibrarySection.Folders
                 ? _firstPage && Cards.Count > 0
@@ -908,7 +909,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     public string TotalLabel => _total < 0
         ? _pageFailed ? UiText.Translate("加载失败") : UiText.Translate("正在加载")
-        : IsJellyfinListPage
+        : UsesListLayoutPage
             ? UiText.Format("{0} 的 {1}-{2}", _total, Cards.Count > 0 ? WindowStart + 1 : 0, Math.Min(_total, WindowEnd))
             : UiText.Format("共 {0} 项", _total);
 
@@ -923,17 +924,17 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>list.js renders its sort text with <c>SortByValue</c> — 「排序方式：文件夹」.</summary>
-    public string ToolbarSortLabel => IsJellyfinListPage ? UiText.Format("排序方式：{0}", SortLabel) : SortLabel;
+    public string ToolbarSortLabel => UsesListLayoutPage ? UiText.Format("排序方式：{0}", SortLabel) : SortLabel;
 
     /// <summary>飞牛与 Jellyfin list 页的排序／筛选都是纯文字按钮，没有前导图标。</summary>
-    public Visibility SortIconVisibility => Show(!IsJellyfinListPage && !IsFnNas);
-    public Visibility FilterIconVisibility => Show(!IsFnNas);
+    public Visibility SortIconVisibility => Show(!UsesListLayoutPage && !UsesNativeLayout);
+    public Visibility FilterIconVisibility => Show(!UsesNativeLayout);
 
     /// <summary>飞牛媒体库上方只留筛选、排序、布局三件，总数不着地。</summary>
-    public Visibility ItemCountVisibility => Show(!IsFnNas);
+    public Visibility ItemCountVisibility => Show(!UsesNativeLayout);
 
     /// <summary>The list page's filter button is a text button so it reads 筛选 like list.html.</summary>
-    public Visibility FilterTextVisibility => Show(IsFnNas || IsJellyfinListPage);
+    public Visibility FilterTextVisibility => Show(UsesNativeLayout || UsesListLayoutPage);
 
     internal async Task ChooseSectionAsync(LibrarySection section)
     {

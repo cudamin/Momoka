@@ -14,7 +14,7 @@ public sealed partial class LibraryViewModel
     private CancellationToken _favoriteToken;
 
     internal bool IsFavoritesPage => IsSectionLibrary && Section == LibrarySection.Favorites
-        && LibraryFavorites.Rows(_request!.CollectionType, _scope?.Connection.ServerKind ?? MediaServerKind.Emby).Count > 0;
+        && Caps.FavoriteRows(_request!.CollectionType).Count > 0;
     public Visibility FavoritesVisibility => Show(IsFavoritesPage);
     public ObservableCollection<FavoriteRow> FavoriteRows { get; } = [];
     public ObservableCollection<FavoriteRow> VisibleFavoriteRows { get; } = [];
@@ -67,7 +67,7 @@ public sealed partial class LibraryViewModel
 
     private void EnsureFavoriteRows()
     {
-        var entries = LibraryFavorites.Rows(_request!.CollectionType, _scope!.Connection.ServerKind);
+        var entries = Caps.FavoriteRows(_request!.CollectionType);
         if (FavoriteRows.Count == entries.Count && FavoriteRows.Select(row => row.Shelf).SequenceEqual(entries.Select(entry => entry.Shelf))) return;
         FavoriteRows.Clear();
         foreach (var entry in entries)

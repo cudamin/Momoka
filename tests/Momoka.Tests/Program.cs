@@ -176,6 +176,7 @@ internal static class Program
         (nameof(ArtworkPreviewTests), ArtworkPreviewTests.Register),
         (nameof(RemoteImageSearchTests), RemoteImageSearchTests.Register),
         (nameof(ItemMenuTests), ItemMenuTests.Register),
+        (nameof(ServerCapabilitiesProfileTests), ServerCapabilitiesProfileTests.Register),
         (nameof(ItemIdentifyTests), ItemIdentifyTests.Register),
         (nameof(ItemActionTests), ItemActionTests.Register),
         (nameof(ItemBatchPlaybackTests), ItemBatchPlaybackTests.Register),

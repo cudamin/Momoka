@@ -54,6 +54,12 @@ public interface IServerCapabilities
         Task.FromResult<IReadOnlyList<ServerSettingsPluginPage>>([]);
 
     Task ProbeAsync(CancellationToken token = default);
+
+    /// <summary>
+    /// 指定来源的能力视图；不传时按当前会话来源。默认实现从连接产品推导，旧测试替身无需改动。
+    /// </summary>
+    ServerCapabilitiesProfile ProfileFor(Momoka.Emby.EmbySessionScope? scope = null) =>
+        scope?.Connection is { } connection ? ServerCapabilitiesProfile.For(connection) : ServerCapabilitiesProfile.For(ServerKind);
 }
 
 /// <summary>

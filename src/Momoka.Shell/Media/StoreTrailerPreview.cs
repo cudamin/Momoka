@@ -54,7 +54,7 @@ internal sealed class StoreTrailerPreview : IAsyncDisposable
         }
         catch (Exception error) when (error is EmbyTokenExpiredException || (!token.IsCancellationRequested && scope.IsAvailable))
         {
-            TrailerDiagnostics.Failed(stage, error, scope.Connection.ServerKind);
+            TrailerDiagnostics.Failed(stage, error, scope.Connection);
             throw;
         }
     }

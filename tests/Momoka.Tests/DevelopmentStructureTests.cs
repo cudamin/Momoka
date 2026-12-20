@@ -137,6 +137,30 @@ internal static class DevelopmentStructureTests
                 $"生产源码切片测试工程有 {productionSlices.Length} 个，超过目标上限 19；"
                 + "被切片的逻辑应提炼为可直引分部或独立无 UI 协作者，转为常规编译引用测试");
         });
+        Test("开发结构：Shell 页面层的后端产品判断收口到能力视图（不超过 50 行）", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var kindPattern = new System.Text.RegularExpressions.Regex(@"\b(ServerKind|IsFnNas|IsJellyfin|IsPlex|IsFnMusic)\b");
+            var hits = new List<string>();
+            foreach (var folder in new[] { "ViewModels", "Views" })
+                foreach (var file in Directory.GetFiles(Path.Combine(shell, folder), "*.cs"))
+                    foreach (var (number, code) in CodeLines(file))
+                        if (kindPattern.IsMatch(code)) hits.Add($"{folder}/{Path.GetFileName(file)}:{number}: {code.Trim()}");
+            Assert.True(hits.Count <= 50,
+                $"Shell ViewModels/Views 仍有 {hits.Count} 行后端产品判断，超过上限 50；页面逻辑应读取能力位而不是比较产品：\n"
+                + string.Join("\n", hits));
+        });
+        Test("开发结构：LibraryViewModel 不再直接判断后端产品名", () =>
+        {
+            var directory = Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels");
+            var kindPattern = new System.Text.RegularExpressions.Regex(@"\bIs(FnNas|Plex|Jellyfin|FnMusic)\b");
+            var hits = new List<string>();
+            foreach (var file in Directory.GetFiles(directory, "LibraryViewModel*.cs"))
+                foreach (var (number, code) in CodeLines(file))
+                    if (kindPattern.IsMatch(code)) hits.Add($"{Path.GetFileName(file)}:{number}: {code.Trim()}");
+            Assert.True(hits.Count == 0,
+                "LibraryViewModel 仍直接判断后端产品名，应改为读取能力视图：\n" + string.Join("\n", hits));
+        });
         Test("开发结构：三个大页面主文件保持在 1200 行以内", () =>
         {
             foreach (var name in new[]
@@ -270,6 +294,30 @@ internal static class DevelopmentStructureTests
             foreach (var link in new[] { "](features/README.md)", "](../../../docs/开发与验证.md#实跑取证截图与启动数字)" })
                 Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
         });
+    }
+
+    // 跳过整行与块注释，并去掉行尾注释；用于统计源码里真正参与判断的后端产品标识。
+    private static IEnumerable<(int Number, string Code)> CodeLines(string file)
+    {
+        var inBlock = false;
+        var lines = File.ReadAllLines(file);
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var trimmed = lines[index].Trim();
+            if (inBlock)
+            {
+                if (trimmed.Contains("*/", StringComparison.Ordinal)) inBlock = false;
+                continue;
+            }
+            if (trimmed.StartsWith("/*", StringComparison.Ordinal))
+            {
+                if (!trimmed.Contains("*/", StringComparison.Ordinal)) inBlock = true;
+                continue;
+            }
+            if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("*", StringComparison.Ordinal)) continue;
+            var comment = trimmed.IndexOf("//", StringComparison.Ordinal);
+            yield return (index + 1, comment >= 0 ? trimmed[..comment] : trimmed);
+        }
     }
 
     private static string[] FamilyFiles(string name, string folder) =>

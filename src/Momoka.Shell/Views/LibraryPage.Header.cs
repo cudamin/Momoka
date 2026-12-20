@@ -36,9 +36,9 @@ public sealed partial class LibraryPage
         var sectionLibrary = ViewModel.IsSectionLibrary;
         var folderDrillDown = ViewModel.IsFolderDrillDown;
         // 飞牛库根：只留筛选、排序、布局，摆到左上角（2026-11-01 用户令，照官网页端）。
-        var fnNasRoot = ViewModel.IsFnNas && !folderDrillDown && !search;
+        var fnNasRoot = ViewModel.UsesNativeLayout && !folderDrillDown && !search;
         // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
-        var jellyfinList = ViewModel.IsJellyfinListPage;
+        var jellyfinList = ViewModel.UsesListLayoutPage;
         var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
         // 截图整理仅保留 Emby/Jellyfin 继续观看的小标题与紧凑留白，其他页面沿用原版。
         var compactResume = !search && _request?.Row == HomeLayout.HomeRowTarget.Resume

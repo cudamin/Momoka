@@ -57,7 +57,7 @@ internal static partial class ItemCommands
         IShellActions? shell = null, ItemCommand? command = null)
     {
         session.ThrowIfUnavailable();
-        if (shell is not null && command is { } action && !ItemMenu.Allows(action, shell.MenuPermissionsFor(session), session.Connection.ServerKind))
+        if (shell is not null && command is { } action && !ItemMenu.Allows(action, shell.MenuPermissionsFor(session), session.Connection.Capabilities))
             throw new InvalidOperationException("当前账号已不允许此操作，请重新打开菜单核对权限");
         await session.ExecuteAsync(work, CancellationToken.None).ConfigureAwait(false);
         session.ThrowIfUnavailable();
@@ -65,7 +65,7 @@ internal static partial class ItemCommands
 
     private static void RequirePermission(IShellActions shell, EmbySessionScope session, ItemCommand command)
     {
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(session), session.Connection.ServerKind))
+        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(session), session.Connection.Capabilities))
             throw new InvalidOperationException("当前账号已不允许此操作，请重新打开菜单核对权限");
     }
 

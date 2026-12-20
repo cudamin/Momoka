@@ -1824,7 +1824,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         if (item.PlexRelation is { } relation)
         {
-            if (item.Source?.Connection.IsPlex != true || !relation.IsValid) return;
+            if (item.Source?.Connection.Capabilities.UsesSectionCatalog != true || !relation.IsValid) return;
             OpenChild(LibraryRequest.ForPlexRelation(_services, item));
             return;
         }
@@ -1851,8 +1851,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 身份（见 EmbyPerson.DisplayWithoutIdentity），走不到这里。
         if (item.Type == EmbyItemType.Person)
         {
-            var kind = item.Source?.Connection.ServerKind ?? _session?.Connection?.ServerKind;
-            if (kind is MediaServerKind.Emby or MediaServerKind.Jellyfin)
+            var capabilities = item.Source?.Connection.Capabilities ?? _session?.Connection?.Capabilities ?? ServerCapabilitiesProfile.Default;
+            if (capabilities.SupportsPersonNavigation)
             {
                 OpenPerson(PersonRequest.For(_services, item));
                 return;
