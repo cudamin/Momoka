@@ -41,7 +41,7 @@ internal sealed partial class ShellNavigationProbe
                 paths.ShaderCacheDirectory, paths.ScreenshotDirectory), allowPlayback: false);
         using var services = new ServiceCollection()
             .AddSingleton(fixture.SettingsService).AddSingleton(paths)
-            .AddSingleton(fixture.Session)            .AddSingleton(fixture.Images)
+            .AddSingleton(fixture.Session).AddSingleton(fixture.Images)
             .AddSingleton(fixture.Services.GetRequiredService<Media.DetailHeroCache>())
             .AddSingleton<IServerCapabilities>(fixture.Capabilities)
             .AddSingleton<ISecretProtector>(PassthroughSecretProtector.Instance)

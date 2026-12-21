@@ -77,7 +77,7 @@ internal sealed partial class ShellNavigationProbe
                 await MusicLayoutChecksAsync();
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
-                                await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+                await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
                 return;
             }
             if (_options.ProbeSections is { Count: 1 } motionOnly && motionOnly.Contains(ShellProbeSections.Motion))
@@ -147,7 +147,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
-                        await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+            await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("主页顶部滚动收放、原生三键与标题条", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
@@ -171,7 +171,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var type in DetailCustomizationProbeCases.Types)
                 await CaseAsync($"详情自定义页面（{type}）：实际顺序、隐藏恢复、遮罩强度与沉浸开关",
                     () => DetailCustomizationPagesAsync(type), 120, section: ShellProbeSections.Library);
-                                    // 「当拉窄窗口导致剧情说明接近移出背景图时，自动将组件向上移动……无法再收缩时允许剧情说明超出背景图
+            // 「当拉窄窗口导致剧情说明接近移出背景图时，自动将组件向上移动……无法再收缩时允许剧情说明超出背景图
             // 范围」「当拉长窗口导致背景图接近被裁剪时，自动切换到最大化（无遮挡）页面状态」（2026-11-02）：
             // 电影、剧、季三页在六档宽度上各量一遍竖留白、带高与简介下沿，再单独量裁切触发与最大化两档。
             // 截图 `detail-responsive-<类型>-<宽度>.png` 与 `detail-responsive-crop-*`／`-maximized`。
@@ -272,7 +272,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("文件选项长名称、断点与隐藏行", DetailPickerLayoutAsync, 45, section: ShellProbeSections.Library);
             // 三行的竖距（用户 2026-11-08「让它们不管有没有选择框间距都一致」）：音轨一条时那一行是文字、
             // 多条时是下拉，两种状态量同一套行高与空隙。
-                        // 展开态：框架在弹层打开那一拍把选中项的文本收掉，框的宽度塌回 MinWidth，右邻被弹层压住
+            // 展开态：框架在弹层打开那一拍把选中项的文本收掉，框的宽度塌回 MinWidth，右邻被弹层压住
             // （用户 2026-10-16）。这一条量的是展开态的宽度与弹层右沿。
             await CaseAsync("文件选项下拉展开的位置与宽度", PickerDropDownAsync, section: ShellProbeSections.Library);
             await CaseAsync("主页标题点击范围与封面悬停态", HomeHeaderAsync, 60, section: ShellProbeSections.Library);
@@ -297,7 +297,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("候选图并行加载、回退、失败重试和取消", CoverRemotePreviewAsync, 45, section: ShellProbeSections.Covers);
             await CaseAsync("当前封面预览失败反馈与原标签刷新恢复", CoverCurrentFailureAsync, 30, section: ShellProbeSections.Covers);
             await CaseAsync("候选完整60张列表与四路并发上限", CoverCandidateLimitAsync, 30, section: ShellProbeSections.Covers);
-                        await CaseAsync("迟到目录的历史主页、固定标题与滚动恢复（匿名UI）", FoundationHomeDirectoryReturnAsync, 45, section: ShellProbeSections.Shell);
+            await CaseAsync("迟到目录的历史主页、固定标题与滚动恢复（匿名UI）", FoundationHomeDirectoryReturnAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("收藏入口显隐、跳转及取消最后一项", FavoritesNavigationAsync, 60, section: ShellProbeSections.Favorites);
             await CaseAsync("收藏页聚合所有在线账号与分账号筛选", FavoriteAccountsAsync, 30, section: ShellProbeSections.Favorites);
             await CaseAsync("收藏刷新、切服和退出的迟到结果隔离", FavoritesRaceAsync, section: ShellProbeSections.Favorites);

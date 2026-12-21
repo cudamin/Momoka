@@ -115,7 +115,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectLibraryBatch", "多选取消与逐项结果", LibraryBatchAsync);
         AddCheck("InspectLibraryBatchKeyboard", "多选原生命令栏键盘", BatchCommandBarKeyboardAsync, timeoutSeconds: 420);
         AddCheck("InspectPickerDropDown", "下拉有效期与展开限宽", PickerDropDownAsync);
-                AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
+        AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
         AddCheck("InspectMusicVolume", "音乐底栏音量用户流程", MusicVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
@@ -372,7 +372,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectDetailTrailers", "详情预告片验证", DetailTrailersAsync);
         AddCheck("InspectDetailExtras", "详情花絮特典验证", DetailExtrasAsync);
         AddCheck("InspectDetailStickyHeader", "详情滚动悬浮卡片", DetailStickyHeaderAsync);
-                AddCheck("InspectPlayerQueue", "播放画面队列选择", PlayerQueueAsync);
+        AddCheck("InspectPlayerQueue", "播放画面队列选择", PlayerQueueAsync);
         AddCheck("InspectDanmakuHeat", "弹幕热力加载、实屏与悬停", DanmakuHeatAsync, ShellProbeSections.Playback, timeoutSeconds: 60);
         AddCheck("InspectWindowHostResearch", "P7窗口宿主研究", () => WindowHostResearchAsync(), ShellProbeSections.Shell);
         AddCheck("InspectWindowHostFailure", "P7窗口失败清理", () => WindowHostResearchAsync(injectFailure: true), ShellProbeSections.Shell);
