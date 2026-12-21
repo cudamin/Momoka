@@ -355,7 +355,7 @@
                     <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
                         Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
-                        <Button.Flyout><MenuFlyout>
+                        <Button.Flyout><MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
                             <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
                             <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
                         </MenuFlyout></Button.Flyout>

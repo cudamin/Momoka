@@ -7,7 +7,7 @@ using Momoka.Theming;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>详情菜单使用轻透的系统亚克力；主菜单和子菜单各自持有合成目标。</summary>
+/// <summary>详情「更多」与集成播放菜单使用轻透的系统亚克力；主菜单、子菜单与弹幕设置浮层各自持有合成目标。</summary>
 public sealed class DetailMenuBackdrop : SystemBackdrop
 {
     private const string Category = "详情菜单材质";

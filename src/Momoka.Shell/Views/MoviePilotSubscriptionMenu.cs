@@ -12,7 +12,7 @@ internal static class MoviePilotSubscriptionMenu
     internal static MenuFlyout Create(FrameworkElement owner, MoviePilotSubscriptionsViewModel vm,
         MoviePilotSubscriptionCard card, Action open, MoviePilotService? service = null)
     {
-        var menu = new MenuFlyout();
+        var menu = MoviePilotMenuBrand.CreateDetailMenu();
         Watch(menu, service);
         Fill(menu.Items, owner, vm, card, open, service);
         return menu;

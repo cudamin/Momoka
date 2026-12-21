@@ -16,7 +16,13 @@ namespace Momoka.Shell.Views
         private DispatcherQueueTimer? _previewDwellTimer;
         private readonly HoverWatch _watch;
         private readonly PreviewScrollWatch _hoverScrollWatch;
-        private readonly Border _subscriptionMore = new();
+        private readonly Border _subscriptionMore = new()
+        {
+            // 对应生产 XAML：封面右下角 32×32 的更多按钮；旧用例的封面内坐标不应落在按钮上。
+            Origin = new Windows.Foundation.Point(61, 113),
+            ActualWidth = 32,
+            ActualHeight = 32
+        };
         private readonly Border _hoverShade = new() { Opacity = 0 };
         private bool _live = true;
         private bool _hovered;
@@ -57,6 +63,17 @@ namespace Momoka.Shell.Views
         internal void Scroll() => OnSurfaceScrolled();
         internal void FireTimer() => _previewDwellTimer?.Fire();
         internal void WatchLeave() => _watch.Leave();
+
+        /// <summary>右下角更多按钮在封面内的位置与尺寸由用例指定。</summary>
+        internal void PlaceMoreButton(double left, double top, double size = 32)
+        {
+            _subscriptionMore.Origin = new Windows.Foundation.Point(left, top);
+            _subscriptionMore.ActualWidth = size;
+            _subscriptionMore.ActualHeight = size;
+        }
+
+        internal void SetMoreVisible(bool visible) =>
+            _subscriptionMore.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
         private void Animate(bool snapOverlay = false)
         {

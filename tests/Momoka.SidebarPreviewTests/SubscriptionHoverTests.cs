@@ -132,5 +132,105 @@ internal static partial class Program
             Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77, "收起预览仍保留遮罩");
             Assert.False(poster.DwellPending || poster.TimerRunning);
         });
+
+        Test("订阅封面更多按钮：指针停在右下角更多按钮上保留遮罩与按钮，不触发静止悬浮", () =>
+        {
+            ResetHoverCursor(20, 30);
+            HoverScrollGate.Shared.Reset();
+            var scroll = new ScrollViewer();
+            var poster = new MoviePilotSubscriptionPoster();
+            poster.AttachTo(scroll);
+            poster.PlaceMoreButton(60, 110);
+
+            // 指针进入封面空白处：暗罩与更多按钮出现，并开始半秒静止计时。
+            poster.TestEnter(HoverPointerEvent());
+            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
+            Assert.True(poster.MoreVisible, "进入封面应露出右下角更多按钮");
+            Assert.True(poster.DwellPending && poster.TimerRunning);
+
+            // 指针移到右下角更多按钮上并停住：取消计时，但暗罩与按钮继续显示。
+            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
+            poster.Move(HoverPointerEvent());
+            Assert.True(poster.Hovered, "停在更多按钮上仍应显示暗罩与按钮");
+            Assert.True(poster.MoreVisible);
+            Assert.False(poster.DwellPending, "更多按钮上不得启动静止计时");
+            Assert.False(poster.TimerRunning, "更多按钮上不得运行静止计时");
+
+            // 停在更多按钮上超过 500ms：补发的进入/移动事件与迟到计时都不能触发悬浮预览。
+            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            {
+                HoverTestClock.Now += 100;
+                poster.Move(HoverPointerEvent());
+                poster.TestEnter(HoverPointerEvent());
+                if (poster.TimerRunning) poster.FireTimer();
+            }
+            Assert.False(poster.DwellPending || poster.TimerRunning);
+            Assert.Equal(0, poster.PreviewOpens);
+            Assert.True(poster.Hovered && poster.MoreVisible, "暗罩与更多按钮应继续跟随指针");
+
+            // 指针移回封面其它区域：重新开始半秒计时，到点才进入悬浮态。
+            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+            poster.Move(HoverPointerEvent());
+            Assert.True(poster.Hovered);
+            Assert.True(poster.DwellPending && poster.TimerRunning, "离开更多按钮后应重新开始静止计时");
+            Assert.Equal(500d, poster.TimerIntervalMs);
+            HoverTestClock.Now += 499;
+            poster.FireTimer();
+            Assert.True(poster.DwellPending);
+            Assert.Equal(0, poster.PreviewOpens);
+            HoverTestClock.Now += 1;
+            poster.FireTimer();
+            Assert.Equal(1, poster.PreviewOpens);
+        });
+
+        Test("订阅封面更多按钮：直接停在更多按钮上进入不启动计时，收起或到点时同样拦截", () =>
+        {
+            // 直接停在右下角更多按钮上进入封面的瞬间（悬停后按钮才显示）：不开始计时。
+            ResetHoverCursor(76, 126);
+            HoverScrollGate.Shared.Reset();
+            var scroll = new ScrollViewer();
+            var direct = new MoviePilotSubscriptionPoster();
+            direct.AttachTo(scroll);
+            direct.PlaceMoreButton(60, 110);
+            direct.TestEnter(HoverPointerEvent());
+            Assert.True(direct.Hovered && direct.MoreVisible, "直接进入更多按钮仍应显示暗罩与按钮");
+            Assert.False(direct.DwellPending);
+            Assert.False(direct.TimerRunning);
+            HoverTestClock.Now += 1000;
+            direct.Move(HoverPointerEvent());
+            Assert.Equal(0, direct.PreviewOpens);
+
+            // 计时到点那一拍按物理光标复核：事件还没送到但指针已在更多按钮上，取消不弹。
+            ResetHoverCursor(20, 30);
+            HoverScrollGate.Shared.Reset();
+            var lateScroll = new ScrollViewer();
+            var late = new MoviePilotSubscriptionPoster();
+            late.AttachTo(lateScroll);
+            late.PlaceMoreButton(60, 110);
+            late.TestEnter(HoverPointerEvent());
+            Assert.True(late.DwellPending && late.TimerRunning);
+            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
+            HoverTestClock.Now += 500;
+            late.FireTimer();
+            Assert.False(late.DwellPending || late.TimerRunning, "到点时指针压在更多按钮上不得进入悬浮态");
+            Assert.Equal(0, late.PreviewOpens);
+            Assert.True(late.Hovered && late.MoreVisible);
+
+            // 更多按钮收起时同一位置不拦截普通静止悬浮。
+            ResetHoverCursor(20, 30);
+            HoverScrollGate.Shared.Reset();
+            var collapsedScroll = new ScrollViewer();
+            var collapsed = new MoviePilotSubscriptionPoster();
+            collapsed.AttachTo(collapsedScroll);
+            collapsed.PlaceMoreButton(60, 110);
+            collapsed.TestEnter(HoverPointerEvent());
+            collapsed.SetMoreVisible(false);
+            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
+            collapsed.Move(HoverPointerEvent());
+            Assert.True(collapsed.DwellPending && collapsed.TimerRunning, "更多按钮收起时不应拦截悬浮计时");
+            HoverTestClock.Now += 500;
+            collapsed.FireTimer();
+            Assert.Equal(1, collapsed.PreviewOpens);
+        });
     }
 }

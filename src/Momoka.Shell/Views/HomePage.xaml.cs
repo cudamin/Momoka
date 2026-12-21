@@ -1175,7 +1175,7 @@ public sealed partial class HomePage : Page, IShellContent
         if (target?.Card is not { } card) return null;
 
         ItemCommands.Show(_session, _actions, target, card, position: null, changed: CaptureCardReload(), watched: ViewModel.MarkedWatched,
-            resumeRemoved: CaptureResumeRemoval());
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"], resumeRemoved: CaptureResumeRemoval());
         return card.Title;
     }
 
@@ -1555,7 +1555,8 @@ public sealed partial class HomePage : Page, IShellContent
     {
         if (sender is Button { Content: PosterCard { Card.IsNavigation: true } }) { args.Handled = true; return; }
         ItemCommands.Handle(_session, _actions, sender, args,
-            changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval());
+            changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(),
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);
     }
 
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
@@ -1570,7 +1571,8 @@ public sealed partial class HomePage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args,
-                changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval()));
+                changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(),
+                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]));
     }
 
     /// <summary>删除成功：和 MoviePilot 那两个删除范围走同一条离场动画与摘除路径。</summary>

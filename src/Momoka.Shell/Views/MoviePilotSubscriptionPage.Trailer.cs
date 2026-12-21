@@ -153,7 +153,7 @@ public sealed partial class MoviePilotSubscriptionPage
     private async Task ShowTrailerMenuAsync(Button anchor, EmbyItem subject)
     {
         _trailerMenu?.Hide();
-        var menu = new MenuFlyout();
+        var menu = MoviePilotMenuBrand.CreateDetailMenu();
         _trailerMenu = menu;
         menu.Items.Add(new MenuFlyoutItem { Text = "正在读取预告片…", IsEnabled = false });
         menu.Closed += (_, _) =>

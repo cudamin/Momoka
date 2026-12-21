@@ -268,6 +268,15 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         if (Math.Abs(HoverShade.Opacity - HoverShadeOpacity) > 0.001) Animate(snapOverlay: true);
     }
 
+    /// <summary>
+    /// 指针此刻是否停在封面右下角的更多按钮上。停在更多按钮上只保留暗罩与按钮自己的悬停反馈，
+    /// 不开始也不继续 500ms 静止计时，避免悬浮预览在正要打开管理菜单时盖住封面；按钮收起或未加载时照常悬浮。
+    /// </summary>
+    private bool PointerOnMoreButton() =>
+        _hovered
+        && SubscriptionMore.Visibility == Visibility.Visible
+        && HoverScrollSensor.TryReadPointerOver(SubscriptionMore, out _);
+
     /// <summary>鼠标移动才重计时；触控与触控笔不弹预览，菜单和按压期间也不开始计时。</summary>
     private void OnPointerMoved(object sender, PointerRoutedEventArgs args)
     {
@@ -279,6 +288,13 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             return;
         }
         _watch.Enter();
+        if (PointerOnMoreButton())
+        {
+            // 指针停在右下角更多按钮上：保留暗罩与按钮悬停反馈，取消静止计时，不弹悬浮预览。
+            _previewDwellTimer?.Stop();
+            _previewDwell.Cancel();
+            return;
+        }
         if (_previewOpen) return;
         var point = args.GetCurrentPoint(Root);
         var buttons = point.Properties;
@@ -316,7 +332,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         sender.Stop();
         if (!_previewDwell.IsPending) return;
-        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !HoverScrollSensor.AllowsPointer())
+        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !HoverScrollSensor.AllowsPointer()
+            || PointerOnMoreButton())
         {
             _previewDwell.Cancel();
             return;

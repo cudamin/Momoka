@@ -104,7 +104,7 @@
                     AutomationProperties.Name="订阅维护" ToolTipService.ToolTip="订阅维护">
                     <FontIcon Glyph="&#xE90F;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" />
                     <Button.Flyout>
-                        <MenuFlyout x:Name="WallMaintenanceMenu">
+                        <MenuFlyout x:Name="WallMaintenanceMenu" MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
                             <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallSearchAll" x:Name="WallSearchAll" Text="搜索当前媒体类型订阅" Click="OnSearchAll"
                                 IsEnabled="{x:Bind NotBusy(ViewModel.WallSearchBusy), Mode=OneWay}">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>

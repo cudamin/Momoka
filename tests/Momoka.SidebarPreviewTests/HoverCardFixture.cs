@@ -66,11 +66,14 @@ namespace Momoka.Shell.Views
         /// <summary>操作层按需加载：未加载时为 null，加载后与生产 XAML 同名。</summary>
         internal Grid? Hover { get; set; }
         internal Button? PlayButton { get; set; }
+        internal Button? WatchedButton { get; set; }
+        internal Button? FavoriteButton { get; set; }
+        internal Button? MoreButton { get; set; }
 
         /// <summary>模拟指针进入封面后操作层已加载：播放键在封面内的位置由用例指定。</summary>
         internal void ShowPlayButton(double left, double top, double size = 48)
         {
-            Hover = new Grid { Visibility = Visibility.Visible };
+            Hover ??= new Grid { Visibility = Visibility.Visible };
             PlayButton = new Button
             {
                 Visibility = Visibility.Visible,
@@ -78,6 +81,27 @@ namespace Momoka.Shell.Views
                 ActualWidth = size,
                 ActualHeight = size
             };
+        }
+
+        /// <summary>按生产 XAML 的名称放入操作层底部按钮（watched 已看／favorite 收藏／more 更多）。</summary>
+        internal Button ShowActionButton(string slot, double left, double top, double size = 32)
+        {
+            Hover ??= new Grid { Visibility = Visibility.Visible };
+            var button = new Button
+            {
+                Visibility = Visibility.Visible,
+                Origin = new Windows.Foundation.Point(left, top),
+                ActualWidth = size,
+                ActualHeight = size
+            };
+            switch (slot)
+            {
+                case "watched": WatchedButton = button; break;
+                case "favorite": FavoriteButton = button; break;
+                case "more": MoreButton = button; break;
+                default: throw new ArgumentOutOfRangeException(nameof(slot));
+            }
+            return button;
         }
 
         internal PosterCard()

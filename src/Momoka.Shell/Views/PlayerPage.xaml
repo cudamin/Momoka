@@ -133,29 +133,35 @@
         <SolidColorBrush x:Key="PlayerGlassTopBrush" />
 
         <!-- ================= 菜单的底 =================
-             2026-11-03 用户令「集成模式下所有的菜单都要用亚克力背景」。框架本来给的就是亚克力
-             （`MenuFlyoutPresenter` 的默认样式带 `DesktopAcrylicBackdrop`，底是 `DesktopAcrylicTransparentBrush`
-             —— 采的是**桌面**，所以播放窗口里采到的正是那帧画面）；是应用级 `Palette.xaml` 在 2026-10-30
-             把底换成了实心 `EgSurfaceBrush`（那次用户要的是「更多菜单里的一些弹窗背景不要用亚克力」，
-             读字优先，管的是应用其它页）。播放页这一份按回来：底色仍是画面那个近黑，只遮七成，
-             留出的三成给弹层底下那层桌面亚克力透上来 —— 于是菜单背后是模糊的画面，不是一块黑板。
-             空壳子，颜色由 PaintPalette 从 Core 那张表写进来（`PlayerMenuBrush`）。 -->
+             2026-11-03 用户令「集成模式下所有的菜单都要用亚克力背景」。2026-12-21 用户令集成模式播放页的菜单
+             （右键、音轨、字幕、剧集列表、版本列表、弹幕设置）改成媒体详情页「更多」菜单一样的背景材质、圆角、
+             白边 —— 六个下拉与右键菜单直接沿用应用级 `EgDetailMenuPresenterStyle`：轻透系统亚克力
+             （`DesktopAcrylicTransparentBrush` + `DetailMenuBackdrop`，回退由 `DetailMenuSurface` 给实色）、
+             默认 `OverlayCornerRadius` 圆角与 `EgBorderBrush` 边线；弹幕设置那只 Flyout 的 `SystemBackdrop`
+             挂在 `Flyout` 上，presenter 通过同一份 `PlayerMenuBackdrop` 同步实色回退。
+             空壳子，颜色由 PaintPalette 从 Core 那张表写进来（`PlayerMenuBrush`），仍供倍速轮盘等播放浮层使用。 -->
         <SolidColorBrush x:Key="PlayerMenuBrush" />
 
-        <!-- 六个下拉与右键菜单共用的一支 presenter 样式。`BasedOn` 必须是框架默认那条：模板、滚动条、
-             键盘导航（MenuFlyoutPresenter 的 ScrollViewer 与 ItemsPresenter）都在它里面，只覆盖底、边线。
+        <!-- 播放页六个下拉与右键菜单共用。`BasedOn` 直接接详情「更多」菜单那条，模板、滚动条、键盘导航
+             （MenuFlyoutPresenter 的 ScrollViewer 与 ItemsPresenter）仍由框架默认样式提供。
              播放页的菜单都挂 `MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}"` 才吃到这支，
              因为弹层是窗口化的独立 XAML 根，页面字典里的隐式样式与资源键都够不到它 ——
-             `StaticResource` 在**页面解析时**就绑到了这一份对象，弹层拿到的仍是同一个画刷实例。 -->
+             `StaticResource` 在**页面解析时**就绑到了这一份对象。 -->
         <Style x:Key="PlayerMenuPresenterStyle" TargetType="MenuFlyoutPresenter"
-               BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
-            <Setter Property="Background" Value="{StaticResource PlayerMenuBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource PlayerEdgeBrush}" />
-        </Style>
+               BasedOn="{StaticResource EgDetailMenuPresenterStyle}" />
 
-        <!-- 面板已给滚动条留出宽度，外壳右侧无需再缩进。 -->
+        <!-- 弹幕设置 Flyout 与菜单同一套表面：FlyoutPresenter 没有 `SystemBackdrop` 属性，回退所需的
+             `DetailMenuBackdrop` 由这里显式传给 `DetailMenuSurface`，`OnDanmakuClick` 再把同一份实例挂到
+             `Flyout.SystemBackdrop`。圆角取与详情菜单相同的 OverlayCornerRadius，边线取 EgBorderBrush。
+             面板已给滚动条留出宽度，外壳右侧无需再缩进。 -->
+        <local:DetailMenuBackdrop x:Key="PlayerMenuBackdrop" />
         <Style x:Key="PlayerDanmakuPresenterStyle" TargetType="FlyoutPresenter"
                BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+            <Setter Property="Background" Value="{ThemeResource DesktopAcrylicTransparentBrush}" />
+            <Setter Property="local:DetailMenuSurface.Enabled" Value="True" />
+            <Setter Property="local:DetailMenuSurface.Backdrop" Value="{StaticResource PlayerMenuBackdrop}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+            <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
             <Setter Property="Padding" Value="16,15,0,17" />
             <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />

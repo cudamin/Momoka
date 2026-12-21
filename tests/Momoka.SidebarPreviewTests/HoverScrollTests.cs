@@ -397,6 +397,125 @@ internal static partial class Program
             Assert.False(pending.DwellPending);
             Assert.False(pending.TimerRunning);
         });
+
+        Test("封面操作按钮：指针停在已看／收藏／更多上保留遮罩与按钮，不触发静止悬浮", () =>
+        {
+            foreach (var slot in new[] { "watched", "favorite", "more" })
+            {
+                var (card, _) = NewHoverCard(20, 30);
+                var button = card.ShowActionButton(slot, 90, 195);
+
+                // 指针进入封面空白处：遮罩与底部操作按钮立即出现，并开始半秒静止计时。
+                card.TestEnter(HoverPointerEvent());
+                Assert.True(card.HoverOverlay, slot);
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.True(card.DwellPending && card.TimerRunning, slot);
+
+                // 指针移到操作按钮上并停住：取消计时，但遮罩与按钮继续显示。
+                Native.PointerPosition = new NativePoint { X = 106, Y = 211 };
+                card.Move(HoverPointerEvent());
+                Assert.True(card.HoverOverlay, $"停在 {slot} 按钮上仍应显示遮罩与按钮");
+                Assert.Equal(Visibility.Visible, button.Visibility);
+                Assert.False(card.DwellPending, $"{slot} 按钮上不得启动静止计时");
+                Assert.False(card.TimerRunning, $"{slot} 按钮上不得运行静止计时");
+
+                // 停在按钮上超过 500ms：补发的进入/移动事件与迟到计时都不能触发悬浮预览。
+                for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+                {
+                    HoverTestClock.Now += 100;
+                    card.Move(HoverPointerEvent());
+                    card.TestEnter(HoverPointerEvent());
+                    if (card.TimerRunning) card.FireTimer();
+                }
+                Assert.False(card.DwellReady, $"指针停在 {slot} 按钮上触发了悬浮");
+                Assert.False(card.TimerRunning, slot);
+                Assert.Equal(0, card.PreviewOpens);
+                Assert.True(card.HoverOverlay, $"遮罩应继续跟随停在 {slot} 按钮上的指针");
+
+                // 指针移回封面其它区域：重新开始半秒计时，到点才进入悬浮态。
+                Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+                card.Move(HoverPointerEvent());
+                Assert.True(card.DwellPending && card.TimerRunning, $"离开 {slot} 按钮后应重新开始静止计时");
+                Assert.Equal(500d, card.TimerIntervalMs);
+                HoverTestClock.Now += 499;
+                card.FireTimer();
+                Assert.False(card.DwellReady, $"离开 {slot} 按钮不足 500ms 不得触发悬浮");
+                Assert.Equal(0, card.PreviewOpens);
+                HoverTestClock.Now += 1;
+                card.FireTimer();
+                Assert.True(card.DwellReady, $"离开 {slot} 按钮并静止 500ms 应恢复悬浮");
+                Assert.Equal(1, card.PreviewOpens);
+            }
+        });
+
+        Test("封面操作按钮：直接停在按钮上进入封面不启动计时，按钮收起或操作层未加载时照常悬浮", () =>
+        {
+            foreach (var slot in new[] { "watched", "favorite", "more" })
+            {
+                var (direct, _) = NewHoverCard(106, 211);
+                direct.ShowActionButton(slot, 90, 195);
+                direct.TestEnter(HoverPointerEvent());
+                Assert.True(direct.HoverOverlay, $"直接进入 {slot} 按钮仍应显示遮罩与按钮");
+                Assert.False(direct.DwellPending, slot);
+                Assert.False(direct.TimerRunning, slot);
+                HoverTestClock.Now += 1000;
+                direct.Move(HoverPointerEvent());
+                Assert.Equal(0, direct.PreviewOpens);
+
+                // 按钮收起：同一位置不拦截普通静止悬浮。
+                var (collapsed, _) = NewHoverCard(20, 30);
+                var hidden = collapsed.ShowActionButton(slot, 90, 195);
+                collapsed.TestEnter(HoverPointerEvent());
+                hidden.Visibility = Visibility.Collapsed;
+                Native.PointerPosition = new NativePoint { X = 106, Y = 211 };
+                collapsed.Move(HoverPointerEvent());
+                Assert.True(collapsed.DwellPending && collapsed.TimerRunning, $"{slot} 收起时不应拦截悬浮计时");
+                HoverTestClock.Now += 500;
+                collapsed.FireTimer();
+                Assert.Equal(1, collapsed.PreviewOpens);
+
+                // 操作层尚未加载：同样不拦截普通静止悬浮。
+                var (unloaded, _) = NewHoverCard(106, 211);
+                unloaded.TestEnter(HoverPointerEvent());
+                Assert.True(unloaded.DwellPending && unloaded.TimerRunning, $"{slot} 未加载时不应拦截悬浮计时");
+                HoverTestClock.Now += 500;
+                unloaded.FireTimer();
+                Assert.Equal(1, unloaded.PreviewOpens);
+            }
+        });
+
+        Test("封面操作按钮：到点时指针已在按钮上或等待预览资料时移上按钮，都取消悬浮", () =>
+        {
+            foreach (var slot in new[] { "watched", "favorite", "more" })
+            {
+                // 计时到点那一拍按物理光标复核：指针已在按钮上则取消，不进入悬浮态。
+                var (card, _) = NewHoverCard(20, 30);
+                card.ShowActionButton(slot, 90, 195);
+                card.TestEnter(HoverPointerEvent());
+                Assert.True(card.DwellPending && card.TimerRunning, slot);
+                Native.PointerPosition = new NativePoint { X = 106, Y = 211 };
+                HoverTestClock.Now += 500;
+                card.FireTimer();
+                Assert.False(card.DwellReady, $"到点时指针压在 {slot} 按钮上不得进入悬浮态");
+                Assert.False(card.TimerRunning, slot);
+                Assert.Equal(0, card.PreviewOpens);
+                Assert.True(card.HoverOverlay, slot);
+
+                // 半秒已到、正在补读预览资料时指针移到按钮：取消待弹出的悬浮。
+                var (pending, _) = NewHoverCard(20, 30);
+                pending.ShowActionButton(slot, 90, 195);
+                pending.TestEnter(HoverPointerEvent());
+                HoverTestClock.Now += 500;
+                pending.FireTimer();
+                Assert.True(pending.DwellReady, slot);
+                Native.PointerPosition = new NativePoint { X = 106, Y = 211 };
+                pending.Move(HoverPointerEvent());
+                Assert.False(pending.DwellReady, $"移上 {slot} 按钮应取消待弹出的悬浮");
+                Assert.True(pending.HoverOverlay, $"取消悬浮后遮罩与 {slot} 按钮仍保留");
+                Assert.False(pending.DwellPending, slot);
+                Assert.False(pending.TimerRunning, slot);
+            }
+        });
     }
 
     private static (PosterCard Card, ScrollView Scroll) NewHoverCardInScrollView(int cursorX, int cursorY)
