@@ -21,7 +21,6 @@
     <Compile Include="..\..\src\Momoka.Shell\Localization\UiText.cs" Link="Shell\UiText.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Localization\HdrText.cs" Link="Shell\HdrText.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Platform\WindowsHdrDisplay*.cs" Link="Shell\%(Filename).cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Views\ScrobblingRecordTitle.cs" Link="Shell\ScrobblingRecordTitle.cs" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Localization\*English.json" />
     <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerDocument.cs" Link="Shell\StoreTrailerDocument.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\SettingsCategoryGlyphConverter.cs" Link="Shell\SettingsCategoryGlyphConverter.cs" />

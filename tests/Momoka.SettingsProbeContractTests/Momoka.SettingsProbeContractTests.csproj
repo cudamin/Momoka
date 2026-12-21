@@ -57,7 +57,6 @@
         };
         var page = read("src/Momoka.Shell/Views/SettingsPage.xaml.cs");
         var colors = read("src/Momoka.Shell/Views/SettingsPage.AppearanceColors.cs");
-        var scrobbling = read("src/Momoka.Shell/Views/SettingsPage.Scrobbling.cs");
         var probe = read("src/Momoka.Shell/ShellNavigationProbe.Settings.cs");
         var motion = read("src/Momoka.Shell/ShellNavigationProbe.SettingsMotion.cs");
         var search = read("src/Momoka.Shell/ShellNavigationProbe.SettingsSearch.cs");
@@ -66,7 +65,7 @@
         var support = read("tests/Momoka.SettingsLifetimeTests/Program.cs");
         var usings = "#nullable enable\nusing System.Collections.Concurrent;\nusing System.ComponentModel;\nusing System.Reflection;\n" +
             "using Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Emby;\n" +
-            "using Momoka.Services;\nusing Momoka.Scrobbling;\nusing Momoka.Mpv;\nusing Momoka.Shell.ViewModels;\nusing Momoka.Shell.Views;\n" +
+            "using Momoka.Services;\nusing Momoka.Mpv;\nusing Momoka.Shell.ViewModels;\nusing Momoka.Shell.Views;\n" +
             "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Media;\n" +
             "using Microsoft.UI.Xaml.Automation.Peers;\nusing Microsoft.UI.Xaml.Automation.Provider;\nusing Microsoft.UI.Xaml.Navigation;\nusing Microsoft.Extensions.DependencyInjection;\n";
         var generated = "// Verbatim current-source contracts; do not edit generated output.\n" + usings +
@@ -78,8 +77,6 @@
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
             between(page, "    private bool Select(string category)", "\n    /// <summary>\n    /// Keeps <c>HostedFrame") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Ends this visit\u0027s reads") +
-            between(scrobbling, "    private ScrobblingService? _scrobblingService;", "\n}") +
-            "    private Task ShowScrobblingRecordsAsync() => Task.CompletedTask;\n" +
             between(page, "    public void Release() => ReleaseHosted();", "\n") +
             between(colors, "    private void CancelAppearanceColors()", "\n}") +
             "\n}\n}\nnamespace Momoka.Shell\n{\ninternal sealed partial class ShellNavigationProbe\n{\n" +

@@ -3,7 +3,6 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Scrobbling;
 using Momoka.Services;
 using static Momoka.Tests.TestHarness;
 
@@ -142,28 +141,6 @@ internal static class ShellProbeServicesTests
             runtime.Set(startup, "Refuse", false);
             Assert.True((bool)runtime.Invoke(startup, "Apply", true)!);
             Assert.True(runtime.Get<bool>(startup, "IsEnabled"));
-        });
-        Test("外壳匿名夹具注册真实打格子服务，禁用配置检查不触网", () =>
-        {
-            using var fixture = new Fixture(fixtureType, root);
-            var service = fixture.Required<ScrobblingService>();
-            Assert.True(ReferenceEquals(service, fixture.Required<ScrobblingService>()), "与设置页共用单例");
-            Assert.False(fixture.Settings.Scrobbling.Bangumi.Enabled);
-            service.CheckConnectionsAsync(CancellationToken.None).GetAwaiter().GetResult();
-            Assert.Equal(ScrobblingConnectionState.Unchecked, service.BangumiConnection);
-        });
-        Test("外壳匿名夹具 Bangumi 校验必须走拒绝网络边界", () =>
-        {
-            using var fixture = new Fixture(fixtureType, root);
-            var client = fixture.Required<BangumiClient>();
-            var error = Assert.Catch<InvalidOperationException>(() =>
-                client.CheckAccessAsync("offline-probe-placeholder", CancellationToken.None).GetAwaiter().GetResult());
-            Assert.Contains("离线探针禁止真实网络", error.Message);
-        });
-        Test("聚合设置开窗容器复用匿名夹具的打格子服务", () =>
-        {
-            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.SettingsOpening.cs"));
-            Assert.Contains(".AddSingleton(fixture.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>())", source);
         });
     }
 

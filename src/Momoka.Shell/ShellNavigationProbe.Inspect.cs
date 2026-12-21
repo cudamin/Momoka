@@ -108,7 +108,6 @@ internal sealed partial class ShellNavigationProbe
         });
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
         AddCheck("InspectSettingsSearchLayout", "设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60);
-        AddCheck("InspectScrobblingRecords", "打格子记录筛选与空态", ScrobblingRecordsAsync, ShellProbeSections.Settings, timeoutSeconds: 20);
         AddCheck("InspectLibraryCache", "媒体库缓存往返", PerformanceLibraryCacheAsync);
         AddCheck("InspectLibraryCollections", "合集移除与权限", LibraryCollectionsAsync);
         AddCheck("InspectJellyfinUpload", "Jellyfin字幕上传", JellyfinUploadAsync);

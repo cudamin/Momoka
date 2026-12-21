@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 删除打格子功能
+
+- **用户令与范围。** 「删除打格子的相关功能」。整体退役 Bangumi 单集自动同步（打格子）：Core 的 `Scrobbling` 模块与 `MoviePilotService.Scrobbling` 识别、播放器接入点、`ScrobblingSettings` 与同步记录路径、设置页「Bangumi 打格子／同步通知」卡片与同步记录弹窗、本地化、探针检查及内嵌 TMDB–Bangumi 映射资源。保留详情页 Bangumi 官方评分、AniBT 与 MoviePilot 其余能力；合集与 Plex 的服务器已看标记（scrobble）接口不动。
+- **兼容。** 旧 `settings.json` 与偏好备份中的 `Scrobbling` 段读入时忽略，下一次保存自然不再写出；旧 `scrobbling-records.json` 不再读取；`SchemaVersion` 不变。`RemovedScrobblingTests` 覆盖旧段、显式 null、旧偏好与文件往返。
+- **测试与夹具。** 删除打格子专项与合成测试工程中的源提取接线、状态/搜索/通知/生命周期/关闭边界用例，改断言卡片顺序与旧词搜索不再命中；`Momoka.Tests` 全量 **5924/5924**（`artifacts/tmp/main-tests2.log`），`settings-search-fixture` **20/20**，`Momoka.HomeDirectoryTests` **87/87**，`Momoka.SettingsLifetimeTests` **62/62**，`Momoka.SettingsProbeContractTests` **52/52**，`Momoka.HomeOrderProbeTests` **34/34**。`settings-page-state-fixture` **82/85**，3 条红均为既有 R-073 缓存 built 分支断言（`RefreshWindowsHdrAsync` 不在允许表，`PROGRESS` 12-16 已登记）。
+- **文档与许可。** 删除 `docs/打格子.md` 与 `tools/build-bangumi-tmdb-map.py`；更新隐私、架构总览、源码结构、后端能力矩阵、前端一致性、开发与验证、探针隔离方案、README/README_EN、MoviePilot/发布/架构技能及回归清单注释；`THIRD-PARTY-NOTICES.md` 移除打格子插件与 Bangumi–TMDB 映射归属及 CC BY 4.0 正文，`assets/mpv-runtime/approved-payload.json` 同步新大小 23,622 与 SHA-256 `af7524a4…`。`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题、`check-diff.ps1` 通过、`check-main-tree-policy.py` 通过、`check-report-credentials.py` 0 命中、`check-review-docs.py` 26/26、`check-server-support-docs.py` 通过、`git diff --check` 通过；归档旧链接改为普通文字。
+- **构建与实窗。** Release 全方案构建 0 警告 0 错误；`tools/publish.ps1 -WithProbes -NoArchive` 通过（546 文件，294.9 MB）；`tools/probe-gate.ps1 -Section settings -Exe artifacts/probe-publish/win-x64/Momoka.exe` **31/31** 通过，证据 `artifacts/probes/20261221-115042-settings`。
+
 ## 2026-12-21 弹幕会话深化审查后续修复与收尾
 
 - **用户令与范围。** 按交接单 `momoka-danmaku-review-handoff-20261221.md` 处理 DanmakuSession 深化系列审查遗留项 1～5，不执行 P3 实窗探针与统一交付，不推送、不发布。

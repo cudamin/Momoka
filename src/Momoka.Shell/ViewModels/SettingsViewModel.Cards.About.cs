@@ -362,7 +362,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             "MoviePilot 连接",
             "接上你自己的 MoviePilot，之后就能在库里查缺集、订阅和搜资源。"
                 + "协议选 http 或 https，地址填 MoviePilot 的主机，端口填它的 API 端口（默认 3001），"
-                + "不是网页界面那个端口。打格子自动识别需要可用的 MoviePilot 连接。",
+                + "不是网页界面那个端口。",
             moviePilot.Enabled,
             moviePilot.AniBtEnabled,
             moviePilot.Url,
@@ -395,7 +395,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         SyncMoviePilotSites();
 
         card = new SettingSection(MoviePilotCategory, MoviePilotCategory,
-            "接上你自己的 MoviePilot 服务来查缺集、订阅、搜资源和识别打格子；AniBT 番剧搜索与日历开关也可在此独立控制。",
+            "接上你自己的 MoviePilot 服务来查缺集、订阅和搜资源；AniBT 番剧搜索与日历开关也可在此独立控制。",
             [_moviePilotRow]);
         SyncCalendarRows();
         return card;

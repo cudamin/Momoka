@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
-using Momoka.Scrobbling;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
@@ -83,11 +82,6 @@ namespace Momoka.Shell.ViewModels
     {
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
         private ShellRuntime Runtime => ShellRuntime.Current;
-        public void UseScrobbling(ScrobblingService service, Func<Task>? verify = null) =>
-            Runtime.Invoke(Inner, "UseScrobbling", service, verify);
-        public void UseScrobblingRecords(Action showRecords) =>
-            Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
-        public void RefreshScrobblingRows() => Runtime.Invoke(Inner, "RefreshScrobblingRows");
         public event PropertyChangedEventHandler? PropertyChanged
         {
             add => ((INotifyPropertyChanged)Inner).PropertyChanged += value;

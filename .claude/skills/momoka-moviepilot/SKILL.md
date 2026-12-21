@@ -5,7 +5,7 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 
 # Momoka — MoviePilot integration
 
-本技能保存 MoviePilot 接入中容易误判的协议、身份与安全边界。授权、凭据、协作、构建与交付要求以 [CLAUDE.md](../../../CLAUDE.md) 为准；产品行为与接口表见 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)，作品识别见 [打格子](../../../docs/打格子.md)。
+本技能保存 MoviePilot 接入中容易误判的协议、身份与安全边界。授权、凭据、协作、构建与交付要求以 [CLAUDE.md](../../../CLAUDE.md) 为准；产品行为与接口表见 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)。
 
 ## 按问题选择资料
 
@@ -26,7 +26,7 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 2. MoviePilot 媒体以 `media_source`、`media_id` 和必要的媒体类型联合定位；相同数字在不同来源、甚至 TMDB 的电影与电视剧中可能表示完全不同作品。
 3. `torrent_info` 是可下载资源；站点名称不是媒体数据源，种子 `page_url` 不是媒体详情页，`enclosure` 不是可安全交给系统的网页地址。
 
-主身份和 IMDb 等交叉编号必须分开显示、解析和回传。不能只在画面上贴“豆瓣”标签却仍发 TMDB 的编号。缺少可信身份时隐藏相应操作入口，业务层仍拒绝执行，不按同名作品猜测。打格子的识别、来源核对与 `media/mapping` 归属见 [打格子](../../../docs/打格子.md)；匹配未建立站点身份时记录站点、作品、季集、媒体库编号和原因。
+主身份和 IMDb 等交叉编号必须分开显示、解析和回传。不能只在画面上贴“豆瓣”标签却仍发 TMDB 的编号。缺少可信身份时隐藏相应操作入口，业务层仍拒绝执行，不按同名作品猜测。
 
 ## 可用性与入口显隐
 

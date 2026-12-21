@@ -2,7 +2,7 @@
 name: momoka-release
 description: >-
   Deliver Momoka batches and ship Windows releases. Use when asked to run 日常维护, or for 待交付批次销账,
-  四道闸门, release probes, triage of 弹幕匹配 / 打格子 / 预告片 logs, version bumps, GitHub Pre-releases,
+  四道闸门, release probes, triage of 弹幕匹配 / 预告片 logs, version bumps, GitHub Pre-releases,
   and a requested GitHub Latest release with an unsigned Microsoft Store MSIX for the user to upload.
 ---
 

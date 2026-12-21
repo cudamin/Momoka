@@ -12,7 +12,7 @@ namespace Momoka.Shell.Platform;
 /// </para>
 /// <para>
 /// Windows App SDK 为未打包应用写入通知身份和 COM 激活项。注册或发送出错时只记录日志，
-/// 通知失败不改变订阅或打格子的结果。
+/// 通知失败不改变订阅的结果。
 /// </para>
 /// <para>
 /// 只在正式启动时注册（<see cref="Register"/>），自检、探针、截图这些工具运行不注册：

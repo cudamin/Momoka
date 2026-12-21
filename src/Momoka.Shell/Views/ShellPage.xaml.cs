@@ -866,8 +866,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
         StopStartup();
-        // 仅停止新场次并取消进行中同步；容器单例的最终 Dispose 归 App.OnWindowClosed 的容器释放。
-        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Stop();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
         _aggregateLoads.Cancel();

@@ -46,7 +46,6 @@ internal static class SettingsPageStateTests
     public static void Register(string shellAssemblyPath, string sourceRoot)
     {
         var fixture = new ShellFixture(shellAssemblyPath, sourceRoot);
-        SettingsScrobblingTests.RegisterState(fixture);
         SettingsNotificationTests.Register(fixture);
         UiLanguageDisplayTests.Register(fixture);
         TestHarness.Test("主页位置真实 VM：商店和轮播开关只改变有效值，切回立即恢复保存偏好", () =>
@@ -679,7 +678,7 @@ internal static class SettingsPageStateTests
             CheckCardOrder("音频输出", "输出设备", "响度", "直通");
             CheckCardOrder("字幕", "字幕", "字幕外观", "编码与画面", "实时字幕翻译", "服务与密钥", "译文外观");
             CheckCardOrder("弹幕", "弹幕", "来源与聚合", "显示与外观", "类型与屏蔽");
-            CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载", "Bangumi 打格子", "同步通知");
+            CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载");
             Assert.False(sections.Any(section => fixture.Get<string>(section, "Title").Contains("豆瓣", StringComparison.Ordinal)));
             CheckCardOrder("关于", "关于", "启动", "更新", "网络", "文件与缓存", "备份与恢复");
             var retired = new[] { "应用凭据", "使用自己的应用凭据", "AppId", "AppSecret", "弹弹play 开发者中心" };
@@ -695,6 +694,20 @@ internal static class SettingsPageStateTests
                     .Select(section => fixture.Get<string>(section, "Title"));
                 Assert.Equal(string.Join('、', expected), string.Join('、', titles), category);
             }
+        });
+
+        TestHarness.Test("设置搜索：打格子退役后旧词不再命中任何设置行", () =>
+        {
+            var vm = fixture.NewViewModel();
+            using var lifetime = (IDisposable)vm;
+            var settings = new FakeSettings();
+            fixture.Attach(vm, settings, fixture.NewLauncher(), new ShaderStaging(settings.Settings));
+            ShellFixture.AddRegisteredSections(vm, label => label != "界面");
+            fixture.Set(vm, "SettingsSearchQuery", "打格子");
+            Assert.Equal(0, fixture.List(vm, "SettingsSearchResults").Count);
+            Assert.Equal(0, fixture.List(vm, "Sections").Cast<object>().Count(section =>
+                fixture.Get<string>(section, "Title").Contains("打格子", StringComparison.Ordinal)
+                || fixture.Get<string>(section, "Description").Contains("打格子", StringComparison.Ordinal)));
         });
 
         TestHarness.Test("设置分类：播放后端与 IPC 切换保留各卡位置和已保存偏好", () =>

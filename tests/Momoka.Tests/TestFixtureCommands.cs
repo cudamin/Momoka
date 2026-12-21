@@ -245,14 +245,6 @@ internal static class TestFixtureCommands
             LegacyLocalMediaArchiveTests.Register,
             RemovedLocalMediaTests.Register,
         ]),
-        ["scrobbling-fixture"] = (Utf8: true, Register:
-        [
-            ScrobblingSettingsTests.Register,
-            ScrobblingServiceTests.Register,
-            ScrobblingPlaybackTests.Register,
-            ScrobblingBangumiTests.Register,
-            MoviePilotScrobblingTests.Register,
-        ]),
         ["proxy-fixture"] = (Utf8: true, Register: [ProxySettingsTests.Register]),
         ["device-header-fixture"] = (Utf8: true, Register: [DeviceHeaderTransmissionTests.Register]),
         ["danmaku-fixture"] = (Utf8: true, Register: [DanmakuTests.Register]),

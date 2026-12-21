@@ -24,8 +24,6 @@ public sealed class AppPaths
 
     internal string SettingsLegacyRecoveryFile => Path.Combine(Root, "settings.legacy-recovery.json");
 
-    public string ScrobblingRecordsFile => Path.Combine(Root, "scrobbling-records.json");
-
     public string ImageCacheDirectory => Path.Combine(Root, "cache", "images");
 
     /// <summary>

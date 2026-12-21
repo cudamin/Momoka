@@ -53,9 +53,9 @@ public partial class App
         _container?.GetService<ISettingsService>()?.Save();
 
         // The single owner of final disposal for every singleton registration that implements
-        // IDisposable — EmbySession, MusicPlaybackViewModel, ScrobblingService, DandanPlayClient and the
+        // IDisposable — EmbySession, MusicPlaybackViewModel, DandanPlayClient and the
         // other long-lived services, not only the session. Normal close already awaited Shell
-        // shutdown, which stopped music and scrobbling and awaited PlayerViewModel.ShutdownAsync (that
+        // shutdown, which stopped music and awaited PlayerViewModel.ShutdownAsync (that
         // awaits DandanPlayClient.ShutdownAsync before the playback service); container dispose is the
         // idempotent last step. DandanPlayClient's synchronous Dispose only starts its already-owned
         // ShutdownAsync without blocking, so a close timeout that skipped that await still leaves the

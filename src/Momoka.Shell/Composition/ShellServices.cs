@@ -7,7 +7,6 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
-using Momoka.Scrobbling;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Platform;
@@ -57,28 +56,6 @@ internal static class ShellServices
             Path.Combine(paths.WebViewDirectory, "youtube"),
             () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton<ISecretProtector>(DpapiSecretProtector.Instance);
-        // 两个 Bangumi 客户端共用同一个代理读取点：设置页改代理后，评分读取与打格子写入走同一条出口。
-        services.AddSingleton(provider => new Momoka.Scrobbling.BangumiClient(
-            readProxyServer: () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
-        services.AddSingleton(provider =>
-        {
-            var settings = provider.GetRequiredService<AppSettings>();
-            var dispatcher = provider.GetRequiredService<IUiDispatcher>();
-            return new ScrobblingService(settings, provider.GetRequiredService<ISecretProtector>(),
-                provider.GetRequiredService<Momoka.Scrobbling.BangumiClient>(),
-                (outcome, reason) => dispatcher.Post(() =>
-                {
-                    if (!settings.Scrobbling.NotifyOnFailure) return;
-                    var title = outcome switch
-                    {
-                        ScrobblingRecordOutcome.Skipped => "Bangumi 打格子已跳过",
-                        ScrobblingRecordOutcome.Failed => "Bangumi 打格子失败",
-                        _ => null
-                    };
-                    if (title is not null) SystemNotification.Show(UiText.Translate(title), UiText.Translate(reason));
-                }), identityLookup: provider.GetRequiredService<MoviePilotService>(),
-                recordsPath: selfCheck ? null : paths.ScrobblingRecordsFile);
-        });
         services.AddSingleton<SubtitleTranslationCredentials>();
         services.AddSingleton(_ => new Momoka.Translation.SubtitleTranslationClient());
         services.AddSingleton<Momoka.Shell.Services.SubtitleTranslationController>();
@@ -165,8 +142,7 @@ internal static class ShellServices
             // 目录与播放服务同进程单例 —— 设置页枚举过一次的结果，起播核对直接复用。
             provider.GetRequiredService<AudioDeviceCatalogue>(),
             allowPlayback: !selfCheck,
-            audioBackendFactory: provider.GetRequiredService<PlaybackBackendFactory>().CreateAudio,
-            scrobbler: selfCheck ? null : provider.GetRequiredService<ScrobblingService>()));
+            audioBackendFactory: provider.GetRequiredService<PlaybackBackendFactory>().CreateAudio));
 
         // ---- the optional second service ---------------------------------------------------------------
         // MoviePilot, when the user has one. Registered unconditionally rather than behind a check on the

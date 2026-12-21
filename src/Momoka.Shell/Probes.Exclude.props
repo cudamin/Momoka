@@ -196,7 +196,6 @@
     <Compile Remove="ShellNavigationProbe.ResumeRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.ReviewEditors.cs" />
     <Compile Remove="ShellNavigationProbe.ReviewSettings.cs" />
-    <Compile Remove="ShellNavigationProbe.ScrobblingRecords.cs" />
     <Compile Remove="ShellNavigationProbe.SearchCards.cs" />
     <Compile Remove="ShellNavigationProbe.SearchLayout.cs" />
     <Compile Remove="ShellNavigationProbe.SearchMotion.cs" />

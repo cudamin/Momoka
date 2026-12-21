@@ -423,7 +423,6 @@ internal static class UiLanguageDisplayTests
                     s.Danmaku.Source = DanmakuSourceMode.Both;
                     s.Danmaku.Show = true;
                     s.MoviePilot.Enabled = true;
-                    s.Scrobbling.Bangumi.Enabled = true;
                     s.Ui.EnableImmersive = true;
                     s.Ui.UseAcrylicControls = true;
                 },
@@ -462,7 +461,7 @@ internal static class UiLanguageDisplayTests
             string[] multiSections =
             [
                 "HomeSections", "DetailLayoutCards", "PlaybackSections", "AudioSections", "SubtitleSections",
-                "SubtitleTranslationSections", "DanmakuSections", "ShortcutSections", "ScrobblingSections",
+                "SubtitleTranslationSections", "DanmakuSections", "ShortcutSections",
                 "AboutSections", "NetworkSections", "StartupSections"
             ];
 

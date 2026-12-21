@@ -60,20 +60,6 @@ internal static class AccountShutdownTests
             Assert.Equal(1, f.Shell.MusicBar.Releases);
             Assert.Equal(1L, f.Shell.PlayIntent);
         }));
-        test("关闭归属：Shell关闭只停止打格子单例，不越权Dispose容器单例", () => Run(async () =>
-        {
-            using var f = new Fixture("player");
-            var service = f.Scrobbling;
-            Assert.False(Flag(service, "_stopped"));
-            var stopping = f.Shell.ShutdownAsync();
-            await f.StopEntered();
-            Assert.True(Flag(service, "_stopped"), "关闭一开始就停止打格子接纳新场次");
-            Assert.False(Flag(service, "_disposed"), "Shell 关闭不越权 Dispose 打格子单例");
-            f.ReleaseStop();
-            await stopping;
-            Assert.True(Flag(service, "_stopped"));
-            Assert.False(Flag(service, "_disposed"), "容器释放前打格子单例保持未销毁");
-        }));
         foreach (var stage in new[] { "translation", "player" })
             foreach (var outcome in new[] { "success", "failure" })
                 test($"R03-005 {stage}关闭等待中迟到登录{outcome}不接回外壳", () => Run(async () =>
@@ -210,14 +196,12 @@ internal static class AccountShutdownTests
     private sealed class Fixture : IDisposable
     {
         private readonly string _stage;
-        private readonly Momoka.Scrobbling.BangumiClient _bangumi;
         internal AppSettings Settings { get; } = new();
         internal ServerProfile Server { get; } = new() { Id = "anonymous-profile", Url = "https://close.invalid", ServerId = "close-server" };
         internal AuthTransport Transport { get; } = new();
         internal EmbySession Session { get; }
         internal ShellPage Shell { get; }
         internal Momoka.Shell.Services.SubtitleTranslationController Translation { get; } = new();
-        internal Momoka.Scrobbling.ScrobblingService Scrobbling { get; }
         private readonly SettingsService _service;
 
         internal Fixture(string stage)
@@ -233,9 +217,7 @@ internal static class AccountShutdownTests
             Session = (EmbySession)Activator.CreateInstance(typeof(EmbySession), BindingFlags.Instance | BindingFlags.NonPublic,
                 null, [Settings, store, vault, DeviceIdentity.Create("shutdown-fixture", "0"), Transport], null)!;
             Translation.Hold = stage == "translation";
-            _bangumi = new Momoka.Scrobbling.BangumiClient();
-            Scrobbling = new Momoka.Scrobbling.ScrobblingService(Settings, protector, _bangumi);
-            Shell = new(Session, Settings, _service, vault, Translation, Scrobbling);
+            Shell = new(Session, Settings, _service, vault, Translation);
             Shell.PlayerStop.Hold = stage == "player";
         }
 
@@ -255,8 +237,6 @@ internal static class AccountShutdownTests
         public void Dispose()
         {
             Shell.DisposeLogin();
-            Scrobbling.Dispose();
-            _bangumi.Dispose();
             Session.Dispose();
             _service.Dispose();
         }

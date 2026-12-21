@@ -936,7 +936,6 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class Fixture : IDisposable
     {
-        private readonly HttpClient _scrobblingHttp = new(new RejectNetwork());
         public AppSettings Settings { get; } = new();
         public FakeTransport Transport { get; } = new();
         public FakeActions Actions { get; } = new();
@@ -991,10 +990,6 @@ internal sealed partial class ShellNavigationProbe
                 .AddSingleton<HiddenWatchedMedia>()
                 .AddSingleton<Momoka.Shell.Services.FnNasLibraryRemovalService>()
                 .AddSingleton<ISecretProtector>(PassthroughSecretProtector.Instance)
-                .AddSingleton(_ => new Momoka.Scrobbling.BangumiClient(_scrobblingHttp))
-                .AddSingleton(provider => new Momoka.Scrobbling.ScrobblingService(Settings,
-                    PassthroughSecretProtector.Instance, provider.GetRequiredService<Momoka.Scrobbling.BangumiClient>(),
-                    null, identityLookup: moviePilot))
                 .AddSingleton<IShellActions>(Actions).AddSingleton(Launcher).AddSingleton<IStartupRegistration>(Startup)
                 .AddSingleton(Dispatcher)
                 .BuildServiceProvider();
@@ -1057,7 +1052,6 @@ internal sealed partial class ShellNavigationProbe
         {
             Session.Dispose();
             (Services as IDisposable)?.Dispose();
-            _scrobblingHttp.Dispose();
         }
     }
 

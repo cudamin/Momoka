@@ -69,8 +69,6 @@ public sealed class AppSettings
     /// </summary>
     public MoviePilotSettings MoviePilot { get; set; } = new();
 
-    public ScrobblingSettings Scrobbling { get; set; } = new();
-
     /// <summary>
     /// 只为与常驻开发树共用设置文件保留旧本机段；不解释、解密或激活任何本机功能。
     /// 该存档不属于可分享的偏好，不参与导入、恢复默认或偏好备份。

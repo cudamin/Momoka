@@ -83,11 +83,9 @@ internal static class DevelopmentStructureTests
             var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));
             Assert.Contains("App.OnWindowClosed", overview);
             Assert.Contains("_container.Dispose()", overview);
-            Assert.Contains("ScrobblingService.Stop()", overview);
             Assert.Contains("IAsyncDisposable", overview);
             var reference = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-winui-shell", "references", "architecture.md"));
             Assert.Contains("container owns singleton disposal", reference);
-            Assert.Contains("ScrobblingService.Stop()", reference);
             Assert.Contains("DandanPlayClient", reference);
         });
         Test("开发结构：多后端端口边界与命名空间环基线写入架构文档与守卫说明", () =>

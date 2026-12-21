@@ -49,7 +49,6 @@ internal static class DialogChromeTests
             Row(Control("MissingEpisodesDialog", "List"), 1, "Auto,*");
             Column(Control("MissingEpisodesDialog", "Summary"), 0, "*,Auto");
             Column(Control("MissingEpisodesDialog", "SearchMissingSources").Parent!, 1, "Auto,*");
-            Row(Control("ScrobblingRecordsView", "ScrobblingRecordsList"), 1, "Auto,*");
         });
 
         Test("字幕、弹幕和输入面板保留按钮、滑杆和颜色数值格", () =>

@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-14
+最后更新：2026-12-21
 
 ## 一句话
 
@@ -41,8 +41,6 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 应用还会读取本机已安装字体列表（用于字幕字体选择），仅在本机显示，不外传。
 
-每次打格子会在本机保存时间、作品、已知集号和同步结果。本机保留最近 100 条，重启后可继续查看。记录及其恢复副本位于 Momoka 数据目录的 `scrobbling-records.json` 和 `scrobbling-records.backup.json`，仅供本机显示。退出应用后可删除这两个文件清除本机记录。启用站点后，可在「设置 → MoviePilot」打开「打格子失败或跳过时发送系统通知」。此开关默认关闭，保存在本机设置中，可随无凭据的偏好备份导出和恢复。同步失败或跳过时，应用只把固定原因交给 Windows 通知。可在设置中关闭后续通知，并在 Windows 通知中心清除已显示的通知。
-
 ## 4. 网络连接
 
 应用只与以下地址通信：
@@ -63,7 +61,6 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 10. **AniBT 番剧日历**。查看日历中的 AniBT 来源时，应用向 `anibt.net` 匿名查询所需年份和季度，并从 `r2.anibt.net` 读取公开封面。关闭「AniBT 功能」会停止该日历来源的查询。
 11. **Bangumi 官方评分**。打开符合条件的影视媒体库详情时，应用自动向 `api.bgm.tv` 发送公开 Bangumi 条目编号查询评分。部分缺少编号的电影和剧集会发送作品原名或显示标题及首播年份范围用于匹配。请求带有应用名和版本，不发送媒体服务器地址、整库清单、账号、访问令牌或播放记录。评分不写入磁盘。离开详情页会取消尚在处理的查询，已经发送的内容无法撤回。此功能没有独立开关，且不受 MoviePilot 和 AniBT 开关控制。
-12. **Bangumi 打格子（默认关闭）**。播放符合条件的剧集时，应用通过你配置的 MoviePilot 服务只读查询作品。识别请求按需使用媒体库的作品名、原名、来源编号和季集坐标，年份用于核对候选。缺少逐集映射且需要寻找 Bangumi 作品时，应用会把已核实的作品标题或专用季名发给 `api.bgm.tv`，单集标题与播出日期在本机比对。识别后，Bangumi 接收作品或单集编号及目标状态。Bangumi Access Token 用 DPAPI 加密保存在本机，认证时只发给 `api.bgm.tv`。在「设置 → MoviePilot」关闭站点可停用同步，也可清除已保存的令牌。已写入的收藏和观看状态由站点保留，可在站点内管理。[打格子功能说明](docs/打格子.md)
 
 
 2026-12-05 起主树移除本机整理与本地媒体库，不再扫描目录、识别文件、写入本地索引或生成 NFO／图片。旧版留下的 local-library.json、元数据和源视频不会自动删除。旧设置中的本机整理段仅作为不启用的兼容存档原样保存，包含原有加密令牌，不解密且不进入偏好备份；专用常驻开发树可继续读取原配置。
@@ -80,7 +77,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
-**开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录与账号权限查询、弹幕、番剧日历、评分和打格子请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
+**开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录与账号权限查询、弹幕、番剧日历和评分请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
 
 **实时字幕翻译（可选、默认关闭）**：你开启并配置 API 密钥后，当前显示的主文字字幕会逐句发给 Google Cloud Translation、Microsoft Translator，或你配置的兼容 OpenAI AI 服务。请求包含字幕原文、源/目标语言与服务所需配置；密钥只在请求头，不进入 URL、日志或子进程参数。谷歌/微软只允许官方端点，AI 自定义端点只允许 HTTPS 或本机 HTTP 回环地址。第三方可能按量收费并按其隐私政策处理原文。应用仅缓存每片最多 256 句译文于内存，切片清除，不保存字幕原文/译文文件；关闭、注销与切片撤销旧请求。没有文字字幕、PGS/VOBSUB 图形字幕不作 OCR 或语音识别。网络取消不能撤回第三方已经收到的文本。
 
@@ -120,7 +117,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-14
+Last updated: 2026-12-21
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -129,8 +126,6 @@ Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex m
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. The local font list is only displayed locally.
 
 The local recovery copy (`settings.backup.json`) can restore accounts and retains Windows DPAPI protection for passwords and tokens. Manually exported preference backups go to a location you choose and exclude servers, accounts, and credentials. Momoka converts old settings containing plain-text access tokens to the Windows DPAPI format on the first save. If both the main file and recovery backup contain settings that need to be kept, Momoka saves a separate encrypted copy as `settings.legacy-recovery.json`. If encryption fails, Momoka keeps the original file and tells you that saving is paused for the session. Check your Windows user environment and restart the app to recover.
-
-Each scrobble saves the time, show title, known episode number and sync result on your device. Momoka keeps the latest 100 records across restarts. Records and their recovery copy are stored in `scrobbling-records.json` and `scrobbling-records.backup.json` in the app data folder for local display. To clear these records, close Momoka and delete both files. Once you enable scrobbling, you can turn on Windows notifications for failed or skipped syncs in Settings → MoviePilot. The switch is off by default, is saved locally, and can be exported and restored in a credential-free preference backup. Momoka passes only a standard reason to Windows. You can disable future notifications in Momoka settings and clear existing ones in Windows Notification Center.
 
 Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 
@@ -161,8 +156,6 @@ Optional self-hosted danmu_api receives automatic matching requests containing o
 The AniBT calendar source sends the requested years and quarters to `anibt.net` and fetches public covers from `r2.anibt.net`. Turning off AniBT stops these calendar requests.
 
 Opening an eligible library detail page automatically queries official ratings from `api.bgm.tv` using a public Bangumi subject ID. For some movies or series without an ID, the app sends the original or displayed title and the premiere-year range to match the work. Requests include the app name and version. They omit the media server address, library inventory, account, access token and playback history. Ratings are held in memory. Leaving the detail page cancels an in-progress lookup. Information already sent cannot be recalled. The lookup has no separate switch and runs independently of MoviePilot and AniBT settings.
-
-Bangumi scrobbling is an option and is off by default. During eligible episode playback, Momoka uses read-only lookups on your configured MoviePilot service to identify the show. The requests can use show titles, original titles, provider identifiers and season or episode numbers from your media library. The release year is used to verify candidates. When an episode mapping is unavailable and a Bangumi subject search is needed, the app sends the verified show or season title to `api.bgm.tv`. It compares episode titles and air dates locally. Bangumi updates include a show or episode identifier and watch status. A Bangumi access token is encrypted locally with Windows DPAPI and sent only to `api.bgm.tv` for authentication. In Settings → MoviePilot, you can turn off the site to stop syncing or clear the saved token. Existing collection and watch updates remain on the site, where you can manage them. [Scrobbling feature details](docs/打格子.md)
 
 Optional real-time Subtitle Translation is off by default. When enabled with an API key, the currently displayed primary text subtitle is sent to Google Cloud Translation, Microsoft Translator, or your configured OpenAI-compatible AI service. Requests contain the subtitle text, source/target language and required service configuration. Keys go in request headers, never URLs, logs or process arguments. Google/Microsoft use official endpoints; AI endpoints allow HTTPS or local HTTP loopback. Services may impose usage charges and process the text under their privacy policies. Up to 256 translated lines per file are held in memory and cleared on file changes; no original/translated subtitle file is saved. Disabling the feature, signing out or switching files cancels old requests, but cancellation cannot retract text already received by the provider. Image subtitles are not transcribed or processed with OCR.
 

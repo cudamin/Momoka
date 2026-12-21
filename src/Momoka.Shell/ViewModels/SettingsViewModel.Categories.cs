@@ -151,7 +151,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             vm.Sections.Add(vm.MoviePilotCard());
             vm.Sections.Add(vm.AniBtDownloadCard());
-            vm.AddCards(vm.ScrobblingSections());
         }),
         ("关于", static vm => vm.AddCards(vm.AboutSections()))
     ];
@@ -236,7 +235,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     public partial SettingsCategoryEntry? SelectedEntry { get; set; }
 
-    internal SettingsCategoryEntry? EntryFor(string value) => FindEntry(value == "打格子" ? MoviePilotCategory : value);
+    internal SettingsCategoryEntry? EntryFor(string value) => FindEntry(value);
 
     private SettingsCategoryEntry? FindEntry(string value) =>
         Categories.FirstOrDefault(entry => string.Equals(entry.Key, value, StringComparison.Ordinal))

@@ -5,7 +5,6 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
-using Momoka.Scrobbling;
 using Momoka.Services;
 using Momoka.Tests;
 
@@ -199,22 +198,6 @@ namespace Momoka.Shell.ViewModels
         public void UseHeroCacheClear(Action clear) => Runtime.Invoke(Inner, "UseHeroCacheClear", clear);
         public void UseHomeLibraryDirectory(Func<IReadOnlyList<EmbyItem>>? readDirectory) =>
             Runtime.Invoke(Inner, "UseHomeLibraryDirectory", readDirectory);
-        internal int ScrobblingUseCalls { get; private set; }
-        internal int ScrobblingRefreshCalls { get; private set; }
-        internal ScrobblingService? LastScrobblingService { get; private set; }
-        public void UseScrobbling(ScrobblingService service, Func<Task>? verify = null)
-        {
-            ScrobblingUseCalls++;
-            LastScrobblingService = service;
-            Runtime.Invoke(Inner, "UseScrobbling", service, verify);
-        }
-        public void UseScrobblingRecords(Action showRecords) =>
-            Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
-        public void RefreshScrobblingRows()
-        {
-            ScrobblingRefreshCalls++;
-            Runtime.Invoke(Inner, "RefreshScrobblingRows");
-        }
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
         private ShellRuntime Runtime => ShellRuntime.Current;
         public event PropertyChangedEventHandler? PropertyChanged
@@ -326,14 +309,6 @@ namespace Momoka.Shell.Views
         private void StopSettingsContentMotion() { }
         internal Task RefreshForFixture() => RefreshServerAdministrationAsync();
         internal void PrepareCached(SettingsRequest request) => _request = request;
-        internal void BeginScrobblingVisitForFixture()
-        {
-            _activityToken = _activity.Begin();
-            ViewModel.Activate();
-        }
-        internal void AttachScrobblingForFixture(ScrobblingService service) =>
-            AttachScrobblingForVisit(service);
-        internal Task VerifyScrobblingForFixture() => VerifyScrobblingAsync();
     }
 
     internal sealed partial class SettingsWindow

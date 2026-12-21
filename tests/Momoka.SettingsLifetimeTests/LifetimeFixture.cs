@@ -6,7 +6,6 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Scrobbling;
 using Momoka.Services;
 using Momoka.Shell.Views;
 
@@ -19,16 +18,12 @@ internal sealed class LifetimeFixture : IDisposable
     private readonly Dictionary<string, EmbySessionScope> _sources;
     private readonly MoviePilotClient _moviePilotClient;
     private readonly MoviePilotService _moviePilot;
-    private readonly BangumiClient _bangumi;
-    private readonly HttpClient _scrobblingHttp;
-    public ScrobblingHttpHandler ScrobblingHttp { get; } = new();
     public MemorySettings Settings { get; } = new();
     public FakeReads Reads { get; } = new();
     public AppPaths Paths { get; }
     public EmbySession Session { get; }
     public ServerCapabilities Capabilities { get; }
     public FixtureServices Services { get; } = new();
-    public ScrobblingService Scrobbling { get; }
     public object Vm { get; }
 
     public LifetimeFixture(MediaServerKind kind = MediaServerKind.Jellyfin, bool? administrator = true,
@@ -47,15 +42,10 @@ internal sealed class LifetimeFixture : IDisposable
         ShellRuntime.Current.Attach(Vm, Settings, Paths, capabilities ?? Capabilities);
         _moviePilotClient = new MoviePilotClient(new RejectHttp());
         _moviePilot = new MoviePilotService(_moviePilotClient, new MoviePilotCredentials(protector), Settings.Settings);
-        _scrobblingHttp = new HttpClient(ScrobblingHttp);
-        _bangumi = new BangumiClient(_scrobblingHttp);
-        // Bangumi 检查需要解本机密文；其余凭据读写仍由 DenySecrets 拒绝。
-        Scrobbling = new ScrobblingService(Settings.Settings, PassthroughSecretProtector.Instance, _bangumi);
         Services.Add(Session);
         Services.Add<ISettingsService>(Settings);
         Services.Add(_moviePilot);
         Services.Add<IServerCapabilities>(capabilities ?? Capabilities);
-        Services.Add(Scrobbling);
     }
 
     public EmbySessionScope Add(string serverId, string accountId, MediaServerKind kind, bool? administrator = true)
@@ -126,30 +116,11 @@ internal sealed class LifetimeFixture : IDisposable
     public void Dispose()
     {
         ShellRuntime.Current.Invoke(Vm, "Dispose");
-        Scrobbling.Dispose();
-        _bangumi.Dispose();
-        _scrobblingHttp.Dispose();
         _moviePilot.Dispose();
         _moviePilotClient.Dispose();
         Session.Dispose();
         foreach (var lifetime in _lifetimes) lifetime.Dispose();
         Reads.Dispose();
-    }
-}
-
-internal sealed class ScrobblingHttpHandler : HttpMessageHandler
-{
-    private int _calls;
-    public int Calls => Volatile.Read(ref _calls);
-    public Func<CancellationToken, Task<HttpResponseMessage>>? Reply { get; set; }
-
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
-    {
-        Interlocked.Increment(ref _calls);
-        return Reply?.Invoke(token) ?? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent("{\"username\":\"fixture\"}", Encoding.UTF8, "application/json")
-        });
     }
 }
 

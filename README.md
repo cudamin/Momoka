@@ -39,7 +39,7 @@
 | --- | --- |
 | **媒体服务器** | Emby、Jellyfin、飞牛影视（视频与音乐共用统一界面）；Plex 处于实验性阶段 |
 | **播放引擎** | 内置 `libmpv`（集成模式 / 独占模式 + uosc），亦可调用本机外部 `mpv` |
-| **画质与弹幕** | 内置 Anime4K / ArtCNN 等着色器、可选 SVP 补帧、弹幕匹配与缓存、Bangumi 评分与单集进度同步 |
+| **画质与弹幕** | 内置 Anime4K / ArtCNN 等着色器、可选 SVP 补帧、弹幕匹配与缓存、Bangumi 官方评分 |
 | **字幕与章节** | 字幕筛选、双语偏好、自定义字体样式、可选实时字幕翻译（自备密钥），以及播放中标记并导出 CHP / OGM 章节 |
 | **订阅与整理** | 对接 MoviePilot 搜索资源、管理订阅、确认下载与查看整理任务/历史；AniBT 番剧核对 |
 | **媒体库管理** | 按服务器能力浏览、编辑元数据、换封面、管理字幕、标记观看状态、维护合集与播放列表 |
@@ -80,7 +80,6 @@ Momoka 是站在开源社区和服务提供方肩膀上的客户端，主要借�
 - **播放与画面**：[mpv / libmpv](https://github.com/mpv-player/mpv) 提供播放内核，[uosc](https://github.com/tomasklaen/uosc) 提供独占模式的控制条；uosc、stats.lua 与部分随包着色器经 [dyphire/mpv-config](https://github.com/dyphire/mpv-config) 整合包分发，着色器本体来自 [Anime4K](https://github.com/bloc97/Anime4K)、[ArtCNN](https://github.com/Artoriuz/ArtCNN)、CfL、[ravu](https://github.com/bjin/mpv-prescalers)、igv、Shiandow、an3223 等作者；`libmpv-2.dll` 使用 [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild) 的 LGPL 构建，Vulkan 加载器来自 [Khronos](https://github.com/KhronosGroup/Vulkan-Loader)。
 - **平台与组件**：Microsoft 的 [WinUI 3 / Windows App SDK](https://github.com/microsoft/WindowsAppSDK)、.NET 运行时与 [CommunityToolkit](https://github.com/CommunityToolkit/Windows)；部分界面动效和图标参考 [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery) 与 [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)。
 - **服务生态**：[MoviePilot](https://github.com/jxxghp/MoviePilot) 串起订阅、下载与整理；Emby、Jellyfin、飞牛影视与 Plex 提供媒体服务；[AniBT](https://wiki.anibt.net/docs/open-api) 提供番剧资源核对；[弹弹play](https://www.dandanplay.com) 与 [danmu_api](https://github.com/huangxd-/danmu_api) 提供弹幕；[SVP](https://www.svp-team.com) 提供补帧；实时字幕翻译可接 Google Cloud Translation、Microsoft Translator 或兼容 OpenAI Chat Completions 的服务。
-- **打格子**：感谢 honue 与 happyTonakai。Bangumi 的单集匹配参考了两位作者的「Bangumi打格子」插件。[MoviePilot 插件源码](https://github.com/honue/moviepilot-plugins/tree/cb277b273ebfea93ba37059a6f1ca5f22233fec1)
 - **社区**：感谢每一位反馈问题、提出建议和帮忙试用新版本的朋友。
 
 这些项目与服务归各自作者和维护者所有，Momoka 与它们没有隶属关系。随包第三方组件的版本、许可证与出处见[第三方组件声明](THIRD-PARTY-NOTICES.md)。
