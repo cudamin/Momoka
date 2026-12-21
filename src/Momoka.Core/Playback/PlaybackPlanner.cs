@@ -78,7 +78,8 @@ public sealed class PlaybackPlanner(
 
         var resolver = ticket.ShaderSettings is { } shaderSettings ? new ShaderGroupResolver(shaderSettings) : shaders;
         var decision = resolver.Resolve(item, source, ticket.Parent, (ticket.OutputWidth, ticket.OutputHeight));
-        var tracks = ResolveTracks(ticket, source);
+        var subtitleConfig = SubtitleMpvConfig.From(settings.Playback);
+        var tracks = ResolveTracks(ticket, source, subtitleConfig);
         var externalSelection = tracks.SubtitlesDisabled ? -1 : map.ExternalSubtitleIndexes.IndexOf(tracks.SubtitleIndex ?? -1);
         var chainOptions = decision.Group?.ToMpvOptions(ShaderGroupCatalog.ShaderRoot) ?? [];
 
@@ -126,7 +127,7 @@ public sealed class PlaybackPlanner(
             SelectedExternalSubtitle = externalSelection >= 0 ? externalSubtitles[externalSelection] : null,
             SubtitlesDisabled = tracks.SubtitlesDisabled,
             ExternalSubtitles = externalSubtitles,
-            SubtitleLanguage = TrackLanguagePriority.FromTokens(settings.Playback.SubtitleLanguages),
+            SubtitleLanguage = subtitleConfig.LanguageList,
             AudioLanguage = TrackLanguagePriority.FromTokens(settings.Playback.AudioLanguages),
             ShaderProfile = decision.Group?.Name,
             ShaderDecision = decision,
@@ -135,7 +136,7 @@ public sealed class PlaybackPlanner(
             Hdr = hdr,
             PlayerOptions = BuildPlayerOptions(profile, decision, chainOptions, ticket.DisplayRefreshHz,
                 NetworkBuffer.For(settings.Buffer, connection.ApiBase), audioDevice,
-                hdr is null ? null : HdrOutput.Decide(hdr, range, display ?? new())),
+                hdr is null ? null : HdrOutput.Decide(hdr, range, display ?? new()), subtitleConfig),
             RunTimeTicks = runTimeTicks,
             ItemId = item.Id,
             IsDonghua = donghua,
@@ -156,6 +157,7 @@ public sealed class PlaybackPlanner(
     {
         ArgumentNullException.ThrowIfNull(ticket);
         var hdr = CaptureHdr();
+        var subtitleConfig = SubtitleMpvConfig.From(settings.Playback);
         var options = new List<KeyValuePair<string, string>>(48);
         options.AddRange(MpvBaseline.Build(
             MpvBaseline.ScreenshotOptions.From(settings.Mpv),
@@ -164,12 +166,17 @@ public sealed class PlaybackPlanner(
             settings.Video, settings.Audio, settings.Playback, null, false, ticket.DisplayRefreshHz, audioDevice,
             MpvSvp.IsEnabled(settings.Mpv), settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || settings.Video.Renderer != "gpu",
             hdrOutput: hdr is null ? null : HdrOutput.Decide(hdr, VideoRange.Pending, new())));
+        options.AddRange(subtitleConfig.Options);
         return new PlaybackRequest
         {
             Hdr = hdr,
             MediaUrl = new Uri(ticket.Path, UriKind.Absolute),
             Title = ticket.Title,
             PlayerOptions = options,
+            SubtitleLanguage = subtitleConfig.LanguageList,
+            // 本地文件没有轨道元数据：从不显示直接关闭；仅强制模式因 mpv 无法阻止匹配 slang 的普通字幕，
+            // 与服务器缺元数据（R-057）一致保守关闭。
+            SubtitlesDisabled = settings.Playback.SubtitleMode is SubtitleMode.Off or SubtitleMode.ForcedOnly,
             RunTimeTicks = ticket.Item.RunTimeTicks ?? 0,
             ItemId = ticket.Item.Id,
             MediaSourceId = "local"
@@ -245,7 +252,8 @@ public sealed class PlaybackPlanner(
         double displayRefreshHz,
         NetworkBuffer buffer,
         string? audioDevice,
-        HdrOutput? hdrOutput)
+        HdrOutput? hdrOutput,
+        SubtitleMpvConfig subtitleConfig)
     {
         var options = new List<KeyValuePair<string, string>>(48);
         // 截图画质那组从设置解析（夹取与格式归一在 MpvBaseline.ScreenshotOptions.From）：起播这一路与
@@ -257,6 +265,7 @@ public sealed class PlaybackPlanner(
             settings.Video, settings.Audio, settings.Playback, source, decision.Animated, displayRefreshHz, audioDevice,
             MpvSvp.IsEnabled(settings.Mpv), settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || settings.Video.Renderer != "gpu",
             buffer, hdrOutput));
+        options.AddRange(subtitleConfig.Options);
         options.AddRange(chainOptions);
 
         // 「设置里开着的东西这次没生效」 has to be visible somewhere other than the settings page, which is not open
@@ -316,7 +325,8 @@ public sealed class PlaybackPlanner(
     /// <c>chi</c> and only their titles differ. It also means the index reported back to Emby is the
     /// track that is really playing.
     /// </summary>
-    private (int? AudioIndex, int? SubtitleIndex, bool SubtitlesDisabled) ResolveTracks(PlaybackTicket ticket, MediaSource source)
+    private (int? AudioIndex, int? SubtitleIndex, bool SubtitlesDisabled) ResolveTracks(
+        PlaybackTicket ticket, MediaSource source, SubtitleMpvConfig subtitleConfig)
     {
         if (source.MediaParts.Count > 1 && !ticket.SubtitlesDisabled && ticket.SubtitleStreamIndex is { } requested
             && !source.SubtitleStreams.Any(stream => stream.Index == requested))
@@ -331,16 +341,16 @@ public sealed class PlaybackPlanner(
             return (audio?.Index, chosen, false);
 
         var subtitle = TrackSelection.ChooseSubtitle(settings.Playback, source, audio);
-        Describe(source, audio?.Index, subtitle);
+        Describe(source, audio?.Index, subtitle, subtitleConfig);
         return (audio?.Index, subtitle.Stream?.Index, subtitle.Disabled);
     }
 
-    private void Describe(MediaSource source, int? audioIndex, SubtitleChoice subtitle)
+    private void Describe(MediaSource source, int? audioIndex, SubtitleChoice subtitle, SubtitleMpvConfig subtitleConfig)
     {
         var audio = audioIndex is { } index ? source.MediaStreams.FirstOrDefault(stream => stream.Index == index) : null;
         var subtitleLabel = subtitle.Disabled
             ? "关闭"
-            : subtitle.Stream?.ToDisplayLabel() ?? "由 mpv 决定";
+            : subtitle.Stream?.ToDisplayLabel() ?? $"mpv 兜底（{subtitleConfig.Summary}）";
 
         Log.Info(Category, $"自动选轨：音轨 {audio?.ToDisplayLabel() ?? "由 mpv 决定"}，字幕 {subtitleLabel}");
     }

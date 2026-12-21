@@ -412,8 +412,8 @@ public sealed partial class DetailViewModel : PageViewModel
 
     /// <summary>
     /// 列表那一份只有媒体源、没有轨道表时，按 id 补取整集详情（<see cref="ItemDetail.CarriesTracks"/>）。
-    /// 补取是锦上添花，失败不能把页面弄坏：退回列表那一份，音轨、字幕下拉退回「自动（由 mpv 决定）」，
-    /// 只在 Debug 里说明（用户 2026-11-02 那条报的就是这一行字，补不上时照实说，不编一条假轨道）。
+    /// 补取是锦上添花，失败不能把页面弄坏：退回列表那一份，音轨、字幕下拉只说得清目标语言/自动策略，
+    /// 说不清实际轨道名，只在 Debug 里说明（用户 2026-11-02 那条报的就是这一行字，补不上时照实说，不编一条假轨道）。
     /// 取消照旧冒上去 —— 那是换页，不是失败。
     /// </summary>
     private async Task<EmbyItem> FetchTracksAsync(EmbyItem episode, CancellationToken token)
@@ -568,7 +568,7 @@ public sealed partial class DetailViewModel : PageViewModel
         if (retarget && picked is { } choice)
         {
             // 列表接口下发的集常常有媒体源、没有轨道表（见 ItemDetail.CarriesTracks）：那一份建不出音轨和
-            // 字幕下拉，自动那一行只剩「自动（由 mpv 决定）」。缺轨道表就按 id 补取整集详情；带完整轨道的
+            // 字幕下拉，自动那一行只说目标语言/自动策略、说不出实际轨道名。缺轨道表就按 id 补取整集详情；带完整轨道的
             // 列表条目照旧直接用，不多跑一趟。
             target = choice;
             if (!ItemDetail.CarriesTracks(choice))

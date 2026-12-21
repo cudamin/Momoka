@@ -268,6 +268,10 @@ public static class InlineSwitch
             "video-crop", "audio-delay", "speed", "volume", "mute"
         }) Add(name);
 
+        // 字幕语言识别配置（SubtitleMpvConfig 按当前字幕设置推导）：换片时按下一集请求重写，新票没带就拨回
+        // mpv 自己报告的出厂值；不进启动签名，改字幕语言优先级不该触发关窗重开。
+        foreach (var name in SubtitleMpvConfig.OptionNames) Add(name);
+
         return names;
     }
 }
