@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 商店模式窄窗断点降至 819.2 与剧情说明提前向右延展
+
+- **用户令与范围。** 用户令「调整商店模式中的两处触发阈值」：①降低窄窗模式触发阈值，使界面需要缩得更窄才进入窄窗（更晚、更难触发）；②提高商店模式剧情说明向右延伸的阈值，允许文字向右延伸并覆盖在背景图下方的边缘渐变区域；要求不影响其他布局并提供快捷方式自验。产品提交 `b2bdee72`（分支 `workbuddy/master-9b934b9f`，未合并 `master`、未推送）。
+- **窄窗断点 1024 → 819.2。** `DetailHero.StoreWideFloor` 由 1024 改为 819.2（1024×80%，与 2026-11-08 的 `CompactFloor` 同取法，留小数不取整）。页宽 ≥819.2 保持宽版式（右侧剧照／预告视口、两侧留白 96），窄过 819.2 才切整幅背景＋亚克力的窄窗；1024 及更宽行为不变，原 820～1023 误进窄档的区间恢复宽版式。共用该常量的 `StorePageInset`、`StoreHeroInsetTop`、`StoreBackdropWidth/Height`、`StorePreviewEdgeGap`、`StoreCornerArtShown`、`DetailViewModel.StoreContentWidth/StoreCornerArtVisibility`、`DetailPage.Store.cs` 亚克力与圆角、`DetailPage.StoreTrailer.cs`、`MoviePilotMediaViewModel.StoreWide/StoreTailHeight`、`MoviePilotSubscriptionPage.Store.cs` 随常量一并生效。
+- **剧情说明触发线 图底 100% → 图高 80%。** `DetailHero.OverviewBelowBackdrop` 判据改为「首行中线 ≥ 图底 × 0.8」（新增 `OverviewBackdropFadeFrom = 0.8`）：首行中线进入图高底部 20% 的边缘渐变带即可把 `MaxWidth` 由 520 放宽到正文行长 `EgProseWidth`（≤760，且受 `StoreHeroWidth` 限制），文字向右压在已淡出的渐变带上；仍在图高 80% 以上、压清晰画面时保持 520。媒体详情与 MoviePilot 订阅详情共用；1240 时图底 428、触发线 342.4，首行中线 372 即放宽。同步 `StoreBackdropStyle.cs`、`MoviePilotSubscriptionPage.Store.cs` 注释、`docs/开发与验证.md`、`docs/前端一致性.md`。
+- **测试与探针。** `DetailLayoutTests` 重写触发线边界（380×0.8=304：291 假／292 真）与 819.2 断点各档；`DetailShapeNotificationTests` 宽度加 819／819.2／820；`StoreDetailProbeEvidenceTests`、`SubscribeSettingsTests` 改用 `DetailHero.StoreWideFloor`；`DevelopmentStructureTests` 前端一致性断言改为新文案。`detail-layout` 探针宽度循环改为 1240/1088/1024/900/1500/760/360/1240 并断言宽度与 `OverviewBelowBackdrop` 一致，订阅页 1240 常态窄、注入多行标语推入渐隐带后放宽、1024 常态宽；`detail-cards` 宽度循环改 1240/1024/820/819/760/360/1240，片名栏保底宽度按页宽钳制；`StoreTrailerWeb` 宽度循环改 819/820/1023/1024/760/360/1280。
+- **验证。** Shell Release/x64 0 警告 0 错误（`artifacts/final-shell-build.log`）；`Momoka.Tests` 全量 6049/6049（`artifacts/final-main-full2.log`）；`detail-action-readiness-fixture` 115/115；`detail-layout` 2/2（`artifacts/probes/20261221-115732-detail-layout`，媒体详情 1240/1088/1024/900 剧情宽 504→616，1500/760 保持 504、360 保持 266，已目视截图）；`detail-cards` 3/3（`artifacts/probes/20261221-115819-detail-cards`，820 宽版式与 819 窄窗截图已目视）；`library` 分区 12 项 11 通过，唯一红为既有 WebView2 环境项「商店预告实帧、轨道菜单与离页关闭」`ConnectionAborted`（`artifacts/probes/20261221-120103-library`）；改动文件 `dotnet format whitespace --verify-no-changes`、`tools/check-diff.ps1 -Paths`、`git diff --check` 通过；`check-docs.py` 227 文件 0 断链、`check-agent-docs.py` 0 问题。`Momoka.PageContractTests` 547/549、`Momoka.MoviePilotSubscribeSettingsTests` 84/85 的失败为既有源码文本契约漂移，与本次无关，未修改。
+- **体验件与快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '商店阈值调整'` 发布 546 文件／192.5 MB（`libmpv 省略=True`），桌面 `商店阈值调整.lnk` → 本树 `artifacts\desktop-preview\publish\win-x64\Momoka.exe`，工作目录同目录；主树 `Momoka.lnk` 未覆盖。未验证播放，不作为完整闸门 3 或发行包验收。
+- **未验／边界。** 五主题／跟随系统／高对比度／跨 DPI 实屏、真实服务器数据下的商店与订阅详情、真实播放未验；条目 293 仍开放。
+
 ## 2026-12-21 弹幕会话深化审查后续修复与收尾
 
 - **用户令与范围。** 按交接单 `momoka-danmaku-review-handoff-20261221.md` 处理 DanmakuSession 深化系列审查遗留项 1～5，不执行 P3 实窗探针与统一交付，不推送、不发布。
