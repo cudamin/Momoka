@@ -210,7 +210,7 @@ internal sealed partial class ShellNavigationProbe
         await Task.Delay(300);
         await SaveProbeScreenAsync("store-backdrop-narrow-fallback-screen.png");
         acrylicFill.AlwaysUseFallback = false;
-        foreach (var width in new[] { 819, 820, 1023, 1024, 760, 360, 1280 })
+        foreach (var width in new[] { 921, 922, 1023, 1024, 760, 360, 1280 })
         {
             await ResizeResponsiveAsync(page, width, 900);
             Require(page.ViewModel.StillVisibility == Visibility.Visible && Get<Border>(page, "PosterStill").ActualWidth > 0,

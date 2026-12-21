@@ -13,30 +13,31 @@ internal static class DetailLayoutTests
         StoreDetailTailProbeEvidenceTests.Register();
         Test("商店剧情首行中线进入图底边缘渐变带即加宽，仍在图上或未排版时保持原宽", () =>
         {
-            Assert.Equal(0.8, DetailHero.OverviewBackdropFadeFrom);
-            // 图底 380：触发线 380 × 0.8 = 304，首行中线（top + 12）到达 304 即放宽。
-            Assert.False(DetailHero.OverviewBelowBackdrop(291, 24, 380));
-            Assert.True(DetailHero.OverviewBelowBackdrop(292, 24, 380));
-            Assert.True(DetailHero.OverviewBelowBackdrop(293, 24, 380));
-            // 1240／1088／1024：首行 360 起排（中线 372）已进入各自图底的底部 20% 渐隐带。
-            Assert.True(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(1240, 520)));
+            Assert.Equal(0.9, DetailHero.OverviewBackdropFadeFrom);
+            // 图底 380：触发线 380 × 0.9 = 342，首行中线（top + 12）到达 342 即放宽。
+            Assert.False(DetailHero.OverviewBelowBackdrop(329, 24, 380));
+            Assert.True(DetailHero.OverviewBelowBackdrop(330, 24, 380));
+            Assert.True(DetailHero.OverviewBelowBackdrop(331, 24, 380));
+            // 1088／1024：首行 360 起排（中线 372）已进入各自图底的底部 10% 渐隐带。
             Assert.True(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(1088, 520)));
             Assert.True(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(1024, 520)));
-            // 1500／2400：图高 517.5，触发线 414；中线 372 仍在图高 70% 的清晰画面里，保持原宽。
+            // 1240：图底约 428、触发线 385.2，中线 372 仍在图高约 87% 的清晰画面里，保持原宽。
+            Assert.False(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(1240, 520)));
+            // 1500／2400：图高 517.5，触发线 465.75；中线 372 仍在图高 72% 的清晰画面里，保持原宽。
             Assert.False(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(1500, 520)));
             Assert.False(DetailHero.OverviewBelowBackdrop(360, 24, DetailHero.StoreBackdropHeight(2400, 520)));
-            // 760 窄窗图底 492、触发线 393.6，首行 344 起排（中线 356）仍保持原宽。
+            // 760 窄窗图底 492、触发线 442.8，首行 344 起排（中线 356）仍保持原宽。
             Assert.False(DetailHero.OverviewBelowBackdrop(344, 24, DetailHero.StoreBackdropHeight(760, 492)));
             Assert.False(DetailHero.OverviewBelowBackdrop(370, 24, 0));
             Assert.False(DetailHero.OverviewBelowBackdrop(0, 24, 10));
             Assert.False(DetailHero.OverviewBelowBackdrop(double.NaN, 24, 380));
         });
-        Test("商店内容留白：宽窄断点降到 819.2 和小窗回退", () =>
+        Test("商店内容留白：宽窄断点降到 921.6 和小窗回退", () =>
         {
             foreach (var width in new[] { double.NaN, 0, 360, 599 }) Assert.Equal(32d, DetailHero.StorePageInset(width));
-            foreach (var width in new[] { 600d, 760, 819 }) Assert.Equal(56d, DetailHero.StorePageInset(width));
-            foreach (var width in new[] { DetailHero.StoreWideFloor, 820d, 1024d, 1072, 1240, 1840, 2560 }) Assert.Equal(96d, DetailHero.StorePageInset(width));
-            Assert.Equal(819.2d, DetailHero.StoreWideFloor);
+            foreach (var width in new[] { 600d, 760, 921 }) Assert.Equal(56d, DetailHero.StorePageInset(width));
+            foreach (var width in new[] { DetailHero.StoreWideFloor, 922d, 1024d, 1072, 1240, 1840, 2560 }) Assert.Equal(96d, DetailHero.StorePageInset(width));
+            Assert.Equal(921.6d, DetailHero.StoreWideFloor);
         });
         Test("详情卡片与窗口的间距：1500 之后 170，2250 到 2K 最大化放大到 300，再宽保持 300", () =>
         {
@@ -63,13 +64,13 @@ internal static class DetailLayoutTests
         Test("商店头部上留白：窄档（亚克力）与左右留白相等，宽版式仍是 StoreHeroTop", () =>
         {
             // 2026-11-17 用户令「窄窗口出现亚克力背景时候组件整体向上移一点，左边跟上面的间距要一致」。
-            foreach (var width in new[] { 360d, 599, 600, 760, 819 })
+            foreach (var width in new[] { 360d, 599, 600, 760, 921 })
             {
                 Assert.Equal(DetailHero.StorePageInset(width), DetailHero.StoreHeroInsetTop(width));
                 Assert.True(DetailHero.StoreHeroInsetTop(width) < DetailHero.StoreHeroTop,
                     "窄档上留白没有收到左右留白那一档");
             }
-            foreach (var width in new[] { double.NaN, 0, DetailHero.StoreWideFloor, 820d, 1024d, 1200d, 2400 })
+            foreach (var width in new[] { double.NaN, 0, DetailHero.StoreWideFloor, 922d, 1024d, 1200d, 2400 })
                 Assert.Equal(DetailHero.StoreHeroTop, DetailHero.StoreHeroInsetTop(width));
         });
         Test("商店片名栏：让位放不下时撑到保底宽度并压在剧照上，窗口再窄只收到页边", () =>
@@ -88,9 +89,9 @@ internal static class DetailLayoutTests
             // 1024：断点之内时内容宽只剩三百出头，保底宽度顶出去 —— 但不超过整幅内容宽。
             Assert.Equal(420d, DetailHero.StoreTextColumn(1024, Content(1024), 180, 22));
             Assert.Equal(644d, DetailHero.StoreHeroColumn(1024, Content(1024), 180, 22));
-            // 820：新断点 819.2 之上仍是宽版式；保底 420 放不下时只收到页边（820−192−180−44=404），头图行跟着到 628。
-            Assert.Equal(404d, DetailHero.StoreTextColumn(820, Content(820), 180, 22));
-            Assert.Equal(628d, DetailHero.StoreHeroColumn(820, Content(820), 180, 22));
+            // 922：新断点 921.6 之上仍是宽版式；内容宽已放得下保底 420，头图行跟着到 644。
+            Assert.Equal(420d, DetailHero.StoreTextColumn(922, Content(922), 180, 22));
+            Assert.Equal(644d, DetailHero.StoreHeroColumn(922, Content(922), 180, 22));
             // 窄档本来就把整幅宽度给内容：一个数都不动。
             Assert.Equal(424d, DetailHero.StoreTextColumn(760, Content(760), 180, 22));
             Assert.Equal(648d, DetailHero.StoreHeroColumn(760, Content(760), 180, 22));
@@ -200,16 +201,16 @@ internal static class DetailLayoutTests
             Assert.Equal(345d, DetailHero.StorePictureHeight(1000, 0));
         });
 
-        Test("商店窄窗背景：819.2断点切换，亚克力区域覆盖晚到内容且不依赖原图比例", () =>
+        Test("商店窄窗背景：921.6断点切换，亚克力区域覆盖晚到内容且不依赖原图比例", () =>
         {
-            foreach (var width in new[] { 360d, 760d, 819d })
+            foreach (var width in new[] { 360d, 760d, 921d })
             {
                 Assert.Equal(width, DetailHero.StoreBackdropWidth(width));
                 Assert.Equal(420d, DetailHero.StoreBackdropHeight(width, 270));
                 Assert.Equal(700d, DetailHero.StoreBackdropHeight(width, 700));
                 Assert.Equal(420d, DetailHero.StoreBackdropHeight(width, double.NaN));
             }
-            foreach (var width in new[] { DetailHero.StoreWideFloor, 820d, 1024d, 1025d, 1072d, 1100d, 1840d })
+            foreach (var width in new[] { DetailHero.StoreWideFloor, 922d, 1024d, 1025d, 1072d, 1100d, 1840d })
             {
                 Assert.Equal(TrailerPreview.BackgroundWidth(width), DetailHero.StoreBackdropWidth(width));
                 Assert.Equal(TrailerPreview.BackgroundHeight(width), DetailHero.StoreBackdropHeight(width, 700));
@@ -226,8 +227,8 @@ internal static class DetailLayoutTests
             // 2K 最大化（2560）364.6 → 514.6，正好多 150。
             Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(0));
             Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(double.NaN));
-            Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(819));
-            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(DetailHero.StoreWideFloor) - 819.2 * 0.035) < 1e-6);
+            Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(921));
+            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(DetailHero.StoreWideFloor) - 921.6 * 0.035) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1023) - 1023 * 0.035) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1240) - 43.4) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1840) - 64.4) < 1e-6);

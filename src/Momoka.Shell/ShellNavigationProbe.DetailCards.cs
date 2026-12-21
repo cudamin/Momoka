@@ -79,7 +79,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
             var titleTipChecked = false;
-            foreach (var width in new[] { 1240, 1024, 820, 819, 760, 360, 1240 })
+            foreach (var width in new[] { 1240, 1024, 922, 921, 760, 360, 1240 })
             {
                 ResizeProbeClient(width, 900);
                 await WaitDetailPageSizeAsync(page, width, "媒体卡片缩放");
@@ -400,10 +400,10 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");
             // 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：宽版式这一段
-            // （819.2～1500，右侧剧照还占着 46% 的那几档）片名栏要真的拿到 StoreTextFloor（窄过保底时
+            // （921.6～1500，右侧剧照还占着 46% 的那几档）片名栏要真的拿到 StoreTextFloor（窄过保底时
             // 收到页边为止）—— 第三栏（右上角艺术图）在商店档收起，但 Grid.ColumnSpacing 仍留一格；
-            // 头图那一行少算一道栏距，屏上的片名栏就比保底短 22。2026-12-21 断点降到 819.2 后，
-            // 819.2～836 之间整幅内容宽放不下 420，保底由页边钳到 width−2×96−180−44。
+            // 头图那一行少算一道栏距，屏上的片名栏就比保底短 22。2026-12-21 断点降到 921.6 后，
+            // 921.6 起内容宽已放得下 420，仍按页边钳制兜底。
             if (page.ViewModel.PageWidth is >= DetailHero.StoreWideFloor and < 1500)
             {
                 var pageWidth = page.ViewModel.PageWidth;
@@ -463,7 +463,7 @@ internal sealed partial class ShellNavigationProbe
                 && continueEntry.Visibility == Visibility.Collapsed,
                 "退出商店模式后操作键没有回到ColumnActions，或连播开关没有收起");
         }
-        // 操作行宽窄与右侧预告的819.2断点相互独立，不用IsCompact冒充预告宽窗条件。
+        // 操作行宽窄与右侧预告的921.6断点相互独立，不用IsCompact冒充预告宽窗条件。
         var pictureCorner = Get<Grid>(page, "StoreBackdropContent").CornerRadius;
         var trailerCorner = Get<Grid>(page, "StoreTrailerContent").CornerRadius;
         var expectedCorner = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];

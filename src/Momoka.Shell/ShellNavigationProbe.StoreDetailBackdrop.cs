@@ -54,7 +54,7 @@ internal sealed partial class ShellNavigationProbe
             var canvas = Get<Grid>(page, "StoreScrollContent");
             var scroll = Get<ScrollView>(page, "Body");
             var overview = Get<TextBlock>(page, "Overview");
-            foreach (var width in new[] { 1240, 1088, 1024, 900, 1500, 760, 360, 1240 })
+            foreach (var width in new[] { 1240, 1088, 1024, 922, 1500, 760, 360, 1240 })
             {
                 await ResizeResponsiveAsync(page, width, 900);
                 await ScrollProbeAsync(scroll, 0);
@@ -145,9 +145,10 @@ internal sealed partial class ShellNavigationProbe
                     localPlayback = false
                 });
                 StoreDetailProbeEvidence.RequireGlyph(glyph);
-                // 2026-12-21：触发线提到图高 80% 后，1240/1088/1024 的首行中线都已进入底部渐隐带，剧情向右延展；
-                // 900 同时验证新宽窄断点（819.2）下仍走宽版式；1500 首行仍压在图高 70% 的清晰画面上，保持 520。
-                RequireOverviewWidth(overview, canvas, pictureBox, width is 1240 or 1088 or 1024 or 900);
+                // 2026-12-21：触发线收到图高 90% 后，1088/1024/922 的首行中线进入底部 10% 渐隐带，剧情向右延展；
+                // 1240 图底 428、触发线 385.2，首行中线 377 仍压在图高约 88% 的清晰画面里，保持 520；
+                // 1500 首行仍压在图高约 72% 的清晰画面上保持 520；760/360 窄窗保持原宽。922 同时验证新宽窄断点（921.6）下仍走宽版式。
+                RequireOverviewWidth(overview, canvas, pictureBox, width is 1088 or 1024 or 922);
                 if (width == 1240) await StoreTrailerClearanceAsync(page, canvas, firstCard, reads);
             }
             fixture.Settings.Ui.EnableImmersive = true;
@@ -272,11 +273,12 @@ internal sealed partial class ShellNavigationProbe
                 if (width == 1240 && !pushed)
                 {
                     pushed = true;
-                    // 2026-12-21 阈值提到图高 80% 后：1240 常态首行仍在清晰画面里，保持 520。
+                    // 2026-12-21 阈值收到图高 90% 后：1240 常态首行仍在清晰画面里，保持 520。
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
                     await SaveProbeScreenAsync("subscription-overview-beside.png");
                     // 同窗宽补到的多行标语把剧情推入底部渐隐带后放宽，去掉后应恢复，不能只在拖窗时重算。
-                    media.Tagline = string.Join("\n", Enumerable.Repeat(tagline, 6));
+                    // 图高 90% 触发线（428×0.9=385.2）比 80% 更高，6 行只把首行中线推到 377，8 行才越过触发线。
+                    media.Tagline = string.Join("\n", Enumerable.Repeat(tagline, 8));
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync("subscription-overview-below.png");
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: true);
@@ -285,8 +287,8 @@ internal sealed partial class ShellNavigationProbe
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
                     continue;
                 }
-                // 1024 常态首行已在底部 20% 渐隐带内，新阈值下直接向右延展；760 窄窗仍保持原宽。
-                RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: width == 1024);
+                // 图高 90% 触发线下 1024 常态首行仍压在清晰画面（约图高 87%），760 窄窗也保持原宽。
+                RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
             }
             Require(server.Writes.Count == 0, "缩放订阅详情触发写入");
         }

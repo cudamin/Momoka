@@ -57,17 +57,17 @@ internal static class StoreDetailProbeEvidenceTests
             var material = Read("ShellNavigationProbe.Materials.cs");
             Assert.Contains("Require(!detail.ViewModel.StoreMode", material);
         });
-        Test("商店圆角运行判据：819.2预告断点独立于操作行，拒绝错档与假圆角", () =>
+        Test("商店圆角运行判据：921.6预告断点独立于操作行，拒绝错档与假圆角", () =>
         {
-            foreach (var width in new[] { 760d, 819d, 819.2d, 820d, 1023d, 1024d })
+            foreach (var width in new[] { 760d, 921d, 921.6d, 922d, 1023d, 1024d })
             {
                 var corner = width >= DetailHero.StoreWideFloor ? 16d : 0d;
                 StoreDetailProbeEvidence.RequirePreviewCorners(true, width, DetailHero.StoreWideFloor, 16,
                     [corner, corner, corner, corner], [corner, corner, corner, corner]);
             }
             StoreDetailProbeEvidence.RequirePreviewCorners(false, 1240, DetailHero.StoreWideFloor, 16, [0, 0, 0, 0], [0, 0, 0, 0]);
-            Reject(() => StoreDetailProbeEvidence.RequirePreviewCorners(true, 819, DetailHero.StoreWideFloor, 16, [16, 16, 16, 16], [16, 16, 16, 16]));
-            Reject(() => StoreDetailProbeEvidence.RequirePreviewCorners(true, 820, DetailHero.StoreWideFloor, 16, [1, 1, 1, 1], [16, 16, 16, 16]));
+            Reject(() => StoreDetailProbeEvidence.RequirePreviewCorners(true, 921, DetailHero.StoreWideFloor, 16, [16, 16, 16, 16], [16, 16, 16, 16]));
+            Reject(() => StoreDetailProbeEvidence.RequirePreviewCorners(true, 922, DetailHero.StoreWideFloor, 16, [1, 1, 1, 1], [16, 16, 16, 16]));
             Reject(() => StoreDetailProbeEvidence.RequirePreviewCorners(false, 1240, DetailHero.StoreWideFloor, 16, [16, 16, 16, 16], [0, 0, 0, 0]));
         });
         Test("商店操作块：三颗图标在上同排、播放键在下且同宽，离日期行不留大空隙", () =>

@@ -185,7 +185,7 @@ internal static partial class DetailActionReadinessTests
                 Assert.Equal(0d, (double)f.Get("PaperMinHeight")!);
                 foreach (var name in new[] { "StoreMode", "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "CornerVisibility", "HeroContent" })
                     Assert.True(notices.Contains(name), "模式切换缺少通知：" + name);
-                foreach (var width in new[] { 360d, 760d, 819d, 819.2d, 820d, 1023d, 1024d, 1025d, 1072d, 1200d, 2400d, 760d })
+                foreach (var width in new[] { 360d, 760d, 921d, 921.6d, 922d, 1023d, 1024d, 1025d, 1072d, 1200d, 2400d, 760d })
                 {
                     notices.Clear();
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, width);
