@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 集成播放页菜单沿用详情「更多」菜单表面
+
+- **用户令与范围。** 用户令「集成模式播放页面的菜单（右键菜单、音轨菜单、字幕菜单、剧集列表、版本列表、弹幕设置）改成媒体详情页更多菜单一样的背景材质、圆角、白边」，并要求「新增工作树分支，本次任务在分支工作树中工作」。范围限定为集成播放页六类菜单与弹幕设置浮层，不改详情「更多」菜单、其它页面弹层与独占播放界面；分支留在工作树，未合并、未删除。
+- **改动（`204fcfa1`）。** `PlayerPage.xaml` 的 `PlayerMenuPresenterStyle` 改为直接 `BasedOn="{StaticResource EgDetailMenuPresenterStyle}"`（不再自设底色与边线），右键与音轨／字幕／剧集／版本六个下拉菜单沿用详情「更多」同款 `DesktopAcrylicTransparentBrush`、`DetailMenuBackdrop`、`DetailMenuSurface`、`EgBorderBrush` 与默认 `OverlayCornerRadius`（8）；`PlayerDanmakuPresenterStyle` 增加同套底色、圆角、边线与 `DetailMenuSurface.Enabled`／`Backdrop`，并新增页面资源 `PlayerMenuBackdrop`；`PlayerPage.Danmaku.cs` 在弹幕设置 `Flyout` 上设置 `SystemBackdrop`（`FlyoutPresenter` 无该属性，底层挂在 `FlyoutBase`），并去掉冗余的 `_danmakuPanel` 字段改从 `flyout.Content` 取得面板，压缩播放页类型族行数至 14596（基线 14599）。`DetailMenuSurface` 支持 `MenuFlyoutPresenter` 与 `FlyoutPresenter`，新增 `Backdrop` 附属性共享同一份材质与实色回退；`DetailMenuBackdrop` 仅更新注释。同步 `Momoka.MaterialLifecycleTests`、`Momoka.Tests/AcrylicControlsTests`、`docs/前端一致性.md` 与 `docs/rules/架构与代码规范.md`。
+- **测试与回归。** Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build3.log`）；`Momoka.Tests` 全量 **5925/5925**（`artifacts/tmp/momoka-tests-full3.log`，含新增「播放菜单：右键/音轨/字幕/剧集/版本与弹幕设置沿用详情更多菜单表面」与结构行数守卫；运行环境 `TEMP/TMP` 为不可写的 `C:\WINDOWS\TEMP`，改用用户临时目录后全绿）；`Momoka.MaterialLifecycleTests` **60/60**（`artifacts/tmp/material-lifecycle.log`，含新增两条弹幕 `FlyoutPresenter` 透明／实色回退与换绑用例）；改动文件 `dotnet format whitespace --verify-no-changes` 通过（全解检查只报告既有 `ShellNavigationProbe.SettingsOpening.cs:44` 空白差异，非本任务改动）；`py tools/check-docs.py` 226 文件 0 断链、`py tools/check-agent-docs.py` 0 问题、`tools/check-doc-commands.ps1` 226 文档 0 问题、`tools/check-diff.ps1` 与 `git diff --check` 通过。
+- **未验／边界。** 现有主树 `Momoka.exe` 正在运行（全机单实例互斥），未打断用户进程做匿名探针、最小加载检查或实窗截图；工作树无 `libmpv-2.dll` 且本改动属播放相关，未执行 `tools/publish.ps1 -DesktopPreview` 或正式发布，登记为受阻。真实播放页菜单观感、五主题与宽窄／DPI 实屏待用户关闭旧实例后统一验证。未跑全量探针、自检与统一交付。
+- **分支状态。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/player-menu-material`，分支 `workbuddy/player-menu-material`（基于本地 `master` `83f55d66`），提交 `204fcfa1`；按用户令未合并 `master`、未推送、未删除分支，待用户明确要求合并。
+
 ## 2026-12-21 封面播放键上不触发静止悬浮
 
 - **用户令与范围。** 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，并要求改好后提供快捷方式自行验收。`PosterCard`（主页、媒体库、搜索、订阅媒体库等共用海报卡）的遮罩与播放键照常显示，指针停在封面中央播放键上时不开始、不继续 500ms 静止悬浮计时，也不弹悬浮预览面板；播放键收起（不可播放封面）或操作层尚未加载时照常悬浮，离开播放键回到封面其它区域后重新计时。
