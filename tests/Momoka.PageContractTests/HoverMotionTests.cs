@@ -94,6 +94,36 @@ internal static class HoverMotionTests
             }
         });
 
+        Test("封面播放键：指针停在播放键上保留遮罩与按钮，不启动静止悬浮", () =>
+        {
+            // 2026-12-21 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」。
+            var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            var helperStart = source.IndexOf("private bool PointerOnPlayButton()", StringComparison.Ordinal);
+            Assert.True(helperStart >= 0, "找不到播放键命中判定");
+            var helperEnd = source.IndexOf("private void OnPointerExited(", helperStart, StringComparison.Ordinal);
+            Assert.True(helperEnd > helperStart, "播放键命中判定缺少结尾边界");
+            var helper = source[helperStart..helperEnd];
+            Assert.Contains("_hovered", helper);
+            Assert.Contains("Hover is { Visibility: Visibility.Visible }", helper);
+            Assert.Contains("PlayButton is { Visibility: Visibility.Visible } play", helper);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(play, out _)", helper);
+
+            var moved = Block(source, "private void OnPointerMoved(");
+            var enter = moved.IndexOf("_watch.Enter();", StringComparison.Ordinal);
+            var onButton = moved.IndexOf("if (PointerOnPlayButton())", StringComparison.Ordinal);
+            var ready = moved.IndexOf("if (_pressed || _previewOpen || _hoverDwell.IsReady) return;", StringComparison.Ordinal);
+            Assert.True(enter >= 0 && onButton > enter && ready > onButton,
+                "指针进入封面先露出遮罩，再在播放键上取消静止计时，最后才判断已就绪");
+            Assert.Contains("CancelHoverDwell();", moved[onButton..ready]);
+            Assert.Contains("return;", moved[onButton..ready]);
+
+            var tick = Block(source, "private void OnHoverDwellTick(");
+            Assert.Contains("|| PointerOnPlayButton()", tick);
+            Assert.Contains("CancelHoverDwell();", tick);
+            var open = Block(source, "private async Task OpenPreviewAfterDetailsAsync(");
+            Assert.Contains("!_hovered || !_hoverDwell.IsReady || PointerOnPlayButton()", open);
+        });
+
         Test("封面滚动：静止指针触发遮罩时取消悬停，未真实移动的指针不再开始静止计时", () =>
         {
             var poster = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");

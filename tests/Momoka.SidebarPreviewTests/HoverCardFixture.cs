@@ -63,6 +63,23 @@ namespace Momoka.Shell.Views
         private FrameworkElement Root => this;
         internal FrameworkElement Art { get; } = new() { ActualWidth = 160, ActualHeight = 240 };
 
+        /// <summary>操作层按需加载：未加载时为 null，加载后与生产 XAML 同名。</summary>
+        internal Grid? Hover { get; set; }
+        internal Button? PlayButton { get; set; }
+
+        /// <summary>模拟指针进入封面后操作层已加载：播放键在封面内的位置由用例指定。</summary>
+        internal void ShowPlayButton(double left, double top, double size = 48)
+        {
+            Hover = new Grid { Visibility = Visibility.Visible };
+            PlayButton = new Button
+            {
+                Visibility = Visibility.Visible,
+                Origin = new Windows.Foundation.Point(left, top),
+                ActualWidth = size,
+                ActualHeight = size
+            };
+        }
+
         internal PosterCard()
         {
             _pressed = false;

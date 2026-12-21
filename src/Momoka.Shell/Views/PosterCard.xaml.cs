@@ -836,6 +836,12 @@ public sealed partial class PosterCard : UserControl
             return;
         }
         _watch.Enter();
+        if (PointerOnPlayButton())
+        {
+            // 指针停在封面中央的播放键上：保留遮罩与播放键自己的悬停反馈，取消静止计时，不弹悬浮预览。
+            CancelHoverDwell();
+            return;
+        }
         if (_pressed || _previewOpen || _hoverDwell.IsReady) return;
 
         // Root 还包含标题区；只在 Art 封面范围内等。使用物理屏幕坐标，不把布局/缩放误认成鼠标移动。
@@ -850,6 +856,16 @@ public sealed partial class PosterCard : UserControl
 
     private bool TryReadCoverPointer(out (int X, int Y) position) =>
         HoverScrollSensor.TryReadPointerOver(Art, out position);
+
+    /// <summary>
+    /// 指针此刻是否停在封面中央的播放键上。停在播放键上只保留操作层遮罩与播放键自己的悬停反馈，
+    /// 不开始也不继续 500ms 静止计时，避免悬浮预览在正要按播放时盖住封面；播放键收起或操作层未加载时照常悬浮。
+    /// </summary>
+    private bool PointerOnPlayButton() =>
+        _hovered
+        && Hover is { Visibility: Visibility.Visible }
+        && PlayButton is { Visibility: Visibility.Visible } play
+        && HoverScrollSensor.TryReadPointerOver(play, out _);
 
     /// <summary>
     /// Hides the hover buttons, but only once the pointer has really left the card.
@@ -917,9 +933,9 @@ public sealed partial class PosterCard : UserControl
     {
         sender.Stop();
         if (!_hoverDwell.IsPending) return;
-        // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。
+        // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。指针压在播放键上也不算静止悬浮。
         if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !TryReadCoverPointer(out var position)
-            || !HoverScrollSensor.AllowsPointer())
+            || !HoverScrollSensor.AllowsPointer() || PointerOnPlayButton())
         {
             CancelHoverDwell();
             return;
@@ -959,8 +975,8 @@ public sealed partial class PosterCard : UserControl
             Log.Debug("封面预览", $"预览资料补读失败（{card.Title}）：{error.Message}");
         }
 
-        // 补读期间指针可能已经离开、换了卡或另一块浮层开了。
-        if (!_hovered || !_hoverDwell.IsReady || !ReferenceEquals(Card, card) || _previewOpen
+        // 补读期间指针可能已经离开、移上播放键、换了卡或另一块浮层开了。
+        if (!_hovered || !_hoverDwell.IsReady || PointerOnPlayButton() || !ReferenceEquals(Card, card) || _previewOpen
             || !PreviewEligible() || AnotherPopupOpen()) return;
         OpenPreview();
     }
