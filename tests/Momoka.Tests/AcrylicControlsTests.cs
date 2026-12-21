@@ -204,6 +204,25 @@ internal static class AcrylicControlsTests
             Assert.False(style.Elements().Any(row => (string?)row.Attribute("Property") == "Template"));
             Assert.True(style.Descendants().Any(row => row.Name.LocalName == "DetailMenuBackdrop"));
         });
+        Test("订阅菜单：列表卡片、维护、详情更多、搜索与预告片统一沿用详情更多菜单表面", () =>
+        {
+            var brand = Source("Views/MoviePilotMenuBrand.cs");
+            Assert.Contains("MenuFlyoutPresenterStyle = (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"]", brand);
+            var views = Path.Combine(ShellDirectory(), "Views");
+            foreach (var file in Directory.GetFiles(views, "*Subscription*.cs"))
+            {
+                var name = Path.GetFileName(file);
+                Assert.False(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(file), @"\bnew\s+MenuFlyout\s*[\(\{]"),
+                    $"{name} 订阅菜单必须经 MoviePilotMenuBrand.CreateDetailMenu 创建以沿用详情「更多」菜单表面");
+            }
+            foreach (var file in Directory.GetFiles(views, "*Subscription*.xaml"))
+            {
+                var name = Path.GetFileName(file);
+                foreach (var menu in XDocument.Load(file).Descendants(Xaml + "MenuFlyout"))
+                    Assert.Equal("{StaticResource EgDetailMenuPresenterStyle}", (string?)menu.Attribute("MenuFlyoutPresenterStyle"),
+                        $"{name} 的订阅菜单须设 MenuFlyoutPresenterStyle 为 EgDetailMenuPresenterStyle");
+            }
+        });
         Test("主页更多菜单：沿用详情更多菜单的轻透系统亚克力表面", () =>
         {
             var home = Source("Views/HomePage.xaml.cs");
@@ -1025,6 +1044,14 @@ internal static class AcrylicControlsTests
 
     private static XElement Named(XDocument document, string name) => document.Descendants()
         .Single(element => (string?)element.Attribute(X + "Name") == name);
+
+    private static string ShellDirectory()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
+                return Path.Combine(directory.FullName, "src", "Momoka.Shell");
+        throw new DirectoryNotFoundException("未找到当前 Momoka 工作树");
+    }
 
     private static XDocument Read(string path)
     {

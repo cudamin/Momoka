@@ -385,7 +385,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     /// </summary>
     internal MenuFlyout BuildMoreMenu()
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var menu = MoviePilotMenuBrand.CreateDetailMenu();
+        menu.Placement = FlyoutPlacementMode.BottomEdgeAlignedRight;
         MoviePilotSubscriptionMenu.Watch(menu, _request?.Service);
         var manage = ViewModel.CanWriteSelected;
         if (SubscriptionVisibility == Visibility.Visible)
