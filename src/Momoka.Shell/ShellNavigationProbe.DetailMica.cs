@@ -30,7 +30,6 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
-        var savedAppearance = fixture.Settings.Ui.EnableImmersive;
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1600, 900);
         var items = new[] { Series(), Season("a"), Episode("a"), new EmbyItem { Id = "mica-movie", Type = EmbyItemType.Movie } };
@@ -46,7 +45,6 @@ internal sealed partial class ShellNavigationProbe
             item.MediaSources = StoreDetailSources(streams);
         }
         fixture.Transport.Reply = DetailReplies(items, DetailImages(picture, backdrop));
-        fixture.Settings.Ui.EnableImmersive = false;
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
@@ -177,42 +175,7 @@ internal sealed partial class ShellNavigationProbe
                         await SaveProbeScreenAsync($"detail-mica-{item.Type}-{width}-{theme.Id}-screen.png");
                     }
                 }
-                fixture.Settings.Ui.EnableImmersive = true;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                // 前一轮停在760窄窗，先恢复宽窗，实际进入沉浸后才检验资源回调。
-                await ResizeResponsiveAsync(page, 1200, 900);
-                Require(page.ViewModel.Showcase, "回调检查未进入有图宽窗沉浸模式");
-                Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Collapsed,
-                    "恢复沉浸后商店背景仍然叠加");
-                Require(ReferenceEquals(Get<StackPanel>(page, "ColumnActions").Parent, Get<StackPanel>(page, "HeroStack"))
-                    && ReferenceEquals(Get<StackPanel>(page, "FileOptions").Parent, Get<StackPanel>(page, "HeroStack")),
-                    "恢复沉浸后操作和文件选项没有回到原位置");
-                Require(!Get<StoreBackdropFade>(page, "_storeBackdropFade").IsActive,
-                    "恢复沉浸后商店背景仍在持续采样");
-                Require(!Get<StoreBackdropFade>(page, "_storeAmbientFade").IsActive,
-                    "恢复沉浸后商店环境底仍在持续采样");
-                Require(page.ViewModel.CornerVisibility == (item.Type == EmbyItemType.Season ? Visibility.Collapsed : Visibility.Visible),
-                    "恢复沉浸后右上角艺术图未恢复");
-                Require(!DetailHasLocalBackdrop(page), "沉浸恢复后出现局部系统材质");
-                Require(!ReferenceEquals(Get<Border>(page, "HeroCardTop").Background,
-                    Get<Border>(page, "HeroContentLayerSource").Background), "沉浸恢复后仍使用简洁内容层");
-                if (page.ViewModel.Showcase)
-                {
-                    // 单独触发顶部资源回调：沉浸信息卡铺的必须是它自己那块卡片底（2026-11-15 用户令
-                    // 「给沉浸模式下的更多信息卡片加背景卡片」），不能被顶部那块内容层的回调换掉。
-                    var source = Get<Border>(page, "HeroContentLayerSource");
-                    var savedLayer = source.Background;
-                    var infoCard = Get<SolidColorBrush>(page, "_infoCardFill");
-                    try
-                    {
-                        source.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
-                        Require(ReferenceEquals(Get<StackPanel>(page, "InfoPanel").Background, infoCard),
-                            "顶部主题回调把沉浸信息卡的卡片底换掉了");
-                    }
-                    finally { source.Background = savedLayer; }
-                }
-                fixture.Settings.Ui.EnableImmersive = false;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
+                // 2026-12-21 沉浸模式退役：不再切到其它显示模式，直接复核商店内容层、顶部背景与滚动跟随。
                 HideProbeSidebar(shell);
                 await LayoutAsync(page);
                 RequireSharedDetailContentLayer(page);
@@ -254,7 +217,6 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             RemoveProbeShell(shell);
-            fixture.Settings.Ui.EnableImmersive = savedAppearance;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             ThemeHost.Apply(savedTheme);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-mica.txt"), reads);

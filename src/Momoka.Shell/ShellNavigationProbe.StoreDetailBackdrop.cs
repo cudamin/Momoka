@@ -42,7 +42,6 @@ internal sealed partial class ShellNavigationProbe
             ];
             series.MediaSources = episode.MediaSources;
             fixture.Transport.Reply = DetailReplies([series, episode], DetailImages(poster, backdrop), episode);
-            fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "商店顶部检查导航失败");
@@ -151,19 +150,10 @@ internal sealed partial class ShellNavigationProbe
                 RequireOverviewWidth(overview, canvas, pictureBox, width is 1088 or 1024 or 922);
                 if (width == 1240) await StoreTrailerClearanceAsync(page, canvas, firstCard, reads);
             }
-            fixture.Settings.Ui.EnableImmersive = true;
-            ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-            await LayoutAsync(page);
-            Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Collapsed
-                && !Get<StoreBackdropFade>(page, "_storeBackdropFade").IsActive
-                && !Get<StoreBackdropFade>(page, "_storeAmbientFade").IsActive,
-                "退出商店模式没有释放两层渐隐");
-            fixture.Settings.Ui.EnableImmersive = false;
-            ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-            await LayoutAsync(page);
+            // 2026-12-21 沉浸模式退役：商店版式成为唯一档位，不再有退出/回到商店模式的往返。
             RequireStoreHeroAlignment(page);
             Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Visible
-                && Get<StoreBackdropFade>(page, "_storeBackdropFade").IsActive, "回到商店模式没有恢复背景");
+                && Get<StoreBackdropFade>(page, "_storeBackdropFade").IsActive, "商店版式没有显示顶部背景");
             foreach (var light in new[] { true, false })
             {
                 // 只注入有效配色，不改Windows应用模式；真实系统通知验证留在系统主题批次。
@@ -250,7 +240,6 @@ internal sealed partial class ShellNavigationProbe
         using var server = new SubscriptionProbeServer { Poster = await StoreBackdropFixtureAsync(true), SeriesOverview = ResponsiveOverview };
         var (settings, service) = SubscriptionService(server);
         using var ownedService = service;
-        settings.Ui.EnableImmersive = false;
         using var preferences = new Momoka.Services.SettingsService(null!, settings);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         var page = new MoviePilotSubscriptionPage();
@@ -321,7 +310,6 @@ internal sealed partial class ShellNavigationProbe
             series.ImageTags["Primary"] = "store-poster";
             series.BackdropImageTags = ["store-backdrop"];
             fixture.Transport.Reply = DetailReplies([series], DetailImages(poster, backdrop));
-            fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "商店淡墨检查导航失败");

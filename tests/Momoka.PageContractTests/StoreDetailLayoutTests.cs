@@ -66,8 +66,9 @@ internal static class StoreDetailLayoutTests
             var reading = Source("Views/DetailPage.Appearance.cs");
             Assert.Contains("ViewModel.StoreMode && !ThemeHost.Current.IsDark", reading);
             Assert.Contains("? accent : storeInk", reading);
-            var mp = Source("Views/MoviePilotSubscriptionPage.Showcase.cs");
-            Assert.Contains("MediaViewModel.Plain && !ThemeHost.Current.IsDark", mp);
+            var mp = Source("Views/MoviePilotSubscriptionPage.Appearance.cs");
+            Assert.Contains(": !ThemeHost.Current.IsDark", mp);
+            Assert.Contains("? ThemeHost.ToColor(ThemeHost.Current.Colors.Text)", mp);
             Assert.Contains("MediaMeta.Foreground = new SolidColorBrush(heroInk);", mp);
             var detailTrailer = Source("Views/DetailPage.StoreTrailer.cs");
             Assert.Contains("_storeAmbientBrush.Frame", detailTrailer);
@@ -306,8 +307,8 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("StoreShade.Visibility = StoreBackdrop.Visibility;", Source("Views/DetailPage.Store.cs"));
             // 2026-11-16 用户令「在左上角加一层跟右侧一样的渐变」；2026-11-17 用户令订阅详情页也照媒体
             // 详情页：两页的环境底遮罩左端都起坡，左上角不再有一块从内容区左沿就满色的环境色。
-            Assert.Contains("StoreBackdropFadeShape.AmbientSymmetric", Source("Views/DetailPage.Showcase.cs"));
-            Assert.Contains("StoreBackdropFadeShape.AmbientSymmetric", Source("Views/MoviePilotSubscriptionPage.Showcase.cs"));
+            Assert.Contains("StoreBackdropFadeShape.AmbientSymmetric", Source("Views/DetailPage.Surfaces.cs"));
+            Assert.Contains("StoreBackdropFadeShape.AmbientSymmetric", Source("Views/MoviePilotSubscriptionPage.Appearance.cs"));
             // 2026-11-18 用户令「改回主树的渐变样式」：左上方那块退回主树媒体详情页的左右对称直线坡
             // （左右各 28%）—— 左上角从透明起坡、平滑升到满色，不再是径向暗角。
             var mask = Momoka.Shell.Views.StoreBackdropBlend.Mask(ambient: true, symmetric: true);
@@ -464,8 +465,8 @@ internal static class StoreDetailLayoutTests
             var details = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "StoreHeroDetails");
             Assert.Equal("1", (string?)details.Attribute("Grid.Row"));
             Assert.Equal("2", (string?)details.Attribute("Grid.ColumnSpan"));
-            // 正文与导演用内容高度；不得按封面剩余空间撑高。商店模式的导演行收起（导演只在演职人员
-            // 第一位出面），沉浸模式照旧显示，所以这里保留元素并核显隐判据。
+            // 正文与导演用内容高度；不得按封面剩余空间撑高。沉浸模式退役后商店模式是唯一版式，
+            // 导演只在演职人员第一位出面，简介底部导演行恒收起，这里保留元素并核显隐判据。
             var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "OverviewPanel");
             Assert.True(overview.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "OverviewBody"),
                 "简介没有拆出可撑满的正文容器 OverviewBody");
@@ -473,7 +474,7 @@ internal static class StoreDetailLayoutTests
                 "简介没有拆出底部导演行 OverviewFooter");
             var directors = overview.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "DetailDirectorsText");
             Assert.Equal("{x:Bind ViewModel.DirectorsVisibility, Mode=OneWay}", (string?)directors.Attribute("Visibility"));
-            Assert.Contains("Show(!StoreMode && !string.IsNullOrWhiteSpace(Directors))",
+            Assert.Contains("public Visibility DirectorsVisibility => Visibility.Collapsed;",
                 Source("ViewModels/DetailViewModel.cs"));
             // 商店简介的左内边距是 0，而 EgBodyPanelStyle 带 16 的圆角；圆角留着会把第一个字的左上角剪掉
             // （2026-11-15 用户报「剧情说明第一个字的左上角少了一点」）。这块本来就不画底和框，圆角归零。
@@ -491,7 +492,8 @@ internal static class StoreDetailLayoutTests
             Assert.Equal("{x:Bind ViewModel.ToggleOverviewCommand}", (string?)more.Attribute("Command"));
             var text = overview.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Overview");
             Assert.True(text.Descendants().Any(element => element.Name.LocalName == "ToolTip"), "原生全文提示没有恢复");
-            Assert.Contains("Show(!StoreMode &&", Source("ViewModels/DetailViewModel.cs"));
+            Assert.Contains("public Visibility ReadMoreVisibility => Visibility.Collapsed;",
+                Source("ViewModels/DetailViewModel.cs"));
             var score = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "ScoreStack");
             var genre = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "GenreLine");
             var facts = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroFacts");

@@ -11,18 +11,15 @@ internal static partial class DetailActionReadinessTests
 {
     private static void RegisterTrailerTests(Assembly assembly, string root)
     {
-        Test("商店预告：入口隐藏不改变资源能力，切回沉浸恢复", () =>
+        Test("商店预告：入口隐藏不改变资源能力", () =>
         {
             using var f = TrailersFixture(assembly, root);
             Await(f.Load());
             Assert.Equal("Visible", f.Get("TrailerVisibility")!.ToString());
-            f.Ui.EnableImmersive = false;
+            // 2026-12-21 沉浸模式退役：商店版式没有显示模式可切，操作排上的预告键恒收起，资源能力照旧。
             f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
             Assert.Equal("Collapsed", f.Get("TrailerButtonVisibility")!.ToString());
             Assert.Equal("Visible", f.Get("TrailerVisibility")!.ToString());
-            f.Ui.EnableImmersive = true;
-            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-            Assert.Equal("Visible", f.Get("TrailerButtonVisibility")!.ToString());
         });
 
         Test("商店预告预览：只准备独立预告匿名流，不调用正式播放或保存", () =>

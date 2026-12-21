@@ -22,7 +22,6 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new CalendarMoviePilotProbeServer(month, await FixtureImageAsync(96, 144));
         using var aniBt = new CalendarAniBtProbeServer(today);
         using var fixture = CreateFixture(moviePilot, aniBt);
-        fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = false;
         await fixture.SelectAsync();
         await ConnectMoviePilotAsync(fixture);

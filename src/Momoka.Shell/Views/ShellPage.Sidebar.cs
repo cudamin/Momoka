@@ -15,7 +15,9 @@ public sealed partial class ShellPage
     private readonly Dictionary<string, NavigationViewItem> _sidebarLibraries = new(StringComparer.Ordinal);
     private LibraryRequest? _sidebarLibraryNavigation;
     private CompositeTransform? _sidebarPaneClip;
-    private bool _sidebarMode;
+    // 2026-12-21 沉浸模式退役：外壳只剩商店侧边栏这一档（原标题栏导航模式随模式一起移除）。
+    private bool _sidebarMode = true;
+    private bool _sidebarPaneInitialized;
     private bool _sidebarPlaying;
     private bool _sidebarTitleLayoutPending;
     private bool _syncingSidebar;
@@ -101,33 +103,30 @@ public sealed partial class ShellPage
         ApplyPreferredSidebarWidth();
         // 媒体库入口重排会同步到侧栏；只改主页勾选时，名单没变就不重插。
         RebuildSidebarLibraries();
-        if (_sidebarMode == !ui.EnableImmersive)
+        if (_sidebarPaneInitialized)
         {
             if (Math.Abs(before - Sidebar.OpenPaneLength) > 0.01) ApplySidebarLayout();
             return;
         }
-        _sidebarMode = !ui.EnableImmersive;
-        // 进侧边栏模式时还原用户上次选的那一档；还没选过（缺键的旧设置文件）才按当时的窗宽定一次初值。
+        _sidebarPaneInitialized = true;
+        // 首次挂上时还原用户上次选的那一档；还没选过（缺键的旧设置文件）才按当时的窗宽定一次初值。
         // 之后窗宽怎么变都不再改写开合（2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」）。
         _sidebarPanePending = false;
         _sidebarPaneTimer?.Stop();
-        if (_sidebarMode)
+        if (ui.SidebarExpanded is { } expanded)
         {
-            if (ui.SidebarExpanded is { } expanded)
-            {
-                // 2026-11-17 用户令「持久化保存侧边栏为展开或者折叠，不要每次打开都默认展开」：
-                // 存着哪一档就还原哪一档，不等窗宽，也不按这一跑的窗宽改写它。
-                Sidebar.IsPaneOpen = expanded;
-            }
-            // Loaded 那一刻 ActualWidth 还是 0：初值等窗宽跳停之后再定，见 ScheduleSidebarPaneDecision。
-            else if (double.IsFinite(ActualWidth) && ActualWidth > 0)
-            {
-                Sidebar.IsPaneOpen = ActualWidth >= SidebarWideThreshold;
-            }
-            else
-            {
-                _sidebarPanePending = true;
-            }
+            // 2026-11-17 用户令「持久化保存侧边栏为展开或者折叠，不要每次打开都默认展开」：
+            // 存着哪一档就还原哪一档，不等窗宽，也不按这一跑的窗宽改写它。
+            Sidebar.IsPaneOpen = expanded;
+        }
+        // Loaded 那一刻 ActualWidth 还是 0：初值等窗宽跳停之后再定，见 ScheduleSidebarPaneDecision。
+        else if (double.IsFinite(ActualWidth) && ActualWidth > 0)
+        {
+            Sidebar.IsPaneOpen = ActualWidth >= SidebarWideThreshold;
+        }
+        else
+        {
+            _sidebarPanePending = true;
         }
         SyncSidebar();
     }
@@ -366,11 +365,11 @@ public sealed partial class ShellPage
         if (!resizable && _resizingSidebar) EndSidebarResize(persist: false);
         SidebarResizeGrip.Visibility = resizable ? Visibility.Visible : Visibility.Collapsed;
         if (resizable) SidebarResizeGrip.Margin = new Thickness(width, HomePage.ChromeHeight, 0, 0);
-        // 商店模式让画布与页面一起避开标题栏，让标题栏那一条（与栏同色的 TitleBarBackground）整条露出；
-        // Minimal 抽屉浮在内容区之上，不挤压内容宽度；沉浸模式恢复画布铺入标题栏、页内 Padding 让位。
+        // 2026-12-21 沉浸模式退役：画布与页面始终避开标题栏，让与侧栏同色的 TitleBarBackground 整条露出；
+        // Minimal 抽屉浮在内容区之上，不挤压内容宽度。
         var contentLeft = minimal ? 0 : width;
-        ContentHost.Margin = new Thickness(contentLeft, _sidebarMode ? HomePage.ChromeHeight : 0, 0, 0);
-        ContentHost.Padding = new Thickness(0, _sidebarMode ? 0 : HomePage.ChromeHeight, 0, 0);
+        ContentHost.Margin = new Thickness(contentLeft, HomePage.ChromeHeight, 0, 0);
+        ContentHost.Padding = new Thickness(0);
         PlaceMusicBar();
 
         // 标题栏那一排的缩进：侧边栏在屏上时是 8，其余时候是 18（标记里那个值）。
@@ -380,7 +379,7 @@ public sealed partial class ShellPage
         // 字形中线同样是 28 —— 用户令「返回键出现时要和下面那一列对齐」，两颗（返回、折叠）都落在栏里
         // 那些图标的同一条竖线上，换档时也不挪。8 同时让开了窗口自己那 8 像素的缩放边框。
         // 上边那 4 像素由 ShellPage.xaml 的 TitleActions 定下，这一处只换左边的缩进。
-        var titleMargin = new Thickness(shown ? 8 : 18, _sidebarMode ? 4 : 6, 0, 0);
+        var titleMargin = new Thickness(shown ? 8 : 18, 4, 0, 0);
         if (TitleActions.Margin != titleMargin)
         {
             // Moving an unchanged row does not raise SizeChanged. Measure after layout,

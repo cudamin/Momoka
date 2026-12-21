@@ -99,8 +99,7 @@ internal sealed partial class ShellNavigationProbe
         ThemeHost.Register(holder);
         try
         {
-            // 这里量出厂可调亚克力与沉浸宽窄六颗操作，商店四图标的新轻量样式由DetailCards独立核对。
-            fixture.Settings.Ui.EnableImmersive = true;
+            // 2026-12-21 沉浸模式退役：详情页只剩商店版式，按钮与闭合选择框走固定面色，不再有半透明叠层出厂档。
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "详情页导航失败");
             var detail = (DetailPage)frame.Content;
             await UntilAsync(() => detail.IsReady && detail.ViewModel.HeroImage is not null
@@ -108,17 +107,13 @@ internal sealed partial class ShellNavigationProbe
             // 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，
             // 亚克力那一档退役；出厂读数只跟颜色与底色浓度走。
             await LayoutAsync(detail);
-            Require(!detail.ViewModel.StoreMode, "出厂材质夹具未进入沉浸模式");
+            Require(detail.ViewModel.StoreMode, "详情页未进入商店版式");
             var factoryPlay = Descendants(detail).OfType<Button>()
                 .Single(button => AutomationProperties.GetAutomationId(button) == "ColumnPlayButton");
             var factoryFill = (AcrylicBrush)factoryPlay.Resources["ButtonBackground"];
-            var factoryColor = ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, fixture.Settings.Ui));
-            Require(factoryFill.AlwaysUseFallback && factoryFill.Opacity > 0
-                && factoryFill.FallbackColor == factoryColor
-                && Math.Abs(factoryFill.Opacity - fixture.Settings.Ui.ControlBackgroundOpacity / 100) < 0.001,
-                "详情出厂按钮不是半透明叠层");
-            reads.Add($"factory-overlay: color={factoryFill.FallbackColor}, opacity={factoryFill.Opacity}");
-            fixture.Settings.Ui.EnableImmersive = true;
+            Require(factoryFill.AlwaysUseFallback && Math.Abs(factoryFill.Opacity - 1) < 0.001,
+                "详情出厂主播放键不是主题色面");
+            reads.Add($"factory-accent: color={factoryFill.FallbackColor}, opacity={factoryFill.Opacity}");
             fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;
             fixture.Settings.Ui.ControlBackgroundColor = "#FFFFFF";
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);

@@ -535,74 +535,47 @@ internal static class Program
                 Equal(HomeLibraryPlacement.OnCarousel, scene.Page.ViewModel.LibraryPlacement, "hidden carousel does not erase preference");
             }
         });
-        Case("page/header-mode-layout-anchoring-is-not-user-down-scroll", () =>
+        Case("page/store-header-stays-top-when-scrolling-and-appearance-sync-does-not-layout", () =>
         {
             var page = new HomePage();
             page.ScrollHeader(240);
             page.ScrollHeader(228);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "up scroll reveals before mode change");
-            page.Ui.EnableImmersive = false;
-            page.TestLayout = () => page.ScrollHeader(118);
-            page.NotifyAppearance(page.Ui);
-            page.ScrollHeader(118);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store remains visible after layout anchoring");
-            page.Ui.EnableImmersive = true;
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "2026-12-21 沉浸退役后商店主页顶部始终可见");
             var layoutCalls = 0;
-            page.TestLayout = () =>
-            {
-                layoutCalls++;
-                page.ScrollHeader(228);
-                Equal(HomeHeaderMode.Revealed, page.HeaderMode, "layout ViewChanged must not hide header transiently");
-            };
+            page.TestLayout = () => layoutCalls++;
             page.NotifyAppearance(page.Ui);
-            if (layoutCalls == 0) page.TestLayout();
-            Equal(228d, page.Scroller.VerticalOffset, "native layout restores original offset");
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "mode return is immediately usable at depth");
-            Equal(1, layoutCalls, "one mode layout establishes the final anchor");
-            page.ScrollHeader(239);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "real down jitter remains below 12 DIP");
+            Equal(0, layoutCalls, "外观同步不强制重排");
+            page.TestLayout = null;
+            page.ScrollHeader(118);
             page.ScrollHeader(240);
-            Equal(HomeHeaderMode.Hidden, page.HeaderMode, "real 12 DIP down movement still hides");
             page.ScrollHeader(228);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "real reverse movement still restores");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "商店滚动不隐藏页眉");
         });
-        Case("page/header-mode-layout-failure-does-not-freeze-future-scroll", () =>
+        Case("page/appearance-notification-leaves-scroll-offset-and-store-header-usable", () =>
         {
             var page = new HomePage();
             page.Scroller.VerticalOffset = 118;
-            page.Ui.EnableImmersive = false;
             page.NotifyAppearance(page.Ui);
-            page.Ui.EnableImmersive = true;
-            var expected = new InvalidOperationException("mode layout failed");
-            page.TestLayout = () =>
-            {
-                page.ScrollHeader(228);
-                throw expected;
-            };
-            Exception? observed = null;
-            try { page.NotifyAppearance(page.Ui); }
-            catch (Exception error) { observed = error; }
-            Check(ReferenceEquals(expected, observed), "layout failure must remain a failure");
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "failure still rebases current offset");
+            Equal(118d, page.Scroller.VerticalOffset, "store appearance sync leaves offset untouched");
+            page.ScrollHeader(228);
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "scroll after notification keeps store header");
             page.ScrollHeader(240);
-            Equal(HomeHeaderMode.Hidden, page.HeaderMode, "finally clears reflow guard");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store scroll never hides header");
         });
-        Case("page/header-mode-layout-release-and-foreign-notification-cannot-revive-page", () =>
+        Case("page/appearance-notification-from-foreign-settings-or-released-page-is-ignored", () =>
         {
             var page = new HomePage();
-            page.Ui.EnableImmersive = false;
-            page.NotifyAppearance(page.Ui);
-            page.Ui.EnableImmersive = true;
             var layoutCalls = 0;
             page.TestLayout = () => layoutCalls++;
-            page.NotifyAppearance(new() { EnableImmersive = true });
+            page.NotifyAppearance(new());
             Equal(0, layoutCalls, "foreign settings cannot reflow this page");
-            page.TestLayout = page.Release;
-            page.NotifyAppearance(page.Ui);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "release wins over mode completion");
+            var releasedUi = page.Ui;
+            page.Release();
+            page.NotifyAppearance(releasedUi);
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "released page stays at top");
             var refreshes = page.HeaderRefreshes;
             page.ScrollHeader(300);
-            Equal(refreshes, page.HeaderRefreshes, "released layout callback cannot publish header");
+            Equal(refreshes, page.HeaderRefreshes, "released page cannot publish header");
         });
         Case("page/release-settles-entrance-before-cached-return-without-unloaded", () =>
         {
@@ -618,30 +591,20 @@ internal static class Program
             Equal(1d, row.Opacity, "cached row must be opaque before Unloaded");
             Equal(0d, drift.Y, "cached row cannot retain entrance offset");
         });
-        Case("page/header-real-events-preserve-direction-through-appearance-and-release", () =>
+        Case("page/store-header-real-events-ignore-appearance-and-release", () =>
         {
             var page = new HomePage();
-            page.Ui.EnableImmersive = true;
-            page.NotifyAppearance(page.Ui);
             page.ScrollHeader(200);
-            Equal(HomeHeaderMode.Hidden, page.HeaderMode, "down scroll hides");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays top on down scroll");
             page.TestLayout = () => throw new InvalidOperationException("same-mode notification forced a layout");
             page.NotifyAppearance(page.Ui);
-            Equal(HomeHeaderMode.Hidden, page.HeaderMode, "same-mode appearance preserves direction");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "same-mode appearance preserves store header");
             page.TestLayout = null;
             page.ScrollHeader(180);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "up scroll restores");
-            page.ScrollHeader(220);
-            page.Ui.EnableImmersive = false;
-            page.NotifyAppearance(page.Ui);
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "store mode resets");
-            page.Ui.EnableImmersive = true;
-            page.NotifyAppearance(page.Ui);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "enter immersive at depth remains usable");
-            page.ScrollHeader(250);
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays top on up scroll");
             var releasedUi = page.Ui;
             page.Release();
-            Equal(HomeHeaderMode.Top, page.HeaderMode, "release clears hidden state");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "release keeps top state");
             var refreshes = page.HeaderRefreshes;
             page.ScrollHeader(400);
             page.NotifyAppearance(releasedUi);
@@ -650,23 +613,22 @@ internal static class Program
         Case("page/header-restore-correlations-ignore-old-completion-and-resume-user-scroll", () =>
         {
             var page = new HomePage();
-            page.Ui.EnableImmersive = true;
             page.SetPendingHeaderRestore(500);
             page.ScrollHeader(100);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "pending restore does not hide");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "pending restore keeps store header visible");
             page.SetPendingHeaderRestore(null);
             page.BeginHeaderRestore(500);
             page.ScrollHeader(500);
             page.CompleteHeaderRestore(0);
             Check(page.RestoringHeader, "old completion does not end this restore");
             page.ScrollHeader(550);
-            Equal(HomeHeaderMode.Revealed, page.HeaderMode, "restore still visible");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "restore keeps store header visible");
             page.CompleteHeaderRestore(1);
             Check(page.RestoringHeader, "completion alone does not end the layout period");
             page.ExpireHeaderRestore();
             Check(!page.RestoringHeader, "finite layout period ends restore");
             page.ScrollHeader(580);
-            Equal(HomeHeaderMode.Hidden, page.HeaderMode, "new user scroll hides");
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header remains visible after user scroll");
             page.FocusHeaderScroll();
             Check(page.Scroller.FocusedSelf && !page.Scroller.IsTabStop, "viewport takes focus and restores tab order");
             Equal(580d, page.Scroller.VerticalOffset, "focus helper issues no scrolling");
@@ -735,11 +697,10 @@ internal static class Program
                 Equal(1, page.Scroller.Requests.Count, kind + " receives no late restoration");
             }
         });
-        Case("page/carousel-mode-restores-full-bleed-and-store-insets-without-replacing-slides", () =>
+        Case("page/carousel-store-insets-cap-and-empty-state-without-replacing-slides", () =>
         {
             var page = new HomePage();
             var slides = page.ViewModel.Slides;
-            page.Ui.EnableImmersive = false;
             page.ApplyCarousel();
             Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "store insets");
             Equal(35d, page.Overlay.Padding.Left, "store shelf left inset");
@@ -755,30 +716,23 @@ internal static class Program
             Equal(0d, page.Scroller.Margin.Top, "store leaves caption room");
             Equal(24d, page.LibraryOverlay.Margin.Left, "store overlay inset");
             Equal(TitleStrip.Plain, page.CurrentTitle, "store caption ink");
-            page.Ui.EnableImmersive = true;
-            page.NotifyAppearance(page.Ui);
-            Equal(new Thickness(0), page.BannerZone.Margin, "immersive spans width");
-            Equal(36d, page.Overlay.Padding.Left, "immersive shelves keep their left inset");
-            Equal(20d, page.Overlay.Padding.Right, "immersive shelves keep their right inset");
-            Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "immersive square corners");
-            Equal(-48d, page.Scroller.Margin.Top, "immersive extends through caption");
-            Equal(36d, page.LibraryOverlay.Margin.Left, "immersive overlay follows shelf spine");
-            Equal(TitleStrip.OnScrim, page.CurrentTitle, "immersive caption ink");
+            // 2026-12-21 沉浸模式退役：轮播不再有通栏分支，外观通知与空轮播都留在商店圆角留白这一档。
             page.Banner.Visibility = Visibility.Collapsed;
             page.ApplyCarousel();
-            Equal(0d, page.Scroller.Margin.Top, "empty carousel restores page start");
-            Equal(TitleStrip.Plain, page.CurrentTitle, "empty carousel restores plain ink");
+            Equal(20d, page.BannerZone.Margin.Top, "empty carousel keeps store top inset");
+            Equal(0d, page.Scroller.Margin.Top, "store never extends through caption");
+            Equal(TitleStrip.Plain, page.CurrentTitle, "empty carousel uses plain ink");
             page.Banner.Visibility = Visibility.Visible;
             page.ApplyCarousel();
-            Equal(-48d, page.Scroller.Margin.Top, "carousel return restores full bleed");
-            page.Ui.EnableImmersive = false;
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "carousel return restores store insets");
+            Equal(new CornerRadius(16), page.BannerCard.CornerRadius, "store corners");
             page.NotifyAppearance(new Momoka.Configuration.UiSettings());
-            Equal(-48d, page.Scroller.Margin.Top, "foreign settings cannot reflow page");
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "foreign settings cannot reflow page");
             page.NotifyAppearance(page.Ui);
-            Equal(0d, page.Scroller.Margin.Top, "same page returns to store");
-            Check(ReferenceEquals(slides, page.ViewModel.Slides), "mode does not replace carousel data");
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "same page stays store");
+            Check(ReferenceEquals(slides, page.ViewModel.Slides), "appearance sync does not replace carousel data");
             page.Release();
-            page.NotifyAppearance(new() { EnableImmersive = true });
+            page.NotifyAppearance(new Momoka.Configuration.UiSettings());
             Equal(0d, page.Scroller.Margin.Top, "released page rejects late appearance");
             page.BannerZone.Margin = new Thickness(9);
             page.ApplyCarousel();
@@ -788,7 +742,6 @@ internal static class Program
         {
             var page = new HomePage { ActualWidth = 850 };
             var root = page.XamlRoot!;
-            page.Ui.EnableImmersive = false;
             page.ApplyCarousel();
             page.SuppressShelfEntrance();
             page.RaiseLoaded();
@@ -813,7 +766,6 @@ internal static class Program
         {
             // 2026-12-01 商店版式重做：翻页圆键骑在主卡左右沿上，外圈 BannerCard 不再剪，圆角剪在主卡自己那层。
             var page = new HomePage();
-            page.Ui.EnableImmersive = false;
             page.Banner.Layout = CarouselLayout.Store;
             page.ApplyCarousel();
             Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "store layout leaves the outer card unclipped");
@@ -834,10 +786,9 @@ internal static class Program
                 "full corner reading rejects a missing outer clip");
 
             page.Banner.Layout = CarouselLayout.Store;
-            page.Ui.EnableImmersive = true;
             page.NotifyAppearance(page.Ui);
-            Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "immersive store keeps square outer corners");
-            Equal(new CornerRadius(0), page.Banner.CardCornerRadius, "immersive store keeps a square hero card");
+            Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "store keeps outer card unclipped");
+            Equal(new CornerRadius(16), page.Banner.CardCornerRadius, "store keeps the rounded hero card");
         });
         Case("page/auto-moves-before-resume-caption-is-clipped", () =>
         {
@@ -1069,20 +1020,19 @@ internal static class Program
             scene.Page.Banner.LibraryOverlayBottomInset = 4;
             scene.Page.Banner.LibraryOverlayRightInset = 244;
             scene.Page.Apply();
-            Equal(new Thickness(36, 0, 244, 4), scene.Page.LibraryOverlay.Margin,
+            Equal(new Thickness(24, 0, 244, 4), scene.Page.LibraryOverlay.Margin,
                 "status room only changes the overlay's right margin");
             scene.Page.Apply();
             scene.AssertOverlayOnly();
             Check(scene.Page.MainMotion is null, "same placement does not start another fold");
             scene.Page.Banner.LibraryOverlayRightInset = 36;
             scene.Page.Apply();
-            Equal(new Thickness(36, 0, 36, 4), scene.Page.LibraryOverlay.Margin,
+            Equal(new Thickness(24, 0, 36, 4), scene.Page.LibraryOverlay.Margin,
                 "hidden status restores the original viewport width");
         });
-        Case("page/store-overlay-stays-on-main-card-across-wide-stacked-and-full-layouts", () =>
+        Case("page/store-overlay-stays-on-main-card-across-wide-and-stacked-layouts", () =>
         {
             var scene = new Scene(initialOn: true);
-            scene.Page.Ui.EnableImmersive = false;
             scene.Page.LibraryOverlay.Margin = new Thickness(36, 7, 36, 0);
             scene.Page.Banner.RailShown = true;
             scene.Page.Banner.MainColumnWidth = 670;
@@ -1111,11 +1061,10 @@ internal static class Program
 
             scene.Page.Banner.RailShown = false;
             scene.Page.Banner.LibraryOverlayBottomInset = 0;
-            scene.Page.Ui.EnableImmersive = true;
             scene.Page.ApplyCarousel();
-            Equal(new Thickness(36, 7, 36, 0), scene.Page.LibraryOverlay.Margin,
-                "full layout clears store offsets and retains the independent top inset");
-            Equal(660d, scene.Page.LibraryOverlay.MaxWidth, "full layout restores the normal viewport");
+            Equal(new Thickness(24, 7, 36, 0), scene.Page.LibraryOverlay.Margin,
+                "clearing the bottom inset keeps the store overlay offsets");
+            Equal(660d, scene.Page.LibraryOverlay.MaxWidth, "stacked layout restores the normal viewport");
             scene.AssertOverlayOnly();
         });
         Case("page/store-overlay-tail-change-updates-layout-once-without-rewriting-banner", () =>

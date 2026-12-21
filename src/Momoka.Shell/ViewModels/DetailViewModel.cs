@@ -202,17 +202,6 @@ public sealed partial class DetailViewModel : PageViewModel
                 OnPropertyChanged(nameof(StoreBackdropHeight));
                 OnPropertyChanged(nameof(StoreAmbientHeight));
             }
-            if (args.PropertyName == nameof(Showcase))
-            {
-                RefitArtwork();
-                AnnounceLayout(nameof(HeroCardShown), nameof(HeroCardVisibility),
-                    nameof(HeroContentAlignment), nameof(CoverAlignment), nameof(CornerVisibility),
-                    nameof(HeroContent), nameof(HeroColumnHeight), nameof(HeroRoom),
-                    nameof(HeroInset), nameof(TailInset), nameof(OverviewPanelPadding),
-                    nameof(TailMargin), nameof(CardTailGapHeight),
-                    nameof(ColumnVideoVisibility), nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
-                UpdateHeroBlur();
-            }
         };
 
         // Four rows whose visibility is a count. [NotifyPropertyChangedFor] cannot watch a collection's
@@ -406,7 +395,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsCompact), nameof(Showcase), nameof(Narrow), nameof(Squeeze),
+    [NotifyPropertyChangedFor(nameof(IsCompact), nameof(Narrow), nameof(Squeeze),
         nameof(HeroLayoutWidth), nameof(BackdropShown), nameof(HeroLayoutHeight), nameof(HeroHeight),
         nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight),
         nameof(PaperMinHeight), nameof(PictureHeight), nameof(HeroArtVisibility), nameof(HeroPlainVisibility),
@@ -580,10 +569,6 @@ public sealed partial class DetailViewModel : PageViewModel
         _removed = request.Services?.GetService(typeof(RemovedMedia)) as RemovedMedia;
         _trailerLauncher = request.Services?.GetService(typeof(Platform.ISystemLauncher)) as Platform.ISystemLauncher;
         AttachBangumiRating(request.Services);
-
-        // 版面高在这一句就定了下来，早于任何一次网络往返 —— 「点击主页封面后窗口会闪一下」说的就是这一句以前
-        // 得等图。列表接口回来的条目已经带着 ImageTags，而这一页正是从那张列表上点进来的。
-        HeroArt = SpreadsBackdrop(request.Item);
 
         var episodes = new CardShelf(UiText.Translate("更多单集"), images, CardSize.WideWidth, wide: true,
             captionLeft: true);
@@ -768,8 +753,6 @@ public sealed partial class DetailViewModel : PageViewModel
         _cornerPixels = null;
         RefitArtwork();
 
-        HeroArt = SpreadsBackdrop(seed);
-
         // 四张图现在就开始取 —— 它们是最慢的一样，而卡片手上的标签和详情接口给的是同一批。
         _art?.Cancel();
         _art?.Dispose();
@@ -833,7 +816,7 @@ public sealed partial class DetailViewModel : PageViewModel
         AnnounceLayout(nameof(TailMinHeight), nameof(PaperMinHeight));
         // 「这一页是不是电影/剧/季」也是沉浸版式（Showcase）和窄窗紧凑（Squeeze）的一句话；从一集翻到一部剧时
         // HeroArt 和视口可能一个字没改，那两处的通知一次都不会来。TailMinHeight / PaperMinHeight 读它，一并重喊。
-        AnnounceLayout(nameof(Showcase), nameof(Narrow), nameof(Squeeze), nameof(HeroContent),
+        AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(HeroContent),
             nameof(TailSpacing), nameof(TailPanelPadding));
         AnnounceSheetLayout();
         AnnounceLayout(nameof(PictureHeight), nameof(HeroInset), nameof(TailInset),

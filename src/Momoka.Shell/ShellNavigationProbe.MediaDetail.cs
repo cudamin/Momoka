@@ -444,156 +444,14 @@ internal sealed partial class ShellNavigationProbe
         finally { vm.Cancel(); }
     }
 
-    private async Task MoviePilotMediaBackgroundAsync()
-    {
-        using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
-        var (settings, service) = SubscriptionService(server);
-        settings.Ui.EnableImmersive = true;
-        using var settingsService = new SettingsService(null!, settings);
-        var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
-        var page = new MoviePilotSubscriptionPage();
-        var originalTheme = ThemeHost.Current.Id;
-        _root.Children.Add(page);
-        page.Attach(new(service, subscription, Settings: settingsService));
-        static Windows.Foundation.Rect Box(UIElement anchor, FrameworkElement element) => element
-            .TransformToVisual(anchor)
-            .TransformBounds(new Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        try
-        {
-            // 纸面 + 图那一套只活在单列版式里（2026-11-09 起宽版式有图默认走沉浸档，图铺满视口、纸面让开）。
-            // 900 宽的页面上内容区是 836，够不到资料卡并排的 960 —— 正是这一档。
-            ResizeInspect(900, 1000);
-            await UntilAsync(() => page.ViewModel.IsReady && page.MediaViewModel.IsReady && page.MediaViewModel.Backdrop is not null);
-            await LayoutAsync(page);
-
-            // 背景这一层照电影详情页那一套（用户令 2026-10-13「参考电影页面的背景图修改订阅页面的背景图」
-            // 「下方组件背景也参考电影页面做下滑遮罩」）：图按页宽等比、顶对齐铺在页面顶部；罩子只盖住图那一屏；
-            // 图下沿一道黑色渐变（下滑遮罩）；下方组件整段站在不透明的主题纸面上。
-            // 这一条此前钉的是「图撑满整页、Height 是 NaN、没有圆角边框」—— 那个前提随本轮改动作废：图现在有定高
-            // （DetailHero.PictureHeight），而「按页宽等比」和「盖住整页」本来就是两回事。保留的覆盖是三条读数：
-            // 图的高与 Core 那支纯函数逐像素一致、罩子正好盖住图、纸面接在头部下沿上。
-            var scroll = Get<ScrollViewer>(page, "DetailScroll");
-            var image = Get<Border>(page, "DetailBackdropBand");
-            var scrim = Get<Border>(page, "DetailBackdropScrim");
-            var fade = Get<Border>(page, "DetailBackdropFade");
-            var sheet = Get<StackPanel>(page, "BodySheet");
-            var hero = Get<StackPanel>(page, "HeroSection");
-            var expected = DetailHero.PictureHeight(scroll.ActualWidth, page.MediaViewModel.BackdropRatio,
-                scroll.ActualHeight, page.MediaViewModel.HeroBandHeight);
-            var imageBox = Box(page, image);
-            var scrimBox = Box(page, scrim);
-            var fadeBox = Box(page, fade);
-            var sheetBox = Box(page, sheet);
-            var heroBox = Box(page, hero);
-            Require(Math.Abs(image.ActualWidth - page.ActualWidth) < 2
-                && image.VerticalAlignment == VerticalAlignment.Top
-                && image.CornerRadius.TopLeft == 0 && image.BorderThickness.Left == 0
-                && Math.Abs(image.ActualHeight - expected) < 2
-                && image.ActualHeight <= scroll.ActualHeight + 2,
-                $"背景图没有按页宽等比铺在页面顶部：图 {image.ActualWidth:0}×{image.ActualHeight:0}、"
-                + $"页面 {page.ActualWidth:0}×{page.ActualHeight:0}、该是 {expected:0}");
-            Require(Math.Abs(scrimBox.Top - imageBox.Top) < 1.5 && Math.Abs(scrimBox.Height - imageBox.Height) < 1.5,
-                $"罩子没有正好盖住图那一屏：罩子 {scrimBox.Top:0}–{scrimBox.Bottom:0}、图 {imageBox.Top:0}–{imageBox.Bottom:0}");
-            // 2026-11-16 用户令「不要再是一条 64 像素黑带」：这条渐变与媒体详情页同一支 smoothstep，
-            // 整张图从透明开始、最后 20% 收到主题窗口色（1 个透明起点 + 33 个 smoothstep 停点，共 34 个）。
-            Require(fadeBox.Height > 0 && Math.Abs(fadeBox.Bottom - imageBox.Bottom) < 1.5
-                && fade.Background is LinearGradientBrush { GradientStops.Count: 34 } curve
-                && curve.GradientStops[0].Offset == 0 && curve.GradientStops[0].Color.A == 0
-                && curve.GradientStops[^1].Offset == 1 && curve.GradientStops[^1].Color.A == 255
-                && Math.Abs(curve.GradientStops[1].Offset - 0.8) < 0.001,
-                $"图下沿那道下滑遮罩没钉在画面的下沿上，或不再是整图 smoothstep：渐变 {fadeBox.Top:0}–{fadeBox.Bottom:0}、"
-                + $"图下沿 {imageBox.Bottom:0}、停点 {(fade.Background as LinearGradientBrush)?.GradientStops.Count}");
-            Require(sheet.Background is SolidColorBrush { Color.A: 255 }
-                && Math.Abs(sheet.ActualWidth - page.ActualWidth) < 2
-                && Math.Abs(sheetBox.Top - heroBox.Bottom) < 1.5
-                && Descendants(sheet).OfType<MoviePilotMediaSeasonsView>().Any(),
-                $"下方组件没有站在不透明的纸面上：纸 {sheetBox.Top:0}–{sheetBox.Bottom:0}、头部下沿 {heroBox.Bottom:0}");
-
-            var before = image.TransformToVisual(page).TransformPoint(default);
-            foreach (var theme in Momoka.Theming.UiThemes.All)
-            {
-                ThemeHost.Apply(theme.Id); await LayoutAsync(page);
-                await SaveSettledFrameAsync(page, $"mp-media-background-{theme.Id}.png");
-            }
-            var seasons = Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons");
-            seasons.StartBringIntoView();
-            await LayoutAsync(page);
-            RequireSeasonHeadings(page);
-            var season = page.MediaViewModel.Seasons.Single(row => row.Files is not null);
-            Require(page.MediaViewModel.Seasons.All(row => !row.Expanded), "季列表默认没有收起");
-            Require(Descendants(seasons).OfType<Expander>().All(control => !control.IsExpanded), "真实季折叠栏默认展开");
-            seasons.ShowSubscriptionFiles();
-            await LayoutAsync(page);
-            var expander = Descendants(seasons).OfType<Expander>().Single(control => control.IsExpanded);
-            var header = Descendants(expander).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>()
-                .Single(control => control.Name == "ExpanderHeader");
-            var summary = Descendants((Grid)expander.Header).OfType<TextBlock>().Single(text => text.Text == page.ViewModel.FileSummary);
-            var originalSummary = page.ViewModel.FileSummary;
-            foreach (var status in new[] { "正在读取文件统计…", "文件统计读取失败", originalSummary })
-            {
-                page.ViewModel.FileSummary = status;
-                await LayoutAsync(page);
-                Require(summary.Text == status, "季标题没有同步统计的加载、失败或恢复状态");
-                var heart = Descendants((Grid)expander.Header).OfType<Button>().Single(button => button.Name == "SubscribeMediaSeason");
-                var summaryLeft = summary.TransformToVisual(heart).TransformPoint(default).X;
-                Require(summaryLeft + summary.ActualWidth <= 0 && summary.ActualWidth > 0,
-                    "季入库摘要没有完整排在爱心左侧");
-                Require(!Descendants((Grid)expander.Header).OfType<TextBlock>().Any(text => text.Text.StartsWith("首播于", StringComparison.Ordinal)),
-                    "详情季标题仍显示首播日期和季评分");
-            }
-            foreach (var theme in Momoka.Theming.UiThemes.All)
-            {
-                ThemeHost.Apply(theme.Id);
-                foreach (var expanded in new[] { false, true })
-                {
-                    // 操作真实头部控件，验证模板到视图模型的双向绑定；不移动用户的鼠标。
-                    header.IsChecked = expanded;
-                    await LayoutAsync(page);
-                    Require(expander.IsExpanded == expanded && season.Expanded == expanded, "季折叠状态未同步");
-                    Require(summary.Text == originalSummary, "折叠切换丢失了入库摘要");
-                    Require(Get<StackPanel>(page, "SeasonPanel").Background is SolidColorBrush { Color.A: > 0 }
-                        or AcrylicBrush { Opacity: 1 },
-                        "整个季区域的卡片底在沉浸模式被隐藏");
-                    Require(header.Background is AcrylicBrush headerBrush
-                        && headerBrush.TintColor == ThemeHost.ToColor(theme.Colors.SurfaceAlt)
-                        && expander.Background is AcrylicBrush contentBrush
-                        && contentBrush.TintColor == headerBrush.TintColor, "季标题与展开区域没有使用当前主题亚克力");
-                    foreach (var group in Descendants(seasons).OfType<Button>().Where(button => button.Name == "SwitchEpisodeGroup"))
-                        Require(group.Background is AcrylicBrush && group.Resources["ButtonBackgroundDisabled"] is AcrylicBrush,
-                            "剧集组选中或未选中卡片缺少亚克力");
-                    var offset = seasons.TransformToVisual((UIElement)scroll.Content).TransformPoint(default).Y;
-                    scroll.ChangeView(null, offset - 16, null, true);
-                    await LayoutAsync(page);
-                    await SaveProbeScreenAsync($"mp-season-{theme.Id}-{(expanded ? "expanded" : "collapsed")}-screen.png");
-                }
-            }
-            scroll.ChangeView(null, 300, null, true);
-            await LayoutAsync(page);
-            var after = image.TransformToVisual(page).TransformPoint(default);
-            Require(before.Y == after.Y && before.X == after.X, "背景跟着正文滚走");
-        }
-        finally { page.Release(); _root.Children.Remove(page); ThemeHost.Apply(originalTheme); ResizeInspect(1420, 980); }
-    }
-
     /// <summary>
-    /// 订阅详情页的两种显示模式（2026-11-03 用户令「给 mp 订阅页面也增强大窗模式」；2026-11-09 用户令
-    /// 「给 MP 订阅也新增沉浸模式还有简洁模式」）。
-    /// <para>
-    /// 宽版式、有图时：沉浸模式把正文纸面换成半透明洗色、面板的底与框淡到 0、头部不再撑第一屏、背景铺到
-    /// 窗口下沿并抬到 0.96，图下沿的黑色渐变收起；设置里改成简洁模式后当场收起背景图、头部换成一张卡面
-    /// （底色、内边距、简介不再压在卡底），纸面与面板回来。窗口收窄成单列后两种模式各看一遍：沉浸仍是
-    /// 「图 + 纸面」，简洁仍然没有图。最后切回沉浸、拉宽，确认同一页不用重开就回到沉浸档。
-    /// </para>
-    /// <para>
-    /// 从前那套「窗口铺开／图快被裁」的门槛与过渡动画随判据收进开关一起退役：翻面只有设置与宽窄两条来路，
-    /// 两条都换整套版面，所以这里断言的是终值，不再数动画。
-    /// </para>
+    /// 订阅详情商店版式（2026-12-21 用户令「移除沉浸模式和相关代码」后只剩这一档）：
+    /// 头部顶部渐隐背景与环境底、卡面与面板、主题切换、宽窄两档资料卡排布，以及长货架虚拟化后缩窗定位。
     /// </summary>
     private async Task MoviePilotSubscriptionShowcaseAsync()
     {
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync(), Related = true };
         var (settings, service) = SubscriptionService(server);
-        settings.Ui.EnableImmersive = true;
         using var settingsService = new SettingsService(null!, settings);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         var strips = new List<TitleStrip>();
@@ -613,7 +471,6 @@ internal sealed partial class ShellNavigationProbe
 
             var sheet = Get<StackPanel>(page, "BodySheet");
             var backdrop = Get<Grid>(page, "DetailBackdropRoot");
-            var image = Get<Border>(page, "DetailBackdropBand");
             var fade = Get<Border>(page, "DetailBackdropFade");
             var hero = Get<StackPanel>(page, "HeroSection");
             var panel = Get<StackPanel>(page, "PeoplePanel");
@@ -630,48 +487,9 @@ internal sealed partial class ShellNavigationProbe
             media.Tagline = originalTagline;
             await LayoutAsync(page);
 
-            // 显式沉浸夹具：宽版式一成立就铺图，不必先把窗口最大化。
-            Require(media.Immersive && media.Showcase && media.WideLayout,
-                $"宽版式下没有进入沉浸档：开关 {media.Immersive}、宽版式 {media.WideLayout}、沉浸 {media.Showcase}");
-            Require(backdrop.Visibility == Visibility.Visible, "沉浸档没有画背景图");
-            Require(sheet.Background is SolidColorBrush { Color.A: 0 },
-                "沉浸档正文仍有独立底色，上下背景出现分层");
-            Require(panel.Background is AcrylicBrush { Opacity: 0 } or SolidColorBrush { Opacity: 0 },
-                "沉浸档的正文面板底没有淡到 0");
-            Require(fade.Visibility == Visibility.Collapsed, "沉浸档图下沿的黑色渐变没有收起");
-            Require(!media.ShowShelfLines, "沉浸档的货架标题仍然画着横线");
-            // 2026-11-14 用户令「去掉订阅详情页的卡片」：头部这一叠直接落在剧照上。
-            Require(!Descendants(Get<StackPanel>(page, "BodyPrimary")).OfType<SystemBackdropElement>().Any(),
-                "沉浸档的头部仍挂着局部材质卡面");
-            RequireSubscriptionBodyLayout(page, true);
-            Require(ReferenceEquals(facts.Parent, Get<Grid>(page, "BodyRow")), "资料卡没有留在正文右列完整展示");
-            foreach (var width in new[] { 600, 1024, 1240 })
-            {
-                ResizeProbeClient(width, 1000);
-                await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 2);
-                await LayoutAsync(page);
-                RequireSubscriptionBodyLayout(page, media.WideLayout);
-                await SaveProbeScreenAsync($"mp-subscription-breakpoint-{width}-screen.png");
-            }
-            await CheckSubscriptionAppearanceAsync(page, settings.Ui);
-            Require(hero.MinHeight <= 0.5, "沉浸档的头部仍在按背景图让开第一屏");
-            Require(Math.Abs(image.Opacity - DetailHero.ShowcaseBackdropOpacity) < 0.001,
-                $"沉浸档的背景不透明度不是 {DetailHero.ShowcaseBackdropOpacity}：{image.Opacity:0.###}");
-            var expectedImage = DetailHero.ImmersivePictureHeight(media.Viewport, media.HeaderLift);
-            Require(Math.Abs(image.ActualHeight - expectedImage) < 2,
-                $"沉浸档的背景没有铺到窗口下沿：图 {image.ActualHeight:0}、该是 {expectedImage:0}");
-            Require(Math.Abs(facts.ActualWidth - 288) < 1 && Math.Abs(Bounds(facts, sheet).Right - sheet.ActualWidth + sheet.Padding.Right) < 1,
-                "沉浸档的资料卡没有并排在右端");
-            readings.Add($"沉浸 1240：视口 {media.Viewport:0}、图 {image.ActualHeight:0}、头部 {hero.ActualHeight:0}、"
-                + $"纸面透明度 {(sheet.Background as SolidColorBrush)?.Color.A}、面板 {panel.Background.Opacity:0.##}");
-            await SaveProbeScreenAsync("mp-subscription-mode-immersive-1240.png");
-
-            // ---- 设置里改成简洁模式：当场收图、头部换成渐隐背景 ----
-            settings.Ui.EnableImmersive = false;
-            ShellPrefs.ApplyAppearance(settings.Ui);
-            await UntilAsync(() => media.Plain && !media.Showcase);
-            await LayoutAsync(page);
-            Require(backdrop.Visibility == Visibility.Collapsed, "简洁模式仍铺着背景图");
+            Require(media.Plain && media.WideLayout,
+                $"宽版式下没有进入商店档：宽版式 {media.WideLayout}、简洁 {media.Plain}");
+            Require(backdrop.Visibility == Visibility.Collapsed, "商店档仍铺着整页背景图");
             Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Visible
                 && Get<Grid>(page, "StoreBackdrop").Height is > 0 and <= 520,
                 "MP 商店模式缺少顶部渐隐背景");
@@ -695,13 +513,13 @@ internal sealed partial class ShellNavigationProbe
             Require(!((Grid)page.Content).Children.OfType<SystemBackdropElement>().Any(),
                 "简洁模式又给页面挂了局部材质");
             RequireStoreDetailCards(page, ["SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel"]);
-            Require(fade.Visibility == Visibility.Collapsed, "简洁模式没有图，图下沿的渐变却还画着");
-            // 简洁模式的按钮同样是那支固定面色（2026-11-11 用户令），不读按钮颜色与浓度（亚克力参数已于 2026-11-28 退役）。
+            Require(fade.Visibility == Visibility.Collapsed, "商店档图下沿的渐变仍画着");
+            await CheckSubscriptionAppearanceAsync(page, settings.Ui);
+            Require(hero.MinHeight <= 0.5, "商店档的头部仍按背景图让开第一屏");
             RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>());
-            Require(hero.MinHeight <= 0.5, "简洁模式仍按背景图让开第一屏");
             Require(overview.VerticalAlignment == VerticalAlignment.Top, "简洁模式的简介没有顶对齐");
             Require(strips.Count > 0 && strips[^1] == TitleStrip.PagePainted, "简洁模式的标题栏没有回到页面字色");
-            readings.Add($"简洁 1240：纸面透明度 {(sheet.Background as SolidColorBrush)?.Color.A}、"
+            readings.Add($"商店 1240：纸面透明度 {(sheet.Background as SolidColorBrush)?.Color.A}、"
                 + $"面板 {panel.Background?.Opacity ?? 0:0.##}、资料卡 {facts.ActualWidth:0}");
             foreach (var theme in Momoka.Theming.UiThemes.All)
             {
@@ -711,13 +529,21 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"mp-subscription-mica-{theme.Id}-1240-screen.png");
             }
             await SaveProbeScreenAsync("mp-subscription-mode-plain-1240.png");
+            foreach (var width in new[] { 600, 1024, 1240 })
+            {
+                ResizeProbeClient(width, 1000);
+                await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 2);
+                await LayoutAsync(page);
+                RequireSubscriptionBodyLayout(page, media.WideLayout);
+                await SaveProbeScreenAsync($"mp-subscription-breakpoint-{width}-screen.png");
+            }
 
-            // ---- 简洁模式收窄成单列：资料卡在正文上方铺满，仍然不铺图 ----
+            // ---- 商店档收窄成单列：资料卡在正文上方铺满，仍然不铺整页背景 ----
             ResizeProbeClient(760, 1000);
             await UntilAsync(() => !media.WideLayout);
             await LayoutAsync(page);
-            Require(media.Plain && !media.Showcase && backdrop.Visibility == Visibility.Collapsed,
-                "简洁模式窄窗又铺回了背景图");
+            Require(media.Plain && backdrop.Visibility == Visibility.Collapsed,
+                "商店档窄窗又铺回了整页背景图");
             Require(Get<Grid>(page, "StoreBackdrop").Visibility == Visibility.Visible,
                 "MP 商店模式窄窗丢失顶部背景");
             RequireSubscriptionBodyLayout(page, false);
@@ -730,36 +556,14 @@ internal sealed partial class ShellNavigationProbe
             }
             await SaveProbeScreenAsync("mp-subscription-mode-plain-760.png");
 
-            // ---- 窄窗切回沉浸：图回来，但仍是「图 + 纸面」（单列不参与沉浸档） ----
-            settings.Ui.EnableImmersive = true;
-            ShellPrefs.ApplyAppearance(settings.Ui);
-            await UntilAsync(() => media.Immersive && !media.Showcase);
+            // ---- 拉宽：同一页、不重开，仍是商店档 ----
+            ResizeProbeClient(1260, 1000);
+            await UntilAsync(() => media.WideLayout);
             await LayoutAsync(page);
-            Require(backdrop.Visibility == Visibility.Visible, "窄窗沉浸模式没有背景图");
-            Require(sheet.Background is SolidColorBrush { Color.A: 255 }, "窄窗沉浸模式的正文纸不是不透明");
-            Require(overview.VerticalAlignment == VerticalAlignment.Top, "窄窗沉浸模式的简介没有顶对齐");
-            RequireSubscriptionBodyLayout(page, false);
-            Require(Get<Border>(page, "DetailBackdropScrim").Background is SolidColorBrush,
-                "窄窗背景仍在使用亚克力而非实色阅读罩");
-            // 切回沉浸模式：按钮固定走半透明叠层，跟底色浓度走（简洁模式那套固定玻璃不再生效）。
-            if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
-                Require(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().First()
-                    .Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } restoredFill
-                    && Math.Abs(restoredFill.Opacity - settings.Ui.ControlBackgroundOpacity / 100) < 0.000001,
-                    "切回沉浸模式后按钮没有回到半透明叠层");
-            Require(strips.Count > 0 && strips[^1] == TitleStrip.OnScrim, "有图的窄窗没有把标题栏换成浅墨");
-            readings.Add($"沉浸 760：页宽 {media.PageWidth:0}、图 {image.ActualHeight:0}、头部下限 {hero.MinHeight:0}");
-            await SaveProbeScreenAsync("mp-subscription-mode-immersive-760.png");
-
-            // ---- 拉宽回沉浸档：同一页、不重开 ----
-            ResizeProbeClient(1240, 1000);
-            await UntilAsync(() => media.WideLayout && media.Showcase);
-            await LayoutAsync(page);
-            Require(sheet.Background is SolidColorBrush { Color.A: 0 }
-                && (panel.Background is AcrylicBrush { Opacity: 0 } or SolidColorBrush { Opacity: 0 }),
-                "拉宽回沉浸档后纸面或面板没有跟着翻");
+            Require(backdrop.Visibility == Visibility.Collapsed && media.Plain,
+                "拉宽后商店档又铺回了整页背景图");
             RequireSubscriptionBodyLayout(page, true);
-            await SaveProbeScreenAsync("mp-subscription-mode-immersive-wide.png");
+            await SaveProbeScreenAsync("mp-subscription-mode-plain-wide.png");
             // 翻到长货架末尾再缩窗，第 0 项已虚拟化；翻页必须采用现存卡片的新尺寸。
             for (var index = media.Recommendations.Count; index < 20; index++)
                 media.Recommendations.Add(new MoviePilotRelatedCard("推荐 " + index, "电影", () => { }));

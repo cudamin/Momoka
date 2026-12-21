@@ -6,7 +6,10 @@ using Windows.UI;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>详情页模式、卡面和外观材质的即时更新。</summary>
+/// <summary>
+/// 订阅详情的商店（简洁）卡面与外观材质即时更新。2026-12-21 用户令「移除沉浸模式和相关代码」后只剩这一档：
+/// 原沉浸档的整屏图、透明面板与 <c>Showcase</c>/<c>Immersive</c> 通知一并退役。
+/// </summary>
 public sealed partial class MoviePilotSubscriptionPage
 {
     private UiSettings _appearanceSettings = new();
@@ -49,13 +52,13 @@ public sealed partial class MoviePilotSubscriptionPage
         ApplyMaterialAppearance();
     }
 
-    // 背景和按钮各使用自己的三项设置；窄窗保留媒体详情页的实色阅读罩。
+    // 背景与窄窗遮罩读背景图外观参数；操作按钮固定走商店面色，高对比度落系统实色。
     private void ApplyMaterialAppearance()
     {
         PaintStoreBackdrop();
         var heroInk = _accessibility.HighContrast
             ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
-            : MediaViewModel.Plain && !ThemeHost.Current.IsDark
+            : !ThemeHost.Current.IsDark
                 ? ThemeHost.ToColor(ThemeHost.Current.Colors.Text)
                 : BrushColor("EgOnScrimBrush");
         MediaTitle.Foreground = new SolidColorBrush(heroInk);
@@ -85,9 +88,8 @@ public sealed partial class MoviePilotSubscriptionPage
         }
 
         var controlTint = contrast ? tint : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ui));
-        // 按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令：亚克力那一档退役）；商店档仍用固定面色，
-        // 与详情页同一条规矩；高对比度仍走系统实色。
-        var simple = !contrast && !ui.EnableImmersive;
+        // 2026-12-21 沉浸模式退役：按钮与闭合选择框常规走商店固定面色（与详情页同一条规矩），高对比度仍走系统实色。
+        var simple = !contrast;
         foreach (var brushes in _actionBackgrounds)
         {
             if (simple)
@@ -95,7 +97,7 @@ public sealed partial class MoviePilotSubscriptionPage
                 brushes.ApplyFixedSurface();
                 continue;
             }
-            brushes.Apply(contrast ? 100 : ui.ControlBackgroundOpacity, tint: controlTint);
+            brushes.Apply(100, tint: controlTint);
         }
         RefreshActionInk();
     }
@@ -109,35 +111,17 @@ public sealed partial class MoviePilotSubscriptionPage
     // 滚动改变按钮背后的固定画面，只重算文字颜色，不重建或重置材质。
     private void RefreshActionInk()
     {
-        var ui = _appearanceSettings;
-        var material = MediaViewModel.PageWidth <= 0 || MediaViewModel.PageWidth >= DetailHero.CompactFloor;
         var foreground = _accessibility.HighContrast
             ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground) : (Color?)null;
         foreach (var brushes in _actionBackgrounds)
         {
             var reading = ThemeHost.Current.Colors.Window;
-            if (MediaViewModel.Immersive && MediaViewModel.Backdrop is not null)
-            {
-                reading = BackdropInk.Sample(brushes.Control, DetailBackdropBand, MediaViewModel.BackdropPixels, true, reading);
-                var overlay = ShellPrefs.AppearanceColor(true, ui);
-                var coverage = material ? AppearanceOpacity.Coverage(
-                    AppearanceOpacity.Tint(ui.BackdropTintOpacity, UiSettings.DefaultBackdropTintOpacity),
-                    AppearanceOpacity.Tint(ui.BackdropTintLuminosityOpacity, UiSettings.DefaultBackdropTintLuminosityOpacity))
-                    : AppearanceOpacity.ReadingVeil;
-                if (material && !_systemAppearance.AdvancedEffectsEnabled) coverage = 1;
-                reading = reading.Mix(overlay, coverage);
-            }
             brushes.ApplyForeground(reading, !_systemAppearance.AdvancedEffectsEnabled, foreground);
         }
     }
 
     private readonly SolidColorBrush _sheetBrush = new();
 
-    // 2026-11-28：正文卡接官方卡片层（EgCardFillBrush），私有副本是一支 SolidColorBrush，只抄颜色。
-    private readonly SolidColorBrush _panelFill = new();
-    private readonly SolidColorBrush _panelLine = new();
-
-    // 季区始终保留 EgBodyPanelStyle 的主题亚克力，只有下方货架随沉浸模式让开底色。
     private IEnumerable<StackPanel> BodyPanels => [PeoplePanel, RecommendationsPanel, SimilarPanel];
 
     private void PrepareShowcase()
@@ -147,24 +131,16 @@ public sealed partial class MoviePilotSubscriptionPage
         HeroOverviewText.Loaded += (_, _) => UpdateOverviewWidth();
         _storeBackdropFade = new StoreBackdropFade(StoreBackdropContent, StoreBackdrop, StoreBackdropMask);
         // 2026-11-17 用户令「订阅详情页左上角也要跟媒体详情页一样的渐变」：环境底与媒体详情页同一张
-        // 左右对称遮罩，左沿按右沿同一条曲线收到画布上，左上角才有一条从窗口底色升起来的渐变，
-        // 而不是一整块从内容区左沿就满色的环境色。
+        // 左右对称遮罩，左沿按右沿同一条曲线收到画布上，左上角才有一条从窗口底色升起来的渐变。
         _storeAmbientFade = new StoreBackdropFade(StoreAmbientContent, StoreAmbient, StoreAmbientMask,
             StoreBackdropFadeShape.AmbientSymmetric);
-        _sheetBrush.Color = PaperColor;
+        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         BodySheet.Background = _sheetBrush;
         DetailBackdropBand.Opacity = DetailHero.BackdropOpacity;
 
-        // 监听本页的 ThemeResource 替换，覆盖系统高对比度；不订阅需要 CoreWindow 的系统事件。
-        CardMaterialSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => RefreshPanelBrushes());
+        // 展示卡面跟随外壳资源换色：换主题、高对比度都重铺一遍面板底。
         StoreCardMaterialSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainMica());
         MicaLayerSource.RegisterPropertyChangedCallback(Border.BackgroundProperty, (_, _) => ApplyPlainMica());
-        RefreshPanelBrushes();
-        foreach (var panel in BodyPanels)
-        {
-            panel.Background = _panelFill;
-            panel.BorderBrush = _panelLine;
-        }
     }
 
     private void WatchShowcaseTheme()
@@ -179,35 +155,16 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void OnShowcaseThemeChanged(Momoka.Theming.UiTheme theme)
     {
-        RefreshPanelBrushes();
         PaintBackdropFade();
-        if (!MediaViewModel.Showcase) _sheetBrush.Color = MediaViewModel.Plain ? Microsoft.UI.Colors.Transparent : PaperColor;
+        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyMaterialAppearance();
         ApplyPlainMica();
     }
 
-    private void RefreshPanelBrushes()
-    {
-        // 2026-11-28：卡片层换成官方那两档白（SolidColorBrush），私有副本只抄颜色；高对比度那块
-        // 系统给的是 SystemColorWindowColor，也是实色，同一条路。
-        if (CardMaterialSource.Background is SolidColorBrush template) _panelFill.Color = template.Color;
-        _panelLine.Color = BrushColor("EgBorderBrush");
-    }
-
-    private static Color PaperColor => BrushColor("EgWindowBrush");
-
     private static Color BrushColor(string key) => Application.Current is { } app
         && app.Resources.TryGetValue(key, out var value) && value is SolidColorBrush brush
         ? brush.Color
-        : key switch
-        {
-            "EgWindowBrush" => Color.FromArgb(255, 0x0C, 0x11, 0x16),
-            "EgSurfaceAltBrush" => Color.FromArgb(255, 0x1C, 0x25, 0x2E),
-            _ => Color.FromArgb(255, 0x30, 0x39, 0x41)
-        };
-
-    // 背景亚克力覆盖整页；正文不再重复叠暗，以免上下出现硬分界。
-    private static Color WashColor => Color.FromArgb(0, 0, 0, 0);
+        : Color.FromArgb(255, 0xEE, 0xF2, 0xF6);
 
     private void OnShowcaseChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -215,43 +172,32 @@ public sealed partial class MoviePilotSubscriptionPage
             or nameof(MoviePilotMediaViewModel.PageWidth) or nameof(MoviePilotMediaViewModel.BackdropRatio)
             or nameof(MoviePilotMediaViewModel.HeroBandHeight) or nameof(MoviePilotMediaViewModel.BackdropPixels))
             PaintStoreBackdrop();
-        if (args.PropertyName is nameof(MoviePilotMediaViewModel.Showcase) or nameof(MoviePilotMediaViewModel.Plain))
-        {
-            SettleShowcase();
-            ApplyMaterialAppearance();
-        }
         if (args.PropertyName is nameof(MoviePilotMediaViewModel.TrailerSubject))
             UpdateStoreTrailer();
     }
 
     private void ApplyPlainMica()
     {
-        var plain = MediaViewModel.Plain;
+        // 2026-12-21 沉浸模式退役：正文面板固定用商店卡面底，不再有透明/卡面切换。
         foreach (var panel in BodyPanels)
         {
-            DetailSectionCard.Apply(panel, plain, MediaViewModel.BodyPanelPadding);
-            panel.Background = plain ? StoreCardMaterialSource.Background : _panelFill;
-            panel.BorderThickness = plain ? default : (Thickness)Application.Current.Resources["EgCardBorderThickness"];
+            DetailSectionCard.Apply(panel, true, MediaViewModel.BodyPanelPadding);
+            panel.Background = StoreCardMaterialSource.Background;
+            panel.BorderThickness = default;
         }
-        DetailSectionCard.Apply(SeasonPanel, plain, MediaViewModel.BodyPanelPadding, 16);
-        SeasonPanelHeader.Visibility = plain ? Visibility.Visible : Visibility.Collapsed;
-        SeasonPanel.Background = plain ? StoreCardMaterialSource.Background : CardMaterialSource.Background;
-        SeasonPanel.BorderThickness = plain ? default : (Thickness)Application.Current.Resources["EgCardBorderThickness"];
-        // 2026-11-28：简洁档的「其他信息」也用同一块官方实色卡片。从前接 MicaLayerSource —— 那是页面画布，
-        // 跟正文卡同一个毛病：卡片拿了页面的面色，看起来就像没有卡面。
-        HeroFacts.Background = plain ? StoreCardMaterialSource.Background : CardMaterialSource.Background;
+        DetailSectionCard.Apply(SeasonPanel, true, MediaViewModel.BodyPanelPadding, 16);
+        SeasonPanelHeader.Visibility = Visibility.Visible;
+        SeasonPanel.Background = StoreCardMaterialSource.Background;
+        SeasonPanel.BorderThickness = default;
+        // 2026-11-28：简洁档的「其他信息」也用同一块官方实色卡片。
+        HeroFacts.Background = StoreCardMaterialSource.Background;
     }
 
     private void SettleShowcase()
     {
         PaintStoreBackdrop();
-        var showcase = MediaViewModel.Showcase;
-        _sheetBrush.Color = MediaViewModel.Plain ? Microsoft.UI.Colors.Transparent : showcase ? WashColor : PaperColor;
+        _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyPlainMica();
-        _panelFill.Opacity = showcase ? 0 : 1;
-        _panelLine.Opacity = showcase ? 0 : 1;
-        DetailBackdropBand.Opacity = showcase
-            ? DetailHero.ShowcaseBackdropOpacity
-            : DetailHero.BackdropOpacity;
+        DetailBackdropBand.Opacity = DetailHero.BackdropOpacity;
     }
 }

@@ -107,17 +107,7 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(shell);
                     ReadLayout(width, "theme-restored", true);
                 }
-                fixture.Settings.Ui.EnableImmersive = false;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                await LayoutAsync(shell);
-                Read("store-mode", HomeHeaderMode.Top);
-                fixture.Settings.Ui.EnableImmersive = true;
-                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-                await LayoutAsync(shell);
-                Read("immersive-restored", HomeHeaderMode.Revealed);
-                Require(Math.Abs(scroll.VerticalOffset - 228) <= 1,
-                    "恢复沉浸模式后没有保留原来的主页位置");
-
+                // 2026-12-21 沉浸模式退役：不再有显示模式切换后回到顶部的那一段。
                 await ScrollProbeAsync(scroll, 300);
                 Read("before-leave", HomeHeaderMode.Hidden);
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
@@ -174,7 +164,7 @@ internal sealed partial class ShellNavigationProbe
                 void Read(string stage, HomeHeaderMode expected)
                 {
                     var current = shell.Pages.Content as HomePage;
-                    ReadLayout(width, stage, fixture.Settings.Ui.EnableImmersive && current is not null);
+                    ReadLayout(width, stage, current is not null);
                     var background = Get<Border>(shell, "HomeHeaderBackground");
                     var source = Get<InputNonClientPointerSource>(window, "_nonClient");
                     Require(Interop.Native.GetClientRect(window.Handle, out var client), "读取非客户区前无法确定窗口尺寸");

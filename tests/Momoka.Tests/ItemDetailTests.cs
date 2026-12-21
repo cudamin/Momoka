@@ -1934,15 +1934,6 @@ internal static class ItemDetailTests
             Assert.Equal(DetailHero.EpisodeFloor, DetailHero.WideHeight(0, 0, 0));
         });
 
-        // 「在最大化状态下，将页面背景图透明度略微降低（更不透明）」（2026-11-02）。
-        Test("背景：沉浸档的不透明度比常态略高一点", () =>
-        {
-            Assert.True(DetailHero.ShowcaseBackdropOpacity > DetailHero.BackdropOpacity);
-            Assert.True(DetailHero.ShowcaseBackdropOpacity < 1);
-            Assert.Equal(0.9, DetailHero.BackdropOpacity);
-            Assert.Equal(0.96, DetailHero.ShowcaseBackdropOpacity);
-        });
-
         // 「窗口收窄时背景图要等比例缩放」—— 从前那支铺满整层的画刷在窄窗口上按高撑满、裁得越来越狠，
         // 屏上是越窄越放大。现在盒高跟着页宽走：宽的窗口上被视口封顶照旧铺满，窄过交点之后整张图等比缩小。
         Test("背景：宽窗铺满视口，窄窗整张等比缩", () =>
@@ -2554,95 +2545,20 @@ internal static class ItemDetailTests
             Assert.False(DetailHero.WashedOver(0.55, true));
         });
 
-        // 「剧集页面、电影页面和季页面进入最大化状态时，去掉下方组件的背景遮罩，并将下方组件整体上移」
-        // （2026-10-31）：正文那张不透明的纸整块让开，单集/剧季/相似/演职人员直接压在固定的模糊背景上。
-        // 四句话缺一不可 —— 沉浸开关、宽版式、背后有那张图、
-        // 条目是电影/剧/季/单集；一票否决的那几种各自成句。
-        Test("铺开：沉浸启用电影、剧、季和单集收起正文纸面", () =>
+        // 2026-12-21 沉浸模式退役：DetailHero 不再有显示模式开关、订阅页沉浸判据、沉浸图高与错峰浮起。
+        // 详情页与订阅详情固定走商店版式，保留下来的是商店亚克力判据（三参）与商店前后景判据。
+        Test("商店版式：沉浸判据已退役，亚克力只认有图、宽窗、电影剧季", () =>
         {
-            Assert.True(DetailHero.Immersive(true, compact: false, artwork: true, EmbyItemType.Series));
-            Assert.True(DetailHero.Immersive(true, false, true, EmbyItemType.Movie));
-            Assert.True(DetailHero.Immersive(true, false, true, EmbyItemType.Season));
+            foreach (var name in new[] { "Immersive", "SubscriptionImmersive", "ImmersivePictureHeight", "FloatOrder" })
+                Assert.Null(typeof(DetailHero).GetMethod(name));
+            Assert.Null(typeof(DetailHero).GetMethod("ShowcaseSheetTop"));
 
-            Assert.True(DetailHero.Immersive(true, false, true, EmbyItemType.Episode));
-            // 人物和文件夹不使用媒体详情的沉浸布局。
-            Assert.False(DetailHero.Immersive(true, false, true, EmbyItemType.Person));
-            Assert.False(DetailHero.Immersive(true, false, true, EmbyItemType.Folder));
-
-            // 另外三句话各自都能单独否决：开关关闭、窄成紧凑版式、背后没有图。
-            Assert.False(DetailHero.Immersive(false, false, true, EmbyItemType.Series));
-            Assert.False(DetailHero.Immersive(true, compact: true, artwork: true, EmbyItemType.Series));
-            Assert.False(DetailHero.Immersive(true, false, artwork: false, EmbyItemType.Series));
-        });
-
-        // 「给 mp 订阅页面也增强大窗模式」（2026-11-03）到「给 MP 订阅也新增沉浸模式还有简洁模式」（2026-11-09）：
-        // 订阅详情页改听设置里那条显示模式，判据与电影／剧／季详情页同一套 —— 没有「条目类型」这一句（这一页
-        // 本来就只讲电影或剧），也不再量窗口铺开或图快被裁（那两句随窗口几何机器一起退役）。
-        Test("订阅页：沉浸开关、宽版式、有图，缺一不可", () =>
-        {
-            Assert.True(DetailHero.SubscriptionImmersive(true, true, true));
-
-            // 三句话各自都能单独否决：选了简洁模式、窄成单列、背后没有图。
-            Assert.False(DetailHero.SubscriptionImmersive(false, true, true));
-            Assert.False(DetailHero.SubscriptionImmersive(true, false, true));
-            Assert.False(DetailHero.SubscriptionImmersive(true, true, false));
-            Assert.False(DetailHero.SubscriptionImmersive(false, false, false));
-        });
-
-        // 沉浸档背景从页顶一直铺到窗口下沿：视口加被顶上标题栏的那一截；还没量到视口时给 0，
-        // 负的抬升按 0 算（不让图缩到视口里面去）。
-        Test("订阅页：沉浸档背景铺到窗口下沿", () =>
-        {
-            Assert.Equal(887d, DetailHero.ImmersivePictureHeight(887, 0));
-            Assert.Equal(955d, DetailHero.ImmersivePictureHeight(887, 68));
-            Assert.Equal(0d, DetailHero.ImmersivePictureHeight(0, 68));
-            Assert.Equal(887d, DetailHero.ImmersivePictureHeight(887, -20));
-        });
-
-        // 上移那一下的两个数：第一屏的留白不再撑，纸也不再要求至少一整屏 —— 下方组件紧跟剧情说明，
-        // 背景从第一屏一直透到页尾。还原那一档一个数都不动。
-        Test("最大化：第一屏留白和纸面下限一起收掉", () =>
-        {
-            // 还原那一档走的是老规则，原样交回。
-            Assert.Equal(DetailHero.TailHeight(887, DetailHero.ArtHeight, true, 700, 887),
-                DetailHero.TailHeight(887, DetailHero.ArtHeight, true, 700, 887, immersive: false));
-            Assert.Equal(DetailHero.PaperHeight(887, true), DetailHero.PaperHeight(887, true, immersive: false));
-
-            // 沉浸档：不管是哪个视口、哪条纸面线，尾部都不再补第一屏。
-            foreach (var viewport in new double[] { 600, 887, 1080, 1400 })
-                Assert.Equal(0d, DetailHero.TailHeight(viewport, DetailHero.ArtHeight, true, 700, 700, immersive: true));
-
-            // 纸面的整屏下限同样让位：内容多长就多长，底下透出来的是同一张画面。
-            Assert.Equal(0d, DetailHero.PaperHeight(887, true, immersive: true));
-            Assert.Equal(0d, DetailHero.PaperHeight(0, true, immersive: true));
-            Assert.Equal(0d, DetailHero.PaperHeight(887, false, immersive: true));
-        });
-
-        // 「设计一个过渡动画」（2026-10-31 晚间，用户选定「分块错峰浮起」）：五块正文不再齐刷刷一起挪，
-        // 而是一块接一块地跟上 —— 切进沉浸从上往下（第一块先到，后面追），切回纸面则倒序（离纸最近的那块
-        // 先落稳，纸从下面盖回来）。错开的是「第几格起步」，不是像素：隔多久一块由页面自己定。
-        Test("沉浸过渡：正文面板错峰起步，还原时倒序", () =>
-        {
-            // 进入沉浸：可见的第一块立刻起步，往下每块晚一格。
-            Assert.Equal(0, DetailHero.FloatOrder(0, 5, immersive: true));
-            Assert.Equal(1, DetailHero.FloatOrder(1, 5, immersive: true));
-            Assert.Equal(4, DetailHero.FloatOrder(4, 5, immersive: true));
-
-            // 还原：同一块面板拿到的是倒过来的那一格 —— 最下面那块先动，最上面那块最后落。
-            Assert.Equal(4, DetailHero.FloatOrder(0, 5, immersive: false));
-            Assert.Equal(0, DetailHero.FloatOrder(4, 5, immersive: false));
-
-            // 只有一块可见（电影页上常常只剩「更多类似」）：没有错峰可言，两个方向都是同一格。
-            Assert.Equal(0, DetailHero.FloatOrder(0, 1, immersive: true));
-            Assert.Equal(0, DetailHero.FloatOrder(0, 1, immersive: false));
-
-            // 一块都没有、序号越界时不许算出负数或越界的格：夹在可见的那一段里。负序号夹到最上面那一块，
-            // 于是它在还原那一趟里就是最后起步的那一格。
-            Assert.Equal(0, DetailHero.FloatOrder(0, 0, immersive: true));
-            Assert.Equal(0, DetailHero.FloatOrder(-1, 3, immersive: true));
-            Assert.Equal(2, DetailHero.FloatOrder(-1, 3, immersive: false));
-            Assert.Equal(2, DetailHero.FloatOrder(9, 3, immersive: true));
-            Assert.Equal(0, DetailHero.FloatOrder(9, 3, immersive: false));
+            var flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+            foreach (var signature in typeof(DetailHero).GetMethods(flags).Where(m => m.Name == "BackdropMaterial"))
+                Assert.Equal(3, signature.GetParameters().Length);
+            foreach (var signature in typeof(DetailHero).GetMethods(flags).Where(m => m.Name is "TailHeight" or "PaperHeight"))
+                Assert.True(signature.GetParameters().Length <= 5);
+            Assert.Null(typeof(DetailHero).GetMethod("PaperHeight", [typeof(double), typeof(bool), typeof(bool)]));
         });
 
         // 差半级看不出来，差一级就是一道缝，所以按 255 级比。

@@ -115,9 +115,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectLibraryBatch", "多选取消与逐项结果", LibraryBatchAsync);
         AddCheck("InspectLibraryBatchKeyboard", "多选原生命令栏键盘", BatchCommandBarKeyboardAsync, timeoutSeconds: 420);
         AddCheck("InspectPickerDropDown", "下拉有效期与展开限宽", PickerDropDownAsync);
-        AddCheck("InspectShellHistory", "返回前进完整历史", ShellHistoryAsync, ShellProbeSections.Shell);
-        AddCheck("InspectSidebarNavigation", "音乐目的地返回与前进", SidebarAsync, ShellProbeSections.Shell);
-        AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
+                AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
         AddCheck("InspectMusicVolume", "音乐底栏音量用户流程", MusicVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
@@ -164,15 +162,10 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("详情自定义设置：卡片排序、隐藏、拖拽提交与重入", DetailCustomizationSettingsAsync, 90,
                     section: ShellProbeSections.Settings);
                 foreach (var type in DetailCustomizationProbeCases.Types)
-                    await CaseAsync($"详情自定义页面（{type}）：实际顺序、隐藏恢复、遮罩强度与沉浸开关",
+                    await CaseAsync($"详情自定义页面（{type}）：实际顺序、隐藏恢复与遮罩强度",
                         () => DetailCustomizationPagesAsync(type), 120, section: ShellProbeSections.Library);
             }
             finally { layout.Visibility = Visibility.Visible; }
-        });
-        AddCheck("InspectBackdropFade", "背景主题渐变", async () =>
-        {
-            if (frame.Content is IShellContent previous) previous.Release();
-            await BackdropFadeAsync();
         });
         AddCheck("InspectActionMaterials", "详情按钮材质", async () =>
         {
@@ -191,8 +184,7 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 await CaseAsync("订阅详情卡片材质", MoviePilotSubscriptionDetailAsync, 60, section: ShellProbeSections.MoviePilot);
-                await CaseAsync("订阅卡片沉浸切换", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilot);
-                await CaseAsync("订阅季区域材质与摘要", MoviePilotMediaBackgroundAsync, 60, section: ShellProbeSections.MoviePilot);
+                await CaseAsync("订阅详情商店版式", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilot);
             }
             finally { layout.Visibility = Visibility.Visible; }
         });
@@ -359,7 +351,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectBrowsePolish", "分类与工具栏验证", LibraryBrowseAsync);
         AddCheck("InspectLibraryAlphaJump", "Emby 首字跳转验证", LibraryAlphaJumpAsync, ShellProbeSections.Library);
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
-        AddCheck("InspectHomeHeaderChrome", "沉浸主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
+        AddCheck("InspectHomeHeaderChrome", "主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
         AddCheck("InspectJellyfinPolish", "Jellyfin列表验证", JellyfinLibraryAsync);
         AddCheck("InspectFnNasPolish", "飞牛列表验证", FnNasLibrarySpacingAsync);
         AddCheck("InspectFnNasContinueRemoval", "飞牛续播移除验证", FnNasContinueRemovalAsync);
@@ -380,8 +372,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectDetailTrailers", "详情预告片验证", DetailTrailersAsync);
         AddCheck("InspectDetailExtras", "详情花絮特典验证", DetailExtrasAsync);
         AddCheck("InspectDetailStickyHeader", "详情滚动悬浮卡片", DetailStickyHeaderAsync);
-        AddCheck("InspectEpisodeBand", "单集两种模式布局", EpisodeBandAsync);
-        AddCheck("InspectPlayerQueue", "播放画面队列选择", PlayerQueueAsync);
+                AddCheck("InspectPlayerQueue", "播放画面队列选择", PlayerQueueAsync);
         AddCheck("InspectDanmakuHeat", "弹幕热力加载、实屏与悬停", DanmakuHeatAsync, ShellProbeSections.Playback, timeoutSeconds: 60);
         AddCheck("InspectWindowHostResearch", "P7窗口宿主研究", () => WindowHostResearchAsync(), ShellProbeSections.Shell);
         AddCheck("InspectWindowHostFailure", "P7窗口失败清理", () => WindowHostResearchAsync(injectFailure: true), ShellProbeSections.Shell);

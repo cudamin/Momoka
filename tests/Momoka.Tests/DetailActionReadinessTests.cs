@@ -222,8 +222,7 @@ internal static partial class DetailActionReadinessTests
         {
             _assembly = assembly;
             _bangumi = bangumi;
-            // 行为夹具显式从沉浸起步，避免出厂显示模式改变关闭转场的覆盖。
-            _settings.Settings.Ui.EnableImmersive = true;
+            // 2026-12-21 沉浸模式退役：出厂即唯一的商店版式，不再预设显示模式。
             var device = new DeviceIdentity("fixture", "fixture", "fixture", "0");
             var secrets = new NoSecrets();
             var output = Path.Combine(root, "artifacts", "p1-detail-actions", Guid.NewGuid().ToString("N"));

@@ -554,7 +554,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var strip = Get<ShelfStrip>(page, name);
                     // 商店卡片（2026-11-14 用户令参考微软商店）把每段改成「板 → 标题栏 Border + 内容 StackPanel」，
-                    // 牌子与货架带各在卡头、卡身里；沉浸模式沿用同一结构。两者都不在内层再套 ScrollViewer。
+                    // 牌子与货架带各在卡头、卡身里。两者都不在内层再套 ScrollViewer。
                     var section = name switch
                     {
                         "MediaPeople" => Get<StackPanel>(page, "PeoplePanel"),
@@ -967,12 +967,6 @@ internal sealed partial class ShellNavigationProbe
         var panel = Get<StackPanel>(page, "HeroOverview");
         var actions = Get<WrapRow>(page, "DetailActions");
         var media = page.MediaViewModel;
-        var originalMode = ui.EnableImmersive;
-        void SetImmersive(bool enabled)
-        {
-            ui.EnableImmersive = enabled;
-            ShellPrefs.ApplyAppearance(ui);
-        }
         void RequireActionGap()
         {
             var gap = Bounds(actions, page).Top - Bounds(panel, page).Bottom;
@@ -980,7 +974,7 @@ internal sealed partial class ShellNavigationProbe
         }
         try
         {
-            SetImmersive(false);
+            // 2026-12-21 沉浸模式退役：订阅详情只剩商店版式 —— 长剧情两行省略、原生全文提示，没有「阅读更多」。
             await LayoutAsync(page);
             await UntilAsync(() => Volatile.Read(ref server.PersonImageRequestCount) == 12);
             await UntilAsync(() => media.People.All(card => !card.ImagePending));
@@ -989,43 +983,21 @@ internal sealed partial class ShellNavigationProbe
             Require(overview.Text == server.SeriesOverview && overview.IsTextTrimmed && overview.MaxLines == 2
                 && overview.TextTrimming == TextTrimming.CharacterEllipsis && toggle.Visibility == Visibility.Collapsed
                 && tip is { Visibility: Visibility.Visible, Content: TextBlock full }
-                && full.Text == overview.Text && full.TextWrapping == TextWrapping.Wrap, "商店模式长剧情没有两行省略及全文提示");
+                && full.Text == overview.Text && full.TextWrapping == TextWrapping.Wrap, "商店版式长剧情没有两行省略及全文提示");
             RequireActionGap();
             await SaveProbeScreenAsync("mp-subscription-overview-store-screen.png");
-
-            SetImmersive(true);
-            await LayoutAsync(page);
-            var foldedHeight = overview.ActualHeight;
-            Require(overview.MaxWidth == (double)Application.Current.Resources["EgProseWidth"],
-                $"切回沉浸模式后剧情仍限宽 {overview.MaxWidth} DIP");
-            Require(overview.IsTextTrimmed && overview.MaxLines == 4 && tip.Visibility == Visibility.Collapsed
-                && toggle.Visibility == Visibility.Visible && Equals(toggle.Content, "阅读更多"), "沉浸模式长剧情没有四行摘要和阅读更多");
-            var invoke = (IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle)!.GetPattern(PatternInterface.Invoke);
-            invoke.Invoke();
-            await LayoutAsync(page);
-            Require(!overview.IsTextTrimmed && overview.MaxLines == 0 && overview.ActualHeight > foldedHeight
-                && toggle.Visibility == Visibility.Visible && Equals(toggle.Content, "收起"), "点击阅读更多后没有展开全文");
-            RequireActionGap();
-            await SaveProbeScreenAsync("mp-subscription-overview-expanded-screen.png");
-            invoke.Invoke();
-            await LayoutAsync(page);
-            Require(overview.IsTextTrimmed && overview.MaxLines == 4 && Math.Abs(overview.ActualHeight - foldedHeight) < 1
-                && Equals(toggle.Content, "阅读更多"), "点击收起后没有恢复原摘要");
 
             server.SeriesOverview = shortOverview;
             await page.MediaViewModel.ReloadAsync();
             await LayoutAsync(page);
             Require(overview.Text == shortOverview && !overview.IsTextTrimmed && toggle.Visibility == Visibility.Collapsed,
                 "刷新到短剧情后仍显示阅读更多");
-            SetImmersive(false);
-            await LayoutAsync(page);
             Require(!overview.IsTextTrimmed && tip.Visibility == Visibility.Collapsed && toggle.Visibility == Visibility.Collapsed,
-                "商店模式短剧情仍显示全文入口");
+                "商店版式短剧情仍显示全文入口");
         }
         finally
         {
             server.SeriesOverview = shortOverview;
-            SetImmersive(originalMode);
         }
     }
 

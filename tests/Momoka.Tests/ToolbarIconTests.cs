@@ -221,11 +221,12 @@ internal static class ToolbarIconTests
             Assert.Contains("HomeButton.Visibility = (shown && !_musicPageOpen) || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
             Assert.Contains("SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
 
-            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Sidebar.cs"));
-            Assert.Contains("CheckSignInActions(signedIn: false)", probe);
-            Assert.Contains("CheckSignInActions(signedIn: true)", probe);
-            Assert.Contains("new ButtonAutomationPeer(returnButton).Invoke()", probe);
-            Assert.Contains("returnButton.Visibility == Visibility.Collapsed && host.Visibility == Visibility.Visible", probe);
+            var multiSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MultiSourceSession.cs"));
+            Assert.Contains("Call(shell, \"OnSignInReturnClicked\", returnButton, new RoutedEventArgs());", multiSource);
+            Assert.Contains("returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Visible", multiSource);
+            Assert.Contains("returnButton.Visibility == Visibility.Visible && returnButton.IsEnabled", multiSource);
+            var sidebarProbe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Sidebar.cs"));
+            Assert.DoesNotContain("CheckSignInActions", sidebarProbe);
 
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
             Assert.Contains("var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));", chrome);

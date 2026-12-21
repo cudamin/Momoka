@@ -328,7 +328,6 @@ namespace Momoka.Shell.ViewModels
         /// <summary>正文那排卡片的内边距（<c>BodySheet.Padding</c> 的绑定来源）；悬浮栏的留白由它加 BodySheet.Margin 推出来。</summary>
         public Thickness SheetPadding { get; set; } = new(8, 28, 8, 28);
         public bool StoreMode { get; set; }
-        public bool Showcase { get; set; }
         public double HeroColumnHeight { get; set; }
         public Visibility PlayVisibility { get; set; } = Visibility.Visible;
         public Microsoft.UI.Xaml.Media.ImageSource? StillImage { get; set; } = new();

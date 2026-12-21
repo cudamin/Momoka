@@ -17,7 +17,7 @@
 
 原生检查台 `--probe-shell inspect --screen 1` 的 `InspectDetailExtras`，以及 `--probe-shell --probe-section library --screen 1`，执行真实 `DetailPage` 与 `MenuFlyout`，覆盖 Emby/Jellyfin 各 1280/760 DIP、按钮及选项 UIA invoke、假播放参数、失败重试、隐藏恢复、关闭无播放、旧菜单和离页迟到。输出 `detail-extras-receipt.json` 与 `detail-extras-*-screen.png`。只有本次代码实际执行成功并检查实屏后，才算原生证据；编译探针不等于它已通过。
 
-同一原生检查还覆盖空花絮单集的简洁/沉浸模式 × 1280/760 DIP：入口在详情完成时已经隐藏，隐藏入口不会读取、切连播或播放，重新读取非空列表后恢复。截图为 `detail-extras-empty-episode-{False/True}-{1280/760}-screen.png`。
+同一原生检查还覆盖空花絮单集的商店版式 × 1280/760 DIP：入口在详情完成时已经隐藏，隐藏入口不会读取、切连播或播放，重新读取非空列表后恢复。截图为 `detail-extras-empty-episode-{False/True}-{1280/760}-screen.png`。
 
 `Momoka.DetailImageArrivalTests` 和 `Momoka.SubtitleDialogTests` 逐字提取的详情生命周期现在包含 `ResetExtras()`；各自只补无作用的外部 partial 边界，不删改提取正文。运行这两项可确认新增接线没有切断既有图片/字幕调用覆盖。
 

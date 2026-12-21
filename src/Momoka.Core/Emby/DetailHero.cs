@@ -486,14 +486,8 @@ public static class DetailHero
     /// </param>
     public static double Height(bool artwork) => artwork ? ArtHeight : PlainHeight;
 
-    /// <summary>详情沉浸开关直接决定宽窗布局；无图、窄窗和其它条目类型不收起正文纸面。</summary>
-    public static bool Immersive(bool enabled, bool compact, bool artwork, string type) =>
-        enabled && !compact && artwork
-        && type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode;
-
     /// <summary>
-    /// 背景图上那层亚克力画不画：有图、窗口宽过紧凑断点，并且这一档本来就该铺材料（沉浸档，或电影/剧/季的
-    /// 宽窗卡面）。
+    /// 背景图上那层亚克力画不画：有图、窗口宽过紧凑断点，并且条目是电影/剧/季（宽窗卡面）。
     /// <para>
     /// 2026-11-08 用户令「窄窗口的背景图不要加亚克力」：窄窗那一档不画这块玻璃，压在图上的换回固定 40% 的
     /// 实色阅读罩（<c>DetailPage.PaintScrim</c> 的 HeroTail／HeroBand 那一支）—— 和集页卡面同一档。判据是
@@ -502,79 +496,9 @@ public static class DetailHero
     /// </summary>
     /// <param name="artwork">背后有没有那张图。</param>
     /// <param name="narrow">窗口宽是不是窄过 <see cref="CompactFloor"/>。</param>
-    /// <param name="immersive">这一页此刻是不是沉浸版式（<see cref="Immersive"/>）。</param>
     /// <param name="type">条目类型。</param>
-    public static bool BackdropMaterial(bool artwork, bool narrow, bool immersive, string type) =>
-        artwork && !narrow && (immersive || type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season);
-
-    /// <summary>
-    /// MoviePilot 订阅详情页的沉浸档（2026-11-03 用户令「给 mp 订阅页面也增强大窗模式」；2026-11-09
-    /// 用户令「给 MP 订阅也新增沉浸模式还有简洁模式」，把它并进设置里那条显示模式）。
-    /// <para>
-    /// 三句同时成立：设置里选的是沉浸模式（<paramref name="immersive"/>）、资料卡能并排的宽版式
-    /// （<paramref name="wide"/>）、背后有那张图。与电影／剧／季详情页的 <see cref="Immersive"/> 同一条判据 ——
-    /// 窗口铺没铺开不再参与：显示模式是用户亲口选的一档，宽版式一成立就该按他选的那一档排，不必再把窗口
-    /// 拖到最大化才算数（从前那两句 <c>Spacious</c>／<c>NearCrop</c> 连同它们量的窗口几何一起退役）。
-    /// </para>
-    /// <para>
-    /// 关掉就是简洁模式：不铺背景图、头部收成一张卡面，正文纸面与面板照旧。
-    /// </para>
-    /// </summary>
-    /// <param name="immersive">设置 → 详情页外观里「显示模式」是不是沉浸模式。</param>
-    /// <param name="wide">这一页这一次的资料卡能不能并排在右端（内容区够宽）。</param>
-    /// <param name="artwork">背后有没有那张背景图。</param>
-    public static bool SubscriptionImmersive(bool immersive, bool wide, bool artwork) =>
-        immersive && wide && artwork;
-
-    /// <summary>
-    /// 订阅详情页沉浸档里背景图铺多高 —— 直接铺到窗口下沿：那一档正文纸面变成半透明洗色，背景要从片名
-    /// 一直透到页尾。加 <paramref name="headerLift"/> 是因为背景那一层被顶上了标题栏（页面给它一个负的
-    /// 上边距），盒子从窗口上沿起画，而视口高只到标题栏下面那一线 —— 差的那一截不补回来就是窗口下沿
-    /// 一条黑边（同详情页 <c>DetailViewModel.PictureHeight</c> 的沉浸档）。
-    /// </summary>
-    /// <param name="viewport">滚动视图的高（DIP）。</param>
-    /// <param name="headerLift">标题栏加面包屑让出来的那一截（DIP）。</param>
-    public static double ImmersivePictureHeight(double viewport, double headerLift) =>
-        viewport <= 0 ? 0 : Math.Round(viewport + Math.Max(0, headerLift));
-
-    /// <summary>沉浸档正文纸面上沿的留白（<c>BodySheet.Padding.Top</c>）—— 同详情页 <c>SheetPadding</c>。</summary>
-    public const double ShowcaseSheetTop = 10;
-
-    /// <summary>沉浸档正文纸面下沿的留白 —— 同详情页 <c>SheetPadding</c>。</summary>
-    public const double ShowcaseSheetBottom = 14;
-
-    /// <summary>沉浸档正文纸面上几块面板之间的竖距（<c>BodySheet.Spacing</c>）—— 同详情页 <c>SheetSpacing</c>。</summary>
-    public const double ShowcaseSheetSpacing = 8;
-
-    /// <summary>沉浸档正文面板自己的上下内边距 —— 同详情页 <c>BodyPanelPadding</c>；左右不动。</summary>
-    public const double ShowcasePanelPadding = 10;
-
-    /// <summary>
-    /// 沉浸切换那一下，第几块正文面板第几个起步 —— 「设计一个过渡动画」（2026-10-31 晚间，用户在「分块错峰浮起」
-    /// 与另外三种手感里选了它）。
-    /// <para>
-    /// 只说顺序，不说时间：隔多久一块（<c>DetailPage.FloatStagger</c>）是手感，可以调；而「进入沉浸从上往下、
-    /// 还原倒序」是版面的意思，调了就不是同一件事了。切进沉浸时内容整体往上收，第一块先到、下面几块一块接一块
-    /// 地追上来，读起来像纸面被抽走之后那一叠自己归位；还原时纸从下面盖回来，离纸最近的那块（最下面）先落稳，
-    /// 上面几块再依次跟上 —— 两个方向都顺着内容行进的方向，不是各走各的。
-    /// </para>
-    /// <para>
-    /// 数的来源是<em>可见</em>的那几块：剧页上单集、剧季、相似、演职人员常在，电影页常常只剩一块，而只有一块
-    /// 时没有错峰可言 —— 所以调用方要先滤掉 <c>Collapsed</c> 的，别把看不见的块也算进格子里，否则「第一块」
-    /// 可能是一块根本没画出来的面板。
-    /// </para>
-    /// </summary>
-    /// <param name="slot">这一块在可见面板里从上往下数的序号，0 起。</param>
-    /// <param name="shown">这一次真正可见的面板共几块。</param>
-    /// <param name="immersive">这一次是切进沉浸（true）还是切回纸面（false）。</param>
-    /// <returns>第几格起步；乘上页面那个间隔就是延迟，越界与空集都夹回 0。</returns>
-    public static int FloatOrder(int slot, int shown, bool immersive)
-    {
-        if (shown <= 1) return 0;
-
-        var index = Math.Clamp(slot, 0, shown - 1);
-        return immersive ? index : shown - 1 - index;
-    }
+    public static bool BackdropMaterial(bool artwork, bool narrow, string type) =>
+        artwork && !narrow && type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season;
 
     /// <summary>
     /// 电影、剧、季那三页宽版式的带高：那一叠内容（海报、片名那一栏、角图取大）加上这一格自己的上下留白。
@@ -732,21 +656,6 @@ public static class DetailHero
     /// </para>
     /// </summary>
     public const double BackdropOpacity = 0.9;
-
-    /// <summary>
-    /// 无遮挡版式（<see cref="Immersive"/>）里那张图的不透明度：0.96，比常态略微不透明一点
-    /// （2026-11-02 用户令「将页面背景图透明度略微降低（更不透明）」）。那一档没有纸面、也没有渐变挡住画面，
-    /// 图本身就是整页的底，压暗那一档的收益没有了，留一点透明度只为和窗口底色过渡。
-    /// <para>
-    /// 只抬 0.06：再往上就是「满图」，而常态那一档的 0.9 是用户看过并留下的（2026-09-12「0.9 是原来的 0.6
-    /// 抬上来的」），两档之间该看得出是同一个页面的两种状态，不是两张不同的图。
-    /// </para>
-    /// <para>
-    /// 2026-11-06 起 Emby 详情页不再读它（那一档改成设置里的强度，普通与沉浸共用一个数）；留着的是 MoviePilot
-    /// 媒体页那条按图铺底的版式，它没有用户设置可读。
-    /// </para>
-    /// </summary>
-    public const double ShowcaseBackdropOpacity = 0.96;
 
     /// <summary>
     /// 集页那一格最矮能到多少，同时也是还没量到那一叠字和键有多高时用的那个数（见 <see cref="EpisodeHeight"/>）。
@@ -1155,21 +1064,6 @@ public static class DetailHero
             : 0;
 
     /// <summary>
-    /// 沉浸版式（<see cref="Immersive"/>）下的尾部高：不撑第一屏，内容多高就是多高 —— 下方组件因此紧跟着
-    /// 剧情说明站，而不是被推到第一屏的下沿。还原那一档原样交给五参版本，一个数都不改。
-    /// </summary>
-    /// <param name="viewport">同 <see cref="BodyHeight"/>。</param>
-    /// <param name="heroHeight">同 <see cref="BodyHeight"/>。</param>
-    /// <param name="artwork">同五参版本。</param>
-    /// <param name="paperLine">同五参版本。</param>
-    /// <param name="pictureBottom">同五参版本。</param>
-    /// <param name="immersive">这一页这一刻走不走沉浸版式（<see cref="Immersive"/>）。</param>
-    public static double TailHeight(
-        double viewport, double heroHeight, bool artwork, double paperLine, double pictureBottom,
-        bool immersive) =>
-        immersive ? 0 : TailHeight(viewport, heroHeight, artwork, paperLine, pictureBottom);
-
-    /// <summary>
     /// 「剩余 x 分钟」那一行到剧情说明之间至少留的空 ——「接到 剩余18分钟下面（多留点空位）」（2026-11-02）。
     /// <para>
     /// 同一天再一句「不要固定间距，以封面下沿为准」之后，它只是兜底：封面画出来时说明的第一行跟随封面的下沿
@@ -1281,16 +1175,6 @@ public static class DetailHero
     /// <param name="artwork">同 <see cref="TailHeight"/>：没有剧照的那一档不撑尾部，也就不用撑纸。</param>
     public static double PaperHeight(double viewport, bool artwork) =>
         !artwork || viewport <= 0 ? 0 : Math.Round(viewport);
-
-    /// <summary>
-    /// 沉浸版式（<see cref="Immersive"/>）下的纸面下限：0 —— 不再要求纸自己站满一屏。那一档纸本来就透明，
-    /// 「滚到底那一屏全是纸」不再是一条要守的规矩；多出来的整屏只是一段没有内容的滚动余量。
-    /// </summary>
-    /// <param name="viewport">同 <see cref="PaperHeight(double, bool)"/>。</param>
-    /// <param name="artwork">同上。</param>
-    /// <param name="immersive">这一页这一刻走不走沉浸版式（<see cref="Immersive"/>）。</param>
-    public static double PaperHeight(double viewport, bool artwork, bool immersive) =>
-        immersive ? 0 : PaperHeight(viewport, artwork);
 
     /// <summary>
     /// 头图底下那道渐深的罩子：它坐在带子的下沿，上面留 <see cref="ScrimInset"/>，自己高

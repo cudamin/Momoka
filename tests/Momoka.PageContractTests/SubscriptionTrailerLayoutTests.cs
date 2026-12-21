@@ -151,8 +151,8 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("detail.Text(\"tmdb_id\")", viewModel);
             Assert.Contains("FindTrailerSubjectAsync(scope, \"Tmdb\", tmdb, series, lookup.Token)", viewModel);
             Assert.Contains("client.FindByProviderAsync(provider, mediaId, series, cancellationToken)", viewModel);
-            Assert.Contains("ItemTrailers.HasAny(item, scope.Connection.ServerKind)", viewModel);
-            Assert.Contains("public Visibility TrailerButtonVisibility => Show(!Plain && TrailerSubject is not null);", viewModel);
+            Assert.Contains("scope.Connection.Capabilities.HasTrailers(item)", viewModel);
+            Assert.Contains("public Visibility TrailerButtonVisibility => Visibility.Collapsed;", viewModel);
 
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
@@ -177,7 +177,7 @@ internal static class SubscriptionTrailerLayoutTests
         {
             var page = Source("Views/MoviePilotSubscriptionPage.xaml.cs");
             Assert.Contains("StopStoreTrailer();", page);
-            var showcase = Source("Views/MoviePilotSubscriptionPage.Showcase.cs");
+            var showcase = Source("Views/MoviePilotSubscriptionPage.Appearance.cs");
             Assert.Contains("ScrollStoreTrailer();", showcase);
             Assert.Contains("if (args.PropertyName is nameof(MoviePilotMediaViewModel.TrailerSubject))", showcase);
             var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");

@@ -175,10 +175,6 @@ public sealed partial class DetailViewModel : PageViewModel
             RefitArtwork();
         }
 
-        // 再问一遍，因为完整条目才是权威的那一份 —— 列表上的条目偶尔比它少几个标签。多数时候两次的答案一样，
-        // 于是这一句什么也不改：生成的 setter 只在值真变了的时候才通知。
-        HeroArt = SpreadsBackdrop(item);
-
         // 图一样就整批留着，连正在飞的那一趟一起（Fresh 比的是「要画的还是这批图」而不是「还是同一个对象」，
         // 所以卡片那一份起的解码回来照样贴得上）。不一样才清空重取 —— 换季、翻页、或者服务器上换过图。
         if (!keepArtwork)

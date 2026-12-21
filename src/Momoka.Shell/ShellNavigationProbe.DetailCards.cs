@@ -65,7 +65,6 @@ internal sealed partial class ShellNavigationProbe
         var episode = Episode("a");
         episode.MediaSources = StoreDetailSources(StoreDetailStreams("国语", "日语"));
         fixture.Transport.Reply = DetailReplies([series, episode], _ => picture, episode, (2, "similar"));
-        fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.SeriesCards = [.. DetailLayout.Plan(EmbyItemType.Series, null)];
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
         var frame = AddProbeFrame();
@@ -116,18 +115,11 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.ApplyDetailLayout(fixture.Settings.Ui);
             await LayoutAsync(page);
             Require(ReferenceEquals(info, Get<StackPanel>(page, "InfoPanel")) && info.Visibility == Visibility.Visible, "信息卡未原实例恢复");
-            fixture.Settings.Ui.EnableImmersive = true;
-            ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-            await LayoutAsync(page);
-            Require(!Get<ShelfHead>(page, "InfoHead").StoreCard && info.Padding == new Thickness(24), "沉浸未恢复原格式");
             // 2026-11-15 用户明确「这个按钮的修改包括沉浸模式」：已观看那颗保持固定的绿；连播那颗当天稍后
             // 改为跟主题色，由 AcrylicControlsAsync 的连播图标检查单独核对。
             var active = (SolidColorBrush)page.Resources["EgActionActiveBrush"];
             Require(active.Color == Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B),
-                $"沉浸模式已观看图标不是绿色：{active.Color}");
-            fixture.Settings.Ui.EnableImmersive = false;
-            ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-            await LayoutAsync(page);
+                $"已观看图标不是绿色：{active.Color}");
             RequireStoreDetailCards(page, names);
             CheckFailure(page, names);
             var overview = Get<StackPanel>(page, "OverviewPanel");
@@ -154,9 +146,8 @@ internal sealed partial class ShellNavigationProbe
                 RequireStoreDetailCards(page, names);
             }
             finally { source.Background = savedBrush; }
-            // 直接复用旧模式检查；单集入口的旧窄窗前件不能代替本次受影响路径的运行证据。
-            await CheckImmersiveSwitchAsync(page, fixture.Settings.Ui);
-            reads.Add("媒体旧模式检查：1200/760 商店与沉浸往返、主体与分区身份、操作材质均通过；简介、文件选项与操作左沿及移位反例通过。");
+            // 2026-12-21 沉浸模式退役：操作材质与对齐只保留商店版式检查，不再做显示模式往返。
+            reads.Add("媒体检查：1200/760 商店版式、主体与分区身份、操作材质均通过；简介、文件选项与操作左沿及移位反例通过。");
             page.Release();
             frame.Content = null;
 
@@ -164,7 +155,6 @@ internal sealed partial class ShellNavigationProbe
             var (settings, service) = SubscriptionService(server);
             using var mpService = service;
             using var settingsService = new Momoka.Services.SettingsService(null!, settings);
-            settings.Ui.EnableImmersive = false;
             var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
             var mp = new MoviePilotSubscriptionPage();
             frame.Content = mp;
@@ -201,14 +191,6 @@ internal sealed partial class ShellNavigationProbe
                 reads.Add($"订阅 {width}: 卡片与封面左沿对齐、卡头48、内容24、正文列与资料列实际边界核对");
             }
             CheckFailure(mp, mpNames);
-            settings.Ui.EnableImmersive = true;
-            ShellPrefs.ApplyAppearance(settings.Ui);
-            await LayoutAsync(mp);
-            Require(Get<Border>(mp, "SeasonPanelHeader").Visibility == Visibility.Collapsed
-                && !Get<ShelfHead>(mp, "SeasonHead").StoreCard, "订阅沉浸未恢复原标题");
-            settings.Ui.EnableImmersive = false;
-            ShellPrefs.ApplyAppearance(settings.Ui);
-            await LayoutAsync(mp);
             RequireStoreDetailCards(mp, mpNames);
             mp.Release();
             reads.Add("同页隐藏恢复、模式往返、主题与资源替换、错误背景和留白反例均通过；匿名假服务、未播放。");

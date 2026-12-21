@@ -66,44 +66,23 @@ internal sealed partial class ShellNavigationProbe
     private async Task RequireLibraryInsetsAsync(LibraryPage page, Fixture fixture)
     {
         await LayoutAsync(page);
-        var ui = fixture.Settings.Ui;
-        var originalImmersive = ui.EnableImmersive;
-        try
+        // 2026-12-21 沉浸模式退役：库页边距只剩商店这一档，不再量切换显示模式的往返。
+        foreach (var width in new[] { 719, 720, 721, 719 })
         {
-            await ApplyModeAsync(immersive: false);
-            foreach (var width in new[] { 719, 720, 721, 719 })
-            {
-                var scale = page.XamlRoot.RasterizationScale;
-                var targetPixels = (int)Math.Round(width * scale);
-                ResizeProbeClient(width, 800);
-                await UntilAsync(() => _window!.ClientSize.Width == targetPixels
-                    && Math.Abs(page.XamlRoot.Size.Width - targetPixels / scale) < 0.75);
-                await LayoutAsync(page);
-                var actualWidth = page.XamlRoot.Size.Width;
-                // 非整数缩放下按实际客户区宽度判断，能正好到 720 时必须落在 35 这一档。
-                Require(width == 720 || (actualWidth < 720) == (width < 720),
-                    $"库页未缩放到断点的预期一侧（请求 {width}，实际 {actualWidth:0.##} DIP）");
-                var expected = actualWidth < 720 ? 25d : 35d;
-                RequireInsets(expected, expected, $"商店 {width}");
-            }
-
-            await ApplyModeAsync(immersive: true);
-            RequireInsets(32, 20, "同窗口切至沉浸");
-            await ApplyModeAsync(immersive: false);
-            RequireInsets(25, 25, "同窗口切回商店");
-        }
-        finally
-        {
-            ui.EnableImmersive = originalImmersive;
-            ShellPrefs.ApplyAppearance(ui);
-        }
-
-        async Task ApplyModeAsync(bool immersive)
-        {
-            ui.EnableImmersive = immersive;
-            ShellPrefs.ApplyAppearance(ui);
+            var scale = page.XamlRoot.RasterizationScale;
+            var targetPixels = (int)Math.Round(width * scale);
+            ResizeProbeClient(width, 800);
+            await UntilAsync(() => _window!.ClientSize.Width == targetPixels
+                && Math.Abs(page.XamlRoot.Size.Width - targetPixels / scale) < 0.75);
             await LayoutAsync(page);
+            var actualWidth = page.XamlRoot.Size.Width;
+            // 非整数缩放下按实际客户区宽度判断，能正好到 720 时必须落在 35 这一档。
+            Require(width == 720 || (actualWidth < 720) == (width < 720),
+                $"库页未缩放到断点的预期一侧（请求 {width}，实际 {actualWidth:0.##} DIP）");
+            var expected = actualWidth < 720 ? 25d : 35d;
+            RequireInsets(expected, expected, $"商店 {width}");
         }
+        RequireInsets(25, 25, "同窗口商店保持");
 
         void RequireInsets(double headerInset, double wallRightInset, string stage)
         {

@@ -16,7 +16,6 @@ internal sealed partial class ShellNavigationProbe
     private async Task CheckStoreTrailerAsync(bool includeWeb)
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        fixture.Settings.Ui.EnableImmersive = false;
         var poster = await FixtureImageAsync(260, 375);
         var backdrop = await StoreBackdropFixtureAsync();
         var movie = new EmbyItem

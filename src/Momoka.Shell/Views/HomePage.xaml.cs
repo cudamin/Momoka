@@ -399,21 +399,17 @@ public sealed partial class HomePage : Page, IShellContent
         var rounded = StoreCornersHold(Banner.Layout, BannerCard.CornerRadius, Banner.CardCornerRadius);
         var radius = store ? Banner.CardCornerRadius.TopLeft : BannerCard.CornerRadius.TopLeft;
 
-        var immersive = BannerImmersive;
         var storeInset = StoreContentInset();
         var ok = Banner.ActualWidth > 0 && window > 0
-            && (immersive
-                ? Math.Abs(left) <= 0.5 && Math.Abs(right) <= 0.5 && Math.Abs(at.Y) <= 0.5
-                    && Math.Abs(viewportTop) <= 0.5 && BannerCard.CornerRadius == new CornerRadius(0)
-                : Math.Abs(left - storeInset) <= 0.5 && Math.Abs(right - storeInset) <= 0.5
-                    && at.Y >= ChromeHeight + 12 && Math.Abs(viewportTop - ChromeHeight) <= 0.5 && rounded);
+            && Math.Abs(left - storeInset) <= 0.5 && Math.Abs(right - storeInset) <= 0.5
+                && at.Y >= ChromeHeight + 12 && Math.Abs(viewportTop - ChromeHeight) <= 0.5 && rounded;
 
         return (ok,
             $"起点 ({at.X:0},{at.Y:0})、{Banner.ActualWidth:0}×{Banner.ActualHeight:0}"
                 + $"，左让 {left:0}、右让 {right:0}、上让 {at.Y:0}（标题栏 {ChromeHeight:0}），"
                 + $"圆角 {(rounded ? $"{radius:0}{(store ? "（商店版式剪在主卡上，外圈不剪）" : "")}" : "没有")}"
                 + $"，滚动视口从 {viewportTop:0} 起"
-                + (ok ? immersive ? " —— 沉浸通栏轮播" : " —— 商店圆角轮播" : " —— 大图的内缩、圆角或滚动视口不对"));
+                + (ok ? " —— 商店圆角轮播" : " —— 大图的内缩、圆角或滚动视口不对"));
     }
 
     /// <summary>单调钟（毫秒）。这一页只拿它量「距上一趟摆档过了多久」，见 <see cref="Fold"/>。</summary>

@@ -4,9 +4,8 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class DetailViewModel
 {
-    /// <summary>装饰背景与沉浸布局背景分开，避免给尾部和正文增加整屏占位。</summary>
-    public bool StoreMode => !ImmersiveEnabled
-        && ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode;
+    /// <summary>2026-12-21 沉浸模式退役后，四种媒体详情页只剩商店版式；保留这一格供视图与探针读取。</summary>
+    public bool StoreMode => ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode;
 
     /// <summary>
     /// 商店详情页右上角这一次走不走「艺术图」：设置明确选了艺术图，或者这条媒体没有任何可用的背景来源

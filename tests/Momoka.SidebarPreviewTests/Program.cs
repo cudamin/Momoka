@@ -674,10 +674,10 @@ internal static partial class Program
                 .Single(line => line.Contains("SidebarLibraryPreviewAsync", StringComparison.Ordinal));
             Assert.Contains("await CaseAsync(\"侧边栏媒体库预览封面按钮与宽窄布局\", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);", registration);
             var probe = ReadSource("ShellNavigationProbe.Sidebar.cs");
-            var sidebar = Between(probe, "    private async Task SidebarAsync()", "    private async Task SidebarAtStartupAsync()");
-            Assert.Contains("await InspectLibraryPreviewAsync(shell, fixture, moviesTag, 760);", sidebar);
+            // 2026-12-21 沉浸模式退役：随显示模式切换的大探针 SidebarAsync 已移除，独立预览探针即唯一侧栏预览入口。
+            Assert.DoesNotContain("private async Task SidebarAsync()", probe);
             var standalone = Between(probe, "    private async Task SidebarLibraryPreviewAsync()", "    private async Task InspectLibraryPreviewAsync(");
-            Assert.Contains("fixture.Settings.Ui.EnableImmersive = false;", standalone);
+            Assert.DoesNotContain("EnableImmersive", standalone);
             Assert.DoesNotContain(".SidebarMode", standalone);
             Assert.Contains("fixture.Settings.Ui.SidebarExpanded = false;", standalone);
             Assert.DoesNotContain("navView.IsPaneOpen =", standalone);

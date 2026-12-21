@@ -52,7 +52,6 @@ internal static class Program
                         var page = new DetailPage();
                         page.ViewModel.PageWidth = width;
                         page.ViewModel.HeroColumnHeight = height;
-                        page.ViewModel.Showcase = true;
                         page.HeroStack.Spacing = 56.67;
                         page.HeroStack.Children.AddRange(Enumerable.Range(0, rows).Select(index =>
                             new Microsoft.UI.Xaml.Controls.TextBlock { ActualHeight = 36 + index * 14 }));
@@ -64,21 +63,19 @@ internal static class Program
                         Assert.Equal(10d, page.HeroStack.Spacing);
                     }
         });
-        Test("详情右栏：商店6DIP与沉浸/纸面10DIP往返，隐藏操作也清旧空位", () =>
+        Test("详情右栏：商店6DIP与紧凑/纸面10DIP往返，隐藏操作也清旧空位", () =>
         {
             var page = new DetailPage();
             page.ColumnActions.Visibility = Visibility.Collapsed;
             foreach (var mode in new[] { true, false, true, false })
             {
                 page.ViewModel.StoreMode = mode;
-                page.ViewModel.Showcase = !mode;
                 page.HeroStack.Spacing = 48.67;
                 page.ColumnActions.Margin = new(12, 80, 16, 24);
                 page.LayoutColumn();
                 Assert.Equal(mode ? 6d : 10d, page.HeroStack.Spacing);
                 Assert.Equal(default(Thickness), page.ColumnActions.Margin);
             }
-            page.ViewModel.Showcase = false;
             page.LayoutColumn();
             Assert.Equal(10d, page.HeroStack.Spacing);
         });
@@ -635,7 +632,7 @@ internal static class Program
             f.Page.Body.ActualWidth = 519.999;
             f.Page.UpdateHeader();
             Assert.Equal(Visibility.Collapsed, f.Page.StickyPoster.Visibility);
-            // 2026-11-16 用户令「比商店模式下面卡片稍窄，沉浸模式同步」：过了 520 之后两侧留白不再写死 32，
+            // 2026-11-16 用户令「比商店模式下面卡片稍窄」：过了 520 之后两侧留白不再写死 32，
             // 而是跟着正文卡片那排（BodySheet.Margin 10 + SheetPadding）每侧再收进 12。这一档夹具的
             // 纸面内边距是 8，所以 10 + 8 + 12 = 30。
             f.Page.Body.ActualWidth = 520;
@@ -645,7 +642,7 @@ internal static class Program
             Assert.Equal(Visibility.Visible, f.Page.StickyPoster.Visibility);
             Assert.Equal(Visibility.Visible, f.Page.StickyPlayText.Visibility);
         });
-        Test("悬浮栏两侧比正文卡片每侧再收进12，商店与沉浸同一套算法", () =>
+        Test("悬浮栏两侧比正文卡片每侧再收进12，商店与紧凑同一套算法", () =>
         {
             using var f = new Fixture();
             f.Page.Body.ActualWidth = 1280;
@@ -653,7 +650,7 @@ internal static class Program
             f.Page.ViewModel.SheetPadding = new Thickness(86, 14, 86, 28);
             f.Page.UpdateHeader();
             Assert.Equal(new Thickness(108, 12, 108, 0), f.Page.StickyHeader.Margin);
-            // 沉浸档：卡片左沿是 18（10 + 8），差的那一档仍是 12。
+            // 紧凑档：卡片左沿是 18（10 + 8），差的那一档仍是 12。
             f.Page.ViewModel.SheetPadding = new Thickness(8, 0, 8, 0);
             f.Page.UpdateHeader();
             Assert.Equal(new Thickness(30, 12, 30, 0), f.Page.StickyHeader.Margin);

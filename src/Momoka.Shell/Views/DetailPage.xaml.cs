@@ -115,9 +115,7 @@ public sealed partial class DetailPage : Page, IShellContent
         PrepareCoverHover();
         PrepareStickyHeader();
 
-        // 沉浸版式那一支单独订阅：OnViewModelChanged 是 Plex 入口夹具原样提取的契约正文，往里塞这一页新加的
-        // 字段会让那份提取出来的类编译不过。视图模型与这一页同寿，挂着不用退订。
-        ViewModel.PropertyChanged += OnShowcaseChanged;
+        // 2026-12-21 沉浸模式退役，原 Showcase 通知订阅随之移除；视图模型与这一页同寿，挂着不用退订。
         ViewModel.PropertyChanged += OnBackdropImageChanged;
         ViewModel.PropertyChanged += OnTrailerStateChanged;
         ViewModel.PropertyChanged += OnExtraStateChanged;
@@ -847,14 +845,9 @@ public sealed partial class DetailPage : Page, IShellContent
         var left = box.Left <= page.Left + 0.5;
         var right = box.Right >= page.Right - 0.5;
         var below = box.Bottom >= window.Height - 0.5;
-        // 沉浸档（Showcase）的纸面整块让开，底色是尾部那道半透明洗色而不是不透明的纸色；两档要的
-        // 不是同一个「不透明」。简洁档的纸面也是透明的 —— 透出来的是外壳那块窗口画布（2026-11-12 起这一页
-        // 不再挂自己的局部材质，所以这里只问「纸有没有挡住底」，不问底是什么）。
-        var showcase = ViewModel.Showcase;
-        var opaque = PlainMode && BodyPaper.Background is SolidColorBrush { Color.A: 0 }
-            || BodyPaper.Background is SolidColorBrush { Color.A: 255 }
-            || showcase && BodyPaper.Background is SolidColorBrush { Color: var paperColor }
-                && paperColor == WashColor;
+        // 2026-12-21 沉浸模式退役：原沉浸/纸面档的洗色问法一并移除，商店版式只问透明或满不透明。
+        var opaque = BodyPaper.Background is SolidColorBrush { Color.A: 0 }
+            || BodyPaper.Background is SolidColorBrush { Color.A: 255 };
         var moved = Math.Abs(box.Top - tail.Bottom) < 0.5;
 
         // 尾部该多高：内容和「这一次该补多少」两者取大（见 DetailHero.TailHeight）。内容那一头按最后一块的
@@ -881,9 +874,7 @@ public sealed partial class DetailPage : Page, IShellContent
         var byPicture = Math.Abs(ViewModel.TailMinHeight - Math.Round(Math.Max(0, pictureBottom - ViewModel.HeroHeight))) < 0.5;
         var capped = byLine || byPicture;
         var beyond = paperTop >= Body.ActualHeight - 0.5;
-        // 沉浸档不撑尾部（DetailHero.TailHeight 那一档返回 0），纸面本来就从内容处开始，不该按
-        // 「第一屏外」要求它。
-        var folded = showcase || !ViewModel.HeroArt || capped || beyond;
+        var folded = !ViewModel.HeroArt || capped || beyond;
         var joined = ViewModel.HeroCardShown
             ? HeroTail.Background is null or SolidColorBrush { Color.A: 0 }
             : HeroTail.Background is SolidColorBrush { Color: var tailColor }
@@ -1093,15 +1084,9 @@ public sealed partial class DetailPage : Page, IShellContent
 
         var offset = Body.VerticalOffset;
         var paperTop = PaperOffset();
-        // 沉浸档（Showcase）里纸面整块让开，标题条一直跟尾部共用那道半透明洗色，三个纸面阶段都不存在
-        // （ApplyWash 在那一档直接返回 phase 2）。这一档不能拿纸面覆盖去问标题条。
-        var showcase = ViewModel.Showcase;
-        var paperCover = showcase ? 0 : DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight);
-        var (painted, how) = showcase
-            ? (ReferenceEquals(TitleWash.Background, HeroTail.Background)
-                    && BodyPaper.Background is SolidColorBrush { Color: var wash } && tail == wash,
-                "沉浸档：标题条与尾部共用洗色")
-            : ReadTitlePaint(offset, paperTop, tail, sheet);
+        // 2026-12-21 沉浸模式退役：纸面档的标题条洗色一直由纸面接管流程负责。
+        var paperCover = DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight);
+        var (painted, how) = ReadTitlePaint(offset, paperTop, tail, sheet);
 
         // 页顶和头部中间都应直接接同一支黑底，纸面上沿走到标题栏正中时才切换成两色边界。
         ApplyWash(0, force: true);
@@ -1110,15 +1095,10 @@ public sealed partial class DetailPage : Page, IShellContent
         ApplyWash(halfOffset, force: true);
         var (halfOk, halfHow) = ScrimPaint();
 
-        var paperOk = true;
-        var paperHow = "沉浸档不画纸面渐变";
-        if (!showcase)
-        {
-            var paperHalfOffset = paperTop + (TitleWash.ActualHeight / 2);
-            var paperHalf = DetailHero.PaperCover(paperHalfOffset, paperTop, TitleWash.ActualHeight);
-            ApplyWash(paperHalfOffset, force: true);
-            (paperOk, paperHow) = PaperPaint(paperHalf, tail, sheet);
-        }
+        var paperHalfOffset = paperTop + (TitleWash.ActualHeight / 2);
+        var paperHalf = DetailHero.PaperCover(paperHalfOffset, paperTop, TitleWash.ActualHeight);
+        ApplyWash(paperHalfOffset, force: true);
+        var (paperOk, paperHow) = PaperPaint(paperHalf, tail, sheet);
         PaintWash(force: true);
 
         // 外壳那一层：有图就一层都不该有，见上面那段和 SyncTitleInk。
@@ -1869,10 +1849,9 @@ public sealed partial class DetailPage : Page, IShellContent
     {
         OtherInfoLine.Inlines.Clear();
 
-        // 沉浸档这张卡没有卡面可垫（2026-11-14 用户令「改为去掉其他信息的背景卡片」）：这一行和表里一样
-        // 换成压在图上那套浅墨，否则主题的暗墨落在一张剧照上几乎读不出来。纸面档仍是原来的层次。
-        // 高对比度仍让给系统前景（那一档不着材质，也不该拿浅墨去猜底色）。
-        var scrim = ViewModel.Showcase;
+        // 商店版式「其他信息」回到主题自己的暗墨层次（沉浸档的压图浅墨随模式退役）。
+        // 高对比度仍让给系统前景。
+        const bool scrim = false;
         var forced = _actionAccessibility.HighContrast
             ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : (Color?)null;
@@ -2079,28 +2058,19 @@ public sealed partial class DetailPage : Page, IShellContent
     /// </summary>
     private void OnBodySizeChanged(object sender, SizeChangedEventArgs e)
     {
-        // 这两个数是「窗口在变形态」的证据：宽高都写完之后由 DetailPage.Showcase.cs 一次结算。
-        // 写的过程中 Showcase 的通知先压住，免得拿写到一半的数去翻面。
-        _sizing = true;
-        try
-        {
-            ViewModel.Viewport = Body.ActualHeight;
+        // 宽高都写完之后由 SettleShowcase 一次结算；沉浸模式退役后不再有压住通知的结算门。
+        ViewModel.Viewport = Body.ActualHeight;
 
-            // 同一趟量的另一个数：这一页有多宽。紧凑版式换不换（DetailHero.IsCompact）、背景那一张画多高
-            // （DetailViewModel.PictureHeight）都问它 —— 「多宽」只有布好的版面知道。窗口真实宽另记一份：
-            // 右侧剧照／预告与窗口右边缘之间的空隙要跟着窗口加大（见 DetailViewModel.WindowWidth），
-            // 2026-11-17 起内容列也按这个宽排、由整列留白收窄。
-            ViewModel.PageWidth = Body.ActualWidth;
-            ViewModel.WindowWidth = Body.ActualWidth;
-            // 卡片与侧边栏／窗口边的间距要看整扇窗口（含侧栏）：「窗口最宽时 300」按 2K 最大化 2560 判，
-            // 侧栏拖宽只收窄内容列，不该让这个判定跟着缩水。
-            var fullWidth = XamlRoot?.Size.Width ?? 0;
-            if (fullWidth > 0) ViewModel.FullWindowWidth = fullWidth;
-        }
-        finally
-        {
-            _sizing = false;
-        }
+        // 同一趟量的另一个数：这一页有多宽。紧凑版式换不换（DetailHero.IsCompact）、背景那一张画多高
+        // （DetailViewModel.PictureHeight）都问它 —— 「多宽」只有布好的版面知道。窗口真实宽另记一份：
+        // 右侧剧照／预告与窗口右边缘之间的空隙要跟着窗口加大（见 DetailViewModel.WindowWidth），
+        // 2026-11-17 起内容列也按这个宽排、由整列留白收窄。
+        ViewModel.PageWidth = Body.ActualWidth;
+        ViewModel.WindowWidth = Body.ActualWidth;
+        // 卡片与侧边栏／窗口边的间距要看整扇窗口（含侧栏）：「窗口最宽时 300」按 2K 最大化 2560 判，
+        // 侧栏拖宽只收窄内容列，不该让这个判定跟着缩水。
+        var fullWidth = XamlRoot?.Size.Width ?? 0;
+        if (fullWidth > 0) ViewModel.FullWindowWidth = fullWidth;
 
         SettleShowcase();
         SyncCornerScale();
@@ -2194,17 +2164,6 @@ public sealed partial class DetailPage : Page, IShellContent
     {
         var artwork = ViewModel.BackdropShown;
 
-        // 沉浸档（开关开启、宽窗、电影/剧/季、有背景图）：正文那张纸整块让开，任何时候都没有纸面往标题栏上盖 ——
-        // 整条一直是尾部那道半透明黑上的浅墨。纸面接管的三个阶段（3、4 和那道硬边渐变）在这一档都不存在。
-        if (ViewModel.Showcase)
-        {
-            _paperCover = 0;
-            _paintPhase = 2;
-            SyncTitleInk(0);
-            TitleWash.Background = HeroTail.Background;
-            return;
-        }
-
         var paperTop = PaperOffset();
         var paperCover = artwork
             ? DetailHero.PaperCover(offset, paperTop, TitleWash.ActualHeight)
@@ -2283,9 +2242,7 @@ public sealed partial class DetailPage : Page, IShellContent
     {
         _washedInk = DetailHero.WashedOver(paperCover, _washedInk);
 
-        _actions?.SetTitleStrip(PlainMode ? TitleStrip.PagePainted : !ViewModel.BackdropShown
-            ? TitleStrip.Plain
-            : _washedInk ? TitleStrip.PagePainted : TitleStrip.OnScrim);
+        _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
 
     private void OnStateConfirmed(CardAction action, bool compact)

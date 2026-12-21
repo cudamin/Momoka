@@ -19,7 +19,6 @@ internal sealed partial class ShellNavigationProbe
         foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
         {
             using var fixture = CreateFixture();
-            fixture.Settings.Ui.EnableImmersive = true;
             var movie = new EmbyItem
             {
                 Id = "movie",
@@ -293,25 +292,20 @@ internal sealed partial class ShellNavigationProbe
             page = (DetailPage)frame.Content;
             page.AttachWindow(_window!);
             await UntilAsync(() => page.IsReady);
-            foreach (var immersive in new[] { false, true })
+            // 2026-12-21 沉浸模式退役：只量商店版式。
+            foreach (var width in new[] { 1280, 760 })
             {
-                fixture.Settings.Ui.EnableImmersive = immersive;
-                typeof(DetailPage).GetMethod("ApplyAppearance", System.Reflection.BindingFlags.Instance
-                    | System.Reflection.BindingFlags.NonPublic)!.Invoke(page, null);
-                foreach (var width in new[] { 1280, 760 })
-                {
-                    await ResizeResponsiveAsync(page, width, 900);
-                    await LayoutAsync(page);
-                    var anchor = Get<Button>(page, width < 820 ? "CompactExtrasButton" : "ColumnExtrasButton");
-                    Require(anchor.Visibility == Visibility.Collapsed && page.ViewModel.ContinueVisibility == Visibility.Visible,
-                        "空单集仍显示花絮入口或收起了连播");
-                    var continuePlay = page.ViewModel.ContinuePlay;
-                    var before = reads;
-                    await page.ShowExtrasAsync(anchor);
-                    Require(reads == before && page.ViewModel.ContinuePlay == continuePlay && fixture.Actions.Plays == 0,
-                        "隐藏入口仍读取内容、切换连播或起播");
-                    await SaveProbeScreenAsync($"detail-extras-empty-episode-{immersive}-{width}-screen.png");
-                }
+                await ResizeResponsiveAsync(page, width, 900);
+                await LayoutAsync(page);
+                var anchor = Get<Button>(page, width < 820 ? "CompactExtrasButton" : "ColumnExtrasButton");
+                Require(anchor.Visibility == Visibility.Collapsed && page.ViewModel.ContinueVisibility == Visibility.Visible,
+                    "空单集仍显示花絮入口或收起了连播");
+                var continuePlay = page.ViewModel.ContinuePlay;
+                var before = reads;
+                await page.ShowExtrasAsync(anchor);
+                Require(reads == before && page.ViewModel.ContinuePlay == continuePlay && fixture.Actions.Plays == 0,
+                    "隐藏入口仍读取内容、切换连播或起播");
+                await SaveProbeScreenAsync($"detail-extras-empty-episode-{width}-screen.png");
             }
             hasExtra = true;
             await page.ViewModel.ReloadAsync();

@@ -58,18 +58,14 @@ internal static partial class DetailActionReadinessTests
             CheckCornerChange(f, () => Scale(1280d), "还原倍率");
             Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
         });
-        Test("艺术图通知：背景与商店模式切换仍成对通知并重算高度", () =>
+        Test("艺术图通知：背景值变更仍成对通知并重算高度", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 1600d);
             foreach (var art in new[] { false, true })
                 CheckCornerChange(f, () => SetCornerValue(f, "HeroArt", art), "背景 " + art);
-            foreach (var immersive in new[] { false, true })
-                CheckCornerChange(f, () =>
-                {
-                    f.Ui.EnableImmersive = immersive;
-                    f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-                }, "沉浸 " + immersive);
+            // 2026-12-21 沉浸模式退役：不再有显示模式开关可切，外观刷新保持同一状态且不改变通知口径。
+            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
         });
     }
 

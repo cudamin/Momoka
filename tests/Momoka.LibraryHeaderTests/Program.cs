@@ -170,7 +170,7 @@ internal static class Program
                     Assert.Equal(new Thickness(0, 0, inset, 32), group.Margin);
             }
         });
-        Test("字母栏跟随商店页边距并为卡片让位，切换沉浸和搜索时恢复原布局", () =>
+        Test("字母栏跟随商店页边距并为卡片让位，隐藏与搜索时恢复原布局", () =>
         {
             var page = new LibraryPage { XamlRoot = new XamlRoot { Size = (720, 800) } };
             page.ViewModel.AlphaVisibility = Visibility.Visible;
@@ -188,17 +188,11 @@ internal static class Program
             Assert.Equal(0d, page.TableScroll.Margin.Right);
             Assert.Equal(73d, page.CardWall.Padding.Right);
 
-            page.Ui.EnableImmersive = true;
-            page.Apply();
-            Assert.Equal(new Thickness(32, 28, 32, 28), page.PageRoot.Margin);
-            Assert.Equal(18d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
-            Assert.Equal(56d, page.CardWall.Padding.Right);
-            Assert.Equal(0d, page.TableScroll.Margin.Right);
-            Assert.Equal(20d, page.FavoritesGroups.Margin.Right);
-
-            page.Ui.EnableImmersive = false;
+            // 2026-12-21 沉浸模式退役：字母栏始终跟随商店页边距，不再有显示模式分支。
             page.ViewModel.AlphaVisibility = Visibility.Collapsed;
             page.Apply();
+            page.ApplyGridView();
+            Assert.Equal(new Thickness(35, 28, 35, 28), page.PageRoot.Margin);
             Assert.Equal(35d, page.CardWall.Padding.Right);
             page.Apply(search: true);
             Assert.Equal(new Thickness(32, 40, 32, 28), page.PageRoot.Margin);

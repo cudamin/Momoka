@@ -10,73 +10,25 @@ public sealed partial class SettingsViewModel
     private SettingSection DetailAppearanceCard()
     {
         var ui = Settings.Ui;
-        // 显示模式排在按钮底色前面（2026-11-11 用户令）：它决定下面几组在不在，先说它，再列从属于它的行。
+        // 2026-12-21 用户令「移除沉浸模式和相关代码」：显示模式选择与只属于沉浸模式的按钮底色、背景亚克力
+        // 参数行一并退役，商店模式成为唯一版式；「右上角显示」原样保留。
+        // 2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示艺术图的功能。做个选择框，选择
+        // 背景图/预告 或者 艺术图」：选艺术图时预告片卡里的「详情页自动播放」跟着收起
+        // （RefreshTrailerApplicability）。
         var rows = new List<SettingRow>
         {
-            Choice("详情页显示模式", new[] { ("沉浸模式", true), ("商店模式", false) },
-                () => ui.EnableImmersive,
-                value => ui.EnableImmersive = value,
-                "沉浸模式使用标题栏导航；商店模式使用侧边栏和居中搜索框，并立即切换电影、剧、季、单集与 MoviePilot 详情布局，"
-                    + "按钮与选择框换成固定材质，下面两组参数随之收起。",
-                after: () =>
-                {
-                    ShellPrefs.ApplyAppearance(ui);
-                    RefreshDetailAppearance();
-                    // 预告片卡里「详情页自动播放」跟着这一行让位：显示模式翻面后也要重算一次。
-                    RefreshTrailerApplicability();
-                })
-        };
-        // 商店模式的按钮与选择框改用页面自己的固定材质，这一整组参数在那一档不生效，整组收起；
-        // 收起只影响显示，用户调好的值留在设置里，切回沉浸模式照旧回来。
-        // 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，
-        // 「半透明叠层／亚克力」二选一与两条亚克力浓度一并退役，设置页只留颜色与底色浓度。
-        if (ui.EnableImmersive)
-        {
-            rows.Add(AppearanceColorRow("按钮与选择框颜色", false, ui,
-                "半透明叠层那层底色的 RGB；浓度在下一行。"));
-            rows.Add(Slider("按钮与选择框底色不透明度（%）", 0, 100, 0.01,
-                () => ui.ControlBackgroundOpacity, value => ui.ControlBackgroundOpacity = value,
-                "出厂 39.25%（那层中灰底的浓度）。0 常态完全透明，100 完全不透明；悬停与按下保留反馈。",
-                after: () => ShellPrefs.ApplyAppearance(ui)));
-            rows.AddRange(
-            [
-                AppearanceColorRow("背景亚克力色调", true, ui,
-                    "背景图那层亚克力的染色颜色（TintColor）；换图不跟着变。"),
-                Slider("背景染色不透明度（%）", 0, 100, 1,
-                    () => ui.BackdropTintOpacity, value => ui.BackdropTintOpacity = value,
-                    "背景亚克力的 TintOpacity：染色层压得多浓。",
-                    after: () => ShellPrefs.ApplyAppearance(ui)),
-                Slider("背景明暗不透明度（%）", 0, 100, 1,
-                    () => ui.BackdropTintLuminosityOpacity, value => ui.BackdropTintLuminosityOpacity = value,
-                    "背景亚克力的 TintLuminosityOpacity：图上的明暗透上来多少。",
-                    after: () => ShellPrefs.ApplyAppearance(ui))
-            ]);
-        }
-        else
-        {
-            // 2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示艺术图的功能。做个选择框，选择
-            // 背景图/预告 或者 艺术图」：只在商店模式那一档出现，它说的就是右上角那一格摆什么。选艺术图时
-            // 预告片卡里的「详情页自动播放」跟着收起（RefreshTrailerApplicability）。
-            rows.Add(Choice("右上角显示", new[] { ("背景图/预告", false), ("艺术图", true) },
+            Choice("右上角显示", new[] { ("背景图/预告", false), ("艺术图", true) },
                 () => ui.StoreCornerArt, value => ui.StoreCornerArt = value,
-                "商店宽版式的媒体详情页右上角：有背景图或缩略图时按此选择背景图/预告或艺术图；商店模式没有背景图来源时自动回退到艺术图，"
+                "宽版式的媒体详情页右上角：有背景图或缩略图时按此选择背景图/预告或艺术图；没有背景图来源时自动回退到艺术图，"
                     + "不改变设置。背景图/预告档有预告片时自动播放；窄窗口没有这一角。",
                 after: () =>
                 {
                     ShellPrefs.ApplyAppearance(ui);
                     RefreshTrailerApplicability();
-                }));
-        }
+                })
+        };
         return new SettingSection("界面", "详情页外观",
-            "调整媒体库详情页的显示模式、按钮底色与背景图亚克力。", rows);
-    }
-
-    private void RefreshDetailAppearance()
-    {
-        var section = Sections.FirstOrDefault(card => card.Title == "详情页外观");
-        if (section is null) return;
-        foreach (var color in section.Rows.OfType<SettingColorRow>()) color.CancelEdit();
-        section.UpdateRows(DetailAppearanceCard().Rows);
+            "调整媒体库详情页右上角的显示内容。", rows);
     }
 
     /// <summary>
@@ -99,22 +51,6 @@ public sealed partial class SettingsViewModel
                 value => ui.HideCastWithoutPortrait = value,
                 after: () => ShellPrefs.ApplyDetailCast(ui))
         ]);
-    }
-
-    private SettingColorRow AppearanceColorRow(string label, bool backdrop, UiSettings ui, string? note = null)
-    {
-        var row = new SettingColorRow(label,
-            note ?? "拾色器、预设或六位 HEX；完成保存，取消或点击外部恢复原色。",
-            backdrop ? ui.BackdropColor : ui.ControlBackgroundColor,
-            value =>
-            {
-                if (backdrop) ui.BackdropColor = value;
-                else ui.ControlBackgroundColor = value;
-            }, Save);
-        row.ConfigureConfirmation(backdrop ? UiSettings.DefaultBackdropColor : UiSettings.DefaultControlBackgroundColor,
-            value => ShellPrefs.SetAppearanceColorPreview(backdrop, value, ui),
-            () => ShellPrefs.SetAppearanceColorPreview(backdrop, null, ui));
-        return row;
     }
 
     private IReadOnlyList<SettingSection> DetailLayoutCards()
