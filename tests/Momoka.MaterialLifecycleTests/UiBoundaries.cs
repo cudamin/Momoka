@@ -508,11 +508,6 @@ namespace Microsoft.UI.Xaml.Controls
             "Background", typeof(Brush), typeof(Control), new PropertyMetadata(null));
         public Brush? Background { get => GetValue(BackgroundProperty) as Brush; set => SetValue(BackgroundProperty, value); }
         public Brush? Foreground { get; set; }
-    }
-    public sealed class MenuFlyoutPresenter : Control
-    {
-        public static readonly DependencyProperty SystemBackdropProperty = DependencyProperty.RegisterAttached(
-            "SystemBackdrop", typeof(SystemBackdrop), typeof(MenuFlyoutPresenter), new PropertyMetadata(null));
         private RoutedEventHandler? _loaded;
         private RoutedEventHandler? _unloaded;
         public bool IsLoaded { get; private set; }
@@ -520,9 +515,15 @@ namespace Microsoft.UI.Xaml.Controls
         public int UnloadedHandlerCount => _unloaded?.GetInvocationList().Length ?? 0;
         public event RoutedEventHandler Loaded { add => _loaded += value; remove => _loaded -= value; }
         public event RoutedEventHandler Unloaded { add => _unloaded += value; remove => _unloaded -= value; }
-        public SystemBackdrop? SystemBackdrop { get => GetValue(SystemBackdropProperty) as SystemBackdrop; set => SetValue(SystemBackdropProperty, value); }
         public void Load() { IsLoaded = true; _loaded?.Invoke(this, new()); }
         public void Unload() { IsLoaded = false; _unloaded?.Invoke(this, new()); }
         public void DelayedUnload() => _unloaded?.Invoke(this, new());
     }
+    public sealed class MenuFlyoutPresenter : Control
+    {
+        public static readonly DependencyProperty SystemBackdropProperty = DependencyProperty.RegisterAttached(
+            "SystemBackdrop", typeof(SystemBackdrop), typeof(MenuFlyoutPresenter), new PropertyMetadata(null));
+        public SystemBackdrop? SystemBackdrop { get => GetValue(SystemBackdropProperty) as SystemBackdrop; set => SetValue(SystemBackdropProperty, value); }
+    }
+    public sealed class FlyoutPresenter : Control { }
 }

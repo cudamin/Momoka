@@ -438,6 +438,47 @@ internal static class Program
             Assert.True(ReferenceEquals(secondConfig, backdrop.ConfigurationFor(second)));
             backdrop.Disconnect(second);
         });
+        Case("实色层：弹幕FlyoutPresenter按显式Backdrop绘制并随主题/失败回退", () =>
+        {
+            var backdrop = new DetailMenuBackdrop(); var target = new MaterialTarget(); backdrop.Connect(target, new());
+            var foreground = new SolidColorBrush(Colors.White);
+            var presenter = new FlyoutPresenter { Foreground = foreground };
+            DetailMenuSurface.SetBackdrop(presenter, backdrop);
+            DetailMenuSurface.SetEnabled(presenter, true);
+            Assert.Equal(1, presenter.LoadedHandlerCount); Assert.Equal(0, presenter.PropertyCallbackCount);
+            presenter.Load(); presenter.Load();
+            Assert.Equal((byte)0, Background(presenter).A);
+            Assert.True(ReferenceEquals(foreground, presenter.Foreground));
+            MaterialFaults.AcrylicAddResult = false;
+            var failedTarget = new MaterialTarget(); backdrop.Connect(failedTarget, new());
+            Assert.Equal((byte)255, Background(presenter).A);
+            ThemeHost.Apply(ThemeHost.Palette(4, alpha: 40));
+            Assert.Equal(ThemeHost.ToColor(ThemeHost.Current.Colors.SurfaceAlt.WithAlpha(255)), Background(presenter));
+            presenter.Unload();
+            DetailMenuSurface.SetEnabled(presenter, false);
+            Assert.Equal(0, presenter.LoadedHandlerCount); Assert.Equal(0, presenter.UnloadedHandlerCount);
+            Assert.Null(presenter.Background);
+            backdrop.Disconnect(failedTarget); backdrop.Disconnect(target);
+        });
+        Case("实色层：弹幕FlyoutPresenter未挂材质时保守实色，更换Backdrop同步新绑定", () =>
+        {
+            var presenter = new FlyoutPresenter(); presenter.Load();
+            DetailMenuSurface.SetEnabled(presenter, true);
+            Assert.Equal((byte)255, Background(presenter).A); Assert.Equal(0, presenter.PropertyCallbackCount);
+            var first = new DetailMenuBackdrop(); var firstTarget = new MaterialTarget(); first.Connect(firstTarget, new());
+            DetailMenuSurface.SetBackdrop(presenter, first);
+            Assert.Equal((byte)0, Background(presenter).A);
+            MaterialFaults.AcrylicAddResult = false;
+            var second = new DetailMenuBackdrop(); var secondTarget = new MaterialTarget(); second.Connect(secondTarget, new());
+            DetailMenuSurface.SetBackdrop(presenter, second);
+            Assert.Equal((byte)255, Background(presenter).A);
+            var replacement = new SolidColorBrush(Colors.White); presenter.Background = replacement;
+            first.Disconnect(firstTarget);
+            Assert.True(ReferenceEquals(replacement, presenter.Background));
+            DetailMenuSurface.SetEnabled(presenter, false);
+            Assert.True(ReferenceEquals(replacement, presenter.Background));
+            presenter.Unload(); second.Disconnect(secondTarget);
+        });
         Case("菜单属性订阅失败不穿透Loaded，再次加载可恢复", () =>
         {
             var presenter = new MenuFlyoutPresenter();
@@ -451,7 +492,7 @@ internal static class Program
         return TestHarness.Run();
     }
 
-    private static Color Background(MenuFlyoutPresenter presenter) => ((SolidColorBrush)presenter.Background!).Color;
+    private static Color Background(Control presenter) => ((SolidColorBrush)presenter.Background!).Color;
     private static void Case(string name, Action action) => Test(name, () =>
     {
         MaterialFaults.Reset();

@@ -204,6 +204,27 @@ internal static class AcrylicControlsTests
             Assert.False(style.Elements().Any(row => (string?)row.Attribute("Property") == "Template"));
             Assert.True(style.Descendants().Any(row => row.Name.LocalName == "DetailMenuBackdrop"));
         });
+        Test("播放菜单：右键/音轨/字幕/剧集/版本与弹幕设置沿用详情更多菜单表面", () =>
+        {
+            var page = Read("Views/PlayerPage.xaml");
+            var resources = page.Root!.Element(Xaml + "UserControl.Resources")!;
+            var menu = Resource(resources, "PlayerMenuPresenterStyle");
+            Assert.Equal("{StaticResource EgDetailMenuPresenterStyle}", (string?)menu.Attribute("BasedOn"));
+            Assert.False(menu.Elements(Xaml + "Setter").Any());
+            var danmaku = Resource(resources, "PlayerDanmakuPresenterStyle");
+            Assert.Equal("{StaticResource DefaultFlyoutPresenterStyle}", (string?)danmaku.Attribute("BasedOn"));
+            Assert.Equal("{ThemeResource DesktopAcrylicTransparentBrush}", Setter(danmaku, "Background"));
+            Assert.Equal("True", Setter(danmaku, "local:DetailMenuSurface.Enabled"));
+            Assert.Equal("{StaticResource PlayerMenuBackdrop}", Setter(danmaku, "local:DetailMenuSurface.Backdrop"));
+            Assert.Equal("{ThemeResource EgBorderBrush}", Setter(danmaku, "BorderBrush"));
+            Assert.Equal("{StaticResource OverlayCornerRadius}", Setter(danmaku, "CornerRadius"));
+            var backdrop = Resource(resources, "PlayerMenuBackdrop");
+            Assert.Equal("DetailMenuBackdrop", backdrop.Name.LocalName);
+            Assert.Equal("8", Resource(Read("Theme/Styles.xaml").Root!, "OverlayCornerRadius").Value);
+            Assert.Contains("SystemBackdrop = (SystemBackdrop)Resources[\"PlayerMenuBackdrop\"]",
+                Source("Views/PlayerPage.Danmaku.cs"));
+            Assert.False(ReferenceEquals(menu, danmaku));
+        });
         Test("详情背景：阅读遮罩保持单层，底部独立收向主题底色", () =>
         {
             var page = Read("Views/DetailPage.xaml");
