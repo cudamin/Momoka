@@ -48,7 +48,7 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreBackdrop.Height = MediaViewModel.StoreBackdropHeight;
         StoreBackdrop.Width = MediaViewModel.StoreBackdropWidth;
         StoreBackdrop.Margin = MediaViewModel.StorePreviewMargin;
-        // 环境底和剧照同高，剧情第一行越过图底后可向右延展。
+        // 环境底和剧照同高，剧情首行中线进入图高 90% 的底部边缘渐变带后可向右延展（2026-12-21）。
         StoreAmbient.Height = MediaViewModel.StoreAmbientHeight;
         StoreAmbient.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;
         UpdateOverviewWidth();
