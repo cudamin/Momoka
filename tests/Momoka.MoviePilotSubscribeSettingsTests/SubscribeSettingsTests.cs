@@ -1068,12 +1068,13 @@ internal static class SubscribeSettingsTests
         Test("订阅详情仅在商店宽版给右侧画面留位，窄窗和沉浸档不留空行", () =>
         {
             using var vm = new MoviePilotMediaViewModel { Immersive = false, HeroBandHeight = 250, Backdrop = new() };
-            foreach (var width in new[] { 1023, 1024, 1025, 760, 1200 })
+            // 2026-12-21 宽窄断点降到 819.2：819 仍是窄窗，819.2 起给右侧画面留位。
+            foreach (var width in new[] { 760, 819, 819.2, 820, 1023, 1024, 1025, 1200 })
             {
                 vm.PageWidth = width;
                 var gap = Math.Max(0, vm.StoreBackdropHeight + DetailHero.StorePreviewGap - vm.HeroBandHeight);
                 Check.True(gap > 0, "夹具须覆盖画面高过正文的情况");
-                Check.Equal(width < 1024 ? 0d : Math.Round(gap), vm.StoreTailHeight);
+                Check.Equal(width < DetailHero.StoreWideFloor ? 0d : Math.Round(gap), vm.StoreTailHeight);
             }
             vm.Immersive = true;
             Check.Equal(0d, vm.StoreTailHeight);

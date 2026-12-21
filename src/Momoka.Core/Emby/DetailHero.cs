@@ -28,11 +28,18 @@ public static class DetailHero
     /// （1280 级及更宽）都留在宽版式；窄档只在真正放不下右侧视口时才出现。
     /// </para>
     /// <para>
+    /// 2026-12-21 用户令「降低窄窗模式的触发阈值，使界面需要缩得更窄才会进入窄窗模式（即更晚、更难触发窄窗
+    /// 布局）」：取 1024 × 80% = 819.2，与 2026-11-08 用户令「窄窗口的触发阈值调更窄一些，改为当前数值的
+    /// 百分之八十」同一取法（同 <see cref="CompactFloor"/>），留小数不取整。页宽到 819.2 仍是宽版式，
+    /// 窄过它才切整幅背景 + 亚克力的窄窗；1024 及更宽的表现不变，原来 820～1023 会误进窄档的那一段
+    /// 现在继续按宽版式排。
+    /// </para>
+    /// <para>
     /// 同一档起两侧留白也换成 96（见 <see cref="StorePageInset"/>）：宽版式的内容列因此比窄档的 56 再往右
     /// 让一截，正是用户那句「触发时往右移一点点」；2026-11-15 起三档一起加宽，让开侧栏和窗口边。
     /// </para>
     /// </summary>
-    public const double StoreWideFloor = 1024;
+    public const double StoreWideFloor = 819.2;
 
     /// <summary>
     /// 商店剧照／预告视口与内容右沿之间留的那道空隙（2026-11-15 用户令「收窄窗口时候自动向右上角缩小，
@@ -304,9 +311,25 @@ public static class DetailHero
     public static double StoreBackdropHeight(double width, double heroHeight) => width is > 0 and < StoreWideFloor
         ? Math.Max(420, double.IsFinite(heroHeight) ? heroHeight : 0) : StorePictureHeight(width, 9d / 16);
 
-    /// <summary>剧照底部已渐隐，首行中线到达图底就可以利用右侧空间。尚未排版或无图时保留原宽。</summary>
+    /// <summary>
+    /// 商店背景图底部边缘渐变带的起点（占整张图高的比例）：图高 80% 起剧照与环境底都已淡到半透明以下，
+    /// 底部 20% 就是那道边缘渐变带。
+    /// <para>
+    /// 2026-12-21 用户令「提高商店模式剧情说明向右延申的阈值，允许该说明文字向右延伸并覆盖在背景图下方的
+    /// 边缘渐变区域上」：触发线从原来的图底（图高 100%）上移到图高 80% 处 —— 首行中线一进入底部 20% 的
+    /// 边缘渐变带就放宽到正文行长，文字可以提前向右压在已经淡出的渐变上；仍在图高 80% 以上、压着清晰画面
+    /// 时保持原来的 520 窄宽。1240 宽（图底约 428）时首行约 360 起排，正好从渐隐带内开始向右延展。
+    /// </para>
+    /// </summary>
+    public const double OverviewBackdropFadeFrom = 0.8;
+
+    /// <summary>
+    /// 剧照底部边缘已渐隐：首行中线进入底部渐变带（<see cref="OverviewBackdropFadeFrom"/>）就可以利用右侧空间。
+    /// 尚未排版或无图时保留原宽。
+    /// </summary>
     internal static bool OverviewBelowBackdrop(double top, double lineHeight, double pictureBottom) =>
-        top > 0 && lineHeight > 0 && pictureBottom > 0 && top + lineHeight / 2 >= pictureBottom;
+        top > 0 && lineHeight > 0 && pictureBottom > 0
+        && top + lineHeight / 2 >= pictureBottom * OverviewBackdropFadeFrom;
 
     /// <summary>
     /// 商店宽版式右上角这一次摆不摆剧照（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示

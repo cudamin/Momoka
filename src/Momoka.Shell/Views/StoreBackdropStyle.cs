@@ -10,6 +10,7 @@ namespace Momoka.Shell.Views;
 internal static class StoreBackdropStyle
 {
     // 两页的环境底都和剧照同高，预告接替剧照时仍保留。以它为坐标原点，纵向滚动不影响判断。
+    // 2026-12-21 起触发线是图高 80%（底部 20% 边缘渐变带），不再等首行中线越过图底。
     internal static double OverviewWidth(TextBlock text, Grid ambient)
     {
         if (ambient.Visibility == Microsoft.UI.Xaml.Visibility.Visible && ambient.ActualHeight > 0

@@ -79,7 +79,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
             var titleTipChecked = false;
-            foreach (var width in new[] { 1240, 1025, 1024, 1023, 760, 360, 1240 })
+            foreach (var width in new[] { 1240, 1024, 820, 819, 760, 360, 1240 })
             {
                 ResizeProbeClient(width, 900);
                 await WaitDetailPageSizeAsync(page, width, "媒体卡片缩放");
@@ -400,13 +400,19 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");
             // 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：宽版式这一段
-            // （1024～1500，右侧剧照还占着 46% 的那几档）片名栏要真的拿到 StoreTextFloor ——
-            // 第三栏（右上角艺术图）在商店档收起，但 Grid.ColumnSpacing 仍留一格；头图那一行少算
-            // 一道栏距，屏上的片名栏就比保底短 22。
+            // （819.2～1500，右侧剧照还占着 46% 的那几档）片名栏要真的拿到 StoreTextFloor（窄过保底时
+            // 收到页边为止）—— 第三栏（右上角艺术图）在商店档收起，但 Grid.ColumnSpacing 仍留一格；
+            // 头图那一行少算一道栏距，屏上的片名栏就比保底短 22。2026-12-21 断点降到 819.2 后，
+            // 819.2～836 之间整幅内容宽放不下 420，保底由页边钳到 width−2×96−180−44。
             if (page.ViewModel.PageWidth is >= DetailHero.StoreWideFloor and < 1500)
-                Require(Get<StackPanel>(page, "HeroStack").ActualWidth >= DetailHero.StoreTextFloor - 0.5,
+            {
+                var pageWidth = page.ViewModel.PageWidth;
+                var floor = Math.Min(DetailHero.StoreTextFloor,
+                    pageWidth - (2 * DetailHero.StorePageInset(pageWidth)) - DetailHero.StoreCoverColumn - 44);
+                Require(Get<StackPanel>(page, "HeroStack").ActualWidth >= floor - 1.5,
                     $"商店片名栏没有拿到保底宽度：栏 {Get<StackPanel>(page, "HeroStack").ActualWidth:0.##}、"
-                    + $"保底 {DetailHero.StoreTextFloor:0.##}、页宽 {page.ViewModel.PageWidth:0.##}");
+                    + $"保底 {floor:0.##}、页宽 {pageWidth:0.##}");
+            }
             RequireStoreCoverActionAppearance(page);
             // 2026-11-17 用户令「把商店模式下媒体详情页左上角的封面放大一点，让它上方和徽标上方平行，
             // 下方和播放按钮下方平行」：封面盖住右栏从徽标上沿到主播放键下沿这一段。这一页的封面是 400×600
@@ -457,7 +463,7 @@ internal sealed partial class ShellNavigationProbe
                 && continueEntry.Visibility == Visibility.Collapsed,
                 "退出商店模式后操作键没有回到ColumnActions，或连播开关没有收起");
         }
-        // 操作行宽窄与右侧预告的1024断点相互独立，不用IsCompact冒充预告宽窗条件。
+        // 操作行宽窄与右侧预告的819.2断点相互独立，不用IsCompact冒充预告宽窗条件。
         var pictureCorner = Get<Grid>(page, "StoreBackdropContent").CornerRadius;
         var trailerCorner = Get<Grid>(page, "StoreTrailerContent").CornerRadius;
         var expectedCorner = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
