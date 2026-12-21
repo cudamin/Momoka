@@ -19,21 +19,19 @@ internal static class MicaMaterialTests
 
     public static void Register()
     {
-        Test("详情自定义材料探针：三种表面、系统回退与错误背景恢复", () =>
+        Test("详情自定义材料探针：商店卡面单一来源、系统回退与错误背景恢复", () =>
         {
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailCustomization.cs"));
-            Assert.Contains("page.ViewModel.StoreMode ? store", probe);
-            Assert.Contains("page.ViewModel.Showcase && panel.Name == \"InfoPanel\" ? infoFill : fill", probe);
-            Assert.Contains("ReferenceEquals(panel.Background, expected)", probe);
-            // 2026-11-28 起卡片层是半透明 SolidColorBrush（官方 CardBackgroundFillColorDefault 两档白），
-            // 探针比对的是 Color 而不是亚克力的 tint/回退参数。
-            Assert.Contains("private static void RequireDetailPanelSource(SolidColorBrush actual, Brush source)", probe);
-            Assert.Contains("SolidColorBrush expected => actual.Color == expected.Color,", probe);
-            Assert.Contains("var fill = Get<SolidColorBrush>(page, \"_panelFill\")", probe);
-            Assert.Contains("var infoFill = Get<SolidColorBrush>(page, \"_infoCardFill\")", probe);
-            Assert.Contains("RequireDetailPanelMaterials(page, stage + \"错误背景反例\")", probe);
+            Assert.Contains("var store = Get<Border>(page, \"StoreCardMaterialSource\").Background;", probe);
+            Assert.Contains("ReferenceEquals(panel.Background, store)", probe);
+            Assert.Contains("var original = info.Background;", probe);
             Assert.Contains("finally { info.Background = original; }", probe);
+            Assert.Contains("RequireDetailPanelMaterials(page, stage + \"错误背景反例\")", probe);
             Assert.Contains("RequireDetailPanelMaterials(page, stage + \"反例恢复\")", probe);
+            // 2026-12-21 沉浸模式退役：私有面板/信息卡两支画刷与 Showcase 分流判据一并移除。
+            Assert.DoesNotContain("_panelFill", probe);
+            Assert.DoesNotContain("_infoCardFill", probe);
+            Assert.DoesNotContain("ViewModel.Showcase", probe);
             Assert.False(probe.Contains("Require(panel.Background is AcrylicBrush", StringComparison.Ordinal));
             Assert.False(probe.Contains("((AcrylicBrush)originalMaterial)", StringComparison.Ordinal));
         });
@@ -269,10 +267,10 @@ internal static class MicaMaterialTests
             // 2026-11-12 用户令「把媒体详情页的商店模式也改成跟主页一样的」：这两页的底从此就是外壳那块画布
             // （Mica Base ＋ 60% 窗口色，只在 ShellPage.ContentHost 画一次）。从前它们各自铺一块 Mica Alt 把
             // 画布盖掉，同一格设置在主页与详情页是两种底 —— 屏上不报错，只有截图与探针读得出来。
-            foreach (var (file, label, showcase) in new[]
+            foreach (var (file, label, appearance) in new[]
             {
-                ("DetailPage.xaml", "媒体详情页", "DetailPage.Showcase.cs"),
-                ("MoviePilotSubscriptionPage.xaml", "MP 订阅详情页", "MoviePilotSubscriptionPage.Showcase.cs"),
+                ("DetailPage.xaml", "媒体详情页", "DetailPage.Surfaces.cs"),
+                ("MoviePilotSubscriptionPage.xaml", "MP 订阅详情页", "MoviePilotSubscriptionPage.Appearance.cs"),
             })
             {
                 var document = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", file));
@@ -283,7 +281,7 @@ internal static class MicaMaterialTests
                 Assert.True(backdrop is null,
                     $"{label} 又给页面挂了局部材质：{backdrop?.Attribute(Xaml + "Name")?.Value}");
 
-                var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", showcase));
+                var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", appearance));
                 Assert.DoesNotContain("DetailMica.Apply(PlainBackdrop", source, $"{label} 的简洁档又去挂页面级材质了");
             }
         });

@@ -32,10 +32,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// （条＋剩余时间）在画面底下那一块里，绑的是不带版式判据的 <see cref="ResumeVisibility"/>。
     /// </para>
     /// </summary>
-    public Visibility WideProgressVisibility => Show(WideProgressShown);
-
-    /// <summary><see cref="WideProgressVisibility"/> 的 bool 面 —— 带高那头也读它，版面不吃 Visibility。</summary>
-    private bool WideProgressShown => !StoreMode && !IsCompact && PlayTarget?.HasResumePosition == true;
+    public Visibility WideProgressVisibility => Visibility.Collapsed;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WatchedVisibility), nameof(NotWatchedVisibility))]
@@ -83,10 +80,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 商店档那颗连播开关（开关样，2026-11-16 用户参考图「把商店页面的连播开关改为这种」）显不显：
     /// 和药丸那颗同一个判据（电影不画），另加「商店模式」—— 沉浸档仍用药丸按钮。
     /// </summary>
-    public Visibility StoreContinueVisibility => Show(StoreMode && _detail?.Type != EmbyItemType.Movie);
+    public Visibility StoreContinueVisibility => Show(_detail?.Type != EmbyItemType.Movie);
 
-    /// <summary>宽版式那颗药丸连播：商店档让位给开关，只在沉浸档出现（见 <see cref="StoreContinueVisibility"/>）。</summary>
-    public Visibility ColumnContinueVisibility => Show(!StoreMode && _detail?.Type != EmbyItemType.Movie);
+    /// <summary>沉浸模式退役（2026-12-21），原沉浸档药丸连播按钮不再出现。</summary>
+    public Visibility ColumnContinueVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 副标题那一行画的是一行字还是一排点得动的类型：有类型就是后者（见 <see cref="SublineGenres"/>），
@@ -199,25 +196,6 @@ public sealed partial class DetailViewModel : PageViewModel
     private bool IsSeasonPage => _detail?.Type == EmbyItemType.Season;
 
     /// <summary>
-    /// 这一页要不要按「背后铺着一张图」那一档布（<see cref="HeroArt"/> 的判据）—— 两句话：服务器上有没有那张
-    /// 图（<see cref="ItemArtwork.Hero"/> 问标签表的结果），以及集页那一页这次走哪套版式。
-    /// <para>
-    /// 集页的宽版式不铺背景图（2026-09-12「去掉集页面的背景图」）：那一页整段合成在一块板上，铺一张图反而把
-    /// 板糊掉；紧凑版式照铺 —— 「再给集页面的窄窗口加背景图」（2026-10-13），单列版式本来就没有那块板，而
-    /// 参考图上的窄版式头图上正是一张画面。季页和电影、剧两页一直是照 <see cref="ItemArtwork.Hero"/> 问的。
-    /// </para>
-    /// <para>
-    /// 因此这一句读 <see cref="PageWidth"/>（经 <see cref="IsCompact"/>），跨过紧凑断点那一下必须重问一遍 ——
-    /// 那是 <see cref="OnPageWidthChanged"/> 里的 <see cref="SyncBackdrop"/>。四处赋值（<see cref="Attach"/>、
-    /// <see cref="Preview"/>、<see cref="Apply"/> 和这一处）共用这一句，答案分叉的后果是同一页里带高按两档
-    /// 各算各的。
-    /// </para>
-    /// </summary>
-    private bool SpreadsBackdrop(EmbyItem item) =>
-        (ImmersiveEnabled || item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode))
-        && ItemArtwork.Hero(item).Count > 0;
-
-    /// <summary>
     /// Whether 单集 belongs down the page as rows rather than across it as cards. The rule itself is
     /// <see cref="ItemDetail.EpisodesAsList"/>; what is here is only 「asked of this page's own item」.
     /// </summary>
@@ -294,7 +272,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 紧凑版式仍然在（没有板，也没有图的那一档就是它自己当底）。
     /// </para>
     /// </summary>
-    public Visibility HeroPlainVisibility => Show(!BackdropShown && !HeroCard);
+    public Visibility HeroPlainVisibility => Show(!HeroCard);
 
     /// <summary>
     /// 集页整段上方那一块面板显不显 —— 「把集页面上方框的组件框起来」（2026-09-12）。
@@ -319,7 +297,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 显隐和 <c>DetailPage.PaintScrim</c> 的分档，四样一起。
     /// </para>
     /// </summary>
-    public Visibility HeroCardVisibility => Show(HeroCard && !StoreMode);
+    public Visibility HeroCardVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// <see cref="HeroCardVisibility"/> 的布尔那一份 —— 视图在代码里要问它两句：尾部那一块的底色（有板时透明、
@@ -335,10 +313,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 铺图，走的是有图那一档（<c>DetailPage.PaintScrim</c> 把带子的底接成尾部那一支）。
     /// </para>
     /// </summary>
-    public Visibility ScrimVisibility => Show(!HeroCard && !BackdropShown);
+    public Visibility ScrimVisibility => Show(!HeroCard);
 
-    /// <summary>非商店紧凑版式的动作块；商店窄窗仍使用片名下方同一批操作，避免重复四颗键。</summary>
-    public Visibility CompactVisibility => Show(IsCompact && !StoreMode);
+    /// <summary>沉浸模式退役（2026-12-21），原非商店紧凑动作块不再出现。</summary>
+    public Visibility CompactVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 片名那一叠里那排键（<c>DetailPage</c> 标记里的 <c>ColumnActions</c>）显不显 —— 宽版式上它是唯一
@@ -346,7 +324,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 那一截），2026-09-13 电影、剧、季也搬了进来（「排列在封面右边」），带子底下那一行退役。紧凑版式里
     /// 它收着，活交给画面底下那一块（<see cref="CompactVisibility"/>）。
     /// </summary>
-    public Visibility ColumnActionsVisibility => Show(StoreMode || !IsCompact);
+    public Visibility ColumnActionsVisibility => Visibility.Visible;
 
     /// <summary>
     /// 剧名上方那一枚徽标画不画 —— 只问一句：图解出来了没有。
@@ -365,11 +343,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 右上角那张艺术图画不画 —— 电影、剧、集三页仅在沉浸模式画（2026-11-08「沉浸模式下在右上角显示艺术图」，
     /// 从前沉浸档整页站在背景图上，这一角跟着收掉）；没有图、紧凑版式或题栏空间不足时收起。
     /// </summary>
-    public Visibility CornerVisibility => Show(CornerShown);
+    public Visibility CornerVisibility => Visibility.Collapsed;
 
-    /// <summary>同一句话的第二半：带高（<see cref="HeroContent"/>）读的是这个布尔值，不是 <c>Visibility</c>。</summary>
-    private bool CornerShown =>
-        !StoreMode && DetailHero.ShowsCorner(CornerImage is not null, IsCompact, CornerMaxWidth, ItemType);
+    /// <summary>沉浸模式下右上角那张艺术图随模式退役（2026-12-21）；商店版式另有 StoreCornerArtVisibility。</summary>
+    private bool CornerShown => false;
 
     /// <summary>
     /// 页面最底下那张横幅画不画。两句话：图解出来了没有，以及这一页是不是那三种页面之一 —— 用户点的名是「电影
@@ -566,15 +543,16 @@ public sealed partial class DetailViewModel : PageViewModel
     public partial bool OverviewTrimmed { get; set; }
 
     /// <summary>
-    /// 简洁模式固定两行并通过原生提示阅读全文；其余版式四行或展开后的不限行数。
+    /// 商店模式固定两行并通过原生提示阅读全文。
     /// </summary>
-    public int OverviewMaxLines => StoreMode ? 2 : Expanded ? 0 : CollapsedLines;
+    public int OverviewMaxLines => 2;
 
-    public TextTrimming OverviewTrimming => !StoreMode && Expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+    public TextTrimming OverviewTrimming => TextTrimming.CharacterEllipsis;
 
     public string ReadMoreText => Expanded ? UiText.Translate("收起") : UiText.Translate("阅读更多");
 
-    public Visibility ReadMoreVisibility => Show(!StoreMode && !string.IsNullOrWhiteSpace(Overview) && (OverviewTrimmed || Expanded));
+    /// <summary>沉浸模式退役（2026-12-21），「阅读更多」只在原沉浸/纸面档出现，现已收起。</summary>
+    public Visibility ReadMoreVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 简介那一块整块的显隐 —— 简介和导演两行都空的时候收起来。
@@ -585,9 +563,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 只按简介判。
     /// </para>
     /// </summary>
-    public Visibility OverviewVisibility => Show(
-        !string.IsNullOrWhiteSpace(Overview)
-        || !StoreMode && !string.IsNullOrWhiteSpace(Directors));
+    public Visibility OverviewVisibility => Show(!string.IsNullOrWhiteSpace(Overview));
 
     // ---------------------------------------------------------------- 单集列表、三条卡片带与媒体信息
 
@@ -705,10 +681,9 @@ public sealed partial class DetailViewModel : PageViewModel
     public Visibility SimilarVisibility => Show(CardVisible("similar") && SimilarShelf is { Cards.Count: > 0 });
 
     /// <summary>
-    /// 导演说明行只属于沉浸模式（2026-11-17 用户令「去掉商店模式导演哪一行」）；商店模式里导演
-    /// 只在演职人员那一排出面，且排第一。
+    /// 导演说明行只属于已退役的沉浸模式（2026-12-21）；商店模式里导演只在演职人员那一排出面，且排第一。
     /// </summary>
-    public Visibility DirectorsVisibility => Show(!StoreMode && !string.IsNullOrWhiteSpace(Directors));
+    public Visibility DirectorsVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 其他信息那一块板画不画。表和那一行只要有一样有内容就画：电影、剧、集三页都是表加那一行（剧页的表

@@ -16,7 +16,6 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeFoldThresholdAsync()
     {
         using var fixture = CreateFixture();
-        fixture.Settings.Ui.EnableImmersive = true;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Full;
         await fixture.SelectAsync();
         var libraries = HomePosterLibraries(fixture, "fold-library-", 3);

@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-21 移除沉浸模式与相关代码
+
+- **用户令与范围。** 用户令「移除沉浸模式和相关代码并备份」。经确认彻底移除沉浸模式及专属代码：删除设置 → 界面 →「详情页外观」的「详情页显示模式」选择与 `UiSettings.EnableImmersive`（旧 `settings.json` 的 `EnableImmersive`／`SidebarMode` 键读入时忽略、保存不再写出）；外壳固定侧栏版式，主页轮播固定商店圆角留白，详情与 MoviePilot 订阅详情固定商店版式与固定薄表面按钮（主播放键强调面）；删除 `DetailHero` 沉浸判定、`DetailPage.Showcase.cs`／`MoviePilotSubscriptionPage.Showcase.cs`（拆出 `DetailPage.Surfaces.cs`、`MoviePilotSubscriptionPage.Appearance.cs`）以及沉浸专用探针、测试与设置文案；保留登录页「沉浸光幕」。
+- **提交与备份。** 工作分支 `remove-immersive-mode`，改动提交 `778b89f9`（基线 `83f55d66`），起初按偏好未合并 master、未推送，随后按用户令合并入本地 `master`（`--no-ff`，未推送，分支保留）；改动前基线建备份分支 `backup/immersive-mode-20261221` 与标签 `backup-immersive-mode-20261221`。外置备份 `C:\Users\89400\Momoka-backup-immersive-20261221`：`baseline\`（基线 src/tests/docs 全量 2580 文件）、`originals\`（100 个被改／删原文件）、`changes.patch`、`manifest.txt`、`Momoka-immersive-20261221.zip`（2688 条目，14,099,251 字节，SHA-256 `A47B3B2251E0726EC2845CF72C611B560AA08E250C5F337823C5464F8CC452AE`）。
+- **验证。** `Momoka.sln` Release 构建 0 警告 0 错误；Shell 默认探针版与 `-p:MomokaProbes=false` 精简版 Release 各 0 警告 0 错误；`Momoka.Tests` **5917/5917**；`Momoka.PageContractTests` **549/549**；`Momoka.MoviePilotSubscribeSettingsTests` **85/85**；`Momoka.HomeFoldCompletionTests` **142/142**；`Momoka.LibraryHeaderTests` **23/23**；`Momoka.DetailStickyHeaderTests` **106/106**；`Momoka.SidebarPreviewTests` **78/78**；`Momoka.SettingsDeferredSaveTests` **24/24**；`Momoka.AppearanceOpacityTests` **67/67**。`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题、`check-diff.ps1` 通过。
+- **合并与合并后验证。** 按用户令「合并」将 `remove-immersive-mode` 以 `--no-ff` 合入本地 `master`（未推送，分支、标签与备份保留）；仅 `PROGRESS.md` 一处冲突，保留双方条目解决。合并后 `Momoka.sln` Release 构建 0 警告 0 错误；`Momoka.Tests` **5920/5920**、`Momoka.PageContractTests` **550/550**、`Momoka.SidebarPreviewTests` **78/78**、`HomeFoldCompletionTests` 142/142、`LibraryHeaderTests` 23/23、`DetailStickyHeaderTests` 106/106、`MoviePilotSubscribeSettingsTests` 85/85、`SettingsDeferredSaveTests` 24/24、`AppearanceOpacityTests` 67/67。
+- **未验／边界。** 未启动真实桌面窗口运行 `ShellNavigationProbe`／`tools/probe-gate.ps1` 与实屏截图；五主题、宽窄、真实服务器与播放未验。分支已合并、未推送；分支、标签与备份保留。
+
 ## 2026-12-21 封面操作按钮与订阅更多按钮上不触发静止悬浮
 
 - **用户令与范围。** 用户附海报卡操作层截图（对勾已看／心形收藏／省略号更多）令「鼠标停在这三个按钮上的时候不要触发悬停」，并补充「停在订阅列表封面右下角的更多按钮的时候也不要触发悬停」。范围：`PosterCard` 三颗操作按钮与既有播放键统一纳入静止悬浮抑制；订阅列表与海报墙共用的 `MoviePilotSubscriptionPoster` 右下角 `SubscriptionMore` 同样抑制。保留遮罩与按钮自己的悬停反馈；按钮收起、操作层未加载或更多按钮收起时照常悬浮。
@@ -43,9 +51,7 @@
 - **测试与回归。** Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build3.log`）；`Momoka.Tests` 全量 **5925/5925**（`artifacts/tmp/momoka-tests-full3.log`，含新增「播放菜单：右键/音轨/字幕/剧集/版本与弹幕设置沿用详情更多菜单表面」与结构行数守卫；运行环境 `TEMP/TMP` 为不可写的 `C:\WINDOWS\TEMP`，改用用户临时目录后全绿）；`Momoka.MaterialLifecycleTests` **60/60**（`artifacts/tmp/material-lifecycle.log`，含新增两条弹幕 `FlyoutPresenter` 透明／实色回退与换绑用例）；改动文件 `dotnet format whitespace --verify-no-changes` 通过（全解检查只报告既有 `ShellNavigationProbe.SettingsOpening.cs:44` 空白差异，非本任务改动）；`py tools/check-docs.py` 226 文件 0 断链、`py tools/check-agent-docs.py` 0 问题、`tools/check-doc-commands.ps1` 226 文档 0 问题、`tools/check-diff.ps1` 与 `git diff --check` 通过。
 - **体验件与快捷方式。** 用户令「弄个快捷方式我看看」「弄个libmpv啊」后执行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '播放菜单材质'`：首版体验件缺 `libmpv-2.dll`（546 文件、191.5 MB，`omittedLibMpv:true`）；按用户令在本工作树根补齐与 `approved-payload.json` 摘要一致的批准 `libmpv-2.dll`（102,803,456 字节，SHA-256 `E20608E3C00A2D4D6329CFF1164864CFCCBD21EA482832DBBE7FCE9989F046D1`，`.gitignore` 排除不入库）后重新发布通过：547 个文件、289.5 MB，`libmpv 省略=False`，资源、许可与依赖校验通过；产物 `artifacts/desktop-preview/publish/win-x64`（`Momoka.dll` SHA-256 `38837C9413CC94A6E2C2F069DAE329DEB57F5A6C186B93AC91A1F1D2E1F7BB38`，`libmpv-2.dll` 摘要与批准值一致）。桌面 `C:\Users\89400\Desktop\播放菜单材质.lnk` 已回读 `TargetPath` 与 `WorkingDirectory` 均为本树该目录，主树 `Momoka.lnk` 未覆盖。
 - **未验／边界。** 未做匿名探针、最小加载检查或实窗截图；体验件仅本地界面体验，不代表完整闸门 3 或统一交付验收。真实播放页菜单观感、五主题与宽窄／DPI 实屏待用户用桌面快捷方式验收（应用为全机单实例互斥）。未跑全量探针、自检与统一交付。
-- **分支状态。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/player-menu-material`，分支 `workbuddy/player-menu-material`（基于本地 `master` `83f55d66`），提交 `204fcfa1`；按用户令未合并 `master`、未推送、未删除分支，待用户明确要求合并。
-
-## 2026-12-21 封面播放键上不触发静止悬浮
+- **分支状态。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/player-menu-material`，分支 `workbuddy/player-menu-material`（基于本地 `master` `83f55d66`），提交 `204fcfa1`；按用户令未合并 `master`、未推送、未删除分支，待用户明确要求合并。2026-12-21 封面播放键上不触发静止悬浮
 
 - **用户令与范围。** 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，并要求改好后提供快捷方式自行验收。`PosterCard`（主页、媒体库、搜索、订阅媒体库等共用海报卡）的遮罩与播放键照常显示，指针停在封面中央播放键上时不开始、不继续 500ms 静止悬浮计时，也不弹悬浮预览面板；播放键收起（不可播放封面）或操作层尚未加载时照常悬浮，离开播放键回到封面其它区域后重新计时。
 - **改动（`43ba68a4`）。** `PosterCard.xaml.cs` 新增 `PointerOnPlayButton()`，按物理光标与可见的 `Hover`／`PlayButton` 实际矩形判断；`OnPointerMoved` 在 `_watch.Enter()` 之后、已就绪判断之前检查它并 `CancelHoverDwell()`；`OnHoverDwellTick` 到点复核与 `OpenPreviewAfterDetailsAsync` 补读资料完成后的复查同样加入该条件。遮罩、播放键反馈、滚动闸门与离开后 500ms 恢复悬浮的逻辑不变。

@@ -325,21 +325,21 @@ internal static partial class SettingsTests
 
     private static void RegisterMigration()
     {
-        Test("设置：默认商店模式，旧侧边栏键不覆盖显示模式且不再保存", () =>
+        Test("设置：旧侧边栏与沉浸显示模式键均被忽略且不再保存", () =>
         {
-            Assert.False(SettingsMigration.NewDefaults().Ui.EnableImmersive);
+            Assert.Null(typeof(UiSettings).GetProperty("EnableImmersive"));
             var settings = SettingsMigration.FromJson("{\"Ui\":{}}", Protector);
-            Assert.False(settings.Ui.EnableImmersive);
-            Assert.False(SettingsMigration.FromJson("{\"Ui\":{\"SidebarMode\":true}}", Protector).Ui.EnableImmersive);
-            foreach (var immersive in new[] { true, false })
+            Assert.False(JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions).Contains("EnableImmersive", StringComparison.Ordinal));
+            foreach (var mode in new[] { true, false })
                 foreach (var sidebar in new[] { true, false })
                 {
-                    var json = JsonSerializer.Serialize(new { SchemaVersion = AppSettings.CurrentSchemaVersion, Ui = new { EnableImmersive = immersive, SidebarMode = sidebar } });
+                    var json = JsonSerializer.Serialize(new { SchemaVersion = AppSettings.CurrentSchemaVersion, Ui = new { EnableImmersive = mode, SidebarMode = sidebar, Theme = "midnight" } });
                     settings = SettingsMigration.FromJson(json, Protector);
-                    Assert.Equal(immersive, settings.Ui.EnableImmersive);
+                    Assert.Equal("midnight", settings.Ui.Theme);
                     var saved = JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions);
                     Assert.DoesNotContain("SidebarMode", saved);
-                    Assert.Equal(immersive, SettingsMigration.FromJson(saved, Protector).Ui.EnableImmersive);
+                    Assert.DoesNotContain("EnableImmersive", saved);
+                    Assert.Equal("midnight", SettingsMigration.FromJson(saved, Protector).Ui.Theme);
                 }
         });
 
@@ -2120,7 +2120,6 @@ internal static partial class SettingsTests
             ui.CarouselLayout = CarouselLayout.Store;
             ui.CompactMode = true;
             ui.AnimationsEnabled = false;
-            ui.EnableImmersive = true;
             ui.ImageCacheMegabytes = ImageCachePolicy.MaxMegabytes;
             ui.HomeRows = [new HomeRowSetting { Key = "library:1", Title = "改过", Visible = false }];
 
@@ -2149,7 +2148,6 @@ internal static partial class SettingsTests
             Assert.Equal(fresh.CarouselLayout, ui.CarouselLayout, "「恢复默认」之后轮播版式回到整宽大图");
             Assert.Equal(fresh.CompactMode, ui.CompactMode, "「恢复默认」之后精简模式要是关的（说明全部放回来）");
             Assert.True(ui.AnimationsEnabled, "恢复默认重新开启 UI 动画");
-            Assert.False(ui.EnableImmersive, "恢复默认回到商店模式并开启侧边栏");
             Assert.Equal(fresh.ImageCacheMegabytes, ui.ImageCacheMegabytes);
             Assert.Equal(0, ui.HomeRows.Count, "主页版面回到空，也就是「照默认版面排」");
             Assert.Equal(0, settings.Shortcuts.Bindings.Count, "快捷键改动清空，回到全默认");
@@ -2267,7 +2265,6 @@ internal static partial class SettingsTests
                     Assert.True(MutateAll(group) > 0, $"{group.GetType().Name} 一项都没改，这一条会变空话");
                 source.Ui.Theme = "midnight";
                 source.Ui.AnimationsEnabled = false;
-                source.Ui.EnableImmersive = false;
                 source.Trailer.HoverAutoplay = false;
                 source.Trailer.HoverMuted = false;
                 source.Trailer.HoverLoop = false;
@@ -2299,7 +2296,6 @@ internal static partial class SettingsTests
                 AssertDefaults(target.Shaders, loaded.Shaders);
                 Assert.Equal("midnight", target.Ui.Theme);
                 Assert.False(target.Ui.AnimationsEnabled, "UI 动画偏好随备份恢复");
-                Assert.False(target.Ui.EnableImmersive, "商店模式随备份恢复并决定侧边栏");
                 AssertDefaults(target.Trailer, loaded.Trailer);
                 Assert.Equal("F", target.Shortcuts.Bindings["toggle-pause"]);
                 Assert.True(target.Audio.ExclusiveMode, "音频独占是偏好，跟着备份走");

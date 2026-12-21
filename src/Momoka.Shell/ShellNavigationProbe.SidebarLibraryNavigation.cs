@@ -18,7 +18,6 @@ internal sealed partial class ShellNavigationProbe
         var secondLibrary = ProbeLibrary("sidebar-library-b", "匿名媒体库乙");
         var gridLibrary = ProbeLibrary("sidebar-grid", "匿名海报墙");
         var libraries = new[] { firstLibrary, secondLibrary, gridLibrary };
-        fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = true;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
         foreach (var row in fixture.Settings.Ui.HomeRows) row.Visible = row.Key == HomeLayout.Libraries;

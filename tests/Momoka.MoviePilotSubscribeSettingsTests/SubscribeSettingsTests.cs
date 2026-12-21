@@ -1002,7 +1002,9 @@ internal static class SubscribeSettingsTests
             }
             Check.True(xaml.Descendants().Any(item => (string?)item.Attribute(x + "Name") == "ToggleSeasonCard" && (string?)item.Attribute("Click") == "OnToggleSeasonCard"));
             var text = Resource("Production.MoviePilotSearchPanel.xaml.cs"); Check.Contains("UseSeasonPicker", text); Check.Contains("MoviePilotSeasonPicker.ShowAsync", text);
-            var page = Resource("Production.MoviePilotSubscriptionPage.xaml.cs"); Check.Contains("ApplyMovieSubscriptionAsync", page);
+            var page = Resource("Production.MoviePilotSubscriptionPage.xaml.cs")
+                + Resource("Production.MoviePilotSubscriptionPage.Lifecycle.cs");
+            Check.Contains("ApplyMovieSubscriptionAsync", page);
             // 搜索结果卡可调用（点封面进订阅页）；加载视觉按 2026-11-29 用户令与媒体详情统一。
             var search = XDocument.Parse(Resource("Production.MoviePilotSearchPanel.xaml"));
             var results = search.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "Results");
@@ -1043,11 +1045,10 @@ internal static class SubscribeSettingsTests
                 "订阅页又用转圈当加载动画");
             return Task.CompletedTask;
         });
-        Test("订阅商店档顶部留白与媒体详情同一条顶线，窄档与左右同值，沉浸档保留 12", () =>
+        Test("订阅商店档顶部留白与媒体详情同一条顶线，窄档与左右同值", () =>
         {
             // 2026-11-15 用户令「增加详情页/订阅详情页上方的空位」：两页读同一个 StoreHeroTop。
             using var vm = new MoviePilotMediaViewModel { PageWidth = 1200 };
-            vm.Immersive = false;
             Check.Equal(DetailHero.StoreHeroTop, vm.HeaderPadding.Top);
             Check.Equal(DetailHero.StorePageInset(1200), vm.HeaderPadding.Left);
             Check.Equal(DetailHero.StorePageInset(1200), vm.HeaderPadding.Right);
@@ -1061,13 +1062,13 @@ internal static class SubscribeSettingsTests
                 Check.Equal(DetailHero.StoreHeroInsetTop(width), vm.HeaderPadding.Top);
             }
             vm.PageWidth = 1200;
-            vm.Immersive = true;
-            Check.Equal(12d, vm.HeaderPadding.Top);
+            // 2026-12-21 沉浸模式退役：订阅详情固定商店版式，不再保留沉浸档 12 的顶线。
+            Check.Equal(DetailHero.StoreHeroTop, vm.HeaderPadding.Top);
             return Task.CompletedTask;
         });
-        Test("订阅详情仅在商店宽版给右侧画面留位，窄窗和沉浸档不留空行", () =>
+        Test("订阅详情仅在商店宽版给右侧画面留位，窄窗不留空行", () =>
         {
-            using var vm = new MoviePilotMediaViewModel { Immersive = false, HeroBandHeight = 250, Backdrop = new() };
+            using var vm = new MoviePilotMediaViewModel { HeroBandHeight = 250, Backdrop = new() };
             // 2026-12-21 宽窄断点降到 921.6：921 仍是窄窗，921.6 起给右侧画面留位。
             foreach (var width in new[] { 760, 921, 921.6, 922, 1023, 1024, 1025, 1200 })
             {
@@ -1076,8 +1077,6 @@ internal static class SubscribeSettingsTests
                 Check.True(gap > 0, "夹具须覆盖画面高过正文的情况");
                 Check.Equal(width < DetailHero.StoreWideFloor ? 0d : Math.Round(gap), vm.StoreTailHeight);
             }
-            vm.Immersive = true;
-            Check.Equal(0d, vm.StoreTailHeight);
             return Task.CompletedTask;
         });
         Test("订阅详情整列收窄：窗口过 1500 后 170，2K 最大化 2560 时 300", () =>
@@ -1086,7 +1085,6 @@ internal static class SubscribeSettingsTests
             // 自动切换为 170，窗口大于 2250 时拉宽窗口不直接切换间距，而是跟随窗口大小调整」；
             // 2026-11-18 补「窗口最宽时卡片和侧边栏的间距为 300」。
             using var vm = new MoviePilotMediaViewModel { PageWidth = 1200, FullWindowWidth = 1200 };
-            vm.Immersive = false;
             Check.Equal(DetailHero.StorePageInset(1200), vm.HeaderPadding.Left);
             Check.Equal(DetailHero.StorePageInset(1200), vm.BodySheetPadding.Left);
             vm.PageWidth = 1600;
@@ -1106,10 +1104,6 @@ internal static class SubscribeSettingsTests
             Check.Equal(DetailHero.StoreCardMaxWidth, 2560 - (2 * capped));
             Check.True(System.Math.Abs(vm.HeaderPadding.Left - capped) < 1e-6);
             Check.True(System.Math.Abs(vm.BodySheetPadding.Right - capped) < 1e-6);
-            // 沉浸档同一份收窄、但不封顶：卡片外沿仍落在同一条目标间距上。
-            vm.Immersive = true;
-            Check.True(System.Math.Abs(vm.HeaderPadding.Left - gap) < 1e-6);
-            Check.True(System.Math.Abs(vm.BodySheetPadding.Left - gap) < 1e-6);
             return Task.CompletedTask;
         });
     }

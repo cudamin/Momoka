@@ -164,8 +164,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             rows.RemoveAll(row => row.Label is "悬停预告片静音" or "悬停预告片循环");
 
         // 2026-11-17 用户令「选艺术图的时候自动隐藏相关选项」：艺术图那一档详情页右上角没有预告视口，
-        // 「详情页自动播放」这一行整行收起；悬停那几行管的是封面，照旧显示。切回背景图/预告或沉浸模式时回来。
-        if (ui.EnableImmersive || !ui.StoreCornerArt)
+        // 「详情页自动播放」这一行整行收起；悬停那几行管的是封面，照旧显示。切回背景图/预告时回来。
+        // 2026-12-21 沉浸模式退役后不再有第二个显示模式。
+        if (!ui.StoreCornerArt)
         {
             rows.Add(Toggle("详情页自动播放",
                 "商店宽版式的详情页右上角自动播放预告片（本地或远程）；关掉后只显示背景图，"

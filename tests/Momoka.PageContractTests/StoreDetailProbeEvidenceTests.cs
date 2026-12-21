@@ -55,7 +55,8 @@ internal static class StoreDetailProbeEvidenceTests
             Assert.Contains("RequireDetailActionMode(page);", responsive);
             Assert.Contains("rest.SequenceEqual(row.Children.OfType<Button>())", responsive);
             var material = Read("ShellNavigationProbe.Materials.cs");
-            Assert.Contains("Require(!detail.ViewModel.StoreMode", material);
+            Assert.Contains("Require(detail.ViewModel.StoreMode,", material);
+            Assert.DoesNotContain("EnableImmersive", material);
         });
         Test("商店圆角运行判据：921.6预告断点独立于操作行，拒绝错档与假圆角", () =>
         {
@@ -118,10 +119,9 @@ internal static class StoreDetailProbeEvidenceTests
             Assert.Contains("恢复弹幕后热力行未保留关闭偏好", danmaku);
             Assert.Contains("page.Visibility = Visibility.Visible;", Read("ShellNavigationProbe.DanmakuHeat.cs"));
             var episode = Read("ShellNavigationProbe.EpisodeBand.cs");
-            Assert.Contains("compact || view.Showcase ? 8d : 12d", episode);
-            Assert.Contains("view.Showcase ? DetailHero.ShowcaseSheetSpacing", episode);
-            Assert.Contains("Get<Grid>(page, \"HeroContent\").VerticalAlignment == VerticalAlignment.Top", episode);
-            Assert.Contains("RequireHeroColumn(page);", episode);
+            Assert.DoesNotContain("EnableImmersive", episode);
+            Assert.DoesNotContain("Showcase", episode);
+            Assert.DoesNotContain("RequireHeroColumn", episode);
         });
         Test("商店诊断收尾：释放失败仍还原状态并保留失败", () =>
         {

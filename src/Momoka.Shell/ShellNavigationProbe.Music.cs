@@ -332,7 +332,6 @@ internal sealed partial class ShellNavigationProbe
         var originalTheme = ThemeHost.Current;
         using var fixture = CreateFixture();
         fixture.Settings.Ui.AnimationsEnabled = false;
-        fixture.Settings.Ui.EnableImmersive = false;
         var cover = await MusicCoverAsync(0);
         var track = new EmbyItem
         {

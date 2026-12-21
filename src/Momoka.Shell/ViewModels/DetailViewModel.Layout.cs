@@ -9,7 +9,8 @@ using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
 
-// 版式与外观：紧凑/沉浸判定、艺术图与正文几何、遮罩和模糊。载入见 DetailViewModel.Loading.cs，图像见 DetailViewModel.Artwork.cs。
+// 商店版式：紧凑判定、艺术图与正文几何。载入见 DetailViewModel.Loading.cs，图像见 DetailViewModel.Artwork.cs。
+// 沉浸模式 2026-12-21 按用户令退役，详情页只剩商店版式（StoreMode 恒成立），原纸面/沉浸分支一并删除。
 
 public sealed partial class DetailViewModel : PageViewModel
 {
@@ -22,11 +23,8 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 那个属性随之退役），缩到八成的组件又小又松；现在组件保持原大小，行装不下就换行，换行的落点跟着
     /// <see cref="HeroLayoutWidth"/>（就是页面本身的宽）走。
     /// </summary>
-    // 简洁模式在窄窗也保留封面与双栏操作。沉浸模式和单集仍使用原紧凑断点。
+    // 商店版式在电影、剧、季页不换紧凑版式；单集在窄窗仍使用原紧凑断点。
     public bool IsCompact => !PlainDetail && DetailHero.IsCompact(PageWidth);
-
-    /// <summary>沉浸开关开启时，电影、剧、季和单集宽窗让开正文纸面；窄窗仍使用紧凑排版。</summary>
-    public bool Showcase => DetailHero.Immersive(ImmersiveEnabled, IsCompact, BackdropShown, ItemType);
 
     internal double ControlBackgroundOpacity => _settings?.Settings.Ui.ControlBackgroundOpacity ?? UiSettings.DefaultControlBackgroundOpacity;
 
@@ -63,20 +61,17 @@ public sealed partial class DetailViewModel : PageViewModel
 
     internal void RefreshAppearance()
     {
-        OnPropertyChanged(nameof(StoreMode));
-        // 商店档那颗连播开关与沉浸档的药丸轮流出现，跟着模式一起换。
-        AnnounceLayout(nameof(StoreContinueVisibility), nameof(ColumnContinueVisibility),
+        AnnounceLayout(nameof(StoreContinueVisibility),
             nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
-            nameof(ReadMoreText), nameof(ReadMoreVisibility), nameof(DirectorsVisibility),
+            nameof(ReadMoreText), nameof(ReadMoreVisibility),
             nameof(RemainingTimeVisibility), nameof(TrailerButtonVisibility),
-            nameof(StoreCoverActionsVisibility), nameof(ColumnWatchedLabelsVisibility),
+            nameof(StoreCoverActionsVisibility),
             nameof(CompactVisibility), nameof(ColumnActionsVisibility));
         AnnounceStoreArtwork();
         AnnounceLayout(nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreBackdropWidth),
             nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreContentWidth),
             nameof(StorePreviewMargin), nameof(TailMinHeight));
-        SyncBackdrop();
-        RefitArtwork();
+        FitCorner();
         AnnounceCoverLayout();
         AnnounceLayout(nameof(CornerVisibility), nameof(ColumnActionsVisibility),
             nameof(WideProgressVisibility), nameof(PickersVisibility));
@@ -89,28 +84,24 @@ public sealed partial class DetailViewModel : PageViewModel
         AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(ColumnVideoVisibility),
             nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
         UpdateHeroBlur();
-        AnnounceLayout(nameof(Showcase), nameof(TailMinHeight), nameof(PaperMinHeight), nameof(PictureHeight),
+        AnnounceLayout(nameof(PaperMinHeight), nameof(TailMinHeight), nameof(PictureHeight),
             nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding));
         AnnounceSheetLayout();
     }
 
     /// <summary>
-    /// 货架标题前那条短强调线和底下那条通栏线画不画 —— 沉浸档都不画（2026-10-31 用户令「把线条去掉」）。
-    /// 那一档纸面和面板都让开了，一条横贯整页的发丝线压在模糊背景上就是一条没来由的线；还原档照旧画。
+    /// 货架标题前那条短强调线照旧画（2026-12-21 沉浸档退役后不再有收起它的那一档）。
     /// </summary>
-    public bool ShowShelfLines => !Showcase;
+    public bool ShowShelfLines => true;
 
     /// <summary>
     /// 集页整段上方合成的那一块面板在不在 —— <see cref="HeroCardVisibility"/>、<see cref="HeroPlainVisibility"/>、
     /// <see cref="ScrimVisibility"/>、<see cref="HeroInset"/> 和 <see cref="TailInset"/> 五处都问它，判据只写一份。
     /// </summary>
-    private bool HeroCard => (IsEpisodePage && !Showcase || PlainDetail) && !IsCompact;
+    private bool HeroCard => (IsEpisodePage || PlainDetail) && !IsCompact;
 
-    /// <summary>沉浸总开关只改变外观，不改变单集、海报或播放目标语义。</summary>
-    private bool ImmersiveEnabled => _settings?.Settings.Ui.EnableImmersive != false;
-
-    private bool PlainDetail => !ImmersiveEnabled
-        && ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season;
+    /// <summary>商店版式下电影、剧、季三页保留双栏纸面结构；单集走卡面/紧凑分支。</summary>
+    private bool PlainDetail => ItemType is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season;
 
     /// <summary>
     /// 头图和尾部的内容按多宽排 —— 页面本身的宽。从前是「至少 1280、窄了由 Viewbox 整体缩下去」：那一版换行的
@@ -134,18 +125,13 @@ public sealed partial class DetailViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
         nameof(ScrimHeight), nameof(PictureHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
-        nameof(Showcase), nameof(Squeeze), nameof(TailSpacing), nameof(TailPanelPadding),
+        nameof(Squeeze), nameof(TailSpacing), nameof(TailPanelPadding),
         nameof(OverviewPanelPadding), nameof(SheetPadding), nameof(SheetSpacing), nameof(BodyPanelPadding),
         nameof(ShowShelfLines), nameof(StoreBackdropHeight), nameof(StoreAmbientHeight),
         nameof(StoreBackdropWidth))]
     public partial double HeroHeightRatio { get; set; } = 9d / 16;
 
-    // 裁切模糊的三个数：门槛（裁切不超过它不糊 —— 「提高拉长窗口后，背景被裁切触发背景图模糊的阈值」，
-    // 拉长窗口头几档的轻微裁切不值得整张图陪着糊）、裁到最狠再加多少（BackdropBlur.CropRadius 的 extra）、
-    // 按多大一档量化（step）。量化是给拖窗口的：占比一路变，档位不跟着一路变，重糊只发生在换档那一下。
-    private const double CropBlurStart = 0.25;
-    private const int CropBlurExtra = 32;
-    private const int CropBlurStep = 8;
+    // 原裁切模糊常数随沉浸/纸面档退役；商店版式的背景图固定按 0 档取图。
 
     /// <summary>解好的头图原图像素 —— 裁切模糊的原料。导航换条目、换图时整个作废。</summary>
     private HeroPictureLoader.HeroPixels? _heroPixels;
@@ -209,8 +195,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 显示 —— 与 2026-11-06 那句「0 档图原样清晰」是同一件事，只是现在的 0 档由两项染色浓度一起表达。
     /// </para>
     /// </summary>
-    private int HeroBlurTarget => StoreMode || BackdropCoverage <= 0 ? 0 : BackdropBlur.CropRadius(
-        DetailHero.PictureCrop(PageWidth, HeroHeightRatio, Viewport), CropBlurStart, 0, CropBlurExtra, CropBlurStep);
+    private int HeroBlurTarget => 0;
 
     /// <summary>
     /// 窗口形状变了（<c>DetailPage.OnBodySizeChanged</c> 量完宽高顺手喊一声）：按新的裁切占比算模糊档位，
@@ -344,29 +329,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropShown), nameof(Showcase), nameof(Squeeze), nameof(HeroInset),
-        nameof(TailInset), nameof(HeroLayoutHeight), nameof(HeroHeight), nameof(StoreAmbientHeight),
-        nameof(ScrimHeight), nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
-        nameof(PictureHeight), nameof(HeroArtVisibility), nameof(HeroPlainVisibility), nameof(ScrimVisibility),
-        nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding), nameof(SheetPadding),
-        nameof(SheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines), nameof(HeroCardTopMargin),
-        nameof(HeroCardBottomMargin), nameof(CornerMaxWidth), nameof(CornerMaxHeight))]
     public partial bool HeroArt { get; set; }
 
-    /// <summary>
-    /// 背景那一层这一次画不画 —— 只问一句：服务器上有这张图（<see cref="HeroArt"/>）。
-    /// <para>
-    /// 从前这里还有第二句「页面还宽到压得住它」（<c>DetailHero.BackdropFits</c>，窄过 720 整层收起来）。
-    /// 「窗口收窄时背景图要等比例缩放」把那个分岔去掉了：图改画在跟宽走的盒子里（<see
-    /// cref="DetailHero.PictureHeight"/>）之后，任何宽度都摆得下一张等比的画面，收起来那一档没了 —— 窄到
-    /// <see cref="DetailHero.CompactFloor"/> 以下换的是整套紧凑版式，背景那张图照画，只是缩成一条。
-    /// </para>
-    /// <para>
-    /// 所有按「有没有背景图」分档的版面问题照旧问它、不直接问 <see cref="HeroArt"/>：没有图的条目上头图退回
-    /// 那一档底色版面，尾部不撑、纸面不整屏、标题栏墨色当没有图处理 —— 那些迁就都还欠着。
-    /// </para>
-    /// </summary>
-    public bool BackdropShown => HeroArt;
+    /// <summary>沉浸/纸面档退役后整屏背景层不再出现；商店版式的顶部画面走 StoreBackdrop*。</summary>
+    public bool BackdropShown => false;
 
     /// <summary>
     /// 这一页看得见的那一段有多高，由视图在每次改尺寸时量给（<c>DetailPage.OnBodySizeChanged</c>）。它自己
@@ -384,7 +350,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BodyMinHeight), nameof(TailMinHeight), nameof(PaperMinHeight),
-        nameof(PictureHeight), nameof(Showcase), nameof(Squeeze))]
+        nameof(PictureHeight), nameof(Squeeze))]
     // 视口也会改 Squeeze（FitShare 拿「剧情说明会不会掉出画面」算它），而带高、头部留白和尾部留白都是
     // Squeeze 的派生值 —— 只喊 Squeeze 没有用，没人绑它。只改高度的那一次 resize（620／1120）宽度没变，
     // PageWidth 不喊，这几句是唯一会把新留白送到屏上的地方（2026-11-08 探针「头部带高没有按实际排版更新」
@@ -454,12 +420,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 没有图）不该把它的高算进带子。沉浸档 2026-11-08 起也摆这一角，于是这一句不再问「是不是卡面版式」。
     /// </para>
     /// </summary>
-    public double HeroContent =>
-        // 商店档按两栏里高的那一个加封面下方那一叠：三颗图标与播放键 2026-11-16 起搬进了片名那一栏，
-        // 它们已经在 StackRoom 里量到；从前为「封面下常驻行」留的 52 因此在带子底下只剩一截空气，
-        // 下方卡片被推低一截（用户 2026-11-16「下方的卡片往上移」）。带高回到内容本身。
-        StoreMode ? Math.Max(StackRoom, StillHeight) + StoreDetailsRoom
-            : Math.Max(Math.Max(StackRoom, StillHeight), CornerShown ? CornerHeight : 0);
+    public double HeroContent => Math.Max(StackRoom, StillHeight) + StoreDetailsRoom;
 
     /// <summary>
     /// 带子里那一叠（剧照、片名、副标题、读数、那排键）连同上下留白实测要占多高。集页那一格的高就是它
@@ -489,11 +450,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// <see cref="HeroRoom"/> 自然回落到文字那一叠。
     /// </para>
     /// </summary>
-    public double HeroLayoutHeight => StoreMode ? HeroRoom : IsCompact
-        ? DetailHero.CompactHeight(PageWidth, HeroHeightRatio, HeroRoom, HeroArt)
-        : IsEpisodePage
-            ? DetailHero.EpisodeHeight(HeroRoom)
-            : DetailHero.WideHeight(HeroContent, HeroInset.Top, HeroInset.Bottom);
+    public double HeroLayoutHeight => HeroRoom;
 
     /// <summary>
     /// 头部在视口中的高度。从前它等于排出来的高乘一个整体缩放（<c>HeroScale</c>，1024 到 1280 那一段最小缩到
@@ -511,7 +468,6 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         RefitArtwork();
         OnPropertyChanged(nameof(StoreContentWidth));
-        SyncBackdrop();
     }
 
     // 三个宽度按页面测量顺序分别到达。后到的窗口宽会改变两侧留白，仍须把角图的宽高上限
@@ -521,24 +477,6 @@ public sealed partial class DetailViewModel : PageViewModel
     partial void OnFullWindowWidthChanged(double value) => FitCorner();
 
     partial void OnStillWidthChanged(double value) => FitCorner();
-
-    /// <summary>
-    /// 页宽跨过紧凑断点之后重问一句「这一页要不要铺背景图」，答案翻了才写 ——
-    /// <see cref="SpreadsBackdrop"/> 从 2026-10-13 起读 <see cref="IsCompact"/>，而 <see cref="HeroArt"/> 自己
-    /// 那四个赋值点（<see cref="Attach"/>／<see cref="Preview"/>／<see cref="Apply"/>）都是「换条目」的时机，
-    /// 没有人会因为窗口变窄再问一遍。写下去之后生成的 setter 把背景层、底色层、罩子、带高、画面盒高和尾部
-    /// 下限一起通知出去，视图那一头 <c>DetailPage</c> 也挂了 <see cref="BackdropShown"/>，跟着重画罩子。
-    /// <para>
-    /// 只在真翻了的时候写：这个 setter 在拖窗口的每一像素上都会被喊到，而它一写就是半个页面的重排。
-    /// </para>
-    /// </summary>
-    private void SyncBackdrop()
-    {
-        if (_detail is not { } item) return;
-
-        var wanted = SpreadsBackdrop(item);
-        if (wanted != HeroArt) HeroArt = wanted;
-    }
 
     /// <summary>
     /// 封面和角图按现在的像素尺寸各排一遍 —— 封面装进自己那一格的上限盒（<see cref="FitStill"/>，集页那一格在
@@ -572,35 +510,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     private void FitStill()
     {
-        // 这一档不画封面（<see cref="CoverShown"/>，规则在 DetailHero.ShowsStill）：那一格整个收掉，宽高一并
-        // 归零 —— 带高（HeroRoom 读 StillHeight）和片名那一栏的左沿（StackLeft 读 StillWidth）跟着回落到
-        // 没有海报的那一档。摆一个看不见的宽高，带子就多垫一段「空海报」的高度。
-        if (!CoverShown)
-        {
-            StillWidth = 0;
-            StillHeight = 0;
-            return;
-        }
-
-        if (StoreMode)
-        {
-            // 2026-11-17 用户令「封面放大一点，上方和徽标上方平行，下方和播放按钮下方平行」：
-            // 高取右栏那一段实测（StoreCoverRoom），宽按图自己的比例、收在 260 以内。
-            (StillWidth, StillHeight) = DetailHero.StoreStillBox(
-                _stillPixels?.Width ?? 0, _stillPixels?.Height ?? 0, StoreCoverRoom);
-            return;
-        }
-
-        if (_stillPixels is { } pixels
-            && DetailHero.StillBox(pixels.Width, pixels.Height, PosterStillWidth, PosterStillHeight) is { } fit)
-        {
-            (StillWidth, StillHeight) = fit;
-        }
-        else
-        {
-            StillWidth = PosterStillWidth;
-            StillHeight = PosterStillHeight;
-        }
+        // 2026-11-17 用户令「封面放大一点，上方和徽标上方平行，下方和播放按钮下方平行」：
+        // 高取右栏那一段实测（StoreCoverRoom），宽按图自己的比例、收在 260 以内。
+        (StillWidth, StillHeight) = DetailHero.StoreStillBox(
+            _stillPixels?.Width ?? 0, _stillPixels?.Height ?? 0, StoreCoverRoom);
     }
 
     /// <summary>
@@ -652,25 +565,13 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 内容下方的空白，不再把按钮推到封面下沿（见 <c>DetailPage.LayoutHeroColumn</c>）。
     /// </para>
     /// </summary>
-    public VerticalAlignment HeroContentAlignment =>
-        StoreMode || HeroCard || Showcase ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+    public VerticalAlignment HeroContentAlignment => VerticalAlignment.Top;
 
-    /// <summary>
-    /// 沉浸宽版式里片名为首的那一栏要撑到多高 —— 和左边封面同高（2026-11-14 用户令「右侧的徽标要和封面图一样高，
-    /// 没有徽标的时候片名要和封面一样高」）。
-    /// <para>
-    /// 只在这一档给数：沉浸（<see cref="Showcase"/>）一定是有图、宽版式，封面按 <see cref="DetailHero.ShowsStill"/>
-    /// 摆着，<see cref="StillHeight"/> 就是它画出来的高。其余版式给 0（不撑），纸面档与紧凑档的版面一个像素不动。
-    /// </para>
-    /// <para>
-    /// 撑高的是那一栏自己（<c>HeroStack.MinHeight</c>），不是把测出来的高再喂回带高 —— <see cref="StillHeight"/>
-    /// 与内容都跟带高无关，所以不会出现「量到的高等于带高」那种自己咬自己的数（同 <c>StackRoom</c> 上那段）。
-    /// </para>
-    /// </summary>
-    public double HeroColumnHeight => Showcase ? StillHeight : 0;
+    /// <summary>沉浸宽版式退役（2026-12-21），片名栏不再按封面高度撑高。</summary>
+    public double HeroColumnHeight => 0;
 
-    /// <summary>沉浸单集沿用剧页封面顶对齐；简洁单集保留居中卡面。</summary>
-    public VerticalAlignment CoverAlignment => !StoreMode && IsEpisodePage && !Showcase ? VerticalAlignment.Center : VerticalAlignment.Top;
+    /// <summary>商店版式下封面一律顶对齐。</summary>
+    public VerticalAlignment CoverAlignment => VerticalAlignment.Top;
 
     /// <summary>
     /// 右上角艺术图这一次的上限盒宽，默认 360，窗口超过 1280 后逐步放大至 540，
@@ -710,16 +611,10 @@ public sealed partial class DetailViewModel : PageViewModel
     /// （2026-10-31 实拍：底下 48 像素是页底色）。
     /// </para>
     /// </summary>
-    public double PictureHeight => Showcase && Viewport > 0
-        ? Math.Round(Viewport + Math.Max(0, HeaderLift))
-        : DetailHero.PictureHeight(PageWidth, HeroHeightRatio, Viewport, HeroHeight);
+    public double PictureHeight => DetailHero.PictureHeight(PageWidth, HeroHeightRatio, Viewport, HeroHeight);
 
-    /// <summary>
-    /// 商店模式在窄窗也保留封面（2026-11-14）；沉浸模式按 Core 的
-    /// <see cref="DetailHero.ShowsStill"/> 判断，紧凑版式收起。
-    /// 图解出来没有不算在这里 —— 那是 <see cref="StillVisibility"/> 自己的另一半。
-    /// </summary>
-    private bool CoverShown => StoreMode || DetailHero.ShowsStill(IsCompact);
+    /// <summary>商店模式在窄窗也保留封面（2026-11-14），紧凑版式也照旧画封面。</summary>
+    private bool CoverShown => true;
 
     /// <summary>
     /// 带子左边那张海报（集页上是剧照）显不显 —— 两句话合起来：「这一格现在有东西可画吗」，和「这一档版面要不要它」
@@ -881,20 +776,8 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         get
         {
-            var gutter = ContentGutterWidth;
-            if (StoreMode)
-            {
-                var inset = DetailHero.StorePageInset(PageWidth) + gutter;
-                return new(inset, DetailHero.StoreHeroInsetTop(PageWidth), inset, 0);
-            }
-            if (IsCompact) return new(20 + gutter, 20, 20 + gutter, 16);
-            if (HeroCard) return new(58 + gutter, 28, 58 + gutter, 0);
-            if (IsEpisodePage && !Showcase) return new(60 + gutter, 28, 60 + gutter, 16);
-            return new(
-                TailInset.Left + OverviewPanelPadding.Left,
-                DetailHero.Between(DetailHero.HeroTopRoom, DetailHero.HeroTopTight, Squeeze),
-                88 + gutter,
-                Showcase ? 0 : DetailHero.Between(DetailHero.HeroBottomRoom, DetailHero.HeroBottomTight, Squeeze));
+            var inset = DetailHero.StorePageInset(PageWidth) + ContentGutterWidth;
+            return new(inset, DetailHero.StoreHeroInsetTop(PageWidth), inset, 0);
         }
     }
 
@@ -928,21 +811,8 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         get
         {
-            var gutter = ContentGutterWidth;
-            if (StoreMode)
-            {
-                var inset = DetailHero.StorePageInset(PageWidth) - 24 + gutter;
-                return new(inset, 2, inset, 0);
-            }
-            if (IsCompact) return new(2 + gutter, 12, 2 + gutter, 8);
-            if (HeroCard) return new(StackLeft, 12, PlainDetail ? 58 + gutter : StackLeft, 0);
-            return new(
-                18 + gutter,
-                IsEpisodePage && !Showcase
-                    ? 12
-                    : DetailHero.Between(DetailHero.TailTopRoom, DetailHero.TailTopTight, Squeeze),
-                22 + gutter,
-                4);
+            var inset = DetailHero.StorePageInset(PageWidth) - 24 + ContentGutterWidth;
+            return new(inset, 2, inset, 0);
         }
     }
 
@@ -968,19 +838,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 画刷），接缝看不出来；封面在左、说明在片名那一栏的竖线上，两者不重叠。
     /// </para>
     /// </summary>
-    public Thickness TailMargin
-    {
-        get
-        {
-            if (StoreMode || !HeroCard || OverviewVisibility != Visibility.Visible) return default;
-
-            var pull = DetailHero.TailPull(
-                HeroHeight, HeroInset.Top, StackRoom, TailInset.Top, OverviewPanelPadding.Top,
-                DetailHero.OverviewMinGap, CoverBottom);
-
-            return pull > 0 ? new Thickness(0, -pull, 0, 0) : default;
-        }
-    }
+    public Thickness TailMargin => default;
 
     /// <summary>
     /// 尾部最下面那一格的高（<c>CardTailGap</c>）—— 只在集页那块宽版式的板上出现，别的页面是 0，不占一像素。
@@ -990,7 +848,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 圆角照旧画得出来，而字到板底仍然是 <see cref="OverviewPanelPadding"/> 那 8 加这一格的 16。
     /// </para>
     /// </summary>
-    public double CardTailGapHeight => !StoreMode && HeroCard ? DetailHero.CardTailGap : 0d;
+    public double CardTailGapHeight => 0d;
 
     /// <summary>
     /// 尾部那几块（文件选项、播放那排键和进度、剧情说明）之间的竖距（<c>TailContent.Spacing</c>）——
@@ -1009,7 +867,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 越紧凑」，最紧那档比沉浸档的 8 还小 —— 那一档有纸面接着，块与块之间不需要那 2 像素的余量。
     /// </para>
     /// </summary>
-    public double TailSpacing => IsCompact || Showcase
+    public double TailSpacing => IsCompact
         ? 8
         : DetailHero.Between(DetailHero.TailGapRoom, DetailHero.TailGapTight, Squeeze);
 
@@ -1034,7 +892,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 里最值钱的一笔。
     /// </para>
     /// </summary>
-    public Thickness TailPanelPadding => IsCompact || Showcase
+    public Thickness TailPanelPadding => IsCompact
         ? new(24, 8, 24, 8)
         : new(
             24,
@@ -1053,7 +911,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 简洁模式在封面下方，左右归零以便与封面、文件选项对齐；采用两行摘要的内容高度。
     /// </para>
     /// </summary>
-    public Thickness OverviewPanelPadding => StoreMode ? new(0, 2, 0, 0) : HeroCard ? new(24, 24 + DetailHero.OverviewExtraGap, 24, 8) : TailPanelPadding;
+    public Thickness OverviewPanelPadding => new(0, 2, 0, 0);
 
     /// <summary>
     /// 正文卡片这一次离窗口左右边还要再收窄多少（<c>HeroInset</c>／<c>TailInset</c>／<c>SheetPadding</c>
@@ -1070,7 +928,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     public double ContentGutterWidth => DetailHero.CardWindowGutter(
         FullWindowWidth > 0 ? FullWindowWidth : StoreWindowWidth, BaseCardEdge)
-        + (StoreMode ? StoreCardCapGutter : 0);
+        + StoreCardCapGutter;
 
     /// <summary>
     /// 商店档卡片封顶的那一笔（<see cref="DetailHero.StoreCardCapGutter"/>）：页宽、卡片原本的页边留白与整扇
@@ -1083,9 +941,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 收窄之前卡片外沿离内容列边缘的距离：商店档是 <c>StorePageInset</c>，沉浸／纸面档是纸面那 10 加
     /// 内边距 8，集页那块板与紧凑档是 10 加 28。只给 <see cref="ContentGutterWidth"/> 做减法用。
     /// </summary>
-    private double BaseCardEdge => StoreMode
-        ? DetailHero.StorePageInset(PageWidth)
-        : IsCompact || HeroCard ? 38 : 18;
+    private double BaseCardEdge => DetailHero.StorePageInset(PageWidth);
 
     /// <summary>集页那块板的上半截（<c>HeroCardTop</c>）—— 左右仍比正文卡片多 20，整块跟着同一份收窄走。</summary>
     public Thickness HeroCardTopMargin => new(38 + ContentGutterWidth, 8, 38 + ContentGutterWidth, 0);
@@ -1115,16 +971,8 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         get
         {
-            var gutter = ContentGutterWidth;
-            if (StoreMode)
-            {
-                var inset = DetailHero.StorePageInset(PageWidth) - 10 + gutter;
-                return new(inset, 14, inset, 28);
-            }
-            if (IsCompact) return new(28 + gutter, 18, 28 + gutter, 18);
-            if (HeroCard) return new(28 + gutter, 28, 28 + gutter, 28);
-            if (Showcase) return new(8 + gutter, DetailHero.ShowcaseSheetTop, 8 + gutter, DetailHero.ShowcaseSheetBottom);
-            return new(8 + gutter, 28, 8 + gutter, 28);
+            var inset = DetailHero.StorePageInset(PageWidth) - 10 + ContentGutterWidth;
+            return new(inset, 14, inset, 28);
         }
     }
 
@@ -1132,7 +980,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 纸面上那几块（单集、媒体信息、剧季、相似、演职人员）之间的竖距（<c>BodySheet.Spacing</c>）——
     /// 紧凑版式收一档，同 <see cref="TailSpacing"/>；沉浸档再紧一档（8），理由同 <see cref="TailSpacing"/>。
     /// </summary>
-    public double SheetSpacing => StoreMode ? 10 : Showcase ? DetailHero.ShowcaseSheetSpacing : IsCompact ? 14 : 20;
+    public double SheetSpacing => 10;
 
     /// <summary>
     /// 正文货架的原模式留白由 DetailSectionCard 写入；商店模式统一采用卡内标题与内容留白。
@@ -1141,9 +989,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 只剩「把两块货架隔开」一个作用，而隔着模糊背景读起来就是一截空。左右不动，货架标题和卡片的左沿不变。
     /// </para>
     /// </summary>
-    public Thickness BodyPanelPadding => StoreMode ? new(24, 12, 24, 12) : Showcase
-        ? new(24, DetailHero.ShowcasePanelPadding, 24, DetailHero.ShowcasePanelPadding)
-        : new(24);
+    public Thickness BodyPanelPadding => new(24, 12, 24, 12);
 
     /// <summary>
     /// 片名那一栏里那两栏之间的一格间距（<c>HeroContent.ColumnSpacing</c>，标记里绑的是这一个数）。
@@ -1219,12 +1065,9 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 「黑色渐变下方不要留太大的空位」框住的那一块（2026-09-13）。
     /// </para>
     /// </summary>
-    public double TailMinHeight => StoreMode
-        ? StoreBackdropVisibility == Visibility.Visible
-            ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroHeight, DetailHero.StorePreviewGap)
-            : 0
-        : DetailHero.TailHeight(
-            Viewport, HeroHeight, BackdropShown, PaperLine, PictureHeight - HeaderLift, Showcase);
+    public double TailMinHeight => StoreBackdropVisibility == Visibility.Visible
+        ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroHeight, DetailHero.StorePreviewGap)
+        : 0;
 
     /// <summary>
     /// 正文那张纸自己的下限 —— 见 <see cref="DetailHero.PaperHeight"/>：滚到底的那一屏只能有纸。
@@ -1234,7 +1077,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 页面的种类走。
     /// </para>
     /// </summary>
-    public double PaperMinHeight => DetailHero.PaperHeight(Viewport, BackdropShown, Showcase);
+    public double PaperMinHeight => DetailHero.PaperHeight(Viewport, BackdropShown);
 
     /// <summary>
     /// The file 播放 would start: the item itself for a film, the next unwatched episode for a show.

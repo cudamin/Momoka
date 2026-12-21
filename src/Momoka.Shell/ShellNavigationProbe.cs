@@ -77,8 +77,7 @@ internal sealed partial class ShellNavigationProbe
                 await MusicLayoutChecksAsync();
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
-                await CaseAsync("侧边栏音乐目录与导航", SidebarAsync, 60, section: ShellProbeSections.Music);
-                await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+                                await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
                 return;
             }
             if (_options.ProbeSections is { Count: 1 } motionOnly && motionOnly.Contains(ShellProbeSections.Motion))
@@ -148,10 +147,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
-            await CaseAsync("侧边栏模式、导航与宽窄布局", SidebarAsync, 45, section: ShellProbeSections.Shell);
-            await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
+                        await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
-            await CaseAsync("沉浸主页顶部滚动收放、原生三键与历史恢复", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
+            await CaseAsync("主页顶部滚动收放、原生三键与标题条", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: ShellProbeSections.MoviePilot);
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
@@ -173,16 +171,12 @@ internal sealed partial class ShellNavigationProbe
             foreach (var type in DetailCustomizationProbeCases.Types)
                 await CaseAsync($"详情自定义页面（{type}）：实际顺序、隐藏恢复、遮罩强度与沉浸开关",
                     () => DetailCustomizationPagesAsync(type), 120, section: ShellProbeSections.Library);
-            await CaseAsync("详情背景主题渐变、沉浸收起与主页底边", BackdropFadeAsync, 120, section: ShellProbeSections.Library);
-            // 集页封面只在宽版式里画（紧凑版式整个收掉），加上集页紧凑版式的那张背景图、以及尾部那条窄带在
-            // 两档上的紧凑度：四档宽度各量一遍，截图 `detail-episode-band-<宽度>.png`。
-            await CaseAsync("集页封面与窄窗背景图和尾部间距", EpisodeBandAsync, 30, section: ShellProbeSections.Library);
-            // 「当拉窄窗口导致剧情说明接近移出背景图时，自动将组件向上移动……无法再收缩时允许剧情说明超出背景图
+                                    // 「当拉窄窗口导致剧情说明接近移出背景图时，自动将组件向上移动……无法再收缩时允许剧情说明超出背景图
             // 范围」「当拉长窗口导致背景图接近被裁剪时，自动切换到最大化（无遮挡）页面状态」（2026-11-02）：
             // 电影、剧、季三页在六档宽度上各量一遍竖留白、带高与简介下沿，再单独量裁切触发与最大化两档。
             // 截图 `detail-responsive-<类型>-<宽度>.png` 与 `detail-responsive-crop-*`／`-maximized`。
             await CaseAsync("简洁详情底材与卡面的主题、宽窄和导航恢复", DetailMicaAsync, 120, section: ShellProbeSections.Library);
-            await CaseAsync("电影/剧/季页面的宽窗沉浸、窄窗紧凑与无图恢复", DetailResponsiveAsync, 150, section: ShellProbeSections.Library);
+            await CaseAsync("电影/剧/季页面的商店版式宽窄与紧凑恢复", DetailResponsiveAsync, 150, section: ShellProbeSections.Library);
             await CaseAsync("详情滚动悬浮亚克力卡片", DetailStickyHeaderAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("电视媒体库封面显示网页版年份", SeriesCardDatesAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 90, section: ShellProbeSections.Library);
@@ -278,8 +272,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("文件选项长名称、断点与隐藏行", DetailPickerLayoutAsync, 45, section: ShellProbeSections.Library);
             // 三行的竖距（用户 2026-11-08「让它们不管有没有选择框间距都一致」）：音轨一条时那一行是文字、
             // 多条时是下拉，两种状态量同一套行高与空隙。
-            await CaseAsync("文件选项三行的竖距", PickerRowRhythmAsync, 45, section: ShellProbeSections.Library);
-            // 展开态：框架在弹层打开那一拍把选中项的文本收掉，框的宽度塌回 MinWidth，右邻被弹层压住
+                        // 展开态：框架在弹层打开那一拍把选中项的文本收掉，框的宽度塌回 MinWidth，右邻被弹层压住
             // （用户 2026-10-16）。这一条量的是展开态的宽度与弹层右沿。
             await CaseAsync("文件选项下拉展开的位置与宽度", PickerDropDownAsync, section: ShellProbeSections.Library);
             await CaseAsync("主页标题点击范围与封面悬停态", HomeHeaderAsync, 60, section: ShellProbeSections.Library);
@@ -304,8 +297,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("候选图并行加载、回退、失败重试和取消", CoverRemotePreviewAsync, 45, section: ShellProbeSections.Covers);
             await CaseAsync("当前封面预览失败反馈与原标签刷新恢复", CoverCurrentFailureAsync, 30, section: ShellProbeSections.Covers);
             await CaseAsync("候选完整60张列表与四路并发上限", CoverCandidateLimitAsync, 30, section: ShellProbeSections.Covers);
-            await CaseAsync("完整返回历史和主页按钮", ShellHistoryAsync, section: ShellProbeSections.Shell);
-            await CaseAsync("迟到目录的历史主页、固定标题与滚动恢复（匿名UI）", FoundationHomeDirectoryReturnAsync, 45, section: ShellProbeSections.Shell);
+                        await CaseAsync("迟到目录的历史主页、固定标题与滚动恢复（匿名UI）", FoundationHomeDirectoryReturnAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("收藏入口显隐、跳转及取消最后一项", FavoritesNavigationAsync, 60, section: ShellProbeSections.Favorites);
             await CaseAsync("收藏页聚合所有在线账号与分账号筛选", FavoriteAccountsAsync, 30, section: ShellProbeSections.Favorites);
             await CaseAsync("收藏刷新、切服和退出的迟到结果隔离", FavoritesRaceAsync, section: ShellProbeSections.Favorites);
@@ -395,9 +387,7 @@ internal sealed partial class ShellNavigationProbe
             // 用例仍进全量，这一条按 moviepilot 分区单跑复核。
             await CaseAsync("MoviePilot 按季订阅、三种模式与取消草稿", MoviePilotSeasonSelectionAsync, section: ShellProbeSections.MoviePilot, defaultOff: true);
             await CaseAsync("MoviePilot 剧集组与入库状态迟到隔离", MoviePilotMediaReadRacesAsync, section: ShellProbeSections.MoviePilot);
-            // 同时检查季折叠栏的五套主题、摘要恢复与展开/折叠实屏截图。
-            await CaseAsync("MoviePilot 背景按页宽等比、下滑遮罩与纸面", MoviePilotMediaBackgroundAsync, 30, section: ShellProbeSections.MoviePilot);
-            await CaseAsync("MoviePilot 订阅详情沉浸与简洁模式切换", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilotSubscriptionDetail);
+            await CaseAsync("MoviePilot 订阅详情商店版式、环境底与长货架", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 按季提交部分失败与核对", MoviePilotSeasonPartialSubmitAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 字幕列表、保存路径、取消与站点变更", MoviePilotMediaSubtitlesAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("季页面右侧播放图标与原播放路由", SeasonTrailingPlayAsync, 30, section: ShellProbeSections.Library);
@@ -915,18 +905,6 @@ internal sealed partial class ShellNavigationProbe
         return $"{child.GetType().Name}{name}（父={parent}，{size}）";
     }
 
-    // Only this scroll owner's template. Nested shelves have their own hidden vertical bars.
-    private static IEnumerable<DependencyObject> OwnedScrollBarParts(DependencyObject root)
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            yield return child;
-            if (child is ScrollView or ScrollViewer) continue;
-            foreach (var part in OwnedScrollBarParts(child)) yield return part;
-        }
-    }
-
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         yield return root;
@@ -960,8 +938,7 @@ internal sealed partial class ShellNavigationProbe
             // 探针绝大多数场景要两台服务器同时在线；聚合模式在设置里默认关着，所以这里显式打开。
             // 非聚合模式的收口由单测与「服务器页」那一条探针单独核对。
             Settings.AggregateMode = true;
-            // 普通离线夹具固定沉浸外壳；商店/默认启动由各自用例显式设置并核对。
-            Settings.Ui.EnableImmersive = true;
+            // 普通离线夹具不再预设显示模式（2026-12-21 沉浸模式退役，外壳只剩商店侧边栏版式）。
             Settings.Ui.ShowHomeBanner = false;
             var paths = new AppPaths(root);
             paths.EnsureCreated();

@@ -1673,15 +1673,6 @@ public sealed class UiSettings
     public bool UseAcrylicControls { get; set; } = true;
 
     /// <summary>
-    /// 显示模式；默认商店侧边栏、详情布局与顶部渐隐背景；开启沉浸后使用旧标题栏导航，保留外观偏好。
-    /// <para>
-    /// 2026-11-09 起 MoviePilot 订阅详情页也听这一格（用户令「给 MP 订阅也新增沉浸模式还有简洁模式」）：
-    /// 开着时宽版式且有图就铺图，关掉则整张背景图收起、头部收成一张卡面。
-    /// </para>
-    /// </summary>
-    public bool EnableImmersive { get; set; }
-
-    /// <summary>
     /// 商店宽版式媒体详情页的右上角显示什么（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示
     /// 艺术图的功能。做个选择框，选择背景图/预告 或者 艺术图」）。
     /// <para>
@@ -1764,8 +1755,9 @@ public sealed class UiSettings
     /// <summary>服务器页排序方向；只对名称、在线状态两种模式有意义。</summary>
     public bool ServerSortDescending { get; set; }
 
-    // 2026-11-14 用户令：侧边栏并入商店模式，由 EnableImmersive 唯一决定。
-    // 旧 JSON 的 SidebarMode 键由反序列化忽略，不再用另一份偏好覆盖显示模式。
+    // 2026-12-21 用户令「移除沉浸模式和相关代码」：显示模式连同 EnableImmersive 一起退役，商店模式成为唯一版式。
+    // 旧 JSON 里残留的 EnableImmersive 键由反序列化忽略，不再有第二份偏好参与显示模式。
+    // 更早的 SidebarMode 键同样由反序列化忽略。
 
     // 「海报宽度（像素）」那一行 2026-09-05 按用户的话删掉了（「删掉设置中的海报宽度」）：卡片从此固定用
     // CardSize 的默认尺寸（海报 170、剧照 300、演职人员人像 124）。这里不留一个存而不用的键 —— 反序列化碰到

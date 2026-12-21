@@ -667,25 +667,15 @@ internal sealed partial class ShellNavigationProbe
                 Require(page.TableScroll.HorizontalOffset > 1,
                     $"表格没有真的横向滚起来（偏移 {page.TableScroll.HorizontalOffset:0}）");
 
-                var ui = fixture.Settings.Ui;
-                var immersive = ui.EnableImmersive;
-                ui.EnableImmersive = false;
-                try
-                {
-                    ShellPrefs.ApplyAppearance(ui);
-                    await LayoutAsync(page);
-                    var tableOrigin = page.TableScroll.TransformToVisual(page).TransformPoint(new(0, 0)).X;
-                    var tableRight = page.ActualWidth - tableOrigin - page.TableScroll.ActualWidth;
-                    Require(Math.Abs(tableOrigin - 35) <= 1 && Math.Abs(tableRight - 35) <= 1,
-                        $"横向滚动的表格视口应该保持左右 35 DIP（实测 {tableOrigin:0.#}/{tableRight:0.#}）");
-                    page.TableScroll.ChangeView(page.TableScroll.ScrollableWidth, null, null, disableAnimation: true);
-                    await UntilAsync(() => page.TableScroll.HorizontalOffset >= page.TableScroll.ScrollableWidth - 1);
-                }
-                finally
-                {
-                    ui.EnableImmersive = immersive;
-                    ShellPrefs.ApplyAppearance(ui);
-                }
+                // 2026-12-21 沉浸模式退役：横向滚动的表格视口在唯一的商店版式下恒留左右 35 DIP。
+                ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
+                await LayoutAsync(page);
+                var tableOrigin = page.TableScroll.TransformToVisual(page).TransformPoint(new(0, 0)).X;
+                var tableRight = page.ActualWidth - tableOrigin - page.TableScroll.ActualWidth;
+                Require(Math.Abs(tableOrigin - 35) <= 1 && Math.Abs(tableRight - 35) <= 1,
+                    $"横向滚动的表格视口应该保持左右 35 DIP（实测 {tableOrigin:0.#}/{tableRight:0.#}）");
+                page.TableScroll.ChangeView(page.TableScroll.ScrollableWidth, null, null, disableAnimation: true);
+                await UntilAsync(() => page.TableScroll.HorizontalOffset >= page.TableScroll.ScrollableWidth - 1);
 
                 // 换成海报（回到打开面板之前那一套），画布要交回页面宽度、横向滚动关掉 —— 卡片墙的格子
                 // 按页面宽算，画布留着表格那一轮的宽度，格子就会按那个宽度铺。

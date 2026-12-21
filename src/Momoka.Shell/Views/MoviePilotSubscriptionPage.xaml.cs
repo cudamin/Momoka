@@ -93,8 +93,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         MediaViewModel.PropertyChanged += OnShowcaseChanged;
         MediaViewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(MediaViewModel.Backdrop) or nameof(MediaViewModel.DetailErrorVisibility)
-                or nameof(MediaViewModel.Immersive))
+            if (args.PropertyName is nameof(MediaViewModel.Backdrop) or nameof(MediaViewModel.DetailErrorVisibility))
                 SyncTitleStrip();
             // 资料卡的「订阅季数」跟媒体详情一起读回来（见 MoviePilotMediaViewModel.SubscriptionSeasonCount）；
             // 只认读取结束那一刻，读取开始时那一拍还拿着上一部作品的计数。
@@ -276,11 +275,10 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         });
     }
 
-    /// <summary>把显示模式写进视图模型，并让头部卡面、纸面与标题条跟上 —— 三样都是这一个开关的下游。</summary>
+    /// <summary>设置变了：把当前外观设置写回并重铺卡面、材质与标题条（2026-12-21 起不再有显示模式开关）。</summary>
     private void ApplyDisplayMode(UiSettings ui)
     {
         _appearanceSettings = ui;
-        MediaViewModel.Immersive = ui.EnableImmersive;
         ApplyHeroSizing();
         ApplyMaterialAppearance();
         SettleShowcase();
@@ -293,26 +291,14 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     /// </summary>
     private void ApplyHeroSizing()
     {
-        var plain = MediaViewModel.Plain;
-        var width = HeroGrid.ActualWidth;
-        // 预留海报、两道栏距、更多键和约 200 DIP 的片名。再窄时文字移到下一行独占全宽。
-        var stacked = width < 440;
-        Grid.SetRow(HeroContent, stacked ? 1 : 0);
-        Grid.SetColumn(HeroContent, stacked ? 0 : 1);
-        Grid.SetColumnSpan(HeroContent, stacked ? 3 : 1);
-        HeroGrid.RowSpacing = stacked ? 16 : 0;
-        DetailPoster.Width = plain ? 140 : width < 580 ? CompactPosterWidth : PosterWidth;
-        DetailPoster.Height = plain ? 210 : width < 580 ? CompactPosterHeight : PosterHeight;
-        HeroRow.Margin = plain ? default : new Thickness(0, HeroRowTop, 0, HeroRowBottom);
+        // 2026-12-21 沉浸模式退役：头部固定为简洁档 —— 140×210 海报，取消卡面后的上下留白归零。
+        DetailPoster.Width = 140;
+        DetailPoster.Height = 210;
+        HeroRow.Margin = default;
     }
 
-    /// <summary>
-    /// 标题栏那一行字压不压在图上：有图、沉浸模式、详情没出错时用浅墨；商店模式不覆盖标题栏，回到页面字色。
-    /// </summary>
-    private void SyncTitleStrip() => _request?.SetTitleStrip?.Invoke(
-        MediaViewModel.Plain ? TitleStrip.PagePainted
-            : MediaViewModel.DetailErrorVisibility == Visibility.Visible || MediaViewModel.Backdrop is null
-                ? TitleStrip.Plain : TitleStrip.OnScrim);
+    /// <summary>标题栏那一行字：商店版式由页面自己上底色。</summary>
+    private void SyncTitleStrip() => _request?.SetTitleStrip?.Invoke(TitleStrip.PagePainted);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -342,10 +328,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         MediaViewModel.AniBtSearch = request.Subscription is not null && request.SearchAniBt is not null;
         MediaViewModel.OpenMedia = request.OpenMedia;
         MediaViewModel.OpenPerson = url => request.Launcher?.OpenUrl(url);
-        // 显示模式跟着设置走；没带设置（探针、旧入口）时按出厂的商店模式。写在 Bindings.Update 之前，
-        // 第一帧就是用户选的那一档。
+        // 外观设置跟着请求走；没带设置（探针、旧入口）时按出厂值。
         _appearanceSettings = request.Settings?.Settings.Ui ?? new UiSettings();
-        MediaViewModel.Immersive = _appearanceSettings.EnableImmersive;
         // 订阅详情才把订阅视图模型交给季列表：匹配季号的折叠栏改装文件统计；纯媒体详情的季浏览照旧。
         MediaSeasons.Attach(MediaViewModel, request.Subscription is null ? null : ViewModel);
         Bindings.Update();

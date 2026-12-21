@@ -208,7 +208,7 @@ internal static class AlphaLaneLayoutTests
             // 点同一格＝取消，点别的＝换成它（onAlphaPickerClick 的三元）。
             Assert.Contains("var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;", viewModel);
             // 只有 Jellyfin 走精准筛选；Emby 与 Plex 仍交给调用方的 JumpToAsync。
-            Assert.Contains("private bool CanFilterByAlpha => _active && IsJellyfin", viewModel);
+            Assert.Contains("private bool CanFilterByAlpha => _active && Caps.FiltersAlphaByPrefix && (IsSectionLibrary || UsesListLayoutPage)", viewModel);
             // `#` 那一格照网页端写 NameLessThan='A'；其余字母写 NameStartsWith。
             Assert.Contains("if (prefix == \"#\") query.NameBefore = \"A\";", viewModel);
             Assert.Contains("else query.NamePrefix = prefix;", viewModel);

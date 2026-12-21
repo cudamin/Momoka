@@ -92,7 +92,7 @@ internal sealed partial class ShellNavigationProbe
                     // 2026-11-02 起宽版式这组数不再是定值：电影、剧、季三页按窗口宽在两档之间取
                     // （DetailHero.Narrow → DetailViewModel.Squeeze），窗口越窄越紧凑。集页和紧凑版式仍是
                     // 原来那两档 8／8。期望值只跟视图模型那个数比，曲线的形状在 Core 的单测里钉着。
-                    var tight = page.ViewModel.IsCompact || page.ViewModel.Showcase;
+                    var tight = page.ViewModel.IsCompact;
                     var wantTail = tight
                         ? 8d
                         : DetailHero.Between(

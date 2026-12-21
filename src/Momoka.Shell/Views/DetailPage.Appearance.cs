@@ -128,12 +128,9 @@ public sealed partial class DetailPage
         var contrast = _actionAccessibility.HighContrast;
         var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
             : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ViewModel.AppearanceSettings));
-        // 沉浸档的按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令「这些按钮改成其他材质」：
-        // 亚克力那一档退役，设置页只剩颜色与底色浓度）。商店档仍用固定面色（2026-11-11 用户令）；
-        // 高对比度仍走系统实色。
-        // 主播放键例外（2026-11-14 用户令「播放按钮改成主题色」）：它吃强调色面，和参考图里的主操作一样
-        // 是这一页唯一一块有颜色的键；其余按钮和闭合选择框仍是半透明叠层或商店固定面色。
-        var simple = !contrast && !ViewModel.AppearanceSettings.EnableImmersive;
+        // 2026-12-21 沉浸模式退役：按钮与闭合选择框只剩两档 —— 常规走商店固定面色（主播放键强调面），
+        // 高对比度仍走系统实色（2026-11-28 用户令「这些按钮改成其他材质」的固定叠层只服务已退役的沉浸档）。
+        var simple = !contrast;
         PaintActionActiveInk();
         PaintContinueInk();
         foreach (var brushes in _controlBackgrounds)
@@ -221,13 +218,8 @@ public sealed partial class DetailPage
 
     private void PaintBackdropReading()
     {
-        // 2026-11-15 用户令「给沉浸模式下的更多信息卡片加背景卡片」：沉浸档这张卡重新铺一块卡片底
-        // （2026-11-14 曾按「改为去掉其他信息的背景卡片」整块让开，字因此换成了压图浅墨）。
-        // 卡片底是它自己那一支 —— 其余四块共用的 _panelFill 在沉浸档是 0，正是让它们让开用的。
-        // 商店档仍是固定面色，纸面档仍是正文面板那一支亚克力。描边照全站卡片的规矩：不画
-        // （EgCardBorderThickness 是 0），一块面色加 16 的圆角就已经从剧照上浮起来了。
-        InfoPanel.Background = PlainMode ? StoreCardMaterialSource.Background
-            : ViewModel.Showcase ? _infoCardFill : _panelFill;
+        // 2026-12-21 沉浸模式退役：「其他信息」卡片回到商店固定面色。
+        InfoPanel.Background = StoreCardMaterialSource.Background;
         PaintInfoInk();
         PaintReadingColors();
     }
@@ -245,7 +237,7 @@ public sealed partial class DetailPage
         var forced = _actionAccessibility.HighContrast
             ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground)
             : (Color?)null;
-        var scrim = ViewModel.Showcase;
+        const bool scrim = false; // 沉浸档退役后「其他信息」只走主题墨色，高对比度仍让给系统前景。
         _infoLabelInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimDimBrush" : "EgTextFaintBrush");
         _infoValueInk.Color = forced ?? ResourceColor(scrim ? "EgOnScrimBrush" : "EgTextDimBrush");
 
@@ -293,7 +285,7 @@ public sealed partial class DetailPage
         var contrast = _actionAccessibility.HighContrast;
         var forced = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground) : (Color?)null;
         // 商店模式主播放键的强调面上，字和图标取实心强调键的对比色；高对比度仍让给系统前景。
-        var onAccent = !contrast && !ViewModel.AppearanceSettings.EnableImmersive
+        var onAccent = !contrast
             ? ((SolidColorBrush)Application.Current.Resources["EgTextOnAccentBrush"]).Color : (Color?)null;
         var storeInk = ViewModel.StoreMode && !ThemeHost.Current.IsDark
             ? ThemeHost.ToColor(ThemeHost.Current.Colors.Text) : (Color?)null;

@@ -58,17 +58,14 @@ internal static class DetailSectionCardTests
             Assert.Contains("Math.Abs(page.ViewModel.PageWidth - width) < 1", source);
             Assert.Contains("Math.Abs(_root.ActualHeight - height) < 1", source);
         });
-        Test("详情背景切换主题后确认真实窗口和页面宽度再验渐变", () =>
+        Test("详情背景已退役：背景渐变探针只剩商店版式收起检查", () =>
         {
             var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.BackdropFade.cs"));
-            var theme = source.IndexOf("ThemeHost.Apply(theme);", StringComparison.Ordinal);
-            var retry = source.IndexOf("if (!AtWidth()", theme, StringComparison.Ordinal);
-            var verify = source.IndexOf("await UntilAsync(AtWidth);", theme, StringComparison.Ordinal);
-            var check = source.IndexOf("RequireDetailBackdropFade(page);", theme, StringComparison.Ordinal);
-            Assert.True(theme >= 0 && retry > theme && verify > retry && check > verify);
-            Assert.Contains("_window.ClientSize.Width / _root.XamlRoot.RasterizationScale", source[theme..verify]);
-            Assert.Contains("Math.Abs(page.ViewModel.PageWidth - width) < 1", source[theme..verify]);
-            Assert.Contains("ResizeProbeClient(width, 1120);", source[retry..verify]);
+            Assert.DoesNotContain("EnableImmersive", source);
+            Assert.DoesNotContain("BackdropFadeAsync", source);
+            Assert.DoesNotContain("Showcase", source);
+            Assert.Contains("Require(!page.ViewModel.BackdropShown", source);
+            Assert.Contains("Get<Border>(page, \"BackdropFade\").Visibility == Visibility.Collapsed", source);
         });
         Test("商店详情卡：生产切换保留分区和内容身份、显隐及原模式留白", () =>
         {

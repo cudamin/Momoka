@@ -218,11 +218,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(ReadMoreVisibility), nameof(OverviewTipVisibility))]
     public partial bool OverviewTrimmed { get; set; }
 
-    public int OverviewMaxLines => Plain ? 2 : OverviewExpanded ? 0 : 4;
-    public TextTrimming OverviewTrimming => !Plain && OverviewExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+    // 2026-12-21 沉浸模式退役：MoviePilot 订阅详情只剩简洁（商店）版式，Plain 恒成立。
+    public int OverviewMaxLines => 2;
+    public TextTrimming OverviewTrimming => TextTrimming.CharacterEllipsis;
     public string ReadMoreText => UiText.Translate(OverviewExpanded ? "收起" : "阅读更多");
-    public Visibility ReadMoreVisibility => Show(!Plain && !string.IsNullOrWhiteSpace(Overview) && (OverviewTrimmed || OverviewExpanded));
-    public Visibility OverviewTipVisibility => Show(Plain && OverviewTrimmed && !string.IsNullOrWhiteSpace(Overview));
+    public Visibility ReadMoreVisibility => Visibility.Collapsed;
+    public Visibility OverviewTipVisibility => Show(OverviewTrimmed && !string.IsNullOrWhiteSpace(Overview));
 
     [RelayCommand]
     private void ToggleOverview() => OverviewExpanded = !OverviewExpanded;
@@ -256,11 +257,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 背景那一层画不画：有图、而且这次选的是沉浸模式。简洁模式（2026-11-09 用户令「给 MP 订阅也新增
-    /// 沉浸模式还有简洁模式」）不铺背景图 —— 与电影／剧／季详情页关掉沉浸之后一样，图整张收起，
-    /// 头部改成一张卡面。
+    /// 沉浸模式退役（2026-12-21）后订阅详情不再铺整屏背景图，这一层恒收起；商店装饰背景走 Store 那一支。
     /// </summary>
-    public Visibility BackdropVisibility => Show(Backdrop is not null && Immersive);
+    public Visibility BackdropVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 背景那张位图的高 ÷ 宽（16:9 是 0.5625），图解出来时跟着 <see cref="Backdrop"/> 一起换。它喂背景
@@ -332,9 +331,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 那一档正文纸面变成半透明洗色，背景要从片名一直透到页尾。商店模式另有装饰背景，这个数不参与商店布局。
     /// </para>
     /// </summary>
-    public double BackdropHeight => Showcase
-        ? DetailHero.ImmersivePictureHeight(Viewport, HeaderLift)
-        : DetailHero.PictureHeight(PageWidth, BackdropRatio, Viewport, HeroBandHeight);
+    public double BackdropHeight => DetailHero.PictureHeight(PageWidth, BackdropRatio, Viewport, HeroBandHeight);
 
     /// <summary>头部按内容量高，背景图不会给正文增加首屏占位。</summary>
     public double HeroMinHeight => 0;
@@ -344,7 +341,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// （1860，与主页轮播同一个上限）算（2026-11-17 起内容列本身已经铺满窗口，收窄由
     /// <see cref="ContentGutterWidth"/> 管，这个数只留给装饰画面的大小）。
     /// </summary>
-    public double StorePageWidth => Plain ? Math.Min(DetailHero.StoreCardMaxWidth, PageWidth) : PageWidth;
+    public double StorePageWidth => Math.Min(DetailHero.StoreCardMaxWidth, PageWidth);
 
     /// <summary>右侧剧照盒的宽 —— 同媒体详情页 <c>DetailViewModel.StoreBackdropWidth</c>。</summary>
     public double StoreBackdropWidth => DetailHero.StoreBackdropWidth(StorePageWidth);
@@ -368,11 +365,10 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// <see cref="DetailHero.StorePreviewEdgeGap"/> 按窗口宽给。内容列与窗口同宽（2026-11-17 起不再收进
     /// 1840 居中），所以这一份就是相对窗口右沿的距离。
     /// </summary>
-    public Thickness StorePreviewMargin => Plain
-        ? new(0, 0, DetailHero.StorePreviewRightMargin(PageWidth, PageWidth), 0) : default;
+    public Thickness StorePreviewMargin => new(0, 0, DetailHero.StorePreviewRightMargin(PageWidth, PageWidth), 0);
 
     /// <summary>商店宽版式：页面宽过 <see cref="DetailHero.StoreWideFloor"/> 才在右上角摆剧照／预告视口。</summary>
-    public bool StoreWide => Plain && PageWidth >= DetailHero.StoreWideFloor;
+    public bool StoreWide => PageWidth >= DetailHero.StoreWideFloor;
 
     /// <summary>
     /// 商店宽版给右侧剧照／预告留出高度。窄版只有装饰背景，内容卡紧跟操作排。
@@ -383,11 +379,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)
         : 0;
 
-    /// <summary>
-    /// 预告片那颗键只在沉浸档出现（同媒体详情页 <c>DetailViewModel.TrailerButtonVisibility</c>）：
-    /// 商店宽版式里预告片直接铺在右上角自动播放，不再给第二颗键。
-    /// </summary>
-    public Visibility TrailerButtonVisibility => Show(!Plain && TrailerSubject is not null);
+    /// <summary>沉浸模式退役（2026-12-21），原沉浸档那颗预告片键不再出现。</summary>
+    public Visibility TrailerButtonVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 订阅媒体在当前 Emby／Jellyfin 里找到的那一条（电影是电影条目、电视剧是剧条目），
@@ -406,53 +399,21 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         }
     }
 
-    /// <summary>
-    /// 设置里那条「显示模式」—— 2026-11-09 用户令「给 MP 订阅也新增沉浸模式还有简洁模式」：这一页从此和
-    /// 电影／剧／季详情页听同一个开关（<c>UiSettings.EnableImmersive</c>），由页面在挂上时与设置改动时写进来。
-    /// <para>
-    /// 开着是沉浸模式：宽版式且有图时正文纸面让开、背景从片名铺到窗口下沿（<see cref="Showcase"/>）；窄窗仍是
-    /// 「图 + 纸面」那一套。关掉是商店模式（<see cref="Plain"/>）：顶部铺渐隐装饰背景，头部保留卡面。
-    /// </para>
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(ReadMoreVisibility),
-        nameof(OverviewTipVisibility))]
-    public partial bool Immersive { get; set; } = true;
-
-    /// <summary>商店模式 —— 显示模式关掉沉浸之后这一页的样子：顶部渐隐背景与内容卡面。</summary>
-    public bool Plain => !Immersive;
-
-    /// <summary>
-    /// 这一页这一刻走不走沉浸档（2026-11-03 用户令「给 mp 订阅页面也增强大窗模式」；2026-11-09 并进显示模式）。
-    /// <para>
-    /// 三句同时成立：显示模式是沉浸、资料卡能并排的宽版式（<see cref="WideLayout"/>）、背后有背景图。
-    /// 判据本体在 Core（<see cref="DetailHero.SubscriptionImmersive"/>）。
-    /// </para>
-    /// <para>
-    /// 成立时：背景铺到窗口下沿并略微更不透明、图下沿的黑色渐变收起、正文纸面换成尾部那道半透明洗色、
-    /// 正文面板的底与框淡到 0、纸面和面板的留白收紧 —— 与电影／剧／季详情页的沉浸档同一副样子。
-    /// </para>
-    /// </summary>
-    public bool Showcase => DetailHero.SubscriptionImmersive(Immersive, WideLayout, Backdrop is not null);
+    /// <summary>2026-12-21 沉浸模式退役：订阅详情只剩简洁（商店）版式，这一格恒成立。</summary>
+    public bool Plain => true;
 
     /// <summary>
     /// 这一页这一刻是不是资料卡并排在右端的宽版式，由页面的 <c>ApplyHeroLayout</c> 按内容区宽度写进来。
-    /// 窄成单列时沉浸档不参与 —— 那是另一套版面（同详情页的紧凑档）。
     /// </summary>
     [ObservableProperty]
     public partial bool WideLayout { get; set; }
 
-    partial void OnImmersiveChanged(bool value) => AnnounceShowcase();
-    partial void OnWideLayoutChanged(bool value) => AnnounceShowcase();
+    partial void OnWideLayoutChanged(bool value) => AnnouncePresentation();
 
-    /// <summary>背景那张图自己的不透明度：沉浸档里从 0.9 抬到 0.96（同详情页沉浸档）。</summary>
-    public double BackdropOpacity => Showcase ? DetailHero.ShowcaseBackdropOpacity : DetailHero.BackdropOpacity;
+    public double BackdropOpacity => DetailHero.BackdropOpacity;
 
-    /// <summary>
-    /// 图下沿那道黑色渐变只在纸面版式里画：沉浸档里那条边已经不在屏上，压一道黑只是白费；商店模式使用另一层装饰背景，
-    /// 更没有那条边。
-    /// </summary>
-    public Visibility BackdropFadeVisibility => Show(Backdrop is not null && Immersive && !Showcase);
+    /// <summary>沉浸模式退役后不再有纸面版式的图下沿渐变，恒收起。</summary>
+    public Visibility BackdropFadeVisibility => Visibility.Collapsed;
 
     /// <summary>
     /// 这一页整列内容（头部与正文卡片）还要再向左右各收窄多少 —— 2026-11-17 用户令「订阅详情页的卡片和
@@ -468,43 +429,40 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </summary>
     public double ContentGutterWidth => DetailHero.CardWindowGutter(
         FullWindowWidth > 0 ? FullWindowWidth : PageWidth,
-        Plain ? DetailHero.StorePageInset(PageWidth) : PageMargin.Left)
-        + (Plain ? DetailHero.StoreCardCapGutter(PageWidth, DetailHero.StorePageInset(PageWidth),
-            FullWindowWidth > 0 ? FullWindowWidth : PageWidth) : 0);
+        DetailHero.StorePageInset(PageWidth))
+        + DetailHero.StoreCardCapGutter(PageWidth, DetailHero.StorePageInset(PageWidth),
+            FullWindowWidth > 0 ? FullWindowWidth : PageWidth);
 
-    /// <summary>所有模式使用同一套紧凑留白；2026-11-17 起左右再叠加 <see cref="ContentGutterWidth"/>。</summary>
+    /// <summary>商店版式统一留白；2026-11-17 起左右再叠加 <see cref="ContentGutterWidth"/>。</summary>
     public Thickness BodySheetPadding
     {
         get
         {
             var gutter = ContentGutterWidth;
-            return new(Plain ? DetailHero.StorePageInset(PageWidth) + gutter : PageMargin.Left + gutter, 8,
-                Plain ? DetailHero.StorePageInset(PageWidth) + gutter : PageMargin.Right + gutter, 8);
+            return new(DetailHero.StorePageInset(PageWidth) + gutter, 8,
+                DetailHero.StorePageInset(PageWidth) + gutter, 8);
         }
     }
-    /// <summary>
-    /// 商店档顶部读 <see cref="DetailHero.StoreHeroInsetTop"/>，和媒体详情页同一条顶线：宽版式是
-    /// <see cref="DetailHero.StoreHeroTop"/> 那一道空位，窄档顶部铺亚克力时收成与左右留白同值
-    /// （2026-11-17 用户令「左边跟上面的间距要一致」）；沉浸档仍 12。
-    /// </summary>
+
+    /// <summary>商店档顶部读 <see cref="DetailHero.StoreHeroInsetTop"/>，和媒体详情页同一条顶线。</summary>
     public Thickness HeaderPadding
     {
         get
         {
             var gutter = ContentGutterWidth;
-            return new(Plain ? DetailHero.StorePageInset(PageWidth) + gutter : PageMargin.Left + gutter,
-                Plain ? DetailHero.StoreHeroInsetTop(PageWidth) : 12,
-                Plain ? DetailHero.StorePageInset(PageWidth) + gutter : PageMargin.Right + gutter, 0);
+            return new(DetailHero.StorePageInset(PageWidth) + gutter,
+                DetailHero.StoreHeroInsetTop(PageWidth),
+                DetailHero.StorePageInset(PageWidth) + gutter, 0);
         }
     }
-    public double BodySheetSpacing => Plain ? 10 : 8;
+    public double BodySheetSpacing => 10;
     public Thickness BodyPanelPadding => new(12);
 
-    /// <summary>大窗模式里货架标题前那条强调条与底下那条通栏线都收起（同详情页）。</summary>
-    public bool ShowShelfLines => !Showcase;
+    /// <summary>商店版式货架标题前照旧画强调条（沉浸档退役后不再有收起它的那一档）。</summary>
+    public bool ShowShelfLines => true;
 
-    /// <summary>版面上这几样都从 <see cref="Showcase"/> 派生，翻面时由这一处一起喊一声。</summary>
-    private void AnnounceShowcase() => AnnounceLayout(nameof(Showcase), nameof(Plain),
+    /// <summary>版面上这几样都从版式派生，尺寸或图变化时由这一处一起喊一声。</summary>
+    private void AnnouncePresentation() => AnnounceLayout(nameof(Plain),
         nameof(BackdropVisibility), nameof(BackdropHeight), nameof(HeroMinHeight),
         nameof(BackdropOpacity), nameof(BackdropFadeVisibility),
         nameof(BodySheetPadding), nameof(HeaderPadding), nameof(ContentGutterWidth),
@@ -527,7 +485,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             BackdropRatio = value.PixelHeight / (double)value.PixelWidth;
 
         // 图的来去能翻大窗模式（没有图就没有可透的东西），版面上的派生值跟着一起喊。
-        AnnounceShowcase();
+        AnnouncePresentation();
     }
     [ObservableProperty] public partial string SubscribeLabel { get; set; } = "选择订阅季";
     [ObservableProperty] public partial string GroupId { get; set; } = "";

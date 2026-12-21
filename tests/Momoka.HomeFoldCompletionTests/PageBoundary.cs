@@ -374,7 +374,7 @@ namespace Momoka.Shell.Views
     {
         internal Momoka.Configuration.AppSettings Settings { get; } = new()
         {
-            Ui = new() { EnableImmersive = true }
+            Ui = new()
         };
     }
 }

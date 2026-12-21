@@ -9,7 +9,6 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeBannerLibrariesAsync()
     {
         using var fixture = CreateFixture();
-        fixture.Settings.Ui.EnableImmersive = false;
         await fixture.SelectAsync();
         var libraries = HomePosterLibraries(fixture, "banner-library-", 10);
         fixture.Settings.Ui.ShowHomeBanner = true;

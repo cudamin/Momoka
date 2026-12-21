@@ -54,11 +54,9 @@ internal static class SettingsPageStateTests
             var home = fixture.NewHomeViewModel(settings);
             try
             {
-                foreach (var immersive in new[] { false, true })
-                    foreach (var preference in Enum.GetValues<HomeLibraryPlacement>())
+                foreach (var preference in Enum.GetValues<HomeLibraryPlacement>())
                     {
                         var ui = settings.Settings.Ui;
-                        ui.EnableImmersive = immersive;
                         ui.HomeLibraryPlacement = preference;
                         ui.ShowHomeBanner = true;
                         ui.CarouselLayout = CarouselLayout.Full;
@@ -77,12 +75,10 @@ internal static class SettingsPageStateTests
             }
             finally { ((IDisposable)home).Dispose(); }
         });
-        foreach (var immersive in new[] { false, true })
-            foreach (var preference in Enum.GetValues<HomeLibraryPlacement>())
-                TestHarness.Test($"轮播商店版式：{preference}／沉浸{immersive} 位置行随全宽即时显隐且排序行保留", () =>
+        foreach (var preference in Enum.GetValues<HomeLibraryPlacement>())
+                TestHarness.Test($"轮播商店版式：{preference} 位置行随全宽即时显隐且排序行保留", () =>
                 {
                     var settings = new FakeSettings();
-                    settings.Settings.Ui.EnableImmersive = immersive;
                     settings.Settings.Ui.HomeLibraryPlacement = preference;
                     var vm = fixture.NewViewModel();
                     fixture.Attach(vm, settings, fixture.NewLauncher());
@@ -229,10 +225,9 @@ internal static class SettingsPageStateTests
                     Assert.Equal(1, saves);
                     Assert.Equal(1, applied);
                 });
-        TestHarness.Test("详情显示模式：排在按钮底色之前，商店模式收起按钮与背景两组并保留偏好", () =>
+        TestHarness.Test("详情显示模式：行已退役，详情页外观卡只剩右上角一行并保留旧偏好", () =>
         {
             var settings = new FakeSettings();
-            settings.Settings.Ui.EnableImmersive = true;
             settings.Settings.Ui.BackdropColor = "#123456";
             settings.Settings.Ui.BackdropTintOpacity = 37;
             settings.Settings.Ui.ControlBackgroundColor = "#654321";
@@ -243,54 +238,18 @@ internal static class SettingsPageStateTests
             var section = fixture.Invoke(vm, "DetailAppearanceCard")!;
             fixture.List(vm, "Sections").Add(section);
             var rows = fixture.List(section, "Rows");
-            var mode = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "详情页显示模式");
-            Assert.Equal("SettingChoiceRow", mode.GetType().Name);
-            Assert.Equal("沉浸模式使用标题栏导航；商店模式使用侧边栏和居中搜索框，并立即切换电影、剧、季、单集与 MoviePilot 详情布局，"
-                + "按钮与选择框换成固定材质，下面两组参数随之收起。",
-                fixture.Get<string>(mode, "Note"));
-            // 2026-11-28 用户令「这些按钮改成其他材质」：按钮与闭合框固定走半透明叠层，
-            // 「半透明叠层／亚克力」二选一与两条亚克力浓度退役；设置页只留颜色与底色浓度。
-            Assert.True(Labels().SequenceEqual(new[]
-            {
-                "详情页显示模式", "按钮与选择框颜色", "按钮与选择框底色不透明度（%）", "背景亚克力色调",
-                "背景染色不透明度（%）", "背景明暗不透明度（%）"
-            }), "沉浸模式的行集合不对：" + string.Join('|', Labels()));
-            Assert.False(Labels().Any(label => label is "按钮与选择框背景"
-                or "按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）"),
-                "按钮材质旧行没有退役：" + string.Join('|', Labels()));
-            var choices = fixture.List(mode, "Choices");
-            Assert.True(choices.Cast<object>().Select(choice => fixture.Get<string>(choice, "Label"))
-                .SequenceEqual(new[] { "沉浸模式", "商店模式" }));
-            var notifications = new List<string>();
-            using var sidebarNotice = fixture.SubscribeShellPreference("SidebarChanged", ui =>
-                notifications.Add("sidebar:" + ui.EnableImmersive));
-            using var appearanceNotice = fixture.SubscribeShellPreference("AppearanceChanged", ui =>
-                notifications.Add("appearance:" + ui.EnableImmersive));
-            using var homeNotice = fixture.SubscribeShellPreference("Changed", _ => notifications.Add("home"));
-            fixture.Set(mode, "Selected", choices[1]!);
-            Assert.False(settings.Settings.Ui.EnableImmersive);
-            Assert.True(notifications.SequenceEqual(new[] { "sidebar:False", "appearance:False" }),
-                "商店切换须同步侧栏和详情，不能重查主页：" + string.Join('|', notifications));
-            // 商店模式：按钮与选择框改用固定材质、背景图收起，两组参数都不再生效；整张卡只剩详情页显示模式与
-            // 2026-11-17 新增的「右上角显示」那一行。
-            Assert.True(Labels().SequenceEqual(new[] { "详情页显示模式", "右上角显示" }),
-                "商店模式没有收起按钮与背景两组：" + string.Join('|', Labels()));
+            // 2026-12-21 沉浸模式退役：详情页固定商店版式，「详情页显示模式」与按钮／背景两组参数行一并没有了界面，
+            // 只留「右上角显示」。旧存档值仍原样留在设置里，不因界面退役被清空。
+            Assert.True(Labels().SequenceEqual(new[] { "右上角显示" }),
+                "详情页外观卡行集合不对：" + string.Join('|', Labels()));
+            Assert.DoesNotContain("详情页显示模式", fixture.ViewModelSource);
+            Assert.DoesNotContain("Toggle(\"侧边栏模式\"", fixture.ViewModelSource,
+                "界面卡还保留独立侧边栏开关；实际行集合由原生侧栏探针核对");
             Assert.Equal("#654321", settings.Settings.Ui.ControlBackgroundColor);
             Assert.Equal("#123456", settings.Settings.Ui.BackdropColor);
             Assert.Equal(37d, settings.Settings.Ui.BackdropTintOpacity);
-            // 退役的亚克力参数不再有界面，但旧存档值要原样保留，切模式不清空偏好。
             Assert.Equal(45d, settings.Settings.Ui.ControlTintOpacity);
             Assert.True(settings.Settings.Ui.UseAcrylicControls);
-            fixture.Set(mode, "Selected", choices[0]!);
-            Assert.True(settings.Settings.Ui.EnableImmersive);
-            Assert.True(notifications.SequenceEqual(new[] { "sidebar:False", "appearance:False", "sidebar:True", "appearance:True" }));
-            Assert.DoesNotContain("Toggle(\"侧边栏模式\"", fixture.ViewModelSource,
-                "界面卡还保留独立侧边栏开关；实际行集合由原生侧栏探针核对");
-            var restoredColor = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "背景亚克力色调");
-            Assert.Equal("#123456", fixture.Get<string>(restoredColor, "Color"));
-            var restoredButton = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "按钮与选择框颜色");
-            Assert.Equal("#654321", fixture.Get<string>(restoredButton, "Color"));
-            Assert.True(Labels().Contains("按钮与选择框底色不透明度（%）"), "切回沉浸模式没有恢复底色浓度行");
 
             List<string> Labels() => rows.Cast<object>().Select(row => fixture.Get<string>(row, "Label")).ToList();
         });
@@ -334,12 +293,6 @@ internal static class SettingsPageStateTests
             var detailIndex = body.IndexOf("Sections.Add(vm.DetailAppearanceCard());", StringComparison.Ordinal);
             var trailerIndex = body.IndexOf("Sections.Add(vm.TrailerCard());", StringComparison.Ordinal);
             Assert.True(detailIndex >= 0 && trailerIndex > detailIndex, "预告片卡片没有排在详情页外观下面");
-
-            // 沉浸模式没有右上角这一档，整行随商店模式一起收起。
-            settings.Settings.Ui.EnableImmersive = true;
-            var immersiveRows = fixture.List(fixture.Invoke(vm, "DetailAppearanceCard")!, "Rows");
-            Assert.DoesNotContain("右上角显示",
-                string.Join('|', immersiveRows.Cast<object>().Select(item => fixture.Get<string>(item, "Label"))));
 
             string TrailerLabels() => string.Join('|',
                 fixture.List(fixture.Invoke(vm, "TrailerCard")!, "Rows").Cast<object>()

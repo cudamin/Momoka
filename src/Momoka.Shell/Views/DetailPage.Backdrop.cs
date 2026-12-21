@@ -5,11 +5,9 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class DetailPage
 {
-    // 阅读保护固定在图片层，滚动内容和标题栏不再重复叠暗。沉浸背景也必须压住任意位置的亮部。
-    // 2026-11-08 用户令「窄窗口的背景图不要加亚克力」：窄窗那一档这块材料不上，压在图上的回到下面那道
-    // 40% 实色罩子（PaintScrim 的 HeroTail／HeroBand 那一支）。规则本体在 Core，窄窗与页面类型各一句。
+    // 沉浸模式退役（2026-12-21）后整屏背景层不再出现（BackdropShown 恒 false），这一判据仍按 Core 的三参版本保留。
     private bool UsesBackdropFade => DetailHero.BackdropMaterial(
-        ViewModel.BackdropShown, NarrowWindow, ViewModel.Showcase, ViewModel.ItemType);
+        ViewModel.BackdropShown, NarrowWindow, ViewModel.ItemType);
 
     /// <summary>窗口窄过紧凑断点（<see cref="DetailHero.CompactFloor"/>）；还没量到宽时不算窄。</summary>
     private bool NarrowWindow => ViewModel.PageWidth is > 0 and < DetailHero.CompactFloor;
@@ -46,7 +44,7 @@ public sealed partial class DetailPage
                 Color = Color.FromArgb(alpha, color.R, color.G, color.B)
             });
         }
-        BackdropEdgeFade.Visibility = ViewModel.Showcase ? Visibility.Collapsed : Visibility.Visible;
+        BackdropEdgeFade.Visibility = Visibility.Visible;
         // 背景固定走亚克力（2026-11-07 用户令「去掉高斯模糊和颜色遮罩」）：可调的只有下面三项 ——
         // 染色颜色、染色浓度、明暗浓度。不另加整体浓度，也不再往图上压一道纯色遮罩。
         // 系统关掉透明效果（省电、远程桌面）时平台落到 FallbackColor：一整块不透明的主题表面，

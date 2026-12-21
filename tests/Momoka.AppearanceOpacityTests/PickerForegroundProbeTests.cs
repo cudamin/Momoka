@@ -117,10 +117,10 @@ internal static class PickerForegroundProbeTests
         });
         check("高斯诊断保留实际代次半径与布局变化而不判成通过", () =>
         {
-            var before = new GaussianProbeReading(11, 7, true, false, 1100, false, true, true, true);
-            var after = before with { Radius = 16, Generation = 8, RequestedGaussian = false, Rendering = true, PageWidth = 760, Compact = true, Showcase = false, Ready = false, Applied = false };
+            var before = new GaussianProbeReading(11, 7, true, false, 1100, false, true, true);
+            var after = before with { Radius = 16, Generation = 8, RequestedGaussian = false, Rendering = true, PageWidth = 760, Compact = true, Ready = false, Applied = false };
             Require(before != after && before.ToString() != after.ToString(), "诊断丢失了实际变化");
-            foreach (var fact in new[] { "radius=16", "generation=8", "requested=False", "rendering=True", "width=760", "compact=True", "showcase=False", "ready=False", "applied=False" })
+            foreach (var fact in new[] { "radius=16", "generation=8", "requested=False", "rendering=True", "width=760", "compact=True", "ready=False", "applied=False" })
                 Require(after.ToString().Contains(fact, StringComparison.Ordinal), "诊断缺少实际字段：" + fact);
         });
         check("箭头诊断保留实际异色与三份本地资源，不改读数", () =>

@@ -14,10 +14,7 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
             Await(f.Load());
-            Assert.False((bool)f.Get("StoreArtSelected")!, "沉浸模式不应启用商店艺术图回退");
-
             var notices = Watch(f, "StoreCornerArtVisibility");
-            f.Ui.EnableImmersive = false;
             var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
             refresh.Invoke(f.Vm, null);
             Assert.True((bool)f.Get("StoreArtSelected")!, "没有背景候选时应自动选择艺术图档");
@@ -74,7 +71,7 @@ internal static partial class DetailActionReadinessTests
             Assert.Equal(1, TrailerOptions(TrailerMenu(f)).Count);
             Assert.Equal(trailer, string.Join(",", notices));
 
-            f.Ui.EnableImmersive = false;
+            Assert.True((bool)f.Get("StoreMode")!, "详情页应固定为商店版式");
             Invoke(f.Vm, "RefreshAppearance");
             notices.Clear();
             var room = f.Vm.GetType().GetProperty("StoreDetailsRoom", Members)!;
@@ -115,14 +112,11 @@ internal static partial class DetailActionReadinessTests
             ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
             Await(f.Load());
             CheckGroups();
-            foreach (var immersive in new[] { false, true })
-            {
-                notices.Clear();
-                f.Ui.EnableImmersive = immersive;
-                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-                CheckGroups();
-                Assert.Equal(!immersive, (bool)f.Get("StoreMode")!);
-            }
+            Assert.True((bool)f.Get("StoreMode")!, "详情页固定商店版式");
+            notices.Clear();
+            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+            CheckGroups();
+            Assert.True((bool)f.Get("StoreMode")!);
 
             void CheckGroups()
             {
@@ -132,13 +126,12 @@ internal static partial class DetailActionReadinessTests
                 Assert.Contains("HeroCardVisibility,HeroCardShown,HeroPlainVisibility,ScrimVisibility,HeroContentAlignment,CoverAlignment", received);
             }
         });
-        Test("商店操作块：四类页面宽窄常驻，离开商店恢复已看文字且通知真实绑定", () =>
+        Test("商店操作块：四类页面宽窄常驻并使用已看文字列", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
             {
                 using var f = new Fixture(assembly, root, shape);
                 Await(f.Load());
-                f.Ui.EnableImmersive = false;
                 var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
                 refresh.Invoke(f.Vm, null);
                 foreach (var width in new[] { 1240d, 1024d, 760d, 360d })
@@ -153,12 +146,11 @@ internal static partial class DetailActionReadinessTests
                 }
                 var notices = new List<string>();
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-                f.Ui.EnableImmersive = true;
                 refresh.Invoke(f.Vm, null);
-                Assert.Equal("Collapsed", f.Get("StoreCoverActionsVisibility")!.ToString());
-                Assert.Equal("Visible", f.Get("ColumnWatchedLabelsVisibility")!.ToString());
+                Assert.Equal("Visible", f.Get("StoreCoverActionsVisibility")!.ToString());
+                Assert.Equal("Collapsed", f.Get("ColumnWatchedLabelsVisibility")!.ToString());
                 foreach (var name in new[] { "StoreCoverActionsVisibility", "ColumnWatchedLabelsVisibility" })
-                    Assert.True(notices.Contains(name), "模式恢复未通知 " + name);
+                    Assert.True(notices.Contains(name), "外观刷新未通知 " + name);
             }
         });
         Test("商店模式：四类详情独立装饰背景，不增加正文占位，宽度与模式变化通知绑定", () =>
@@ -171,7 +163,6 @@ internal static partial class DetailActionReadinessTests
                 var shelf = f.Get("EpisodeShelf");
                 var notices = new List<string>();
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-                f.Ui.EnableImmersive = false;
                 f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                 Assert.True((bool)f.Get("StoreMode")!);
                 Assert.Equal("Collapsed", f.Get("HeroCardVisibility")!.ToString());
@@ -183,8 +174,8 @@ internal static partial class DetailActionReadinessTests
                 Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
                 Assert.Equal(0d, (double)f.Get("PaperMinHeight")!);
-                foreach (var name in new[] { "StoreMode", "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "CornerVisibility", "HeroContent" })
-                    Assert.True(notices.Contains(name), "模式切换缺少通知：" + name);
+                foreach (var name in new[] { "StoreBackdropVisibility", "StoreCornerArtVisibility", "StoreBackdropHeight", "StoreTextWidth", "StoreHeroWidth", "CornerVisibility", "HeroContent" })
+                    Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
                 foreach (var width in new[] { 360d, 760d, 921d, 921.6d, 922d, 1023d, 1024d, 1025d, 1072d, 1200d, 2400d, 760d })
                 {
                     notices.Clear();
@@ -259,9 +250,7 @@ internal static partial class DetailActionReadinessTests
                 Assert.True(notices.Contains("StoreCornerArtVisibility"), "选艺术图没有通知艺术图那一角重算");
                 f.Ui.StoreCornerArt = false;
                 f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-                f.Ui.EnableImmersive = true;
-                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-                Assert.False((bool)f.Get("StoreMode")!);
+                Assert.True((bool)f.Get("StoreMode")!);
                 Assert.True(ReferenceEquals(target, f.Get("PlayTarget")));
                 Assert.True(ReferenceEquals(shelf, f.Get("EpisodeShelf")));
             }
@@ -288,7 +277,6 @@ internal static partial class DetailActionReadinessTests
             }
             void Refresh() => f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
 
-            f.Ui.EnableImmersive = false;
             Refresh();
             Resize(1240d);
             Assert.Equal(DetailHero.StorePageInset(1240d), Left("HeroInset"));
@@ -312,18 +300,11 @@ internal static partial class DetailActionReadinessTests
             // 4K 一类：两侧一起收，卡片仍是 1860、在页里居中。
             Resize(3840d);
             Assert.Equal(1860d, 3840d - (2 * Left("HeroInset")));
-
-            // 沉浸档：正文卡片外沿也落在同一条目标间距上（头部既有的 24 内缩关系保持不变）。
-            f.Ui.EnableImmersive = true;
-            Refresh();
-            Resize(1600d);
-            Assert.True(Math.Abs(Left("SheetPadding") + 10 - 170d) < 1e-6);
         });
-        Test("商店封面：按右栏徽标到播放键下沿实测放大，离开商店恢复 260×375 盒", () =>
+        Test("商店封面：按右栏徽标到播放键下沿实测放大，不足兜底不缩", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
             Await(f.Load());
-            f.Ui.EnableImmersive = false;
             f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1240d);
 
@@ -341,18 +322,11 @@ internal static partial class DetailActionReadinessTests
             room.SetValue(f.Vm, 200d);
             Assert.Equal(270d, (double)f.Get("StillHeight")!);
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
-
-            // 离开商店模式：回到其余详情页的 260×375 上限盒（夹具没有图）。
-            f.Ui.EnableImmersive = true;
-            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-            Assert.Equal(260d, (double)f.Get("StillWidth")!);
-            Assert.Equal(375d, (double)f.Get("StillHeight")!);
         });
         Test("商店间距：带高回到内容本身，首卡离头部末沿只留 StorePreviewGap", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Episode);
             Await(f.Load());
-            f.Ui.EnableImmersive = false;
             f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1240d);
             f.Vm.GetType().GetProperty("StackRoom")!.SetValue(f.Vm, 200d);
@@ -368,13 +342,12 @@ internal static partial class DetailActionReadinessTests
             Assert.Equal(DetailHero.StorePreviewGap - 2, top);
             Assert.Equal(DetailHero.StorePageInset(1240d) - 10, left);
         });
-        Test("商店剧情与剩余时间：固定两行提示，保留沉浸展开偏好与续播值", () =>
+        Test("商店剧情与剩余时间：固定两行提示，宽窄一致", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
             Await(f.Load());
             f.Vm.GetType().GetProperty("Expanded")!.SetValue(f.Vm, true);
             f.Vm.GetType().GetProperty("OverviewTrimmed")!.SetValue(f.Vm, true);
-            f.Ui.EnableImmersive = false;
             f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
             Assert.Equal(2, (int)f.Get("OverviewMaxLines")!);
             Assert.Equal("CharacterEllipsis", f.Get("OverviewTrimming")!.ToString());
@@ -386,14 +359,6 @@ internal static partial class DetailActionReadinessTests
                 Assert.Equal(2, (int)f.Get("OverviewMaxLines")!);
                 Assert.Equal("Collapsed", f.Get("ReadMoreVisibility")!.ToString());
             }
-            f.Ui.EnableImmersive = true;
-            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-            Assert.Equal(0, (int)f.Get("OverviewMaxLines")!);
-            Assert.Equal("None", f.Get("OverviewTrimming")!.ToString());
-            Assert.Equal("Visible", f.Get("ReadMoreVisibility")!.ToString());
-            Assert.Equal(f.Get("ResumeVisibility")!.ToString(), f.Get("RemainingTimeVisibility")!.ToString());
-            ((System.Windows.Input.ICommand)f.Get("ToggleOverviewCommand")!).Execute(null);
-            Assert.Equal(4, (int)f.Get("OverviewMaxLines")!);
             f.Vm.GetType().GetProperty("Overview")!.SetValue(f.Vm, "");
             Assert.Equal("Collapsed", f.Get("ReadMoreVisibility")!.ToString(), "空剧情不受旧裁切状态影响");
         });
@@ -403,7 +368,6 @@ internal static partial class DetailActionReadinessTests
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
             {
                 using var f = new Fixture(assembly, root, shape);
-                f.Ui.EnableImmersive = true;
                 f.Transport.HoldDetail = true;
                 var load = f.Load();
                 f.Transport.WaitForDetail();
@@ -429,7 +393,7 @@ internal static partial class DetailActionReadinessTests
             }
         });
 
-        Test("详情两种模式：开启宽窗固定沉浸，窄窗仍紧凑，商店保留卡面布局", () =>
+        Test("详情商店版式：宽窗保持卡面，窄窗电影剧季不收紧凑", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season })
             {
@@ -438,29 +402,23 @@ internal static partial class DetailActionReadinessTests
                 Await(f.Load());
                 void Set(string name, object value) => f.Vm.GetType().GetProperty(name)!.SetValue(f.Vm, value);
                 void Refresh() => f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
-                f.Ui.EnableImmersive = true;
                 Set("PageWidth", 1200d);
                 foreach (var height in new[] { 620d, 1120d, 2000d })
                 {
                     Set("Viewport", height);
                     Refresh();
-                    Assert.True((bool)f.Get("Showcase")!, "宽窗不再存在自动普通模式");
+                    Assert.True((bool)f.Get("StoreMode")!, "详情页固定商店版式");
+                    Assert.False((bool)f.Get("BackdropShown")!, "整屏背景层已随沉浸模式退役");
+                    Assert.False((bool)f.Get("IsCompact")!);
                 }
                 Set("PageWidth", 760d);
-                Assert.True((bool)f.Get("IsCompact")!);
-                Assert.False((bool)f.Get("Showcase")!);
-                Assert.True((bool)f.Get("BackdropShown")!, "沉浸启用时保留窄窗背景");
-                f.Ui.EnableImmersive = false;
-                Refresh();
+                Assert.False((bool)f.Get("IsCompact")!);
                 Assert.False((bool)f.Get("BackdropShown")!);
-                Set("PageWidth", 1200d);
                 Assert.True((bool)f.Get("HeroCardShown")!);
-                Assert.False((bool)f.Get("BackdropShown")!);
-                Assert.False((bool)f.Get("Showcase")!);
             }
         });
 
-        Test("沉浸总开关：电影剧季同页关闭成卡面，宽窄保留卡面，恢复原偏好", () =>
+        Test("商店版式：电影剧季同页外观刷新保持卡面与播放目标", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season })
             {
@@ -469,39 +427,32 @@ internal static partial class DetailActionReadinessTests
                 Await(f.Load());
                 void Set(string name, object value) => f.Vm.GetType().GetProperty(name)!.SetValue(f.Vm, value);
                 void Refresh() => f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
-                var enabled = f.Ui.GetType().GetProperty("EnableImmersive");
-                Assert.NotNull(enabled, "缺少沉浸模式总开关");
+                Assert.Null(f.Ui.GetType().GetProperty("EnableImmersive"));
                 Set("PageWidth", 1200d);
                 Set("Viewport", 2000d);
                 Refresh();
                 var target = f.Get("PlayTarget");
                 var notices = new List<string>();
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-                enabled!.SetValue(f.Ui, false);
+                Assert.True((bool)f.Get("StoreMode")!);
                 Refresh();
                 Assert.False((bool)f.Get("BackdropShown")!);
-                Assert.False((bool)f.Get("Showcase")!);
                 Assert.True((bool)f.Get("HeroCardShown")!);
                 Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
                 Assert.Equal(0d, (double)f.Get("TailMinHeight")!);
                 foreach (var name in new[] { "HeroCardShown", "HeroCardVisibility", "HeroInset", "TailInset", "TailMargin", "HeroLayoutHeight", "SheetPadding", "ColumnVideoVisibility", "ColumnPickersVisibility" })
-                    Assert.True(notices.Contains(name), "同页切换没有通知：" + name);
-                Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观切换改变播放目标");
+                    Assert.True(notices.Contains(name), "同页外观刷新没有通知：" + name);
+                Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观刷新改变播放目标");
                 Set("PageWidth", 760d);
                 Assert.False((bool)f.Get("BackdropShown")!);
-                Assert.True((bool)f.Get("HeroCardShown")!, "商店模式窄窗继续使用卡面");
+                Assert.True((bool)f.Get("HeroCardShown")!, "商店版式窄窗继续使用卡面");
                 Assert.False((bool)f.Get("IsCompact")!);
                 Set("PageWidth", 1200d);
                 Assert.True((bool)f.Get("HeroCardShown")!);
-                enabled.SetValue(f.Ui, true);
-                Refresh();
-                Assert.True((bool)f.Get("BackdropShown")!);
-                Assert.True((bool)f.Get("Showcase")!);
-                Assert.False((bool)f.Get("HeroCardShown")!);
             }
         });
 
-        Test("详情封面：四类页面统一集页尺寸并保留原图比例", () =>
+        Test("详情封面：四类页面统一商店封面并保留原图比例", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
             {
@@ -510,12 +461,12 @@ internal static partial class DetailActionReadinessTests
                 f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
                 f.Vm.GetType().GetField("_stillPixels", Members)!.SetValue(f.Vm, (400, 600));
                 f.Vm.GetType().GetMethod("RefitArtwork", Members)!.Invoke(f.Vm, null);
-                Assert.Equal(250d, (double)f.Get("StillWidth")!);
-                Assert.Equal(375d, (double)f.Get("StillHeight")!);
+                Assert.Equal(180d, (double)f.Get("StillWidth")!);
+                Assert.Equal(270d, (double)f.Get("StillHeight")!);
             }
         });
 
-        Test("商店模式：跨窄窗断点保留封面、双栏操作并同页恢复紧凑模式", () =>
+        Test("商店模式：跨窄窗断点保留封面与双栏操作", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season })
             {
@@ -528,7 +479,6 @@ internal static partial class DetailActionReadinessTests
                 foreach (var width in new[] { 600d, 760d, 819d, 820d, 1200d })
                 {
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, width);
-                    f.Ui.EnableImmersive = false;
                     notices.Clear();
                     Refresh();
                     Assert.False((bool)f.Get("IsCompact")!);
@@ -538,11 +488,7 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal("Collapsed", f.Get("CompactVisibility")!.ToString());
                     Assert.Equal("Visible", f.Get("ColumnActionsVisibility")!.ToString());
                     foreach (var name in new[] { "IsCompact", "StillVisibility", "CompactVisibility", "CornerVisibility", "ColumnActionsVisibility", "WideProgressVisibility", "PickersVisibility" })
-                        Assert.True(notices.Contains(name), "模式切换缺少通知：" + name);
-                    f.Ui.EnableImmersive = true;
-                    Refresh();
-                    Assert.Equal(width < DetailHero.CompactFloor, (bool)f.Get("IsCompact")!);
-                    Assert.Equal(width < DetailHero.CompactFloor ? 0d : 375d, (double)f.Get("StillHeight")!);
+                        Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
                 }
             }
         });
@@ -550,7 +496,6 @@ internal static partial class DetailActionReadinessTests
         Test("商店模式：主体更正为单集时重新通知紧凑布局并保留封面", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
-            f.Ui.EnableImmersive = false;
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 760d);
             Await(f.Load());
             f.Vm.GetType().GetField("_stillPixels", Members)!.SetValue(f.Vm, (400, 600));
@@ -565,7 +510,7 @@ internal static partial class DetailActionReadinessTests
                 Assert.True(notices.Contains(name), "类型更正缺少布局通知：" + name);
         });
 
-        Test("单集沉浸采用剧页布局，开关与宽窄恢复保留本集状态", () =>
+        Test("单集商店版式：宽窗卡面，窄窗切换紧凑并保留本集状态", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Episode);
             foreach (var item in f.Transport.Catalog.Values) item.BackdropImageTags.Add("fixture");
@@ -574,90 +519,67 @@ internal static partial class DetailActionReadinessTests
             void Refresh() => f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
             Set("PageWidth", 1200d);
             Set("Viewport", 900d);
-            f.Ui.EnableImmersive = true;
             Refresh();
             var target = f.Get("PlayTarget");
             var subline = f.Get("Subline");
             var shelf = f.Get("EpisodeShelf");
-            Assert.True((bool)f.Get("Showcase")!);
-            Assert.True((bool)f.Get("BackdropShown")!);
-            Assert.False((bool)f.Get("HeroCardShown")!);
-            Assert.False((bool)f.Get("ShowShelfLines")!);
-            Assert.Equal(260d, (double)f.Get("StillWidth")!);
-            Assert.Equal(375d, (double)f.Get("StillHeight")!);
-            Assert.Equal("Top", f.Get("CoverAlignment")!.ToString());
-            // 单集沉浸沿用剧页布局，片名栏顶对齐，操作通过星号行落在封面下沿。
-            Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
-            // 这一份夹具一张图都没有，所以角上那一格收着 —— 收的原因是「没有艺术图」，不是「沉浸档不摆它」
-            // （2026-11-08 起两种模式都摆，判据在 DetailHero.ShowsCorner，页面上由 ShellNavigationProbe 量）。
-            Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
-            var notices = new List<string>();
-            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-            f.Ui.EnableImmersive = false;
-            Refresh();
-            Assert.True((bool)f.Get("HeroCardShown")!);
+            Assert.True((bool)f.Get("StoreMode")!);
             Assert.False((bool)f.Get("BackdropShown")!);
-            Assert.False((bool)f.Get("Showcase")!);
+            Assert.True((bool)f.Get("HeroCardShown")!);
+            Assert.True((bool)f.Get("ShowShelfLines")!);
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
             Assert.Equal(270d, (double)f.Get("StillHeight")!);
             Assert.Equal("Top", f.Get("CoverAlignment")!.ToString());
-            foreach (var name in new[] { "CornerVisibility", "CoverAlignment", "HeroContentAlignment", "HeroCardShown" })
-                Assert.True(notices.Contains(name), "模式变化缺少通知：" + name);
-            Set("PageWidth", 760d);
-            Assert.False((bool)f.Get("HeroCardShown")!);
-            Assert.False((bool)f.Get("BackdropShown")!, "商店模式使用独立静态背景与亚克力");
-            Assert.Equal(180d, (double)f.Get("StillWidth")!);
-            f.Ui.EnableImmersive = true;
+            Assert.Equal("Top", f.Get("HeroContentAlignment")!.ToString());
+            Assert.Equal("Collapsed", f.Get("CornerVisibility")!.ToString());
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
             Refresh();
-            Assert.False((bool)f.Get("Showcase")!);
+            Assert.Equal("Collapsed", f.Get("CompactVisibility")!.ToString());
+            Assert.Equal("Visible", f.Get("ColumnActionsVisibility")!.ToString());
+            foreach (var name in new[] { "IsCompact", "CompactVisibility", "ColumnActionsVisibility" })
+                Assert.True(notices.Contains(name), "外观刷新缺少通知：" + name);
+            Set("PageWidth", 760d);
+            Assert.True((bool)f.Get("IsCompact")!, "单集窄窗应切换紧凑版式");
+            Assert.False((bool)f.Get("HeroCardShown")!);
+            Assert.False((bool)f.Get("BackdropShown")!, "商店版式不启用整屏背景层");
+            Assert.Equal(180d, (double)f.Get("StillWidth")!);
             foreach (var width in new[] { 820d, 819d, 1200d }) Set("PageWidth", width);
-            Assert.True((bool)f.Get("Showcase")!);
-            Assert.Equal(375d, (double)f.Get("StillHeight")!);
-            Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "模式切换不得换播放目标");
+            Assert.True((bool)f.Get("HeroCardShown")!);
+            Assert.Equal(270d, (double)f.Get("StillHeight")!);
+            Assert.True(ReferenceEquals(target, f.Get("PlayTarget")), "外观刷新不得换播放目标");
             Assert.Equal(subline, f.Get("Subline"));
-            Assert.True(ReferenceEquals(shelf, f.Get("EpisodeShelf")), "模式切换不得重建集列表");
+            Assert.True(ReferenceEquals(shelf, f.Get("EpisodeShelf")), "外观刷新不得重建集列表");
         });
 
-        Test("无图单集开启沉浸仍保留卡面，背景到达和收起即时更新", () =>
+        Test("无图单集商店版式保留卡面", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Episode);
             Await(f.Load());
             f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
-            f.Ui.EnableImmersive = true;
             f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
-            Assert.False((bool)f.Get("Showcase")!);
+            Assert.True((bool)f.Get("StoreMode")!);
+            Assert.False((bool)f.Get("BackdropShown")!);
             Assert.True((bool)f.Get("HeroCardShown")!);
-            var notices = new List<string>();
-            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-            foreach (var artwork in new[] { true, false })
-            {
-                notices.Clear();
-                f.Vm.GetType().GetProperty("HeroArt")!.SetValue(f.Vm, artwork);
-                Assert.Equal(artwork, (bool)f.Get("Showcase")!);
-                Assert.Equal(!artwork, (bool)f.Get("HeroCardShown")!);
-                Assert.Equal(375d, (double)f.Get("StillHeight")!);
-                foreach (var name in new[] { "ColumnVideoVisibility", "VideoLineVisibility", "ColumnPickersVisibility", "CardTailGapHeight", "HeroInset", "TailInset", "OverviewPanelPadding" })
-                    Assert.True(notices.Contains(name), "背景变化缺少布局通知：" + name);
-            }
+            Assert.Equal("Collapsed", f.Get("StoreBackdropVisibility")!.ToString());
+            Assert.Equal("Collapsed", f.Get("StoreCornerArtVisibility")!.ToString());
+            Assert.Equal(180d, (double)f.Get("StillWidth")!);
+            Assert.Equal(270d, (double)f.Get("StillHeight")!);
         });
 
         foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season })
-            Test($"详情 {shape} 商店模式关闭背景并使用卡面，切回恢复沉浸", () =>
+            Test($"详情 {shape} 商店版式：无图卡面，不启用整屏背景", () =>
             {
                 using var f = new Fixture(assembly, root, shape);
                 Await(f.Load());
                 f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
                 f.Vm.GetType().GetProperty("HeroArt")!.SetValue(f.Vm, true);
-                f.Ui.EnableImmersive = false;
                 f.Vm.GetType().GetMethod("RefreshAppearance", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Vm, null);
+                Assert.True((bool)f.Get("StoreMode")!);
                 Assert.False((bool)f.Get("BackdropShown")!);
-                Assert.False((bool)f.Get("Showcase")!);
                 Assert.True((bool)f.Get("HeroCardShown")!);
-                f.Ui.EnableImmersive = true;
-                f.Vm.GetType().GetProperty("HeroArt")!.SetValue(f.Vm, true);
-                Assert.True((bool)f.Get("Showcase")!, "开启后普通宽窗也固定沉浸");
             });
-        Test("简洁详情顶部留白：四种页面下移，窄档与左右留白同值，切回沉浸保留原边距", () =>
+        Test("商店详情顶部留白：宽版式 StoreHeroTop，窄档与左右留白同值", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
             {
@@ -672,22 +594,17 @@ internal static partial class DetailActionReadinessTests
                 void Refresh() => f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                 // 2026-11-17 用户令「窄窗口出现亚克力背景时候左边跟上面的间距要一致」：宽版式仍是
                 // StoreHeroTop，窄档（亚克力那一档）等于 StorePageInset。
-                foreach (var (width, immersiveTop) in new[] { (1200d, 30d), (360d, 20d) })
+                foreach (var width in new[] { 1200d, 360d })
                 {
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, width);
-                    Assert.Equal(immersiveTop, Top());
-                    f.Ui.EnableImmersive = false;
                     Refresh();
                     Assert.Equal(DetailHero.StoreHeroInsetTop(width), Top(),
-                        shape + " 简洁详情顶部留白不对");
+                        shape + " 商店详情顶部留白不对");
                     if (width < DetailHero.StoreWideFloor)
                         Assert.Equal(DetailHero.StorePageInset(width), Top(),
                             shape + " 窄档顶部留白没有和左右留白同值");
                     else
                         Assert.Equal(DetailHero.StoreHeroTop, Top(), shape + " 宽版式顶部留白被窄档改动");
-                    f.Ui.EnableImmersive = true;
-                    Refresh();
-                    Assert.Equal(immersiveTop, Top(), shape + " 沉浸顶部边距被简洁布局改动");
                 }
             }
         });
@@ -726,14 +643,11 @@ internal static partial class DetailActionReadinessTests
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 760d);
                     Assert.Equal("Collapsed", f.Get("ColumnPickersVisibility")!.ToString());
                     Assert.Equal("Visible", f.Get("PickersVisibility")!.ToString());
-                    f.Ui.EnableImmersive = false;
                     f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                     var compact = (bool)f.Get("IsCompact")!;
                     Assert.Equal(compact ? "Collapsed" : "Visible", f.Get("ColumnPickersVisibility")!.ToString());
                     Assert.Equal(compact ? "Visible" : "Collapsed", f.Get("PickersVisibility")!.ToString());
                     Assert.Equal("Visible", f.Get("AudioVisibility")!.ToString());
-                    f.Ui.EnableImmersive = true;
-                    f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                 }
                 f.Vm.GetType().GetProperty("PlayTarget")!.SetValue(f.Vm, null);
                 f.Vm.GetType().GetProperty("VideoLine")!.SetValue(f.Vm, "视频：1080p");
@@ -742,11 +656,8 @@ internal static partial class DetailActionReadinessTests
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, width);
                     Assert.Equal("Collapsed", f.Get("ColumnPickersVisibility")!.ToString());
                     Assert.Equal("Collapsed", f.Get("PickersVisibility")!.ToString(), "无播放目标时文件栏仍有入口");
-                    f.Ui.EnableImmersive = false;
                     f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
-                    Assert.Equal("Collapsed", f.Get("ColumnPickersVisibility")!.ToString(), "简洁模式残留视频读数不能复活音频入口");
-                    f.Ui.EnableImmersive = true;
-                    f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                    Assert.Equal("Collapsed", f.Get("ColumnPickersVisibility")!.ToString(), "无播放目标时视频读数不能复活音频入口");
                 }
             });
 

@@ -15,7 +15,6 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = server.ReplyAsync;
         await fixture.SelectAsync("discovery-people.invalid", kind: MediaServerKind.Plex);
         fixture.Settings.AggregateMode = false;
-        fixture.Settings.Ui.EnableImmersive = false;
         var source = fixture.Session.Capture();
         var shell = DiscoveryShell(fixture);
         fixture.Actions.CaptureOpen = shell.OpenItem;

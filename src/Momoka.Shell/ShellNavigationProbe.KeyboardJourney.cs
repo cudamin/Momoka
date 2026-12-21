@@ -26,7 +26,6 @@ internal sealed partial class ShellNavigationProbe
         var server = new KeyboardJourneyProbeServer { Poster = await FixtureImageAsync(400, 600) };
         fixture.Transport.Reply = server.ReplyAsync;
         fixture.Settings.AggregateMode = true;
-        fixture.Settings.Ui.EnableImmersive = true;
         fixture.Settings.Ui.AnimationsEnabled = true;
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.MoviePilot.Enabled = false;

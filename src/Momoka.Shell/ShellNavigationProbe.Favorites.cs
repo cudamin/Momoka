@@ -166,7 +166,8 @@ internal sealed partial class ShellNavigationProbe
             {
                 await LayoutAtClientSizeAsync(shell, width, 820);
                 var center = banner.TransformToVisual(shell).TransformPoint(new(0, 0));
-                var expectedTop = fixture.Settings.Ui.EnableImmersive ? 0 : HomePage.ChromeHeight + 20;
+                // 商店侧栏版式下轮播固定落在标题栏之下（2026-12-21 沉浸模式退役，不再按显示模式分档）。
+                var expectedTop = HomePage.ChromeHeight + 20;
                 Require(shell.Pages.Margin.Top == 0 && Math.Abs(center.Y - expectedTop) < 1,
                     $"轮播没有按显示模式摆放（实测 {center.Y:0}、预期 {expectedTop}）");
                 Require(favoritesButton.Visibility == Visibility.Visible && shell.ProbeTitleActions().Ok,

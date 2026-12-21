@@ -423,7 +423,6 @@ internal static class UiLanguageDisplayTests
                     s.Danmaku.Source = DanmakuSourceMode.Both;
                     s.Danmaku.Show = true;
                     s.MoviePilot.Enabled = true;
-                    s.Ui.EnableImmersive = true;
                     s.Ui.UseAcrylicControls = true;
                 },
                 s =>
@@ -437,7 +436,6 @@ internal static class UiLanguageDisplayTests
                     s.Playback.SubtitleLanguages = ["简体中文", Momoka.Playback.TrackLanguagePriority.Any];
                     s.SubtitleTranslation.Enabled = true;
                     s.SubtitleTranslation.Provider = SubtitleTranslationProvider.Microsoft;
-                    s.Ui.EnableImmersive = true;
                     s.Ui.UseAcrylicControls = false;
                 },
                 s =>
@@ -446,7 +444,6 @@ internal static class UiLanguageDisplayTests
                     s.Mpv.ScreenshotWebpLossless = true;
                     s.SubtitleTranslation.Enabled = true;
                     s.SubtitleTranslation.Provider = SubtitleTranslationProvider.OpenAi;
-                    s.Ui.EnableImmersive = false;
                     s.Ui.StoreCornerArt = true;
                     s.Ui.ShowHomeBanner = false;
                 }
@@ -488,7 +485,7 @@ internal static class UiLanguageDisplayTests
 
             foreach (var label in new[]
             {
-                "字幕字号", "弹幕不透明度（%）", "主页栏目顺序", "详情页显示模式", "MoviePilot 连接",
+                "字幕字号", "弹幕不透明度（%）", "主页栏目顺序", "右上角显示", "MoviePilot 连接",
                 "长按快退倍率", "长按快进倍速", "直通 TrueHD", "其他语言", "其他字幕", "开机自启",
                 "自动切换深浅", "深色", "浅色", "默认下载器", "下载目录"
             })

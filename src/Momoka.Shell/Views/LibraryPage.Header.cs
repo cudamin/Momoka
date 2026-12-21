@@ -154,7 +154,7 @@ public sealed partial class LibraryPage
         if (_aniBtPanel is { } aniBt) aniBt.Margin = margin;
     }
 
-    private double? StoreContentInset => _request?.IsSearch != true && _settings?.Settings.Ui.EnableImmersive == false
+    private double? StoreContentInset => _request?.IsSearch != true
         ? StorePageLayout.HorizontalInset(XamlRoot?.Size.Width ?? ActualWidth)
         : null;
 

@@ -58,14 +58,14 @@ internal static class AcrylicControlsTests
             Assert.Contains("button.Background = (Microsoft.UI.Xaml.Media.Brush)button.Resources[\"ButtonBackground\"];", store);
             Assert.DoesNotContain("button.ClearValue(Control.BackgroundProperty);", store);
         });
-        Test("详情材质探针：先验出厂半透明叠层，再显式构造旧薄白夹具", () =>
+        Test("详情材质探针：先验出厂主题色面，再显式构造旧薄白夹具", () =>
         {
             var probe = Source("ShellNavigationProbe.Materials.cs");
-            Assert.Contains("factory-overlay:", probe);
+            Assert.Contains("factory-accent:", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundColor = \"#FFFFFF\";", probe);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui);", probe);
-            Assert.True(probe.IndexOf("factory-overlay:", StringComparison.Ordinal)
+            Assert.True(probe.IndexOf("factory-accent:", StringComparison.Ordinal)
                 < probe.IndexOf("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", StringComparison.Ordinal));
             // 2026-11-28 用户令「这些按钮改成其他材质」：详情页面与设置页都不再读亚克力开关。
             Assert.DoesNotContain("UseAcrylicControls", Source("Views/DetailPage.Appearance.cs"));
@@ -161,7 +161,7 @@ internal static class AcrylicControlsTests
             Assert.Equal("{ThemeResource EgAccentBrush}", (string?)Named(page, "CommunityScoreRow")
                 .Elements(Xaml + "FontIcon").Single().Attribute("Foreground"));
         });
-        Test("详情沉浸：卡片副行换成压图浅灰白，纸面档保持主题暗字", () =>
+        Test("详情卡片带：正文四条卡片带保持纸面主题墨色", () =>
         {
             var palette = Read("Theme/Palette.xaml").Root!;
             Assert.Equal("#FFC9D0D9", (string?)Resource(palette, "EgOnScrimDimBrush").Attribute("Color"));
@@ -172,23 +172,22 @@ internal static class AcrylicControlsTests
             // 卡片自己那一支：OnScrim 换的是样式，不是把画刷抄一份（抄了就不跟主题走）。
             Assert.Contains("card.ApplyCaptionStyles();", Source("Views/PosterCard.xaml.cs"));
             Assert.Contains("EgOnScrimDataStyle", Source("Views/PosterCard.Caption.cs"));
-            // 详情页：沉浸档四条卡片带一起换墨，纸面档换回来。
-            var showcase = Source("Views/DetailPage.Showcase.cs");
+            // 详情页：2026-12-21 沉浸模式退役，正文四条卡片带恒按纸面主题墨色渲染。
+            var surfaces = Source("Views/DetailPage.Surfaces.cs");
             foreach (var strip in new[] { "EpisodeStrip", "SeasonRow", "CastRow", "SimilarRow" })
-                Assert.Contains(strip, showcase);
-            Assert.Contains("strip.OnScrim = showcase;", showcase);
+                Assert.Contains(strip, surfaces);
+            Assert.Contains("strip.OnScrim = false;", surfaces);
+            Assert.DoesNotContain("ViewModel.Showcase", surfaces);
         });
         Test("详情沉浸：其他信息卡自带一块卡片底，表里的字仍是压图浅墨", () =>
         {
             var code = Source("Views/DetailPage.Appearance.cs");
-            // 2026-11-15 用户令「给沉浸模式下的更多信息卡片加背景卡片」：沉浸档这块重新铺上卡片底
-            // （2026-11-14 曾按「改为去掉其他信息的背景卡片」整块让开）。其余四块正文板仍让开。
-            Assert.Contains("InfoPanel.Background = PlainMode ? StoreCardMaterialSource.Background", code);
-            Assert.Contains(": ViewModel.Showcase ? _infoCardFill : _panelFill;", code);
-            // 卡面是这一块自己的那一支：跟其余四块共用的那支在沉浸档是 0。
-            var showcase = Source("Views/DetailPage.Showcase.cs");
-            Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", showcase);
-            Assert.Contains("foreach (var fill in new[] { _panelFill, _infoCardFill })", showcase);
+            var surfaces = Source("Views/DetailPage.Surfaces.cs");
+            // 2026-12-21 沉浸模式退役：其他信息卡固定走商店卡片层，正文面板也共用同一支商店卡面来源。
+            Assert.Contains("InfoPanel.Background = StoreCardMaterialSource.Background;", code);
+            Assert.Contains("panel.Background = StoreCardMaterialSource.Background;", surfaces);
+            Assert.DoesNotContain("_infoCardFill", surfaces);
+            Assert.DoesNotContain("_panelFill", surfaces);
             // 卡面垫在底下，字照旧是压图那套浅墨；行是回收着建的，ElementPrepared 也要接住。
             Assert.Contains("PaintInfoInk();", code);
             Assert.Contains("InfoTable.ElementPrepared += (_, args) => PaintInfoRowInk(args.Element);", code);
@@ -637,17 +636,17 @@ internal static class AcrylicControlsTests
             Assert.Contains("(\"EgCardFillBrush\", theme => TransparencyEnabled", Source("Theme/ThemeHost.cs"));
             foreach (var (view, code) in new[]
             {
-                ("Views/DetailPage.xaml", "Views/DetailPage.Showcase.cs"),
-                ("Views/MoviePilotSubscriptionPage.xaml", "Views/MoviePilotSubscriptionPage.Showcase.cs")
+                ("Views/DetailPage.xaml", "Views/DetailPage.Surfaces.cs"),
+                ("Views/MoviePilotSubscriptionPage.xaml", "Views/MoviePilotSubscriptionPage.Appearance.cs")
             })
             {
                 Assert.Equal("{ThemeResource EgCardFillBrush}",
-                    (string?)Named(Read(view), "CardMaterialSource").Attribute("Background"), view);
-                Assert.Contains("is SolidColorBrush template", Source(code));
+                    (string?)Named(Read(view), "StoreCardMaterialSource").Attribute("Background"), view);
+                Assert.Contains("StoreCardMaterialSource.Background", Source(code), code);
             }
-            var detail = Source("Views/DetailPage.Showcase.cs");
-            Assert.Contains("private readonly SolidColorBrush _panelFill = new();", detail);
-            Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", detail);
+            var detail = Source("Views/DetailPage.Surfaces.cs");
+            Assert.DoesNotContain("_panelFill", detail);
+            Assert.DoesNotContain("_infoCardFill", detail);
         });
         Test("设置内嵌页卡片：诊断、通知与服务器统一到设置卡的官方白", () =>
         {

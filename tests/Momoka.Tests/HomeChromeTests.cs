@@ -30,12 +30,12 @@ internal static class HomeChromeTests
                 .Single(setter => setter.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
         });
 
-        Test("主页轮播：默认商店圆角留白，沉浸恢复通栏，外侧没有光晕", () =>
+        Test("主页轮播：固定商店圆角留白，外侧没有光晕", () =>
         {
             var page = HomePage();
             var zone = Named(page, "BannerZone");
             Assert.Equal("35,20,35,0", zone.Attribute("Margin")?.Value,
-                "商店模式轮播应从左右各 35、上方 20 的初始留白开始布局");
+                "商店轮播应从左右各 35、上方 20 的初始留白开始布局");
 
             // 圆角剪裁层只负责裁孩子，不再铺底：2026-11-13 用户令「删除轮播图外面那一圈卡片」。
             var card = Named(page, "BannerCard");
@@ -57,9 +57,12 @@ internal static class HomeChromeTests
             var bannerSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomeBanner.xaml.cs"));
             Assert.DoesNotContain("AmbientChanged", bannerSource);
 
-            Assert.Contains("171a1e6", source, "通栏恢复缺少旧版来源");
-            Assert.Contains("-ChromeHeight", source);
-            Assert.Contains("TitleStrip.OnScrim", source);
+            // 2026-12-21 沉浸模式退役：通栏轮播分支（171a1e6 恢复的紧贴标题栏与标题浅墨）一并移除，
+            // 主页轮播固定走商店圆角留白与主题墨色。
+            Assert.Contains("BannerImmersive => false", source);
+            Assert.DoesNotContain("-ChromeHeight", source);
+            Assert.DoesNotContain("TitleStrip.OnScrim", source);
+            Assert.Contains("TitleStrip.Plain", source);
             var pageSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomePage.xaml.cs"));
             Assert.Contains("ShellPrefs.AppearanceChanged += OnAppearanceChanged", pageSource);
             Assert.Contains("ShellPrefs.AppearanceChanged -= OnAppearanceChanged", pageSource);

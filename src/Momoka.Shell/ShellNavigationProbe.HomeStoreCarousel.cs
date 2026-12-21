@@ -16,8 +16,8 @@ internal sealed partial class ShellNavigationProbe
     /// 紧凑档大推荐满行再两小卡、窗口最小宽），每档留常态与悬停两帧实屏截图和一份几何读数，并断言重做后的
     /// 主卡：两颗圆键圆心落在主卡左右沿的中线上、悬停量程盖住伸出卡外的半颗、字块离左沿 36、片名 26、播放键
     /// 36 高、大推荐卡多一行读数、推荐卡与右缘渐变的淡端是同色全透明。宽档另跑一遍自检读数的拒绝路径
-    /// （<see cref="HomeBanner.StoreRead"/>、<see cref="HomeBanner.TypeRead"/>、<see cref="HomePage.StoreCornersHold"/>）
-    /// 和沉浸通栏那一档（圆键站回卡内）。在 720 DIP 两侧缩放并回缩，量主轮播和货架区实际左右留白。
+    /// （<see cref="HomeBanner.StoreRead"/>、<see cref="HomeBanner.TypeRead"/>、<see cref="HomePage.StoreCornersHold"/>）。
+    /// 整宽大图（<see cref="CarouselLayout.Full"/>，由「轮播版式」设置选择，不是已退役的沉浸模式）圆键站回卡内。在 720 DIP 两侧缩放并回缩，量主轮播和货架区实际左右留白。
     /// 离线假传输，不登录真实服务器、不播放、不改真实设置。
     /// </para>
     /// <para>
@@ -28,7 +28,6 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeStoreCarouselAsync(bool misplaceArrows = false)
     {
         using var fixture = CreateFixture();
-        fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.CarouselLayout = CarouselLayout.Store;
         await fixture.SelectAsync();
         var libraries = HomePosterLibraries(fixture, "store-carousel-library-", 3);
@@ -261,7 +260,7 @@ internal sealed partial class ShellNavigationProbe
     }
 
     /// <summary>
-    /// 宽档：自检读数各拒绝一次错误状态（播放键换回整宽那支、片名写死 36、外圈又剪圆角），沉浸通栏的圆角 0
+    /// 宽档：自检读数各拒绝一次错误状态（播放键换回整宽那支、片名写死 36、外圈又剪圆角），整宽大图（圆角 0）
     /// 让圆键站回卡内，最后跑一遍自检里那条 <see cref="HomeBanner.Probe"/>。每一步都恢复原状。
     /// </summary>
     private static async Task<string> StoreCarouselRejectsAsync(HomePage home, HomeBanner banner)
@@ -291,7 +290,7 @@ internal sealed partial class ShellNavigationProbe
         var info = StoreCarouselBounds(banner, Get<StackPanel>(banner, "Info"));
         var inside = banner.StoreRead();
         Require(inside.Ok && prev.X >= hero.X + 9.5 && Math.Abs(info.X - hero.X - 60) < 0.5,
-            $"沉浸通栏时圆键没有站回卡内、字块没让出窄栏：主卡 {hero}、左键 {prev}、字块 {info}；{inside.Detail}");
+            $"整宽大图（圆角 0）时圆键没有站回卡内、字块没让出窄栏：主卡 {hero}、左键 {prev}、字块 {info}；{inside.Detail}");
         banner.SetCardCornerRadius(cards);
         await LayoutAsync(home);
         var restored = banner.StoreRead();

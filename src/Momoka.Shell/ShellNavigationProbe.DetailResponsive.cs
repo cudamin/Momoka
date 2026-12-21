@@ -88,7 +88,7 @@ internal sealed partial class ShellNavigationProbe
             episode, (2, "similar"));
 
         var readings = new List<string>();
-        fixture.Settings.Ui.EnableImmersive = true;
+        // 2026-12-21 沉浸模式退役：所有类型只剩商店版式（电影/剧/季恒宽版式，单集按断点紧凑）。
         // 819／820 是紧凑版式断点（DetailHero.CompactFloor = 819.2）两侧各一档。
         var widths = new[] { 1280, 1200, 1100, 820, 819, 760 };
         try
@@ -122,14 +122,9 @@ internal sealed partial class ShellNavigationProbe
                         });
                         var view = page.ViewModel;
                         var compact = width < DetailHero.CompactFloor;
-                        Require(view.IsCompact == compact && view.Showcase == !compact && view.BackdropShown,
-                            $"{item.Type} {width}：开启时未保持宽窗沉浸或窄窗紧凑背景");
-                        Require(!view.HeroCardShown, "开启时错误保留关闭后的宽窗卡面");
-                        if (!compact)
-                        {
-                            RequireImmersiveSurface(page);
-                            RequireHeroColumn(page);
-                        }
+                        var expectedCompact = item.Type == EmbyItemType.Episode && compact;
+                        Require(view.StoreMode && !view.BackdropShown && view.IsCompact == expectedCompact && !view.HeroCardShown,
+                            $"{item.Type} {width}：商店版式宽窄或背景/卡面不符合固定档位");
                         if (item.Type == EmbyItemType.Episode) RequireEpisodeSubject(page, item);
                         RequireResponsiveBindings(page);
                         var scroll = Get<ScrollView>(page, "Body");
@@ -156,18 +151,10 @@ internal sealed partial class ShellNavigationProbe
                         }
                         Require(Get<Border>(page, "PosterStill").Visibility == view.StillVisibility,
                             $"{item.Type} {width} 封面显隐没有跟随宽窄排版");
-                        // 右上角那张艺术图：电影、剧、集三页在沉浸档也画（2026-11-08「沉浸模式下在右上角显示
-                        // 艺术图」），季页没有可画的（取图那一头不为季问艺术图）。期望值走 Core 那一句，
-                        // 这里量的是「控件显隐跟没跟上」和「画出来有没有压出带子」。
+                        // 右上角那张艺术图：2026-12-21 沉浸模式退役后，商店版式不再画它（宽版式改由 StoreArt 承载）。
                         var corner = Get<Image>(page, "CornerArt");
-                        var wantCorner = DetailHero.ShowsCorner(view.CornerImage is not null, view.IsCompact,
-                            view.CornerMaxWidth, view.ItemType);
-                        Require((corner.Visibility == Visibility.Visible) == wantCorner
-                                && (!wantCorner || corner.Source is not null),
-                            $"{item.Type} {width} 沉浸档的艺术图显隐不对：{corner.Visibility}"
-                                + $"（该 {(wantCorner ? "显示" : "收起")}）");
-                        Require(page.ViewModel.HeroHeight >= corner.ActualHeight - 0.5,
-                            $"{item.Type} {width} 艺术图溢出头部高度：{corner.ActualHeight:0.#} 对 {page.ViewModel.HeroHeight:0.#}");
+                        Require(corner.Visibility == Visibility.Collapsed,
+                            $"{item.Type} {width} 商店版式仍显示右上角艺术图：{corner.Visibility}");
                         Require(ReferenceEquals(target, view.PlayTarget), "缩放窗口改变了播放目标");
                         if (width == 1280)
                         {
@@ -184,7 +171,7 @@ internal sealed partial class ShellNavigationProbe
                             }
                             finally { hero.Margin = inset; }
                         }
-                        readings.Add($"{item.Type} {width}：模式={(compact ? "窄窗紧凑" : "宽窗沉浸")}，"
+                        readings.Add($"{item.Type} {width}：模式={(compact && item.Type == EmbyItemType.Episode ? "单集窄窗紧凑" : "商店宽版式")}，"
                             + $"带高={view.HeroHeight:0.##}、背景高={view.PictureHeight:0.##}、"
                             + $"尾部间距={view.TailSpacing:0.##}、正文间距={view.SheetSpacing:0.##}"
                             + (compact ? "" : $"，{HeroGapReading(page)}"));
@@ -242,14 +229,15 @@ internal sealed partial class ShellNavigationProbe
         {
             await ResizeResponsiveAsync(page, 1080, height);
             await LayoutAsync(page);
-            Require(page.ViewModel.Showcase && !page.ViewModel.IsCompact && page.ViewModel.BackdropShown,
-                "改变宽窗高度切换了沉浸模式");
+            // 2026-12-21 沉浸模式退役：宽窗恒为商店版式，高度变化不切换显示模式。
+            Require(page.ViewModel.StoreMode && !page.ViewModel.IsCompact && !page.ViewModel.BackdropShown,
+                "改变宽窗高度切换了商店版式");
             RequireResponsiveBindings(page);
             RequireDetailBackdropFade(page);
             await SaveProbeScreenAsync($"detail-responsive-{page.ViewModel.ItemType}-height-{height}.png");
         }
         if (!_window!.IsMaximized) _window.ToggleMaximize();
-        await UntilAsync(() => _window.IsMaximized && page.ViewModel.Showcase);
+        await UntilAsync(() => _window.IsMaximized && page.ViewModel.StoreMode);
         await LayoutAsync(page);
         RequireResponsiveBindings(page);
         RequireDetailBackdropFade(page);
@@ -257,19 +245,18 @@ internal sealed partial class ShellNavigationProbe
         _window.ToggleMaximize();
         await UntilAsync(() => !_window.IsMaximized && Math.Abs(page.ViewModel.PageWidth - 1080) < 1);
         await LayoutAsync(page);
-        Require(page.ViewModel.Showcase, "还原宽窗退出了沉浸模式");
+        Require(page.ViewModel.StoreMode, "还原宽窗退出了商店版式");
         RequireResponsiveBindings(page);
         foreach (var width in new[] { 1200, 760, 600, 819, 820 })
         {
             await ResizeResponsiveAsync(page, width, 900);
-            ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
             var view = page.ViewModel;
             var oldEpisodeCompact = view.ItemType == EmbyItemType.Episode && width < DetailHero.CompactFloor;
-            Require(!view.BackdropShown && !view.Showcase
-                && view.IsCompact == oldEpisodeCompact && view.HeroCardShown == !oldEpisodeCompact,
-                "简洁电影剧季始终保留卡面，单集保持原宽窄布局");
+            Require(!view.BackdropShown && view.StoreMode
+                && view.IsCompact == oldEpisodeCompact && !view.HeroCardShown,
+                "商店版式下电影剧季不带紧凑档，单集保持宽窄布局，且不铺整页背景或大卡面");
             var cover = Get<Border>(page, "PosterStill");
             // 这一支在方法开头就把显示模式改成简洁（商店），商店档四类详情都保留封面（2026-11-14 窄窗也保留），
             // 不随紧凑版式收起。2026-11-17 起封面高跟右栏「徽标上沿到主播放键下沿」的实测（StoreCoverRoom），
@@ -292,23 +279,9 @@ internal sealed partial class ShellNavigationProbe
             // 单集的IsCompact仍管背景与文件选项；商店操作四图标在封面下常驻，不沿用旧紧凑重复动作块。
             RequireDetailActionMode(page);
             var corner = Get<Image>(page, "CornerArt");
-            var hasCorner = !view.StoreMode && DetailHero.ShowsCorner(view.CornerImage is not null, view.IsCompact,
-                view.CornerMaxWidth, view.ItemType);
-            Require((corner.Visibility == Visibility.Visible) == hasCorner && (!hasCorner || corner.Source is not null),
-                "简洁模式电影和剧的艺术图未按空间显示或季页错误显示艺术图");
-            if (hasCorner)
-            {
-                var picture = view.CornerImage;
-                try
-                {
-                    view.CornerImage = null;
-                    await LayoutAsync(page);
-                    Require(corner.Visibility == Visibility.Collapsed, "没有艺术图时仍留下空图框");
-                }
-                finally { view.CornerImage = picture; }
-                await LayoutAsync(page);
-                Require(corner.Visibility == Visibility.Visible, "艺术图恢复后没有立即显示");
-            }
+            // 2026-12-21 沉浸模式退役：商店版式不画右上角艺术图，所有类型都收起。
+            Require(corner.Visibility == Visibility.Collapsed,
+                "商店版式不应显示右上角艺术图");
             var prose = Get<TextBlock>(page, "Overview");
             // 门槛 100 而不是 120：紧凑断点 2026-11-08 从 1024 压到 819.2 之后，集页在 819／820 上仍走宽版式，
             // 简介那一栏按 StackLeft 对称收（819 上正文 111 宽，1024 时代是 131）—— 一百出头仍读得成行，
@@ -324,34 +297,16 @@ internal sealed partial class ShellNavigationProbe
                     "媒体信息子标题没有位于文件信息上方");
             RequireDisabledStoreTail(page);
             RequireResponsiveBindings(page);
-            if (page.ViewModel.Showcase) RequireImmersiveSurface(page);
             if (page.ViewModel.CurrentItem is { Type: EmbyItemType.Episode } episode) RequireEpisodeSubject(page, episode);
-            await SaveProbeScreenAsync($"detail-responsive-{page.ViewModel.ItemType}-disabled-{width}.png");
-            ui.EnableImmersive = true;
-            ShellPrefs.ApplyAppearance(ui);
-            await LayoutAsync(page);
-            Require(page.ViewModel.BackdropShown && page.ViewModel.Showcase == (width >= DetailHero.CompactFloor)
-                && !page.ViewModel.HeroCardShown, "恢复沉浸没有恢复宽窄排版与背景图");
-            RequireDetailActionMode(page);
-            // 2026-11-08 起沉浸档也摆这一角（「沉浸模式下在右上角显示艺术图」），所以这里问的是「跟没跟上」，
-            // 不再是「有没有收起来」—— 宽版式上电影、剧、集三页都该在，窄窗那一档照旧收起。上面那一份读数
-            // 是简洁模式的（那一档电影、剧不是紧凑版式），所以这里重问一遍。
-            var immersiveCorner = DetailHero.ShowsCorner(page.ViewModel.CornerImage is not null,
-                page.ViewModel.IsCompact, page.ViewModel.CornerMaxWidth, page.ViewModel.ItemType);
-            Require((corner.Visibility == Visibility.Visible) == immersiveCorner
-                    && (!immersiveCorner || corner.Source is not null),
-                $"恢复沉浸后艺术图的显隐不对：{corner.Visibility}（该 {(immersiveCorner ? "显示" : "收起")}）");
-            RequireResponsiveBindings(page);
-            Require(ReferenceEquals(target, page.ViewModel.PlayTarget), "开关切换或最大化改变了播放目标");
-            if (page.ViewModel.Showcase) RequireImmersiveSurface(page);
-            if (page.ViewModel.CurrentItem is { Type: EmbyItemType.Episode } restoredEpisode) RequireEpisodeSubject(page, restoredEpisode);
+            await SaveProbeScreenAsync($"detail-responsive-{page.ViewModel.ItemType}-store-{width}.png");
+            Require(ReferenceEquals(target, page.ViewModel.PlayTarget), "缩放窗口改变了播放目标");
         }
     }
 
     private static void RequireDisabledStoreTail(DetailPage page)
     {
         var view = page.ViewModel;
-        Require(view.StoreMode, "关闭沉浸后没有进入商店模式");
+        Require(view.StoreMode, "详情没有进入商店版式");
         // 2026-11-15 起尾部合法补到剧照、预告控制和16DIP空隙之后，不能再把非零都当成背景占位。
         // 紧凑单集的TailContent仍可能有文件选项，按可见子项的实高计算内容；不把隐藏卡片当首卡。
         var canvas = Get<Grid>(page, "StoreScrollContent");
@@ -424,39 +379,6 @@ internal sealed partial class ShellNavigationProbe
         && Math.Abs(left.Top - right.Top) < 0.01
         && Math.Abs(left.Right - right.Right) < 0.01
         && Math.Abs(left.Bottom - right.Bottom) < 0.01;
-
-    /// <summary>
-    /// 沉浸宽版式：片名为首的那一栏撑到封面同高 —— 徽标（没有徽标时是片名）的顶与封面同一条线，
-    /// 右栏内容向上按常态小间距排列，剧情说明在封面与右栏中较低的一端之后起排
-    /// （2026-11-14 用户令「右侧的徽标要和封面图一样高，没有徽标的时候片名要和封面一样高」与
-    /// 「剧情说明要接在剩余 22 分钟下方，留点空位」）。
-    /// <para>
-    /// 2026-11-15 用户随后撤回均摊，要求「不要均摊间距，向上收紧」：固定常态 10，
-    /// 操作块上边距为零，不再要求按钮底边贴到封面下沿。
-    /// </para>
-    /// </summary>
-    private static void RequireHeroColumn(DetailPage page)
-    {
-        var cover = Get<Border>(page, "PosterStill");
-        var stack = Get<StackPanel>(page, "HeroStack");
-        var actions = Get<StackPanel>(page, "ColumnActions");
-        var overview = Get<StackPanel>(page, "OverviewPanel");
-        if (cover.Visibility != Visibility.Visible || actions.Visibility != Visibility.Visible) return;
-
-        var coverBox = Bounds(cover, page);
-        var stackBox = Bounds(stack, page);
-        var actionsBox = Bounds(actions, page);
-        Require(Math.Abs(stackBox.Top - coverBox.Top) < 1.5,
-            $"沉浸片名栏没有和封面对齐顶部：栏 {stackBox.Top:0.##} 对封面 {coverBox.Top:0.##}");
-        Require(stackBox.Bottom >= coverBox.Bottom - 1.5,
-            $"沉浸片名栏没有撑到封面同高：栏下沿 {stackBox.Bottom:0.##} 对封面 {coverBox.Bottom:0.##}");
-        RequireHeroGaps(page, stack, actions);
-
-        if (overview.Visibility != Visibility.Visible) return;
-        var text = Get<TextBlock>(page, "Overview");
-        var gap = Bounds(text, page).Top - Math.Max(coverBox.Bottom, actionsBox.Bottom);
-        Require(gap is > 4 and < 40, $"剧情说明离封面或右栏内容下沿不是一个空位：{gap:0.##}");
-    }
 
     private static void RequireDetailActionMode(DetailPage page)
     {

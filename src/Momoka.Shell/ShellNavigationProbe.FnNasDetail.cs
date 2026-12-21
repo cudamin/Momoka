@@ -22,7 +22,6 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = server.ReplyAsync;
             await fixture.SelectAsync("fnnas-detail.invalid", kind: MediaServerKind.FnNas);
             fixture.Settings.AggregateMode = false;
-            fixture.Settings.Ui.EnableImmersive = false;
 
             // 只挂正式 Shell 的内容与通知面；不接播放器、真实启动入口或账号监听。
             var shell = new ShellPage();

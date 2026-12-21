@@ -346,30 +346,24 @@ internal static class DetailLayoutTests
             Assert.Null(TrailerPreview.YouTubeId([new() { Url = "https://youtube.com/watch?v=Abc_123-xyz&v=Abc_123-xyz" }]));
         });
 
-        Test("显示模式：缺键默认商店，显式沉浸可保存导入并恢复默认", () =>
+        Test("显示模式：沉浸总开关已退役，旧存档键忽略且不复活", () =>
         {
-            var property = typeof(UiSettings).GetProperty("EnableImmersive");
-            Assert.NotNull(property, "缺少沉浸模式总开关");
-            bool Enabled(UiSettings ui) => (bool)property!.GetValue(ui)!;
-            var defaults = SettingsMigration.FromJson("{\"SchemaVersion\":27,\"Ui\":{}}",
-                PassthroughSecretProtector.Instance);
-            Assert.False(Enabled(defaults.Ui));
-            var disabled = SettingsMigration.FromJson(
+            Assert.Null(typeof(UiSettings).GetProperty("EnableImmersive"));
+            var restored = SettingsMigration.FromJson(
                 "{\"SchemaVersion\":28,\"Ui\":{\"EnableImmersive\":false,\"AlwaysImmersive\":true,\"BackdropTintOpacity\":37}}",
                 PassthroughSecretProtector.Instance);
-            Assert.False(Enabled(disabled.Ui));
-            var restored = SettingsMigration.FromJson(JsonSerializer.Serialize(disabled), PassthroughSecretProtector.Instance);
-            Assert.False(Enabled(restored.Ui));
-            SettingsPreferences.Apply(defaults, restored);
-            Assert.False(Enabled(defaults.Ui));
-            Assert.False(JsonSerializer.Serialize(defaults).Contains("AlwaysImmersive", StringComparison.Ordinal));
-            Assert.Equal(37d, defaults.Ui.BackdropTintOpacity);
-            SettingsPreferences.Apply(defaults, new AppSettings());
-            Assert.False(Enabled(defaults.Ui));
-            var immersive = SettingsMigration.FromJson(
+            Assert.Equal(37d, restored.Ui.BackdropTintOpacity);
+            Assert.False(JsonSerializer.Serialize(restored).Contains("EnableImmersive", StringComparison.Ordinal));
+            Assert.False(JsonSerializer.Serialize(restored).Contains("AlwaysImmersive", StringComparison.Ordinal));
+            var enabled = SettingsMigration.FromJson(
                 "{\"SchemaVersion\":28,\"Ui\":{\"EnableImmersive\":true}}", PassthroughSecretProtector.Instance);
-            Assert.True(Enabled(immersive.Ui), "改默认不能覆盖已有沉浸偏好");
-            Assert.True(Enabled(SettingsMigration.FromJson(JsonSerializer.Serialize(immersive), PassthroughSecretProtector.Instance).Ui));
+            Assert.False(JsonSerializer.Serialize(enabled).Contains("EnableImmersive", StringComparison.Ordinal));
+            var defaults = SettingsMigration.FromJson("{\"SchemaVersion\":27,\"Ui\":{}}",
+                PassthroughSecretProtector.Instance);
+            SettingsPreferences.Apply(defaults, enabled);
+            Assert.False(JsonSerializer.Serialize(defaults).Contains("EnableImmersive", StringComparison.Ordinal));
+            SettingsPreferences.Apply(defaults, new AppSettings());
+            Assert.False(JsonSerializer.Serialize(defaults).Contains("EnableImmersive", StringComparison.Ordinal));
         });
 
         Test("详情控件：新建与缺键默认按当前外观，显式偏好仍保留", () =>
@@ -398,7 +392,6 @@ internal static class DetailLayoutTests
             Assert.Equal(UiSettings.DefaultControlBackgroundOpacity, ui.ControlBackgroundOpacity);
             Assert.Equal(UiSettings.DefaultBackdropTintOpacity, ui.BackdropTintOpacity);
             Assert.Equal(UiSettings.DefaultBackdropTintLuminosityOpacity, ui.BackdropTintLuminosityOpacity);
-            Assert.False(ui.EnableImmersive);
         });
 
         Test("详情外观：v28 退役背景浓度与两支效果键，旧文件不报错也不留下幽灵值", () =>
@@ -505,7 +498,7 @@ internal static class DetailLayoutTests
             Assert.False(restored.Ui.MovieCards[0].Visible);
             Assert.Equal(37.5, restored.Ui.ControlBackgroundOpacity);
             Assert.Equal(43d, restored.Ui.BackdropTintOpacity);
-            Assert.False(restored.Ui.EnableImmersive);
+            Assert.False(JsonSerializer.Serialize(restored).Contains("AlwaysImmersive", StringComparison.Ordinal));
         });
 
         Test("详情染色：超界夹取、非有限值回各自出厂，零和小数原样保留", () =>
@@ -543,7 +536,6 @@ internal static class DetailLayoutTests
             source.Ui.ControlBackgroundOpacity = 25;
             source.Ui.BackdropTintOpacity = 60;
             source.Ui.ControlTintLuminosityOpacity = 65;
-            source.Ui.EnableImmersive = false;
             var backup = SettingsPreferences.ToBackupDocument(source);
             var live = new AppSettings();
             live.Ui.WindowWidth = 1500;
@@ -556,7 +548,6 @@ internal static class DetailLayoutTests
             Assert.Equal(25d, live.Ui.ControlBackgroundOpacity);
             Assert.Equal(60d, live.Ui.BackdropTintOpacity);
             Assert.Equal(65d, live.Ui.ControlTintLuminosityOpacity);
-            Assert.False(live.Ui.EnableImmersive);
             Assert.Equal(1500d, live.Ui.WindowWidth);
             SettingsPreferences.Apply(live, new AppSettings());
             Assert.Equal("episodes,info,seasons,cast,similar", Keys(live.Ui.SeriesCards));
@@ -564,44 +555,23 @@ internal static class DetailLayoutTests
             Assert.Equal(UiSettings.DefaultControlBackgroundOpacity, live.Ui.ControlBackgroundOpacity);
             Assert.Equal(UiSettings.DefaultBackdropTintOpacity, live.Ui.BackdropTintOpacity);
             Assert.Equal(UiSettings.DefaultControlTintLuminosityOpacity, live.Ui.ControlTintLuminosityOpacity);
-            Assert.False(live.Ui.EnableImmersive);
             Assert.Equal(1500d, live.Ui.WindowWidth);
             Assert.Equal(900d, live.Ui.WindowHeight);
         });
 
-        Test("沉浸开关：宽窗由开关直接控制，关闭不进入沉浸", () =>
-        {
-            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
-            {
-                Assert.False(DetailHero.Immersive(false, false, true, type));
-                Assert.True(DetailHero.Immersive(true, false, true, type));
-            }
-        });
-
-        Test("沉浸开关：窄窗、无图及其他类型保留原布局", () =>
-        {
-            Assert.False(DetailHero.Immersive(true, true, true, EmbyItemType.Movie));
-            Assert.False(DetailHero.Immersive(true, false, false, EmbyItemType.Series));
-            Assert.False(DetailHero.Immersive(true, true, true, EmbyItemType.Episode));
-            Assert.False(DetailHero.Immersive(true, false, false, EmbyItemType.Episode));
-            foreach (var type in new[] { EmbyItemType.Person, EmbyItemType.Folder, "unknown", null! })
-                Assert.False(DetailHero.Immersive(true, false, true, type));
-        });
-
-        Test("背景材料：窄窗不铺亚克力，宽窗按沉浸档或三页卡面", () =>
+        Test("背景材料：窄窗不铺亚克力，宽窗只给电影、剧、季铺", () =>
         {
             // 2026-11-08 用户令「窄窗口的背景图不要加亚克力」：窄窗一律没有这块材料。
-            foreach (var immersive in new[] { true, false })
-                foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
-                    Assert.False(DetailHero.BackdropMaterial(true, narrow: true, immersive, type));
-            // 宽窗：沉浸档四类都有；非沉浸档只有电影、剧、季有，单集的卡面不铺。
-            Assert.True(DetailHero.BackdropMaterial(true, false, true, EmbyItemType.Movie));
-            Assert.True(DetailHero.BackdropMaterial(true, false, true, EmbyItemType.Episode));
-            Assert.False(DetailHero.BackdropMaterial(true, false, false, EmbyItemType.Episode));
+            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
+                Assert.False(DetailHero.BackdropMaterial(true, narrow: true, type));
+            // 宽窗：2026-12-21 沉浸模式退役后只剩三页卡面（电影、剧、季），单集不铺。
             foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season })
-                Assert.True(DetailHero.BackdropMaterial(true, false, false, type));
+                Assert.True(DetailHero.BackdropMaterial(true, false, type));
+            Assert.False(DetailHero.BackdropMaterial(true, false, EmbyItemType.Episode));
+            foreach (var type in new[] { EmbyItemType.Person, EmbyItemType.Folder })
+                Assert.False(DetailHero.BackdropMaterial(true, false, type));
             // 没有图就什么都没有。
-            Assert.False(DetailHero.BackdropMaterial(false, false, true, EmbyItemType.Series));
+            Assert.False(DetailHero.BackdropMaterial(false, false, EmbyItemType.Series));
         });
 
         Test("右上角艺术图：电影、剧、集按空间可摆，季页与紧凑版式不摆", () =>
