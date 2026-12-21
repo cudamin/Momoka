@@ -16,6 +16,7 @@
 - **验证。** Shell Release/x64 0 警告 0 错误（`artifacts/final2-shell-build2.log`）；`Momoka.Tests` 全量 6049/6049（`artifacts/final2-main-full.log`）；`detail-action-readiness-fixture` 115/115；`detail-layout` 2/2（`artifacts/probes/20261221-121458-detail-layout`，媒体详情 1240 宽 504、1088/1024/922 宽 616、1500/760 宽 504、360 宽 266，已目视 922／1088 与订阅推低截图）；`detail-cards` 3/3（`artifacts/probes/20261221-121606-detail-cards`，已目视 922 宽版式与 921 窄窗截图）；改动文件 `dotnet format whitespace --verify-no-changes`、`tools/check-diff.ps1 -Paths`、`git diff --check` 通过；`check-docs.py` 227 文件 0 断链、`check-agent-docs.py` 0 问题。`Momoka.PageContractTests` 547/549、`Momoka.MoviePilotSubscribeSettingsTests` 84/85 的失败为既有源码文本契约漂移，与本次无关，未修改。`library` 分区最终代码复跑 51 项 50 通过，唯一红为既有 WebView2 环境项「商店预告实帧、轨道菜单与离页关闭」`ConnectionAborted`（`artifacts/probes/20261221-123605-library`；用例全部写完后宿主退出挂起被终止）。
 - **体验件与快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '商店阈值调整'` 重新发布 546 文件／192.5 MB（`libmpv 省略=True`，生成于 12:22），桌面 `商店阈值调整.lnk` 已刷新 → 本树 `artifacts\desktop-preview\publish\win-x64\Momoka.exe`，工作目录同目录；主树 `Momoka.lnk` 未覆盖。未验证播放，不作为完整闸门 3 或发行包验收。
 - **未验／边界。** 五主题／跟随系统／高对比度／跨 DPI 实屏、真实服务器数据下的商店与订阅详情、真实播放未验；条目 293 仍开放。
+- **合并与待清理。** 按用户令「合并」合入本地 `master`（合并提交 `f3286a88`，记录提交 `ecdf0f6e`），未推送；主树合并后未重跑构建／测试。`tools/remove-worktree.ps1` 因当前会话占用工作树目录暂存失败并安全停止，工作树 `master-9b934b9f`、分支 `workbuddy/master-9b934b9f` 与桌面快捷方式 `商店阈值调整.lnk` 保留待清理（关闭本会话后从主树重跑）。
 
 ## 2026-12-21 删除打格子功能
 
