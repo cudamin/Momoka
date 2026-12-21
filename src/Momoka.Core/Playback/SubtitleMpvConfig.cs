@@ -4,8 +4,8 @@ namespace Momoka.Playback;
 
 /// <summary>
 /// 由当前字幕设置推导出的一套 mpv 字幕识别配置：语言匹配顺序（<c>slang</c>）、操作系统语言自动匹配开关
-/// （<c>subs-match-os-language</c>）与没有匹配语言时的回退策略（<c>subs-fallback</c> /
-/// <c>subs-fallback-forced</c>）。
+/// （<c>subs-match-os-language</c>）、同语音轨自动配字幕开关（<c>subs-with-matching-audio</c>）与没有匹配
+/// 语言时的回退策略（<c>subs-fallback</c> / <c>subs-fallback-forced</c>）。
 /// <para>
 /// 客户端能按语言字段和标题规则明确选出一条轨道时照旧显式指定；分不开、或本地文件这类没有元数据的场景才把
 /// 决定交给 mpv（容器里的 <c>zh-Hans</c>／<c>zh-Hant</c> 与 default/forced 标记只有它看得见）。交给它的时候
@@ -14,10 +14,19 @@ namespace Momoka.Playback;
 /// 一起翻译成 mpv 自己的选项，内置 libmpv、外部 mpv.exe、本地文件规划与同窗换片消费同一份结果。
 /// </para>
 /// <para>
-/// 语言码展开沿用 <see cref="TrackLanguagePriority.FromTokens"/>：按用户勾选的顺序逐项展开候选码，未知名称
+/// 已知 mpv 能力边界：
+/// <list type="bullet">
+/// <item>语言码展开沿用 <see cref="TrackLanguagePriority.FromTokens"/>：按用户勾选的顺序逐项展开候选码，未知名称
 /// 原样透传，「其他语言」本身不产生语言码而只影响回退策略。mpv 只有单层 <c>slang</c> 与全局
 /// <c>subs-fallback</c>，表达不了「先任意语言再某个具体语言」这种排序——把「其他语言」排在具体语言之前时，
-/// 客户端选轨按列表顺序截断（任意轨先命中），mpv 侧仍按具体语言码优先匹配、无匹配时再接受任意剩余轨道。
+/// 客户端选轨按列表顺序截断（任意轨先命中），mpv 侧仍按具体语言码优先匹配、无匹配时再接受任意剩余轨道。</item>
+/// <item>BCP-47 简繁子标签：容器里同时有 <c>zh-Hans</c> 与 <c>zh-Hant</c> 时 mpv 能精确区分；但仅存在一条
+/// <c>zh-Hant</c> 时，<c>slang=zh-Hans</c> 仍会按主语言子标签 <c>zh</c> 前缀命中（异语如 <c>eng</c> 才会被
+/// <c>subs-fallback=no</c> 拒绝）。</item>
+/// <item>仅强制模式：<c>subs-fallback-forced=always</c> 仅在同语同时存在普通轨与强制轨时优先强制轨，无法阻止
+/// mpv 选中仅有普通轨且匹配 <c>slang</c> 的字幕；因此缺元数据的服务器流与无元数据的本地文件仍由规划层保守关闭
+/// （<c>--sid=no</c>）。</item>
+/// </list>
 /// </para>
 /// </summary>
 public sealed record SubtitleMpvConfig
@@ -27,6 +36,9 @@ public sealed record SubtitleMpvConfig
 
     /// <summary>是否让 mpv 把操作系统区域语言追加进字幕语言匹配。</summary>
     public const string MatchOsLanguageOption = "subs-match-os-language";
+
+    /// <summary>音轨语言与字幕语言一致时是否仍自动选择字幕：<c>yes</c>、<c>forced</c> 或 <c>no</c>。</summary>
+    public const string WithMatchingAudioOption = "subs-with-matching-audio";
 
     /// <summary>没有匹配语言时的回退策略：<c>no</c>、<c>default</c> 或 <c>yes</c>。</summary>
     public const string FallbackOption = "subs-fallback";
@@ -52,6 +64,12 @@ public sealed record SubtitleMpvConfig
     /// </summary>
     public string MatchOsLanguage { get; init; } = No;
 
+    /// <summary>
+    /// 「音轨为外语时显示字幕」模式下关闭同语自动字幕（<c>no</c>），其余模式保持 <c>yes</c>，避免本地文件等
+    /// 无元数据场景下中文音轨仍被 mpv 自动挂上中文字幕。
+    /// </summary>
+    public string WithMatchingAudio { get; init; } = Yes;
+
     /// <summary>没有匹配语言时的回退策略；取值见 mpv <c>subs-fallback</c>。</summary>
     public string Fallback { get; init; } = "default";
 
@@ -66,12 +84,13 @@ public sealed record SubtitleMpvConfig
 
     /// <summary>所有不属于启动签名、换片时按新票重写或拨回 mpv 出厂默认的选项名。</summary>
     public static IReadOnlyList<string> OptionNames { get; } =
-        [MatchOsLanguageOption, FallbackOption, FallbackForcedOption];
+        [MatchOsLanguageOption, WithMatchingAudioOption, FallbackOption, FallbackForcedOption];
 
     /// <summary>下发给两条播放管线的普通选项（不含单独走 <c>--slang</c> 的语言列表）。</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Options =>
     [
         new(MatchOsLanguageOption, MatchOsLanguage),
+        new(WithMatchingAudioOption, WithMatchingAudio),
         new(FallbackOption, Fallback),
         new(FallbackForcedOption, FallbackForced),
     ];
@@ -89,8 +108,9 @@ public sealed record SubtitleMpvConfig
         string fallbackForced;
         if (forcedOnly)
         {
-            // 只显示强制字幕：普通字幕回退全关，只允许 mpv 落在强制轨上。服务器流里客户端缺少元数据时仍由
-            // TrackSelection 保守返回关闭；这一支主要让本地文件等纯 mpv 选轨场景与配置自洽。
+            // 只显示强制字幕：关闭普通字幕回退并把强制回退设为 always（同语同时有普通轨与强制轨时优先强制轨）。
+            // 但 mpv 不会因此拒绝「仅有普通轨且匹配 slang」的字幕，缺元数据的服务器流与无元数据本地文件仍由
+            // 规划层保守关闭（--sid=no）。
             fallback = No;
             fallbackForced = "always";
         }
@@ -124,15 +144,22 @@ public sealed record SubtitleMpvConfig
         {
             LanguageList = TrackLanguagePriority.FromTokens(languages),
             MatchOsLanguage = No,
+            WithMatchingAudio = settings.SubtitleMode == SubtitleMode.ForeignAudioOnly ? No : Yes,
             Fallback = fallback,
             FallbackForced = fallbackForced,
             ForcedOnly = forcedOnly,
-            TargetLabel = TargetLabelFor(languages),
+            TargetLabel = TargetLabelFromCleaned(languages),
         };
     }
 
-    /// <summary>语言列表在界面与日志上的目标文字（输入应是规范化后的优先级列表）。</summary>
+    /// <summary>语言列表在界面与日志上的目标文字（会对原始输入先做去重、去空白与旧值规范化）。</summary>
     public static string TargetLabelFor(IReadOnlyList<string> languages)
+    {
+        ArgumentNullException.ThrowIfNull(languages);
+        return TargetLabelFromCleaned(TrackLanguagePriority.CleanList(languages));
+    }
+
+    private static string TargetLabelFromCleaned(IReadOnlyList<string> languages)
     {
         if (languages.Count == 0) return DefaultTarget;
         var first = languages[0];
@@ -142,5 +169,5 @@ public sealed record SubtitleMpvConfig
     /// <summary>起播日志用的摘要：目标语言与兜底策略，方便起播后回看 mpv 收到了什么。</summary>
     public string Summary =>
         $"目标 {TargetLabel}，{SlangOption}={LanguageList ?? "空"}，{MatchOsLanguageOption}={MatchOsLanguage}，" +
-        $"{FallbackOption}={Fallback}，{FallbackForcedOption}={FallbackForced}";
+        $"{WithMatchingAudioOption}={WithMatchingAudio}，{FallbackOption}={Fallback}，{FallbackForcedOption}={FallbackForced}";
 }

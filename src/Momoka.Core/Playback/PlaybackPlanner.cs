@@ -174,7 +174,9 @@ public sealed class PlaybackPlanner(
             Title = ticket.Title,
             PlayerOptions = options,
             SubtitleLanguage = subtitleConfig.LanguageList,
-            SubtitlesDisabled = settings.Playback.SubtitleMode == SubtitleMode.Off,
+            // 本地文件没有轨道元数据：从不显示直接关闭；仅强制模式因 mpv 无法阻止匹配 slang 的普通字幕，
+            // 与服务器缺元数据（R-057）一致保守关闭。
+            SubtitlesDisabled = settings.Playback.SubtitleMode is SubtitleMode.Off or SubtitleMode.ForcedOnly,
             RunTimeTicks = ticket.Item.RunTimeTicks ?? 0,
             ItemId = ticket.Item.Id,
             MediaSourceId = "local"

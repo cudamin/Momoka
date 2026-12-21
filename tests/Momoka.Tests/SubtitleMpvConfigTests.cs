@@ -9,8 +9,8 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// mpv 字幕识别配置（slang、subs-match-os-language、subs-fallback、subs-fallback-forced）与详情页自动项文案、
-/// 两条播放管线、本地文件规划和同窗换片的接线契约。全部是纯规则或假后端，不连服务器、不启动真实播放器。
+/// mpv 字幕识别配置（slang、subs-match-os-language、subs-with-matching-audio、subs-fallback、subs-fallback-forced）
+/// 与详情页自动项文案、两条播放管线、本地文件规划和同窗换片的接线契约。全部是纯规则或假后端，不连服务器、不启动真实播放器。
 /// </summary>
 internal static class SubtitleMpvConfigTests
 {
@@ -21,12 +21,13 @@ internal static class SubtitleMpvConfigTests
             var cfg = SubtitleMpvConfig.From(new PlaybackSettings());
             Assert.Equal(TrackLanguagePriority.ToMpvValue("简体中文,中文"), cfg.LanguageList);
             Assert.Equal("no", cfg.MatchOsLanguage);
+            Assert.Equal("yes", cfg.WithMatchingAudio);
             Assert.Equal("default", cfg.Fallback);
             Assert.Equal("yes", cfg.FallbackForced);
             Assert.Equal("简体中文", cfg.TargetLabel);
             Assert.False(cfg.ForcedOnly);
             Assert.Equal(
-                "subs-match-os-language=no|subs-fallback=default|subs-fallback-forced=yes",
+                "subs-match-os-language=no|subs-with-matching-audio=yes|subs-fallback=default|subs-fallback-forced=yes",
                 string.Join("|", cfg.Options.Select(option => $"{option.Key}={option.Value}")));
         });
 
@@ -172,7 +173,7 @@ internal static class SubtitleMpvConfigTests
             Assert.Equal("xyz", Plan(app, Source()).SubtitleLanguage);
         });
 
-        Test("字幕识别配置：只显示强制字幕下发强制策略，服务器缺元数据仍关闭", () =>
+        Test("字幕识别配置：只显示强制字幕下发强制策略，服务器缺元数据与本地无元数据均保守关闭", () =>
         {
             var app = App(new PlaybackSettings
             {
@@ -181,6 +182,7 @@ internal static class SubtitleMpvConfigTests
                 SubtitleFallbackToDefault = false
             });
             var cfg = SubtitleMpvConfig.From(app.Playback);
+            Assert.Equal("yes", cfg.WithMatchingAudio);
             Assert.Equal("no", cfg.Fallback);
             Assert.Equal("always", cfg.FallbackForced);
             Assert.True(cfg.ForcedOnly);
@@ -190,6 +192,7 @@ internal static class SubtitleMpvConfigTests
             Assert.True(missing.SubtitlesDisabled);
             Assert.Null(missing.SubtitleId);
             Assert.True(Arguments(missing).Contains("--sid=no"), "--sid=no 覆盖自动语言配置");
+            AssertOption(missing, "subs-with-matching-audio", "yes");
             AssertOption(missing, "subs-fallback", "no");
             AssertOption(missing, "subs-fallback-forced", "always");
             Assert.Contains("不显示字幕", ItemDetail.SubtitleRows(app.Playback, Source())[0].Text);
@@ -203,12 +206,13 @@ internal static class SubtitleMpvConfigTests
             AssertOption(selected, "subs-fallback-forced", "always");
 
             var local = PlanLocal(app);
-            Assert.False(local.SubtitlesDisabled, "本地文件没有元数据，强制策略交给 mpv 而不是提前关闭");
+            Assert.True(local.SubtitlesDisabled, "本地文件没有元数据且 mpv 无法阻止匹配 slang 的普通字幕，保守关闭");
             AssertOption(local, "subs-match-os-language", "no");
+            AssertOption(local, "subs-with-matching-audio", "yes");
             AssertOption(local, "subs-fallback", "no");
             AssertOption(local, "subs-fallback-forced", "always");
             Assert.Equal("zh,chi,zho", local.SubtitleLanguage);
-            Assert.False(Arguments(local).Contains("--sid=no"), "本地强制策略不提前关闭字幕");
+            Assert.True(Arguments(local).Contains("--sid=no"), "本地仅强制模式保守关闭字幕");
         });
 
         Test("字幕识别配置：从不显示在服务器与本地计划都明确关闭", () =>
@@ -257,6 +261,7 @@ internal static class SubtitleMpvConfigTests
             Assert.Null(request.SubtitleId, "两条中文轨客户端分不开，仍交给 mpv");
             Assert.Null(request.SubtitleStreamIndex);
             AssertOption(request, "subs-match-os-language", "no");
+            AssertOption(request, "subs-with-matching-audio", "no");
             AssertOption(request, "subs-fallback", "default");
             AssertOption(request, "subs-fallback-forced", "yes");
             Assert.Equal(TrackLanguagePriority.ToMpvValue("简体中文,中文"), request.SubtitleLanguage);
@@ -267,8 +272,10 @@ internal static class SubtitleMpvConfigTests
             var local = PlanLocal(app);
             Assert.False(local.SubtitlesDisabled);
             Assert.Equal(request.SubtitleLanguage, local.SubtitleLanguage);
+            AssertOption(local, "subs-with-matching-audio", "no");
             AssertOption(local, "subs-fallback", "default");
             AssertOption(local, "subs-fallback-forced", "yes");
+            Assert.True(Arguments(local).Contains("--subs-with-matching-audio=no"), "本地文件外语模式关闭同语自动字幕");
         });
 
         Test("字幕识别配置：多条同语言字段、标题无法区分的中文轨仍交给 mpv 而不是按库序猜", () =>
@@ -410,6 +417,14 @@ internal static class SubtitleMpvConfigTests
             Assert.Equal("English (SRT)", rows[0].ShortText);
         });
 
+        Test("字幕识别配置：TargetLabelFor 对未清洗输入与旧值做规范化", () =>
+        {
+            Assert.Equal("默认字幕", SubtitleMpvConfig.TargetLabelFor([" ", "\t"]));
+            Assert.Equal("任意语言", SubtitleMpvConfig.TargetLabelFor([" 其他字幕 "]));
+            Assert.Equal("简体中文", SubtitleMpvConfig.TargetLabelFor([" ", " 简体中文 ", "中文"]));
+            Assert.Equal("xyz", SubtitleMpvConfig.TargetLabelFor([" xyz "]));
+        });
+
         Test("字幕选项：内置 libmpv、外部 mpv 与本地文件规划收到同一套配置", () =>
         {
             var scenarios = new (string[] Languages, bool Fallback, SubtitleMode Mode)[]
@@ -484,6 +499,7 @@ internal static class SubtitleMpvConfigTests
             var defaults = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["subs-match-os-language"] = "yes",
+                ["subs-with-matching-audio"] = "yes",
                 ["subs-fallback"] = "default",
                 ["subs-fallback-forced"] = "yes"
             };
@@ -497,14 +513,17 @@ internal static class SubtitleMpvConfigTests
             var first = Plan(app, Source());
             var firstFilm = InlineSwitch.FilmScoped(defaults, first).ToDictionary(pair => pair.Key, pair => pair.Value);
             Assert.Equal("no", firstFilm["subs-match-os-language"]);
+            Assert.Equal("yes", firstFilm["subs-with-matching-audio"]);
             Assert.Equal("default", firstFilm["subs-fallback"]);
             Assert.Equal("yes", firstFilm["subs-fallback-forced"]);
 
             app.Playback.SubtitleLanguages = ["繁体中文"];
             app.Playback.SubtitleFallbackToDefault = false;
+            app.Playback.SubtitleMode = SubtitleMode.ForeignAudioOnly;
             var second = Plan(app, Source());
             var secondFilm = InlineSwitch.FilmScoped(defaults, second).ToDictionary(pair => pair.Key, pair => pair.Value);
             Assert.Equal("no", secondFilm["subs-match-os-language"]);
+            Assert.Equal("no", secondFilm["subs-with-matching-audio"]);
             Assert.Equal("no", secondFilm["subs-fallback"]);
             Assert.Equal("no", secondFilm["subs-fallback-forced"]);
             var secondFile = InlineSwitch.PerFile(second).ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -514,6 +533,7 @@ internal static class SubtitleMpvConfigTests
             app.Playback.SubtitleMode = SubtitleMode.ForcedOnly;
             var forced = Plan(app, Source());
             var forcedFilm = InlineSwitch.FilmScoped(defaults, forced).ToDictionary(pair => pair.Key, pair => pair.Value);
+            Assert.Equal("yes", forcedFilm["subs-with-matching-audio"]);
             Assert.Equal("no", forcedFilm["subs-fallback"]);
             Assert.Equal("always", forcedFilm["subs-fallback-forced"]);
             var forcedFile = InlineSwitch.PerFile(forced).ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -522,6 +542,7 @@ internal static class SubtitleMpvConfigTests
             var bare = new PlaybackRequest { MediaUrl = new Uri("http://192.0.2.1/fixture"), Title = "fixture" };
             var reset = InlineSwitch.FilmScoped(defaults, bare).ToDictionary(pair => pair.Key, pair => pair.Value);
             Assert.Equal("yes", reset["subs-match-os-language"]);
+            Assert.Equal("yes", reset["subs-with-matching-audio"]);
             Assert.Equal("default", reset["subs-fallback"]);
             Assert.Equal("yes", reset["subs-fallback-forced"]);
 
@@ -550,6 +571,7 @@ internal static class SubtitleMpvConfigTests
                 var fallback = sink.Entries.Last(entry => entry.Message.StartsWith("自动选轨", StringComparison.Ordinal)).Message;
                 Assert.Contains("mpv 兜底", fallback);
                 Assert.Contains("目标 简体中文", fallback);
+                Assert.Contains("subs-with-matching-audio=yes", fallback);
                 Assert.Contains("subs-fallback=default", fallback);
                 Assert.Contains("subs-fallback-forced=yes", fallback);
                 Assert.DoesNotContain("由 mpv 决定", fallback[fallback.IndexOf("字幕 ", StringComparison.Ordinal)..]);
