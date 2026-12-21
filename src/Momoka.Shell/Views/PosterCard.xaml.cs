@@ -836,9 +836,9 @@ public sealed partial class PosterCard : UserControl
             return;
         }
         _watch.Enter();
-        if (PointerOnPlayButton())
+        if (PointerOnHoverButton())
         {
-            // 指针停在封面中央的播放键上：保留遮罩与播放键自己的悬停反馈，取消静止计时，不弹悬浮预览。
+            // 指针停在封面操作层的播放键或已看／收藏／更多按钮上：保留遮罩与按钮自己的悬停反馈，取消静止计时，不弹悬浮预览。
             CancelHoverDwell();
             return;
         }
@@ -858,14 +858,17 @@ public sealed partial class PosterCard : UserControl
         HoverScrollSensor.TryReadPointerOver(Art, out position);
 
     /// <summary>
-    /// 指针此刻是否停在封面中央的播放键上。停在播放键上只保留操作层遮罩与播放键自己的悬停反馈，
-    /// 不开始也不继续 500ms 静止计时，避免悬浮预览在正要按播放时盖住封面；播放键收起或操作层未加载时照常悬浮。
+    /// 指针此刻是否停在封面操作层的播放键、已看、收藏或更多按钮上。停在按钮上只保留操作层遮罩与按钮自己的悬停反馈，
+    /// 不开始也不继续 500ms 静止计时，避免悬浮预览在正要操作按钮时盖住封面；按钮收起或操作层未加载时照常悬浮。
     /// </summary>
-    private bool PointerOnPlayButton() =>
+    private bool PointerOnHoverButton() =>
         _hovered
         && Hover is { Visibility: Visibility.Visible }
-        && PlayButton is { Visibility: Visibility.Visible } play
-        && HoverScrollSensor.TryReadPointerOver(play, out _);
+        && (PointerOverButton(PlayButton) || PointerOverButton(WatchedButton)
+            || PointerOverButton(FavoriteButton) || PointerOverButton(MoreButton));
+
+    private static bool PointerOverButton(Button? button) =>
+        button is { Visibility: Visibility.Visible } && HoverScrollSensor.TryReadPointerOver(button, out _);
 
     /// <summary>
     /// Hides the hover buttons, but only once the pointer has really left the card.
@@ -933,9 +936,9 @@ public sealed partial class PosterCard : UserControl
     {
         sender.Stop();
         if (!_hoverDwell.IsPending) return;
-        // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。指针压在播放键上也不算静止悬浮。
+        // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。指针压在操作层按钮上也不算静止悬浮。
         if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !TryReadCoverPointer(out var position)
-            || !HoverScrollSensor.AllowsPointer() || PointerOnPlayButton())
+            || !HoverScrollSensor.AllowsPointer() || PointerOnHoverButton())
         {
             CancelHoverDwell();
             return;
@@ -975,8 +978,8 @@ public sealed partial class PosterCard : UserControl
             Log.Debug("封面预览", $"预览资料补读失败（{card.Title}）：{error.Message}");
         }
 
-        // 补读期间指针可能已经离开、移上播放键、换了卡或另一块浮层开了。
-        if (!_hovered || !_hoverDwell.IsReady || PointerOnPlayButton() || !ReferenceEquals(Card, card) || _previewOpen
+        // 补读期间指针可能已经离开、移上操作层按钮、换了卡或另一块浮层开了。
+        if (!_hovered || !_hoverDwell.IsReady || PointerOnHoverButton() || !ReferenceEquals(Card, card) || _previewOpen
             || !PreviewEligible() || AnotherPopupOpen()) return;
         OpenPreview();
     }

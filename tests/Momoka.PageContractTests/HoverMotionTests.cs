@@ -94,34 +94,65 @@ internal static class HoverMotionTests
             }
         });
 
-        Test("封面播放键：指针停在播放键上保留遮罩与按钮，不启动静止悬浮", () =>
+        Test("封面操作层：指针停在播放键与已看／收藏／更多按钮上保留遮罩与按钮，不启动静止悬浮", () =>
         {
-            // 2026-12-21 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」。
+            // 2026-12-21 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，
+            // 随后又令「鼠标停在这三个按钮上的时候不要触发悬停」（已看／收藏／更多）。
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
-            var helperStart = source.IndexOf("private bool PointerOnPlayButton()", StringComparison.Ordinal);
-            Assert.True(helperStart >= 0, "找不到播放键命中判定");
+            var helperStart = source.IndexOf("private bool PointerOnHoverButton()", StringComparison.Ordinal);
+            Assert.True(helperStart >= 0, "找不到操作层按钮命中判定");
             var helperEnd = source.IndexOf("private void OnPointerExited(", helperStart, StringComparison.Ordinal);
-            Assert.True(helperEnd > helperStart, "播放键命中判定缺少结尾边界");
+            Assert.True(helperEnd > helperStart, "操作层按钮命中判定缺少结尾边界");
             var helper = source[helperStart..helperEnd];
             Assert.Contains("_hovered", helper);
             Assert.Contains("Hover is { Visibility: Visibility.Visible }", helper);
-            Assert.Contains("PlayButton is { Visibility: Visibility.Visible } play", helper);
-            Assert.Contains("HoverScrollSensor.TryReadPointerOver(play, out _)", helper);
+            foreach (var button in new[] { "PlayButton", "WatchedButton", "FavoriteButton", "MoreButton" })
+                Assert.Contains("PointerOverButton(" + button + ")", helper);
+            Assert.Contains("button is { Visibility: Visibility.Visible }", helper);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(button, out _)", helper);
 
             var moved = Block(source, "private void OnPointerMoved(");
             var enter = moved.IndexOf("_watch.Enter();", StringComparison.Ordinal);
-            var onButton = moved.IndexOf("if (PointerOnPlayButton())", StringComparison.Ordinal);
+            var onButton = moved.IndexOf("if (PointerOnHoverButton())", StringComparison.Ordinal);
             var ready = moved.IndexOf("if (_pressed || _previewOpen || _hoverDwell.IsReady) return;", StringComparison.Ordinal);
             Assert.True(enter >= 0 && onButton > enter && ready > onButton,
-                "指针进入封面先露出遮罩，再在播放键上取消静止计时，最后才判断已就绪");
+                "指针进入封面先露出遮罩，再在操作层按钮上取消静止计时，最后才判断已就绪");
             Assert.Contains("CancelHoverDwell();", moved[onButton..ready]);
             Assert.Contains("return;", moved[onButton..ready]);
 
             var tick = Block(source, "private void OnHoverDwellTick(");
-            Assert.Contains("|| PointerOnPlayButton()", tick);
+            Assert.Contains("|| PointerOnHoverButton()", tick);
             Assert.Contains("CancelHoverDwell();", tick);
             var open = Block(source, "private async Task OpenPreviewAfterDetailsAsync(");
-            Assert.Contains("!_hovered || !_hoverDwell.IsReady || PointerOnPlayButton()", open);
+            Assert.Contains("!_hovered || !_hoverDwell.IsReady || PointerOnHoverButton()", open);
+        });
+
+        Test("订阅封面更多按钮：指针停在右下角更多按钮上不启动静止悬浮，到点复核与收起口径一致", () =>
+        {
+            // 2026-12-21 用户令「停在订阅列表封面右下角的更多按钮的时候也不要触发悬停」。
+            var source = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
+            var helperStart = source.IndexOf("private bool PointerOnMoreButton()", StringComparison.Ordinal);
+            Assert.True(helperStart >= 0, "找不到订阅封面更多按钮命中判定");
+            var helperEnd = source.IndexOf("private void OnPointerMoved(", helperStart, StringComparison.Ordinal);
+            Assert.True(helperEnd > helperStart, "订阅封面更多按钮命中判定缺少结尾边界");
+            var helper = source[helperStart..helperEnd];
+            Assert.Contains("_hovered", helper);
+            Assert.Contains("SubscriptionMore.Visibility == Visibility.Visible", helper);
+            Assert.Contains("HoverScrollSensor.TryReadPointerOver(SubscriptionMore, out _)", helper);
+
+            var moved = Block(source, "private void OnPointerMoved(");
+            var enter = moved.IndexOf("_watch.Enter();", StringComparison.Ordinal);
+            var onMore = moved.IndexOf("if (PointerOnMoreButton())", StringComparison.Ordinal);
+            var open = moved.IndexOf("if (_previewOpen) return;", StringComparison.Ordinal);
+            Assert.True(enter >= 0 && onMore > enter && open > onMore,
+                "指针进入封面先露出暗罩与更多按钮，再在更多按钮上取消静止计时，最后才判断预览已开");
+            Assert.Contains("_previewDwellTimer?.Stop();", moved[onMore..open]);
+            Assert.Contains("_previewDwell.Cancel();", moved[onMore..open]);
+            Assert.Contains("return;", moved[onMore..open]);
+
+            var tick = Block(source, "private void OnPreviewDwellTick(");
+            Assert.Contains("|| PointerOnMoreButton()", tick);
+            Assert.Contains("_previewDwell.Cancel();", tick);
         });
 
         Test("封面滚动：静止指针触发遮罩时取消悬停，未真实移动的指针不再开始静止计时", () =>
