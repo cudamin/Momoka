@@ -204,6 +204,16 @@ internal static class AcrylicControlsTests
             Assert.False(style.Elements().Any(row => (string?)row.Attribute("Property") == "Template"));
             Assert.True(style.Descendants().Any(row => row.Name.LocalName == "DetailMenuBackdrop"));
         });
+        Test("主页更多菜单：沿用详情更多菜单的轻透系统亚克力表面", () =>
+        {
+            var home = Source("Views/HomePage.xaml.cs");
+            const string Presenter = "presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"]";
+            Assert.Equal(3, home.Split(Presenter).Length - 1);
+            Assert.Contains("ItemCommands.Show(_session, _actions, target, card, position: null, changed: CaptureCardReload(), watched: ViewModel.MarkedWatched,", home);
+            Assert.Contains("presenterStyle: (Style)Application.Current.Resources[\"EgDetailMenuPresenterStyle\"], resumeRemoved: CaptureResumeRemoval());", home);
+            Assert.Contains("OnCardContextRequested", home);
+            Assert.Contains("OnCardActionRequested", home);
+        });
         Test("播放菜单：右键/音轨/字幕/剧集/版本与弹幕设置沿用详情更多菜单表面", () =>
         {
             var page = Read("Views/PlayerPage.xaml");
