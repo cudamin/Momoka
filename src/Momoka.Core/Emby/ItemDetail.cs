@@ -31,7 +31,7 @@ public sealed record TrackRow(string Text, MediaStream? Stream, bool Disable)
     /// <summary>
     /// 商店模式那一行收起时显示的字（2026-11-16 用户令「该回去原来怎么显示的就怎么显示，去掉前面的自动」）：
     /// 仍是原来的完整轨道名（编码、声道、「默认」都在），只是不带「自动 · 」那截前缀 —— 展开列表照旧带前缀
-    /// 说明这一行是自动选择。没有明确轨道时（由 mpv 决定、不使用字幕）原样用 <see cref="Text"/>。
+    /// 说明这一行是自动选择。没有明确轨道时（交给 mpv、不使用字幕）原样用 <see cref="Text"/>。
     /// </summary>
     public string ShortText { get; init; } = Text;
 }
@@ -517,10 +517,10 @@ public static class ItemDetail
     /// 这个条目手上的媒体源够不够建音轨、字幕下拉 —— 「有媒体源」与「有轨道表」是两件事。
     /// <para>
     /// Emby 的集列表（<c>/Shows/{id}/Episodes</c>）会连 <c>MediaSources</c> 一起下发，但里面常常没有
-    /// <c>MediaStreams</c>：文件名、容器和时长都在，轨道表是空的。拿这一份去建下拉，自动那一行就只能说
-    /// 「自动（由 mpv 决定）」（见 <see cref="AutoLabel"/>），而同一集按 id 取详情时说的是「自动 · 简体中文」
-    /// —— 剧页、季页说「由 mpv 决定」、集页说具体轨道，就是 2026-11-02 用户报的那一条。要建下拉的页面
-    /// 因此得问这一句，缺轨道表就按 id 补取。
+    /// <c>MediaStreams</c>：文件名、容器和时长都在，轨道表是空的。拿这一份去建下拉，自动那一行只能说
+    /// 目标语言配置（见 <see cref="SubtitleAutoLabel"/>），不知道文件实际有哪些轨、会选中哪一条，而同一集
+    /// 按 id 取详情时说的是「自动 · 简体中文」或具体轨道名 —— 剧页、季页说不清轨道，就是 2026-11-02
+    /// 用户报的那一条。要建下拉的页面因此得问这一句，缺轨道表就按 id 补取。
     /// </para>
     /// <para>
     /// 按媒体源逐条看而不是只看 <c>MediaSources.Count</c>：多版本里只要有一版带轨道表，这一份就够用了
@@ -567,7 +567,9 @@ public static class ItemDetail
 
         var automatic = subtitle.Disabled
             ? "自动（不显示字幕）"
-            : AutoLabel(subtitle.Stream?.ToDisplayLabel());
+            : subtitle.Stream is { } picked
+                ? AutoLabel(picked.ToDisplayLabel())
+                : SubtitleAutoLabel(settings);
 
         var rows = new List<TrackRow>
         {
@@ -616,14 +618,26 @@ public static class ItemDetail
     }
 
     /// <summary>
-    /// 自动那一行的收起态：有具体轨道就用它的完整名（去掉「自动 · 」前缀），没有就照旧说由谁决定。
+    /// 自动那一行的收起态：有具体轨道就用它的完整名（去掉「自动 · 」前缀），没有就照旧用自动项文案。
+    /// 交给 mpv 时自动项文案本身已经说清目标语言/策略，收起态原样沿用，避免展开与折叠两种说法。
     /// </summary>
     private static string ShortAutoLabel(MediaStream? picked, string text) =>
         picked?.ToDisplayLabel() is { Length: > 0 } label ? label : text;
 
-    /// <summary>The 自动 row's text: what the settings would pick, or who decides when nothing does.</summary>
+    /// <summary>
+    /// Whether the audio 自动 row says what was picked, or who decides when nothing was.
+    /// 字幕那条不再走这里：交给 mpv 时改用 <see cref="SubtitleAutoLabel"/> 说目标语言或回退策略。
+    /// </summary>
     public static string AutoLabel(string? picked) =>
         string.IsNullOrWhiteSpace(picked) ? "自动（由 mpv 决定）" : $"自动 · {picked}";
+
+    /// <summary>
+    /// The subtitle 自动 row's text when the client hands the choice to mpv: name the target language (first
+    /// concrete entry in the priority list), 「自动 · 默认字幕」 for an empty list, or 「自动 · 任意语言」
+    /// when 「其他语言」 alone or first makes any remaining track acceptable.
+    /// </summary>
+    public static string SubtitleAutoLabel(PlaybackSettings settings) =>
+        $"自动 · {SubtitleMpvConfig.From(settings).TargetLabel}";
 
     /// <summary>
     /// 媒体信息 as a label/value table: the file this page would play, spelled out the way MediaInfo

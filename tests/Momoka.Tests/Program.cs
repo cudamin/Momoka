@@ -93,6 +93,7 @@ internal static class Program
         (nameof(SubtitleFileTests), SubtitleFileTests.Register),
         (nameof(SubtitleBehaviorTests), SubtitleBehaviorTests.Register),
         (nameof(SubtitleForcedOnlyTests), SubtitleForcedOnlyTests.Register),
+        (nameof(SubtitleMpvConfigTests), SubtitleMpvConfigTests.Register),
         (nameof(SubtitleManagementTests), SubtitleManagementTests.Register),
         (nameof(SubtitleTargetTests), SubtitleTargetTests.Register),
         (nameof(JellyfinSubtitleUploadTests), JellyfinSubtitleUploadTests.Register),
