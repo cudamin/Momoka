@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 主页「更多」菜单沿用详情「更多」菜单表面
+
+- **用户令与范围。** 用户令「把主页的更多菜单改成跟媒体详情页一样的材质」。范围为主页卡片「更多」按钮菜单、主页卡片右键菜单与 `--show-menu` 工具弹开的第一张卡「更多」菜单；其它页面菜单不变。
+- **改动（`1d0bff34`）。** `HomePage.xaml.cs` 的 `ShowFirstCardMenu`、`OnCardContextRequested`、`OnCardActionRequested` 三处 `ItemCommands.Show`／`Handle` 调用统一传入 `presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]`，与详情页「更多」菜单共用轻透系统亚克力、`DetailMenuBackdrop`、`DetailMenuSurface` 实色回退、`OverlayCornerRadius`（8）与 `EgBorderBrush` 边线。`Momoka.Tests/AcrylicControlsTests.cs` 新增「主页更多菜单：沿用详情更多菜单的轻透系统亚克力表面」并断言三处调用与 `resumeRemoved` 接线；同步 `docs/前端一致性.md` 与 `docs/rules/架构与代码规范.md`。
+- **测试与回归。** Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build4.log`）；`Momoka.Tests` 全量 **5926/5926**（`artifacts/tmp/momoka-tests-full4.log`）；`AcrylicControlsTests` **42/42**（`artifacts/tmp/acrylic-tests3.log`）；改动文件 `dotnet format whitespace --verify-no-changes`、`py tools/check-docs.py` 226 文件 0 断链、`py tools/check-agent-docs.py` 0 问题、`tools/check-doc-commands.ps1` 226 文档 0 问题、`tools/check-diff.ps1` 与 `git diff --check` 通过。
+- **体验件与快捷方式。** 重新执行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '播放菜单材质'` 通过：547 个文件、289.5 MB、`libmpv 省略=False`，含工作树根批准的 `libmpv-2.dll`；桌面 `C:\Users\89400\Desktop\播放菜单材质.lnk` 已刷新并指向本树 `artifacts/desktop-preview/publish/win-x64`（`Momoka.exe` 生成于 2026-12-21 17:42），主树 `Momoka.lnk` 未动。
+- **未验／边界。** 主树 `Momoka.exe` 正在运行，未打断做实窗截图或匿名探针；真实主页「更多」菜单观感与五主题／宽窄／DPI 实屏待用户用快捷方式验收；未跑最小加载检查、全量探针、自检与统一交付。
+- **分支状态。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/player-menu-material`，分支 `workbuddy/player-menu-material`；本次提交 `1d0bff34`（同分支前序 `204fcfa1`、`66cf9810`）；按偏好未合并 `master`、未推送、未删除分支。
+
 ## 2026-12-21 集成播放页菜单沿用详情「更多」菜单表面
 
 - **用户令与范围。** 用户令「集成模式播放页面的菜单（右键菜单、音轨菜单、字幕菜单、剧集列表、版本列表、弹幕设置）改成媒体详情页更多菜单一样的背景材质、圆角、白边」，并要求「新增工作树分支，本次任务在分支工作树中工作」。范围限定为集成播放页六类菜单与弹幕设置浮层，不改详情「更多」菜单、其它页面弹层与独占播放界面；分支留在工作树，未合并、未删除。
