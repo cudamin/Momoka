@@ -14,6 +14,7 @@
 - **测试与回归。** 先在旧实现上运行新增用例确认失败（3 条失败、共 78 项通过 75）；改后 `Momoka.SidebarPreviewTests` **78/78**（3 条新用例覆盖：停在播放键 1000ms 保留遮罩不悬浮、离开播放键后 499/500ms 重新计时、直接停在播放键进入不启动计时、播放键收起或未加载照常悬浮、到点与补读期间移上播放键取消悬浮）；`Momoka.PageContractTests` **548/550**（新增接线契约通过；2 条失败为既有「订阅详情：预告片从当前媒体库条目取…」「字母条各自照网页端…」源码文本漂移，与本次无关，未修改）；Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build.log`，3 分 38 秒）；`dotnet format whitespace --verify-no-changes` 对三个改动源文件通过；`tools/check-diff.ps1` 6 路径、`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题、`check-report-credentials.py` 0 命中。
 - **体验件与快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '播放键不悬浮'` 通过：546 个文件、191.5 MB，`desktopPreview:true`、`omittedLibMpv:true`，产物 `artifacts/desktop-preview/publish/win-x64`；桌面 `C:\Users\89400\Desktop\播放键不悬浮.lnk` 已回读目标与工作目录均为本树该目录（`Momoka.exe` 生成于 2026-12-21 14:10），`Momoka.dll` SHA-256 `09A040D8CEEE841728C6039E56C42C68089E5FA2F377001751AFB26B77ABDC5B` 与发布用 `bin/noprobes` 产物一致；主树 `Momoka.lnk` 未覆盖。
 - **未验／边界。** 现有主树 `Momoka.exe` 正在运行，未打断；真实鼠标停在播放键上不弹悬浮与离开后恢复、五主题／宽窄／DPI 实屏待用户退出旧实例后用桌面快捷方式验收（应用为全机单实例互斥，旧实例在运行时新快捷方式只会唤起旧窗口）。未跑全量探针、自检与统一交付；体验件缺 `libmpv-2.dll`，只供本地界面体验，不代表完整闸门 3 或播放验收。
+- **合并与待清理。** 按用户令「合并」合入本地 `master`（合并提交 `7aec98e5`），未推送；主树合并后未重跑构建／测试。工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-730cf63d`、分支 `workbuddy/master-730cf63d` 与桌面快捷方式 `播放键不悬浮.lnk` 仍被当前会话与验收入口占用，保留待清理（关闭本会话后从主树用 `tools/remove-worktree.ps1` 清理工作树与分支，并删除该分支快捷方式）。
 
 ## 2026-12-21 商店模式窄窗断点降至 921.6 与剧情说明提前向右延展
 
