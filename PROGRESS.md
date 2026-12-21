@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 移除沉浸模式与相关代码
+
+- **用户令与范围。** 用户令「移除沉浸模式和相关代码并备份」。经确认彻底移除沉浸模式及专属代码：删除设置 → 界面 →「详情页外观」的「详情页显示模式」选择与 `UiSettings.EnableImmersive`（旧 `settings.json` 的 `EnableImmersive`／`SidebarMode` 键读入时忽略、保存不再写出）；外壳固定侧栏版式，主页轮播固定商店圆角留白，详情与 MoviePilot 订阅详情固定商店版式与固定薄表面按钮（主播放键强调面）；删除 `DetailHero` 沉浸判定、`DetailPage.Showcase.cs`／`MoviePilotSubscriptionPage.Showcase.cs`（拆出 `DetailPage.Surfaces.cs`、`MoviePilotSubscriptionPage.Appearance.cs`）以及沉浸专用探针、测试与设置文案；保留登录页「沉浸光幕」。
+- **提交与备份。** 工作分支 `remove-immersive-mode`，改动提交 `778b89f9`（基线 `83f55d66`），按用户偏好未合并 master、未推送；改动前基线建备份分支 `backup/immersive-mode-20261221` 与标签 `backup-immersive-mode-20261221`。外置备份 `C:\Users\89400\Momoka-backup-immersive-20261221`：`baseline\`（基线 src/tests/docs 全量 2580 文件）、`originals\`（100 个被改／删原文件）、`changes.patch`、`manifest.txt`、`Momoka-immersive-20261221.zip`（2688 条目，14,099,251 字节，SHA-256 `A47B3B2251E0726EC2845CF72C611B560AA08E250C5F337823C5464F8CC452AE`）。
+- **验证。** `Momoka.sln` Release 构建 0 警告 0 错误；Shell 默认探针版与 `-p:MomokaProbes=false` 精简版 Release 各 0 警告 0 错误；`Momoka.Tests` **5917/5917**；`Momoka.PageContractTests` **549/549**；`Momoka.MoviePilotSubscribeSettingsTests` **85/85**；`Momoka.HomeFoldCompletionTests` **142/142**；`Momoka.LibraryHeaderTests` **23/23**；`Momoka.DetailStickyHeaderTests` **106/106**；`Momoka.SidebarPreviewTests` **78/78**；`Momoka.SettingsDeferredSaveTests` **24/24**；`Momoka.AppearanceOpacityTests` **67/67**。`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题、`check-diff.ps1` 通过。
+- **未验／边界。** 未启动真实桌面窗口运行 `ShellNavigationProbe`／`tools/probe-gate.ps1` 与实屏截图；五主题、宽窄、真实服务器与播放未验。分支与备份保留，未合并、未推送。
+
 ## 2026-12-21 封面播放键上不触发静止悬浮
 
 - **用户令与范围。** 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，并要求改好后提供快捷方式自行验收。`PosterCard`（主页、媒体库、搜索、订阅媒体库等共用海报卡）的遮罩与播放键照常显示，指针停在封面中央播放键上时不开始、不继续 500ms 静止悬浮计时，也不弹悬浮预览面板；播放键收起（不可播放封面）或操作层尚未加载时照常悬浮，离开播放键回到封面其它区域后重新计时。
