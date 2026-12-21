@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 订阅列表与订阅详情菜单沿用详情「更多」菜单表面并补漏改守卫
+
+- **用户令与范围。** 用户指出「订阅列表的菜单你不改？ 订阅列表的你老漏改」并附订阅卡片菜单截图（编辑／搜索／暂停／重置／订阅活动／媒体详情／文件统计／执行日志／取消订阅，仍是实色旧表面），同时要求按 `correct` 技能把重复漏改变成不能再发生。范围涵盖订阅列表与订阅详情全部 `MenuFlyout`：列表／封面墙卡片「更多」与右键菜单、列表维护菜单、详情页头部「更多」、详情页搜索范围与预告片菜单。
+- **改动（`87e8a4a4`）。** `MoviePilotMenuBrand` 新增 `CreateDetailMenu()` 工厂统一挂 `EgDetailMenuPresenterStyle`；`MoviePilotSubscriptionMenu.Create`（订阅列表卡片与封面墙）、`MoviePilotSubscriptionPage.BuildMoreMenu`、`MoviePilotSubscriptionPage.Trailer.cs` 的预告片菜单全部改用该工厂；`MoviePilotSubscriptionWallView.xaml` 的 `WallMaintenanceMenu` 与 `MoviePilotSubscriptionPage.xaml` 订阅详情搜索范围直接在 XAML 设 `MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}"`。同步 `docs/前端一致性.md`、`docs/rules/架构与代码规范.md`，并在 `CLAUDE.md` 增加「规则执行表」。
+- **防漏改层级与证明。** 重复错误类：用户点名某页面菜单沿用详情材质时，只改点名页面，漏掉订阅列表等同族入口。选择「共享工厂 + 结构守卫测试」：`AcrylicControlsTests` 新增「订阅菜单：列表卡片、维护、详情更多、搜索与预告片统一沿用详情更多菜单表面」，扫描所有 `Views/*Subscription*.cs` 禁止直接 `new MenuFlyout`（报错点名文件并提示改用 `MoviePilotMenuBrand.CreateDetailMenu()`），并扫描所有 `Views/*Subscription*.xaml` 要求 `MenuFlyout` 必须设 `EgDetailMenuPresenterStyle`。先在旧代码上运行新守卫确认失败（42/43，通过 42、失败 1，失败原因正是工厂缺失），修复后 **43/43** 通过。
+- **测试与回归。** Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build5.log`）；`Momoka.Tests` 全量 **5927/5927**（`artifacts/tmp/momoka-tests-full5.log`）；`AcrylicControlsTests` **43/43**；改动文件 `dotnet format whitespace --verify-no-changes`、`tools/check-docs.py` 226 文件 0 断链、`tools/check-agent-docs.py` 0 问题、`tools/check-doc-commands.ps1` 226 文档 0 问题、`tools/check-diff.ps1` 10 路径与 `git diff --check` 通过。
+- **体验件阻碍。** 尝试重发桌面体验件刷新快捷方式时，`tools/publish.ps1` 报「交付程序仍在运行」：当前预览进程 `Momoka.exe` PID 19168（17:44:21 启动，路径即本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`）仍在运行。按规则不结束用户进程，未绕过发布；桌面 `播放菜单材质.lnk` 仍指向 17:42 生成的旧预览件，不含本次 `87e8a4a4` 订阅菜单改动，需用户关闭预览后重新运行发布刷新。
+- **未验／边界。** 未做实窗截图或匿名探针；真实订阅列表卡片菜单与详情「更多」菜单观感、五主题／宽窄／DPI 实屏待刷新体验件后验收；分支保留待合并。
+- **分支状态。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/player-menu-material`，分支 `workbuddy/player-menu-material`；本次提交 `87e8a4a4`（同分支前序 `204fcfa1`、`1d0bff34`、`39e492d9`、`f7cc691f`、`66cf9810`）；按偏好未合并 `master`、未推送、未删除分支。
+
 ## 2026-12-21 主页「更多」菜单沿用详情「更多」菜单表面
 
 - **用户令与范围。** 用户令「把主页的更多菜单改成跟媒体详情页一样的材质」。范围为主页卡片「更多」按钮菜单、主页卡片右键菜单与 `--show-menu` 工具弹开的第一张卡「更多」菜单；其它页面菜单不变。
