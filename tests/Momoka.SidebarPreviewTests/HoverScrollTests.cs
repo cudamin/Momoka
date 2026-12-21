@@ -287,6 +287,116 @@ internal static partial class Program
             Assert.False(card.TimerRunning);
             Assert.Equal(0, card.PreviewOpens);
         });
+
+        Test("封面播放键：指针停在播放键上保留遮罩与按钮，不触发静止悬浮", () =>
+        {
+            var (card, _) = NewHoverCard(20, 30);
+            card.ShowPlayButton(50, 90);
+
+            // 指针进入封面空白处：遮罩与播放键立即出现，并开始半秒静止计时。
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "进入封面应显示操作层遮罩");
+            Assert.True(card.DwellPending && card.TimerRunning);
+            Assert.Equal(1, card.AnimateCalls);
+
+            // 指针移到封面中央的播放键上并停住：取消计时，但遮罩与播放键继续显示。
+            Native.PointerPosition = new NativePoint { X = 74, Y = 114 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "停在播放键上仍应显示遮罩与播放键");
+            Assert.False(card.DwellPending, "播放键上不得启动静止计时");
+            Assert.False(card.TimerRunning, "播放键上不得运行静止计时");
+            Assert.Equal(1, card.AnimateCalls);
+
+            // 停在播放键上超过 500ms：补发的进入/移动事件与迟到计时都不能触发悬浮预览。
+            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            {
+                HoverTestClock.Now += 100;
+                card.Move(HoverPointerEvent());
+                card.TestEnter(HoverPointerEvent());
+                if (card.TimerRunning) card.FireTimer();
+            }
+            Assert.False(card.DwellReady, "指针停在播放键上触发了悬浮");
+            Assert.False(card.TimerRunning);
+            Assert.Equal(0, card.PreviewOpens);
+            Assert.True(card.HoverOverlay, "遮罩应继续跟随停在播放键上的指针");
+            Assert.Equal(1, card.AnimateCalls);
+
+            // 指针移回封面其它区域：重新开始半秒计时，到点才进入悬浮态。
+            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+            card.Move(HoverPointerEvent());
+            Assert.True(card.HoverOverlay);
+            Assert.True(card.DwellPending, "离开播放键后应重新开始静止计时");
+            Assert.True(card.TimerRunning);
+            Assert.Equal(500d, card.TimerIntervalMs);
+            HoverTestClock.Now += 499;
+            card.FireTimer();
+            Assert.False(card.DwellReady, "离开播放键不足 500ms 不得触发悬浮");
+            Assert.Equal(0, card.PreviewOpens);
+            HoverTestClock.Now += 1;
+            card.FireTimer();
+            Assert.True(card.DwellReady, "离开播放键并静止 500ms 应恢复悬浮");
+            Assert.Equal(1, card.PreviewOpens);
+        });
+
+        Test("封面播放键：直接停在播放键上进入封面不启动计时，播放键未显示时照常悬浮", () =>
+        {
+            var (card, _) = NewHoverCard(74, 114);
+            card.ShowPlayButton(50, 90);
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.HoverOverlay, "直接进入播放键仍应显示遮罩与播放键");
+            Assert.False(card.DwellPending);
+            Assert.False(card.TimerRunning);
+            HoverTestClock.Now += 1000;
+            card.Move(HoverPointerEvent());
+            Assert.Equal(0, card.PreviewOpens);
+
+            // 不可播放的封面（播放键收起）与操作层尚未加载时不拦截普通静止悬浮。
+            foreach (var mode in new[] { "collapsed", "unloaded" })
+            {
+                var (plain, _) = NewHoverCard(74, 114);
+                if (mode == "collapsed")
+                {
+                    plain.ShowPlayButton(50, 90);
+                    plain.PlayButton!.Visibility = Visibility.Collapsed;
+                }
+                plain.TestEnter(HoverPointerEvent());
+                Assert.True(plain.DwellPending && plain.TimerRunning, mode);
+                HoverTestClock.Now += 500;
+                plain.FireTimer();
+                Assert.True(plain.DwellReady, mode);
+                Assert.Equal(1, plain.PreviewOpens, mode);
+            }
+        });
+
+        Test("封面播放键：到点时指针已在播放键上或等待预览资料时移上播放键，都取消悬浮", () =>
+        {
+            // 计时到点那一拍按物理光标复核：指针已在播放键上则取消，不进入悬浮态。
+            var (card, _) = NewHoverCard(20, 30);
+            card.ShowPlayButton(50, 90);
+            card.TestEnter(HoverPointerEvent());
+            Assert.True(card.DwellPending && card.TimerRunning);
+            Native.PointerPosition = new NativePoint { X = 74, Y = 114 };
+            HoverTestClock.Now += 500;
+            card.FireTimer();
+            Assert.False(card.DwellReady, "到点时指针压在播放键上不得进入悬浮态");
+            Assert.False(card.TimerRunning);
+            Assert.Equal(0, card.PreviewOpens);
+            Assert.True(card.HoverOverlay);
+
+            // 半秒已到、正在补读预览资料时指针移到播放键：取消待弹出的悬浮。
+            var (pending, _) = NewHoverCard(20, 30);
+            pending.ShowPlayButton(50, 90);
+            pending.TestEnter(HoverPointerEvent());
+            HoverTestClock.Now += 500;
+            pending.FireTimer();
+            Assert.True(pending.DwellReady);
+            Native.PointerPosition = new NativePoint { X = 74, Y = 114 };
+            pending.Move(HoverPointerEvent());
+            Assert.False(pending.DwellReady, "移上播放键应取消待弹出的悬浮");
+            Assert.True(pending.HoverOverlay, "取消悬浮后遮罩与播放键仍保留");
+            Assert.False(pending.DwellPending);
+            Assert.False(pending.TimerRunning);
+        });
     }
 
     private static (PosterCard Card, ScrollView Scroll) NewHoverCardInScrollView(int cursorX, int cursorY)

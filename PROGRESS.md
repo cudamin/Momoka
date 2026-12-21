@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+## 2026-12-21 封面播放键上不触发静止悬浮
+
+- **用户令与范围。** 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，并要求改好后提供快捷方式自行验收。`PosterCard`（主页、媒体库、搜索、订阅媒体库等共用海报卡）的遮罩与播放键照常显示，指针停在封面中央播放键上时不开始、不继续 500ms 静止悬浮计时，也不弹悬浮预览面板；播放键收起（不可播放封面）或操作层尚未加载时照常悬浮，离开播放键回到封面其它区域后重新计时。
+- **改动（`43ba68a4`）。** `PosterCard.xaml.cs` 新增 `PointerOnPlayButton()`，按物理光标与可见的 `Hover`／`PlayButton` 实际矩形判断；`OnPointerMoved` 在 `_watch.Enter()` 之后、已就绪判断之前检查它并 `CancelHoverDwell()`；`OnHoverDwellTick` 到点复核与 `OpenPreviewAfterDetailsAsync` 补读资料完成后的复查同样加入该条件。遮罩、播放键反馈、滚动闸门与离开后 500ms 恢复悬浮的逻辑不变。
+- **测试与回归。** 先在旧实现上运行新增用例确认失败（3 条失败、共 78 项通过 75）；改后 `Momoka.SidebarPreviewTests` **78/78**（3 条新用例覆盖：停在播放键 1000ms 保留遮罩不悬浮、离开播放键后 499/500ms 重新计时、直接停在播放键进入不启动计时、播放键收起或未加载照常悬浮、到点与补读期间移上播放键取消悬浮）；`Momoka.PageContractTests` **548/550**（新增接线契约通过；2 条失败为既有「订阅详情：预告片从当前媒体库条目取…」「字母条各自照网页端…」源码文本漂移，与本次无关，未修改）；Shell Release/x64 构建 **0 警告 0 错误**（`artifacts/tmp/shell-build.log`，3 分 38 秒）；`dotnet format whitespace --verify-no-changes` 对三个改动源文件通过；`tools/check-diff.ps1` 6 路径、`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题、`check-report-credentials.py` 0 命中。
+- **体验件与快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '播放键不悬浮'` 通过：546 个文件、191.5 MB，`desktopPreview:true`、`omittedLibMpv:true`，产物 `artifacts/desktop-preview/publish/win-x64`；桌面 `C:\Users\89400\Desktop\播放键不悬浮.lnk` 已回读目标与工作目录均为本树该目录（`Momoka.exe` 生成于 2026-12-21 14:10），`Momoka.dll` SHA-256 `09A040D8CEEE841728C6039E56C42C68089E5FA2F377001751AFB26B77ABDC5B` 与发布用 `bin/noprobes` 产物一致；主树 `Momoka.lnk` 未覆盖。
+- **未验／边界。** 现有主树 `Momoka.exe` 正在运行，未打断；真实鼠标停在播放键上不弹悬浮与离开后恢复、五主题／宽窄／DPI 实屏待用户退出旧实例后用桌面快捷方式验收（应用为全机单实例互斥，旧实例在运行时新快捷方式只会唤起旧窗口）。未跑全量探针、自检与统一交付；体验件缺 `libmpv-2.dll`，只供本地界面体验，不代表完整闸门 3 或播放验收。
+
 ## 2026-12-21 商店模式窄窗断点降至 921.6 与剧情说明提前向右延展
 
 - **用户令与范围。** 用户令「调整商店模式中的两处触发阈值」：①降低窄窗模式触发阈值，使界面需要缩得更窄才进入窄窗（更晚、更难触发）；②提高商店模式剧情说明向右延伸的阈值，允许文字向右延伸并覆盖在背景图下方的边缘渐变区域；要求不影响其他布局并提供快捷方式自验。首版按 1024×80%＝819.2 与图高 80% 落地后，用户反馈「你数值调的过大了」并选定「两处都收到 90%」，两处改为 921.6 与图高 90%。产品提交 `6cc44398`（首版 `b2bdee72`；分支 `workbuddy/master-9b934b9f`），按用户令「合并」合入本地 `master`（合并提交 `f3286a88`），未推送；主树合并后未重跑构建／测试。
