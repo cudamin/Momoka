@@ -7,6 +7,20 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 修复清理测试和发布目录时逐个产生回收记录的问题
+
+- 12 月 22 日 23:17 只读抽查到 11,095 条 Windows 回收记录，11,094 条原路径属于同一 WorkBuddy 工作树。该会话的工具与沙箱日志显示，22:59 强制移除工作树遇到长路径失败，随后原地递归删除并用空目录镜像清残留，至 23:04 涉及源码和构建目录。更早还有按次重复的测试临时目录。没有清空回收站或修改外部客户端。
+- 从 `507bf66f` 在 `.codex/worktrees/fixture-cleanup/Momoka` 的 `codex/fixture-cleanup` 提交 `8d6e1e97`、`2776b5bd`，按用户要求合入本地 master。前者统一 42 个测试文件中 70 处清理，后者让发布和工作树复用整目录移出流程并检查危险示例。工具无法拦截外部会话直接执行的命令。旧版在同名同创建时间的替换目录、被占用的打包目录、暂存祖先联接三项实测失败，原检查漏报的 7 个命令样例均已加反例。
+- Shell x64 与主测试 Release 构建零警告零错误。`dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore` 前两轮各有 16 项自检遇到其他探针占锁。释放后两组自检 21/21，最终全跑 5,965/5,965，回收记录 11,095 → 11,095，测试暂存残留 0 → 0。`tools/test-remove-worktree.ps1` 32/32，回收站目录总条目 22,204 → 22,204。`tools/test-maintenance.ps1` 56/56，`tools/test-release-maintenance.ps1` 37/37，均为匿名脚本验证，未发布应用。
+- 与 `0a22c989` 整合时保留两组 Windows CI 检查。`tools/test-run-regressions.ps1` 46/46，`tools/run-regressions.ps1 -Suite` 重跑受影响的八套专项全部通过。`python tools/check-main-tree-policy.py --self-test` 覆盖测试代码、清理脚本和现行说明。主树 `artifacts/fixture-cleanup-20261223/` 留存首轮与重跑日志、回收计数、旧错误样例、文档检查和 `integration/summary.json`。
+
+# 2026-12-22 清理旧测试输出，限制统一回归的临时目录增长
+
+- Codex 创建工作树时查找 `AGENTS.override.md` 的 Git 扫描会遍历忽略目录，清理前耗时 70.812 秒，超过 60 秒限制。归档主树 141 项历史输出并移除 13 棵未占用的失败工作树后，同命令复测 28.059 秒，退出 0 且无警告。Codex 日志中已出现两次创建就绪。保留三条仍带锁的初始化登记。
+- 基于 `507bf66f` 在 `.codex/worktrees/regression-output-retention/Momoka` 的 `codex/regression-output-retention` 分支修复。统一回归按专项结果收回本轮的匿名数据，入口自测通过后也清理模拟仓库。保留旧批次、失败和跳过现场、报告与探针回执。独立运行各项目仍沿用原行为。
+- 旧入口通过后仍有压力测试样本，新增 `fixtures-ok` 断言复现。`tools/run-regressions.ps1 -Suite Momoka.AtomicFileWriteTests,Momoka.SettingsPersistenceTests,Momoka.DanmakuPerformanceTests` 在同机改前和改后各自通过 39（含 4 对照）、42、358 项。按原子写入批次、设置 fixtures 和弹幕 dynamic 内的全部子目录统计，从 1516 个降至 19 个，余下均为探针回执。`tools/test-run-regressions.ps1` 在 PowerShell 7 和 Windows PowerShell 5.1 各通过 46 项，`tools/test-remove-worktree.ps1` 通过 27 项。
+- 本地清单、压缩校验与验证记录位于 `C:/Users/89400/Momoka-cleanup-archives/20261222-2237/`。回归对照见 `regression-output/artifacts/counts.json` 及同目录 `before`、`final` 的 `summary.json`。按用户要求仅合入本地 master，不推送。
+
 # 2026-12-22 修复音乐音量条展开后滚轮无法直接调音量
 
 - **用户令与范围。** 用户令「修复在音乐播放栏点击音量按钮显示音量条后，鼠标悬停在音量条或音量按钮上时无法直接使用滚轮调整音量的问题……修复完成后，请提供一个可快速触发该功能以便自行验收的快捷方式或操作入口」。范围：底部播放栏与音乐播放页共用的音量浮层、音量按钮滚轮与悬停提示；滚轮步长仍为每格 2%，横向滚轮忽略规则与静音逻辑不变。工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-2b758c36`，分支 `workbuddy/master-2b758c36`（基线 `f119ae83`，产品提交 `dad4cf4e`，已按用户令合入本地 `master`，合并提交 `d50e0950`；未推送、分支与工作树保留）。
