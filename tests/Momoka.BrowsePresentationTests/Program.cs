@@ -128,6 +128,32 @@ internal static class Program
             Assert.True(fade.BeginTime is null || fade.BeginTime == TimeSpan.Zero);
             Assert.True(fade.Duration.TimeSpan.TotalMilliseconds <= 200);
         });
+        foreach (var direction in new[] { -1, 1 })
+            Test("浏览历史方向与中断快速接续 " + direction, () =>
+            {
+                using var fixture = new Fixture(loaded: true);
+                fixture.Frame.RenderTransform = new TranslateTransform();
+                fixture.Begin(BrowseMotion.Fade, historyDirection: direction);
+                fixture.Attach();
+                var first = Storyboard.Created.Last();
+                var slide = first.Children.Single(child => child.Property == "X");
+                Assert.True(ReferenceEquals(fixture.Frame.RenderTransform, slide.Target));
+                Assert.Equal(direction * 9d, slide.From!.Value);
+                Assert.Equal(0d, slide.To!.Value);
+                Assert.False(slide.EnableDependentAnimation);
+                var stale = first.LateCompletion();
+                fixture.Begin(BrowseMotion.Fade, historyDirection: -direction);
+                fixture.Attach();
+                var fast = Storyboard.Created.Last();
+                stale();
+                Assert.False(first.IsRunning);
+                Assert.True(fast.IsRunning);
+                Assert.Equal("Opacity", fast.Children.Single().Property);
+                Assert.True(fast.Children.Single().Duration.TimeSpan < slide.Duration.TimeSpan);
+                HomeMotion.ApplyPreference(false);
+                Assert.False(fast.IsRunning);
+                Assert.Equal(1d, fixture.Frame.Opacity);
+            });
         Test("侧栏库淡入早于Loaded，列表等到目标页首帧后", () =>
         {
             using var fixture = new Fixture();
@@ -546,8 +572,8 @@ internal static class Program
         }
         public void Begin(bool deferMotion = false, bool prioritizeFirstFrame = false) =>
             Begin(deferMotion ? BrowseMotion.ConnectedPending : BrowseMotion.Fade, prioritizeFirstFrame);
-        public void Begin(BrowseMotion motion, bool prioritizeFirstFrame = false) =>
-            Production.GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_presentation, [motion, prioritizeFirstFrame]);
+        public void Begin(BrowseMotion motion, bool prioritizeFirstFrame = false, int historyDirection = 0) =>
+            Production.GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_presentation, [motion, prioritizeFirstFrame, historyDirection]);
         public Page OpenPage()
         {
             var page = new Page { Frame = Frame, VisualParent = Frame };
