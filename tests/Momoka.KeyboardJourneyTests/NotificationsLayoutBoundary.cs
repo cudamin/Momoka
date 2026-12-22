@@ -26,6 +26,8 @@ namespace Momoka.Shell.Views
         internal (int Bound, int Drawn) Realised { get; set; }
         internal (bool Enabled, bool Bound) StopReport => (false, true);
         internal (bool Hidden, bool Follows) NoteState => (false, true);
+        internal (bool Enabled, bool Bound, bool Visible) EmbyRealtime { get; set; }
+        internal bool EmbyRealtimeNoteFollows { get; set; }
         internal NotificationsVm ViewModel { get; } = new();
         internal int LayoutCalls { get; private set; }
         internal Action? OnLayout { get; set; }
@@ -44,7 +46,8 @@ namespace Momoka.Shell
         private static int _notificationsStep;
         private static int _dashboardStep;
         private static NotificationsState? _notifications;
-        private sealed record NotificationsState(bool Ready, int Bound, int Drawn, bool CanConfirm, bool StopReport, bool NoteHidden, bool NoteFollows);
+        private sealed record NotificationsState(bool Ready, int Bound, int Drawn, bool CanConfirm, bool StopReport, bool NoteHidden, bool NoteFollows,
+            bool EmbyRealtime, bool EmbyRealtimeVisible, bool EmbyRealtimeNoteFollows);
         private static void OpenConsoleOrReturn(Views.SettingsPage page) { page.NextCalls++; _dashboardStep = 2; }
         private static bool VisitDashboard(Views.SettingsPage page) => false;
         internal static void BeginNotificationsFixture(Action<string> write)
@@ -64,6 +67,8 @@ namespace Momoka.Shell
             return VisitNotifications(page);
         }
         internal static (int Bound, int Drawn)? NotificationsFixtureReading => _notifications is null ? null : (_notifications.Bound, _notifications.Drawn);
+        internal static (bool Bound, bool Visible, bool NoteFollows)? RealtimeReading => _notifications is null ? null
+            : (_notifications.EmbyRealtime, _notifications.EmbyRealtimeVisible, _notifications.EmbyRealtimeNoteFollows);
         internal static int NotificationsFixtureWaits => _notificationsLayoutWaits;
         internal static void BeginSettingsWalkFixture()
         {

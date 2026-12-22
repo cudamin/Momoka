@@ -236,6 +236,8 @@ namespace Momoka.Shell.Views
         internal static event Action? Changed;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryEntriesChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryCoverChanged;
+        internal static event Action<Momoka.Configuration.UiSettings>? EmbyRealtimeChanged;
+        internal static int EmbyRealtimeSubscribers => EmbyRealtimeChanged?.GetInvocationList().Length ?? 0;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeDragPagingChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? AppearanceChanged;
         internal static int HomeLibraryCoverSubscribers => HomeLibraryCoverChanged?.GetInvocationList().Length ?? 0;
@@ -364,6 +366,8 @@ namespace Momoka.Shell.Views
         private void OnHomeLibraryEntriesChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeLibraryCoverPreferences() => ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
         private void OnHomeLibraryCoverChanged(Momoka.Configuration.UiSettings ui) { }
+        internal void UseEmbyRealtimePreferences() => ShellPrefs.EmbyRealtimeChanged += OnEmbyRealtimeChanged;
+        private void OnEmbyRealtimeChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeDragPagingPreferences() => ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;
         private void OnHomeDragPagingChanged(Momoka.Configuration.UiSettings ui) { }
         internal static Storyboard BoardOf(HomeFoldMotion motion) =>
