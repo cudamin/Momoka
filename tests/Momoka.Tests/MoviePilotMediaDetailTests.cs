@@ -226,6 +226,44 @@ internal static class MoviePilotMediaDetailTests
             Assert.Throws<MoviePilotOperationBlockedException>(() => service.ApplySubscriptionChangeAsync(add with { EpisodeGroup = "b", Mode = MoviePilotSubscribeMode.FullSeason }, CancellationToken.None).GetAwaiter().GetResult());
             Assert.Equal(1, transport.SentTo("subscribe/").Count(item => item.Method == "POST"));
         });
+        foreach (var subtitles in new[] { false, true })
+        {
+            var path = subtitles ? "search/subtitle/media/42" : "search/media/42";
+            Test($"MP 权限：{path} 进度流明确拒绝时只请求一次，保留状态和连接", () =>
+            {
+                using var transport = new StubTransport()
+                    .Answer(path + "/stream", HttpStatusCode.Forbidden, "private-denial-detail")
+                    .Answer(path + "?", "[]")
+                    .Answer("dashboard/system", "{}");
+                using var service = Service(transport);
+                Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+                var media = Media with { ConnectionStamp = service.ConnectionStamp };
+                var progress = new Progress<MoviePilotSearchProgress>();
+                var error = Assert.Catch<MoviePilotException>(() =>
+                {
+                    if (subtitles) service.SearchSubtitlesAsync(media, null, 2, default, progress).GetAwaiter().GetResult();
+                    else service.SearchDetailResourcesAsync(new(media, new(), null), default, progress).GetAwaiter().GetResult();
+                });
+                Assert.Equal(HttpStatusCode.Forbidden, error.Status);
+                Assert.Contains("权限", error.Message);
+                Assert.False(error.Message.Contains("private-denial-detail", StringComparison.Ordinal));
+                Assert.Equal(1, transport.Count(path + "/stream"));
+                Assert.Equal(0, transport.Count(path + "?"));
+                Assert.Equal(1, transport.Count("login/access-token"));
+                Assert.True(service.Available);
+            });
+        }
+        Test("MP 旧版：进度接口不存在时仍能通过普通接口搜索字幕", () =>
+        {
+            using var transport = new StubTransport()
+                .Fail("search/subtitle/media/42/stream", HttpStatusCode.NotFound)
+                .Answer("search/subtitle/media/42?", "[{\"title\":\"示例字幕\"}]");
+            using var service = Service(transport);
+            var media = Media with { ConnectionStamp = service.ConnectionStamp };
+            var items = service.SearchSubtitlesAsync(media, null, 2, default, new Progress<MoviePilotSearchProgress>()).GetAwaiter().GetResult();
+            Assert.Equal("示例字幕", items.Single().Title);
+            Assert.Equal(1, transport.Count("search/subtitle/media/42?"));
+        });
         Test("MP 字幕：单集搜索与原始签名对象下载，回执文件数和重复保护", () =>
         {
             using var transport = new StubTransport()

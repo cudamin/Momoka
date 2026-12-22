@@ -339,9 +339,10 @@ public sealed partial class MoviePilotService : IDisposable
                     if (streamed is { } result) return result;
                 }
                 catch (MoviePilotException error) when (!continuation && (subtitle || fallbackOnStreamFailure)
+                    && error.Status != HttpStatusCode.Forbidden
                     && error is not (MoviePilotSearchRejectedException or MoviePilotTokenExpiredException))
                 {
-                    // The resource cookie can be unavailable even when the ordinary API accepts the Bearer session.
+                    // 旧版流连接或解析失败才尝试普通接口。分项权限拒绝不能换接口重试。
                     CheckIdentity(identity, cancellationToken);
                 }
                 guarded.Report(new(null, subtitle ? "正在所选站点搜索字幕…" : "正在所选站点搜索资源…"));
