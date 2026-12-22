@@ -116,8 +116,8 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectLibraryBatchKeyboard", "多选原生命令栏键盘", BatchCommandBarKeyboardAsync, timeoutSeconds: 420);
         AddCheck("InspectPickerDropDown", "下拉有效期与展开限宽", PickerDropDownAsync);
         AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
-        AddCheck("InspectMusicVolume", "音乐底栏音量用户流程", MusicVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
-        AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
+        AddCheck("InspectMusicVolume", "音乐底栏音量用户流程", MusicVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 90);
+        AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 105);
         AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPagingFailure", "音乐分页定位失败反例", () => MusicPagingAsync(failEntryLocator: true), ShellProbeSections.Music);
         AddCheck("InspectKeyboardJourney", "登录到设置的真实键盘流程", () => KeyboardJourneyAsync(), ShellProbeSections.Shell, timeoutSeconds: 900);

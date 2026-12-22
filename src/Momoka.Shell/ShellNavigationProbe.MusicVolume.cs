@@ -69,6 +69,8 @@ internal sealed partial class ShellNavigationProbe
         FrameworkElement surface = fullPage ? page : bar;
         var button = Get<Button>(surface, "VolumeButton");
         var slider = MusicSlider(surface);
+        var panel = Get<MusicVolumePanel>(surface, "VolumePanel");
+        var readout = Get<TextBlock>(panel, "VolumeReadout");
         var tooltip = Get<ToolTip>(surface, "VolumeToolTip");
         var prefix = fullPage ? "music-page-volume" : "music-volume-wheel";
         var clicks = 0;
@@ -232,8 +234,31 @@ internal sealed partial class ShellNavigationProbe
                 && AutomationProperties.GetName(button) == vm.VolumeLabel, "调整滑杆后按钮名称缺少确认百分比");
             trace.Add(new { step = "实际滑杆控件调到37%", volume = vm.Volume, label = vm.VolumeLabel });
             await SaveProbeScreenAsync(prefix + "-slider-screen.png", OpenMenuPopups());
-            button.Flyout.Hide();
-            await UntilAsync(() => !button.Flyout.IsOpen);
+            // 点击展开音量条后，悬停滑杆、百分比读数或音量按钮都应直接滚轮调节，并保持滑杆与读数同步。
+            var sliderPoint = ScreenCenter(slider);
+            var readoutPoint = ScreenCenter(readout);
+            await MovePointerAsync(sliderPoint, () => PointerAt(slider, sliderPoint), "展开音量条后移到滑杆");
+            await RollOpenAsync(sliderPoint, slider, 120, 39, "展开音量条后悬停滑杆上滚");
+            await RollOpenAsync(sliderPoint, slider, -120, 37, "展开音量条后悬停滑杆下滚");
+            await MovePointerAsync(readoutPoint, () => PointerAt(readout, readoutPoint), "展开音量条后移到百分比读数");
+            await RollOpenAsync(readoutPoint, readout, 120, 39, "展开音量条后悬停百分比读数上滚");
+            await SaveProbeScreenAsync(prefix + "-panel-wheel-screen.png", OpenMenuPopups());
+            Require(PointerAt(readout, readoutPoint), "展开音量条后截图未恢复悬停位置");
+            await RollOpenAsync(readoutPoint, readout, -120, 37, "展开音量条后悬停百分比读数下滚");
+            await MovePointerAsync(target, PointerAtButton, "展开音量条后移回音量按钮");
+            await Task.Delay(700);
+            Require(!tooltip.IsOpen && button.Flyout.IsOpen, "展开音量条时悬停音量按钮弹出了重复的百分比提示");
+            await RollOpenAsync(target, button, 120, 39, "展开音量条后悬停音量按钮上滚");
+            await RollOpenAsync(target, button, -120, 37, "展开音量条后悬停音量按钮下滚");
+            await MovePointerAsync(sliderPoint, () => PointerAt(slider, sliderPoint), "横向滚轮前移到滑杆");
+            await RollOpenAsync(sliderPoint, slider, 120, 37, "展开音量条后忽略横向滚轮", horizontal: true);
+            await MovePointerAsync(target, PointerAtButton, "收起前移回音量按钮");
+            GuardAt(target, button);
+            Require(MusicVolumeInput.Click(), "展开音量条后点击音量按钮未送达");
+            await Task.Delay(350);
+            Require(!button.Flyout.IsOpen && vm.Volume == 37, "展开音量条后再次点击音量按钮未收起或改变了音量");
+            trace.Add(new { step = "展开音量条后点击按钮收起", flyout = button.Flyout.IsOpen, clicks, volume = vm.Volume });
+            expectedClicks = clicks;
             Require(Native.MovePointerTo(target.X - 60, target.Y), "滑杆关闭后移开指针失败");
             await Task.Delay(100);
             Require(Native.MovePointerTo(target.X, target.Y), "滑杆关闭后音量悬停输入未送达");
@@ -280,6 +305,81 @@ internal sealed partial class ShellNavigationProbe
                 PointerAtButton,
                 ready => UntilAsync(ready));
 
+            async Task MovePointerAsync(NativePoint point, Func<bool> at, string step)
+            {
+                Require(Native.MovePointerTo(point.X, point.Y), step + "指针移动未送达");
+                await UntilAsync(at);
+                await Task.Delay(60);
+            }
+            async Task RollOpenAsync(NativePoint point, FrameworkElement element, int delta, double expected, string step, bool horizontal = false)
+            {
+                GuardAt(point, element);
+                var commandCount = handle.VolumeCommandCount;
+                Require(MusicVolumeInput.Wheel(delta, horizontal), step + "的滚轮输入未送达");
+                if (horizontal)
+                {
+                    await Task.Delay(180);
+                    Require(handle.VolumeCommandCount == commandCount && vm.Volume == expected && slider.Value == expected,
+                        step + "改变了音量");
+                    CheckOpenLevel(expected, step);
+                    return;
+                }
+                var percent = expected.ToString("0", CultureInfo.CurrentCulture) + "%";
+                await UntilAsync(() => handle.VolumeCommandCount == commandCount + 1
+                    && vm.Volume == expected && slider.Value == expected && fixture.Settings.Audio.Volume == expected
+                    && readout.Text == percent && AutomationProperties.GetName(button) == vm.VolumeLabel);
+                CheckOpenLevel(expected, step);
+            }
+            void CheckOpenLevel(double expected, string step)
+            {
+                var percent = expected.ToString("0", CultureInfo.CurrentCulture) + "%";
+                Require(handle.Status.Volume == expected && fixture.Settings.Audio.Volume == expected, step + "的后端、显示与保存值不一致");
+                Require(button.Flyout.IsOpen, step + "关闭了已展开的音量条");
+                Require(slider.Value == expected && readout.Text == percent && vm.VolumePercent == percent
+                    && vm.VolumeLabel.Contains(percent, StringComparison.Ordinal)
+                    && AutomationProperties.GetName(button) == vm.VolumeLabel, step + "的音量条滑杆、百分比或按钮名称未同步");
+                Require(MusicSlider(bar).Value == expected && MusicSlider(page).Value == expected, step + "底栏与播放页读数不同步");
+                Require(!tooltip.IsOpen, step + "仍显示悬停百分比提示");
+                trace.Add(new { step, volume = vm.Volume, slider = slider.Value, readout = readout.Text, saved = fixture.Settings.Audio.Volume, flyout = button.Flyout.IsOpen, tooltip = tooltip.IsOpen });
+            }
+            NativePoint ScreenCenter(FrameworkElement element)
+            {
+                Require(element.ActualWidth > 0 && element.ActualHeight > 0, "音量条控件尚未布局，无法定位滚轮目标");
+                var local = element.TransformToVisual(_root).TransformPoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+                return new NativePoint
+                {
+                    X = origin.X + (int)Math.Round(local.X * scale),
+                    Y = origin.Y + (int)Math.Round(local.Y * scale)
+                };
+            }
+            bool PointerAt(FrameworkElement element, NativePoint point)
+            {
+                if (!Native.GetCursorPos(out var actual)
+                    || Math.Abs(actual.X - point.X) > 4 || Math.Abs(actual.Y - point.Y) > 4
+                    || !OwnedByProbe(Native.WindowFromPoint(actual)))
+                    return false;
+                var bounds = element.TransformToVisual(_root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                return bounds.Contains(new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale));
+            }
+            bool OwnedByProbe(IntPtr window)
+            {
+                if (window == IntPtr.Zero) return false;
+                Native.GetWindowThreadProcessId(window, out var processId);
+                if (processId != (uint)Environment.ProcessId) return false;
+                for (var current = window; current != IntPtr.Zero; current = Native.GetWindow(current, 4))
+                {
+                    if (current == _window.Handle || Native.GetAncestor(current, Native.GaRoot) == _window.Handle) return true;
+                }
+                return false;
+            }
+            void GuardAt(NativePoint point, FrameworkElement element)
+            {
+                var under = Native.WindowFromPoint(point);
+                var foreground = Native.GetForegroundWindow();
+                Require(OwnedByProbe(under) && (foreground == _window.Handle || OwnedByProbe(foreground)),
+                    $"音量滚轮目标不是本次前台探针，停止输入：foreground={foreground}, under={under}, expected={_window.Handle}");
+                Require(element.ActualWidth > 0 && element.ActualHeight > 0, "音量滚轮目标尚未布局");
+            }
             async Task RollAsync(int delta, double expected, string step)
             {
                 var commandCount = handle.VolumeCommandCount;
