@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Momoka.Emby;
 using Momoka.Music;
+using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -127,6 +128,8 @@ internal static class MusicTests
                 var button = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeButton");
                 Assert.True(button.Descendants().Any(element => element.Name.LocalName == "MusicVolumePanel"));
                 Assert.Equal("OnVolumeWheel", (string?)button.Attribute("PointerWheelChanged"));
+                var flyout = button.Descendants().Single(element => element.Name.LocalName == "Flyout");
+                Assert.Equal("{x:Bind VolumeButton}", (string?)flyout.Attribute("OverlayInputPassThroughElement"));
                 var volumeGlyph = button.Elements().Single(element => element.Name.LocalName == "MorphingStateGlyph");
                 Assert.Equal("{x:Bind ViewModel.Muted, Mode=OneWay}", (string?)volumeGlyph.Attribute("IsAlternate"));
                 Assert.Equal(2, volumeGlyph.Elements().Count(element => element.Name.LocalName == "PathIcon"));
@@ -139,15 +142,45 @@ internal static class MusicTests
                     .Select(element => (string?)element.Attribute("Data"))
                     .SequenceEqual(["{x:Bind Icons.PauseSymbol, Mode=OneTime}", "{x:Bind Icons.PlaySymbol, Mode=OneTime}"]));
             }
-            var volume = XDocument.Load(Path.Combine(views, "MusicVolumePanel.xaml"));
+            var volumePath = Path.Combine(views, "MusicVolumePanel.xaml");
+            var volume = XDocument.Load(volumePath);
             XElement Named(string name) => volume.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            var panelRoot = volume.Root!.Elements().Single(element => element.Name.LocalName == "Grid");
+            Assert.Equal("OnWheel", (string?)panelRoot.Attribute("PointerWheelChanged"));
+            Assert.Equal("Transparent", (string?)panelRoot.Attribute("Background"));
             Assert.Equal("Auto,*,Auto", Columns(Named("VolumeSlider").Parent!));
             Assert.Equal("OnMute", (string?)Named("MuteButton").Attribute("Click"));
-            Assert.Equal("Slider", Named("VolumeSlider").Name.LocalName);
+            Assert.Equal("MusicVolumeSlider", Named("VolumeSlider").Name.LocalName);
             Assert.Equal("1", (string?)Named("VolumeSlider").Attribute("Grid.Column"));
             Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}", (string?)Named("VolumeSlider").Attribute("Maximum"));
             Assert.Equal("2", (string?)Named("VolumeReadout").Attribute("Grid.Column"));
             Assert.Equal("{x:Bind ViewModel.VolumePercent, Mode=OneWay}", (string?)Named("VolumeReadout").Attribute("Text"));
+            var panelCode = File.ReadAllText(volumePath + ".cs");
+            Assert.True(panelCode.Contains("private async void OnWheel", StringComparison.Ordinal)
+                && panelCode.Contains("await ViewModel.StepVolumeAsync(step)", StringComparison.Ordinal),
+                "展开的音量条没有把滚轮换算为音量步长");
+            foreach (var file in new[] { "MusicPlayerBar.xaml.cs", "MusicPlayerPage.xaml.cs" })
+            {
+                var code = File.ReadAllText(Path.Combine(views, file));
+                Assert.True(code.Contains("MusicVolumeWheel.Step(", StringComparison.Ordinal), file + " 未使用统一滚轮步长");
+                Assert.True(code.Contains("VolumeToolTip.IsOpen = VolumeButton.Flyout?.IsOpen != true;", StringComparison.Ordinal),
+                    file + " 展开音量条时仍弹出悬停提示");
+                Assert.True(code.Contains("volumeFlyout.Opening +=", StringComparison.Ordinal)
+                    && code.Contains("ToolTipService.SetToolTip(VolumeButton, VolumeToolTip)", StringComparison.Ordinal),
+                    file + " 展开音量条时未停用重复的悬停提示");
+            }
+        });
+        Test("音乐音量：滚轮步长统一换算并忽略横向与零增量", () =>
+        {
+            Assert.Equal(2d, MusicVolumeWheel.Step(120, horizontal: false));
+            Assert.Equal(-2d, MusicVolumeWheel.Step(-120, horizontal: false));
+            Assert.Equal(1d, MusicVolumeWheel.Step(60, horizontal: false));
+            Assert.Equal(-1d, MusicVolumeWheel.Step(-60, horizontal: false));
+            Assert.Equal(4d, MusicVolumeWheel.Step(240, horizontal: false));
+            Assert.Equal(null, MusicVolumeWheel.Step(0, horizontal: false));
+            Assert.Equal(null, MusicVolumeWheel.Step(120, horizontal: true));
+            Assert.Equal(null, MusicVolumeWheel.Step(-120, horizontal: true));
+            Assert.Equal(null, MusicVolumeWheel.Step(0, horizontal: true));
         });
         Test("音乐布局检查：单独选择且拒绝与真实起播混用", () =>
         {

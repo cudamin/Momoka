@@ -49,6 +49,11 @@ public sealed partial class MusicPlayerPage : UserControl
         CardArtwork.SuppressArrival(Ambient);
         CardArtwork.SetRealized(Ambient, false);
         VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
+        if (VolumeButton.Flyout is { } volumeFlyout)
+        {
+            volumeFlyout.Opening += (_, _) => { VolumeToolTip.IsOpen = false; ToolTipService.SetToolTip(VolumeButton, null); };
+            volumeFlyout.Closed += (_, _) => ToolTipService.SetToolTip(VolumeButton, VolumeToolTip);
+        }
         // 用户自己拨歌词时先别抢回滚动位；下一次换句时再看这 8 秒有没有过去。
         LyricsList.AddHandler(PointerWheelChangedEvent,
             new PointerEventHandler((_, _) => _lyricsPauseUntil = Environment.TickCount64 + 8000), true);
@@ -407,12 +412,12 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         if (!_attached || args.Handled) return;
         var properties = args.GetCurrentPoint(VolumeButton).Properties;
-        if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0) return;
+        if (MusicVolumeWheel.Step(properties.MouseWheelDelta, properties.IsHorizontalMouseWheel) is not { } step) return;
         args.Handled = true;
         try
         {
-            VolumeToolTip.IsOpen = true;
-            await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2);
+            VolumeToolTip.IsOpen = VolumeButton.Flyout?.IsOpen != true;
+            await ViewModel.StepVolumeAsync(step);
         }
         catch (Exception error) { Log.Warn("音乐", "滚轮调整音量失败", error); }
     }

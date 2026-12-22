@@ -28,6 +28,11 @@ public sealed partial class MusicPlayerBar : UserControl
     {
         InitializeComponent();
         VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
+        if (VolumeButton.Flyout is { } volumeFlyout)
+        {
+            volumeFlyout.Opening += (_, _) => { VolumeToolTip.IsOpen = false; ToolTipService.SetToolTip(VolumeButton, null); };
+            volumeFlyout.Closed += (_, _) => ToolTipService.SetToolTip(VolumeButton, VolumeToolTip);
+        }
         Unloaded += (_, _) => { VolumeToolTip.IsOpen = false; EndFavoriteFeedback(); };
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
         {
@@ -119,12 +124,12 @@ public sealed partial class MusicPlayerBar : UserControl
     {
         if (!_attached || args.Handled) return;
         var properties = args.GetCurrentPoint(VolumeButton).Properties;
-        if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0) return;
+        if (MusicVolumeWheel.Step(properties.MouseWheelDelta, properties.IsHorizontalMouseWheel) is not { } step) return;
         args.Handled = true;
         try
         {
-            VolumeToolTip.IsOpen = true;
-            await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2);
+            VolumeToolTip.IsOpen = VolumeButton.Flyout?.IsOpen != true;
+            await ViewModel.StepVolumeAsync(step);
         }
         catch (Exception error) { Log.Warn("音乐", "滚轮调整音量失败", error); }
     }

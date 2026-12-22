@@ -155,7 +155,7 @@
                             <PathIcon Data="{x:Bind Icons.Silent, Mode=OneTime}" Foreground="{x:Bind VolumeButton.Foreground, Mode=OneWay}" Opacity="0" />
                         </local:MorphingStateGlyph>
                         <Button.Flyout>
-                            <Flyout Placement="Top"><local:MusicVolumePanel x:Name="VolumePanel" /></Flyout>
+                            <Flyout Placement="Top" OverlayInputPassThroughElement="{x:Bind VolumeButton}"><local:MusicVolumePanel x:Name="VolumePanel" /></Flyout>
                         </Button.Flyout>
                     </Button>
                 </StackPanel>

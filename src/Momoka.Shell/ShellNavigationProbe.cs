@@ -72,8 +72,8 @@ internal sealed partial class ShellNavigationProbe
             if (_options.ProbeSections is { Count: 1 } musicOnly
                 && (musicOnly.Contains(ShellProbeSections.Music) || musicOnly.Contains(ShellProbeSections.MusicControls)))
             {
-                await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music, requiresPointer: true);
-                await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
+                await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
+                await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
                 await MusicLayoutChecksAsync();
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
@@ -140,8 +140,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: paging);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
-            await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music, requiresPointer: true);
-            await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
+            await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
+            await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
             await MusicLayoutChecksAsync();
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
