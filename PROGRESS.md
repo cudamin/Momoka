@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 媒体详情切换后悬停查看完整剧情
+
+- 本地 `master` 提交 `78d48c98`，[待交付批次](docs/待交付批次.md) 300。先用卡片长简介排版，再等详情返回时，旧代码会清掉页面已经测得的省略状态。两次排版都超出两行，控件不会重复通知。现在仅由页面按实际排版更新该状态。复现的是正文仍在、悬停全文消失，未复现正文整块为空。
+- 修前匿名 Emby 实窗 10 次中 5 次没有显示全文，见 `artifacts/verification/20261222-175406-5c83ff0d4a9b4c358c0b06e395d64888/logs/plot.log`。新增 Jellyfin 10.10.7、12.4.0 两例覆盖电影、剧、季、集的同文回填和长文刷新。用 `Momoka.Tests` 的 `detail-action-readiness-fixture` 对照旧版与修后 Shell，两例均由失败转通过。专项共 117 项，修后 110 通过、7 失败、0 跳过，原有 115 项结果不变，失败明细见批次 300。
+- 修后主屏运行隔离检查台，使用上述两种 Jellyfin 版本的匿名回复，依次执行「剧情反向对照」和「剧情连续切换」。11 次加载中，10 次长文悬停弹出当前全文，1 次长文变短文无可见提示。第二部延迟 1 秒回填、再打开、换新长文均正确。证据在 `artifacts/verification/20261222-190327-a80c553a1d8f4c43882ff0cddd9a8a50/logs/`，见 `plot.log`、`plot-run-2-B.png`、`plot-rev-4-E.png` 和 `plot-rev-5-F.png`。未连实服、未播放。
+- Shell x64 Release 与测试编译均 0 警告、0 错误。主测 `--group ItemDetailTests DetailLayoutTests` 147/147、页面契约 553/553、架构 17/17、脚本 79 个通过。改动文件格式检查退出 0，提示工作区加载警告。执行 `tools/publish.ps1 -DesktopPreview -Shortcut`，体验件校验通过，已核对快捷方式目标及工作目录。日志见 `artifacts/verification/jellyplot-3a298618/` 下的 `delta.log`、`plot-check-final.log`、`preview.log` 和 `shortcut-check.log`。未推送或对外发布。
+
+- 文档复核时，主树未跟踪的 `.agents/skills/` 有 4 个失效锚点并触发私有目录技能镜像检查。保留原目录，单独对 Git 暂存快照运行文档链接和主树规则自测，结果见 `artifacts/verification/jellyplot-3a298618/docs-snapshot.log`。
+
 # 2026-12-23 封面悬停深化（四）清理与分支验收
 
 - 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/cover-hover-deepening`，分支 `refactor/cover-hover-deepening`。以 `f119ae83` 为共同基线，四个提交依次为 ① `213f05d9` 共享会话、物理命中和音乐遮罩，② `924b356d` 订阅卡迁移，③ `5ed2a76c` 媒体卡迁移，④ `2bda9417` 「封面悬停深化（四）：清理过渡逻辑并恢复订阅卡重挂后的悬停」。按用户要求以 `--no-ff` 合入本地 master（合并前 `47c9eff4`），保留主树原有进展与台账。未推送、升版或发布。后续实屏验收见[待交付批次第 299 条](docs/待交付批次.md)。
