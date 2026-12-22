@@ -2,9 +2,9 @@
 
 ## 当前行为与取舍
 
-实际 `EmbyRealtimeConnection.ListenOnceAsync` 将 `HttpMessageInvoker` 传入 `ClientWebSocket.ConnectAsync`，其 `SocketsHttpHandler` 明确 `AllowAutoRedirect=false`。同源和跨源重定向一律当作握手失败，不把身份头带到下一站；保持原来源指数退避重连。2026-11-10 另按官方首页删除通用库轮询，见媒体库实时更新文档。默认代理、禁 Cookie 与不复用握手连接的行为保留。反向代理应直接接收既有 WebSocket 端点，而不是依赖客户端自动换端点。
+实际 `EmbyRealtimeConnection.ListenOnceAsync` 将 `HttpMessageInvoker` 传入 `ClientWebSocket.ConnectAsync`，其 `SocketsHttpHandler` 明确 `AllowAutoRedirect=false`。同源和跨源重定向一律当作握手失败，不把身份头或查询令牌带到下一站；保持原来源指数退避重连。2026-11-10 另按官方首页删除通用库轮询，见媒体库实时更新文档。默认代理、禁 Cookie 与不复用握手连接的行为保留。反向代理应直接接收既有 WebSocket 端点，而不是依赖客户端自动换端点。
 
-没有恢复查询串令牌、没有改变 Emby／Jellyfin 端点拼法，也没有改其它 REST 客户端的跳转规则。
+2026-12-22 按 Emby 官方 JS/C# 客户端与服务端行为，仅对 `MediaServerKind.Emby` 的 WebSocket 握手线缆 URI 追加 `api_key` 查询参数（公开 URL 仍无令牌，内部 `EmbyRealtimeWireUri.ToString()` 脱敏，仅 `ConnectAsync` 取用）；Jellyfin／Plex／飞牛／REST 不恢复 URL 令牌，重定向仍全拒。握手异常统一转成不含原始 URI、原始消息与 `InnerException` 的脱敏 `WebSocketException`，日志只记类型。
 
 ## 执行
 
@@ -14,7 +14,9 @@
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- realtime-handshake-fixture
 ```
 
-当前 69 项：30 项三产品实际重定向边界、1 项等待首响应取消、原有协议／101／重连／来源退出／退避回归、Plex 原生通知、Jellyfin 应用心跳，以及 16 项飞牛任务监控。注册于完整 Core；分套读数不能与完整 Core 相加。
+当前 88 项：30 项三产品实际重定向边界、1 项等待首响应取消、Emby 令牌例外金丝雀（成功、401/403/500、连接拒绝、超时、同源/跨源 301/302/303/307/308、换令牌、超长帧、防扩散回归共 19 项）、原有协议／101／重连／来源退出／退避回归、Plex 原生通知、Jellyfin 应用心跳，以及 16 项飞牛任务监控。注册于完整 Core；分套读数不能与完整 Core 相加。
+
+2026-12-22 金丝雀用例使用每个用例独立占位令牌，断言仅授权 Emby 首站请求行收到 `api_key`（同时保留原鉴权头），所有日志、异常 `ToString()`/堆栈、线缆 URI `ToString()`、诊断文本与二跳端点的占位令牌计数为 0；并断言 Jellyfin、Plex、飞牛及 REST/图片/字幕地址工具仍不在 URL 携带令牌。官方客户端依据与本机最小实验见 `work/emby-ws-api-key-experiment/REPORT.md`，真实 Emby 会话挂载与 `LibraryChanged` 送达仍按媒体库实时更新文档待实服复验。
 
 2026-11-09 新增范围与固定上游证据见 [媒体库实时更新](../../docs/媒体库实时更新.md)。Plex Watch 实际接收并回调来源；有效与无效样例也逐条直接断言解析结果，避免混合计数提前满足。Jellyfin 在回环上验证立即／周期／更新／重连心跳，阻塞发送替身另验证周期更新不取消网络写入、无并行发送；替身不代替真实 socket 回环。
 
@@ -22,7 +24,7 @@
 
 - 实际 Core、session、实时连接、`ClientWebSocket` 与默认网络 handler；REST 恢复为严格限制回环主机的匿名假传输。
 - `EmbyRealtimeTests.Redirect.cs` 直接调用真正的一次 `ListenOnceAsync`，不启动自动重连，避免把返回原端点的重连误当同源跳转。
-- 301／302／303／307／308 × Emby／Jellyfin／Plex × 同源相对位置／跨端口绝对位置；原站确实收到占位身份，第二站异步监听实际 TCP／HTTP。已接收但读取未完成时被取消，仍计一次请求，不当作零。
+- 301／302／303／307／308 × Emby／Jellyfin／Plex × 同源相对位置／跨端口绝对位置；原站确实收到占位身份，第二站异步监听实际 TCP／HTTP 并统计请求行与请求头中的占位令牌，已接收但读取未完成时被取消仍计一次请求，不当作零。
 - 原站 3xx 回复后一次握手必须抛 `WebSocketException`，第二站请求及身份字段为零、没有库变更通知或待接受的下一跳。等待首响应的取消不能等满 15 秒握手截止。
 - 既有 101 连接、令牌替换后的重连、source-key 回调、收消息或退避中的来源退出仍执行。
 

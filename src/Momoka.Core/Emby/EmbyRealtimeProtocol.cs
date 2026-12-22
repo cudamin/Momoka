@@ -11,14 +11,21 @@ namespace Momoka.Emby;
 /// 端点本身不在 <c>emby-openapi.json</c> 里（434 条路径里没有一条 socket 路径，<c>LibraryChanged</c> 在文档里
 /// 出现 0 次）—— 这一层照的是 Emby Theater 的实现（<c>apiclient.js</c> 的 <c>openWebSocket</c>）：
 /// <c>emby/socket</c> 换成 <c>embywebsocket</c>，<c>https</c> 换 <c>wss</c>、<c>http</c> 换 <c>ws</c>，
-/// URL 只携带 <c>deviceId</c>；令牌在进程内通过产品自己的请求头传递。
+/// 公开 URL 只携带 <c>deviceId</c>，不含令牌。
+/// </para>
+/// <para>
+/// 唯一例外：Emby 服务端只在 WebSocket 握手 URL 的 <c>api_key</c> 查询参数上把连接挂到会话并下发
+/// <c>LibraryChanged</c>（官方 JS 的 <c>openWebSocket</c> 与官方 C# 的 <c>GetWebSocketUrl</c> 都这样拼；
+/// 2026-11 实服仅请求头握手虽返回 101，但后续 0 条库变更通知）。含令牌的线缆 URI 只放在内部
+/// <see cref="EmbyRealtimeWireUri"/> 中，仅用于 Emby WebSocket 握手，<see cref="object.ToString"/> 强制脱敏；
+/// Jellyfin、Plex、飞牛影视、REST 与播放器交接继续禁止 URL 令牌。
 /// </para>
 /// </summary>
 public static class EmbyRealtimeProtocol
 {
     public static bool Supports(MediaServerKind kind) => kind is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex;
 
-    /// <summary>实时 URL 只包含端点和设备号。凭据通过 <see cref="Handshake"/> 的请求头传递。</summary>
+    /// <summary>公开/可日志化的实时 URL 只包含端点和设备号，任何产品都不含令牌。</summary>
     public static Uri Build(Uri apiBase, string deviceId, MediaServerKind kind = MediaServerKind.Emby)
     {
         ArgumentNullException.ThrowIfNull(apiBase);
@@ -49,13 +56,31 @@ public static class EmbyRealtimeProtocol
         }.Uri;
     }
 
-    /// <summary>复用各产品已支持的头部鉴权，不使用默认停用的 Jellyfin api_key 查询凭据。</summary>
-    internal static (Uri Url, List<KeyValuePair<string, string>> Headers) Handshake(EmbyConnection connection)
+    /// <summary>
+    /// 各产品握手所需内容。<see cref="Url"/> 是公开/可日志化的无令牌地址；<see cref="WireUrl"/> 是仅供
+    /// <c>ClientWebSocket.ConnectAsync</c> 使用的内部线缆地址，只有 Emby 会在其上追加 <c>api_key</c>。
+    /// </summary>
+    internal sealed record EmbyRealtimeHandshake(
+        Uri Url,
+        EmbyRealtimeWireUri WireUrl,
+        List<KeyValuePair<string, string>> Headers)
+    {
+        /// <summary>整体打印时也不带出任何请求头值或令牌。</summary>
+        public override string ToString() =>
+            $"EmbyRealtimeHandshake {{ Url = {Url}, WireUrl = {WireUrl}, Headers = {Headers.Count} 项 }}";
+    }
+
+    /// <summary>复用各产品已支持的头部鉴权；仅 Emby 的线缆 URI 额外携带 api_key，其余产品仍只用请求头。</summary>
+    internal static EmbyRealtimeHandshake Handshake(EmbyConnection connection)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connection.AccessToken);
         if (connection.AccessToken.Any(char.IsControl)) throw new ArgumentException("实时通道凭据无效");
-        return (Build(connection.ApiBase, connection.Device.DeviceId, connection.ServerKind),
-            MediaServerHeaders.Create(connection.Device, connection.AccessToken, connection.ServerKind));
+        var url = Build(connection.ApiBase, connection.Device.DeviceId, connection.ServerKind);
+        var headers = MediaServerHeaders.Create(connection.Device, connection.AccessToken, connection.ServerKind);
+        var wireUrl = connection.ServerKind == MediaServerKind.Emby
+            ? EmbyRealtimeWireUri.WithEmbyApiKey(url, connection.AccessToken)
+            : EmbyRealtimeWireUri.TokenFree(url);
+        return new(url, wireUrl, headers);
     }
 
     /// <summary>
@@ -102,4 +127,40 @@ public static class EmbyRealtimeProtocol
 
         return null;
     }
+}
+
+/// <summary>
+/// 仅供 Emby WebSocket 握手使用的内部线缆 URI。令牌只存在于私有 <see cref="Uri"/> 中，除显式
+/// <see cref="ForConnectAsync"/> 外不暴露任何可打印/可序列化形态；<see cref="object.ToString"/> 强制脱敏，
+/// 避免未来日志、异常或诊断文本直接带出查询参数里的 api_key。
+/// </summary>
+internal sealed class EmbyRealtimeWireUri
+{
+    private const string RedactedApiKey = "[redacted]";
+    private readonly Uri _target;
+    private readonly string _display;
+
+    private EmbyRealtimeWireUri(Uri target, string display)
+    {
+        _target = target;
+        _display = display;
+    }
+
+    internal static EmbyRealtimeWireUri WithEmbyApiKey(Uri tokenFreeUrl, string token)
+    {
+        var query = tokenFreeUrl.Query.TrimStart('?');
+        var builder = new UriBuilder(tokenFreeUrl)
+        {
+            Query = (query.Length == 0 ? "" : query + "&") + "api_key=" + Uri.EscapeDataString(token)
+        };
+        var target = builder.Uri;
+        return new(target, EmbyHttp.Redact(tokenFreeUrl) + "?api_key=" + RedactedApiKey);
+    }
+
+    internal static EmbyRealtimeWireUri TokenFree(Uri url) => new(url, url.ToString());
+
+    /// <summary>只在 <c>ClientWebSocket.ConnectAsync</c> 调用点显式取用，禁止转交日志、异常或诊断。</summary>
+    internal Uri ForConnectAsync() => _target;
+
+    public override string ToString() => _display;
 }

@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-21
+最后更新：2026-12-22
 
 ## 一句话
 
@@ -77,6 +77,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
+**Emby 实时库通知连接。** 打开你配置的 Emby 来源的首页时，Momoka 建立一条 WebSocket 连接接收入库通知。为让 Emby 服务端把该连接挂载到你的会话并推送 `LibraryChanged`，**仅在这条 Emby WebSocket 握手请求中**，访问令牌会作为查询参数 `api_key`（连同设备 ID `deviceId`）放在请求 URL 里，同时保留原有的鉴权请求头；发送目的地仅限你填写的 Emby 服务器地址。Jellyfin、Plex、飞牛影视、所有 REST 请求和播放器交接不使用 URL 凭据。该例外也意味着你的 Emby 服务器及其反向代理、网关或访问日志可能记录完整握手 URL，从而记录明文 `api_key`；若你使用会记录查询串的反向代理，请在服务端避免记录 `/emby/embywebsocket` 的查询串或限制日志访问权限。Momoka 自身的日志、异常消息与堆栈、诊断复制、界面错误以及被拒绝的重定向第二跳均不记录该查询参数或令牌；重定向一律不跟随。离开首页或退出账号即关闭连接；随时可在 Emby 服务器中撤销该设备/令牌来使旧令牌失效。
+
 **开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录与账号权限查询、弹幕、番剧日历和评分请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
 
 **实时字幕翻译（可选、默认关闭）**：你开启并配置 API 密钥后，当前显示的主文字字幕会逐句发给 Google Cloud Translation、Microsoft Translator，或你配置的兼容 OpenAI AI 服务。请求包含字幕原文、源/目标语言与服务所需配置；密钥只在请求头，不进入 URL、日志或子进程参数。谷歌/微软只允许官方端点，AI 自定义端点只允许 HTTPS 或本机 HTTP 回环地址。第三方可能按量收费并按其隐私政策处理原文。应用仅缓存每片最多 256 句译文于内存，切片清除，不保存字幕原文/译文文件；关闭、注销与切片撤销旧请求。没有文字字幕、PGS/VOBSUB 图形字幕不作 OCR 或语音识别。网络取消不能撤回第三方已经收到的文本。
@@ -117,7 +119,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -144,6 +146,8 @@ From December 5, 2026, the main branch no longer provides local media organizati
 The app connects to these services, and the optional DandanPlay service described below: (1) your own Emby, Jellyfin, 飞牛影视 or Plex server, at the address you enter, to sign in, browse your library, report playback progress, and sync resume positions; (2) the account service `plex.tv`, operated by Plex. When you sign in with a password, the app sends your Plex account and password in the body of its request to `https://plex.tv/api/v2/users/signin`. After sign-in, when you browse video playlists or collections or check permissions for them, the app may look up the account ID and anonymous status at `https://plex.tv/api/v2/user` if your Plex media server requires a non-anonymous account. It sends your existing Plex access token in a request header. Both requests also send the client name, Windows platform, app version and your device ID; (3) a third-party library-management service that you configure yourself, if you enable that feature, at the address you enter; (4) image URLs that your own server supplies in its metadata (for example `image.tmdb.org`); and (5) the project's own releases page (on by default, can be turned off) — on each launch the app asks the project's releases feed (`github.com/cudamin/Momoka/releases.atom`) whether a newer version exists, and the 「检查新版本」 button in Settings → About sends the same request when you press it. That request carries **no identifying information**: its headers hold only the client name and the app version — no account, no token, no device ID, no machine name, no server address. To stop it, turn off 「启动时自动检查新版本」 in Settings → About; with that switch off the app sends nothing to that address (the manual button next to it still sends one request when you press it).
 
 Depending on the protocol, Momoka sends your media server the client name `Momoka`, a locally stored random device ID, the app version, and your access token. Some protocols also send your computer name. The media server uses these fields to identify the device. Item (2) lists the fields sent to Plex's account service. The update feed in item (5) receives the client name and app version.
+
+**Emby real-time library notifications.** When you open the home page of a configured Emby source, Momoka opens a WebSocket connection to receive library update notifications. For the Emby server to attach that connection to your session and push `LibraryChanged`, **only in this Emby WebSocket handshake request** the access token is placed in the request URL as the query parameter `api_key` (together with the device ID `deviceId`), while the existing authentication headers are also kept; the destination is only the Emby server address you entered. Jellyfin, Plex, 飞牛影视, all REST requests and player handoff do not use URL credentials. This exception also means your Emby server and its reverse proxy, gateway or access logs may record the full handshake URL and therefore the plaintext `api_key`; if you use a reverse proxy that logs query strings, configure it on the server side to omit the query string for `/emby/embywebsocket` or restrict access to those logs. Momoka's own logs, exception messages and stack traces, diagnostics copies, user-visible errors and the rejected second hop of any redirect do not record that query parameter or token; redirects are never followed. Leaving the home page or signing out closes the connection; you can revoke the device/token on your Emby server at any time to invalidate an old token.
 
 When the optional DandanPlay source is enabled, the app also contacts Momoka's credential endpoint at `https://yuanshenqidon.dpdns.org/api/danmaku/credential`. The app adds only the `Momoka/<version>` User-Agent; the HTTP stack may add standard Accept and encoding headers. The endpoint returns an AES-GCM-encrypted application credential and receives no work title, episode number, media-server address, account, token, or comment text. Cloudflare, as the host, may log network-layer information under its own policy.
 

@@ -16,8 +16,9 @@ internal static partial class EmbyRealtimeTests
     private static void RegisterTransport()
     {
         RegisterRedirectTransport();
+        RegisterWireToken();
         foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.Plex })
-            Test($"实时握手：{kind} 回环连接只经请求头鉴权，重连读取新令牌且不换来源", () =>
+            Test($"实时握手：{kind} 回环连接按产品鉴权（仅 Emby 线缆 URI 带 api_key），重连读取新令牌且不换来源", () =>
                 VerifyHandshakeAsync(kind).WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult());
 
         Test("实时生命周期：来源退出立即结束正在收消息的连接，不等十分钟空闲超时", () =>
@@ -69,12 +70,12 @@ internal static partial class EmbyRealtimeTests
 
     private static void CheckHandshake(AcceptedSocket accepted, EmbyConnection connection, string token)
     {
-        Assert.Equal("GET " + EmbyRealtimeProtocol.Build(connection.ApiBase, connection.Device.DeviceId, connection.ServerKind).PathAndQuery
-            + " HTTP/1.1", accepted.RequestLine);
-        Assert.DoesNotContain(token, accepted.RequestLine);
-        Assert.DoesNotContain("api_key", accepted.RequestLine);
+        var publicUrl = EmbyRealtimeProtocol.Build(connection.ApiBase, connection.Device.DeviceId, connection.ServerKind);
         if (connection.IsPlex)
         {
+            Assert.Equal("GET " + publicUrl.PathAndQuery + " HTTP/1.1", accepted.RequestLine);
+            Assert.DoesNotContain(token, accepted.RequestLine);
+            Assert.DoesNotContain("api_key", accepted.RequestLine);
             Assert.Equal("GET /proxy/:/websockets/notifications HTTP/1.1", accepted.RequestLine);
             Assert.Equal(token, accepted.Headers["X-Plex-Token"]);
             Assert.Equal(connection.Device.DeviceId, accepted.Headers["X-Plex-Client-Identifier"]);
@@ -82,12 +83,18 @@ internal static partial class EmbyRealtimeTests
         }
         else if (connection.IsJellyfin)
         {
+            Assert.Equal("GET " + publicUrl.PathAndQuery + " HTTP/1.1", accepted.RequestLine);
+            Assert.DoesNotContain(token, accepted.RequestLine);
+            Assert.DoesNotContain("api_key", accepted.RequestLine);
             Assert.Contains("MediaBrowser ", accepted.Headers["Authorization"]);
             Assert.Contains("Token=\"" + token + "\"", accepted.Headers["Authorization"]);
             Assert.False(accepted.Headers.ContainsKey("X-Emby-Token"));
         }
         else
         {
+            Assert.Equal("GET " + publicUrl.PathAndQuery + "&api_key=" + Uri.EscapeDataString(token) + " HTTP/1.1",
+                accepted.RequestLine);
+            Assert.DoesNotContain(token, publicUrl.AbsoluteUri);
             Assert.Equal(token, accepted.Headers["X-Emby-Token"]);
             Assert.Contains("MediaBrowser ", accepted.Headers["X-Emby-Authorization"]);
         }
@@ -110,7 +117,7 @@ internal static partial class EmbyRealtimeTests
         public AccountProfile Account { get; } = new() { UserId = "u", Username = "fixture" };
         public EmbySession Session { get; }
 
-        public RealtimeFixture(MediaServerKind kind)
+        public RealtimeFixture(MediaServerKind kind, string token = "synthetic-realtime-old")
         {
             Listener.Start();
             Server = new ServerProfile
@@ -125,7 +132,7 @@ internal static partial class EmbyRealtimeTests
             settings.Servers.Add(Server);
             Server.Accounts.Add(Account);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
-            vault.SetAccessToken(Account, "synthetic-realtime-old");
+            vault.SetAccessToken(Account, token);
             Directory.CreateDirectory(_root);
             Session = new EmbySession(settings,
                 new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance), vault,

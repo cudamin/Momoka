@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-22 修复 Emby WebSocket 会话挂载（最小 URL 令牌例外）
+
+- **用户令与范围。** 解决 Emby WebSocket 仅请求头带令牌时连接从未挂到服务端会话、永远收不到 `LibraryChanged`（本机 12-08 起累计 650+ 次「实时通道已连接」、0 条「收到库变更通知」）；仅为 Emby WebSocket 实时握手建立最小 URL 令牌例外与全链路防泄漏，Jellyfin、Plex、飞牛影视、所有 REST 与播放器路径继续严禁 URL 令牌。工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\emby-ws-session`，分支 `workbuddy/emby-ws-session`（按偏好未合并、未推送）。
+- **一手依据与最小实验。** 官方 JS `openWebSocket`（`apiclient.js` L1101）与官方 C# `GetWebSocketUrl`（`ApiWebSocket.cs` L328）都只在 WebSocket URL 查询参数携带 `api_key` 与 `deviceId`；仅请求头可得到 101 但不等于会话挂载。隔离回环实验（.NET 10 `ClientWebSocket` + `SocketsHttpHandler AllowAutoRedirect=false`）确认：查询参数与自定义头会同时发送；401/403/500、拒绝连接、超时、301/302/303/307/308 的异常消息/堆栈均不含带参 URI 或金丝雀，3xx 二跳实际为 0 请求；原始 `Uri.ToString()` 会原样输出 `api_key`，因此必须封装脱敏。报告在 `work/emby-ws-api-key-experiment/REPORT.md`（占位令牌已脱敏，凭据扫描 0 疑似值）。
+- **改动。** `EmbyRealtimeProtocol` 新增内部 `EmbyRealtimeWireUri`：仅 `MediaServerKind.Emby` 在 `deviceId` 后追加 `api_key=<Uri.EscapeDataString(token)>`，`ToString()` 强制脱敏，只通过 `ForConnectAsync()` 交给 `ClientWebSocket.ConnectAsync`；公开 `Build`/`Handshake.Url` 仍无令牌，握手记录整体 `ToString()` 也不含请求头值。`EmbyRealtimeConnection` 保留原有 `X-Emby-Token`/`X-Emby-Authorization` 请求头并追加查询参数；外部取消原样传播，超时转 `WebSocketException("实时握手超时")`，其余握手失败转不含原始 URI、原始消息与 `InnerException` 的 `WebSocketException("实时握手失败（类型名）")`，日志仍只记异常类型。同步更新 `docs/rules/安全与凭据.md` 例外台账 E-001、`docs/媒体库实时更新.md`（含实服复验步骤）、`PRIVACY.md`（中英文，说明发送范围、反代/访问日志风险与撤销方式）、`docs/开发与验证.md`、Emby API 技能与 `tests/Momoka.Tests/README.RealtimeHandshake.md`。
+- **测试与验收。** 新增 `EmbyRealtimeTests.WireToken.cs` 19 项金丝雀用例（Emby 成功、401/403/500、连接拒绝、超时、5 种 3xx × 同源/跨源、换令牌重连、超长帧断开、防扩散回归），断言仅授权 Emby 首站请求行收到 `api_key`（保留请求头），日志/异常 `ToString()` 与堆栈/线缆 URI 与握手 `ToString()`/诊断文本/二跳端点金丝雀计数为 0，Jellyfin/Plex/非 Emby 实时与 REST/图片/字幕工具 URL 不含令牌。`realtime-handshake-fixture` **88/88**；`Momoka.ResourceBudgetTests websocket` **26/26**、`compatibility` **125/125**；`Momoka.Tests` 全量 **5957/5957**；`dotnet format whitespace --verify-no-changes`、`git diff --check`、`check-docs.py` 226 文件 0 断链、`check-agent-docs.py` 0 问题、`check-doc-commands.ps1` 0 问题；`check-report-credentials.py` 默认 **0** 疑似值，`--file` 检查实验报告与本次生成日志 **0** 疑似值。
+- **未验／待确认。** 未连接真实 Emby、未触发真实入库，因此「会话挂载成功 + `LibraryChanged` 实际送达」仍未实测验证，补验步骤见 `docs/媒体库实时更新.md`；反代/Emby 访问日志可能记录握手 URL 明文 `api_key` 的风险取舍与 `PRIVACY.md` 最终措辞待用户确认。未改 Shell/WinUI，未做桌面发布。
+
 # 2026-12-21 移除沉浸模式与相关代码
 
 - **用户令与范围。** 用户令「移除沉浸模式和相关代码并备份」。经确认彻底移除沉浸模式及专属代码：删除设置 → 界面 →「详情页外观」的「详情页显示模式」选择与 `UiSettings.EnableImmersive`（旧 `settings.json` 的 `EnableImmersive`／`SidebarMode` 键读入时忽略、保存不再写出）；外壳固定侧栏版式，主页轮播固定商店圆角留白，详情与 MoviePilot 订阅详情固定商店版式与固定薄表面按钮（主播放键强调面）；删除 `DetailHero` 沉浸判定、`DetailPage.Showcase.cs`／`MoviePilotSubscriptionPage.Showcase.cs`（拆出 `DetailPage.Surfaces.cs`、`MoviePilotSubscriptionPage.Appearance.cs`）以及沉浸专用探针、测试与设置文案；保留登录页「沉浸光幕」。

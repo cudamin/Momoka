@@ -7,7 +7,8 @@ namespace Momoka.Emby;
 /// <summary>
 /// 一条来源的原生库通知连接，收到事件后由首页核对数据。
 /// Emby/Jellyfin 接 LibraryChanged，Plex 接库 timeline/status；不订阅播放状态或扫描进度。
-/// URL 无令牌，凭据只走请求头；断线退避重连，页面退出后取消。
+/// 公开 URL 无令牌，凭据走请求头；唯一例外是 Emby WebSocket 线缆 URI 额外携带 api_key 查询参数
+/// （见 <see cref="EmbyRealtimeProtocol"/>）。断线退避重连，页面退出后取消。
 /// 2026-11-10 实服 Emby/Jellyfin 均经头部握手 101 并保持 150 秒；未安排真实入库。
 /// </summary>
 internal sealed class EmbyRealtimeConnection : IAsyncDisposable
@@ -19,17 +20,20 @@ internal sealed class EmbyRealtimeConnection : IAsyncDisposable
 
     /// <summary>连上之后多久没收到任何东西就当这条连接死了，重来。服务器不发消息是正常的（见类型注释），所以这只对半死不活的连接生效。</summary>
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan DefaultHandshakeTimeout = TimeSpan.FromSeconds(15);
 
     private readonly EmbySessionScope _scope;
     private readonly Action<string> _onLibraryChanged;
     private readonly CancellationTokenSource _life;
+    private readonly TimeSpan _handshakeTimeout;
     private readonly EmbyRealtimeBackoff _backoff = new();
     private Task? _loop;
 
-    internal EmbyRealtimeConnection(EmbySessionScope scope, Action<string> onLibraryChanged)
+    internal EmbyRealtimeConnection(EmbySessionScope scope, Action<string> onLibraryChanged, TimeSpan? handshakeTimeout = null)
     {
         _scope = scope;
         _onLibraryChanged = onLibraryChanged;
+        _handshakeTimeout = handshakeTimeout ?? DefaultHandshakeTimeout;
         _life = CancellationTokenSource.CreateLinkedTokenSource(scope.Lifetime);
     }
 
@@ -101,8 +105,26 @@ internal sealed class EmbyRealtimeConnection : IAsyncDisposable
 
         using (var connect = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
-            connect.CancelAfter(TimeSpan.FromSeconds(15));
-            await socket.ConnectAsync(handshake.Url, invoker, connect.Token).ConfigureAwait(false);
+            connect.CancelAfter(_handshakeTimeout);
+            try
+            {
+                // Emby 的线缆 URI 可能带 api_key；只在 ConnectAsync 取用，其他所有出口都无令牌。
+                await socket.ConnectAsync(handshake.WireUrl.ForConnectAsync(), invoker, connect.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // 超时：不转交可能含带参地址的原始异常。
+                throw new WebSocketException("实时握手超时");
+            }
+            catch (Exception error)
+            {
+                // 不把原始握手异常作为 InnerException 传出：只保留脱敏后的类型说明。
+                throw new WebSocketException($"实时握手失败（{error.GetType().Name}）");
+            }
         }
 
         // 连上了：退避归零。下一次断线从头来（见 EmbyRealtimeBackoff.Reset）。
