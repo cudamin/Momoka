@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 集成播放的弹幕匹配提示与可共用的关闭键
+
+- 工作树 `C:/Users/89400/.codex/worktrees/4a11/Momoka`，分支 `codex/danmaku-prompt-4a11`，基线 `507bf66f`。探针修复 `4bc9dff9`，功能和配套测试 `c53868be`。未合入 master，未推送，登记[待交付批次](docs/待交付批次.md)第 297 条。
+- 集成播放的弹幕匹配失败提示使用主题亚克力，保留图标、关闭按钮、自动消失和面板原因。普通警告照旧。设置 → 快捷键新增「关闭提示」，默认 Esc，能改绑、清除和恢复。共键时先关顶部提示，再处理跳过提示，最后执行普通操作。一次按下只处理一项，独占窗口键位不变。
+- 在匿名集成播放页模拟弹幕源无匹配，检查五套固定主题、跟随系统、显式浅色及关闭透明效果。全屏按 Esc 只关提示，再按才退出全屏。另用普通警告核对底色和关闭按钮。宽窄设置页搜索 Esc 得到两条可改动作，清除、共键及恢复默认后均符合预期。首轮 `20261222-235627-playback-shortcuts` 暴露材质状态未生效、旧浮层字段及置顶状态遗留。修正后两轮均 18/18 通过。最终用 `tools/publish.ps1 -WithProbes` 及 `tools/probe-gate.ps1 -Section playback,shortcuts -CopyScreenshots -Strict`，主屏报告和四张已核对的实屏图在 `artifacts/probes/20261223-002626-playback-shortcuts/`，见 `screens/logs/player-danmaku-miss-{dark,light}-screen.png` 和 `settings-shortcut-search-esc-{1100,760}-screen.png`。未跑其余分区。
+- Shell Release x64 与相关测试编译 0 警告、0 错误。日志在 `artifacts/notice/`。主测 `Momoka.Tests.dll --group ShortcutTests PlayerInteractionTests MpvUiTests DanmakuSessionTests DanmakuTests PlayerDanmakuHostTests SettingsTests SettingsLayoutTests DevelopmentStructureTests AcrylicControlsTests ThemeTests InputFocusThemeTests InputControlThemeTests SystemThemeSettingsTests` 659/659（`groups4.log`），`settings-search-fixture` 20/20（`fixture3.log`）。`tools/run-regressions.ps1 -Suite` 的输入恢复 41/41、界面动效 165/165、页面契约 550/550、弹幕源边界 70/70、架构 17/17（`suites3.log`、`arch3.log`）。新用例先复现长按空格暂停时误关后来提示（`press-before.log`），修复后须松开重按才关闭。已消除新探针与弹幕源测试的重复定位标记。
+- `dotnet format whitespace --verify-no-changes --no-restore --include` 检查改动文件通过。解决方案提示工作区加载警告，另按 5 个项目逐一复核 28 个 C# 文件均通过。验证技能用例、脚本、文档链接、代理文档、主树规则反例、审查文档、命令语法、报告凭据与差异检查记录在 `artifacts/notice/final-*.log`。
+- 本树干净提交 `c53868be` 执行 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕提示`。桌面 `弹幕提示.lnk` 指向本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录已核对。验证件、体验件摘要见 `artifacts/notice/builds.json`。截图使用匿名静态画面，按键经过程序入口模拟，未用实体键盘、真实视频或实服，未做统一交付。
+
 # 2026-12-22 修复音乐音量条展开后滚轮无法直接调音量
 
 - **用户令与范围。** 用户令「修复在音乐播放栏点击音量按钮显示音量条后，鼠标悬停在音量条或音量按钮上时无法直接使用滚轮调整音量的问题……修复完成后，请提供一个可快速触发该功能以便自行验收的快捷方式或操作入口」。范围：底部播放栏与音乐播放页共用的音量浮层、音量按钮滚轮与悬停提示；滚轮步长仍为每格 2%，横向滚轮忽略规则与静音逻辑不变。工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-2b758c36`，分支 `workbuddy/master-2b758c36`（基线 `f119ae83`，产品提交 `dad4cf4e`，已按用户令合入本地 `master`，合并提交 `d50e0950`；未推送、分支与工作树保留）。
