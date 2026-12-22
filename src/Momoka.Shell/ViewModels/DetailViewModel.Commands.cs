@@ -68,19 +68,18 @@ public sealed partial class DetailViewModel : PageViewModel
     }
 
     // 只有本页按钮命令发出确认。菜单、初次加载和同条目副本都只会更新属性。
-    internal event Action<CardAction, bool>? StateConfirmed;
+    internal event Action<CardAction>? StateConfirmed;
 
     private Action CaptureStateFeedback(CardAction action, EmbyItem item)
     {
         var lifetime = _lifetime;
         var identity = item.IdentityKey;
         var account = _session?.Account;
-        var compact = IsCompact;
         return () =>
         {
             if (Attached && lifetime == _lifetime && ReferenceEquals(item, _detail) && identity == item.IdentityKey
-                && ReferenceEquals(account, _session?.Account) && compact == IsCompact)
-                StateConfirmed?.Invoke(action, compact);
+                && ReferenceEquals(account, _session?.Account))
+                StateConfirmed?.Invoke(action);
         };
     }
 

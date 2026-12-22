@@ -2245,13 +2245,12 @@ public sealed partial class DetailPage : Page, IShellContent
         _actions?.SetTitleStrip(TitleStrip.PagePainted);
     }
 
-    private void OnStateConfirmed(CardAction action, bool compact)
+    private void OnStateConfirmed(CardAction action)
     {
         if (!IsLoaded || Frame is { } frame && !ReferenceEquals(frame.Content, this)) return;
-        var watched = action == CardAction.Watched;
-        GlyphPulse.Play(compact
-            ? watched ? CompactWatchedGlyphs : CompactFavoriteGlyphs
-            : watched ? ColumnWatchedGlyphs : ColumnFavoriteGlyphs);
+        // 窄版单集也使用同一排按钮。回执到达前调整窗口不应把反馈送到已经收起的旧动作块。
+        if (ColumnActions.Visibility == Visibility.Visible)
+            GlyphPulse.Play(action == CardAction.Watched ? ColumnWatchedGlyphs : ColumnFavoriteGlyphs);
     }
 
     /// <summary>
