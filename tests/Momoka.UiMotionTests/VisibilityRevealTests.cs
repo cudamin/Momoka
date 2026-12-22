@@ -28,7 +28,7 @@ internal static class VisibilityRevealTests
 
             element.Visibility = Visibility.Visible;
             Assert.Equal(1, Storyboard.Count);
-            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(VisibilityReveal.EnterOpacity, element.Opacity);
             var drift = (TranslateTransform)element.RenderTransform!;
             Assert.Equal(VisibilityReveal.EnterOffset, drift.Y);
 
@@ -40,6 +40,90 @@ internal static class VisibilityRevealTests
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0d, drift.Y);
             Assert.Equal(0, Storyboard.Count);
+        });
+
+        Test("第一次上树前从隐藏变为显示只写终值，下一次展开照常入场", () =>
+        {
+            Reset();
+            var element = new FrameworkElement { IsLoaded = false, Visibility = Visibility.Collapsed };
+            VisibilityReveal.SetIsEnabled(element, true);
+            element.Visibility = Visibility.Visible;
+            element.RaiseLoaded();
+            var count = Storyboard.Count;
+            Storyboard.Advance(300);
+            Assert.Equal(0, count);
+            Assert.Equal(1d, element.Opacity);
+            Hide(element);
+            element.Visibility = Visibility.Visible;
+            Assert.NotNull(VisibilityReveal.CurrentBoard(element));
+            Storyboard.Advance(300);
+        });
+
+        foreach (var childFirst in new[] { false, true })
+            Test("同层次表单换步只播外层，随后单独出现的提示仍能入场，子面板先显示=" + childFirst, () =>
+            {
+                Reset();
+                var step = new FrameworkElement { Visibility = Visibility.Collapsed };
+                var holder = new FrameworkElement();
+                var panel = new FrameworkElement { Visibility = Visibility.Collapsed };
+                step.AddVisualChild(holder);
+                holder.AddVisualChild(panel);
+                VisibilityReveal.SetIsEnabled(step, true);
+                VisibilityReveal.SetStepOffset(step, 12);
+                VisibilityReveal.SetIsEnabled(panel, true);
+                if (childFirst) panel.Visibility = Visibility.Visible;
+                step.Visibility = Visibility.Visible;
+                if (!childFirst) panel.Visibility = Visibility.Visible;
+                var count = Storyboard.Count;
+                var outer = VisibilityReveal.CurrentBoard(step);
+                var inner = VisibilityReveal.CurrentBoard(panel);
+                var opacity = panel.Opacity;
+                Storyboard.Advance(220);
+                Assert.Equal(1, count);
+                Assert.NotNull(outer);
+                Assert.Null(inner);
+                Assert.Equal(1d, opacity);
+                Hide(panel);
+                panel.Visibility = Visibility.Visible;
+                Assert.Equal(VisibilityReveal.EnterOpacity, panel.Opacity);
+                Storyboard.Advance(180);
+                Assert.Equal(1d, panel.Opacity);
+            });
+
+        Test("表单步骤按前进返回方向入场，当前输入清晰，关闭后不残留偏移", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            VisibilityReveal.SetIsEnabled(element, true);
+            foreach (var distance in new[] { 12d, -12d, 0d })
+            {
+                Hide(element);
+                VisibilityReveal.SetStepOffset(element, distance);
+                element.Visibility = Visibility.Visible;
+                var drift = (TranslateTransform)element.RenderTransform!;
+                Assert.Equal(distance, drift.X);
+                Assert.Equal(distance == 0 ? VisibilityReveal.EnterOffset : 0d, drift.Y);
+                Assert.True(element.Opacity is >= 0.5 and < 1);
+                Storyboard.Advance(64);
+                Assert.True(element.Opacity is > VisibilityReveal.EnterOpacity and < 1);
+                HomeMotion.ApplyPreference(false);
+                Assert.Equal(1d, element.Opacity);
+                Assert.Equal((0d, 0d), (drift.X, drift.Y));
+                Assert.Equal(0, Storyboard.Count);
+                HomeMotion.ApplyPreference(true);
+            }
+        });
+
+        Test("显式提供的单位矩阵和非单位矩阵都不被入场替换", () =>
+        {
+            Reset();
+            foreach (var identity in new[] { true, false })
+            {
+                var custom = new MatrixTransform { Matrix = new(identity) };
+                var element = new FrameworkElement { RenderTransform = custom };
+                Assert.Null(HomeMotion.DriftFor(element));
+                Assert.True(ReferenceEquals(custom, element.RenderTransform));
+            }
         });
 
         Test("面板收起上屏后打断入场并复位", () =>
@@ -80,7 +164,7 @@ internal static class VisibilityRevealTests
             Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.Equal(1, Storyboard.Count);
-            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(VisibilityReveal.EnterOpacity, element.Opacity);
             Storyboard.Advance(VisibilityReveal.EnterMilliseconds);
             Assert.Equal(1d, element.Opacity);
         });
@@ -165,9 +249,31 @@ internal static class VisibilityRevealTests
             Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.True(ReferenceEquals(scale, element.RenderTransform));
-            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(VisibilityReveal.EnterOpacity, element.Opacity);
             Storyboard.Advance(VisibilityReveal.EnterMilliseconds);
             Assert.Equal(1d, element.Opacity);
+        });
+
+        Test("入场途中撤销附加属性须还原终值并释放时钟和离树订阅", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            for (var i = 0; i < 3; i++)
+            {
+                VisibilityReveal.SetIsEnabled(element, true);
+                Hide(element);
+                element.Visibility = Visibility.Visible;
+                Storyboard.Advance(35);
+                Assert.True(element.Opacity is > 0 and < 1);
+                element.Visibility = Visibility.Collapsed;
+                VisibilityReveal.SetIsEnabled(element, false);
+                element.DispatcherQueue.Drain();
+                Assert.Equal(1d, element.Opacity);
+                Assert.Equal(0d, ((TranslateTransform)element.RenderTransform!).Y);
+                Assert.Equal(0, element.UnloadedSubscriptionCount);
+                Assert.Equal(0, element.PropertySubscriptionCount);
+                Assert.Equal(0, Storyboard.Count);
+            }
         });
 
         Test("关掉附加属性后不再订阅可见性", () =>

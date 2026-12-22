@@ -175,13 +175,15 @@ internal static class HomeMotion
     }
 
     /// <summary>
-    /// 进场用的位移 Transform：没有 RenderTransform 就装一支 TranslateTransform，已有 TranslateTransform
+    /// 进场用的位移 Transform：未设置或只有系统默认单位矩阵时安装 TranslateTransform，已有 TranslateTransform
     /// 就接着用，别的 Transform（页面自己摆的缩放之类）不抢 —— 那一档只淡入、不上浮。
     /// </summary>
     internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
-        if (element.RenderTransform is not null) return null;
+        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return null;
+        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
+        if (local is not null && local != DependencyProperty.UnsetValue) return null;
 
         var drift = new TranslateTransform();
         element.RenderTransform = drift;

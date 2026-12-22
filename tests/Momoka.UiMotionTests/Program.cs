@@ -11,6 +11,47 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("控件反馈从当前值反向，旧回调、离树、双开关与启动失败不覆盖业务终值", () =>
+        {
+            Reset();
+            var target = new FrameworkElement();
+            var motion = new FeedbackMotion(target);
+            Storyboard Animate(double value)
+            {
+                var board = new Storyboard();
+                board.AddDouble(target, "Opacity", target.Opacity, value, 200);
+                target.Opacity = value;
+                motion.Play(board);
+                return board;
+            }
+
+            var first = Animate(0);
+            var stale = first.CapturePostedCompletion();
+            Storyboard.Advance(60);
+            var turning = target.Opacity;
+            Assert.True(turning is > 0 and < 1);
+            var second = Animate(1);
+            stale();
+            Assert.True(motion.Current == second);
+            Assert.Equal(turning, target.Opacity);
+            Assert.Equal(0, first.CompletionSubscriptionCount);
+            Storyboard.Advance(200);
+            Assert.True(motion.Current is null);
+            Assert.Equal(1d, target.Opacity);
+            foreach (var exit in new[] { "unload", "app", "system", "failure" })
+            {
+                Storyboard.ThrowOnBegin = exit == "failure";
+                Animate(.5);
+                if (exit == "unload") target.RaiseUnload();
+                if (exit == "app") HomeMotion.ApplyPreference(false);
+                if (exit == "system") UISettings.SetAnimationsEnabled(false);
+                Assert.Equal(.5, target.Opacity);
+                Assert.Equal(0, target.UnloadedSubscriptionCount);
+                Assert.Equal(0, Storyboard.Count);
+                Reset();
+            }
+        });
+
         Test("常驻元素第一次显示从下方淡入，落定后停在原位", () =>
         {
             Reset();
@@ -131,6 +172,31 @@ internal static class Program
             UISettings.SetAnimationsEnabled(false);
             Assert.Equal(4, landed);
             Assert.Equal(1d, element.Opacity);
+            Assert.False(motion.IsAnimating);
+        });
+
+        Test("浮层重复退出共用落点，立即反向保留第一帧并释放闲置订阅", () =>
+        {
+            Reset();
+            var panel = new FrameworkElement();
+            var motion = new SurfaceMotion(panel);
+            motion.Enter(startOpacity: 0.6);
+            Assert.Equal(0.6, panel.Opacity);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            var landed = 0;
+            motion.Exit(landed: () => landed++);
+            motion.Enter();
+            Assert.Equal(1d, panel.Opacity);
+            Assert.Equal(0d, Drift(panel).Y);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            motion.Exit(landed: () => landed++);
+            var board = motion.CurrentBoard;
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            motion.Exit(landed: () => landed++);
+            Assert.True(ReferenceEquals(board, motion.CurrentBoard));
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            Assert.Equal(2, landed);
+            Assert.Equal(0, panel.UnloadedSubscriptionCount);
             Assert.False(motion.IsAnimating);
         });
 

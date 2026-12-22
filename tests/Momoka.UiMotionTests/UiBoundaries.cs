@@ -515,6 +515,11 @@ namespace Microsoft.UI.Xaml.Media
     }
 
     public abstract class Transform : DependencyObject;
+    public readonly record struct Matrix(bool IsIdentity);
+    public sealed class MatrixTransform : Transform
+    {
+        public Matrix Matrix { get; set; } = new(true);
+    }
     public sealed class TranslateTransform : Transform
     {
         public static DependencyProperty XProperty { get; } = new("X", 0d);

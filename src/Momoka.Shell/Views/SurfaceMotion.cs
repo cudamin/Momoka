@@ -43,7 +43,6 @@ internal sealed class SurfaceMotion
         _element = element;
         _horizontal = horizontal;
         _preferences = new MotionPreferenceWatch(element, ApplyPreference);
-        element.Unloaded += OnUnloaded;
     }
 
     internal bool IsAnimating => _board is not null;
@@ -52,7 +51,7 @@ internal sealed class SurfaceMotion
     /// <summary>元素此刻是不是停在「显示着」那一档；重复显示不必重播。</summary>
     internal bool IsShown => _shown;
 
-    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null)
+    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null, double startOpacity = 0)
     {
         if (milliseconds <= 0 || !HomeMotion.AnimationsEnabled || _element.XamlRoot is null)
         {
@@ -72,11 +71,11 @@ internal sealed class SurfaceMotion
 
         var drift = HomeMotion.DriftFor(_element);
         var opacity = _element.Opacity;
-        if (opacity >= 1 && OffsetOf(drift) == 0)
+        if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
             // 第一次显示：元素刚从 Collapsed 变回可见，还没有画过一帧，这一步不会闪。
-            _element.Opacity = 0;
-            opacity = 0;
+            opacity = Math.Clamp(startOpacity, 0, 1);
+            _element.Opacity = opacity;
             Place(drift, offset);
         }
 
@@ -93,10 +92,11 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        if (!_shown && !IsAnimating)
+        if (!_shown)
         {
-            // 本来就没显示：把调用方的收尾照常做完，不凭空播一段。
-            landed?.Invoke();
+            // 连续收到离开、失焦、收起时共用同一个结束时刻，不重新计时。
+            if (IsAnimating) _landed += landed;
+            else landed?.Invoke();
             return;
         }
 
@@ -135,6 +135,7 @@ internal sealed class SurfaceMotion
             board.AddDouble(drift, _horizontal ? "X" : "Y", fromOffset, toOffset, milliseconds, ease);
 
         _board = board;
+        _element.Unloaded += OnUnloaded;
         _completed = (_, _) =>
         {
             if (generation == _generation && ReferenceEquals(_board, board)) Finish();
@@ -178,6 +179,7 @@ internal sealed class SurfaceMotion
         _generation++;
         _preferences.Stop();
         if (board is null) return;
+        _element.Unloaded -= OnUnloaded;
 
         // 先把动画值抄回本地值，Stop 之后不跳回起点（打断时新动画从这里接上）。
         var opacity = _element.Opacity;
