@@ -135,7 +135,7 @@ internal static class PosterHoverDwellTests
             for (var frame = 0; frame < 20; frame++)
             {
                 now += 16;
-                gate.Scrolled(20, 30);
+                gate.Scrolled(20, 30, now);
                 foreach (var (x, y) in new[] { (20, 30) })
                     if (gate.Allows(x, y)) dwell.Observe(x, y, now);
                 Assert.False(dwell.TryComplete(now + 500));
@@ -160,13 +160,13 @@ internal static class PosterHoverDwellTests
         Test("封面滚轮：滚动持续期间指针移动也会被下一帧重新上锁，滚动停止后仍须再次移动", () =>
         {
             var gate = new HoverScrollGate();
-            gate.Scrolled(20, 30);
+            gate.Scrolled(20, 30, 0);
             Assert.False(gate.Allows(20, 30));
 
             // 指针在滚动过程中挪到新位置并产生事件：先放行一次。
             Assert.True(gate.Allows(26, 30));
             // 但页面仍在滚动，下一帧以指针的最新位置重新上锁。
-            gate.Scrolled(26, 30);
+            gate.Scrolled(26, 30, 16);
             Assert.False(gate.Allows(26, 30));
 
             // 只有滚动停下之后再次移动才放行。
@@ -178,10 +178,10 @@ internal static class PosterHoverDwellTests
         {
             var gate = new HoverScrollGate();
             Assert.True(gate.Allows(20, 30));
-            gate.Scrolled(20, 30);
+            gate.Scrolled(20, 30, 0);
             Assert.False(gate.Allows(20, 30));
             Assert.True(gate.Allows(21, 30));
-            gate.Scrolled(21, 30);
+            gate.Scrolled(21, 30, 16);
             Assert.False(gate.Allows(21, 30));
             gate.Reset();
             Assert.True(gate.Allows(21, 30));

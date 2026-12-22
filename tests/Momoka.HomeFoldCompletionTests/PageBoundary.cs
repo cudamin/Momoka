@@ -35,17 +35,8 @@ namespace Momoka.Shell.Views
     }
     internal sealed partial class PosterCard : FrameworkElement
     {
-        private readonly CaptionWatchBoundary _watch = new();
-        private readonly PosterHoverDwell _hoverDwell = new();
-        private readonly HoverScrollWatchBoundary _hoverScrollWatch = new();
-        private bool _live = true;
-        // 抽取的生产切片只读 _hovered、只写 _snapHoverOverlay，夹具替身保留字段供切片编译。
-#pragma warning disable CS0649, CS0414
-        private bool _hovered;
-        private bool _scrollMaskShown;
-        private bool _snapHoverOverlay;
-#pragma warning restore CS0649, CS0414
-        private void AnimateCard(bool snapOverlay = false) { _ = snapOverlay; }
+        private readonly CoverHoverSession _hover;
+        internal Momoka.Tests.MemoryCoverHoverHost HoverHost { get; } = new();
         internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
         internal Grid? WideBackground { get; private set; }
         internal Grid? FolderTiles { get; private set; }
@@ -73,8 +64,6 @@ namespace Momoka.Shell.Views
             FavoriteGlyphs = new();
         }
         private void ApplyCaptionStyles() { }
-        private void ClosePreview(bool immediately) { }
-        private void CancelHoverDwell() { }
         private void ResetMotion() { }
         internal object? XamlRoot { get; set; }
         internal DemandCard? Card { get; set; }
@@ -106,6 +95,7 @@ namespace Momoka.Shell.Views
         };
         internal PosterCard()
         {
+            _hover = HoverHost.CreateSession();
             TestUseLocalCoordinates = true;
             TestChildren.Add(Root);
             Root.TestParent = this;
@@ -141,30 +131,6 @@ namespace Momoka.Shell.Views
         internal bool LibraryWall { get; init; }
         internal void ClaimCard(PosterCard card) { }
         internal void ReleasePoster(PosterCard card, bool keepWaiting) { }
-    }
-    internal sealed class CaptionWatchBoundary
-    {
-        internal void Enter() { }
-        internal void Leave() { }
-    }
-    /// <summary>滚动监听是 UI 归属边界；本夹具只编译常驻订阅调用，不驱动滚动事件。</summary>
-    internal sealed class HoverScrollWatchBoundary
-    {
-        internal void Watch() { }
-        internal void Stop() { }
-    }
-    /// <summary>物理光标读数边界；本夹具不模拟滚轮后的静止闸门。</summary>
-    internal static class HoverScrollSensor
-    {
-        internal static void Scrolled() { }
-        internal static bool AllowsPointer() => true;
-        internal static bool ScrollingRecently() => false;
-        internal static bool TryReadPointerOver(FrameworkElement target, out (int X, int Y) position)
-        {
-            position = default;
-            return false;
-        }
-        internal static void Reset() { }
     }
     internal sealed class HomeRowsLayout
     {
@@ -237,8 +203,10 @@ namespace Momoka.Shell.Views
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryEntriesChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryCoverChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeDragPagingChanged;
+        internal static event Action<Momoka.Configuration.UiSettings>? EmbyRealtimeChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? AppearanceChanged;
         internal static int HomeLibraryCoverSubscribers => HomeLibraryCoverChanged?.GetInvocationList().Length ?? 0;
+        internal static int EmbyRealtimeSubscribers => EmbyRealtimeChanged?.GetInvocationList().Length ?? 0;
         internal static void NotifyHomeLibraryEntries(Momoka.Configuration.UiSettings ui) => HomeLibraryEntriesChanged?.Invoke(ui);
         internal static void NotifyHomeDragPaging(Momoka.Configuration.UiSettings ui) => HomeDragPagingChanged?.Invoke(ui);
         internal static void NotifyAppearance(Momoka.Configuration.UiSettings ui) => AppearanceChanged?.Invoke(ui);
@@ -365,7 +333,9 @@ namespace Momoka.Shell.Views
         internal void UseHomeLibraryCoverPreferences() => ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
         private void OnHomeLibraryCoverChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeDragPagingPreferences() => ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;
+        internal void UseEmbyRealtimePreferences() => ShellPrefs.EmbyRealtimeChanged += OnEmbyRealtimeChanged;
         private void OnHomeDragPagingChanged(Momoka.Configuration.UiSettings ui) { }
+        private void OnEmbyRealtimeChanged(Momoka.Configuration.UiSettings ui) { }
         internal static Storyboard BoardOf(HomeFoldMotion motion) =>
             (Storyboard)(typeof(HomeFoldMotion).GetField("_board", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(motion) ?? throw new InvalidOperationException("Missing production storyboard"));

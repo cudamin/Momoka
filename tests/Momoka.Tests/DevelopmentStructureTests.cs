@@ -157,6 +157,23 @@ internal static class DevelopmentStructureTests
                 $"生产源码切片测试工程有 {productionSlices.Length} 个，超过目标上限 19；"
                 + "被切片的逻辑应提炼为可直引分部或独立无 UI 协作者，转为常规编译引用测试");
         });
+        Test("开发结构：封面悬停直接编译共享会话，不再提取两张卡的事件处理器", () =>
+        {
+            var folder = Path.Combine(Root(), "tests", "Momoka.SidebarPreviewTests");
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(folder, "Momoka.SidebarPreviewTests.csproj"));
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            var linked = project.Descendants("Compile").Select(node => (string?)node.Attribute("Include")).ToArray();
+            foreach (var file in new[] { "CoverHoverSession.cs", "ICoverHoverHost.cs", "WinUiCoverHoverHost.cs", "PhysicalCursorHit.cs" })
+            {
+                Assert.True(linked.Contains($"../../src/Momoka.Shell/Views/{file}"), $"悬停测试须直接编译 {file}");
+                Assert.Contains(file, map);
+            }
+            var xml = project.ToString();
+            foreach (var source in new[] { "PosterCard.xaml.cs", "MoviePilotSubscriptionPoster.xaml.cs", "ExtractHoverCardSource", "ExtractSubscriptionHoverSource" })
+                Assert.DoesNotContain(source, xml);
+            foreach (var file in new[] { "HoverCardFixture.cs", "SubscriptionHoverFixture.cs" })
+                Assert.False(File.Exists(Path.Combine(folder, file)), $"不应恢复手抄夹具 {file}");
+        });
         Test("开发结构：Shell 页面层的后端产品判断收口到能力视图（不超过 50 行）", () =>
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");

@@ -193,25 +193,13 @@ public sealed partial class ShellPage
 
     private bool TryReadPreviewPointer(FrameworkElement target, out (int X, int Y) position)
     {
-        position = default;
-        if (XamlRoot is not { Content: UIElement content } root || !ReferenceEquals(target.XamlRoot, root)
-            || target.ActualWidth <= 0 || target.ActualHeight <= 0)
-            return false;
-        if (!Native.GetCursorPos(out var cursor)) return false;
-        position = (cursor.X, cursor.Y);
-        var id = root.ContentIslandEnvironment?.AppWindowId;
-        var handle = id is { } window ? Win32Interop.GetWindowFromWindowId(window) : IntPtr.Zero;
-        if (handle == IntPtr.Zero || root.RasterizationScale <= 0 || !Native.ScreenToClient(handle, ref cursor)) return false;
-        try
+        // 侧栏重建时旧条目的滞后事件可能仍指向另一棵树；先核对它与页面同根，再共用统一物理命中。
+        if (XamlRoot is null || !ReferenceEquals(target.XamlRoot, XamlRoot))
         {
-            var bounds = target.TransformToVisual(content).TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
-            return bounds.Contains(new Point(cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale));
-        }
-        catch (ArgumentException)
-        {
-            // 重建媒体库时，旧条目的退出事件可能晚于视觉树脱离。
+            position = default;
             return false;
         }
+        return PhysicalCursorHit.TryReadOver(target, out position);
     }
 
     private void OnSidebarLibraryPointerExited(object sender, PointerRoutedEventArgs e)

@@ -25,7 +25,8 @@ namespace Microsoft.UI.Dispatching
 {
     public sealed class DispatcherQueue
     {
-        public DispatcherQueueTimer CreateTimer() => new();
+        internal static DispatcherQueueTimer? LastCreated { get; set; }
+        public DispatcherQueueTimer CreateTimer() => LastCreated = new();
         public static DispatcherQueue? GetForCurrentThread() => new();
     }
     public sealed class DispatcherQueueTimer
@@ -327,7 +328,5 @@ namespace Momoka.Shell.Interop
         internal static bool PointerAvailable = true;
         public static bool GetCursorPos(out NativePoint point) { point = PointerPosition; return PointerAvailable; }
         public static bool ScreenToClient(IntPtr window, ref NativePoint point) => window != IntPtr.Zero;
-        public static IntPtr WindowFromPoint(NativePoint point) => new(1);
-        public static bool IsChild(IntPtr parent, IntPtr child) => true;
     }
 }

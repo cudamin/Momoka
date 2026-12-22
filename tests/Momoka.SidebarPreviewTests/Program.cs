@@ -30,6 +30,7 @@ internal static partial class Program
         RegisterHoverScrollTests();
         RegisterSubscriptionHoverTests();
         RegisterHoverMaskTests();
+        RegisterCoverHoverSessionTests();
         var failures = 0;
         foreach (var (name, run) in Cases)
         {

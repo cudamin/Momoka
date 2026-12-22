@@ -1373,12 +1373,15 @@ internal static class Program
             var motion = scene.Start(true);
             var late = scene.Drain()!;
             scene.Page.UseHomeLibraryCoverPreferences();
+            scene.Page.UseEmbyRealtimePreferences();
             Equal(1, ShellPrefs.HomeLibraryCoverSubscribers, "cover preference notice belongs to this visit");
+            Equal(1, ShellPrefs.EmbyRealtimeSubscribers, "realtime preference notice belongs to this visit");
             scene.Page.Release();
             Check(scene.Page.MainMotion is null && scene.Page.LateMotion is null, "release clears current owners");
             Equal(0, Board(motion).HandlerCount, "release detaches main Completed");
             Equal(0, Board(late).HandlerCount, "release detaches late Completed");
             Equal(0, ShellPrefs.HomeLibraryCoverSubscribers, "release detaches the cover preference notice");
+            Equal(0, ShellPrefs.EmbyRealtimeSubscribers, "release detaches the realtime preference notice");
             Equal(1, scene.Page.ViewModel.CancelCalls, "actual Release calls VM boundary Cancel once");
         });
         Case("page/playback-return-does-not-reanimate-async-layout", () =>

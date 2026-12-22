@@ -1,5 +1,3 @@
-using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,7 +10,6 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
-using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Presentation;
@@ -117,60 +114,19 @@ public sealed partial class PosterCard : UserControl
     private bool _live;
     private int _cardVisit;
 
-    /// <summary>
-    /// 「鼠标移出窗口后不会自动恢复」：the pointer's departure, checked against the OS rather than taken from
-    /// the exit event alone. See <see cref="HoverWatch"/> for why the event is not enough.
-    /// </summary>
+    private readonly CoverHoverSession _hover;
+    // 自检与侧栏切库探针会直接驱动观察器和静止计时，保留宿主和会话内的原实例。
     private readonly HoverWatch _watch;
-
-    /// <summary>键盘焦点那一半，见 <see cref="FocusWatch"/>。</summary>
+    private readonly PosterHoverDwell _hoverDwell;
     private readonly FocusWatch _focus;
-
-    /// <summary>
-    /// 「用户此刻在这张卡上」的两个来源：指针停在这张卡上、或者键盘焦点落在它身上。分成两个旗子而不是一个
-    /// bool：两者会同时成立，也会一前一后地走，谁都不能替对方回答 —— 用同一个 bool 的话，点了悬浮层里的按钮
-    /// 再把指针移开，焦点还在这张卡上，封面却会退回去。
-    /// </summary>
+    // 视图和探针读取的显示状态。鼠标决定命中，键盘焦点独立保持操作层。
     private bool _hovered;
-
-    /// <summary>滚动同步出来的遮罩开关要立即落定，不再走 240ms 淡入；只在下一次 _watch 回调里消费。</summary>
-    private bool _snapHoverOverlay;
-
-    /// <summary>
-    /// 滚动露出的遮罩已经亮起；重复的 ViewChanged 不再重复驱动同一条遮罩动画。
-    /// 离开封面、换卡、卸载、播放移除与复位时清零。
-    /// </summary>
-    private bool _scrollMaskShown;
-
     private bool _focused;
-
-    private bool _pressed;
     private Storyboard? _motion;
     private readonly ImageArrivalFade _posterArrival;
 
-    /// <summary>
-    /// 用户令（2026-11-14）：鼠标在封面上连续静止半秒才展开预览；移动重计，离开或按下取消。
-    /// 2026-12-18 用户令移除封面放大动画后，静止半秒只决定何时预览，不再改变卡片或封面尺寸。
-    /// </summary>
-    private readonly PosterHoverDwell _hoverDwell = new();
-
-    /// <summary>
-    /// 卡片与面板之间那一点空隙的宽限：指针从卡片跨到面板上时先经过一小段谁都不属于的地方，
-    /// 太短会在半路把面板收掉，太长又像卡住。收起动画本身还要 120 毫秒，两者不叠加。
-    /// </summary>
-    /// <summary>静止计时。只在鼠标停在封面上时跑；半秒到了才去建面板。</summary>
-    private DispatcherQueueTimer? _hoverDwellTimer;
-
-    /// <summary>离开卡片之后到真正收起之间的宽限，指针进面板或回到卡片就取消。</summary>
-    private PreviewCloseDelay? _previewClose;
+    // 悬停预览探针单独核对面板开启、关闭、重开时的滚动订阅。
     private PreviewScrollWatch? _previewScrollWatch;
-
-    /// <summary>
-    /// 常驻盯住卡片所在的滚动：内容从静止指针下方滚过时取消悬停状态并挡住没有真实移动的指针，
-    /// 滚动停止后仍停在封面上也不会重新启动静止计时。
-    /// </summary>
-    private readonly PreviewScrollWatch _hoverScrollWatch;
-
     private Popup? _previewHost;
     private CardPreview? _preview;
     private HoverWatch? _previewWatch;
@@ -194,9 +150,6 @@ public sealed partial class PosterCard : UserControl
     /// （<see cref="PreviewHeadingTransition"/>）；不带悬停面板的详情动作永远是 null。
     /// </summary>
     private PreviewHeadingCapture? _previewHeading;
-
-    /// <summary>指针此刻在面板上。宽限到点时它也算「别收」—— 用户正读着那一块。</summary>
-    private bool _previewHovered;
 
     internal bool PosterArrivalRunning => _posterArrival.IsRunning;
     internal Image ConnectedPoster => Poster;
@@ -243,34 +196,22 @@ public sealed partial class PosterCard : UserControl
     public PosterCard()
     {
         InitializeComponent();
-        _hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);
-
-        _watch = new HoverWatch(Root, up =>
-        {
-            // 滚动刚落定：补发的离开／进入或定时兜底收起直接落定遮罩，不再走淡入淡出等待；
-            // 窗口过后普通悬停恢复原过渡。
-            var snapOverlay = _snapHoverOverlay || HoverScrollSensor.ScrollingRecently();
-            _snapHoverOverlay = false;
-            _hovered = up;
-            if (!up)
+        var hoverHost = new WinUiCoverHoverHost(
+            Root, supportsPreview: true, cover: Art, scrollAnchor: this,
+            applyHoverVisual: (hovered, snapOverlay) =>
             {
-                _pressed = false;
-                _scrollMaskShown = false;
-            }
-
-            // 操作按钮立即显示，预览另等鼠标静止半秒。收起留宽限，好让指针从卡片走到面板上。
-            if (up)
-            {
-                CancelPreviewClose();
-            }
-            else
-            {
-                CancelHoverDwell();
-                if (!TryReadCoverPointer(out _)) _hoverDwell.Reset();
-                SchedulePreviewClose();
-            }
-            AnimateCard(snapOverlay);
-        });
+                _hovered = hovered;
+                ApplyCardMotion(snapOverlay);
+            },
+            requestOpenPreview: () => _ = OpenPreviewAfterDetailsAsync(),
+            requestClosePreview: ClosePreview,
+            canOpenPreview: PreviewEligible,
+            isLive: () => _live && XamlRoot is not null && Card is not null,
+            isAnotherPopupOpen: AnotherPopupOpen,
+            isPointerOverActionButton: PointerOnHoverButton);
+        _hover = hoverHost.Session;
+        _watch = hoverHost.Watch;
+        _hoverDwell = _hover.Dwell;
 
         _focus = new FocusWatch(Root, on =>
         {
@@ -450,10 +391,7 @@ public sealed partial class PosterCard : UserControl
 
         // ItemsRepeater 也会在仍然加载着的容器里换内容；新条目不能继承上一张的悬停、按压或淡入。
         // 预览面板写的是上一张的片名和概要，更不能跟着容器搬过去。
-        card.ClosePreview(immediately: true);
-        card.CancelHoverDwell();
-        card._watch.Leave();
-        card._hoverScrollWatch.Watch();
+        card._hover.ResetForCardChange();
         card.ResetMotion();
 
         // 已在树的容器始终可请求。**信不过 _live 这道门**：回收池会对看得到的容器喊一声 Unloaded 而此后 Loaded 再也不来
@@ -468,6 +406,7 @@ public sealed partial class PosterCard : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _live = true;
+        _hover.Attach();
         _focus.Attach();
         if (_focus.HostControl is { } host
             && AutomationProperties.GetHelpText(Root) is { Length: > 0 } help
@@ -481,7 +420,6 @@ public sealed partial class PosterCard : UserControl
         // （媒体库那一格的网格），保持本来那一档。
         if (Up<ShelfStrip>(this) is { } strip) OnScrim = strip.OnScrim;
 
-        _hoverScrollWatch.Watch();
         ResumePoster();
     }
 
@@ -511,16 +449,13 @@ public sealed partial class PosterCard : UserControl
         EndStateFeedback();
         Card?.ReleasePoster(this);
 
-        // A recycled container must not come back with the buttons already up: the pointer that revealed
-        // them is nowhere near wherever this container is reused.
-        CancelHoverDwell();
-        ClosePreview(immediately: true);
-        _hoverScrollWatch.Stop();
-        _watch.Leave();
-        _hovered = false;
+        _hover.Detach();
         _focus.Detach();
         ResetMotion();
     }
+
+    // 侧栏切库探针也会用无参反射调用，不能依赖反射填充可选参数。
+    private void AnimateCard() => ApplyCardMotion(snapOverlay: false);
 
     // 折叠的四个按钮只在这张卡第一次交互时创建。之后留给回收容器，绑定继续跟随 Card。
     internal Grid EnsureActionLayer()
@@ -537,8 +472,9 @@ public sealed partial class PosterCard : UserControl
     /// 都不再放大整卡或推近封面，卡片与封面保持静止尺寸；只保留暗罩渐显、播放键缩放与按下回弹。
     /// </para>
     /// </summary>
-    private void AnimateCard(bool snapOverlay = false)
+    private void ApplyCardMotion(bool snapOverlay)
     {
+        var pressed = _hover.IsPressed;
         var enabled = HomeMotion.AnimationsEnabled;
         // 预览面板开着也算「这张卡正被看着」：指针移到面板上时卡片不退回静止，否则那一对读起来像
         // 两块无关的东西。操作层仍只跟指针走 —— 指针不在卡片上时那几颗按钮按不到，就不该留在屏上。
@@ -548,14 +484,14 @@ public sealed partial class PosterCard : UserControl
             && (_focused || IsDescendantOf(focusedControl, Root));
         var actionsVisible = _hovered || keyboardFocused;
         var hover = Hover;
-        if (hover is null && !actionsVisible && !_pressed) return;
+        if (hover is null && !actionsVisible && !pressed) return;
         hover ??= EnsureActionLayer();
         var from = (CardMotion.ScaleX, hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
         _motion?.Stop();
         _motion = null;
 
         // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
-        var scale = enabled && _pressed ? 0.985 : 1;
+        var scale = enabled && pressed ? 0.985 : 1;
         var opacity = actionsVisible ? 1 : 0;
         var shade = actionsVisible || _previewOpen ? 0.78 : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
@@ -591,7 +527,7 @@ public sealed partial class PosterCard : UserControl
         }
 
         var board = new Storyboard();
-        var duration = _pressed ? 90 : _hovered ? 240 : 180;
+        var duration = pressed ? 90 : _hovered ? 240 : 180;
         board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration);
         board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration);
         if (snapOverlay)
@@ -633,14 +569,18 @@ public sealed partial class PosterCard : UserControl
 
     private void ResetMotion()
     {
-        CancelHoverDwell();
-        _hoverDwell.Reset();
+        ResetRemoval();
+        ClearHoverVisual();
+        Paint();
+        // 续播重读可能复用仍有键盘焦点的宿主。换卡不会再触发 GotFocus，按当前焦点恢复操作层。
+        if (Card is not null && _focused && _focus.HostControl?.FocusState == FocusState.Keyboard) AnimateCard();
+    }
+
+    private void ClearHoverVisual()
+    {
         _motion?.Stop();
         _motion = null;
-        ResetRemoval();
-        _hovered = _pressed = false;
-        _scrollMaskShown = false;
-        CardMotion.ScaleX = CardMotion.ScaleY = 1;
+        _hovered = false;
         HoverShade.Opacity = 0;
         if (Hover is not null)
         {
@@ -649,9 +589,6 @@ public sealed partial class PosterCard : UserControl
             Hover.Visibility = Visibility.Collapsed;
             Hover.IsHitTestVisible = false;
         }
-        Paint();
-        // 续播重读可能复用仍有键盘焦点的宿主。换卡不会再触发 GotFocus，按当前焦点恢复操作层。
-        if (Card is not null && _focused && _focus.HostControl?.FocusState == FocusState.Keyboard) AnimateCard();
     }
 
     /// <summary>
@@ -664,14 +601,10 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     internal Task PlayRemovalAsync()
     {
-        CancelHoverDwell();
-        _motion?.Stop();
-        _motion = null;
+        _hover.Detach();
+        ClearHoverVisual();
         _removal?.Stop();
         _removal = null;
-        _hovered = _pressed = false;
-        _scrollMaskShown = false;
-        if (Hover is not null) Hover.IsHitTestVisible = false;
 
         if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled) return Task.CompletedTask;
 
@@ -711,23 +644,25 @@ public sealed partial class PosterCard : UserControl
         Root.Opacity = 1;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
         CardMotion.TranslateY = 0;
+        if (_live && !_hover.IsAttached && Card is not null) _hover.Attach();
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!e.GetCurrentPoint(Root).Properties.IsLeftButtonPressed) return;
-
-        // 按下去这一下不是「看」，是「用」：预览立刻退场，别挡着接下来要打开的页面或菜单。
-        SuppressHoverDwell();
+        if (!e.GetCurrentPoint(Root).Properties.IsLeftButtonPressed)
+        {
+            SuppressHoverDwell();
+            return;
+        }
+        _hover.OnPointerPressed(isPrimaryOrSuppressingPress: true);
         NavigationTiming.Press("card");
-        _pressed = true;
         AnimateCard();
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (!_pressed) return;
-        _pressed = false;
+        if (!_hover.IsPressed) return;
+        _hover.OnPointerReleased();
         AnimateCard();
     }
 
@@ -761,136 +696,24 @@ public sealed partial class PosterCard : UserControl
         _ = Card?.EnsurePosterAsync(BrowsePresentation.WaitForImagesAsync(this));
     }
 
-    /// <summary>
-    /// 卡片所在的任一滚动改变时：先把全局闸门重新锁在指针现在的物理坐标上，再取消静止计时并关闭预览。
-    /// 操作层遮罩按「指针在卡片上」保留（<see cref="_hovered"/> 不撤）并立即落定；滚动停止时不启动
-    /// 500ms 静止计时，只有物理指针真实移动后才重新计时并弹预览。内容从静止指针下方滚过时
-    /// WinUI 补发的进入/移动事件只能维持这层遮罩，不能开始计时。
-    /// </summary>
-    private void OnSurfaceScrolled()
-    {
-        HoverScrollSensor.Scrolled();
-        var over = _live && HoverScrollSensor.TryReadPointerOver(Root, out _);
-        if (over)
-        {
-            if (!_hovered)
-            {
-                // 内容滚到静止指针下方：遮罩立即出现，但不开始静止计时。
-                SnapReveal();
-                CancelHoverDwell();
-                return;
-            }
-            if (!_hoverDwell.IsPending && !_hoverDwell.IsReady && _scrollMaskShown) return;
-            _scrollMaskShown = true;
-            CancelHoverDwell();
-            AnimateCard(snapOverlay: true);
-            return;
-        }
-
-        if (_hovered)
-        {
-            // 内容从指针下方滚走：遮罩立即收回，不等待迟到的指针离开事件。
-            _snapHoverOverlay = true;
-            try { _watch.Leave(); } finally { _snapHoverOverlay = false; }
-            return;
-        }
-        if (!_hoverDwell.IsPending && !_hoverDwell.IsReady) return;
-        CancelHoverDwell();
-        AnimateCard();
-    }
-
-    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度。</summary>
-    private void SnapReveal()
-    {
-        _scrollMaskShown = true;
-        _snapHoverOverlay = true;
-        try { _watch.Enter(); } finally { _snapHoverOverlay = false; }
-    }
-
-    private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse)
-        {
-            _watch.Enter();
-            return;
-        }
-        if (!HoverScrollSensor.AllowsPointer())
-        {
-            // 滚动闸门未放行时只展示遮罩，且立即亮起；静止计时另等真实移动。
-            if (!_hovered) SnapReveal();
-            CancelHoverDwell();
-            return;
-        }
-        _watch.Enter();
-        OnPointerMoved(sender, e);
-    }
+    private void OnPointerEntered(object sender, PointerRoutedEventArgs e) =>
+        _hover.OnPointerEntered(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse);
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
-        if (!HoverScrollSensor.AllowsPointer())
-        {
-            // 滚动后未真实移动的指针只配显示操作层遮罩，不能开始静止预览计时。
-            if (!_hovered) SnapReveal();
-            CancelHoverDwell();
-            return;
-        }
-        _watch.Enter();
-        if (PointerOnHoverButton())
-        {
-            // 指针停在封面操作层的播放键或已看／收藏／更多按钮上：保留遮罩与按钮自己的悬停反馈，取消静止计时，不弹悬浮预览。
-            CancelHoverDwell();
-            return;
-        }
-        if (_pressed || _previewOpen || _hoverDwell.IsReady) return;
-
-        // Root 还包含标题区；只在 Art 封面范围内等。使用物理屏幕坐标，不把布局/缩放误认成鼠标移动。
-        if (!_live || !TryReadCoverPointer(out var position))
-        {
-            CancelHoverDwell();
-            _hoverDwell.Reset();
-            return;
-        }
-        if (_hoverDwell.Observe(position.X, position.Y, Environment.TickCount64)) StartHoverDwellTimer();
+        var buttons = e.GetCurrentPoint(Root).Properties;
+        _hover.OnPointerMoved(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse,
+            buttons.IsLeftButtonPressed || buttons.IsRightButtonPressed || buttons.IsMiddleButtonPressed);
     }
 
-    private bool TryReadCoverPointer(out (int X, int Y) position) =>
-        HoverScrollSensor.TryReadPointerOver(Art, out position);
+    private bool PointerOnHoverButton() => _hovered && WinUiCoverHoverHost.IsOverVisibleAction(
+        Hover, PlayButton, WatchedButton, FavoriteButton, MoreButton);
 
-    /// <summary>
-    /// 指针此刻是否停在封面操作层的播放键、已看、收藏或更多按钮上。停在按钮上只保留操作层遮罩与按钮自己的悬停反馈，
-    /// 不开始也不继续 500ms 静止计时，避免悬浮预览在正要操作按钮时盖住封面；按钮收起或操作层未加载时照常悬浮。
-    /// </summary>
-    private bool PointerOnHoverButton() =>
-        _hovered
-        && Hover is { Visibility: Visibility.Visible }
-        && (PointerOverButton(PlayButton) || PointerOverButton(WatchedButton)
-            || PointerOverButton(FavoriteButton) || PointerOverButton(MoreButton));
-
-    private static bool PointerOverButton(Button? button) =>
-        button is { Visibility: Visibility.Visible } && HoverScrollSensor.TryReadPointerOver(button, out _);
-
-    /// <summary>
-    /// Hides the hover buttons, but only once the pointer has really left the card.
-    /// <para>
-    /// PointerExited bubbles, so stepping off one of the buttons raises it here too, and a click's
-    /// pointer capture raises it without the pointer having moved at all. Either would flicker the
-    /// buttons out from under the one being pressed. Where the pointer actually is settles it.
-    /// </para>
-    /// <para>
-    /// And where the event <em>says</em> the pointer is cannot settle it on its own: a pointer that leaves
-    /// the window from over the card reports the last position inside it, so this returns and no further
-    /// exit ever comes. <see cref="HoverWatch"/> is the net under that — this is only the fast path.
-    /// </para>
-    /// </summary>
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        // 从子按钮冒泡来的离开仍在 Root 内，离窗漏报由宿主的 HoverWatch 兜底。
         var point = e.GetCurrentPoint(Root).Position;
-
-        if (point.X >= 0 && point.Y >= 0 && point.X < Root.ActualWidth && point.Y < Root.ActualHeight)
-            return;
-
-        _watch.Leave();
+        _hover.OnPointerExited(point.X >= 0 && point.Y >= 0 && point.X < Root.ActualWidth && point.Y < Root.ActualHeight);
     }
 
     /// <summary>
@@ -905,54 +728,7 @@ public sealed partial class PosterCard : UserControl
         && (!card.IsNavigation || card.IsSubscriptionLibrary)
         && !card.Item.IsDisplayOnly && card.Item.Type != EmbyItemType.Person;
 
-    private void StartHoverDwellTimer()
-    {
-        if (_hoverDwellTimer is null)
-        {
-            _hoverDwellTimer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
-            if (_hoverDwellTimer is null) return;
-            _hoverDwellTimer.IsRepeating = false;
-            _hoverDwellTimer.Tick += OnHoverDwellTick;
-        }
-        _hoverDwellTimer.Stop();
-        _hoverDwellTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, _hoverDwell.RemainingMilliseconds(Environment.TickCount64)));
-        _hoverDwellTimer.Start();
-    }
-
-    private void CancelHoverDwell()
-    {
-        _hoverDwellTimer?.Stop();
-        _hoverDwell.Cancel();
-    }
-
-    private void SuppressHoverDwell()
-    {
-        _hoverDwellTimer?.Stop();
-        _hoverDwell.Suppress();
-        ClosePreview(immediately: true);
-    }
-
-    private void OnHoverDwellTick(DispatcherQueueTimer sender, object args)
-    {
-        sender.Stop();
-        if (!_hoverDwell.IsPending) return;
-        // 到点再问系统位置；事件还没送到时的移动、移出和弹窗同样不能触发。指针压在操作层按钮上也不算静止悬浮。
-        if (!_hovered || !_live || _pressed || AnotherPopupOpen() || !TryReadCoverPointer(out var position)
-            || !HoverScrollSensor.AllowsPointer() || PointerOnHoverButton())
-        {
-            CancelHoverDwell();
-            return;
-        }
-        var now = Environment.TickCount64;
-        _hoverDwell.Observe(position.X, position.Y, now);
-        if (!_hoverDwell.TryComplete(now))
-        {
-            StartHoverDwellTimer();
-            return;
-        }
-        AnimateCard();
-        _ = OpenPreviewAfterDetailsAsync();
-    }
+    private void SuppressHoverDwell() => _hover.SuppressAndClosePreview();
 
     /// <summary>
     /// 摆面板之前先补读预览资料：媒体库列表按显示设置只点名标题与年份，而面板的高度在
@@ -961,13 +737,18 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private async Task OpenPreviewAfterDetailsAsync()
     {
-        if (Card is not { } card || !PreviewEligible() || AnotherPopupOpen()) return;
+        if (Card is not { } card) return;
+        var read = _hover.BeginPreviewRead();
 
         try
         {
             // 资料是锦上添花：服务器慢或没回应时最多等一秒，不能把预览本身拦住。
-            await EnsurePreviewDetailsAsync(card, CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+            await EnsurePreviewDetailsAsync(card, read)
+                .WaitAsync(TimeSpan.FromSeconds(1), read).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (read.IsCancellationRequested)
+        {
+            return;
         }
         catch (TimeoutException)
         {
@@ -978,10 +759,13 @@ public sealed partial class PosterCard : UserControl
             Log.Debug("封面预览", $"预览资料补读失败（{card.Title}）：{error.Message}");
         }
 
-        // 补读期间指针可能已经离开、移上操作层按钮、换了卡或另一块浮层开了。
-        if (!_hovered || !_hoverDwell.IsReady || PointerOnHoverButton() || !ReferenceEquals(Card, card) || _previewOpen
-            || !PreviewEligible() || AnotherPopupOpen()) return;
-        OpenPreview();
+        if (!ReferenceEquals(Card, card) || !_hover.TryCompletePreviewRead(read)) return;
+        try { OpenPreview(); }
+        catch (Exception error)
+        {
+            SuppressHoverDwell();
+            Log.Debug("封面预览", $"预览打开失败：{error.GetType().Name}");
+        }
     }
 
     /// <summary>
@@ -995,17 +779,12 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private void OpenPreview()
     {
-        if (_previewOpen || !PreviewEligible() || AnotherPopupOpen()) return;
+        if (!_hover.IsAttached || _previewOpen || !PreviewEligible() || AnotherPopupOpen()) return;
 
         if (_previewHost is null)
         {
             _preview = new CardPreview();
-            _previewWatch = PreviewPopup.Watch(_preview, hovered =>
-            {
-                _previewHovered = hovered;
-                if (hovered) CancelPreviewClose();
-                else SchedulePreviewClose();
-            });
+            _previewWatch = PreviewPopup.Watch(_preview, _hover.OnPreviewHoverChanged);
             _preview.PlayRequested += (_, _) => Raise(_preview.PlayAnchor, CardAction.Play);
             _preview.DetailsRequested += (_, _) => Raise(_preview.DetailsAnchor, CardAction.Details);
             _previewHost = PreviewPopup.Create(XamlRoot!, _preview, () => ClosePreview(immediately: true));
@@ -1016,6 +795,7 @@ public sealed partial class PosterCard : UserControl
         var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
             static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
         _previewOpen = true;
+        _hover.OnPreviewOpened();
 
         // 原封面边框与图片撑开，内容只通过裁剪显露，文字不拉伸。
         _preview!.PlayEnter();
@@ -1164,31 +944,21 @@ public sealed partial class PosterCard : UserControl
         return _previewOpen ? Card?.Title : null;
     }
 
-    /// <summary>指针离开卡片：给一小段宽限再收，好让指针跨到面板上。</summary>
-    private void SchedulePreviewClose()
-    {
-        if (!_previewOpen) return;
-        (_previewClose ??= new PreviewCloseDelay(() => ClosePreview(), () => _hovered || _previewHovered)).Schedule();
-    }
-
-    private void CancelPreviewClose() => _previewClose?.Cancel();
-
     /// <summary>
     /// 收起面板。面板是回收着用的：先停计时与滚动监听，再让动画把它带走；卡片自己按原来的节奏退回静止。
     /// </summary>
     private void ClosePreview(bool immediately = false)
     {
-        CancelPreviewClose();
         if (!_previewOpen) return;
 
         Log.Debug("封面预览", $"收起「{Card?.Title}」：immediate={immediately}");
         _previewOpen = false;
+        _hover.OnPreviewClosedExternally();
         _previewWatch?.Leave();
-        _previewHovered = false;
         _previewArtwork?.Cancel();
         _previewTrailer?.Cancel();
         UnwatchPreviewScroll();
-        AnimateCard();
+        ApplyCardMotion(snapOverlay: immediately);
 
         if (_preview is null || _previewHost is null) return;
         PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
@@ -1199,7 +969,7 @@ public sealed partial class PosterCard : UserControl
     /// 卡片在横向货架里、货架又在页面的纵向滚动里，两条都要盯。
     /// </summary>
     private void WatchPreviewScroll()
-        => (_previewScrollWatch ??= new PreviewScrollWatch(this, () => ClosePreview(immediately: true))).Watch();
+        => (_previewScrollWatch ??= new PreviewScrollWatch(this, _hover.OnSurfaceScrolled)).Watch();
 
     private void UnwatchPreviewScroll() => _previewScrollWatch?.Stop();
 

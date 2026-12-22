@@ -21,6 +21,13 @@ namespace Microsoft.UI.Xaml.Media
 {
     public static class VisualTreeHelper
     {
+        public static IEnumerable<Popup> GetOpenPopupsForXamlRoot(XamlRoot root) => [];
+        public sealed class Popup { public object? Child { get; init; } }
         public static DependencyObject? GetParent(DependencyObject node) => node.TreeParent;
     }
+}
+
+namespace Momoka.Shell.Views
+{
+    internal sealed class CardPreview;
 }
