@@ -79,7 +79,7 @@ public sealed partial class MoviePilotReorganizeDialog
             _ => "媒体编号"
         };
         TypeField.Visibility = MediaSourceField.Visibility = FromHistoryToggle.IsOn ? Visibility.Collapsed : Visibility.Visible;
-        RecognitionGrid.Visibility = FromHistoryToggle.IsOn ? Visibility.Collapsed : Visibility.Visible;
+        PartField.Visibility = RecognitionGrid.Visibility = FromHistoryToggle.IsOn ? Visibility.Collapsed : Visibility.Visible;
         IdentityGrid.Visibility = !FromHistoryToggle.IsOn && EditIdentity ? Visibility.Visible : Visibility.Collapsed;
         MediaIdPanel.Visibility = EditIdentity ? Visibility.Visible : Visibility.Collapsed;
         SeasonField.Visibility = EpisodeField.Visibility =

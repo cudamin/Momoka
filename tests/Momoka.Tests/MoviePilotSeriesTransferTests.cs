@@ -105,6 +105,22 @@ internal static class MoviePilotSeriesTransferTests
             Assert.False(body.ContainsKey("episode_detail"));
             Assert.Equal(true, body["preview"]);
         });
+        Test("剧重新整理：复用多条历史时不混入手填 Part，取消复用仍能指定", () =>
+        {
+            var histories = new[] { History(1), History(2) };
+            var context = MoviePilotSeriesTransfer.CreateContext(Context(), histories);
+            var files = histories.Select(history => history.TransferFile).ToArray();
+            var request = Request(context, histories) with { Type = "", MediaId = "", FromHistory = true };
+            foreach (var preview in new[] { true, false })
+            {
+                var body = request.Body(files, preview);
+                Assert.Equal("1,2", string.Join(",", (long[])body["logids"]!));
+                Assert.False(body.ContainsKey("episode_part"));
+                var manual = request with { Part = "part2" };
+                Assert.Contains("复用历史", Assert.Catch<MoviePilotException>(() => manual.Body(files, preview)).Message);
+                Assert.Equal("part2", (manual with { FromHistory = false }).Body(files, preview)["episode_part"]);
+            }
+        });
         Test("剧重新整理：单选仍用 logid，多集各自保留识别", () =>
         {
             var history = History(3);

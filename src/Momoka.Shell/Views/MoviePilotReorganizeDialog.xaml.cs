@@ -97,7 +97,7 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
         EpisodeFormat = EditEpisodes ? EpisodeFormatBox.Text.Trim() : "",
         EpisodeOffset = EditEpisodes ? EpisodeOffsetBox.Text.Trim() : "",
         EpisodeGroup = EditGroup ? SelectedGroup : "",
-        Part = PartBox.Text.Trim(),
+        Part = FromHistoryToggle.IsOn ? "" : PartBox.Text.Trim(),
         MinimumSize = MinSizeBox.Text.Trim(),
         TypeFolder = _typeFolder,
         CategoryFolder = _categoryFolder,
