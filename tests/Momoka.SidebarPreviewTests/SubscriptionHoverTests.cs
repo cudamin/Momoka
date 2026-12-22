@@ -7,14 +7,10 @@ internal static partial class Program
     private static (MemoryCoverHoverHost Host, CoverHoverSession Session) NewSubscriptionHover(
         int cursorX = 20, int cursorY = 30, (int X, int Y, int Width, int Height)? moreButton = null)
     {
-        var host = new MemoryCoverHoverHost
-        {
-            RootBounds = (0, 0, 100, 150),
-            CoverBounds = (0, 0, 100, 150),
-            ActionButtonBounds = moreButton,
-            Cursor = (cursorX, cursorY)
-        };
-        return (host, host.CreateSession(supportsPreview: true));
+        var (host, session) = NewHoverSession(cursorX, cursorY);
+        host.CoverBounds = host.RootBounds;
+        host.ActionButtonBounds = moreButton;
+        return (host, session);
     }
 
     private static void RegisterSubscriptionHoverTests()
@@ -50,19 +46,37 @@ internal static partial class Program
             host.Cursor = (21, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.Hovered, "真实移动后保持遮罩");
-            Assert.True(session.IsDwellPending && host.DwellRunning);
-            Assert.Equal(500L, host.DwellDelayMs);
+            CompleteFreshDwell(host, session);
+        });
 
-            host.Clock = 499;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellPending);
+        Test("订阅封面：真离树中止旧计时，原会话重挂后恢复滚动监听并重新等满500ms", () =>
+        {
+            var (host, session) = NewSubscriptionHover();
+            session.OnPointerEntered(isMouse: true);
             Assert.True(host.DwellRunning);
-            Assert.Equal(1L, host.DwellDelayMs);
+            var watches = host.ScrollWatches;
+            host.Clock = 499;
+            host.Live = false;
+            session.Detach();
+            Assert.Equal(1, host.ScrollStops);
+            Assert.False(session.Hovered || host.DwellRunning);
+
+            host.Clock++;
+            session.OnDwellTimerElapsed();
+            session.OnSurfaceScrolled();
             Assert.Equal(0, host.RequestedOpenPreviews);
-            host.Clock = 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            Assert.False(host.Gate.IsBlocked);
+
+            host.Live = true;
+            session.Attach();
+            Assert.Equal(watches + 1, host.ScrollWatches);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            CompleteFreshDwell(host, session);
+            session.OnPreviewOpened();
+            session.OnSurfaceScrolled();
+            Assert.True(host.Gate.IsBlocked && host.LastCloseImmediate);
+            Assert.False(session.IsPreviewOpen || host.DwellRunning);
         });
 
         Test("订阅封面滚动：静止指针下方滚来/滚走封面时遮罩立即可见与收回，无需指针事件", () =>
@@ -112,7 +126,6 @@ internal static partial class Program
             Assert.True(host.LastVisualSnap, "滚动落定窗口内的离开必须立即落定遮罩");
 
             // 滚动落定窗口过后恢复普通淡入淡出。
-            host.Gate.Reset();
             host.Cursor = (60, 60);
             host.Clock = 500;
             session.OnPointerEntered(isMouse: true);
@@ -127,9 +140,7 @@ internal static partial class Program
         {
             var (host, session) = NewSubscriptionHover();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.IsPreviewOpen);
 
@@ -161,12 +172,12 @@ internal static partial class Program
             Assert.False(host.DwellRunning, "更多按钮上不得运行静止计时");
 
             // 停在更多按钮上超过 500ms：补发的进入/移动事件与迟到计时都不能触发悬浮预览。
-            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            for (var elapsed = 0; elapsed < 1000; elapsed += 100)
             {
                 host.Clock += 100;
                 session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
                 session.OnPointerEntered(isMouse: true);
-                host.FireDwellTimer();
+                session.OnDwellTimerElapsed();
             }
             Assert.False(session.IsDwellPending || host.DwellRunning);
             Assert.Equal(0, host.RequestedOpenPreviews);
@@ -177,19 +188,10 @@ internal static partial class Program
             host.Cursor = (20, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.Hovered);
-            Assert.True(session.IsDwellPending && host.DwellRunning, "离开更多按钮后应重新开始静止计时");
-            Assert.Equal(500L, host.DwellDelayMs);
-            host.Clock += 499;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellPending);
-            Assert.Equal(0, host.RequestedOpenPreviews);
-            host.Clock += 1;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
-        Test("订阅封面更多按钮：直接停在更多按钮上进入不启动计时，收起或到点时同样拦截", () =>
+        Test("订阅封面更多按钮：直接进入与到点命中均拦截，按钮收起后照常计时", () =>
         {
             // 直接停在右下角更多按钮上进入封面的瞬间（悬停后按钮才显示）：不开始计时。
             var (directHost, directSession) = NewSubscriptionHover(76, 126, moreButton: (60, 110, 32, 32));
@@ -219,11 +221,7 @@ internal static partial class Program
             collapsedSession.OnPointerEntered(isMouse: true);
             collapsedHost.Cursor = (76, 126);
             collapsedSession.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
-            Assert.True(collapsedSession.IsDwellPending && collapsedHost.DwellRunning, "更多按钮收起时不应拦截悬浮计时");
-            collapsedHost.Clock += 500;
-            collapsedHost.FireDwellTimer();
-            Assert.True(collapsedSession.IsDwellReady);
-            Assert.Equal(1, collapsedHost.RequestedOpenPreviews);
+            CompleteFreshDwell(collapsedHost, collapsedSession);
         });
 
         Test("订阅封面静止到点复核物理光标：已移至新坐标则按新坐标重新计时", () =>
@@ -238,18 +236,7 @@ internal static partial class Program
             host.FireDwellTimer();
             Assert.False(session.IsDwellReady);
             Assert.Equal(0, host.RequestedOpenPreviews);
-            Assert.True(session.IsDwellPending && host.DwellRunning, "到点发现新坐标后应重新开始计时");
-            Assert.Equal(500L, host.DwellDelayMs);
-
-            host.Clock = 999;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(1L, host.DwellDelayMs, "新物理坐标须完整静止 500ms");
-            Assert.Equal(0, host.RequestedOpenPreviews);
-            host.Clock = 1000;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("订阅封面静止到点复核物理光标：已离开封面则取消计时且不弹预览", () =>

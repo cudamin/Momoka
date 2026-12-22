@@ -12,7 +12,6 @@
     <Compile Include="../../src/Momoka.Shell/Views/PosterHoverDwell.cs" Link="Production/PosterHoverDwell.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollGate.cs" Link="Production/HoverScrollGate.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PhysicalCursorHit.cs" Link="Production/PhysicalCursorHit.cs" />
-    <Compile Include="../../src/Momoka.Shell/Views/HoverScrollSensor.cs" Link="Production/HoverScrollSensor.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverWatch.cs" Link="Production/HoverWatch.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/ICoverHoverHost.cs" Link="Production/ICoverHoverHost.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/CoverHoverSession.cs" Link="Production/CoverHoverSession.cs" />

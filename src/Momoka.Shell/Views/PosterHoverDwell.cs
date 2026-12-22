@@ -1,6 +1,6 @@
 namespace Momoka.Shell.Views;
 
-/// <summary>封面放大只认连续静止的半秒；单调时间由调用者传入，旧计时回调不能提前触发。</summary>
+/// <summary>封面预览只认连续静止的半秒；单调时间由调用者传入，旧计时回调不能提前触发。</summary>
 internal sealed class PosterHoverDwell
 {
     internal const int DelayMs = 500;
@@ -10,7 +10,7 @@ internal sealed class PosterHoverDwell
     internal bool IsReady { get; private set; }
     internal bool IsSuppressed { get; private set; }
 
-    /// <summary>真正移动才重新计时；放大后在封面内移动继续保持，直到取消。</summary>
+    /// <summary>真正移动才重新计时；就绪后在封面内移动继续保持，直到取消。</summary>
     internal bool Observe(int x, int y, long now)
     {
         if (IsSuppressed || IsReady || (IsPending && _position == (x, y))) return false;

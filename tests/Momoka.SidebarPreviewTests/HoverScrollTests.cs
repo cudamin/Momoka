@@ -113,11 +113,10 @@ internal static partial class Program
                 Native.PointerAvailable = true;
                 Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
                 var visuals = new List<(bool Hovered, bool Snap)>();
-                var host = new WinUiCoverHoverHost(root, cover: new Grid { ActualHeight = 100 },
-                    applyHoverVisual: (up, snap) => visuals.Add((up, snap)), canOpenPreview: () => true);
                 var gate = new HoverScrollGate();
-                var session = new CoverHoverSession(host, supportsPreview: true, gate);
-                host.Bind(session);
+                var host = new WinUiCoverHoverHost(root, supportsPreview: true, cover: new Grid { ActualHeight = 100 },
+                    applyHoverVisual: (up, snap) => visuals.Add((up, snap)), canOpenPreview: () => true, scrollGate: gate);
+                var session = host.Session;
                 try
                 {
                     session.OnPointerEntered(true);
@@ -243,11 +242,49 @@ internal static partial class Program
             CompleteFreshDwell(host, session);
         });
 
+        Test("封面生产宿主：静止与宽限各自复用单次计时器，回调只作用于当前会话", () =>
+        {
+            Native.PointerAvailable = true;
+            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+            var closed = new List<bool>();
+            var host = new WinUiCoverHoverHost(new Grid(), supportsPreview: true, canOpenPreview: () => true,
+                requestClosePreview: closed.Add, scrollGate: new HoverScrollGate());
+            var session = host.Session;
+            try
+            {
+                session.OnPointerEntered(true);
+                var dwell = DispatcherQueue.LastCreated!;
+                Assert.True(dwell.IsRunning && !dwell.IsRepeating && session.IsDwellPending);
+                Native.PointerAvailable = false;
+                dwell.Fire();
+                Assert.False(dwell.IsRunning || session.IsDwellPending);
+                Native.PointerAvailable = true;
+                session.OnPointerMoved(true, false);
+                Assert.True(dwell.IsRunning && dwell.Starts == 2);
+                session.OnPreviewOpened();
+                session.OnPointerExited(false);
+                var grace = DispatcherQueue.LastCreated!;
+                Assert.False(dwell.IsRunning || grace.IsRepeating);
+                Assert.Equal(TimeSpan.FromMilliseconds(180), grace.Interval);
+                session.OnPreviewHoverChanged(true);
+                Assert.False(grace.IsRunning);
+                session.OnPreviewHoverChanged(false);
+                Assert.True(grace.IsRunning && grace.Starts == 2);
+                grace.Fire();
+                Assert.False(grace.IsRunning || session.IsPreviewOpen || closed.Single());
+            }
+            finally
+            {
+                session.Detach();
+                Native.PointerAvailable = true;
+                DispatcherQueue.LastCreated = null;
+            }
+        });
+
         Test("媒体卡观察器：探针直接进入只显示操作层，离开不残留，静止计时仍归会话", () =>
         {
-            var host = new WinUiCoverHoverHost(new Grid());
-            var session = new CoverHoverSession(host, true, new HoverScrollGate());
-            host.Bind(session);
+            var host = new WinUiCoverHoverHost(new Grid(), supportsPreview: true, scrollGate: new HoverScrollGate());
+            var session = host.Session;
             host.Watch.Enter();
             Assert.True(session.Hovered && !session.IsDwellPending);
             host.Watch.Leave();
@@ -385,22 +422,6 @@ internal static partial class Program
             second.SetResult();
             Assert.True(await newCommit);
         });
-    }
-
-    private static void CompleteFreshDwell(MemoryCoverHoverHost host, CoverHoverSession session)
-    {
-        var previous = host.RequestedOpenPreviews;
-        Assert.True(session.IsDwellPending && host.DwellRunning);
-        Assert.Equal(500L, host.DwellDelayMs);
-        host.Clock += 499;
-        host.FireDwellTimer();
-        Assert.False(session.IsDwellReady);
-        Assert.Equal(1L, host.DwellDelayMs);
-        Assert.Equal(previous, host.RequestedOpenPreviews);
-        host.Clock++;
-        host.FireDwellTimer();
-        Assert.True(session.IsDwellReady);
-        Assert.Equal(previous + 1, host.RequestedOpenPreviews);
     }
 
     // 人工控制资料响应顺序，故意让已取消的请求也返回，验证最终提交时会话仍能拒绝它。

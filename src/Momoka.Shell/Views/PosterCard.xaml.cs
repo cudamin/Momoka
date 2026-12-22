@@ -197,7 +197,7 @@ public sealed partial class PosterCard : UserControl
     {
         InitializeComponent();
         var hoverHost = new WinUiCoverHoverHost(
-            Root, cover: Art, scrollAnchor: this,
+            Root, supportsPreview: true, cover: Art, scrollAnchor: this,
             applyHoverVisual: (hovered, snapOverlay) =>
             {
                 _hovered = hovered;
@@ -209,8 +209,7 @@ public sealed partial class PosterCard : UserControl
             isLive: () => _live && XamlRoot is not null && Card is not null,
             isAnotherPopupOpen: AnotherPopupOpen,
             isPointerOverActionButton: PointerOnHoverButton);
-        _hover = new CoverHoverSession(hoverHost, supportsPreview: true);
-        hoverHost.Bind(_hover);
+        _hover = hoverHost.Session;
         _watch = hoverHost.Watch;
         _hoverDwell = _hover.Dwell;
 

@@ -11,6 +11,26 @@ internal static partial class Program
         return (host, host.CreateSession(supportsPreview));
     }
 
+    private static void CompleteFreshDwell(MemoryCoverHoverHost host, CoverHoverSession session)
+    {
+        var previous = host.RequestedOpenPreviews;
+        Assert.True(session.IsDwellPending && host.DwellRunning);
+        Assert.Equal(500L, host.DwellDelayMs);
+        host.Clock += 499;
+        host.FireDwellTimer();
+        Assert.True(session.IsDwellPending && host.DwellRunning);
+        Assert.False(session.IsDwellReady);
+        Assert.Equal(1L, host.DwellDelayMs);
+        Assert.Equal(previous, host.RequestedOpenPreviews);
+        host.Clock++;
+        host.FireDwellTimer();
+        Assert.True(session.IsDwellReady);
+        Assert.False(session.IsDwellPending || host.DwellRunning);
+        Assert.Equal(previous + 1, host.RequestedOpenPreviews);
+        session.OnDwellTimerElapsed();
+        Assert.Equal(previous + 1, host.RequestedOpenPreviews);
+    }
+
     private static void RegisterCoverHoverSessionTests()
     {
         Test("悬停会话：静止499ms不弹预览，500ms触发一次", () =>
@@ -18,37 +38,53 @@ internal static partial class Program
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
             Assert.True(session.Hovered);
-            Assert.True(session.IsDwellPending);
-            Assert.True(host.DwellRunning);
-            Assert.Equal(500L, host.DwellDelayMs);
             Assert.Equal(1, host.Visuals.Count);
             Assert.True(host.LastVisualHovered);
             Assert.False(host.LastVisualSnap, "普通进入应保留淡入");
+            CompleteFreshDwell(host, session);
+        });
 
-            host.Clock = 499;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(0, host.RequestedOpenPreviews);
-            Assert.True(session.IsDwellPending);
-            Assert.True(host.DwellRunning);
-            Assert.Equal(1L, host.DwellDelayMs);
+        Test("悬停会话：音乐滚动后同窗口媒体卡等真实移动，独立闸门不受影响", () =>
+        {
+            var (music, mask) = NewHoverSession(supportsPreview: false);
+            var card = new MemoryCoverHoverHost(music.Gate) { Cursor = music.Cursor };
+            var session = card.CreateSession();
+            mask.OnSurfaceScrolled();
+            session.OnPointerEntered(true);
+            card.Clock = 1000;
+            session.OnPointerMoved(true, false);
+            Assert.True(card.LastVisualHovered && card.LastVisualSnap);
+            Assert.Equal(1, card.WatchEnters);
+            Assert.Equal(0, card.DwellStarts);
 
+            var (other, independent) = NewHoverSession();
+            independent.OnPointerEntered(true);
+            CompleteFreshDwell(other, independent);
+            Assert.True(music.Gate.IsBlocked);
+            card.Cursor = (21, 30);
+            session.OnPointerMoved(true, false);
+            Assert.False(music.Gate.IsBlocked);
+            CompleteFreshDwell(card, session);
+        });
+
+        Test("悬停会话：到点时光标读取失败取消预览，恢复后重新静止半秒", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(true);
             host.Clock = 500;
+            host.CursorAvailable = false;
             host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
-            Assert.False(session.IsDwellPending);
-            Assert.False(host.DwellRunning);
-
-            // 就绪后重复到点回调不得再次请求打开预览。
+            Assert.False(host.DwellRunning || session.IsDwellPending || session.IsDwellReady);
+            host.CursorAvailable = true;
             session.OnDwellTimerElapsed();
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            session.OnPointerMoved(true, false);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：横纵移动重计500ms，同坐标重复事件不延后", () =>
         {
             var (host, session) = NewHoverSession();
-            host.Clock = 0;
             session.OnPointerEntered(isMouse: true);
             Assert.Equal(1, host.DwellStarts);
 
@@ -69,16 +105,7 @@ internal static partial class Program
             Assert.Equal(3, host.DwellStarts);
             Assert.Equal(500L, host.DwellDelayMs);
 
-            host.Clock = 1099;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(0, host.RequestedOpenPreviews);
-            Assert.Equal(1L, host.DwellDelayMs);
-
-            host.Clock = 1100;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：超32位长运行时间按64位单调时钟计时不溢出", () =>
@@ -86,17 +113,7 @@ internal static partial class Program
             var (host, session) = NewHoverSession();
             host.Clock = 3_000_000_000L;
             session.OnPointerEntered(isMouse: true);
-            Assert.Equal(500L, host.DwellDelayMs);
-
-            host.Clock += 499;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(1L, host.DwellDelayMs);
-
-            host.Clock += 1;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：移出封面区到标题区取消并复位，回到封面重新计时", () =>
@@ -118,14 +135,7 @@ internal static partial class Program
 
             host.Cursor = (20, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
-            Assert.True(session.IsDwellPending);
-            Assert.True(host.DwellRunning);
-            Assert.Equal(500L, host.DwellDelayMs);
-
-            host.Clock += 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：触控与触控笔事件不启动悬停与静止计时", () =>
@@ -152,7 +162,6 @@ internal static partial class Program
         Test("悬停会话：滚动经过静止指针立即落定遮罩，停止后不自行计时，真实移动后重新500ms", () =>
         {
             var (host, session) = NewHoverSession();
-            host.Clock = 0;
             session.OnSurfaceScrolled();
             Assert.True(session.Hovered, "滚动经过封面应立即可见遮罩");
             Assert.True(host.LastVisualSnap, "滚动露出的遮罩必须跳过淡入直接落定");
@@ -184,25 +193,12 @@ internal static partial class Program
             host.Cursor = (21, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.Hovered);
-            Assert.True(session.IsDwellPending);
-            Assert.True(host.DwellRunning);
-            Assert.Equal(500L, host.DwellDelayMs);
-
-            host.Clock += 499;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(1L, host.DwellDelayMs);
-
-            host.Clock += 1;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：滚动中真实移动后下一帧重新上锁并取消计时，再次移动才恢复", () =>
         {
             var (host, session) = NewHoverSession();
-            host.Clock = 0;
             session.OnSurfaceScrolled();
             Assert.True(session.Hovered);
             Assert.Equal(1, host.Visuals.Count);
@@ -234,16 +230,12 @@ internal static partial class Program
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.IsDwellPending);
             Assert.True(host.DwellRunning);
-            host.Clock += 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：已悬停时滚动只取消计时并落定遮罩，停止后需再次移动", () =>
         {
             var (host, session) = NewHoverSession();
-            host.Clock = 0;
             session.OnPointerEntered(isMouse: true);
             Assert.True(session.Hovered && session.IsDwellPending && host.DwellRunning);
             Assert.Equal(1, host.Visuals.Count);
@@ -272,10 +264,7 @@ internal static partial class Program
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.IsDwellPending);
             Assert.True(host.DwellRunning);
-            host.Clock += 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：180ms滚动落定窗口内离卡直接落定，窗口过后恢复普通淡出", () =>
@@ -351,9 +340,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.IsPreviewOpen);
 
@@ -387,8 +374,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
 
             host.Cursor = (500, 500);
@@ -418,6 +404,8 @@ internal static partial class Program
             host.Cursor = (60, 60);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.Hovered, "停在按钮上仍应保留遮罩与按钮");
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: true);
+            Assert.False(session.IsSuppressed, "按钮优先取消计时，经过按钮的拖动不应变成整卡按压");
             Assert.Equal(1, host.Visuals.Count);
             Assert.False(session.IsDwellPending);
             Assert.False(host.DwellRunning);
@@ -437,15 +425,7 @@ internal static partial class Program
             host.Cursor = (20, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.IsDwellPending && host.DwellRunning);
-            Assert.Equal(500L, host.DwellDelayMs);
-            host.Clock += 499;
-            host.FireDwellTimer();
-            Assert.False(session.IsDwellReady);
-            Assert.Equal(0, host.RequestedOpenPreviews);
-            host.Clock += 1;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：直接停在操作按钮进入不计时，按钮收起或未设置时照常悬浮", () =>
@@ -553,18 +533,14 @@ internal static partial class Program
             host.Cursor = (20, 30);
             session.OnPointerEntered(isMouse: true);
             Assert.True(session.IsDwellPending);
-            host.Clock += 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：按压同时立即关闭已打开的预览", () =>
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.IsPreviewOpen);
 
@@ -618,10 +594,7 @@ internal static partial class Program
             host.Cursor = (21, 30);
             session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
             Assert.True(session.IsDwellPending);
-            host.Clock += 500;
-            host.FireDwellTimer();
-            Assert.True(session.IsDwellReady);
-            Assert.Equal(1, host.RequestedOpenPreviews);
+            CompleteFreshDwell(host, session);
         });
 
         Test("悬停会话：异步补读返回后CanCommitPendingPreview逐项复核", () =>
@@ -645,20 +618,17 @@ internal static partial class Program
             hoveredSession.OnPointerExited(eventPositionInsideRoot: false);
             Assert.False(hoveredSession.CanCommitPendingPreview(), "已离开封面不得打开");
 
-            var (notReadyHost, notReadySession) = NewHoverSession();
+            var (_, notReadySession) = NewHoverSession();
             notReadySession.OnPointerEntered(isMouse: true);
             Assert.False(notReadySession.CanCommitPendingPreview(), "尚未静止满500ms不得打开");
-            _ = notReadyHost;
 
-            var (pressedHost, pressedSession) = Ready();
+            var (_, pressedSession) = Ready();
             pressedSession.OnPointerPressed(isPrimaryOrSuppressingPress: true);
             Assert.False(pressedSession.CanCommitPendingPreview(), "按压抑制期间不得打开");
-            _ = pressedHost;
 
-            var (openHost, openSession) = Ready();
+            var (_, openSession) = Ready();
             openSession.OnPreviewOpened();
             Assert.False(openSession.CanCommitPendingPreview(), "预览已打开不得重复打开");
-            _ = openHost;
 
             var (ineligibleHost, ineligibleSession) = Ready();
             ineligibleHost.PreviewAllowed = false;
@@ -688,8 +658,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.IsPreviewOpen);
 
@@ -707,8 +676,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.Hovered && session.IsPreviewOpen);
 
@@ -750,8 +718,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
             Assert.True(session.IsAttached);
 
@@ -838,8 +805,7 @@ internal static partial class Program
         {
             var (host, session) = NewHoverSession();
             session.OnPointerEntered(isMouse: true);
-            host.Clock = 500;
-            host.FireDwellTimer();
+            CompleteFreshDwell(host, session);
             session.OnPreviewOpened();
 
             session.OnPreviewHoverChanged(hovered: true);

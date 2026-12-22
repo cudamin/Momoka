@@ -14,22 +14,20 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 {
     private readonly FrameworkElement _root;
     private readonly FrameworkElement _cover;
-    private readonly HoverWatch _watch;
     private readonly PreviewScrollWatch _scrollWatch;
-    private readonly Action<bool, bool> _applyHoverVisual;
-    private readonly Action _requestOpenPreview;
-    private readonly Action<bool> _requestClosePreview;
-    private readonly Func<bool> _canOpenPreview;
+    private readonly Action<bool, bool>? _applyHoverVisual;
+    private readonly Action? _requestOpenPreview;
+    private readonly Action<bool>? _requestClosePreview;
+    private readonly Func<bool>? _canOpenPreview;
     private readonly Func<bool>? _isLive;
-    private readonly Func<bool> _isAnotherPopupOpen;
-    private readonly Func<bool> _isPointerOverActionButton;
+    private readonly Func<bool>? _isAnotherPopupOpen;
+    private readonly Func<bool>? _isPointerOverActionButton;
     private DispatcherQueueTimer? _dwellTimer;
     private DispatcherQueueTimer? _closeGraceTimer;
-    private CoverHoverSession? _session;
     private bool _leavingWatch;
 
     internal WinUiCoverHoverHost(
-        FrameworkElement root,
+        FrameworkElement root, bool supportsPreview,
         FrameworkElement? cover = null,
         FrameworkElement? scrollAnchor = null,
         Action<bool, bool>? applyHoverVisual = null,
@@ -38,25 +36,25 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
         Func<bool>? canOpenPreview = null,
         Func<bool>? isLive = null,
         Func<bool>? isAnotherPopupOpen = null,
-        Func<bool>? isPointerOverActionButton = null)
+        Func<bool>? isPointerOverActionButton = null,
+        HoverScrollGate? scrollGate = null)
     {
         _root = root;
         _cover = cover ?? root;
-        _applyHoverVisual = applyHoverVisual ?? ((_, _) => { });
-        _requestOpenPreview = requestOpenPreview ?? (() => { });
-        _requestClosePreview = requestClosePreview ?? (_ => { });
-        _canOpenPreview = canOpenPreview ?? (() => false);
+        _applyHoverVisual = applyHoverVisual;
+        _requestOpenPreview = requestOpenPreview;
+        _requestClosePreview = requestClosePreview;
+        _canOpenPreview = canOpenPreview;
         _isLive = isLive;
-        _isAnotherPopupOpen = isAnotherPopupOpen ?? (() => PreviewPopupGate.AnotherOpen(_root.XamlRoot, null));
-        _isPointerOverActionButton = isPointerOverActionButton ?? (() => false);
-        _scrollWatch = new PreviewScrollWatch(scrollAnchor ?? root, () => _session?.OnSurfaceScrolled());
-        _watch = new HoverWatch(root, OnWatchRevealed);
+        _isAnotherPopupOpen = isAnotherPopupOpen;
+        _isPointerOverActionButton = isPointerOverActionButton;
+        _scrollWatch = new PreviewScrollWatch(scrollAnchor ?? root, OnSurfaceScrolled);
+        Watch = new HoverWatch(root, OnWatchRevealed);
+        Session = new CoverHoverSession(this, supportsPreview, scrollGate);
     }
 
-    /// <summary>会话构造完成后的绑定；滚动、定时器与离窗观察回调都经此转回会话。</summary>
-    internal void Bind(CoverHoverSession session) => _session = session;
-
-    internal HoverWatch Watch => _watch;
+    internal CoverHoverSession Session { get; }
+    internal HoverWatch Watch { get; }
 
     // 只检查已经创建且可见的操作层，按物理坐标逐颗命中，不触发 x:Load。
     internal static bool IsOverVisibleAction(FrameworkElement? layer, params ReadOnlySpan<Button?> buttons)
@@ -71,9 +69,9 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 
     public bool IsLive => _isLive?.Invoke() ?? _root.XamlRoot is not null;
 
-    public bool CanOpenPreview => _canOpenPreview();
+    public bool CanOpenPreview => _canOpenPreview?.Invoke() ?? false;
 
-    public bool IsAnotherPopupOpen => _isAnotherPopupOpen();
+    public bool IsAnotherPopupOpen => _isAnotherPopupOpen?.Invoke() ?? false;
 
     public bool TryReadCursor(out (int X, int Y) position)
     {
@@ -87,73 +85,56 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 
     public bool TryReadOverCover(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_cover, out position);
 
-    public bool IsPointerOverActionButton() => _isPointerOverActionButton();
+    public bool IsPointerOverActionButton() => _isPointerOverActionButton?.Invoke() ?? false;
 
-    public void StartDwellTimer(long delayMs)
-    {
-        _dwellTimer ??= CreateTimer(OnDwellTick);
-        if (_dwellTimer is null) return;
-        _dwellTimer.Stop();
-        _dwellTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs));
-        _dwellTimer.Start();
-    }
-
+    public void StartDwellTimer(long delayMs) =>
+        Restart(_dwellTimer ??= CreateTimer(Session.OnDwellTimerElapsed), delayMs);
     public void StopDwellTimer() => _dwellTimer?.Stop();
-
-    public void StartCloseGraceTimer(long delayMs)
-    {
-        _closeGraceTimer ??= CreateTimer(OnCloseGraceTick);
-        if (_closeGraceTimer is null) return;
-        _closeGraceTimer.Stop();
-        _closeGraceTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs));
-        _closeGraceTimer.Start();
-    }
-
+    public void StartCloseGraceTimer(long delayMs) =>
+        Restart(_closeGraceTimer ??= CreateTimer(Session.OnCloseGraceTimerElapsed), delayMs);
     public void StopCloseGraceTimer() => _closeGraceTimer?.Stop();
 
-    public void EnterWatch() => _watch.Enter();
+    public void EnterWatch() => Watch.Enter();
 
     public void LeaveWatch()
     {
         // 会话自己收起时不再把 HoverWatch 的 reveal(false) 回调重新灌进 OnWatchLeave。
         _leavingWatch = true;
-        try { _watch.Leave(); } finally { _leavingWatch = false; }
+        try { Watch.Leave(); } finally { _leavingWatch = false; }
     }
 
     public void WatchScroll() => _scrollWatch.Watch();
 
     public void StopScroll() => _scrollWatch.Stop();
 
-    public void ApplyHoverVisual(bool hovered, bool snapOverlay) => _applyHoverVisual(hovered, snapOverlay);
+    public void ApplyHoverVisual(bool hovered, bool snapOverlay) => _applyHoverVisual?.Invoke(hovered, snapOverlay);
 
-    public void RequestOpenPreview() => _requestOpenPreview();
+    public void RequestOpenPreview() => _requestOpenPreview?.Invoke();
 
-    public void RequestClosePreview(bool immediately) => _requestClosePreview(immediately);
+    public void RequestClosePreview(bool immediately) => _requestClosePreview?.Invoke(immediately);
+
+    private void OnSurfaceScrolled() => Session.OnSurfaceScrolled();
 
     private void OnWatchRevealed(bool up)
     {
-        if (up) _session?.OnWatchEnter();
-        else if (!_leavingWatch) _session?.OnWatchLeave();
+        if (up) Session.OnWatchEnter();
+        else if (!_leavingWatch) Session.OnWatchLeave();
     }
 
-    private DispatcherQueueTimer? CreateTimer(Action<DispatcherQueueTimer> tick)
+    private static void Restart(DispatcherQueueTimer? timer, long delayMs)
+    {
+        if (timer is null) return;
+        timer.Stop();
+        timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs));
+        timer.Start();
+    }
+
+    private static DispatcherQueueTimer? CreateTimer(Action tick)
     {
         var timer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
         if (timer is null) return null;
         timer.IsRepeating = false;
-        timer.Tick += (sender, _) => tick(sender);
+        timer.Tick += (_, _) => tick();
         return timer;
-    }
-
-    private void OnDwellTick(DispatcherQueueTimer sender)
-    {
-        sender.Stop();
-        _session?.OnDwellTimerElapsed();
-    }
-
-    private void OnCloseGraceTick(DispatcherQueueTimer sender)
-    {
-        sender.Stop();
-        _session?.OnCloseGraceTimerElapsed();
     }
 }

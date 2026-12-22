@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -17,7 +18,7 @@ namespace Momoka.Tests
 {
     internal static partial class Program
     {
-        private static PointerRoutedEventArgs HoverPointerEvent(Microsoft.UI.Input.PointerDeviceType device = Microsoft.UI.Input.PointerDeviceType.Mouse)
+        private static PointerRoutedEventArgs HoverPointerEvent(PointerDeviceType device = PointerDeviceType.Mouse)
             => new() { Pointer = { PointerDeviceType = device } };
 
         private static (Grid Cover, Border Shade, MusicLibraryPage Page, ScrollViewer Scroll) NewMaskTile(int width, int height)
@@ -59,14 +60,56 @@ namespace Momoka.Tests
                 Assert.Equal(0d, shade.Opacity);
 
                 // 只认鼠标：触控/触控笔不留下悬停遮罩。
-                cover.Enter(HoverPointerEvent(Microsoft.UI.Input.PointerDeviceType.Touch));
-                Assert.False(mask.Hovered);
-                Assert.Equal(0d, shade.Opacity);
+                foreach (var device in new[] { PointerDeviceType.Touch, PointerDeviceType.Pen })
+                {
+                    cover.Enter(HoverPointerEvent(device));
+                    Assert.False(mask.Hovered);
+                    Assert.Equal(0d, shade.Opacity);
+                }
 
                 shade.XamlRoot = null;
                 page.TestShadeUnloaded(shade);
                 Assert.False(HoverMask.TryGet(shade, out _));
                 Assert.Equal(0d, shade.Opacity);
+            });
+
+            Test("音乐封面遮罩：幻影离树保留悬停，真离树后同一暗罩只跟随新封面和滚动祖先", () =>
+            {
+                var (cover, shade, page, scroll) = NewMaskTile(44, 44);
+                cover.Enter(HoverPointerEvent());
+                Assert.True(HoverMask.TryGet(shade, out var original) && original!.Hovered);
+                page.TestShadeUnloaded(shade);
+                Assert.True(HoverMask.TryGet(shade, out var retained) && ReferenceEquals(original, retained));
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+                page.TestShadeLoaded(shade);
+                Assert.True(HoverMask.TryGet(shade, out var same) && ReferenceEquals(original, same));
+
+                shade.XamlRoot = null;
+                page.TestShadeUnloaded(shade);
+                Assert.False(HoverMask.TryGet(shade, out _));
+                Assert.False(original!.Hovered);
+                Assert.Equal(0d, shade.Opacity);
+
+                var nextScroll = new ScrollViewer();
+                var nextCover = new Grid { TreeParent = nextScroll, ActualWidth = 44, ActualHeight = 44 };
+                shade.TreeParent = nextCover;
+                shade.XamlRoot = nextCover.XamlRoot;
+                page.TestShadeLoaded(shade);
+                Assert.True(HoverMask.TryGet(shade, out var current) && !ReferenceEquals(original, current));
+                cover.Enter(HoverPointerEvent());
+                scroll.RaiseViewChanged();
+                Assert.False(HoverScrollGate.Shared.IsBlocked || current!.Hovered);
+                Assert.Equal(0d, shade.Opacity);
+
+                nextCover.Enter(HoverPointerEvent());
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+                Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
+                nextScroll.RaiseViewChanged();
+                Assert.True(HoverScrollGate.Shared.IsBlocked);
+                Assert.False(current!.Hovered);
+                Assert.Equal(0d, shade.Opacity);
+                shade.XamlRoot = null;
+                page.TestShadeUnloaded(shade);
             });
 
             Test("音乐封面遮罩：滚动锁住静止指针后补发的进入／离开以物理光标为准", () =>
@@ -103,7 +146,7 @@ namespace Momoka.Tests
 
             Test("音乐封面遮罩：滚轮滚过静止指针立即切换遮罩，不等待补发指针事件", () =>
             {
-                var (cover, shade, _, scroll) = NewMaskTile(170, 170);
+                var (_, shade, _, scroll) = NewMaskTile(170, 170);
                 Assert.True(HoverMask.TryGet(shade, out var mask));
                 scroll.RaiseViewChanged();
                 Assert.True(mask!.Hovered);

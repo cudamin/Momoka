@@ -10,47 +10,46 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     public static readonly DependencyProperty CardProperty = DependencyProperty.Register(nameof(Card),
         typeof(MoviePilotSubscriptionCard), typeof(MoviePilotSubscriptionPoster), new PropertyMetadata(null, OnCardChanged));
 
-    /// <summary>
-    /// 悬停、滚动闸门、500ms 静止计时、右下角更多按钮抑制与预览宽限全部委托无 UI 依赖的
-    /// <see cref="CoverHoverSession"/>；本类只把 WinUI 指针事件转交给会话并执行其显隐、落定与预览指令。
-    /// </summary>
-    private readonly WinUiCoverHoverHost _hoverHost;
     private readonly CoverHoverSession _hover;
     private Popup? _previewHost;
     private CardPreview? _preview;
     private HoverWatch? _previewWatch;
-    private PreviewScrollWatch? _previewScrollWatch;
     private bool _previewOpen;
 
     private Storyboard? _motion;
     private MoviePilotSubscriptionCard? _observedCard;
     private MoviePilotSubscriptionCard? _requestedCard;
     private bool _live;
+    // SetHovered 也供订阅布局探针单独展示操作层。
     private bool _hovered;
     private bool _focused;
-    private bool _pressed;
     private const double HoverShadeOpacity = 0.78;
 
     public MoviePilotSubscriptionPoster()
     {
         InitializeComponent();
-        _hoverHost = new WinUiCoverHoverHost(
-            Root,
+        var hoverHost = new WinUiCoverHoverHost(
+            Root, supportsPreview: true,
             applyHoverVisual: OnHoverVisual,
             requestOpenPreview: OpenPreview,
             requestClosePreview: ClosePreview,
-            canOpenPreview: () => _live && Card is not null,
-            isLive: () => _live && Card is not null,
-            isAnotherPopupOpen: () => AnotherPopupOpen(),
+            canOpenPreview: () => Card is not null,
+            isLive: () => _live && XamlRoot is not null && Card is not null,
+            isAnotherPopupOpen: AnotherPopupOpen,
             isPointerOverActionButton: PointerOnMoreButton);
-        _hover = new CoverHoverSession(_hoverHost, supportsPreview: true);
-        _hoverHost.Bind(_hover);
+        _hover = hoverHost.Session;
         Root.AddHandler(PointerPressedEvent, new PointerEventHandler(OnPressed), true);
         Root.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnReleased), true);
         Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);
-        Loaded += (_, _) => { _live = true; _hover.ResetForCardChange(); ObserveCard(Card); RequestPoster(); };
+        Loaded += (_, _) =>
+        {
+            _live = true;
+            _hover.Attach();
+            ObserveCard(Card);
+            RequestPoster();
+        };
         Unloaded += (_, _) =>
         {
             if (XamlRoot is not null) return;
@@ -141,13 +140,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void OnLostFocus(object sender, RoutedEventArgs args) { _focused = false; Animate(); }
     private void OnPressed(object sender, PointerRoutedEventArgs args)
     {
-        _pressed = true;
         _hover.OnPointerPressed(isPrimaryOrSuppressingPress: true);
         Animate();
     }
     private void OnReleased(object sender, PointerRoutedEventArgs args)
     {
-        _pressed = false;
         _hover.OnPointerReleased();
         Animate();
     }
@@ -156,7 +153,6 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         _hovered = hovered;
         SubscriptionMore.Visibility = hovered ? Visibility.Visible : Visibility.Collapsed;
-        if (!hovered) _pressed = false;
         Animate(snapOverlay);
     }
 
@@ -171,7 +167,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         // 半秒静止只说明何时弹预览；滚动经过封面时遮罩立即落定。
         var active = _hovered || _focused;
         var enabled = HomeMotion.AnimationsEnabled;
-        var press = enabled && _pressed ? 0.985 : 1;
+        var press = enabled && _hover.IsPressed ? 0.985 : 1;
         var shade = _hovered ? HoverShadeOpacity : 0;
         // 与媒体库封面使用相同的暗罩和过渡，关闭动画后仍提供悬停反馈。
         Art.Style = (Style)Application.Current.Resources["EgFrameStyle"];
@@ -184,7 +180,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         if (snapOverlay) { Settle(); return; }
         if (Math.Abs(fromPress - press) < 0.0001 && Math.Abs(fromShade - shade) < 0.0001) { Settle(); return; }
         var board = new Storyboard();
-        var duration = _pressed ? 90 : active ? 240 : 180;
+        var duration = _hover.IsPressed ? 90 : active ? 240 : 180;
         board.AddDouble(PressMotion, "ScaleX", fromPress, press, duration);
         board.AddDouble(PressMotion, "ScaleY", fromPress, press, duration);
         board.AddDouble(HoverShade, "Opacity", fromShade, shade, duration);
@@ -203,7 +199,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     /// </summary>
     private bool PointerOnMoreButton() =>
         SubscriptionMore.Visibility == Visibility.Visible
-        && HoverScrollSensor.TryReadPointerOver(SubscriptionMore, out _);
+        && PhysicalCursorHit.TryReadOver(SubscriptionMore, out _);
 
     /// <summary>
     /// 与 <see cref="PosterCard"/> 同一套摆位：面板中心压在封面中心上，靠边再夹回窗口里；Popup 独立于
@@ -216,7 +212,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         if (_previewHost is null)
         {
             _preview = new CardPreview();
-            _previewWatch = PreviewPopup.Watch(_preview, hovered => _hover.OnPreviewHoverChanged(hovered));
+            _previewWatch = PreviewPopup.Watch(_preview, _hover.OnPreviewHoverChanged);
             _preview.DetailsRequested += (_, _) =>
             {
                 ClosePreview(immediately: true);
@@ -237,33 +233,20 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         _hover.OnPreviewOpened();
 
         _preview!.PlayEnter();
-        WatchPreviewScroll();
         if (card.Backdrop is { } backdrop) _preview.SetArtwork(backdrop);
         else PreviewRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void ClosePreview(bool immediately = false)
     {
-        if (!_previewOpen)
-        {
-            _hover.OnPreviewClosedExternally();
-            return;
-        }
-
+        if (!_previewOpen) return;
         _previewOpen = false;
         _hover.OnPreviewClosedExternally();
         _previewWatch?.Leave();
-        UnwatchPreviewScroll();
 
         if (_preview is null || _previewHost is null) return;
         PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
     }
-
-    /// <summary>卡片在横向货架里、货架又在页面纵向滚动里：两条都盯，内容一动就收起面板。</summary>
-    private void WatchPreviewScroll()
-        => (_previewScrollWatch ??= new PreviewScrollWatch(this, () => ClosePreview(immediately: true))).Watch();
-
-    private void UnwatchPreviewScroll() => _previewScrollWatch?.Stop();
 
     /// <summary>别的浮层（更多菜单、对话框、筛选面板）开着时不弹；工具提示不算。</summary>
     private bool AnotherPopupOpen() => PreviewPopupGate.AnotherOpen(XamlRoot, _previewHost);
@@ -271,7 +254,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void ResetMotion()
     {
         _motion?.Stop(); _motion = null;
-        _hovered = _focused = _pressed = false;
+        _hovered = _focused = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;
         PressMotion.ScaleX = PressMotion.ScaleY = 1;
         HoverShade.Opacity = 0;

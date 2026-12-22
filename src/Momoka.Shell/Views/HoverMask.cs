@@ -6,50 +6,31 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>
-/// 音乐封面上的暗罩：指针停在封面上显示，移开收回；滚轮把内容从静止指针下方滚过时也按物理光标立即切换，
-/// 不等待 WinUI 补发的进入／离开事件。媒体卡和订阅封面各自还有放大与预览，这里只负责同一层遮罩。
-/// 遮罩规则本身由无 UI 依赖的 <see cref="CoverHoverSession"/>（仅遮罩模式）驱动，本类只做 WinUI 事件转发与暗罩输出。
-/// </summary>
+/// <summary>音乐封面只显示滚动同步暗罩，不计时、不打开预览。</summary>
 internal sealed class HoverMask : IDisposable
 {
     internal const double ShadeOpacity = 0.78;
     private static readonly ConditionalWeakTable<FrameworkElement, HoverMask> Active = new();
 
     private readonly FrameworkElement _target;
-    private readonly FrameworkElement _shade;
     private readonly CoverHoverSession _session;
-    private bool _live = true;
-    private bool _hovered;
 
     private HoverMask(FrameworkElement target, FrameworkElement shade)
     {
         _target = target;
-        _shade = shade;
-        var host = new WinUiCoverHoverHost(
-            target,
-            cover: target,
-            scrollAnchor: shade,
-            applyHoverVisual: OnHoverVisual,
-            isLive: () => _live,
-            isAnotherPopupOpen: () => false,
-            isPointerOverActionButton: () => false);
-        _session = new CoverHoverSession(host, supportsPreview: false);
-        host.Bind(_session);
+        var host = new WinUiCoverHoverHost(target, supportsPreview: false, scrollAnchor: shade,
+            applyHoverVisual: (hovered, _) => shade.Opacity = hovered ? ShadeOpacity : 0);
+        _session = host.Session;
         target.PointerEntered += OnPointerEntered;
         target.PointerExited += OnPointerExited;
     }
 
-    internal bool Hovered => _hovered;
-    internal double ShadeOpacityValue => _shade.Opacity;
+    internal bool Hovered => _session.Hovered;
 
-    internal static HoverMask? Attach(FrameworkElement shade)
+    internal static void Attach(FrameworkElement shade)
     {
-        if (Active.TryGetValue(shade, out var existing)) return existing;
-        if (VisualTreeHelper.GetParent(shade) is not FrameworkElement target) return null;
-        var mask = new HoverMask(target, shade);
-        Active.Add(shade, mask);
-        return mask;
+        if (Active.TryGetValue(shade, out _) || VisualTreeHelper.GetParent(shade) is not FrameworkElement target) return;
+        Active.Add(shade, new HoverMask(target, shade));
     }
 
     internal static void Detach(FrameworkElement shade)
@@ -63,19 +44,13 @@ internal sealed class HoverMask : IDisposable
 
     public void Dispose()
     {
-        if (!_live) return;
-        _live = false;
         _target.PointerEntered -= OnPointerEntered;
         _target.PointerExited -= OnPointerExited;
         _session.Detach();
-        _hovered = false;
-        _shade.Opacity = 0;
     }
 
-    private void OnPointerEntered(object sender, PointerRoutedEventArgs args)
-    {
+    private void OnPointerEntered(object sender, PointerRoutedEventArgs args) =>
         _session.OnPointerEntered(args.Pointer.PointerDeviceType == PointerDeviceType.Mouse);
-    }
 
     private void OnPointerExited(object sender, PointerRoutedEventArgs args)
     {
@@ -83,11 +58,5 @@ internal sealed class HoverMask : IDisposable
         var point = args.GetCurrentPoint(_target).Position;
         var inside = point.X >= 0 && point.Y >= 0 && point.X < _target.ActualWidth && point.Y < _target.ActualHeight;
         _session.OnPointerExited(inside);
-    }
-
-    private void OnHoverVisual(bool hovered, bool snapOverlay)
-    {
-        _hovered = hovered;
-        _shade.Opacity = hovered ? ShadeOpacity : 0;
     }
 }
