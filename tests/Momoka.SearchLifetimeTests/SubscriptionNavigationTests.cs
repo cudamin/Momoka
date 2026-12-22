@@ -21,13 +21,29 @@ namespace Momoka.Tests
                 page.Setup("电影", existing: true); await page.Choose();
                 Check.Equal(0, page.Navigations); Check.Equal(1, page.Refreshes);
             });
-            Test("电视剧真正新增后跳转，取消弹窗与删除季不跳", async () =>
+            Test("电视剧关闭选季不刷新详情，已有订阅也能立即重开", async () =>
+            {
+                foreach (var existing in new[] { false, true })
+                {
+                    var page = new MoviePilotSubscriptionPage(); page.Setup("电视剧", existing);
+                    var opens = 0;
+                    page.Service.Pick = _ => { opens++; return Task.FromResult(MoviePilotSubscribeReport.Cancelled); };
+                    await page.Choose(); await page.Choose();
+                    Check.Equal(2, opens); Check.Equal(0, page.Refreshes); Check.Equal(0, page.Navigations);
+                    Check.Equal(0, page.MediaViewModel.Announces);
+                }
+            });
+            Test("电视剧真正新增后跳转，删除季或部分失败仍回读", async () =>
             {
                 var page = new MoviePilotSubscriptionPage(); page.Setup("电视剧");
                 page.Service.Pick = _ => { page.Service.Items = [page.Subscription(8)]; return Task.FromResult(Submitted()); };
                 await page.Choose(); Check.Equal(1, page.Navigations);
-                page.Setup("电视剧"); page.Service.Pick = _ => Task.FromResult(MoviePilotSubscribeReport.Cancelled);
+                var notices = page.MediaViewModel.Announces;
+                page.Setup("电视剧", existing: true);
+                page.Service.Pick = _ => Task.FromResult(new MoviePilotSubscribeReport(MoviePilotSubscribeReportKind.Failed,
+                    "部分失败", "匿名", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error));
                 await page.Choose(); Check.Equal(0, page.Navigations); Check.Equal(1, page.Refreshes);
+                Check.Equal(notices + 1, page.MediaViewModel.Announces);
                 page.Setup("电视剧", existing: true);
                 page.Service.Pick = _ => { page.Service.Items = []; return Task.FromResult(Submitted()); };
                 await page.Choose(); Check.Equal(0, page.Navigations); Check.Equal(1, page.Refreshes);
