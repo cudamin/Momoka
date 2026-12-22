@@ -171,12 +171,15 @@ function Get-ScreenLine([string]$RunDirectory) {
     # 归档里留下这一行，报告才说得出实屏证据拍在哪块屏上。
     $logs = Join-Path $RunDirectory 'logs'
     if (-not (Test-Path -LiteralPath $logs -PathType Container)) { return '' }
-    $log = @(Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1)
-    if (-not $log.Count) { return '' }
-    $line = @(Select-String -LiteralPath $log[0].FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction SilentlyContinue)
-    if (-not $line.Count) { return '' }
-    return ([string]$line[-1].Line -replace '^.*主窗口开在第', '主窗口开在第').Trim()
+    # 同一轮可能跨午夜，次日的日志通常没有开窗行。只在本轮目录内由新到旧查找。
+    $files = Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction Stop |
+        Sort-Object LastWriteTimeUtc, Name -Descending
+    foreach ($file in $files) {
+        $line = Select-String -LiteralPath $file.FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction Stop |
+            Select-Object -Last 1
+        if ($line) { return ([string]$line.Line -replace '^.*主窗口开在第', '主窗口开在第').Trim() }
+    }
+    return ''
 }
 
 function Read-ArchivedRun([string]$Directory) {
@@ -567,6 +570,18 @@ if ($Mode -eq 'selftest') {
     }
 
     # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
+    $overnight = Write-Report 'overnight' @('甲') @($true) ''
+    $early = Join-Path $overnight 'logs/app-20261222.log'
+    $late = Join-Path $overnight 'logs/app-20261223.log'
+    [IO.File]::WriteAllText($early, "[INFO] $primaryScreen", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($early, [datetime]::UtcNow.AddDays(-1))
+    [IO.File]::WriteAllText($late, '[INFO] 继续执行', $utf8)
+    $null = Invoke-RunCase 'after-midnight' $overnight 0 0
+    [IO.File]::WriteAllText($late, "[INFO] $primaryScreen`n[INFO] $otherScreen", $utf8)
+    $null = Invoke-RunCase 'after-midnight-wrong-screen' $overnight 0 1
+    Check ((Get-ScreenLine $overnight) -eq $otherScreen) '跨日后没有采用最近的开屏记录。'
+    $noScreen = Write-Report 'no-screen-info' @('甲') @($true) ''
+    $null = Invoke-RunCase 'no-screen-info' $noScreen 0 1
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $greenRun = Invoke-RunCase 'run-green' $green 0 0
     $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0
