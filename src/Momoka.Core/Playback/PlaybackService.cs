@@ -315,7 +315,7 @@ public sealed partial class PlaybackService(
     public Task SetPropertyAsync(string name, object? value)
     {
         if (name is "sid" or "sub-visibility" && _active is { } attempt)
-            Interlocked.Exchange(ref attempt.ExternalSubtitleSelection, 1);
+            attempt.FinishSubtitleSelection();
         var handle = _current;
         if (PlayingWithSvp && MpvSvp.BlocksCommand(["set", name,
             Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? ""])) return Task.CompletedTask;
@@ -504,7 +504,7 @@ public sealed partial class PlaybackService(
     {
         if (arguments.Length > 0 && (arguments[0] is "sub-add" or "sub-remove"
             || arguments.Length > 1 && arguments[1] is "sid" or "sub-visibility") && _active is { } attempt)
-            Interlocked.Exchange(ref attempt.ExternalSubtitleSelection, 1);
+            attempt.FinishSubtitleSelection();
         if (_current is not IPlayerControl control || PlayingWithSvp && MpvSvp.BlocksCommand(arguments)) return false;
         try { return await control.CommandAsync(arguments, CancellationToken.None).ConfigureAwait(false); }
         catch (Exception error)
@@ -516,7 +516,7 @@ public sealed partial class PlaybackService(
     /// <summary>One user selection, bound to the file that owned the menu before its first await.</summary>
     public async Task<IReadOnlyList<MpvTrack>?> SelectTrackAsync(bool audio, int? id)
     {
-        if (!audio && _active is { } attempt) Interlocked.Exchange(ref attempt.ExternalSubtitleSelection, 1);
+        if (!audio && _active is { } attempt) attempt.FinishSubtitleSelection();
         var handle = _current;
         var generation = Generation;
         if (handle is not IPlayerControl control || !handle.HasControlChannel) return null;

@@ -13,7 +13,7 @@ public sealed partial class PlaybackService
         if (scoped is not null && (fileGeneration is null || scoped.FileGeneration != fileGeneration)) return false;
         if (_active is { } attempt && (arguments[0] is "sub-add" or "sub-remove"
             || arguments.Length > 1 && arguments[1] is "sid" or "sub-visibility"))
-            Interlocked.Exchange(ref attempt.ExternalSubtitleSelection, 1);
+            attempt.FinishSubtitleSelection();
         try
         {
             if (!IsCurrent(handle, generation)) return false;

@@ -16,6 +16,7 @@ internal static partial class FnNasMediaTests
     {
         RegisterRecovery();
         RegisterVersionDurations();
+        RegisterSubtitleSwitch();
         RegisterDetailLists();
         RegisterContinueRemoval();
         Test("飞牛媒体：登录、媒体库命名和 token 失效后同身份恢复", () =>

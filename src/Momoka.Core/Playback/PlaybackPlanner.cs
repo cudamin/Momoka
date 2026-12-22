@@ -125,6 +125,7 @@ public sealed class PlaybackPlanner(
             AudioId = map.AudioId(tracks.AudioIndex),
             SubtitleId = externalSelection >= 0 ? null : map.SubtitleId(tracks.SubtitleIndex),
             SelectedExternalSubtitle = externalSelection >= 0 ? externalSubtitles[externalSelection] : null,
+            SubtitleLoad = connection.IsFnNas && externalSelection >= 0 ? new(externalSubtitles[externalSelection]) : null,
             SubtitlesDisabled = tracks.SubtitlesDisabled,
             ExternalSubtitles = externalSubtitles,
             SubtitleLanguage = subtitleConfig.LanguageList,
