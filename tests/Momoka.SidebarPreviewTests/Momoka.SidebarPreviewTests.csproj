@@ -11,7 +11,11 @@
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PosterHoverDwell.cs" Link="Production/PosterHoverDwell.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollGate.cs" Link="Production/HoverScrollGate.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/PhysicalCursorHit.cs" Link="Production/PhysicalCursorHit.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollSensor.cs" Link="Production/HoverScrollSensor.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/ICoverHoverHost.cs" Link="Production/ICoverHoverHost.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/CoverHoverSession.cs" Link="Production/CoverHoverSession.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/WinUiCoverHoverHost.cs" Link="Production/WinUiCoverHoverHost.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverMask.cs" Link="Production/HoverMask.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/MusicLibraryPage.Hover.cs" Link="Production/MusicLibraryPage.Hover.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PreviewScrollWatch.cs" Link="Production/PreviewScrollWatch.cs" />

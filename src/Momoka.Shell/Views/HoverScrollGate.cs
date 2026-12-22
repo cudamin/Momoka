@@ -18,11 +18,14 @@ internal sealed class HoverScrollGate
     internal bool IsBlocked => _blocked;
 
     /// <summary>内容在指针下方滚动：以当前物理坐标重新上锁，直到指针真的换了一个位置。</summary>
-    internal void Scrolled(int cursorX, int cursorY)
+    internal void Scrolled(int cursorX, int cursorY) => Scrolled(cursorX, cursorY, Environment.TickCount64);
+
+    /// <summary>可注入单调时钟的滚动上锁入口，供会话测试用可控时钟验证 180ms 落定窗口。</summary>
+    internal void Scrolled(int cursorX, int cursorY, long now)
     {
         _scrolledAt = (cursorX, cursorY);
         _blocked = true;
-        _scrolledAtTick = Environment.TickCount64;
+        _scrolledAtTick = now;
     }
 
     /// <summary>指针是否已从最近一次滚动时的位置移开；移开后解除闸门。</summary>

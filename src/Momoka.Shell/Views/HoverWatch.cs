@@ -1,6 +1,5 @@
-using Microsoft.UI;
 using Microsoft.UI.Dispatching;
-using Momoka.Shell.Interop;
+using Microsoft.UI.Xaml;
 using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
@@ -88,11 +87,8 @@ internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal)
     /// </summary>
     internal bool Probe()
     {
-        if (target.XamlRoot is not { Content: UIElement content } root) return false;
-        if (target.ActualWidth <= 0 || target.ActualHeight <= 0) return false;
-        if (Host(root) == IntPtr.Zero || root.RasterizationScale <= 0) return false;
+        if (!PhysicalCursorHit.TryReadBounds(target, out var bounds)) return false;
 
-        var bounds = Bounds(content);
         var centre = new Point(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
         var beyond = new Point(centre.X + bounds.Width, centre.Y + bounds.Height);
 
@@ -142,27 +138,13 @@ internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal)
         // 有菜单开着就先不收。更多那颗按钮的菜单弹在卡片外面，指针一进菜单就已经不在卡片上了，而把按钮从
         // 它自己弹出来的菜单底下撤掉，看着像是点歪了。工具提示不算：它是指针停在按钮上才有的，指针本来就
         // 还在卡片上，而它一开就停表反倒会让真正的离开又没人管。
+        // 这里仍要拆出 root 只为把菜单筛掉；边界与物理光标换算是共用 helper 的单一实现。
+        _ = content;
         if (MenuOpen(root)) return true;
 
-        var handle = Host(root);
-        if (handle == IntPtr.Zero) return true;
-
-        if (!Native.GetCursorPos(out var cursor)) return true;
-        if (!Native.ScreenToClient(handle, ref cursor)) return true;
-
-        // Win32 answers in physical pixels and every layout question here is in logical ones. The island
-        // fills the client area, so the client origin and the island root's origin are the same point —
-        // the same conversion the player's chrome makes for the same reason.
-        var scale = root.RasterizationScale;
-        if (scale <= 0) scale = 1;
-
-        return Bounds(content).Contains(new Point(cursor.X / scale, cursor.Y / scale));
+        // 读不到几何或光标时按「还在」处理；只有确实量到且不在目标上才收起。
+        return !PhysicalCursorHit.TryRead(target, out var over, out _) || over;
     }
-
-    /// <summary>The target's rectangle in the island root's coordinates, in logical pixels.</summary>
-    private Rect Bounds(UIElement content) => target
-        .TransformToVisual(content)
-        .TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
 
     /// <summary>
     /// Menus and dialogs hold their anchors open. Tooltips and hover previews keep polling their own bounds.
@@ -175,15 +157,5 @@ internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal)
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// The window the island lives in, asked of the island rather than passed in: a card is created by a
-    /// <c>DataTemplate</c> two pages deep and has nothing to be handed a window by.
-    /// </summary>
-    private static IntPtr Host(XamlRoot root)
-    {
-        var id = root.ContentIslandEnvironment?.AppWindowId;
-        return id is { } window ? Win32Interop.GetWindowFromWindowId(window) : IntPtr.Zero;
     }
 }

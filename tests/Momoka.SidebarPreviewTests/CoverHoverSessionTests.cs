@@ -1,0 +1,861 @@
+using Momoka.Shell.Views;
+
+namespace Momoka.Tests;
+
+internal static partial class Program
+{
+    private static (MemoryCoverHoverHost Host, CoverHoverSession Session) NewHoverSession(
+        int cursorX = 20, int cursorY = 30, bool supportsPreview = true)
+    {
+        var host = new MemoryCoverHoverHost { Cursor = (cursorX, cursorY) };
+        return (host, host.CreateSession(supportsPreview));
+    }
+
+    private static void RegisterCoverHoverSessionTests()
+    {
+        Test("悬停会话：静止499ms不弹预览，500ms触发一次", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(500L, host.DwellDelayMs);
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.True(host.LastVisualHovered);
+            Assert.False(host.LastVisualSnap, "普通进入应保留淡入");
+
+            host.Clock = 499;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(1L, host.DwellDelayMs);
+
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+
+            // 就绪后重复到点回调不得再次请求打开预览。
+            session.OnDwellTimerElapsed();
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：横纵移动重计500ms，同坐标重复事件不延后", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 0;
+            session.OnPointerEntered(isMouse: true);
+            Assert.Equal(1, host.DwellStarts);
+
+            host.Clock = 200;
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(2, host.DwellStarts);
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            // 同坐标重复移动不重开计时。
+            host.Clock = 400;
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(2, host.DwellStarts);
+
+            host.Clock = 600;
+            host.Cursor = (21, 31);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(3, host.DwellStarts);
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            host.Clock = 1099;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.Equal(1L, host.DwellDelayMs);
+
+            host.Clock = 1100;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：超32位长运行时间按64位单调时钟计时不溢出", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 3_000_000_000L;
+            session.OnPointerEntered(isMouse: true);
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            host.Clock += 499;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(1L, host.DwellDelayMs);
+
+            host.Clock += 1;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：移出封面区到标题区取消并复位，回到封面重新计时", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 250;
+
+            host.Cursor = (20, 130);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered, "指针仍在卡片根内应保留遮罩");
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+
+            host.Clock = 900;
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.False(session.IsDwellPending, "离开封面区后固定不动不得开始计时");
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Cursor = (20, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：触控与触控笔事件不启动悬停与静止计时", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: false);
+            Assert.False(session.Hovered);
+            Assert.False(session.IsDwellPending);
+            Assert.Equal(0, host.Visuals.Count);
+            Assert.Equal(0, host.DwellStarts);
+
+            session.OnPointerMoved(isMouse: false, anyMouseButtonPressed: false);
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 200;
+            session.OnPointerMoved(isMouse: false, anyMouseButtonPressed: false);
+            Assert.True(host.DwellRunning, "触控笔移动不应打断鼠标计时");
+            Assert.Equal(1, host.DwellStarts);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：滚动经过静止指针立即落定遮罩，停止后不自行计时，真实移动后重新500ms", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 0;
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered, "滚动经过封面应立即可见遮罩");
+            Assert.True(host.LastVisualSnap, "滚动露出的遮罩必须跳过淡入直接落定");
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.True(host.Gate.IsBlocked);
+
+            host.Clock = 100;
+            session.OnSurfaceScrolled();
+            Assert.Equal(1, host.Visuals.Count, "连续滚动帧遮罩已落定时不空刷动画");
+            session.OnPointerEntered(isMouse: true);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+
+            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            {
+                host.Clock += 100;
+                session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+                session.OnPointerEntered(isMouse: true);
+                host.FireDwellTimer();
+            }
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.Equal(1, host.Visuals.Count);
+
+            host.Clock += 1000;
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            host.Clock += 499;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(1L, host.DwellDelayMs);
+
+            host.Clock += 1;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：滚动中真实移动后下一帧重新上锁并取消计时，再次移动才恢复", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 0;
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered);
+            Assert.Equal(1, host.Visuals.Count);
+
+            host.Clock = 10;
+            host.Cursor = (26, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered, "滚动中遮罩仍随指针保留");
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+
+            host.Clock += 600;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered);
+            Assert.False(session.IsDwellPending, "滚动停止后未再移动的指针不得重新计时");
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Cursor = (27, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：已悬停时滚动只取消计时并落定遮罩，停止后需再次移动", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 0;
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(host.LastVisualSnap);
+
+            host.Clock = 200;
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered, "滚动开始应保留遮罩");
+            Assert.False(session.IsDwellPending, "滚动开始应取消静止计时");
+            Assert.False(host.DwellRunning);
+            Assert.Equal(2, host.Visuals.Count);
+            Assert.True(host.LastVisualSnap, "滚动时保留的遮罩应直接落定");
+
+            host.Clock += 400;
+            session.OnSurfaceScrolled();
+            Assert.Equal(2, host.Visuals.Count, "滚动持续帧不再重复落定");
+
+            host.Clock += 1000;
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Cursor = (20, 31);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：180ms滚动落定窗口内离卡直接落定，窗口过后恢复普通淡出", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 1000;
+            session.OnPointerEntered(isMouse: true);
+            Assert.False(host.LastVisualSnap);
+            session.OnSurfaceScrolled();
+            Assert.Equal(2, host.Visuals.Count);
+            Assert.True(host.LastVisualSnap);
+
+            // 窗口内（含指针轻微抖动）的离卡收起必须直接落定。
+            host.Cursor = (21, 31);
+            host.Clock = 1100;
+            session.OnWatchLeave();
+            Assert.False(session.Hovered);
+            Assert.Equal(3, host.Visuals.Count);
+            Assert.False(host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap);
+
+            // 窗口边缘 180ms 仍算窗口内，181ms 恢复普通淡出。
+            var (edgeHost, edgeSession) = NewHoverSession();
+            edgeHost.Clock = 0;
+            edgeSession.OnPointerEntered(isMouse: true);
+            edgeSession.OnSurfaceScrolled();
+            edgeHost.Clock = 180;
+            edgeHost.Cursor = (500, 500);
+            edgeSession.OnWatchLeave();
+            Assert.True(edgeHost.LastVisualSnap, "180ms 边界仍属滚动落定窗口");
+
+            var (afterHost, afterSession) = NewHoverSession();
+            afterHost.Clock = 0;
+            afterSession.OnPointerEntered(isMouse: true);
+            afterSession.OnSurfaceScrolled();
+            afterHost.Clock = 181;
+            afterHost.Cursor = (500, 500);
+            afterSession.OnWatchLeave();
+            Assert.False(afterHost.LastVisualSnap, "窗口过后应恢复普通淡出");
+        });
+
+        Test("悬停会话：滚动闸门未放行时补发进入/移动维持遮罩，离开事件按物理光标仲裁", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.Clock = 10;
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered);
+            host.Gate.Scrolled(20, 30, host.Clock);
+            Assert.True(host.Gate.IsBlocked);
+
+            session.OnPointerExited(eventPositionInsideRoot: true);
+            Assert.True(session.Hovered, "气泡冒出的退出事件坐标仍在封面内时不得收起");
+
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.True(session.Hovered, "滚动锁住且物理光标仍在卡片根上时不得收起");
+
+            host.Gate.Scrolled(500, 500, host.Clock);
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(session.Hovered, "物理光标已不在卡片上时应正常收起");
+            Assert.False(host.LastVisualHovered);
+
+            // 闸门锁在卡外时，补发的离开事件不再被物理光标守卫拦下。
+            var (outsideHost, outsideSession) = NewHoverSession();
+            outsideSession.OnPointerEntered(isMouse: true);
+            outsideHost.Gate.Scrolled(500, 500, outsideHost.Clock);
+            outsideHost.Cursor = (500, 500);
+            outsideSession.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(outsideSession.Hovered);
+        });
+
+        Test("悬停会话：预览打开后离开进入180ms宽限，进面板取消，再离开重新宽限，到点收起", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.Equal(1, host.RequestedOpenPreviews);
+            session.OnPreviewOpened();
+            Assert.True(session.IsPreviewOpen);
+
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(session.Hovered);
+            Assert.True(session.IsPreviewOpen, "离开后先给 180ms 宽限，不立即收起");
+            Assert.True(host.CloseGraceRunning);
+            Assert.Equal(1, host.CloseGraceStarts);
+            Assert.Equal(180L, host.CloseGraceDelayMs);
+            Assert.Equal(0, host.RequestedClosePreviews.Count);
+
+            session.OnPreviewHoverChanged(hovered: true);
+            Assert.True(session.IsPreviewHovered);
+            Assert.False(host.CloseGraceRunning, "指针进入预览面板应取消收起宽限");
+
+            session.OnPreviewHoverChanged(hovered: false);
+            Assert.False(session.IsPreviewHovered);
+            Assert.True(host.CloseGraceRunning);
+            Assert.Equal(2, host.CloseGraceStarts);
+            Assert.Equal(180L, host.CloseGraceDelayMs);
+
+            host.FireCloseGraceTimer();
+            Assert.False(session.IsPreviewOpen);
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.False(host.LastCloseImmediate, "宽限到点走普通关闭而非立即关闭");
+            Assert.False(host.CloseGraceRunning);
+        });
+
+        Test("悬停会话：宽限期间回到封面取消收起，已开预览不被误关", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.True(host.CloseGraceRunning);
+            Assert.True(session.IsPreviewOpen);
+
+            host.Clock += 50;
+            host.Cursor = (20, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered, "回到封面应恢复悬停");
+            Assert.False(host.CloseGraceRunning, "回到封面应取消收起宽限");
+            Assert.True(session.IsPreviewOpen);
+            Assert.Equal(0, host.RequestedClosePreviews.Count);
+            Assert.False(session.IsDwellPending, "预览已开时不再启动新的静止计时");
+        });
+
+        Test("悬停会话：操作按钮上保留遮罩并取消计时，离开按钮后重新等500ms", () =>
+        {
+            var (host, session) = NewHoverSession();
+            host.ActionButtonBounds = (50, 50, 20, 20);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered);
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+
+            host.Cursor = (60, 60);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered, "停在按钮上仍应保留遮罩与按钮");
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+
+            for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
+            {
+                host.Clock += 100;
+                session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+                session.OnPointerEntered(isMouse: true);
+                host.FireDwellTimer();
+            }
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.Hovered);
+            Assert.Equal(1, host.Visuals.Count);
+
+            host.Cursor = (20, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(500L, host.DwellDelayMs);
+            host.Clock += 499;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            host.Clock += 1;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：直接停在操作按钮进入不计时，按钮收起或未设置时照常悬浮", () =>
+        {
+            var (directHost, directSession) = NewHoverSession(60, 60);
+            directHost.ActionButtonBounds = (50, 50, 20, 20);
+            directSession.OnPointerEntered(isMouse: true);
+            Assert.True(directSession.Hovered, "直接进入操作按钮仍应显示遮罩");
+            Assert.False(directSession.IsDwellPending);
+            Assert.False(directHost.DwellRunning);
+            directHost.Clock += 1000;
+            directSession.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(0, directHost.RequestedOpenPreviews);
+
+            var (plainHost, plainSession) = NewHoverSession(60, 60);
+            plainSession.OnPointerEntered(isMouse: true);
+            Assert.True(plainSession.IsDwellPending && plainHost.DwellRunning);
+            plainHost.Clock = 500;
+            plainHost.FireDwellTimer();
+            Assert.True(plainSession.IsDwellReady);
+            Assert.Equal(1, plainHost.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：计时到点按物理光标复核新坐标与按钮/离开", () =>
+        {
+            // 到点时指针已移到新坐标但事件未到：重新按新坐标计时 500ms。
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Cursor = (21, 30);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.True(session.IsDwellPending);
+            Assert.Equal(500L, host.DwellDelayMs);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Clock = 990;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(10L, host.DwellDelayMs);
+            host.Clock = 1000;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+
+            // 到点时指针已在操作按钮上：取消并保持遮罩。
+            var (buttonHost, buttonSession) = NewHoverSession();
+            buttonHost.ActionButtonBounds = (50, 50, 20, 20);
+            buttonSession.OnPointerEntered(isMouse: true);
+            buttonHost.Cursor = (60, 60);
+            buttonHost.Clock = 500;
+            buttonHost.FireDwellTimer();
+            Assert.False(buttonSession.IsDwellPending);
+            Assert.False(buttonSession.IsDwellReady);
+            Assert.False(buttonHost.DwellRunning);
+            Assert.Equal(0, buttonHost.RequestedOpenPreviews);
+            Assert.True(buttonSession.Hovered);
+
+            // 到点时物理光标已不在封面上：取消计时。
+            var (leftHost, leftSession) = NewHoverSession();
+            leftSession.OnPointerEntered(isMouse: true);
+            leftHost.Cursor = (500, 500);
+            leftHost.Clock = 500;
+            leftHost.FireDwellTimer();
+            Assert.False(leftSession.IsDwellPending);
+            Assert.False(leftSession.IsDwellReady);
+            Assert.Equal(0, leftHost.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：按压抑制取消计时并关闭预览，释放与移动不解除，真离开才复位", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.IsDwellPending);
+
+            session.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            Assert.True(session.IsPressed);
+            Assert.True(session.IsSuppressed);
+            Assert.False(session.IsDwellPending);
+            Assert.False(session.IsDwellReady);
+            Assert.False(host.DwellRunning);
+
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsPressed);
+            Assert.False(session.IsDwellPending);
+
+            host.Clock += 600;
+            session.OnPointerReleased();
+            Assert.False(session.IsPressed);
+            Assert.True(session.IsSuppressed, "释放后抑制仍持续到真正离开封面");
+
+            host.Cursor = (22, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(session.Hovered);
+            Assert.False(session.IsSuppressed, "真正离开封面后解除抑制");
+            Assert.False(session.IsPressed);
+
+            host.Cursor = (20, 30);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.IsDwellPending);
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：按压同时立即关闭已打开的预览", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+            Assert.True(session.IsPreviewOpen);
+
+            session.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            Assert.False(session.IsPreviewOpen);
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.True(host.LastCloseImmediate, "按压应立即关闭预览");
+            Assert.True(session.IsPressed && session.IsSuppressed);
+
+            session.OnPointerReleased();
+            session.OnPointerPressed(isPrimaryOrSuppressingPress: false);
+            Assert.False(session.IsPressed, "非主按键的无效按压不进入抑制");
+        });
+
+        Test("悬停会话：按住鼠标移动立即抑制，抑制后移动不再计时", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.IsDwellPending);
+
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: true);
+            Assert.True(session.IsSuppressed);
+            Assert.False(session.IsPressed, "按住移动不进入按压外观只抑制静止计时");
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+
+            host.Clock += 600;
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.False(session.IsDwellPending);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(session.IsSuppressed);
+        });
+
+        Test("悬停会话：另一浮层开着时不弹预览，到点复核取消，关闭后照常", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.AnotherPopupOpen = true;
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellPending);
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.Hovered);
+
+            host.AnotherPopupOpen = false;
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.IsDwellPending);
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("悬停会话：异步补读返回后CanCommitPendingPreview逐项复核", () =>
+        {
+            (MemoryCoverHoverHost Host, CoverHoverSession Session) Ready()
+            {
+                var host = new MemoryCoverHoverHost { Cursor = (20, 30) };
+                var session = host.CreateSession();
+                session.OnPointerEntered(isMouse: true);
+                host.Clock = 500;
+                host.FireDwellTimer();
+                return (host, session);
+            }
+
+            var (baseHost, baseSession) = Ready();
+            Assert.True(baseHost.RequestedOpenPreviews == 1);
+            Assert.True(baseSession.CanCommitPendingPreview(), "静止就绪且条件齐全应允许提交");
+
+            var (hoveredHost, hoveredSession) = Ready();
+            hoveredHost.Cursor = (500, 500);
+            hoveredSession.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.False(hoveredSession.CanCommitPendingPreview(), "已离开封面不得打开");
+
+            var (notReadyHost, notReadySession) = NewHoverSession();
+            notReadySession.OnPointerEntered(isMouse: true);
+            Assert.False(notReadySession.CanCommitPendingPreview(), "尚未静止满500ms不得打开");
+            _ = notReadyHost;
+
+            var (pressedHost, pressedSession) = Ready();
+            pressedSession.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            Assert.False(pressedSession.CanCommitPendingPreview(), "按压抑制期间不得打开");
+            _ = pressedHost;
+
+            var (openHost, openSession) = Ready();
+            openSession.OnPreviewOpened();
+            Assert.False(openSession.CanCommitPendingPreview(), "预览已打开不得重复打开");
+            _ = openHost;
+
+            var (ineligibleHost, ineligibleSession) = Ready();
+            ineligibleHost.PreviewAllowed = false;
+            Assert.False(ineligibleSession.CanCommitPendingPreview(), "无预览资格不得打开");
+
+            var (popupHost, popupSession) = Ready();
+            popupHost.AnotherPopupOpen = true;
+            Assert.False(popupSession.CanCommitPendingPreview(), "另一浮层开着不得打开");
+            popupHost.AnotherPopupOpen = false;
+            Assert.True(popupSession.CanCommitPendingPreview());
+
+            var (buttonHost, buttonSession) = Ready();
+            buttonHost.ActionButtonBounds = (50, 50, 20, 20);
+            buttonHost.Cursor = (60, 60);
+            Assert.False(buttonSession.CanCommitPendingPreview(), "移上操作按钮不得打开");
+            buttonHost.Cursor = (20, 30);
+            Assert.True(buttonSession.CanCommitPendingPreview());
+
+            var (scrollHost, scrollSession) = Ready();
+            scrollHost.Gate.Scrolled(20, 30, scrollHost.Clock);
+            Assert.False(scrollSession.CanCommitPendingPreview(), "滚动闸门锁住时不得打开");
+            scrollHost.Cursor = (21, 30);
+            Assert.True(scrollSession.CanCommitPendingPreview(), "物理指针移动解除闸门后恢复提交");
+        });
+
+        Test("悬停会话：滚动开始立即关闭已开预览并保留遮罩", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+            Assert.True(session.IsPreviewOpen);
+
+            session.OnSurfaceScrolled();
+            Assert.False(session.IsPreviewOpen);
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.True(host.LastCloseImmediate, "滚动时已开预览应立即关闭");
+            Assert.True(session.Hovered, "滚动仍保留遮罩");
+            Assert.True(host.LastVisualSnap);
+            Assert.False(session.IsDwellPending);
+            Assert.False(host.DwellRunning);
+        });
+
+        Test("悬停会话：换卡ResetForCardChange立即关预览、清抑制并重接滚动监听", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+            Assert.True(session.Hovered && session.IsPreviewOpen);
+
+            var scrolledBefore = host.ScrollWatches;
+            var watchesBefore = host.WatchLeaves;
+            session.ResetForCardChange();
+            Assert.False(session.Hovered);
+            Assert.False(session.IsPreviewOpen);
+            Assert.False(session.IsPressed);
+            Assert.False(session.IsDwellPending);
+            Assert.False(session.IsDwellReady);
+            Assert.False(session.IsSuppressed);
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.True(host.LastCloseImmediate);
+            Assert.True(host.WatchLeaves > watchesBefore);
+            Assert.Equal(scrolledBefore + 1, host.ScrollWatches);
+            Assert.False(host.LastVisualHovered);
+            Assert.False(host.LastVisualSnap);
+
+            host.Clock += 100;
+            host.Cursor = (20, 30);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && session.IsDwellPending);
+            host.Clock += 500;
+            host.FireDwellTimer();
+            Assert.Equal(2, host.RequestedOpenPreviews);
+
+            var (pressHost, pressSession) = NewHoverSession();
+            pressSession.OnPointerEntered(isMouse: true);
+            pressSession.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            Assert.True(pressSession.IsPressed && pressSession.IsSuppressed);
+            pressSession.ResetForCardChange();
+            Assert.False(pressSession.IsPressed);
+            Assert.False(pressSession.IsSuppressed);
+            Assert.False(pressHost.LastVisualHovered);
+        });
+
+        Test("悬停会话：离树Detach完整清理，所有后续输入被忽略", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+            Assert.True(session.IsAttached);
+
+            session.Detach();
+            Assert.False(session.IsAttached);
+            Assert.False(session.Hovered);
+            Assert.False(session.IsPreviewOpen);
+            Assert.False(session.IsPressed);
+            Assert.False(session.IsDwellPending);
+            Assert.False(session.IsDwellReady);
+            Assert.False(session.IsSuppressed);
+            Assert.Equal(1, host.ScrollStops);
+            Assert.True(host.WatchLeaves > 0);
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.True(host.LastCloseImmediate);
+            Assert.False(host.LastVisualHovered);
+            Assert.False(host.DwellRunning);
+            Assert.False(host.CloseGraceRunning);
+
+            var visuals = host.Visuals.Count;
+            var opens = host.RequestedOpenPreviews;
+            var closes = host.RequestedClosePreviews.Count;
+            var timerStarts = host.DwellStarts;
+            var scrollStops = host.ScrollStops;
+            session.OnPointerEntered(isMouse: true);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: true);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            session.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            session.OnPointerReleased();
+            session.OnSurfaceScrolled();
+            session.OnDwellTimerElapsed();
+            session.OnCloseGraceTimerElapsed();
+            session.OnWatchLeave();
+            session.OnPreviewHoverChanged(hovered: true);
+            session.OnPreviewClosedExternally();
+            session.OnPreviewOpened();
+            session.SuppressAndClosePreview();
+            session.ResetForCardChange();
+            session.Detach();
+
+            Assert.Equal(visuals, host.Visuals.Count);
+            Assert.Equal(opens, host.RequestedOpenPreviews);
+            Assert.Equal(closes, host.RequestedClosePreviews.Count);
+            Assert.Equal(timerStarts, host.DwellStarts);
+            Assert.Equal(scrollStops, host.ScrollStops);
+            Assert.False(session.Hovered);
+            Assert.False(session.IsAttached);
+        });
+
+        Test("悬停会话：仅遮罩模式不启动静止计时、不请求预览，但保留滚动同步", () =>
+        {
+            var (host, session) = NewHoverSession(supportsPreview: false);
+            Assert.False(session.SupportsPreview);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered);
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(session.IsDwellPending);
+            Assert.Equal(0, host.DwellStarts);
+
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: true);
+            session.OnPointerPressed(isPrimaryOrSuppressingPress: true);
+            session.OnDwellTimerElapsed();
+            session.SuppressAndClosePreview();
+            Assert.False(session.IsPressed);
+            Assert.False(session.IsSuppressed);
+            Assert.Equal(0, host.DwellStarts);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.Equal(0, host.RequestedClosePreviews.Count);
+
+            host.Cursor = (500, 500);
+            session.OnSurfaceScrolled();
+            Assert.False(session.Hovered);
+            Assert.False(host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap);
+
+            host.Cursor = (20, 30);
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered);
+            Assert.True(host.LastVisualSnap);
+            Assert.Equal(0, host.DwellStarts);
+        });
+
+        Test("悬停会话：预览悬停进出状态与外部关闭清理宽限", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            session.OnPreviewOpened();
+
+            session.OnPreviewHoverChanged(hovered: true);
+            Assert.True(session.IsPreviewHovered);
+            session.OnPreviewHoverChanged(hovered: false);
+            Assert.False(session.IsPreviewHovered);
+            Assert.False(host.CloseGraceRunning, "指针仍在卡片上时不启动预览收起宽限");
+
+            host.Cursor = (500, 500);
+            session.OnPointerExited(eventPositionInsideRoot: false);
+            Assert.True(host.CloseGraceRunning, "离开卡片后进入预览收起宽限");
+            session.OnPreviewClosedExternally();
+            Assert.False(session.IsPreviewOpen);
+            Assert.False(session.IsPreviewHovered);
+            Assert.False(host.CloseGraceRunning, "外部关闭应清理收起宽限");
+            Assert.Equal(0, host.RequestedClosePreviews.Count);
+        });
+    }
+}

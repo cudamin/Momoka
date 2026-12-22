@@ -62,11 +62,16 @@ internal static class HoverMotionTests
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
+            var hit = Read("src/Momoka.Shell/Views/PhysicalCursorHit.cs");
             Assert.Contains("Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);", source);
             Assert.Contains("e.Pointer.PointerDeviceType != PointerDeviceType.Mouse", source);
             Assert.Contains("HoverScrollSensor.TryReadPointerOver(Art, out position)", source);
-            Assert.Contains("target.TransformToVisual(content)", sensor);
-            Assert.Contains("position = (cursor.X, cursor.Y);", sensor);
+            // 物理光标命中统一由单一 WinUI helper 换算（DPI 缩放与视觉树脱离兜底），传感器只转发。
+            Assert.Contains("PhysicalCursorHit.TryReadOver(target, out position)", sensor);
+            Assert.Contains("target.TransformToVisual(content)", hit);
+            Assert.Contains("position = (cursor.X, cursor.Y);", hit);
+            Assert.Contains("root.RasterizationScale", hit);
+            Assert.Contains("catch (ArgumentException)", hit);
             var tickStart = source.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
             var tickEnd = source.IndexOf("private void OpenPreview(", tickStart, StringComparison.Ordinal);
             var tick = source[tickStart..tickEnd];
@@ -249,7 +254,8 @@ internal static class HoverMotionTests
             Assert.Contains("internal static bool ScrollingRecently()", sensor);
             Assert.Contains("HoverScrollGate.Shared.ScrolledWithin(Environment.TickCount64, ScrollSnapWindowMs)", sensor);
             Assert.Contains("TryReadPointerOver(FrameworkElement target", sensor);
-            Assert.Contains("target.TransformToVisual(content)", sensor);
+            Assert.Contains("PhysicalCursorHit.TryReadOver(target, out position)", sensor);
+            Assert.DoesNotContain("TransformToVisual", sensor);
             Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
             var scrollWatch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
             Assert.Contains("case ScrollViewer viewer:", scrollWatch);
@@ -277,15 +283,23 @@ internal static class HoverMotionTests
             Assert.Contains("HoverMask.Detach(shade)", page);
             Assert.Contains("{ XamlRoot: null }", page);
             var mask = Read("src/Momoka.Shell/Views/HoverMask.cs");
+            var session = Read("src/Momoka.Shell/Views/CoverHoverSession.cs");
             Assert.Contains("internal const double ShadeOpacity = 0.78;", mask);
-            Assert.Contains("new PreviewScrollWatch(shade, OnSurfaceScrolled)", mask);
-            Assert.Contains("HoverScrollSensor.Scrolled();", mask);
-            Assert.Contains("HoverScrollSensor.AllowsPointer()", mask);
-            Assert.Contains("HoverScrollSensor.TryReadPointerOver(_target, out _)", mask);
-            Assert.Contains("_shade.Opacity = up ? ShadeOpacity : 0;", mask);
+            // 遮罩行为改由无 UI 依赖的 CoverHoverSession（仅遮罩模式）驱动，HoverMask 只转发与落暗罩；
+            // 原来的 HoverScrollSensor 滚动闸门／物理命中检查由会话接线与直接编译行为测试承接。
+            Assert.Contains("new CoverHoverSession(host, supportsPreview: false)", mask);
+            Assert.Contains("scrollAnchor: shade,", mask);
+            Assert.Contains("_session.OnPointerEntered(", mask);
+            Assert.Contains("_session.OnPointerExited(inside)", mask);
+            Assert.Contains("_shade.Opacity = hovered ? ShadeOpacity : 0;", mask);
             Assert.Contains("target.PointerEntered += OnPointerEntered;", mask);
             Assert.Contains("target.PointerExited += OnPointerExited;", mask);
             Assert.Contains("point.X >= 0 && point.Y >= 0 && point.X < _target.ActualWidth", mask);
+            Assert.DoesNotContain("TransformToVisual", mask);
+            Assert.DoesNotContain("GetCursorPos", mask);
+            Assert.Contains("_scrollGate.Scrolled(cursor.X, cursor.Y, _host.Now)", session);
+            Assert.Contains("_scrollGate.Allows(cursor.X, cursor.Y)", session);
+            Assert.Contains("_scrollGate.ScrolledWithin(_host.Now, ScrollSnapWindowMs)", session);
         });
 
         Test("悬停交互：指针按下和所有动作统一抑制，鼠标点击焦点不改变封面尺寸", () =>
