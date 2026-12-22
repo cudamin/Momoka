@@ -20,9 +20,9 @@ internal static partial class SettingsTests
 
         Test("媒体库封面设置：五套预设往返保存，关闭覆盖仍保留选择", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-home-cover-settings").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var store = new SettingsStore(new AppPaths(directory), Protector);
                 foreach (var preset in new[]
                 {
@@ -46,7 +46,6 @@ internal static partial class SettingsTests
                     Assert.Equal(preset, disabled.Ui.HomeLibraryCoverPreset);
                 }
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
 
         Test("媒体库封面设置：空值、未知和已退役预设回到叠卡，不改变开关", () =>

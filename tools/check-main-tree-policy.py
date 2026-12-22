@@ -86,6 +86,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "缺少必需实证标为未验证", "说明阻碍和补验入口", "所有必需测试须在本次代码上通过，并提供对应实证，才算完成交付",
              "未编写、未执行、跳过或失败都阻断交付", "不能免测"),
         ),
+        "规则执行表": (
+            ("测试临时目录", "FixtureDirectory", "check-main-tree-policy.py", "TestHarnessTests"),
+        ),
         "按改动内容查阅规则": (
             ("架构与代码规范", "docs/rules/架构与代码规范.md"),
             ("安全与凭据", "docs/rules/安全与凭据.md"),
@@ -758,6 +761,35 @@ def validate_version_and_payload(root: Path) -> None:
                     raise ValueError(f"approved-payload.json sha256 mismatch for {source}")
 
 
+# 真实事故既有 Directory.Delete(root, true)，也有 DirectoryInfo.Delete(recursive: true)。
+RECURSIVE_FIXTURE_DELETE = re.compile(
+    r"(?:\bDirectory\s*\.\s*Delete\s*\([^;{}]*?,\s*|\.\s*Delete\s*\(\s*)"
+    r"(?:recursive\s*:\s*)?true\s*\)")
+
+
+CS_NON_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"', re.S)
+
+
+def validate_fixture_cleanup(root: Path, nested: set[Path]) -> None:
+    tests = root / "tests"
+    for current, directories, files in os.walk(tests):
+        directories[:] = [name for name in directories if name not in SKIP_DIRS
+                          and not name.startswith("work-") and Path(current) / name not in nested]
+        for name in sorted(files):
+            path = Path(current) / name
+            if path.suffix != ".cs":
+                continue
+            source = path.read_text(encoding="utf-8-sig")
+            code = CS_NON_CODE.sub(lambda m: " " + "\n" * m[0].count("\n"), source)
+            for match in RECURSIVE_FIXTURE_DELETE.finditer(code):
+                if (path == tests / "Momoka.Tests" / "FixtureDirectory.cs"
+                        and match[0] == "Directory.Delete(holding, recursive: true)"):
+                    continue
+                line = code.count("\n", 0, match.start()) + 1
+                raise ValueError(f"{path.relative_to(root).as_posix()}:{line}: use FixtureDirectory with using "
+                                 "instead of recursive test cleanup (Windows Recycle Bin)")
+
+
 def validate_sources(root: Path) -> None:
     """Enforce the structural rules that used to live only in prose."""
     root = root.resolve()
@@ -770,6 +802,7 @@ def validate_sources(root: Path) -> None:
             continue
         if "-" in version:
             raise ValueError(f"prerelease package is not allowed: {relative}: {include} {version}")
+    validate_fixture_cleanup(root, nested)
     validate_project_layering(root, nested)
     validate_version_and_payload(root)
     for path in sorted(root.iterdir()):
@@ -1012,6 +1045,26 @@ def self_test(texts: dict[str, str]) -> int:
         target.write_text("# Official evidence and Gallery source map\n", encoding="utf-8")
 
     source_fixture(retired_gallery_map)
+
+    with tempfile.TemporaryDirectory() as directory:
+        fixture = Path(directory)
+        source = fixture / "tests" / "Momoka.Tests" / "SelfCheckTests.cs"
+        source.parent.mkdir(parents=True)
+        source.write_text('Directory.Delete(link); using var root = new FixtureDirectory(); // dir.Delete(true);\n'
+                          'var example = "Directory.Delete(root, true)";', encoding="utf-8")
+        validate_sources(fixture)
+        for command in ("Directory.Delete(root, recursive: true);", "Directory.Delete(_root, true);",
+                        "System.IO.Directory.Delete(\n Root, recursive:true);", "dir.Delete(recursive: true);",
+                        "dir.Delete(true);", "Directory.Delete(root, /* recursively */ true);"):
+            source.write_text(command, encoding="utf-8")
+            try:
+                validate_sources(fixture)
+            except ValueError as error:
+                if "SelfCheckTests.cs:1" not in str(error) or "FixtureDirectory" not in str(error):
+                    raise
+                rejected += 1
+            else:
+                raise AssertionError(f"recursive fixture cleanup passed: {command}")
 
     def dangerous_cleanup_example(fixture: Path) -> None:
         (fixture / ".claude" / "skills" / "example").mkdir(parents=True)

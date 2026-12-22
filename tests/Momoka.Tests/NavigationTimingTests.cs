@@ -198,10 +198,10 @@ internal static class NavigationTimingTests
 
         Test("导航计时文件 sink：每行一个 JSON 且只含匿名阶段字段", () =>
         {
-            var directory = Path.Combine(Path.GetTempPath(), "momoka-navigation-timing-" + Guid.NewGuid().ToString("N"));
-            var path = Path.Combine(directory, "navigation-timing.ndjson");
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
+                var path = Path.Combine(directory, "navigation-timing.ndjson");
                 using (var sink = new NavigationTimingFileSink(path))
                 {
                     var recorder = new NavigationTimingRecorder(sink);
@@ -228,10 +228,6 @@ internal static class NavigationTimingTests
                     || line.Contains("token", StringComparison.OrdinalIgnoreCase)
                     || line.Contains("server", StringComparison.OrdinalIgnoreCase)),
                     "事件文件不能包含地址、令牌或服务器字段");
-            }
-            finally
-            {
-                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
             }
         });
     }

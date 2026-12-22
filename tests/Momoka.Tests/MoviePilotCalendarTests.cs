@@ -234,9 +234,9 @@ internal static class MoviePilotCalendarTests
 
         Test("MoviePilot 日历缓存：按连接与窗口跨进程保存，换连接或窗口不命中", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-calendar-cache").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 const string connection = "https://fixture.invalid:3001/\nfixture";
                 var file = Path.Combine(directory, "calendar.json");
                 var cache = new MoviePilotCalendarCache(file);
@@ -266,14 +266,13 @@ internal static class MoviePilotCalendarTests
                 new MoviePilotCalendarCache(file).Write(connection, Start, End, [entry]);
                 Assert.Equal(1, new MoviePilotCalendarCache(file).Read(connection, Start, End)!.Count);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
 
         Test("MoviePilot 日历：成功读取后落缓存，换账号不读旧缓存", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-calendar-service-cache").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var cache = new MoviePilotCalendarCache(Path.Combine(directory, "calendar.json"));
                 var settings = Settings();
                 using var transport = Transport().Answer("subscribe/calendar", Page(1, Movie));
@@ -289,7 +288,6 @@ internal static class MoviePilotCalendarTests
                 settings.MoviePilot.Username = "replacement";
                 Assert.Null(service.CachedCalendar(Start, End), "换账号后旧缓存不得显示");
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
     }
 

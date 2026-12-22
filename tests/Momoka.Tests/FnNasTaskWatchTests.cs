@@ -392,7 +392,7 @@ internal static class FnNasTaskWatchTests
 
     private sealed class Fixture : HttpMessageHandler
     {
-        private readonly string _root = Path.Combine(AppContext.BaseDirectory, "fnnas-task-fixtures", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "fnnas-task-fixtures"));
         private readonly bool _ignoreCancellation;
         private bool _disposed;
         private int _concurrent;
@@ -415,7 +415,7 @@ internal static class FnNasTaskWatchTests
             Server.Accounts.Add(Account);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             vault.SetAccessToken(Account, "NONSECRET-old");
-            Session = new EmbySession(settings, new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance), vault,
+            Session = new EmbySession(settings, new SettingsStore(new AppPaths(_temp.FullName), PassthroughSecretProtector.Instance), vault,
                 DeviceIdentity.Create("anonymous-task-watch", "1"), this);
         }
 
@@ -473,7 +473,7 @@ internal static class FnNasTaskWatchTests
             {
                 _disposed = true;
                 Session.Dispose();
-                if (Directory.Exists(_root)) Directory.Delete(_root, true);
+                _temp.Dispose();
             }
             base.Dispose(disposing);
         }

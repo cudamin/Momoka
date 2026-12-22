@@ -118,7 +118,8 @@ internal static class SendProbeTests
 
 internal sealed partial class SendProbeFixture : IAsyncDisposable
 {
-    internal string Root { get; } = Path.Combine(Path.GetTempPath(), "Momoka-danmaku-send-probe-" + Guid.NewGuid().ToString("N"));
+    private readonly FixtureDirectory _temp = new();
+    internal string Root => _temp.FullName;
     private readonly DanmakuSendTransport _transport = new();
     private readonly Action? _releasePending;
     internal DandanPlayClient Client { get; }
@@ -177,7 +178,7 @@ internal sealed partial class SendProbeFixture : IAsyncDisposable
             if (ReferenceEquals(sending, _observedSending)) _ = sending.Exception;
             else await sending;
         }
-        if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true);
+        _temp.Dispose();
     }
 
     private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK)

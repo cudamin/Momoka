@@ -23,9 +23,9 @@ internal static partial class SettingsTests
     {
         Test("Windows HDR：旧版三种偏好原样载入，本机授权仅随本机设置保存、重启和撤销", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-hdr-settings").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var paths = new AppPaths(directory);
                 var store = new SettingsStore(paths, Protector);
                 Assert.Equal("tonemap", store.Load().Video.HdrMode);
@@ -49,13 +49,12 @@ internal static partial class SettingsTests
                     Assert.False(new SettingsStore(paths, Protector).LoadStrict().Video.TemporaryWindowsHdr);
                 }
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
         Test("AniBT 开关：旧配置默认显示、关闭持久化且不触发 MoviePilot 重连", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-anibt-settings").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var paths = new AppPaths(directory);
                 var store = new SettingsStore(paths, Protector);
                 var settings = store.Load();
@@ -75,13 +74,12 @@ internal static partial class SettingsTests
                 store.Save(restored);
                 Assert.True(new SettingsStore(paths, Protector).Load().MoviePilot.AniBtEnabled);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
         Test("MP 日历设置：旧配置默认显示，关闭保存并独立于连接状态", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-calendar-settings").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var paths = new AppPaths(directory);
                 var store = new SettingsStore(paths, Protector);
                 File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
@@ -118,7 +116,6 @@ internal static partial class SettingsTests
                 Assert.True(store.Load().MoviePilot.CalendarEnabled);
                 Assert.True(store.Load().MoviePilot.CalendarRefreshOnStartup);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
         Test("MP 日历设置：备份恢复和默认只复制界面偏好，保留原连接", () =>
         {
@@ -198,9 +195,9 @@ internal static partial class SettingsTests
             Assert.True(settings.Ui.HomeDragPaging, "缺这个键的旧设置文件读出来要是开的");
             Assert.True(new UiSettings().HomeDragPaging);
 
-            var directory = Directory.CreateTempSubdirectory("momoka-home-drag-paging").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var store = new SettingsStore(new AppPaths(directory), Protector);
                 settings.Ui.HomeDragPaging = false;
                 store.Save(settings);
@@ -210,7 +207,6 @@ internal static partial class SettingsTests
                 store.Save(settings);
                 Assert.True(store.Load().Ui.HomeDragPaging);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
     }
 
@@ -256,9 +252,9 @@ internal static partial class SettingsTests
 
         Test("数据目录：自检找的是真有设置的那一份，不是假定的生产目录", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-profile").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var current = Path.Combine(root, "now");
                 var prior = Path.Combine(root, "before");
                 var oldest = Path.Combine(root, "oldest");
@@ -277,14 +273,13 @@ internal static partial class SettingsTests
                 // 一份都没有时答第一个候选，好让调用方拿到一个落点而不是 null。
                 Assert.Equal(blank, AppPaths.ResolveProfile([blank, oldest]).Root);
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据目录：本目录已有 settings.json 就一个候选都不抄", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-paths").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var current = Path.Combine(root, "now");
                 var prior = Path.Combine(root, "before");
                 Directory.CreateDirectory(current);
@@ -297,14 +292,13 @@ internal static partial class SettingsTests
                 Assert.True(migrated is null, "已经有自己的设置时不该迁移");
                 Assert.Equal("{}", File.ReadAllText(Path.Combine(current, "settings.json")));
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据目录：按顺序抄第一个有设置的候选", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-paths").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var current = Path.Combine(root, "now");
                 var empty = Path.Combine(root, "empty");
                 var wanted = Path.Combine(root, "wanted");
@@ -319,7 +313,6 @@ internal static partial class SettingsTests
                 Assert.Equal(wanted, migrated);
                 Assert.Equal("\"要的是这一份\"", File.ReadAllText(paths.SettingsFile));
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
     }
 
@@ -1581,9 +1574,9 @@ internal static partial class SettingsTests
 
         Test("迁移：字幕字体保留 v12 与 v19 起的同名选择，旧字体路径按原顺序解析", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-subtitle-font").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var paths = new AppPaths(directory);
                 foreach (var (version, family, expected) in new[]
                 {
@@ -1610,7 +1603,6 @@ internal static partial class SettingsTests
                     Assert.Equal(expected, restored.Playback.SubtitleFontFamily, $"保存重读 v{version} {family}");
                 }
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
 
         Test("迁移：v19 默认改微软雅黑 UI 半粗、方正带走；v20 字重退回加粗开关", () =>
@@ -2060,9 +2052,9 @@ internal static partial class SettingsTests
 
         Test("预告片设置：关掉四项后保存重读保持关闭", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-trailer-settings").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 var paths = new AppPaths(directory);
                 var store = new SettingsStore(paths, Protector);
                 var settings = store.Load();
@@ -2078,7 +2070,6 @@ internal static partial class SettingsTests
                 Assert.False(restored.HoverLoop);
                 Assert.False(restored.DetailAutoplay);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         });
     }
 
@@ -2254,9 +2245,9 @@ internal static partial class SettingsTests
     {
         Test("备份恢复：偏好从备份盖回来，身份和记下来的都不动", () =>
         {
-            var dir = Directory.CreateTempSubdirectory("momoka-backup").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var dir = temp.FullName;
                 var store = new SettingsStore(new AppPaths(dir), Protector);
 
                 // 源：偏好每一组都改过，还带着身份、记下来的窗口大小和一个非默认音量。
@@ -2307,14 +2298,13 @@ internal static partial class SettingsTests
                 Assert.Equal(77, target.Audio.Volume, "音量是记下来的，不跟着备份走");
                 Assert.Equal(800, target.Ui.WindowWidth, "窗口大小是记下来的，不跟着备份走");
             }
-            finally { Directory.Delete(dir, recursive: true); }
         });
 
         Test("备份：导出的文件不含服务器、账号和令牌", () =>
         {
-            var dir = Directory.CreateTempSubdirectory("momoka-backup").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var dir = temp.FullName;
                 var store = new SettingsStore(new AppPaths(dir), Protector);
                 var vault = new CredentialVault(Protector);
 
@@ -2347,14 +2337,13 @@ internal static partial class SettingsTests
                 // 仍是个能认的有效备份：认不出来的文件 ReadBackup 会抛（见「认不出来的文件被拒绝」那条）。
                 _ = store.ReadBackup(path);
             }
-            finally { Directory.Delete(dir, recursive: true); }
         });
 
         Test("恢复配置：认不出来的文件被拒绝，不悄悄回退默认", () =>
         {
-            var dir = Directory.CreateTempSubdirectory("momoka-backup").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var dir = temp.FullName;
                 var store = new SettingsStore(new AppPaths(dir), Protector);
 
                 var notJson = Path.Combine(dir, "notjson.json");
@@ -2369,13 +2358,11 @@ internal static partial class SettingsTests
                 File.WriteAllText(future, $$"""{"SchemaVersion":{{AppSettings.CurrentSchemaVersion + 1}}}""");
                 Assert.Throws<InvalidDataException>(() => store.ReadBackup(future), "比当前还新的版本要拒");
             }
-            finally { Directory.Delete(dir, recursive: true); }
         });
 
         Test("快捷键存储：导入和严格自检拒绝坏键，普通加载保留容错", () =>
         {
-            var dir = Directory.CreateTempSubdirectory("momoka-shortcut-backup");
-            try
+            using (var dir = new FixtureDirectory())
             {
                 var paths = new AppPaths(dir.FullName);
                 paths.EnsureCreated();
@@ -2396,13 +2383,11 @@ internal static partial class SettingsTests
                 Assert.Equal("", loaded.Shortcuts.Bindings["toggle-pin"]);
                 Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("M", false, false, false)));
             }
-            finally { dir.Delete(recursive: true); }
         });
 
         Test("快捷键存储：旧备份可省略快捷键或含退役动作，显式解绑和合法键可靠读回", () =>
         {
-            var dir = Directory.CreateTempSubdirectory("momoka-legacy-shortcut-backup");
-            try
+            using (var dir = new FixtureDirectory())
             {
                 var store = new SettingsStore(new AppPaths(dir.FullName), Protector);
                 var backup = Path.Combine(dir.FullName, "old-shortcuts.json");
@@ -2419,7 +2404,6 @@ internal static partial class SettingsTests
                 Assert.Equal("Ctrl+F9", bindings["toggle-pause"]);
                 Assert.Equal("", bindings["toggle-pin"]);
             }
-            finally { dir.Delete(recursive: true); }
         });
 
         Test("恢复配置：几个子对象还是原来那几个", () =>
@@ -2503,9 +2487,9 @@ internal static partial class SettingsTests
 
         Test("存储：保存后读回内容一致，并留下备份", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var store = new SettingsStore(new AppPaths(root), Protector);
                 var settings = SettingsMigration.NewDefaults();
                 settings.Servers[0].Name = "果服";
@@ -2521,17 +2505,13 @@ internal static partial class SettingsTests
                 store.Save(loaded);
                 Assert.True(File.Exists(store.Paths.SettingsBackupFile), "第二次保存前应先备份上一份");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：每个库记住的排序与筛选都能读回来", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var store = new SettingsStore(new AppPaths(root), Protector);
                 var settings = SettingsMigration.NewDefaults();
 
@@ -2558,17 +2538,13 @@ internal static partial class SettingsTests
 
                 Assert.Equal(0, loaded.Ui.Filters.Count(entry => entry.Key == "lib-2"), "没存过的库不该凭空出现");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：改过的快捷键绑定能读回来，显式解绑（空串）也不丢", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var store = new SettingsStore(new AppPaths(root), Protector);
                 var settings = SettingsMigration.NewDefaults();
 
@@ -2595,17 +2571,13 @@ internal static partial class SettingsTests
                 Assert.Null(ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("Enter", false, false, false), skipOffered: true));
                 Assert.Null(ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("NumPadEnter", false, false, false), skipOffered: true));
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：文件损坏时启动仍能用默认设置", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 Directory.CreateDirectory(paths.Root);
                 File.WriteAllText(paths.SettingsFile, "{ 这不是 JSON");
@@ -2616,17 +2588,13 @@ internal static partial class SettingsTests
                 Assert.False(File.Exists(paths.SettingsFile), "损坏的文件应被改名保留");
                 Assert.True(Directory.GetFiles(paths.Root, "*.corrupt-*").Length > 0, "改名后的文件要还在，方便找回服务器地址");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：主文件坏了就用备份", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 var store = new SettingsStore(paths, Protector);
 
@@ -2641,17 +2609,13 @@ internal static partial class SettingsTests
                 Assert.Equal("果服", new SettingsStore(paths, Protector).Load().Servers[0].Name,
                     "隔离后没有保存就再次启动，仍应恢复备份");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：主文件缺失时仍恢复已有备份", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 var store = new SettingsStore(paths, Protector);
                 var settings = SettingsMigration.NewDefaults();
@@ -2664,17 +2628,13 @@ internal static partial class SettingsTests
                 Assert.Equal("备份里的服务器", loaded.Servers[0].Name);
                 Assert.True(File.Exists(paths.SettingsBackupFile), "恢复不能消耗仅存的备份");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：只有损坏的备份时使用默认设置并保留原件", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 Directory.CreateDirectory(paths.Root);
                 File.WriteAllText(paths.SettingsBackupFile, "损坏的备份");
@@ -2684,17 +2644,13 @@ internal static partial class SettingsTests
                 Assert.Equal(SettingsMigration.NewDefaults().Servers[0].Name, loaded.Servers[0].Name);
                 Assert.Equal("损坏的备份", File.ReadAllText(paths.SettingsBackupFile));
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("存储：结构对不上的设置文件也走「坏文件」那条路，不是拖着程序一起死", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 Directory.CreateDirectory(paths.Root);
 
@@ -2710,18 +2666,14 @@ internal static partial class SettingsTests
                 Assert.False(File.Exists(paths.SettingsFile), "认不出来的文件要改名保留");
                 Assert.True(Directory.GetFiles(paths.Root, "*.corrupt-*").Length > 0, "改名后的那份要还在，方便找回服务器地址");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         foreach (var invalid in new[] { "", "   ", "null", "[]", "\"not-settings\"" })
             Test($"存储：无效主文档 {JsonSerializer.Serialize(invalid)} 不能挡住有效备份", () =>
             {
-                var root = TempRoot();
-                try
+                using (var temp = new FixtureDirectory())
                 {
+                    var root = temp.FullName;
                     var paths = new AppPaths(root);
                     var store = new SettingsStore(paths, Protector);
                     var settings = SettingsMigration.NewDefaults();
@@ -2735,14 +2687,13 @@ internal static partial class SettingsTests
                     Assert.Equal(invalid, File.ReadAllText(Directory.GetFiles(root, "*.corrupt-*").Single()));
                     Assert.Equal("备份里的服务器", store.Load().Servers[0].Name, "再次启动仍可恢复同一备份");
                 }
-                finally { Cleanup(root); }
             });
 
         Test("存储：主文件替换失败不能提前改写上一次备份", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var paths = new AppPaths(root);
                 var store = new SettingsStore(paths, Protector);
                 var settings = SettingsMigration.NewDefaults();
@@ -2767,14 +2718,13 @@ internal static partial class SettingsTests
                 Assert.Equal("第三版", store.Load().Servers[0].Name);
                 Assert.Equal(primary, File.ReadAllText(paths.SettingsBackupFile), "成功才把原主文件变成备份");
             }
-            finally { Cleanup(root); }
         });
 
         Test("存储：并发保存每次都提交完整文档，备份也是完整前值", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var store = new SettingsStore(new AppPaths(root), Protector);
                 var documents = Enumerable.Range(120, 16).Select(size =>
                 {
@@ -2791,15 +2741,13 @@ internal static partial class SettingsTests
                 }
                 Assert.Equal(2, Directory.GetFiles(root).Length);
             }
-            finally { Cleanup(root); }
         });
 
         Test("原子写入：同目标并发文本和字节写入不争用临时文件", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
-                Directory.CreateDirectory(root);
+                var root = temp.FullName;
                 var path = Path.Combine(root, "fixture.bin");
                 var contents = Enumerable.Range(0, 12).Select(index => new string((char)('a' + index), 65536)).ToArray();
                 Parallel.For(0, contents.Length, index =>
@@ -2812,15 +2760,13 @@ internal static partial class SettingsTests
                 Assert.True(contents.Contains(File.ReadAllText(path)), "最终值只能是一份完整的写入");
                 Assert.Equal(1, Directory.GetFiles(root).Length);
             }
-            finally { Cleanup(root); }
         });
 
         Test("原子写入：编码失败不能留下部分临时文件", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
-                Directory.CreateDirectory(root);
+                var root = temp.FullName;
                 var target = Path.Combine(root, "a.conf");
                 File.WriteAllText(target, "original");
                 Assert.Throws<System.Text.EncoderFallbackException>(() =>
@@ -2828,15 +2774,13 @@ internal static partial class SettingsTests
                 Assert.Equal("original", File.ReadAllText(target));
                 Assert.Equal(1, Directory.GetFiles(root).Length, "写入正文的失败也必须清理");
             }
-            finally { Cleanup(root); }
         });
 
         Test("原子写入：临时文件不会留在目录里", () =>
         {
-            var root = TempRoot();
-            try
+            using (var temp = new FixtureDirectory())
             {
-                Directory.CreateDirectory(root);
+                var root = temp.FullName;
                 var target = Path.Combine(root, "a.conf");
                 AtomicFile.WriteAllText(target, "内容", new System.Text.UTF8Encoding(false));
                 AtomicFile.WriteAllText(target, "新内容", new System.Text.UTF8Encoding(false));
@@ -2848,25 +2792,7 @@ internal static partial class SettingsTests
                 AtomicFile.TryDelete(target);
                 Assert.False(File.Exists(target));
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
-    }
-
-    private static string TempRoot() =>
-        Path.Combine(Path.GetTempPath(), $"momoka-test-{Guid.NewGuid():N}");
-
-    private static void Cleanup(string root)
-    {
-        try
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
     }
 
     private sealed class ThrowingProtector : ISecretProtector

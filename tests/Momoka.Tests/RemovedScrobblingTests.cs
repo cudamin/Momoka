@@ -48,8 +48,7 @@ internal static class RemovedScrobblingTests
 
         Test("打格子退役：旧设置文件经存储读写后自然去掉 Scrobbling 段", () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-scrobbling-retired");
-            try
+            using (var directory = new FixtureDirectory())
             {
                 var paths = new AppPaths(directory.FullName);
                 var legacy = "{\"SchemaVersion\":30,\"DeviceId\":\"retired-device\",\"Scrobbling\":{\"Bangumi\":{\"Enabled\":true,"
@@ -63,7 +62,6 @@ internal static class RemovedScrobblingTests
                 Assert.DoesNotContain("Scrobbling", written);
                 Assert.DoesNotContain("synthetic-placeholder", written);
             }
-            finally { directory.Delete(recursive: true); }
         });
     }
 }

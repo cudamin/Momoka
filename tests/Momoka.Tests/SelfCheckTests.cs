@@ -235,7 +235,8 @@ internal static class SelfCheckTests
             repository = repository.Parent;
         Assert.NotNull(repository, "自检夹具必须在当前写树内运行");
         var artifacts = Path.GetFullPath(Path.Combine(repository!.FullName, "artifacts"));
-        var root = Path.GetFullPath(Path.Combine(artifacts, "selfcheck-fixtures", Guid.NewGuid().ToString("N")));
+        using var temp = new FixtureDirectory(Path.Combine(artifacts, "selfcheck-fixtures"));
+        var root = temp.FullName;
         Assert.True(root.StartsWith(artifacts + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(root, SelfCheckRun.ValidateLocalPath(root));
         var source = new AppPaths(Path.Combine(root, "production-fixture"));
@@ -244,11 +245,7 @@ internal static class SelfCheckTests
         File.WriteAllText(source.SettingsBackupFile, "saved backup");
         File.WriteAllText(Path.Combine(source.ImageCacheDirectory, "keep"), "cached image");
         try { action(source, root); }
-        finally
-        {
-            Assert.Equal(root, SelfCheckRun.ValidateLocalPath(root));
-            Directory.Delete(root, recursive: true);
-        }
+        finally { Assert.Equal(root, SelfCheckRun.ValidateLocalPath(root)); }
     }
 
     private sealed class NoSecretsProtector : ISecretProtector

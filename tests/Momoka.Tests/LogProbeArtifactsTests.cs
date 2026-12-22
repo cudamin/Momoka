@@ -211,20 +211,7 @@ internal static class LogProbeArtifactsTests
 
     private static void InTempDirectory(Action<string> body)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "Momoka-探针产物-" + Guid.NewGuid().ToString("N")[..8]);
-        try
-        {
-            body(directory);
-        }
-        finally
-        {
-            try
-            {
-                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-        }
+        using var temp = new FixtureDirectory();
+        body(temp.FullName);
     }
 }

@@ -278,7 +278,6 @@ internal static class AudioOutputTests
 
         Test("设置清洗：空文档的空设备不抛且起播走系统默认", () =>
         {
-            using var paths = new TempPaths();
             var settings = SettingsMigration.FromJson("""{"SchemaVersion":23,"Audio":{"Device":null}}""", PassthroughSecretProtector.Instance);
             Assert.Equal("", settings.Audio.Device, "null 设备必须归一成「跟随系统默认」，不能带进播放规划");
         });
@@ -411,12 +410,6 @@ internal static class AudioOutputTests
 
     private static void Set(object target, string field, object value) => target.GetType()
         .GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
-
-    private sealed class TempPaths : IDisposable
-    {
-        internal AppPaths Value { get; } = new(Path.Combine(Path.GetTempPath(), "audio-settings-" + Guid.NewGuid().ToString("N")));
-        public void Dispose() { try { Directory.Delete(Value.Root, recursive: true); } catch (IOException) { } }
-    }
 
     private sealed class Fixture : IDisposable
     {

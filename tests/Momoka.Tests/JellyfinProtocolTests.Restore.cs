@@ -81,7 +81,7 @@ internal static partial class JellyfinProtocolTests
 
     private sealed class RestoreFixture : IDisposable
     {
-        private readonly string _root = Path.Combine(AppContext.BaseDirectory, "jellyfin-restore", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "jellyfin-restore"));
         private readonly string _prefix;
         private readonly string _public;
         public Transport Transport { get; } = new();
@@ -104,8 +104,7 @@ internal static partial class JellyfinProtocolTests
             var settings = new AppSettings { AggregateMode = true };
             settings.Servers.Clear(); settings.Servers.Add(Server);
             Transport.Reply = Reply;
-            Directory.CreateDirectory(_root);
-            Session = new EmbySession(settings, new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance),
+            Session = new EmbySession(settings, new SettingsStore(new AppPaths(_temp.FullName), PassthroughSecretProtector.Instance),
                 new CredentialVault(PassthroughSecretProtector.Instance), Device, Transport);
         }
 
@@ -119,6 +118,6 @@ internal static partial class JellyfinProtocolTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
-        public void Dispose() { Session.Dispose(); Directory.Delete(_root, true); }
+        public void Dispose() { Session.Dispose(); _temp.Dispose(); }
     }
 }

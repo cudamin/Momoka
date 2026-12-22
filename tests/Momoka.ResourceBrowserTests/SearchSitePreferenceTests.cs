@@ -380,10 +380,9 @@ internal static class SearchSitePreferenceTests
 
         Test("搜索站点：真实设置文件重读后新服务恢复选择", () =>
         {
-            var directory = Path.Combine(Path.GetTempPath(), "Momoka-SitePreferences-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 using (var fixture = new SiteFixture(directory: directory))
                     fixture.Service.SaveSearchSitePreference(fixture.Service.ConnectionStamp, null, false, [2]);
                 using var restored = new SiteFixture(directory: directory);
@@ -393,7 +392,6 @@ internal static class SearchSitePreferenceTests
                 Assert.True(restored.Transport.Requests.Last().Contains("sites=2"));
                 Assert.Equal(0, restored.Saves);
             }
-            finally { Directory.Delete(directory, true); }
         });
 
         Test("搜索站点：挂起目录共享给新搜索，旧关键词不再发出请求", () =>

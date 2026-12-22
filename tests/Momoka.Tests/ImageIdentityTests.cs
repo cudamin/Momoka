@@ -147,7 +147,7 @@ internal static class ImageIdentityTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), $"momoka-images-{Guid.NewGuid():N}");
+        private readonly FixtureDirectory _temp = new();
         private readonly AppSettings _settings = new();
         public Transport Transport { get; } = new();
         public EmbySession Session { get; }
@@ -157,9 +157,9 @@ internal static class ImageIdentityTests
         {
             // 这一组问的是多来源图片各自路由，需要两个来源同时在线。
             _settings.AggregateMode = true;
-            Session = new EmbySession(_settings, new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance),
+            Session = new EmbySession(_settings, new SettingsStore(new AppPaths(_temp.FullName), PassthroughSecretProtector.Instance),
                 new CredentialVault(PassthroughSecretProtector.Instance), DeviceIdentity.Create("image-fixture", "test"), Transport);
-            Store = new EmbyImageStore(Session, Path.Combine(_root, "images"));
+            Store = new EmbyImageStore(Session, Path.Combine(_temp.FullName, "images"));
         }
 
         public async Task Select(string address, string user)
@@ -181,7 +181,7 @@ internal static class ImageIdentityTests
         public void Dispose()
         {
             Session.Dispose();
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+            _temp.Dispose();
         }
     }
 

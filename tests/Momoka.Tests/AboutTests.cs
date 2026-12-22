@@ -81,22 +81,7 @@ internal static class AboutTests
     /// <summary>一个自己的临时目录，跑完删掉 —— 同 <c>DiagnosticsTests</c> 那一份。</summary>
     private static void InTempDirectory(Action<string> body)
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"momoka-about-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-
-        try
-        {
-            body(directory);
-        }
-        finally
-        {
-            try
-            {
-                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-        }
+        using var temp = new FixtureDirectory();
+        body(temp.FullName);
     }
 }

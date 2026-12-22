@@ -1983,9 +1983,9 @@ internal static class EmbyTests
     {
         Test("图片缓存：统计文件数与总大小", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 File.WriteAllBytes(Path.Combine(root, "a-Primary-tag-160.img"), new byte[1000]);
                 File.WriteAllBytes(Path.Combine(root, "b-Thumb-tag-320.img"), new byte[24]);
 
@@ -1993,17 +1993,13 @@ internal static class EmbyTests
                 Assert.Equal(2, usage.Files);
                 Assert.Equal(1024L, usage.Bytes);
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("图片缓存：清除只删图片文件", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 File.WriteAllBytes(Path.Combine(root, "a-Primary-tag-160.img"), new byte[8]);
                 File.WriteAllBytes(Path.Combine(root, "b-Backdrop-tag-640.img"), new byte[8]);
                 File.WriteAllText(Path.Combine(root, "settings.json"), "{}");
@@ -2015,10 +2011,6 @@ internal static class EmbyTests
                 Assert.Equal(0, EmbyImageStore.Measure(root).Files);
                 Assert.True(File.Exists(Path.Combine(root, "settings.json")), "只应删除 .img");
                 Assert.True(Directory.Exists(root), "目录本身要留下");
-            }
-            finally
-            {
-                Cleanup(root);
             }
         });
 
@@ -2224,9 +2216,9 @@ internal static class EmbyTests
         // 救不回来的把失败交出去 —— 最后这一条就是「封面永远灰着」那个毛病的解药，它值得一条自己的测试。
         Test("图片重试：404 是终局答案，一趟问完就死心", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var transport = new StubTransport().Fail("Items/img404/Images/Primary", HttpStatusCode.NotFound);
                 var store = RetryStore(transport, root);
 
@@ -2237,17 +2229,13 @@ internal static class EmbyTests
                 Assert.Null(bytes, "404 应该作为「没有」交回去");
                 Assert.Equal(1, transport.Count("Items/img404/Images/Primary"), "终局答案不重试");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("图片重试：第一趟 500，隔两秒的第二趟拿到了", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var transport = new StubTransport().Sequence(
                     "Items/imgflaky/Images/Primary",
                     (HttpStatusCode.InternalServerError, ""),
@@ -2262,17 +2250,13 @@ internal static class EmbyTests
                     "重试应该把图拿回来");
                 Assert.Equal(2, transport.Count("Items/imgflaky/Images/Primary"), "首趟加一趟重试");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("图片重试：一直失败就把失败交出去，而不是吞成「没有」", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var transport = new StubTransport().Fail("Items/imgdown/Images/Primary", HttpStatusCode.InternalServerError);
                 var store = RetryStore(transport, root);
 
@@ -2291,19 +2275,15 @@ internal static class EmbyTests
                     $"应当把失败交出来，实际抛的是 {caught?.GetType().Name ?? "什么都没有（null）"}");
                 Assert.Equal(3, transport.Count("Items/imgdown/Images/Primary"), "首趟加两趟重试，一共三趟");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         // 上面几条钉的是次序，这一条钉的是它接到真磁盘上还成立 —— glob、排序和删除三件事一起走通，而
         // 「清除缓存」那个按钮的教训就是：算得对不等于删对了东西。
         Test("图片缓存：清理真的按最久没看过删，并且只删 .img", () =>
         {
-            var root = TempDirectory();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var stamp = new DateTime(2026, 9, 2, 12, 0, 0, DateTimeKind.Utc);
 
                 // 十张各 100 字节，第 index 张是 index 天前看的。
@@ -2335,10 +2315,6 @@ internal static class EmbyTests
                         $"{index} 天没看过的第 {index} 张该走了");
 
                 Assert.True(File.Exists(Path.Combine(root, "settings.json")), "清理也只碰 .img");
-            }
-            finally
-            {
-                Cleanup(root);
             }
         });
     }
@@ -2402,24 +2378,6 @@ internal static class EmbyTests
         }
 
         return done();
-    }
-
-    private static string TempDirectory()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"momoka-images-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(path);
-        return path;
-    }
-
-    private static void Cleanup(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
-        }
-        catch (IOException)
-        {
-        }
     }
 
     // ---- 详情评分 --------------------------------------------------------------

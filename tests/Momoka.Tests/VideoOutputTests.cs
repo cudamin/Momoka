@@ -83,8 +83,7 @@ internal static class VideoOutputTests
 
         Test("视频设置：缺字段保留装机默认，空白和未知选项按各自规则回退并能保存重读", () =>
         {
-            var root = Directory.CreateTempSubdirectory("video-options-");
-            try
+            using (var root = new FixtureDirectory())
             {
                 var store = new SettingsStore(new AppPaths(root.FullName), PassthroughSecretProtector.Instance);
                 var file = store.Paths.SettingsFile;
@@ -116,7 +115,6 @@ internal static class VideoOutputTests
                     Check(store.ReadBackup(store.Paths.SettingsBackupFile));
                 }
             }
-            finally { root.Delete(recursive: true); }
 
             static void Check(AppSettings settings)
             {

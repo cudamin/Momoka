@@ -33,9 +33,9 @@ internal static class ServiceTests
     {
         Test("服务器查找：同一地址的不同写法只留一份配置", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, settings) = NewService(temp);
                 var before = settings.Servers.Count;
 
                 var first = service.ResolveServer("192.0.2.10:8896");
@@ -57,17 +57,13 @@ internal static class ServiceTests
 
                 Assert.Equal(before + 1, settings.Servers.Count, "认错了就会把密码存两遍");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("服务器查找：认出老配置时顺手把地址改写成规范形式", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, settings) = NewService(temp);
                 // What a hand-typed address looks like once it has been saved: it works, but it is not the
                 // form the sign-in page shows.
                 var saved = new ServerProfile { Url = "http://192.0.2.10:8896/emby/" };
@@ -78,17 +74,13 @@ internal static class ServiceTests
                 Assert.True(ReferenceEquals(saved, resolved), "地址一样就是同一份配置");
                 Assert.Equal("http://192.0.2.10:8896", saved.Url, "再登录一次就把写法整理好");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("服务器查找：路径大小写不同必须保留独立的身份和凭据", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, settings) = NewService(temp);
                 var before = settings.Servers.Count;
                 var lower = service.ResolveServer("https://nas.invalid/media");
                 var account = service.ResolveAccount(lower, "shared");
@@ -104,14 +96,13 @@ internal static class ServiceTests
                 Assert.Equal(before + 2, settings.Servers.Count);
                 Assert.True(ReferenceEquals(upper, service.ResolveServer("https://nas.invalid/Media")));
             }
-            finally { Cleanup(root); }
         });
 
         Test("服务器查找：端口或主机不同就是两台服务器", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, settings) = NewService(temp);
                 var before = settings.Servers.Count;
 
                 service.ResolveServer("http://h:8096");
@@ -120,10 +111,6 @@ internal static class ServiceTests
 
                 Assert.Equal(before + 3, settings.Servers.Count);
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
     }
 
@@ -131,9 +118,9 @@ internal static class ServiceTests
     {
         Test("账户查找：首尾空格和大小写都算同一个人", () =>
         {
-            var (service, _, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, _) = NewService(temp);
                 var server = service.ResolveServer("http://h:8096");
 
                 var wang = service.ResolveAccount(server, "老王");
@@ -149,17 +136,13 @@ internal static class ServiceTests
 
                 Assert.Equal(2, server.Accounts.Count, "两个人，两份账户，一份都不能多");
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
 
         Test("账户查找：不同服务器上的同名账户互不相干", () =>
         {
-            var (service, _, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, _) = NewService(temp);
                 var first = service.ResolveServer("http://h:8096");
                 var second = service.ResolveServer("http://h:8097");
 
@@ -170,10 +153,6 @@ internal static class ServiceTests
                 Assert.Equal(1, first.Accounts.Count);
                 Assert.Equal(1, second.Accounts.Count);
             }
-            finally
-            {
-                Cleanup(root);
-            }
         });
     }
 
@@ -181,10 +160,10 @@ internal static class ServiceTests
     {
         Test("保存：失败保留内存值和未保存状态，重试成功清除标记", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
-                var path = new AppPaths(root).SettingsFile;
+                var (service, settings) = NewService(temp);
+                var path = new AppPaths(temp.FullName).SettingsFile;
                 Assert.True(service.TrySave());
                 settings.Playback.SubtitleFontSize = 72;
                 using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -197,26 +176,21 @@ internal static class ServiceTests
                 }
                 Assert.True(service.TrySave());
                 Assert.False(service.HasUnsavedChanges);
-                Assert.Equal(72, new SettingsStore(new AppPaths(root), Protector).Load().Playback.SubtitleFontSize);
+                Assert.Equal(72, new SettingsStore(new AppPaths(temp.FullName), Protector).Load().Playback.SubtitleFontSize);
             }
-            finally { Cleanup(root); }
         });
 
         Test("保存：写下去的东西读得回来", () =>
         {
-            var (service, settings, root) = NewService();
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var (service, settings) = NewService(temp);
                 settings.Servers[0].Name = "果服";
                 service.Save();
 
-                var reread = new SettingsStore(new AppPaths(root), Protector).Load();
+                var reread = new SettingsStore(new AppPaths(temp.FullName), Protector).Load();
 
                 Assert.Equal("果服", reread.Servers[0].Name, "Save 要真的落盘，不然改完设置一重启就白改了");
-            }
-            finally
-            {
-                Cleanup(root);
             }
         });
     }
@@ -237,28 +211,12 @@ internal static class ServiceTests
     /// settings object is handed back as well: it is the same instance the service holds, which is how the
     /// settings page edits it in place.
     /// </summary>
-    private static (SettingsService Service, AppSettings Settings, string Root) NewService()
+    private static (SettingsService Service, AppSettings Settings) NewService(FixtureDirectory temp)
     {
-        var root = TempRoot();
-        var paths = new AppPaths(root);
+        var paths = new AppPaths(temp.FullName);
         paths.EnsureCreated();
 
         var settings = SettingsMigration.NewDefaults();
-        return (new SettingsService(new SettingsStore(paths, Protector), settings), settings, root);
-    }
-
-    private static string TempRoot() =>
-        Path.Combine(Path.GetTempPath(), $"momoka-service-{Guid.NewGuid():N}");
-
-    private static void Cleanup(string root)
-    {
-        try
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // A leftover temp directory is not worth failing a test over.
-        }
+        return (new SettingsService(new SettingsStore(paths, Protector), settings), settings);
     }
 }

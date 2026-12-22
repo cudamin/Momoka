@@ -314,15 +314,11 @@ internal static partial class SettingsTests
 
     private static void WithR007Store(Action<SettingsStore, R007SecretProtector> run)
     {
-        var root = Directory.CreateTempSubdirectory("momoka-r007-").FullName;
-        try
+        using (var temp = new FixtureDirectory())
         {
+            var root = temp.FullName;
             var protector = new R007SecretProtector();
             run(new SettingsStore(new AppPaths(root), protector), protector);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
         }
     }
 

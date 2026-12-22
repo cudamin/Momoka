@@ -223,7 +223,7 @@ internal static class StoreTrailerWebTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "trailer-web-boundary", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "trailer-web-boundary"));
         internal StoreYouTubePreview Preview { get; }
         internal CancellationTokenSource Cancel { get; } = new();
         internal Microsoft.Web.WebView2.Core.CoreWebView2 Core => Preview.Element.TestCore;
@@ -234,7 +234,7 @@ internal static class StoreTrailerWebTests
             Preview = new(new Microsoft.Web.WebView2.Core.CoreWebView2Environment());
             if (signedIn) Preview.Element.TestCore.CookieManager.Cookies.Add(new() { Name = "__Secure-3PSID" });
             if (active) Preview.SetActive(true);
-            Startup = Preview.StartAsync("Abc_123-xyz", _folder, Cancel.Token, state ?? (_ => { }), "匿名预览");
+            Startup = Preview.StartAsync("Abc_123-xyz", _temp.FullName, Cancel.Token, state ?? (_ => { }), "匿名预览");
             if (active) Core.Navigated.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             else Startup.GetAwaiter().GetResult();
         }
@@ -243,7 +243,7 @@ internal static class StoreTrailerWebTests
         {
             Preview.Dispose();
             Cancel.Dispose();
-            Directory.Delete(_folder, recursive: true);
+            _temp.Dispose();
         }
     }
 }

@@ -103,9 +103,9 @@ internal static partial class JellyfinProtocolTests
             };
             profile.Accounts.Add(account);
             settings.Servers.Add(profile);
-            var directory = Path.Combine(Path.GetTempPath(), "momoka-jellyfin-heal-" + Guid.NewGuid().ToString("N"));
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 using var session = new EmbySession(settings,
                     new SettingsStore(new AppPaths(directory), PassthroughSecretProtector.Instance),
                     new CredentialVault(PassthroughSecretProtector.Instance), Device, handler);
@@ -117,7 +117,6 @@ internal static partial class JellyfinProtocolTests
                 Assert.Equal(ServerInterfaceFlavor.Jellyfin, new ServerCapabilities(session).InterfaceFlavor);
                 Assert.Equal(true, session.Connection.IsAdministrator);
             }
-            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         });
         Case("Jellyfin：接下来看问 Shows/NextUp，按 StartIndex/Limit 分页并要总数", async () =>
         {
@@ -256,9 +255,9 @@ internal static partial class JellyfinProtocolTests
             var account = new AccountProfile { UserId = "u1", Username = "user", ProtectedAccessToken = PassthroughSecretProtector.Instance.Protect("fixture-token") };
             profile.Accounts.Add(account);
             settings.Servers.Add(profile);
-            var directory = Path.Combine(Path.GetTempPath(), "momoka-jellyfin-" + Guid.NewGuid().ToString("N"));
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 using var session = new EmbySession(settings, new SettingsStore(new AppPaths(directory), PassthroughSecretProtector.Instance),
                     new CredentialVault(PassthroughSecretProtector.Instance), Device, handler);
                 Assert.True(await session.TryRestoreAsync(profile, account, default));
@@ -269,7 +268,6 @@ internal static partial class JellyfinProtocolTests
                 Assert.Equal(true, session.Connection!.IsAdministrator);
                 Assert.Equal(MediaServerKind.Jellyfin, new ServerCapabilities(session).ServerKind);
             }
-            finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         });
         Case("Jellyfin：封面上传使用 Base64 和正确图片路径", async () =>
         {

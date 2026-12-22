@@ -174,9 +174,11 @@ internal static partial class SettingsTests
 
     private sealed class LegacyCredentialFixture : IDisposable
     {
+        private readonly FixtureDirectory _temp = new();
+
         internal LegacyCredentialFixture(bool grouped)
         {
-            Paths = new AppPaths(Directory.CreateTempSubdirectory("momoka-legacy-credentials").FullName);
+            Paths = new AppPaths(_temp.FullName);
             Store = new SettingsStore(Paths, Secrets);
             Document = grouped
                 ? $$"""{"SchemaVersion":1,"Servers":[{"Id":"legacy-server","Url":"http://localhost:8096","Accounts":[{"Id":"legacy-account","Username":"fixture","AccessToken":"{{LegacyToken}}"}]}]}"""
@@ -202,7 +204,7 @@ internal static partial class SettingsTests
                 Assert.DoesNotContain(LegacyToken, File.ReadAllText(file), Path.GetFileName(file));
         }
 
-        public void Dispose() => Directory.Delete(Paths.Root, recursive: true);
+        public void Dispose() => _temp.Dispose();
     }
 
     private sealed class LegacyCredentialProtector : ISecretProtector

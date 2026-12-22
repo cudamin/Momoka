@@ -29,18 +29,11 @@ internal sealed class BudgetDirectory : IDisposable
 {
     private static readonly string Root = System.IO.Path.GetFullPath(
         System.IO.Path.Combine(AppContext.BaseDirectory, "resource-budget-fixtures"));
-    public string Path { get; } = System.IO.Path.Combine(Root, Guid.NewGuid().ToString("N"));
-
-    internal BudgetDirectory() => Directory.CreateDirectory(Path);
+    private readonly FixtureDirectory _temp = new(Root);
+    public string Path => _temp.FullName;
 
     internal static bool Owns(string path) => System.IO.Path.GetFullPath(path)
         .StartsWith(Root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    public void Dispose()
-    {
-        var resolved = System.IO.Path.GetFullPath(Path);
-        if (!resolved.StartsWith(Root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("测试目录越过独立输出根目录");
-        Directory.Delete(resolved, recursive: true);
-    }
+    public void Dispose() => _temp.Dispose();
 }

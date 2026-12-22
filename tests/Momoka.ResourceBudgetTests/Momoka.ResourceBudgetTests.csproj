@@ -12,6 +12,7 @@
     <!-- Blocking belongs only to the hand-written test harness, never to production Core. -->
     <PackageReference Remove="Microsoft.VisualStudio.Threading.Analyzers;Microsoft.CodeAnalysis.BannedApiAnalyzers" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="Compatibility\TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="Compatibility\FixtureDirectory.cs" />
     <Compile Include="..\Momoka.Tests\FontTests.cs" Link="Compatibility\FontTests.cs" />
     <Compile Include="..\Momoka.Tests\DiagnosticsTests.cs" Link="Compatibility\DiagnosticsTests.cs" />
     <Compile Include="..\Momoka.Tests\EmbyRealtimeTests.cs" Link="Compatibility\EmbyRealtimeTests.cs" />

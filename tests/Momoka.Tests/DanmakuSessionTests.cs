@@ -1028,8 +1028,7 @@ internal static partial class DanmakuSessionTests
 
     private sealed class SessionFixture : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(),
-            "momoka-danmaku-session-tests-" + Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new();
 
         public DateTimeOffset Now { get; set; } = new(2026, 10, 23, 0, 0, 0, TimeSpan.Zero);
         public AppSettings Settings { get; } = new();
@@ -1039,8 +1038,8 @@ internal static partial class DanmakuSessionTests
         public DandanPlayClient Client { get; }
         public DanmakuSession Session { get; }
         public Dictionary<string, string> CommentBodies { get; } = [];
-        public string StorePath => Path.Combine(_root, "cache", "danmaku", "manual-matches.json");
-        public string CacheDirectory => Path.Combine(_root, "cache");
+        public string StorePath => Path.Combine(_temp.FullName, "cache", "danmaku", "manual-matches.json");
+        public string CacheDirectory => Path.Combine(_temp.FullName, "cache");
         public DanmakuMatchStore NewStore() => new(StorePath);
         public string OfficialSearchBody { get; set; } = OfficialSearchJson;
         public string CustomSearchBody { get; set; } = CustomSearchJson;
@@ -1073,7 +1072,7 @@ internal static partial class DanmakuSessionTests
                 ActiveFileGeneration = 0,
                 Revision = 1
             };
-            Client = new(Settings, Path.Combine(_root, "cache"), Transport, () => Now, Credentials);
+            Client = new(Settings, Path.Combine(_temp.FullName, "cache"), Transport, () => Now, Credentials);
             Transport.Handler = (request, _) => Task.FromResult(DefaultResponse(request));
             Session = new DanmakuSession(Client, Settings, Host)
             {
@@ -1106,12 +1105,7 @@ internal static partial class DanmakuSessionTests
         {
             Session.Dispose();
             Client.Dispose();
-            try
-            {
-                if (Directory.Exists(_root)) Directory.Delete(_root, true);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            _temp.Dispose();
         }
     }
 

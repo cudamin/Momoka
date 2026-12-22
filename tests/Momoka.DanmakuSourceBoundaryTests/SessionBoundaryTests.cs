@@ -411,8 +411,7 @@ internal sealed class SessionBoundaryFixture : IDisposable
         """{"success":true,"errorCode":0,"isMatched":true,"matches":[{"episodeId":330001,"animeTitle":"测试作品","episodeTitle":"正片"}]}""";
     private const string EmptyAnimeJson = """{"success":true,"errorCode":0,"animes":[]}""";
 
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
-        "Momoka-danmaku-source-boundary-" + Guid.NewGuid().ToString("N"));
+    private readonly FixtureDirectory _temp = new();
 
     internal AppSettings Settings { get; }
     internal BoundaryHost Host { get; } = new();
@@ -423,8 +422,7 @@ internal sealed class SessionBoundaryFixture : IDisposable
     internal SessionBoundaryFixture(AppSettings settings)
     {
         Settings = settings;
-        Directory.CreateDirectory(_root);
-        Client = new DandanPlayClient(settings, Path.Combine(_root, "cache"), Transport,
+        Client = new DandanPlayClient(settings, Path.Combine(_temp.FullName, "cache"), Transport,
             () => new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero), new ProbeCredentials());
         Transport.Handler = (request, _) => Task.FromResult(DefaultResponse(request));
         Session = new DanmakuSession(Client, settings, Host);
@@ -461,12 +459,7 @@ internal sealed class SessionBoundaryFixture : IDisposable
     {
         Session.Dispose();
         Client.Dispose();
-        try
-        {
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        _temp.Dispose();
     }
 
     private sealed class ProbeCredentials : IDandanPlayCredentialSource

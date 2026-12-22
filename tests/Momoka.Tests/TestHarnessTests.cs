@@ -9,6 +9,102 @@ internal static class TestHarnessTests
 {
     public static void Register()
     {
+        Test("测试目录：异常退出整目录清理，保留同级文件，重复释放不删重建路径", () =>
+        {
+            using var parent = new FixtureDirectory();
+            var sibling = Path.Combine(parent.FullName, "keep.txt");
+            File.WriteAllText(sibling, "keep");
+            var child = new FixtureDirectory(parent.FullName);
+            Assert.Throws<FormatException>(() =>
+            {
+                using (child)
+                {
+                    var nested = Directory.CreateDirectory(Path.Combine(child.FullName, "cache", "shaders"));
+                    for (int i = 0; i < 64; i++) File.WriteAllText(Path.Combine(nested.FullName, $"{i}.txt"), "fixture");
+                    throw new FormatException("模拟用例中断");
+                }
+            });
+            Assert.False(Directory.Exists(child.FullName));
+            Assert.Equal("keep", File.ReadAllText(sibling));
+            Directory.CreateDirectory(child.FullName);
+            child.Dispose();
+            Assert.True(Directory.Exists(child.FullName));
+        });
+
+        Test("测试目录：拒绝清理被替换的目录", () =>
+        {
+            using var parent = new FixtureDirectory();
+            var child = new FixtureDirectory(parent.FullName);
+            var parked = Path.Combine(parent.FullName, "parked");
+            Directory.Move(child.FullName, parked);
+            Directory.CreateDirectory(child.FullName);
+            Directory.SetCreationTimeUtc(child.FullName, OperatingSystem.IsWindows()
+                ? Directory.GetCreationTimeUtc(parked) : DateTime.UtcNow.AddDays(-1));
+            var keep = Path.Combine(child.FullName, "keep.txt");
+            File.WriteAllText(keep, "replacement");
+            Assert.Throws<InvalidOperationException>(child.Dispose);
+            Assert.Equal("replacement", File.ReadAllText(keep));
+            Directory.Move(child.FullName, Path.Combine(parent.FullName, "replacement"));
+            Directory.Move(parked, child.FullName);
+            child.Dispose();
+        });
+
+        if (OperatingSystem.IsWindows())
+        {
+            Test("测试目录：拒绝网络路径和联接祖先，不在指向的目录写入", () =>
+            {
+                Assert.Throws<IOException>(() => new FixtureDirectory(@"\\fixture.invalid\share"));
+                using var temp = new FixtureDirectory();
+                var target = Directory.CreateDirectory(Path.Combine(temp.FullName, "target"));
+                LogProbeArtifactsTests.WithJunction(Path.Combine(temp.FullName, "link"), target.FullName, link =>
+                {
+                    Assert.Throws<InvalidOperationException>(() => new FixtureDirectory(Path.Combine(link, "child")));
+                    Assert.False(target.EnumerateFileSystemInfos().Any());
+                });
+            });
+
+            Test("测试目录：删除前整目录移出，失败还原且允许重试", () =>
+            {
+                using var temp = new FixtureDirectory();
+                var keep = Path.Combine(temp.FullName, "keep.txt");
+                File.WriteAllText(keep, "keep");
+                var staged = string.Empty;
+                Assert.Throws<IOException>(() => temp.Cleanup(path =>
+                {
+                    staged = path;
+                    throw new IOException("模拟暂存完成后删除失败");
+                }));
+                Assert.True(Path.GetFileName(staged).StartsWith("$RZZFIX_", StringComparison.Ordinal));
+                using var current = System.Security.Principal.WindowsIdentity.GetCurrent();
+                Assert.Equal(Path.Combine(Path.GetPathRoot(keep)!, "$Recycle.Bin", current.User!.Value),
+                    Path.GetDirectoryName(staged));
+                Assert.False(Directory.Exists(staged));
+                Assert.Equal("keep", File.ReadAllText(keep));
+                var moved = false;
+                temp.Cleanup(path => moved = !Directory.Exists(temp.FullName)
+                    && Path.GetPathRoot(path) == Path.GetPathRoot(keep)
+                    && File.ReadAllText(Path.Combine(path, "keep.txt")) == "keep");
+                Assert.True(moved);
+                Assert.False(Directory.Exists(temp.FullName));
+            });
+        }
+
+        Test("测试目录：文件占用时保留剩余内容，释放后可重试", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var keep = Path.Combine(temp.FullName, "locked.txt");
+            File.WriteAllText(keep, "locked");
+            using (File.Open(keep, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var error = Assert.Catch<Exception>(temp.Dispose);
+                Assert.True(error is IOException or UnauthorizedAccessException);
+                Assert.True(File.Exists(keep));
+            }
+            Assert.Equal("locked", File.ReadAllText(keep));
+            temp.Dispose();
+            Assert.False(Directory.Exists(temp.FullName));
+        });
+
         Test("测试运行器：异步完成后才执行后续用例", () =>
         {
             var result = RunFixture("async-success");

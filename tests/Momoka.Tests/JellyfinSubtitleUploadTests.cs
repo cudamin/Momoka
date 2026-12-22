@@ -31,7 +31,8 @@ internal static class JellyfinSubtitleUploadTests
             foreach (var grant in new bool?[] { true, false, null })
                 Test($"Jellyfin {version} 恢复令牌上传权限[{grant}]进入当前Scope", () => Run(async () =>
                 {
-                    var paths = new AppPaths(Path.Combine(AppContext.BaseDirectory, "jellyfin-upload-restore", Guid.NewGuid().ToString("N")));
+                    using var temp = new FixtureDirectory(Path.Combine(AppContext.BaseDirectory, "jellyfin-upload-restore"));
+                    var paths = new AppPaths(temp.FullName);
                     paths.EnsureCreated();
                     var settings = new AppSettings();
                     settings.Servers.Clear();
@@ -42,21 +43,17 @@ internal static class JellyfinSubtitleUploadTests
                     settings.Servers.Add(server);
                     using var transport = new Transport { PolicyGrant = grant, ServerVersion = version };
                     using var session = new EmbySession(settings, store, new CredentialVault(PassthroughSecretProtector.Instance), Connection().Device, transport);
-                    try
-                    {
-                        Assert.True(await session.TryRestoreAsync(server, account, default));
-                        Assert.Equal(grant, session.Connection!.CanUploadSubtitles);
-                        var scope = session.Capture();
-                        Assert.Equal(grant, scope.CanUploadSubtitles);
-                        var capabilities = new ServerCapabilities(session);
-                        Assert.Equal(grant, capabilities.PermissionsFor(scope.Key).CanUploadSubtitles);
-                        var permissions = capabilities.PermissionsFor(scope.Key);
-                        Assert.True(ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
-                        Assert.True(ItemMenu.For(new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie }, moviePilotEnabled: false,
-                            jellyfin: true, permissions: permissions).Any(row => row.Command == ItemCommand.Subtitles));
-                        Assert.Equal(0, transport.Writes);
-                    }
-                    finally { if (Directory.Exists(paths.Root)) Directory.Delete(paths.Root, true); }
+                    Assert.True(await session.TryRestoreAsync(server, account, default));
+                    Assert.Equal(grant, session.Connection!.CanUploadSubtitles);
+                    var scope = session.Capture();
+                    Assert.Equal(grant, scope.CanUploadSubtitles);
+                    var capabilities = new ServerCapabilities(session);
+                    Assert.Equal(grant, capabilities.PermissionsFor(scope.Key).CanUploadSubtitles);
+                    var permissions = capabilities.PermissionsFor(scope.Key);
+                    Assert.True(ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
+                    Assert.True(ItemMenu.For(new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie }, moviePilotEnabled: false,
+                        jellyfin: true, permissions: permissions).Any(row => row.Command == ItemCommand.Subtitles));
+                    Assert.Equal(0, transport.Writes);
                 }));
 
         foreach (var grant in new bool?[] { false, true, null })

@@ -29,6 +29,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 | 规则 | 执行与失败提示 |
 | --- | --- |
 | 用户点名某页面家族沿用详情「更多」菜单表面时，同族菜单与入口一起改，不得漏掉订阅列表等相邻入口 | `Momoka.Tests` 的 `AcrylicControlsTests`：订阅 `*Subscription*.cs` 直接 `new MenuFlyout` 即失败并提示改用 `MoviePilotMenuBrand.CreateDetailMenu()`；订阅 XAML 的 `MenuFlyout` 必须设 `EgDetailMenuPresenterStyle`；主页三处菜单接线有计数断言 |
+| C# 测试临时目录交给 `FixtureDirectory` 按作用域清理，禁止在原地递归删除 | `tools/check-main-tree-policy.py --self-test` 指出文件、行号和替代类型。`TestHarnessTests` 验证整目录移出、身份核对、失败恢复与重试 |
 
 ## 按改动内容查阅规则
 
