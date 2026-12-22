@@ -866,8 +866,15 @@ internal static class MoviePilotMediaManagementTests
             f.Transport.CurrentUser = new { is_active = true, permissions = new { manage = true } };
             var plan = f.Prepare(MoviePilotHistoryAction.SmartReorganize);
             Assert.True(f.Service.CanSmartReorganize);
-            f.Transport.CurrentUser = new { is_active = true, permissions = new { manage = true,
-                features = new Dictionary<string, bool> { ["manage.history"] = false, ["manage.filemanager"] = true } } };
+            f.Transport.CurrentUser = new
+            {
+                is_active = true,
+                permissions = new
+                {
+                    manage = true,
+                    features = new Dictionary<string, bool> { ["manage.history"] = false, ["manage.filemanager"] = true }
+                }
+            };
             Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(plan));
             Assert.False(f.Service.CanManageHistory);
             Assert.False(f.Service.CanSmartReorganize);
@@ -880,13 +887,22 @@ internal static class MoviePilotMediaManagementTests
             using var f = new HistoryFixture();
             void Check(bool active, bool admin, bool manage, bool history, bool allowed)
             {
-                f.Transport.CurrentUser = new { is_active = active, is_superuser = admin, permissions = new { manage,
-                    features = new Dictionary<string, bool> { ["manage.history"] = history, ["manage.filemanager"] = false } } };
+                f.Transport.CurrentUser = new
+                {
+                    is_active = active,
+                    is_superuser = admin,
+                    permissions = new
+                    {
+                        manage,
+                        features = new Dictionary<string, bool> { ["manage.history"] = history, ["manage.filemanager"] = false }
+                    }
+                };
                 f.Service.HistoryCapabilitiesAsync(default).GetAwaiter().GetResult();
                 Assert.Equal(allowed, f.Service.CanManageHistory);
                 Assert.Equal(allowed, f.Service.CanSmartReorganize);
             }
             Check(true, false, false, true, false);
+            Check(true, false, true, false, false);
             Check(true, false, true, true, true);
             Check(true, true, false, false, true);
             Check(false, true, true, true, false);

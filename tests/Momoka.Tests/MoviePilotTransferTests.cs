@@ -325,7 +325,7 @@ internal static class MoviePilotTransferTests
             Assert.Equal(2, transport.Count("storage/list"), "第二个才失败，前一个的请求照发");
         });
 
-        foreach (var scenario in new[] { "乱序", "同目标缺源", "存储冲突", "目标改变", "多余回执", "部分失败", "无效行" })
+        foreach (var scenario in new[] { "乱序", "同目标缺源", "存储冲突", "目标改变", "多余回执", "部分失败", "无效行", "同源重复" })
         {
             Test("手动整理服务：批量回执逐文件对应预览，不重发 " + scenario, () =>
             {
@@ -350,11 +350,15 @@ internal static class MoviePilotTransferTests
                 };
                 if (scenario != "同目标缺源") receipts.Add(new
                 {
-                    source = "/x/a.mkv", source_storage = scenario == "存储冲突" ? "remote" : "local",
-                    target = scenario == "目标改变" ? "/media/other.mkv" : "/media/a.mkv", state = "completed", success = true
+                    source = "/x/a.mkv",
+                    source_storage = scenario == "存储冲突" ? "remote" : "local",
+                    target = scenario == "目标改变" ? "/media/other.mkv" : "/media/a.mkv",
+                    state = "completed",
+                    success = true
                 });
                 if (scenario == "多余回执") receipts.Add(new { source = "/x/other.mkv", state = "completed", success = true });
                 if (scenario == "无效行") receipts.Add(42);
+                if (scenario == "同源重复") receipts[0] = receipts[1];
                 transport.Answer("transfer/manual?background=true", Item(JsonSerializer.Serialize(new { items = receipts })));
                 MoviePilotTransferResult Submit() => service.TransferSubmitAsync(preview, background: true, CancellationToken.None)
                     .GetAwaiter().GetResult();
@@ -362,7 +366,7 @@ internal static class MoviePilotTransferTests
                 Assert.Equal(scenario == "乱序", result.Success);
                 if (!result.Success) Assert.Contains("不要整批重试", result.Message);
                 if (scenario == "部分失败") Assert.Equal("等待重试", result.Items[0].Status);
-                if (scenario is "存储冲突" or "目标改变" or "同目标缺源")
+                if (scenario is "存储冲突" or "目标改变" or "同目标缺源" or "同源重复")
                     Assert.True(result.Items.Any(line => line.State == "manual_review"));
                 Assert.Throws<MoviePilotTransferBlockedException>(() => Submit());
                 Assert.Equal(1, transport.SentTo("transfer/manual?background=true").Count);
