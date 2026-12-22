@@ -250,9 +250,41 @@ try {
         }
         Check ($junctionRefused -and
             [IO.File]::ReadAllText((Join-Path $junctionTarget 'keep.txt')) -eq 'preserve junction target fixture') '重解析暂存目录被拒绝且链接目标内容不变'
+        $junctionChild = Join-Path $junctionPath 'staging'
+        $refusedAncestor = $false
+        try { Assert-WorktreeRecycleDirectory -Path $junctionChild } catch {
+            $refusedAncestor = $_.Exception.Message -match 'reparse point'
+        }
+        Check ($refusedAncestor -and -not [IO.Directory]::Exists((Join-Path $junctionTarget 'staging'))) '暂存目录的上级为联接时先拒绝，不向链接目标写入'
+        $refusedSource = $false
+        try { Move-WorktreeToDeleteHolding -Path $junctionPath -Delete { throw 'Unexpected move.' } } catch {
+            $refusedSource = $_.Exception.Message -match 'reparse point'
+        }
+        Check ($refusedSource -and [IO.File]::Exists((Join-Path $junctionPath 'keep.txt'))) '源目录是联接时拒绝暂存'
     } finally {
         if (Test-Path -LiteralPath $junctionPath) { [IO.Directory]::Delete($junctionPath) }
     }
+
+    $wrongHolding = Join-Path $root ('$RZZTEST_' + [guid]::NewGuid().ToString('N'))
+    $refusedHolding = $false
+    try { Move-WorktreeToDeleteHolding -Path $restorePath -HoldingPath $wrongHolding -Delete { throw 'Unexpected move.' } }
+    catch { $refusedHolding = $_.Exception.Message -match 'Invalid staging path' }
+    Check ($refusedHolding -and [IO.File]::Exists($restoreFile) -and -not [IO.Directory]::Exists($wrongHolding)) '拒绝将任意目录当作回收站暂存位置'
+
+    $observed = [pscustomobject]@{ Path = '' }
+    try {
+        Move-WorktreeToDeleteHolding -Path $restorePath -Delete {
+            param([string]$Path)
+            if ([IO.Directory]::Exists($restorePath) -or -not [IO.File]::Exists((Join-Path $Path 'nested\keep.txt'))) {
+                throw 'Expected the entire directory to be moved first.'
+            }
+            $observed.Path = $Path
+            throw 'Simulated failure after staging.'
+        }
+    } catch { if ($_.Exception.Message -notmatch 'Simulated failure after staging') { throw } }
+    Check ([IO.Path]::GetDirectoryName($observed.Path) -eq $recycle -and
+        [IO.Path]::GetFileName($observed.Path) -cmatch '^\$RZZDEL_[0-9a-f]{32}$' -and
+        [IO.File]::Exists($restoreFile) -and -not [IO.Directory]::Exists($observed.Path)) '删除前原路径已移至本卷当前用户专属随机目录，失败原样移回'
 
     $blockedRecycle = Join-Path $root 'recycle-is-a-file'
     [IO.File]::WriteAllText($blockedRecycle, 'fixture')
@@ -264,14 +296,17 @@ try {
     $unavailableFile = Join-Path $unavailablePath 'keep.txt'
     $null = New-Item -ItemType Directory -Path $unavailablePath -Force
     [IO.File]::WriteAllText($unavailableFile, 'preserve this fixture')
-    $unavailableParent = Join-Path $root 'unavailable-staging'
-    [IO.File]::WriteAllText($unavailableParent, 'cannot hold a directory')
+    $fixtureHolding = Join-Path $recycle ('$RZZFIX_' + [guid]::NewGuid().ToString('N'))
+    $handle = [IO.File]::Open($unavailableFile, 'Open', 'Read', 'Read')
     $unavailableFailed = $false
     try {
-        Move-WorktreeToDeleteHolding -Path $unavailablePath -HoldingPath (Join-Path $unavailableParent 'holding')
-    } catch { $unavailableFailed = $true }
-    Check ($unavailableFailed -and (Test-Path -LiteralPath $unavailableFile) -and
+        Move-WorktreeToDeleteHolding -Path $unavailablePath -HoldingPath $fixtureHolding -Delete { throw 'Unexpected move.' }
+    } catch { $unavailableFailed = $_.Exception.GetBaseException() -is [IO.IOException] }
+    finally { $handle.Dispose() }
+    Check ($unavailableFailed -and -not [IO.Directory]::Exists($fixtureHolding) -and (Test-Path -LiteralPath $unavailableFile) -and
         [IO.File]::ReadAllText($unavailableFile) -eq 'preserve this fixture') '暂存失败时原工作树和文件均保留'
+    $null = Move-WorktreeToDeleteHolding -Path $unavailablePath -HoldingPath $fixtureHolding
+    Check (-not [IO.Directory]::Exists($fixtureHolding) -and -not [IO.Directory]::Exists($unavailablePath)) '占用释放后可使用夹具专属暂存名称重试'
 } finally {
     Remove-TestRoot $root
 }

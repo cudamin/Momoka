@@ -88,6 +88,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "规则执行表": (
             ("测试临时目录", "FixtureDirectory", "check-main-tree-policy.py", "TestHarnessTests"),
+            ("清理工作树只走", "tools/remove-worktree.ps1", "失败即停", "test-remove-worktree.ps1"),
+            ("发布目录", "Move-WorktreeToDeleteHolding", "test-maintenance.ps1", "test-release-maintenance.ps1"),
         ),
         "按改动内容查阅规则": (
             ("架构与代码规范", "docs/rules/架构与代码规范.md"),
@@ -235,7 +237,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("只在用户明确要求合并时合入 master", "未合并保留分支"),
             ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
              "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
-            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条"),
+            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条",
+             "git worktree remove", "robocopy", "失败即停"),
             ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
         ),
         "文档查阅与维护": (
@@ -524,16 +527,18 @@ FORBIDDEN = {
 HEADING = re.compile(r"^#{1,6} (.+)$")
 LINK = re.compile(r"\]\(([^)]+)\)")
 # 2026-12-15 的事故命令会逐项投进回收站。检查可复制的命令示例，禁令只在当前分句有效。
-DELETE_COMMAND = re.compile(r"\bgit(?:\.exe)?\s+[^`]*?\bclean\b|\bRemove-Item\b|\brm\b", re.I)
-WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$wt\b", re.I)
+DELETE_COMMAND = re.compile(
+    r"\bgit(?:\.exe)?\s+[^\x60]*?\b(?:clean|worktree\s+remove)\b|\bRemove-Item\b|\brm\b|\brobocopy(?:\.exe)?\b"
+    r"|\[(?:System\.)?IO\.Directory\]::Delete\s*\([^;\n]*?,\s*\$true\s*\)", re.I)
+WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$(?:wt|target)\b", re.I)
 BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
 DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
 DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
 
 
-def dangerous_cleanup(clause: str) -> bool:
+def dangerous_cleanup(clause: str, *, output_script: bool = False) -> bool:
     for match in DELETE_COMMAND.finditer(clause):
-        if BAN_WORDING.search(clause[:match.start()]):
+        if not output_script and BAN_WORDING.search(clause[:match.start()]):
             continue
         # 只看此命令的开关，忽略 -- 之后的路径和后续行内代码。
         args = clause[match.end():].partition("`")[0].split()
@@ -542,9 +547,16 @@ def dangerous_cleanup(clause: str) -> bool:
         command = match[0].lower()
         force = "f" in flags or "--force" in options
         if command.startswith("git"):
-            if force and "n" not in flags and "--dry-run" not in options:
+            if command.endswith("remove") or (force and "n" not in flags and "--dry-run" not in options):
                 return True
-        elif WORKTREE_CONTEXT.search(clause):
+        elif command.startswith("robocopy"):
+            switches = {arg.lower() for arg in options}
+            if (output_script or WORKTREE_CONTEXT.search(clause) or "$empty" in options) and (
+                    switches & {"/mir", "/purge"} and "/l" not in switches):
+                return True
+        elif output_script or WORKTREE_CONTEXT.search(clause):
+            if command.startswith("["):
+                return True
             switches = {arg.lower() for arg in options}
             if "-whatif" in switches or "-whatif:$true" in switches:
                 continue
@@ -577,7 +589,7 @@ def dangerous_delete_instructions(root: Path) -> list[str]:
         relative = path.relative_to(root).as_posix()
         text = path.read_bytes().decode("utf-8-sig")
         for number, line in enumerate(text.splitlines(), 1):
-            for clause in re.split(r"[。；，,;|]|&&", line):
+            for clause in re.split(r"[。；，;|]|&&|,(?!\s*\$true\s*\))", line, flags=re.I):
                 if dangerous_cleanup(clause):
                     offenders.append(f"{relative}:{number}: {clause.strip()[:120]}")
     return offenders
@@ -816,6 +828,15 @@ def validate_sources(root: Path) -> None:
                     raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
     if (root / RETIRED_GALLERY_MAP).exists():
         raise ValueError(f"retired WinUI Gallery source map must not exist: {RETIRED_GALLERY_MAP}")
+    for name in ("publish.ps1", "promote-publish.ps1", "remove-worktree.ps1"):
+        script = root / "tools" / name
+        if not script.is_file():
+            continue
+        code = script.read_text(encoding="utf-8-sig").replace("\x60\n", " ")
+        for line, command in enumerate(code.splitlines(), 1):
+            if not command.lstrip().startswith("#") and dangerous_cleanup(command, output_script=True):
+                raise ValueError(f"tools/{name}:{line}: use Move-WorktreeToDeleteHolding after path checks, "
+                                 "never delete a worktree or publish directory in place")
     for offender in dangerous_delete_instructions(root):
         raise ValueError(f"worktree cleanup must use tools/remove-worktree.ps1: {offender}")
 
@@ -1074,6 +1095,28 @@ def self_test(texts: dict[str, str]) -> int:
 
     source_fixture(dangerous_cleanup_example)
 
+    # Former publishing code is a fixture only, never executed.
+    for script, target in (("publish.ps1", "$path"), ("promote-publish.ps1", "$previous"),
+                           ("remove-worktree.ps1", "$target")):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            script_path = fixture / "tools" / script
+            script_path.parent.mkdir()
+            script_path.write_text(f"Remove-Item -LiteralPath $zipPath -Force\n"
+                                   f"$null = Move-WorktreeToDeleteHolding -Path {target}\n", encoding="utf-8")
+            validate_sources(fixture)
+            for command in (f"Remove-Item -LiteralPath {target} -Recurse -Force",
+                            f"[IO.Directory]::Delete({target}, $true)"):
+                script_path.write_text(command, encoding="utf-8")
+                try:
+                    validate_sources(fixture)
+                except ValueError as error:
+                    if script + ":1" not in str(error) or "Move-WorktreeToDeleteHolding" not in str(error):
+                        raise
+                    rejected += 1
+                else:
+                    raise AssertionError(f"unsafe cleanup in {script} passed: {command}")
+
     # 只向检查器传入文本。保留事故命令及其等价写法，不运行任何清理命令。
     with tempfile.TemporaryDirectory() as directory:
         banned = Path(directory)
@@ -1089,10 +1132,21 @@ def self_test(texts: dict[str, str]) -> int:
             "Remove-Item -LiteralPath $worktree -Recurse -WhatIf\n"
             "Remove-Item -LiteralPath $worktree -rec -WhatIf:$true\n"
             "Remove-Item -LiteralPath $worktree -Recurse:$false\n"
+            "禁止执行 git worktree remove --force。\n"
+            "git worktree list --porcelain\n"
+            "robocopy $empty $target /MIR /L\n"
+            "[IO.Directory]::Delete($target)\n"
             "Remove-Item -LiteralPath scratch -r -Force\n"
             "rm -rf scratch\n", encoding="utf-8")
         validate_sources(banned)
         for example in (
+            'git -C "repo" worktree remove --force "WorkBuddy/Worktrees/Momoka/example" || echo 已移除',
+            "git -c core.longpaths=true worktree remove $target",
+            "git worktree remove --force",
+            "robocopy $empty $target /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1",
+            "robocopy.exe $empty $worktree /PURGE",
+            "[IO.Directory]::Delete($target, $true)",
+            "Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop",
             "清理工作树用 `git clean -ffdx -- .agents/worktrees/x`。",
             "git -C .agents/worktrees/example clean -ff -d -x",
             "git clean -xdff -- .agents/worktrees/example",
