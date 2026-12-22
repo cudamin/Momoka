@@ -16,6 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'regression-output.ps1')
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 # dotnet 按 UTF-8 写控制台，而 Windows PowerShell 5.1 默认按当前代码页（本机 936）解码：
@@ -52,6 +53,29 @@ function Expand-Arguments($Entry, [string]$Evidence) {
         $value = $value.Replace('{output}', $Evidence).Replace('{dotnet}', $dotnetPath).Replace('{packages}', $packagesPath)
         if ($value -match '\{[^}]+\}') { throw "未知清单参数：$argument" }
         $value
+    }
+}
+
+function Clear-PassedFixtures([string]$SuiteId, [string]$Batch) {
+    # 只选取匿名数据，保留报告、测量值、探针回执和独立运行的所有输出。
+    switch ($SuiteId) {
+        'Momoka.AtomicFileWriteTests' {
+            # DevicePrefix 的两个设备路径样本为避免 MAX_PATH 限制，放在批次根下。
+            foreach ($name in 'anonymous-fixtures', 'd', 'n') {
+                Remove-RegressionFixture $Batch (Join-Path $Batch $name)
+            }
+        }
+        'Momoka.SettingsPersistenceTests' { Remove-RegressionFixture $Batch (Join-Path $Batch 'fixtures') }
+        'Momoka.DanmakuPerformanceTests' {
+            $dynamic = Join-Path $Batch 'dynamic'
+            Assert-RegressionDirectory $dynamic
+            if (-not [IO.Directory]::Exists($dynamic)) { return }
+            foreach ($path in [IO.Directory]::GetDirectories($dynamic)) {
+                if ([IO.Path]::GetFileName($path) -cmatch '^(?:cache-|credential-cache-|manual-match-|metadata-)?[0-9a-f]{32}$') {
+                    Remove-RegressionFixture $Batch $path
+                }
+            }
+        }
     }
 }
 
@@ -170,7 +194,7 @@ try {
     # Validate the entire requested selection before creating output, restoring or building anything.
     if ($Suite) {
         foreach ($name in $Suite) { if (-not $ids.ContainsKey($name)) { throw "未登记的专项：$name" } }
-        $selected = @($Suite | Select-Object -Unique | ForEach-Object { $ids[$_] })
+        $selected = @($Suite | ForEach-Object { $ids[$_].id } | Select-Object -Unique | ForEach-Object { $ids[$_] })
     } else { $selected = $entries }
     $excluded = @()
     if ($ExcludeSuite) {
@@ -185,12 +209,7 @@ try {
         throw 'SDK 必须是文件，本机包缓存必须是目录。'
     }
     if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root ('artifacts/regressions/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff') + '-' + [guid]::NewGuid().ToString('N')) }
-    $output = [IO.Path]::GetFullPath($OutputDirectory)
-    $allowed = [IO.Path]::GetFullPath((Join-Path $root 'artifacts')) + [IO.Path]::DirectorySeparatorChar
-    if (-not $output.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $output)) {
-        throw '输出必须是所属工作树 artifacts 下的新目录，不覆盖已有证据。'
-    }
-    [IO.Directory]::CreateDirectory($output) | Out-Null
+    $output = New-RegressionOutput $root $OutputDirectory
     # 2026-11-15：改为默认并行与共享编译（全方案重编实测 7 分 22 秒 → 2 分 33 秒）。
     $buildFlags = @()
     $hostExe = (Get-Process -Id $PID).Path
@@ -236,8 +255,7 @@ try {
         }
         $shellBuilt = $false
         foreach ($entry in $selected) {
-            $evidence = Join-Path $output $entry.id
-            [IO.Directory]::CreateDirectory($evidence) | Out-Null
+            $evidence = New-RegressionOutput $root (Join-Path $output $entry.id)
             $result = [ordered]@{ suite = $entry.id; status = 'failed'; phase = 'preflight'; counts = $null;
                 notes = $entry.notes; evidence = $evidence; error = $null }
             $runLog = Join-Path $evidence 'run.log'
@@ -249,7 +267,15 @@ try {
                     if (-not $All) { $requiredExternalDeferred = $true }
                     continue
                 }
-                $runArguments = @(Expand-Arguments $entry $evidence)
+                $batch = $evidence
+                if ($entry.id -eq 'Momoka.AtomicFileWriteTests') {
+                    # 专项只接受它自己在项目 outputs 下创建的新目录。
+                    $batch = Join-Path $root ('tests/Momoka.AtomicFileWriteTests/outputs/run-' + [guid]::NewGuid().ToString('N'))
+                    Assert-RegressionDirectory $batch
+                    if (Test-Path -LiteralPath $batch) { throw '原子写入专项输出已存在。' }
+                    $result['atomicOutput'] = $batch
+                }
+                $runArguments = @(Expand-Arguments $entry $batch)
                 if ($entry.mode -eq 'external') {
                     $result.phase = 'external'
                     Invoke-Logged $hostExe (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Resolve-TreePath $entry.wrapper),
@@ -307,6 +333,14 @@ try {
                             $result.error = $countError
                             break
                         }
+                    }
+                }
+                if ($result.status -eq 'passed') {
+                    try { Clear-PassedFixtures $entry.id $batch }
+                    catch {
+                        $result.phase = 'cleanup'
+                        $result.status = 'incomplete'
+                        $result.error = "本轮临时目录清理失败，检查文件占用与路径：$($_.Exception.Message)"
                     }
                 }
                 $results.Add([pscustomobject]$result)

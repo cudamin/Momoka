@@ -232,7 +232,7 @@
       "project": "tests/Momoka.AtomicFileWriteTests/Momoka.AtomicFileWriteTests.csproj",
       "mode": "dotnet",
       "requiresShell": false,
-      "arguments": [],
+      "arguments": ["--evidence-directory", "{output}"],
       "wrapper": null,
       "readme": "tests/Momoka.AtomicFileWriteTests/README.md",
       "notes": "真实本地文件系统测试；默认只写项目 outputs 独立目录，要求 Windows>=14393/非重解析固定盘。"

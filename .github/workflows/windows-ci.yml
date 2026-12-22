@@ -58,6 +58,10 @@ jobs:
         shell: pwsh
         run: .\tools\test-remove-worktree.ps1
 
+      - name: Check regression runner and fixture cleanup
+        shell: pwsh
+        run: .\tools\test-run-regressions.ps1
+
       - name: Run repository checks
         shell: pwsh
         run: |
