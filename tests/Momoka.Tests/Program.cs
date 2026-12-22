@@ -89,6 +89,7 @@ internal static class Program
         (nameof(Anime4KTests), Anime4KTests.Register),
         (nameof(ShaderTransactionTests), ShaderTransactionTests.Register),
         (nameof(PlaybackTrackStateTests), PlaybackTrackStateTests.Register),
+        (nameof(MpvTrackOptionsTests), MpvTrackOptionsTests.Register),
         (nameof(ExternalSubtitleSelectionTests), ExternalSubtitleSelectionTests.Register),
         (nameof(SubtitleFileTests), SubtitleFileTests.Register),
         (nameof(SubtitleBehaviorTests), SubtitleBehaviorTests.Register),

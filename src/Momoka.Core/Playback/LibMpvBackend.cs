@@ -133,7 +133,8 @@ public sealed class LibMpvBackend(
             // uosc 请求与弹幕图层的文件序号、加载回执都经 ClientMessage；集成模式也要保留弹幕通道。
             PruneEvents(context, keepClientMessage: !request.AudioOnly && (uiOptions is not null || MpvDanmaku.Exists(AppContext.BaseDirectory)));
 
-            var (surface, pipelineOptions) = ApplyOptions(context, nativeRequest, uiOptions, scripts, customConfig);
+            var (signatureUi, launchUi) = LaunchUiOptions(nativeRequest, uiOptions, scripts);
+            var surface = ApplyOptions(context, nativeRequest, launchUi, customConfig);
             if (!request.AudioOnly && request.SvpEnabled)
             {
                 var ipcError = LibMpvNative.mpv_set_option_string(context, "input-ipc-server", MpvSvp.PipePath);
@@ -199,10 +200,6 @@ public sealed class LibMpvBackend(
             // 启动脚本（uosc 目录 + 弹幕脚本）也是 initialize 前装好的，原样进入签名：换了装箱或脚本路径，
             // 旧实例接不了，必须重开。同一进程里这条清单是常量，不影响现有换片兼容性。
             cancellationToken.ThrowIfCancellationRequested();
-            var signatureUi = new List<KeyValuePair<string, string>>((uiOptions?.Count ?? 0) + scripts.Count);
-            foreach (var option in uiOptions ?? [])
-                if (option.Key != "scripts") signatureUi.Add(option);
-            signatureUi.AddRange(scripts);
             var signature = request.AudioOnly ? null
                 : Signature(settings, playback, request, signatureUi) with { UsesCustomConfig = customConfig is not null };
             var handle = new LibMpvHandle(context, surface, signature,
@@ -249,14 +246,9 @@ public sealed class LibMpvBackend(
     /// native D3D11 window, with exclusive fullscreen requested when that window goes fullscreen.
     /// A window by itself is not evidence of exclusive presentation. The selected surface (or
     /// null) stays with this session even if settings change during playback.
-    /// <para>
-    /// 第二个返回值是那串管线必需项本身：换片快路要拿它当签名的一部分（见 <see cref="Mpv.InlineSwitch"/>），
-    /// 而它在这里就已经算好了 —— 再算一遍等于把「这一串是什么」写两处。
-    /// </para>
     /// </summary>
-    private (IVideoSurface? Surface, IReadOnlyList<KeyValuePair<string, string>> PipelineOptions) ApplyOptions(
-        IntPtr context, PlaybackRequest request, IReadOnlyList<KeyValuePair<string, string>>? uiOptions,
-        IReadOnlyList<KeyValuePair<string, string>> scripts, MpvCustomConfig? custom)
+    private IVideoSurface? ApplyOptions(IntPtr context, PlaybackRequest request,
+        IEnumerable<KeyValuePair<string, string>> launchUi, MpvCustomConfig? custom)
     {
         // Snapshot once: settings may change while a session starts. Standalone must never
         // call the provider, not even to discover that the shell has no usable surface.
@@ -325,14 +317,8 @@ public sealed class LibMpvBackend(
 
         Set(context, "start", FormatSeconds(request.StartSeconds));
 
-        if (request.AudioId is { } audioId) Set(context, "aid", audioId.ToString(CultureInfo.InvariantCulture));
-        if (request.SubtitlesDisabled || request.SelectedExternalSubtitle is not null) Set(context, "sid", "no");
-        else if (request.SubtitleId is { } subtitleId) Set(context, "sid", subtitleId.ToString(CultureInfo.InvariantCulture));
-
-        if (!string.IsNullOrWhiteSpace(request.AudioLanguage)) Set(context, "alang", request.AudioLanguage);
-        if (!string.IsNullOrWhiteSpace(request.SubtitleLanguage)) Set(context, "slang", request.SubtitleLanguage);
-
-        // 字幕字体 arrives with the rest of 字幕外观 through PlayerOptions below — one writer for sub-font.
+        foreach (var (name, value) in MpvTrackOptions.ForFile(request, resetMissing: false))
+            Set(context, name, value);
 
         // 外挂字幕整表写进 sub-files，不能用 sub-files-append —— 与紧接着的 http-header-fields 同一个坑：
         // mpv_set_option_string 不认命令行才有的 -append 后缀（对随包 libmpv 实测返回 option not found，属性接口
@@ -350,14 +336,8 @@ public sealed class LibMpvBackend(
 
         if (!string.IsNullOrWhiteSpace(request.Title)) Set(context, "force-media-title", request.Title);
 
-        // 独占模式的 Lua UI 装配选项（osc=no、mpv 自带 OSD 条关闭、无边框、字体目录）与启动脚本。
-        // scripts 由 LaunchScripts 合成一条（uosc 目录 + 弹幕脚本），不能分两次写 ——
-        // mpv_set_option_string 是替换语义，后写的那条会把前一条顶掉。
-        // 放在管线契约之前：契约是必需项，永远后写后赢。
-        foreach (var option in uiOptions ?? [])
-            if (option.Key != "scripts") Set(context, option.Key, option.Value);
-        foreach (var option in scripts) Set(context, option.Key, option.Value);
-        if (request.SelectedExternalSubtitle is not null) Set(context, "sid", "no");
+        foreach (var (name, value) in launchUi)
+            Set(context, name, value);
 
         // 独占模式那扇 mpv 窗口的窗口策略（窗口形状跟画面、出生尺寸下限、拖窗吸附、按上次保存的那一档
         // 置顶）—— 参考项目 mpv.conf 那一组里的三条，加 2026-11-20 的播放页置顶偏好，理由与出处见
@@ -379,11 +359,8 @@ public sealed class LibMpvBackend(
         // Ordinary options keep their order; pipeline-critical options are filtered and pinned
         // AFTER them, so even the default gpu-api=vulkan cannot replace D3D11. Required failures
         // abort before initialize/loadfile instead of falling back to a different presentation path.
-        var pipelineOptions = new List<KeyValuePair<string, string>>(contract.Count);
         foreach (var option in contract.Where(option => option.Required))
         {
-            pipelineOptions.Add(new(option.Name, option.Value));
-
             var error = LibMpvNative.mpv_set_option_string(context, option.Name, option.Value);
             option.EnsureAccepted(error);
             if (error < 0) Log.Warn(Category, $"设置 mpv 选项 {option.Name} 失败：{Describe(error)}");
@@ -399,7 +376,17 @@ public sealed class LibMpvBackend(
             ? $"独立播放：mpv 原生 window（无边框窗口化全屏，切换顺滑），图形接口 "
                 + $"{(custom is not null ? "跟随自定义 mpv.conf" : pinnedApi.Length > 0 ? pinnedApi : "自动挑选（Windows 上是 Direct3D 11）")}；客户端不介入几何"
             : "集成播放：D3D11 composition，独占全屏关闭，画面由宿主合成");
-        return (surface, pipelineOptions);
+        return surface;
+    }
+
+    // 换片签名只含固定的 UI 和合并后的启动脚本。为当前文件临时关闭字幕的选项只用于起播。
+    internal static (IReadOnlyList<KeyValuePair<string, string>> Signature, IEnumerable<KeyValuePair<string, string>> Launch)
+        LaunchUiOptions(PlaybackRequest request, IReadOnlyList<KeyValuePair<string, string>>? uiOptions,
+            IReadOnlyList<KeyValuePair<string, string>> scripts)
+    {
+        // scripts 是替换语义，只写 LaunchScripts 合并过的 uosc 和弹幕脚本。
+        KeyValuePair<string, string>[] signature = [.. (uiOptions ?? []).Where(option => option.Key != "scripts"), .. scripts];
+        return (signature, MpvTrackOptions.ProtectExternalSelection(request, signature));
     }
 
     /// <summary>
