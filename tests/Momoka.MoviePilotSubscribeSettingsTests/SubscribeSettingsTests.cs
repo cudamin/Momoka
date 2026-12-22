@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
@@ -17,6 +18,77 @@ internal static class SubscribeSettingsTests
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
         void Test(string name, Func<Task> test) => cases.Add((name, test));
+        Test("详情订阅键只统计当前剧集组，特别篇也须订阅才算全部", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            f.Seed(Subscription(1), Subscription(2, season: 3), Subscription(3, season: 7, group: "group-a"),
+                Subscription(4, season: 0, source: "douban"));
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media()); await vm.ReloadAsync();
+            Check.Equal("已订阅 2 季", vm.SubscribeLabel);
+            Check.Equal("\uEB52", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
+            var changed = new HashSet<string?>();
+            vm.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+            await vm.SelectGroupAsync(vm.Groups.Single(item => item.Group.Id == "group-a"));
+            Check.Equal("已全部订阅", vm.SubscribeLabel);
+            Check.Equal("\uEB52", vm.SubscribeGlyph); Check.True(vm.IsFullySubscribed);
+            Check.True(changed.Contains(nameof(vm.IsFullySubscribed)) && changed.Contains(nameof(vm.SubscribeLabel)));
+            await vm.SelectGroupAsync(vm.Groups.Single(item => item.Group.Id == "group-b"));
+            Check.Equal("订阅", vm.SubscribeLabel);
+            Check.Equal("\uEB51", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
+            Check.True(changed.Contains(nameof(vm.SubscribeGlyph)));
+            f.Seed(Subscription(5, season: 0));
+            vm.Attach(f.Service, f.Media()); await vm.ReloadAsync();
+            Check.Equal("已全部订阅", vm.SubscribeLabel);
+            Check.True(vm.IsFullySubscribed);
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("详情订阅键缺季表时去重计数，不伪造全部订阅", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            f.Http.Seasons = Json("[]");
+            f.Seed(Subscription(1, season: 0), Subscription(2, season: 0));
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media()); await vm.ReloadAsync();
+            Check.Equal("已订阅 1 季", vm.SubscribeLabel);
+            Check.Equal("\uEB52", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("详情订阅键保留电影取消动作，状态读取失败时不冒充未订阅", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            f.Seed(Subscription(1, type: "电影", season: null));
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media("电影")); await vm.ReloadAsync();
+            Check.Equal("取消订阅", vm.SubscribeLabel);
+            Check.Equal("\uEB52", vm.SubscribeGlyph); Check.True(vm.IsFullySubscribed);
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "subscribe/"
+                ? FakeMoviePilot.Reply(new { detail = "unavailable" }, HttpStatusCode.ServiceUnavailable) : null);
+            await vm.ReloadAsync();
+            Check.Equal("订阅状态未知", vm.SubscribeLabel); Check.False(vm.CanInteract);
+            Check.Equal("\uEB51", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("详情订阅键英文区分单季、多季和全部", async () =>
+        {
+            var previous = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var vm = new MoviePilotMediaViewModel();
+                vm.Attach(f.Service, f.Media()); await vm.ReloadAsync();
+                Check.Equal("Subscribe", vm.SubscribeLabel);
+                f.Seed(Subscription(1)); await vm.ReloadAsync();
+                Check.Equal("1 season subscribed", vm.SubscribeLabel);
+                f.Seed(Subscription(2, season: 3)); await vm.ReloadAsync();
+                Check.Equal("2 seasons subscribed", vm.SubscribeLabel);
+                f.Seed(Subscription(3, season: 0)); await vm.ReloadAsync();
+                Check.Equal("All seasons subscribed", vm.SubscribeLabel);
+                Check.Equal(0, f.Http.Writes);
+            }
+            finally { UiText.Language = previous; }
+        });
         Test("R08-006 订阅详情AniBT开关双向生效，释放后不接旧通知", async () =>
         {
             using var f = new SubscriptionFixture();

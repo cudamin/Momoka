@@ -191,7 +191,7 @@ internal sealed partial class ShellNavigationProbe
                 await page.ManageSubscriptionAsync(MoviePilotSubscriptionAction.Delete);
                 Require(server.Writes.Count == 1 && !server.Items.ContainsKey(subscription.Id), "取消没有仅提交一次");
                 Require(page.ViewModel.Deleted && page.ViewModel.DetailStatus == "已取消订阅" && page.SubscriptionVisibility == Visibility.Collapsed, "取消后仍显示旧订阅状态");
-                Require(page.MediaViewModel.SubscribeLabel == (series ? "选择订阅季" : "订阅"), "主订阅按钮未同步取消结果");
+                Require(page.MediaViewModel.SubscribeLabel == "订阅", "主订阅按钮未同步取消结果");
                 Require(page.MediaViewModel.Seasons.All(row => row.Subscription is null), "取消后季仍标记为已订阅");
                 Require(((MoviePilotSubscriptionRequest)page.NavigationRequest!).Subscription is null, "返回历史仍保存已取消编号");
 

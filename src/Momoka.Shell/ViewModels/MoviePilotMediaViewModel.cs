@@ -487,7 +487,41 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         // 图的来去能翻大窗模式（没有图就没有可透的东西），版面上的派生值跟着一起喊。
         AnnouncePresentation();
     }
-    [ObservableProperty] public partial string SubscribeLabel { get; set; } = "选择订阅季";
+    [ObservableProperty] public partial string SubscribeLabel { get; private set; } = UiText.Translate("订阅");
+    [ObservableProperty] public partial string SubscribeGlyph { get; private set; } = "\uEB51";
+    [ObservableProperty] public partial bool IsFullySubscribed { get; private set; }
+
+    // MoviePilot-Frontend 0779088 MediaDetailView.vue 按季号计数。这里还要隔离当前剧集组，
+    // 只有实际读到季表并且每行均匹配订阅时，才把部分订阅升级为全部订阅。
+    private void UpdateSubscribeButton()
+    {
+        if (!_subscriptionStateKnown || Detail is null)
+        {
+            IsFullySubscribed = false;
+            SubscribeGlyph = "\uEB51";
+            SubscribeLabel = UiText.Translate(Detail is null ? "订阅" : "订阅状态未知");
+            return;
+        }
+        if (!Detail.SupportsSeasons)
+        {
+            IsFullySubscribed = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = null }, "", _subscriptions) is not null;
+            SubscribeGlyph = IsFullySubscribed ? "\uEB52" : "\uEB51";
+            SubscribeLabel = UiText.Translate(IsFullySubscribed ? "取消订阅" : "订阅");
+            return;
+        }
+        var count = _subscriptions.Where(item => item.EpisodeGroup == GroupId && item.Media.Season is >= 0)
+            .Select(item => item.Media.Season).Distinct().Count();
+        IsFullySubscribed = Seasons.Count > 0 && Seasons.All(row => row.CurrentSubscription is not null);
+        SubscribeGlyph = count > 0 ? "\uEB52" : "\uEB51";
+        SubscribeLabel = count switch
+        {
+            0 => UiText.Translate("订阅"),
+            _ when IsFullySubscribed => UiText.Translate("已全部订阅"),
+            1 => UiText.Translate("已订阅 1 季"),
+            _ => UiText.Format("已订阅 {0} 季", count)
+        };
+    }
+
     [ObservableProperty] public partial string GroupId { get; set; } = "";
     [ObservableProperty] public partial string GroupSummary { get; set; } = "";
     [ObservableProperty]
@@ -663,8 +697,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             StarsVisibility = Stars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Facts.Clear(); foreach (var fact in detail.Facts) Facts.Add(fact);
             Links.Clear(); foreach (var link in detail.Links) Links.Add(link);
-            SubscribeLabel = !_subscriptionStateKnown ? "订阅状态未知" : detail.Media.Type == "电视剧" ? (_subscriptions.Count > 0 ? $"已订阅 {_subscriptions.Count} 季" : "选择订阅季")
-                : MoviePilotSubscriptionPlan.Find(detail.Media with { Season = null }, "", _subscriptions) is not null ? "取消订阅" : "订阅";
+            if (!_subscriptionStateKnown || !detail.SupportsSeasons) UpdateSubscribeButton();
             if (!Live) return;
             if (!IsCurrent(load)) return;
             FillGroups(await groupChoices);
@@ -844,6 +877,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 row.PropertyChanged += (_, args) => { if (_picker && args.PropertyName is nameof(row.Selected) or nameof(row.ModeIndex) or nameof(row.ModeTouched)) UpdatePlanSummary(); };
                 _ = LoadSeasonImageAsync(row, imageToken);
             }
+            if (Detail.SupportsSeasons) UpdateSubscribeButton();
             _preselect = null; _initialSelection = false;
             if (_picker) UpdatePlanSummary();
             SeasonNotice = seasons.Count > 0 ? "" : "此剧集组没有可用的季信息。";
@@ -853,7 +887,16 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             if (_picker) UpdatePlanSummary();
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { if (Live && ReferenceEquals(_groupLoad, pending)) { Seasons.Clear(); SeasonNotice = "季列表读取失败，请重新选择或刷新。"; Report("季列表读取失败", error); } }
+        catch (Exception error)
+        {
+            if (Live && ReferenceEquals(_groupLoad, pending))
+            {
+                Seasons.Clear();
+                if (Detail?.SupportsSeasons == true) UpdateSubscribeButton();
+                SeasonNotice = "季列表读取失败，请重新选择或刷新。";
+                Report("季列表读取失败", error);
+            }
+        }
         finally { if (ReferenceEquals(_groupLoad, pending)) _groupLoad = null; NotifyState(); }
     }
 
@@ -1070,6 +1113,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                         : _defaultSubscribeMode
                     : MoviePilotSubscriptionPlan.Mode(current));
             }
+            UpdateSubscribeButton();
             var uncertain = Seasons.Any(row => _service.SeasonSubscribeState(Detail.Media with { Season = row.IsMovie ? null : row.Season.Number }, group)
                 == MoviePilotOperationState.Uncertain || row.CurrentSubscription is { } current && _service.SubscriptionNeedsReview(current));
             Submitted = uncertain;
@@ -1122,6 +1166,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         Seasons.Clear(); Groups.Clear(); Facts.Clear(); Stars.Clear(); StarsVisibility = Visibility.Collapsed; Links.Clear(); Detail = null;
         DetailError = "";
         _subscriptionStateKnown = false;
+        UpdateSubscribeButton();
         _firstDetailLoad = false;
         SetPosterLoading(false);
         AnnounceInitialLoading();
