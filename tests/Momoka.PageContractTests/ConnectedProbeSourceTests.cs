@@ -28,14 +28,35 @@ internal static class ConnectedProbeSourceTests
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
-        Test("详情类型更正后先等目标宽度再核对真实面板与断点", () =>
+        Test("详情类型更正后核对商店连播绑定、旧面板隐藏和单集紧凑断点", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
             var widths = probe.IndexOf("foreach (var width in new[] { 1280, 760 })", StringComparison.Ordinal);
             var resize = probe.IndexOf("await ResizeResponsiveAsync(page, width, 900);", StringComparison.Ordinal);
             var binding = probe.IndexOf("hero.Visibility == page.ViewModel.HeroCardVisibility", StringComparison.Ordinal);
-            var breakpoint = probe.IndexOf("width >= DetailHero.CompactFloor", StringComparison.Ordinal);
+            var breakpoint = probe.IndexOf("episode && width < DetailHero.CompactFloor", StringComparison.Ordinal);
             Assert.True(widths >= 0 && resize > widths && binding > resize && breakpoint > binding);
+            Assert.Contains("hero.Visibility == Visibility.Collapsed", probe);
+            Assert.Contains("Get<StackPanel>(page, \"StoreContinueEntry\")", probe);
+            Assert.Contains("entry.Visibility == (episode ? Visibility.Visible : Visibility.Collapsed)", probe);
+        });
+        Test("性能探针校验清理前命中、迟到写回、原图复用及不放大时的实际参数", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var cache = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.HeroCache.cs"));
+            var hit = cache.IndexOf("cache.TryGetPicture(oldTicket, pixels, 0, out var picture)", StringComparison.Ordinal);
+            var clear = cache.IndexOf("await (Task)clear.Invoke", StringComparison.Ordinal);
+            var late = cache.IndexOf("cache.RememberPicture(oldTicket, pixels, 0, picture)", StringComparison.Ordinal);
+            var miss = cache.IndexOf("!cache.TryGetPicture(oldTicket, pixels, 0, out _)", StringComparison.Ordinal);
+            Assert.True(hit >= 0 && clear > hit && late > clear && miss > late);
+            Assert.Contains("ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0", cache);
+            var sidebar = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SidebarLibraryNavigation.cs"));
+            Assert.Equal(3, sidebar.Split("Call(poster, \"AnimateCard\", false);").Length - 1);
+            Assert.Contains("main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }", sidebar);
+            Assert.Contains("Math.Abs(shown.Width - main.ActualWidth) < 0.01", sidebar);
+            Assert.Contains("Math.Abs(shown.Height - main.ActualHeight) < 0.01", sidebar);
+            Assert.Contains("MeasurePlaceholdersAsync(\"宽矮\", 1280, 580)", sidebar);
+            Assert.Contains("Math.Abs(_root.ActualWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1", sidebar);
         });
         Test("导航性能场景离树前释放缓存与双向历史，连续七次零缓存切库独立计时", () =>
         {

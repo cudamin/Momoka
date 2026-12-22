@@ -69,9 +69,12 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(page);
                         var hero = Get<Border>(page, "HeroCardTop");
                         Require(hero.Visibility == page.ViewModel.HeroCardVisibility, "宽窄切换后集页面板绑定失效");
-                        Require((hero.Visibility == Visibility.Visible)
-                                == (scenario == "corrected" && width >= DetailHero.CompactFloor),
-                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，面板形态错误：{hero.Visibility}");
+                        var entry = Get<StackPanel>(page, "StoreContinueEntry");
+                        var episode = scenario == "corrected";
+                        Require(hero.Visibility == Visibility.Collapsed
+                            && page.ViewModel.IsCompact == (episode && width < DetailHero.CompactFloor)
+                            && entry.Visibility == (episode ? Visibility.Visible : Visibility.Collapsed),
+                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，连播入口或紧凑版式错误：{entry.Visibility}");
                         await SaveProbeScreenAsync($"performance-detail-shape-{scenario}-{width}-screen.png");
                     }
                     readings.Add(new { scenario, completeShapeNotices = expected, refreshShapeNotices = shapeNotices - beforeRefresh, titleUpdated = true });

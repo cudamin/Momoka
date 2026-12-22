@@ -57,6 +57,10 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => changed.ViewModel.HeroImage is not null && changed.IsReady);
             await LayoutAsync(changed);
             Require(!ReferenceEquals(first, changed.ViewModel.HeroImage), "图片标签变更仍沿用旧背景");
+            var oldTicket = Get<DetailHeroCache.Ticket>(changed.ViewModel, "_heroCacheTicket");
+            var pixels = changed.ViewModel.BackdropPixels ?? throw new InvalidOperationException("换图后没有原始像素");
+            Require(cache.TryGetPicture(oldTicket, pixels, 0, out var picture)
+                && ReferenceEquals(changed.ViewModel.HeroImage, picture), "清除前未命中换图后的原始背景");
             var settingsPaths = CreateProbePaths("hero-cache-settings");
             using var moviePilot = new MoviePilotClient(new RejectNetwork());
             var settingsPage = CreateMotionSettingsPage(fixture, moviePilot, settingsPaths);
@@ -70,15 +74,15 @@ internal sealed partial class ShellNavigationProbe
                 Require(cache.Bytes == 0, "真实设置清除未清理详情背景缓存");
             }
             finally { settingsPage.ViewModel.Dispose(); }
-            var beforeBlur = changed.ViewModel.HeroImage;
+            // 商店详情固定使用原图。模拟清除前已在途的像素和位图迟到，并核对真实变宽不会重绘。
+            cache.RememberPixels(oldTicket, pixels);
+            cache.RememberPicture(oldTicket, pixels, 0, picture);
+            Require(cache.Bytes == 0 && !cache.TryGetPixels(oldTicket, out _)
+                && !cache.TryGetPicture(oldTicket, pixels, 0, out _), "旧结果在清除后回填缓存");
             var generation = Get<int>(changed.ViewModel, "_heroBlurGeneration");
-            changed.ViewModel.PageWidth = 1280;
-            changed.ViewModel.Viewport = 300;
-            changed.ViewModel.UpdateHeroBlur();
-            Require(Get<int>(changed.ViewModel, "_heroBlurGeneration") > generation, "检查没有实际请求新模糊半径");
-            await UntilAsync(() => !ReferenceEquals(beforeBlur, changed.ViewModel.HeroImage));
-            Require(cache.Bytes == 0, "清理前取得的像素在重糊后重新填回缓存");
             await LayoutAtClientSizeAsync(changed, 760, 900);
+            Require(Get<int>(changed.ViewModel, "_heroBlurGeneration") == generation
+                && ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0, "调整宽度时原图被重新处理");
             await SaveProbeScreenAsync("performance-hero-cache-760-screen.png");
             changed.Release();
             frame.Content = null;
