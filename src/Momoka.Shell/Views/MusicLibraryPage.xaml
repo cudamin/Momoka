@@ -161,7 +161,7 @@
     <Grid x:Name="Root" Padding="{StaticResource EgPageMargin}" RowDefinitions="Auto,Auto,Auto,Auto,*">
 
         <!-- 标题与读数紧邻，保留星号列供长库名截断。 -->
-        <Grid ColumnSpacing="16" ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
             <Grid ColumnSpacing="12" HorizontalAlignment="Left" ColumnDefinitions="Auto,*,Auto">
                 <Border Width="44" Height="44" Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgPickerCornerRadius}">
                     <Path Data="M0,9h3v8H0z M6,4h3v18H6z M12,0h3v26h-3z M18,6h3v14h-3z M24,10h3v6h-3z"
@@ -184,9 +184,21 @@
                     Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
                     VerticalAlignment="Bottom" />
             </Grid>
+            <ToggleSwitch x:Uid="MusicLibraryPage_AutoShuffleSwitch"
+                x:Name="AutoShuffleSwitch"
+                Grid.Column="1"
+                MinWidth="0"
+                Margin="0,0,12,0"
+                VerticalAlignment="Center"
+                OnContent="自动乱序" OffContent="自动乱序"
+                AutomationProperties.Name="自动乱序"
+                ToolTipService.ToolTip="每次打开音乐库时打乱歌曲列表"
+                IsOn="{x:Bind ViewModel.AutoShuffle, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.AutoShuffleVisibility, Mode=OneWay}"
+                Toggled="OnAutoShuffleToggled" />
             <Button x:Uid="MusicLibraryPage_RefreshButton"
                 x:Name="RefreshButton"
-                Grid.Column="1"
+                Grid.Column="2"
                 Click="OnRefresh"
                 Style="{StaticResource EgIconButtonStyle}"
                 VerticalAlignment="Center"

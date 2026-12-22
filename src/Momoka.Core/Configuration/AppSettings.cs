@@ -1876,6 +1876,9 @@ public sealed class UiSettings
     /// </summary>
     public bool HomeDragPaging { get; set; } = true;
 
+    /// <summary>打开音乐库时自动打乱歌曲列表，独立于播放器的随机播放模式。</summary>
+    public bool MusicLibraryAutoShuffle { get; set; } = true;
+
     /// <summary>
     /// 是否建立 Emby 的实时库通知连接，并在其 WebSocket 握手 URL 中携带 <c>api_key</c> 查询参数
     /// （「在关于里做个开关，默认关闭」，用户令 2026-12-22）。

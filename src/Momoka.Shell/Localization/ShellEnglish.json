@@ -577,6 +577,7 @@
   "读取订阅失败": "Could not load the subscription",
   "播放失败": "Playback failed",
   "读取音乐失败": "Could not load music",
+  "歌曲列表已变化或未完整返回，请刷新音乐库。": "The song list changed or was incomplete. Refresh the music library.",
   "自动登录账号失败": "Automatic sign-in failed",
   "搜索局域网服务器失败": "Local server discovery failed",
   "保存发现的服务器失败": "Could not save the discovered server",

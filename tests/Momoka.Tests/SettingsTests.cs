@@ -2111,6 +2111,7 @@ internal static partial class SettingsTests
             ui.CarouselLayout = CarouselLayout.Store;
             ui.CompactMode = true;
             ui.AnimationsEnabled = false;
+            ui.MusicLibraryAutoShuffle = false;
             ui.ImageCacheMegabytes = ImageCachePolicy.MaxMegabytes;
             ui.HomeRows = [new HomeRowSetting { Key = "library:1", Title = "改过", Visible = false }];
 
@@ -2139,6 +2140,7 @@ internal static partial class SettingsTests
             Assert.Equal(fresh.CarouselLayout, ui.CarouselLayout, "「恢复默认」之后轮播版式回到整宽大图");
             Assert.Equal(fresh.CompactMode, ui.CompactMode, "「恢复默认」之后精简模式要是关的（说明全部放回来）");
             Assert.True(ui.AnimationsEnabled, "恢复默认重新开启 UI 动画");
+            Assert.True(ui.MusicLibraryAutoShuffle, "恢复默认重新开启音乐库自动乱序");
             Assert.Equal(fresh.ImageCacheMegabytes, ui.ImageCacheMegabytes);
             Assert.Equal(0, ui.HomeRows.Count, "主页版面回到空，也就是「照默认版面排」");
             Assert.Equal(0, settings.Shortcuts.Bindings.Count, "快捷键改动清空，回到全默认");
@@ -2256,6 +2258,7 @@ internal static partial class SettingsTests
                     Assert.True(MutateAll(group) > 0, $"{group.GetType().Name} 一项都没改，这一条会变空话");
                 source.Ui.Theme = "midnight";
                 source.Ui.AnimationsEnabled = false;
+                source.Ui.MusicLibraryAutoShuffle = false;
                 source.Trailer.HoverAutoplay = false;
                 source.Trailer.HoverMuted = false;
                 source.Trailer.HoverLoop = false;
@@ -2287,6 +2290,7 @@ internal static partial class SettingsTests
                 AssertDefaults(target.Shaders, loaded.Shaders);
                 Assert.Equal("midnight", target.Ui.Theme);
                 Assert.False(target.Ui.AnimationsEnabled, "UI 动画偏好随备份恢复");
+                Assert.False(target.Ui.MusicLibraryAutoShuffle, "音乐库自动乱序偏好随备份恢复");
                 AssertDefaults(target.Trailer, loaded.Trailer);
                 Assert.Equal("F", target.Shortcuts.Bindings["toggle-pause"]);
                 Assert.True(target.Audio.ExclusiveMode, "音频独占是偏好，跟着备份走");
@@ -2471,6 +2475,31 @@ internal static partial class SettingsTests
 
     private static void RegisterStore()
     {
+        Test("音乐库自动乱序：新安装和旧设置缺键时默认开启，关闭和重新开启后均能保存", () =>
+        {
+            using (var temp = new FixtureDirectory())
+            {
+                var paths = new AppPaths(temp.FullName);
+                var store = new SettingsStore(paths, Protector);
+                Assert.True(store.Load().Ui.MusicLibraryAutoShuffle);
+                File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
+                {
+                    SchemaVersion = AppSettings.CurrentSchemaVersion,
+                    Ui = new { AnimationsEnabled = false }
+                }));
+                var settings = store.Load();
+                Assert.False(settings.Ui.AnimationsEnabled, "应读到旧设置文件");
+                Assert.True(settings.Ui.MusicLibraryAutoShuffle);
+                settings.Ui.MusicLibraryAutoShuffle = false;
+                store.Save(settings);
+                var reopened = new SettingsStore(paths, Protector).Load();
+                Assert.False(reopened.Ui.MusicLibraryAutoShuffle);
+                reopened.Ui.MusicLibraryAutoShuffle = true;
+                store.Save(reopened);
+                Assert.True(new SettingsStore(paths, Protector).LoadStrict().Ui.MusicLibraryAutoShuffle);
+            }
+        });
+
         Test("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", () =>
         {
             var (_, paths, _, store) = NewDirectoryRecovery();
