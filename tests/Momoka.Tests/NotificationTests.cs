@@ -224,7 +224,8 @@ internal static class NotificationTests
             var settings = SettingsMigration.FromJson(json, PassthroughSecretProtector.Instance);
 
             var written = JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions);
-            Assert.DoesNotContain("Notifications", written, "设置文档里不再有这一节 —— 通知数据全在服务器上");
+            // 只钉退役的顶层 Notifications 节；Ui.EmbyRealtimeNotifications 是 2026-12-22 新增的通知页开关，不属于旧节。
+            Assert.DoesNotContain("\"Notifications\":", written, "设置文档里不再有这一节 —— 通知数据全在服务器上");
             Assert.DoesNotContain("WebhookUrl", written);
         });
     }

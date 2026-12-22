@@ -133,6 +133,9 @@ public sealed partial class HomeViewModel : PageViewModel
     /// </summary>
     private readonly EmbyRealtimeWatch _realtime = new();
 
+    /// <summary>上一次挂载实时通道时 Emby 实时库通知开关的档位，用于忽略无变化的 ShellPrefs 通知。</summary>
+    private bool _embyRealtimeEnabled;
+
     /// <summary>一次连续读取故障只记一条日志。</summary>
     private bool _watchReported;
 
@@ -464,12 +467,34 @@ public sealed partial class HomeViewModel : PageViewModel
 
     private void StartRealtime()
     {
+        RestartRealtime();
+        StartFnNasTasks();
+    }
+
+    /// <summary>
+    /// 按设置 → 通知 →「Emby 实时库通知」（默认关闭）重挂主页实时通道。关闭时只跳过 Emby，
+    /// Jellyfin 与 Plex 连接照常，且两者仍只走请求头。FnNas 任务不受此开关影响。
+    /// </summary>
+    private void RestartRealtime()
+    {
         var visit = _visit;
+        var allowEmby = _settings?.Settings.Ui.EmbyRealtimeNotifications == true;
+        _embyRealtimeEnabled = allowEmby;
         _realtime.Attach(_sources, key =>
         {
             if (Volatile.Read(ref _visit) == visit) OnRealtimeLibraryChanged(key);
-        });
-        StartFnNasTasks();
+        }, allowEmby);
+    }
+
+    /// <summary>
+    /// 「Emby 实时库通知」开关拨动后立即生效：只重挂实时通道，不重读货架。如果主页不在前台或者
+    /// 档位没变就什么都不做；下一次 <see cref="Attach"/> / <see cref="TryReactivate"/> 会读到新档位。
+    /// </summary>
+    internal void ApplyEmbyRealtime(UiSettings ui)
+    {
+        if (!Live || _settings is not { } settings || !ReferenceEquals(settings.Settings.Ui, ui)) return;
+        if (_embyRealtimeEnabled == ui.EmbyRealtimeNotifications) return;
+        RestartRealtime();
     }
 
     /// <summary>由页面在 <see cref="Attach"/> 前交给本页；暖缓存命中与否都不改变它的生命周期。</summary>

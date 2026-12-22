@@ -95,10 +95,13 @@ internal static partial class ShellSelfCheck
             report.AppendLine("[跳过] 通知确认框 — 当前服务器没有通知管理页");
             report.AppendLine("[跳过] 通知接管那一格 — 当前服务器没有通知管理页");
             report.AppendLine("[跳过] 通知接管的说明跟着那一开关走 — 当前服务器没有通知管理页");
+            report.AppendLine("[跳过] Emby 实时库通知那一格 — 当前服务器没有通知管理页");
+            report.AppendLine("[跳过] Emby 实时库通知的说明跟着那一开关走 — 当前服务器没有通知管理页");
             return;
         }
 
-        var (ready, bound, drawn, canConfirm, stopReport, noteHidden, noteFollows) = notifications;
+        var (ready, bound, drawn, canConfirm, stopReport, noteHidden, noteFollows,
+            embyRealtime, embyRealtimeVisible, embyRealtimeNoteFollows) = notifications;
         check("通知页面", ready && drawn == bound,
             ready ? $"{bound} 条通知（已渲染 {drawn}）" : "页面没装载完（服务器读取没回来）");
         check("通知确认框", canConfirm, canConfirm ? "删除前问得出话" : "确认框没接上 —— 删除会一声不吭");
@@ -118,6 +121,14 @@ internal static partial class ShellSelfCheck
                 : (noteHidden
                     ? "「隐藏功能下方说明」开着，说明还挂在卡片上 —— 这张手写卡片没接那条开关"
                     : "那一开关关着，说明却不在"));
+        check("Emby 实时库通知那一格", embyRealtime && embyRealtimeVisible,
+            embyRealtime && embyRealtimeVisible
+                ? "已连接 Emby 服务器，卡片显示且屏上开关就是设置文档里的值"
+                : $"Emby 实时库通知卡片与设置不一致或未在 Emby 下显示（绑定={embyRealtime}，可见={embyRealtimeVisible}）");
+        check("Emby 实时库通知的说明跟着那一开关走", embyRealtimeNoteFollows,
+            embyRealtimeNoteFollows
+                ? (noteHidden ? "「隐藏功能下方说明」开着，卡片上那行说明收起来了" : "那一开关关着，说明照常在")
+                : "Emby 实时库通知的说明没有跟着「隐藏功能下方说明」走");
     }
 
     /// <summary>

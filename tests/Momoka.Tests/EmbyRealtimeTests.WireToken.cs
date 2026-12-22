@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -45,6 +48,98 @@ internal static partial class EmbyRealtimeTests
             VerifyEmbyOversizedFrameAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult());
         Test("防扩散回归：Jellyfin/Plex/非 Emby 实时路径与 REST/地址工具绝不把令牌放进 URL", () =>
             VerifyNoUrlTokenSpread());
+        Test("Emby 实时开关：默认关闭不建 Emby 连接，开启才带 api_key，Jellyfin/Plex 始终无 URL 令牌", () =>
+            VerifyEmbyRealtimeGateAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult());
+        Test("Emby 实时开关：默认关闭，缺键旧文件仍关，保存/备份/恢复默认按界面偏好往返", () =>
+            VerifyEmbyRealtimeSettingRoundTrip());
+    }
+
+    private static async Task VerifyEmbyRealtimeGateAsync()
+    {
+        const string canary = "CANARY_EMBY_WS_SWITCH_5e91c3b7";
+        const string jellyfinCanary = "CANARY_JELLYFIN_WS_SWITCH_71d2";
+        const string plexCanary = "CANARY_PLEX_WS_SWITCH_93a4";
+        using var emby = new RealtimeFixture(MediaServerKind.Emby, canary);
+        using var jellyfin = new RealtimeFixture(MediaServerKind.Jellyfin, jellyfinCanary);
+        using var plex = new RealtimeFixture(MediaServerKind.Plex, plexCanary);
+        await emby.RestoreAsync();
+        await jellyfin.RestoreAsync();
+        await plex.RestoreAsync();
+        var embySource = emby.Session.Capture();
+        var jellyfinSource = jellyfin.Session.Capture();
+        var plexSource = plex.Session.Capture();
+
+        var sink = new RingBufferLogSink();
+        Log.UseSink(sink);
+        try
+        {
+            await using var watch = new EmbyRealtimeWatch();
+            // 默认参数（false）等于设置关闭：Emby 连 TCP 都不建立；Jellyfin/Plex 照常连接且 URL 无令牌。
+            watch.Attach([embySource, jellyfinSource, plexSource], _ => { });
+            using (var acceptedJellyfin = await jellyfin.AcceptAsync())
+                CheckHandshake(acceptedJellyfin, jellyfinSource.CurrentConnection, jellyfinCanary);
+            using (var acceptedPlex = await plex.AcceptAsync())
+                CheckHandshake(acceptedPlex, plexSource.CurrentConnection, plexCanary);
+            await AssertNoEmbyConnectionAsync(emby.Listener);
+            var offLog = LogText(sink);
+            Assert.Contains("Emby 实时库通知未开启，跳过 Emby 来源", offLog);
+            AssertNoCanary(offLog, canary, "关闭状态日志不含 Emby 令牌");
+
+            // 只有显式 allowEmby=true（设置页打开开关）才创建 Emby 连接并挂载 api_key 查询参数。
+            var changed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            watch.Attach([embySource], key => changed.TrySetResult(key), allowEmby: true);
+            using var acceptedEmby = await emby.AcceptAsync();
+            CheckHandshake(acceptedEmby, embySource.CurrentConnection, canary);
+            Assert.Contains("api_key=" + Uri.EscapeDataString(canary), acceptedEmby.RequestLine);
+            await acceptedEmby.Socket.SendAsync(
+                Encoding.UTF8.GetBytes("{\"MessageType\":\"LibraryChanged\"}").AsMemory(),
+                System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None);
+            Assert.Equal(embySource.Key, await changed.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+            AssertNoCanary(LogText(sink), canary, "开启状态日志不含 Emby 令牌");
+        }
+        finally { Log.UseSink(NullLogSink.Instance); }
+    }
+
+    private static async Task AssertNoEmbyConnectionAsync(TcpListener listener)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(350));
+        try
+        {
+            using var unexpected = await listener.AcceptTcpClientAsync(deadline.Token);
+            throw new AssertionException("Emby 实时开关关闭时仍建立了 Emby 连接");
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static void VerifyEmbyRealtimeSettingRoundTrip()
+    {
+        Assert.False(new AppSettings().Ui.EmbyRealtimeNotifications, "装机默认必须关闭");
+        var directory = Directory.CreateTempSubdirectory("momoka-emby-realtime-switch").FullName;
+        try
+        {
+            var paths = new AppPaths(directory);
+            var protector = PassthroughSecretProtector.Instance;
+            var store = new SettingsStore(paths, protector);
+            File.WriteAllText(paths.SettingsFile,
+                JsonSerializer.Serialize(new { SchemaVersion = AppSettings.CurrentSchemaVersion }));
+            var missingKey = new SettingsStore(paths, protector).LoadStrict();
+            Assert.False(missingKey.Ui.EmbyRealtimeNotifications, "缺键旧设置文件必须读成关闭");
+
+            missingKey.Ui.EmbyRealtimeNotifications = true;
+            store.Save(missingKey);
+            var saved = new SettingsStore(paths, protector).LoadStrict();
+            Assert.True(saved.Ui.EmbyRealtimeNotifications, "打开后必须能持久化");
+
+            var backup = SettingsPreferences.ToBackupDocument(saved);
+            Assert.True(backup.Ui.EmbyRealtimeNotifications, "备份必须带上界面偏好");
+            SettingsPreferences.Apply(saved, new AppSettings());
+            Assert.False(saved.Ui.EmbyRealtimeNotifications, "恢复默认必须回到关闭");
+
+            var restored = new AppSettings();
+            SettingsPreferences.Apply(restored, backup);
+            Assert.True(restored.Ui.EmbyRealtimeNotifications, "恢复配置必须能读回开启");
+        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     private static void AssertNoCanary(string text, string canary, string message = "")

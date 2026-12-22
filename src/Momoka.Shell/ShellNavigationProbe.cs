@@ -350,6 +350,8 @@ internal sealed partial class ShellNavigationProbe
             // 设置 → 关于的「启动」卡新增一行「开机自启」：拨开关写的是机器上的启动项（假实现），办不到时整行不显示，
             // 另留宽窄两帧截图。
             await CaseAsync("关于启动卡上的开机自启开关", SettingsStartupRegistrationAsync, 30, section: ShellProbeSections.Settings);
+            await CaseAsync("通知页 Emby 实时库通知开关默认关闭、仅 Emby 显示且拨动即保存并通知主页",
+                SettingsNotificationsEmbyRealtimeAsync, 45, section: ShellProbeSections.Settings);
             // 每档包含多轮真实控件切换与截图，单独计时，原有用例仍保持 12 秒超时。
             await CaseAsync("视频基础输出显隐与偏好恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100), 45, section: ShellProbeSections.Settings);
             await CaseAsync("视频基础输出显隐与偏好恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760), 45, section: ShellProbeSections.Settings);

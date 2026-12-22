@@ -859,6 +859,21 @@
   <data name="NotificationsPage_StopReportToggle.OnContent" xml:space="preserve">
     <value>开</value>
   </data>
+  <data name="NotificationsPage_EmbyRealtimeHeading.Text" xml:space="preserve">
+    <value>Emby 实时库通知</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeNote.Text" xml:space="preserve">
+    <value>开启后，主页会通过 Emby WebSocket 实时接收媒体库变更。为把连接挂载到服务端会话，握手 URL 的查询参数会携带 api_key，可能被反向代理或 Emby 访问日志记录（令牌不写入 Momoka 日志和诊断）；关闭时不建立 Emby 实时连接。Jellyfin、Plex 与所有 REST 请求仍不在 URL 中携带令牌。默认关闭，拨一下立即生效。</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Emby 实时库通知</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.OffContent" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.OnContent" xml:space="preserve">
+    <value>开</value>
+  </data>
   <data name="MusicLibraryPage_LoadMore.Content" xml:space="preserve">
     <value>加载更多</value>
   </data>

@@ -101,6 +101,36 @@
         <ScrollView Grid.Row="2" Margin="0,0,-32,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="{StaticResource EgScrollBarLane}">
                 <!--
+                  Emby 实时库通知（2026-12-22 用户令：「把开关改到通知里只在链接emby服务器的时候显示」）：
+                  E-001 唯一 URL 令牌例外的唯一开关，默认关闭。卡片只在当前已连接来源是 Emby 服务器时显示
+                  （EmbyRealtimeVisibility，非 Emby 整个收起）；开关值落 settings.json 的
+                  Ui.EmbyRealtimeNotifications，拨动后通过页面接的 ShellPrefs.ApplyEmbyRealtime 让主页重挂实时通道。
+                  说明那行同「通知接管」，跟设置 → 界面「隐藏功能下方说明」走。
+                -->
+                <Border x:Name="EmbyRealtimeCard"
+                    Style="{StaticResource EgSettingsSubpageCardStyle}"
+                    Margin="0,0,0,12"
+                    Visibility="{x:Bind ViewModel.EmbyRealtimeVisibility, Mode=OneWay}">
+                    <Grid ColumnSpacing="16" ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                            <TextBlock x:Uid="NotificationsPage_EmbyRealtimeHeading"
+                                Style="{StaticResource EgSubheadStyle}"
+                                TextWrapping="Wrap" />
+                            <TextBlock x:Name="EmbyRealtimeNote" x:Uid="NotificationsPage_EmbyRealtimeNote"
+                                FontSize="{StaticResource EgCaptionFontSize}"
+                                Foreground="{ThemeResource EgTextDimBrush}"
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind ViewModel.NoteVisibility, Mode=OneWay}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="EmbyRealtimeToggle" x:Uid="NotificationsPage_EmbyRealtimeToggle"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="NotificationsEmbyRealtimeToggle"
+                            IsOn="{x:Bind ViewModel.EmbyRealtimeNotifications, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <!--
                   通知接管（这一格做的事：进度到阈值、或者手动点「标记为已看」，补报播放停止。用户令 2026-09-29：
                   「在设置的通知中新增功能，播放进度达到自定义百分比的时候，自动触发发送 播放-停止」，同日续令
                   「发送通知的判断标准改为播放行为中的 标记已观看阈值(%), 要区分国漫」；2026-09-30 用户令改名

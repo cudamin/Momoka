@@ -838,6 +838,21 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="NotificationsPage_StopReportToggle.OnContent" xml:space="preserve">
     <value>On</value>
   </data>
+  <data name="NotificationsPage_EmbyRealtimeHeading.Text" xml:space="preserve">
+    <value>Emby realtime library notifications</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeNote.Text" xml:space="preserve">
+    <value>When on, Home receives Emby library changes over WebSocket. To attach the connection to the server session, the handshake URL query includes api_key, which may be recorded by a reverse proxy or Emby access logs (Momoka logs and diagnostics never include the token). When off, no Emby realtime connection is opened. Jellyfin, Plex, and all REST requests still never put tokens in URLs. Off by default; applies immediately.</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Emby realtime library notifications</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.OffContent" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="NotificationsPage_EmbyRealtimeToggle.OnContent" xml:space="preserve">
+    <value>On</value>
+  </data>
   <data name="MusicLibraryPage_LoadMore.Content" xml:space="preserve">
     <value>Load more</value>
   </data>

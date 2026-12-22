@@ -1877,6 +1877,26 @@ public sealed class UiSettings
     public bool HomeDragPaging { get; set; } = true;
 
     /// <summary>
+    /// 是否建立 Emby 的实时库通知连接，并在其 WebSocket 握手 URL 中携带 <c>api_key</c> 查询参数
+    /// （「在关于里做个开关，默认关闭」，用户令 2026-12-22）。
+    /// <para>
+    /// 这是 <see cref="Emby.EmbyRealtimeProtocol"/> 唯一的 URL 令牌例外（台账 E-001）的唯一开关，摆在
+    /// 设置 → 通知 →「Emby 实时库通知」（随通知页出现，只在已连接 Emby 服务器时显示；用户令 2026-12-22：
+    /// 「把开关改到通知里只在链接emby服务器的时候显示」）。<b>装机默认关闭</b>：缺这个键的旧设置文件读出来就是关，因此默认行为
+    /// 是不建立 Emby 实时连接、不向任何 URL 放令牌；打开后才以官方客户端的 <c>api_key</c> 查询参数把
+    /// WebSocket 挂载到服务端会话并接收 <c>LibraryChanged</c>。Jellyfin、Plex、飞牛影视、所有 REST 请求与
+    /// 播放器交接不受此开关影响，继续严禁 URL 令牌。
+    /// </para>
+    /// <para>
+    /// 打开后的手握手 URL 可能被 Emby 服务器或其反向代理/访问日志记录明文 <c>api_key</c>，该风险边界已由
+    /// 用户 2026-12-22 确认并写在 <c>PRIVACY.md</c> 与例外台账 E-001。拨动开关立即生效：设置页通过
+    /// <c>ShellPrefs.ApplyEmbyRealtime</c> 通知主页重挂实时连接，不需要重启；恢复默认
+    /// （<see cref="SettingsPreferences"/>）对界面组整组抄回默认值，这一项自动关掉。
+    /// </para>
+    /// </summary>
+    public bool EmbyRealtimeNotifications { get; set; }
+
+    /// <summary>
     /// 轮播条目从哪来 —— 「要使用最近添加还是随机的」（用户的话，2026-09-13）。枚举存整数，
     /// Recent 必须是 0：缺键的旧设置文件读出来就是它，
     /// 从旧版本升上来的人一个像素都不变。认不出来的数字由 <c>SettingsMigration.Normalize</c> 拨回。

@@ -700,6 +700,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 侧边栏「媒体库 + 订阅」那一段的次序也来自这份设置：导入或恢复默认之后要让外壳重排一次。
         ShellPrefs.ApplySidebar(ui);
         ShellPrefs.Apply(ui);
+        // 恢复默认／恢复配置后的「Emby 实时库通知」也要当场生效（默认关闭）；只重挂实时通道。
+        ShellPrefs.ApplyEmbyRealtime(ui);
         ShellPrefs.ApplyTrailers(Settings.Trailer);
         ShellPrefs.ApplyShortcuts();
         ShellPrefs.ApplyDanmaku();
