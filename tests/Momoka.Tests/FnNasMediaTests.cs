@@ -418,6 +418,36 @@ internal static partial class FnNasMediaTests
             Assert.Null(item.MediaSources.Single().RunTimeTicks, "没有正的有限时长就保持未知，不制造 0 或最大时长");
             Assert.Equal(12 * TimeSpan.TicksPerSecond, item.ResumeTicks);
         });
+        foreach (var (status, code, expected) in new[]
+        {
+            (HttpStatusCode.OK, -7015, "STRM"),
+            (HttpStatusCode.Forbidden, -2, "权限")
+        })
+        {
+            Test("飞牛详情：播放访问被拒时说明原因，保留会话且不重试 " + expected, () =>
+            {
+                using var fixture = new Fixture();
+                fixture.Login();
+                var scope = fixture.Session.Capture();
+                const string playInfo = "/v/api/v1/play/info";
+                fixture.Transport.Override = (request, _) => request.RequestUri!.AbsolutePath == playInfo
+                    ? Task.FromResult(new HttpResponseMessage(status)
+                    {
+                        Content = new StringContent($$"""{"code":{{code}},"msg":"private-detail"}""")
+                    }) : null;
+                var error = Assert.Catch<EmbyApiException>(() => scope.ExecuteAsync((client, ct) => client.GetItemAsync("movie", ct), default)
+                    .GetAwaiter().GetResult());
+                Assert.Contains(expected, error.Message);
+                Assert.DoesNotContain("private-detail", error.ToString());
+                Assert.False(error is EmbyTokenExpiredException or EmbyAuthenticationException);
+                Assert.True(scope.IsCurrent);
+                Assert.Equal(1, fixture.Transport.Logins);
+                Assert.Equal(1, fixture.Transport.Paths.Count(path => path == playInfo));
+                Assert.False(fixture.Transport.Paths.Contains("/v/api/v1/play/record"));
+                fixture.Transport.Override = null;
+                Assert.Equal("movie", scope.ExecuteAsync((client, ct) => client.GetItemAsync("movie", ct), default).GetAwaiter().GetResult().Id);
+            });
+        }
         Test("飞牛媒体：详情原画、音轨和续播进入播放规划及进度请求", () =>
         {
             using var fixture = new Fixture(); fixture.Login();

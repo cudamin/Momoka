@@ -47,6 +47,18 @@ internal static class FnNasErrorClassificationTests
                 Assert.Equal(status == HttpStatusCode.Unauthorized, error.IsAuthenticationFailure);
                 Assert.False(CanSkip(error));
             });
+        foreach (var code in new[] { -7015, -7050 })
+            Test("飞牛播放或预览图限制不能当作登录过期或临时服务错误 " + code, () =>
+            {
+                var error = (FnNasApiException)Business.Invoke(null, [code])!;
+                Assert.Contains(code == -7015 ? "STRM" : "进度预览图", error.Message);
+                Assert.False(error.IsAuthenticationFailure);
+                Assert.False(error.IsTokenExpired);
+                Assert.False(CanSkip(error));
+                Assert.False(CanSkip(new FnNasApiException("anonymous", code, HttpStatusCode.ServiceUnavailable, true)));
+            });
+        Test("飞牛 HTTP 403 优先于补充读取的传输异常标志", () =>
+            Assert.False(CanSkip(new FnNasApiException("anonymous", statusCode: HttpStatusCode.Forbidden, isTransportFailure: true))));
         foreach (var code in new[] { -3, 5000, -19 })
             Test("R004 签名或未知业务 " + code + " 不补读降级", () =>
             {

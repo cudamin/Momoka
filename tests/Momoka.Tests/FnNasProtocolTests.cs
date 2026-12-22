@@ -142,6 +142,18 @@ internal static partial class FnNasProtocolTests
                 else Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
             }
         });
+        Test("飞牛图片访问拒绝保留 HTTP 403，仅提示权限且不读取响应正文", () =>
+        {
+            using var transport = new FixtureTransport(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+            { Content = new StringContent(Secret), ReasonPhrase = Secret });
+            using var http = new FnNasHttp(transport, disposeHandler: false);
+            var error = Assert.Catch<FnNasApiException>(() => new FnNasClient(http).GetImageAsync(Connection, "preview.jpg").GetAwaiter().GetResult());
+            Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+            Assert.Contains("权限", error.Message);
+            Assert.DoesNotContain(Secret, error.ToString());
+            Assert.False(error.IsAuthenticationFailure);
+            Assert.Equal(1, transport.Requests.Count);
+        });
         Test("飞牛重定向：跨来源不发送第二次请求，同源按新路径重签", () =>
         {
             using var external = new FixtureTransport(_ => new HttpResponseMessage(HttpStatusCode.TemporaryRedirect)

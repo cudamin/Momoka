@@ -118,6 +118,8 @@ public sealed class FnNasHttp : IDisposable
                     uri = next;
                     continue;
                 }
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    throw new FnNasApiException("飞牛影视拒绝访问（HTTP 403），请检查当前账号的访问权限", statusCode: response.StatusCode);
                 if (!response.IsSuccessStatusCode)
                     throw new FnNasApiException($"飞牛影视服务器返回 HTTP {(int)response.StatusCode}", statusCode: response.StatusCode);
                 var result = await read(response, deadline.Token).ConfigureAwait(false);
