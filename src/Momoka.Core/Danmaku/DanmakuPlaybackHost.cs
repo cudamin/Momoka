@@ -30,7 +30,7 @@ public enum DanmakuNoticeLevel
     Warning
 }
 
-public sealed record DanmakuNotice(DanmakuNoticeLevel Level, string Message);
+public sealed record DanmakuNotice(DanmakuNoticeLevel Level, string Message, bool MatchFailed = false);
 
 /// <summary>按当前文件归属核验的命令目标；面板状态与独占失败 OSD 使用。</summary>
 public readonly record struct DanmakuFileTarget(long Generation, long? FileGeneration);

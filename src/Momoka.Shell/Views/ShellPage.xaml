@@ -78,6 +78,21 @@
       之下，因为它两种模式都落在标题栏右上角那一格，而它自己不是外壳那一行的一部分。
     -->
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Auto">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="NoticeSurface">
+                <VisualState x:Name="StandardNotice" />
+                <VisualState x:Name="WarningNotice">
+                    <VisualState.Setters>
+                        <Setter Target="Toast.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="DanmakuMatchNotice">
+                    <VisualState.Setters>
+                        <Setter Target="Toast.Background" Value="{ThemeResource EgFrostBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid x:Name="ShellContent">
         <UserControl x:Name="SearchBackground" IsTabStop="False">
         <Grid>
@@ -817,7 +832,12 @@
             MaxWidth="560"
             CornerRadius="{StaticResource EgCardCornerRadius}"
             IsClosable="True"
-            IsOpen="False" />
+            IsOpen="False">
+            <!-- WinUI 先在 ContentRoot 画警告底，再在内层画 Background。警告统一由上面的状态选底，避免实色挡住亚克力。 -->
+            <InfoBar.Resources>
+                <StaticResource x:Key="InfoBarWarningSeverityBackgroundBrush" ResourceKey="ControlFillColorTransparentBrush" />
+            </InfoBar.Resources>
+        </InfoBar>
         </Grid>
 
         <!-- 覆盖整个客户区，包括标题栏上的浏览入口。系统标题按钮仍由宿主窗口处理。 -->

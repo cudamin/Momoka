@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 集成播放的弹幕匹配提示与可共用的关闭键
+
+- 工作树 `C:/Users/89400/.codex/worktrees/4a11/Momoka`，分支 `codex/danmaku-prompt-4a11`，基线 `507bf66f`。探针修复 `4bc9dff9`，功能和配套测试 `c53868be`。记录提交 `6ae57a78`。按用户要求合入本地 master，未推送，登记[待交付批次](docs/待交付批次.md)第 298 条。
+- 集成播放的弹幕匹配失败提示使用主题亚克力，保留图标、关闭按钮、自动消失和面板原因。普通警告照旧。设置 → 快捷键新增「关闭提示」，默认 Esc，能改绑、清除和恢复。共键时先关顶部提示，再处理跳过提示，最后执行普通操作。一次按下只处理一项，独占窗口键位不变。
+- 在匿名集成播放页模拟弹幕源无匹配，检查五套固定主题、跟随系统、显式浅色及关闭透明效果。全屏按 Esc 只关提示，再按才退出全屏。另用普通警告核对底色和关闭按钮。宽窄设置页搜索 Esc 得到两条可改动作，清除、共键及恢复默认后均符合预期。首轮 `20261222-235627-playback-shortcuts` 暴露材质状态未生效、旧浮层字段及置顶状态遗留。修正后两轮均 18/18 通过。最终用 `tools/publish.ps1 -WithProbes` 及 `tools/probe-gate.ps1 -Section playback,shortcuts -CopyScreenshots -Strict`，主屏报告和四张已核对的实屏图在 `artifacts/danmaku-prompt-4a11/probes/20261223-002626-playback-shortcuts/`，见 `screens/logs/player-danmaku-miss-{dark,light}-screen.png` 和 `settings-shortcut-search-esc-{1100,760}-screen.png`。未跑其余分区。
+- Shell Release x64 与相关测试编译 0 警告、0 错误。日志在 `artifacts/danmaku-prompt-4a11/notice/`。主测 `Momoka.Tests.dll --group ShortcutTests PlayerInteractionTests MpvUiTests DanmakuSessionTests DanmakuTests PlayerDanmakuHostTests SettingsTests SettingsLayoutTests DevelopmentStructureTests AcrylicControlsTests ThemeTests InputFocusThemeTests InputControlThemeTests SystemThemeSettingsTests` 659/659（`groups4.log`），`settings-search-fixture` 20/20（`fixture3.log`）。`tools/run-regressions.ps1 -Suite` 的输入恢复 41/41、界面动效 165/165、页面契约 550/550、弹幕源边界 70/70、架构 17/17（`suites3.log`、`arch3.log`）。新用例先复现长按空格暂停时误关刚出现的提示（`press-before.log`），修复后须松开重按才关闭。已消除新探针与弹幕源测试的重复定位标记。
+- `dotnet format whitespace --verify-no-changes --no-restore --include` 检查改动文件通过。解决方案提示工作区加载警告，另按 5 个项目逐一复核 28 个 C# 文件均通过。验证技能用例、脚本、文档链接、代理文档、主树规则反例、审查文档、命令语法、报告凭据与差异检查记录在 `artifacts/danmaku-prompt-4a11/notice/final-*.log`。
+- 分支在干净提交 `c53868be` 执行 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕提示`。合并前桌面 `弹幕提示.lnk` 指向分支 `artifacts/publish/win-x64/Momoka.exe`，工作目录已核对。验证件、体验件摘要见 `artifacts/danmaku-prompt-4a11/notice/builds.json`。截图使用匿名静态画面，按键经过程序入口模拟，未用实体键盘、真实视频或实服，未做统一交付。
+- 合并时保留主树音乐乱序第 297 批，弹幕提示顺延为 298。主树原有两份未提交的弹幕探针改动与分支修复重叠，已单独保留在 Git stash `d9f1f584` 及 `artifacts/danmaku-prompt-4a11/master-before/`。采用分支已验证的版本，增加浮层归属和背景检查。分支日志与截图归档在主树 `artifacts/danmaku-prompt-4a11/`，398 个文件逐一核对 SHA-256。本次仅本地合并，未重跑应用构建、界面探针或发布。
+
 # 2026-12-23 音乐库歌曲列表增加默认开启的自动乱序开关
 
 - 从 `codex/music-library-shuffle`（工作树 `dfb8/Momoka`）提交 `aacfbde0`，以 `6c7af23f` 合入本地 master。音乐库「歌曲」页新增默认开启的[自动乱序](docs/音乐媒体库.md)开关。关闭立即恢复原序，各库共用选择。刷新和继续分页不会改变已显示的顺序，已有播放队列保持不变。

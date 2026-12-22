@@ -109,6 +109,22 @@ class VerificationSkillTests(unittest.TestCase):
             with self.subTest(recipe=path.name):
                 self.assertEqual(validate_feature(path, read(path)), [])
 
+    def test_integrated_notice_recipes_distinguish_shortcut_and_material_scope(self) -> None:
+        settings = read(FEATURES / "settings-search.md")
+        playback = read(ROOT / ".claude/skills/momoka-runtime-proof/features/playback.md")
+        guide = read(ROOT / "docs/弹幕与快捷键.md")
+        surfaces = read(ROOT / "docs/前端一致性.md")
+        self.assertIn("settings-shortcut-dismiss-notice", settings)
+        self.assertIn("搜索快捷键", HANDLE.findall(settings))
+        self.assertIn("退出全屏 / 退出播放」与「关闭提示", settings)
+        self.assertIn("按一次 Esc 只关闭顶部提示", playback)
+        self.assertIn("「关闭提示」默认用 Esc，仅在集成播放器显示顶部提示时生效", guide)
+        self.assertIn("按住不放不会退出全屏或停止播放", guide)
+        self.assertIn("顶部提示 → 跳过提示 → 普通动作", guide)
+        self.assertIn("-Section shortcuts -CopyScreenshots", guide)
+        self.assertIn("-Section settings,playback -CopyScreenshots", guide)
+        self.assertRegex(surfaces, r"仅弹幕匹配失败提示使用 `EgFrostBrush` 应用内亚克力.*普通警告沿用系统警告底色.*实色回退")
+
     def test_missing_section_is_rejected(self) -> None:
         broken = self.example_text.replace("## Gotchas", "### Gotchas")
         self.assertIn("four ordered feature sections are required", validate_feature(self.example, broken))

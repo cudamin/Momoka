@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Momoka.Playback;
+using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 using Windows.System;
 using static Momoka.Tests.TestHarness;
@@ -12,6 +14,7 @@ internal static class Program
     {
         ServiceBoundaryTests.Register();
         ResizeFreezeTests.Register();
+        RegisterNoticeShortcuts();
         Test("R11-001 首次UI发布后仍归同播放场次，拖边恢复", () =>
         {
             var page = new PlayerPage();
@@ -157,12 +160,13 @@ internal static class Program
             page.PreviewKey(VirtualKey.Space);
             Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
         });
-        foreach (var action in new[] { Momoka.Playback.ShortcutCatalog.TakeSkip, Momoka.Playback.ShortcutCatalog.DismissSkip })
+        foreach (var action in new[] { ShortcutCatalog.TakeSkip, ShortcutCatalog.DismissSkip, ShortcutCatalog.DismissNotice })
             Test("提示自定义键先于焦点按钮处理，按住收起后不触发暂停 " + action, () =>
             {
                 var page = new PlayerPage { FocusedElement = new ButtonBase { FocusState = FocusState.Keyboard } };
                 page.ViewModel.ShortcutBindings[action] = "Space";
-                page.ViewModel.SkipOffered = true;
+                page.ViewModel.SkipOffered = ShortcutCatalog.IsSkipPrompt(action);
+                page.NoticeShown = action == ShortcutCatalog.DismissNotice;
                 page.PreviewKey(VirtualKey.Space);
                 Assert.True(page.Actions.SequenceEqual([action]));
                 Assert.Equal(0, page.FocusedDefaults);
@@ -323,6 +327,130 @@ internal static class Program
         });
         return Run();
     }
+
+    private static void RegisterNoticeShortcuts()
+    {
+        Test("按住空格暂停后出现顶部提示，松开重按才会关闭", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings[ShortcutCatalog.DismissNotice] = "Space";
+            page.PreviewKey(VirtualKey.Space);
+            page.NoticeShown = true;
+            page.PreviewKey(VirtualKey.Space, repeated: true);
+            Assert.True(page.NoticeShown, "自动重复误关了新提示");
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
+            page.ReleasePreviewKey(VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space);
+            Assert.False(page.NoticeShown);
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause", ShortcutCatalog.DismissNotice]));
+        });
+        Test("关闭提示时长按 Esc 保留全屏和播放，松开再按退出全屏", () =>
+        {
+            var page = new PlayerPage { Fullscreen = true, NoticeShown = true };
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.False(page.NoticeShown);
+            Assert.True(page.Fullscreen);
+            page.PreviewKey(VirtualKey.Escape, repeated: true);
+            Assert.True(page.Fullscreen);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            Assert.Equal(0, page.FocusedDefaults);
+            Assert.True(page.ReleasePreviewKey(VirtualKey.Escape));
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.False(page.Fullscreen);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+        });
+        Test("窗口兜底 Esc 在窗口模式先关提示，再按才停止播放", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true };
+            Assert.True(page.FallbackKey(VirtualKey.Escape));
+            Assert.False(page.NoticeShown);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            Assert.True(page.FallbackKey(VirtualKey.Escape, released: true));
+            Assert.True(page.FallbackKey(VirtualKey.Escape));
+            Assert.False(page.ViewModel.Playback.IsPlaying);
+        });
+        Test("焦点在提示上只接管关闭提示键，不触发播放器或跳过动作", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true };
+            page.ViewModel.SkipOffered = true;
+            page.PreviewKey(VirtualKey.Space, sender: page.Toast);
+            page.PreviewKey(VirtualKey.Enter, sender: page.Toast);
+            Assert.True(page.NoticeShown);
+            Assert.True(page.ViewModel.SkipOffered);
+            Assert.Equal(2, page.FocusedDefaults);
+            page.PreviewKey(VirtualKey.Escape, sender: page.Toast);
+            Assert.False(page.NoticeShown);
+            Assert.True(page.ReleasePreviewKey(VirtualKey.Escape, sender: page.Toast));
+            page.PreviewKey(VirtualKey.Escape, sender: page.Toast);
+            Assert.Equal(3, page.FocusedDefaults);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            Assert.True(page.Actions.SequenceEqual([ShortcutCatalog.DismissNotice]));
+        });
+        Test("提示显示时菜单和弹幕输入框仍能接收 Esc", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true, MenuOpen = true };
+            page.PreviewKey(VirtualKey.Escape);
+            page.MenuOpen = false;
+            page.PictureMenuOpen = true;
+            page.PreviewKey(VirtualKey.Escape);
+            page.PictureMenuOpen = false;
+            page.DanmakuInputFocused = true;
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.Equal(3, page.FocusedDefaults);
+            Assert.True(page.NoticeShown);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            page.DanmakuInputFocused = false;
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.False(page.NoticeShown);
+        });
+        Test("关闭提示、确认跳过、暂停共用空格，每次独立按下只执行一个动作", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true };
+            page.ViewModel.SkipOffered = true;
+            page.ViewModel.ShortcutBindings[ShortcutCatalog.DismissNotice] = "Space";
+            page.ViewModel.ShortcutBindings[ShortcutCatalog.TakeSkip] = "Space";
+            page.PreviewKey(VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space, repeated: true);
+            Assert.False(page.NoticeShown);
+            Assert.True(page.ViewModel.SkipOffered);
+            Assert.True(page.ReleasePreviewKey(VirtualKey.Space));
+            page.PreviewKey(VirtualKey.Space);
+            Assert.False(page.ViewModel.SkipOffered);
+            Assert.True(page.ReleasePreviewKey(VirtualKey.Space));
+            Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+            page.PreviewKey(VirtualKey.Space);
+            Assert.True(page.ViewModel.Playback.PauseTransitions.SequenceEqual([true]));
+            Assert.True(page.Actions.SequenceEqual([ShortcutCatalog.DismissNotice, ShortcutCatalog.TakeSkip, "toggle-pause"]));
+        });
+        Test("单独绑定 Ctrl 时只在松开时关闭当前提示，已经消失也不补发暂停", () =>
+        {
+            var page = new PlayerPage { NoticeShown = true };
+            page.ViewModel.ShortcutBindings[ShortcutCatalog.DismissNotice] = "Control";
+            page.ViewModel.ShortcutBindings["toggle-pause"] = "Control";
+            try
+            {
+                Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                Assert.True(page.NoticeShown);
+                page.NoticeShown = false;
+                Native.CtrlHeld = false;
+                page.ReleasePreviewKey(VirtualKey.Control);
+                Assert.Equal(0, page.Actions.Count);
+
+                page.NoticeShown = true;
+                Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                Assert.True(page.NoticeShown);
+                Native.CtrlHeld = false;
+                Assert.True(page.ReleasePreviewKey(VirtualKey.Control));
+                Assert.False(page.NoticeShown);
+                Assert.True(page.Actions.SequenceEqual([ShortcutCatalog.DismissNotice]));
+                Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+            }
+            finally { Native.CtrlHeld = false; }
+        });
+    }
+
     private static void Complete(Task task)
     {
         using var finished = new ManualResetEventSlim();

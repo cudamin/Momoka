@@ -306,9 +306,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
         AggregateModeItem.Loaded += (_, _) => EnsureAccountToggleOffState();
 
         _toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);
-        // 关闭钮也先淡出再关：InfoBar 在 Closing 被取消时自己把 IsOpen 拨回 true，退场落定后再程序关上
-        // （microsoft-ui-xaml 8463f45162149de0ec3ad7df752596893fe3e13e，controls/dev/InfoBar/InfoBar.cpp
-        // 的 OnCloseButtonClick／RaiseClosingEvent）。关着动画时 Hide 当场落定，不取消，InfoBar 照常关。
+        // 点关闭钮时先淡出，关闭动画时 Hide 当场落定。焦点在关闭钮上时也允许按提示快捷键。
+        Toast.PreviewKeyDown += Player.OnPreviewShortcut;
+        Toast.PreviewKeyUp += Player.OnPreviewShortcutKeyUp;
         Toast.Closing += (_, args) =>
         {
             if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;
@@ -805,6 +805,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Player.Attach(_services.GetRequiredService<PlayerViewModel>(), this, window);
         AttachMusic();
         Player.ViewModel.Noticed += Notify;
+        Player.ViewModel.DanmakuMatchFailed += NotifyDanmakuMatchFailed;
         Player.ViewModel.RefreshRequested += RefreshActive;
         Player.ViewModel.PreparePresentation = PreparePlaybackPresentation;
         if (_services.GetService<Momoka.Shell.Services.SubtitleTranslationController>() is { } translation)
@@ -900,6 +901,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Player.ViewModel.QueueRequested -= OnQueueRequested;
         Player.ViewModel.QueueManagementRequested -= OnQueueManagementRequested;
         Player.ViewModel.Noticed -= Notify;
+        Player.ViewModel.DanmakuMatchFailed -= NotifyDanmakuMatchFailed;
         Player.ViewModel.RefreshRequested -= RefreshActive;
         Player.ViewModel.PreparePresentation = null;
         await Player.ViewModel.ShutdownAsync().ConfigureAwait(true);
@@ -1208,21 +1210,20 @@ public sealed partial class ShellPage : UserControl, IShellActions
         if (_shutdownTask is null) Notify(message, InfoBarSeverity.Warning);
     }
 
-    /// <summary>
-    /// The shell's one notification channel. Replaces the WinForms toast window, which was a layered
-    /// top-level form that had to be positioned, timed and repainted by hand.
-    /// </summary>
-    internal void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    internal bool NoticeShown => Toast.IsOpen && _toastPresence.IsShown;
+    internal void DismissNotice() => _toastPresence.Hide();
+    internal void NotifyDanmakuMatchFailed(string message) => ShowNotice(message, InfoBarSeverity.Warning, "DanmakuMatchNotice");
+    internal void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) =>
+        ShowNotice(message, severity, severity == InfoBarSeverity.Warning ? "WarningNotice" : "StandardNotice");
+
+    private void ShowNotice(string message, InfoBarSeverity severity, string surface)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
-
+        VisualStateManager.GoToState(this, surface, false);
         Toast.Severity = severity;
         Toast.Message = message;
         Toast.IsOpen = true;
-
-        // Restarted rather than started: a second toast within the window replaces the first, and it
-        // should get its own six seconds rather than inheriting what was left of them. 已经显示着就原地换字，
-        // 不重播进场；正在淡出就从当前一帧接回。
+        // 替换提示重新计时，淡出中从当前一帧接回。
         _toastPresence.Show();
 
         Log.Debug(Category, $"提示：{message}");

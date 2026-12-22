@@ -6,6 +6,7 @@
 
 - `settings-search-match` 搜索「播放后端」，提交后定位到播放器分类中的对应设置行。
 - `settings-search-empty` 搜索无匹配词时显示空态。
+- `settings-shortcut-dismiss-notice` 在「快捷键」分类搜索 Esc，验证退出与关闭提示共用默认键。
 - `settings-reopen` 关闭设置窗口后通过重开按钮再次显示同一设置内容。
 - `settings-entry-points` 从主窗口顶部和侧栏设置入口打开对应窗口。
 
@@ -14,6 +15,7 @@
 - 普通使用从主窗口顶部设置按钮或侧栏「设置」进入；两个生产入口见 [ShellPage](../../../../src/Momoka.Shell/Views/ShellPage.xaml)，需分别记录验证。
 - 匿名种子：检查台选择「聚合设置开窗」，AutomationId: `InspectSettingsOpening`，见[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。等待初始化结束后，在返回窗口列表中选择本次进程的设置窗口。
 - 设置输入框 AccessibleName: `搜索设置`，空态文本是「未找到匹配的设置项」，见 [SettingsPage](../../../../src/Momoka.Shell/Views/SettingsPage.xaml)。
+- 「快捷键」分类另有 AccessibleName: `搜索快捷键`，见[快捷键行与筛选](../../../../src/Momoka.Shell/ViewModels/SettingsViewModel.Shortcuts.cs)。
 - 匿名重开按钮「重新打开聚合设置」，AutomationId: `SettingsOpeningReopen`；退出该种子的按钮「完成开窗检查」，AutomationId: `SettingsOpeningDone`。入口定义见[设置种子](../../../../src/Momoka.Shell/ShellNavigationProbe.SettingsOpening.cs)。
 
 ## Driving it with Computer Use
@@ -27,6 +29,7 @@ Preconditions:
 - **输入查询。** 从当前设置树点击「搜索设置」，刷新并确认焦点；用 `Control_L+a` 全选，重新观察焦点后用 `sky.type_text({window: targetWindow, text: "播放后端"})` 输入，每步之后刷新。
 - **提交并定位。** 观察匹配建议，再执行 `sky.press_key({window: targetWindow, key: "Return"})` 并刷新；要求播放器分类为当前分类，「播放后端」下拉控件可见可用。只查看其当前值，不改变后端、不起播。
 - **空态。** 在相同输入框输入 `verification-no-setting-2026`；刷新后要求出现「未找到匹配的设置项」。保存查询词、空态和仍可用的分类入口。
+- **共用 Esc。** 清空全局查询，切到「快捷键」，在「搜索快捷键」中输入 `Esc`。匿名默认设置应同时列出「退出全屏 / 退出播放」与「关闭提示」，后者标注仅在集成播放器生效。保存屏幕与控件树。播放器中的按键优先级另按[弹幕与快捷键](../../../../docs/弹幕与快捷键.md#验证)核对。
 - **重开。** 使用该设置窗口的关闭按钮，刷新确认窗口隐藏；重新选择主检查台窗口，点击 `SettingsOpeningReopen` 并刷新窗口列表，重新找到设置窗口。要求设置正文和搜索输入框能恢复，记录实际保留的查询和分类。
 - **结束。** 选择本次主检查台窗口，点击 `SettingsOpeningDone`，等待回到检查台，再执行主技能 Cleanup。
 

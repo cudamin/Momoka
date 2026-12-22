@@ -427,15 +427,16 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 Field(holder, "_danmakuFlyout", oldFlyout);
-                Field(holder, "_danmakuPanel", panel);
                 Call(holder, "CloseDanmakuPanel");
+                Require(Get<bool>(panel, "_closed") && Get<Flyout?>(holder, "_danmakuFlyout") is null,
+                    "主动关闭未释放当前浮层及其面板");
                 var request = vm.DanmakuSearchRequest;
                 panel.Close();
                 Require(vm.DanmakuSearchRequest == request, "重复关闭旧面板取消了后续搜索");
                 Field(holder, "_danmakuFlyout", nextFlyout);
-                Field(holder, "_danmakuPanel", nextPanel);
                 Call(holder, "OnDanmakuFlyoutClosed", oldFlyout, panel);
-                Require(ReferenceEquals(Get<DanmakuPanel>(holder, "_danmakuPanel"), nextPanel)
+                Require(ReferenceEquals(Get<Flyout?>(holder, "_danmakuFlyout"), nextFlyout)
+                    && ReferenceEquals(nextFlyout.Content, nextPanel)
                     && !Get<bool>(nextPanel, "_closed") && vm.DanmakuSearchRequest == request,
                     "旧浮层的迟到关闭影响了新面板或新搜索");
                 Call(holder, "OnDanmakuFlyoutClosed", nextFlyout, nextPanel);

@@ -20,7 +20,7 @@
 | [媒体库搜索](library-search.md) | `InspectLibrary` | 用户输入提交后查询词与结果同屏，能再次搜索 | 待验 |
 | [音乐库歌曲乱序](music-library.md) | `music-layout` 匿名侧栏流程 | 开启时重进首曲改变，关闭恢复原序并记住选择，曲目完整 | 自动化范围见本次分区报告，实服待验 |
 | [剧集与单集详情](detail-view.md) | `InspectDetail`、`InspectFile` | 正确详情标题、季集和文件区域可见，菜单可取消 | 待验 |
-| [设置搜索与重开](settings-search.md) | `InspectSettingsOpening` | 搜索到对应设置分类，设置窗口可关闭再重开 | 待验 |
+| [设置搜索与重开](settings-search.md) | `InspectSettingsOpening` | 搜索到对应设置分类，快捷键搜索 Esc 显示退出与关闭提示，设置窗口可关闭再重开 | 待验 |
 
 地图不是已通过报告。局部页面种子不能覆盖普通首页、侧栏、全局搜索、返回历史等其他用户入口；功能文件列出的其他入口必须分别取证。主技能要求的首次端到端证明可以只选择一个映射功能，剩余项目保持待验。
 

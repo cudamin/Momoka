@@ -290,6 +290,7 @@ internal static partial class DanmakuSessionTests
                 Assert.Equal(DanmakuSource.DanmuApi, f.Session.CandidatesSource);
                 Assert.Contains("已列出同作品候选", f.Session.Status);
                 Assert.Equal(1, f.Host.Notices.Count);
+                Assert.True(f.Host.Notices[0].MatchFailed);
                 Assert.Contains("已列出同作品候选", f.Host.Notices[0].Message);
             });
 
@@ -722,6 +723,37 @@ internal static partial class DanmakuSessionTests
                 Assert.Equal(manualStatus, f.Session.Status);
                 Assert.DoesNotContain("已保存的弹幕匹配无法加载", f.Session.Status);
             });
+        });
+
+        Test("弹幕会话：集成播放区分未匹配与匹配成功后的弹幕读取失败", () =>
+        {
+            InFixture(f =>
+            {
+                f.Host.Playback = f.Host.Playback with { HeadlessPlayback = false, PictureInHostWindow = true };
+                f.MatchBody = """{"success":true,"errorCode":0,"isMatched":false,"matches":[]}""";
+                f.CustomSearchBody = EmptyAnimesJson;
+                var movie = Movie("测试作品", 2025);
+                f.Session.Reset(movie);
+                Await(f.Session.AutoMatchAsync(movie));
+                var notice = f.Host.Notices.Single();
+                Assert.Equal(DanmakuNoticeLevel.Warning, notice.Level);
+                Assert.True(notice.MatchFailed);
+                Assert.Contains("没有找到匹配", notice.Message);
+            }, DanmakuSourceMode.DanmuApi);
+
+            InFixture(f =>
+            {
+                f.Host.Playback = f.Host.Playback with { HeadlessPlayback = false, PictureInHostWindow = true };
+                f.CommentBodies.Remove("custom:330001");
+                var item = Episode();
+                f.Session.Reset(item);
+                Await(f.Session.AutoMatchAsync(item));
+                Assert.True(f.Transport.Requests.Any(request => request.Uri.AbsolutePath == "/api/v2/comment/330001"));
+                var notice = f.Host.Notices.Single();
+                Assert.Equal(DanmakuNoticeLevel.Warning, notice.Level);
+                Assert.False(notice.MatchFailed);
+                Assert.Contains("弹幕加载提示", notice.Message);
+            }, DanmakuSourceMode.DanmuApi);
         });
 
         Test("弹幕会话：官方单源无匹配只记日志，异常、截断与 Both 单源失败仍提示", () =>

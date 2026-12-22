@@ -94,22 +94,24 @@ public sealed partial class PlayerPage
     private bool CanHandlePlaybackShortcuts => Attached && _window is not null && Visibility == Visibility.Visible
         && !_inputSuspended && !DanmakuInputFocused && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
 
-    private void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
+    internal void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
     {
         if (e.Handled || !CanHandlePlaybackShortcuts)
         {
             _pendingModifierShortcut = null;
             return;
         }
-        if (!Dispatch(e.Key, out var wake, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown, respectFocusedControl: true)) return;
+        if (!ShortcutCommand(e.Key, out var wake, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown,
+            respectFocusedControl: true, noticeOnly: !ReferenceEquals(sender, this))) return;
 
         // 在焦点控件的 KeyDown 前接手，避免同一键既移动滑条／按下按钮，又执行一次快捷键。
         e.Handled = true;
         WakeForShortcut(e.Key, wake);
     }
 
-    private void OnPreviewShortcutKeyUp(object sender, KeyRoutedEventArgs e)
+    internal void OnPreviewShortcutKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (!ReferenceEquals(sender, this) && !CanHandlePlaybackShortcuts) return;
         if (!ReleaseShortcutKey(e.Key, e.KeyStatus.IsExtendedKey, out var wake)) return;
         e.Handled = true;
         WakeForShortcut(e.Key, wake);
@@ -119,16 +121,16 @@ public sealed partial class PlayerPage
     {
         wake = false;
         if (Attached) ViewModel.ReleaseSeekKey((int)key);
-        // 已交给跳过提示的按键，松开也不能点焦点按钮。
-        var skipReleased = _skipPromptKeys.Remove((key, extended));
+        // 已交给提示的按键，松开也不能点焦点按钮。
+        var promptReleased = _promptKeys.Remove((key, extended));
         if (_pendingModifierShortcut is not { } pending || pending.Key != key || pending.Extended != extended)
-            return skipReleased;
+            return promptReleased;
 
         _pendingModifierShortcut = null;
         if (!CanHandlePlaybackShortcuts || !ViewModel.IsCurrentInteraction(pending.Context)
             || ViewModel.CaptureFreeze().FileGeneration != pending.File
-            || ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, pending.Stroke, ViewModel.SkipOffered) != pending.Action)
-            return skipReleased;
+            || LookupShortcut(pending.Stroke) != pending.Action)
+            return promptReleased;
 
         return ExecuteShortcut(pending.Action, key, repeated: false, out wake);
     }
@@ -160,10 +162,6 @@ public sealed partial class PlayerPage
             || !ShortcutCatalog.TryParse(value, out var stored) || stored != stroke);
     }
 
-    private bool Dispatch(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false,
-        bool respectFocusedControl = false) =>
-        ShortcutCommand(key, out wakeChrome, extended, repeated, respectFocusedControl);
-
     private void ExitFullscreenOrStop()
     {
         if (ViewModel.NativeWindowPlayback) ViewModel.ExitNativeFullscreenOrStop();
@@ -171,14 +169,16 @@ public sealed partial class PlayerPage
         else ViewModel.Stop();
     }
 
-    private readonly HashSet<(VirtualKey Key, bool Extended)> _skipPromptKeys = [];
+    private readonly HashSet<(VirtualKey Key, bool Extended)> _promptKeys = [];
     private ModifierShortcut? _pendingModifierShortcut;
     private readonly record struct ModifierShortcut(VirtualKey Key, bool Extended, KeyStroke Stroke, string Action,
         PlayerViewModel.InteractionContext Context, long? File);
 
-    /// <summary>读取当前提示上下文与可重绑目录，再执行动作。</summary>
+    private string? LookupShortcut(KeyStroke stroke) =>
+        ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered, NoticeShown);
+
     private bool ShortcutCommand(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false,
-        bool respectFocusedControl = false)
+        bool respectFocusedControl = false, bool noticeOnly = false)
     {
         wakeChrome = false;
         if (_pendingModifierShortcut is { } pending)
@@ -187,18 +187,19 @@ public sealed partial class PlayerPage
             _pendingModifierShortcut = null;
         }
 
-        if (_skipPromptKeys.Contains((key, extended)))
+        if (_promptKeys.Contains((key, extended)))
         {
             if (repeated) return true;
             // 焦点转移可能漏掉 KeyUp；新的物理按下解除上一按的占用。
-            _skipPromptKeys.Remove((key, extended));
+            _promptKeys.Remove((key, extended));
         }
 
         // 修饰键 KeyRoutedEventArgs 不带，从 Native 读。修饰键单独绑定时等到松开，
         // 好让 Ctrl+I 之类的组合键取消候选动作，组合键本身仍在按下时执行。
         if (KeyStrokeInterop.Token(key, extended) is not { } token) return false;
         var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-        var action = ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered);
+        var action = LookupShortcut(stroke);
+        if (noticeOnly && action != ShortcutCatalog.DismissNotice) return false;
         if (token is "Control" or "LeftControl" or "RightControl" or "Menu" or "LeftMenu" or "RightMenu"
             or "ShiftKey" or "LeftShift" or "RightShift")
         {
@@ -208,9 +209,9 @@ public sealed partial class PlayerPage
             return true;
         }
 
-        var isSkipPrompt = action is not null && ShortcutCatalog.IsSkipPrompt(action);
-        if (!isSkipPrompt && respectFocusedControl && FocusedControlOwnsKey(stroke, action)) return false;
-        if (!isSkipPrompt && ViewModel.PictureInHostWindow && !stroke.Ctrl && !stroke.Alt && !stroke.Shift
+        var isPrompt = action is not null && ShortcutCatalog.IsPrompt(action);
+        if (!isPrompt && respectFocusedControl && FocusedControlOwnsKey(stroke, action)) return false;
+        if (!isPrompt && ViewModel.PictureInHostWindow && !stroke.Ctrl && !stroke.Alt && !stroke.Shift
             && (token is "Up" or "Down" or "PageUp" or "PageDown"))
         {
             var context = ViewModel.CaptureInteraction();
@@ -219,14 +220,14 @@ public sealed partial class PlayerPage
             return true;
         }
         if (action is null) return false;
-        if (isSkipPrompt) _skipPromptKeys.Add((key, extended));
+        if (isPrompt) _promptKeys.Add((key, extended));
         return ExecuteShortcut(action, key, repeated, out wakeChrome);
     }
 
     private bool ExecuteShortcut(string action, VirtualKey key, bool repeated, out bool wakeChrome)
     {
         wakeChrome = false;
-        if (repeated && (action is "toggle-pause" or "toggle-fullscreen" or ShortcutCatalog.ExitPlayback)) return true;
+        if (repeated && action is "toggle-pause" or "toggle-fullscreen" or ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice) return true;
 
         wakeChrome = WakesChrome(action);
         // 单击跳秒，按住半秒后 → 倍速、← 倍速倒放（不支持倒放时退回连续快退）。自动重复交给同一段长按判定。
@@ -270,7 +271,7 @@ public sealed partial class PlayerPage
         bool wake;
         var handled = released
             ? ReleaseShortcutKey(key, extended, out wake)
-            : Dispatch(key, out wake, extended);
+            : ShortcutCommand(key, out wake, extended);
         if (handled) WakeForShortcut(key, wake, fallback: true);
         return handled;
     }

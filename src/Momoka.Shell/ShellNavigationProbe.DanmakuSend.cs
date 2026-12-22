@@ -15,6 +15,7 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
@@ -205,7 +206,7 @@ internal sealed partial class ShellNavigationProbe
                 "一键关闭未停止显示，或把恢复按钮一起隐藏");
             Require(AutomationProperties.GetName(toggle) == "开启弹幕"
                 && !ReferenceEquals(toggle.Background, page.Resources["PlayerStripHoverBrush"]), "关闭状态提示或高亮未同步");
-            Require(Get<object?>(page, "_danmakuPanel") is null, "一键开关打开了搜索面板");
+            Require(Get<Flyout?>(page, "_danmakuFlyout") is null, "一键开关打开了搜索面板");
             await SaveProbeScreenAsync($"player-danmaku-toggle-off-{width}-screen.png");
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(page);
@@ -302,8 +303,12 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ((IInvokeProvider)new ButtonAutomationPeer(panelButton).GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => Get<DanmakuPanel?>(page, "_danmakuPanel") is { IsLoaded: true });
-            var panel = Get<DanmakuPanel>(page, "_danmakuPanel");
+            await UntilAsync(() => Get<Flyout?>(page, "_danmakuFlyout") is
+            { IsOpen: true, Content: DanmakuPanel { IsLoaded: true } });
+            var flyout = Get<Flyout>(page, "_danmakuFlyout");
+            var panel = (DanmakuPanel)flyout.Content;
+            Require(ReferenceEquals(flyout.SystemBackdrop, page.Resources["PlayerMenuBackdrop"]),
+                $"{width}：弹幕设置未使用播放菜单的系统背景");
             await LayoutAsync(panel);
             DependencyObject? parent = VisualTreeHelper.GetParent(panel);
             while (parent is not null && parent is not FlyoutPresenter)
@@ -462,5 +467,110 @@ internal sealed partial class ShellNavigationProbe
         public Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken) => Task.FromResult<double?>(null);
         public Task<string?> GetTextAsync(string name, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private async Task DanmakuNoticeAsync()
+    {
+        using var fixture = CreateFixture();
+        var settings = fixture.Settings;
+        settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
+        settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
+        settings.Danmaku.Enabled = settings.Danmaku.Show = true;
+        settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+        settings.Danmaku.DanmuApiBaseUrl = "https://danmu.invalid";
+        using var transport = new FakeTransport
+        {
+            Reply = (_, _) => Task.FromResult(Json(new
+            {
+                success = true,
+                errorCode = 0,
+                isMatched = false,
+                matches = Array.Empty<object>(),
+                animes = Array.Empty<object>()
+            }))
+        };
+        using var client = new DandanPlayClient(settings, CreateProbePaths("danmaku-notice").Root, transport);
+        var shaders = new ShaderGroupResolver(settings.Shaders);
+        var playback = new PlaybackService(fixture.Session, settings, () => throw new InvalidOperationException("禁止实际播放"),
+            new PlaybackPlanner(settings, shaders), allowPlayback: false);
+        var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
+        Field(playback, "_current", new DanmakuProbeHandle());
+        vm.Connect();
+        var shell = new ShellPage();
+        var page = Get<PlayerPage>(shell, "Player");
+        var toast = Get<InfoBar>(shell, "Toast");
+        var originalTheme = ThemeHost.Current;
+        var transparency = ThemeHost.TransparencyEnabled;
+        page.Attach(vm, shell, _window!);
+        vm.DanmakuMatchFailed += shell.NotifyDanmakuMatchFailed;
+        _root.Children.Add(shell);
+        try
+        {
+            shell.ShowPlayer(true);
+            var image = new BitmapImage();
+            using (var stream = new MemoryStream(await FixtureImageAsync(640, 360)).AsRandomAccessStream()) await image.SetSourceAsync(stream);
+            Get<Grid>(page, "VideoHost").Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+            page.ShowChromeForShot(null);
+            await LayoutAtClientSizeAsync(shell, 1100, 640);
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
+            vm.ResetDanmaku(movie);
+            await vm.AutoMatchDanmakuAsync(movie);
+            await LayoutAsync(shell);
+            Require(transport.Requests.Count > 0 && shell.NoticeShown && toast.Severity == InfoBarSeverity.Warning
+                && toast.Message.Contains("没有找到匹配", StringComparison.Ordinal), $"弹幕未匹配提示未出现：{vm.DanmakuStatus} / {toast.Message}");
+            var backdrop = Descendants(toast).OfType<Border>().Single(b => b.Name == "ContentRoot");
+            var close = Descendants(toast).OfType<Button>().Single(b => b.Name == "CloseButton");
+            // 焦点停留可暂停倒计时，避免多主题实屏取证把六秒提示耗尽。
+            Require(close.Focus(FocusState.Programmatic), "关闭按钮无法取得焦点");
+            foreach (var theme in UiThemes.All)
+            {
+                ThemeHost.Apply(theme);
+                await CheckSurfaceAsync(theme.Id == UiThemes.DefaultId ? "dark" : null);
+            }
+            ThemeHost.Apply(new UiSettings { Theme = UiThemes.DefaultId, AppearanceMode = UiThemes.ModeLight, TransparencyEffects = true });
+            await CheckSurfaceAsync("light");
+            ThemeHost.Apply(originalTheme, transparencyEnabled: false);
+            Require(toast.Background is AcrylicBrush { AlwaysUseFallback: true }, "关闭透明效果时未切换到回退色");
+            ThemeHost.Apply(originalTheme, transparency);
+
+            async Task CheckSurfaceAsync(string? shot)
+            {
+                await LayoutAsync(shell);
+                var theme = ThemeHost.Current;
+                Require(shell.NoticeShown && toast.Background is AcrylicBrush && backdrop.Background is SolidColorBrush { Color.A: 0 }
+                    && toast.ActualTheme == (theme.IsDark ? ElementTheme.Dark : ElementTheme.Light),
+                    $"{theme.Id} 匹配提示材质错误：{toast.ActualTheme} / {toast.Background?.GetType().Name} / {(backdrop.Background as SolidColorBrush)?.Color}");
+                if (shot is not null) await SaveProbeScreenAsync($"player-danmaku-miss-{shot}-screen.png");
+            }
+            _window!.Fullscreen = true;
+            Field(page, "_onStage", true);
+            await LayoutAsync(shell);
+            var keys = (Momoka.Shell.Windowing.IWin32KeySink)page;
+            const int escape = (int)Windows.System.VirtualKey.Escape;
+            Require(shell.NoticeShown && keys.Handle(escape, extended: false) && !shell.NoticeShown, "Esc 未优先关闭提示");
+            keys.Handle(escape, extended: false, released: true);
+            await UntilAsync(() => !toast.IsOpen);
+            Require(_window.Fullscreen && page.Visibility == Visibility.Visible, "首次 Esc 同时退出了全屏或播放");
+            keys.Handle(escape, extended: false);
+            keys.Handle(escape, extended: false, released: true);
+            await UntilAsync(() => !_window.Fullscreen && !Get<bool>(page, "_changingWindow"));
+            shell.Notify("普通警告", InfoBarSeverity.Warning);
+            await LayoutAsync(shell);
+            Require(shell.NoticeShown && toast.Background is SolidColorBrush { Color.A: > 0 }, "普通警告沿用了弹幕提示材质");
+            Invoke(close);
+            await UntilAsync(() => !toast.IsOpen);
+        }
+        finally
+        {
+            ThemeHost.Apply(originalTheme, transparency);
+            _window!.Fullscreen = false;
+            vm.DanmakuMatchFailed -= shell.NotifyDanmakuMatchFailed;
+            Field(playback, "_current", null);
+            Field(page, "_onStage", false);
+            page.Detach();
+            page.Shutdown();
+            _root.Children.Remove(shell);
+            await vm.ShutdownAsync();
+        }
     }
 }
