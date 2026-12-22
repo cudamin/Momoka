@@ -87,6 +87,55 @@ internal static class MoviePilotLifetimeTests
             }
             return Task.CompletedTask;
         });
+        Test("分季搜索只打开对应季订阅，特别篇独立，整剧保留汇总，刷新不重搜", async () =>
+        {
+            using var f = new MoviePilotFixture();
+            await f.ConnectAsync();
+            f.Http.SearchJson = """
+                [{"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":1},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":2},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":0},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42"}]
+                """;
+            const string first = """{"id":11,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":1}""";
+            const string special = """{"id":12,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":0}""";
+            const string other = """{"id":13,"type":"电视剧","media_source":"douban","media_id":"42","season":2}""";
+            var subscriptions = $"[{first},{other}]";
+            f.Http.Before = (request, _) => Task.FromResult(request.Path == "subscribe/" ? MoviePilotTransport.Reply(subscriptions) : null);
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher());
+            var vm = panel.ViewModel;
+            var opened = new List<int?>();
+            vm.UseMediaOpener((_, subscription) => opened.Add(subscription?.Id));
+            await panel.SearchAsync("示例");
+            void Verify(int? season, MoviePilotSubscribeState state, int? target)
+            {
+                var row = vm.Results.Single(item => item.Media.Season == season);
+                Check.Equal(state, row.State);
+                var count = opened.Count;
+                vm.Open(row);
+                Check.Equal(count + 1, opened.Count);
+                Check.Equal(target, opened[^1]);
+            }
+            Verify(1, MoviePilotSubscribeState.Done, 11);
+            Verify(2, MoviePilotSubscribeState.Idle, null);
+            Verify(0, MoviePilotSubscribeState.Idle, null);
+            Verify(null, MoviePilotSubscribeState.Done, 11);
+            subscriptions = $"[{special},{first},{other}]";
+            await vm.RefreshSubscriptionStatesAsync();
+            Verify(0, MoviePilotSubscribeState.Done, 12);
+            Verify(1, MoviePilotSubscribeState.Done, 11);
+            Verify(2, MoviePilotSubscribeState.Idle, null);
+            Verify(null, MoviePilotSubscribeState.Done, null);
+            const string group = """{"id":14,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":1,"episode_group":"alt"}""";
+            subscriptions = $"[{first},{group}]";
+            await vm.RefreshSubscriptionStatesAsync();
+            Verify(1, MoviePilotSubscribeState.Done, null);
+            Verify(0, MoviePilotSubscribeState.Idle, null);
+            Check.Equal(1, f.Http.Searches);
+            Check.Equal(0, f.Http.Writes);
+            panel.Release();
+        });
         Test("重新建立订阅搜索面板，恢复上次关键词和媒体，仍核对订阅状态", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();

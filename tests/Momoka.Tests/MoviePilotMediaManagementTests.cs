@@ -860,6 +860,54 @@ internal static class MoviePilotMediaManagementTests
             Assert.True(result.Receipts.Single().Removed);
             Assert.False(result.Receipts.Single().Complete);
         });
+        Test("MP 历史分项权限：计划准备后被单独禁用，旧计划不能写入，其他管理权限不受影响", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.CurrentUser = new { is_active = true, permissions = new { manage = true } };
+            var plan = f.Prepare(MoviePilotHistoryAction.SmartReorganize);
+            Assert.True(f.Service.CanSmartReorganize);
+            f.Transport.CurrentUser = new
+            {
+                is_active = true,
+                permissions = new
+                {
+                    manage = true,
+                    features = new Dictionary<string, bool> { ["manage.history"] = false, ["manage.filemanager"] = true }
+                }
+            };
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+            Assert.False(f.Service.CanManageHistory);
+            Assert.False(f.Service.CanSmartReorganize);
+            Assert.True(f.Service.Available);
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Prepare(MoviePilotHistoryAction.DeleteRecord));
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
+        Test("MP 历史分项权限：分类关闭不能单独授权，其他开关互不影响，管理员仍须已启用", () =>
+        {
+            using var f = new HistoryFixture();
+            void Check(bool active, bool admin, bool manage, bool history, bool allowed)
+            {
+                f.Transport.CurrentUser = new
+                {
+                    is_active = active,
+                    is_superuser = admin,
+                    permissions = new
+                    {
+                        manage,
+                        features = new Dictionary<string, bool> { ["manage.history"] = history, ["manage.filemanager"] = false }
+                    }
+                };
+                f.Service.HistoryCapabilitiesAsync(default).GetAwaiter().GetResult();
+                Assert.Equal(allowed, f.Service.CanManageHistory);
+                Assert.Equal(allowed, f.Service.CanSmartReorganize);
+            }
+            Check(true, false, false, true, false);
+            Check(true, false, true, false, false);
+            Check(true, false, true, true, true);
+            Check(true, true, false, false, true);
+            Check(false, true, true, true, false);
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
         Test("MP 媒体管理能力：助手关闭、权限丢失和恢复当场更新，不清偏好", () =>
         {
             using var f = new HistoryFixture();
@@ -1038,6 +1086,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
     public bool SimulateRemovedHistory { get; set; }
     public bool KeepRemovedHistory { get; set; }
     private readonly HashSet<int> _removedHistories = [];
+    public object? CurrentUser { get; set; }
     public List<(HttpMethod Method, string Path, string Query, string Body)> Writes { get; } = [];
     public List<string> HistoryQueries { get; } = [];
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -1046,7 +1095,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
         var url = request.RequestUri!;
         Assert.Equal("192.0.2.10", url.Host);
         if (url.AbsolutePath.EndsWith("user/current", StringComparison.Ordinal))
-            return Json(new { is_active = true, is_superuser = Fault != "permission", permissions = new { manage = false } });
+            return Json(CurrentUser ?? new { is_active = true, is_superuser = Fault != "permission", permissions = new { manage = false } });
         if (url.AbsolutePath.EndsWith("system/global/user", StringComparison.Ordinal)) return Json(new { AI_AGENT_ENABLE = Fault != "ai-disabled" });
         if (url.AbsolutePath == "/api/v1/history/transfer" && request.Method == HttpMethod.Get)
         {

@@ -15,7 +15,8 @@ public sealed class FnNasApiException(string message, int? code = null, HttpStat
     public bool IsAuthenticationFailure => Code is -2 or -15 || StatusCode == HttpStatusCode.Unauthorized;
 
     /// <summary>仅供补充性读取降级：暂时连不上、服务故障或明确缺失／不支持；身份、签名和未知协议错误不在其中。</summary>
-    internal bool CanSkipOptionalRead => !IsAuthenticationFailure && Code is not (-3 or -5 or -16 or 5000)
+    internal bool CanSkipOptionalRead => !IsAuthenticationFailure && StatusCode != HttpStatusCode.Forbidden
+        && Code is not (-3 or -5 or -16 or -7015 or -7050 or 5000)
         && (isTransportFailure || Code is -4 or -6 or -8 or -13 or -60
             || StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
             || (int?)StatusCode is >= 500 and <= 599);
@@ -37,6 +38,8 @@ public sealed class FnNasApiException(string message, int? code = null, HttpStat
         -15 => "飞牛影视用户名或密码不正确",
         -19 => "飞牛影视元数据存储位置不可用",
         -3400 => "飞牛影视无法移除该媒体库目录",
+        -7015 => "当前账号没有播放此 STRM 链接的权限，请联系飞牛影视管理员",
+        -7050 => "飞牛影视不允许生成进度预览图，请检查服务器权限",
         _ => $"飞牛影视操作失败（错误码 {code}）"
     }, code);
 }

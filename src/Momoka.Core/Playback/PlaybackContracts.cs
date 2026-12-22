@@ -173,6 +173,9 @@ public sealed record PlaybackRequest
     /// <summary>External primary selection resolved by actual filename after loading, never by predicted track ID.</summary>
     public Uri? SelectedExternalSubtitle { get; init; }
 
+    // 本次飞牛起播独有的加载结果，原生播放参数不携带它。
+    internal FnNasSubtitleLoad? SubtitleLoad { get; init; }
+
     public bool SubtitlesDisabled { get; init; }
 
     /// <summary>Server-extracted subtitle files, in the order mpv will number them.</summary>

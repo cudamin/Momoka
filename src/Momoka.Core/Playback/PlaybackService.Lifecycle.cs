@@ -37,7 +37,7 @@ public sealed partial class PlaybackService
         public bool HasStarted { get; set; }
         public int ThresholdPending;
         public long PauseRevision;
-        public int ExternalSubtitleSelection;
+        public void FinishSubtitleSelection() => TrackState.FinishSubtitleSelection();
         public long? FileGeneration { get; } = (handle as IFileScopedPlayerControl)?.FileGeneration;
         public MpvBackendKind BackendKind { get; init; }
         public Action? Unsubscribe { get; set; }
@@ -466,14 +466,15 @@ public sealed partial class PlaybackService
                 if (attempt.Handle is IPlayerControl trackControl && attempt.Handle.HasControlChannel)
                 {
                     var trackRevision = trackState.Revision;
+                    var canReadTracks = request.SubtitleLoad is null || trackControl.Status.Loaded;
                     using var snapshotDeadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Lifetime.Token);
                     snapshotDeadline.CancelAfter(TimeSpan.FromSeconds(2));
                     try
                     {
                         var initialTracks = await attempt.Handle.GetTracksAsync(snapshotDeadline.Token)
                             .WaitAsync(snapshotDeadline.Token).ConfigureAwait(false);
-                        if (IsCurrent(attempt)) trackState.ObserveInitial(initialTracks, trackRevision);
-                        await SelectInitialExternalSubtitleAsync(attempt, initialTracks).ConfigureAwait(false);
+                        if (canReadTracks && IsCurrent(attempt)) trackState.ObserveInitial(initialTracks, trackRevision);
+                        await SelectInitialExternalSubtitleAsync(attempt).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) { }
                     catch (Exception error) { Log.Warn(Category, "读取起播轨道快照失败，等待下一次轨道通知", error); }
@@ -571,8 +572,9 @@ public sealed partial class PlaybackService
         void OnTracks(IReadOnlyList<MpvTrack> tracks)
         {
             if (!IsCurrent(attempt)) return;
-            attempt.TrackState.Observe(tracks);
-            _ = SelectInitialExternalSubtitleAsync(attempt, tracks);
+            // 同窗换片在 file-loaded 前仍可能读到上一集的轨道，不能拿来替换新片字幕。
+            if (attempt.Request.SubtitleLoad is null || control.Status.Loaded) attempt.TrackState.Observe(tracks);
+            _ = SelectInitialExternalSubtitleAsync(attempt);
             Raise(TracksUpdated, new PlaybackUpdate<IReadOnlyList<MpvTrack>>(attempt.Generation, tracks) { AudioOnly = attempt.Request.AudioOnly });
             Raise(TracksChanged, tracks);
         }
@@ -592,11 +594,15 @@ public sealed partial class PlaybackService
             Raise(WindowPinChanged, pinned);
         }
         if (attempt.Handle is IPlayerWindowPin pin) pin.TopMostChanged += OnTopMost;
+        void OnSubtitleUnavailable() => _ = SelectInitialExternalSubtitleAsync(attempt);
+        var load = attempt.Request.SubtitleLoad;
+        if (load is not null) load.Unavailable += OnSubtitleUnavailable;
         control.StatusChanged += OnStatus;
         control.TracksChanged += OnTracks;
         if (attempt.Handle is IPlayerHostMessages host) host.HostMessageReceived += OnHost;
         attempt.Unsubscribe = () =>
         {
+            if (load is not null) load.Unavailable -= OnSubtitleUnavailable;
             if (attempt.Handle is IPlayerWindowPin unpin) unpin.TopMostChanged -= OnTopMost;
             control.StatusChanged -= OnStatus;
             control.TracksChanged -= OnTracks;

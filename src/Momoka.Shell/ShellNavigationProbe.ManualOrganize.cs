@@ -130,17 +130,25 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<ToggleSwitch>(dialog!, "ScrapeToggle").IsOn, "匹配路径遗漏刮削设置");
             Get<TextBox>(dialog!, "EpisodeFormatBox").Text = "第{ep}集";
             Get<TextBox>(dialog!, "EpisodeOffsetBox").Text = "-10";
+            Get<TextBox>(dialog!, "PartBox").Text = "part2";
             Get<ToggleSwitch>(dialog!, "FromHistoryToggle").IsOn = true;
             Call(dialog!, "OnFromHistoryChanged", Get<ToggleSwitch>(dialog!, "FromHistoryToggle"), new RoutedEventArgs());
             Require(Get<Grid>(dialog!, "IdentityGrid").Visibility == Visibility.Collapsed, "复用历史没有收起手填识别区");
+            Require(Get<StackPanel>(dialog!, "PartField").Visibility == Visibility.Collapsed, "复用历史仍允许手填分段");
+            await LayoutAsync(dialog!);
             await SaveProbeScreenAsync("mp-manual-history-screen.png", PopupContaining(dialog!));
+            Invoke("PreviewButton");
+            await UntilAsync(() => server.Previews == 1 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
+            Require(server.HistoryWithoutPart && server.Writes == 0, "复用历史预览混入手填分段或写入");
             Get<ToggleSwitch>(dialog!, "FromHistoryToggle").IsOn = false;
             Call(dialog!, "OnFromHistoryChanged", Get<ToggleSwitch>(dialog!, "FromHistoryToggle"), new RoutedEventArgs());
-            Require(Get<TextBox>(dialog!, "EpisodeFormatBox").Text == "第{ep}集" &&
+            Require(Get<StackPanel>(dialog!, "PartField").Visibility == Visibility.Visible &&
+                Get<TextBox>(dialog!, "PartBox").Text == "part2" &&
+                Get<TextBox>(dialog!, "EpisodeFormatBox").Text == "第{ep}集" &&
                 Get<TextBox>(dialog!, "EpisodeOffsetBox").Text == "-10", "关闭复用历史丢失手填内容");
             Get<ComboBox>(dialog!, "EpisodeGroupBox").Text = "group-1";
             Invoke("PreviewButton");
-            await UntilAsync(() => server.Previews == 1 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
+            await UntilAsync(() => server.Previews == 2 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
             Require(!Get<Button>(dialog!, "ReorganizeButton").IsEnabled && !Get<Button>(dialog!, "QueueButton").IsEnabled,
                 "未经明确确认即可提交");
             Require(Get<Border>(dialog!, "ConfirmationPanel").Visibility == Visibility.Visible, "完整预览没有同窗确认");
@@ -156,7 +164,7 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes == 0, "取消窗口发送了写请求");
             await ShowAsync();
             Invoke("PreviewButton");
-            await UntilAsync(() => server.Previews == 2 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
+            await UntilAsync(() => server.Previews == 3 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
             Get<CheckBox>(dialog!, "ConfirmChanges").IsChecked = true;
             Invoke("QueueButton");
             await UntilAsync(() => server.Writes == 1 && !Get<ProgressRing>(dialog!, "PreviewRing").IsActive);
@@ -209,6 +217,7 @@ internal sealed partial class ShellNavigationProbe
     {
         internal const string Source = "/downloads/Fixture.Series.S01E01.1080p.mkv";
         internal const string Target = "/library/Fixture/Season 01/Fixture.S01E01.mkv";
+        internal bool HistoryWithoutPart { get; private set; }
         internal int Previews { get; private set; }
         internal int Writes { get; private set; }
         internal bool Background { get; private set; }
@@ -252,6 +261,8 @@ internal sealed partial class ShellNavigationProbe
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
                 Require(body.RootElement.GetProperty("logid").GetInt64() == 1859, "手动整理未提交原记录编号");
                 var preview = body.RootElement.GetProperty("preview").GetBoolean();
+                if (preview && body.RootElement.GetProperty("from_history").GetBoolean())
+                    HistoryWithoutPart = !body.RootElement.TryGetProperty("episode_part", out _);
                 if (preview) Previews++; else { Writes++; Background = request.RequestUri.Query == "?background=true"; }
                 return Json(new { items = new[] { new { source = Source, target = "/library/Fixture/Season 01/Fixture.S01E02.mkv", success = true, state = preview ? "preview" : "accepted" } } });
             }

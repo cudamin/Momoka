@@ -18,10 +18,13 @@ internal static class NotificationsLayoutTests
             Assert.True(ShellSelfCheck.VisitNotificationsFixture(page));
             Assert.Equal(0, page.NextCalls);
             Assert.Null(ShellSelfCheck.NotificationsFixtureReading);
+            notifications.EmbyRealtime = (false, true, true);
+            notifications.EmbyRealtimeNoteFollows = false;
             notifications.OnLayout = () => notifications.Realised = (1, 1);
             Assert.True(ShellSelfCheck.VisitNotificationsFixture(page));
             Assert.Equal(1, page.NextCalls);
             Assert.Equal((1, 1), ShellSelfCheck.NotificationsFixtureReading!.Value);
+            Assert.Equal((true, true, false), ShellSelfCheck.RealtimeReading!.Value);
             using var json = JsonDocument.Parse(saved);
             Assert.Equal(2, json.RootElement.GetArrayLength());
             Assert.Equal(0, json.RootElement[0].GetProperty("drawn").GetInt32());
@@ -36,10 +39,13 @@ internal static class NotificationsLayoutTests
             Assert.Equal(0, ShellSelfCheck.NotificationsFixtureWaits);
             page.Notifications.IsReady = true;
             page.Notifications.Realised = (0, 0);
+            page.Notifications.EmbyRealtime = (true, false, false);
+            page.Notifications.EmbyRealtimeNoteFollows = true;
             ShellSelfCheck.VisitNotificationsFixture(page);
             Assert.Equal(1, page.NextCalls);
             Assert.Equal(0, ShellSelfCheck.NotificationsFixtureWaits);
             Assert.Equal((0, 0), ShellSelfCheck.NotificationsFixtureReading!.Value);
+            Assert.Equal((false, false, true), ShellSelfCheck.RealtimeReading!.Value);
         });
         Test("通知自检至多八拍，期满保留1/0红读数而不强制realize或降级", () =>
         {

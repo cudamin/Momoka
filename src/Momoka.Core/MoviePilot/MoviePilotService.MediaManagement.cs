@@ -38,8 +38,13 @@ public sealed partial class MoviePilotService
         {
             var user = await GetAsync(identity, "user/current", cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            var manage = MoviePilotTransfer.Bool(user, "is_active") && (MoviePilotTransfer.Bool(user, "is_superuser") ||
-                MoviePilotTransfer.Bool(MoviePilotTransferHistory.Member(user, "permissions"), "manage"));
+            var permissions = MoviePilotJson.Member(user, "permissions");
+            var features = MoviePilotJson.Member(permissions, "features");
+            // v3.3.8 的历史管理开关独立于文件管理。旧版没有分项时继承管理分类。
+            var historyAllowed = MoviePilotTransfer.Bool(permissions, "manage") &&
+                MoviePilotJson.Member(features, "manage.history").ValueKind != JsonValueKind.False;
+            var manage = MoviePilotTransfer.Bool(user, "is_active") &&
+                (MoviePilotTransfer.Bool(user, "is_superuser") || historyAllowed);
             var smart = false;
             if (manage)
             {
