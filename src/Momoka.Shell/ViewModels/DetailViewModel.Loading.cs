@@ -149,7 +149,6 @@ public sealed partial class DetailViewModel : PageViewModel
         Seasons.Clear();
 
         Expanded = false;
-        OverviewTrimmed = false;
 
         ApplyHeading(item);
         // 「显示的评分」直接画服务器给的那两个数（2026-10-16 起不再有「评分来源」可选）。规则在 Core（ItemScore）：
@@ -158,6 +157,7 @@ public sealed partial class DetailViewModel : PageViewModel
         ApplyScore(item);
         Facts = ItemDetail.Facts(item, includeStudio: false);
         Directors = ItemDetail.Directors(item);
+        // 预览和详情都被截断时，控件不会再次通知。OverviewTrimmed 只由页面按实际排版回写。
         Overview = ItemDetail.Prose(item.Overview) is { Length: > 0 } prose ? prose : UiText.Translate("暂无简介。");
 
         Watched = item.IsWatched;
