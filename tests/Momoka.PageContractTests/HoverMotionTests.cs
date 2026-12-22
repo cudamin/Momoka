@@ -36,7 +36,7 @@ internal static class HoverMotionTests
             Assert.Contains("CardMotion", xaml);
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("var actionsVisible = _hovered || keyboardFocused;", source);
-            Assert.Contains("var scale = enabled && _pressed ? 0.985 : 1;", source);
+            Assert.Contains("var scale = enabled && pressed ? 0.985 : 1;", source);
             Assert.Contains("board.AddDouble(CardMotion, \"ScaleX\", from.Item1, scale, duration);", source);
             Assert.DoesNotContain("HoverScale", source);
             Assert.DoesNotContain("PosterMotion", source);
@@ -52,84 +52,101 @@ internal static class HoverMotionTests
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("x:Name=\"Hover\" x:Load=\"False\"", xaml);
             Assert.Contains("internal Grid EnsureActionLayer()", source);
-            Assert.Contains("if (hover is null && !actionsVisible && !_pressed) return;", source);
+            Assert.Contains("if (hover is null && !actionsVisible && !pressed) return;", source);
             Assert.Contains("hover ??= EnsureActionLayer();", source);
             Assert.Contains("var hover = EnsureActionLayer();", source);
             Assert.Contains("board.AddDouble(hover, \"Opacity\", from.Item2, opacity, duration);", source);
         });
 
-        Test("悬停放大：鼠标移动与计时都核对真实封面位置，保留按钮即时反馈", () =>
+        // 旧检查逐段定位卡内的 OnHoverDwellTick、SnapReveal 与按钮判断。移动、到点、滚动、
+        // 补读和宽限的时序由 SidebarPreviewTests 直接编译会话验证，这里检查媒体卡向宿主提供的真实入口。
+        Test("媒体卡悬停：鼠标和滚动交给同一会话，卡片根与封面物理命中分开", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
-            var sensor = Read("src/Momoka.Shell/Views/HoverScrollSensor.cs");
+            var host = Read("src/Momoka.Shell/Views/WinUiCoverHoverHost.cs");
             var hit = Read("src/Momoka.Shell/Views/PhysicalCursorHit.cs");
-            Assert.Contains("Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);", source);
-            Assert.Contains("e.Pointer.PointerDeviceType != PointerDeviceType.Mouse", source);
-            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Art, out position)", source);
-            // 物理光标命中统一由单一 WinUI helper 换算（DPI 缩放与视觉树脱离兜底），传感器只转发。
-            Assert.Contains("PhysicalCursorHit.TryReadOver(target, out position)", sensor);
+            var constructor = Block(source, "public PosterCard()");
+            Assert.Contains("new WinUiCoverHoverHost(", constructor);
+            Assert.Contains("Root, cover: Art, scrollAnchor: this", constructor);
+            Assert.Contains("new CoverHoverSession(hoverHost, supportsPreview: true)", constructor);
+            Assert.Contains("hoverHost.Bind(_hover);", constructor);
+            Assert.Contains("Root.AddHandler(PointerMovedEvent, new PointerEventHandler(OnPointerMoved), true);", constructor);
+            Assert.Contains("_hover.OnPointerEntered(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse)", source);
+            Assert.Contains("_hover.OnPointerMoved(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse,", source);
+            Assert.Contains("_hover.OnPointerExited(point.X >= 0 && point.Y >= 0 && point.X < Root.ActualWidth && point.Y < Root.ActualHeight)", source);
+            Assert.Contains("PhysicalCursorHit.TryReadOver(_cover, out position)", host);
             Assert.Contains("target.TransformToVisual(content)", hit);
             Assert.Contains("position = (cursor.X, cursor.Y);", hit);
             Assert.Contains("root.RasterizationScale", hit);
             Assert.Contains("catch (ArgumentException)", hit);
-            var tickStart = source.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
-            var tickEnd = source.IndexOf("private void OpenPreview(", tickStart, StringComparison.Ordinal);
-            var tick = source[tickStart..tickEnd];
-            Assert.Contains("AnotherPopupOpen() || !TryReadCoverPointer(out var position)", tick);
-            Assert.Contains("CancelHoverDwell();", tick);
-            Assert.Contains("_hoverDwell.Observe(position.X, position.Y, now);", tick);
-            Assert.Contains("_hoverDwell.TryComplete(now)", tick);
             Assert.Contains("hover.IsHitTestVisible = _hovered;", source);
-            Assert.DoesNotContain("ArmPreview()", source);
-            Assert.DoesNotContain("PreviewDwellMs = 1000", source);
-            var watchStart = source.IndexOf("_watch = new HoverWatch(", StringComparison.Ordinal);
-            var watchEnd = source.IndexOf("_focus = new FocusWatch(", watchStart, StringComparison.Ordinal);
-            Assert.Contains("CancelHoverDwell();", source[watchStart..watchEnd]);
-
-            foreach (var (start, end) in new[]
-            {
-                ("private static void OnCardChanged(", "private void OnLoaded("),
-                ("private void OnUnloaded(", "private void AnimateCard("),
-                ("private void ResetMotion(", "internal Task PlayRemovalAsync(")
-            })
-            {
-                var first = source.IndexOf(start, StringComparison.Ordinal);
-                var last = source.IndexOf(end, first, StringComparison.Ordinal);
-                Assert.Contains("CancelHoverDwell();", source[first..last]);
-            }
+            Assert.DoesNotContain("_hoverDwellTimer", source);
+            Assert.DoesNotContain("new PosterHoverDwell", source);
+            Assert.DoesNotContain("PreviewCloseDelay", source);
         });
 
-        Test("封面操作层：指针停在播放键与已看／收藏／更多按钮上保留遮罩与按钮，不启动静止悬浮", () =>
+        Test("媒体卡预览：四颗可见操作按钮参与物理命中，补读后由会话复核原请求", () =>
         {
-            // 2026-12-21 用户令「鼠标停在封面的播放按钮上的时候不触发悬浮」，
-            // 随后又令「鼠标停在这三个按钮上的时候不要触发悬停」（已看／收藏／更多）。
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
-            var helperStart = source.IndexOf("private bool PointerOnHoverButton()", StringComparison.Ordinal);
-            Assert.True(helperStart >= 0, "找不到操作层按钮命中判定");
-            var helperEnd = source.IndexOf("private void OnPointerExited(", helperStart, StringComparison.Ordinal);
-            Assert.True(helperEnd > helperStart, "操作层按钮命中判定缺少结尾边界");
-            var helper = source[helperStart..helperEnd];
-            Assert.Contains("_hovered", helper);
-            Assert.Contains("Hover is { Visibility: Visibility.Visible }", helper);
-            foreach (var button in new[] { "PlayButton", "WatchedButton", "FavoriteButton", "MoreButton" })
-                Assert.Contains("PointerOverButton(" + button + ")", helper);
-            Assert.Contains("button is { Visibility: Visibility.Visible }", helper);
-            Assert.Contains("HoverScrollSensor.TryReadPointerOver(button, out _)", helper);
-
-            var moved = Block(source, "private void OnPointerMoved(");
-            var enter = moved.IndexOf("_watch.Enter();", StringComparison.Ordinal);
-            var onButton = moved.IndexOf("if (PointerOnHoverButton())", StringComparison.Ordinal);
-            var ready = moved.IndexOf("if (_pressed || _previewOpen || _hoverDwell.IsReady) return;", StringComparison.Ordinal);
-            Assert.True(enter >= 0 && onButton > enter && ready > onButton,
-                "指针进入封面先露出遮罩，再在操作层按钮上取消静止计时，最后才判断已就绪");
-            Assert.Contains("CancelHoverDwell();", moved[onButton..ready]);
-            Assert.Contains("return;", moved[onButton..ready]);
-
-            var tick = Block(source, "private void OnHoverDwellTick(");
-            Assert.Contains("|| PointerOnHoverButton()", tick);
-            Assert.Contains("CancelHoverDwell();", tick);
+            var constructor = Block(source, "public PosterCard()");
+            Assert.Contains("isPointerOverActionButton: PointerOnHoverButton", constructor);
+            Assert.Contains("canOpenPreview: PreviewEligible", constructor);
+            Assert.Contains("isAnotherPopupOpen: AnotherPopupOpen", constructor);
+            Assert.Contains("requestOpenPreview: () => _ = OpenPreviewAfterDetailsAsync()", constructor);
+            Assert.Contains("requestClosePreview: ClosePreview", constructor);
+            Assert.Contains("_hovered && WinUiCoverHoverHost.IsOverVisibleAction(", source);
+            Assert.Contains("Hover, PlayButton, WatchedButton, FavoriteButton, MoreButton)", source);
             var open = Block(source, "private async Task OpenPreviewAfterDetailsAsync(");
-            Assert.Contains("!_hovered || !_hoverDwell.IsReady || PointerOnHoverButton()", open);
+            var fetch = open.IndexOf("await EnsurePreviewDetailsAsync(card, read)", StringComparison.Ordinal);
+            var guard = open.IndexOf("!ReferenceEquals(Card, card) || !_hover.TryCompletePreviewRead(read)", StringComparison.Ordinal);
+            Assert.True(fetch >= 0 && guard > fetch && open.IndexOf("OpenPreview();", StringComparison.Ordinal) > guard,
+                "补读回来先核对卡片身份与本次静止，再打开预览");
+            Assert.Contains("_hover.OnPreviewOpened();", Block(source, "private void OpenPreview()"));
+            Assert.Contains("PreviewPopup.Watch(_preview, _hover.OnPreviewHoverChanged)", source);
+            var close = Block(source, "private void ClosePreview(");
+            Assert.Contains("_hover.OnPreviewClosedExternally();", close);
+            Assert.Contains("ApplyCardMotion(snapOverlay: immediately);", close);
+            Assert.Contains("PreviewPopupGate.AnotherOpen(XamlRoot, _previewHost)", source);
+            var gate = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
+            Assert.Contains("if (ReferenceEquals(popup, own)) continue;", gate);
+            Assert.Contains("if (popup.Child is ToolTip) continue;", gate);
+        });
+
+        Test("媒体卡回收：换卡重置，真离树与删除停用会话，重挂或取消删除可恢复", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            Assert.Contains("card._hover.ResetForCardChange();", Block(source, "private static void OnCardChanged("));
+            Assert.Contains("_hover.Attach();", Block(source, "private void OnLoaded("));
+            var unloaded = Block(source, "private void OnUnloaded(");
+            var live = unloaded.IndexOf("_live = XamlRoot is not null;", StringComparison.Ordinal);
+            var guard = unloaded.IndexOf("if (_live) return;", StringComparison.Ordinal);
+            Assert.True(live >= 0 && guard > live && unloaded.IndexOf("_hover.Detach();", StringComparison.Ordinal) > guard);
+            var removal = Block(source, "internal Task PlayRemovalAsync()");
+            Assert.Contains("_hover.Detach();", removal);
+            Assert.Contains("ClearHoverVisual();", removal);
+            Assert.Contains("Hover.IsHitTestVisible = false;", Block(source, "private void ClearHoverVisual()"));
+            Assert.Contains("_hover.Attach();", Block(source, "internal void ResetRemoval()"));
+        });
+
+        Test("媒体卡探针：保留反射字段、观察器与无参动画入口", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SidebarLibraryNavigation.cs");
+            Assert.Contains("Get<HoverWatch>(poster, \"_watch\")", probe);
+            Assert.Contains("Get<PosterHoverDwell>(poster, \"_hoverDwell\")", probe);
+            Assert.Contains("Call(poster, \"AnimateCard\")", probe);
+            Assert.Contains("_watch = hoverHost.Watch;", source);
+            Assert.Contains("_hoverDwell = _hover.Dwell;", source);
+            Assert.Contains("private void AnimateCard()", source);
+            Assert.Contains("private void ResetMotion()", source);
+            Assert.Contains("private bool _hovered;", source);
+            Assert.Contains("private bool _previewOpen;", source);
+            Assert.Contains("private PreviewScrollWatch? _previewScrollWatch;", source);
+            Assert.Contains("_watch.Probe()", source);
+            Assert.Contains("private void SuppressHoverDwell() => _hover.SuppressAndClosePreview();", source);
+            Assert.Contains("internal string? ShowPreviewForShot()", source);
+            Assert.Contains("internal Action RetainConnectedPoster()", source);
+            Assert.Contains("internal void SettleForConnectedReturn()", source);
         });
 
         Test("订阅封面更多按钮：指针停在右下角更多按钮上不启动静止悬浮，到点复核与收起口径一致", () =>
@@ -159,7 +176,7 @@ internal static class HoverMotionTests
             var observe = Block(session, "private void ObserveMove(");
             var onButton = observe.IndexOf("if (_host.IsPointerOverActionButton())", StringComparison.Ordinal);
             var pressed = observe.IndexOf("if (anyMouseButtonPressed)", StringComparison.Ordinal);
-            var ready = observe.IndexOf("if (_pressed || _previewOpen || _dwell.IsReady) return;", StringComparison.Ordinal);
+            var ready = observe.IndexOf("if (_pressed || _previewOpen) return;", StringComparison.Ordinal);
             Assert.True(onButton >= 0 && pressed > onButton && ready > pressed,
                 "指针移动先露出遮罩与按钮，再在操作按钮上取消静止计时，最后才判断按压、预览已开与已就绪");
             Assert.Contains("CancelDwell();", observe[onButton..pressed]);
@@ -175,46 +192,13 @@ internal static class HoverMotionTests
         Test("封面滚动：静止指针触发遮罩时取消悬停，未真实移动的指针不再开始静止计时", () =>
         {
             var poster = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
-            Assert.Contains("private readonly PreviewScrollWatch _hoverScrollWatch;", poster);
-            Assert.Contains("_hoverScrollWatch = new PreviewScrollWatch(this, OnSurfaceScrolled);", poster);
-            var loaded = Block(poster, "private void OnLoaded(");
-            Assert.Contains("_hoverScrollWatch.Watch();", loaded);
-            var cardChanged = Block(poster, "private static void OnCardChanged(");
-            Assert.Contains("card._hoverScrollWatch.Watch();", cardChanged);
-            var unloaded = Block(poster, "private void OnUnloaded(");
-            Assert.Contains("_hoverScrollWatch.Stop();", unloaded);
-            var scrolled = Block(poster, "private void OnSurfaceScrolled(");
-            Assert.Contains("HoverScrollSensor.Scrolled();", scrolled);
-            Assert.Contains("HoverScrollSensor.TryReadPointerOver(Root, out _)", scrolled);
-            Assert.Contains("SnapReveal();", scrolled);
-            Assert.Contains("_scrollMaskShown = true;", scrolled);
-            Assert.Contains("CancelHoverDwell();", scrolled);
-            Assert.Contains("AnimateCard(snapOverlay: true);", scrolled);
-            Assert.Contains("_watch.Leave();", scrolled);
-            var snapReveal = Block(poster, "private void SnapReveal()");
-            Assert.Contains("_scrollMaskShown = true;", snapReveal);
-            Assert.Contains("_snapHoverOverlay = true;", snapReveal);
-            Assert.Contains("_watch.Enter();", snapReveal);
-            Assert.Contains("_scrollMaskShown = false;", Block(poster, "private void ResetMotion()"));
-            var watchCtor = poster[poster.IndexOf("_watch = new HoverWatch(", StringComparison.Ordinal)..poster.IndexOf("_focus = new FocusWatch(", StringComparison.Ordinal)];
-            Assert.Contains("_scrollMaskShown = false;", watchCtor);
-            Assert.Contains("HoverScrollSensor.ScrollingRecently()", watchCtor);
-            var entered = Block(poster, "private void OnPointerEntered(");
-            Assert.Contains("HoverScrollSensor.AllowsPointer()", entered);
-            Assert.Contains("SnapReveal();", entered);
-            var blockedEntry = entered[entered.IndexOf("if (!HoverScrollSensor.AllowsPointer())", StringComparison.Ordinal)..];
-            Assert.True(blockedEntry.IndexOf("SnapReveal();", StringComparison.Ordinal)
-                < blockedEntry.IndexOf("_watch.Enter();", StringComparison.Ordinal),
-                "滚动后静止指针进入时先立即亮遮罩再看是否放行静止计时");
-            var moved = Block(poster, "private void OnPointerMoved(");
-            Assert.True(moved.IndexOf("if (!HoverScrollSensor.AllowsPointer())", StringComparison.Ordinal)
-                < moved.IndexOf("_watch.Enter();", StringComparison.Ordinal),
-                "滚动闸门先于静止计时，补发事件只走 SnapReveal 遮罩");
-            Assert.Contains("SnapReveal();", moved);
-            var tickStart = poster.IndexOf("private void OnHoverDwellTick(", StringComparison.Ordinal);
-            var tick = Block(poster, "private void OnHoverDwellTick(", tickStart);
-            Assert.Contains("HoverScrollSensor.AllowsPointer()", tick);
-            var animate = Block(poster, "private void AnimateCard(bool snapOverlay = false)");
+            Assert.Contains("applyHoverVisual: (hovered, snapOverlay)", poster);
+            Assert.Contains("ApplyCardMotion(snapOverlay);", poster);
+            Assert.Contains("new PreviewScrollWatch(this, _hover.OnSurfaceScrolled)", poster);
+            Assert.DoesNotContain("_hoverScrollWatch", poster);
+            Assert.DoesNotContain("_scrollMaskShown", poster);
+            Assert.DoesNotContain("HoverScrollSensor.AllowsPointer", poster);
+            var animate = Block(poster, "private void ApplyCardMotion(bool snapOverlay)");
             Assert.Contains("if (snapOverlay)", animate);
             Assert.Contains("hover.Opacity = opacity;", animate);
             Assert.Contains("HoverShade.Opacity = shade;", animate);
@@ -322,12 +306,16 @@ internal static class HoverMotionTests
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             var pressStart = source.IndexOf("private void OnPointerPressed(", StringComparison.Ordinal);
             var pressEnd = source.IndexOf("private void OnPointerReleased(", pressStart, StringComparison.Ordinal);
-            Assert.Contains("SuppressHoverDwell();", source[pressStart..pressEnd]);
+            Assert.Contains("_hover.OnPointerPressed(isPrimaryOrSuppressingPress: true);", source[pressStart..pressEnd]);
+            Assert.Contains("_hover.OnPointerReleased();", Block(source, "private void OnPointerReleased("));
+            Assert.Contains("var pressed = _hover.IsPressed;", source);
             var raise = source[source.IndexOf("private void Raise(", StringComparison.Ordinal)..];
             Assert.True(raise.IndexOf("SuppressHoverDwell();", StringComparison.Ordinal)
                 < raise.IndexOf("ActionRequested?.Invoke", StringComparison.Ordinal));
             Assert.Contains("FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard }", source);
-            Assert.Contains("if (!TryReadCoverPointer(out _)) _hoverDwell.Reset();", source);
+            var session = Read("src/Momoka.Shell/Views/CoverHoverSession.cs");
+            Assert.Contains("SuppressAndClosePreview();", Block(session, "internal void OnPointerPressed("));
+            Assert.Contains("if (!_host.TryReadOverCover(out _)) _dwell.Reset();", Block(session, "private void LeaveHover("));
         });
 
         Test("悬停预览：Popup独立于缩放卡片且屏幕像素加回弹窗偏移", () =>
@@ -392,8 +380,11 @@ internal static class HoverMotionTests
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             var start = source.IndexOf("private bool PreviewEligible(", StringComparison.Ordinal);
-            var end = source.IndexOf("private void StartHoverDwellTimer(", start, StringComparison.Ordinal);
+            var end = source.IndexOf(';', start);
             Assert.True(start >= 0 && end > start, "找不到 PreviewEligible");
+            Assert.Contains("IsSelecting: false", source[start..end]);
+            Assert.Contains("!card.IsNavigation || card.IsSubscriptionLibrary", source[start..end]);
+            Assert.Contains("!card.Item.IsDisplayOnly", source[start..end]);
             Assert.Contains("card.Item.Type != EmbyItemType.Person", source[start..end],
                 "演职人员卡不是导航卡，必须按人物类型再挡一次预览");
         });
@@ -530,8 +521,8 @@ internal static class HoverMotionTests
             Assert.Contains("ShouldConstrainToRootBounds = true,", shared);
             Assert.Contains("Child = preview,", shared);
             Assert.Contains("XamlRoot = root,", shared);
-            Assert.Contains("if (keep()) return;", shared);
-            Assert.Contains("GraceMilliseconds = 180", shared);
+            // 两张卡的旧 PreviewCloseDelay 已由会话的 CloseGraceMs 与双区域复核接替。
+            Assert.Contains("_hovered || _previewHovered", Block(session, "internal void OnCloseGraceTimerElapsed()"));
             Assert.Contains("internal static bool AnotherOpen(XamlRoot? root, Popup? own)", shared);
             var scrollWatch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
             Assert.Contains("case ScrollViewer viewer:", scrollWatch);
@@ -602,7 +593,9 @@ internal static class HoverMotionTests
         {
             var poster = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
             Assert.Contains("OpenPreviewAfterDetailsAsync", poster);
-            Assert.Contains("EnsurePreviewDetailsAsync(card, CancellationToken.None)", poster);
+            Assert.Contains("var read = _hover.BeginPreviewRead();", poster);
+            Assert.Contains("EnsurePreviewDetailsAsync(card, read)", poster);
+            Assert.Contains(".WaitAsync(TimeSpan.FromSeconds(1), read)", poster);
             Assert.Contains("client.GetItemAsync(card.Item.Id, token, EmbyFields.Preview)", poster);
             Assert.Contains("card.ApplyPreviewDetails(detail);", poster);
             Assert.Contains("StoreTrailerPreview.CreateAsync(subject, cts.Token)", poster);

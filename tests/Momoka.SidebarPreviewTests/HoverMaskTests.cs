@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 
@@ -16,9 +17,13 @@ namespace Momoka.Tests
 {
     internal static partial class Program
     {
+        private static PointerRoutedEventArgs HoverPointerEvent(Microsoft.UI.Input.PointerDeviceType device = Microsoft.UI.Input.PointerDeviceType.Mouse)
+            => new() { Pointer = { PointerDeviceType = device } };
+
         private static (Grid Cover, Border Shade, MusicLibraryPage Page, ScrollViewer Scroll) NewMaskTile(int width, int height)
         {
-            ResetHoverCursor(20, 30);
+            Native.PointerAvailable = true;
+            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
             HoverScrollGate.Shared.Reset();
             var scroll = new ScrollViewer();
             var cover = new Grid { ActualWidth = width, ActualHeight = height, TreeParent = scroll };

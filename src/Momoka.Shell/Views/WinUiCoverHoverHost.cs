@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.Interop;
 
 namespace Momoka.Shell.Views;
@@ -54,6 +55,17 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 
     /// <summary>会话构造完成后的绑定；滚动、定时器与离窗观察回调都经此转回会话。</summary>
     internal void Bind(CoverHoverSession session) => _session = session;
+
+    internal HoverWatch Watch => _watch;
+
+    // 只检查已经创建且可见的操作层，按物理坐标逐颗命中，不触发 x:Load。
+    internal static bool IsOverVisibleAction(FrameworkElement? layer, params ReadOnlySpan<Button?> buttons)
+    {
+        if (layer is not { Visibility: Visibility.Visible }) return false;
+        foreach (var button in buttons)
+            if (button is { Visibility: Visibility.Visible } && PhysicalCursorHit.TryReadOver(button, out _)) return true;
+        return false;
+    }
 
     public long Now => Environment.TickCount64;
 
@@ -120,7 +132,8 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 
     private void OnWatchRevealed(bool up)
     {
-        if (!up && !_leavingWatch) _session?.OnWatchLeave();
+        if (up) _session?.OnWatchEnter();
+        else if (!_leavingWatch) _session?.OnWatchLeave();
     }
 
     private DispatcherQueueTimer? CreateTimer(Action<DispatcherQueueTimer> tick)

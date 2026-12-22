@@ -13,6 +13,7 @@ namespace Momoka.Tests
         internal (int X, int Y, int Width, int Height)? CoverBounds { get; set; } = (0, 0, 100, 100);
         internal (int X, int Y, int Width, int Height)? ActionButtonBounds { get; set; }
 
+        internal Func<bool>? ActionHit { get; set; }
         internal long Clock { get; set; }
         internal bool CursorAvailable { get; set; } = true;
         internal (int X, int Y) Cursor { get; set; }
@@ -90,7 +91,7 @@ namespace Momoka.Tests
         }
 
         public bool IsPointerOverActionButton() =>
-            CursorAvailable && Contains(ActionButtonBounds, Cursor);
+            CursorAvailable && (ActionHit?.Invoke() ?? Contains(ActionButtonBounds, Cursor));
 
         public void StartDwellTimer(long delayMs)
         {

@@ -8,6 +8,29 @@ internal static class PosterResumeTests
 {
     internal static void Register(Action<string, Action> test)
     {
+        test("poster/rebind-cancels-preview-before-caption-wakeup", () =>
+        {
+            var poster = new PosterCard();
+            var host = poster.HoverHost;
+            var hover = host.Session!;
+            poster.ChangeCard(new CardItem());
+            hover.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Require(host.RequestedOpenPreviews == 1, "换卡前应已请求预览");
+            hover.OnPreviewOpened();
+            var notified = false;
+            poster.CaptionGeometryChanged += (_, _) =>
+            {
+                notified = true;
+                Require(!hover.Hovered && !hover.IsPreviewOpen && host.LastCloseImmediate,
+                    "通知主页重算字幕前应已收起上张卡的操作层与预览");
+            };
+            poster.ChangeCard(new CardItem());
+            Require(notified && poster.LayerLoads == 0, "换卡须通知裁切线且不提前创建图层");
+            hover.OnPointerEntered(isMouse: true);
+            Require(host.DwellRunning && host.DwellDelayMs == 500, "新卡应重新开始静止计时");
+        });
         test("poster/reuse-loads-only-required-layers-and-clears-inactive-images", () =>
         {
             var poster = new PosterCard();

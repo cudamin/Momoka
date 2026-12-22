@@ -22,7 +22,7 @@ internal sealed class CoverHoverSession
     private readonly PosterHoverDwell _dwell = new();
     private bool _detached;
     private bool _hovered;
-    private bool _snapHoverOverlay;
+    private CancellationTokenSource? _previewRead;
     private bool _scrollMaskShown;
     private bool _pressed;
     private bool _previewOpen;
@@ -40,6 +40,9 @@ internal sealed class CoverHoverSession
         _host.WatchScroll();
     }
 
+    // 侧栏切库探针直接驱动这份计时状态，卡片只保留对同一实例的引用。
+    internal PosterHoverDwell Dwell => _dwell;
+
     internal bool SupportsPreview => _supportsPreview;
     internal bool Hovered => _hovered;
     internal bool IsPressed => _pressed;
@@ -49,6 +52,19 @@ internal sealed class CoverHoverSession
     internal bool IsDwellReady => _dwell.IsReady;
     internal bool IsSuppressed => _dwell.IsSuppressed;
     internal bool IsAttached => !_detached && _host.IsLive;
+
+    /// <summary>首次挂树时才能找到滚动祖先，缓存返回或取消删除后复用原会话。</summary>
+    internal void Attach()
+    {
+        _detached = false;
+        _host.WatchScroll();
+    }
+
+    /// <summary>外部直接驱动离窗观察器时只展示遮罩，不模拟鼠标静止。</summary>
+    internal void OnWatchEnter()
+    {
+        if (IsAttached && !_hovered) EnterHover();
+    }
 
     /// <summary>指针进入：仅鼠标参与；滚动闸门未放行时按物理光标同步遮罩且不启动静止计时。</summary>
     internal void OnPointerEntered(bool isMouse)
@@ -107,9 +123,13 @@ internal sealed class CoverHoverSession
     {
         if (_detached) return;
         if (_host.TryReadCursor(out var cursor)) _scrollGate.Scrolled(cursor.X, cursor.Y, _host.Now);
-        CancelDwell();
-        if (_supportsPreview && _previewOpen) ClosePreview(immediately: true);
+        if (_previewOpen) ClosePreview(immediately: true);
+        SyncBlockedHover();
+    }
 
+    private void SyncBlockedHover()
+    {
+        CancelDwell();
         var over = IsAttached && _host.TryReadOverRoot(out _);
         if (over)
         {
@@ -150,6 +170,7 @@ internal sealed class CoverHoverSession
             return;
         }
         if (CanCommitPendingPreview()) _host.RequestOpenPreview();
+        else _dwell.Cancel();
     }
 
     /// <summary>预览收起宽限到点：指针既不在卡片上也不在预览面板上时才真正请求关闭。</summary>
@@ -194,13 +215,14 @@ internal sealed class CoverHoverSession
         _host.StopCloseGraceTimer();
         _previewOpen = true;
         _previewHovered = false;
+        CancelPreviewRead();
     }
 
     /// <summary>点击卡片或操作按钮、打开菜单、起播时调用：抑制静止并立即关闭预览。</summary>
     internal void SuppressAndClosePreview()
     {
         if (_detached || !_supportsPreview) return;
-        _host.StopDwellTimer();
+        CancelDwell();
         _dwell.Suppress();
         ClosePreview(immediately: true);
     }
@@ -209,43 +231,62 @@ internal sealed class CoverHoverSession
     internal void ResetForCardChange()
     {
         if (_detached) return;
-        CancelDwell();
-        _dwell.Reset();
-        _pressed = false;
-        _snapHoverOverlay = false;
-        _scrollMaskShown = false;
-        ClosePreview(immediately: true);
-        _hovered = false;
-        _host.LeaveWatch();
-        _host.ApplyHoverVisual(false, snapOverlay: false);
+        Reset();
         _host.WatchScroll();
     }
 
-    /// <summary>真离树：完整清理并停止滚动监听、定时器与离窗观察。</summary>
+    /// <summary>真离树或删除离场后不再接收指针与滚动输入，直到重新挂载。</summary>
     internal void Detach()
     {
         if (_detached) return;
         _detached = true;
+        Reset();
+        _host.StopScroll();
+    }
+
+    private void Reset()
+    {
         CancelDwell();
         _dwell.Reset();
         _pressed = false;
-        _snapHoverOverlay = false;
         _scrollMaskShown = false;
         ClosePreview(immediately: true);
         _hovered = false;
         _previewHovered = false;
         _host.LeaveWatch();
-        _host.StopScroll();
         _host.ApplyHoverVisual(false, snapOverlay: false);
     }
 
-    /// <summary>
-    /// 异步补读预览资料返回后的二次复核：指针、静止就绪、按压、已开预览、资格、浮层、
-    /// 操作按钮与滚动闸门任一项不再成立都不得提交打开。
-    /// </summary>
+    /// <summary>补读只属于这一次静止。离开又回到同一张卡，旧回执也不能借用新一轮就绪。</summary>
+    internal CancellationToken BeginPreviewRead()
+    {
+        CancelPreviewRead();
+        _previewRead = new CancellationTokenSource();
+        return _previewRead.Token;
+    }
+
+    /// <summary>只消费当前回执。临时失去资格时释放就绪，下一次移动才能重新计时。</summary>
+    internal bool TryCompletePreviewRead(CancellationToken read)
+    {
+        if (_previewRead?.Token != read) return false;
+        var allowed = CanCommitPendingPreview();
+        CancelPreviewRead();
+        if (!allowed) _dwell.Cancel();
+        return allowed;
+    }
+
+    private void CancelPreviewRead()
+    {
+        var read = _previewRead;
+        _previewRead = null;
+        read?.Cancel();
+        read?.Dispose();
+    }
+
+    /// <summary>到点与补读返回时均复核物理光标，不能依赖可能迟到的离开事件。</summary>
     internal bool CanCommitPendingPreview() =>
-        _hovered && _dwell.IsReady && !_pressed && !_previewOpen
-        && _host.CanOpenPreview && !_host.IsAnotherPopupOpen
+        IsAttached && _hovered && _dwell.IsReady && !_pressed && !_previewOpen
+        && _host.CanOpenPreview && !_host.IsAnotherPopupOpen && _host.TryReadOverCover(out _)
         && !_host.IsPointerOverActionButton() && ScrollGateAllows();
 
     private void ObserveMove(bool anyMouseButtonPressed)
@@ -261,7 +302,7 @@ internal sealed class CoverHoverSession
             SuppressAndClosePreview();
             return;
         }
-        if (_pressed || _previewOpen || _dwell.IsReady) return;
+        if (_pressed || _previewOpen) return;
         if (!_host.TryReadOverCover(out var position))
         {
             CancelDwell();
@@ -271,29 +312,9 @@ internal sealed class CoverHoverSession
         if (_dwell.Observe(position.X, position.Y, _host.Now)) StartDwell();
     }
 
-    private void SyncBlockedHover()
-    {
-        CancelDwell();
-        if (!_host.TryReadOverRoot(out _))
-        {
-            if (_hovered) LeaveHover(forceSnap: true);
-            return;
-        }
-        if (!_hovered)
-        {
-            _scrollMaskShown = true;
-            EnterHover(forceSnap: true);
-            return;
-        }
-        if (_scrollMaskShown) return;
-        _scrollMaskShown = true;
-        _host.ApplyHoverVisual(true, snapOverlay: true);
-    }
-
     private void EnterHover(bool forceSnap = false)
     {
-        var snap = forceSnap || _snapHoverOverlay || ScrollingRecently();
-        _snapHoverOverlay = false;
+        var snap = forceSnap || ScrollingRecently();
         if (_hovered) return;
         _hovered = true;
         _host.StopCloseGraceTimer();
@@ -303,19 +324,16 @@ internal sealed class CoverHoverSession
 
     private void LeaveHover(bool forceSnap = false)
     {
-        var snap = forceSnap || _snapHoverOverlay || ScrollingRecently();
-        _snapHoverOverlay = false;
+        var snap = forceSnap || ScrollingRecently();
         var wasHovered = _hovered;
+        var wasPressed = _pressed;
         _hovered = false;
         _scrollMaskShown = false;
         _pressed = false;
         CancelDwell();
         if (!_host.TryReadOverCover(out _)) _dwell.Reset();
-        if (wasHovered)
-        {
-            _host.LeaveWatch();
-            _host.ApplyHoverVisual(false, snap);
-        }
+        if (wasHovered) _host.LeaveWatch();
+        if (wasHovered || wasPressed) _host.ApplyHoverVisual(false, snap);
         ScheduleCloseGraceIfNeeded();
     }
 
@@ -331,6 +349,7 @@ internal sealed class CoverHoverSession
     {
         _host.StopDwellTimer();
         _dwell.Cancel();
+        CancelPreviewRead();
     }
 
     private void ClosePreview(bool immediately)
