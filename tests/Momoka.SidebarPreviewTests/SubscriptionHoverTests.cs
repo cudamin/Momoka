@@ -1,236 +1,282 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
 
 internal static partial class Program
 {
+    private static (MemoryCoverHoverHost Host, CoverHoverSession Session) NewSubscriptionHover(
+        int cursorX = 20, int cursorY = 30, (int X, int Y, int Width, int Height)? moreButton = null)
+    {
+        var host = new MemoryCoverHoverHost
+        {
+            RootBounds = (0, 0, 100, 150),
+            CoverBounds = (0, 0, 100, 150),
+            ActionButtonBounds = moreButton,
+            Cursor = (cursorX, cursorY)
+        };
+        return (host, host.CreateSession(supportsPreview: true));
+    }
+
     private static void RegisterSubscriptionHoverTests()
     {
         Test("订阅封面滚动：停留在封面保留遮罩，重新移动静止500ms才弹预览", () =>
         {
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var poster = new MoviePilotSubscriptionPoster();
-            poster.AttachTo(scroll);
+            var (host, session) = NewSubscriptionHover();
 
-            // 指针已停在这张封面上（完整悬停），开始滚轮：保留遮罩、取消计时、关闭预览。
-            poster.TestEnter(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.True(poster.MoreVisible && poster.DwellPending && poster.TimerRunning);
-            var beforeScrollAnimate = poster.AnimateCalls;
+            // 指针已停在这张封面上（完整悬停），开始滚动：保留遮罩、取消计时、不重复淡入。
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(host.LastVisualSnap, "普通进入应保留淡入");
 
-            scroll.RaiseViewChanged();
-            Assert.True(poster.Hovered, "滚动停在封面上时遮罩必须保留");
-            Assert.True(poster.ShadeOpacity > 0.77, "滚动时遮罩应直接亮着");
-            Assert.False(poster.DwellPending, "滚动开始应取消静止计时");
-            Assert.False(poster.TimerRunning);
-            Assert.Equal(beforeScrollAnimate, poster.AnimateCalls);
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered, "滚动停在封面上时遮罩必须保留");
+            Assert.True(host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap, "滚动帧把遮罩直接落定");
+            Assert.Equal(2, host.Visuals.Count);
+            Assert.False(session.IsDwellPending, "滚动开始应取消静止计时");
+            Assert.False(host.DwellRunning);
 
-            // 窗口与静止指针补发的进入/移动只维持遮罩，不开始计时。
-            poster.TestEnter(HoverPointerEvent());
-            poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.False(poster.DwellPending && poster.TimerRunning);
-            Assert.Equal(0, poster.PreviewOpens);
+            // 滚动锁住静止指针时，窗口补发的进入/移动只维持遮罩，不开始计时、不重复驱动遮罩。
+            session.OnPointerEntered(isMouse: true);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.False(session.IsDwellPending || host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.Equal(2, host.Visuals.Count);
 
             // 物理指针真的挪了一格：重新开始 500ms 预览计时。
-            Native.PointerPosition = new NativePoint { X = 21, Y = 30 };
-            poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered, "真实移动后保持遮罩");
-            Assert.True(poster.DwellPending && poster.TimerRunning);
-            Assert.Equal(500d, poster.TimerIntervalMs);
+            host.Cursor = (21, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered, "真实移动后保持遮罩");
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(500L, host.DwellDelayMs);
 
-            HoverTestClock.Now += 499;
-            poster.FireTimer();
-            Assert.True(poster.DwellPending);
-            Assert.Equal(1d, poster.TimerIntervalMs);
-            Assert.Equal(0, poster.PreviewOpens);
-            HoverTestClock.Now += 1;
-            poster.FireTimer();
-            Assert.Equal(1, poster.PreviewOpens);
+            host.Clock = 499;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellPending);
+            Assert.True(host.DwellRunning);
+            Assert.Equal(1L, host.DwellDelayMs);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
         });
 
         Test("订阅封面滚动：静止指针下方滚来/滚走封面时遮罩立即可见与收回，无需指针事件", () =>
         {
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var poster = new MoviePilotSubscriptionPoster();
-            poster.AttachTo(scroll);
-            Assert.False(poster.Hovered);
-            Assert.Equal(0, poster.ShadeOpacity);
+            var (host, session) = NewSubscriptionHover();
+            Assert.False(session.Hovered);
+            Assert.Equal(0, host.Visuals.Count);
 
-            scroll.RaiseViewChanged();
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77, "滚到静止指针下方应立即显示遮罩");
-            Assert.True(poster.LastAnimateSnap, "滚动带出的遮罩应跳过淡入立即落定");
-            Assert.Equal(1, poster.AnimateCalls);
-            Assert.False(poster.DwellPending || poster.TimerRunning);
-            Assert.Equal(0, poster.PreviewOpens);
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered && host.LastVisualHovered, "滚到静止指针下方应立即显示遮罩");
+            Assert.True(host.LastVisualSnap, "滚动带出的遮罩应跳过淡入立即落定");
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(session.IsDwellPending || host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
 
-            Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
-            scroll.RaiseViewChanged();
-            Assert.False(poster.Hovered);
-            Assert.Equal(0, poster.ShadeOpacity);
-            Assert.Equal(2, poster.AnimateCalls);
+            host.Cursor = (500, 500);
+            session.OnSurfaceScrolled();
+            Assert.False(session.Hovered);
+            Assert.False(host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap, "滚离指针的遮罩直接收回");
+            Assert.Equal(2, host.Visuals.Count);
 
-            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
-            scroll.RaiseViewChanged();
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.Equal(3, poster.AnimateCalls);
-            Assert.False(poster.DwellPending || poster.TimerRunning);
+            host.Cursor = (20, 30);
+            session.OnSurfaceScrolled();
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap);
+            Assert.Equal(3, host.Visuals.Count);
+            Assert.False(session.IsDwellPending || host.DwellRunning);
         });
 
         Test("订阅封面滚动：静止指针上补发离开或定时收起立即落定遮罩，真实移动后恢复淡出", () =>
         {
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var poster = new MoviePilotSubscriptionPoster();
-            poster.AttachTo(scroll);
-            poster.TestEnter(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.False(poster.LastAnimateSnap, "普通悬停不应跳过淡入");
+            var (host, session) = NewSubscriptionHover();
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.False(host.LastVisualSnap, "普通悬停不应跳过淡入");
 
-            // 滚动后遮罩已经亮着；滚动落定窗口内补发离开或 100ms 兜底收起（即使手在滚轮上轻微抖动）
+            // 滚动后遮罩已经亮着；滚动落定窗口内补发离开（即使手在滚轮上轻微抖动）
             // 必须直接落到 0，不等 180ms 淡出。
-            scroll.RaiseViewChanged();
-            Native.PointerPosition = new NativePoint { X = 21, Y = 31 };
-            poster.WatchLeave();
-            Assert.False(poster.Hovered);
-            Assert.Equal(0d, poster.ShadeOpacity);
-            Assert.True(poster.LastAnimateSnap, "滚动落定窗口内的离开必须立即落定遮罩");
+            session.OnSurfaceScrolled();
+            host.Cursor = (21, 31);
+            host.Clock = 100;
+            session.OnWatchLeave();
+            Assert.False(session.Hovered);
+            Assert.Equal(3, host.Visuals.Count);
+            Assert.False(host.LastVisualHovered);
+            Assert.True(host.LastVisualSnap, "滚动落定窗口内的离开必须立即落定遮罩");
 
             // 滚动落定窗口过后恢复普通淡入淡出。
-            HoverScrollGate.Shared.Reset();
-            Native.PointerPosition = new NativePoint { X = 120, Y = 60 };
-            poster.TestEnter(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.False(poster.LastAnimateSnap, "滚动落定后的悬停应恢复淡入");
-            poster.WatchLeave();
-            Assert.False(poster.Hovered);
-            Assert.False(poster.LastAnimateSnap, "滚动落定后的离开应恢复淡出");
+            host.Gate.Reset();
+            host.Cursor = (60, 60);
+            host.Clock = 500;
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.False(host.LastVisualSnap, "滚动落定后的悬停应恢复淡入");
+            session.OnWatchLeave();
+            Assert.False(session.Hovered);
+            Assert.False(host.LastVisualSnap, "滚动落定后的离开应恢复淡出");
         });
 
         Test("订阅封面滚动：已展开的预览随滚动立即收起，遮罩保留且不重新计时", () =>
         {
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var poster = new MoviePilotSubscriptionPoster();
-            poster.AttachTo(scroll);
-            poster.TestEnter(HoverPointerEvent());
-            HoverTestClock.Now += 500;
-            poster.FireTimer();
-            Assert.Equal(1, poster.PreviewOpens);
+            var (host, session) = NewSubscriptionHover();
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.Equal(1, host.RequestedOpenPreviews);
+            session.OnPreviewOpened();
+            Assert.True(session.IsPreviewOpen);
 
-            scroll.RaiseViewChanged();
-            Assert.True(poster.CloseCalls > 0, "滚动开始应收起已打开的预览");
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77, "收起预览仍保留遮罩");
-            Assert.False(poster.DwellPending || poster.TimerRunning);
+            session.OnSurfaceScrolled();
+            Assert.Equal(1, host.RequestedClosePreviews.Count);
+            Assert.True(host.LastCloseImmediate, "滚动开始应立即收起已打开的预览");
+            Assert.False(session.IsPreviewOpen);
+            Assert.True(session.Hovered && host.LastVisualHovered, "收起预览仍保留遮罩");
+            Assert.False(session.IsDwellPending || host.DwellRunning);
         });
 
         Test("订阅封面更多按钮：指针停在右下角更多按钮上保留遮罩与按钮，不触发静止悬浮", () =>
         {
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var poster = new MoviePilotSubscriptionPoster();
-            poster.AttachTo(scroll);
-            poster.PlaceMoreButton(60, 110);
+            var (host, session) = NewSubscriptionHover(moreButton: (60, 110, 32, 32));
 
             // 指针进入封面空白处：暗罩与更多按钮出现，并开始半秒静止计时。
-            poster.TestEnter(HoverPointerEvent());
-            Assert.True(poster.Hovered && poster.ShadeOpacity > 0.77);
-            Assert.True(poster.MoreVisible, "进入封面应露出右下角更多按钮");
-            Assert.True(poster.DwellPending && poster.TimerRunning);
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+            Assert.Equal(1, host.Visuals.Count);
 
             // 指针移到右下角更多按钮上并停住：取消计时，但暗罩与按钮继续显示。
-            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
-            poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered, "停在更多按钮上仍应显示暗罩与按钮");
-            Assert.True(poster.MoreVisible);
-            Assert.False(poster.DwellPending, "更多按钮上不得启动静止计时");
-            Assert.False(poster.TimerRunning, "更多按钮上不得运行静止计时");
+            host.Cursor = (76, 126);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered, "停在更多按钮上仍应显示暗罩与按钮");
+            Assert.True(host.LastVisualHovered);
+            Assert.Equal(1, host.Visuals.Count);
+            Assert.False(session.IsDwellPending, "更多按钮上不得启动静止计时");
+            Assert.False(host.DwellRunning, "更多按钮上不得运行静止计时");
 
             // 停在更多按钮上超过 500ms：补发的进入/移动事件与迟到计时都不能触发悬浮预览。
             for (var elapsed = 0; elapsed <= 1000; elapsed += 100)
             {
-                HoverTestClock.Now += 100;
-                poster.Move(HoverPointerEvent());
-                poster.TestEnter(HoverPointerEvent());
-                if (poster.TimerRunning) poster.FireTimer();
+                host.Clock += 100;
+                session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+                session.OnPointerEntered(isMouse: true);
+                host.FireDwellTimer();
             }
-            Assert.False(poster.DwellPending || poster.TimerRunning);
-            Assert.Equal(0, poster.PreviewOpens);
-            Assert.True(poster.Hovered && poster.MoreVisible, "暗罩与更多按钮应继续跟随指针");
+            Assert.False(session.IsDwellPending || host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.Hovered && host.LastVisualHovered, "暗罩与更多按钮应继续跟随指针");
+            Assert.Equal(1, host.Visuals.Count);
 
             // 指针移回封面其它区域：重新开始半秒计时，到点才进入悬浮态。
-            Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
-            poster.Move(HoverPointerEvent());
-            Assert.True(poster.Hovered);
-            Assert.True(poster.DwellPending && poster.TimerRunning, "离开更多按钮后应重新开始静止计时");
-            Assert.Equal(500d, poster.TimerIntervalMs);
-            HoverTestClock.Now += 499;
-            poster.FireTimer();
-            Assert.True(poster.DwellPending);
-            Assert.Equal(0, poster.PreviewOpens);
-            HoverTestClock.Now += 1;
-            poster.FireTimer();
-            Assert.Equal(1, poster.PreviewOpens);
+            host.Cursor = (20, 30);
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(session.Hovered);
+            Assert.True(session.IsDwellPending && host.DwellRunning, "离开更多按钮后应重新开始静止计时");
+            Assert.Equal(500L, host.DwellDelayMs);
+            host.Clock += 499;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellPending);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            host.Clock += 1;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
         });
 
         Test("订阅封面更多按钮：直接停在更多按钮上进入不启动计时，收起或到点时同样拦截", () =>
         {
             // 直接停在右下角更多按钮上进入封面的瞬间（悬停后按钮才显示）：不开始计时。
-            ResetHoverCursor(76, 126);
-            HoverScrollGate.Shared.Reset();
-            var scroll = new ScrollViewer();
-            var direct = new MoviePilotSubscriptionPoster();
-            direct.AttachTo(scroll);
-            direct.PlaceMoreButton(60, 110);
-            direct.TestEnter(HoverPointerEvent());
-            Assert.True(direct.Hovered && direct.MoreVisible, "直接进入更多按钮仍应显示暗罩与按钮");
-            Assert.False(direct.DwellPending);
-            Assert.False(direct.TimerRunning);
-            HoverTestClock.Now += 1000;
-            direct.Move(HoverPointerEvent());
-            Assert.Equal(0, direct.PreviewOpens);
+            var (directHost, directSession) = NewSubscriptionHover(76, 126, moreButton: (60, 110, 32, 32));
+            directSession.OnPointerEntered(isMouse: true);
+            Assert.True(directSession.Hovered && directHost.LastVisualHovered, "直接进入更多按钮仍应显示暗罩与按钮");
+            Assert.Equal(1, directHost.Visuals.Count);
+            Assert.False(directSession.IsDwellPending);
+            Assert.False(directHost.DwellRunning);
+            directHost.Clock += 1000;
+            directSession.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(0, directHost.RequestedOpenPreviews);
 
             // 计时到点那一拍按物理光标复核：事件还没送到但指针已在更多按钮上，取消不弹。
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var lateScroll = new ScrollViewer();
-            var late = new MoviePilotSubscriptionPoster();
-            late.AttachTo(lateScroll);
-            late.PlaceMoreButton(60, 110);
-            late.TestEnter(HoverPointerEvent());
-            Assert.True(late.DwellPending && late.TimerRunning);
-            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
-            HoverTestClock.Now += 500;
-            late.FireTimer();
-            Assert.False(late.DwellPending || late.TimerRunning, "到点时指针压在更多按钮上不得进入悬浮态");
-            Assert.Equal(0, late.PreviewOpens);
-            Assert.True(late.Hovered && late.MoreVisible);
+            var (lateHost, lateSession) = NewSubscriptionHover(moreButton: (60, 110, 32, 32));
+            lateSession.OnPointerEntered(isMouse: true);
+            Assert.True(lateSession.IsDwellPending && lateHost.DwellRunning);
+            lateHost.Cursor = (76, 126);
+            lateHost.Clock = 500;
+            lateHost.FireDwellTimer();
+            Assert.False(lateSession.IsDwellPending || lateSession.IsDwellReady, "到点时指针压在更多按钮上不得进入悬浮态");
+            Assert.False(lateHost.DwellRunning);
+            Assert.Equal(0, lateHost.RequestedOpenPreviews);
+            Assert.True(lateSession.Hovered && lateHost.LastVisualHovered);
 
             // 更多按钮收起时同一位置不拦截普通静止悬浮。
-            ResetHoverCursor(20, 30);
-            HoverScrollGate.Shared.Reset();
-            var collapsedScroll = new ScrollViewer();
-            var collapsed = new MoviePilotSubscriptionPoster();
-            collapsed.AttachTo(collapsedScroll);
-            collapsed.PlaceMoreButton(60, 110);
-            collapsed.TestEnter(HoverPointerEvent());
-            collapsed.SetMoreVisible(false);
-            Native.PointerPosition = new NativePoint { X = 76, Y = 126 };
-            collapsed.Move(HoverPointerEvent());
-            Assert.True(collapsed.DwellPending && collapsed.TimerRunning, "更多按钮收起时不应拦截悬浮计时");
-            HoverTestClock.Now += 500;
-            collapsed.FireTimer();
-            Assert.Equal(1, collapsed.PreviewOpens);
+            var (collapsedHost, collapsedSession) = NewSubscriptionHover(moreButton: null);
+            collapsedSession.OnPointerEntered(isMouse: true);
+            collapsedHost.Cursor = (76, 126);
+            collapsedSession.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.True(collapsedSession.IsDwellPending && collapsedHost.DwellRunning, "更多按钮收起时不应拦截悬浮计时");
+            collapsedHost.Clock += 500;
+            collapsedHost.FireDwellTimer();
+            Assert.True(collapsedSession.IsDwellReady);
+            Assert.Equal(1, collapsedHost.RequestedOpenPreviews);
+        });
+
+        Test("订阅封面静止到点复核物理光标：已移至新坐标则按新坐标重新计时", () =>
+        {
+            var (host, session) = NewSubscriptionHover();
+            session.OnPointerEntered(isMouse: true);
+            Assert.True(session.IsDwellPending && host.DwellRunning);
+
+            // 事件还没送到，但物理光标已换到新坐标：到点复核必须重新按新坐标观察，不能沿用旧坐标弹预览。
+            host.Cursor = (21, 30);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.IsDwellPending && host.DwellRunning, "到点发现新坐标后应重新开始计时");
+            Assert.Equal(500L, host.DwellDelayMs);
+
+            host.Clock = 999;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellReady);
+            Assert.Equal(1L, host.DwellDelayMs, "新物理坐标须完整静止 500ms");
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            host.Clock = 1000;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
+        });
+
+        Test("订阅封面静止到点复核物理光标：已离开封面则取消计时且不弹预览", () =>
+        {
+            var (host, session) = NewSubscriptionHover();
+            session.OnPointerEntered(isMouse: true);
+            host.Cursor = (500, 500);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.False(session.IsDwellPending || session.IsDwellReady, "到点时物理光标已离开封面不得进入悬浮态");
+            Assert.False(host.DwellRunning);
+            Assert.Equal(0, host.RequestedOpenPreviews);
+            Assert.True(session.Hovered, "离开事件尚未送达时遮罩保持到下一次事件或离窗观察");
+        });
+
+        Test("订阅封面静止观察按物理坐标：同坐标重复移动事件不延后 500ms", () =>
+        {
+            var (host, session) = NewSubscriptionHover();
+            host.Clock = 0;
+            session.OnPointerEntered(isMouse: true);
+            host.Clock = 200;
+            session.OnPointerMoved(isMouse: true, anyMouseButtonPressed: false);
+            Assert.Equal(1, host.DwellStarts, "物理坐标未变的重复移动不应重新开始计时");
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Assert.True(session.IsDwellReady);
+            Assert.Equal(1, host.RequestedOpenPreviews);
         });
     }
 }
