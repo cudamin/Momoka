@@ -18,7 +18,9 @@ internal static class ToastPresenceTests
     {
         Test("新提示从上方淡入；到点先往上淡出，落定后才关上", () => With(fixture =>
         {
+            Assert.False(fixture.Presence.IsShown);
             fixture.Presence.Show();
+            Assert.True(fixture.Presence.IsShown, "进场开始就应接受关闭操作");
             Assert.Equal(0d, fixture.Toast.Opacity);
             Assert.Equal(-SurfaceMotion.EnterOffset, Drift(fixture.Toast).Y);
             Assert.True(fixture.Timer.IsEnabled);
@@ -27,6 +29,7 @@ internal static class ToastPresenceTests
             Assert.Equal(0d, Drift(fixture.Toast).Y);
 
             fixture.Timer.Fire();
+            Assert.False(fixture.Presence.IsShown, "计时结束应立即交还快捷键");
             Assert.False(fixture.Timer.IsEnabled);
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
             Assert.True(fixture.Toast.Opacity > 0 && fixture.Toast.Opacity < 1, $"淡出中途 {fixture.Toast.Opacity}");
@@ -51,7 +54,9 @@ internal static class ToastPresenceTests
             fixture.Timer.Fire();
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
             var faded = fixture.Toast.Opacity;
+            Assert.False(fixture.Presence.IsShown);
             fixture.Presence.Show();
+            Assert.True(fixture.Presence.IsShown, "淡出被打断时新提示应立即接管关闭键");
             Assert.True(fixture.Toast.Opacity >= faded - 0.001, "接回不能跳回全透明");
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds + SurfaceMotion.EnterMilliseconds);
             Assert.Equal(0, fixture.Closes);
@@ -64,9 +69,11 @@ internal static class ToastPresenceTests
             fixture.Presence.Show();
             Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
             Assert.True(fixture.Presence.Hide());
+            Assert.False(fixture.Presence.IsShown, "主动关闭后不能等淡出结束才交还快捷键");
             Assert.Equal(0, fixture.Closes);
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
             Assert.Equal(1, fixture.Closes);
+            Assert.False(fixture.Presence.IsShown);
         }));
         foreach (var system in new[] { false, true })
             Test($"关掉{(system ? "系统" : "应用")}动画：直接显示，到点当场关上且报假", () => With(fixture =>
@@ -74,9 +81,11 @@ internal static class ToastPresenceTests
                 if (system) UISettings.SetAnimationsEnabled(false);
                 else HomeMotion.ApplyPreference(false);
                 fixture.Presence.Show();
+                Assert.True(fixture.Presence.IsShown);
                 Assert.Equal(1d, fixture.Toast.Opacity);
                 Assert.True(fixture.Timer.IsEnabled);
                 Assert.False(fixture.Presence.Hide());
+                Assert.False(fixture.Presence.IsShown);
                 Assert.Equal(1, fixture.Closes);
                 Assert.Equal(1d, fixture.Toast.Opacity);
             }));

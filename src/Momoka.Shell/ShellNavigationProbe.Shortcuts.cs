@@ -98,6 +98,8 @@ internal sealed partial class ShellNavigationProbe
             Require(allRows.Count == originalRows.Count + 7, "可改动作之外应只有六行附注和恢复入口");
             Require(shortcutCards.Count == 13, $"快捷键页应当分十三张卡，实际 {shortcutCards.Count} 张");
             Require(originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Esc", "退出全屏／退出播放的可改行缺失或默认键不对");
+            var notice = originalRows[ShortcutCatalog.DismissNotice];
+            Require(notice.ComboText == "Esc" && notice.Label == "关闭提示", "关闭提示的可改行缺失或默认键不对");
             Require(originalRows[ShortcutCatalog.DismissSkip].ComboText == "Del", "关闭跳过提示的可改行缺失或默认键不对");
             Require(originalRows[ShortcutCatalog.TakeSkip].ComboText == "回车", "确认跳过的可改行缺失或默认键不对");
             // 四颗方向键的步长紧跟各自的快捷键行，且缩进一档（从属行）；数值仍是 PlaybackSettings 的那四个。
@@ -186,11 +188,24 @@ internal sealed partial class ShellNavigationProbe
             await QueryAsync("未设置");
             Require(Shown().Single().Id == "video-pan-left", "未设置搜索未显示解绑动作");
             await QueryAsync("Esc");
-            Require(Shown().Single().Id == ShortcutCatalog.ExitPlayback && AllRows().Count == 2,
-                "Esc 搜索应命中退出全屏／退出播放的可改行与恢复入口");
+            Require(Shown().Select(row => row.Id).SequenceEqual(new[] { ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice })
+                && AllRows().Count == 3, "Esc 搜索应命中退出、关闭提示与恢复入口");
+            await SaveShortcutScreenAsync($"settings-shortcut-search-esc-{width}-screen.png");
             originalRows[ShortcutCatalog.ExitPlayback].OnCommitted(capture, "Ctrl+F10");
             await LayoutAsync(page);
-            Require(!Shown().Any(), "退出动作改绑后仍能用旧 Esc 找到");
+            Require(Shown().Single() == notice, "改绑退出动作应保留关闭提示的 Esc");
+            await QueryAsync("关闭提示");
+            var noticeCapture = Descendants(page).OfType<ShortcutCaptureBox>().Single(box => AutomationProperties.GetName(box) == "关闭提示");
+            Require(noticeCapture.Combo == "Esc" && AutomationProperties.GetHelpText(noticeCapture) == "此键仅在集成播放器生效。",
+                "关闭提示未显示默认键或集成播放器说明");
+            var clearNotice = Get<Button>(noticeCapture, "ClearButton");
+            ((IInvokeProvider)new ButtonAutomationPeer(clearNotice).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => noticeCapture.Combo == "未设置");
+            Require(fixture.Settings.Shortcuts.Bindings[notice.Id] == "" && originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Ctrl + F10",
+                "清除关闭提示失败或影响了退出动作");
+            notice.OnCommitted(noticeCapture, "Ctrl+F8");
+            await LayoutAsync(page);
+            Require(noticeCapture.Combo == "Ctrl + F8", "关闭提示未能与播放／暂停共用按键");
             await QueryAsync("Ctrl+F10");
             Require(Shown().Single().Id == ShortcutCatalog.ExitPlayback, "退出动作没有按新键参与搜索");
 
@@ -205,8 +220,8 @@ internal sealed partial class ShellNavigationProbe
                 "跳过提示键与普通键重叠后没有即时刷新，或改变了普通动作");
             await QueryAsync("Ctrl+F8");
             Require(Shown().Select(row => row.Id).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(new[] { "toggle-pause", ShortcutCatalog.DismissSkip }),
-                "共用按键搜索没有同时显示提示动作和普通动作");
+                .SetEquals(new[] { "toggle-pause", ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip }),
+                "共用按键搜索没有同时显示关闭提示、关闭跳过提示和普通动作");
             await QueryAsync("Del");
             Require(!Shown().Any(), "提示动作改绑后仍能用旧 Del 找到");
             await QueryAsync("回车");
@@ -259,11 +274,12 @@ internal sealed partial class ShellNavigationProbe
             Require(search.Text.Length == 0 && Shown().Count() == ShortcutCatalog.Actions.Count, "清空搜索没有恢复完整列表");
             Require(AllRows().Count == ShortcutCatalog.Actions.Count + 7
                 && originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Esc"
+                && notice.ComboText == "Esc"
                 && originalRows[ShortcutCatalog.DismissSkip].ComboText == "Del"
                 && originalRows[ShortcutCatalog.TakeSkip].ComboText == "回车",
                 "搜索中恢复默认后退出、关闭提示和确认跳过没有恢复默认键，或行数不正确");
             Require(sources.All(source => ReferenceEquals(source.Rows, source.Section.Rows)), "恢复默认替换了稳定集合");
-            // 退出与跳过三条可改行在列表末尾，滚到底才看得到它们的实际换行与裁切；清空搜索后的
+            // 退出与提示动作在列表末尾，滚到底才看得到它们的实际换行与裁切；清空搜索后的
             // 新行表要等一拍布局，否则 ScrollableHeight 还是上一段短结果的高度。
             await LayoutAsync(page);
             await Task.Delay(200);

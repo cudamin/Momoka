@@ -33,6 +33,7 @@ public sealed partial class PlayerViewModel
     public partial bool DanmakuSending { get; set; }
 
     internal event Action? DanmakuRequested;
+    internal event Action<string>? DanmakuMatchFailed;
 
     /// <summary>当前设置后端是否提供弹幕设置卡；与全局服务开关和当前播放能力分开。</summary>
     internal bool DanmakuSettingsAvailable => DanmakuSourceRules.CanRender(Settings.Mpv);
@@ -123,9 +124,7 @@ public sealed partial class PlayerViewModel
     internal void ResetDanmaku(EmbyItem? item) => _danmaku.Reset(item, item is null ? null : _parent);
 
     internal void DanmakuScriptReady(long serial) => _danmaku.OnScriptReady(serial);
-
     private void DanmakuScriptLoaded(string receipt) => _danmaku.OnScriptLoaded(receipt);
-
     private Task SendNativeDanmakuAsync(string payload) => _danmaku.SendNativeAsync(payload);
 
     private Task HandleNativeDanmakuPanelAsync(string payload) =>
@@ -133,9 +132,12 @@ public sealed partial class PlayerViewModel
             ? _danmaku.HandlePanelRequestAsync(request)
             : Task.CompletedTask;
 
-    private void OnDanmakuNotice(DanmakuNotice notice) =>
-        Noticed?.Invoke(notice.Message, notice.Level == DanmakuNoticeLevel.Warning
+    private void OnDanmakuNotice(DanmakuNotice notice)
+    {
+        if (notice.MatchFailed && PictureInHostWindow && DanmakuMatchFailed is { } show) show(notice.Message);
+        else Noticed?.Invoke(notice.Message, notice.Level == DanmakuNoticeLevel.Warning
             ? InfoBarSeverity.Warning : InfoBarSeverity.Informational);
+    }
 
     private long DanmakuRevision() => _danmakuRevision.Next(CaptureInteraction());
 

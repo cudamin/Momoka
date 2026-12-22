@@ -103,7 +103,7 @@ public sealed partial class DanmakuSession
                 + $"集 {item.IndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}）；请手动搜索");
             if (!unsupportedType)
                 ReportLoadFailure(CancelSearch(), skippedStatus,
-                    "弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
+                    "弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。", matchFailed: true);
             return;
         }
         if (!Available) return;
@@ -288,7 +288,8 @@ public sealed partial class DanmakuSession
                 if (report is null && !_fetched && keep is null)
                     report = "弹幕加载失败：" + (loadFailure ?? "所选弹幕来源没有返回可用内容。");
                 if (report is not null)
-                    ReportLoadFailure(owner.SearchRequest, report, $"弹幕加载提示：{report}；可打开弹幕面板手动搜索。");
+                    ReportLoadFailure(owner.SearchRequest, report, $"弹幕加载提示：{report}；可打开弹幕面板手动搜索。",
+                        matchFailed: missing is not null || emptyReason is not null);
                 return;
             }
 
@@ -338,7 +339,7 @@ public sealed partial class DanmakuSession
                 : $"{tried}没有找到能唯一对应的剧集";
             ReportLoadFailure(request, failureStatus, headline.Contains("手动搜索")
                 ? $"弹幕匹配失败：{headline}"
-                : $"弹幕匹配失败：{headline.TrimEnd('。')}；可打开弹幕面板手动搜索。");
+                : $"弹幕匹配失败：{headline.TrimEnd('。')}；可打开弹幕面板手动搜索。", matchFailed: true);
         }
         catch (OperationCanceledException) { }
     }

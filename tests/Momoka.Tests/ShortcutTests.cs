@@ -28,6 +28,43 @@ internal static partial class ShortcutTests
             Assert.True(effective.TryGetValue("take-skip", out var take), "确认跳过没有加入可改目录");
             Assert.Equal(Key("Enter"), take);
         });
+        Test("关闭提示：默认 Esc 只在提示出现时优先，保留退出键和旧用户的自定义动作", () =>
+        {
+            var escape = Key("Escape");
+            Assert.Equal("关闭提示", ShortcutCatalog.Label(ShortcutCatalog.DismissNotice));
+            Assert.True(ShortcutCatalog.IsPrompt(ShortcutCatalog.DismissNotice));
+            Assert.False(ShortcutCatalog.IsSkipPrompt(ShortcutCatalog.DismissNotice));
+            Assert.Equal(escape, ShortcutCatalog.Resolve(Empty())[ShortcutCatalog.DismissNotice]);
+            Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(Empty(), escape, noticeShown: true));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, ShortcutCatalog.Lookup(Empty(), escape));
+            var old = new Dictionary<string, string> { ["toggle-mute"] = "Escape" };
+            Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(old, escape, noticeShown: true));
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(old, escape));
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(old, Key("Space"), noticeShown: true));
+        });
+        Test("关闭提示：改绑与跳过、暂停共用空格，按提示显隐派发，解绑和恢复互不影响", () =>
+        {
+            var space = Key("Space");
+            var rebound = ShortcutCatalog.Rebind(Empty(), ShortcutCatalog.DismissNotice, space);
+            Assert.Null(rebound.Conflict);
+            Assert.False(rebound.Replaced);
+            var shared = ShortcutCatalog.Rebind(rebound.Bindings, ShortcutCatalog.DismissSkip, space);
+            Assert.Null(shared.Conflict);
+            Assert.False(shared.Replaced);
+            var bindings = ShortcutCatalog.Clean(shared.Bindings);
+            Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(bindings, space, skipOffered: true, noticeShown: true));
+            Assert.Equal(ShortcutCatalog.DismissSkip, ShortcutCatalog.Lookup(bindings, space, skipOffered: true));
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(bindings, space));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, ShortcutCatalog.Lookup(bindings, Key("Escape"), noticeShown: true));
+
+            var cleared = ShortcutCatalog.Clear(bindings, ShortcutCatalog.DismissNotice);
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(cleared, space, noticeShown: true));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, ShortcutCatalog.Lookup(cleared, Key("Escape"), noticeShown: true));
+            var restored = ShortcutCatalog.Rebind(cleared, ShortcutCatalog.DismissNotice, Key("Escape"));
+            Assert.Null(restored.Conflict);
+            Assert.False(restored.Bindings.ContainsKey(ShortcutCatalog.DismissNotice));
+            Assert.Equal(ShortcutCatalog.DismissSkip, ShortcutCatalog.Lookup(restored.Bindings, space, skipOffered: true, noticeShown: true));
+        });
         Test("跳过提示：自定义按键可与普通动作重叠且两边都保留", () =>
         {
             var rebound = ShortcutCatalog.Rebind(Empty(), "dismiss-skip", Key("Space"));
@@ -133,14 +170,14 @@ internal static partial class ShortcutTests
             Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(clean, Key("F8", ctrl: true)));
             Assert.Equal(ShortcutCatalog.DismissSkip, ShortcutCatalog.Lookup(clean, Key("F8", ctrl: true), skipOffered: true));
         });
-        Test("快捷键表：新增动作保留原有动作，Id 不重复、默认键不重复、没有一个默认落在保留键上", () =>
+        Test("快捷键表：新增动作保留原有动作，Id 不重复、组内默认键不重复、没有一个默认落在保留键上", () =>
         {
-            Assert.Equal(154, ShortcutCatalog.Actions.Count);
+            Assert.Equal(155, ShortcutCatalog.Actions.Count);
 
             var ids = ShortcutCatalog.Actions.Select(a => a.Id).ToList();
             Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count(), "动作 Id 有重复");
 
-            Assert.True(ShortcutCatalog.DefaultsAreUnique(), "装机就带着两个动作共用一个默认键 —— Rebind 拦不住这种，只有测试拦得住");
+            Assert.True(ShortcutCatalog.DefaultsAreUnique(), "同组动作共用了默认键");
 
             foreach (var action in ShortcutCatalog.Actions)
                 Assert.False(ShortcutCatalog.IsReserved(action.Default), $"{action.Id} 的默认键是保留键");
@@ -407,7 +444,7 @@ internal static partial class ShortcutTests
             Assert.Equal(Key("Left", shift: true), ShortcutCatalog.Actions.Single(action => action.Id == "seek-backward-fine").Default);
             Assert.Equal(Key("Left", alt: true), ShortcutCatalog.Actions.Single(action => action.Id == "video-pan-left").Default);
             Assert.Equal(Key("Z", ctrl: true), ShortcutCatalog.Actions.Single(action => action.Id == "subtitle-delay-reset").Default);
-            foreach (var action in ShortcutCatalog.Actions.Skip(38).Where(action => !ShortcutCatalog.IsSkipPrompt(action.Id)))
+            foreach (var action in ShortcutCatalog.Actions.Skip(38).Where(action => !ShortcutCatalog.IsPrompt(action.Id)))
             {
                 var bindings = new Dictionary<string, string> { ["toggle-mute"] = ShortcutCatalog.Serialize(action.Default) };
                 var effective = ShortcutCatalog.Resolve(bindings);
@@ -524,16 +561,17 @@ internal static partial class ShortcutTests
             Assert.Equal("截图已保存到 ${screenshot-directory}", AdditionalShortcuts.Plan("screenshot")!.Notice);
         });
 
-        Test("快捷键扩展：所有默认键都能翻译给独占窗口，自定义键和解绑不被默认绑回", () =>
+        Test("快捷键扩展：独占窗口的默认键均可翻译，自定义键和解绑不被默认绑回", () =>
         {
             var empty = Empty();
             var native = Momoka.Mpv.VideoWindowShortcuts.Bindings(empty);
-            foreach (var action in ShortcutCatalog.Actions)
+            var offered = Momoka.Mpv.VideoWindowShortcuts.Bindings(empty, skipOffered: true);
+            foreach (var action in ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice))
             {
                 var key = Momoka.Mpv.VideoWindowShortcuts.Key(action.Default);
                 Assert.True(key is not null, action.Id + " 独占模式不可达");
                 Assert.Equal(ShortcutCatalog.IsSkipPrompt(action.Id) ? "" : action.Id, native[key!]);
-                Assert.Equal(action.Id, Momoka.Mpv.VideoWindowShortcuts.Bindings(empty, skipOffered: true)[key!]);
+                Assert.Equal(action.Id, offered[key!]);
             }
             var changed = Momoka.Mpv.VideoWindowShortcuts.Bindings(new Dictionary<string, string>
             { ["video-pan-left"] = "Ctrl+F9", ["toggle-ab-loop"] = "" });

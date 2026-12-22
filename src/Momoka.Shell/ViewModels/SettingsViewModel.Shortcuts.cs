@@ -15,7 +15,7 @@ public sealed partial class SettingsViewModel
     // 它们不是快捷键，不参与改绑，也不计入「可改快捷键」；值仍住 PlaybackSettings，读写与保存和从前一样。
     private readonly Dictionary<string, List<SettingNumberRow>> _shortcutSeekRows = new(StringComparer.Ordinal);
     private static readonly string[] ShortcutTailIds =
-        [ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip];
+        [ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip];
     private SettingFactRow? _shortcutResetRow;
     private readonly SettingFactRow _shortcutEmptyRow = Fact("没有找到匹配的快捷键", "试试操作名称或按键，如「字幕」「Ctrl + ↑」；清空搜索可查看全部。", "");
 
@@ -184,7 +184,7 @@ public sealed partial class SettingsViewModel
     private static void RefreshShortcutRow(SettingShortcutRow row, KeyStroke stroke)
     {
         row.ComboText = ShortcutCatalog.Format(stroke, UiText.Translate);
-        row.Restate(!stroke.IsEmpty && !VideoWindowShortcuts.CanTranslate(stroke.Key)
+        row.Restate(row.Id == ShortcutCatalog.DismissNotice || (!stroke.IsEmpty && !VideoWindowShortcuts.CanTranslate(stroke.Key))
             ? "此键仅在集成播放器生效。" : "");
     }
 
@@ -224,7 +224,7 @@ public sealed partial class SettingsViewModel
 
         var tailActions = ShortcutRowsFor(ShortcutTailIds, effective);
         var tail = new SettingSection("快捷键", "退出、跳过与恢复默认",
-            "退出键在全屏时退出全屏，非全屏时停止播放。关闭、确认跳过提示的按键可与其他快捷键重复；提示出现时优先处理提示，消失后恢复其他动作。关闭与确认两者仍需使用不同按键。",
+            "退出键在全屏时退出全屏，非全屏时停止播放。提示按键可与其他快捷键共用。按键相同时，优先关闭顶部提示，其次处理跳过提示，最后执行普通操作。取消和确认跳过需用不同按键。",
             ShortcutTailRows(sections.Sum(section => section.Rows.Count) + tailActions.Count, tailActions));
         _shortcutSectionPlans.Add(new ShortcutSectionPlan(tail, ShortcutTailIds, Tail: true));
         sections.Add(tail);
@@ -293,7 +293,7 @@ public sealed partial class SettingsViewModel
         return rows;
     }
 
-    /// <summary>最后一张卡：退出和跳过提示的可改按键、空结果说明与恢复默认入口。</summary>
+    /// <summary>最后一张卡：退出、关闭顶部提示和跳过提示的可改按键、空结果说明与恢复默认入口。</summary>
     private IReadOnlyList<SettingRow> ShortcutTailRows(int actionMatches, IReadOnlyList<SettingRow> actions)
     {
         var searching = !string.IsNullOrWhiteSpace(ShortcutSearchQuery);

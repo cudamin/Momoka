@@ -860,6 +860,7 @@ internal static partial class DanmakuSessionTests
                 f.Session.ReportLoadFailure(request, "匹配失败原因", "弹幕匹配失败：没有找到；可手动搜索。");
                 Assert.Equal(1, f.Host.Notices.Count);
                 Assert.Equal(DanmakuNoticeLevel.Warning, f.Host.Notices[0].Level);
+                Assert.False(f.Host.Notices[0].MatchFailed, "普通警告不能因文案含有匹配失败就改变材质");
                 Assert.Equal("弹幕匹配失败：没有找到；可手动搜索。", f.Host.Notices[0].Message);
                 f.Session.ReportLoadFailure(request, "匹配失败原因", "弹幕匹配失败：没有找到；可手动搜索。");
                 f.Session.OnScriptReady(1);
@@ -883,7 +884,7 @@ internal static partial class DanmakuSessionTests
                 f.Host.Intercept = command => command is DanmakuCommand.ShowText
                     ? Task.FromResult(++attempts > 1)
                     : Task.FromResult(true);
-                f.Session.ReportLoadFailure(request, "匹配失败", "独占失败提示");
+                f.Session.ReportLoadFailure(request, "匹配失败", "独占失败提示", matchFailed: true);
                 Assert.Equal(0, f.Host.Count<DanmakuCommand.ShowText>());
                 f.Session.OnScriptReady(1);
                 Assert.Equal(1, f.Host.Count<DanmakuCommand.ShowText>());

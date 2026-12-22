@@ -47,7 +47,7 @@ public sealed partial class DanmakuSession : IDisposable
     private string _sourceSummary = "";
     private string _label = "";
     private string _warning = "";
-    private (int Request, string Notice)? _failure;
+    private (int Request, DanmakuNotice Notice)? _failure;
     private int _loadFailureRequest = -1;
     private int _notifiedRequest;
     private IReadOnlyList<DandanPlayEpisode> _candidates = [];
@@ -242,9 +242,9 @@ public sealed partial class DanmakuSession : IDisposable
     }
 
     /// <summary>保留失败原因并通知一次；搜索或播放身份变化前一直可见。</summary>
-    public void ReportLoadFailure(int request, string status, string notice)
+    public void ReportLoadFailure(int request, string status, string notice, bool matchFailed = false)
     {
-        _failure = (request, notice);
+        _failure = (request, new DanmakuNotice(DanmakuNoticeLevel.Warning, notice, matchFailed));
         _loadFailureRequest = request;
         SetStatus(status);
         ShowFailureNotice();
@@ -354,8 +354,8 @@ public sealed partial class DanmakuSession : IDisposable
             || _fileGeneration != playback.ActiveFileGeneration)) return;
         _notifiedRequest = failure.Request;
         if (playback.HeadlessPlayback)
-            _ = ShowHeadlessFailureAsync(failure.Request, failure.Notice, playback.Generation, _fileGeneration);
-        else _host.Notify(new DanmakuNotice(DanmakuNoticeLevel.Warning, failure.Notice));
+            _ = ShowHeadlessFailureAsync(failure.Request, failure.Notice.Message, playback.Generation, _fileGeneration);
+        else _host.Notify(failure.Notice);
     }
 
     private async Task ShowHeadlessFailureAsync(int request, string notice, long generation, long? fileGeneration)

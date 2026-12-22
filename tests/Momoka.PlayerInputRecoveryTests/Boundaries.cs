@@ -94,6 +94,8 @@ namespace Momoka.Shell.Views
         private string? _woke;
         private ChromeHold _holds;
         public List<string> Actions { get; } = [];
+        public bool NoticeShown { get; set; }
+        public object Toast { get; } = new();
         public bool DanmakuInputFocused { get; set; }
         public Visibility Visibility { get; set; } = Visibility.Visible;
         public object? FocusedElement { get; set; }
@@ -117,6 +119,7 @@ namespace Momoka.Shell.Views
         {
             ViewModel.Playback.PauseApplied = paused => { ViewModel.Paused = paused; Pauses.Add(paused); };
             ShortcutHandlers[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop;
+            ShortcutHandlers[ShortcutCatalog.DismissNotice] = () => { Actions.Add(ShortcutCatalog.DismissNotice); NoticeShown = false; };
             ShortcutHandlers["toggle-fullscreen"] = () => Fullscreen = !Fullscreen;
             ShortcutHandlers["seek-forward"] = () => Actions.Add("seek-forward");
             ShortcutHandlers["volume-up"] = () => Actions.Add("volume-up");
@@ -137,16 +140,16 @@ namespace Momoka.Shell.Views
         public Task Key(VirtualKey key) { ShortcutCommand(key, out _, extended: true); return _statsKeyTail; }
         public bool FallbackKey(VirtualKey key, bool released = false) => ((IWin32KeySink)this).Handle((int)key, false, released);
         public void LoseWindowFocus() => OnPlaybackWindowFocusChanged(false);
-        public void PreviewKey(VirtualKey key, bool repeated = false, bool extended = false)
+        public void PreviewKey(VirtualKey key, bool repeated = false, bool extended = false, object? sender = null)
         {
             var args = new KeyRoutedEventArgs(key, new KeyStatus(extended, repeated));
-            OnPreviewShortcut(this, args);
+            OnPreviewShortcut(sender ?? this, args);
             if (!args.Handled) FocusedDefaults++;
         }
-        public bool ReleasePreviewKey(VirtualKey key, bool extended = false)
+        public bool ReleasePreviewKey(VirtualKey key, bool extended = false, object? sender = null)
         {
             var args = new KeyRoutedEventArgs(key, new KeyStatus(extended, false));
-            OnPreviewShortcutKeyUp(this, args);
+            OnPreviewShortcutKeyUp(sender ?? this, args);
             return args.Handled;
         }
         public int FocusedDefaults { get; private set; }

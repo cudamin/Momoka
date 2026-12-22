@@ -187,7 +187,7 @@ internal static class SettingsSearchTests
                 Assert.Equal(note, fixture.Get<string>(rows[multiplierIndex], "Note"));
             }
         });
-        TestHarness.Test("快捷键页：退出与两条跳过提示键可改、可搜并计入数量", () =>
+        TestHarness.Test("快捷键页：退出、关闭提示和跳过提示可共键、改绑、搜索、清除与恢复", () =>
         {
             var settings = new SettingsPageStateTests.FakeSettings();
             var vm = fixture.NewViewModel();
@@ -208,6 +208,7 @@ internal static class SettingsSearchTests
             foreach (var (label, id, combo) in new[]
             {
                 ("退出全屏 / 退出播放", ShortcutCatalog.ExitPlayback, "Esc"),
+                ("关闭提示", ShortcutCatalog.DismissNotice, "Esc"),
                 ("关闭跳过片头 / 片尾提示", ShortcutCatalog.DismissSkip, "Del"),
                 ("确认跳过片头 / 片尾", ShortcutCatalog.TakeSkip, "回车")
             })
@@ -218,12 +219,17 @@ internal static class SettingsSearchTests
                 Assert.Equal(combo, fixture.Get<string>(row, "ComboText"));
             }
             Assert.Equal($"{expectedActions} 个可改快捷键", Value(Row("恢复默认快捷键")),
-                "三条新动作必须计入可改数量");
+                "共用按键的动作必须分别计入可改数量");
 
             fixture.Set(vm, "ShortcutSearchQuery", "Esc");
-            Assert.Equal(2, Rows().Count, "Esc 搜索应只剩退出快捷键与恢复入口");
-            Assert.Equal("退出全屏 / 退出播放", Label(Rows()[0]!));
-            Assert.Equal("SettingShortcutRow", Rows()[0].GetType().Name);
+            Assert.True(Rows().Select(Label).SequenceEqual(new[] { "退出全屏 / 退出播放", "关闭提示", "恢复默认快捷键" }));
+            var notice = Row("关闭提示");
+            Assert.Equal("此键仅在集成播放器生效。", fixture.Get<string>(notice, "Note"));
+            fixture.Invoke(notice, "OnCommitted", notice, "");
+            Assert.Equal("", settings.Settings.Shortcuts.Bindings[ShortcutCatalog.DismissNotice]);
+            Assert.True(Rows().Select(Label).SequenceEqual(new[] { "退出全屏 / 退出播放", "恢复默认快捷键" }));
+            fixture.Set(vm, "ShortcutSearchQuery", "关闭提示 未设置");
+            Assert.True(ReferenceEquals(notice, Rows()[0]));
 
             fixture.Set(vm, "ShortcutSearchQuery", "Del");
             Assert.Equal(2, Rows().Count);
@@ -260,9 +266,11 @@ internal static class SettingsSearchTests
             var take = Row("确认跳过片头 / 片尾");
             var exit = Row("退出全屏 / 退出播放");
             fixture.Invoke(dismiss, "OnCommitted", dismiss, "Space");
+            fixture.Invoke(notice, "OnCommitted", notice, "Space");
             fixture.Invoke(take, "OnCommitted", take, "F");
             fixture.Invoke(exit, "OnCommitted", exit, "Ctrl+F10");
             Assert.Equal("空格", fixture.Get<string>(dismiss, "ComboText"));
+            Assert.Equal("空格", fixture.Get<string>(notice, "ComboText"));
             Assert.Equal("F", fixture.Get<string>(take, "ComboText"));
             Assert.Equal("Ctrl + F10", fixture.Get<string>(exit, "ComboText"));
             Assert.Equal("空格", fixture.Get<string>(Row("播放 / 暂停"), "ComboText"), "重叠不应改掉普通动作");
@@ -274,6 +282,8 @@ internal static class SettingsSearchTests
             Assert.Equal("没有找到匹配的快捷键", Label(Rows()[0]));
             fixture.Invoke(vm, "ClearAllShortcuts");
             Assert.Equal("Esc", fixture.Get<string>(exit, "ComboText"));
+            Assert.Equal("Esc", fixture.Get<string>(notice, "ComboText"));
+            Assert.True(ReferenceEquals(notice, Rows()[1]), "恢复默认应重新显示两个 Esc 动作");
             Assert.Equal("Del", fixture.Get<string>(dismiss, "ComboText"));
             Assert.Equal("回车", fixture.Get<string>(take, "ComboText"));
             Assert.True(ReferenceEquals(exit, Rows()[0]), "过滤时恢复默认也应恢复隐藏的动作");

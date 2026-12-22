@@ -33,6 +33,9 @@ internal sealed class ToastPresence
     /// <summary>指针或键盘焦点在提示上，倒计时暂停。</summary>
     internal bool IsHeld => _hovered || _focused;
 
+    // 退场动画期间 InfoBar.IsOpen 仍为真，下一次按键已经可以交还播放器。
+    internal bool IsShown => _motion.IsShown;
+
     /// <summary>新提示（InfoBar 已打开）：显示着就原地换文字、不重播进场；倒计时重新给满。</summary>
     internal void Show()
     {
