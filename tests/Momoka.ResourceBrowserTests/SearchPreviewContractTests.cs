@@ -74,6 +74,19 @@ internal static class SearchPreviewContractTests
             Assert.Equal(13, sites.Select(site => site.Id).Distinct().Count());
             Assert.True(sites.Any(site => site.Name.Length > 20));
         });
+        Test("搜索试用：关键词流明确返回不支持，让原生客户端回退到普通搜索", () =>
+        {
+            using var handler = New(mp);
+            using var client = new MoviePilotClient(handler);
+            var stream = Complete(client.SearchStreamAsync(new Uri("https://moviepilot.invalid/"), "fixture-token",
+                "search/title?keyword=offline&manual_paging=true", new Progress<MoviePilotSearchProgress>(), CancellationToken.None));
+            Assert.True(stream is null);
+        });
+        Test("搜索试用：媒体库读取空订阅清单，不允许新建订阅", () =>
+        {
+            using var data = Reply(mp, "subscribe/");
+            Assert.Equal(0, data.RootElement.GetArrayLength());
+        });
         Test("搜索试用：8资源涵盖分辨率季集标签日期与做种数", () =>
         {
             using var data = Reply(mp, "search/title?keyword=offline");
@@ -107,9 +120,9 @@ internal static class SearchPreviewContractTests
             using var restored = Send(invoker, "https://moviepilot.invalid/api/v1/dashboard/system");
             Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         });
-        foreach (var path in new[] { "subscribe/", "download/add", "library/refresh", "media/search" })
+        foreach (var path in new[] { "subscribe/", "search/title/stream", "download/add", "library/refresh", "media/search" })
             Test("搜索试用：假MP拒绝POST " + path, () => Reject(mp, "https://moviepilot.invalid/api/v1/" + path, HttpMethod.Post));
-        foreach (var path in new[] { "user/current", "download/clients", "unknown" })
+        foreach (var path in new[] { "user/current", "download/clients", "search/title/stream/other", "subscribe/1", "unknown" })
             Test("搜索试用：假MP拒绝未登记GET " + path, () => Reject(mp, "https://moviepilot.invalid/api/v1/" + path, HttpMethod.Get));
         Test("搜索试用：假MP拒绝真实目标", () => Reject(mp, "https://example.com/api/v1/site/", HttpMethod.Get));
         Test("搜索试用：占位登录只在假HTTP中回答", () =>
