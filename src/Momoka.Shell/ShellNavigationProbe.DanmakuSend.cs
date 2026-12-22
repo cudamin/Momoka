@@ -205,7 +205,7 @@ internal sealed partial class ShellNavigationProbe
                 "一键关闭未停止显示，或把恢复按钮一起隐藏");
             Require(AutomationProperties.GetName(toggle) == "开启弹幕"
                 && !ReferenceEquals(toggle.Background, page.Resources["PlayerStripHoverBrush"]), "关闭状态提示或高亮未同步");
-            Require(Get<object?>(page, "_danmakuPanel") is null, "一键开关打开了搜索面板");
+            Require(Get<Flyout?>(page, "_danmakuFlyout") is null, "一键开关打开了搜索面板");
             await SaveProbeScreenAsync($"player-danmaku-toggle-off-{width}-screen.png");
             ((IInvokeProvider)new ButtonAutomationPeer(toggle).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(page);
@@ -302,8 +302,12 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ((IInvokeProvider)new ButtonAutomationPeer(panelButton).GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => Get<DanmakuPanel?>(page, "_danmakuPanel") is { IsLoaded: true });
-            var panel = Get<DanmakuPanel>(page, "_danmakuPanel");
+            await UntilAsync(() => Get<Flyout?>(page, "_danmakuFlyout") is
+            { IsOpen: true, Content: DanmakuPanel { IsLoaded: true } });
+            var flyout = Get<Flyout>(page, "_danmakuFlyout");
+            var panel = (DanmakuPanel)flyout.Content;
+            Require(ReferenceEquals(flyout.SystemBackdrop, page.Resources["PlayerMenuBackdrop"]),
+                $"{width}：弹幕设置未使用播放菜单的系统背景");
             await LayoutAsync(panel);
             DependencyObject? parent = VisualTreeHelper.GetParent(panel);
             while (parent is not null && parent is not FlyoutPresenter)

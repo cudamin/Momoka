@@ -453,7 +453,11 @@ internal sealed partial class ShellNavigationProbe
             Require(vm.RunAdditionalShortcut("audio-delay-reset"), "音频归零没有处理器");
             await UntilAsync(() => handle.Commands.Contains("set|audio-delay|0"));
 
-            await CheckDynamicMenusAsync();
+            // 展开菜单取证需要临时置顶，不能影响随后复用主窗口的播放用例。
+            var wasTopMost = _window!.TopMost;
+            try { await CheckDynamicMenusAsync(); }
+            finally { _window.TopMost = wasTopMost; }
+            Require(_window.TopMost == wasTopMost, "快捷键菜单取证后没有恢复原窗口置顶状态");
             await CheckNativeSeekInputAsync();
             await CheckNativeShortcutQueueAsync();
 
