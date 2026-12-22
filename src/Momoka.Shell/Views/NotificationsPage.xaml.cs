@@ -31,6 +31,8 @@ public sealed partial class NotificationsPage : Page, IShellContent, ISessionSco
         ViewModel.UseConfirm(ConfirmDialog.For(this));
         ViewModel.ShowEditor = ShowEditorAsync;
         ViewModel.PickService = PickServiceAsync;
+        // 「Emby 实时库通知」拨动后让主页当场重挂实时通道；视图模型自身不引用 ShellPrefs。
+        ViewModel.RealtimeSettingChanged = ShellPrefs.ApplyEmbyRealtime;
     }
 
     internal NotificationsViewModel ViewModel { get; } = new();
@@ -80,6 +82,20 @@ public sealed partial class NotificationsPage : Page, IShellContent, ISessionSco
         (StopReportNote?.Visibility == Visibility.Collapsed,
          StopReportNote is not null
              && (StopReportNote.Visibility == Visibility.Collapsed) == SettingRow.NotesHidden);
+
+    /// <summary>
+    /// 「Emby 实时库通知」那一格（2026-12-22）：屏上开关值、与设置文档是否一致、以及卡片是否只在已连接
+    /// Emby 服务器时显示。自检与探针读这一条。
+    /// </summary>
+    internal (bool Enabled, bool Bound, bool Visible) EmbyRealtime =>
+        (EmbyRealtimeToggle?.IsOn ?? false,
+         EmbyRealtimeToggle is not null && EmbyRealtimeToggle.IsOn == ViewModel.EmbyRealtimeNotifications,
+         EmbyRealtimeCard is not null && EmbyRealtimeCard.Visibility == Visibility.Visible
+             && ViewModel.EmbyRealtimeVisibility == Visibility.Visible);
+
+    /// <summary>「Emby 实时库通知」的说明是否跟着「隐藏功能下方说明」收放。</summary>
+    internal bool EmbyRealtimeNoteFollows => EmbyRealtimeNote is not null
+        && (EmbyRealtimeNote.Visibility == Visibility.Collapsed) == SettingRow.NotesHidden;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

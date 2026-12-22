@@ -50,13 +50,13 @@ description: "Momoka 与 Emby Server 的 REST 协议层：基址、鉴权头、�
 
 ## 实时通知
 
-`EmbyRealtimeProtocol.Handshake` 不携带凭据，沿用产品的请求头；Emby 的 WebSocket 挂在已确认 API 基址的 `embywebsocket`（通常是 `/emby/embywebsocket`），保留代理前缀，不换成别家客户端猜的别名。`EmbyRealtimeConnection` 与 Jellyfin、Plex 共用，`AllowAutoRedirect=false`，同源与跨源重定向都拒绝；重连读原始作用域当前连接，按 1/2/4/8/16/30 秒退避，源或首页退出即取消。
+`EmbyRealtimeProtocol.Handshake` 的公开 `Url` 不携带凭据；唯一例外是 Emby 的 WebSocket 线缆 URI（内部 `EmbyRealtimeWireUri`）在 `deviceId` 外追加 `api_key`（官方 JS `openWebSocket` 与官方 C# `GetWebSocketUrl` 都这样传；服务端只认这个查询参数挂载会话并推送 `LibraryChanged`，仅请求头虽 101 但不挂载）。`ToString()` 强制脱敏，且该 URI 只传给 `ClientWebSocket.ConnectAsync`；Jellyfin、Plex、飞牛影视、REST 与播放器交接仍严禁 URL 令牌。该例外受「设置 → 通知 → Emby 实时库通知」开关门控，**默认关闭**（`UiSettings.EmbyRealtimeNotifications`，缺键旧文件同样关）；那一格只在已连接 Emby 服务器时显示，关闭时 `EmbyRealtimeWatch.Attach(..., allowEmby)` 默认跳过 Emby 来源、不建立仅请求头的 101 空连接，Jellyfin/Plex 照常连接。拨动即保存并经 `ShellPrefs.ApplyEmbyRealtime` 让主页当场重挂实时通道。Emby 的 WebSocket 挂在已确认 API 基址的 `embywebsocket`（通常是 `/emby/embywebsocket`），保留代理前缀，不换成别家客户端猜的别名。`EmbyRealtimeConnection` 与 Jellyfin、Plex 共用，`AllowAutoRedirect=false`，同源与跨源重定向都拒绝；握手异常转成不含原始 URI 的脱敏异常，日志只记类型。重连读原始作用域当前连接，按 1/2/4/8/16/30 秒退避，源或首页退出即取消。例外范围与风险见 [安全与凭据 E-001](../../../docs/rules/安全与凭据.md#规则例外台账)。
 
 只有 `MessageType=LibraryChanged` 触发首页媒体检查；`Sessions`、`RefreshProgress`、`UserDataChanged` 不触发。首页比较前 24 个 ID/顺序，读取期间收到的通知排队，晚到基线不能吞掉未见变更。这是页面级刷新信号，不是操作系统通知，也不代表入库完成。
 
 **2026-11-10 起没有通用 30 秒首页轮询。** 实测 4.10.1.0 的 HomeSections 对四个 `latestmedia` 段没有 `RefreshInterval`，只有直播 `onnow` 给 300000 ms；不要把直播间隔推广到最新媒体，也不要因 socket 重连而额外请求。断线期间错过的事件没有重放保证。官方 Emby 对远端变更合并 3 秒，Momoka 保留自己的队列与指纹检查，不宣称与官方 DOM 行为一致。
 
-2026-11-10 的 4.10.1.0 接受仅请求头的握手（101）并保持 150 秒；没有安排真实入库，也未观察到 `LibraryChanged`，所以这是连接证据，不是端到端送达。固定来源哈希与完整证据见 [媒体库实时更新](../../../docs/媒体库实时更新.md)。
+2026-11-10 的 4.10.1.0 接受仅请求头的握手（101）并保持 150 秒；后续本机日志累计 650+ 次「实时通道已连接」、0 条「收到库变更通知」，说明 101 不等于会话已挂载。2026-12-22 改为仅 Emby 线缆 URI 携带 `api_key` 查询参数，真实验收见 [媒体库实时更新](../../../docs/媒体库实时更新.md)。
 
 ## 会话、身份与标签纠正
 

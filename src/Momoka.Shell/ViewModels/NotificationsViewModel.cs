@@ -43,10 +43,12 @@ public sealed class NotificationRow(UserNotificationInfo info, string eventsSumm
 /// 不进设置文档。
 /// </para>
 /// <para>
-/// <b>一个例外（2026-09-29 起，2026-09-30 定名「通知接管」）</b>：列表上面那一格。它不是服务器上的通知条目，
-/// 而是客户端自己的行为（够到「标记已看」阈值、或者用户手动点了「标记为已看」，就替服务器补报一趟停止，好让
-/// 那边的通知早点转发出去），所以它只能落在本机的 settings.json 里，见 <see cref="StopReportEnabled"/>。这一页
-/// 的其余一切仍然一个字节都不存。
+/// <b>两处例外（2026-09-29 起的「通知接管」，与 2026-12-22 起的「Emby 实时库通知」）</b>：列表上面那两格。
+/// 通知接管是客户端自己的行为（够到「标记已看」阈值、或者手动点了「标记为已看」，就替服务器补报一趟停止，好让
+/// 那边的通知早点转发出去），见 <see cref="StopReportEnabled"/>；Emby 实时库通知是主页实时通道的连接开关，
+/// 也是 E-001 唯一 URL 令牌例外（仅 Emby WebSocket 握手查询参数带 <c>api_key</c>）的唯一开关，默认关闭，
+/// 见 <see cref="EmbyRealtimeNotifications"/>。两者只能落在本机的 settings.json 里；这一页的其余一切仍然一个
+/// 字节都不存。
 /// </para>
 /// </summary>
 public sealed partial class NotificationsViewModel : PageViewModel
@@ -57,6 +59,8 @@ public sealed partial class NotificationsViewModel : PageViewModel
 
     private bool _stopReportEnabled;
     private bool _stopReportSeeded;
+    private bool _embyRealtimeNotifications;
+    private bool _embyRealtimeSeeded;
     private EmbySessionScope? _scope;
     private CancellationTokenSource? _lifetime;
     private bool _confirmedCreateNeedsRefresh;
@@ -110,6 +114,19 @@ public sealed partial class NotificationsViewModel : PageViewModel
     internal Func<List<NotificationServiceInfo>, Task<NotificationServiceInfo?>>? PickService;
 
     /// <summary>
+    /// 通知页里「Emby 实时库通知」开关拨动并写入 settings.json 后回调，由页面接到
+    /// <c>ShellPrefs.ApplyEmbyRealtime</c> 让主页当场重挂实时通道。视图模型本身不引用 ShellPrefs，
+    /// 以便这个源链接进无 WinUI 的服务端审查测试。
+    /// </summary>
+    internal Action<UiSettings>? RealtimeSettingChanged;
+
+    /// <summary>已连接的来源确实是 Emby 时，通知页才显示「Emby 实时库通知」这一格。</summary>
+    internal bool IsEmbyServer => _scope is { IsAvailable: true } scope
+        && scope.Connection.ServerKind == MediaServerKind.Emby;
+
+    public Visibility EmbyRealtimeVisibility => IsEmbyServer ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>
     /// 页面进来时交来的两样东西：这次要问的服务器会话，与本地那一格的设置文档（2026-09-29 起）。
     /// <para>
     /// 设置文档是这一页第一次出现的依赖 —— 上面那份列表整个住在服务器上，而「通知接管」是
@@ -130,8 +147,13 @@ public sealed partial class NotificationsViewModel : PageViewModel
 
         _stopReportEnabled = settings.Settings.Playback.StopReportEnabled;
         _stopReportSeeded = true;
+        _embyRealtimeNotifications = settings.Settings.Ui.EmbyRealtimeNotifications;
+        _embyRealtimeSeeded = true;
 
         OnPropertyChanged(nameof(StopReportEnabled));
+        OnPropertyChanged(nameof(EmbyRealtimeNotifications));
+        OnPropertyChanged(nameof(IsEmbyServer));
+        OnPropertyChanged(nameof(EmbyRealtimeVisibility));
 
         // 说明那一行的收放也在这儿对齐一次：它是页级状态（「隐藏功能下方说明」，SettingRow.NotesHidden），
         // 而这张卡片是手写的、不经过设置行的模板 —— 每次导航进来重读一遍，屏上才跟上设置里那一档。
@@ -180,6 +202,29 @@ public sealed partial class NotificationsViewModel : PageViewModel
         // 拨一下就存：这一页没有「保存」按钮，跟设置页那些行一个道理（TrySave 不抛，失败只记日志）。
         _settings.Settings.Playback.StopReportEnabled = _stopReportEnabled;
         _settings.TrySave();
+    }
+
+    /// <summary>
+    /// 「Emby 实时库通知」开关（2026-12-22 用户令：「把开关改到通知里只在链接emby服务器的时候显示」，默认关闭）。
+    /// 落到 <see cref="UiSettings.EmbyRealtimeNotifications"/>，是 E-001 URL 令牌例外的唯一开关。
+    /// 只在当前来源确实是已连接的 Emby 时可改；别的服务器下卡片整个收起，也不写设置。
+    /// </summary>
+    public bool EmbyRealtimeNotifications
+    {
+        get => _embyRealtimeNotifications;
+        set
+        {
+            if (_embyRealtimeNotifications == value) return;
+            if (!IsEmbyServer) return;
+
+            _embyRealtimeNotifications = value;
+            OnPropertyChanged();
+            if (!_embyRealtimeSeeded || _settings is null) return;
+
+            _settings.Settings.Ui.EmbyRealtimeNotifications = _embyRealtimeNotifications;
+            _settings.TrySave();
+            RealtimeSettingChanged?.Invoke(_settings.Settings.Ui);
+        }
     }
 
     private new bool IsCurrent(CancellationToken token) => Live && base.IsCurrent(token);

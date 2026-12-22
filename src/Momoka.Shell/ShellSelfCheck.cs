@@ -570,7 +570,8 @@ internal static partial class ShellSelfCheck
     /// 是 2026-09-30 补的：那张手写卡片下面那行说明跟不跟「隐藏功能下方说明」走（用户报它没跟上）。
     /// </summary>
     private sealed record NotificationsState(
-        bool Ready, int Bound, int Drawn, bool CanConfirm, bool StopReport, bool NoteHidden, bool NoteFollows);
+        bool Ready, int Bound, int Drawn, bool CanConfirm, bool StopReport, bool NoteHidden, bool NoteFollows,
+        bool EmbyRealtime, bool EmbyRealtimeVisible, bool EmbyRealtimeNoteFollows);
 
     /// <summary>
     /// One entry per settings category the walk has opened, in the order it opened them. A list rather than
@@ -957,9 +958,11 @@ internal static partial class ShellSelfCheck
             }
             var stopReport = notifications.StopReport;
             var note = notifications.NoteState;
+            var embyRealtime = notifications.EmbyRealtime;
             _notifications = new NotificationsState(
                 notifications.IsReady, bound, drawn, notifications.ViewModel.CanConfirm,
-                stopReport.Bound, note.Hidden, note.Follows);
+                stopReport.Bound, note.Hidden, note.Follows,
+                embyRealtime.Bound, embyRealtime.Visible, notifications.EmbyRealtimeNoteFollows);
             _notificationsStep = 2;
 
             // 两家的控制台都是各自服务器目录里的「控制台」；由 SettingsViewModel 给出落点，

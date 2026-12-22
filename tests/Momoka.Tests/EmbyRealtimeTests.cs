@@ -53,7 +53,7 @@ internal static partial class EmbyRealtimeTests
             var url = EmbyRealtimeProtocol.Build(new Uri("http://nas.invalid:8096/"), "d");
             Assert.Equal("/embywebsocket", url.AbsolutePath);
         });
-        Test("实时通道：各产品令牌只在请求头，设备号转义且 URL 清除用户信息", () =>
+        Test("实时通道：公开地址各产品都无令牌，仅 Emby 内部线缆 URI 带 api_key 且 ToString 脱敏", () =>
         {
             var device = DeviceIdentity.Create("d/e", "1");
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
@@ -63,10 +63,25 @@ internal static partial class EmbyRealtimeTests
                 { ServerKind = kind };
                 var handshake = EmbyRealtimeProtocol.Handshake(connection);
                 Assert.DoesNotContain("synthetic", handshake.Url.AbsoluteUri);
+                Assert.DoesNotContain("synthetic", handshake.Url.ToString());
                 Assert.DoesNotContain("api_key", handshake.Url.AbsoluteUri);
                 Assert.Equal("", handshake.Url.UserInfo);
                 Assert.Equal("", handshake.Url.Fragment);
                 Assert.Contains("deviceId=d%2Fe", handshake.Url.Query);
+                Assert.DoesNotContain("synthetic", handshake.WireUrl.ToString());
+                Assert.DoesNotContain("%26secret", handshake.WireUrl.ToString());
+                if (kind == MediaServerKind.Emby)
+                {
+                    Assert.Contains("api_key=[redacted]", handshake.WireUrl.ToString());
+                    Assert.Contains("api_key=synthetic%26secret", handshake.WireUrl.ForConnectAsync().AbsoluteUri);
+                }
+                else
+                {
+                    Assert.DoesNotContain("api_key", handshake.WireUrl.ToString());
+                    Assert.DoesNotContain("synthetic", handshake.WireUrl.ForConnectAsync().AbsoluteUri);
+                    Assert.DoesNotContain("api_key", handshake.WireUrl.ForConnectAsync().AbsoluteUri);
+                    Assert.Equal(handshake.Url.AbsoluteUri, handshake.WireUrl.ForConnectAsync().AbsoluteUri);
+                }
                 var headers = handshake.Headers.ToDictionary(header => header.Key, header => header.Value);
                 if (kind == MediaServerKind.Jellyfin)
                 {

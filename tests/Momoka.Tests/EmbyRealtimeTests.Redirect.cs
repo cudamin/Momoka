@@ -49,26 +49,38 @@ internal static partial class EmbyRealtimeTests
         var once = ListenOnce(connection, deadline.Token);
         using var origin = await ReadRedirectRequestAsync(fixture.Listener, deadline.Token);
         Assert.True(origin.RequestLine.StartsWith("GET ", StringComparison.Ordinal));
-        Assert.DoesNotContain("synthetic-realtime-old", origin.RequestLine);
-        Assert.DoesNotContain("api_key", origin.RequestLine);
+        const string token = "synthetic-realtime-old";
+        if (kind == MediaServerKind.Emby)
+        {
+            // 唯一授权目的端：Emby 首跳握手允许在 URL 携带 api_key；Jellyfin/Plex 仍绝不允许。
+            Assert.Contains("api_key=" + Uri.EscapeDataString(token), origin.RequestLine);
+            Assert.Equal(token, origin.Headers["X-Emby-Token"]);
+            Assert.True(origin.Headers.ContainsKey("X-Emby-Authorization"));
+            Assert.False(origin.Headers.ContainsKey("Authorization"));
+        }
+        else
+        {
+            Assert.DoesNotContain(token, origin.RequestLine);
+            Assert.DoesNotContain("api_key", origin.RequestLine);
+        }
         if (kind == MediaServerKind.Plex)
         {
-            Assert.Equal("synthetic-realtime-old", origin.Headers["X-Plex-Token"]);
+            Assert.Equal(token, origin.Headers["X-Plex-Token"]);
             Assert.True(origin.Headers.ContainsKey("X-Plex-Client-Identifier"));
         }
         else if (kind == MediaServerKind.Jellyfin)
         {
-            Assert.Contains("Token=\"synthetic-realtime-old\"", origin.Headers["Authorization"]);
+            Assert.Contains("Token=\"" + token + "\"", origin.Headers["Authorization"]);
             Assert.False(origin.Headers.ContainsKey("X-Emby-Token"));
         }
         else
         {
-            Assert.Equal("synthetic-realtime-old", origin.Headers["X-Emby-Token"]);
+            Assert.Equal(token, origin.Headers["X-Emby-Token"]);
             Assert.True(origin.Headers.ContainsKey("X-Emby-Authorization"));
         }
 
         using var observationLife = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-        var observation = ObserveRedirectHopAsync(receiver, observationLife.Token);
+        var observation = ObserveRedirectHopAsync(receiver, observationLife.Token, token);
         await origin.ReplyAsync($"HTTP/1.1 {status} Fixture Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", deadline.Token);
         Exception? failure = null;
         try { await once.WaitAsync(TimeSpan.FromSeconds(5)); }
@@ -76,8 +88,10 @@ internal static partial class EmbyRealtimeTests
         finally { observationLife.Cancel(); }
         var hop = await observation;
         Assert.True(failure is WebSocketException, "重定向必须拒绝握手，不能采用第二站成功响应");
-        Assert.Equal(0, hop.Requests, $"{kind}/{status}/{(sameOrigin ? "same" : "cross")}: next={hop.Requests}, credential-fields={hop.CredentialFields}");
+        Assert.DoesNotContain(token, failure!.ToString(), "异常消息与堆栈不得回显占位令牌");
+        Assert.Equal(0, hop.Requests, $"{kind}/{status}/{(sameOrigin ? "same" : "cross")}: next={hop.Requests}, credential-fields={hop.CredentialFields}, canary={hop.CanaryCount}");
         Assert.Equal(0, hop.CredentialFields, "原来源身份字段不能出现在下一站");
+        Assert.Equal(0, hop.CanaryCount, "二跳请求行与请求头不得出现占位令牌");
         Assert.False(receiver.Pending(), "结束时不得还留着未接收的下一跳连接");
         Assert.Equal(0, changes, "未升级的重定向响应不产生库变更通知");
     }
@@ -99,7 +113,8 @@ internal static partial class EmbyRealtimeTests
         Assert.False(fixture.Listener.Pending());
     }
 
-    private static async Task<(int Requests, int CredentialFields)> ObserveRedirectHopAsync(TcpListener listener, CancellationToken token)
+    private static async Task<(int Requests, int CredentialFields, int CanaryCount)> ObserveRedirectHopAsync(
+        TcpListener listener, CancellationToken token, string canary)
     {
         var accepted = false;
         try
@@ -109,10 +124,13 @@ internal static partial class EmbyRealtimeTests
                 || key.Equals("X-Emby-Authorization", StringComparison.OrdinalIgnoreCase)
                 || key.Equals("X-Plex-Token", StringComparison.OrdinalIgnoreCase)
                 || key.Equals("Authorization", StringComparison.OrdinalIgnoreCase));
+            var canaryText = request.RequestLine + "\r\n" + string.Join("\r\n",
+                request.Headers.Select(pair => pair.Key + ": " + pair.Value));
+            var canaryCount = canaryText.Split(canary).Length - 1;
             await request.ReplyAsync("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", token);
-            return (1, credentials);
+            return (1, credentials, canaryCount);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { return (accepted ? 1 : 0, 0); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return (accepted ? 1 : 0, 0, 0); }
     }
 
     /// <summary>匿名双回环只观察实际 HTTP 握手；不读取保存账号或连接外部服务器。</summary>

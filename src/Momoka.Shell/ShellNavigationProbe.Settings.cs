@@ -469,6 +469,103 @@ internal sealed partial class ShellNavigationProbe
     }
 
     /// <summary>
+    /// 设置 → 通知 →「Emby 实时库通知」（2026-12-22 用户令：「把开关改到通知里只在链接emby服务器的时候显示」）：
+    /// 驱动真实控件与真实双向绑定，核对默认关闭、只在已连接 Emby 时显示、拨动写入设置文档并通过 ShellPrefs
+    /// 即时通知主页，以及非 Emby 来源时卡片整个收起。假服务器只回空通知列表，不发真实请求。
+    /// </summary>
+    private async Task SettingsNotificationsEmbyRealtimeAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        fixture.Transport.Reply = (request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var result = path.EndsWith("/Notifications/Types", StringComparison.Ordinal)
+                ? Json(new[]
+                {
+                    new NotificationCategoryInfo { Id = "playback", Name = "播放", Events = [
+                        new NotificationTypeInfo { Id = "playback.stop", Name = "播放停止" }] }
+                })
+                : path.EndsWith("/Notifications/Services/Configured", StringComparison.Ordinal)
+                    ? Json(Array.Empty<UserNotificationInfo>())
+                    : FakeTransport.Standard(request);
+            return Task.FromResult(result);
+        };
+
+        var frame = new Frame();
+        _root.Children.Add(frame);
+        try
+        {
+            Require(frame.Navigate(typeof(NotificationsPage), new NotificationsRequest(fixture.Services)), "通知页导航失败");
+            var page = (NotificationsPage?)frame.Content ?? throw new InvalidOperationException("通知页没有加载");
+            await UntilAsync(() => page.IsReady);
+            await LayoutAsync(page);
+
+            var toggle = Get<ToggleSwitch>(page, "EmbyRealtimeToggle");
+            var card = Get<Border>(page, "EmbyRealtimeCard");
+            Require(page.EmbyRealtime.Visible && card.Visibility == Visibility.Visible,
+                "已连接 Emby 服务器时 Emby 实时库通知卡片没有显示");
+            Require(!toggle.IsOn && !page.ViewModel.EmbyRealtimeNotifications
+                && !fixture.Settings.Ui.EmbyRealtimeNotifications,
+                "Emby 实时库通知开关初值不是默认关闭");
+            Require(page.EmbyRealtime.Bound && page.EmbyRealtimeNoteFollows,
+                "Emby 实时库通知的控件绑定或说明显隐没有接上");
+            var note = Get<TextBlock>(page, "EmbyRealtimeNote");
+            foreach (var fragment in new[] { "api_key", "反向代理", "访问日志", "默认关闭", "立即生效", "Jellyfin", "Plex", "REST" })
+                Require((note.Text ?? "").Contains(fragment, StringComparison.Ordinal),
+                    $"Emby 实时库通知说明缺少风险边界「{fragment}」：{note.Text}");
+
+            var changes = new List<bool>();
+            Action<UiSettings> handler = ui => changes.Add(ui.EmbyRealtimeNotifications);
+            ShellPrefs.EmbyRealtimeChanged += handler;
+            try
+            {
+                toggle.IsOn = true;
+                await LayoutAsync(page);
+                Require(fixture.Settings.Ui.EmbyRealtimeNotifications && page.ViewModel.EmbyRealtimeNotifications,
+                    "拨开 Emby 实时库通知没有写入设置文档");
+                Require(changes.SequenceEqual([true]), $"拨开没有即时通知主页：{string.Join(',', changes)}");
+                Require(page.EmbyRealtime.Bound, "拨开后屏上开关与视图模型对不上");
+
+                toggle.IsOn = false;
+                await LayoutAsync(page);
+                Require(!fixture.Settings.Ui.EmbyRealtimeNotifications && !page.ViewModel.EmbyRealtimeNotifications,
+                    "拨关 Emby 实时库通知没有写入设置文档");
+                Require(changes.SequenceEqual([true, false]), $"拨关没有即时通知主页：{string.Join(',', changes)}");
+            }
+            finally { ShellPrefs.EmbyRealtimeChanged -= handler; }
+        }
+        finally
+        {
+            frame.Content = null;
+            _root.Children.Remove(frame);
+        }
+
+        // 非 Emby 来源（即便直接打开通知页）卡片整个收起，也不写偏好。Plex 的假身份恢复在现有夹具里可用；
+        // Jellyfin/飞牛下卡片同样收起由 Momoka.ServerSettingsReviewTests 的全产品循环覆盖。
+        using var plex = CreateFixture();
+        plex.Transport.Reply = new PlexStateProbeServer(false).ReplyAsync;
+        await plex.SelectAsync("plex.invalid", "user", MediaServerKind.Plex);
+        _root.Children.Add(frame);
+        try
+        {
+            Require(frame.Navigate(typeof(NotificationsPage), new NotificationsRequest(plex.Services)), "Plex 通知页导航失败");
+            var page = (NotificationsPage?)frame.Content ?? throw new InvalidOperationException("通知页没有加载");
+            await LayoutAsync(page);
+            var card = Get<Border>(page, "EmbyRealtimeCard");
+            Require(card.Visibility == Visibility.Collapsed && !page.EmbyRealtime.Visible,
+                "连接 Plex 时 Emby 实时库通知卡片仍然显示");
+            page.ViewModel.EmbyRealtimeNotifications = true;
+            Require(!plex.Settings.Ui.EmbyRealtimeNotifications && !page.ViewModel.EmbyRealtimeNotifications,
+                "连接 Plex 时隐藏开关仍改写了 Emby 实时库通知偏好");
+        }
+        finally
+        {
+            frame.Content = null;
+            _root.Children.Remove(frame);
+        }
+    }
+
+    /// <summary>
     /// 设置 → 关于 → 「启动」→「开机自启」（2026-11-16 从界面卡搬来）：这一行和这一页别的行都不一样 ——
     /// 它写进去的不是设置文件，而是机器上的启动项（HKCU 的 Run），所以它坏掉的样子几乎全在屏外：开关拨了没
     /// 写下去（屏上照样亮着、机器上什么都没变）、写不下去时开关不肯拨回去（用户以为改成了）、初值不是问机器

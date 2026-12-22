@@ -26,21 +26,35 @@ internal sealed class EmbyRealtimeWatch : IAsyncDisposable
     /// <summary>
     /// 按当前这批来源开通道。<paramref name="onLibraryChanged"/> 收到的是变了的那条来源的
     /// <see cref="EmbySessionScope.Key"/> —— 上层拿它决定要不要重读，还是只记个脏位。
+    /// <paramref name="allowEmby"/> 对应设置 → 通知 →「Emby 实时库通知」（默认关闭）：关闭时整个跳过
+    /// Emby 来源，不建立仅请求头的 101 空连接，更不构造带 <c>api_key</c> 的线缆 URL；Jellyfin 与
+    /// Plex 照常连接，仍只走请求头。默认 <c>false</c> 是刻意的 fail-closed：新调用方忘传时不会悄悄
+    /// 打开 E-001 的 URL 令牌例外。
     /// </summary>
-    internal void Attach(IReadOnlyList<EmbySessionScope> sources, Action<string> onLibraryChanged)
+    internal void Attach(
+        IReadOnlyList<EmbySessionScope> sources,
+        Action<string> onLibraryChanged,
+        bool allowEmby = false)
     {
         Release();
         _released = false;
+        var skippedEmby = false;
 
         foreach (var scope in sources)
         {
             if (!scope.IsAvailable || !EmbyRealtimeProtocol.Supports(scope.Connection.ServerKind)) continue;
+            if (scope.Connection.ServerKind == MediaServerKind.Emby && !allowEmby)
+            {
+                skippedEmby = true;
+                continue;
+            }
 
             var connection = new EmbyRealtimeConnection(scope, onLibraryChanged);
             _connections.Add(connection);
             connection.Start();
         }
 
+        if (skippedEmby) Log.Debug(Category, "Emby 实时库通知未开启，跳过 Emby 来源");
         if (_connections.Count > 0) Log.Info(Category, $"主页实时通道已开启（{_connections.Count} 个来源）");
     }
 

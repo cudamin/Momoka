@@ -634,6 +634,10 @@ internal static class SettingsPageStateTests
             CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载");
             Assert.False(sections.Any(section => fixture.Get<string>(section, "Title").Contains("豆瓣", StringComparison.Ordinal)));
             CheckCardOrder("关于", "关于", "启动", "更新", "网络", "文件与缓存", "备份与恢复");
+            var aboutLabels = sections.Where(section => fixture.Get<string>(section, "Category") == "关于")
+                .SelectMany(section => fixture.List(section, "Rows").Cast<object>())
+                .Select(row => fixture.Get<string>(row, "Label"));
+            Assert.False(aboutLabels.Contains("Emby 实时库通知", StringComparer.Ordinal));
             var retired = new[] { "应用凭据", "使用自己的应用凭据", "AppId", "AppSecret", "弹弹play 开发者中心" };
             var danmakuLabels = sections.Where(section => fixture.Get<string>(section, "Category") == "弹幕")
                 .SelectMany(section => fixture.List(section, "Rows").Cast<object>())

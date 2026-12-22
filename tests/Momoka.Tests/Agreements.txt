@@ -447,7 +447,11 @@ handle  Views/NotificationEditDialog.xaml  ResultBar
 handle  Views/NotificationEditDialog.xaml  TestButton
 handle  Views/NotificationEditDialog.xaml  UrlBox
 handle  Views/NotificationEditDialog.xaml  WebhookFields
+handle  Views/NotificationsPage.xaml  EmbyRealtimeCard
+handle  Views/NotificationsPage.xaml  EmbyRealtimeNote
+handle  Views/NotificationsPage.xaml  EmbyRealtimeToggle
 handle  Views/NotificationsPage.xaml  NotificationsAddButton
+handle  Views/NotificationsPage.xaml  NotificationsEmbyRealtimeToggle
 handle  Views/NotificationsPage.xaml  NotificationsEntryList
 handle  Views/NotificationsPage.xaml  NotificationsRefreshButton
 handle  Views/NotificationsPage.xaml  NotificationsStopReportToggle

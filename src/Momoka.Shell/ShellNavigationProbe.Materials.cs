@@ -514,6 +514,8 @@ internal sealed partial class ShellNavigationProbe
                             var notifications = (NotificationsPage)page;
                             var toggle = Get<ToggleSwitch>(notifications, "StopReportToggle");
                             CheckSettingsVeil(EnclosingCard(toggle), "通知接管卡");
+                            var realtimeToggle = Get<ToggleSwitch>(notifications, "EmbyRealtimeToggle");
+                            CheckSettingsVeil(EnclosingCard(realtimeToggle), "Emby 实时库通知卡");
                             var list = Descendants(notifications).OfType<ListView>().Single(view =>
                                 AutomationProperties.GetAutomationId(view) == "NotificationsEntryList");
                             await UntilAsync(() => list.ContainerFromIndex(0) is ListViewItem);
@@ -521,6 +523,8 @@ internal sealed partial class ShellNavigationProbe
                             var action = Descendants(row).OfType<Button>().First(button => button.CommandParameter is NotificationRow);
                             CheckSettingsVeil(EnclosingCard(action), "通知条目卡");
                             Require(notifications.StopReport.Bound && notifications.NoteState.Follows, "通知卡原有绑定失效");
+                            Require(notifications.EmbyRealtime.Bound && notifications.EmbyRealtime.Visible
+                                && notifications.EmbyRealtimeNoteFollows, "Emby 实时库通知卡绑定或显隐失效");
                         }
                         if (samples && stage is "library" or "mpcards" or "anibtcards")
                         {

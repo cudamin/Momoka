@@ -1388,6 +1388,8 @@ public sealed partial class HomePage : Page, IShellContent
         ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
         ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;
         ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;
+        ShellPrefs.EmbyRealtimeChanged -= OnEmbyRealtimeChanged;
+        ShellPrefs.EmbyRealtimeChanged += OnEmbyRealtimeChanged;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         ShellPrefs.AppearanceChanged += OnAppearanceChanged;
 
@@ -1426,6 +1428,7 @@ public sealed partial class HomePage : Page, IShellContent
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
         ShellPrefs.HomeLibraryCoverChanged -= OnHomeLibraryCoverChanged;
         ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;
+        ShellPrefs.EmbyRealtimeChanged -= OnEmbyRealtimeChanged;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         if (_window is not null) _window.PlayerLayerEnded -= OnPlayerLayerEnded;
 
@@ -1485,6 +1488,14 @@ public sealed partial class HomePage : Page, IShellContent
         if (_released) return;
         ViewModel.ApplyDragPaging(ui);
         Subscriptions.ApplyDragPaging(ui.HomeDragPaging);
+    }
+
+    /// <summary>
+    /// 「Emby 实时库通知」只换实时通道的开关：关闭时断开 Emby，开启时重连；不重读货架、不重启。
+    /// </summary>
+    private void OnEmbyRealtimeChanged(Configuration.UiSettings ui)
+    {
+        if (!_released) ViewModel.ApplyEmbyRealtime(ui);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

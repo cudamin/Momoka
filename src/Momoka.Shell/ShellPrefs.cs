@@ -43,6 +43,14 @@ public static class ShellPrefs
 
     public static void ApplyHomeDragPaging(UiSettings ui) => HomeDragPagingChanged?.Invoke(ui);
 
+    /// <summary>
+    /// 设置 → 通知 →「Emby 实时库通知」改了（默认关闭，用户令 2026-12-22）。只重挂主页实时通道：
+    /// 关闭时断开 Emby，开启时按 E-001 的握手例外重连；不重读货架，也不影响 Jellyfin/Plex 连接。
+    /// </summary>
+    public static event Action<UiSettings>? EmbyRealtimeChanged;
+
+    public static void ApplyEmbyRealtime(UiSettings ui) => EmbyRealtimeChanged?.Invoke(ui);
+
     public static void ApplyHomeLibraryEntries(UiSettings ui)
     {
         ApplySidebar(ui);
