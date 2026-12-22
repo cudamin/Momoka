@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
+using Momoka.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Presentation;
 
@@ -25,7 +26,14 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     public MusicLibraryPage()
     {
         InitializeComponent();
-        Root.SizeChanged += (_, _) => PlaceSearchBox();
+        Root.SizeChanged += (_, _) =>
+        {
+            // 窄窗把开关放到标题下方，给库名、计数和刷新键留出完整一行。
+            var compact = Root.ActualWidth < 480;
+            Grid.SetRow(AutoShuffleSwitch, compact ? 1 : 0);
+            Grid.SetColumn(AutoShuffleSwitch, compact ? 0 : 1);
+            PlaceSearchBox();
+        };
         SectionSurface.SizeChanged += (_, _) => PlaceSearchBox();
     }
 
@@ -40,7 +48,8 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         _released = false;
         _actions = request.Services.GetRequiredService<IShellActions>();
         _actions.SetTitleStrip(TitleStrip.Plain);
-        ViewModel.Attach(request, request.Services.GetRequiredService<EmbySession>(), request.Services.GetRequiredService<EmbyImageStore>());
+        ViewModel.Attach(request, request.Services.GetRequiredService<EmbySession>(),
+            request.Services.GetRequiredService<EmbyImageStore>(), request.Services.GetRequiredService<ISettingsService>());
 
         // 底部播放栏的视图模型只在应用容器里注册；离线检查台没有它。没有就只是不标「正在放的是哪一首」，
         // 页面其余部分照常 —— 这一行装饰不该让整页解析失败。
@@ -115,6 +124,12 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
+
+    private async void OnAutoShuffleToggled(object sender, RoutedEventArgs args)
+    {
+        try { await ViewModel.SetAutoShuffleAsync(((ToggleSwitch)sender).IsOn); }
+        catch (Exception error) { Log.Warn("音乐库", "切换自动乱序失败", error); }
+    }
 
     /// <summary>
     /// 分区互斥由这里保证：<see cref="ToggleButton"/> 只认得自己，点第二颗不会替第一颗取消；

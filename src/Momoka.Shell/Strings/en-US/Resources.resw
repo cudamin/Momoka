@@ -3271,6 +3271,18 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotVersionsView_SearchInput.PlaceholderText" xml:space="preserve">
     <value>Enter keywords (e.g. Show S01 E01)</value>
   </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OffContent" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OnContent" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Shuffle the song list each time you open the music library</value>
+  </data>
   <data name="MusicLibraryPage_RefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Refresh music</value>
   </data>

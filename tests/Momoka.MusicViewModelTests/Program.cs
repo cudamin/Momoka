@@ -26,7 +26,8 @@ internal static class Program
             ("音量命令拒绝、异常和读回失败不保存，恢复后继续", VolumeStepRecoveryAsync),
             ("停止后迟到音量读回不污染新歌曲", StoppedVolumeStepAsync),
             ("队列载入收齐 80 加 20 页，离页后仍归音乐拥有", CompleteQueueAsync),
-            ("队列第二页 HTTP 挂起时停止拒绝迟到余页", StopSecondPageAsync),
+            ("队列第二页 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(false)),
+            ("乱序队列 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(true)),
             ("旧音频事件排队不覆盖新歌曲准备", QueuedAudioAsync),
             ("上一首拖动结束不能 seek 新歌曲", OldScrubAsync),
             ("页面释放后迟到列表不回填，重新附加能正常读取", ReleaseListAsync),
@@ -428,14 +429,18 @@ internal static class Program
         using var library = fixture.Library();
         await library.ReloadAsync();
         Require(library.Rows.Count == 80 && library.MoreAvailable, "首屏不是 80 首带后页");
-        var selected = library.Rows[0].Item;
+        var selected = library.Rows[7].Item;
+        var visible = library.Tracks;
         var loader = library.CaptureQueueLoader();
         library.Release();
-        var play = fixture.Music.PlayAsync(selected, library.Tracks, loader);
+        var play = fixture.Music.PlayAsync(selected, visible, loader);
         await UntilAsync(() => fixture.Backend.Handles.Length == 1);
         await fixture.Backend.Handles[0].Listening.Task;
         Require(fixture.Music.Queue.Count == 100, "音乐队列缺少第 81-100 首");
-        Require(fixture.Music.Queue[99].Id == "t99", "末页次序错误");
+        Require(fixture.Music.Queue.Take(visible.Count).Select(item => item.Id).SequenceEqual(visible.Select(item => item.Id))
+            && fixture.Music.QueueIndex == 7 && fixture.Music.CurrentKey == selected.IdentityKey, "播放队列与点选时看到的歌曲顺序不一致");
+        Require(fixture.Music.Queue.Select(item => item.Id).ToHashSet().SetEquals(Enumerable.Range(0, 100).Select(i => "t" + i)),
+            "播放队列有重复或遗漏");
         Require(fixture.Transport.Requests.Any(request => request.Query.Contains("StartIndex=80", StringComparison.Ordinal)), "没有请求实际第二页");
         await fixture.Music.StopAsync();
         await play;
@@ -461,21 +466,23 @@ internal static class Program
         Require(next.Rows.Count == 80 && next.IsReady, "新页面未正常恢复");
     }
 
-    private static async Task StopSecondPageAsync()
+    private static async Task StopQueueLoadAsync(bool shuffled)
     {
         await using var fixture = new Fixture();
         var entered = Signal();
         var release = Signal();
         CancellationToken received = default;
+        var preparing = false;
         fixture.Transport.Reply = async (request, token) =>
         {
-            if (request.Query.Contains("StartIndex=80", StringComparison.Ordinal))
+            if (preparing && request.Query.Contains("StartIndex=", StringComparison.Ordinal) && !request.Query.Contains("StartIndex=0", StringComparison.Ordinal))
             { received = token; entered.TrySetResult(); await release.Task; }
             return request.Path.EndsWith("/Items", StringComparison.Ordinal)
-                ? Page(fixture.Transport, request.Query) : fixture.Transport.Default(request);
+                ? MusicPagingTests.Paged(fixture.Transport, request, shuffled ? 240 : 100) : fixture.Transport.Default(request);
         };
-        using var library = fixture.Library();
+        using var library = shuffled ? fixture.Library() : fixture.Library(EmbyItemType.MusicAlbum, "album");
         await library.ReloadAsync();
+        preparing = true;
         var play = fixture.Music.PlayAsync(library.Rows[0].Item, library.Tracks, library.CaptureQueueLoader());
         await entered.Task;
         await fixture.Music.StopAsync();
