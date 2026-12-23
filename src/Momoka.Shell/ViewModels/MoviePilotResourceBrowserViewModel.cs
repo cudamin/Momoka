@@ -55,6 +55,9 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     public ObservableCollection<MoviePilotResourceChoice> ActiveChoices { get; } = [];
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
+    internal const int CompactCardHeight = 184;
+    private const int FullCardHeight = 364;
+    [ObservableProperty] public partial double GridRowHeight { get; private set; } = FullCardHeight;
     public ObservableCollection<MoviePilotResourceGroup> Groups { get; } = [];
     public ObservableCollection<string> Labels { get; } = [AllLabels];
     public ObservableCollection<string> Seasons { get; } = [AllSeasons];
@@ -202,11 +205,50 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         OnPropertyChanged(nameof(UnmappedRecommendationCount));
     }
 
+    // 卡片按同一批最高的一张排版。基础高度容纳两行片名、一行规格和带按钮的底栏。
+    // 其余行按模板行高、最多行数和 6 DIP 间隔预留，规格每多一行占 20 + 4 DIP。
+    private static double CardHeight(MoviePilotResourceRow row)
+    {
+        var height = CompactCardHeight;
+        if (row.SeasonEpisodeVisibility == Visibility.Visible) height += 26;
+        if (row.ReleaseTitleVisibility == Visibility.Visible) height += 38;
+        if (row.DescriptionVisibility == Visibility.Visible) height += 52;
+        if (row.LabelsVisibility == Visibility.Visible) height += 22;
+        var lines = TagLines(row);
+        // 三行常规规格以内沿用原来的完整卡高度，超出的长标签仍要给每一行留位。
+        if (lines >= 3) return Math.Min(height + 48, FullCardHeight) + (lines - 3) * 24;
+        return lines == 2 ? height + 24 : height;
+    }
+
+    private static int TagLines(MoviePilotResourceRow row)
+    {
+        // 最窄格内宽 236 - 2×14 = 208。两枚各 7 个全角字的标签连内边距与间隔共 192，
+        // 较长的值按独占一行预留。与模板保持相同次序，隐藏的版本不参与换行。
+        ReadOnlySpan<string> tags = [row.WebSource, row.ResourceType, row.Resolution, row.VideoCodec,
+            row.EditionVisibility == Visibility.Visible ? row.Edition : "", row.ReleaseGroup, row.ResourceEffect,
+            row.HitAndRunVisibility == Visibility.Visible ? "HR" : ""];
+        var lines = 0;
+        var roomForShortTag = false;
+        foreach (var tag in tags)
+        {
+            if (tag.Length == 0) continue;
+            if (roomForShortTag && tag.Length <= 7) roomForShortTag = false;
+            else
+            {
+                lines++;
+                roomForShortTag = tag.Length <= 7;
+            }
+        }
+        return lines;
+    }
+
     private void RefreshResults(bool resetFilters)
     {
         _suppressFilterChanged++;
         try
         {
+            // 只在换批、续页时判断，避免筛选或排序让整张网格反复跳动。
+            GridRowHeight = _all.Count == 0 ? FullCardHeight : _all.Max(CardHeight);
             // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
             // 展开状态与列表里正在使用的组引用都不会丢。
             _groups.Clear();

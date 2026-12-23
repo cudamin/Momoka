@@ -71,6 +71,8 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public string Title => Resource.Title;
 
     public string DisplayTitle => Resource.DisplayTitle;
+    public Visibility ReleaseTitleVisibility => string.Equals(DisplayTitle.Trim(), Title.Trim(), StringComparison.Ordinal)
+        ? Visibility.Collapsed : Visibility.Visible;
     public string SeasonEpisode => Resource.SeasonEpisode ?? "";
     public string Seeders => $"↑ {Resource.Seeders}";
     public string Peers => $"↓ {Resource.Peers}";
@@ -87,7 +89,8 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public Visibility SeasonEpisodeVisibility => Show(SeasonEpisode);
     public Visibility ResolutionVisibility => Show(Resolution);
     public Visibility VideoVisibility => Show(VideoCodec);
-    public Visibility EditionVisibility => Show(Edition);
+    public Visibility EditionVisibility => string.Equals(Edition.Trim(), ResourceType.Trim(), StringComparison.OrdinalIgnoreCase)
+        ? Visibility.Collapsed : Show(Edition);
     public Visibility GroupVisibility => Show(ReleaseGroup);
     public Visibility ResourceTypeVisibility => Show(ResourceType);
     public Visibility WebSourceVisibility => Show(WebSource);

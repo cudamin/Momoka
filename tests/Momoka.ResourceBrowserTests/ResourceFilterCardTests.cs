@@ -438,6 +438,92 @@ internal static class ResourceFilterCardTests
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
         });
+        Test("资源卡标题相同时只显示一次，识别片名不同则保留原始发布名", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var card = Named(xml, "ResourceCard");
+            var title = card.Descendants().Single(node => node.Name.LocalName == "TextBlock" && node.Attribute("Text")?.Value == "{x:Bind Title}");
+            Assert.Equal("{x:Bind ReleaseTitleVisibility}", title.Attribute("Visibility")?.Value);
+            Assert.Null(card.Attribute("Height"), "统一网格应是行高的唯一来源");
+            var resource = new MoviePilotResource { Title = "星光 S01E02", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            foreach (var recognized in new[] { null, "  ", resource.Title, "  星光 S01E02 " })
+            {
+                var row = Row(resource with { RecognizedTitle = recognized });
+                Assert.Equal(Visibility.Collapsed, row.ReleaseTitleVisibility);
+                Assert.Equal(resource.Title, row.DisplayTitle.Trim());
+                Assert.Contains(resource.Title, row.CardAutomationName);
+            }
+            var distinct = Row(resource with { RecognizedTitle = "星光" });
+            Assert.Equal(Visibility.Visible, distinct.ReleaseTitleVisibility);
+            Assert.Equal("星光", distinct.DisplayTitle);
+            Assert.Equal(resource.Title, distinct.Title);
+        });
+        Test("资源卡同名类型和版本只显示一个标签，保留原值供筛选", () =>
+        {
+            var item = new MoviePilotResource { Title = "资源", ResourceType = "WEB-DL", Edition = " web-dl ", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            var row = Row(item);
+            Assert.Equal(Visibility.Visible, row.ResourceTypeVisibility);
+            Assert.Equal(Visibility.Collapsed, row.EditionVisibility);
+            Assert.Equal(item.Edition, row.Edition);
+            Assert.Equal(Visibility.Visible, Row(item with { ResourceType = "BluRay" }).EditionVisibility);
+            Assert.Equal(Visibility.Visible, Row(item with { ResourceType = null }).EditionVisibility);
+            Assert.Equal(Visibility.Collapsed, Row(item with { Edition = null }).EditionVisibility);
+        });
+        Test("资源卡按可见规格预留换行，常见三项和重复版本不额外空出一整行", () =>
+        {
+            var vm = new MoviePilotResourceBrowserViewModel();
+            var item = new MoviePilotResource { Title = "离线资源 S01E01", Resolution = "1080p", SeasonEpisode = "S01E01",
+                VideoCodec = "H.264", ResourceType = "WEB-DL", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            vm.SetResults([Row(item)]);
+            var normal = vm.GridRowHeight;
+            vm.SetResults([Row(item with { Edition = "WEB-DL" })]);
+            Assert.Equal(normal, vm.GridRowHeight);
+            vm.AppendResults([Row(item with { WebSource = "平台", ReleaseGroup = "发布组", ResourceEffect = "HDR10" })]);
+            Assert.True(vm.GridRowHeight > normal, "三项常用规格不应与六项规格占用同样行高");
+            var wide = item with { ResourceType = "WEB-DL Remux Extended", Resolution = "2160p 4K UHD 10bit HDR",
+                VideoCodec = "Dolby Vision HEVC Main 10" };
+            vm.SetResults([Row(wide)]);
+            Assert.True(vm.GridRowHeight >= normal + 24, "三条长规格在窄卡各占一行，末行不能压入底栏");
+            var threeRows = vm.GridRowHeight;
+            vm.SetResults([Row(wide with { ReleaseGroup = "特别长的发布组名称" })]);
+            Assert.True(vm.GridRowHeight >= threeRows + 24, "第四行长规格也要留足空间");
+        });
+        Test("短资源用紧凑网格，补齐详情后留足空间，筛选和排序不反复改行高", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var list = Named(xml, "ResourceList");
+            var layout = list.Descendants().Single(node => node.Name.LocalName == "UniformGridLayout");
+            Assert.Equal("{x:Bind ViewModel.GridRowHeight, Mode=OneWay}", layout.Attribute("MinItemHeight")?.Value);
+            var vm = new MoviePilotResourceBrowserViewModel();
+            var item = new MoviePilotResource { Title = "短标题", Resolution = "1080p", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            vm.SetResults([Row(item)]);
+            var compact = vm.GridRowHeight;
+            Assert.True(compact * 3 + 12 * 2 <= 595, "在 360×880 的紧凑搜索结果中应能看到三张完整短卡");
+            var changes = 0;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.GridRowHeight)) changes++; };
+            foreach (var detail in new[] { item with { Description = "描述" }, item with { RecognizedTitle = "识别名" },
+                item with { SeasonEpisode = "S01E02" }, item with { Labels = ["中字"] }, item with { ReleaseGroup = "特别长的发布组名称" } })
+            {
+                vm.AppendResults([Row(detail with { Title = "详情" })]);
+                var expanded = vm.GridRowHeight;
+                Assert.True(expanded > compact && expanded < 364, "单行规格或一项说明不应撑开全部未显示的行");
+                vm.Text = "短标题";
+                vm.SortIndex = 2;
+                Assert.Equal(1, vm.Rows.Count);
+                Assert.Equal(expanded, vm.GridRowHeight);
+                vm.SetResults([Row(item)]);
+                Assert.Equal(compact, vm.GridRowHeight);
+            }
+            Assert.Equal(10, changes);
+            vm.AppendResults([Row(item with { Title = "完整发布名", RecognizedTitle = "片名", SeasonEpisode = "S01E02", Description = "简介",
+                Labels = ["字幕"], ReleaseGroup = "发布组", ResourceType = "WEB-DL", ResourceEffect = "HDR10" })]);
+            Assert.Equal(346d, vm.GridRowHeight, "四个短标签最多两行，应少于信息齐全的六标签样本");
+            vm.AppendResults([Row(item with { Title = "六项发布名", RecognizedTitle = "片名", SeasonEpisode = "S01E03", Description = "简介",
+                Labels = ["字幕"], ReleaseGroup = "发布组", ResourceType = "WEB-DL", ResourceEffect = "HDR10", WebSource = "平台", VideoCodec = "H.264" })]);
+            Assert.Equal(364d, vm.GridRowHeight);
+            vm.ResetCommand.Execute(null);
+            Assert.Equal(364d, vm.GridRowHeight);
+        });
         Test("资源筛选卡片：材质、站点图标与交互绑定保持", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");

@@ -11,7 +11,15 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
     private string SortFieldGroup => $"mp-resource-field-{_sortGroup}";
     public MoviePilotResourceBrowserViewModel ViewModel { get; private set; } = new();
 
-    public MoviePilotResourceBrowser() => InitializeComponent();
+    public MoviePilotResourceBrowser()
+    {
+        InitializeComponent();
+        // 与媒体库卡片墙一致，换列时用左上角的卡片定位，避免同排末项把视口带走。
+        ResourceList.RegisterPropertyChangedCallback(ItemsView.ScrollViewProperty, static (sender, _) =>
+        {
+            if (((ItemsView)sender).ScrollView is { } scroll) scroll.HorizontalAnchorRatio = 0;
+        });
+    }
 
     internal void Attach(MoviePilotResourceBrowserViewModel viewModel)
     {

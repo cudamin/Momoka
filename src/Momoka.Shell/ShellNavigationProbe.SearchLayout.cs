@@ -595,11 +595,22 @@ internal sealed partial class ShellNavigationProbe
                 "搜索框、站点、搜索按钮的横向次序或窄窗可用宽度错误");
             Require(submitBox.Right <= Box(input).Right && sitesBox.Left >= Box(input).Left,
                 "站点选择没有与搜索框同行或已裁切");
-            var resourceBox = Box(Get<MoviePilotResourceBrowser>(resources, "Browser"));
+            var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
+            var list = Get<ItemsView>(browser, "ResourceList");
+            var resourceBox = Box(browser);
             Require(resourceBox.Top - Box(search).Bottom <= 16, "资源结果与搜索栏之间仍有过大空白");
             Require(Math.Abs(page.ActualWidth - width) <= 1, $"资源搜索实际宽度 {page.ActualWidth}，预期 {width}");
             await SaveProbeScreenAsync($"search-persistent-resources-{width}-screen.png");
-            Require(Get<ItemsView>(Get<MoviePilotResourceBrowser>(resources, "Browser"), "ResourceList").Focus(FocusState.Programmatic),
+            if (width == 360)
+            {
+                var complete = Descendants(list).OfType<Grid>().Where(card => card.Name == "ResourceCard" && card.ActualHeight > 0
+                    && Box(card).Top >= Box(list).Top - 1 && Box(card).Bottom <= Box(list).Bottom + 1).ToArray();
+                Require(complete.Length >= 3, $"360×880 应至少显示三张完整短卡，实际 {complete.Length}");
+                foreach (var card in complete)
+                    Require(Descendants(card).OfType<TextBlock>().Count(label => label.Visibility == Visibility.Visible
+                        && label.Text.StartsWith("离线资源 S01E", StringComparison.Ordinal)) == 1, "卡片重复显示相同发布名");
+            }
+            Require(list.Focus(FocusState.Programmatic),
                 "资源列表无法接收恢复前的焦点");
             var field = Descendants(input).OfType<TextBox>().First();
             Require(field.Focus(FocusState.Keyboard), "搜索栏无法通过键盘重新聚焦");
@@ -646,6 +657,7 @@ internal sealed partial class ShellNavigationProbe
     {
         internal bool Offline { get; set; }
         internal object[]? MediaResults { get; set; }
+        internal object[]? ResourceResults { get; set; }
         /// <summary>媒体库搜索同时搜订阅（2026-11-13）：这一页读到的那份订阅清单。</summary>
         internal object[]? Subscriptions { get; set; }
         internal List<string> Paths { get; } = [];
@@ -693,7 +705,7 @@ internal sealed partial class ShellNavigationProbe
             if (path.Contains("media/search?", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
             { new { title = "测试电影", type = "电影", media_source = "themoviedb", media_id = "123", tmdb_id = 123 } }));
             if (path.Contains("search/title?", StringComparison.Ordinal) || path.Contains("search/media/", StringComparison.Ordinal))
-                return PendingResource?.Task ?? Task.FromResult(Json(Array.Empty<object>()));
+                return PendingResource?.Task ?? Task.FromResult(Json(ResourceResults ?? Array.Empty<object>()));
             // 外壳自己的可用性轮询也会打到这台夹具（进树那一刻就开始）：正常答掉，别让它变成夹具异常。
             // 以前弹层开在第二扇窗里，轮询不经过这里；弹层搬进主窗（2026-12-04）之后就成了必答项。
             if (path.EndsWith("user/current", StringComparison.Ordinal))

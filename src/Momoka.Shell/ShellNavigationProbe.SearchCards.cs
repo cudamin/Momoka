@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using CommunityToolkit.WinUI.Controls;
 using Momoka.MoviePilot;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -11,6 +13,64 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task ResourceGridResizeAsync()
+    {
+        var server = new SearchProbeServer();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        await ConnectMoviePilotAsync(fixture);
+        await WithProbeFrameAsync(async frame =>
+        {
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+            await LayoutAtClientSizeAsync(page, 548, 880);
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            await LayoutAsync(page);
+            var resources = page.MoviePilotResources!;
+            var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
+            var list = Get<ItemsView>(browser, "ResourceList");
+            foreach (var longTags in new[] { false, true })
+            {
+                var codec = longTags ? "Dolby Vision HEVC Main 10" : "H.264";
+                server.ResourceResults = Enumerable.Range(1, 80).Select(i => (object)new
+                {
+                    torrent_info = new
+                    {
+                        title = $"离线资源 S01E{i:00} 1080p WEB-DL", site_name = "站点甲", size = 2147483648, seeders = 12,
+                        downloadvolumefactor = 0, uploadvolumefactor = 2, pubdate = "2026-10-20 12:00", page_url = "https://site.invalid/details"
+                    },
+                    meta_info = new
+                    {
+                        season_episode = $"S01E{i:00}", begin_season = 1, begin_episode = i, video_encode = codec,
+                        resource_pix = longTags ? "2160p 4K UHD 10bit HDR" : "1080p", edition = longTags ? null : "WEB-DL",
+                        resource_type = longTags ? "WEB-DL Remux Extended" : "WEB-DL"
+                    }
+                }).ToArray();
+                await page.SubmitSearchAsync(longTags ? "长规格资源" : "离线资源布局");
+                await LayoutAsync(page);
+                Require(browser.ViewModel.Rows.Count == 80 && !resources.ViewModel.ShowEmptyNotice,
+                    "离线资源没经过搜索结果回填，或空提示没有退场");
+                list.StartBringItemIntoView(30, new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                await UntilAsync(() => list.ScrollView!.VerticalOffset > 500);
+                await LayoutAsync(page);
+                // 第 31 项在一、二、三列中都是行首，可以逐个尺寸验证相同身份与上沿。
+                foreach (var width in new[] { 548, 547, 360, 548, 760, 1040, 548, 547, 548 })
+                {
+                    await LayoutAtClientSizeAsync(page, width, 880);
+                    await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 0.5);
+                    var card = Descendants(list).OfType<Grid>().Where(c => c.Name == "ResourceCard" && c.ActualHeight > 0
+                        && Bounds(c, list).Bottom > 1).OrderBy(c => Bounds(c, list).Top).ThenBy(c => Bounds(c, list).Left).First();
+                    var labels = Descendants(card).OfType<TextBlock>().Where(t => t.ActualHeight > 0 && t.Visibility == Visibility.Visible).ToArray();
+                    Require(labels.Any(t => t.Text == "S01E31") && Math.Abs(Bounds(card, list).Top) <= 1,
+                        $"{width} 换列后第 31 项离开左上角，首项 {labels.First().Text}");
+                    var tag = labels.Single(t => t.Text == codec);
+                    var footer = card.Children.OfType<Grid>().Single(child => Grid.GetRow(child) == 1);
+                    Require(Bounds(tag, card).Bottom <= Bounds(footer, card).Top, $"{width} 末行规格压入底栏");
+                }
+                await SaveProbeScreenAsync(longTags ? "search-grid-long-screen.png" : "search-grid-short-screen.png");
+            }
+        }, restoreWindow: true);
+    }
+
     private async Task MoviePilotSearchCardsAsync()
     {
         using var posters = new SearchPosterServer(await FixtureImageAsync(400, 600));
