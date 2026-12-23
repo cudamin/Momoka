@@ -295,10 +295,12 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 拿不到统计不等于库里没有。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LibraryBadgeVisibility), nameof(DetailSummaryFacts),
+    [NotifyPropertyChangedFor(nameof(LibraryBadgeVisibility), nameof(EmptyLibraryVisibility), nameof(DetailSummaryFacts),
         nameof(DetailSummaryVisibility))]
     public partial string LibraryBadge { get; set; } = "";
-    public Visibility LibraryBadgeVisibility => Show(LibraryBadge.Length > 0);
+    private bool EmptyLibrary => LibraryBadge.Length > 0 && !_episodes.Any(row => row.InLibrary);
+    public Visibility LibraryBadgeVisibility => Show(LibraryBadge.Length > 0 && !EmptyLibrary);
+    public Visibility EmptyLibraryVisibility => Show(EmptyLibrary);
 
     partial void OnSelectedChanged(MoviePilotSubscriptionCard? oldValue, MoviePilotSubscriptionCard? newValue)
     {

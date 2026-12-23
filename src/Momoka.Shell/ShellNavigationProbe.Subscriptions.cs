@@ -226,6 +226,61 @@ internal sealed partial class ShellNavigationProbe
         finally { view.Release(); _root.Children.Remove(host); ResizeInspect(1420, 980); }
     }
 
+    private async Task CheckSeasonPickerDismissalAsync(MoviePilotSubscriptionPage page, SubscriptionProbeServer server)
+    {
+        var media = page.MediaViewModel;
+        var vm = page.ViewModel;
+        var detail = media.Detail;
+        var first = vm.Episodes.FirstOrDefault();
+        var subscribe = Get<Button>(page, "ChooseSubscribeSeasons");
+        var search = Get<Button>(page, "SearchSubscription");
+        var play = Get<Button>(page, "PlayMediaLibraryItem");
+        static bool Available(Button button) => button is { Visibility: Visibility.Visible, IsEnabled: true, IsHitTestVisible: true };
+        bool ActionsReady() => Available(subscribe) && Available(search) && Available(play) && vm.PlayFirstCommand.CanExecute(null);
+        Require(first is { CanPlay: true } && media.CanInteract && ActionsReady(), "打开选季前，订阅、搜索或已入库播放入口不可用");
+
+        // 匿名请求可能在同一帧返回。监听整个过程，避免只在关窗后看到已经恢复的按钮。
+        var interrupted = false;
+        void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName is nameof(vm.Busy) or nameof(media.CanInteract) or nameof(vm.PlayFirstVisibility))
+                interrupted |= media.Busy || vm.Busy || !media.CanInteract || vm.PlayFirstVisibility != Visibility.Visible;
+        }
+        MoviePilotSeasonPicker? OpenPicker() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+            .Where(popup => popup.Child is not null).SelectMany(popup => Descendants(popup.Child))
+            .OfType<MoviePilotSeasonPicker>().SingleOrDefault();
+
+        media.PropertyChanged += Observe;
+        vm.PropertyChanged += Observe;
+        try
+        {
+            foreach (var closeName in new[] { "DismissSeasonPicker", "CloseButton" })
+            {
+                InvokeSubscriptionButton(subscribe);
+                await UntilAsync(() => OpenPicker() is { ViewModel.IsReady: true });
+                var dialog = OpenPicker() ?? throw new InvalidOperationException("选季窗口意外关闭");
+                await LayoutAsync(dialog);
+                Require(dialog.ViewModel.Seasons.Any(row => row.Season.Number == 1 && row.Selected && row.CurrentSubscription is not null),
+                    "重新打开选季时，第一季没有保留已订阅状态");
+                if (closeName == "DismissSeasonPicker")
+                    await SaveProbeScreenAsync("mp-subscription-picker-open-screen.png", PopupContaining(dialog));
+                var reads = server.SubscriptionReads;
+                InvokeSubscriptionButton(closeName == "CloseButton" ? FooterButton(dialog, closeName) : Get<Button>(dialog, closeName));
+                await UntilAsync(() => OpenPicker() is null && dialog.ViewModel.Detail is null);
+                Require(!interrupted && ActionsReady() && ReferenceEquals(media.Detail, detail) && ReferenceEquals(vm.Episodes.FirstOrDefault(), first),
+                    $"通过 {closeName} 关闭选季后，详情重载或订阅、搜索、播放入口短暂失效");
+                Require(server.Writes.Count == 0 && server.SubscriptionReads == reads, $"通过 {closeName} 关闭选季触发写入或额外订阅回读");
+            }
+            await SaveProbeScreenAsync("mp-subscription-picker-closed-screen.png");
+        }
+        finally
+        {
+            media.PropertyChanged -= Observe;
+            vm.PropertyChanged -= Observe;
+            OpenPicker()?.Hide();
+        }
+    }
+
     private async Task MoviePilotSubscriptionDetailAsync()
     {
         using var server = new SubscriptionProbeServer();
@@ -302,6 +357,19 @@ internal sealed partial class ShellNavigationProbe
                 && loadingPanel.ActualHeight == 0,
                 "媒体详情读取完成后顶部进度或封面流光没有收起");
             Require(page.MediaViewModel.Detail is not null, "媒体详情读取失败：" + page.MediaViewModel.NoticeMessage);
+            await CheckSeasonPickerDismissalAsync(page, server);
+            InvokeSubscriptionButton(Get<Button>(page, "PlayMediaLibraryItem"));
+            await UntilAsync(() => played.Count == 1);
+            Require(played[0].Item.Id == "play-1" && played[0].Parent?.Id == "linked-show", "关闭选季后，播放已入库没有选中正确剧集");
+            played.Clear();
+            ResizeProbeClient(360, 1000);
+            await UntilAsync(() => Math.Abs(page.ActualWidth - 360) < 2);
+            await LayoutAsync(page);
+            RequireSubscriptionBodyLayout(page, false);
+            await SaveProbeScreenAsync("mp-subscription-play-360-screen.png");
+            ResizeProbeClient(1240, 1000);
+            await UntilAsync(() => Math.Abs(page.ActualWidth - 1240) < 2);
+            await LayoutAsync(page);
             await CheckSubscriptionOverviewAsync(page, fixture.Settings.Ui, server, shortOverview);
             Require(vm.Episodes.Count == 4 && vm.Episodes.Count(episode => episode.InLibrary) == 1, "入库和下载被混为一谈：" + vm.NoticeMessage);
             Require(vm.Episodes[1].Status == "已下载 · 待入库", "待入库集状态丢失");
@@ -480,14 +548,18 @@ internal sealed partial class ShellNavigationProbe
                 // 2026-10-19 起「搜索AniBT」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
                 var rowButtons = Descendants(actions).OfType<Button>().ToArray();
                 Require(rowButtons.Select(button => button.Name).SequenceEqual(
-                        new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer" }),
+                        new[] { "SearchSubscription", "SearchAniBt", "ChooseSubscribeSeasons", "PlaySubscriptionTrailer", "MoreActions" }),
                     "操作排动作不符：" + string.Join("、", rowButtons.Select(button => button.Name)));
                 var actionCorner = (CornerRadius)Application.Current.Resources["EgMediaActionCornerRadius"];
-                Require(rowButtons.All(button => button.CornerRadius == actionCorner),
-                    "订阅详情操作按钮没有共用媒体详情的圆角");
-                Require(rowButtons.Select(button => button.Content as string).SequenceEqual(
-                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片" }),
-                    "操作排上的文案不对：" + string.Join("、", rowButtons.Select(button => button.Content?.ToString() ?? "（图标）")));
+                var roundCorner = (CornerRadius)Application.Current.Resources["EgPrimaryActionCornerRadius"];
+                Require(rowButtons.All(button => button.CornerRadius == (button.Name == "MoreActions" ? roundCorner : actionCorner)),
+                    "更多应为圆形图标，其他操作沿用媒体详情圆角");
+                Require(rowButtons[0].Content as string == "搜索资源" && rowButtons[1].Content as string == "搜索AniBT"
+                    && rowButtons[3].Content as string == "预告片" && Get<Button>(page, "PlayMediaLibraryItem").Content as string == "播放已入库",
+                    "操作按钮文案不对");
+                Require(Descendants(rowButtons[2]).OfType<TextBlock>().Any(label => label.Text == "已订阅 1 季")
+                    && Get<FontIcon>(page, "SubscribeHeart").Glyph == "\uEB52" && !page.MediaViewModel.IsFullySubscribed,
+                    "第一季已订阅的两季剧集未显示部分订阅与实心爱心：" + page.MediaViewModel.SubscribeLabel);
                 Require(Get<Button>(page, "PlaySubscriptionTrailer").Visibility == Visibility.Collapsed,
                     "夹具没有可用的库内预告片，预告片按钮却出现了");
                 Require(Get<Button>(page, "SearchAniBt").Visibility == Visibility.Collapsed,
@@ -541,7 +613,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(gap is >= 6 and <= 10, $"{name} 前仍有过大留白或重叠：{gap:0.0}");
                     previousPanel = nextPanel;
                 }
-                var sections = new (string Name, string Title, object Cards)[]
+                var sections = new (string Name, string Title, IReadOnlyList<MoviePilotRelatedCard> Cards)[]
                 {
                     ("MediaPeople", "演员阵容", media.People),
                     ("MediaRecommendations", "相关推荐", media.Recommendations),
@@ -600,10 +672,15 @@ internal sealed partial class ShellNavigationProbe
                         var scroller = Descendants(strip).OfType<ScrollView>().Single();
                         var tiles = Descendants(strip).OfType<Button>().Where(button => button.Name == "OpenRelatedMedia").ToArray();
                         var rightmost = tiles.Max(button => button.TransformToVisual(scroller).TransformPoint(default).X + button.ActualWidth);
-                        Require(scroller.ViewportWidth > panel.ActualWidth - 40 && rightmost >= scroller.ViewportWidth - 1,
-                            $"{name} 无遮挡时没有把实际卡片排到右边：视口 {scroller.ViewportWidth:0.0}、卡片最右 {rightmost:0.0}、列表 {panel.ActualWidth:0.0}");
+                        var padding = content!.Padding;
+                        var innerWidth = panel.ActualWidth - padding.Left - padding.Right;
+                        Require(Math.Abs(scroller.ViewportWidth - innerWidth) <= 1 && rightmost >= scroller.ViewportWidth - 1,
+                            $"{name} 卡片没有排满卡身：视口 {scroller.ViewportWidth:0.0}、卡片最右 {rightmost:0.0}、卡身可用 {innerWidth:0.0}");
                     }
-                    var tile = Descendants(strip).OfType<Button>().First(button => button.Name == "OpenRelatedMedia");
+                    // 只有索引 0 是长标题，回收后的可视树顺序与数据顺序可能不同。
+                    var repeater = Get<ItemsRepeater>(strip, "Repeater");
+                    var tile = repeater.TryGetElement(0) as Button
+                        ?? throw new InvalidOperationException($"{name} 的首张长标题卡片没有实现");
                     Require(tile.Background is SolidColorBrush { Color.A: 0 } && tile.BorderThickness == default(Thickness),
                         "演员或推荐封面下方仍有卡片底色或描边");
                     foreach (var state in new[] { "Normal", "PointerOver", "Pressed", "Disabled" })
@@ -619,7 +696,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(tile.ActualWidth - 128) < 1 && Math.Abs(artwork.ActualHeight - 184) < 1,
                         $"{name} 单卡尺寸不应随列表收窄而改变：{tile.ActualWidth:0.0}×{artwork.ActualHeight:0.0}");
                     var titleText = Descendants(tile).OfType<TextBlock>().Single(text => text.Name == "RelatedTitle");
-                    Require(titleText.ActualHeight >= titleText.FontSize * 2, "长标题夹具没有真正换行");
+                    Require(titleText.Text == cards[0].Title && titleText.ActualHeight >= titleText.FontSize * 2,
+                        $"{name} 首张卡片标题不符或没有换行：{titleText.Text}，高度 {titleText.ActualHeight}，字号 {titleText.FontSize}");
                     var subtitleText = Descendants(tile).OfType<TextBlock>().Single(text => text.Name == "RelatedSubtitle");
                     Require(titleText.TextWrapping == TextWrapping.Wrap && titleText.TextTrimming == TextTrimming.None
                         && titleText.MaxLines == 0 && titleText.TransformToVisual(tile).TransformPoint(default).Y >= artwork.ActualHeight,

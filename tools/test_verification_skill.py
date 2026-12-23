@@ -109,6 +109,23 @@ class VerificationSkillTests(unittest.TestCase):
             with self.subTest(recipe=path.name):
                 self.assertEqual(validate_feature(path, read(path)), [])
 
+    def test_moviepilot_detail_recipe_covers_cancel_search_and_evidence_limits(self) -> None:
+        detail = read(FEATURES / "detail-view.md")
+        self.assertRegex(self.index, r"\(detail-view\.md\).*`InspectMoviePilotJourney`")
+        self.assertIn("`mp-subscription-detail`", detail)
+        entry = next((line for line in detail.splitlines() if "InspectMoviePilotJourney" in line), "")
+        self.assertLessEqual({"InspectMoviePilotJourney", "搜索资源", "更多"}, set(HANDLE.findall(entry)))
+        self.assertIn("MoviePilotSubscriptionPage.xaml", entry)
+
+        drive, limits = detail.split("## Driving it with Computer Use", 1)[1].split("## Gotchas", 1)
+        self.assertRegex(drive, r"MoviePilot.*选季.*关闭.*重开.*取消.*可用")
+        self.assertRegex(drive, r"搜索资源.*搜索字幕.*取消.*选站.*菜单")
+        self.assertRegex(limits, r"MP 订阅操作.*没有可播放")
+        self.assertRegex(drive, r"封面右侧的入库徽标")
+        self.assertRegex(limits, r"`moviepilot-subscription-detail`.*封面在左.*右侧徽标.*顶边.*播放键.*底边.*刷新")
+        self.assertRegex(limits, r"`moviepilot`.*零入库.*字幕")
+        self.assertRegex(limits, r"(?:不|禁止|勿).*探针.*人工输入.*真实播放")
+
     def test_integrated_notice_recipes_distinguish_shortcut_and_material_scope(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         playback = read(ROOT / ".claude/skills/momoka-runtime-proof/features/playback.md")

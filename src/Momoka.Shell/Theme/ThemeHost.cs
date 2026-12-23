@@ -129,7 +129,7 @@ public static class ThemeHost
         ("EgDangerBrush", theme => theme.Colors.Danger),
         ("EgWarningBrush", theme => theme.Colors.Warning),
         ("EgInfoBrush", theme => theme.Colors.Info),
-        // 信息色/警告色兑进窗口底色的浅底键（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」。
+        // 信息色与警告色兑进窗口底色，用于浅底操作按钮。
         ("EgInfoSoftBrush", theme => theme.Colors.InfoSoft),
         ("EgWarningSoftBrush", theme => theme.Colors.WarningSoft),
         ("EgScrimBrush", theme => theme.Colors.Scrim),

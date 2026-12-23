@@ -226,36 +226,42 @@ internal static class MoviePilotSubscriptionPageStateTests
             var tip = overview.Descendants().Single(element => element.Name.LocalName == "ToolTip");
             var fullText = tip.Descendants().Single(element => element.Name.LocalName == "TextBlock");
             Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)fullText.Attribute("Text"));
-            // 2026-11-28 用户令「参考网页端源码美化订阅详情页的按钮」：搜索资源与播放取强调色浅底，
-            // 搜索字幕取信息色浅底，订阅入口取警告色浅底；AniBT 与预告片仍是无色底。每颗带字的键
-            // 都经 ContentTemplate 长出一枚前置图标。Content 仍是字符串，探针与自动化名照旧读它。
+            var search = Named("SearchSubscription");
+            var subtitles = Named("SearchMediaSubtitles");
+            Assert.True(subtitles.Ancestors().Contains(search));
+            Assert.Equal("MenuFlyoutItem", subtitles.Name.LocalName);
+            Assert.Equal("OnSearchSubtitles", (string?)subtitles.Attribute("Click"));
+            Assert.Equal("按标题搜索|按 IMDb 搜索|搜索字幕", string.Join("|", search.Descendants()
+                .Where(node => node.Name.LocalName == "MenuFlyoutItem").Select(node => (string?)node.Attribute("Text"))));
+            var subscribe = Named("ChooseSubscribeSeasons");
+            Assert.True(ReferenceEquals(subscribe.Parent, actions));
+            Assert.Equal("{StaticResource EgWarningActionButtonStyle}", (string?)subscribe.Attribute("Style"));
+            Assert.Equal("{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}", (string?)subscribe.Attribute("AutomationProperties.Name"));
+            Assert.Equal("{x:Bind MediaViewModel.SubscribeGlyph, Mode=OneWay}", (string?)Named("SubscribeHeart").Attribute("Glyph"));
+            Assert.Contains("IsFullySubscribed", (string?)Named("SubscribeHeart").Attribute("Foreground") ?? "");
             var tones = new Dictionary<string, string>
             {
                 ["SearchSubscription"] = "EgAccentActionButtonStyle",
-                ["SearchMediaSubtitles"] = "EgInfoActionButtonStyle",
-                ["ChooseSubscribeSeasons"] = "EgWarningActionButtonStyle",
                 ["PlayMediaLibraryItem"] = "EgAccentActionButtonStyle"
             };
             var templates = new Dictionary<string, string>
             {
                 ["SearchSubscription"] = "EgSearchActionContent",
                 ["SearchAniBt"] = "EgSiteSearchActionContent",
-                ["SearchMediaSubtitles"] = "EgSubtitleActionContent",
-                ["ChooseSubscribeSeasons"] = "EgSubscribeActionContent",
                 ["PlayMediaLibraryItem"] = "EgPlayActionContent",
                 ["PlaySubscriptionTrailer"] = "EgTrailerActionContent"
             };
             var more = Named("MoreActions");
-            Assert.True(ReferenceEquals(more.Parent, Named("HeroGrid")), "更多应独立于换行操作排，位于头部右上角");
-            Assert.Equal("2", (string?)more.Attribute("Grid.Column"));
-            Assert.Equal("Top", (string?)more.Attribute("VerticalAlignment"));
+            Assert.True(ReferenceEquals(more, actions.Elements().Last()), "更多应位于操作排末尾");
+            Assert.Equal("\uE712", (string?)more.Elements().Single().Attribute("Glyph"));
             Assert.Equal("OnMoreActions", (string?)more.Attribute("Click"));
+            Assert.Equal("{StaticResource EgPrimaryActionCornerRadius}", (string?)more.Attribute("CornerRadius"));
             Assert.Equal("更多", (string?)more.Attribute("AutomationProperties.Name"));
             foreach (var name in templates.Keys)
             {
                 var button = Named(name);
                 var key = tones.GetValueOrDefault(name, "EgActionButtonStyle");
-                Assert.True(ReferenceEquals(button.Parent, actions));
+                Assert.True(ReferenceEquals(button.Parent, name == "PlayMediaLibraryItem" ? Named("HeroInfo") : actions));
                 Assert.Equal($"{{StaticResource {key}}}", (string?)button.Attribute("Style"));
                 Assert.Null(button.Attribute("CornerRadius"));
                 var style = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
@@ -326,8 +332,28 @@ internal static class MoviePilotSubscriptionPageStateTests
             Assert.True(int.Parse((string)status.Attribute("Grid.Column")!) < int.Parse((string)heart.Attribute("Grid.Column")!));
             Assert.Equal("{x:Bind HeaderStatus, Mode=OneWay}", (string?)status.Attribute("Text"));
             Assert.False(seasons.Descendants().Attributes("Text").Any(attribute => attribute.Value == "{x:Bind SeasonMeta}"));
-            Assert.False(Named("HeroGrid").Descendants().Any(element => element.Name.LocalName == "RowDefinition"
-                && (string?)element.Attribute("Height") == "*"));
+            var grid = Named("HeroGrid");
+            var columns = grid.Elements().Single(element => element.Name.LocalName == "Grid.ColumnDefinitions");
+            Assert.True(columns.Elements().Select(column => (string?)column.Attribute("Width")).SequenceEqual(new[] { "Auto", "*" }),
+                "封面应在左侧固定宽度列，文字与播放键在右侧自适应列");
+            var poster = Named("DetailPoster");
+            Assert.True(ReferenceEquals(poster.Parent, grid));
+            Assert.Equal("0", (string?)poster.Attribute("Grid.Column") ?? "0");
+            Assert.Null(poster.Attribute("Grid.RowSpan"));
+            var info = Named("HeroInfo");
+            Assert.Equal("1", (string?)info.Attribute("Grid.Column"));
+            Assert.True(ReferenceEquals(info.Parent, poster.Parent));
+            Assert.True(ReferenceEquals(Named("HeroContent").Parent, info));
+            Assert.Equal("210", (string?)poster.Attribute("MinHeight"));
+            Assert.Null(poster.Attribute("Height"));
+            Assert.True(ReferenceEquals(Named("LibraryBadge"), Named("HeroContent").Elements().First()));
+            foreach (var action in new[] { Named("PlayMediaLibraryItem"), Named("EmptyLibraryBadge") })
+            {
+                Assert.True(ReferenceEquals(action.Parent, info));
+                Assert.Null(action.Attribute("Grid.Column"));
+                Assert.Equal("1", (string?)action.Attribute("Grid.Row"));
+                Assert.Equal("Bottom", (string?)action.Attribute("VerticalAlignment"));
+            }
         });
     }
 
@@ -488,36 +514,34 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterOverviewState(Assembly shell)
     {
-        Test("MP 订阅详情宽版和沉浸切换按原序通知背景、留白、预告与剧情", () =>
+        Test("MP 订阅详情宽窄切换按原序通知背景、留白与预告，保持商店布局", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
             var changes = new List<string>();
             ((System.ComponentModel.INotifyPropertyChanged)fixture.Vm).PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? "");
             string[] layout =
             [
-                "Showcase", "Plain", "BackdropVisibility", "BackdropHeight", "HeroMinHeight", "BackdropOpacity",
+                "Plain", "BackdropVisibility", "BackdropHeight", "HeroMinHeight", "BackdropOpacity",
                 "BackdropFadeVisibility", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth", "BodySheetSpacing",
                 "BodyPanelPadding", "ShowShelfLines", "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight",
                 "StoreAmbientHeight", "StorePreviewMargin", "StoreWide", "StoreTailHeight", "TrailerButtonVisibility"
             ];
-            foreach (var property in new[] { "WideLayout", "Immersive" })
+            var initial = (bool)fixture.Get("WideLayout");
+            foreach (var next in new[] { !initial, initial })
             {
                 changes.Clear();
-                var next = !(bool)fixture.Get(property);
-                fixture.Set(property, next);
-                fixture.Set(property, next);
-                string[] tail = property == "WideLayout" ? [property]
-                    : [property, "OverviewMaxLines", "OverviewTrimming", "ReadMoreVisibility", "OverviewTipVisibility"];
-                Assert.True(changes.SequenceEqual(layout.Concat(tail)), string.Join(", ", changes));
+                fixture.Set("WideLayout", next);
+                fixture.Set("WideLayout", next);
+                Assert.True(changes.SequenceEqual(layout.Append("WideLayout")), string.Join(", ", changes));
+                Assert.True((bool)fixture.Get("Plain"));
             }
         });
         Test("MP 订阅详情页宽跨过断点时按序刷新剧照与预告，整窗宽度只更新留白", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
-            fixture.Set("Immersive", false);
             var changes = new List<string>();
             ((System.ComponentModel.INotifyPropertyChanged)fixture.Vm).PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? "");
-            foreach (var width in new[] { 1023d, 1024d, 1920d, 709d })
+            foreach (var width in new[] { 921d, 921.6d, 1024d, 1920d, 709d })
             {
                 changes.Clear();
                 fixture.Set("PageWidth", width);
@@ -528,49 +552,34 @@ internal static class MoviePilotSubscriptionPageStateTests
                     "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight", "StoreAmbientHeight", "StorePreviewMargin",
                     "StoreWide", "StoreTailHeight"
                 }), string.Join(", ", changes));
-                Assert.Equal(width >= 1024, (bool)fixture.Get("StoreWide"));
+                Assert.Equal(width >= 921.6, (bool)fixture.Get("StoreWide"));
                 Assert.Equal(Math.Min(width, 1860), (double)fixture.Get("StorePageWidth"));
                 changes.Clear();
                 fixture.Set("FullWindowWidth", width + 240);
                 Assert.True(changes.SequenceEqual(new[] { "FullWindowWidth", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth" }));
             }
         });
-        Test("MP 订阅详情剧情：根据实际截断选择全文提示或展开，切换模式保留展开状态", () =>
+        Test("MP 订阅详情剧情：两行截断才给全文提示，宽窄切换后随控件读数更新", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
             fixture.Set("Overview", "长剧情");
-            fixture.Set("Immersive", false);
             AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
             fixture.Set("OverviewTrimmed", true);
             AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Visible");
 
-            fixture.Set("Immersive", true);
-            AssertPresentation(4, "CharacterEllipsis", "Visible", "Collapsed");
-            Assert.Equal("阅读更多", fixture.Get("ReadMoreText"));
-            var toggle = (System.Windows.Input.ICommand)fixture.Get("ToggleOverviewCommand");
-            toggle.Execute(null);
-            fixture.Set("OverviewTrimmed", false); // 展开后全文适配。
-            AssertPresentation(0, "None", "Visible", "Collapsed");
-            Assert.Equal("收起", fixture.Get("ReadMoreText"));
-
-            fixture.Set("Immersive", false);
+            fixture.Set("WideLayout", true);
+            fixture.Set("OverviewTrimmed", false);
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+            fixture.Set("WideLayout", false);
             fixture.Set("OverviewTrimmed", true);
             AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Visible");
-            fixture.Set("Immersive", true);
-            fixture.Set("OverviewTrimmed", false);
-            AssertPresentation(0, "None", "Visible", "Collapsed");
-            toggle.Execute(null);
-            fixture.Set("OverviewTrimmed", true);
-            AssertPresentation(4, "CharacterEllipsis", "Visible", "Collapsed");
 
             fixture.Set("Overview", "短剧情");
             fixture.Set("OverviewTrimmed", false);
-            AssertPresentation(4, "CharacterEllipsis", "Collapsed", "Collapsed");
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
 
             fixture.Set("OverviewTrimmed", true);
             fixture.Set("Overview", "  "); // 内容已清空，上一轮排版的裁切读数仍可能为 true。
-            AssertPresentation(4, "CharacterEllipsis", "Collapsed", "Collapsed");
-            fixture.Set("Immersive", false);
             AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
 
             void AssertPresentation(int lines, string trimming, string linkVisibility, string tipVisibility)
@@ -587,10 +596,8 @@ internal static class MoviePilotSubscriptionPageStateTests
             using var fixture = new MediaFixture(shell, series: true);
             const string overview = "两部作品共用的长剧情。";
             fixture.Set("Overview", overview);
-            fixture.Set("Immersive", true);
             fixture.Set("OverviewTrimmed", true);
             ((System.Windows.Input.ICommand)fixture.Get("ToggleOverviewCommand")).Execute(null);
-            fixture.Set("Immersive", false); // 简洁模式两行被截断，换片前后控件读数都为 true。
 
             var next = new MoviePilotMedia
             {
@@ -605,10 +612,11 @@ internal static class MoviePilotSubscriptionPageStateTests
                 [fixture.Service, next, "", false, null, null, null, CancellationToken.None]);
 
             Assert.Equal("Visible", fixture.Get("OverviewTipVisibility").ToString());
-            fixture.Set("Immersive", true);
-            Assert.Equal(4, (int)fixture.Get("OverviewMaxLines"));
-            Assert.Equal("阅读更多", fixture.Get("ReadMoreText"));
-            Assert.Equal("Visible", fixture.Get("ReadMoreVisibility").ToString());
+            Assert.Equal(2, (int)fixture.Get("OverviewMaxLines"));
+            Assert.False((bool)fixture.Get("OverviewExpanded"));
+            Assert.Equal("Collapsed", fixture.Get("ReadMoreVisibility").ToString());
+            fixture.Set("OverviewTrimmed", false);
+            Assert.Equal("Collapsed", fixture.Get("OverviewTipVisibility").ToString());
         });
     }
 

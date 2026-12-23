@@ -39,8 +39,9 @@ internal sealed partial class ShellNavigationProbe
             var anchor = Bounds(button, _root);
             var menu = Bounds(presenter!, _root);
             if (button.Name == "MoreActions")
-                Require(menu.Top >= anchor.Bottom - 1 && menu.Left >= -1 && menu.Right <= _root.ActualWidth + 1
-                    && menu.Bottom <= _root.ActualHeight + 1, $"详情菜单未在按钮下方完整显示：{anchor} → {menu}");
+                Require((menu.Top >= anchor.Bottom - 1 || menu.Bottom <= anchor.Top + 1)
+                    && menu.Top >= -1 && menu.Left >= -1 && menu.Right <= _root.ActualWidth + 1
+                    && menu.Bottom <= _root.ActualHeight + 1, $"详情菜单未在按钮上方或下方完整显示：{anchor} → {menu}");
             var horizontalGap = Math.Max(0, Math.Max(anchor.Left - menu.Right, menu.Left - anchor.Right));
             var verticalGap = Math.Max(0, Math.Max(anchor.Top - menu.Bottom, menu.Top - anchor.Bottom));
             // 允许平台翻到按钮上/下/左/右；一轴必须相邻，另一轴必须重叠，整卡定位的远偏不能通过。

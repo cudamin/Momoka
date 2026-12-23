@@ -3073,7 +3073,7 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionPage_SearchAniBt.Content" xml:space="preserve">
     <value>Search in AniBT</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Content" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Text" xml:space="preserve">
     <value>Search subtitles</value>
   </data>
   <data name="MoviePilotSubscriptionPage_PlayMediaLibraryItem.Content" xml:space="preserve">
