@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 统一 MoviePilot 原整理记录复核
+
+- 工作树 `C:/Users/89400/.codex/worktrees/6a73/Momoka`，分支 `codex/moviepilot-history-6a73`。本地 `master` 从 `e85af107` 快进到 `3a9366b2`，12 个文件与分支一致，未推送。手动整理、媒体管理和 AniBT 共用[原整理记录复核](GLOSSARY.md#原整理记录复核)，各自保留原有的连接、取消、文件和软链接检查。见[待交付批次第 302 条](docs/待交付批次.md)。
+- 分支证据归档在主树 `artifacts/verification/20261223-moviepilot-history-6a73/`。Core、x64 Shell 和主测试 Release 构建均为 0 警告、0 错误。`Momoka.Tests --group` 的 MoviePilot、AniBT 和开发结构共 31 组 922/922。相同测试程序集分别搭配旧版与重构后的 Core，7 组各 375/375，用例名与顺序一致。见 `all-related-tests.log` 和 `baseline-core/comparison.txt`。
+- `tools/run-regressions.ps1 -Suite` 复跑 AniBT 确认 60/60、来源切换 40/40、手动整理 96/96、架构 17/17，均无跳过，见 `final-regressions/summary.json`。首次 AniBT 用例把回执目标变化误判为成功。拆分后验证目标一致才成功，目标变化时提示核对，不重试、不重扫。另验整批记录已变时零写入，首项发出后第二项才变化时保留首项回执并停下。
+- 三个工程格式、脚本和文档检查通过。npx 启动失败后用本机同版 jscpd 生成报告，`tools/check-duplication.ps1 -ExistingReport` 验收通过，重复率 0.17%。归档时已遮蔽匿名头像测试名称中的示例地址，并将首轮重复检查日志转为 UTF-8。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 整理记录复核` 校验 546 个文件，省略播放内核。快捷方式目标和工作目录已回读，见 `preview-readback.json`。合并后已清理分支、工作树及临时快捷方式，主树 `Momoka.lnk` 未改。只跑匿名回归，未连接真实服务器，未做四闸全验。
+- 主树含未跟踪的 `.agents/skills/` 副本，直接检查发现 4 个失效锚点，规则检查也拒绝重复存放技能。未改动这些文件。按 Git 暂存区完整导出后，单独核对本次提交的文档与规则，见 `docs-staged.log`。
+
 # 2026-12-23 统一 mpv 起播与同窗换片的选轨参数
 
 - 工作树 `C:/Users/89400/.codex/worktrees/11a7/Momoka`，分支 `codex/mpv-track-options-11a7`，代码 `fe895b81`，分支记录 `56eb5f9a`。已合入本地 `master`，未推送。内置、外部起播和同窗换片共用 [MpvTrackOptions](src/Momoka.Core/Mpv/MpvTrackOptions.cs)。起播省略未指定的项，换片清除旧值。选中外挂时追加的临时关闭指令不影响窗口复用。见[待交付批次第 301 条](docs/待交付批次.md)。
