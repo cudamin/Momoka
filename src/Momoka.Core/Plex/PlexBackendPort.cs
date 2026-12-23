@@ -61,6 +61,9 @@ internal sealed class PlexBackendSession : IMediaBackendBrowse, IMediaBackendDet
         _media = new(client, connection.PlexConnection());
     }
 
+    // Plex 专属目录入口与通用列表必须共用同一连接的目录缓存和刷新代次。
+    internal PlexMediaAdapter Media => _media;
+
     public IMediaBackendBrowse Browse => this;
     public IMediaBackendDetail Detail => this;
     public IMediaBackendPlayback Playback => this;

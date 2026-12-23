@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 Plex 媒体库目录按连接复用
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/16ab/Momoka`，分支 `codex/plex-library-session-16ab`，基线 `34db5b84`，产品提交 `c49a7787`，分支提交 `2cbf2b7a` 已合入本地 master，未推送。目录、筛选选项、字母分组与影片列表复用当前连接的[媒体库目录](GLOSSARY.md#plex-媒体库目录)，已看补读走当前会话的详情接口。见[待交付批次第 304 条](docs/待交付批次.md)。
+- 分支证据已归档到主树 `artifacts/verification/20261223-alpha-jump-16ab/`。同一份 `Momoka.Tests.dll --group PlexMediaTests` 分别加载改前、改后发布的 Core，229/234 → 234/234。匿名库依次取目录、类型筛选选项、字母和列表，目录读取 4 轮 → 1 轮，HTTP 请求 11 次 → 5 次。新增 5 例覆盖刷新为空、账号和库隔离、迟到响应、失败与取消，见 `request-comparison.json`。原 `plex-library-vm-fixture` 保留原断言，17/18 → 18/18，显式类型失效时不再多发请求，初次未选类型仍可浏览。
+- 两个独立修正。`2acd6629` 让已看探针核对宽窄窗实际使用的电影详情按钮和图标，`PageContractTests` 新增反例先失败，修正后 554/554。`ca6a5211` 补齐首页目录测试夹具缺失的弹幕失败通知并验证关闭时解除订阅，`HomeDirectoryTests` 88/88。首次 `tools/quality.ps1` 遇到夹具编译错误和子进程路径过长，修正夹具并仅在当前进程精简搜索路径后 12/12，Release 0 警告、0 错误。见 `quality.log`、`quality-retest.log` 和 `artifacts/quality/20261223-132532/`。
+- `Momoka.Tests.dll --group PlexProtocolTests PlexMediaTests MediaBackendPortsTests DevelopmentStructureTests SessionTests IdentityRegressionTests` 724/724。另跑 `library-deep-return-fixture` 61/61、`library-resume-paging-fixture` 56/56、`library-favorite-source-fixture` 14/14、`item-batch-fixture` 67/67、`plex-container-fixture` 24/24。架构、Plex 操作入口、浏览展示、已看顺序和权限快照专项分别通过 17、85、36、84、58 项，均无跳过。见 `groups-redacted.log` 与各专项同名日志。该副本仅遮蔽了拒绝无效跳转测试名中的示例密码。
+- `tools/probe-gate.ps1 -Section` 以改前报告为基线，在主屏串行运行同提交的带探针验证件。首次桌面占用，释放后重试。`library-paging` 7/7，确认四项组合筛选、B 组索引 8 和目录失败重试。`plex-state` 改前误查退役的窄窗按钮，修正后 1/1，卡片和宽窄详情共 12 种匿名场景各写一次。见 `artifacts/probes/plex-library-16ab-final2/`、`artifacts/probes/plex-state-16ab-final/` 和证据目录的 `final-library.jpg`、`final-state.jpg`。详情补读失败时两条提示仍有重叠，本次未改界面。
+- 工作区干净时从 `c49a7787` 运行 `tools/publish.ps1 -NoArchive` 和 `tools/publish.ps1 -WithProbes`，各 546 个文件通过校验。`tools/promote-publish.ps1` 原样切换精简件，逐文件核对相对路径和 SHA-256 一致。`tools/shortcut.ps1 -Name 媒体库目录刷新` 创建分支快捷方式，回读目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为其所在目录，主树快捷方式未改。见 `final-builds.json`、`promotion-readback.json`、`shortcut-readback.json`。仅分支验收，未连接真实 Plex，未跑全量主测试、全量探针或四闸全验。
+- 合并时保留主树的 MoviePilot 订阅详情记录和第 303 条。主树未跟踪的 `.agents/skills/` 在合并前就有 4 个失效锚点并触发技能副本检查，原样保留。分支验收结果只覆盖分支代码，整合后的复验范围见台账。归档清单和合并检查见本条证据目录的 `merge-checks/`。
+
 # 2026-12-23 MoviePilot 订阅详情布局和选季关闭修复
 
 - 来源工作树 `C:/Users/89400/.codex/worktrees/5653/Momoka`，分支 `codex/mp-detail-5653`。关闭选季 `33c9eb76`、订阅季统计 `d2245a1a`、详情布局与搜索菜单 `bdb0b183`、匿名检查台 `640d5337` 已通过 `7e8adb7e` 合入本地 master。核对两个父提交、28 个改动文件与预合并结果后，已清理临时树、分支和分支快捷方式。主快捷方式未更换，未推送。见[待交付批次第 303 条](docs/待交付批次.md)。

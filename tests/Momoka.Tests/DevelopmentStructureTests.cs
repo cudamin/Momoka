@@ -266,6 +266,17 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：Plex 媒体库目录能从架构总览追到术语、会话和刷新规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#plex-媒体库目录", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexBackendPort.cs", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexMediaAdapter.Library.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## Plex 媒体库目录", glossary);
+            Assert.Contains("媒体类型、筛选字段和排序方式", glossary);
+        });
         Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
         {
             var root = Root();

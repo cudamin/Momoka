@@ -14,6 +14,19 @@ internal static class AccountShutdownTests
 {
     internal static void Register(Action<string, Func<Task>> test)
     {
+        test("关闭账号：等待播放器停止前解除弹幕匹配失败提示", () => Run(async () =>
+        {
+            using var f = new Fixture("player");
+            f.Shell.AttachMatchNoticeForShutdown();
+            f.Shell.PlayerStop.RaiseMatchFailure("before");
+            Assert.Equal("before", f.Shell.Notices.Single());
+            var stopping = f.Shell.ShutdownAsync();
+            await f.StopEntered();
+            f.Shell.PlayerStop.RaiseMatchFailure("late");
+            f.ReleaseStop();
+            await stopping;
+            Assert.Equal("before", f.Shell.Notices.Single());
+        }));
         test("音乐关闭：未附加音乐仍完成原关闭流程，不解析产品服务", () => Run(async () =>
         {
             using var f = new Fixture("player");

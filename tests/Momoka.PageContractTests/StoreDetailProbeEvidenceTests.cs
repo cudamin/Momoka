@@ -58,6 +58,22 @@ internal static class StoreDetailProbeEvidenceTests
             Assert.Contains("Require(detail.ViewModel.StoreMode,", material);
             Assert.DoesNotContain("EnableImmersive", material);
         });
+        Test("Plex 电影详情补读：宽窄窗都检查商店已看键，拒绝旧图标或状态重叠", () =>
+        {
+            var probe = Read("ShellNavigationProbe.PlexState.cs");
+            Assert.Contains("new[] { 1320, 760 }", probe);
+            Assert.DoesNotContain("CompactWatchedButton", probe);
+            Assert.Contains("ColumnWatchedGlyphs", probe);
+            Assert.Contains("StoreDetailProbeEvidence.RequireWatchedIcon(", probe);
+            foreach (var played in new[] { false, true })
+            {
+                StoreDetailProbeEvidence.RequireWatchedIcon(played, played, !played, false);
+                Reject(() => StoreDetailProbeEvidence.RequireWatchedIcon(played, !played, played, false));
+                Reject(() => StoreDetailProbeEvidence.RequireWatchedIcon(played, true, true, false));
+                Reject(() => StoreDetailProbeEvidence.RequireWatchedIcon(played, false, false, false));
+                Reject(() => StoreDetailProbeEvidence.RequireWatchedIcon(played, played, !played, true));
+            }
+        });
         Test("商店圆角运行判据：921.6预告断点独立于操作行，拒绝错档与假圆角", () =>
         {
             foreach (var width in new[] { 760d, 921d, 921.6d, 922d, 1023d, 1024d })
