@@ -266,6 +266,17 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#原整理记录复核", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotTransferHistory.cs", overview);
+            Assert.Contains("docs/MoviePilot订阅.md#剧资源重新整理", File.ReadAllText(Path.Combine(root, "GLOSSARY.md")));
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
+            Assert.Contains("原整理记录复核", guide);
+            Assert.Contains("第一项的回执会保留", guide);
+        });
         Test("开发结构：架构、前端和动效文档入口与当前实现一致", () =>
         {
             var docs = Path.Combine(Root(), "docs");

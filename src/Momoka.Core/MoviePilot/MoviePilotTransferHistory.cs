@@ -76,8 +76,39 @@ public sealed record MoviePilotTransferHistory
 
 public sealed record MoviePilotTransferHistoryPage(IReadOnlyList<MoviePilotTransferHistory> Items, int Total);
 
+internal enum MoviePilotHistoryCheck { ManualTransfer, AniBtBatch, MediaManagement }
+
 public static class MoviePilotTransferHistoryMatch
 {
+    /// <summary>
+    /// 按标题各读一轮完整历史，只核对已选编号的原始快照。读取方负责连接和取消检查。
+    /// 重新整理还要核对实际用作源的文件。媒体管理按操作范围自行核对文件。
+    /// </summary>
+    internal static async Task RecheckAsync(IReadOnlyList<MoviePilotTransferHistory> selected, MoviePilotHistoryCheck check,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories)
+    {
+        foreach (var group in selected.GroupBy(history => history.Title, StringComparer.Ordinal))
+        {
+            var current = await readHistories(group.Key).ConfigureAwait(false);
+            // FindTransferHistoriesAsync 已拒绝单页和跨页重复编号。返回顺序不影响用户确认的范围。
+            var byId = current.ToDictionary(history => history.Id);
+            foreach (var original in group)
+            {
+                if (!byId.TryGetValue(original.Id, out var fresh) || original.Snapshot.ValueKind != JsonValueKind.Object ||
+                    !JsonElement.DeepEquals(fresh.Snapshot, original.Snapshot))
+                    throw check switch
+                    {
+                        MoviePilotHistoryCheck.ManualTransfer => new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览"),
+                        MoviePilotHistoryCheck.AniBtBatch => new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览；本批次没有提交"),
+                        MoviePilotHistoryCheck.MediaManagement => new MoviePilotOperationBlockedException("原整理记录已经改变，请重新查询并确认；本次没有提交"),
+                        _ => new ArgumentOutOfRangeException(nameof(check))
+                    };
+                if (check != MoviePilotHistoryCheck.MediaManagement)
+                    MoviePilotTransfer.RequireFile(fresh.TransferFile, original.TransferPath);
+            }
+        }
+    }
+
     /// <summary>Storage belongs to file identity; contradictory snapshots cannot authorize file operations.</summary>
     internal static string Storage(MoviePilotTransferHistory history, bool source, MoviePilotTransferOptions? options = null)
     {

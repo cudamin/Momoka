@@ -178,6 +178,78 @@ internal static class MoviePilotSafetyTests
             Assert.Equal(2, transport.Count("history/transfer"));
         });
 
+        var first = HistoryJson();
+        var second = HistoryJson(2, source: "/downloads/two.mkv", target: "/library/two.mkv");
+        var updated = System.Text.Json.Nodes.JsonNode.Parse(second)!;
+        updated["revision"] = 2;
+        foreach (var (change, returned, canSubmit) in new[]
+        {
+            ("逆序分页", second, true),
+            ("第二条缺失", HistoryJson(3, source: "/downloads/two.mkv", target: "/library/two.mkv"), false),
+            ("第二条附加字段变化", updated.ToJsonString(), false)
+        })
+        {
+            Test("MoviePilot 原整理记录复核：同名两条只查一轮，" + change, () =>
+            {
+                using var transport = TransferTransport().Answer("history/transfer", Page(2, first, second))
+                    .Answer("transfer/manual", """
+                        {"success":true,"data":{"items":[
+                          {"source":"/downloads/source.mkv","target":"/library/new.mkv","success":true,"state":"completed"},
+                          {"source":"/downloads/two.mkv","target":"/library/new-two.mkv","success":true,"state":"completed"}]}}
+                        """);
+                using var service = Service(transport);
+                var originals = service.FindTransferHistoriesAsync("Original", default).GetAwaiter().GetResult();
+                var request = Request(originals[0]) with
+                {
+                    Files = originals.Select(item => new MoviePilotTransferFile(item.Title, item.TargetPath)).ToArray(),
+                    Histories = originals
+                };
+                var preview = service.TransferPreviewAsync(request, originals.Select(item => item.TransferFile).ToArray(), default)
+                    .GetAwaiter().GetResult();
+                Assert.True(preview.CanSubmit);
+
+                // 按实际源和旧目标的查询仍返回原记录，只有按片名复核时可观察到变化。
+                const string titleQuery = "history/transfer?title=Original&";
+                var initialReads = transport.SentTo(titleQuery).Count;
+                transport.Sequence(titleQuery, (HttpStatusCode.OK, Page(2, returned)), (HttpStatusCode.OK, Page(2, first)));
+                MoviePilotTransferResult Submit() => service.TransferSubmitAsync(preview, false, default).GetAwaiter().GetResult();
+                if (canSubmit)
+                {
+                    Assert.True(Submit().Success);
+                    var write = transport.SentTo("transfer/manual").Single(call => !Json(call.Body).GetProperty("preview").GetBoolean());
+                    Assert.Equal("[1,2]", Json(write.Body).GetProperty("logids").GetRawText());
+                }
+                else
+                {
+                    var error = Assert.Catch<MoviePilotTransferBlockedException>(() => Submit());
+                    Assert.Equal("原整理记录已经改变，请重新查找记录和预览", error.Message);
+                    Assert.Throws<MoviePilotTransferBlockedException>(() => Submit());
+                    Assert.True(Json(transport.Only("transfer/manual").Body).GetProperty("preview").GetBoolean());
+                }
+                Assert.False(preview.CanSubmit);
+                var reads = transport.SentTo(titleQuery).Skip(initialReads).ToArray();
+                Assert.Equal(2, reads.Length);
+                Assert.Contains("page=1&", reads[0].Url);
+                Assert.Contains("page=2&", reads[1].Url);
+            });
+        }
+
+        Test("MoviePilot 原整理记录复核：快照未变但原记录指向目录，不能借同路径文件提交", () =>
+        {
+            using var transport = TransferTransport().Answer("history/transfer", Page(1, HistoryJson(fileType: "dir")));
+            using var service = Service(transport);
+            var history = service.FindTransferHistoriesAsync("Original", default).GetAwaiter().GetResult().Single();
+            var preview = service.TransferPreviewAsync(Request(history), [File(history.TransferPath)], default).GetAwaiter().GetResult();
+            Assert.True(preview.CanSubmit);
+
+            var error = Assert.Catch<MoviePilotTransferBlockedException>(() =>
+                service.TransferSubmitAsync(preview, false, default).GetAwaiter().GetResult());
+
+            Assert.True(error.InnerException is MoviePilotException);
+            Assert.Contains("不会改为整理别的目录", error.Message);
+            Assert.True(Json(transport.Only("transfer/manual").Body).GetProperty("preview").GetBoolean());
+        });
+
         Test("MoviePilot 历史重核：同路径的 FileItem 变成目录不能继续提交", () =>
         {
             using var transport = TransferTransport()

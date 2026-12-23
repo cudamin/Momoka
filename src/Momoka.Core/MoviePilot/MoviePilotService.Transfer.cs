@@ -182,26 +182,21 @@ public sealed partial class MoviePilotService
             preview.ClaimSubmission(TransferConnectionStamp(identity));
             ValidateHistoryConnection(preview.Request.Histories, identity);
             await ValidateTransferCleanupAsync(preview.Request, preview.Files, identity, cancellationToken).ConfigureAwait(false);
-            foreach (var group in preview.Request.Histories.GroupBy(history => history.Title))
+
+            async Task<IReadOnlyList<MoviePilotTransferHistory>> ReadHistoriesAsync(string query)
             {
                 CheckIdentity(identity, cancellationToken);
-                var current = await FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
+                var current = await FindTransferHistoriesAsync(query, cancellationToken).ConfigureAwait(false);
                 CheckIdentity(identity, cancellationToken);
-                foreach (var history in group)
-                {
-                    var fresh = current.FirstOrDefault(item => item.Id == history.Id);
-                    if (fresh is null || history.Snapshot.ValueKind != JsonValueKind.Object ||
-                        !JsonElement.DeepEquals(fresh.Snapshot, history.Snapshot))
-                        throw new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览");
-                    MoviePilotTransfer.RequireFile(fresh.TransferFile, history.TransferPath);
-                }
+                return current;
             }
+
+            await MoviePilotTransferHistoryMatch.RecheckAsync(preview.Request.Histories,
+                MoviePilotHistoryCheck.ManualTransfer, ReadHistoriesAsync).ConfigureAwait(false);
             foreach (var path in preview.Request.Histories.Select(history => history.TargetPath)
                          .Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
             {
-                CheckIdentity(identity, cancellationToken);
-                var current = await FindTransferHistoriesAsync(path, cancellationToken).ConfigureAwait(false);
-                CheckIdentity(identity, cancellationToken);
+                var current = await ReadHistoriesAsync(path).ConfigureAwait(false);
                 var options = HasRemoteDependencyCandidate(preview.Request.Histories, current)
                     ? await TransferOptionsAsync(cancellationToken).ConfigureAwait(false) : null;
                 CheckIdentity(identity, cancellationToken);

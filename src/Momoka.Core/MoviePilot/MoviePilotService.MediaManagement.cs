@@ -253,17 +253,16 @@ public sealed partial class MoviePilotService
                 MoviePilotTransfer.RequireFile(history.TargetFile, history.TargetPath);
             if (plan.Smart) MoviePilotTransfer.RequireFile(history.TransferFile, history.TransferPath);
         }
-        foreach (var group in plan.Histories.GroupBy(history => history.Title, StringComparer.Ordinal))
+
+        async Task<IReadOnlyList<MoviePilotTransferHistory>> ReadHistoriesAsync(string query)
         {
-            var current = await FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
+            var current = await FindTransferHistoriesAsync(query, cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            foreach (var history in group)
-            {
-                var fresh = current.SingleOrDefault(item => item.Id == history.Id);
-                if (fresh is null || !JsonElement.DeepEquals(fresh.Snapshot, history.Snapshot))
-                    throw new MoviePilotOperationBlockedException("原整理记录已经改变，请重新查询并确认；本次没有提交");
-            }
+            return current;
         }
+
+        await MoviePilotTransferHistoryMatch.RecheckAsync(plan.Histories,
+            MoviePilotHistoryCheck.MediaManagement, ReadHistoriesAsync).ConfigureAwait(false);
         if (plan.Action == MoviePilotHistoryAction.DeleteRecord || !validateReferences) return;
         // 源和目标都可能被其它软链接复用；不自动级联删除或让助手接管未确认的作品。
         var paths = plan.Histories.SelectMany(history => new[]
@@ -273,8 +272,7 @@ public sealed partial class MoviePilotService
             }.Where(value => value.Path.Length > 0)).ToArray();
         foreach (var group in paths.GroupBy(value => value.Path, StringComparer.Ordinal))
         {
-            var related = await FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
-            CheckIdentity(identity, cancellationToken);
+            var related = await ReadHistoriesAsync(group.Key).ConfigureAwait(false);
             if (related.Any(history => history.Success && history.Mode == "softlink" &&
                 MoviePilotTransfer.SamePath(history.SourcePath, group.Key) && group.Any(value => value.History.Id != history.Id &&
                     MoviePilotTransferHistoryMatch.SameStorage(MoviePilotTransferHistoryMatch.Storage(history, source: true),

@@ -314,6 +314,58 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             }
         });
+        Test("MP 原整理记录复核：同名乱序按确认顺序只删记录，远程源无需本地文件核验", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Fault = "remote-storage";
+            f.Transport.Count = 2;
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            Assert.Equal("Fixture|Fixture", string.Join("|", f.Transport.HistoryQueries), "初查和确认前复核各一轮");
+            f.Transport.HistoryQueries.Clear();
+            f.Transport.ReverseHistory = true;
+
+            var result = f.Submit(plan);
+
+            Assert.False(result.NeedsReview);
+            Assert.Equal("Fixture", f.Transport.HistoryQueries.Single());
+            Assert.Equal("{\"id\":1}|{\"id\":2}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+            Assert.True(f.Transport.Writes.All(write => write.Query == "?deletesrc=false&deletedest=false"));
+        });
+        Test("MP 原整理记录复核：间隔出现的同名记录合并读取，大小写不同的标题分别查", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 3;
+            f.Transport.Fault = "title-case";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            f.Transport.HistoryQueries.Clear();
+
+            f.Submit(plan);
+
+            Assert.Equal("Fixture|fixture", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal("{\"id\":1}|{\"id\":2}|{\"id\":3}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+        });
+        foreach (var action in new[] { MoviePilotHistoryAction.DeleteAll, MoviePilotHistoryAction.SmartReorganize })
+        {
+            Test("MP 原整理记录复核：第二条移除时整批停止，重新确认可恢复 " + action, () =>
+            {
+                using var f = new HistoryFixture();
+                f.Transport.Count = 2;
+                var plan = f.Prepare(action, batch: true);
+                f.Transport.HistoryQueries.Clear();
+                f.Transport.Count = 1;
+
+                var error = Assert.Catch<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+
+                Assert.Equal("原整理记录已经改变，请重新查询并确认；本次没有提交", error.Message);
+                Assert.True(plan.Claimed);
+                f.Transport.Count = 2;
+                Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+                Assert.Equal("Fixture", f.Transport.HistoryQueries.Single());
+                Assert.Equal(0, f.Transport.Writes.Count);
+                f.Submit(f.Prepare(action, batch: true));
+                Assert.Equal(plan.Smart ? 1 : 2, f.Transport.Writes.Count);
+            });
+        }
         Test("MP 智能整理：电影单记录 POST 无聊天正文，回执只说已提交", () =>
         {
             using var f = new HistoryFixture();
@@ -1083,6 +1135,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
 {
     public string Fault { get; set; } = "";
     public int Count { get; set; } = 1;
+    public bool ReverseHistory { get; set; }
     public bool SimulateRemovedHistory { get; set; }
     public bool KeepRemovedHistory { get; set; }
     private readonly HashSet<int> _removedHistories = [];
@@ -1116,6 +1169,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
                 records = [History(4, dest: "/library/episode-four.mkv", source: "/library/one.mkv"),
                     History(6, dest: "/library/episode-six.mkv", source: "/library/one.mkv")];
             if (Fault == "dependency" && dependency) records.Add(History(99, source: "/library/one.mkv"));
+            if (ReverseHistory) records.Reverse();
             return Json(new { list = records, total = records.Count });
         }
         if (url.AbsolutePath.StartsWith("/api/v1/history/transfer", StringComparison.Ordinal) && request.Method != HttpMethod.Get)
@@ -1164,7 +1218,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
     private object History(int id, string? dest = null, string? source = null) => new
     {
         id,
-        title = Fault == "renamed" ? "DifferentTitle" : "Fixture",
+        title = Fault == "renamed" ? "DifferentTitle" : Fault == "title-case" && id == 2 ? "fixture" : "Fixture",
         type = Fault is "mixed-status-target" or "only-downstream-sources" ? "电视剧" : "电影",
         seasons = Fault == "only-downstream-sources" ? "S01" : "",
         episodes = Fault == "only-downstream-sources" ? "E0" + id : "",
