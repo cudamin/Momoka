@@ -348,7 +348,12 @@ internal sealed partial class ShellNavigationProbe
             var shape = Descendants(item).OfType<Grid>().Single(node => node.Name == "PART_Root");
             Require(shape.CornerRadius == new CornerRadius(12), "来源项仍是长方形");
             if (selected)
-                Require(Colour(shape.Background) == Role("EgAccentSoftBrush"), "来源胶囊选中底色未跟随主题");
+            {
+                var caption = Descendants(item).OfType<ContentPresenter>().Single(node => node.Name == "PART_ContentPresenter");
+                Require(item.IsSelected && Colour(shape.Background) == Role("EgAccentSoftBrush")
+                    && Colour(caption.Foreground) == Role("EgAccentBrush"),
+                    $"来源胶囊选中颜色未跟随主题：底色 {Colour(shape.Background)}，软强调 {Role("EgAccentSoftBrush")}，强调 {Role("EgAccentBrush")}，文字 {Colour(caption.Foreground)}，选中 {item.IsSelected}");
+            }
         }
 
         static Rect Bounds(FrameworkElement element, UIElement relative)

@@ -339,6 +339,15 @@
                          从前那两列是 Auto，输入框一收，两列就只剩来源栏的宽度、栏被钉在搜索区左沿 ——
                          截图里的「歪」就是这一条。 -->
                     <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
+                        <Grid.Resources>
+                            <ResourceDictionary>
+                                <!-- 模板默认色在外层，来源栏自身的 ThemeDictionaries 才能优先替换选中色。 -->
+                                <ResourceDictionary.MergedDictionaries>
+                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
+                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
+                                </ResourceDictionary.MergedDictionaries>
+                            </ResourceDictionary>
+                        </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -391,11 +400,6 @@
                             Visibility="Collapsed">
                             <local:SearchSourceTabs.Resources>
                                 <ResourceDictionary>
-                                    <!-- 显式载入当前 Toolkit 的按钮模板，保留原生单选、键盘与辅助功能。 -->
-                                    <ResourceDictionary.MergedDictionaries>
-                                        <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
-                                        <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
-                                    </ResourceDictionary.MergedDictionaries>
                                     <ResourceDictionary.ThemeDictionaries>
                                         <ResourceDictionary x:Key="Dark">
                                             <StaticResource x:Key="ButtonItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />

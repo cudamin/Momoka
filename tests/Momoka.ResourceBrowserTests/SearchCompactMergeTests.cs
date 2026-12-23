@@ -200,16 +200,24 @@ internal static class SearchCompactMergeTests
             Assert.True(tabs.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
             Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"),
                 "来源胶囊不应替换框架的单选、键盘和辅助功能模板");
+            var form = Named(xml, "SearchForm");
+            var merged = form.Elements().Single(node => node.Name.LocalName == "Grid.Resources");
+            Assert.True(merged.Descendants().Any(node => node.Attribute("Source")?.Value.EndsWith("/SegmentedItem/SegmentedItem.xaml", StringComparison.Ordinal) == true));
+            Assert.False(tabs.Descendants().Any(node => node.Attribute("Source") is not null),
+                "模板默认色不能与来源栏的主题覆盖同级，否则选中底色吞掉软强调色");
             var dark = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .Single(node => (string?)node.Attribute(Xaml + "Key") == "Dark");
             var light = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .Single(node => (string?)node.Attribute(Xaml + "Key") == "Light");
             foreach (var dict in new[] { dark, light })
             {
-                Assert.Equal("EgAccentSoftBrush", dict.Elements().Single(node =>
-                    node.Attribute(Xaml + "Key")?.Value == "ButtonItemBackgroundSelected").Attribute("ResourceKey")?.Value);
-                Assert.Equal("EgAccentBrush", dict.Elements().Single(node =>
-                    node.Attribute(Xaml + "Key")?.Value == "ButtonItemForegroundSelected").Attribute("ResourceKey")?.Value);
+                foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed" })
+                {
+                    Assert.Equal("EgAccentSoftBrush", dict.Elements().Single(node =>
+                        node.Attribute(Xaml + "Key")?.Value == "ButtonItemBackground" + state).Attribute("ResourceKey")?.Value);
+                    Assert.Equal("EgAccentBrush", dict.Elements().Single(node =>
+                        node.Attribute(Xaml + "Key")?.Value == "ButtonItemForeground" + state).Attribute("ResourceKey")?.Value);
+                }
             }
             Assert.NotNull(tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
