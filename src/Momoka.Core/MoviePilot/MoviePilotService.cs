@@ -33,6 +33,7 @@ public sealed partial class MoviePilotService : IDisposable
         _settings = settings;
         _saveSettings = saveSettings;
         _calendarCache = calendarCache;
+        _writes = new WriteGuard(this);
         _configuration = ReadConfiguration();
         settings.MoviePilot.ConnectionChanged += OnConnectionChanged;
         settings.MoviePilot.AniBtChanged += OnAniBtChanged;
@@ -173,7 +174,7 @@ public sealed partial class MoviePilotService : IDisposable
 
         var identity = RequireResultConnection(media.ConnectionStamp);
         var body = MoviePilotMediaParser.SubscribeBody(media);
-        await WriteAsync(identity, [SubscribeKey(media)], (apiBase, token, client) =>
+        await _writes.SubmitAsync(identity, [SubscribeKey(media)], (apiBase, token, client) =>
             client.PostAsync(apiBase, token, "subscribe/", body, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
 
@@ -373,7 +374,7 @@ public sealed partial class MoviePilotService : IDisposable
         CheckAniBtResource(resource);
         var body = MoviePilotMediaParser.DownloadBody(resource, options);
         var path = body.ContainsKey("media_in") ? "download/" : "download/add";
-        await WriteAsync(identity, [DownloadKey(resource)], (apiBase, token, client) =>
+        await _writes.SubmitAsync(identity, [DownloadKey(resource)], (apiBase, token, client) =>
             client.PostDownloadAsync(apiBase, token, path, body, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
 

@@ -72,7 +72,7 @@ public sealed partial class MoviePilotService
             // MP 删除历史可能先于媒体服务器刷新；本进程明确移除的同条目版本不再要求重复匹配、提交。
             if (action is MoviePilotHistoryAction.DeleteDestination or MoviePilotHistoryAction.DeleteAll)
             {
-                lock (_operationGate)
+                lock (_removedItemLibraryPaths)
                     if (_removedItemLibraryPaths.TryGetValue((scope.UserStateOwner, connectionStamp, item.Id), out var removed))
                         context = context with
                         {
@@ -132,9 +132,8 @@ public sealed partial class MoviePilotService
         // 删除候选尚未选择：先封存精确文件和快照，引用保护在最终选择提交前核对。
         await ValidateHistoryPlanAsync(plan, identity, cancellationToken, validateReferences: plan.Smart).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
-        lock (_operationGate)
-            if (HistoryOperationKeys(plan).Any(_operations.ContainsKey))
-                throw new MoviePilotOperationBlockedException("这些记录正在处理、已提交或结果待核对，请先到 MoviePilot 核对；不会再次弹出可提交确认");
+        if (_writes.IsBlocked(HistoryOperationKeys(plan)))
+            throw new MoviePilotOperationBlockedException("这些记录正在处理、已提交或结果待核对，请先到 MoviePilot 核对；不会再次弹出可提交确认");
         return plan;
     }
 
@@ -151,7 +150,7 @@ public sealed partial class MoviePilotService
                     .Where(path => plan.LibraryPaths.Any(file => MoviePilotTransfer.SamePath(path, file))).ToArray();
                 if (paths.Length > 0)
                 {
-                    lock (_operationGate)
+                    lock (_removedItemLibraryPaths)
                     {
                         var key = (plan.ItemOwner, plan.ConnectionStamp, plan.ItemId);
                         if (!_removedItemLibraryPaths.TryGetValue(key, out var removed))
@@ -174,7 +173,7 @@ public sealed partial class MoviePilotService
         if (!Available) throw new MoviePilotOperationBlockedException("MoviePilot 连接不可用，本次没有提交");
         // 与手动整理共用历史与文件键；重开菜单或改选另一档删除不能绕过已发请求的账本。
         var keys = HistoryOperationKeys(plan);
-        return await WriteAsync(identity, keys, async (address, token, client) =>
+        return await _writes.SubmitAsync(identity, keys, async (address, token, client) =>
         {
             if (plan.Smart)
             {

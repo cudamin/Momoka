@@ -161,11 +161,10 @@ public sealed partial class MoviePilotService
     private async Task<JsonElement> WriteWallCommandAsync(SessionIdentity identity, string key, HttpMethod method,
         string path, object? body, CancellationToken cancellationToken, bool allowLegacyGet = false)
     {
-        // 这三类命令的 success:false 是明确拒绝，拿到信封后先解锁再提示。传输失败仍由 WriteAsync 锁住。
-        var reply = await WriteAsync(identity, [key], (address, token, client) =>
+        // 这三类命令的 success:false 是明确拒绝，拿到信封后就可再次操作。
+        var reply = await _writes.CommandAsync(identity, key, (address, token, client) =>
             client.MutateReplyAsync(address, token, method, path, body, cancellationToken, allowLegacyGet),
             cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
         return reply.RequireData();
     }
 }

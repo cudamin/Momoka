@@ -314,6 +314,20 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             }
         });
+        Test("MP 写入防重：批次中第二条已提交，整批不重发也不占用第一条", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            var both = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            var first = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([1]);
+            var second = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([2]);
+
+            Assert.False(f.Submit(second).NeedsReview);
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(both));
+            Assert.Equal("{\"id\":2}", f.Transport.Writes.Single().Body);
+            Assert.False(f.Submit(first).NeedsReview);
+            Assert.Equal("{\"id\":2}|{\"id\":1}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+        });
         Test("MP 原整理记录复核：同名乱序按确认顺序只删记录，远程源无需本地文件核验", () =>
         {
             using var f = new HistoryFixture();
