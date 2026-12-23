@@ -191,21 +191,15 @@ public sealed partial class MoviePilotService
                 return current;
             }
 
-            await MoviePilotTransferHistoryMatch.RecheckAsync(preview.Request.Histories,
-                MoviePilotHistoryCheck.ManualTransfer, ReadHistoriesAsync).ConfigureAwait(false);
-            foreach (var path in preview.Request.Histories.Select(history => history.TargetPath)
-                         .Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
+            async Task<MoviePilotTransferOptions> ReadOptionsAsync()
             {
-                var current = await ReadHistoriesAsync(path).ConfigureAwait(false);
-                var options = HasRemoteDependencyCandidate(preview.Request.Histories, current)
-                    ? await TransferOptionsAsync(cancellationToken).ConfigureAwait(false) : null;
+                var options = await TransferOptionsAsync(cancellationToken).ConfigureAwait(false);
                 CheckIdentity(identity, cancellationToken);
-                var dependents = MoviePilotTransferHistoryMatch.Dependents(preview.Request.Histories, current, options);
-                if (dependents.Count > 0)
-                    throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用（" +
-                        string.Join("、", dependents.Select(history => $"#{history.Id}")) +
-                        "）。重新整理可能让它们失效，请先在 MoviePilot 处理引用关系；本次没有提交。");
+                return options;
             }
+
+            await MoviePilotTransferHistoryMatch.RecheckTransferAsync(preview.Request.Histories,
+                ReadHistoriesAsync, ReadOptionsAsync).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
             body = preview.Request.Body(preview.Files, preview: false);
         }
@@ -226,12 +220,6 @@ public sealed partial class MoviePilotService
         Log.Info(Category, $"MoviePilot 手动整理（{(background ? "队列" : "同步")}）：{result.Summary}");
         return result;
     }
-
-    private static bool HasRemoteDependencyCandidate(IReadOnlyList<MoviePilotTransferHistory> selected,
-        IReadOnlyList<MoviePilotTransferHistory> current) =>
-        selected.Any(original => original.TargetStorage is not ("" or "local") &&
-            current.Any(history => history.Id != original.Id && history.Success && history.Mode == "softlink" &&
-                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath)));
 
     private static string TransferConnectionStamp(SessionIdentity identity) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(

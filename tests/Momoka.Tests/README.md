@@ -25,8 +25,9 @@ if ($LASTEXITCODE -ne 0) { throw '测试编译失败，停止' }
 
 ### 验证的是真实调用，不是复制算法
 
-40 个正式注册用例执行实际 `AniBtService.SubmitAsync`、`MoviePilotService.TransferPreviewAsync` / `TransferSubmitAsync`、正式 `MoviePilotTransfer.CompleteReceipt` 和 `EmbyClient.ScanLibraryAsync`。沿用 [StubTransport.cs](StubTransport.cs) 记录的真实请求方法、路径、正文、顺序和次数；`preview:true` 是只读预览，`preview:false` 才计实际整理写入。整批每份预览都必须先于第一个写请求。
+用例执行实际 `AniBtService.SubmitAsync`、`MoviePilotService.TransferPreviewAsync` / `TransferSubmitAsync`、`MoviePilotTransfer.CompleteReceipt` 和 `EmbyClient.ScanLibraryAsync`。沿用 [StubTransport.cs](StubTransport.cs) 记录请求方法、路径、正文、顺序和次数。`preview:true` 是只读预览，`preview:false` 才计实际整理写入。整批每份预览都必须先于第一个写请求。
 
+- [MoviePilot 软链接引用](../../GLOSSARY.md#moviepilot-软链接引用)在首项提交前按整批核对。查第一份旧目标时已经发现第二份被引用，写入和重扫次数都为零。逐份复核时才发现第二份被引用，首项已完成的回执保留，只请求一次重扫。
 - `accepted` 已接收待完成，`skipped` 已跳过；都不能宣称文件已移到目标、也不能凭成功信封扫描。空成功信封按正式回执补齐为 accepted，完成状态待确认。
 - `completed` 配合逐文件 `success:true` 才报告完成。顶层失败信封中的唯一明确完成项仍保留；缺目标、缺行、重复/冲突回执、人工复核和未知状态不猜文件影响。
 - 6 文件混合回执覆盖 accepted、skipped、completed、manual_review、未知状态，后续文件照原处理逻辑发送。`AniBtScrapeResult.Success` 原契约不变，Shell 的「已处理 N / 总数」仍统计处理回执成功（包含 accepted/skipped），**不是已完成或已移动数量**；不改 UI 总数、严重级别或批次停发规则。

@@ -549,14 +549,7 @@ public sealed class AniBtService(AniBtClient client, MoviePilotService moviePilo
         }
 
         var histories = prepared.Transfers.SelectMany(item => item.Preview.Request.Histories).ToArray();
-        await MoviePilotTransferHistoryMatch.RecheckAsync(histories,
-            MoviePilotHistoryCheck.AniBtBatch, ReadHistoriesAsync).ConfigureAwait(false);
-        foreach (var path in histories.Select(history => history.TargetPath).Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
-        {
-            var current = await ReadHistoriesAsync(path).ConfigureAwait(false);
-            if (MoviePilotTransferHistoryMatch.Dependents(histories, current).Count > 0)
-                throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用，请先在 MoviePilot 处理；本批次没有提交");
-        }
+        await MoviePilotTransferHistoryMatch.RecheckAniBtBatchAsync(histories, ReadHistoriesAsync).ConfigureAwait(false);
     }
 
     private static void CheckContinuation(Func<bool>? canContinue, CancellationToken cancellationToken)

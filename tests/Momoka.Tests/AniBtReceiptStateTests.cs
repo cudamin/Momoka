@@ -337,6 +337,38 @@ internal static class AniBtReceiptStateTests
             fixture.AssertTraffic(0, 0, 1);
         });
 
+        Test("AniBT 软链接引用：查第一份旧目标时已发现第二份被引用，整批不写也不重扫", () =>
+        {
+            using var fixture = new ReceiptFixture(new FileCase(Mode: "copy"), new FileCase(Mode: "copy"));
+            var first = "title=" + Uri.EscapeDataString(ReceiptFixture.OldTarget(0));
+            var second = "title=" + Uri.EscapeDataString(ReceiptFixture.OldTarget(1));
+            fixture.Transport.Answer(first, DownstreamLink(ReceiptFixture.OldTarget(1)));
+
+            var error = Assert.Catch<MoviePilotTransferBlockedException>(() => fixture.Submit());
+
+            Assert.Contains("旧目标还被软链接记录引用", error.Message);
+            Assert.Contains("本批次没有提交", error.Message);
+            Assert.Equal(1, fixture.Transport.SentTo(first).Count);
+            Assert.Equal(0, fixture.Transport.SentTo(second).Count);
+            fixture.AssertTraffic(0, 0, 2);
+        });
+        Test("AniBT 软链接引用：整批检查后才出现下游链接，仅保留第一份回执和一次重扫", () =>
+        {
+            using var fixture = new ReceiptFixture(new FileCase(Mode: "copy"), new FileCase(Mode: "copy"));
+            var second = ReceiptFixture.OldTarget(1);
+            var query = "title=" + Uri.EscapeDataString(second);
+            fixture.Transport.Sequence(query, (HttpStatusCode.OK, """{"total":0,"list":[]}"""),
+                (HttpStatusCode.OK, DownstreamLink(second)));
+
+            var rows = fixture.Submit();
+
+            Assert.True(rows[0].Success);
+            Assert.False(rows[1].Success);
+            Assert.Contains("软链接记录引用（#9）", rows[1].Message);
+            Assert.Equal(2, fixture.Transport.SentTo(query).Count);
+            Assert.Equal(1, JsonSerializer.Deserialize<JsonElement>(fixture.Writes.Single().Body).GetProperty("logid").GetInt32());
+            fixture.AssertTraffic(1, 1, 2);
+        });
         Test("R038 实际 Submit：最后一份预览不可整理，前面的文件也不能先写", () =>
         {
             using var fixture = new ReceiptFixture(new FileCase(), new FileCase());
@@ -397,6 +429,12 @@ internal static class AniBtReceiptStateTests
             fixture.AssertReplayBlocked();
         });
     }
+
+    private static string DownstreamLink(string source) => JsonSerializer.Serialize(new
+    {
+        total = 1,
+        list = new[] { new { id = 9, mode = "softlink", status = true, src = source, src_storage = "local" } }
+    });
 
     private sealed record FileCase(string State = "completed", string Mode = "move", bool HistorySuccess = true,
         string TransferType = "move", bool LineSuccess = true, bool EnvelopeSuccess = true, string? Target = null,
