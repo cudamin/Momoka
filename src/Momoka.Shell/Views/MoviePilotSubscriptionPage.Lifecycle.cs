@@ -52,7 +52,7 @@ public sealed partial class MoviePilotSubscriptionPage
                 if (report.Succeeded && request.Subscribed is not null)
                 {
                     var after = await request.Service.SubscriptionsAsync(token);
-                    subscribed = after.Any(item => MoviePilotSubscriptionPlan.SameMedia(item.Media, detail.Media) && !before.Contains(item.Id));
+                    subscribed = MoviePilotMediaSubscriptions.HasNewSubscription(detail.Media, after, before);
                 }
             }
             if (!ReferenceEquals(_request, request) || token.IsCancellationRequested
