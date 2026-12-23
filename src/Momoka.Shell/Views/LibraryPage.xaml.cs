@@ -60,6 +60,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private ScrollView? _scroll;
     private bool _released = true;
+    private (Frame Host, long Token)? _wallCache;
     private int _navigation;
     private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
@@ -186,7 +187,12 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize = DispatcherQueue.CreateTimer();
         _gridResize.Interval = TimeSpan.FromMilliseconds(120);
         _gridResize.IsRepeating = false;
-        _gridResize.Tick += (_, _) => RebuildWall();
+        // 构造后未上树的页也不会收到 Unloaded。原生计时器停止后仍持有 Tick，不能由它保活页面。
+        var owner = new WeakReference<LibraryPage>(this);
+        _gridResize.Tick += (_, _) =>
+        {
+            if (owner.TryGetTarget(out var page) && !page._released) page.RebuildWall();
+        };
 
         // Before the first load can raise it. The view model asks for one more page when it has just
         // added one; whether the window is full is the one thing only the view can answer.
@@ -692,6 +698,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        StopWatchingWallCache();
 
         if (e.Parameter is not LibraryRequest request)
         {
@@ -1007,6 +1014,33 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize.Stop();
         StopViewSwitch();
         DisconnectWallScroll();
+        if (!_released) return;
+
+        // ItemsView 与可观察集合会跨 WinRT 互持。热返回需要原卡片做关联动画，只在确认淘汰时清源。
+        if (NavigationCacheMode == NavigationCacheMode.Disabled || Frame is not { CacheSize: > 0, Content: not null } host)
+        {
+            CardWall.ItemsSource = null;
+            return;
+        }
+
+        // 离树后切账号或退出时，Shell 清空 Frame 缓存，不会再通知该页 Unloaded。
+        var owner = new WeakReference<LibraryPage>(this);
+        _wallCache ??= (host, host.RegisterPropertyChangedCallback(Frame.CacheSizeProperty, (sender, _) =>
+        {
+            if (sender is Frame { CacheSize: 0 } && owner.TryGetTarget(out var page)
+                && page._released && ReferenceEquals(page._wallCache?.Host, sender))
+            {
+                page.StopWatchingWallCache();
+                page.CardWall.ItemsSource = null;
+            }
+        }));
+    }
+
+    private void StopWatchingWallCache()
+    {
+        if (_wallCache is not { } watch) return;
+        watch.Host.UnregisterPropertyChangedCallback(Frame.CacheSizeProperty, watch.Token);
+        _wallCache = null;
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) => ApplyHeaderLayout();

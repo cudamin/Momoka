@@ -57,6 +57,8 @@ internal static class StartupArgsTests
                 Assert.Contains("-Section " + section + " -Strict", guide);
             }
             Assert.Contains("performance-lifetime.json", guide);
+            Assert.Contains("attachedAfterEviction", guide);
+            Assert.Contains("焦点交接前后", guide);
             Assert.Contains("performance-detail-scroll.json", guide);
         });
         Test("设置滚动探针：独立分区、大小写去重与匿名播放互斥", () =>

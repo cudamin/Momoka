@@ -32,7 +32,11 @@ internal sealed partial class ShellNavigationProbe
         var pages = new List<WeakReference<object>>();
         var models = new List<WeakReference<object>>();
         var cards = new List<WeakReference<object>>();
+        var unmounted = new List<WeakReference<object>>();
+        var detailPages = new List<WeakReference<object>>();
+        var detailModels = new List<WeakReference<object>>();
         int unloads = 0;
+        int attachedAfterEviction = 0;
         var plainCards = new List<WeakReference<object>>();
         var hoverCards = new List<WeakReference<object>>();
         var subCards = new List<WeakReference<object>>();
@@ -55,37 +59,42 @@ internal sealed partial class ShellNavigationProbe
                 for (var visit = 0; visit < 4; visit++) await VisitAsync(library);
                 await UntilAsync(() => unloads == pages.Count);
                 // 保留前三轮同工作量对照。最后一批还要覆盖正在收尾的异步图片和原生动效。
-                var rounds = batch == 3 ? 6 : 3;
-                for (int round = 1; round <= rounds; round++)
+                for (var round = 1; round <= 3; round++) await MeasureAsync(library, batch, round);
+                if (batch == 3)
                 {
-                    await Task.Delay(round <= 3 ? 100 : 500);
-                    var start = GC.GetTotalPauseDuration();
-                    await Task.Run(() =>
+                    // 先单独记录离树结果，再像正常换页一样，把焦点交给仍在窗口里的下一个页面。
+                    var nextFrame = AddProbeFrame();
+                    try
                     {
-                        GC.Collect();
-                        GC.WaitForPendingFinalizers();
-                    });
-                    process.Refresh();
-                    readings.Add(new
-                    {
-                        page = library ? "library" : "detail", batch, round, visits = pages.Count, unloads,
-                        pagesAlive = Alive(pages), modelsAlive = Alive(models), cardsAlive = Alive(cards),
-                        plainAlive = Alive(plainCards), hoverAlive = Alive(hoverCards),
-                        subAlive = Alive(subCards), subHoverAlive = Alive(subHoverCards),
-                        survivors = Enumerable.Range(0, pages.Count).Where(i => pages[i].TryGetTarget(out _)).ToArray(),
-                        pauseMs = (GC.GetTotalPauseDuration() - start).TotalMilliseconds,
-                        managed = GC.GetTotalMemory(false), workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64
-                    });
+                        var next = new Button { Content = "下一页" };
+                        nextFrame.Content = next;
+                        await LayoutAsync(next);
+                        await UntilAsync(() => next.IsLoaded);
+                        Require(next.Focus(FocusState.Programmatic), "离树后焦点未能转给下个控件");
+                        for (var round = 4; round <= 6; round++) await MeasureAsync(library, batch, round);
+                    }
+                    finally { ClearAndRemoveProbeFrame(nextFrame, null); }
                 }
                 await WritePerformanceEvidenceAsync("performance-lifetime.json", new
                 {
                     forcedGc = true, realNetwork = false, reads, fixture.Actions.Plays, readings
                 });
             }
-            if (!library)
+            if (library)
             {
+                Require(attachedAfterEviction == 0, $"淘汰后仍有 {attachedAfterEviction} 面卡墙持有源集合");
+                Require(Alive(detailPages) == 0 && Alive(detailModels) == 0,
+                    $"切库后仍有 {Alive(detailPages)} 个已卸载详情页、{Alive(detailModels)} 个模型存活");
+                Require(Alive(unmounted) == 0 && Alive(pages) == 0 && Alive(models) == 0 && Alive(cards) == 0,
+                    $"{unloads} 次库页卸载后存活 {Alive(pages)} 页、{Alive(models)} 个模型、{Alive(cards)} 张卡片，另有 {Alive(unmounted)} 个未上树页面存活");
+            }
+            else
+            {
+                // 焦点已交给下一个控件。既检查此时的释放，又保留弱引用到完成切库后复查。
                 Require(Alive(pages) == 0 && Alive(models) == 0,
                     $"{unloads} 次详情卸载后仍有 {Alive(pages)} 页、{Alive(models)} 个模型存活");
+                detailPages.AddRange(pages);
+                detailModels.AddRange(models);
                 Require(Alive(plainCards) == 0, $"独立卡片离树后仍有 {Alive(plainCards)} 张存活");
                 Require(Alive(subCards) == 0 && Alive(hoverCards) == 0 && Alive(subHoverCards) == 0,
                     $"离树后订阅卡 {Alive(subCards)}、悬停过的媒体卡 {Alive(hoverCards)}、悬停过的订阅卡 {Alive(subHoverCards)} 张存活");
@@ -94,6 +103,30 @@ internal sealed partial class ShellNavigationProbe
         Require(fixture.Actions.Plays == 0 && reads > 0, "离树检查发生起播或未读取匿名数据");
 
         static int Alive(List<WeakReference<object>> references) => references.Count(reference => reference.TryGetTarget(out _));
+
+        async Task MeasureAsync(bool isLibrary, int group, int round)
+        {
+            await Task.Delay(round <= 3 ? 100 : 500);
+            var start = GC.GetTotalPauseDuration();
+            await Task.Run(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            });
+            process.Refresh();
+            readings.Add(new
+            {
+                page = isLibrary ? "library" : "detail", batch = group, round, visits = pages.Count, unloads,
+                pagesAlive = Alive(pages), modelsAlive = Alive(models), cardsAlive = Alive(cards),
+                plainAlive = Alive(plainCards), hoverAlive = Alive(hoverCards),
+                subAlive = Alive(subCards), subHoverAlive = Alive(subHoverCards),
+                unmountedAlive = Alive(unmounted), attachedAfterEviction,
+                detailPagesAlive = Alive(detailPages), detailModelsAlive = Alive(detailModels),
+                survivors = Enumerable.Range(0, pages.Count).Where(i => pages[i].TryGetTarget(out _)).ToArray(),
+                pauseMs = (GC.GetTotalPauseDuration() - start).TotalMilliseconds,
+                managed = GC.GetTotalMemory(false), workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64
+            });
+        }
 
         async Task ShowCardAsync(bool hover, bool subscription, List<WeakReference<object>> targets)
         {
@@ -105,7 +138,8 @@ internal sealed partial class ShellNavigationProbe
                 card.Height = 320;
                 frame.Content = card;
                 await LayoutAsync(card);
-                Require(card.IsLoaded, "独立卡片没有上树");
+                // 有尺寸不代表 Loaded 已派发，计时器测试必须在真正上树后开始。
+                await UntilAsync(() => card.IsLoaded);
                 if (hover)
                 {
                     // 单独隔离计时器引用，避免动系统指针。触发、取消和迟到 Tick 由指针夹具另测。
@@ -125,12 +159,15 @@ internal sealed partial class ShellNavigationProbe
         async Task VisitAsync(bool library)
         {
             var frame = AddProbeFrame();
-            frame.CacheSize = 0;
+            var scenario = library ? pages.Count % 4 : 0;
+            frame.CacheSize = scenario == 0 ? 0 : 2;
+            Page page;
             try
             {
-                Page page;
                 if (library)
                 {
+                    // 构造后未上树也不能靠 Loaded/Unloaded 才能解除计时器对页面的持有。
+                    if (pages.Count % 4 == 0) unmounted.Add(new(new LibraryPage()));
                     var request = fixture.LibraryRoot("匿名片库", "lifetime-library", "movies", fixture.Session.Capture());
                     Require(frame.Navigate(typeof(LibraryPage), request), "离树检查媒体库导航失败");
                     var grid = (LibraryPage)frame.Content;
@@ -138,6 +175,46 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(grid);
                     var card = Descendants(grid).OfType<PosterCard>().First(item => item.IsLoaded && item.ActualWidth > 0);
                     cards.Add(new(card));
+                    var wall = Get<ItemsView>(grid, "CardWall");
+                    Require(ReferenceEquals(wall.ItemsSource, grid.ViewModel.Cards), "卡墙没有连接当前集合");
+                    if (scenario == 1)
+                    {
+                        ResizeProbeClient(900, 800);
+                        var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(grid, "_gridResize");
+                        await UntilAsync(() => grid.ActualWidth < 1000 && !timer.IsRunning);
+                        ResizeProbeClient(1280, 800);
+                        await UntilAsync(() => grid.ActualWidth > 1000 && !timer.IsRunning);
+                    }
+                    if (scenario == 2)
+                    {
+                        await ScrollProbeAsync(wall.ScrollView!, 320);
+                        Require(wall.ScrollView!.VerticalOffset > 1, "未滚动到缓存淘汰区间");
+                    }
+                    if (scenario >= 2)
+                    {
+                        var left = false;
+                        void MarkLeft(object sender, RoutedEventArgs args) => left = true;
+                        grid.Unloaded += MarkLeft;
+                        Require(frame.Navigate(typeof(Page), null, new SuppressNavigationTransitionInfo()), "离开媒体库失败");
+                        await UntilAsync(() => left && !grid.IsLoaded);
+                        grid.Unloaded -= MarkLeft;
+                        if (scenario == 3)
+                        {
+                            Require(ReferenceEquals(wall.ItemsSource, grid.ViewModel.Cards), "热返回前提前卸下卡墙");
+                            frame.GoBack(new SuppressNavigationTransitionInfo());
+                            await LayoutAsync(grid);
+                            await UntilAsync(() => grid.IsLoaded && card.IsLoaded);
+                            Require(ReferenceEquals(frame.Content, grid) && grid.IsLoaded && card.IsLoaded && card.Card is not null
+                                && Descendants(wall).OfType<PosterCard>().Contains(card), "热返回重建了原页面或可见卡片");
+                            if (pages.Count == 3)
+                            {
+                                frame.CacheSize = 0;
+                                frame.CacheSize = 2;
+                                Require(ReferenceEquals(wall.ItemsSource, grid.ViewModel.Cards) && card.IsLoaded,
+                                    "缓存回调仍影响正在显示的卡墙");
+                            }
+                        }
+                    }
                     page = grid;
                     models.Add(new(grid.ViewModel));
                 }
@@ -158,11 +235,28 @@ internal sealed partial class ShellNavigationProbe
                     models.Add(new(movie.ViewModel));
                 }
                 pages.Add(new(page));
-                page.Unloaded += Unloaded;
+                if (scenario == 2) unloads++;
+                else page.Unloaded += Unloaded;
+                if (scenario == 3)
+                {
+                    Require(frame.Navigate(typeof(Page), null, new SuppressNavigationTransitionInfo()), "热返回后再次离开媒体库失败");
+                    await UntilAsync(() => unloads == pages.Count && !page.IsLoaded);
+                }
             }
             finally
             {
                 ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
+                frame.CacheSize = 0;
+                frame.CacheSize = 2;
+                frame.ForwardStack.Clear();
+            }
+            if (page is LibraryPage detached)
+            {
+                // 原生 IsLoaded 会在派发 Unloaded 之前变为 false，清源断言须等该次事件已经交付。
+                await UntilAsync(() => unloads == pages.Count && !detached.IsLoaded);
+                var wall = Get<ItemsView>(detached, "CardWall");
+                // 记下每次未断开的源，整组取证后再判失败，便于和修复前的同一批输入比较。
+                if (wall.ItemsSource is not null) attachedAfterEviction++;
             }
         }
 
