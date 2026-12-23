@@ -16,7 +16,7 @@
 - 匿名剧集种子：检查台选择「剧集详情」，AutomationId: `InspectDetail`。
 - 匿名单集种子：检查台选择「单集文件」，AutomationId: `InspectFile`。两者定义在[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。
 - 正式详情操作按钮 AccessibleName: `更多`，见 [DetailPage](../../../../src/Momoka.Shell/Views/DetailPage.xaml)。
-- MoviePilot 订阅详情从订阅列表的详情入口进入。匿名检查台的「MP 订阅操作」使用 AutomationId: `InspectMoviePilotJourney`，由[匿名服务](../../../../src/Momoka.Shell/ShellNavigationProbe.MoviePilotJourney.cs)提供「漫长的旅途」。[订阅详情](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml)的菜单入口为 AccessibleName: `搜索资源` 和 AccessibleName: `更多`。
+- MoviePilot 订阅详情从订阅列表的详情入口进入。匿名检查台的「MP 订阅详情」使用 AutomationId: `InspectMoviePilotDetail`，通过[匿名服务](../../../../src/Momoka.Shell/ShellNavigationProbe.MoviePilotJourney.cs)打开「漫长的旅途」第一季。[订阅详情](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.xaml)的菜单入口为 AccessibleName: `搜索资源` 和 AccessibleName: `更多`。
 
 ## Driving it with Computer Use
 
@@ -29,11 +29,11 @@ Preconditions:
 - **菜单取消。** 在详情局部树中找到唯一的「更多」按钮，点击并刷新，保存菜单确实出现的树和截图；执行 `sky.press_key({window: targetWindow, key: "Escape"})` 并刷新。要求菜单消失、原详情标题和季集区域仍在。
 - **单集。** 使用新观察定位 `InspectFile` 并点击，刷新；要求出现「离线单集 a」对应的单集详情及可用的文件信息状态。若夹具无媒体源导致文件区域为空，记录所缺前提，不把空区域当作已验证的多版本或音轨选择。
 - **返回。** 另用带真实导航历史的匿名流程从明确详情操作进入，之后触发实际返回按钮或 `Alt+Left`，核对原列表词、标签及滚动状态。局部种子直接挂页，没有可供断言的 Shell 历史，因此本地图种子不满足此子功能。
-- **MoviePilot 订阅详情。** 从匿名订阅列表打开「漫长的旅途」，检查封面右侧的入库徽标。打开订阅选季，先点右上角关闭，再重开点底部取消。两次均应留在原页，其他按钮持续可用。打开「搜索资源」核对标题、IMDb 和「搜索字幕」，选择「搜索字幕」后取消选站。再点操作排末尾的横三点，核对管理菜单可关闭。记录打开和关闭时的页面。
+- **MoviePilot 订阅详情。** 选择「MP 订阅详情」，等页面显示「漫长的旅途」，检查封面右侧的入库徽标。打开订阅选季，先点右上角关闭，再重开点底部取消。两次均应留在原页，其他按钮持续可用。打开「搜索资源」核对标题、IMDb 和「搜索字幕」，选择「搜索字幕」后取消选站。再点操作排末尾的横三点，核对管理菜单可关闭。记录打开和关闭时的页面。
 
 ## Gotchas
 
-- 「MP 订阅操作」的媒体库没有可播放条目。使用 `moviepilot-subscription-detail` 匿名分区检查封面在左，右侧徽标与封面顶边对齐，播放键与封面底边对齐，以及取消时是否短暂刷新。另用 `moviepilot` 分区核对零入库和字幕结果。不要将程序内探针记为人工输入或真实播放。
+- 「MP 订阅操作」从搜索页开始。「MP 订阅详情」直接打开详情，收起检查台其他按钮并保留「结束检查」。两者的媒体库都没有可播放条目。使用 `moviepilot-subscription-detail` 匿名分区检查封面在左，右侧徽标与封面顶边对齐，播放键与封面底边对齐，以及取消时是否短暂刷新。另用 `moviepilot` 分区核对零入库和字幕结果。不要将程序内探针记为人工输入或真实播放。
 - 匿名 `Series()` 与 `Episode()` 只提供基本数据，详细元数据、多音轨、多版本、长简介和预告未必具备。缺失前提应报告未验证。
 - 查看菜单与取消没有验证任何写入。任何真实媒体播放或服务器写入仍需相应当次授权。
 - 「更多」可能在不同版式出现多个实例；从当前可见详情区域和实际控件角色确认唯一目标，不能复用其他页面的索引。

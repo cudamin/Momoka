@@ -331,6 +331,22 @@ internal sealed partial class ShellNavigationProbe
         Add("InspectNarrow", "窄窗口", () => { ResizeInspect(1000, 880); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectWide", "宽窗口", () => { ResizeInspect(1420, 900); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectMoviePilotJourney", "MP 订阅操作", async () => moviePilotJourney = await InspectMoviePilotJourneyAsync(frame));
+        Add("InspectMoviePilotDetail", "MP 订阅详情", async () =>
+        {
+            // 窄窗下按钮可能挤掉正文的全部高度，必须在等待 Shell 布局之前腾出空间。
+            var hidden = controls.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible
+                && AutomationProperties.GetAutomationId(button) != "InspectDone").ToArray();
+            foreach (var button in hidden) button.Visibility = Visibility.Collapsed;
+            try
+            {
+                moviePilotJourney = await InspectMoviePilotJourneyAsync(frame, openDetail: true);
+            }
+            catch (Exception error)
+            {
+                foreach (var button in hidden) button.Visibility = Visibility.Visible;
+                Diagnostics.Log.Error("probe", "MP 订阅详情检查台启动失败：" + error);
+            }
+        });
         Add("InspectMoviePilotSnapshot", "记录 MP 状态", () => { moviePilotJourney?.Capture(); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectMoviePilotMediaManagement", "MP 媒体管理", InspectMediaManagementAsync);
         AddCheck("InspectHomeFold", "首页季集文字裁切上移", HomeFoldThresholdAsync);

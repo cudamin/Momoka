@@ -132,6 +132,14 @@ internal static class Program
                     using var client = new MoviePilotClient(fixture.Handler);
                     using var service = new MoviePilotService(client, credentials, settings);
                     Check(await service.RefreshAvailabilityAsync());
+                    var series = (await service.SubscriptionsAsync(CancellationToken.None))
+                        .Single(item => item.IsSeries && item.Media.Season == 1);
+                    Check(service.IsCurrentSubscription(series));
+                    Equal("4", series.Media.MediaId);
+                    var files = await service.SubscriptionFilesAsync(series, CancellationToken.None);
+                    Equal(1, files.LibraryCount);
+                    Check(files.Episodes.Count > files.LibraryCount);
+                    Equal(0, fixture.WriteCount);
                     var found = await service.SearchAsync("漫长的旅途", CancellationToken.None);
                     var media = found.First(item => item.Type == "电视剧");
                     var detail = await service.MediaDetailAsync(media, CancellationToken.None);
@@ -181,12 +189,28 @@ internal static class Program
             {
                 var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.MoviePilotJourney.cs"));
                 var inspect = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));
-                Check(source.Contains("shell.Attach(new MoviePilotJourneyServices", StringComparison.Ordinal));
+                Check(source.Contains("shell.Attach(new MoviePilotJourneyServices(fixture.Services, actions))", StringComparison.Ordinal));
+                Check(source.Contains("actions.OpenMoviePilotMedia(series.Media, series)", StringComparison.Ordinal));
+                Check(source.Contains("else shell.OpenSearch();", StringComparison.Ordinal));
                 Check(source.Contains("Navigation.OpenMoviePilotMedia(media, subscription)", StringComparison.Ordinal));
                 Check(source.Contains("detail.ViewModel.AttachPlayback(null", StringComparison.Ordinal));
                 Check(!source.Contains("AttachWindow(", StringComparison.Ordinal));
                 Check(inspect.Contains("await InspectMoviePilotJourneyAsync(frame)", StringComparison.Ordinal));
+                Check(inspect.Contains("await InspectMoviePilotJourneyAsync(frame, openDetail: true)", StringComparison.Ordinal));
+                Check(inspect.Contains("GetAutomationId(button) != \"InspectDone\"", StringComparison.Ordinal));
                 Check(inspect.Contains("moviePilotJourney?.Dispose()", StringComparison.Ordinal));
+                return Task.CompletedTask;
+            }
+            ));
+            tests.Add(("窄窗口先给订阅详情腾出空间，启动失败恢复检查台", () =>
+            {
+                var inspect = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));
+                var start = inspect.IndexOf("Add(\"InspectMoviePilotDetail\"", StringComparison.Ordinal);
+                var entry = inspect[start..inspect.IndexOf("Add(\"InspectMoviePilotSnapshot\"", start, StringComparison.Ordinal)];
+                var hide = entry.IndexOf("button.Visibility = Visibility.Collapsed", StringComparison.Ordinal);
+                var open = entry.IndexOf("await InspectMoviePilotJourneyAsync", StringComparison.Ordinal);
+                var restore = entry.IndexOf("button.Visibility = Visibility.Visible", StringComparison.Ordinal);
+                Check(hide >= 0 && hide < open && open < restore);
                 return Task.CompletedTask;
             }
             ));

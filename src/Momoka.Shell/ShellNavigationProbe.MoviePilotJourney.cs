@@ -14,7 +14,7 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>供真实鼠标／键盘操作的完整 Shell。业务页面和返回栈照常运行，网络与播放停在匿名边界。</summary>
-    private async Task<MoviePilotJourneySession> InspectMoviePilotJourneyAsync(Frame host)
+    private async Task<MoviePilotJourneySession> InspectMoviePilotJourneyAsync(Frame host, bool openDetail = false)
     {
         var transport = new MoviePilotJourneyServer { Poster = await FixtureImageAsync(400, 600) };
         var fixture = CreateFixture(transport);
@@ -34,15 +34,24 @@ internal sealed partial class ShellNavigationProbe
                     : path.EndsWith("/Items", StringComparison.Ordinal) || path.EndsWith("/Episodes", StringComparison.Ordinal)
                         ? Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }) : FakeTransport.Standard(request));
             };
-            await ConnectMoviePilotAsync(fixture);
-            shell.Attach(new MoviePilotJourneyServices(fixture.Services, new MoviePilotJourneyActions(shell)));
+            var service = await ConnectMoviePilotAsync(fixture);
+            var actions = new MoviePilotJourneyActions(shell);
+            shell.Attach(new MoviePilotJourneyServices(fixture.Services, actions));
             session.Attached = true;
             Field(shell, "_window", _window);
             if (host.Content is IShellContent previous) previous.Release();
             host.Content = shell;
             await LayoutAsync(shell);
             await (Task)Call(shell, "EnterShellAsync")!;
-            shell.OpenSearch();
+            if (openDetail)
+            {
+                var subscriptions = await service.SubscriptionsAsync(CancellationToken.None);
+                var series = subscriptions.Single(item => item.IsSeries && item.Media.Season == 1);
+                actions.OpenMoviePilotMedia(series.Media, series);
+                await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionPage
+                { ViewModel.IsReady: true, MediaViewModel.CanInteract: true });
+            }
+            else shell.OpenSearch();
             await LayoutAsync(shell);
             session.Capture();
             return session;
