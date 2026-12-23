@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Microsoft.UI.Xaml.Data;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -27,8 +28,37 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         Bindings.Update();
     }
 
+    private double MeasureRowHeight(IReadOnlyList<MoviePilotResourceRow> rows)
+    {
+        if (rows.Count == 0) return MoviePilotResourceBrowserViewModel.CompactCardHeight;
+        // 复用实际主题字体。一次换批只量每种字样一次，避免逐字符猜测中英文宽度。
+        var tag = new TextBlock { Style = (Style)Resources["ResourceTagText"] };
+        var label = new TextBlock { Style = (Style)Application.Current.Resources["EgCaptionStyle"] };
+        var widths = new Dictionary<(string, bool), double>();
+        return MoviePilotResourceBrowserViewModel.GridRowHeight(rows, (text, plain) =>
+        {
+            if (widths.TryGetValue((text, plain), out var width)) return width;
+            var block = plain ? label : tag;
+            block.Text = text;
+            block.Measure(new Windows.Foundation.Size(MoviePilotResourceBrowserViewModel.TagLineWidth, double.PositiveInfinity));
+            return widths[(text, plain)] = block.DesiredSize.Width;
+        });
+    }
+
     private static Visibility AscendingIconVisibility(bool descending) => descending ? Visibility.Collapsed : Visibility.Visible;
     private static Visibility DescendingIconVisibility(bool descending) => descending ? Visibility.Visible : Visibility.Collapsed;
+
+    // 文字完整时沿用整卡操作提示。被复用的格子可能从一段省略文字直接换到另一段，不能缓存旧原文。
+    private void OnCardTextTrimmedChanged(object sender, object args)
+    {
+        var block = (TextBlock)sender;
+        if (!block.IsTextTrimmed) block.ClearValue(ToolTipService.ToolTipProperty);
+        else block.SetBinding(ToolTipService.ToolTipProperty, new Binding
+        {
+            RelativeSource = new RelativeSource { Mode = RelativeSourceMode.Self },
+            Path = new PropertyPath(nameof(TextBlock.Text))
+        });
+    }
 
     // 只在同一张卡收到「已加入下载」回执时强调一次。首屏回填、换卡、回收均直接呈现绑定的状态。
     private void OnDownloadStatusLoaded(object sender, RoutedEventArgs args)

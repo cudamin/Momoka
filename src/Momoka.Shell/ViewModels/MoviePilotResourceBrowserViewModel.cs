@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
+using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -56,8 +57,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
     internal const int CompactCardHeight = 184;
-    private const int FullCardHeight = 364;
-    [ObservableProperty] public partial double GridRowHeight { get; private set; } = FullCardHeight;
+    // 整批结果决定统一行高，筛选或换排序时不可改用当前屏幕上的几张卡。
+    internal IReadOnlyList<MoviePilotResourceRow> UnfilteredRows => _all;
     public ObservableCollection<MoviePilotResourceGroup> Groups { get; } = [];
     public ObservableCollection<string> Labels { get; } = [AllLabels];
     public ObservableCollection<string> Seasons { get; } = [AllSeasons];
@@ -205,41 +206,41 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         OnPropertyChanged(nameof(UnmappedRecommendationCount));
     }
 
-    // 卡片按同一批最高的一张排版。基础高度容纳两行片名、一行规格和带按钮的底栏。
-    // 其余行按模板行高、最多行数和 6 DIP 间隔预留，规格每多一行占 20 + 4 DIP。
-    private static double CardHeight(MoviePilotResourceRow row)
+    // 最窄卡内宽 236 - 2×14。与模板的 WrapRow 使用同一换行容差。
+    internal const double TagLineWidth = 236 - 2 * 14;
+
+    // 只测规格，不在滚动或换列时逐张测量资源卡。
+    internal static double GridRowHeight(IReadOnlyList<MoviePilotResourceRow> rows, Func<string, bool, double> measure)
     {
         var height = CompactCardHeight;
-        if (row.SeasonEpisodeVisibility == Visibility.Visible) height += 26;
-        if (row.ReleaseTitleVisibility == Visibility.Visible) height += 38;
-        if (row.DescriptionVisibility == Visibility.Visible) height += 52;
-        if (row.LabelsVisibility == Visibility.Visible) height += 22;
-        var lines = TagLines(row);
-        // 三行常规规格以内沿用原来的完整卡高度，超出的长标签仍要给每一行留位。
-        if (lines >= 3) return Math.Min(height + 48, FullCardHeight) + (lines - 3) * 24;
-        return lines == 2 ? height + 24 : height;
-    }
-
-    private static int TagLines(MoviePilotResourceRow row)
-    {
-        // 最窄格内宽 236 - 2×14 = 208。两枚各 7 个全角字的标签连内边距与间隔共 192，
-        // 较长的值按独占一行预留。与模板保持相同次序，隐藏的版本不参与换行。
-        ReadOnlySpan<string> tags = [row.WebSource, row.ResourceType, row.Resolution, row.VideoCodec,
-            row.EditionVisibility == Visibility.Visible ? row.Edition : "", row.ReleaseGroup, row.ResourceEffect,
-            row.HitAndRunVisibility == Visibility.Visible ? "HR" : ""];
-        var lines = 0;
-        var roomForShortTag = false;
-        foreach (var tag in tags)
+        foreach (var row in rows)
         {
-            if (tag.Length == 0) continue;
-            if (roomForShortTag && tag.Length <= 7) roomForShortTag = false;
-            else
+            // 基础高度含两行标题、一行规格、站点、日期和带操作按钮的底栏。
+            var card = CompactCardHeight;
+            if (row.SeasonEpisodeVisibility == Visibility.Visible) card += 24;
+            if (row.ReleaseTitleVisibility == Visibility.Visible) card += 78;
+            else if (row.TitleMaxLines > 2) card += 42;
+            if (row.DescriptionVisibility == Visibility.Visible) card += 42;
+            ReadOnlySpan<string> tags = [row.WebSource, row.Edition,
+                row.ResourceTypeVisibility == Visibility.Visible ? row.ResourceType : "", row.Resolution, row.VideoCodec,
+                row.ReleaseGroup, row.EffectVisibility == Visibility.Visible ? row.ResourceEffect : "",
+                row.HitAndRunVisibility == Visibility.Visible ? "HR" : "", row.LabelsText];
+            var used = 0d;
+            for (var i = 0; i < tags.Length; i++)
             {
-                lines++;
-                roomForShortTag = tag.Length <= 7;
+                if (tags[i].Length == 0) continue;
+                var plain = i == tags.Length - 1;
+                var width = measure(tags[i], plain) + (plain ? 0 : 10);
+                if (used > 0 && used + width > TagLineWidth + WrapLayout.Slack)
+                {
+                    card += 24; // 20 DIP 标签和 4 DIP 行距
+                    used = 0;
+                }
+                used += width + 4;
             }
+            height = Math.Max(card, height);
         }
-        return lines;
+        return height;
     }
 
     private void RefreshResults(bool resetFilters)
@@ -247,8 +248,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         _suppressFilterChanged++;
         try
         {
-            // 只在换批、续页时判断，避免筛选或排序让整张网格反复跳动。
-            GridRowHeight = _all.Count == 0 ? FullCardHeight : _all.Max(CardHeight);
+            OnPropertyChanged(nameof(UnfilteredRows));
             // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
             // 展开状态与列表里正在使用的组引用都不会丢。
             _groups.Clear();

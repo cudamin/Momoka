@@ -73,6 +73,7 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public string DisplayTitle => Resource.DisplayTitle;
     public Visibility ReleaseTitleVisibility => string.Equals(DisplayTitle.Trim(), Title.Trim(), StringComparison.Ordinal)
         ? Visibility.Collapsed : Visibility.Visible;
+    public int TitleMaxLines => ReleaseTitleVisibility == Visibility.Collapsed && Title.Length > 28 ? 4 : 2;
     public string SeasonEpisode => Resource.SeasonEpisode ?? "";
     public string Seeders => $"↑ {Resource.Seeders}";
     public string Peers => $"↓ {Resource.Peers}";
@@ -89,12 +90,28 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public Visibility SeasonEpisodeVisibility => Show(SeasonEpisode);
     public Visibility ResolutionVisibility => Show(Resolution);
     public Visibility VideoVisibility => Show(VideoCodec);
-    public Visibility EditionVisibility => string.Equals(Edition.Trim(), ResourceType.Trim(), StringComparison.OrdinalIgnoreCase)
-        ? Visibility.Collapsed : Show(Edition);
+    public Visibility EditionVisibility => Show(Edition);
     public Visibility GroupVisibility => Show(ReleaseGroup);
-    public Visibility ResourceTypeVisibility => Show(ResourceType);
+    public Visibility ResourceTypeVisibility => ShowSupplement(ResourceType);
     public Visibility WebSourceVisibility => Show(WebSource);
-    public Visibility EffectVisibility => Show(ResourceEffect);
+    public Visibility EffectVisibility => ShowSupplement(ResourceEffect);
+
+    // 质量可能已含完整类型或特效（如 WEB-DL DV）。只省去相同词，保留 HDR 与 HDR10 之类的区别。
+    private Visibility ShowSupplement(string value)
+    {
+        var term = value.AsSpan().Trim();
+        if (term.IsEmpty) return Visibility.Collapsed;
+        var edition = Edition.AsSpan();
+        for (var i = 0; i <= edition.Length - term.Length; i++)
+        {
+            if (i > 0 && !char.IsWhiteSpace(edition[i - 1])) continue;
+            var end = i + term.Length;
+            if ((end == edition.Length || char.IsWhiteSpace(edition[end])) &&
+                edition[i..end].Equals(term, StringComparison.OrdinalIgnoreCase)) return Visibility.Collapsed;
+        }
+        return Visibility.Visible;
+    }
+
     public Visibility HitAndRunVisibility => Resource.HitAndRun ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DetailsVisibility => CanOpenDetails ? Visibility.Visible : Visibility.Collapsed;
     private static Visibility Show(string value) => value.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

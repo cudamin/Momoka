@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.WinUI.Controls;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
@@ -56,6 +57,7 @@ internal sealed partial class ShellNavigationProbe
         await ConnectMoviePilotAsync(fixture);
         await WithProbeFrameAsync(async frame =>
         {
+            ThemeHost.Register(frame);
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAtClientSizeAsync(page, 1040, 880);
@@ -66,20 +68,105 @@ internal sealed partial class ShellNavigationProbe
             var list = Get<ItemsView>(browser, "ResourceList");
             var rows = browser.ViewModel.Rows;
             Require(rows.Count == 3 && rows[2].MoreCount == 1, "匿名发布没有按原名和体积归组");
-            foreach (var width in new[] { 1040, 600, 360 })
-            {
-                await LayoutAtClientSizeAsync(page, width, 880);
-                var card = Descendants(list).OfType<Grid>().Where(c => c.Name == "ResourceCard" && c.ActualHeight > 0
-                    && Bounds(c, list).Bottom > 1).OrderBy(c => Bounds(c, list).Top).ThenBy(c => Bounds(c, list).Left).First();
-                var labels = Descendants(card).OfType<TextBlock>().Where(t => t.ActualHeight > 0 && t.Visibility == Visibility.Visible).ToArray();
-                await SaveProbeScreenAsync($"search-release-{width}-screen.png");
-                Require(labels.Any(t => t.Text == title) && labels.Any(t => t.Text == rows[0].Title)
-                    && labels.Any(t => t.Text == subtitle), $"{width} 未同时显示识别片名、原发布名和识别副标题");
-            }
             Require(rows[1].Description == description && rows[2].Description.StartsWith("海边来信", StringComparison.Ordinal),
                 "站点原始描述丢失，或错误覆盖了识别副标题");
+            var log = new StringBuilder();
+            foreach (var width in new[] { 600, 360, 548, 800, 1040 })
+            {
+                await LayoutAtClientSizeAsync(page, width, 880);
+                var labels = CheckCard(width, rows[0]);
+                Require(labels.Any(t => t.Text == title) && labels.Any(t => t.Text == rows[0].Title)
+                    && labels.Any(t => t.Text == subtitle), $"{width} 未同时显示识别片名、原发布名和识别副标题");
+                Require(labels.Any(t => t.Text == "WEB-DL DV") && !labels.Any(t => t.Text is "WEB-DL" or "DV"),
+                    $"{width} 质量与类型或特效重复显示");
+                await SaveProbeScreenAsync($"search-release-{width}-screen.png");
+            }
+            var originalTheme = ThemeHost.Current;
+            try
+            {
+                foreach (var theme in UiThemes.All)
+                {
+                    ThemeHost.Apply(theme);
+                    await CaptureThemeAsync(theme.Id);
+                }
+                ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = ThemeHost.TransparencyEnabled });
+                await CaptureThemeAsync("light");
+            }
+            finally
+            {
+                ThemeHost.Apply(originalTheme);
+                frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            }
+
+            async Task CaptureThemeAsync(string id)
+            {
+                var current = ThemeHost.Current;
+                frame.Background = new SolidColorBrush(ThemeHost.ToColor(current.Colors.Window));
+                await LayoutAsync(page);
+                var tag = CheckCard(1040, rows[0]).Single(t => t.Text == "WEB-DL DV");
+                Require(tag.Foreground is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(current.Colors.AccentHover),
+                    $"{id} 切换后资源标签未跟随当前主题文字色");
+                log.AppendLine($"theme={id} dark={current.IsDark} raster={page.XamlRoot.RasterizationScale}");
+                await SaveProbeScreenAsync($"search-release-{id}-screen.png");
+            }
+
+            server.ResourceResults = Enumerable.Range(0, 8).Select(i => (object)new
+            {
+                torrent_info = new
+                {
+                    title = $"A Summer Letter Sent To A Distant Place In The Middle Of A Very Long Season S01E{i + 1:00} 2026 NF WEB-DL 2160p DDP5.1 H.265 Atmos HDR10 - ReleaseGroup",
+                    description = i == 0 ? subtitle + subtitle : i == 1 ? description : null,
+                    site_name = "站点甲 · 站点名字非常长需要检查省略", page_url = "https://site.invalid/details",
+                    size = 33554432000, pubdate = "2026-10-20 12:00", seeders = 812, peers = 28, downloadvolumefactor = 0, uploadvolumefactor = 2,
+                    labels = i == 0 ? new[] { "中字", "简繁字幕", "内封双语", "官方", "HDR10", "Dolby Vision" } : null
+                },
+                meta_info = new
+                {
+                    name = i == 2 ? null : "夏天有人来信吗？海边来信与夏日回忆的特别篇", season_episode = $"S01E{i + 1:00}",
+                    edition = "WEB-DL", resource_type = "WEB-DL", resource_effect = "HDR10", resource_team = "发布组", web_source = "Netflix",
+                    video_encode = "H.265", resource_pix = "2160p"
+                }
+            }).ToArray();
+            await page.SubmitSearchAsync("长片名与长说明");
+            foreach (var width in new[] { 800, 1040, 600 })
+            {
+                await LayoutAtClientSizeAsync(page, width, 880);
+                await SaveProbeScreenAsync($"search-stress-{width}-screen.png");
+                var labels = CheckCard(width, rows[0]);
+                Require(labels.Single(t => t.Text == rows[0].Description).IsTextTrimmed,
+                    $"{width} 超长描述没有按可见空间省略");
+            }
+            await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "search-release.txt"), log.ToString());
+
+            TextBlock[] CheckCard(int width, MoviePilotResourceRow first)
+            {
+                var card = FirstResourceCard(list);
+                var labels = ResourceCardLabels(card);
+                var footer = card.Children.OfType<Grid>().Single(child => Grid.GetRow(child) == 1);
+                var end = Bounds(footer, card).Top;
+                var last = labels.Single(t => t.Text == first.LabelsText);
+                var gap = end - Bounds(last, card).Bottom;
+                Require(gap >= 4 && labels.Any(t => t.Text == first.SizeText), $"{width} 规格压入底栏或体积消失，余量 {gap:0.#}");
+                var fields = new[] { first.DisplayTitle, first.Title, first.Description, first.SiteName, first.LabelsText };
+                foreach (var text in fields)
+                {
+                    var label = labels.Single(t => t.Text == text);
+                    var tip = ToolTipService.GetToolTip(label);
+                    Require(label.IsTextTrimmed ? Equals(tip, text) : tip is null,
+                        $"{width} 正文提示与实际省略状态不符，字段 {Array.IndexOf(fields, text)}，省略={label.IsTextTrimmed}");
+                }
+                log.AppendLine($"{width} card={Bounds(card, list)} footerGap={gap:0.#} trimmed={labels.Count(t => t.IsTextTrimmed)}");
+                return labels;
+            }
         }, restoreWindow: true);
     }
+
+    private static Grid FirstResourceCard(ItemsView list) => Descendants(list).OfType<Grid>()
+        .Where(c => c.Name == "ResourceCard" && c.ActualHeight > 0 && Bounds(c, list).Bottom > 1)
+        .OrderBy(c => Bounds(c, list).Top).ThenBy(c => Bounds(c, list).Left).First();
+
+    private static TextBlock[] ResourceCardLabels(Grid card) => Descendants(card).OfType<TextBlock>()
+        .Where(t => t.ActualHeight > 0 && t.Visibility == Visibility.Visible).ToArray();
 
     private async Task ResourceGridResizeAsync()
     {
@@ -125,9 +212,8 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAtClientSizeAsync(page, width, 880);
                     await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 0.5);
-                    var card = Descendants(list).OfType<Grid>().Where(c => c.Name == "ResourceCard" && c.ActualHeight > 0
-                        && Bounds(c, list).Bottom > 1).OrderBy(c => Bounds(c, list).Top).ThenBy(c => Bounds(c, list).Left).First();
-                    var labels = Descendants(card).OfType<TextBlock>().Where(t => t.ActualHeight > 0 && t.Visibility == Visibility.Visible).ToArray();
+                    var card = FirstResourceCard(list);
+                    var labels = ResourceCardLabels(card);
                     Require(labels.Any(t => t.Text == "S01E31") && Math.Abs(Bounds(card, list).Top) <= 1,
                         $"{width} 换列后第 31 项离开左上角，首项 {labels.First().Text}");
                     var tag = labels.Single(t => t.Text == codec);
@@ -135,8 +221,39 @@ internal sealed partial class ShellNavigationProbe
                     Require(Bounds(tag, card).Bottom <= Bounds(footer, card).Top, $"{width} 末行规格压入底栏");
                 }
                 await SaveProbeScreenAsync(longTags ? "search-grid-long-screen.png" : "search-grid-short-screen.png");
+                if (!longTags) await CaptureResourceReflowAsync(list);
             }
         }, restoreWindow: true);
+    }
+
+    private async Task CaptureResourceReflowAsync(ItemsView list)
+    {
+        var window = _window!;
+        var topMost = window.TopMost;
+        var frames = new List<CompositionPlaybackProbe.MotionScreenFrame>();
+        try
+        {
+            window.TopMost = true;
+            await WaitForDiagnosticsFrameAsync();
+            foreach (var width in new[] { 548, 547, 546, 545, 544, 543, 542, 541, 540, 539, 540, 544, 548 })
+            {
+                ResizeProbeClient(width, 880);
+                await WaitForDiagnosticsFrameAsync();
+                RequireIslandMatchesClient();
+                frames.Add(CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Environment.TickCount64, null));
+            }
+            await LayoutAsync(list);
+            frames.Add(CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Environment.TickCount64, null));
+            Require(ResourceCardLabels(FirstResourceCard(list)).Any(label => label.Text == "S01E31"),
+                "快速跨列返回后丢失滚动锚点");
+        }
+        finally { window.TopMost = topMost; }
+        foreach (var (frame, index) in frames.Select((item, i) => (item, i)))
+        {
+            Require(frame.Pixels.Stable, "阅读位置取样时客户区发生变化");
+            await frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory,
+                $"search-grid-frame-{index:00}-{frame.Pixels.Width}-{frame.Pixels.At - frames[0].Pixels.At}ms.png"));
+        }
     }
 
     private async Task MoviePilotSearchCardsAsync()

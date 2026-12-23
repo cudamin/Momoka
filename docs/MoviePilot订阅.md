@@ -99,6 +99,8 @@ MoviePilot 从属功能仅在设置中开启且当前连接可用时显示，包
 
 资源卡文字按 MoviePilot v3.3.9 的 [TorrentCard.vue](https://github.com/jxxghp/MoviePilot-Frontend/blob/712b81be9d6e9aa1ff7a55a53afcc1ad6458ad73/src/components/cards/TorrentCard.vue)、[getTorrentTitle](https://github.com/jxxghp/MoviePilot-Frontend/blob/712b81be9d6e9aa1ff7a55a53afcc1ad6458ad73/src/utils/torrent.ts) 和后端 [Context](https://github.com/jxxghp/MoviePilot/blob/33267bc0cd3421e0a30314f1a405af8253092a67/app/schemas/context.py) 核对。识别片名和原始发布名相同时只显示一次。说明优先用识别副标题 `meta_info.subtitle`，没有有效文字时回退站点描述 `torrent_info.description`。本地关键词同时检索两者。集号匹配和下载确认仍使用原始描述，显示文字不会改写下载正文。此处依据上游源码与匿名回包，未核对个人服务器版本。
 
+搜索结果与“搜索其他版本”共用同一张资源卡。短片名旁显示季集，空间不足时季集单独换行。站点和做种、下载人数同排，下面依次是原发布名、说明、发布时间和规格。质量里已有的完整类型或特效只显示一次，例如 `WEB-DL DV` 已包含 `WEB-DL` 和 `DV`，`HDR10` 则不能替代 `HDR`。筛选仍读取原始字段。正文或规格显示省略号时可悬停查看原文。按整批资源的内容和规格字宽统一卡高，筛选、排序和换列时保持行高，续页有更长的规格时才需要重新留位。
+
 本轮标签联动与图标协议对照官方前端固定提交 `7c695cf767a69349b8e8db7a7d5da5a100e804f9` 的 `useTorrentFilter.ts`、`TorrentFilterBar.vue` 与 `TorrentCard.vue`。同页恢复按本地结果快照实现；排序仍沿用本客户端“新搜索恢复默认”的既有规则，不读写浏览器的本地存储，也不跨客户端同步筛选选择。
 
 下载确认框可选择 MoviePilot 的已启用下载器及已有保存路径，也可输入自定义服务器路径；默认下载器和空路径继续沿用 MoviePilot 配置。AniBT 资源另在设置 → MoviePilot →「AniBT 下载」保存一份预选值（按服务地址与账号隔离，只作用于 AniBT 资源）：确认框第一次读到下载器与目录后预选，用户已经动过选择就不再覆盖；保存的下载器已不在服务器列表时退回「默认下载器」，保存目录原样保留，方便客户端暂时停用后再恢复。远程存储路径保留其前缀。下载器和路径目录仅提取名称与保存路径，不显示连接凭据；读取失败可刷新或明确使用默认值。取消、离开页面或切换查询不会提交下载；改变下载器或路径不能绕过已提交、处理中或结果待核对资源的防重状态。
