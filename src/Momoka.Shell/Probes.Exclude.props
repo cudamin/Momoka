@@ -226,6 +226,7 @@
     <Compile Remove="ShellNavigationProbe.SubscriptionMotion.cs" />
     <Compile Remove="ShellNavigationProbe.SubscriptionPopular.cs" />
     <Compile Remove="ShellNavigationProbe.SubscriptionRecovery.cs" />
+    <Compile Remove="ShellNavigationProbe.SubscriptionScenes.cs" />
     <Compile Remove="ShellNavigationProbe.Subscriptions.cs" />
     <Compile Remove="ShellNavigationProbe.SubscriptionUpgradeProgress.cs" />
     <Compile Remove="ShellNavigationProbe.SubscriptionWall.cs" />

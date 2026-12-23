@@ -374,6 +374,7 @@ internal sealed partial class ShellNavigationProbe
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             // 剧集包含异步头像加载和滚动，电影跨八个宽度并打开两次菜单。定向与整组共用同一份检查。
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);

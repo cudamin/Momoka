@@ -22,6 +22,7 @@ internal sealed partial class ShellNavigationProbe
         var session = new MoviePilotJourneySession(host, shell, fixture, transport, _options.Paths.LogDirectory);
         try
         {
+            if (openDetail) await SetSubscriptionArtworkAsync(transport.Subscriptions);
             await fixture.SelectAsync();
             fixture.Settings.MoviePilot.AniBtEnabled = false;
             fixture.Transport.Reply = (request, _) =>

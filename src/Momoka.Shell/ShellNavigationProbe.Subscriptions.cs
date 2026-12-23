@@ -1232,6 +1232,8 @@ internal sealed partial class ShellNavigationProbe
         internal int GatedPortraitRequestCount;
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
+        internal bool FailStatistics { get; set; }
+        internal string SeriesTitle { get; set; } = "漫长的旅途";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Require(request.RequestUri!.Host == "moviepilot.invalid", "订阅探针拒绝真实网络");
@@ -1355,7 +1357,7 @@ internal sealed partial class ShellNavigationProbe
                 if (DetailFailure == "network") throw new HttpRequestException("离线夹具连接失败");
                 return Json(new
                 {
-                    title = "漫长的旅途",
+                    title = SeriesTitle,
                     year = "2026",
                     type = "电视剧",
                     media_source = "themoviedb",
@@ -1470,6 +1472,8 @@ internal sealed partial class ShellNavigationProbe
             });
             var itemId = int.Parse(path.Split('/')[^1]);
             if (!Items.TryGetValue(itemId, out var item)) return new(HttpStatusCode.NotFound);
+            if (path.Contains("/files/", StringComparison.Ordinal) && FailStatistics)
+                return Json(new { subscribe = (object?)null, episodes = new { } });
             if (path.Contains("/files/", StringComparison.Ordinal) && CompactEpisodes)
                 return Json(new
                 {
