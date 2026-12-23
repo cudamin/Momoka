@@ -57,21 +57,30 @@ public static class CarouselBackdrop
             }
         }
 
+        var blends = new double[extension];
+        for (var x = 0; x < extension; x++)
+        {
+            var position = extension == 1 ? 1 : (double)x / (extension - 1);
+            blends[x] = position * position * (3 - 2 * position);
+        }
+        Span<double> samples = stackalloc double[3];
         for (var y = 0; y < height; y++)
         {
+            token.ThrowIfCancellationRequested();
             source.Slice(y * stride, stride).CopyTo(pixels.AsSpan(y * extendedStride + extension * 4, stride));
             var top = Math.Max(0, y - radius);
             var bottom = Math.Min(height, y + radius + 1);
 
+            for (int channel = 0; channel < 3; channel++)
+                samples[channel] = (sums[bottom * 3 + channel] - sums[top * 3 + channel]) / (bottom - top);
             for (var x = 0; x < extension; x++)
             {
-                var position = extension == 1 ? 1 : (double)x / (extension - 1);
-                var blend = position * position * (3 - 2 * position);
+                var blend = blends[x];
                 var target = y * extendedStride + x * 4;
 
                 for (var channel = 0; channel < 3; channel++)
                 {
-                    var sampled = (sums[bottom * 3 + channel] - sums[top * 3 + channel]) / (bottom - top);
+                    var sampled = samples[channel];
                     var edge = source[y * stride + channel];
                     pixels[target + channel] = (byte)Math.Clamp(Math.Round(sampled + (edge - sampled) * blend), 0, 255);
                 }
@@ -84,25 +93,26 @@ public static class CarouselBackdrop
         // 过渡右端再取3σ作为卷积采样，写回范围严格止于过渡末尾。
         var transition = TransitionWidth(width);
         var blurWidth = extension + transition;
-        var sampleBlurWidth = Math.Min(extendedWidth, blurWidth + GaussianBackdrop.Sigma * 3);
-        var blurStride = checked(sampleBlurWidth * 4);
-        var blurred = new byte[checked(blurStride * height)];
-        for (var y = 0; y < height; y++)
-            pixels.AsSpan(y * extendedStride, blurStride).CopyTo(blurred.AsSpan(y * blurStride));
-        GaussianBackdrop.Apply(blurred, sampleBlurWidth, height, GaussianBackdrop.Sigma, token);
+        var blurred = GaussianBackdrop.ApplyLeft(pixels, extendedWidth, height, blurWidth, GaussianBackdrop.Sigma, token);
+        // 两端一、二阶导数为零。每列只计算一次，所有行共用。
+        var weights = new double[transition];
+        for (int i = 0; i < transition; i++)
+        {
+            double position = (double)i / transition;
+            weights[i] = position * position * position * (position * (position * 6 - 15) + 10);
+        }
         for (var y = 0; y < height; y++)
         {
             token.ThrowIfCancellationRequested();
-            for (var x = 0; x < blurWidth; x++)
+            for (int x = 0; x < blurWidth; x++)
             {
-                var position = x < extension ? 0 : (double)(x - extension) / transition;
-                // 两端一、二阶导数为零，让过渡自然接回清晰图，避免线性羽化留下新接缝。
-                var clearShare = position * position * position * (position * (position * 6 - 15) + 10);
-                for (var channel = 0; channel < 3; channel++)
+                int target = y * extendedStride + x * 4;
+                int index = (y * blurWidth + x) * 3;
+                for (int channel = 0; channel < 3; channel++)
                 {
-                    var target = y * extendedStride + x * 4 + channel;
-                    var value = blurred[y * blurStride + x * 4 + channel];
-                    pixels[target] = (byte)Math.Clamp(Math.Round(value + (pixels[target] - value) * clearShare), 0, 255);
+                    var value = blurred[index + channel];
+                    pixels[target + channel] = x < extension ? value : (byte)Math.Clamp(Math.Round(
+                        value + (pixels[target + channel] - value) * weights[x - extension]), 0, 255);
                 }
             }
         }
