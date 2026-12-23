@@ -62,7 +62,10 @@ internal sealed partial class ShellNavigationProbe
                     await CaseAsync("定长滚动：详情页完整 300 帧往返", () => MeasureDetailScrollAsync(true), 90, ShellProbeSections.Scroll);
                 }
                 if (selected.Contains(ShellProbeSections.Lifetime))
+                {
+                    await CaseAsync("轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, 60, ShellProbeSections.Lifetime);
                     await CaseAsync("资源：匿名详情和媒体库离树后回收", PerformanceLifetimeAsync, 240, ShellProbeSections.Lifetime);
+                }
                 if (selected.Contains(ShellProbeSections.Journey))
                     await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
                 if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;

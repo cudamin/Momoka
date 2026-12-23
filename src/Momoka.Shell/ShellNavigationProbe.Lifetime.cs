@@ -7,6 +7,75 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task HomeBannerLifetimeAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var image = await FixtureImageAsync(1280, 720);
+        fixture.Transport.Reply = HomeReplies(_ => image);
+        var unused = Enumerable.Range(0, 6).Select(_ => new WeakReference<HomeBanner>(new HomeBanner())).ToArray();
+        var detached = await ReloadAsync();
+        // 让 UI 消息与 WinRT 终结器交替清理。回收检查不记录耗时。
+        for (var i = 0; i < 6; i++)
+        {
+            await SettleAsync();
+            await Task.Run(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            });
+        }
+        var unusedAlive = unused.Count(reference => reference.TryGetTarget(out _));
+        var detachedAlive = detached.TryGetTarget(out _);
+        Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.Count > 0
+            && fixture.Transport.Requests.All(request => request.StartsWith("GET ", StringComparison.Ordinal)),
+            "轮播未读取匿名图片，或发生了播放或写入");
+        Require(unusedAlive == 0 && !detachedAlive,
+            $"未挂载轮播仍存活 {unusedAlive}/{unused.Length}，重挂后离树的轮播仍存活 {detachedAlive}");
+
+        async Task<WeakReference<HomeBanner>> ReloadAsync()
+        {
+            var items = HomeMovies("banner-life-", 2, "重挂轮播");
+            foreach (var item in items) fixture.Session.Capture().Bind(item);
+            var slides = items.Select(item => new BannerSlide(item, fixture.Images)).ToArray();
+            var banner = new HomeBanner();
+            var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_timer");
+            var progress = Get<ScaleTransform>(banner, "CountdownScale");
+            banner.ApplyLayout(CarouselLayout.Full);
+            banner.ApplyDwell(30);
+            try
+            {
+                banner.Apply(slides);
+                Require(!timer.IsRunning, "轮播未挂载时已经起表");
+                for (var visit = 0; visit < 2; visit++)
+                {
+                    _root.Children.Add(banner);
+                    await LayoutAsync(banner);
+                    var appearance = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_colorSystemTimer");
+                    await WaitAsync(() => banner.IsLoaded && timer.IsRunning && progress.ScaleX > 0
+                        && appearance.IsRunning && banner.FrontPicture is BitmapSource { PixelWidth: > 0 }, 8000);
+                    Require(ReferenceEquals(banner.Current, slides[0]), "轮播离树期间跳过了首张图片");
+                    if (visit == 1)
+                    {
+                        banner.ApplyDwell(3);
+                        await WaitAsync(() => ReferenceEquals(banner.Current, slides[1])
+                            && ReferenceEquals(banner.FrontPicture, slides[1].Picture) && slides[1].Picture is not null
+                            && banner.FrontLayer.Opacity >= 0.99, 8000);
+                        Require(Get<TextBlock>(banner, "TitleText").Text == items[1].Name, "重挂翻页后标题未更新");
+                        await SaveProbeScreenAsync("home-banner-reloaded-screen.png");
+                    }
+                    _root.Children.Remove(banner);
+                    await UntilAsync(() => !banner.IsLoaded && !timer.IsRunning && !appearance.IsRunning
+                        && banner.FrontPicture is null);
+                }
+                return new(banner);
+            }
+            finally
+            {
+                if (_root.Children.Contains(banner)) _root.Children.Remove(banner);
+            }
+        }
+    }
+
     // 独立诊断。页面离树后仅保留弱引用，等 UI 线程和终结器分别处理释放消息。
     // 这里主动触发的 GC 不在任何用户操作或帧耗时的计时范围内。
     private async Task PerformanceLifetimeAsync()
