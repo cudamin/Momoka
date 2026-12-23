@@ -378,8 +378,11 @@ internal static class ResourceFilterCardTests
                 "更多条件不应再单独包成一张卡");
             foreach (var name in new[] { "FilterText", "EpisodeFilter", "LabelFilter", "DateFilter", "SeededFilter", "HitAndRunFilter" })
                 Assert.NotNull(Named(dialog, name), "合并后仍需保留筛选控件：" + name);
-            Assert.True(groups.Descendants().Any(node => node.Name.LocalName == "UniformGridLayout"
-                && node.Attribute("ItemsStretch")?.Value == "Fill"), "网页端分组卡按可用宽度换行成两列");
+            var layout = groups.Descendants().Single(node => node.Name.LocalName == "ItemsRepeater.Layout").Elements().Single();
+            Assert.Equal("SubscriptionFactsLayout", layout.Name.LocalName, "分组卡按宽度换列，每行容纳本行最高分组");
+            Assert.Equal("12", layout.Attribute("Spacing")?.Value);
+            Assert.Equal("True", layout.Attribute("Stretch")?.Value);
+            Assert.True(groups.Ancestors().Contains(Named(dialog, "AdvancedFilterScroll")), "末行须在对话框正文的滚动范围内");
             var group = Keyed(dialog, "ResourceFilterGroupTemplate");
             Assert.Equal("{x:Bind Choices}", group.Descendants().Single(node => node.Name.LocalName == "ItemsControl").Attribute("ItemsSource")?.Value);
             Assert.Equal("{x:Bind SelectAllCommand}", Named(group, "SelectAllGroup").Attribute("Command")?.Value);

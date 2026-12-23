@@ -10,14 +10,13 @@
                 <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="ResourceFilterOptionTemplate" x:DataType="vm:MoviePilotResourceChoice">
-                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}"
+                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}" Padding="2,6"
                     IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
-                    <Grid ColumnSpacing="6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                    <Grid>
+                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
                             Visibility="{x:Bind CheckVisibility, Mode=OneWay}" />
                         <!-- 字色继承原生 ContentPresenter，选中态不被固定字色盖住。 -->
-                        <TextBlock Grid.Column="1" Text="{x:Bind Label}" TextWrapping="Wrap" />
+                        <TextBlock Margin="14,0" Text="{x:Bind Label}" TextWrapping="Wrap" />
                     </Grid>
                 </ToggleButton>
             </DataTemplate>

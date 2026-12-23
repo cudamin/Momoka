@@ -13,22 +13,21 @@
                 <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="ResourceFilterOptionTemplate" x:DataType="vm:MoviePilotResourceChoice">
-                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}"
+                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}" Padding="2,6"
                     IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
-                    <Grid ColumnSpacing="6">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                    <Grid>
+                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
                             Visibility="{x:Bind CheckVisibility, Mode=OneWay}" />
                         <!-- 字色继承原生 ContentPresenter，选中态不被固定字色盖住。 -->
-                        <TextBlock Grid.Column="1" Text="{x:Bind Label}" TextWrapping="Wrap" />
+                        <TextBlock Margin="14,0" Text="{x:Bind Label}" TextWrapping="Wrap" />
                     </Grid>
                 </ToggleButton>
             </DataTemplate>
             <!-- 网页端 TorrentAllFiltersDialog 的一张分组卡：图标、标题、全选/清除，下面一排可多选的胶囊。 -->
             <DataTemplate x:Key="ResourceFilterGroupTemplate" x:DataType="vm:MoviePilotResourceFacet">
                 <Border Background="{ThemeResource EgSurfaceAltBrush}" BorderBrush="{ThemeResource EgBorderBrush}"
-                    BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="16" MinWidth="0">
-                    <StackPanel Spacing="12">
+                    BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="12" MinWidth="0">
+                    <StackPanel Spacing="8">
                         <Grid ColumnSpacing="8" ColumnDefinitions="Auto,*,Auto,Auto">
                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{StaticResource EgCaptionFontSize}"
                                 Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
@@ -97,7 +96,7 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
     <ContentDialog.Title>
-        <Grid ColumnSpacing="10">
+        <Grid ColumnSpacing="10" MinHeight="32">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
             <TextBlock x:Uid="MoviePilotResourceBrowser_Localization2" Grid.Column="1" Text="综合筛选" Style="{StaticResource EgDialogTitleStyle}"
@@ -135,8 +134,8 @@
             <ItemsRepeater x:Name="DialogFacetGroups" ItemsSource="{x:Bind ViewModel.DialogFacets, Mode=OneWay}"
                 ItemTemplate="{StaticResource ResourceFilterGroupTemplate}">
                 <ItemsRepeater.Layout>
-                    <UniformGridLayout MinItemWidth="250" MinColumnSpacing="12" MinRowSpacing="12"
-                        ItemsStretch="Fill" MaximumRowsOrColumns="2" />
+                    <!-- 最多九组；按各行实测高度排，避免首组只有一个站点时裁掉后续季集。 -->
+                    <local:SubscriptionFactsLayout Spacing="12" Stretch="True" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
             <TextBox x:Uid="MoviePilotResourceBrowser_FilterText" x:Name="FilterText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="在结果中筛选" PlaceholderText="标题、副标题或标签"
