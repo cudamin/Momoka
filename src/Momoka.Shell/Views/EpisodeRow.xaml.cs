@@ -83,6 +83,7 @@ public sealed partial class EpisodeRow : UserControl
             Root.Opacity = 1;
         });
         if (!hold.First) return hold;
+        StopPlayMotion();
         var board = new Storyboard();
         board.AddDouble(Root, "Opacity", Root.Opacity, 0, 190);
         Root.Opacity = 0;
@@ -90,6 +91,9 @@ public sealed partial class EpisodeRow : UserControl
         return hold;
     }
 
+    private FeedbackMotion? _playMotion;
+    private PreviewScrollWatch? _playScroll;
+    private long? _playVisibility;
     private bool _hovered;
 
     private bool _focused;
@@ -138,6 +142,8 @@ public sealed partial class EpisodeRow : UserControl
     {
         var row = (EpisodeRow)sender;
         row._focus.CancelRemoval();
+        row.StopPlayMotion();
+        if (row._hovered) row._watch.Leave();
 
         // 接手新卡，同 PosterCard.OnCardChanged（见 CardItem.ClaimCard）。
         (args.NewValue as CardItem)?.ClaimCard(row);
@@ -176,6 +182,7 @@ public sealed partial class EpisodeRow : UserControl
         _live = XamlRoot is not null;
         if (_live) return;
 
+        StopPlayMotion();
         Card?.ReleasePoster(this);
 
         // A recycled container must not come back with the button already up: the pointer that revealed
@@ -191,7 +198,41 @@ public sealed partial class EpisodeRow : UserControl
         var keyboardFocused = XamlRoot is { } root
             && FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard } focusedControl
             && (_focused || IsDescendantOf(focusedControl, Root));
-        Hover.Visibility = _hovered || keyboardFocused ? Visibility.Visible : Visibility.Collapsed;
+        // 播放键立即显隐，命中框和 Tab 顺序不动。只在第一次露出时把箭头轻送到中心。
+        var show = _hovered || keyboardFocused;
+        if (!show)
+        {
+            StopPlayMotion();
+            Hover.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (Hover.Visibility == Visibility.Visible) return;
+        Hover.Visibility = Visibility.Visible;
+        if (!_live || IsRemoving || !HomeMotion.AnimationsEnabled || HoverScrollSensor.ScrollingRecently()
+            || Card?.PlayVisibility != Visibility.Visible || HoverPlayButton.Visibility != Visibility.Visible
+            || HoverPlayButton.Content is not FontIcon glyph || HomeMotion.DriftFor(glyph) is not { } drift) return;
+
+        var board = new Storyboard();
+        board.AddDouble(drift, "X", -4, 0, 165);
+        // 只在这 165ms 内观察滚动和多选隐藏，虚拟化列表的静止行没有逐帧订阅。
+        _playVisibility = HoverPlayButton.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => StopPlayMotion());
+        (_playScroll ??= new PreviewScrollWatch(this, OnPlayScroll)).Watch();
+        (_playMotion ??= new FeedbackMotion(this)).Play(board, StopPlayMotion);
+    }
+
+    private void OnPlayScroll()
+    {
+        HoverScrollSensor.Scrolled();
+        StopPlayMotion();
+    }
+
+    private void StopPlayMotion()
+    {
+        _playMotion?.Stop();
+        _playScroll?.Stop();
+        if (_playVisibility is not { } token) return;
+        _playVisibility = null;
+        HoverPlayButton.UnregisterPropertyChangedCallback(VisibilityProperty, token);
     }
 
     private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
