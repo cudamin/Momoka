@@ -17,7 +17,7 @@ namespace Momoka.Shell.Views;
 /// 票据按 Frame 记账：一次点击只可能对应一次导航；再次点击、导航失败、帧离树都会把上一张票收掉。
 /// </para>
 /// </summary>
-internal static class TitleSearchTransition
+internal static partial class TitleSearchTransition
 {
     private static readonly ConditionalWeakTable<Frame, Ticket> Tickets = new();
 
@@ -25,6 +25,8 @@ internal static class TitleSearchTransition
     internal static string LastOutcome { get; private set; } = "idle";
 
     internal static void ResetOutcome() => LastOutcome = "idle";
+
+    static partial void ObservePrepared(Frame frame, ConnectedAnimation animation);
 
     /// <summary>在导航之前调用。返回 false 表示这次不播动画，调用方照常导航即可。</summary>
     internal static bool Prepare(Frame? frame, UIElement? source)
@@ -42,6 +44,7 @@ internal static class TitleSearchTransition
             var ticket = new Ticket(frame, animation);
             Tickets.Add(frame, ticket);
             LastOutcome = "prepared";
+            ObservePrepared(frame, animation);
             return true;
         }
         catch (Exception)

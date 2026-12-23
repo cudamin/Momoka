@@ -14,6 +14,51 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("性能旅程：独立显式选择、分区去重、拒绝播放与非法区域，运行说明和回执一致", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "performance-journey,PERFORMANCE-JOURNEY", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([ShellProbeSections.Journey]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Equal(1, ShellProbeSections.All.Count(section => section == ShellProbeSections.Journey));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(
+                ["--probe-shell", "--probe-section", "performance-journey,invalid"]));
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var guide = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
+            Assert.Contains("-Section performance-journey -Strict -CopyScreenshots", guide);
+            Assert.Contains("performance-journey.json", guide);
+            Assert.Contains("MOMOKA_JOURNEY_SCREENS=1", guide);
+            Assert.Contains("MOMOKA_STARTUP_FRAMES=1", guide);
+            var observer = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.HomeStartup.cs"));
+            Assert.Contains("process.StartTime.ToUniversalTime()", observer);
+            Assert.Contains("CompositionTarget.Rendered -= Rendered", observer);
+            Assert.Contains("shell.Unloaded -= Unloaded", observer);
+            Assert.DoesNotContain(".Item.Id", observer);
+            Assert.DoesNotContain(".Title", observer);
+            Assert.DoesNotContain("RequestPoster", observer);
+        });
+        Test("定长滚动和离树回收：显式分区、拒绝起播、可分别运行且有独立回执", () =>
+        {
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var guide = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
+            foreach (var section in new[] { ShellProbeSections.Scroll, ShellProbeSections.Lifetime })
+            {
+                string[] args = ["--probe-shell", "--probe-section", section, "--screen=-2"];
+                StartupArgs.ValidateShellProbe(args);
+                Assert.True(StartupArgs.ShellProbeSectionFilter(args)!.SetEquals([section]));
+                Assert.False(ShellProbeSections.AllowsPointer(StartupArgs.ShellProbeSectionFilter(args)));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+                Assert.Contains("-Section " + section + " -Strict", guide);
+            }
+            Assert.Contains("performance-lifetime.json", guide);
+            Assert.Contains("performance-detail-scroll.json", guide);
+        });
         Test("设置滚动探针：独立分区、大小写去重与匿名播放互斥", () =>
         {
             string[] args = ["--probe-shell", "--probe-section", "settings-scroll,SETTINGS-SCROLL", "--screen=-2"];

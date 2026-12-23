@@ -1,0 +1,55 @@
+namespace Momoka.Shell;
+
+/// <summary>
+/// Rendering 发生在绘制前。先等本步确实出现一次提交，再接受同一目标的下一帧复核，
+/// 这样静止页不会一直等到光标闪烁或轮播切图。只在一个操作内使用，两个终点分别计时。
+/// </summary>
+internal sealed class JourneyProbeFrames
+{
+    private object? _target;
+    private object? _committed;
+    private bool _interactive;
+    private bool _settled;
+
+    internal double First { get; private set; }
+    internal double Full { get; private set; }
+    internal double Candidate { get; private set; }
+    internal string? FirstSignal { get; private set; }
+    internal string? FullSignal { get; private set; }
+    internal int Commits { get; private set; }
+
+    internal void Rendering(double time, object? target, bool interactive, bool settled)
+    {
+        if (FullSignal is not null) return;
+        var same = ReferenceEquals(target, _target) && target is not null;
+        _target = target;
+        interactive &= target is not null;
+        settled &= interactive;
+        if (!ReferenceEquals(_committed, target)) _committed = null;
+        if (same && _committed is not null && interactive && _interactive)
+            Confirm(time, settled && _settled, "next-rendering");
+        if (settled && (!same || !_settled)) Candidate = time;
+        _interactive = interactive;
+        _settled = settled;
+    }
+
+    internal void Rendered(double time, object? target)
+    {
+        if (FullSignal is not null) return;
+        Commits++;
+        _committed = ReferenceEquals(_target, target) ? target : null;
+        if (_interactive && _committed is not null) Confirm(time, _settled, "rendered");
+    }
+
+    private void Confirm(double time, bool settled, string signal)
+    {
+        if (FirstSignal is null)
+        {
+            First = time;
+            FirstSignal = signal;
+        }
+        if (!settled) return;
+        Full = time;
+        FullSignal = signal;
+    }
+}

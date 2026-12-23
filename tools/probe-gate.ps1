@@ -43,7 +43,7 @@ function Assert-ProbeExecutable([string]$Target) {
 $allSections = @(
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
-    'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
+    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
 )
 
@@ -100,12 +100,13 @@ function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Sourc
 
 function Read-Checks([string]$JsonPath) {
     try {
-        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
+        # Windows PowerShell 保留外层数组，PowerShell 7 默认展开它，单项分区会丢失数组身份。
+        $options = @{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
+        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json @options
     } catch {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
-    # PowerShell 7 把 JSON 的 [] 读成 $null；空报告与「不是数组」必须分开报，
-    # 否则自测与真实运行都会把「没执行任何检查」误报成格式错误。
     if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
     if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
@@ -593,8 +594,8 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail')) {
-        $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
+    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime')) {
+        $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
@@ -603,6 +604,9 @@ if ($Mode -eq 'selftest') {
             'micro-motion' { 'motion' }
             'detail-layout' { 'detail-cards' }
             'moviepilot-subscription-detail' { 'moviepilot' }
+            'performance-journey' { 'performance' }
+            'performance-scroll' { 'performance' }
+            'performance-lifetime' { 'performance' }
             default { $controls -replace '-controls$','' }
         }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
@@ -713,6 +717,12 @@ if ($Mode -eq 'selftest') {
     [IO.Directory]::CreateDirectory((Join-Path $broken 'logs')) | Out-Null
     [IO.File]::WriteAllText((Join-Path $broken 'logs/shell-probe.json'), '{not json', $utf8)
     $null = Invoke-ProbeCase 'broken' @('-Mode', 'analyze', '-ReportDirectory', $broken, '-Section', 'shell') 2
+
+    $singleObject = Write-Report 'single-object' @('甲') @($true)
+    [IO.File]::WriteAllText((Join-Path $singleObject 'logs/shell-probe.json'),
+        '{"Name":"甲","Passed":true,"Detail":""}', $utf8)
+    $null = Invoke-ProbeCase 'not-an-array' @('-Mode', 'analyze', '-ReportDirectory', $singleObject, '-Section', 'shell') 2
+    Check ((Get-Content -Raw -LiteralPath (Join-Path $testRoot 'not-an-array.log')) -match '探针报告必须是检查数组') '单项对象不可伪装成检查数组。'
 
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
