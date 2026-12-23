@@ -52,6 +52,53 @@ internal static class Program
             }
         });
 
+        foreach (var end in new[] { "complete", "app", "system", "unload", "failure", "skip", "cancel", "replace" })
+            Test("海报过渡仅在有效落定时交还命中或完成等待，回收不接收旧回调 " + end, () =>
+            {
+                Reset();
+                var target = new FrameworkElement();
+                var motion = new FeedbackMotion(target);
+                var board = new Storyboard();
+                board.AddDouble(target, "Opacity", 1, 0, 150);
+                var completed = 0;
+                if (end == "skip") HomeMotion.ApplyPreference(false);
+                Storyboard.ThrowOnBegin = end == "failure";
+                motion.Play(board, () =>
+                {
+                    Assert.True(motion.Current is null);
+                    Assert.Equal(0, target.UnloadedSubscriptionCount);
+                    target.Opacity = 0;
+                    completed++;
+                });
+                if (end is not ("skip" or "failure"))
+                {
+                    var late = board.CapturePostedCompletion();
+                    Storyboard.Advance(49);
+                    Assert.True(target.Opacity is > 0 and < 1);
+                    if (end == "complete") Storyboard.Advance(150);
+                    if (end == "app") HomeMotion.ApplyPreference(false);
+                    if (end == "system") UISettings.SetAnimationsEnabled(false);
+                    if (end == "unload") target.RaiseUnload();
+                    if (end == "cancel") motion.Stop();
+                    if (end == "replace")
+                    {
+                        var next = new Storyboard();
+                        next.AddDouble(target, "Opacity", 0.8, 1, 90);
+                        motion.Play(next);
+                        late();
+                        Assert.True(ReferenceEquals(motion.Current, next));
+                        Storyboard.Advance(100);
+                    }
+                    late();
+                }
+                Assert.Equal(end is "cancel" or "replace" ? 0 : 1, completed);
+                Assert.Equal(end is "cancel" or "replace" ? 1d : 0d, target.Opacity);
+                Assert.True(motion.Current is null);
+                Assert.Equal(0, board.CompletionSubscriptionCount);
+                Assert.Equal(0, Storyboard.Count);
+                Reset();
+            });
+
         Test("常驻元素第一次显示从下方淡入，落定后停在原位", () =>
         {
             Reset();

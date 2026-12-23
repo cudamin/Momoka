@@ -30,6 +30,55 @@ namespace Momoka.Shell.Views;
 internal sealed class FocusWatch(FrameworkElement inside, Action<bool> paint)
 {
     private Control? _host;
+    private RemovalState? _removal;
+    internal bool IsRemoving => _removal is not null;
+
+    // 同一张卡的删除和续播核对共用一次离场。只让第一位启动时钟，最后一位归还宿主。
+    internal RemovalHold HoldForRemoval(Action? reset = null)
+    {
+        if (_removal is null)
+        {
+            _removal = new RemovalState(this, _host?.IsHitTestVisible == true, reset);
+            if (_host is { IsHitTestVisible: true }) _host.IsHitTestVisible = false;
+        }
+        return new RemovalHold(_removal);
+    }
+
+    // 换卡和离树立即唤醒所有等待者。旧请求稍后退出不会触碰下一张卡。
+    internal void CancelRemoval() => _removal?.Reset();
+
+    internal sealed class RemovalState(FocusWatch owner, bool restoreHit, Action? reset)
+    {
+        internal readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Waiters;
+
+        internal void Reset()
+        {
+            if (!ReferenceEquals(owner._removal, this)) return;
+            owner._removal = null;
+            try { reset?.Invoke(); }
+            finally
+            {
+                Done.TrySetResult();
+                if (restoreHit && owner._removal is null && owner._host is { } host) host.IsHitTestVisible = true;
+            }
+        }
+    }
+
+    internal sealed class RemovalHold(RemovalState state) : IDisposable
+    {
+        private bool _released;
+        internal bool First { get; } = ++state.Waiters == 1;
+        internal Task Completion => state.Done.Task;
+        internal void Land() => state.Done.TrySetResult();
+
+        public void Dispose()
+        {
+            if (_released) return;
+            _released = true;
+            if (--state.Waiters == 0) state.Reset();
+        }
+    }
 
     /// <summary>供宿主卡片将本地化无障碍 HelpText 同步到外层焦点容器。</summary>
     internal Control? HostControl => _host;
@@ -60,6 +109,7 @@ internal sealed class FocusWatch(FrameworkElement inside, Action<bool> paint)
     /// </summary>
     public void Detach()
     {
+        CancelRemoval();
         if (_host is null) return;
 
         _host.GotFocus -= OnGot;

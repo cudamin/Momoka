@@ -133,7 +133,7 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private bool _hovered;
 
-    /// <summary>滚动同步出来的遮罩开关要立即落定，不再走 240ms 淡入；只在下一次 _watch 回调里消费。</summary>
+    /// <summary>滚动同步出来的遮罩开关要立即落定，不再播放遮罩淡入；只在下一次 _watch 回调里消费。</summary>
     private bool _snapHoverOverlay;
 
     /// <summary>
@@ -145,7 +145,8 @@ public sealed partial class PosterCard : UserControl
     private bool _focused;
 
     private bool _pressed;
-    private Storyboard? _motion;
+    private FeedbackMotion? _motion;
+    private (bool Actions, bool Shade, bool Pressed) _motionGoal;
     private readonly ImageArrivalFade _posterArrival;
 
     /// <summary>
@@ -234,11 +235,7 @@ public sealed partial class PosterCard : UserControl
         };
     }
 
-    /// <summary>删除确认后的离场动画；<see cref="ResetRemoval"/> 或换卡时停掉。</summary>
-    private Storyboard? _removal;
-
-    /// <summary>离场动画落定的信号。停掉动画也要兑现，等它的页面才不会一直等着。</summary>
-    private TaskCompletionSource<bool>? _removalDone;
+    internal bool IsRemoving => _focus.IsRemoving;
 
     public PosterCard()
     {
@@ -539,6 +536,7 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private void AnimateCard(bool snapOverlay = false)
     {
+        if (IsRemoving) return;
         var enabled = HomeMotion.AnimationsEnabled;
         // 预览面板开着也算「这张卡正被看着」：指针移到面板上时卡片不退回静止，否则那一对读起来像
         // 两块无关的东西。操作层仍只跟指针走 —— 指针不在卡片上时那几颗按钮按不到，就不该留在屏上。
@@ -550,25 +548,31 @@ public sealed partial class PosterCard : UserControl
         var hover = Hover;
         if (hover is null && !actionsVisible && !_pressed) return;
         hover ??= EnsureActionLayer();
+        hover.IsHitTestVisible = _hovered;
+        if (actionsVisible) hover.Visibility = Visibility.Visible;
+        var goal = (actionsVisible, actionsVisible || _previewOpen, _pressed);
+        if (!snapOverlay && enabled && _motion?.Current is not null && goal == _motionGoal) return;
+        _motionGoal = goal;
         var from = (CardMotion.ScaleX, hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
         _motion?.Stop();
-        _motion = null;
 
-        // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
+        // 整卡只在按下时向内收。遮罩、播放键和整卡各自只在有位移或亮度变化时建轨道。
         var scale = enabled && _pressed ? 0.985 : 1;
         var opacity = actionsVisible ? 1 : 0;
         var shade = actionsVisible || _previewOpen ? 0.78 : 0;
         var play = enabled && !actionsVisible ? 0.92 : 1;
-
-        hover.IsHitTestVisible = _hovered;
-        if (actionsVisible) hover.Visibility = Visibility.Visible;
-
+        // 停表会露出本地值。即使某条轨道刚好到位，不再建动画，也不能退回旧目标。
+        CardMotion.ScaleX = CardMotion.ScaleY = scale;
+        hover.Opacity = opacity;
+        HoverShade.Opacity = shade;
+        PlayMotion.ScaleX = PlayMotion.ScaleY = play;
         void Settle()
         {
-            CardMotion.ScaleX = CardMotion.ScaleY = scale;
-            hover.Opacity = opacity;
-            HoverShade.Opacity = shade;
-            PlayMotion.ScaleX = PlayMotion.ScaleY = play;
+            if (!HomeMotion.AnimationsEnabled)
+            {
+                CardMotion.ScaleX = CardMotion.ScaleY = 1;
+                PlayMotion.ScaleX = PlayMotion.ScaleY = 1;
+            }
             if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
         }
 
@@ -579,44 +583,33 @@ public sealed partial class PosterCard : UserControl
             return false;
         }
 
-        // 初次挂焦点监听、回收时重复 Leave 都会要求静止。保留命中与显隐收尾，跳过空动画。
-        // WinUI 部分变换属性按单精度存储，按实际绘制精度比较两个轴，正在变化的值仍从当前帧接续。
-        if (!_live || XamlRoot is null || !enabled
-            || (float)from.Item1 == (float)scale && (float)CardMotion.ScaleY == (float)scale
-            && from.Item2 == opacity && (float)from.Item3 == (float)shade
-            && (float)from.Item4 == (float)play && (float)PlayMotion.ScaleY == (float)play)
+        // 滚动经过只同步状态，不创建任何计时器，也不让静止指针改变播放键尺寸。
+        if (snapOverlay) { Settle(); return; }
+        var pressChanges = (float)from.Item1 != (float)scale;
+        var playChanges = (float)from.Item4 != (float)play;
+        var opacityChanges = from.Item2 != opacity;
+        var shadeChanges = (float)from.Item3 != (float)shade;
+        if (!_live || XamlRoot is null || !enabled || !(pressChanges || playChanges || opacityChanges || shadeChanges))
         {
             Settle();
             return;
         }
 
         var board = new Storyboard();
-        var duration = _pressed ? 90 : _hovered ? 240 : 180;
-        board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration);
-        board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration);
-        if (snapOverlay)
+        var duration = _pressed ? 90 : actionsVisible ? 185 : 135;
+        if (pressChanges)
         {
-            // 滚动经过封面时遮罩要跟手立即亮起／收回，不再等 240ms 淡入淡出。
-            hover.Opacity = opacity;
-            HoverShade.Opacity = shade;
-            if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
+            board.AddDouble(CardMotion, "ScaleX", from.Item1, scale, duration);
+            board.AddDouble(CardMotion, "ScaleY", from.Item1, scale, duration);
         }
-        else
+        if (opacityChanges) board.AddDouble(hover, "Opacity", from.Item2, opacity, duration);
+        if (shadeChanges) board.AddDouble(HoverShade, "Opacity", from.Item3, shade, duration);
+        if (playChanges)
         {
-            board.AddDouble(hover, "Opacity", from.Item2, opacity, duration);
-            board.AddDouble(HoverShade, "Opacity", from.Item3, shade, duration);
+            board.AddDouble(PlayMotion, "ScaleX", from.Item4, play, duration);
+            board.AddDouble(PlayMotion, "ScaleY", from.Item4, play, duration);
         }
-        board.AddDouble(PlayMotion, "ScaleX", from.Item4, play, duration);
-        board.AddDouble(PlayMotion, "ScaleY", from.Item4, play, duration);
-        _motion = board;
-        board.Completed += (_, _) =>
-        {
-            if (!ReferenceEquals(_motion, board)) return;
-            Settle();
-            board.Stop();
-            _motion = null;
-        };
-        board.Begin();
+        (_motion ??= new FeedbackMotion(this)).Play(board, Settle);
     }
 
     /// <summary>
@@ -626,8 +619,10 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     internal void SettleForConnectedReturn()
     {
+        if (IsRemoving) return;
+        _pressed = false;
         _motion?.Stop();
-        _motion = null;
+        AnimateCard(snapOverlay: true);
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
     }
 
@@ -636,8 +631,7 @@ public sealed partial class PosterCard : UserControl
         CancelHoverDwell();
         _hoverDwell.Reset();
         _motion?.Stop();
-        _motion = null;
-        ResetRemoval();
+        _focus.CancelRemoval();
         _hovered = _pressed = false;
         _scrollMaskShown = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
@@ -662,55 +656,44 @@ public sealed partial class PosterCard : UserControl
     /// 改布局的属性在这里既贵、又会让相邻卡片跳一格。
     /// </para>
     /// </summary>
-    internal Task PlayRemovalAsync()
+    internal FocusWatch.RemovalHold BeginRemoval()
     {
+        var hold = _focus.HoldForRemoval(ResetRemoval);
+        if (!hold.First) return hold;
         CancelHoverDwell();
+        var fromScale = CardMotion.ScaleX;
         _motion?.Stop();
-        _motion = null;
-        _removal?.Stop();
-        _removal = null;
         _hovered = _pressed = false;
         _scrollMaskShown = false;
         if (Hover is not null) Hover.IsHitTestVisible = false;
+        if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled)
+        {
+            hold.Land();
+            return hold;
+        }
 
-        if (!_live || XamlRoot is null || !HomeMotion.AnimationsEnabled) return Task.CompletedTask;
-
-        var completion = new TaskCompletionSource<bool>();
         var board = new Storyboard();
         const int duration = 190;
         board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
-        board.AddDouble(CardMotion, "ScaleX", CardMotion.ScaleX, 0.92, duration);
-        board.AddDouble(CardMotion, "ScaleY", CardMotion.ScaleY, 0.92, duration);
+        board.AddDouble(CardMotion, "ScaleX", fromScale, 0.92, duration);
+        board.AddDouble(CardMotion, "ScaleY", fromScale, 0.92, duration);
         board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
 
-        _removal = board;
-        _removalDone = completion;
-        board.Completed += (_, _) =>
-        {
-            if (!ReferenceEquals(_removal, board)) return;
-
-            // 不在这里 Stop：Completed 之后 Storyboard 还按 HoldEnd 握着终值，Stop 会把不透明度、
-            // 缩放一并弹回 1，等页面接上来的那一拍屏上会闪一下完整的卡。真正的复位在 ResetRemoval。
-            _removalDone = null;
-            completion.TrySetResult(true);
-        };
-        board.Begin();
-        return completion.Task;
+        // 集合还未摘掉这张卡时让本地值保持透明。结束回调不占用原生动画层。
+        Root.Opacity = 0;
+        CardMotion.ScaleX = CardMotion.ScaleY = 0.92;
+        CardMotion.TranslateY = -8;
+        (_motion ??= new FeedbackMotion(this)).Play(board, hold.Land);
+        return hold;
     }
 
-    /// <summary>
-    /// 把离场动画留下的状态还原。容器是回收着用的：不还原的话，下一张绑上来的卡会带着透明的底和缩过的
-    /// 尺寸出现，而屏幕上看着像「这张卡没图」。
-    /// </summary>
-    internal void ResetRemoval()
+    private void ResetRemoval()
     {
-        _removal?.Stop();
-        _removal = null;
-        _removalDone?.TrySetResult(true);
-        _removalDone = null;
+        _motion?.Stop();
         Root.Opacity = 1;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
         CardMotion.TranslateY = 0;
+        AnimateCard(snapOverlay: true);
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -799,7 +782,7 @@ public sealed partial class PosterCard : UserControl
         AnimateCard();
     }
 
-    /// <summary>滚动时露出的遮罩跳过 240ms 淡入，直接落到最终不透明度。</summary>
+    /// <summary>滚动时露出的遮罩跳过遮罩淡入，直接落到最终不透明度。</summary>
     private void SnapReveal()
     {
         _scrollMaskShown = true;
@@ -1439,7 +1422,7 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private void Raise(object sender, CardAction action)
     {
-        if (Card is not { } card || card.IsSelecting || sender is not FrameworkElement anchor) return;
+        if (IsRemoving || Card is not { } card || card.IsSelecting || sender is not FrameworkElement anchor) return;
 
         // 详情这一下是从悬停面板里出发的：面板收起之后，那枚徽标和片名要从原位飞进详情页。
         // 位置只有在面板还开着时才量得到，所以先量，再让 SuppressHoverDwell 把它收掉。

@@ -1509,7 +1509,7 @@ public sealed partial class HomePage : Page, IShellContent
 
     private void OnCardClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Content: PosterCard { Card: { } card } poster }) return;
+        if (sender is not Button { Content: PosterCard { IsRemoving: false, Card: { } card } poster }) return;
         var prepared = CardDetailTransition.Prepare(Frame, poster);
         NavigationTiming.Click("card");
         try { ViewModel.Open(card); }
@@ -1560,7 +1560,11 @@ public sealed partial class HomePage : Page, IShellContent
     /// </summary>
     private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (sender is Button { Content: PosterCard { Card.IsNavigation: true } }) { args.Handled = true; return; }
+        if (sender is Button { Content: PosterCard { IsRemoving: true } or PosterCard { Card.IsNavigation: true } })
+        {
+            args.Handled = true;
+            return;
+        }
         ItemCommands.Handle(_session, _actions, sender, args,
             changed: CaptureCardReload(), removed: RemoveCard, watched: ViewModel.MarkedWatched, resumeRemoved: CaptureResumeRemoval(),
             presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);

@@ -63,16 +63,16 @@ internal sealed partial class ShellNavigationProbe
                     Require(mounted, "前置条件不成立：这张卡的容器一直没上树");
 
                     var live = poster!;
-                    var play = (Task)Call(live, "PlayRemovalAsync")!;
+                    using var play = live.BeginRemoval();
 
                     // 淡出要真的看到中间状态：按帧等它掉下来，不拿固定延时当证据（机器忙时首帧会晚到）。
                     Require(await WithinAsync(() => Get<FrameworkElement>(live, "Root").Opacity < 0.98),
                         "离场动画没有淡出");
-                    await play;
+                    await play.Completion;
                     var motion = Get<Microsoft.UI.Xaml.Media.CompositeTransform>(live, "CardMotion");
                     Require(Get<FrameworkElement>(live, "Root").Opacity < 0.05 && motion.ScaleX < 0.95,
                         "离场动画没有落到透明与收缩");
-                    Call(live, "ResetRemoval");
+                    play.Dispose();
                     Require(Math.Abs(Get<FrameworkElement>(live, "Root").Opacity - 1) < 0.001 &&
                         Math.Abs(motion.ScaleX - 1) < 0.001, "离场动画没有还原卡片状态");
                 }

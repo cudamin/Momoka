@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -71,6 +72,23 @@ public sealed partial class EpisodeRow : UserControl
 
     /// <summary>键盘焦点那一半，见 <see cref="FocusWatch"/>。和卡片一字不差的两个旗子加一个 Paint。</summary>
     private readonly FocusWatch _focus;
+    internal bool IsRemoving => _focus.IsRemoving;
+    private FeedbackMotion? _removalMotion;
+
+    internal FocusWatch.RemovalHold BeginRemoval()
+    {
+        var hold = _focus.HoldForRemoval(() =>
+        {
+            _removalMotion?.Stop();
+            Root.Opacity = 1;
+        });
+        if (!hold.First) return hold;
+        var board = new Storyboard();
+        board.AddDouble(Root, "Opacity", Root.Opacity, 0, 190);
+        Root.Opacity = 0;
+        (_removalMotion ??= new FeedbackMotion(this)).Play(board, hold.Land);
+        return hold;
+    }
 
     private bool _hovered;
 
@@ -119,6 +137,7 @@ public sealed partial class EpisodeRow : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var row = (EpisodeRow)sender;
+        row._focus.CancelRemoval();
 
         // 接手新卡，同 PosterCard.OnCardChanged（见 CardItem.ClaimCard）。
         (args.NewValue as CardItem)?.ClaimCard(row);
@@ -220,7 +239,7 @@ public sealed partial class EpisodeRow : UserControl
 
     private void OnPlayClicked(object sender, RoutedEventArgs e)
     {
-        if (Card is null || Card.IsSelecting || sender is not FrameworkElement anchor) return;
+        if (IsRemoving || Card is null || Card.IsSelecting || sender is not FrameworkElement anchor) return;
 
         ActionRequested?.Invoke(this, new CardActionEventArgs(CardAction.Play, anchor));
     }

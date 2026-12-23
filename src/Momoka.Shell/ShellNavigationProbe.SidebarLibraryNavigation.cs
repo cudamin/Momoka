@@ -405,7 +405,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => main.Source is not null);
             Require(Extras().Length == 0, "普通卡创建了隐藏横幅或拼图");
             var watch = Get<HoverWatch>(poster, "_watch");
-            bool Moving() => Get<Storyboard?>(poster, "_motion") is not null;
+            bool Moving() => Get<FeedbackMotion?>(poster, "_motion")?.Current is not null;
             Require(exit.Focus(FocusState.Keyboard), "无法移出卡片焦点");
             await UntilAsync(() => !Moving());
             watch.Leave();
@@ -416,7 +416,33 @@ internal sealed partial class ShellNavigationProbe
                 "首次悬停没有同步创建操作按钮");
             Require(hover.IsHitTestVisible && hover.Visibility == Visibility.Visible && Moving() == HomeMotion.AnimationsEnabled,
                 "悬停进入未遵循动画设置或操作层不可用");
-            watch.Leave();
+            if (HomeMotion.AnimationsEnabled)
+            {
+                var feedback = Get<FeedbackMotion>(poster, "_motion");
+                var first = feedback.Current!;
+                first.Pause();
+                first.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(55));
+                await UntilAsync(() => hover.Opacity is > 0 and < 1);
+                var middle = hover.Opacity;
+                Call(poster, "AnimateCard", false);
+                Require(ReferenceEquals(first, feedback.Current) && Get<CompositeTransform>(poster, "CardMotion").ScaleX == 1,
+                    "重复悬停重启了操作层或缩放了整卡");
+                watch.Leave();
+                var reverse = feedback.Current ?? throw new InvalidOperationException("操作层没有从半途反向");
+                reverse.Pause();
+                reverse.SeekAlignedToLastTick(TimeSpan.Zero);
+                await UntilAsync(() => Math.Abs(hover.Opacity - middle) < .001);
+                Require(!hover.IsHitTestVisible, "收起中仍命中透明的海报操作层");
+                var saved = HomeMotion.PreferenceEnabled;
+                try
+                {
+                    HomeMotion.ApplyPreference(false);
+                    Require(!Moving() && hover.Visibility == Visibility.Collapsed && hover.Opacity == 0,
+                        "关动画后遮罩未立即落到收起态");
+                }
+                finally { HomeMotion.ApplyPreference(saved); }
+            }
+            else watch.Leave();
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed && !hover.IsHitTestVisible);
             Require(host.Focus(FocusState.Keyboard), "无法聚焦海报宿主");
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Visible && hover.Opacity == 1);
@@ -424,20 +450,73 @@ internal sealed partial class ShellNavigationProbe
             // 只保留操作层遮罩。模拟资料补读晚于动画完成后，预览再次请求同一个目标。
             var dwell = Get<PosterHoverDwell>(poster, "_hoverDwell");
             Require(dwell.Observe(0, 0, 0) && dwell.TryComplete(PosterHoverDwell.DelayMs), "未进入封面悬停状态");
-            Call(poster, "AnimateCard");
+            Call(poster, "AnimateCard", false);
             await UntilAsync(() => !Moving());
             var lift = Get<CompositeTransform>(poster, "CardMotion");
-            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f && main.RenderTransform is null,
+            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f
+                && main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true },
                 "悬停仍放大了媒体库封面");
-            Call(poster, "AnimateCard");
+            Call(poster, "AnimateCard", false);
             Require(!Moving(), "悬停已经落定，重复请求仍创建空动画");
             dwell.Reset();
-            Call(poster, "AnimateCard");
+            Call(poster, "AnimateCard", false);
             Require(!Moving() && (float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f,
                 "悬停状态重复请求仍触发缩放动画");
             Require(!hover.IsHitTestVisible && exit.Focus(FocusState.Keyboard), "键盘焦点改变了指针命中或无法移出");
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
 
+            if (HomeMotion.AnimationsEnabled)
+            {
+                using var removal = poster.BeginRemoval();
+                using var repeated = poster.BeginRemoval();
+                Require(ReferenceEquals(removal.Completion, repeated.Completion), "重复离场丢失前一次等待");
+                removal.Dispose();
+                var motion = Get<FeedbackMotion>(poster, "_motion");
+                var leaving = motion.Current;
+                watch.Enter();
+                Require(ReferenceEquals(leaving, motion.Current) && !hover.IsHitTestVisible, "悬停夺走了离场时钟");
+                var saved = HomeMotion.PreferenceEnabled;
+                try
+                {
+                    HomeMotion.ApplyPreference(false);
+                    Require(repeated.Completion.IsCompletedSuccessfully && !Moving() && Get<Grid>(poster, "Root").Opacity == 0,
+                        "关闭动画后移除仍等待或闪回完整卡");
+                }
+                finally
+                {
+                    watch.Leave();
+                    repeated.Dispose();
+                    HomeMotion.ApplyPreference(saved);
+                }
+                Require(Get<Grid>(poster, "Root").Opacity == 1 && lift.ScaleX == 1 && lift.TranslateY == 0,
+                    "移除后容器没有恢复初始姿态");
+                Require(!host.IsHitTestVisible, "移除后错误启用了禁用的宿主");
+                host.IsHitTestVisible = true;
+                using var shared = poster.BeginRemoval();
+                var sharedClock = motion.Current!;
+                sharedClock.Pause();
+                using (var stop = new CancellationTokenSource())
+                {
+                    var pending = new ResumeRemoval(surface, [poster.Card!], () => [poster]).LeaveAsync(poster.Card!, stop.Token);
+                    Require(!pending.IsCompleted, "续播核对没有复用离场");
+                    stop.Cancel();
+                    await pending;
+                }
+                Require(!shared.Completion.IsCompleted && ReferenceEquals(sharedClock, motion.Current) && !host.IsHitTestVisible,
+                    "取消续播核对不应中断仍在等待的删除离场");
+                shared.Dispose();
+                Require(shared.Completion.IsCompletedSuccessfully && host.IsHitTestVisible, "最后一个删除等待者没有释放宿主");
+                using var stale = poster.BeginRemoval();
+                Require(!host.IsHitTestVisible && poster.IsRemoving, "移除期间外层仍可命中");
+                poster.Card = Item("recycled", EmbyItemType.Movie);
+                Require(stale.Completion.IsCompletedSuccessfully && host.IsHitTestVisible, "回收时没有唤醒旧离场的等待者或恢复命中");
+                using var next = poster.BeginRemoval();
+                stale.Dispose();
+                Require(!next.Completion.IsCompleted && Moving() && !host.IsHitTestVisible, "旧离场收尾干扰了新卡片的离场或命中");
+                next.Dispose();
+                Require(next.Completion.IsCompletedSuccessfully && host.IsHitTestVisible && !poster.IsRemoving && !Moving() && Get<Grid>(poster, "Root").Opacity == 1,
+                    "复用后的离场没有正常复位");
+            }
             Grid? firstFolder = null;
             foreach (var card in new[] { Item("folder", EmbyItemType.Folder, 4), Item("library", EmbyItemType.CollectionFolder, 3),
                 Item("wide", EmbyItemType.Movie, wide: true), Item("folder-again", EmbyItemType.Folder, 4) })

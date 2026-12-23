@@ -3,49 +3,65 @@ using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>控件先写好终值，再从当前姿态过渡。停表即还原终值，离树与系统开关不保留动画层。</summary>
+/// <summary>控件反馈只持有一条时钟。可预先写好本地终值，或将收起控件等收尾交给 landed。</summary>
 internal sealed class FeedbackMotion
 {
     private readonly FrameworkElement _owner;
     private readonly MotionPreferenceWatch _preferences;
+    private Action? _landed;
     internal Storyboard? Current { get; private set; }
 
     internal FeedbackMotion(FrameworkElement owner)
     {
         _owner = owner;
-        _preferences = new MotionPreferenceWatch(owner, Stop);
+        _preferences = new MotionPreferenceWatch(owner, Finish);
     }
 
-    internal void Play(Storyboard board)
+    /// <summary>正常完成、离树、关闭动画或启动失败都收尾一次。替换与主动取消使旧收尾作废。</summary>
+    internal void Play(Storyboard board, Action? landed = null)
     {
         Stop();
-        if (!_owner.IsLoaded || !HomeMotion.AnimationsEnabled) return;
+        if (!_owner.IsLoaded || !HomeMotion.AnimationsEnabled)
+        {
+            landed?.Invoke();
+            return;
+        }
         _preferences.Start();
         if (!_preferences.AnimationsEnabled)
         {
             _preferences.Stop();
+            landed?.Invoke();
             return;
         }
         Current = board;
+        _landed = landed;
         _owner.Unloaded += OnUnloaded;
         board.Completed += OnCompleted;
         try { board.Begin(); }
-        catch (Exception) { Stop(); } // 窗口正在关闭时，保留同步写好的终值。
+        catch (Exception) { Finish(); } // 窗口正在关闭时仍须释放等待离场的调用者。
     }
 
     internal void Stop()
     {
         if (Current is not { } board) return;
         Current = null;
+        _landed = null;
         _owner.Unloaded -= OnUnloaded;
         _preferences.Stop();
         board.Completed -= OnCompleted;
         board.Stop();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs args) => Stop();
+    private void Finish()
+    {
+        var landed = _landed;
+        Stop();
+        landed?.Invoke();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
     private void OnCompleted(object? sender, object args)
     {
-        if (ReferenceEquals(Current, sender)) Stop();
+        if (ReferenceEquals(Current, sender)) Finish();
     }
 }
