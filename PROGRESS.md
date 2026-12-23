@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 MoviePilot 订阅详情布局和选季关闭修复
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/5653/Momoka`，分支 `codex/mp-detail-5653`。关闭选季 `33c9eb76`、订阅季统计 `d2245a1a`、详情布局与搜索菜单 `bdb0b183`、匿名检查台 `640d5337` 已通过 `7e8adb7e` 合入本地 master。核对两个父提交、28 个改动文件与预合并结果后，已清理临时树、分支和分支快捷方式。主快捷方式未更换，未推送。见[待交付批次第 303 条](docs/待交付批次.md)。
+- 分支证据在主树 `artifacts/mp-detail-5653/`。主屏实窗用 `tools/probe-gate.ps1 -Section moviepilot-subscription-detail` 通过 3/3。见 `probes/20261223-092302-moviepilot-subscription-detail/screens/logs/` 的 `mp-subscription-fit-1240-screen.png` 和 `mp-subscription-play-360-screen.png`。封面保持在左，右侧徽标齐顶，播放键齐底。关闭选季两次后播放目标仍在，匿名回调拿到正确集。无入库与搜索字幕结果见 `probes/20261223-092958-moviepilot/screens/logs/` 的 `mp-subscription-empty-library-screen.png` 和 `mp-subscription-subtitle-results-screen.png`。更早的布局图仅留作排错。
+- `tools/probe-gate.ps1 -Section moviepilot` 实跑 38/39。主页混排轮播折叠阈值从 1118.8 变为 0.0，在独立构建的改前版本 `47c9eff4` 也复现（34/39，见 `probes/20261223-094239-moviepilot/`）。按旧版报告比较，已知失败 1、新增 0，见 `mp-detail/compare-right/summary.json`。未修改主页，未跑全量分区。
+- 订阅季计数按当前剧集组去重，区分未订阅、部分订阅和全部订阅。参考版本与差异见 [MoviePilot 订阅](docs/MoviePilot订阅.md)。分支 Release x64 Shell 和相关测试编译 0 警告、0 错误。详情 49、相关主测 158、订阅设置 89、搜索生命周期 63、架构 17、页面契约 550、资源搜索 321 共 1247 项通过，见 `mp-detail/*-right.log`。连续关闭选季触发多余刷新从 2 次降到 0 次，见 `mp-detail/cancel-before.log` 和 `mp-detail/cancel-right.log`。封面方向反例与修正见 `mp-detail/left-regression-red.log` 和 `mp-detail/left-regression-green.log`。分支 `bdb0b183` 用 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 订阅详情优化` 校验 546 个文件，未含 libmpv。
+- 检查台先收起按钮再加载详情。先前窄窗未能进入页面，新增接线检查由 21/22 变为 22/22，见 `mp-detail/inspect-narrow-before.log` 和 `mp-detail/journey-narrow.log`。用 `--probe-shell inspect --screen=-2` 的「MP 订阅详情」进入第一季，实点右上角关闭、重新打开、底部取消，随后展开搜索资源、进入字幕选站并关闭，再展开末尾圆形三点菜单并按 Esc。均留在原页，匿名服务写入 0 次。见 `verification/20261223-033914-87192826473c41f98a63297e138fe0cf/` 的截图、操作树、`checks.txt` 和 `logs/moviepilot-journey-state.json`。该检查台没有可播放片源，播放键由前述独立分区核验。五次检查台的匿名目录均已清理。未做真实播放或服务端写入。
+- 合并记录与报告的对应检查见 `merge-checks/record-303.log`。主树原有未跟踪目录 `.agents/skills/` 里的 4 个失效锚点和技能副本分别触发链接、规则检查，未改动该目录。另用 Git 暂存区完整快照检查本次版本，见 `merge-checks/staged-docs.log` 与 `merge-checks/staged-policy.log`。
+
 # 2026-12-23 统一 MoviePilot 原整理记录复核
 
 - 工作树 `C:/Users/89400/.codex/worktrees/6a73/Momoka`，分支 `codex/moviepilot-history-6a73`。本地 `master` 从 `e85af107` 快进到 `3a9366b2`，12 个文件与分支一致，未推送。手动整理、媒体管理和 AniBT 共用[原整理记录复核](GLOSSARY.md#原整理记录复核)，各自保留原有的连接、取消、文件和软链接检查。见[待交付批次第 302 条](docs/待交付批次.md)。
