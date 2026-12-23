@@ -1103,6 +1103,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (remaining < SearchGroupsScroll.ViewportHeight) ViewModel.LoadMore();
     }
 
+    // 搜索的单行和双行标题共用等高格，海报顶边对齐；不改变共用模板在其它货架中的排法。
+    private void OnSearchCardPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args) =>
+        ((FrameworkElement)args.Element).VerticalAlignment = VerticalAlignment.Top;
+
     /// <summary>
     /// 分组视图的可用宽度变了：格宽按它重算，窗口停下来之后再按新宽度重画卡片（同卡片墙那一路）。
     /// 卡片墙这时是收起的，量它只会得到零，所以分组视图得自己量。

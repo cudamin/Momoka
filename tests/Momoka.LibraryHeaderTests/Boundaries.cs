@@ -145,6 +145,7 @@ namespace Momoka.Shell.Views
         public bool UsesNativeLayout => SourceServerKind == Momoka.Emby.MediaServerKind.FnNas;
         public bool UsesListLayout => SourceServerKind == Momoka.Emby.MediaServerKind.Jellyfin;
         public Visibility MoviePilotTabsVisibility { get; set; }
+        public Visibility ExtendedSearchCategoriesVisibility { get; set; }
         public Visibility AlphaVisibility { get; set; } = Visibility.Collapsed;
         public LibraryView View { get; set; }
         public bool IsBrowseIndex { get; set; }
@@ -205,7 +206,7 @@ namespace Momoka.Shell.Views
         public FrameworkElement LibraryEmptyPanel { get; } = new() { Margin = new Thickness(24, 72, 24, 0) };
         public FrameworkElement TableScroll { get; } = new();
         public FrameworkElement CardWall { get; } = new() { Padding = new Thickness(0, 0, 20, 0) };
-        public FrameworkElement SearchCategories { get; } = new();
+        public HeaderTabs SearchCategories { get; } = new();
         public FrameworkElement SearchCategoriesScroll { get; } = new();
         public FrameworkElement LibrarySectionsSurface { get; } = new();
         public FrameworkElement LibrarySections { get; } = new();
@@ -219,6 +220,7 @@ namespace Momoka.Shell.Views
         public FrameworkElement LibraryTitle { get; } = new();
         public FrameworkElement SearchSurface { get; } = new();
         public FrameworkElement SearchEntry { get; } = new();
+        public Microsoft.UI.Xaml.Controls.AutoSuggestBox SearchInput { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
         public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 16, 0) };
         public HeaderTabs SourceTabs { get; } = new();

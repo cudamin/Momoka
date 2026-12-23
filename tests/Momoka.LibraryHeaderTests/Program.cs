@@ -1,6 +1,9 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 using System.Xml.Linq;
 using static Momoka.Tests.TestHarness;
 
@@ -141,6 +144,93 @@ internal static class Program
             Assert.Equal(900d, page.SearchSurface.Width);
             // 五个来源平分这一条；上限从四个时的 480 提到 600，单格宽度不变。
             Assert.Equal(600d, page.SourceTabs.Width);
+        });
+        Test("搜索分类与输入框共用中心线，切回普通库不侵占滚动条车道", () =>
+        {
+            var page = new LibraryPage();
+            for (var i = 0; i < 7; i++) page.SearchCategories.Items.Add(new());
+            foreach (var width in new[] { 1036, 696, 409, 408, 407, 296, 1036 })
+            {
+                page.HeaderLayout.ActualWidth = width;
+                page.Apply(search: true);
+                Assert.Equal(page.SearchCategoriesScroll.Margin.Left, page.EmbyContent.Margin.Right + page.SearchCategoriesScroll.Margin.Right);
+                Assert.Equal(4d, page.SearchCategoriesScroll.Margin.Bottom);
+                Assert.Equal(width < 408 ? -24d : 0d, page.SearchCategoriesScroll.Margin.Left);
+                Assert.True(page.SearchCategories.Items.All(item => item.Padding.Left == (width < 408 ? 6 : 12)
+                    && item.Padding.Right == item.Padding.Left));
+                Assert.Equal(-page.PageRoot.Margin.Right, page.EmbyContent.Margin.Right);
+            }
+            page.Apply();
+            Assert.Equal(new Thickness(0), page.SearchCategoriesScroll.Margin);
+        });
+        Test("搜索框收窄时按来源缩短提示，放宽恢复完整说明，输入与站点入口不变", () =>
+        {
+            var page = new LibraryPage { SearchSourceAvailable = true };
+            page.ViewModel.ExtendedSearchCategoriesVisibility = Visibility.Visible;
+            page.SearchInput.Text = "star-42";
+            string Hint(int width)
+            {
+                page.HeaderLayout.ActualWidth = width;
+                page.Apply(search: true);
+                Assert.Equal("star-42", page.SearchInput.Text);
+                Assert.Equal(page.SearchSource is 2 or 3 ? Visibility.Visible : Visibility.Collapsed, page.SearchSitePicker.Visibility);
+                return page.SearchInput.PlaceholderText;
+            }
+            foreach (var (source, hint) in new[] { (0, "搜索媒体库"), (1, "搜索可订阅的影视"), (2, "搜索资源"), (3, "输入片名"), (4, "搜索番剧") })
+            {
+                page.SearchSource = source;
+                var wide = Hint(900);
+                Assert.Equal(hint, Hint(296));
+                var boundary = source is 2 or 3 ? 706 : 520;
+                Assert.Equal(hint, Hint(boundary - 1));
+                Assert.Equal(wide, Hint(boundary));
+                Assert.Equal(wide, Hint(boundary + 1));
+                Assert.True(wide.Length > hint.Length);
+                Assert.Equal(wide, Hint(900));
+            }
+            page.SearchSource = 0;
+            page.ViewModel.ExtendedSearchCategoriesVisibility = Visibility.Collapsed;
+            Assert.Equal("搜索媒体库中的影片、节目和单集", Hint(900));
+        });
+        Test("五个来源在宽窄切换中保留原位和可用文字宽度，英文提示不混入中文", () =>
+        {
+            var language = UiText.Language;
+            try
+            {
+                var page = new LibraryPage { SearchSource = 3, SearchSourceAvailable = true };
+                var items = page.SourceTabs.Items;
+                for (var i = 0; i < 5; i++) items.Add(new() { Content = new TextBlock() });
+                foreach (var lang in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = lang;
+                    foreach (var width in new[] { 900, 600, 599, 520, 519, 296, 520, 900 })
+                    {
+                        page.HeaderLayout.ActualWidth = width;
+                        page.Apply(search: true);
+                        var labels = items.Select(item => (TextBlock)item.Content!).ToArray();
+                        var expected = lang == UiLanguages.English ? "Libraries|Subscribe|Releases|Subtitles|AniBT"
+                            : width < 520 ? "媒体库|MP 订阅|MP 资源|MP 字幕|AniBT" : "媒体库|MoviePilot 订阅|MoviePilot 资源|MoviePilot 字幕|AniBT";
+                        Assert.Equal(expected, string.Join('|', labels.Select(label => label.Text)));
+                        Assert.True(Math.Abs(items.Sum(item => item.Width) + 14 - page.SourceTabs.Width) < 0.01);
+                        for (var i = 0; i < labels.Length; i++)
+                        {
+                            Assert.Equal(items[i].Width - items[i].Padding.Left - items[i].Padding.Right, labels[i].MaxWidth);
+                            if (lang == UiLanguages.English)
+                                Assert.True(SearchHeaderText.Placeholder(i, true, width).All(char.IsAscii));
+                        }
+                        Assert.Equal(3, page.SearchSource);
+                        Assert.Equal(Visibility.Visible, page.SearchSitePicker.Visibility);
+                    }
+                }
+            }
+            finally { UiText.Language = language; }
+        });
+        Test("搜索选中项在深浅配色上的文字对比度达标，浅色旧配对能被检出", () =>
+        {
+            var light = UiThemes.System(false);
+            Assert.True(ThemeColor.Contrast(light.Colors.Accent, light.Colors.AccentSoft) < 4.5);
+            foreach (var theme in UiThemes.All.Append(light))
+                Assert.True(ThemeColor.Contrast(theme.Colors.AccentHover, theme.Colors.AccentSoft) >= 4.5, theme.Id);
         });
         Test("Attach未结束或布局未测量时不提前改动页头", () =>
         {

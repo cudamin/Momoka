@@ -200,6 +200,11 @@ internal static class SearchCompactMergeTests
             Assert.True(tabs.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
             Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"),
                 "来源胶囊不应替换框架的单选、键盘和辅助功能模板");
+            // Toolkit 的默认主题字典若与覆盖项同级，运行时会取回实心强调色。
+            var dictionaries = Named(xml, "SearchForm").Elements().Single(node => node.Name.LocalName == "Grid.Resources");
+            Assert.Equal(2, dictionaries.Descendants().Count(node =>
+                node.Attribute("Source")?.Value.Contains("CommunityToolkit.WinUI.Controls.Segmented/", StringComparison.Ordinal) == true));
+            Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
             var dark = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .Single(node => (string?)node.Attribute(Xaml + "Key") == "Dark");
             var light = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
@@ -208,8 +213,9 @@ internal static class SearchCompactMergeTests
             {
                 Assert.Equal("EgAccentSoftBrush", dict.Elements().Single(node =>
                     node.Attribute(Xaml + "Key")?.Value == "ButtonItemBackgroundSelected").Attribute("ResourceKey")?.Value);
-                Assert.Equal("EgAccentBrush", dict.Elements().Single(node =>
-                    node.Attribute(Xaml + "Key")?.Value == "ButtonItemForegroundSelected").Attribute("ResourceKey")?.Value);
+                foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed" })
+                    Assert.Equal("AccentTextFillColorPrimaryBrush", dict.Elements().Single(node =>
+                        node.Attribute(Xaml + "Key")?.Value == "ButtonItemForeground" + state).Attribute("ResourceKey")?.Value);
             }
             Assert.NotNull(tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
@@ -221,13 +227,9 @@ internal static class SearchCompactMergeTests
             Assert.Contains("SearchEntry.Width = formWidth", source);
             Assert.Contains("SourceTabs.Width = Math.Min(600, formWidth)", source);
             Assert.Contains("(SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length)", source);
-            Assert.Contains("horizontalPadding = formWidth < 520 ? 2 : 8", source);
-            Assert.Contains("item.Padding = new Thickness(horizontalPadding, 2, horizontalPadding, 2)", source);
-            Assert.Contains("item.MaxWidth - horizontalPadding * 2", source);
-            Assert.Contains("1 => formWidth < 520 ? UiText.Translate(\"MP 订阅\") : UiText.Translate(\"MoviePilot 订阅\")", source);
-            Assert.Contains("2 => formWidth < 520 ? UiText.Translate(\"MP 资源\") : UiText.Translate(\"MoviePilot 资源\")", source);
-            Assert.Contains("3 => formWidth < 520 ? UiText.Translate(\"MP 字幕\") : UiText.Translate(\"MoviePilot 字幕\")", source);
-            Assert.Contains("4 => \"AniBT\",", source);
+            // 中英文、临界宽度、内边距和来源保持由 LibraryHeaderTests 执行真实页头逻辑。
+            Assert.Contains("label.Text = SearchHeaderText.Label(index, formWidth)", source);
+            Assert.Contains("SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource", source);
         });
 
         Test("搜索胶囊：真实父级和数据项辅助功能接到原生单选", () =>

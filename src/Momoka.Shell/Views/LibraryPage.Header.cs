@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 
@@ -60,7 +61,10 @@ public sealed partial class LibraryPage
         HeaderGrid.RowSpacing = search || contentPage || headerByMargin ? 0 : 16;
         HeaderLayout.RowSpacing = search || headerByMargin ? 0 : sectionLibrary ? 12 : 20;
         ((Grid)UpcomingScroll.Parent).RowSpacing = search || contentPage || headerByMargin ? 0 : 16;
-        SearchCategoriesScroll.Margin = search ? new Thickness(0, 0, 0, 12) : new Thickness(0);
+        // 结果滚动条伸到右沿，分类栏仍在页面中线。窄窗向两侧借用留白，保留全部分类。
+        var compactCategories = width < 408;
+        var bleed = compactCategories ? 24 : 0;
+        SearchCategoriesScroll.Margin = search ? new Thickness(-bleed, 0, PageRoot.Margin.Right - bleed, 4) : new Thickness(0);
         LibrarySectionsSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         ToolbarSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryBrowseGroup.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
@@ -108,8 +112,12 @@ public sealed partial class LibraryPage
         SearchSitePicker.Visibility = SearchSource is 2 or 3 && SearchSourceAvailable ? Visibility.Visible : Visibility.Collapsed;
         SearchSitePicker.MaxWidth = formWidth < 520 ? 108 : 180;
         SearchSitePicker.SetCompact(SearchSitePicker.MaxWidth);
+        var sites = SearchSitePicker.Visibility == Visibility.Visible ? SearchSitePicker.MaxWidth + 6 : 0;
+        SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource,
+            ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible, formWidth - sites);
+        var side = compactCategories ? 6 : 12;
+        foreach (var category in SearchCategories.Items) category.Padding = new Thickness(side, 10, side, 7);
         SearchSurface.Margin = new Thickness(0, 8, 0, 0);
-        ApplySearchPanelMargins(searchGap);
         SearchSurface.Width = formWidth;
         SearchSurface.MaxWidth = width;
         SearchEntry.Width = formWidth;
@@ -117,29 +125,22 @@ public sealed partial class LibraryPage
         SearchForm.RowSpacing = 0;
         SourceTabs.Margin = SourceTabs.Visibility == Visibility.Visible
             ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-        // 600：五个来源平分之后每格仍和原来的四格差不多宽，长标签不至于一上来就省略。
         SourceTabs.Width = Math.Min(600, formWidth);
         var visibleTabs = SourceTabs.Items.OfType<CommunityToolkit.WinUI.Controls.SegmentedItem>()
             .Where(item => item.Visibility == Visibility.Visible).ToArray();
+        var tabWidth = Math.Max(0, (SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length));
+        // 英文窄档把 AniBT 富余的宽度分给 Subscribe，保留全部五个命中区。
+        var extra = UiText.Language == UiLanguages.English ? Math.Clamp(66 - tabWidth, 0, 12) : 0;
+        var horizontalPadding = formWidth < 600 ? 2 : 8;
         foreach (var item in visibleTabs)
         {
-            // 五个来源始终保留；窄窗只缩短文案，不改查询来源或移走入口。
-            item.Width = item.MaxWidth = Math.Max(0, (SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length));
-            // 360 宽时五个来源平分后每格只有 69 DIP，4 DIP 的左右内边距会把「MP 订阅」挤出省略号；
-            // 窄档收到 2 DIP，标签仍用短文案，不换行也不截断。
-            var horizontalPadding = formWidth < 520 ? 2 : 8;
+            var index = SourceTabs.Items.IndexOf(item);
+            item.Width = item.MaxWidth = Math.Max(0, tabWidth + (index == 1 ? extra : index == 4 ? -extra : 0));
             item.Padding = new Thickness(horizontalPadding, 2, horizontalPadding, 2);
             if (item.Content is TextBlock label)
             {
                 label.MaxWidth = Math.Max(0, item.MaxWidth - horizontalPadding * 2);
-                label.Text = SourceTabs.Items.IndexOf(item) switch
-                {
-                    1 => formWidth < 520 ? UiText.Translate("MP 订阅") : UiText.Translate("MoviePilot 订阅"),
-                    2 => formWidth < 520 ? UiText.Translate("MP 资源") : UiText.Translate("MoviePilot 资源"),
-                    3 => formWidth < 520 ? UiText.Translate("MP 字幕") : UiText.Translate("MoviePilot 字幕"),
-                    4 => "AniBT",
-                    _ => UiText.Translate("媒体库")
-                };
+                label.Text = SearchHeaderText.Label(index, formWidth);
             }
         }
     }
