@@ -43,9 +43,11 @@ internal sealed partial class ShellNavigationProbe
             {
                 for (var visit = 0; visit < 4; visit++) await VisitAsync(library);
                 await UntilAsync(() => unloads == pages.Count);
-                for (int round = 1; round <= 3; round++)
+                // 保留前三轮同工作量对照。最后一批还要覆盖正在收尾的异步图片和原生动效。
+                var rounds = batch == 3 ? 6 : 3;
+                for (int round = 1; round <= rounds; round++)
                 {
-                    await Task.Delay(100);
+                    await Task.Delay(round <= 3 ? 100 : 500);
                     var start = GC.GetTotalPauseDuration();
                     await Task.Run(() =>
                     {
@@ -57,6 +59,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         page = library ? "library" : "detail", batch, round, visits = pages.Count, unloads,
                         pagesAlive = Alive(pages), modelsAlive = Alive(models), cardsAlive = Alive(cards),
+                        survivors = Enumerable.Range(0, pages.Count).Where(i => pages[i].TryGetTarget(out _)).ToArray(),
                         pauseMs = (GC.GetTotalPauseDuration() - start).TotalMilliseconds,
                         managed = GC.GetTotalMemory(false), workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64
                     });
@@ -66,6 +69,9 @@ internal sealed partial class ShellNavigationProbe
                     forcedGc = true, realNetwork = false, reads, fixture.Actions.Plays, readings
                 });
             }
+            if (!library)
+                Require(Alive(pages) == 0 && Alive(models) == 0,
+                    $"{unloads} 次详情卸载后仍有 {Alive(pages)} 页、{Alive(models)} 个模型存活");
         }
         Require(fixture.Actions.Plays == 0 && reads > 0, "离树检查发生起播或未读取匿名数据");
 
@@ -94,6 +100,15 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var movie = await NavigateDetailAsync(frame, fixture.Services, film);
                     await UntilAsync(() => movie.IsLoaded && movie.ViewModel.StillImage is not null && movie.ViewModel.HeroImage is not null);
+                    if (pages.Count == 0)
+                    {
+                        var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(movie, "_appearanceSystemTimer");
+                        Require(timer.IsRunning, "详情初次上树没有监听系统外观");
+                        _root.Children.Remove(frame);
+                        await UntilAsync(() => !movie.IsLoaded && !timer.IsRunning);
+                        _root.Children.Add(frame);
+                        await UntilAsync(() => movie.IsLoaded && timer.IsRunning);
+                    }
                     page = movie;
                     models.Add(new(movie.ViewModel));
                 }
