@@ -10,6 +10,32 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
+        Test("封面悬停计时：原生计时器单独留存时不保活媒体卡或订阅卡，迟到回调安全", () =>
+        {
+            var (media, subscription, first, second) = ArmCards();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.False(media.TryGetTarget(out _));
+            Assert.False(subscription.TryGetTarget(out _));
+            first.Fire();
+            second.Fire();
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            static (WeakReference<object>, WeakReference<object>, Microsoft.UI.Dispatching.DispatcherQueueTimer,
+                Microsoft.UI.Dispatching.DispatcherQueueTimer) ArmCards()
+            {
+                var (media, scroll) = NewHoverCard(20, 30);
+                var subscription = new MoviePilotSubscriptionPoster();
+                subscription.AttachTo(scroll);
+                media.TestEnter(HoverPointerEvent());
+                subscription.TestEnter(HoverPointerEvent());
+                Assert.True(media.TimerRunning && subscription.TimerRunning);
+                scroll.RaiseViewChanged();
+                Assert.False(media.TimerRunning || subscription.TimerRunning);
+                return (new(media), new(subscription), media.Timer!, subscription.Timer!);
+            }
+        });
         Test("封面滚动监听：保留内容根和内层货架，拒绝根外宿主，换窗重挂不重复", () =>
         {
             var host = new ScrollViewer();

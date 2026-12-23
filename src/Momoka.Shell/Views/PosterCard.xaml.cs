@@ -912,7 +912,12 @@ public sealed partial class PosterCard : UserControl
             _hoverDwellTimer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
             if (_hoverDwellTimer is null) return;
             _hoverDwellTimer.IsRepeating = false;
-            _hoverDwellTimer.Tick += OnHoverDwellTick;
+            // 原生计时器即使已停止也保留 Tick。只弱引用卡片，指针连续移动时仍复用同一计时器。
+            var owner = new WeakReference<PosterCard>(this);
+            _hoverDwellTimer.Tick += (sender, args) =>
+            {
+                if (owner.TryGetTarget(out var card)) card.OnHoverDwellTick(sender, args);
+            };
         }
         _hoverDwellTimer.Stop();
         _hoverDwellTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, _hoverDwell.RemainingMilliseconds(Environment.TickCount64)));

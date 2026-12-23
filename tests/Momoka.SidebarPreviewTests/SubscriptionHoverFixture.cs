@@ -38,6 +38,7 @@ namespace Momoka.Shell.Views
         internal bool Hovered => _hovered;
         internal bool DwellPending => _previewDwell.IsPending;
         internal bool TimerRunning => _previewDwellTimer?.IsRunning == true;
+        internal DispatcherQueueTimer? Timer => _previewDwellTimer;
         internal double TimerIntervalMs => _previewDwellTimer?.Interval.TotalMilliseconds ?? 0;
         internal double ShadeOpacity => _hoverShade.Opacity;
         internal bool MoreVisible => _subscriptionMore.Visibility == Visibility.Visible;

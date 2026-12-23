@@ -59,6 +59,7 @@ namespace Momoka.Shell.Views
         internal bool DwellPending => _hoverDwell.IsPending;
         internal bool DwellReady => _hoverDwell.IsReady;
         internal bool TimerRunning => _hoverDwellTimer?.IsRunning == true;
+        internal DispatcherQueueTimer? Timer => _hoverDwellTimer;
         internal double TimerIntervalMs => _hoverDwellTimer?.Interval.TotalMilliseconds ?? 0;
         private FrameworkElement Root => this;
         internal FrameworkElement Art { get; } = new() { ActualWidth = 160, ActualHeight = 240 };

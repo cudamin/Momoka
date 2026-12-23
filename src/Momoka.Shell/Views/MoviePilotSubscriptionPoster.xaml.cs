@@ -320,7 +320,12 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
             _previewDwellTimer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
             if (_previewDwellTimer is null) return;
             _previewDwellTimer.IsRepeating = false;
-            _previewDwellTimer.Tick += OnPreviewDwellTick;
+            // 与媒体卡相同，停用后原生 Tick 不能继续持有整张订阅卡。
+            var owner = new WeakReference<MoviePilotSubscriptionPoster>(this);
+            _previewDwellTimer.Tick += (sender, args) =>
+            {
+                if (owner.TryGetTarget(out var card)) card.OnPreviewDwellTick(sender, args);
+            };
         }
         _previewDwellTimer.Stop();
         _previewDwellTimer.Interval = TimeSpan.FromMilliseconds(

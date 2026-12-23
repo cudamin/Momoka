@@ -35,10 +35,14 @@ internal sealed partial class ShellNavigationProbe
         int unloads = 0;
         var plainCards = new List<WeakReference<object>>();
         var hoverCards = new List<WeakReference<object>>();
+        var subCards = new List<WeakReference<object>>();
+        var subHoverCards = new List<WeakReference<object>>();
         for (var i = 0; i < 4; i++)
         {
-            await ShowCardAsync(false);
-            await ShowCardAsync(true);
+            await ShowCardAsync(false, false, plainCards);
+            await ShowCardAsync(true, false, hoverCards);
+            await ShowCardAsync(false, true, subCards);
+            await ShowCardAsync(true, true, subHoverCards);
         }
         foreach (var library in new[] { false, true })
         {
@@ -67,6 +71,7 @@ internal sealed partial class ShellNavigationProbe
                         page = library ? "library" : "detail", batch, round, visits = pages.Count, unloads,
                         pagesAlive = Alive(pages), modelsAlive = Alive(models), cardsAlive = Alive(cards),
                         plainAlive = Alive(plainCards), hoverAlive = Alive(hoverCards),
+                        subAlive = Alive(subCards), subHoverAlive = Alive(subHoverCards),
                         survivors = Enumerable.Range(0, pages.Count).Where(i => pages[i].TryGetTarget(out _)).ToArray(),
                         pauseMs = (GC.GetTotalPauseDuration() - start).TotalMilliseconds,
                         managed = GC.GetTotalMemory(false), workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64
@@ -82,27 +87,35 @@ internal sealed partial class ShellNavigationProbe
                 Require(Alive(pages) == 0 && Alive(models) == 0,
                     $"{unloads} 次详情卸载后仍有 {Alive(pages)} 页、{Alive(models)} 个模型存活");
                 Require(Alive(plainCards) == 0, $"独立卡片离树后仍有 {Alive(plainCards)} 张存活");
+                Require(Alive(subCards) == 0 && Alive(hoverCards) == 0 && Alive(subHoverCards) == 0,
+                    $"离树后订阅卡 {Alive(subCards)}、悬停过的媒体卡 {Alive(hoverCards)}、悬停过的订阅卡 {Alive(subHoverCards)} 张存活");
             }
         }
         Require(fixture.Actions.Plays == 0 && reads > 0, "离树检查发生起播或未读取匿名数据");
 
         static int Alive(List<WeakReference<object>> references) => references.Count(reference => reference.TryGetTarget(out _));
 
-        async Task ShowCardAsync(bool hover)
+        async Task ShowCardAsync(bool hover, bool subscription, List<WeakReference<object>> targets)
         {
             var frame = AddProbeFrame();
             try
             {
-                var card = new PosterCard { Width = 200, Height = 320 };
+                FrameworkElement card = subscription ? new MoviePilotSubscriptionPoster() : new PosterCard();
+                card.Width = 200;
+                card.Height = 320;
                 frame.Content = card;
                 await LayoutAsync(card);
                 Require(card.IsLoaded, "独立卡片没有上树");
                 if (hover)
                 {
-                    Call(card, "StartHoverDwellTimer");
-                    Call(card, "CancelHoverDwell");
+                    // 单独隔离计时器引用，避免动系统指针。触发、取消和迟到 Tick 由指针夹具另测。
+                    Call(card, subscription ? "StartPreviewDwellTimer" : "StartHoverDwellTimer");
+                    var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(card, subscription ? "_previewDwellTimer" : "_hoverDwellTimer");
+                    Require(timer.IsRunning, "悬停计时没有启动");
+                    Call(card, subscription ? "SuppressPreview" : "CancelHoverDwell");
+                    Require(!timer.IsRunning, "悬停计时没有取消");
                 }
-                (hover ? hoverCards : plainCards).Add(new(card));
+                targets.Add(new(card));
                 frame.Content = null;
                 await UntilAsync(() => !card.IsLoaded);
             }
