@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 统一 mpv 起播与同窗换片的选轨参数
+
+- 工作树 `C:/Users/89400/.codex/worktrees/11a7/Momoka`，分支 `codex/mpv-track-options-11a7`，代码 `fe895b81`，分支记录 `56eb5f9a`。已合入本地 `master`，未推送。内置、外部起播和同窗换片共用 [MpvTrackOptions](src/Momoka.Core/Mpv/MpvTrackOptions.cs)。起播省略未指定的项，换片清除旧值。选中外挂时追加的临时关闭指令不影响窗口复用。见[待交付批次第 301 条](docs/待交付批次.md)。
+- 以下为合并前的分支结果，证据已归档到主树 `artifacts/verification/20261223-mpv-track-options-11a7/mpv-track-options/`。Release 构建 Shell x64、Core 和主测试均为 0 警告、0 错误。`Momoka.Tests --group` 31 组 944/944（含新增 9 项），架构 17/17，均无跳过。五套相关专项通过，自动连播调用方遇文件锁，释放后单跑 89/89。首轮和复跑分别见 `regressions/summary.json`、`caller-unlocked/summary.json`。
+- 用本地双音轨样片和临时 SRT 对照 `3a298618`。真实 libmpv 同实例换片三次，目标外挂因前一文件缺失变为第 1 轨，换序后为第 2 轨。调用播放服务的初选逻辑，两次都按文件选中，目标缺失时不误选，手动改选不被覆盖。前后 9 次读回一致，见 `selection-base.log` 与 `selection-current.log`。
+- `tools/publish.ps1` 从干净代码提交生成普通版与 `-WithProbes` 验证版。主屏集成探针 `composition-probe-18360` 两轮起播、停止通过，独占探针 `standalone-playback-probe-14936` 验证红片换青片仍是同窗、uosc 就绪、关闭重启后再播红片。仅普通版切换到本树发布目录，546 个文件哈希一致，合并前已回读临时快捷方式「播放选轨」。外部 mpv 仅测参数和模拟管道，未测真实鼠标、外部程序和服务器。
+- 额外运行的 `tools/quality.ps1` 整体未通过。主页目录与键盘导航测试工程的 5 个编译错误在基线同样复现，见 `baseline-check-final.log`。格式、脚本和文档检查通过。构建阻断的架构检查已单跑，重复代码检查在 npx 启动失败后用同版 jscpd 复跑通过（0.17%）。
+
 # 2026-12-23 媒体详情切换后悬停查看完整剧情
 
 - 本地 `master` 提交 `78d48c98`，[待交付批次](docs/待交付批次.md) 300。先用卡片长简介排版，再等详情返回时，旧代码会清掉页面已经测得的省略状态。两次排版都超出两行，控件不会重复通知。现在仅由页面按实际排版更新该状态。复现的是正文仍在、悬停全文消失，未复现正文整块为空。
