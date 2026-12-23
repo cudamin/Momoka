@@ -33,6 +33,13 @@ internal sealed partial class ShellNavigationProbe
         var models = new List<WeakReference<object>>();
         var cards = new List<WeakReference<object>>();
         int unloads = 0;
+        var plainCards = new List<WeakReference<object>>();
+        var hoverCards = new List<WeakReference<object>>();
+        for (var i = 0; i < 4; i++)
+        {
+            await ShowCardAsync(false);
+            await ShowCardAsync(true);
+        }
         foreach (var library in new[] { false, true })
         {
             pages.Clear();
@@ -59,6 +66,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         page = library ? "library" : "detail", batch, round, visits = pages.Count, unloads,
                         pagesAlive = Alive(pages), modelsAlive = Alive(models), cardsAlive = Alive(cards),
+                        plainAlive = Alive(plainCards), hoverAlive = Alive(hoverCards),
                         survivors = Enumerable.Range(0, pages.Count).Where(i => pages[i].TryGetTarget(out _)).ToArray(),
                         pauseMs = (GC.GetTotalPauseDuration() - start).TotalMilliseconds,
                         managed = GC.GetTotalMemory(false), workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64
@@ -70,12 +78,36 @@ internal sealed partial class ShellNavigationProbe
                 });
             }
             if (!library)
+            {
                 Require(Alive(pages) == 0 && Alive(models) == 0,
                     $"{unloads} 次详情卸载后仍有 {Alive(pages)} 页、{Alive(models)} 个模型存活");
+                Require(Alive(plainCards) == 0, $"独立卡片离树后仍有 {Alive(plainCards)} 张存活");
+            }
         }
         Require(fixture.Actions.Plays == 0 && reads > 0, "离树检查发生起播或未读取匿名数据");
 
         static int Alive(List<WeakReference<object>> references) => references.Count(reference => reference.TryGetTarget(out _));
+
+        async Task ShowCardAsync(bool hover)
+        {
+            var frame = AddProbeFrame();
+            try
+            {
+                var card = new PosterCard { Width = 200, Height = 320 };
+                frame.Content = card;
+                await LayoutAsync(card);
+                Require(card.IsLoaded, "独立卡片没有上树");
+                if (hover)
+                {
+                    Call(card, "StartHoverDwellTimer");
+                    Call(card, "CancelHoverDwell");
+                }
+                (hover ? hoverCards : plainCards).Add(new(card));
+                frame.Content = null;
+                await UntilAsync(() => !card.IsLoaded);
+            }
+            finally { ClearAndRemoveProbeFrame(frame, null); }
+        }
 
         async Task VisitAsync(bool library)
         {

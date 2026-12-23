@@ -10,6 +10,48 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
+        Test("封面滚动监听：保留内容根和内层货架，拒绝根外宿主，换窗重挂不重复", () =>
+        {
+            var host = new ScrollViewer();
+            var page = new ScrollView { TreeParent = host };
+            var shelf = new ScrollViewer { TreeParent = page };
+            var card = new Grid { TreeParent = shelf, XamlRoot = new() { Content = page } };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(card, () => calls++);
+            watch.Watch();
+            watch.Watch();
+            shelf.RaiseViewChanged();
+            page.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            host.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            watch.Stop();
+            watch.Stop();
+            var root = new Grid { TreeParent = host };
+            var next = new ScrollView { TreeParent = root };
+            card.TreeParent = next;
+            card.XamlRoot = new() { Content = root };
+            watch.Watch();
+            page.RaiseViewChanged();
+            shelf.RaiseViewChanged();
+            host.RaiseViewChanged();
+            next.RaiseViewChanged();
+            Assert.Equal(3, calls);
+            watch.Stop();
+            next.RaiseViewChanged();
+            Assert.Equal(3, calls);
+        });
+        Test("封面滚动监听：卡片本身是内容根时没有应用内滚动祖先", () =>
+        {
+            var outside = new ScrollView();
+            var card = new Grid { TreeParent = outside };
+            card.XamlRoot = new() { Content = card };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(card, () => calls++);
+            watch.Watch();
+            outside.RaiseViewChanged();
+            Assert.Equal(0, calls);
+        });
         Test("封面滚动悬停：指针静止时滚轮滚动并停在封面上显示遮罩，重新移动并静止500ms才预览", () =>
         {
             var (card, scroll) = NewHoverCard(20, 30);
