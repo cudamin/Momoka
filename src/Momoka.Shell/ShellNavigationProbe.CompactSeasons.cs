@@ -29,6 +29,13 @@ internal sealed partial class ShellNavigationProbe
             // StartBringIntoView 会在布局回路里反复改视口，实测能把 UI 线程打成 LayoutCycle。
             await LayoutAsync(page);
             Trace("first layout");
+            var empty = Get<Border>(page, "EmptyLibraryBadge");
+            Require(empty is { Visibility: Visibility.Visible, Child: TextBlock { Text: "未入库" } }
+                && Get<Border>(page, "LibraryBadge").Visibility == Visibility.Collapsed
+                && Get<Button>(page, "PlayMediaLibraryItem").Visibility == Visibility.Collapsed
+                && !vm.PlayFirstCommand.CanExecute(null), "零入库时未显示唯一的未入库提示，或仍能播放");
+            RequireSubscriptionBodyLayout(page, page.MediaViewModel.WideLayout);
+            await SaveProbeScreenAsync("mp-subscription-empty-library-screen.png");
             seasons.StartBringIntoView();
             await LayoutAsync(page);
             Trace("first bring");

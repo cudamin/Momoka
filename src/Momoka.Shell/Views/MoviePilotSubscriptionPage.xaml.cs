@@ -33,14 +33,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     private const double FactsColumnSpacing = 24;
     private const double FactsSideBreakpoint = 960;
 
-    /// <summary>
-    /// 订阅详情封面适度放大，保持原来的 7:10 比例；紧凑版式收小一档，给完整简介留出宽度。
-    /// </summary>
-    private const double PosterWidth = 238;
-    private const double PosterHeight = 340;
-    private const double CompactPosterWidth = 154;
-    private const double CompactPosterHeight = 220;
-
     private MoviePilotSubscriptionRequest? _request;
     private CancellationTokenSource? _pageLifetime;
     private bool _appearanceObserved;
@@ -158,7 +150,14 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     {
         // 宽高各自写回视图模型，派生值（背景盒高、头部下限）跟着它们自己重算。正文两列的宽高由
         // BodyRow 自己的 SizeChanged 处理（见 OnBodyRowSizeChanged），这里不再顺手调版面。
-        if (args.NewSize.Width > 0) MediaViewModel.PageWidth = args.NewSize.Width;
+        if (args.NewSize.Width > 0)
+        {
+            MediaViewModel.PageWidth = args.NewSize.Width;
+            // 窄窗给标题留足换行行距，避免两行大字挤在一起。
+            var compact = args.NewSize.Width < 504;
+            MediaTitle.FontSize = (double)Application.Current.Resources[compact ? "EgTitleFontSize" : "EgHeaderFontSize"];
+            MediaTitle.TextLineBounds = compact ? TextLineBounds.Full : TextLineBounds.Tight;
+        }
         // 卡片与侧边栏／窗口边的间距按整扇窗口（含侧栏）判「窗口最宽」：2K 最大化 2560 时左右各 300。
         var fullWidth = XamlRoot?.Size.Width ?? 0;
         if (fullWidth > 0) MediaViewModel.FullWindowWidth = fullWidth;
@@ -227,16 +226,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         MediaViewModel.WideLayout = side;
     }
 
-    private void OnHeroSizeChanged(object sender, SizeChangedEventArgs args)
-    {
-        if (args.NewSize.Width == args.PreviousSize.Width) return;
-        ApplyHeroSizing();
-        ApplyMaterialAppearance();
-    }
-
-    /// <summary>头部那一行在卡面里外两种模式下的外边距 —— 沉浸档照旧（压在图上，上面多让一截），卡面里归 0。</summary>
-    private const double HeroRowTop = 12;
-    private const double HeroRowBottom = 12;
+    public static Brush SubscribeBrush(bool fullySubscribed) =>
+        (Brush)Application.Current.Resources[fullySubscribed ? "EgDangerBrush" : "EgWarningBrush"];
 
     /// <summary>
     /// 设置 → 详情页外观里那条「显示模式」改了：这一页和电影／剧／季详情页一样当场跟上，不要求重开页面。
@@ -279,22 +270,9 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     private void ApplyDisplayMode(UiSettings ui)
     {
         _appearanceSettings = ui;
-        ApplyHeroSizing();
         ApplyMaterialAppearance();
         SettleShowcase();
         SyncTitleStrip();
-    }
-
-    /// <summary>
-    /// 头部那一叠的尺寸：取消卡面之后这里只剩海报档位与上下留白（2026-11-14 用户令
-    /// 「去掉订阅详情页的卡片」—— 海报、片名与操作直接压在剧照上，不再垫卡底）。
-    /// </summary>
-    private void ApplyHeroSizing()
-    {
-        // 2026-12-21 沉浸模式退役：头部固定为简洁档 —— 140×210 海报，取消卡面后的上下留白归零。
-        DetailPoster.Width = 140;
-        DetailPoster.Height = 210;
-        HeroRow.Margin = default;
     }
 
     /// <summary>标题栏那一行字：商店版式由页面自己上底色。</summary>
@@ -337,7 +315,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         // 随后的 SizeChanged 会把它纠正过来。
         ApplyBodyLayout(BodyRow.ActualWidth);
         _bodyLayoutWidth = BodyRow.ActualWidth > 0 ? BodyRow.ActualWidth : double.NaN;
-        ApplyHeroSizing();
         ApplyMaterialAppearance();
         SettleShowcase();
         SyncTitleStrip();
@@ -346,7 +323,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 头部右上角的「更多」提供编辑和管理订阅的入口。
+    /// 操作排末尾的「更多」提供编辑和管理订阅的入口。
     /// <para>
     /// **这一层不再折叠**（用户令 2026-10-12：「订阅页面的更多按钮不要折叠，去掉重复的选项」，随后指明说的是
     /// 「管理订阅」那一条）：原先「管理订阅」是一个 <c>MenuFlyoutSubItem</c>，摊开之后里面还有一条「暂停」一条
@@ -370,7 +347,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     internal MenuFlyout BuildMoreMenu()
     {
         var menu = MoviePilotMenuBrand.CreateDetailMenu();
-        menu.Placement = FlyoutPlacementMode.BottomEdgeAlignedRight;
         MoviePilotSubscriptionMenu.Watch(menu, _request?.Service);
         var manage = ViewModel.CanWriteSelected;
         if (SubscriptionVisibility == Visibility.Visible)
@@ -404,7 +380,12 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     private void OnMoreActions(object sender, RoutedEventArgs args)
     {
-        if (sender is Button anchor) BuildMoreMenu().ShowAt(anchor);
+        if (sender is not Button anchor) return;
+        var menu = BuildMoreMenu();
+        // 操作排换行后，「更多」可能落到左沿，按实际位置朝有空间的一边展开。
+        var center = anchor.TransformToVisual(this).TransformPoint(default).X + anchor.ActualWidth / 2;
+        menu.Placement = center < ActualWidth / 2 ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight;
+        menu.ShowAt(anchor);
     }
 
     /// <summary>「更多」菜单的「文件统计」：展开订阅季并滚到它的折叠栏。菜单只在电视剧上给这一项 ——

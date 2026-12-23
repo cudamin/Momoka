@@ -3094,7 +3094,7 @@
   <data name="MoviePilotSubscriptionPage_SearchAniBt.Content" xml:space="preserve">
     <value>搜索AniBT</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Content" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Text" xml:space="preserve">
     <value>搜索字幕</value>
   </data>
   <data name="MoviePilotSubscriptionPage_PlayMediaLibraryItem.Content" xml:space="preserve">

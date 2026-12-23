@@ -43,6 +43,8 @@ public sealed partial class MoviePilotSubscriptionPage
                     .Select(row => row.CurrentSubscription!.Id).ToHashSet();
                 var report = await MoviePilotSeasonPicker.ShowAsync(this, request.Service, detail.Media, MediaViewModel.GroupId, season, token);
                 if (!ReferenceEquals(_request, request) || token.IsCancellationRequested) return;
+                // 关闭选季没有提交。重读会清空播放目标，并在读取期间锁住整排操作。
+                if (report.Kind == MoviePilotSubscribeReportKind.Cancelled) return;
                 // 弹窗一点提交就收起来了，成败由它带回来（2026-11-13 用户令）；先把这句话放到本页提示条上。
                 if (report.NoticeMessage.Length > 0) MediaViewModel.Announce(report);
                 // 失败再弹一条系统通知：用户切走或者收起窗口以后也看得见结果（2026-11-13 用户令）。

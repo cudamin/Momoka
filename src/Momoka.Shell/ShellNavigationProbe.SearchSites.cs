@@ -239,11 +239,35 @@ internal sealed partial class ShellNavigationProbe
                 && service.SearchSitePreference().SiteIds.SequenceEqual([2]),
                 "详情页没有保存并传递不限类型站点选择");
 
-            // 「搜索字幕」也先选站点：重读目录，继承刚才确认的同一份本机选择。
+            // 从「搜索资源」实际展开菜单，再选「搜索字幕」，沿用刚才确认的站点。
             var media = page.MediaViewModel.Detail!.Media;
             catalogueReads = server.SiteCatalogueReads.Count;
-            var subtitleOpening = (Task)Call(page, "SearchSubtitlesAsync")!;
-            await ReadyAsync(() => picker.CurrentDialog is not null, "字幕站点表未弹出");
+            var searchButton = Get<Button>(page, "SearchSubscription");
+            var menu = searchButton.Flyout as MenuFlyout ?? throw new InvalidOperationException("搜索资源没有菜单");
+            var subtitleItem = menu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Name == "SearchMediaSubtitles")
+                ?? throw new InvalidOperationException("搜索资源菜单缺少搜索字幕");
+            var window = _window ?? throw new InvalidOperationException("探针窗口尚未创建");
+            var topMost = window.TopMost;
+            try
+            {
+                // 开菜单前置顶，避免取屏时改变窗口层级盖住菜单。
+                window.TopMost = true;
+                searchButton.StartBringIntoView();
+                await LayoutProbeAsync(searchButton, "搜索资源按钮");
+                Require(searchButton.IsLoaded && searchButton.IsEnabled && searchButton.Visibility == Visibility.Visible, "搜索资源按钮不可用");
+                InvokeSubscriptionButton(searchButton);
+                await ReadyAsync(() => menu.IsOpen && subtitleItem is { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 },
+                    "搜索资源菜单中的字幕入口");
+                await SaveProbeScreenAsync("mp-subscription-search-menu-screen.png", PopupContaining(subtitleItem));
+                Require(menu.IsOpen && subtitleItem.IsEnabled && subtitleItem.Visibility == Visibility.Visible, "搜索字幕菜单项不可用");
+                new MenuFlyoutItemAutomationPeer(subtitleItem).Invoke();
+                await ReadyAsync(() => picker.CurrentDialog is not null, "字幕站点表未弹出");
+            }
+            finally
+            {
+                if (menu.IsOpen) menu.Hide();
+                window.TopMost = topMost;
+            }
             var subtitleDialog = picker.CurrentDialog!;
             await ReadyAsync(() => server.SiteCatalogueReads.Count > catalogueReads && subtitleDialog.ViewModel.Sites.Count > 0,
                 "字幕站点目录未重新加载");
@@ -257,8 +281,9 @@ internal sealed partial class ShellNavigationProbe
             { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 }, "字幕确认按钮未完成排版");
             await ReadyAsync(() => subtitleDialog.IsPrimaryButtonEnabled, "字幕站点表确认键未亮");
             ClickDialogPrimary(subtitleDialog);
-            await subtitleOpening;
+            await ReadyAsync(() => searches.Count >= 2, "字幕选站确认后的搜索跳转");
             Require(searches.Count == 2 && searches[1].Options.Subtitles && searches[1].Media.MediaId == media.MediaId
+                && searches[1].Media.MediaSource == media.MediaSource && searches[1].Media.Season == (media.Season ?? subscription.Media.Season)
                 && searches[1].Sites?.Ids.SequenceEqual([2]) == true, "字幕没有带上影片身份与共用的本机站点选择");
 
             // 搜索页收到来源 2 与「立刻搜」：按完整影片身份重新检索，并带上刚选的站点。
@@ -286,10 +311,18 @@ internal sealed partial class ShellNavigationProbe
             await LayoutProbeAsync(library, "搜索页（字幕来源）");
             await ReadyAsync(() => server.SubtitleSearches.Count > 0, "字幕请求未发出");
             var subtitleSearch = Uri.UnescapeDataString(server.SubtitleSearches[0]);
-            Require(subtitleSearch.Contains("sites=2", StringComparison.Ordinal), "字幕搜索没有带上详情页刚选的站点：" + subtitleSearch);
+            var subtitleParameters = subtitleSearch.Split(['?', '&']);
+            Require(subtitleParameters[0].EndsWith($"/search/subtitle/media/{media.MediaId}", StringComparison.Ordinal)
+                && subtitleParameters.Contains($"media_source={media.MediaSource}")
+                && subtitleParameters.Contains($"season={searches[1].Media.Season}"),
+                "字幕请求没有带上详情页影片身份与季号：" + subtitleSearch);
+            Require(subtitleParameters.Contains("sites=2"), "字幕搜索没有带上详情页刚选的站点：" + subtitleSearch);
             var subtitles = Get<MoviePilotSubtitlePanel>(library, "_moviePilotSubtitles");
             await ReadyAsync(() => subtitles.ViewModel.Subtitles.Count > 0, "字幕结果未铺出");
             Require(subtitles.Visibility == Visibility.Visible, "搜索页没有切到 MoviePilot 字幕来源");
+            var results = Get<ListView>(subtitles, "SubtitleResults");
+            await ReadyAsync(() => results.ContainerFromIndex(0) is ListViewItem { IsLoaded: true, ActualHeight: > 0 }, "首条字幕结果");
+            await SaveProbeScreenAsync("mp-subscription-subtitle-results-screen.png");
         }
         finally
         {
