@@ -14,6 +14,12 @@ internal static class StoreDetailProbeEvidence
                 + $"sameFourButtons={sameFourButtons}" + (context is null ? "" : "；" + context));
     }
 
+    internal static void RequireWatchedIcon(bool played, bool watchedVisible, bool unwatchedVisible, bool labelsVisible)
+    {
+        if (watchedVisible != played || unwatchedVisible == played || labelsVisible)
+            throw new InvalidOperationException($"商店详情已看键与确认状态不一致，已看={played}，已看图标={watchedVisible}，未看图标={unwatchedVisible}，文字={labelsVisible}");
+    }
+
     internal static void RequirePreviewCorners(bool store, double pageWidth, double wideFloor,
         double expected, double[] picture, double[] trailer)
     {
