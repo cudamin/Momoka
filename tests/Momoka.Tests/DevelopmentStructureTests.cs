@@ -277,6 +277,19 @@ internal static class DevelopmentStructureTests
             Assert.Contains("## Plex 媒体库目录", glossary);
             Assert.Contains("媒体类型、筛选字段和排序方式", glossary);
         });
+        Test("开发结构：MoviePilot 作品订阅能从架构总览追到匹配实现、术语和回读规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#moviepilot-作品订阅", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotMediaSubscriptions.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## MoviePilot 作品订阅", glossary);
+            Assert.Contains("docs/MoviePilot订阅.md#订阅与详情", glossary);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
+            Assert.Contains("按当前剧集组去重计季", guide);
+            Assert.Contains("原编号消失后只接受唯一替代", guide);
+        });
         Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
         {
             var root = Root();

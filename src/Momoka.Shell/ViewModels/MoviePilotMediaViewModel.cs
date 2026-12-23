@@ -149,13 +149,14 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private CancellationTokenSource? _detailImages;
     private CancellationTokenSource? _seasonImages;
     private readonly HashSet<MoviePilotMediaSeasonRow> _loadingEpisodes = [];
-    private IReadOnlyList<MoviePilotSubscription> _subscriptions = [];
+    // null 表示尚未成功读取。已读到空清单才可以按「未订阅」生成新增计划。
+    private MoviePilotMediaSubscriptions? _subscriptions;
 
     /// <summary>
-    /// 这部作品在当前连接上已订阅的季数（电影是 0 或 1）—— 订阅资料卡「订阅季数」那一行读它。
+    /// 资料卡「订阅季数」沿用整部作品的记录数，按钮另按当前剧集组去重计季。
     /// 订阅状态还没读到时给 0：那一行由「有没有值」决定画不画，不拿上一部作品的旧计数冒充。
     /// </summary>
-    internal int SubscriptionSeasonCount => _subscriptionStateKnown ? _subscriptions.Count : 0;
+    internal int SubscriptionSeasonCount => _subscriptions?.RecordCount ?? 0;
     private IReadOnlyDictionary<int, IReadOnlySet<int>>? _existing;
     private Action<int?, int?>? _search;
     private Action<int?>? _subscribe;
@@ -163,7 +164,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private int? _preselect;
     private bool _initialSelection;
     private bool _libraryStatesKnown;
-    private bool _subscriptionStateKnown;
     private MoviePilotSubscribeMode _defaultSubscribeMode = MoviePilotSubscribeMode.Normal;
     private readonly Dictionary<(string Group, int Season), (MoviePilotSeasonChoice Choice, bool Touched)> _seasonDrafts = [];
     private bool Live => _service is { Available: true } && _media is not null && _lifetime is { IsCancellationRequested: false }
@@ -495,7 +495,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     // 只有实际读到季表并且每行均匹配订阅时，才把部分订阅升级为全部订阅。
     private void UpdateSubscribeButton()
     {
-        if (!_subscriptionStateKnown || Detail is null)
+        if (_subscriptions is null || Detail is null)
         {
             IsFullySubscribed = false;
             SubscribeGlyph = "\uEB51";
@@ -504,13 +504,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         }
         if (!Detail.SupportsSeasons)
         {
-            IsFullySubscribed = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = null }, "", _subscriptions) is not null;
+            IsFullySubscribed = _subscriptions.Find(null, "") is not null;
             SubscribeGlyph = IsFullySubscribed ? "\uEB52" : "\uEB51";
             SubscribeLabel = UiText.Translate(IsFullySubscribed ? "取消订阅" : "订阅");
             return;
         }
-        var count = _subscriptions.Where(item => item.EpisodeGroup == GroupId && item.Media.Season is >= 0)
-            .Select(item => item.Media.Season).Distinct().Count();
+        var count = _subscriptions.SeasonCount(GroupId);
         IsFullySubscribed = Seasons.Count > 0 && Seasons.All(row => row.CurrentSubscription is not null);
         SubscribeGlyph = count > 0 ? "\uEB52" : "\uEB51";
         SubscribeLabel = count switch
@@ -532,7 +531,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [ObservableProperty] public partial bool Submitted { get; set; }
     [ObservableProperty] public partial bool ReviewConfirmed { get; set; }
     [ObservableProperty] public partial string SubmitSummary { get; set; } = "选择季和订阅模式，提交后 MoviePilot 将按配置处理订阅。取消订阅会保留已入库文件。";
-    public bool CanInteract => Live && _subscriptionStateKnown && !Busy && _groupLoad is null && !Submitting && !Submitted;
+    public bool CanInteract => Live && _subscriptions is not null && !Busy && _groupLoad is null && !Submitting && !Submitted;
     public bool CanSubmit
     {
         get
@@ -643,7 +642,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         AnnounceInitialLoading();
         Seasons.Clear();
         _libraryStatesKnown = false;
-        _subscriptionStateKnown = false;
+        _subscriptions = null;
         _defaultSubscribeMode = MoviePilotSubscribeMode.Normal;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(load, lifetime.Token);
         _detailImages?.Cancel(); _detailImages?.Dispose();
@@ -667,11 +666,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             _ = LoadRelatedAsync(imageToken);
             // 剧集组同样只依赖详情：与订阅列表并行发出，不再等订阅读完才去问。
             var groupChoices = LoadGroupChoicesAsync(detail, linked.Token);
-            IReadOnlyList<MoviePilotSubscription> subscriptions = [];
             try
             {
-                subscriptions = await _service.SubscriptionsAsync(linked.Token);
-                if (IsCurrent(load) && !linked.IsCancellationRequested) _subscriptionStateKnown = true;
+                var subscriptions = await _service.SubscriptionsAsync(linked.Token);
+                if (!IsCurrent(load) || linked.IsCancellationRequested) return;
+                _subscriptions = new(detail.Media, subscriptions);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception error)
@@ -679,7 +678,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 if (IsCurrent(load)) Report("读取订阅状态失败", error);
             }
             if (!IsCurrent(load) || linked.IsCancellationRequested) return;
-            _subscriptions = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(item.Media, _media)).ToArray();
             if (_picker && detail.Media.Type == "电视剧")
             {
                 try { _defaultSubscribeMode = await _service.DefaultTvSubscribeModeAsync(detail.Media, linked.Token); }
@@ -697,7 +695,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             StarsVisibility = Stars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Facts.Clear(); foreach (var fact in detail.Facts) Facts.Add(fact);
             Links.Clear(); foreach (var link in detail.Links) Links.Add(link);
-            if (!_subscriptionStateKnown || !detail.SupportsSeasons) UpdateSubscribeButton();
+            if (_subscriptions is null || !detail.SupportsSeasons) UpdateSubscribeButton();
             if (!Live) return;
             if (!IsCurrent(load)) return;
             FillGroups(await groupChoices);
@@ -862,7 +860,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             if (!Live || pending.IsCancellationRequested || !ReferenceEquals(_groupLoad, pending)) return;
             foreach (var season in seasons)
             {
-                var subscription = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = Detail.Media.Type == "电视剧" ? season.Number : null }, group, _subscriptions);
+                var subscription = _subscriptions?.Find(Detail.SupportsSeasons ? season.Number : null, group);
                 var row = new MoviePilotMediaSeasonRow(season, subscription, row => _ = LoadEpisodesAsync(row), row =>
                 { if (CanInteract && Seasons.Contains(row)) _subscribe?.Invoke(row.Season.Number); }, _defaultSubscribeMode)
                 { IsMovie = Detail.Media.Type == "电影", Editable = CanInteract };
@@ -1012,8 +1010,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         catch (Exception) { }
     }
 
-    internal IReadOnlyList<MoviePilotSubscribeChange> Plan() => Detail is null ? [] : MoviePilotSubscriptionPlan.Build(Detail.Media, GroupId,
-        Seasons.Select(row => new MoviePilotSeasonChoice(Detail.Media.Type == "电视剧" ? row.Season.Number : null, row.Selected, (MoviePilotSubscribeMode)row.ModeIndex)).ToArray(), _subscriptions);
+    internal IReadOnlyList<MoviePilotSubscribeChange> Plan() => _subscriptions is null ? [] : MoviePilotSubscriptionPlan.Build(_subscriptions, GroupId,
+        Seasons.Select(row => new MoviePilotSeasonChoice(row.IsMovie ? null : row.Season.Number, row.Selected, (MoviePilotSubscribeMode)row.ModeIndex)).ToArray());
 
     private void UpdatePlanSummary()
     {
@@ -1100,11 +1098,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         {
             var subscriptions = await _service.SubscriptionsAsync(token);
             if (!ReferenceEquals(lifetime, _lifetime) || !Live || group != GroupId) return;
-            _subscriptions = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(Detail.Media, item.Media)).ToArray();
+            _subscriptions = new(Detail.Media, subscriptions);
             _seasonDrafts.Clear();
             foreach (var row in Seasons)
             {
-                var current = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = row.IsMovie ? null : row.Season.Number }, group, _subscriptions);
+                var current = _subscriptions.Find(row.IsMovie ? null : row.Season.Number, group);
                 row.CurrentSubscription = current;
                 row.Selected = current is not null;
                 row.ModeIndex = (int)(current is null
@@ -1165,7 +1163,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         _groupLoad?.Cancel(); _groupLoad = null;
         Seasons.Clear(); Groups.Clear(); Facts.Clear(); Stars.Clear(); StarsVisibility = Visibility.Collapsed; Links.Clear(); Detail = null;
         DetailError = "";
-        _subscriptionStateKnown = false;
+        _subscriptions = null;
         UpdateSubscribeButton();
         _firstDetailLoad = false;
         SetPosterLoading(false);

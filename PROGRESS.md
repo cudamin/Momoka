@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 MoviePilot 作品订阅匹配
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/5426/Momoka`，分支 `codex/mp-subscription-match-5426`，基线 `5bfd6589`，产品提交 `952ba1e4`，分支提交 `3cd01e4c` 已合入本地 master，未推送。搜索、详情、选季和回读共用[作品订阅](GLOSSARY.md#moviepilot-作品订阅)的匹配规则。详情复用一次读取的清单，提交前后仍由原写入流程重新核对。见[待交付批次第 305 条](docs/待交付批次.md)。
+- 分支证据归档在主树 `artifacts/verification/20261223-mp-subscription-match-5426/`，下文日志位于归档内的 `mp-subscription-match-5426/`。匿名清单混入异源同号、同号电影和另一部剧。搜索第一季时两个组都命中，只标已订阅，特别篇单独打开编号 12。详情统计全剧 3 条、当前组 2 季，取消第一季的计划在默认组只选 11，换组后只选 10。搜索和详情共读清单 2 次，未写入。读取失败时仍可看季表，不能提交，重试后采用新编号，旧响应迟到不覆盖选择。见 `final-Momoka.MoviePilotSubscribeSettingsTests.log`。
+- `tools/quality.ps1` 12/12，Release 0 警告、0 错误，架构 17/17。首次格式检查提示工作区加载不全，补齐本树 Debug 依赖后重跑 `dotnet format` 空白检查，解决方案与独立订阅设置专项均无需改动。见 `final-quality.log`、`format-recheck.log`、`format-settings.log`。
+- `Momoka.Tests.dll --group` 按 `final-groups.txt` 跑 MoviePilot 24 组与开发结构，769/769。`moviepilot-subscription-fixture` 167/167，`moviepilot-subscription-page-state-fixture` 49/49。订阅设置、订阅身份、搜索生命周期、MoviePilot 流程、页面契约和订阅编辑专项分别通过 93、19、64、22、554、24 项，均无跳过，详见 `final-*.log`。
+- 主屏串行运行 `tools/probe-gate.ps1 -Section moviepilot`。改前首轮 38/39，改后首轮 36/39，剧资源筛选菜单超时在同一程序复跑时恢复，通过 37/39。对照首次基线仍多出首页库卡截断。另从 `5bfd6589` 独立构建改前程序，同屏也为 37/39，首页库卡截断和混排轮播折叠阈值异常均复现。以这份改前报告运行 `-Mode analyze`，新增失败 0，已知失败 2。原始基线保留，见 `control-source.json`、`retry-comparison.json` 及归档内 `probes/mp-match-5426-*` 各轮报告。
+- 详情专项首次启动参数有误，修正后遇到桌面占用。释放后以 `-Section moviepilot-subscription-detail -Strict` 通过 3/3，核对归档内 `probes/mp-match-5426-detail/screens/logs/` 的选季弹窗和剧集组截图。
+- 在产品提交上运行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 订阅匹配`，复验通过。桌面「订阅匹配」曾指向来源工作树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为该程序所在目录，主快捷方式未变。见 `desktop-preview-readback.json`、`desktop-preview-verify.log`。来源工作树缺 `libmpv-2.dll`，仅做本地非播放体验。未接真实服务器、未播放、无真实写入，未做统一验收或正式发布。
+
 # 2026-12-23 Plex 媒体库目录按连接复用
 
 - 来源工作树 `C:/Users/89400/.codex/worktrees/16ab/Momoka`，分支 `codex/plex-library-session-16ab`，基线 `34db5b84`，产品提交 `c49a7787`，分支提交 `2cbf2b7a` 已合入本地 master，未推送。目录、筛选选项、字母分组与影片列表复用当前连接的[媒体库目录](GLOSSARY.md#plex-媒体库目录)，已看补读走当前会话的详情接口。见[待交付批次第 304 条](docs/待交付批次.md)。

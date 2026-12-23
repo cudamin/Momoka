@@ -566,23 +566,11 @@ public sealed partial class MoviePilotSearchViewModel : PageViewModel
         if (subscriptions is null) { result.Subscription = null; result.State = MoviePilotSubscribeState.Unknown; return; }
         try
         {
-            bool subscribed;
-            if (result.Media.Type == "电影")
-            {
-                result.Subscription = MoviePilotSubscriptionPlan.Find(result.Media with { Season = null }, "", subscriptions);
-                subscribed = result.Subscription is not null;
-            }
-            else
-            {
-                // 整剧汇总各季，明确季号（含第 0 季）只认本季。多个剧集组命中时交给媒体页选择。
-                var matches = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(result.Media, item.Media)
-                    && (result.Media.Season is null || item.Media.Season == result.Media.Season)).Take(2).ToArray();
-                result.Subscription = matches.Length == 1 ? matches[0] : null;
-                subscribed = matches.Length > 0;
-            }
+            var match = MoviePilotMediaSubscriptions.MatchSearch(result.Media, subscriptions);
+            result.Subscription = match.Unique;
             var operation = service.SubscribeState(result.Media);
             result.State = operation is MoviePilotOperationState.Uncertain or MoviePilotOperationState.Working
-                ? MoviePilotResult.StateOf(operation) : subscribed ? MoviePilotSubscribeState.Done : MoviePilotSubscribeState.Idle;
+                ? MoviePilotResult.StateOf(operation) : match.Subscribed ? MoviePilotSubscribeState.Done : MoviePilotSubscribeState.Idle;
         }
         catch (MoviePilotException error)
         {
