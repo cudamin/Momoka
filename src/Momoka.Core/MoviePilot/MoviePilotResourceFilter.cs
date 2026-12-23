@@ -70,7 +70,7 @@ public sealed record MoviePilotResourceFilter
         if (PublishedWithinDays is { } days &&
             (resource.PublishedAt is not { } published || published < now.AddDays(-days))) return false;
 
-        var searchable = $"{resource.Title} {resource.DisplayTitle} {resource.Description} {resource.SiteName} {resource.Resolution} " +
+        var searchable = $"{resource.Title} {resource.DisplayTitle} {resource.RecognizedSubtitle} {resource.Description} {resource.SiteName} {resource.Resolution} " +
             $"{resource.VideoCodec} {resource.Edition} {resource.ReleaseGroup} {resource.WebSource} {resource.ResourceEffect} {resource.LabelsText}";
         return Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .All(word => searchable.Contains(word, StringComparison.OrdinalIgnoreCase));

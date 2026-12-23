@@ -197,7 +197,7 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public string DetailsAutomationName => $"打开种子页面：{Title}";
     public bool CanOpenDetails => Resource.DetailsUri is not null && _openDetails is not null;
     public string DetailsHint => CanOpenDetails ? "在浏览器打开站点详情，不会开始下载" : "站点未提供可打开的种子页面";
-    public string Description => Resource.Description ?? "";
+    public string Description => Resource.RecognizedSubtitle ?? Resource.Description?.Trim() ?? "";
     public Visibility DescriptionVisibility => Description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string LabelsText => Resource.LabelsText;
     public Visibility LabelsVisibility => LabelsText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

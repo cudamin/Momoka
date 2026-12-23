@@ -438,6 +438,47 @@ internal static class ResourceFilterCardTests
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
         });
+        Test("资源卡按 MoviePilot 的顺序读取副标题，原始描述与下载正文保持不变", () =>
+        {
+            var input = JsonSerializer.SerializeToElement(new[]
+            {
+                new { torrent_info = new { title = "Star S01 2160p", description = "原始描述 第5集" },
+                    meta_info = new { name = "星光", subtitle = "  中字全八集  " } }
+            });
+            var resource = MoviePilotMediaParser.ParseResources(input, null, null).Single();
+            var row = Row(resource);
+            Assert.Equal("星光", row.DisplayTitle);
+            Assert.Equal("Star S01 2160p", row.Title);
+            Assert.Equal("中字全八集", row.Description);
+            Assert.Equal(Visibility.Visible, row.DescriptionVisibility);
+            Assert.Equal("原始描述 第5集", resource.Description);
+            using var fixture = new ResourceFixture();
+            var dialog = new MoviePilotDownloadViewModel();
+            dialog.Attach(fixture.Service, resource);
+            Assert.Equal(resource.Description, dialog.Description);
+            var body = MoviePilotMediaParser.DownloadBody(resource);
+            Assert.Equal(input[0].GetProperty("torrent_info").GetRawText(), ((JsonElement)body["torrent_in"]!).GetRawText());
+            Assert.True(new MoviePilotResourceFilter { Text = "中字 原始描述", Episode = 5 }.Matches(resource, DateTimeOffset.Now));
+        });
+        Test("资源卡支持只有副标题、空白回退、无描述和旧式扁平回包", () =>
+        {
+            using var input = JsonDocument.Parse("""
+                [
+                  {"meta_info":{"subtitle":"全8集 | 杜比视界"}, "torrent_info":{"title":"A"}},
+                  {"meta_info":{"subtitle":"  "}, "torrent_info":{"title":"B","description":"站点描述"}},
+                  {"meta_info":{"subtitle":null}, "torrent_info":{"title":"C","description":"  "}},
+                  {"title":"D", "description":"旧版描述"},
+                  {"meta_info":{"subtitle":["无效"]}, "torrent_info":{"title":"E","description":"备用描述"}}
+                ]
+                """);
+            var rows = MoviePilotMediaParser.ParseResources(input.RootElement, null, null).Select(Row).ToArray();
+            Assert.Equal("全8集 | 杜比视界|站点描述||旧版描述|备用描述", string.Join('|', rows.Select(row => row.Description)));
+            Assert.Equal(Visibility.Collapsed, rows[2].DescriptionVisibility);
+            var browser = new MoviePilotResourceBrowserViewModel();
+            browser.SetResults(rows);
+            browser.Text = "杜比视界";
+            Assert.Equal("A", Titles(browser));
+        });
         Test("资源卡标题相同时只显示一次，识别片名不同则保留原始发布名", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");

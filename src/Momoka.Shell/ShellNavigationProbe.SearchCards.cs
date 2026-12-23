@@ -13,6 +13,74 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task ResourceCardContentAsync()
+    {
+        const string title = "夏天有人来信吗？";
+        const string subtitle = "夏天有人来信吗？ / 海边来信 / Did Anyone Send A Letter This Summer? | 全8集 | 4K 杜比视界 | 类型：剧情 / 喜剧 | 导演：林夏 | 主演：海风 / 小满 / 青禾 / 清晨";
+        const string description = "日剧：夏天有人来信吗？ 第一季 全8集 / 海边来信 / 简繁中字 | 剧情 / 喜剧 | 4K HDR";
+        var server = new SearchProbeServer
+        {
+            ResourceResults = Enumerable.Range(0, 4).Select(index =>
+            {
+                var release = Math.Min(index, 2);
+                var spec = release switch
+                {
+                    0 => "2160p NF WEB-DL H.265 DV DDP 5.1 4Audio-HHWEB",
+                    1 => "2160p NF WEB-DL DDP 5.1 HDR10 H 265-CHDWEB",
+                    _ => "1080p NF WEB-DL x264 DDP5.1-ADWeb"
+                };
+                return (object)new
+                {
+                    torrent_info = new
+                    {
+                        title = $"Did Anyone Send A Letter This Summer S01 2026 {spec}", site_name = "站点" + "甲乙丙丁"[index],
+                        description = index switch { 0 => null, 1 => description, _ => "站点原始描述" },
+                        labels = release == 0 ? new[] { "中字", "4K", "DoVi" } : new[] { "官方", "中字", "完结" },
+                        pubdate = "2026-10-20 12:00", downloadvolumefactor = 0.5, uploadvolumefactor = 1,
+                        size = (long)((release switch { 0 => 55.59, 1 => 47.52, _ => 16.16 }) * 1073741824),
+                        seeders = index == 0 ? 62 : 25 - index, peers = index == 0 ? 1 : 0, page_url = "https://site.invalid/details"
+                    },
+                    meta_info = new
+                    {
+                        name = title, begin_season = 1, season_episode = "S01", web_source = "Netflix",
+                        subtitle = index switch { 0 => subtitle, 1 => null, _ => "海边来信 / 全8集 | 剧情 / 喜剧 | 主演：海风 / 小满 / 青禾 / 清晨" },
+                        video_encode = release < 2 ? "H265" : "x264", resource_pix = release < 2 ? "2160p" : "1080p",
+                        edition = release switch { 0 => "WEB-DL DV", 1 => "WEB-DL HDR10", _ => "WEB-DL" }, resource_type = "WEB-DL",
+                        resource_team = release switch { 0 => "HHWEB", 1 => "CHDWEB", _ => "ADWeb" },
+                        resource_effect = release switch { 0 => "DV", 1 => "HDR10", _ => null }
+                    }
+                };
+            }).ToArray()
+        };
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        await ConnectMoviePilotAsync(fixture);
+        await WithProbeFrameAsync(async frame =>
+        {
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+            await LayoutAtClientSizeAsync(page, 1040, 880);
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            await LayoutAsync(page);
+            await page.SubmitSearchAsync(title);
+            var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");
+            var list = Get<ItemsView>(browser, "ResourceList");
+            var rows = browser.ViewModel.Rows;
+            Require(rows.Count == 3 && rows[2].MoreCount == 1, "匿名发布没有按原名和体积归组");
+            foreach (var width in new[] { 1040, 600, 360 })
+            {
+                await LayoutAtClientSizeAsync(page, width, 880);
+                var card = Descendants(list).OfType<Grid>().Where(c => c.Name == "ResourceCard" && c.ActualHeight > 0
+                    && Bounds(c, list).Bottom > 1).OrderBy(c => Bounds(c, list).Top).ThenBy(c => Bounds(c, list).Left).First();
+                var labels = Descendants(card).OfType<TextBlock>().Where(t => t.ActualHeight > 0 && t.Visibility == Visibility.Visible).ToArray();
+                await SaveProbeScreenAsync($"search-release-{width}-screen.png");
+                Require(labels.Any(t => t.Text == title) && labels.Any(t => t.Text == rows[0].Title)
+                    && labels.Any(t => t.Text == subtitle), $"{width} 未同时显示识别片名、原发布名和识别副标题");
+            }
+            Require(rows[1].Description == description && rows[2].Description.StartsWith("海边来信", StringComparison.Ordinal),
+                "站点原始描述丢失，或错误覆盖了识别副标题");
+        }, restoreWindow: true);
+    }
+
     private async Task ResourceGridResizeAsync()
     {
         var server = new SearchProbeServer();
