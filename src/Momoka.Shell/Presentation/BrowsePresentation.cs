@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
@@ -84,11 +85,17 @@ internal sealed class BrowsePresentation(Frame frame)
             ? gate.Task
             : Task.CompletedTask;
 
-    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade, bool prioritizeFirstFrame = false, int historyDirection = 0)
+    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade, bool prioritizeFirstFrame = false,
+        NavigationMode navigationMode = NavigationMode.New)
     {
         _interrupted = _motion is not null;
         Stop();
-        _historyDirection = historyDirection;
+        _historyDirection = navigationMode switch
+        {
+            NavigationMode.Back => -1,
+            NavigationMode.Forward => 1,
+            _ => 0
+        };
         // 离线视图模型夹具和未上树的启动路径没有可提交的帧，不给它们制造永远等不到的门。
         if (frame.XamlRoot is null) return;
         _images = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

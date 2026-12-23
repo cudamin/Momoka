@@ -64,6 +64,11 @@ namespace Microsoft.UI.Xaml
     }
 }
 
+namespace Microsoft.UI.Xaml.Navigation
+{
+    public enum NavigationMode { New, Back, Forward, Refresh }
+}
+
 namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class Page : Microsoft.UI.Xaml.FrameworkElement

@@ -93,7 +93,20 @@ internal static class HoverMotionTests
             Assert.Contains("IsRemoving", Block(home, "private void OnCardClicked("));
             Assert.Contains("IsRemoving", Block(home, "private void OnCardContextRequested("));
             var library = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
-            Assert.Contains("IsRemoving", Block(library, "private void OnItemInvoked("));
+            var wall = Block(library, "private void OnItemInvoked(");
+            var shelf = Block(library, "private void OnShelfCardClicked(");
+            Assert.Contains("IsRemoving", wall);
+            Assert.Contains("IsRemoving: false", shelf);
+            foreach (var entry in new[] { wall, shelf })
+            {
+                Assert.Contains("_selecting", entry);
+                Assert.Contains("ConsumeActionInvoke(card)", entry);
+                Assert.Contains("OpenCard(card,", entry);
+            }
+            var open = Block(library, "private void OpenCard(");
+            Assert.Contains("CardDetailTransition.Navigate(this, poster,", open);
+            Assert.Contains("NavigationTiming.Click(\"card\");", open);
+            Assert.Contains("ViewModel.Open(card);", open);
             Assert.Contains("IsRemoving", Block(library, "private void OnCardContextRequested("));
             var resume = Read("src/Momoka.Shell/Views/ResumeRemoval.cs");
             Assert.DoesNotContain("host.IsHitTestVisible = hit", resume);

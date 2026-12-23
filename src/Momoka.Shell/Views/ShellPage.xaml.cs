@@ -219,12 +219,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
                 && _sidebarLibraryNavigation is not null && ReferenceEquals(args.Parameter, _sidebarLibraryNavigation);
             _browsePresentation.Begin(connected ? BrowseMotion.ConnectedPending
                 : HomeMotion.AnimationsEnabled ? BrowseMotion.Fade : BrowseMotion.None, prioritizeFirstFrame: sidebarLibrary,
-                historyDirection: args.NavigationMode switch
-                {
-                    Microsoft.UI.Xaml.Navigation.NavigationMode.Back => -1,
-                    Microsoft.UI.Xaml.Navigation.NavigationMode.Forward => 1,
-                    _ => 0
-                });
+                navigationMode: args.NavigationMode);
             BeginNavigation(args.SourcePageType);
         };
         ContentFrame.Navigated += (_, _) =>

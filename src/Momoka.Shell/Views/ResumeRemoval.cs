@@ -36,7 +36,7 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
         return true;
     }
 
-    private static CardItem? Item(UserControl element) => element switch
+    internal static CardItem? Item(UserControl element) => element switch
     {
         PosterCard poster => poster.Card,
         EpisodeRow row => row.Card,
