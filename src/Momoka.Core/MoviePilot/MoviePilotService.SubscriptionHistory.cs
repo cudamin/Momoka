@@ -37,7 +37,7 @@ public sealed partial class MoviePilotService
         if (history.Id <= 0) throw new MoviePilotException("订阅历史编号无效");
         var identity = RequireResultConnection(history.ConnectionStamp);
         var key = OperationKey(history.ConnectionStamp, "subscription-history-delete", history.Id.ToString(CultureInfo.InvariantCulture));
-        await WriteAsync(identity, [key],
+        await _writes.CommandAsync(identity, key,
             async (address, token, client) =>
             {
                 var receipt = await client.MutateAsync(address, token, HttpMethod.Delete,
@@ -46,6 +46,5 @@ public sealed partial class MoviePilotService
                     throw new MoviePilotException("MoviePilot 没有确认删除订阅历史，请先核对服务端");
                 return receipt;
             }, cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
     }
 }

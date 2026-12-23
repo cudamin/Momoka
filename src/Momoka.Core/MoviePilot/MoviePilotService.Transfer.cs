@@ -217,8 +217,8 @@ public sealed partial class MoviePilotService
             // not let a read failure masquerade as an actual request with an uncertain receipt.
             throw new MoviePilotTransferBlockedException("提交前核验失败：" + Failure.Describe(error), error);
         }
-        // WriteAsync alone owns the sent/uncertain ledger; never wrap its failures as preflight.
-        var reply = await WriteAsync(identity, TransferKeys(preview), (apiBase, token, client) => client.PostReplyAsync(
+        // 已发出与结果不明由写入防重统一处理，不能当作提交前核验失败。
+        var reply = await _writes.SubmitAsync(identity, TransferKeys(preview), (apiBase, token, client) => client.PostReplyAsync(
             apiBase, token, $"transfer/manual?background={(background ? "true" : "false")}", body, cancellationToken),
             cancellationToken).ConfigureAwait(false);
         var result = MoviePilotTransfer.ParseResult(reply.Data, reply.Success, preview: false);
