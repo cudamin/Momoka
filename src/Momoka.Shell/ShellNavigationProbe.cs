@@ -147,6 +147,7 @@ internal sealed partial class ShellNavigationProbe
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);

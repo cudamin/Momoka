@@ -786,6 +786,9 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
+
+        // 根库页在同一个 Frame 中切到搜索时可能一直在树上，不会再次触发 Loaded。
+        if (request.IsSearch && IsLoaded && _layoutRoot is not null) PresentSearch();
     }
 
     // 只在侧栏切库计时期间采样。首帧有占位，另记首卡进入原生布局的时刻，避免把两者混作一次。
@@ -986,22 +989,24 @@ public sealed partial class LibraryPage : Page, IShellContent
             finally { _suppressSourceApply = false; }
             ApplySource();
         }
-        // 侧边栏模式点标题框进来时，先让关联动画把那只框接到这里（它同时从标题栏收起）；
-        // 接不上才退回原来的淡入。
-        var connected = _request?.IsSearch == true
-            && TitleSearchTransition.Attach(Frame, SearchInput,
-                started => { if (!started) HomeMotion.Reveal(SearchSurface, 0, 220, 8); });
-        if (_request?.IsSearch == true && !connected)
-            HomeMotion.Reveal(SearchSurface, 0, 220, 8);
-
-        // 框刚落下来（或本来就空着）时光标就该在框里；带着结果回到这一页则不抢焦点。
-        // Here rather than in OnNavigatedTo: nothing can take focus before it is in the tree.
-        if (_request is { IsSearch: true } && (connected || ViewModel.SearchText.Length == 0))
-            SearchInput.Focus(FocusState.Programmatic);
+        if (_request?.IsSearch == true) PresentSearch();
         if (_request is { IsSearch: true, SearchSource: 1 } search && _moviePilotPanel is { } panel)
             panel.RestoreScroll(search.MoviePilotScrollOffset);
 
         ConnectWallScroll();
+    }
+
+    private void PresentSearch()
+    {
+        var navigation = _navigation;
+        var connected = TitleSearchTransition.Attach(Frame, SearchInput, started =>
+        {
+            if (!started && !_released && navigation == _navigation && IsLoaded)
+                HomeMotion.Reveal(SearchSurface, 0, 220, 8);
+        });
+        if (!connected) HomeMotion.Reveal(SearchSurface, 0, 220, 8);
+        // 标题框移入或空搜索时交给输入框；带结果返回时保留原焦点。
+        if (connected || ViewModel.SearchText.Length == 0) SearchInput.Focus(FocusState.Programmatic);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
