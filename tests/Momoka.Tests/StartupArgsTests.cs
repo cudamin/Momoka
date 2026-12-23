@@ -33,7 +33,12 @@ internal static class StartupArgsTests
             Assert.Contains("performance-journey.json", guide);
             Assert.Contains("MOMOKA_JOURNEY_SCREENS=1", guide);
             Assert.Contains("MOMOKA_STARTUP_FRAMES=1", guide);
+            foreach (var field in new[] { "ageAtStartMs", "launchFirst", "launchFull", "start-returned", "uiJitMs", "uiMethods", "onlineSources", "directorySources" })
+                Assert.Contains(field, guide);
             var observer = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.HomeStartup.cs"));
+            Assert.Contains("PerformanceProbeRules.SourceCounts", observer);
+            Assert.DoesNotContain(".ServerName", observer);
+            Assert.DoesNotContain(".UserName", observer);
             Assert.Contains("process.StartTime.ToUniversalTime()", observer);
             Assert.Contains("CompositionTarget.Rendered -= Rendered", observer);
             Assert.Contains("shell.Unloaded -= Unloaded", observer);

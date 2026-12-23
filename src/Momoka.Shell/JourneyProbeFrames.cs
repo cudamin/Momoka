@@ -18,6 +18,14 @@ internal sealed class JourneyProbeFrames
     internal string? FullSignal { get; private set; }
     internal int Commits { get; private set; }
 
+    internal (double? First, double? Full) SinceLaunch(double ageAtStartMs)
+    {
+        if (ageAtStartMs < 0 || !double.IsFinite(ageAtStartMs))
+            throw new ArgumentOutOfRangeException(nameof(ageAtStartMs));
+        return (FirstSignal is null ? null : ageAtStartMs + First,
+            FullSignal is null ? null : ageAtStartMs + Full);
+    }
+
     internal void Rendering(double time, object? target, bool interactive, bool settled)
     {
         if (FullSignal is not null) return;

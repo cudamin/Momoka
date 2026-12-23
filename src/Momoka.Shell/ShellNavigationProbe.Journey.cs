@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -55,6 +56,16 @@ internal sealed partial class ShellNavigationProbe
         var icon = new StartupIconView();
         ResizeProbeClient(1280, 800);
         using var process = Process.GetCurrentProcess();
+        var launched = process.StartTime.ToUniversalTime();
+        var startup = new List<object>();
+        var startupStart = 0L;
+        void Mark(string stage) => startup.Add(new
+        {
+            stage, ms = Stopwatch.GetElapsedTime(startupStart).TotalMilliseconds,
+            uiJitMs = JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds,
+            uiMethods = JitInfo.GetCompiledMethodCount(currentThread: true),
+            uiBytes = GC.GetAllocatedBytesForCurrentThread()
+        });
         using var ui = process.Threads.Cast<ProcessThread>().Single(thread => thread.Id == Interop.Native.GetCurrentThreadId());
         using var extra = new ServiceCollection().BuildServiceProvider();
         ShellPage? shell = null;
@@ -73,13 +84,18 @@ internal sealed partial class ShellNavigationProbe
                 Require(await icon.WaitForFrameAsync(), "未提交启动图标");
                 iconMs = clock.Elapsed.TotalMilliseconds;
                 _root.Children.Remove(icon);
+                Mark("icon");
                 shell = new ShellPage();
+                Mark("shell");
                 actions = new KeyboardJourneyActions(shell);
                 shell.Attach(new KeyboardJourneyServices(fixture.Services, extra, actions));
+                Mark("attach");
                 Field(shell, "_window", _window);
                 shell.ShowStartup(icon.Source);
                 _root.Children.Add(shell);
+                Mark("mount");
                 await shell.StartAsync();
+                Mark("start-returned");
             }, HomeReady, HomeImage);
             var app = shell ?? throw new InvalidOperationException("未创建外壳");
             app.Pages.Navigating += Navigating;
@@ -202,6 +218,7 @@ internal sealed partial class ShellNavigationProbe
             await WritePerformanceEvidenceAsync("performance-journey.json", new
             {
                 complete, phase, totals, reads, images, searches, writes, plays = actions?.Plays, capture, iconMs,
+                startup, runtime = Environment.Version.ToString(), processId = Environment.ProcessId,
                 width = _root.ActualWidth, height = _root.ActualHeight, dpi = _root.XamlRoot.RasterizationScale,
                 elapsedMs = clock.Elapsed.TotalMilliseconds, peakWorkingSet = process.PeakWorkingSet64,
                 steps, stages = sink.Snapshot()
@@ -292,6 +309,8 @@ internal sealed partial class ShellNavigationProbe
             var startAlloc = GC.GetTotalAllocatedBytes(true);
             var startUiAlloc = GC.GetAllocatedBytesForCurrentThread();
             var startPause = GC.GetTotalPauseDuration();
+            var startJit = JitInfo.GetCompilationTime(currentThread: true);
+            var startMethods = JitInfo.GetCompiledMethodCount(currentThread: true);
             var gen0 = GC.CollectionCount(0);
             var gen2 = GC.CollectionCount(2);
             var frames = new List<double>();
@@ -329,9 +348,16 @@ internal sealed partial class ShellNavigationProbe
             }
             CompositionTarget.Rendering += Rendering;
             CompositionTarget.Rendered += Rendered;
+            double? ageAtStartMs = null;
             try
             {
+                if (name == "home-start") ageAtStartMs = (DateTime.UtcNow - launched).TotalMilliseconds;
                 started = Stopwatch.GetTimestamp();
+                if (ageAtStartMs is not null)
+                {
+                    startupStart = started;
+                    Mark("begin");
+                }
                 await start();
                 await done.Task.WaitAsync(TimeSpan.FromSeconds(16));
             }
@@ -345,10 +371,14 @@ internal sealed partial class ShellNavigationProbe
                 var allocated = GC.GetTotalAllocatedBytes(true) - startAlloc;
                 var uiMs = (ui.TotalProcessorTime - startUi).TotalMilliseconds;
                 var cpuMs = (process.TotalProcessorTime - startCpu).TotalMilliseconds;
+                var uiJitMs = (JitInfo.GetCompilationTime(currentThread: true) - startJit).TotalMilliseconds;
+                var uiMethods = JitInfo.GetCompiledMethodCount(currentThread: true) - startMethods;
+                var launch = ageAtStartMs is { } age ? timing.SinceLaunch(age) : default;
                 process.Refresh();
                 steps.Add(new
                 {
                     name, visit, first = timing.First, full = timing.Full, elapsed, pauseMs, allocated, uiAllocated, uiMs, cpuMs,
+                    uiJitMs, uiMethods, ageAtStartMs, launchFirst = launch.First, launchFull = launch.Full,
                     timing.FirstSignal, timing.FullSignal, checksMs = checkTicks * 1000d / Stopwatch.Frequency,
                     gen0 = GC.CollectionCount(0) - gen0, gen2 = GC.CollectionCount(2) - gen2,
                     workingSet = process.WorkingSet64, privateBytes = process.PrivateMemorySize64, managed = GC.GetTotalMemory(false),

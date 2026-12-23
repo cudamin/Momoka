@@ -7,6 +7,20 @@ internal static class JourneyProbeFramesTests
 {
     internal static void Register()
     {
+        Test("启动计时：进程准备和首步等待只各算一次，未提交的帧不补造时间", () =>
+        {
+            var frames = new JourneyProbeFrames();
+            var page = new object();
+            Assert.True(frames.SinceLaunch(1200) == (null, null));
+            frames.Rendering(5, page, true, false);
+            frames.Rendered(8, page);
+            Assert.True(frames.SinceLaunch(1200) == (1208d, null));
+            frames.Rendering(122, page, true, true);
+            frames.Rendered(128, page);
+            Assert.True(frames.SinceLaunch(1200) == (1208d, 1328d));
+            foreach (var age in new[] { -1d, double.NaN, double.PositiveInfinity })
+                Assert.Throws<ArgumentOutOfRangeException>(() => frames.SinceLaunch(age));
+        });
         Test("旅程计时：可操作先于封面到齐，静止页只需下帧确认，后续提交不会篡改终点", () =>
         {
             var frames = new JourneyProbeFrames();

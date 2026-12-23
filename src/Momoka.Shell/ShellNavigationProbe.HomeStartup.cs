@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Runtime;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
+using Momoka.Emby;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -9,17 +12,18 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     // 只读普通进程的初次显示。不调用页面命令，不触发取图，不读取或记录媒体身份。
-    internal static void ObserveHomeStartup(ShellPage shell)
+    internal static void ObserveHomeStartup(ShellPage shell, IServiceProvider services)
     {
-        try { StartHomeObservation(shell); }
+        try { StartHomeObservation(shell, services.GetRequiredService<EmbySession>(), services.GetRequiredService<AppSettings>()); }
         catch (Exception error) { Log.Info("首页实帧", $"初始化失败 {error.GetType().Name}"); }
     }
 
-    private static void StartHomeObservation(ShellPage shell)
+    private static void StartHomeObservation(ShellPage shell, EmbySession session, AppSettings settings)
     {
         using var process = Process.GetCurrentProcess();
         var age = (DateTime.UtcNow - process.StartTime.ToUniversalTime()).TotalMilliseconds;
         var clock = Stopwatch.StartNew();
+        var uiJitAtStartMs = JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds;
         var timing = new JourneyProbeFrames();
         var cover = Get<Grid>(shell, "StartupCover");
         var content = Get<Grid>(shell, "ShellContent");
@@ -137,9 +141,14 @@ internal sealed partial class ShellNavigationProbe
             CompositionTarget.Rendered -= Rendered;
             shell.Unloaded -= Unloaded;
             using var current = Process.GetCurrentProcess();
+            var sources = PerformanceProbeRules.SourceCounts(session.Sources.Select(scope => scope.Key),
+                shell.LibraryViews.Select(view => view.Source?.Key));
             Log.Info("首页实帧", JsonSerializer.Serialize(new
             {
                 status, pid = Environment.ProcessId, runtime = Environment.Version.ToString(), age,
+                aggregate = settings.AggregateMode, onlineSources = sources.Online, directorySources = sources.Contributing,
+                libraries = shell.LibraryViews.Count, uiJitAtStartMs,
+                uiJitMs = JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds,
                 timing.First, timing.Full, timing.FirstSignal, timing.FullSignal, timing.Commits,
                 checksMs = checkTicks * 1000d / Stopwatch.Frequency, loaded, slides, count, pictures, pending, tiles, bannerReady,
                 cpuMs = current.TotalProcessorTime.TotalMilliseconds, privateBytes = current.PrivateMemorySize64,

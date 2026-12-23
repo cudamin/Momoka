@@ -367,7 +367,7 @@ internal static class ProbeEntry
     {
         if (options.SelfCheck) ShellSelfCheck.ScheduleFor(window, shell, services, options);
         else if (!IsToolingRun(options) && Environment.GetEnvironmentVariable("MOMOKA_STARTUP_FRAMES") == "1")
-            ShellNavigationProbe.ObserveHomeStartup(shell);
+            ShellNavigationProbe.ObserveHomeStartup(shell, services);
     }
 
     internal static async Task ApplyToolingAsync(ShellPage shell, StartupOptions options)

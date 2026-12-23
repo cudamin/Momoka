@@ -3,6 +3,12 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    internal static (int Online, int Contributing) SourceCounts(IEnumerable<string> online, IEnumerable<string?> directory)
+    {
+        var sources = online.ToHashSet(StringComparer.Ordinal);
+        return (sources.Count, directory.Where(key => key is not null && sources.Contains(key)).Distinct(StringComparer.Ordinal).Count());
+    }
+
     internal static bool SearchSettled(string outcome, bool completed) => outcome switch
     {
         "started" => completed,

@@ -7,6 +7,17 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("主页实帧：只统计不同在线来源及实际提供目录的来源，不输出账号或目录身份", () =>
+        {
+            const string canary = "fixture-private-value-17";
+            var totals = PerformanceProbeRules.SourceCounts([canary, "two", "three", "two"],
+                [null, "other", "two", "two", canary]);
+            Assert.Equal(3, totals.Online);
+            Assert.Equal(2, totals.Contributing);
+            Assert.DoesNotContain(canary, totals.ToString());
+            Assert.True(PerformanceProbeRules.SourceCounts([], [null, canary]) == (0, 0));
+            Assert.True(PerformanceProbeRules.SourceCounts(["one"], []) == (1, 0));
+        });
         Test("定长滚动：完整往返计入每一步，拒绝缺帧、未移动、未回顶和无效位置", () =>
         {
             foreach (var height in new[] { 710d, 4500d })
