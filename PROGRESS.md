@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-23 MoviePilot 写入防重
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/01e4/Momoka`，分支 `codex/mp-write-guard-01e4`。基线 `af39227b`，资源浏览测试修正 `d99d8e61`，[写入防重](GLOSSARY.md#moviepilot-写入防重)重构 `e9a03b41`。本地 master 合并提交 `42a56179` 与分支文件树一致，未推送。见[待交付批次第 306 条](docs/待交付批次.md)。
+- [WriteGuard](src/Momoka.Core/MoviePilot/MoviePilotService.Operations.cs) 集中管理处理中、已提交和待核对状态。新增 5 个匿名用例。订阅回读期间再次点击只有一次写入，同季两个组都缺回执时只核对一个组仍无法重发，已提交的订阅读取命中后保持限制直到取消。同号历史删除和订阅墙刷新不会解除单条订阅的待核对状态。媒体管理先提交记录 2，再提交含 1、2 的批次被拦，仍可单独提交 1，实际写入顺序仅为 2、1。
+- 主树证据在 `artifacts/verification/20261223-mp-write-guard-01e4/`，下列日志在其中的 `mp-write-guard-01e4/`。用相同测试程序集分别加载改前和改后 Core，`Momoka.Tests.dll --group` 按 `after-groups.txt` 跑 32 组，两版均 1048/1048。订阅设置两版均 96/96，通过名单和顺序一致，见 `ordered-results-comparison.json` 与 `compare-*.log`。主测试的订阅、页面状态、历史、媒体管理、服务边界、客户端、剧集整理和整理提交夹具分别通过 168、49、9、97、96、14、194、31 项，见 `final-moviepilot-*.log`。
+- `tools/run-regressions.ps1 -Suite` 按 `suites.txt` 跑 11 个专项。初跑资源浏览误期望 403 后换接口重试，改前和改后均为 319/321。按既有权限规则检查只发一次、提示无权限、结果为空，两版均 321/321。站点登记脚本同步读取失败后关闭重开的用例名，`-SelfTest` 8/8，完整日志和 `search-sites` 子集均通过登记检查。复跑 11/11，无失败、跳过或延期，见 `verified-suites/summary.json` 和 `resource-registration-recheck.log`。
+- `tools/quality.ps1` 一次因进程搜索路径过长未找到 jscpd，缩短该进程路径后完整复跑 12/12，Release 0 警告、0 错误，架构 17/17，重复率 0.16%。见 `quality-rechecked.log`。解决方案格式检查有工作区加载提示，补齐 Debug 依赖后诊断仍提示 Shell 生成文件重复和 Core 元数据引用匹配，4358 个文件均无需改动。四个改动项目分别复核空白通过，见 `format-*.log`。
+- 在 `e9a03b41` 运行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 写入防重` 和 `tools/verify-publish.ps1`，546 个文件通过非播放校验。分支快捷方式曾指向来源树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录匹配，省略 libmpv。归档后已清理分支、工作树和临时快捷方式，主快捷方式未变，见 `desktop-preview-readback.json` 和归档根的 `merge.json`、`cleanup.json`。未跑实屏探针、未连接真实服务器、未播放，未做统一验收或正式发布。
+- 主树直接运行 `py tools/check-docs.py` 扫描 297 个文件，原有未跟踪目录 `.agents/` 内 4 处仍指向 AGENTS.md 已迁移的标题，未改动这些本机文件。提交范围另按暂存区完整快照核对，见归档根的 `main-doc-links-live.log` 和 `tracked-doc-links.log`。
+
 # 2026-12-23 MoviePilot 作品订阅匹配
 
 - 来源工作树 `C:/Users/89400/.codex/worktrees/5426/Momoka`，分支 `codex/mp-subscription-match-5426`，基线 `5bfd6589`，产品提交 `952ba1e4`，分支提交 `3cd01e4c` 已合入本地 master，未推送。搜索、详情、选季和回读共用[作品订阅](GLOSSARY.md#moviepilot-作品订阅)的匹配规则。详情复用一次读取的清单，提交前后仍由原写入流程重新核对。见[待交付批次第 305 条](docs/待交付批次.md)。
