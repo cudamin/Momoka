@@ -71,10 +71,18 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
         _owner = item;
         _all = missing;
         _fetch = fetch;
-        _canSearch = canSearch;
+        // 合集（BoxSet）的遗漏项表（网页端 MissingEpisodesDialog 的 BoxSet 变体）：标题换成「查看遗漏项」，
+        // 网页端对 BoxSet 隐藏「特别篇／预告」两颗开关，也不提供分集搜索入口。
+        var boxSet = item.Type == EmbyItemType.BoxSet;
+        _canSearch = canSearch && !boxSet;
         _anime = anime;
         _aniBtAvailable = aniBtAvailable;
         List.ItemsSource = _rows;
+        if (boxSet)
+        {
+            Title = "查看遗漏项";
+            Filters.Visibility = Visibility.Collapsed;
+        }
 
         // 特别篇那一季自己的页面上，这颗开关默认是开的 —— 那张表列的本来就是第 0 季，关着等于一张空表。
         // 其余页面上默认关（正片优先），和官方网页端打开时那个样子一致。
@@ -97,7 +105,9 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
     /// </summary>
     private void Apply()
     {
-        var shown = ItemDetail.MissingShown(_all, SpecialsSwitch.IsOn, UnairedSwitch.IsOn, DateTimeOffset.Now);
+        var shown = _owner.Type == EmbyItemType.BoxSet
+            ? _all
+            : ItemDetail.MissingShown(_all, SpecialsSwitch.IsOn, UnairedSwitch.IsOn, DateTimeOffset.Now);
         var rows = shown.Select(episode => new MissingEpisodeRow(episode, _owner, _canSearch, _anime, _aniBtAvailable)).ToList();
 
         Summary.Text = ItemDetail.MissingHeading(_owner, rows.Count);

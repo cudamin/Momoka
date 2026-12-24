@@ -166,7 +166,7 @@ internal static partial class ItemCommands
     /// <see cref="JellyfinMediaInfo"/> 模型后弹只读明细。读取与弹窗前都核对卡片仍对应当前条目与会话可用性；
     /// 弹窗期间账号失去权限或卡片回收时直接丢弃迟到结果。
     /// </summary>
-    private static Task MediaInfoAsync(
+    private static Task JellyfinMediaInfoAsync(
         EmbySessionScope session,
         IShellActions shell,
         FrameworkElement owner,

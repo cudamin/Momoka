@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Momoka.Emby;
+using Momoka.Media;
 
 namespace Momoka.Plex;
 
@@ -8,24 +9,100 @@ public enum PlexContainerKind { Playlist, Collection }
 /// <summary>Only local library-provider features are used; unknown account requirements stay unavailable.</summary>
 public sealed record PlexListCapabilities(bool CanCreatePlaylists, bool CanManageCollections, string? VerificationError = null)
 {
-    public static PlexListCapabilities Parse(JsonObject root, bool authenticatedAccount = false)
+    public static PlexListCapabilities Parse(JsonObject root, bool authenticatedAccount = false, string? verificationError = null)
     {
-        var provider = PlexMediaAdapter.Elements(root, "MediaProvider")
-            .FirstOrDefault(item => PlexMediaAdapter.Text(item, "identifier") == PlexClient.LibraryIdentifier);
-        if (provider is null) return new(false, false);
-        bool Feature(string type, string? path = null) => PlexMediaAdapter.Elements(provider, "Feature").Any(item =>
-            PlexMediaAdapter.Text(item, "type") == type && Requirement(item)
-            && (path is null || PlexMediaAdapter.Text(item, "key").TrimEnd('/') == path));
-        bool Requirement(JsonObject item) => PlexMediaAdapter.Text(item, "requires") is ""
-            || PlexMediaAdapter.Text(item, "requires") == "nonAnonymousAccount" && authenticatedAccount;
-        return new(Feature("playlist", "/playlists"), Feature("collection", "/library/collections") && Feature("manage"));
+        var menu = PlexListCapabilities.ParseMenu(root, authenticatedAccount, verificationError);
+        return new(menu.Playlist, menu.CanManageCollections, verificationError);
     }
 
-    internal static bool NeedsAccountProfile(JsonObject root) => PlexMediaAdapter.Elements(root, "MediaProvider")
-        .Where(item => PlexMediaAdapter.Text(item, "identifier") == PlexClient.LibraryIdentifier)
-        .SelectMany(item => PlexMediaAdapter.Elements(item, "Feature"))
-        .Any(item => PlexMediaAdapter.Text(item, "type") is "playlist" or "collection" or "manage"
-            && PlexMediaAdapter.Text(item, "requires") == "nonAnonymousAccount");
+    public static PlexMenuCapabilities ParseMenu(JsonObject root, bool authenticatedAccount = false,
+        string? verificationError = null)
+    {
+        var provider = LibraryProvider(root);
+        if (provider is null) return PlexMenuCapabilities.None with { VerificationError = verificationError };
+        var features = PlexMediaAdapter.Elements(provider, "Feature").ToArray();
+        bool Requirement(JsonObject item) => PlexMediaAdapter.Text(item, "requires") is ""
+            || PlexMediaAdapter.Text(item, "requires") == "nonAnonymousAccount" && authenticatedAccount;
+        bool Feature(string type, string? path = null) => features.Any(item =>
+            PlexMediaAdapter.Text(item, "type") == type && Requirement(item)
+            && (path is null || PlexMediaAdapter.Text(item, "key").TrimEnd('/') == path));
+        bool Playlist = Feature("playlist", "/playlists");
+        bool Collection = Feature("collection", "/library/collections");
+        bool Manage = Feature("manage");
+        bool PlayQueue = Feature("playqueue");
+        bool Stream = Protocols(provider).Contains("stream");
+        var (scrobbleKey, unscrobbleKey) = ScrobbleActions(features, Requirement);
+        return new PlexMenuCapabilities(
+            LibraryProvider: true,
+            Stream: Stream,
+            PlayQueue: PlayQueue,
+            Playlist: Playlist,
+            Collection: Collection,
+            Manage: Manage,
+            Scrobble: scrobbleKey.Length > 0,
+            Unscrobble: unscrobbleKey.Length > 0,
+            verificationError);
+    }
+
+    internal static JsonObject? LibraryProvider(JsonObject root) => PlexMediaAdapter.Elements(root, "MediaProvider")
+        .FirstOrDefault(item => PlexMediaAdapter.Text(item, "identifier") == PlexClient.LibraryIdentifier);
+
+    internal static bool NeedsAccountProfile(JsonObject root) => LibraryProvider(root) is { } provider
+        && PlexMediaAdapter.Elements(provider, "Feature")
+            .Any(item => PlexMediaAdapter.Text(item, "requires") == "nonAnonymousAccount");
+
+    private static HashSet<string> Protocols(JsonObject provider)
+    {
+        var values = new HashSet<string>(StringComparer.Ordinal);
+        if (provider["protocols"] is JsonArray array)
+        {
+            foreach (var item in array)
+                foreach (var part in Split(item?.ToString()))
+                    values.Add(part);
+        }
+        else
+        {
+            foreach (var part in Split(PlexMediaAdapter.Text(provider, "protocols")))
+                values.Add(part);
+        }
+        return values;
+
+        static IEnumerable<string> Split(string? raw) => (raw ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static (string Key, string ReverseKey) ScrobbleActions(IEnumerable<JsonObject> features,
+        Func<JsonObject, bool> requirement)
+    {
+        var key = "";
+        var reverse = "";
+        foreach (var feature in features)
+        {
+            if (!requirement(feature)) continue;
+            var type = PlexMediaAdapter.Text(feature, "type");
+            if (type == "timeline")
+            {
+                key = PlexMediaAdapter.Text(feature, "scrobbleKey");
+                reverse = PlexMediaAdapter.Text(feature, "unscrobbleKey");
+                continue;
+            }
+            if (type == "action" && PlexMediaAdapter.Text(feature, "id") == "scrobble")
+            {
+                key = PlexMediaAdapter.Text(feature, "key");
+                reverse = PlexMediaAdapter.Text(feature, "reverseKey");
+                continue;
+            }
+            if (type != "actions") continue;
+            foreach (var action in PlexMediaAdapter.Elements(feature, "Action")
+                         .Concat(PlexMediaAdapter.Elements(feature, "actions")))
+            {
+                if (PlexMediaAdapter.Text(action, "id") != "scrobble") continue;
+                key = PlexMediaAdapter.Text(action, "key");
+                reverse = PlexMediaAdapter.Text(action, "reverseKey");
+            }
+        }
+        return (key.Trim(), reverse.Trim());
+    }
 }
 
 public sealed record PlexContainer(EmbyItem Item, PlexContainerKind Kind, string? SectionId, string? ItemType,
@@ -93,9 +170,15 @@ internal static class PlexContainerIdentity
             || itemType is not null && type != itemType))
             throw new InvalidDataException("Plex 合集与请求的媒体库或类型不一致");
         var ordinary = smart == false;
+        item.PlexSectionId = section.Length == 0 ? null : section;
+        item.PlexReadOnly = Boolean(value, "readOnly");
+        item.PlexSmart = smart;
+        var readOnly = Boolean(value, "readOnly");
+        var collectionWritable = PlexMediaAdapter.Text(value, "readOnly").Length == 0 || readOnly == false;
         var editable = ordinary && (kind == PlexContainerKind.Playlist
-            ? permissions.CanCreatePlaylists && item.PlexPlaylistType == "video" && Boolean(value, "readOnly") == false
-            : permissions.CanManageCollections && IsId(section) && type is EmbyItemType.Movie or EmbyItemType.Series);
+            ? permissions.CanCreatePlaylists && item.PlexPlaylistType == "video" && readOnly == false
+            : permissions.CanManageCollections && IsId(section) && type is EmbyItemType.Movie or EmbyItemType.Series
+                && collectionWritable);
         return new(item, kind, section.Length == 0 ? null : section, type, editable,
             editable && kind == PlexContainerKind.Playlist);
     }

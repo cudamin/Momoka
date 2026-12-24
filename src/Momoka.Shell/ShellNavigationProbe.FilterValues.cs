@@ -90,6 +90,18 @@ internal sealed partial class ShellNavigationProbe
                         $"{size.Width}：下拉宽 {presenter.ActualWidth}，入口宽 {button.ActualWidth}，读取={reads}，Open={row.IsOpen}，样式setter={flyout.FlyoutPresenterStyle?.Setters.Count}");
                     var scroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
                     var footer = Descendants(surface).OfType<HyperlinkButton>().Single();
+                    // 多选值浮层与同一面板里 ComboBox 的展开面是同一支底；「全选」上方一根发丝线把它和值列表分开；
+                    // 入口键的圆角与 ComboBox 同档。
+                    Require(BrushColor(presenter.Background) == BrushColor((Brush)Application.Current.Resources["ComboBoxDropDownBackground"]),
+                        "多选值浮层没有接 ComboBox 的展开面底（ComboBoxDropDownBackground）");
+                    var footerRule = VisualTreeHelper.GetParent(footer) as Border;
+                    Require(footerRule is not null && footerRule.BorderThickness == new Thickness(0, 1, 0, 0)
+                        && BrushColor(footerRule.BorderBrush) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"]),
+                        "「全选」上方没有发丝分隔线");
+                    Require(button.CornerRadius == (CornerRadius)Application.Current.Resources["EgSearchCornerRadius"],
+                        "可勾选下拉的圆角没有和 ComboBox 同档");
+                    Require(Math.Abs(button.ActualHeight - row.ControlHeight) <= 0.1,
+                        $"可勾选下拉的高度 {button.ActualHeight} 不是这一行统一的 {row.ControlHeight}");
                     var options = Descendants(surface).OfType<CheckBox>().ToArray();
                     await SaveProbeScreenAsync($"filter-values-{size.Width}-opened-screen.png", OpenMenuPopups());
                     Require(options.Length == 30 && options.All(value => value.ActualWidth > surface.ActualWidth - 24),
@@ -114,11 +126,34 @@ internal sealed partial class ShellNavigationProbe
                             Require(label.VerticalAlignment == VerticalAlignment.Center && options[0].VerticalContentAlignment == VerticalAlignment.Center,
                                 "年份文字和复选框没有垂直居中");
                             var rectangle = Descendants(options[0]).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Single(value => value.Name == "NormalRectangle");
-                            Require(BrushColor(rectangle.Fill) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框没有跟随当前主题：" + theme.Id);
+                            var boxBorder = VisualTreeHelper.GetParent(rectangle) as Border;
+                            Require(BrushColor(rectangle.Fill) == ThemeHost.ToColor(theme.Colors.AccentSoft),
+                                "勾选框的柔光底没有跟随当前主题：" + theme.Id);
+                            Require(BrushColor(rectangle.Stroke) == ThemeHost.ToColor(theme.Colors.AccentMuted)
+                                || (boxBorder is not null && BrushColor(boxBorder.BorderBrush) == ThemeHost.ToColor(theme.Colors.AccentMuted)),
+                                "勾选框的强调描边没有跟随当前主题：" + theme.Id);
+                            var glyph = Descendants(options[0]).OfType<FrameworkElement>().Single(element => element.Name == "CheckGlyph");
+                            // 默认模板里的 CheckGlyph 是 AnimatedIcon（IconElement 子类），勾选态前景由视觉状态写入。
+                            var glyphBrush = glyph is IconElement icon ? icon.Foreground : null;
+                            Require(BrushColor(glyphBrush) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框的勾没有用强调色：" + theme.Id);
                             Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
                             await LayoutFilterAsync("主题切换后", surface);
                             await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
                         }
+                    if (size.Width == 1100)
+                    {
+                        // 关闭透明效果：浮层接的是应用那支亚克力（ComboBoxDropDownBackground），ThemeHost 关透明时
+                        // 就地把它切到回退实色；浮层必须跟着回退，不能停在半透明上。
+                        var opaqueTheme = ThemeHost.Current;
+                        var restoreTransparency = ThemeHost.TransparencyEnabled;
+                        ThemeHost.Apply(opaqueTheme, transparencyEnabled: false);
+                        await LayoutFilterAsync("关闭透明效果后", surface);
+                        Require(presenter.Background is AcrylicBrush { AlwaysUseFallback: true } or SolidColorBrush,
+                            "关闭透明效果后多选值浮层没有回退到实色");
+                        await SaveProbeScreenAsync($"filter-values-{size.Width}-opaque-screen.png", OpenMenuPopups());
+                        ThemeHost.Apply(opaqueTheme, restoreTransparency);
+                        await LayoutFilterAsync("恢复透明效果后", surface);
+                    }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
                     Require(invoke is not null, "全选没有 UIA Invoke 入口");
                     invoke!.Invoke();

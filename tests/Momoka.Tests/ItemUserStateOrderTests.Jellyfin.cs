@@ -29,6 +29,7 @@ internal static partial class ItemUserStateOrderTests
 {
     private static void RegisterJellyfinMenuFlows()
     {
+        RegisterJellyfinSelectOrderFlows();
         Case("Jellyfin 流程：卡片菜单点「从这里开始播放」只收点击卡及其后的可见卡", async () =>
         {
             await using var f = new JellyfinMenuFlowFixture();
@@ -419,6 +420,58 @@ internal static partial class ItemUserStateOrderTests
         });
     }
 
+    private static void RegisterJellyfinSelectOrderFlows()
+    {
+        Case("Jellyfin 流程：卡片菜单「多选」排在用户状态段之后、组织段之前，不再插最顶", async () =>
+        {
+            foreach (var uses12 in new[] { false, true })
+            {
+                await using var f = new JellyfinMenuFlowFixture(uses12);
+                var movie = f.Card(f.Item("movie", EmbyItemType.Movie, "电影"));
+                CardItem? chosen = null;
+                var menu = f.OpenMenu(movie, select: card => chosen = card);
+                var items = menu.Items.ToList();
+                var labels = items.OfType<MenuFlyoutItem>().Select(row => row.Text).ToList();
+
+                Assert.True(labels.Count > 0 && labels[0] != "多选", "多选不能排在菜单最顶");
+                var select = labels.IndexOf("多选");
+                var played = labels.IndexOf("标为已播放");
+                var favorite = labels.IndexOf("加入收藏");
+                var collection = labels.IndexOf("加入集合");
+                var playlist = labels.IndexOf("加入播放列表…");
+                var download = labels.IndexOf("下载");
+                Assert.True(select > favorite && favorite > played && played > labels.IndexOf("详细信息"),
+                    $"多选应紧跟用户状态段（{string.Join(" / ", labels)}）");
+                Assert.True(collection > select && playlist > select && download > select,
+                    $"多选应排在加入集合／加入播放列表／下载之前（{string.Join(" / ", labels)}）");
+
+                // 多选自成一段：前后各一条分隔线（和 Emby 分支与网页端 multiselect 的 dividerAfter 一致）。
+                var selectIndex = items.FindIndex(row => row is MenuFlyoutItem { Text: "多选" });
+                Assert.True(selectIndex > 0 && items[selectIndex - 1] is MenuFlyoutSeparator,
+                    "多选前面应有一条分隔线");
+                Assert.True(selectIndex + 1 < items.Count && items[selectIndex + 1] is MenuFlyoutSeparator,
+                    "多选后面应有一条分隔线");
+
+                ((MenuFlyoutItem)items[selectIndex]).ClickForFixture();
+                Assert.True(ReferenceEquals(chosen, movie), "点多选应把当前卡片交给选择回调");
+            }
+        });
+
+        Case("Jellyfin 流程：没有用户状态行的媒体库卡片把「多选」退到组织段之前", async () =>
+        {
+            await using var f = new JellyfinMenuFlowFixture();
+            var library = f.Item("lib", EmbyItemType.CollectionFolder, "电影库");
+            library.CollectionType = "movies";
+            var card = f.Card(library);
+            var menu = f.OpenMenu(card, select: _ => { });
+            var labels = menu.Items.OfType<MenuFlyoutItem>().Select(row => row.Text).ToList();
+            var select = labels.IndexOf("多选");
+            Assert.True(select > 0, $"媒体库菜单没有多选：{string.Join(" / ", labels)}");
+            Assert.True(select > labels.IndexOf("打开") && select < labels.IndexOf("加入播放列表…"),
+                $"多选应接在打开之后、组织段之前（{string.Join(" / ", labels)}）");
+        });
+    }
+
     private static string Ids(IReadOnlyList<EmbyItem>? items) => string.Join(',', (items ?? []).Select(item => item.Id));
 
     private static MenuFlyoutItem Row(MenuFlyout menu, ItemCommand command) =>
@@ -665,14 +718,15 @@ internal sealed class JellyfinMenuFlowFixture : IAsyncDisposable
     public CardItem Card(EmbyItem item) => new(item, _images, 170);
 
     /// <summary>模拟 LibraryPage 的上下文菜单请求：PosterCard → 真实 MenuFlyout。</summary>
-    public MenuFlyout OpenMenu(CardItem card, IReadOnlyList<CardItem>? visible = null)
+    public MenuFlyout OpenMenu(CardItem card, IReadOnlyList<CardItem>? visible = null, Action<CardItem>? select = null)
     {
         var poster = new PosterCard { Card = card };
         MenuFlyout? shown = null;
         MenuFlyout.ShownForFixture = menu => shown = menu;
         try
         {
-            ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs(), visible: visible);
+            ItemCommands.Handle(Session, Shell, poster, new ContextRequestedEventArgs(),
+                select: select is null ? null : _ => () => select(card), visible: visible);
         }
         finally
         {

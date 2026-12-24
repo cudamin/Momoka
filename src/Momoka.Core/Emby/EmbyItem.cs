@@ -848,8 +848,11 @@ public sealed class EmbyItem
     /// <summary>Emby 的逐项删除授权；批量删除同时核对当前账号策略。</summary>
     public bool? CanDelete { get; set; }
 
-    /// <summary>Jellyfin 的逐项下载授权（服务器按账号策略与库限制折算）；null 表示未问到，照旧显示。</summary>
+    /// <summary>条目自带的逐项下载授权（Emby <c>BaseItemDto.CanDownload</c>／Jellyfin 同名字段）；null 为服务器未答。</summary>
     public bool? CanDownload { get; set; }
+
+    /// <summary>Emby 条目是否支持续播（<c>BaseItemDto.SupportsResume</c>）；null 为服务器未答。</summary>
+    public bool? SupportsResume { get; set; }
 
     /// <summary>服务器返回的媒体种类，用于播放列表与 Emby 花絮入口适用性。</summary>
     public string? MediaType { get; set; }
@@ -1066,6 +1069,18 @@ public sealed class EmbyItem
     /// <summary>Native playlist media family; video lists must not open the shared music browser.</summary>
     [JsonIgnore]
     public string? PlexPlaylistType { get; set; }
+
+    /// <summary>Plex playlist/container read-only flag when the server supplied it.</summary>
+    [JsonIgnore]
+    public bool? PlexReadOnly { get; set; }
+
+    /// <summary>Plex smart container flag; smart playlists only support filter editing, never rename or reorder.</summary>
+    [JsonIgnore]
+    public bool? PlexSmart { get; set; }
+
+    /// <summary>Plex metadata GUID kept for menu guards that depend on a real match.</summary>
+    [JsonIgnore]
+    public string? PlexGuid { get; set; }
 
     [JsonIgnore]
     public PlexBrowseRelation? PlexRelation { get; set; }

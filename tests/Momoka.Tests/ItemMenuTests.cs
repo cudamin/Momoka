@@ -25,6 +25,7 @@ internal static class ItemMenuTests
         RegisterMoviePilot();
         RegisterDownloadPlan();
         RegisterJellyfin();
+        RegisterEmbyAlignment();
     }
 
     private static void RegisterJellyfin()
@@ -36,13 +37,28 @@ internal static class ItemMenuTests
             var emby = ItemMenu.For(item).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             var jellyfin = ItemMenu.For(item, jellyfin: true).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             Assert.False(jellyfin.Contains(ItemCommand.HideFromResume));
-            // Jellyfin Web 新增的两行（从这里开始播放、媒体信息）叠在原有操作之上，其余命令与 Emby 同序。
-            var shared = jellyfin.Where(command => command is not (ItemCommand.PlayAllFromHere or ItemCommand.MoreMediaInfo)).ToArray();
-            Assert.True(shared.SequenceEqual(emby.Where(command => command != ItemCommand.HideFromResume)));
+            // Jellyfin 分支：Emby 专属行（从头播放、Emby 的媒体信息、打开所属季、队列行、合集遗漏项）不出现；
+            // 「从这里开始播放」两边网页端都有，不算 Emby 专属。
+            foreach (var embyOnly in (ItemCommand[])[
+                ItemCommand.HideFromResume, ItemCommand.PlayFromBeginning,
+                ItemCommand.PlayNext, ItemCommand.AppendToQueue, ItemCommand.OpenSeason, ItemCommand.MediaInfo,
+                ItemCommand.ViewMissingItems])
+            {
+                Assert.False(jellyfin.Contains(embyOnly), $"Jellyfin 不该出现 Emby 专属命令 {embyOnly}");
+                Assert.False(ItemMenu.Supports(embyOnly, jellyfin: true), $"{embyOnly} 在 Jellyfin 不受支持");
+            }
+            // Jellyfin 网页端的「从这里开始播放」紧跟「播放」，「媒体信息」排在刷新之前，其余用户状态与媒体操作保持原序。
             Assert.Equal(ItemCommand.PlayAllFromHere, jellyfin[Array.IndexOf(jellyfin, ItemCommand.Play) + 1]);
+            Assert.True(jellyfin.Contains(ItemCommand.MoreMediaInfo));
+            Assert.True(ItemMenu.Supports(ItemCommand.PlayAllFromHere, jellyfin: true));
+            Assert.True(ItemMenu.Supports(ItemCommand.MoreMediaInfo, jellyfin: true));
+            Assert.True(ItemMenu.Supports(ItemCommand.DownloadAll, jellyfin: true));
+            Assert.True(jellyfin.Contains(ItemCommand.MarkUnplayed));
             Assert.False(ItemMenu.Supports(ItemCommand.HideFromResume, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.MarkUnplayed, jellyfin: true));
-            Assert.True(ItemMenu.For(item).Any(row => row.Command == ItemCommand.HideFromResume));
+            Assert.True(emby.Contains(ItemCommand.HideFromResume));
+            Assert.True(ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, jellyfin: true)
+                .Any(row => row.Command == ItemCommand.ViewMissingEpisodes));
             Assert.Equal(1800_000_000L, item.ResumeTicks);
         });
 
@@ -131,12 +147,17 @@ internal static class ItemMenuTests
                 "编辑元数据…",
                 "修改封面图…",
                 "搜索字幕…",
+                "从头播放",
+                "媒体信息",
                 "标记为未观看",
                 "刷新元数据",
-                "重新扫描媒体库",
                 "从继续观看移除",
+                "打开所属剧集",
                 "删除"])
                 Assert.Contains(wanted, labels);
+            // 单集不是文件夹，Emby 网页端不摆扫描；整机「重新扫描媒体库」不再出现在 Emby 菜单。
+            Assert.DoesNotContain("重新扫描媒体库", labels);
+            Assert.DoesNotContain("扫描媒体库文件", labels);
         });
 
         Test("更多菜单：看到一半的条目「已观看」和「未观看」两条同时给", () =>
@@ -198,9 +219,12 @@ internal static class ItemMenuTests
                 "识别",
                 "标记为已观看",
                 "刷新元数据",
-                "重新扫描媒体库",
+                "从头播放",
+                "随机播放",
+                "扫描媒体库文件",
                 "删除"])
                 Assert.Contains(wanted, labels);
+            Assert.DoesNotContain("重新扫描媒体库", labels);
         });
 
         Test("更多菜单：剧和季有「查看遗漏集」，电影和单集没有", () =>
@@ -302,9 +326,9 @@ internal static class ItemMenuTests
             var labels = Labels(ItemMenu.For(movie,
                 permissions: new ItemMenuPermissions(IsAdministrator: false, CanDeleteContent: true)));
 
-            foreach (var hidden in (string[])["识别", "刷新元数据", "重新扫描媒体库", "编辑元数据…", "修改封面图…"])
+            foreach (var hidden in (string[])["识别", "刷新元数据", "扫描媒体库文件", "重新扫描媒体库", "编辑元数据…", "修改封面图…"])
                 Assert.DoesNotContain(hidden, labels);
-            foreach (var kept in (string[])["立即播放", "标记为已观看", "添加到收藏", "删除"])
+            foreach (var kept in (string[])["立即播放", "标记为已观看", "添加到收藏", "删除", "媒体信息"])
                 Assert.Contains(kept, labels, "非管理员仍保留自己的播放、状态和账号允许的删除入口");
         });
     }
@@ -326,9 +350,12 @@ internal static class ItemMenuTests
                 "识别",
                 "标记为已观看",
                 "刷新元数据",
-                "重新扫描媒体库",
+                "媒体信息",
                 "删除"])
                 Assert.Contains(wanted, labels);
+            // 电影不是文件夹：没有扫描行，也没有整机扫描。
+            Assert.DoesNotContain("重新扫描媒体库", labels);
+            Assert.DoesNotContain("扫描媒体库文件", labels);
         });
 
         Test("更多菜单：识别只摆在服务器真查得动的那几种上", () =>
@@ -593,6 +620,342 @@ internal static class ItemMenuTests
             Assert.DoesNotContain("打开所属剧集", Labels(new EmbyItem { Id = "m1", Type = EmbyItemType.Movie }));
         });
     }
+
+    /// <summary>
+    /// Emby 分支对照 Emby Web 26.0.60 的矩阵：条目类型 × 权限组合 × 列表/队列/版本上下文。
+    /// 钉住菜单形状、新行判据、Allows/Supports 一致性与每条中文 ≤7 字。
+    /// </summary>
+    private static void RegisterEmbyAlignment()
+    {
+        Test("Emby 矩阵：全部条目类型 × 权限组合的菜单形状与 Allows/Supports 一致", () =>
+        {
+            var types = new[]
+            {
+                EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode,
+                EmbyItemType.BoxSet, EmbyItemType.Folder, EmbyItemType.CollectionFolder
+            };
+            var combos = new ItemMenuPermissions[]
+            {
+                default,
+                new(IsAdministrator: true),
+                new(IsAdministrator: false),
+                new(IsAdministrator: true, CanDownload: false, CanDeleteContent: false, CanManageSubtitles: false, CanManageCollections: false),
+                new(IsAdministrator: false, CanDownload: true, CanDeleteContent: true, CanManageSubtitles: true),
+                new(IsAdministrator: false, CanManageCollections: true),
+                new(IsAdministrator: null, CanDownload: false, CanDeleteContent: false, CanManageSubtitles: null, CanManageCollections: null)
+            };
+
+            foreach (var type in types)
+                foreach (var permissions in combos)
+                    foreach (var listContext in new[] { false, true })
+                        foreach (var canQueue in new[] { false, true })
+                        {
+                            var item = Sample(type);
+                            var menu = ItemMenu.For(item, permissions: permissions, listContext: listContext, canQueue: canQueue);
+                            var rows = menu.Where(row => !row.IsRule).ToList();
+
+                            Assert.True(rows.Count > 0, $"{type} 的菜单是空的");
+                            Assert.False(menu[0].IsRule, $"{type} 的菜单以分隔线开头");
+                            Assert.False(menu[^1].IsRule, $"{type} 的菜单以分隔线结尾");
+                            for (var index = 1; index < menu.Count; index++)
+                                Assert.False(menu[index].IsRule && menu[index - 1].IsRule, $"{type} 有两条挨着的分隔线");
+
+                            var commands = rows.Select(row => row.Command!.Value).ToList();
+                            Assert.Equal(commands.Count, commands.Distinct().Count(), $"{type} 有重复命令");
+                            foreach (var row in rows)
+                            {
+                                Assert.True(ItemMenu.Allows(row.Command!.Value, permissions, MediaServerKind.Emby, item),
+                                    $"{type}/{row.Command} 出现在菜单上，但 Allows 说不行");
+                                Assert.True(ItemMenu.Supports(row.Command.Value, false, false, false),
+                                    $"{type}/{row.Command} 出现在菜单上，但 Supports 说不行");
+                                Assert.True(row.Label.Length <= 7 || row.Label.Any(ch => ch < '\u4e00' || ch > '\u9fff'),
+                                    $"「{row.Label}」超过七个字");
+                            }
+
+                            // 列表/队列两行只在该上下文出现。
+                            Assert.Equal(listContext && type != EmbyItemType.CollectionFolder, commands.Contains(ItemCommand.PlayAllFromHere));
+                            Assert.Equal(canQueue && item.IsPlayable, commands.Contains(ItemCommand.PlayNext));
+                            Assert.Equal(canQueue && item.IsPlayable, commands.Contains(ItemCommand.AppendToQueue));
+                            if (commands.Contains(ItemCommand.Delete)) Assert.Equal(ItemCommand.Delete, commands[^1]);
+                        }
+        });
+
+        Test("Emby 矩阵：从头播放只看 Series 或续播进度，不落在合集、文件夹与媒体库", () =>
+        {
+            Assert.Contains("从头播放", Labels(new EmbyItem { Id = "s", Type = EmbyItemType.Series }));
+            Assert.Contains("从头播放", Labels(Resuming()));
+            Assert.Contains("从头播放", Labels(new EmbyItem
+            {
+                Id = "m", Type = EmbyItemType.Movie,
+                UserData = new EmbyUserData { PlaybackPositionTicks = 100 }
+            }));
+            Assert.DoesNotContain("从头播放", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+            Assert.DoesNotContain("从头播放", Labels(new EmbyItem { Id = "b", Type = EmbyItemType.BoxSet }));
+            Assert.DoesNotContain("从头播放", Labels(new EmbyItem { Id = "f", Type = EmbyItemType.Folder }));
+            Assert.DoesNotContain("从头播放", Labels(new EmbyItem { Id = "lib", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" }));
+        });
+
+        Test("Emby 矩阵：从这里播放只在列表上下文出现，且紧跟播放组", () =>
+        {
+            var movie = new EmbyItem { Id = "m", Type = EmbyItemType.Movie };
+            Assert.DoesNotContain("从这里播放", Labels(ItemMenu.For(movie)));
+            var rows = ItemMenu.For(movie, listContext: true).Where(row => !row.IsRule).Select(row => row.Command!.Value).ToList();
+            Assert.True(rows.Contains(ItemCommand.PlayAllFromHere));
+            Assert.True(rows.IndexOf(ItemCommand.PlayAllFromHere) > rows.IndexOf(ItemCommand.Play));
+            Assert.True(rows.IndexOf(ItemCommand.PlayAllFromHere) < rows.IndexOf(ItemCommand.MarkPlayed));
+
+            // 队列两行并进播放组，位于「从这里播放」之后、「标记为已观看」之前，不再挂在菜单末尾。
+            var queued = ItemMenu.For(movie, listContext: true, canQueue: true).Where(row => !row.IsRule).Select(row => row.Command!.Value).ToList();
+            Assert.True(queued.IndexOf(ItemCommand.PlayNext) > queued.IndexOf(ItemCommand.PlayAllFromHere));
+            Assert.True(queued.IndexOf(ItemCommand.AppendToQueue) > queued.IndexOf(ItemCommand.PlayNext));
+            Assert.True(queued.IndexOf(ItemCommand.AppendToQueue) < queued.IndexOf(ItemCommand.MarkPlayed));
+
+            // 类型排除项（网页端 playAllFromHere 不摆这些）。
+            foreach (var type in (string[])["Program", "Recording", "TvChannel", "Chapter"])
+            {
+                var excluded = new EmbyItem { Id = "x", Type = type, IsFolder = false };
+                Assert.DoesNotContain("从这里播放", Labels(ItemMenu.For(excluded, listContext: true)), $"{type} 不该有从这里播放");
+                Assert.False(ItemMenu.Allows(ItemCommand.PlayAllFromHere, default, MediaServerKind.Emby, excluded));
+            }
+        });
+
+        Test("Emby 矩阵：随机播放只给非直播库的容器条目", () =>
+        {
+            foreach (var type in (string[])[EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.BoxSet, EmbyItemType.Folder])
+                Assert.Contains("随机播放", Labels(new EmbyItem { Id = "c-" + type, Type = type }), $"{type} 该有随机播放");
+
+            Assert.DoesNotContain("随机播放", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+            Assert.DoesNotContain("随机播放", Labels(Resuming()));
+            Assert.DoesNotContain("随机播放", Labels(new EmbyItem { Id = "f", Type = EmbyItemType.Folder, CollectionType = "livetv" }));
+            Assert.Contains("随机播放", Labels(new EmbyItem { Id = "lib", Type = EmbyItemType.CollectionFolder, CollectionType = "tvshows" }));
+            Assert.DoesNotContain("随机播放", Labels(new EmbyItem { Id = "lib", Type = EmbyItemType.CollectionFolder, CollectionType = "livetv" }));
+        });
+
+        Test("Emby 矩阵：转到季与转到剧集", () =>
+        {
+            var episode = new EmbyItem { Id = "e", Type = EmbyItemType.Episode, SeriesId = "s", SeasonId = "n" };
+            Assert.Contains("打开所属剧集", Labels(episode));
+            Assert.Contains("打开所属季", Labels(episode));
+
+            var season = new EmbyItem { Id = "n", Type = EmbyItemType.Season, SeriesId = "s" };
+            Assert.Contains("打开所属剧集", Labels(season));
+            Assert.DoesNotContain("打开所属季", Labels(season));
+
+            var orphan = new EmbyItem { Id = "e2", Type = EmbyItemType.Episode };
+            Assert.DoesNotContain("打开所属剧集", Labels(orphan));
+            Assert.DoesNotContain("打开所属季", Labels(orphan));
+            Assert.DoesNotContain("打开所属剧集", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+            Assert.False(ItemMenu.Allows(ItemCommand.OpenSeason, default, MediaServerKind.Emby, new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+        });
+
+        Test("Emby 矩阵：合集没有已看、季与文件夹没有收藏", () =>
+        {
+            foreach (var type in (string[])[EmbyItemType.Season, EmbyItemType.Folder])
+            {
+                var labels = Labels(new EmbyItem { Id = "x-" + type, Type = type });
+                Assert.DoesNotContain("添加到收藏", labels, $"{type} 不该有收藏");
+                Assert.DoesNotContain("取消收藏", labels, $"{type} 不该有收藏");
+                Assert.False(ItemMenu.Allows(ItemCommand.Favorite, default, MediaServerKind.Emby, new EmbyItem { Id = "x", Type = type }));
+                Assert.False(ItemMenu.Allows(ItemCommand.Unfavorite, default, MediaServerKind.Emby, new EmbyItem { Id = "x", Type = type }));
+            }
+
+            // 看过的合集也没有已看两行；电影/单集/剧/季保留。
+            var box = new EmbyItem
+            {
+                Id = "b", Type = EmbyItemType.BoxSet,
+                UserData = new EmbyUserData { Played = true, IsFavorite = true }
+            };
+            var boxLabels = Labels(box);
+            Assert.DoesNotContain("标记为已观看", boxLabels);
+            Assert.DoesNotContain("标记为未观看", boxLabels);
+            Assert.Contains("取消收藏", boxLabels);
+            Assert.False(ItemMenu.Allows(ItemCommand.MarkPlayed, default, MediaServerKind.Emby, box));
+            Assert.False(ItemMenu.Allows(ItemCommand.MarkUnplayed, default, MediaServerKind.Emby, box));
+
+            foreach (var type in (string[])[EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode])
+                Assert.Contains("标记为已观看", Labels(new EmbyItem { Id = "x-" + type, Type = type }), $"{type} 该有已看");
+
+            // SupportsResume 为真时，即使字段缺失也放行已看。
+            var resumable = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, SupportsResume = true };
+            Assert.True(ItemMenu.Allows(ItemCommand.MarkPlayed, default, MediaServerKind.Emby, resumable));
+        });
+
+        Test("Emby 矩阵：下载看条目下载位（电影/单集），剧/季仍按账号策略", () =>
+        {
+            var denied = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanDownload = false };
+            Assert.DoesNotContain("下载到设备", Labels(ItemMenu.For(denied, permissions: new() { CanDownload = true })));
+            Assert.False(ItemMenu.Allows(ItemCommand.Download, new() { CanDownload = true }, MediaServerKind.Emby, denied));
+
+            var allowed = new EmbyItem { Id = "e", Type = EmbyItemType.Episode, CanDownload = true };
+            Assert.Contains("下载到设备", Labels(ItemMenu.For(allowed, permissions: new() { CanDownload = true })));
+            Assert.DoesNotContain("下载到设备", Labels(ItemMenu.For(allowed, permissions: new() { CanDownload = false })));
+
+            var series = new EmbyItem { Id = "s", Type = EmbyItemType.Series, CanDownload = false };
+            Assert.Contains("下载到设备", Labels(ItemMenu.For(series, permissions: new() { CanDownload = true })));
+            Assert.True(ItemMenu.Allows(ItemCommand.Download, new() { CanDownload = true }, MediaServerKind.Emby, series));
+        });
+
+        Test("Emby 矩阵：删除看条目删除位，明确拒绝优先于账号策略", () =>
+        {
+            var denied = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanDelete = false };
+            Assert.DoesNotContain("删除", Labels(ItemMenu.For(denied, permissions: new() { CanDeleteContent = true })));
+            Assert.False(ItemMenu.Allows(ItemCommand.Delete, new() { CanDeleteContent = true }, MediaServerKind.Emby, denied));
+
+            var allowed = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanDelete = true };
+            Assert.Contains("删除", Labels(ItemMenu.For(allowed, permissions: new() { CanDeleteContent = false })));
+            Assert.True(ItemMenu.Allows(ItemCommand.Delete, new() { CanDeleteContent = false }, MediaServerKind.Emby, allowed));
+
+            // 条目没答时退回账号策略。
+            var unknown = new EmbyItem { Id = "m", Type = EmbyItemType.Movie };
+            Assert.Contains("删除", Labels(ItemMenu.For(unknown, permissions: new() { CanDeleteContent = true })));
+            Assert.DoesNotContain("删除", Labels(ItemMenu.For(unknown, permissions: new() { CanDeleteContent = false })));
+        });
+
+        Test("Emby 矩阵：编辑与封面看条目 CanEditItems，媒体库封面仍要管理员", () =>
+        {
+            var granted = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanEditItems = true };
+            var nonAdmin = new ItemMenuPermissions(IsAdministrator: false);
+            Assert.Contains("编辑元数据…", Labels(ItemMenu.For(granted, permissions: nonAdmin)));
+            Assert.Contains("修改封面图…", Labels(ItemMenu.For(granted, permissions: nonAdmin)));
+            Assert.True(ItemMenu.Allows(ItemCommand.EditMetadata, nonAdmin, MediaServerKind.Emby, granted));
+
+            var refused = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanEditItems = false };
+            var admin = new ItemMenuPermissions(IsAdministrator: true);
+            Assert.DoesNotContain("编辑元数据…", Labels(ItemMenu.For(refused, permissions: admin)));
+            Assert.DoesNotContain("修改封面图…", Labels(ItemMenu.For(refused, permissions: admin)));
+            Assert.False(ItemMenu.Allows(ItemCommand.EditMetadata, admin, MediaServerKind.Emby, refused));
+            Assert.False(ItemMenu.Allows(ItemCommand.ChangeCover, admin, MediaServerKind.Emby, refused));
+
+            // 媒体库卡：没有编辑元数据，封面仍只给管理员。
+            var library = new EmbyItem { Id = "lib", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" };
+            Assert.DoesNotContain("编辑元数据…", Labels(ItemMenu.For(library, permissions: admin)));
+            Assert.Contains("修改封面图…", Labels(ItemMenu.For(library, permissions: admin)));
+            Assert.DoesNotContain("修改封面图…", Labels(ItemMenu.For(library, permissions: nonAdmin)));
+            Assert.False(ItemMenu.Allows(ItemCommand.ChangeCover, nonAdmin, MediaServerKind.Emby, library));
+        });
+
+        Test("Emby 矩阵：字幕排除预告片与虚拟位置，并看 CanEditItems", () =>
+        {
+            Assert.Contains("搜索字幕…", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+            Assert.DoesNotContain("搜索字幕…", Labels(new EmbyItem { Id = "t", Type = EmbyItemType.Trailer }));
+            Assert.DoesNotContain("搜索字幕…", Labels(new EmbyItem
+            {
+                Id = "m", Type = EmbyItemType.Movie, LocationType = "Virtual"
+            }));
+            Assert.DoesNotContain("搜索字幕…", Labels(ItemMenu.For(
+                new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanEditItems = false },
+                permissions: new() { IsAdministrator = true, CanManageSubtitles = true })));
+
+            var granted = new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanEditItems = true };
+            Assert.Contains("搜索字幕…", Labels(ItemMenu.For(granted,
+                permissions: new() { IsAdministrator = false, CanManageSubtitles = true })));
+            Assert.DoesNotContain("搜索字幕…", Labels(ItemMenu.For(granted,
+                permissions: new() { IsAdministrator = false, CanManageSubtitles = false })));
+        });
+
+        Test("Emby 矩阵：扫描只给文件夹类条目（剧/季/文件夹/媒体库卡），电影/单集/合集没有扫描", () =>
+        {
+            foreach (var type in (string[])[EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Folder])
+            {
+                var labels = Labels(new EmbyItem { Id = "x-" + type, Type = type });
+                Assert.Contains("扫描媒体库文件", labels, $"{type} 该有单条扫描");
+                Assert.DoesNotContain("重新扫描媒体库", labels);
+            }
+            foreach (var type in (string[])[EmbyItemType.Movie, EmbyItemType.Episode, EmbyItemType.BoxSet, EmbyItemType.Person])
+            {
+                var labels = Labels(new EmbyItem { Id = "x-" + type, Type = type });
+                Assert.DoesNotContain("扫描媒体库文件", labels, $"{type} 不该有扫描");
+                Assert.DoesNotContain("重新扫描媒体库", labels);
+            }
+            var library = new EmbyItem { Id = "lib", Type = EmbyItemType.CollectionFolder, CollectionType = "tvshows" };
+            Assert.Contains("扫描媒体库文件", Labels(library));
+            Assert.DoesNotContain("扫描媒体库文件", Labels(new EmbyItem { Id = "lib2", Type = EmbyItemType.CollectionFolder, CollectionType = "boxsets" }));
+            Assert.DoesNotContain("扫描媒体库文件", Labels(ItemMenu.For(library, permissions: new() { IsAdministrator = false })));
+        });
+
+        Test("Emby 矩阵：查看遗漏项只给合集且有服务器版本门；添加到合集对旧版合集收起", () =>
+        {
+            var box = new EmbyItem { Id = "b", Type = EmbyItemType.BoxSet };
+            Assert.Contains("查看遗漏项", Labels(box));
+            Assert.Contains("查看遗漏项", Labels(ItemMenu.For(box, serverVersion: "4.10.3.0")));
+            Assert.DoesNotContain("查看遗漏项", Labels(ItemMenu.For(box, serverVersion: "4.10.0.23")));
+            Assert.DoesNotContain("查看遗漏项", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+            Assert.DoesNotContain("查看遗漏项", Labels(new EmbyItem { Id = "s", Type = EmbyItemType.Series }));
+            Assert.False(ItemMenu.Supports(ItemCommand.ViewMissingItems, jellyfin: true));
+
+            // 添加到合集：BoxSet 在 < 4.11.0.25 收起；电影不受版本门影响。
+            // 网页端：服务器 < 4.11.0.25 时把 BoxSet 加进 invalidTypes，于是旧版上合集不摆这一条；版本未知照旧显示。
+            Assert.DoesNotContain("添加到合集…", Labels(ItemMenu.For(box, serverVersion: "4.10.3.0")));
+            Assert.DoesNotContain("添加到合集…", Labels(ItemMenu.For(box, serverVersion: "4.11.0.24")));
+            Assert.Contains("添加到合集…", Labels(ItemMenu.For(box, serverVersion: "4.11.0.25")));
+            Assert.Contains("添加到合集…", Labels(ItemMenu.For(box)));
+            Assert.Contains("添加到合集…", Labels(ItemMenu.For(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }, serverVersion: "4.10.3.0")));
+
+            // 查看遗漏集的版本门：剧 ≥ 4.8.0.59、季 ≥ 4.8.0.60。
+            Assert.Contains("查看遗漏集", Labels(ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, serverVersion: "4.8.0.59")));
+            Assert.DoesNotContain("查看遗漏集", Labels(ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, serverVersion: "4.8.0.58")));
+            Assert.Contains("查看遗漏集", Labels(ItemMenu.For(new EmbyItem { Id = "n", Type = EmbyItemType.Season }, serverVersion: "4.8.0.60")));
+            Assert.DoesNotContain("查看遗漏集", Labels(ItemMenu.For(new EmbyItem { Id = "n", Type = EmbyItemType.Season }, serverVersion: "4.8.0.59")));
+        });
+
+        Test("Emby 矩阵：媒体信息只给单文件条目", () =>
+        {
+            foreach (var type in (string[])[EmbyItemType.Movie, EmbyItemType.Episode, EmbyItemType.Video, EmbyItemType.Trailer])
+                Assert.Contains("媒体信息", Labels(new EmbyItem { Id = "x-" + type, Type = type }), $"{type} 该有媒体信息");
+
+            foreach (var type in (string[])[EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.BoxSet, EmbyItemType.Folder, EmbyItemType.CollectionFolder, EmbyItemType.Person])
+                Assert.DoesNotContain("媒体信息", Labels(new EmbyItem { Id = "x-" + type, Type = type }), $"{type} 不该有媒体信息");
+
+            Assert.False(ItemMenu.Supports(ItemCommand.MediaInfo, jellyfin: true));
+            Assert.False(ItemMenu.Supports(ItemCommand.MediaInfo, false, fnNas: true));
+        });
+
+        Test("Emby 矩阵：Emby 专属新命令在 Jellyfin/飞牛/Plex 分支都不出现", () =>
+        {
+            var resuming = Resuming();
+            // 「从这里开始播放」Jellyfin 网页端也有（JellyfinMenuRules.CanPlayAllFromHere），不算 Emby 专属；
+            // 其余 Emby 新命令在 Jellyfin 与飞牛/Plex 都不出现。
+            foreach (var menu in new[]
+            {
+                ItemMenu.For(resuming, jellyfin: true),
+                ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series, SeriesId = "p" }, jellyfin: true),
+                ItemMenu.For(new EmbyItem { Id = "b", Type = EmbyItemType.BoxSet }, jellyfin: true)
+            })
+            {
+                var commands = menu.Where(row => !row.IsRule).Select(row => row.Command!.Value).ToList();
+                foreach (var embyOnly in (ItemCommand[])[
+                    ItemCommand.PlayFromBeginning, ItemCommand.PlayNext, ItemCommand.AppendToQueue,
+                    ItemCommand.OpenSeason, ItemCommand.ViewMissingItems, ItemCommand.MediaInfo])
+                    Assert.False(commands.Contains(embyOnly), $"Jellyfin 分支出现了 Emby 专属命令 {embyOnly}");
+            }
+            Assert.True(ItemMenu.For(resuming, jellyfin: true).Any(row => row.Command == ItemCommand.PlayAllFromHere),
+                "Jellyfin 单文件的从这里开始播放由 Jellyfin 分支自己给出");
+
+            foreach (var menu in new[]
+            {
+                ItemMenu.For(resuming, fnNas: true),
+                ItemMenu.For(resuming, plex: true)
+            })
+            {
+                var commands = menu.Where(row => !row.IsRule).Select(row => row.Command!.Value).ToList();
+                foreach (var embyOnly in (ItemCommand[])[
+                    ItemCommand.PlayFromBeginning, ItemCommand.PlayAllFromHere, ItemCommand.PlayNext, ItemCommand.AppendToQueue,
+                    ItemCommand.OpenSeason, ItemCommand.ViewMissingItems, ItemCommand.MediaInfo])
+                    Assert.False(commands.Contains(embyOnly), $"飞牛/Plex 分支出现了 {embyOnly}");
+            }
+        });
+    }
+
+    private static EmbyItem Sample(string type) => new()
+    {
+        Id = "sample-" + type,
+        Name = "示例",
+        Type = type,
+        CollectionType = type == EmbyItemType.CollectionFolder ? "movies" : null,
+        SeriesId = type is EmbyItemType.Episode or EmbyItemType.Season ? "series" : null,
+        SeasonId = type == EmbyItemType.Episode ? "season" : null,
+        IsFolder = type is EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Folder or EmbyItemType.CollectionFolder or EmbyItemType.BoxSet
+    };
 
     /// <summary>菜单的形状：分隔线摆在段与段之间，一条都不多。</summary>
     private static void RegisterShape()

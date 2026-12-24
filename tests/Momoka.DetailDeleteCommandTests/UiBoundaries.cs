@@ -182,11 +182,17 @@ namespace Momoka.Shell.Views
         internal static MenuFlyout Show(EmbySession session, IShellActions shell, FrameworkElement owner, CardItem card,
             Windows.Foundation.Point? position, IReadOnlyList<EmbyItem>? siblings = null, Action? changed = null,
             Action<CardItem>? removed = null, Action<CardItem>? watched = null, Style? presenterStyle = null,
-            Action? restart = null, Action? trailer = null)
+            Func<CardItem, Action?>? select = null, bool self = false,
+            Action? restart = null, Action? trailer = null,
+            Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
         {
             Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
             return new MenuFlyout();
         }
+        internal static IReadOnlyList<EmbyItem>? PlayFromHere(Momoka.Tests.DetailVmBridge viewModel, CardItem card) => null;
+        // Plex 分支的菜单执行层不在删除命令夹具里；返回 false 走通用的删除／合集分支。
+        private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
+            EmbySessionScope scope, Action? changed, Action<CardItem>? watched) => false;
     }
     // Only forwards view-model calls to the real VM from the supplied fresh Shell DLL.
     internal sealed partial class DetailPage

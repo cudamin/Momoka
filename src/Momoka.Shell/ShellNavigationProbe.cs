@@ -130,6 +130,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 与 AniBT 同窗搜索及子表取消", MoviePilotSearchDialogAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
+            await CaseAsync("Plex 封面更多菜单、弹窗、写确认与多选态", PlexMenuAsync, 120, section: ShellProbeSections.PlexMenu);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90,
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
@@ -204,6 +205,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);
             await CaseAsync("Jellyfin 筛选面板：紧凑版式、双列类型浮层、底栏与 10.10 参数", JellyfinFilterPanelAsync, 180, section: ShellProbeSections.JellyfinFilter);
             await CaseAsync("Jellyfin 卡片更多菜单：从这里开始播放、全部下载、媒体信息与多选（匿名）", JellyfinCardMenuAsync, 180, section: ShellProbeSections.JellyfinCardMenu);
+            await CaseAsync("Emby 封面更多菜单、媒体信息与合集遗漏项弹窗（匿名离线）", EmbyCardMenuAsync, 180, section: ShellProbeSections.EmbyCardMenu);
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45, section: ShellProbeSections.Library);

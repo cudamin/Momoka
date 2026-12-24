@@ -34,6 +34,7 @@ public static class ShellProbeSections
     public const string Performance = "performance";
     public const string Materials = "materials";
     public const string PlexState = "plex-state";
+    public const string PlexMenu = "plex-menu";
     public const string JellyfinLatest = "jellyfin-latest";
     public const string JellyfinUpload = "jellyfin-upload";
     public const string Music = "music";
@@ -50,10 +51,12 @@ public static class ShellProbeSections
     public const string JellyfinFilter = "jellyfin-filter";
     /// <summary>Jellyfin 封面卡片更多菜单：从这里开始播放、全部下载、媒体信息弹窗、多选态与版本/权限差异。</summary>
     public const string JellyfinCardMenu = "jellyfin-card-menu";
+    /// <summary>Emby 封面「更多」菜单、媒体信息弹窗与合集遗漏项弹窗（匿名离线）。</summary>
+    public const string EmbyCardMenu = "emby-card-menu";
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, JellyfinFilter, JellyfinCardMenu,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>

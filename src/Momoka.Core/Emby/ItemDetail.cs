@@ -1348,8 +1348,11 @@ public static class ItemDetail
     public static string MissingHeading(EmbyItem item, int count)
     {
         var season = item.Type == EmbyItemType.Season;
-        if (count == 0) return season ? "这一季没有遗漏的剧集" : "这部剧没有遗漏的剧集";
+        var boxSet = item.Type == EmbyItemType.BoxSet;
+        if (count == 0)
+            return boxSet ? "这个合集没有遗漏的项目" : season ? "这一季没有遗漏的剧集" : "这部剧没有遗漏的剧集";
 
+        if (boxSet) return $"《{item.Name}》  ·  共 {count} 项遗漏";
         return season ? $"{item.Name}  ·  共 {count} 集遗漏" : $"《{item.Name}》  ·  共 {count} 集遗漏";
     }
 

@@ -85,8 +85,9 @@ internal sealed partial class ShellNavigationProbe
                     Require(movieMenu.All(label => label.Length <= 8),
                         $"Jellyfin {version} 电影菜单出现过宽的行：{string.Join(" / ", movieMenu)}");
                     AssertOrder(movieMenu, $"Jellyfin {version} 电影", "播放", "从这里开始播放", "详细信息",
-                        "标为已播放", "加入收藏", "加入集合", "加入播放列表…", "下载",
+                        "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "下载",
                         "编辑元数据", "修改图片", "修改字幕", "刮削元数据", "媒体信息", "刷新元数据", "重新扫描媒体库", "删除媒体");
+                    Require(movieMenu[0] != "多选", $"Jellyfin {version} 电影「多选」不能排在菜单最顶：{string.Join(" / ", movieMenu)}");
                     Require(!movieMenu.Contains("全部下载"), $"Jellyfin {version} 单部电影不应出现「全部下载」");
                     await SaveProbeScreenAsync($"jellyfin-card-menu-movie-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-movie-{tag}-screen.png");
@@ -95,8 +96,9 @@ internal sealed partial class ShellNavigationProbe
                     await OpenCardMenuAsync("series-a", page!);
                     var seriesMenu = MenuLabels();
                     AssertOrder(seriesMenu, $"Jellyfin {version} 剧集", "播放", "随机播放", "打开", "查看遗漏集",
-                        "标为已播放", "加入收藏", "加入集合", "加入播放列表…", "全部下载",
+                        "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "全部下载",
                         "编辑元数据", "修改图片", "刮削元数据", "刷新元数据", "重新扫描媒体库", "删除系列");
+                    Require(seriesMenu[0] != "多选", $"Jellyfin {version} 剧集「多选」不能排在菜单最顶：{string.Join(" / ", seriesMenu)}");
                     Require(!seriesMenu.Contains("从这里开始播放"), $"Jellyfin {version} 剧集卡不应出现「从这里开始播放」");
                     Require(!seriesMenu.Contains("下载") && !seriesMenu.Contains("媒体信息") && !seriesMenu.Contains("修改字幕"),
                         $"Jellyfin {version} 剧集卡露出只属于单文件的入口：{string.Join(" / ", seriesMenu)}");
@@ -107,7 +109,8 @@ internal sealed partial class ShellNavigationProbe
                     await OpenCardMenuAsync("season-a", page!);
                     var seasonMenu = MenuLabels();
                     AssertOrder(seasonMenu, $"Jellyfin {version} 季", "播放", "从这里开始播放", "随机播放", "打开", "查看遗漏集",
-                        "标为已播放", "加入收藏", "加入集合", "加入播放列表…", "全部下载");
+                        "标为已播放", "加入收藏", "多选", "加入集合", "加入播放列表…", "全部下载");
+                    Require(seasonMenu[0] != "多选", $"Jellyfin {version} 季「多选」不能排在菜单最顶：{string.Join(" / ", seasonMenu)}");
                     Require(!seasonMenu.Contains("下载") && !seasonMenu.Contains("媒体信息") && !seasonMenu.Contains("修改字幕"),
                         $"Jellyfin {version} 季卡露出只属于单文件的入口：{string.Join(" / ", seasonMenu)}");
 
@@ -115,7 +118,8 @@ internal sealed partial class ShellNavigationProbe
                     await OpenCardMenuAsync("boxset-a", page!);
                     var boxsetMenu = MenuLabels();
                     AssertOrder(boxsetMenu, $"Jellyfin {version} 合集", "播放", "随机播放", "打开", "标为已播放", "加入收藏",
-                        "加入集合", "加入播放列表…");
+                        "多选", "加入集合", "加入播放列表…");
+                    Require(boxsetMenu[0] != "多选", $"Jellyfin {version} 合集「多选」不能排在菜单最顶：{string.Join(" / ", boxsetMenu)}");
                     Require(boxsetMenu.Contains("全部下载") == uses12,
                         $"Jellyfin {version} 合集「全部下载」按版本感知不对：{string.Join(" / ", boxsetMenu)}");
                     Require(!boxsetMenu.Contains("从这里开始播放") && !boxsetMenu.Contains("下载")

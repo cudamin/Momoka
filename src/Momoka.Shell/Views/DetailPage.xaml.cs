@@ -2302,7 +2302,8 @@ public sealed partial class DetailPage : Page, IShellContent
             // 点「预告片」这一行时先把这一张收掉，再在「更多」那颗键上开预告片自己的菜单；排到下一拍是为了
             // 不在一张浮层正在收的时候去开另一张。真正能不能开仍由 ShowTrailersAsync 自己核对。
             trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible
-                ? () => DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor)) : null);
+                ? () => DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor)) : null,
+            playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));
         _moreMenu = menu;
         menu.Closed += (_, _) =>
         {
@@ -2350,7 +2351,7 @@ public sealed partial class DetailPage : Page, IShellContent
         };
         if (card is null) return;
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes, ViewModel.CaptureCardReload(card.Item), ViewModel.CaptureRemoval(),
-            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]);
+            presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"], playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c));
     }
 
     private void OnCardActionRequested(object? sender, CardActionEventArgs args)
@@ -2361,7 +2362,7 @@ public sealed partial class DetailPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, source);
         CardDetailTransition.Navigate(this, source, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes, ViewModel.CaptureCardReload(card.Item), ViewModel.CaptureRemoval(),
-                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"]));
+                presenterStyle: (Style)Application.Current.Resources["EgDetailMenuPresenterStyle"], playFromHere: c => ItemCommands.PlayFromHere(ViewModel, c)));
     }
 
     /// <summary>

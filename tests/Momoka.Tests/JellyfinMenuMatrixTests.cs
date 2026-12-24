@@ -332,15 +332,25 @@ internal static class JellyfinMenuMatrixTests
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.FnNas, MediaServerKind.Plex })
             {
                 var profile = ServerCapabilitiesProfile.For(kind);
-                foreach (var command in new[] { ItemCommand.PlayAllFromHere, ItemCommand.DownloadAll, ItemCommand.MoreMediaInfo })
+                // 全部下载与 Jellyfin 媒体信息是 Jellyfin 网页端专属；从这里开始播放两边网页端都有，
+                // Emby 由自己的 CanPlayAllFromHere 判据放行，飞牛与 Plex 恒不支持。
+                foreach (var command in new[] { ItemCommand.DownloadAll, ItemCommand.MoreMediaInfo })
                 {
                     Assert.False(ItemMenu.Supports(command, profile), $"{kind} {command}");
                     Assert.False(ItemMenu.Allows(command, default, profile, Movie()), $"{kind} {command}");
                 }
+                if (kind == MediaServerKind.Emby)
+                    Assert.True(ItemMenu.Supports(ItemCommand.PlayAllFromHere, profile));
+                else
+                {
+                    Assert.False(ItemMenu.Supports(ItemCommand.PlayAllFromHere, profile), $"{kind} PlayAllFromHere");
+                    Assert.False(ItemMenu.Allows(ItemCommand.PlayAllFromHere, default, profile, Movie()), $"{kind} PlayAllFromHere");
+                }
                 foreach (var item in AllItems())
                 {
                     var commands = ItemMenu.For(item, profile).Where(row => !row.IsRule).Select(row => row.Command!.Value).ToArray();
-                    Assert.False(commands.Contains(ItemCommand.PlayAllFromHere), $"{kind} {item.Type}");
+                    if (kind != MediaServerKind.Emby)
+                        Assert.False(commands.Contains(ItemCommand.PlayAllFromHere), $"{kind} {item.Type}");
                     Assert.False(commands.Contains(ItemCommand.DownloadAll), $"{kind} {item.Type}");
                     Assert.False(commands.Contains(ItemCommand.MoreMediaInfo), $"{kind} {item.Type}");
                 }

@@ -79,6 +79,7 @@
     <Compile Remove="ShellNavigationProbe.Diagnostics.cs" />
     <Compile Remove="ShellNavigationProbe.DiagnosticsTitle.cs" />
     <Compile Remove="ShellNavigationProbe.DialogDismiss.cs" />
+    <Compile Remove="ShellNavigationProbe.EmbyCardMenu.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeBand.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeDelete.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeDeleteAcceptance.cs" />
