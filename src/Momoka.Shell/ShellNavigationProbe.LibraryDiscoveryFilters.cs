@@ -38,6 +38,14 @@ internal sealed partial class ShellNavigationProbe
                     "Plex 筛选面板未实际渲染四个服务端字段");
                 Require(Bounds(panel, page).Left >= 0 && Bounds(panel, page).Right <= page.ActualWidth + 1,
                     "Plex 筛选面板在窄窗越界");
+                // 与飞牛行内面板同一套外框：12 圆角、20,16 内边距、宽度封顶居中，下拉条目接同一套行样式。
+                Require(panel.Padding == new Thickness(20, 16, 20, 16)
+                    && panel.CornerRadius == (CornerRadius)Application.Current.Resources["EgPickerCornerRadius"]
+                    && panel.HorizontalAlignment == HorizontalAlignment.Center
+                    && Math.Abs(panel.ActualWidth - Math.Min(1040, Get<Grid>(page, "HeaderLayout").ActualWidth)) <= 1,
+                    $"Plex 筛选面板外框没有和飞牛行内面板同一套（宽 {panel.ActualWidth:0.#}）");
+                Require(pickers.All(picker => ReferenceEquals(picker.ItemContainerStyle, Application.Current.Resources["EgSelectionItemStyle"])),
+                    "Plex 筛选下拉的条目行没有接 EgSelectionItemStyle");
                 await SaveProbeScreenAsync($"discovery-filters-{width}-screen.png");
             }
             foreach (var pair in new[] { ("类型", "动画"), ("年份", "2025"), ("已看状态", "未看"), ("分辨率", "4K") })

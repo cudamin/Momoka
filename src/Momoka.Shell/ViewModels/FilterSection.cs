@@ -86,12 +86,13 @@ public abstract class FilterRow : ObservableObject
     /// <summary>Jellyfin 10.10 紧凑版式；Emby 保持原样。</summary>
     public bool Compact { get; }
 
-    /// <summary>是否不是第一行：Emby 用上边距 12 延续原行距，Jellyfin 用 20 的组间距（不画分隔线）。</summary>
+    /// <summary>是否不是第一行：非首行统一留 16 的行距（不画分隔线），Emby 与 Jellyfin 同一档。</summary>
     public bool Divider { get; }
 
-    public Thickness RowMargin => Divider ? new Thickness(0, Compact ? 20 : 12, 0, 0) : new Thickness(0);
+    public Thickness RowMargin => Divider ? new Thickness(0, 16, 0, 0) : new Thickness(0);
 
-    public Thickness LabelMargin => Compact ? new Thickness(0, 0, 0, 8) : new Thickness(2, 0, 0, 6);
+    /// <summary>这一行下拉与可勾选下拉的高度：Emby 32，Jellyfin 紧凑版 36；同一面板里两种下拉同高。</summary>
+    public double ControlHeight => Compact ? 36 : 32;
 
     /// <summary>The catalogue row this one draws.</summary>
     public EmbyFilterField Field { get; }
@@ -288,7 +289,8 @@ public sealed partial class FilterValuesRow : FilterRow
     /// <summary>36 高选项 + 4 行距时 8 整行 = 316；Emby 保留原来的 320。</summary>
     public double ScrollMaxHeight => Compact ? 316 : 320;
 
-    public double PickerHeight => Compact ? 36 : 32;
+    /// <summary>可勾选下拉的高度：与同一面板的 ComboBox 同高（<see cref="FilterRow.ControlHeight"/>）。</summary>
+    public double PickerHeight => ControlHeight;
 
     /// <summary>值浮层底部「全选」的最小高度：Jellyfin 36，Emby 保持原 32。</summary>
     public double SelectAllHeight => Compact ? 36 : 32;

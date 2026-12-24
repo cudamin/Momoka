@@ -22,10 +22,8 @@
                 <Button x:Uid="LibrarySettingsPanel_SettingsCloseButton"
                     x:Name="SettingsCloseButton"
                     AutomationProperties.Name="关闭设置"
-                    Background="Transparent"
-                    BorderThickness="0"
                     Click="OnCloseClicked"
-                    Padding="8"
+                    Style="{StaticResource EgPanelCloseButtonStyle}"
                     ToolTipService.ToolTip="关闭">
                     <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE711;" />
                 </Button>
@@ -39,13 +37,14 @@
             <ScrollViewer
                 x:Name="SettingsScroll"
                 Grid.Row="1"
-                Padding="32,20,32,24"
+                Padding="{StaticResource EgPanelBodyPadding}"
                 HorizontalScrollMode="Disabled"
                 HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="18">
+                <!-- 与筛选面板同一套节奏：段与段之间 16，分组标题自带 16 的上边距（见 EgPanelGroupHeadingStyle）。 -->
+                <StackPanel>
 
-                    <StackPanel Spacing="6">
-                        <TextBlock x:Uid="LibrarySettingsPanel_Localization2" Style="{StaticResource EgCaptionStyle}" Text="视图" />
+                    <StackPanel>
+                        <TextBlock x:Uid="LibrarySettingsPanel_Localization2" Style="{StaticResource EgPanelFieldLabelStyle}" Text="视图" />
                         <ComboBox x:Uid="LibrarySettingsPanel_ViewCombo"
                             x:Name="ViewCombo" x:FieldModifier="internal"
                             AutomationProperties.Name="视图"
@@ -56,8 +55,8 @@
 
                     <!-- 网页端只在能算宽度的视图里给这一行（海报/横幅图/光盘封面/徽标/缩略图），
                          列表与表格没有格子可缩放，所以整行连说明一起收起。 -->
-                    <StackPanel x:Name="SizeSection" x:FieldModifier="internal" Spacing="6">
-                        <TextBlock x:Uid="LibrarySettingsPanel_Localization3" Style="{StaticResource EgCaptionStyle}" Text="图像大小" />
+                    <StackPanel x:Name="SizeSection" x:FieldModifier="internal" Margin="0,16,0,0">
+                        <TextBlock x:Uid="LibrarySettingsPanel_Localization3" Style="{StaticResource EgPanelFieldLabelStyle}" Text="图像大小" />
                         <ComboBox x:Uid="LibrarySettingsPanel_SizeCombo"
                             x:Name="SizeCombo" x:FieldModifier="internal" RenderTransformOrigin="0.5,0.5"
                             AutomationProperties.Name="图像大小"
@@ -65,6 +64,7 @@
                             ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                             SelectionChanged="OnSizeChanged" />
                         <TextBlock x:Uid="LibrarySettingsPanel_Localization4"
+                            Margin="0,6,0,0"
                             Foreground="{ThemeResource EgTextFaintBrush}"
                             Style="{StaticResource EgCaptionStyle}"
                             Text="设置图像网格的首选尺寸。"
@@ -74,10 +74,10 @@
                     <!-- 这一组两种情形收起：索引页（类型、播出平台）列的是类型名与台名，没有合集可归；
                          Plex 的适配器从不读 GroupItemsIntoCollections，拨了只会重查一次。
                          见 LibrarySettingsPanel.ApplySectionRows。 -->
-                    <StackPanel x:Name="GroupSection" x:FieldModifier="internal" Spacing="4">
+                    <StackPanel x:Name="GroupSection" x:FieldModifier="internal" Margin="0,16,0,0">
                         <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,Auto">
                             <TextBlock x:Uid="LibrarySettingsPanel_Localization5" VerticalAlignment="Center" Style="{StaticResource EgBodyStyle}"
-                                Text="将项目分组到合集中" />
+                                Margin="2,0,0,0" Text="将项目分组到合集中" />
                             <ToggleSwitch x:Uid="LibrarySettingsPanel_GroupSwitch"
                                 x:Name="GroupSwitch"
                                 Grid.Column="1"
@@ -88,16 +88,16 @@
                                 Toggled="OnGroupToggled" />
                         </Grid>
                         <TextBlock x:Uid="LibrarySettingsPanel_Localization6"
+                            Margin="0,6,0,0"
                             Foreground="{ThemeResource EgTextFaintBrush}"
                             Style="{StaticResource EgCaptionStyle}"
                             Text="根据已添加到的合集对项目进行分组。启用某些筛选器或排序命令可能会自动禁用此功能。"
                             TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <StackPanel x:Name="FieldsSection" Spacing="4">
+                    <StackPanel x:Name="FieldsSection" Margin="0,16,0,0">
                         <TextBlock x:Uid="LibrarySettingsPanel_Localization7"
-                            Margin="0,0,0,4"
-                            Style="{StaticResource EgSubheadStyle}"
+                            Style="{StaticResource EgPanelGroupHeadingStyle}"
                             Text="显示字段" />
                         <!-- 十四行在代码里生成：一行是「标签在左、开关在右」，与网页端同一版式。 -->
                         <StackPanel x:Name="FieldRows" x:FieldModifier="internal" Spacing="2" />

@@ -137,7 +137,7 @@ internal sealed partial class ShellNavigationProbe
             Require(string.Join(',', sortList.Items.Cast<SortEntry>().Select(entry => entry.Label))
                 == "添加日期,发行日期,标题,评分",
                 "飞牛排序菜单顺序应为添加日期、发行日期、标题、评分");
-            RequireFnNasMenuChrome("排序浮层");
+            RequireMenuChrome("排序浮层");
             await SaveProbeScreenAsync("fnnas-toolbar-sort-menu-1280-dark-screen.png", OpenMenuPopups());
             Get<Button>(page, "SortButton").Flyout?.Hide();
             await UntilAsync(() => OpenMenuPopups().Length == 0);
@@ -155,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
             Require(layoutList.Items.Cast<LayoutEntry>().Count(entry => entry.IsChecked) == 1
                 && layoutList.Items.Cast<LayoutEntry>().Single(entry => entry.IsChecked).View == page.ViewModel.View,
                 "布局菜单应恰好勾选当前布局");
-            RequireFnNasMenuChrome("布局浮层");
+            RequireMenuChrome("布局浮层");
             await SaveProbeScreenAsync("fnnas-toolbar-layout-menu-1280-dark-screen.png", OpenMenuPopups());
             page.HideFnNasLayoutMenu();
             await UntilAsync(() => OpenMenuPopups().Length == 0);
@@ -191,9 +191,10 @@ internal sealed partial class ShellNavigationProbe
                 $"宽屏筛选面板偏离页面中线 {panelBox.Left + panelBox.Width / 2 - page.ActualWidth / 2:0.#} 像素");
             var clear = Get<HyperlinkButton>(page, "FnNasFilterClear");
             Require(clear.Visibility == Visibility.Collapsed, "未选中条件时「清除筛选」不应显示");
-            var themes = panel.Resources.ThemeDictionaries;
+            // 选中态来自合入的 Theme/OptionSelection.xaml（与模态筛选面板是同一份），按主题分别解析。
+            var themes = panel.Resources.MergedDictionaries.Single(dictionary => dictionary.ThemeDictionaries.Count > 0).ThemeDictionaries;
             Require(themes.Keys.Contains("Dark") && themes.Keys.Contains("Light") && themes.Keys.Contains("HighContrast"),
-                "飞牛筛选面板必须自带 Dark/Light/HighContrast 三套局部主题字典");
+                "飞牛筛选面板必须合入带 Dark/Light/HighContrast 三套主题字典的选中态字典");
             var contrast = themes["HighContrast"] as ResourceDictionary;
             Require(contrast is not null
                 && contrast["ToggleButtonBackgroundChecked"] is SolidColorBrush highlight && highlight.Color.A > 0
@@ -222,6 +223,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.ViewModel.FilterCount == 1 && !page.ViewModel.Busy);
             await LayoutAsync(page);
             Require(resolution.IsChecked == true, "点击筛选项后没有进入选中态");
+            RequireSoftChoice(resolution, "深色");
             Require(clear.Visibility == Visibility.Visible, "存在选中条件时「清除筛选」应显示");
             ResetFocus(page);
             await LayoutAsync(page);
@@ -262,6 +264,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Math.Abs(lightPanel.Width - 1040) <= 1
                 && Math.Abs(lightPanel.Left + lightPanel.Width / 2 - page.ActualWidth / 2) <= 2,
                 "浅色主题宽屏筛选面板应保持 1040 居中");
+            RequireSoftChoice(resolution, "浅色");
             await SaveProbeScreenAsync("fnnas-toolbar-filter-1280-light-screen.png");
         }
         finally
@@ -284,7 +287,8 @@ internal sealed partial class ShellNavigationProbe
         Require(box.Height is > 0 and <= 40, $"{stage}：工具栏高度异常或意外折行 {box.Height:0.#}");
     }
 
-    private void RequireFnNasMenuChrome(string label)
+    /// <summary>五个工具栏菜单浮层共用的一套外壳（EgMenuFlyoutPresenterStyle / EgMenuRowStyle）：实心原生浮层、6 内边距、280 封顶、36 高 10 内边距 8 圆角的行并带系统焦点框。</summary>
+    private void RequireMenuChrome(string label)
     {
         var popups = OpenMenuPopups();
         Require(popups.Length > 0, $"{label}没有打开");
@@ -300,8 +304,27 @@ internal sealed partial class ShellNavigationProbe
         var container = list!.ContainerFromIndex(0) as ListViewItem;
         Require(container is not null && Math.Abs(container.MinHeight - 36) <= 0.1
             && Math.Abs(container.Padding.Left - 10) <= 0.1
+            && container.UseSystemFocusVisuals
             && container.CornerRadius == (CornerRadius)Application.Current.Resources["EgSmallSurfaceCornerRadius"],
-            $"{label}菜单行未统一高度/内边距/圆角");
+            $"{label}菜单行未统一高度/内边距/圆角/焦点框");
+    }
+
+    /// <summary>筛选项（飞牛行内选项、Jellyfin 胶囊）的选中态：柔光底 + 强调描边 + 强调字（Theme/OptionSelection.xaml 的 ToggleButton 键）。</summary>
+    private static void RequireSoftChoice(ToggleButton choice, string stage)
+    {
+        var colors = ThemeHost.Current.Colors;
+        Require(choice.IsChecked == true, $"{stage}：筛选项没有进入选中态");
+        // 选中态由默认 ToggleButton 模板的 Checked 视觉状态写在模板根 ContentPresenter 上；控件自身的
+        // Background/BorderBrush/Foreground 仍是样式给的静止值，读它们永远拿不到选中色。
+        var presenter = Descendants(choice).OfType<ContentPresenter>().First();
+        var background = BrushColor(presenter.Background);
+        var border = BrushColor(presenter.BorderBrush);
+        var foreground = BrushColor(presenter.Foreground);
+        Require(background == ThemeHost.ToColor(colors.AccentSoft)
+            && border == ThemeHost.ToColor(colors.AccentMuted)
+            && foreground == ThemeHost.ToColor(colors.Accent),
+            $"{stage}：筛选项的选中态不是「柔光底 + 强调描边 + 强调字」"
+            + $"（底 {background} 边 {border} 字 {foreground}）");
     }
 
     private static ToggleButton FnNasChoiceToggle(ItemsControl rows, string rowLabel, string choiceLabel)
