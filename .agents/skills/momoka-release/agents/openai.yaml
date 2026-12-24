@@ -1,0 +1,4 @@
+interface:
+  display_name: "Momoka 打包与发布"
+  short_description: "销账并验证 Momoka 批次，发布 GitHub 预发布或正式版"
+  default_prompt: "使用 $momoka-release 核对待交付批次、复查日志并完成发版验证，按项目默认发布 GitHub Pre-release。"
