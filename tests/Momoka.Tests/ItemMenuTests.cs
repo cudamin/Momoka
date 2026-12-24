@@ -32,10 +32,14 @@ internal static class ItemMenuTests
         Test("Jellyfin 更多菜单：隐藏续播移除且保留其他用户状态与媒体操作", () =>
         {
             var item = Resuming();
+            item.MediaType = "Video";
             var emby = ItemMenu.For(item).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             var jellyfin = ItemMenu.For(item, jellyfin: true).Where(row => !row.IsRule).Select(row => row.Command).ToArray();
             Assert.False(jellyfin.Contains(ItemCommand.HideFromResume));
-            Assert.True(jellyfin.SequenceEqual(emby.Where(command => command != ItemCommand.HideFromResume)));
+            // Jellyfin Web 新增的两行（从这里开始播放、媒体信息）叠在原有操作之上，其余命令与 Emby 同序。
+            var shared = jellyfin.Where(command => command is not (ItemCommand.PlayAllFromHere or ItemCommand.MoreMediaInfo)).ToArray();
+            Assert.True(shared.SequenceEqual(emby.Where(command => command != ItemCommand.HideFromResume)));
+            Assert.Equal(ItemCommand.PlayAllFromHere, jellyfin[Array.IndexOf(jellyfin, ItemCommand.Play) + 1]);
             Assert.False(ItemMenu.Supports(ItemCommand.HideFromResume, jellyfin: true));
             Assert.True(ItemMenu.Supports(ItemCommand.MarkUnplayed, jellyfin: true));
             Assert.True(ItemMenu.For(item).Any(row => row.Command == ItemCommand.HideFromResume));
@@ -78,7 +82,9 @@ internal static class ItemMenuTests
                 CollectionType = "livetv"
             });
 
-            Assert.Equal("打开 | 编辑元数据 | 修改图片 | 重新扫描媒体库", labels);
+            // canRefreshMetadata 排除直播库，网页端连「刷新」都不给；Momoka 的「重新扫描媒体库」同门控，
+            // 不再因为直播库而多出一个扫整机的入口。
+            Assert.Equal("打开 | 编辑元数据 | 修改图片", labels);
         });
 
         Test("Jellyfin 更多菜单：词条照 Jellyfin Web 的中文", () =>
@@ -88,20 +94,26 @@ internal static class ItemMenuTests
                 Id = "movie",
                 Name = "电影",
                 Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 RunTimeTicks = 6000_000_000
             };
             Assert.Equal(
-                "播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
+                "播放 | 从这里开始播放 | 详细信息 | 标为已播放 | 加入收藏 | 加入集合 | 加入播放列表… | 下载 | 编辑元数据 | 修改图片 | 修改字幕 | 刮削元数据 | 媒体信息 | 刷新元数据 | 重新扫描媒体库 | 删除媒体",
                 JellyfinLabels(movie));
             Assert.Equal("删除系列", ItemMenu.For(new EmbyItem { Id = "s", Type = EmbyItemType.Series }, jellyfin: true)
                 .Single(row => row.Command == ItemCommand.Delete).Label);
             Assert.Equal("删除剧集", ItemMenu.For(new EmbyItem { Id = "e", Type = EmbyItemType.Episode }, jellyfin: true)
                 .Single(row => row.Command == ItemCommand.Delete).Label);
+            // 没有 MediaType 的列表条目不再被当成视频：修改字幕要求 MediaType === 'Video'（网页端 canEditSubtitles）。
+            Assert.False(ItemMenu.For(new EmbyItem { Id = "movie", Type = EmbyItemType.Movie }, jellyfin: true)
+                .Any(row => row.Command == ItemCommand.Subtitles));
 
             // Emby's own wording is untouched by the Jellyfin branch.
             Assert.Contains("编辑元数据…", Labels(movie));
             Assert.Contains("识别", Labels(movie));
             Assert.Contains("删除", Labels(movie));
+            Assert.False(ItemMenu.For(movie).Any(row => row.Command == ItemCommand.PlayAllFromHere));
+            Assert.False(ItemMenu.For(movie).Any(row => row.Command == ItemCommand.MoreMediaInfo));
         });
     }
 

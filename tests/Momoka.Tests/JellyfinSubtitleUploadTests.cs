@@ -50,9 +50,18 @@ internal static class JellyfinSubtitleUploadTests
                     var capabilities = new ServerCapabilities(session);
                     Assert.Equal(grant, capabilities.PermissionsFor(scope.Key).CanUploadSubtitles);
                     var permissions = capabilities.PermissionsFor(scope.Key);
-                    Assert.True(ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
-                    Assert.True(ItemMenu.For(new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie }, moviePilotEnabled: false,
+                    // 网页端 canEditSubtitles 要求 EnableSubtitleManagement 或管理员：只开字幕下载（EnableSubtitleDownloading）
+                    // 不足以摆出「修改字幕」。grant 为 null 表示还没问到，照旧显示；显式 false 且非管理员则收起。
+                    // 另外还要求条目的 MediaType === 'Video'（见下一条断言里的 Audio 反例）。
+                    var shows = grant != false;
+                    Assert.Equal(shows, ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
+                    var video = new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie, MediaType = "Video" };
+                    Assert.Equal(shows, ItemMenu.For(video, moviePilotEnabled: false,
                         jellyfin: true, permissions: permissions).Any(row => row.Command == ItemCommand.Subtitles));
+                    var audio = new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie, MediaType = "Audio" };
+                    Assert.False(ItemMenu.For(audio, moviePilotEnabled: false,
+                        jellyfin: true, permissions: new ItemMenuPermissions(IsAdministrator: true, CanUploadSubtitles: true))
+                        .Any(row => row.Command == ItemCommand.Subtitles));
                     Assert.Equal(0, transport.Writes);
                 }));
 

@@ -453,7 +453,7 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
             var query = uri.Query.TrimStart('?').Split('&').Select(pair => pair.Split('=', 2))
                 .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
             Assert.Equal("fixture-user", query["UserId"]);
-            Assert.Equal(JellyfinQuery.FilterFields(EmbyFields.Detail), query["Fields"]);
+            Assert.Equal(JellyfinQuery.MenuFields(EmbyFields.Detail), query["Fields"]);
             Assert.False(query.ContainsKey("AnyProviderIdEquals"), "Jellyfin 用实际本地 provider 过滤，不能靠服务器忽略的参数");
             if (paths[index] == "Items")
             {

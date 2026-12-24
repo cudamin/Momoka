@@ -44,6 +44,13 @@ public static class ItemIdentify
     public static bool Supports(EmbyItem item) => Identifiable.Contains(item.Type);
 
     /// <summary>
+    /// Jellyfin 的 <c>canIdentify</c> 类型表比 Emby 多一个 <c>Book</c>（jellyfin-web v12.4）；别的没有差别。
+    /// 列表 DTO 的 <c>Type</c> 为空串等未知值仍按不支持处理。
+    /// </summary>
+    public static bool Supports(EmbyItem item, bool jellyfin) =>
+        Supports(item) || jellyfin && item.Type == EmbyItemType.Book;
+
+    /// <summary>
     /// 能不能移除识别（把服务器上这个条目的元数据整个重置掉）。和 <see cref="Supports"/> 不是同一位：
     /// 重置那条接口（<c>POST /Items/Metadata/Reset</c>）只有 Emby 有，人物也不在其中 —— 批量那一层
     /// （<see cref="ItemBatch.Allowed"/>）一直这么排，单条的「更多」菜单照同一个口径。

@@ -123,7 +123,7 @@ internal static class ItemBatchTests
             }
             Assert.Equal(0, fixture.Http.Total);
         });
-        foreach (var kind in new[] { MediaServerKind.Jellyfin, MediaServerKind.Plex, MediaServerKind.FnNas })
+        foreach (var kind in new[] { MediaServerKind.Plex, MediaServerKind.FnNas })
         {
             Test($"媒体批量：{kind}不借用新增Emby批量命令", () =>
             {
@@ -132,12 +132,46 @@ internal static class ItemBatchTests
                     ItemCommand.Delete, ItemCommand.AddToPlaylist, ItemCommand.ResetMetadata,
                     ItemCommand.RefreshMetadata, ItemCommand.ScanLibraryFiles })
                 {
-                    if (kind == MediaServerKind.Jellyfin && command == ItemCommand.AddToPlaylist) continue;
                     Assert.False(ItemBatch.Allowed(command, fixture.Source, fixture.Entries[0], new(IsAdministrator: true)));
                 }
                 Assert.Equal(0, fixture.Http.Total);
             });
         }
+        Test("媒体批量：Jellyfin按网页端规则开放播放、删除、刷新与合集/播放列表", () =>
+        {
+            using var fixture = new Fixture(MediaServerKind.Jellyfin);
+            foreach (var command in new[] { ItemCommand.Play, ItemCommand.PlayFromBeginning, ItemCommand.Shuffle })
+            {
+                Assert.True(ItemBatch.Allowed(command, fixture.Source, fixture.Entries[0], default), command.ToString());
+                fixture.Entries[0].Item.Type = EmbyItemType.Person;
+                Assert.False(ItemBatch.Allowed(command, fixture.Source, fixture.Entries[0], default), "人物不是可收集的播放内容");
+                fixture.Entries[0].Item.Type = EmbyItemType.Movie;
+            }
+            Assert.True(ItemBatch.Allowed(ItemCommand.Delete, fixture.Source, fixture.Entries[0], new(CanDeleteContent: true)));
+            Assert.False(ItemBatch.Allowed(ItemCommand.Delete, fixture.Source, fixture.Entries[0], new(CanDeleteContent: false)));
+            fixture.Entries[0].Item.CanDelete = false;
+            Assert.False(ItemBatch.Allowed(ItemCommand.Delete, fixture.Source, fixture.Entries[0], new(CanDeleteContent: true)));
+            fixture.Entries[0].Item.CanDelete = null;
+            Assert.True(ItemBatch.Allowed(ItemCommand.RefreshMetadata, fixture.Source, fixture.Entries[0], new(IsAdministrator: true)));
+            Assert.False(ItemBatch.Allowed(ItemCommand.RefreshMetadata, fixture.Source, fixture.Entries[0], new(IsAdministrator: false)));
+            fixture.Entries[0].Item.CollectionType = "livetv";
+            Assert.False(ItemBatch.Allowed(ItemCommand.RefreshMetadata, fixture.Source, fixture.Entries[0], new(IsAdministrator: true)));
+            fixture.Entries[0].Item.CollectionType = null;
+            Assert.False(ItemBatch.Allowed(ItemCommand.ResetMetadata, fixture.Source, fixture.Entries[0], new(IsAdministrator: true)));
+            Assert.False(ItemBatch.Allowed(ItemCommand.ScanLibraryFiles, fixture.Source, fixture.Entries[0], new(IsAdministrator: true)));
+            Assert.True(ItemBatch.Allowed(ItemCommand.AddToPlaylist, fixture.Source, fixture.Entries[0], default));
+            fixture.Entries[0].Item.Type = EmbyItemType.Audio;
+            Assert.False(ItemBatch.Allowed(ItemCommand.AddToPlaylist, fixture.Source, fixture.Entries[0], default));
+            fixture.Entries[0].Item.Type = EmbyItemType.Movie;
+            Assert.True(ItemBatch.Allowed(ItemCommand.AddToCollection, fixture.Source, fixture.Entries[0],
+                new(IsAdministrator: false, CanManageCollections: true)));
+            Assert.False(ItemBatch.Allowed(ItemCommand.AddToCollection, fixture.Source, fixture.Entries[0],
+                new(IsAdministrator: false, CanManageCollections: false)));
+            fixture.Entries[0].Item.MediaType = "Photo";
+            Assert.False(ItemBatch.Allowed(ItemCommand.AddToCollection, fixture.Source, fixture.Entries[0],
+                new(IsAdministrator: true)));
+            Assert.Equal(0, fixture.Http.Total);
+        });
         Test("媒体批量：Emby新建播放列表一次带全体成员", () => Run(async () =>
         {
             using var fixture = new Fixture(MediaServerKind.Emby);

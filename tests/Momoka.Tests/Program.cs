@@ -175,6 +175,8 @@ internal static class Program
         (nameof(ArtworkPreviewTests), ArtworkPreviewTests.Register),
         (nameof(RemoteImageSearchTests), RemoteImageSearchTests.Register),
         (nameof(ItemMenuTests), ItemMenuTests.Register),
+        (nameof(JellyfinMenuMatrixTests), JellyfinMenuMatrixTests.Register),
+        (nameof(JellyfinMediaInfoTests), JellyfinMediaInfoTests.Register),
         (nameof(ServerCapabilitiesProfileTests), ServerCapabilitiesProfileTests.Register),
         (nameof(MediaBackendPortsTests), MediaBackendPortsTests.Register),
         (nameof(ItemIdentifyTests), ItemIdentifyTests.Register),

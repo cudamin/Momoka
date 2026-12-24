@@ -27,6 +27,16 @@ public static class JellyfinQuery
     };
 
     public static string FilterFields(string fields) => string.Join(',', fields.Split(',').Where(Fields.Contains));
+
+    /// <summary>
+    /// 页面请求的字段：先过白名单，再补上菜单要用的 <c>CanDelete</c>／<c>CanDownload</c>。
+    /// Emby 分支不经过这里 —— 这两个字段只有 Jellyfin 菜单按条目判定（删除/下载）会读，不能改 Emby 的请求。
+    /// </summary>
+    public static string MenuFields(string fields)
+    {
+        var kept = FilterFields(fields);
+        return kept.Length == 0 ? "CanDelete,CanDownload" : kept + ",CanDelete,CanDownload";
+    }
     public static bool SupportsSort(string sort) => sort.Split(',').All(Sorts.Contains);
     public static string FilterSort(string sort) => SupportsSort(sort) ? sort : EmbySortBy.Name;
 

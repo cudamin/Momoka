@@ -12,7 +12,7 @@ public sealed partial class EmbyClient
             || query.Any(pair => pair.Key.EndsWith("RefreshMode", StringComparison.OrdinalIgnoreCase)
                 && pair.Value == "ValidationOnly")) RequireEmby("此操作");
         var parameters = query.Select(pair => pair.Key.Equals("Fields", StringComparison.OrdinalIgnoreCase)
-            ? (pair.Key, pair.Value is null ? null : JellyfinQuery.FilterFields(pair.Value))
+            ? (pair.Key, pair.Value is null ? null : JellyfinQuery.MenuFields(pair.Value))
             : pair.Key.Equals("SortBy", StringComparison.OrdinalIgnoreCase)
                 ? (pair.Key, pair.Value is null ? null : JellyfinQuery.FilterSort(pair.Value)) : pair).ToList();
         parameters.RemoveAll(pair => pair.Key.Equals("ReplaceThumbnailImages", StringComparison.OrdinalIgnoreCase));

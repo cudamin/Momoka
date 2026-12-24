@@ -47,27 +47,34 @@ public static class ItemBatch
         return command switch
         {
             ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite => item.TracksUserState,
-            ItemCommand.AddToCollection => item.Type is not (EmbyItemType.CollectionFolder or EmbyItemType.Person)
+            // Jellyfin 的批量规则对齐网页端 itemHelper（同一份 JellyfinMenuRules）：合集/播放列表容器可收，
+            // 合集加入用 supportsAddingToCollection、播放列表用 supportsAddingToPlaylist；批量播放对 Jellyfin
+            // 走同一条收集器（CanCollect 已含容器），删除看账号策略与条目 CanDelete，刷新元数据看管理员与 canRefreshMetadata。
+            ItemCommand.AddToCollection => (kind == MediaServerKind.Jellyfin
+                    ? JellyfinMenuRules.SupportsAddingToCollection(item)
+                    : item.Type is not (EmbyItemType.CollectionFolder or EmbyItemType.Person))
                 && ItemCollections.CanManage(kind, permissions, item),
             ItemCommand.RemoveFromCollection => entry.Membership?.Matches(item) == true
                 && ItemCollections.CanManage(kind, permissions, item),
-            ItemCommand.Play or ItemCommand.PlayFromBeginning or ItemCommand.Shuffle => kind == MediaServerKind.Emby && CanCollect(item),
+            ItemCommand.Play or ItemCommand.PlayFromBeginning or ItemCommand.Shuffle => CanCollect(item),
             ItemCommand.AddToPlaylist => kind == MediaServerKind.Emby ? ServerPlaylistItems.CanAddContainer(item)
-                : ServerPlaylistItems.CanAddVideo(item),
-            ItemCommand.Delete => kind == MediaServerKind.Emby && CanDelete(item, permissions),
+                : JellyfinMenuRules.SupportsAddingToPlaylist(item),
+            ItemCommand.Delete => CanDelete(item, permissions),
             ItemCommand.ResetMetadata => ItemIdentify.SupportsRemoval(item, kind != MediaServerKind.Emby)
-                && permissions.IsAdministrator != false,
-            ItemCommand.RefreshMetadata => kind == MediaServerKind.Emby && CanRefresh(item)
-                && permissions.IsAdministrator != false,
+                && IsAdministrator(permissions),
+            ItemCommand.RefreshMetadata => IsAdministrator(permissions)
+                && (kind == MediaServerKind.Emby ? CanRefresh(item) : JellyfinMenuRules.CanRefresh(item)),
             ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && CanScan(item)
-                && permissions.IsAdministrator != false,
+                && IsAdministrator(permissions),
             _ => false
         };
     }
 
-    // Kept identical to ItemBatchPlayback.CanCollect until its independent implementation is integrated.
-    private static bool CanCollect(EmbyItem item) => item.IsPlayable || item.Type is EmbyItemType.Series or EmbyItemType.Season
-        or EmbyItemType.Folder or EmbyItemType.BoxSet or EmbyItemType.Playlist or EmbyItemType.CollectionFolder;
+    private static bool IsAdministrator(ItemMenuPermissions permissions) => permissions.IsAdministrator != false;
+
+    private static bool CanCollect(EmbyItem item) => ItemBatchPlayback.CanCollect(item, MediaServerKind.Emby)
+        || item.IsPlayable || item.Type is EmbyItemType.Series or EmbyItemType.Season
+            or EmbyItemType.Folder or EmbyItemType.BoxSet or EmbyItemType.Playlist or EmbyItemType.CollectionFolder;
 
     private static bool CanDelete(EmbyItem item, ItemMenuPermissions permissions) => permissions.CanDeleteContent != false
         && item.Type is EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode

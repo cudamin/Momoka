@@ -7,19 +7,30 @@ namespace Momoka.Emby;
 /// </summary>
 public sealed record ServerCapabilitiesProfile
 {
-    public ServerCapabilitiesProfile(MediaServerKind kind)
+    public ServerCapabilitiesProfile(MediaServerKind kind, bool? usesJellyfin12Routes = null)
     {
         Kind = kind;
+        // 无版本号的 Jellyfin（历史夹具、未探测完成）按 12.x 对待，和 EmbyConnection.UsesJellyfin12Routes 同一口径；
+        // 其余产品没有这一位，恒为 false，For(kind) 与 For(connection) 才能逐位相等。
+        UsesJellyfin12Routes = kind == MediaServerKind.Jellyfin && (usesJellyfin12Routes ?? true);
     }
 
     /// <summary>内部保留的产品标识；页面逻辑不应直接比较它，而应读取下方能力位。</summary>
     public MediaServerKind Kind { get; }
 
+    /// <summary>
+    /// 当前 Jellyfin 是否按 12.x 路由与能力呈现（10.10.x 为 false）。只门控真实协议差异
+    /// （如「全部下载」在 12.x 才覆盖合集）；纯展示格式差异两版本同一份代码。
+    /// </summary>
+    public bool UsesJellyfin12Routes { get; }
+
     public static ServerCapabilitiesProfile Default { get; } = new(MediaServerKind.Emby);
 
     public static ServerCapabilitiesProfile For(MediaServerKind kind) => new(kind);
 
-    public static ServerCapabilitiesProfile For(EmbyConnection? connection) => For(connection?.ServerKind ?? MediaServerKind.Emby);
+    public static ServerCapabilitiesProfile For(EmbyConnection? connection) => connection is null
+        ? For(MediaServerKind.Emby)
+        : new(connection.ServerKind, connection.UsesJellyfin12Routes);
 
     public static ServerCapabilitiesProfile For(EmbySessionScope? scope) => For(scope?.Connection);
 
@@ -56,8 +67,8 @@ public sealed record ServerCapabilitiesProfile
     /// <summary>演职人员卡可直接打开人物页（Emby/Jellyfin）。</summary>
     public bool SupportsPersonNavigation => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
 
-    /// <summary>多选后可交给主播放器顺序/随机播放（Emby）。</summary>
-    public bool SupportsSelectionPlayback => Kind == MediaServerKind.Emby;
+    /// <summary>多选后可交给主播放器顺序/随机播放（Emby/Jellyfin；Jellyfin 走同一条收集器与队列）。</summary>
+    public bool SupportsSelectionPlayback => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
 
     /// <summary>类型名可点开浏览（Emby/Jellyfin；Plex 走本地关联、飞牛/音乐没有这套查询）。</summary>
     public bool SupportsGenreBrowse => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
