@@ -225,14 +225,16 @@ internal static class DetailLayoutTests
             // 2026-11-24 用户令「背景图与边框的最大间距增加150（最大化时／窗口宽度占满屏幕两边时候与窗口
             // 右侧的间距增加150，2k屏幕下）」：全屏那一段由 275 加到 425、封顶由 395 加到 545，
             // 2K 最大化（2560）364.6 → 514.6，正好多 150。
+            // 2026-12-24 中宽左移收拢：1023–1921 段抬升脱离右沿（1920 旧斜率折角同步抹平），
+            // 2240 收敛点及以上（含紧凑／展开侧栏的 2K 最大化）逐像素回到原曲线。
             Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(0));
             Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(double.NaN));
             Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(921));
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(DetailHero.StoreWideFloor) - 921.6 * 0.035) < 1e-6);
-            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1023) - 1023 * 0.035) < 1e-6);
-            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1240) - 43.4) < 1e-6);
-            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1840) - 64.4) < 1e-6);
-            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1920) - 67.2) < 1e-6);
+            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1023) - 39.67207719295392) < 1e-6);
+            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1240) - 76.22143960607553) < 1e-6);
+            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1840) - 208.7115779384397) < 1e-6);
+            Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(1920) - 210.8984847147366) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(2240) - 290.9) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(2560) - 514.6) < 1e-6);
             // 2560 之后额外那 425 已经给满；再宽只涨比例部分，封顶 545。
@@ -242,9 +244,97 @@ internal static class DetailLayoutTests
             Assert.Equal(920d, DetailHero.StoreBackdropWidth(2560));
             Assert.Equal(TrailerPreview.BackgroundWidth(1240), DetailHero.StoreBackdropWidth(1240));
             // 相对内容列右沿的 margin：不超宽时就是那道缝；超宽时减掉右半边 bleed。
-            Assert.True(Math.Abs(DetailHero.StorePreviewRightMargin(1240, 1240) - 43.4) < 1e-6);
+            Assert.True(Math.Abs(DetailHero.StorePreviewRightMargin(1240, 1240) - 76.22143960607553) < 1e-6);
             Assert.True(Math.Abs(DetailHero.StorePreviewRightMargin(2560, 1840) - (514.6 - 360)) < 1e-6);
             Assert.Equal(16d, DetailHero.StorePreviewRightMargin(0, 0));
+        });
+
+        Test("商店视口中宽定位：中等窗口左移收拢不贴右沿，随窗宽平滑右移靠拢，最大化位置不变且无跳变", () =>
+        {
+            // 匿名几何输入：以内容区宽（Body.ActualWidth，即 WindowWidth）为自变量核对视口落点。
+            static double LegacyEdgeGap(double width)
+            {
+                var ramp = Math.Clamp((width - 1920) / (2560 - 1920), 0, 1) * 425;
+                return Math.Min(545, (width * 0.035) + ramp);
+            }
+
+            static double ViewportLeft(double width) =>
+                width - DetailHero.StorePreviewEdgeGap(width) - DetailHero.StoreBackdropWidth(width);
+
+            // 窄档（整幅背景 + 亚克力）与未量到／非法输入保持 16。
+            foreach (var width in new[] { double.NaN, double.PositiveInfinity, 0, -100, 360, 760, 921 })
+            {
+                Assert.Equal(16d, DetailHero.StorePreviewEdgeGap(width));
+            }
+
+            // 中等窗口不要始终贴靠窗口右侧：右隙明显大于旧贴边缝，把画面拉近左侧内容。
+            // 截图实测内容区宽约 1921（整窗约 1977 减紧凑侧栏 56），旧右隙只有 67.9、清晰画面离左侧太远。
+            Assert.True(DetailHero.StorePreviewEdgeGap(1088) - LegacyEdgeGap(1088) >= 6, "1088 右隙抬升不足");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1240) - LegacyEdgeGap(1240) >= 20, "1240 右隙抬升不足");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1500) - LegacyEdgeGap(1500) >= 60, "1500 右隙抬升不足");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1740) - LegacyEdgeGap(1740) >= 110, "1740 右隙抬升不足");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1840) - LegacyEdgeGap(1840) >= 120, "1840 右隙抬升不足");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1921) - LegacyEdgeGap(1921) >= 110, "1921 右隙抬升不足");
+            Assert.True(ViewportLeft(1921) < (1921 - LegacyEdgeGap(1921) - DetailHero.StoreBackdropWidth(1921)) - 110,
+                "1921 视口左沿没有向左侧内容收拢");
+            Assert.True(DetailHero.StorePreviewEdgeGap(1921) > 150, "1921 视口仍紧贴窗口右沿");
+
+            // 随窗口宽度增加逐渐向右靠拢：视口左沿在内容区坐标系里向右推进、不回退（宽断点之上）。
+            var floor = DetailHero.StoreWideFloor;
+            for (var width = floor; width < 2600; width += 0.5)
+            {
+                var here = ViewportLeft(width);
+                var next = ViewportLeft(width + 0.5);
+                Assert.True(next >= here - 1e-6, $"视口左沿在页宽 {width:0.#} 处向左回退：{here} -> {next}");
+            }
+
+            // 右隙本身仍随窗宽单调加大（保留「窗口越宽右侧留得越多」）。
+            for (var width = floor; width < 6000; width += 1)
+            {
+                Assert.True(DetailHero.StorePreviewEdgeGap(width + 1) >= DetailHero.StorePreviewEdgeGap(width) - 1e-9,
+                    $"右隙在页宽 {width} 处减小");
+            }
+
+            // 最大化位置不变：2K 最大化紧凑侧栏 Body 宽 2504、展开侧栏 Body 宽 2304，2240 以上全段与原曲线一致。
+            foreach (var width in new[] { 2240d, 2304d, 2400d, 2504d, 2560d, 3000d, 3840d, 6000d })
+            {
+                Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(width) - LegacyEdgeGap(width)) < 1e-9,
+                    $"{width} 处未保持原位置");
+            }
+            for (var width = 2240d; width <= 2600d; width += 1)
+            {
+                Assert.True(Math.Abs(DetailHero.StorePreviewEdgeGap(width) - LegacyEdgeGap(width)) < 1e-9,
+                    $"最大化区间 {width} 处与原曲线不一致");
+            }
+
+            // 宽版式内部位置连续无跳变（从断点本身起算，不跨窄宽版式切换断点）。
+            for (var width = floor; width < 3000; width += 0.5)
+            {
+                Assert.True(
+                    Math.Abs(DetailHero.StorePreviewEdgeGap(width + 0.5) - DetailHero.StorePreviewEdgeGap(width)) <= 0.5,
+                    $"右隙在页宽 {width:0.#} 处位置跳变");
+            }
+            // 宽版式内部一阶平滑：1500 视口宽封顶、1920 旧坡道起点、收敛点都不留斜率折角。
+            for (var width = floor + 2; width <= 2500; width += 1)
+            {
+                var secondDifference = DetailHero.StorePreviewEdgeGap(width - 1)
+                    - (2 * DetailHero.StorePreviewEdgeGap(width))
+                    + DetailHero.StorePreviewEdgeGap(width + 1);
+                Assert.True(Math.Abs(secondDifference) < 0.05,
+                    $"右隙曲线在页宽 {width:0.#} 处出现折角（二阶差分 {secondDifference:0.####}）");
+            }
+            foreach (var seam in new[] { 1500d, 1740d, 1920d, 2240d })
+            {
+                var leftSlope = (DetailHero.StorePreviewEdgeGap(seam) - DetailHero.StorePreviewEdgeGap(seam - 2)) / 2;
+                var rightSlope = (DetailHero.StorePreviewEdgeGap(seam + 2) - DetailHero.StorePreviewEdgeGap(seam)) / 2;
+                Assert.True(Math.Abs(rightSlope - leftSlope) < 0.01,
+                    $"接缝 {seam} 处左右斜率不一致：{leftSlope} vs {rightSlope}");
+            }
+
+            // StorePreviewRightMargin 同步联动，bleed 补偿规则不变。
+            Assert.True(Math.Abs(DetailHero.StorePreviewRightMargin(1240, 1240) - DetailHero.StorePreviewEdgeGap(1240)) < 1e-9);
+            Assert.True(Math.Abs(DetailHero.StorePreviewRightMargin(1240, 1000)
+                - (DetailHero.StorePreviewEdgeGap(1240) - 120)) < 1e-9);
         });
 
         Test("商店卡片封顶：上限与主页轮播同一条 1860，超过才收、没超过不动", () =>
