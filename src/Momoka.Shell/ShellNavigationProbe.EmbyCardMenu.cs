@@ -261,10 +261,15 @@ internal sealed partial class ShellNavigationProbe
                 var id = path[(path.LastIndexOf('/') + 1)..];
                 return Task.FromResult(Json(new
                 {
-                    Id = id, Name = id == "menu-movie" ? "离线示例 · 电影" : "离线示例 · 第二部", Type = "Movie", MediaType = "Video",
-                    Path = "/media/movies/离线示例.1080p.mkv", Tags = new[] { "科幻", "测试" },
+                    Id = id,
+                    Name = id == "menu-movie" ? "离线示例 · 电影" : "离线示例 · 第二部",
+                    Type = "Movie",
+                    MediaType = "Video",
+                    Path = "/media/movies/离线示例.1080p.mkv",
+                    Tags = new[] { "科幻", "测试" },
                     Overview = "一段离线电影简介，用来核对封面菜单与媒体信息弹窗。",
-                    ProductionYear = 2025, CommunityRating = 8.6f,
+                    ProductionYear = 2025,
+                    CommunityRating = 8.6f,
                     RunTimeTicks = 72000000000L,
                     ImageTags = new Dictionary<string, string> { ["Primary"] = "fixture" },
                     UserData = new { PlaybackPositionTicks = 6000000000L, Played = false, IsFavorite = false },

@@ -29,7 +29,11 @@ internal static class JellyfinMenuMatrixTests
 
     private static EmbyItem Item(string type, string? mediaType = null, string? collectionType = null, string? id = "item") => new()
     {
-        Id = id!, Name = type, Type = type, MediaType = mediaType, CollectionType = collectionType,
+        Id = id!,
+        Name = type,
+        Type = type,
+        MediaType = mediaType,
+        CollectionType = collectionType,
         IsFolder = type is EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.BoxSet or EmbyItemType.Folder
             or EmbyItemType.CollectionFolder or EmbyItemType.Playlist
     };

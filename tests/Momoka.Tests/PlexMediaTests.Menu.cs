@@ -113,20 +113,45 @@ internal static partial class PlexMediaTests
             Assert.Equal("打开",
                 PlexLabels(new EmbyItem { Id = "81", Type = EmbyItemType.Playlist, PlexPlaylistType = "audio" }, PlexFull()));
             Assert.Equal("打开",
-                PlexLabels(new EmbyItem { Id = "82", Type = EmbyItemType.Playlist, PlexPlaylistType = "video", PlexSmart = true,
-                    PlexReadOnly = true }, PlexCaps(playlist: false, collection: false, manage: false, playQueue: false,
+                PlexLabels(new EmbyItem
+                {
+                    Id = "82",
+                    Type = EmbyItemType.Playlist,
+                    PlexPlaylistType = "video",
+                    PlexSmart = true,
+                    PlexReadOnly = true
+                }, PlexCaps(playlist: false, collection: false, manage: false, playQueue: false,
                     stream: false)));
 
-            var library = new EmbyItem { Id = "1", Type = EmbyItemType.CollectionFolder, CollectionType = "movies",
-                PlexSectionId = "1" };
+            var library = new EmbyItem
+            {
+                Id = "1",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "movies",
+                PlexSectionId = "1"
+            };
             Assert.Equal("打开 | ── | 扫描媒体库文件", PlexLabels(library, PlexFull()));
             Assert.Equal("打开", PlexLabels(library, PlexCaps(manage: false)));
-            Assert.Equal("打开", PlexLabels(new EmbyItem { Id = "1", Type = EmbyItemType.CollectionFolder,
-                CollectionType = "movies" }, PlexFull()), "缺分区编号时不摆扫描");
-            Assert.Equal("打开", PlexLabels(new EmbyItem { Id = "1", Type = EmbyItemType.CollectionFolder,
-                CollectionType = "movies", PlexSectionId = "0" }, PlexFull()), "全零分区编号无效");
-            Assert.Equal("打开", PlexLabels(new EmbyItem { Id = "1", Type = EmbyItemType.CollectionFolder,
-                CollectionType = "movies", PlexSectionId = "1a" }, PlexFull()), "非数字分区编号无效");
+            Assert.Equal("打开", PlexLabels(new EmbyItem
+            {
+                Id = "1",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "movies"
+            }, PlexFull()), "缺分区编号时不摆扫描");
+            Assert.Equal("打开", PlexLabels(new EmbyItem
+            {
+                Id = "1",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "movies",
+                PlexSectionId = "0"
+            }, PlexFull()), "全零分区编号无效");
+            Assert.Equal("打开", PlexLabels(new EmbyItem
+            {
+                Id = "1",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "movies",
+                PlexSectionId = "1a"
+            }, PlexFull()), "非数字分区编号无效");
 
             Assert.Equal("打开", PlexLabels(new EmbyItem { Id = "p", Type = EmbyItemType.Person }, PlexFull()));
 
@@ -190,57 +215,57 @@ internal static partial class PlexMediaTests
             };
 
             foreach (var item in items)
-            foreach (var caps in capabilities)
-            {
-                var menu = ItemMenu.For(item, plex: true, plexMenu: caps);
-                var rows = menu.Where(row => !row.IsRule).ToArray();
-                var text = $"{item.Type} / {caps}";
-
-                // 分隔线：不空头尾、不连续；所有文字不超过 7 个字符且非空。
-                Assert.False(menu.Count > 0 && (menu[0].IsRule || menu[^1].IsRule), "菜单不应以分隔线开头或结尾：" + text);
-                for (var index = 1; index < menu.Count; index++)
-                    Assert.False(menu[index - 1].IsRule && menu[index].IsRule, "菜单出现连续分隔线：" + text);
-                Assert.True(rows.All(row => row.Label.Length is > 0 and <= 7), "Plex 菜单文案超长：" + text);
-
-                // 每一条可见菜单项都能通过 Allows 与 Supports；不在 Supports 里的命令一律不允许。
-                foreach (var row in rows)
+                foreach (var caps in capabilities)
                 {
-                    var command = row.Command!.Value;
-                    Assert.True(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
-                        $"菜单项 {command} 未通过 Allows：{text}");
-                    Assert.True(ItemMenu.Supports(command, jellyfin: false, fnNas: false, plex: true),
-                        $"菜单项 {command} 未通过 Supports：{text}");
-                    Assert.False(alwaysForbidden.Contains(command), $"Plex 禁用命令 {command} 出现在菜单：{text}");
-                }
-                foreach (var command in Enum.GetValues<ItemCommand>())
-                {
-                    if (!ItemMenu.Supports(command, jellyfin: false, fnNas: false, plex: true))
-                        Assert.False(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
-                            $"不支持的命令 {command} 不应通过 Allows：{text}");
-                    if (alwaysForbidden.Contains(command))
-                        Assert.False(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
-                            $"禁用命令 {command} 不应通过 Allows：{text}");
-                }
+                    var menu = ItemMenu.For(item, plex: true, plexMenu: caps);
+                    var rows = menu.Where(row => !row.IsRule).ToArray();
+                    var text = $"{item.Type} / {caps}";
 
-                // 类型限制：合集/播放列表/分区/人物绝不出现已看切换与媒体信息。
-                if (item.Type is EmbyItemType.BoxSet or EmbyItemType.Playlist or EmbyItemType.CollectionFolder or EmbyItemType.Person)
-                    Assert.False(rows.Any(row => row.Command is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed),
-                        "容器/人物不应出现已看切换：" + text);
-                if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video))
-                    Assert.False(rows.Any(row => row.Command == ItemCommand.MediaInfo), "仅电影/单集/视频给媒体信息：" + text);
-                if (item.Type != EmbyItemType.CollectionFolder)
-                    Assert.False(rows.Any(row => row.Command == ItemCommand.ScanLibraryFiles), "仅媒体库分区给扫描：" + text);
-                if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Episode or EmbyItemType.Video))
-                    Assert.False(rows.Any(row => row.Command == ItemCommand.RefreshMetadata), "仅电影/剧集/单集/视频给刷新：" + text);
-                if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series))
-                    Assert.False(rows.Any(row => row.Command == ItemCommand.AddToCollection), "仅电影/剧集给添加合集：" + text);
-                if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season
-                    or EmbyItemType.Episode or EmbyItemType.BoxSet))
-                    Assert.False(rows.Any(row => row.Command == ItemCommand.AddToPlaylist), "不支持的类型不给播放列表：" + text);
-                if (item.Type is EmbyItemType.CollectionFolder or EmbyItemType.Person)
-                    Assert.False(rows.Any(row => row.Command is ItemCommand.Play or ItemCommand.Shuffle),
-                        "媒体库/人物不提供播放队列入口：" + text);
-            }
+                    // 分隔线：不空头尾、不连续；所有文字不超过 7 个字符且非空。
+                    Assert.False(menu.Count > 0 && (menu[0].IsRule || menu[^1].IsRule), "菜单不应以分隔线开头或结尾：" + text);
+                    for (var index = 1; index < menu.Count; index++)
+                        Assert.False(menu[index - 1].IsRule && menu[index].IsRule, "菜单出现连续分隔线：" + text);
+                    Assert.True(rows.All(row => row.Label.Length is > 0 and <= 7), "Plex 菜单文案超长：" + text);
+
+                    // 每一条可见菜单项都能通过 Allows 与 Supports；不在 Supports 里的命令一律不允许。
+                    foreach (var row in rows)
+                    {
+                        var command = row.Command!.Value;
+                        Assert.True(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
+                            $"菜单项 {command} 未通过 Allows：{text}");
+                        Assert.True(ItemMenu.Supports(command, jellyfin: false, fnNas: false, plex: true),
+                            $"菜单项 {command} 未通过 Supports：{text}");
+                        Assert.False(alwaysForbidden.Contains(command), $"Plex 禁用命令 {command} 出现在菜单：{text}");
+                    }
+                    foreach (var command in Enum.GetValues<ItemCommand>())
+                    {
+                        if (!ItemMenu.Supports(command, jellyfin: false, fnNas: false, plex: true))
+                            Assert.False(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
+                                $"不支持的命令 {command} 不应通过 Allows：{text}");
+                        if (alwaysForbidden.Contains(command))
+                            Assert.False(ItemMenu.Allows(command, default, MediaServerKind.Plex, item, caps),
+                                $"禁用命令 {command} 不应通过 Allows：{text}");
+                    }
+
+                    // 类型限制：合集/播放列表/分区/人物绝不出现已看切换与媒体信息。
+                    if (item.Type is EmbyItemType.BoxSet or EmbyItemType.Playlist or EmbyItemType.CollectionFolder or EmbyItemType.Person)
+                        Assert.False(rows.Any(row => row.Command is ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed),
+                            "容器/人物不应出现已看切换：" + text);
+                    if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video))
+                        Assert.False(rows.Any(row => row.Command == ItemCommand.MediaInfo), "仅电影/单集/视频给媒体信息：" + text);
+                    if (item.Type != EmbyItemType.CollectionFolder)
+                        Assert.False(rows.Any(row => row.Command == ItemCommand.ScanLibraryFiles), "仅媒体库分区给扫描：" + text);
+                    if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Episode or EmbyItemType.Video))
+                        Assert.False(rows.Any(row => row.Command == ItemCommand.RefreshMetadata), "仅电影/剧集/单集/视频给刷新：" + text);
+                    if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series))
+                        Assert.False(rows.Any(row => row.Command == ItemCommand.AddToCollection), "仅电影/剧集给添加合集：" + text);
+                    if (item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season
+                        or EmbyItemType.Episode or EmbyItemType.BoxSet))
+                        Assert.False(rows.Any(row => row.Command == ItemCommand.AddToPlaylist), "不支持的类型不给播放列表：" + text);
+                    if (item.Type is EmbyItemType.CollectionFolder or EmbyItemType.Person)
+                        Assert.False(rows.Any(row => row.Command is ItemCommand.Play or ItemCommand.Shuffle),
+                            "媒体库/人物不提供播放队列入口：" + text);
+                }
         });
 
         Test("Plex 菜单矩阵：只读与 smart 容器不出现编辑、删除或移出条目", () =>

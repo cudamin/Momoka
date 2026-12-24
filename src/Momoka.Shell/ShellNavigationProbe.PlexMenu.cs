@@ -170,8 +170,12 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => OpenDialogArray().Length == 0);
             Require(!server.Writes.Any(write => write.Contains("/library/collections", StringComparison.Ordinal)),
                 "取消合集弹窗仍发送了写入");
-            evidence.Add(new { Surface = "collection-cancel", CollectionWrites = server.Writes.Where(write =>
-                write.Contains("/library/collections", StringComparison.Ordinal)).ToArray() });
+            evidence.Add(new
+            {
+                Surface = "collection-cancel",
+                CollectionWrites = server.Writes.Where(write =>
+                write.Contains("/library/collections", StringComparison.Ordinal)).ToArray()
+            });
 
             await ClickMenuItemAsync(moviePoster, "添加到合集…");
             var existingCollectionDialog = await WaitDialogAsync("添加到合集");

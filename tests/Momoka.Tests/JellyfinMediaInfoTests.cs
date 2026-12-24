@@ -30,7 +30,10 @@ internal static class JellyfinMediaInfoTests
 
             var item = new EmbyItem
             {
-                Id = "movie", Name = "排序", Type = EmbyItemType.Movie, MediaType = "Video",
+                Id = "movie",
+                Name = "排序",
+                Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 MediaSources = [new MediaSource { Id = "v1", MediaStreams = [.. streams] }]
             };
             var report = JellyfinMediaInfo.Build(item, isAdministrator: false, usesJellyfin12Routes: true);
@@ -100,7 +103,9 @@ internal static class JellyfinMediaInfoTests
         {
             var source = new MediaSource
             {
-                Container = "mp4", Path = "/secret/path.mp4", Size = 0,
+                Container = "mp4",
+                Path = "/secret/path.mp4",
+                Size = 0,
                 MediaStreams =
                 [
                     new MediaStream { Type = "Audio", Index = 1, Language = "jpn", Codec = "aac", Channels = 2, ChannelLayout = "stereo",
@@ -145,7 +150,9 @@ internal static class JellyfinMediaInfoTests
         {
             static EmbyItem Item() => new()
             {
-                Id = "movie", Name = "版本", Type = EmbyItemType.Movie,
+                Id = "movie",
+                Name = "版本",
+                Type = EmbyItemType.Movie,
                 MediaSources =
                 [
                     new MediaSource
@@ -184,7 +191,9 @@ internal static class JellyfinMediaInfoTests
         {
             var item = new EmbyItem
             {
-                Id = "movie", Name = "多版本", Type = EmbyItemType.Movie,
+                Id = "movie",
+                Name = "多版本",
+                Type = EmbyItemType.Movie,
                 MediaSources =
                 [
                     new MediaSource { Name = "4K", Container = "mkv", Path = "/a.mkv", MediaStreams = [new MediaStream { Type = "Subtitle", Index = 0 }] },

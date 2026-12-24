@@ -147,7 +147,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
         Log.Debug(Category, $"{key} 可选值 {result.Items.Count} 个");
 
-// 有的列表条目带 Id（/Genres、/Studios、/Tags），有的只有 Name（/OfficialRatings、/Years、
+        // 有的列表条目带 Id（/Genres、/Studios、/Tags），有的只有 Name（/OfficialRatings、/Years、
         // 媒体值列表）：后者把名称当 id，ItemFilters 也据此退回名称键。
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var options = new List<FilterValue>();

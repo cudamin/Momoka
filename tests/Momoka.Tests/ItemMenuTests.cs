@@ -686,7 +686,8 @@ internal static class ItemMenuTests
             Assert.Contains("从头播放", Labels(Resuming()));
             Assert.Contains("从头播放", Labels(new EmbyItem
             {
-                Id = "m", Type = EmbyItemType.Movie,
+                Id = "m",
+                Type = EmbyItemType.Movie,
                 UserData = new EmbyUserData { PlaybackPositionTicks = 100 }
             }));
             Assert.DoesNotContain("从头播放", Labels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
@@ -762,7 +763,8 @@ internal static class ItemMenuTests
             // 看过的合集也没有已看两行；电影/单集/剧/季保留。
             var box = new EmbyItem
             {
-                Id = "b", Type = EmbyItemType.BoxSet,
+                Id = "b",
+                Type = EmbyItemType.BoxSet,
                 UserData = new EmbyUserData { Played = true, IsFavorite = true }
             };
             var boxLabels = Labels(box);
@@ -840,7 +842,9 @@ internal static class ItemMenuTests
             Assert.DoesNotContain("搜索字幕…", Labels(new EmbyItem { Id = "t", Type = EmbyItemType.Trailer }));
             Assert.DoesNotContain("搜索字幕…", Labels(new EmbyItem
             {
-                Id = "m", Type = EmbyItemType.Movie, LocationType = "Virtual"
+                Id = "m",
+                Type = EmbyItemType.Movie,
+                LocationType = "Virtual"
             }));
             Assert.DoesNotContain("搜索字幕…", Labels(ItemMenu.For(
                 new EmbyItem { Id = "m", Type = EmbyItemType.Movie, CanEditItems = false },

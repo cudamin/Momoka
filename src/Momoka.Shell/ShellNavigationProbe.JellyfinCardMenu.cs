@@ -533,27 +533,43 @@ internal sealed partial class ShellNavigationProbe
         {
             var series = new EmbyItem
             {
-                Id = "series-a", Name = "离线剧集乙", Type = EmbyItemType.Series, IsFolder = true,
-                ProductionYear = 2024, Status = "Continuing",
+                Id = "series-a",
+                Name = "离线剧集乙",
+                Type = EmbyItemType.Series,
+                IsFolder = true,
+                ProductionYear = 2024,
+                Status = "Continuing",
                 UserData = new EmbyUserData { UnplayedItemCount = 2 }
             };
             Image(series);
             var season = new EmbyItem
             {
-                Id = "season-a", Name = "第 1 季", Type = EmbyItemType.Season, IsFolder = true,
-                SeriesId = "series-a", SeriesName = "离线剧集乙", ParentIndexNumber = 1, IndexNumber = 1,
+                Id = "season-a",
+                Name = "第 1 季",
+                Type = EmbyItemType.Season,
+                IsFolder = true,
+                SeriesId = "series-a",
+                SeriesName = "离线剧集乙",
+                ParentIndexNumber = 1,
+                IndexNumber = 1,
                 UserData = new EmbyUserData()
             };
             Image(season);
             var movie = new EmbyItem
             {
-                Id = "movie-a", Name = "离线电影甲", Type = EmbyItemType.Movie, MediaType = "Video",
+                Id = "movie-a",
+                Name = "离线电影甲",
+                Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 UserData = new EmbyUserData { Played = false, IsFavorite = false }
             };
             Image(movie);
             var boxset = new EmbyItem
             {
-                Id = "boxset-a", Name = "离线合集丙", Type = EmbyItemType.BoxSet, IsFolder = true,
+                Id = "boxset-a",
+                Name = "离线合集丙",
+                Type = EmbyItemType.BoxSet,
+                IsFolder = true,
                 UserData = new EmbyUserData()
             };
             Image(boxset);
@@ -581,9 +597,16 @@ internal sealed partial class ShellNavigationProbe
         {
             var item = new EmbyItem
             {
-                Id = id, Name = name, Type = EmbyItemType.Episode, MediaType = "Video",
-                SeriesId = "series-a", SeriesName = "离线剧集乙", SeasonId = "season-a", SeasonName = "第 1 季",
-                ParentIndexNumber = 1, IndexNumber = index,
+                Id = id,
+                Name = name,
+                Type = EmbyItemType.Episode,
+                MediaType = "Video",
+                SeriesId = "series-a",
+                SeriesName = "离线剧集乙",
+                SeasonId = "season-a",
+                SeasonName = "第 1 季",
+                ParentIndexNumber = 1,
+                IndexNumber = index,
                 UserData = new EmbyUserData { Played = played }
             };
             Image(item);
@@ -681,13 +704,19 @@ internal sealed partial class ShellNavigationProbe
         {
             var one = new EmbyItem
             {
-                Id = "box-movie-one", Name = "合集影片一", Type = EmbyItemType.Movie, MediaType = "Video",
+                Id = "box-movie-one",
+                Name = "合集影片一",
+                Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 UserData = new EmbyUserData()
             };
             Image(one);
             var two = new EmbyItem
             {
-                Id = "box-movie-two", Name = "合集影片二", Type = EmbyItemType.Movie, MediaType = "Video",
+                Id = "box-movie-two",
+                Name = "合集影片二",
+                Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 UserData = new EmbyUserData()
             };
             Image(two);
@@ -698,7 +727,10 @@ internal sealed partial class ShellNavigationProbe
         {
             var item = new EmbyItem
             {
-                Id = id, Name = name, Type = EmbyItemType.Movie, MediaType = "Video",
+                Id = id,
+                Name = name,
+                Type = EmbyItemType.Movie,
+                MediaType = "Video",
                 Path = MediaRoot + $@"离线合集丙\{name}.{container}",
                 UserData = new EmbyUserData(),
                 MediaSources =
