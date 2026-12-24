@@ -1010,6 +1010,18 @@ public sealed class EmbyItem
     [JsonIgnore]
     public string? PlexPlaylistType { get; set; }
 
+    /// <summary>Plex playlist/container read-only flag when the server supplied it.</summary>
+    [JsonIgnore]
+    public bool? PlexReadOnly { get; set; }
+
+    /// <summary>Plex smart container flag; smart playlists only support filter editing, never rename or reorder.</summary>
+    [JsonIgnore]
+    public bool? PlexSmart { get; set; }
+
+    /// <summary>Plex metadata GUID kept for menu guards that depend on a real match.</summary>
+    [JsonIgnore]
+    public string? PlexGuid { get; set; }
+
     [JsonIgnore]
     public PlexBrowseRelation? PlexRelation { get; set; }
 

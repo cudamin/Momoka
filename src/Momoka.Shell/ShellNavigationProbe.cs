@@ -130,6 +130,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 与 AniBT 同窗搜索及子表取消", MoviePilotSearchDialogAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
+            await CaseAsync("Plex 封面更多菜单、弹窗、写确认与多选态", PlexMenuAsync, 120, section: ShellProbeSections.PlexMenu);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90,
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);

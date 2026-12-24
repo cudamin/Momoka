@@ -221,7 +221,8 @@ internal static partial class ItemCommands
                     aniBtScrapeAvailable: scope.IsCurrent,
                     moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
                     moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
-                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled);
+                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled,
+                    plexMenu: shell.PlexMenuFor(scope));
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -371,6 +372,7 @@ internal static partial class ItemCommands
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
+        var plexMenu = card.Scope is { } plexScope ? shell.PlexMenuFor(plexScope) : null;
 
         if (select?.Invoke(card) is not null)
         {
@@ -389,7 +391,7 @@ internal static partial class ItemCommands
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
-            collectionMembership: card.CollectionMembership, self: self))
+            collectionMembership: card.CollectionMembership, self: self, plexMenu: plexMenu))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
             if (row.Command is not { } command)
@@ -536,7 +538,8 @@ internal static partial class ItemCommands
         Action<CardItem>? watched)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
+        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item,
+                plexMenu: shell.PlexMenuFor(scope))) return;
         if (!ItemMenu.Supports(command, scope.Connection.Capabilities)) return;
         if ((ItemMenu.IsMoviePilot(command) || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.MoviePilotEnabled) return;
         if (command is (ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.AniBtEnabled) return;
@@ -544,6 +547,7 @@ internal static partial class ItemCommands
             or ItemCommand.MoviePilotDeleteAll or ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotMediaManagementEnabled) return;
         if (command == ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotSmartReorganizeEnabled) return;
         var item = card.Item;
+        if (scope.Connection.IsPlex && PlexInvoke(command, shell, owner, card, scope, changed, watched)) return;
 
         switch (command)
         {
@@ -990,6 +994,7 @@ internal static partial class ItemCommands
             ItemCommand.RefreshMetadata => 0xE72C,
             ItemCommand.ScanLibrary => 0xE895,
             ItemCommand.ScanLibraryFiles => 0xE895,
+            ItemCommand.MediaInfo => 0xE946,
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,

@@ -32,7 +32,8 @@ public sealed partial class HomePage
             moviePilotManagementAvailable: _actions.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: _actions.MoviePilotSmartReorganizeEnabled,
             permissions: card.Scope is { } scope ? _actions.MenuPermissionsFor(scope) : default,
-            aniBtEnabled: _actions.AniBtEnabled);
+            aniBtEnabled: _actions.AniBtEnabled,
+            plexMenu: card.Scope is { } plexScope ? _actions.PlexMenuFor(plexScope) : null);
         var menu = ItemCommands.Build(_session, _actions, this, card);
         var labels = new List<string>(menu.Items.Count);
         var ok = menu.Items.Count == plan.Count;

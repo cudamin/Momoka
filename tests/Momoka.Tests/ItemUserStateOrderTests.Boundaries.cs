@@ -212,6 +212,10 @@ namespace Momoka.Shell.Views
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        // Plex 封面菜单的容器播放、清单、媒体信息与写操作住在 ItemCommands.Plex.cs，不在这些旧夹具里；
+        // 返回 false 让既有通用分支（电影/单集播放、详情、已看）照原样执行。
+        private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
+            EmbySessionScope scope, Action? changed, Action<CardItem>? watched) => false;
     }
 }
 #endif

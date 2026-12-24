@@ -1,3 +1,4 @@
+using Momoka.Media;
 using Momoka.MoviePilot;
 
 namespace Momoka.Emby;
@@ -136,7 +137,10 @@ public enum ItemCommand
     ResetMetadata,
 
     /// <summary>扫描所选文件夹中的媒体库文件，不扫描整台服务器。</summary>
-    ScanLibraryFiles
+    ScanLibraryFiles,
+
+    /// <summary>媒体信息：Plex 卡片菜单里的只读版本、分段与轨道表，不展示任何带令牌的地址。</summary>
+    MediaInfo
 }
 
 /// <summary>
@@ -184,15 +188,16 @@ public readonly record struct ItemMenuPermissions(
 /// 动手的整理动作，平铺时会让菜单更长；分组以后和「媒体管理」的折叠范围并排，找整理入口仍然只有一处。
 /// </para>
 /// </summary>
-public static class ItemMenu
+public static partial class ItemMenu
 {
     /// <summary>能力视图入口：页面只交当前来源的能力档，不再直接比较产品。</summary>
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
-        ServerCapabilitiesProfile capabilities, EmbyItem? item = null) =>
-        Allows(command, permissions, capabilities.Kind, item);
+        ServerCapabilitiesProfile capabilities, EmbyItem? item = null, PlexMenuCapabilities? plexMenu = null) =>
+        Allows(command, permissions, capabilities.Kind, item, plexMenu);
 
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
-        MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null) => command switch
+        MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null, PlexMenuCapabilities? plexMenu = null) =>
+        kind == MediaServerKind.Plex ? PlexAllows(command, plexMenu, item) : command switch
         {
             ItemCommand.Download => CanDownload(permissions),
             ItemCommand.Delete or ItemCommand.ManageVersions => CanDelete(permissions),
@@ -231,25 +236,22 @@ public static class ItemMenu
         bool moviePilotEnabled = false, bool animeGenre = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) =>
+        CollectionMembership? collectionMembership = null, bool self = false, PlexMenuCapabilities? plexMenu = null) =>
         For(item, moviePilotEnabled, animeGenre, jellyfin: capabilities.UsesListLayout, fnNas: capabilities.UsesNativeLayout,
             plex: capabilities.UsesSectionCatalog, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self);
+            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self, plexMenu);
 
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, bool moviePilotEnabled = false, bool animeGenre = false,
         bool jellyfin = false, bool fnNas = false, bool plex = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) => fnNas
+        CollectionMembership? collectionMembership = null, bool self = false, PlexMenuCapabilities? plexMenu = null) => fnNas
         ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
                 manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
-        // Plex answers 已观看/未观看 but has no per-item favourite, so that row is left out rather than
-        // offered and then refused.
         : plex
-        ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), UserState(item, true, favorites: false),
-            MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
-                manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
+        ? PlexMenu(item, moviePilotEnabled, animeGenre, aniBtEnabled, moviePilotManagementAvailable,
+            moviePilotSmartAvailable, plexMenu, self)
         : Join(
         Opening(item, jellyfin, self),
         MissingEpisodes(item),
@@ -284,7 +286,9 @@ public static class ItemMenu
             or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata or ItemCommand.Delete
             or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
         if (plex) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
-            or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
+            or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions
+            or ItemCommand.Shuffle or ItemCommand.AddToPlaylist or ItemCommand.AddToCollection
+            or ItemCommand.RefreshMetadata or ItemCommand.ScanLibraryFiles or ItemCommand.MediaInfo;
         return !jellyfin || command != ItemCommand.HideFromResume;
     }
 
