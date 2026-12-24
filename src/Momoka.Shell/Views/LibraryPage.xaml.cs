@@ -160,9 +160,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     private double? _storeInset;
     private XamlRoot? _layoutRoot;
 
-    /// <summary>从栏杆的右沿到卡片墙的可用区右沿，包含栏宽 28 和避让空档 10。</summary>
-    private const double AlphaReserve = 38;
-
     /// <summary>
     /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
     /// </summary>
@@ -617,13 +614,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 探针与自检：字母条和内容之间的横向关系。栏照网页端浮在网格之上、不占列（滚动条留在最右边），
-    /// 「不压在封面上」靠的是卡片墙的右缘让位（<see cref="ApplyAlphaResize"/>）；这里量的是活的控件 ——
-    /// 最靠右那张封面（没有卡片就按网格的让位算）必须停在栏的左沿之前。
+    /// 探针与自检：字母条和内容之间的横向关系。栏浮在网格之上、不占列，「不压在封面上」靠的是卡片墙的右缘让位
+    /// （<see cref="ApplyAlphaResize"/>）；这里量活的控件 —— 最靠右那张封面（没有卡片就按滚动器算）须停在栏左沿之前。
     /// </summary>
     /// <returns>
-    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→滚动器右沿）。
-    /// 栏没显示，或者窗口太矮、栏自己整条收着时 <c>Applicable</c> 为 false —— 那时没有东西可压。
+    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→窗口右沿）；栏没显示或太矮收着时 <c>Applicable</c> 为 false。
     /// </returns>
     internal (bool Applicable, double Clearance, double LeftGap, double RightGap) AlphaClearance()
     {
@@ -649,10 +644,8 @@ public sealed partial class LibraryPage : Page, IShellContent
             right = Math.Max(right, x + card.ActualWidth);
         }
 
-        if (counted == 0) right = wallLeft + wallWidth - CardWall.Padding.Right;
-
-        // 栏右侧那条空档量到滚动器的右沿：切走的那一截之后，滚动条仍在那儿。
-        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth;
+        if (counted == 0) right = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth - CardWall.Padding.Right;
+        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth + TableScroll.Margin.Right;
         var leftGap = left - right;
         var rightGap = outer - railRight;
 
@@ -1044,6 +1037,7 @@ public sealed partial class LibraryPage : Page, IShellContent
                 _gridResize.Start();
             }
         }
+        ApplyAlphaAlignment();
         UpdateLoadingPosters();
     }
 

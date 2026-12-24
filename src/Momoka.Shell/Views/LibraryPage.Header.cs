@@ -11,16 +11,25 @@ public sealed partial class LibraryPage
     {
         // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
         var shown = ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn;
-        var right = shown ? Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve : _storeInset ?? _lanePadding.Right;
+        var right = shown ? AlphaLaneLayout.Reserve : _storeInset ?? _lanePadding.Right;
         // 商店表格从滚动视口留白，让横向滚动经过的列始终留在字母栏左侧。
         var insetTable = _storeInset.HasValue && ViewModel.View == LibraryView.Table && !ViewModel.IsBrowseIndex;
         var wanted = new Thickness(_lanePadding.Left, _lanePadding.Top, insetTable ? 0 : right, _lanePadding.Bottom);
         var tableMargin = new Thickness(0, 0, insetTable ? right : 0, 0);
-        if (CardWall.Padding.Equals(wanted) && TableScroll.Margin.Equals(tableMargin)) return;
+        if (!CardWall.Padding.Equals(wanted) || !TableScroll.Margin.Equals(tableMargin))
+        {
+            CardWall.Padding = wanted;
+            TableScroll.Margin = tableMargin;
+            RefreshWallMetrics();
+        }
+        ApplyAlphaAlignment();
+    }
 
-        CardWall.Padding = wanted;
-        TableScroll.Margin = tableMargin;
-        RefreshWallMetrics();
+    private void ApplyAlphaAlignment()
+    {
+        var right = AlphaLaneLayout.RailRight(Alpha.Drawn && ViewModel.AlphaVisibility == Visibility.Visible, ViewModel.View,
+            ViewModel.Section, TableScroll.ActualWidth - CardWall.Padding.Right, ViewModel.GridColumns, ViewModel.CellWidth, Alpha.RailRightInset);
+        Alpha.Margin = new Thickness(0, _alphaMargin.Top, right, _alphaMargin.Bottom);
     }
 
     /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>
@@ -171,9 +180,6 @@ public sealed partial class LibraryPage
         var emptyMargin = LibraryEmptyPanel.Margin;
         LibraryEmptyPanel.Margin = new Thickness(emptyMargin.Left, emptyMargin.Top,
             emptyMargin.Left + (inset ?? 0), emptyMargin.Bottom);
-        Alpha.Margin = inset is double alphaInset
-            ? new Thickness(0, _alphaMargin.Top, alphaInset - Alpha.RailRightInset, _alphaMargin.Bottom)
-            : _alphaMargin;
         ApplyAlphaResize();
         ResizeUpcomingGroups();
         ResizeFavoriteGroups();

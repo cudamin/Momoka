@@ -904,8 +904,9 @@
              （见 OnSourceChanged）。 -->
         <Grid x:Name="EmbyContent" Grid.Row="2" Margin="0,0,-32,0">
             <!-- 字母条还是网页端那种固定右缘的做法（alphaPicker-fixed），盖在网格右缘之上、不占格子；
-                 2026-12-10 用户令「不要压在封面上，给它留空位」之后，网格自己在右边多让出一条
-                 「栏宽 + 空档」，由页面按栏目显隐设置（见 ApplyAlphaResize）。滚动条仍在最右边。 -->
+                 2026-12-10 用户令「不要压在封面上，给它留空位」、2026-12-24 用户令「两边空档收窄对齐」之后，
+                 网格在右边让出「左空档 10 + 栏宽 28 + 右空档 10」整条，由页面按栏的显隐设置（见 ApplyAlphaResize），
+                 栏杆在让位带里按网格取整尾差平移使两侧严格等宽（见 ApplyAlphaAlignment）。滚动条仍在最右边。 -->
             <Grid x:Name="LibraryResultLayout" RowSpacing="16">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <ScrollViewer x:Name="SearchCategoriesScroll" HorizontalScrollBarVisibility="Auto"
@@ -1101,12 +1102,13 @@
                 </ItemsRepeater>
             </ScrollViewer>
 
-            <!-- 字母跳转条浮在结果区右侧，滚动条仍贴右沿。沉浸模式保留 16 + 栏杆自带的 2 DIP，
-                 商店模式跟随页面右边距。卡片墙用右侧 Padding 为栏杆和空档让位。 -->
+            <!-- 字母跳转条浮在结果区右侧，滚动条仍贴右沿。两侧空档同宽 10 DIP（2026-12-24 用户令）：
+                 右边 10 由这里的外边距 8 加栏杆自带的 2 组成，运行时由 ApplyAlphaAlignment 按网格尾差微调；
+                 卡片墙用右侧 Padding 为整条让位 48（左空档 10 + 栏宽 28 + 右空档 10）。 -->
             <local:AlphaBar
                 x:Name="Alpha"
                 Grid.Row="2"
-                Margin="0,0,16,0"
+                Margin="0,0,8,0"
                 JumpRequested="OnAlphaJump"
                 Visibility="{x:Bind ViewModel.AlphaVisibility, Mode=OneWay}" />
         </Grid>
