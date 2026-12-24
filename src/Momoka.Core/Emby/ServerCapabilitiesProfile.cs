@@ -94,6 +94,14 @@ public sealed record ServerCapabilitiesProfile
     /// <summary>点字母是按 <c>NameStartsWith</c> 精准筛选（Jellyfin alphaPicker）。</summary>
     public bool FiltersAlphaByPrefix => Kind == MediaServerKind.Jellyfin;
 
+    /// <summary>
+    /// 电影库的「收藏」签与「影片」签共用一份显示设置（Emby 4.10.3.0 <c>videos.js</c>：<c>favorites</c> 与
+    /// <c>videos</c> 都走 <c>VideosTab</c>，<c>getSettingsKey</c> 同为 <c>«库»-1-videos</c>）。只有这一格在
+    /// 没写过自己的显示设置时继承「影片」那一格；其余分区（如「集」默认只有标题）各有自己的 key 与默认值。
+    /// </summary>
+    public bool SharesFavoritesDisplayWithItems(string? collectionType) =>
+        Kind == MediaServerKind.Emby && collectionType == "movies";
+
     public bool SupportsAlphabetBar => SupportsBrowseConditions;
 
     /// <summary>字母条可执行跳转或按首字筛选（Emby/Jellyfin/Plex）。</summary>
@@ -151,7 +159,8 @@ public sealed record ServerCapabilitiesProfile
     public bool SupportsSearchCategory(LibrarySearchCategory category) => LibrarySearch.SupportsCategory(Kind, category);
 
     /// <summary>当前库的官方分区入口。</summary>
-    public IReadOnlyList<LibrarySectionEntry> BrowseSections(string? collectionType) => LibraryBrowse.Sections(collectionType, Kind);
+    public IReadOnlyList<LibrarySectionEntry> BrowseSections(string? collectionType,
+        IReadOnlyCollection<string>? subviews = null) => LibraryBrowse.Sections(collectionType, Kind, subviews);
 
     /// <summary>推荐页货架清单。</summary>
     public IReadOnlyList<RecommendedRow> RecommendedRows(string? collectionType) => LibraryRecommended.Rows(collectionType, Kind);
@@ -166,7 +175,15 @@ public sealed record ServerCapabilitiesProfile
     /// <summary>显示用的服务器地址（保持产品自己的路径/端口规则）。</summary>
     public string DisplayAddress(Uri apiBase) => EmbyServerAddress.ToDisplayString(apiBase, Kind);
 
-    /// <summary>该页是否提供 Jellyfin 的字母选择器。</summary>
-    public bool HasAlphabetPicker(string? collectionType, LibrarySection section) =>
-        Kind == MediaServerKind.Jellyfin && JellyfinLibrary.HasAlphabetPicker(collectionType, section);
+    /// <summary>
+    /// 这一页要不要摆字母选择器。Jellyfin 按自己的目录规则；Emby 4.10.3.0 <c>tv.js</c>
+    /// <c>getTabControllerOptions</c> 把「集」签的 <c>enableAlphaPicker</c> 显式关掉，其余签（电影/混合/
+    /// 文件夹/类型索引）都是开的；其它后端沿用原来的行为（由页面上的版式判据决定，这里放行）。
+    /// </summary>
+    public bool HasAlphabetPicker(string? collectionType, LibrarySection section) => Kind switch
+    {
+        MediaServerKind.Jellyfin => JellyfinLibrary.HasAlphabetPicker(collectionType, section),
+        MediaServerKind.Emby => section != LibrarySection.Episodes,
+        _ => true
+    };
 }

@@ -133,8 +133,17 @@ internal static class ServerCapabilitiesProfileTests
                     Assert.True(LibraryRecommended.Rows(collectionType, kind).SequenceEqual(profile.RecommendedRows(collectionType)));
                     Assert.True(LibraryFavorites.Rows(collectionType, kind).SequenceEqual(profile.FavoriteRows(collectionType)));
                     foreach (var section in Enum.GetValues<LibrarySection>())
-                        Assert.Equal(kind == MediaServerKind.Jellyfin && JellyfinLibrary.HasAlphabetPicker(collectionType, section),
-                            profile.HasAlphabetPicker(collectionType, section));
+                    {
+                        // Jellyfin 按自己的目录规则；Emby 只关「集」签（4.10.3.0 tv.js enableAlphaPicker=!1），
+                        // 其余后端沿用原来的放行（版式判据在页面上另算）。
+                        var expected = kind switch
+                        {
+                            MediaServerKind.Jellyfin => JellyfinLibrary.HasAlphabetPicker(collectionType, section),
+                            MediaServerKind.Emby => section != LibrarySection.Episodes,
+                            _ => true
+                        };
+                        Assert.Equal(expected, profile.HasAlphabetPicker(collectionType, section));
+                    }
                 }
                 foreach (var sort in new[] { "Name", "SortName", "SortName,ProductionYear", "DateCreated" })
                     Assert.Equal(kind == MediaServerKind.Jellyfin ? JellyfinLibrary.IsNameSort(sort) : sort == EmbySortBy.Name,

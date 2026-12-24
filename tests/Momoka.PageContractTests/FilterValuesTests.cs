@@ -33,7 +33,7 @@ internal static class FilterValuesTests
             var changes = 0;
             owner.Changed += (_, _) => changes++;
             owner.Open(selection, "mixed", new Version(4, 10, 1),
-                (_, _) => Task.FromResult<IReadOnlyList<string>>(["2026", "2024"]));
+                (_, _) => Task.FromResult<IReadOnlyList<FilterValue>>([FilterValue.Named("2026"), FilterValue.Named("2024")]));
             var row = owner.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Years);
             row.IsOpen = true;
             Assert.Equal("2026,2024,1999", string.Join(',', row.Values.Select(value => value.Label)));
@@ -58,7 +58,7 @@ internal static class FilterValuesTests
             owner.Open(selection, "mixed", new Version(4, 10, 1), (_, _) =>
             {
                 reads++;
-                return Task.FromResult<IReadOnlyList<string>>(["2026", "2025"]);
+                return Task.FromResult<IReadOnlyList<FilterValue>>([FilterValue.Named("2026"), FilterValue.Named("2025")]);
             });
             var row = owner.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Years);
             row.IsOpen = true;
@@ -76,8 +76,8 @@ internal static class FilterValuesTests
             var owner = new FilterPanelViewModel();
             var reads = 0;
             owner.Open(selection, "mixed", new Version(4, 10, 1), (_, _) =>
-                ++reads == 1 ? Task.FromException<IReadOnlyList<string>>(new InvalidOperationException("离线失败"))
-                    : Task.FromResult<IReadOnlyList<string>>(["2026"]));
+                ++reads == 1 ? Task.FromException<IReadOnlyList<FilterValue>>(new InvalidOperationException("离线失败"))
+                    : Task.FromResult<IReadOnlyList<FilterValue>>([FilterValue.Named("2026")]));
             var row = owner.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Years);
             row.IsOpen = true;
             Assert.Equal(0, row.Values.Count);
@@ -89,6 +89,36 @@ internal static class FilterValuesTests
             Assert.Equal(2, reads);
             Assert.Equal("2026", row.Values.Single().Label);
             Assert.Equal("", row.Note);
+        });
+        Test("筛选带 id 的类型：旧名称存档按清单补齐后按 GenreIds 发送，勾选取服务器 id（审计 D4）", () =>
+        {
+            var selection = new ItemFilters { Genres = ["动画"] };
+            var owner = new FilterPanelViewModel();
+            owner.Open(selection, EmbySortPreset.Movie, new Version(4, 10, 3), (_, _) => Task.FromResult<IReadOnlyList<FilterValue>>(
+                [new FilterValue("g1", "动画"), new FilterValue("g2", "科幻")]));
+            var row = owner.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Genres);
+            row.IsOpen = true;
+
+            // 打开一次就按服务器清单补齐旧存档的 id，已选项照旧勾着。
+            Assert.Equal("动画,科幻", string.Join(',', row.Values.Select(value => value.Label)));
+            Assert.True(row.Values[0].IsChecked && !row.Values[1].IsChecked);
+            Assert.Contains("GenreIds=g1", new ItemQuery { Filters = selection }.ToQueryString());
+
+            // 再勾一项：名称与 id 同下标走，线上发 GenreIds 逗号表，不发名称键。
+            row.Values[1].IsChecked = true;
+            var wire = new ItemQuery { Filters = selection }.ToQueryString();
+            Assert.Equal("动画,科幻", string.Join(',', selection.Genres));
+            Assert.Equal("g1,g2", string.Join(',', selection.GenreIds));
+            Assert.Contains("GenreIds=g1%2Cg2", wire);
+            Assert.DoesNotContain("Genres=", wire);
+            Assert.Equal("已选 2 项", row.Summary);
+
+            // 取消一项：名称和 id 一起移除，只剩的那一项仍带自己的 id。
+            row.Values[0].IsChecked = false;
+            Assert.Equal("科幻", string.Join(',', selection.Genres));
+            Assert.Equal("g2", string.Join(',', selection.GenreIds));
+            Assert.Contains("GenreIds=g2", new ItemQuery { Filters = selection }.ToQueryString());
+            Assert.Equal("已选 1 项", row.Summary);
         });
     }
 

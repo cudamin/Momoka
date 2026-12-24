@@ -192,8 +192,30 @@ public sealed class ItemQuery
 
     public string? Genre { get; init; }
 
+    /// <summary>
+    /// 类型下钻的固定 id（<c>GenreIds</c>）。网页端点进一个 Genre 条目发的是 <c>GenreIds=item.Id</c>
+    /// （<c>listcontroller.js</c> 的 <c>getBaseQuery</c>：<c>fields.GenreIds=item.Id</c>），不是名称。
+    /// 有它就不发 <see cref="Genre"/>；没有 id 的旧入口（跨库题材页、旧存档）仍退回名称键。
+    /// </summary>
+    public string? GenreId { get; init; }
+
     /// <summary>Fixed studio identity of a drill-down, not a removable toolbar filter.</summary>
     public string? Studio { get; init; }
+
+    /// <summary>工作室下钻的固定 id（<c>StudioIds</c>）；无 id 时退回 <see cref="Studio"/> 名称键。</summary>
+    public string? StudioId { get; init; }
+
+    /// <summary>
+    /// <c>ExcludeLocationTypes</c>：Emby 集页（itemType Episode）固定发 <c>Virtual</c>
+    /// （<c>modules/tabbedview/videostab.js</c> 的 <c>getBaseQuery</c>），把虚拟条目排除在集列表之外。
+    /// </summary>
+    public string? ExcludeLocationTypes { get; init; }
+
+    /// <summary>
+    /// <c>MinPremiereDate</c>：预告片签（<c>videos/trailers.js</c> 的 <c>TrailersTab.getBaseQuery</c>）
+    /// 只问近 180 天首映的预告片，值是 ISO 8601 时间戳。
+    /// </summary>
+    public string? MinPremiereDate { get; init; }
 
     /// <summary>
     /// One credited person, for 「这个人还演过什么」. Sent as Emby's <c>PersonIds</c>.
@@ -425,6 +447,8 @@ public sealed class ItemQuery
         if (ArtistIds.Count > 0) parameters.Add(("ArtistIds", string.Join(',', ArtistIds)));
         if (IncludeItemTypes.Count > 0) parameters.Add(("IncludeItemTypes", string.Join(',', IncludeItemTypes)));
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
+        if (!string.IsNullOrWhiteSpace(ExcludeLocationTypes)) parameters.Add(("ExcludeLocationTypes", ExcludeLocationTypes));
+        if (!string.IsNullOrWhiteSpace(MinPremiereDate)) parameters.Add(("MinPremiereDate", MinPremiereDate));
         if (!string.IsNullOrWhiteSpace(from)) parameters.Add(("NameStartsWithOrGreater", from.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
         if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
@@ -455,8 +479,10 @@ public sealed class ItemQuery
         if (IsPlayed is { } played) pairs.Add((EmbyFilterBy.Keys.Filters, played ? "IsPlayed" : "IsUnplayed"));
         if (IsResumable) pairs.Add((EmbyFilterBy.Keys.Filters, "IsResumable"));
         if (IsFavorite) pairs.Add((EmbyFilterBy.Keys.Filters, "IsFavorite"));
-        if (!string.IsNullOrWhiteSpace(Genre)) pairs.Add((EmbyFilterBy.Keys.Genres, Genre!.Trim()));
-        if (!string.IsNullOrWhiteSpace(Studio)) pairs.Add(("Studios", Studio.Trim()));
+        if (!string.IsNullOrWhiteSpace(GenreId)) pairs.Add((EmbyFilterBy.Keys.GenreIds, GenreId!.Trim()));
+        else if (!string.IsNullOrWhiteSpace(Genre)) pairs.Add((EmbyFilterBy.Keys.Genres, Genre!.Trim()));
+        if (!string.IsNullOrWhiteSpace(StudioId)) pairs.Add((EmbyFilterBy.Keys.StudioIds, StudioId!.Trim()));
+        else if (!string.IsNullOrWhiteSpace(Studio)) pairs.Add((EmbyFilterBy.Keys.Studios, Studio.Trim()));
         if (Filters is not null) pairs.AddRange(Filters.Contributions());
 
         // GroupBy yields groups in the order their keys were first seen, so the query string stays the

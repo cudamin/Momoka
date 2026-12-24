@@ -31,6 +31,20 @@ public sealed class ItemFilters
     public List<string> Tags { get; set; } = [];
 
     /// <summary>
+    /// 与 <see cref="Genres"/> 逐项对齐的服务器 id（<c>GenreIds=id,id</c>，4.10.3.0 网页端
+    /// filtermenu 的选值就带 id）。旧存档只有 <see cref="Genres"/> 名称、没有这份 id 表，或者长度
+    /// 对不上时，<see cref="Contributions"/> 退回名称键（<c>Genres=名称|名称</c>）—— 两条线缆形态
+    /// 都能被服务器接受，但分隔符与键不可混用。
+    /// </summary>
+    public List<string> GenreIds { get; set; } = [];
+
+    /// <summary>与 <see cref="Studios"/> 对齐的 id（<c>StudioIds=id,id</c>）；空或失配时退回名称。</summary>
+    public List<string> StudioIds { get; set; } = [];
+
+    /// <summary>与 <see cref="Tags"/> 对齐的 id（<c>TagIds=id,id</c>）；空或失配时退回名称。</summary>
+    public List<string> TagIds { get; set; } = [];
+
+    /// <summary>
     /// Years as strings. They go into the query as text either way, and a settings file holding
     /// <c>["2019"]</c> is no harder to read than <c>[2019]</c> — while a list of strings means
     /// <see cref="Values"/> can hand every dynamic section the same type.
@@ -60,8 +74,10 @@ public sealed class ItemFilters
     /// filters nothing and shows nothing, so it is empty, but it is not blank and must not be discarded
     /// the first time an older build touches the panel.
     /// </summary>
-    public bool IsBlank => Toggles.Count == 0 && Genres.Count == 0 && OfficialRatings.Count == 0
-        && Studios.Count == 0 && Tags.Count == 0 && Years.Count == 0 && MediaValues.Values.All(values => values.Count == 0);
+    public bool IsBlank => Toggles.Count == 0 && Genres.Count == 0 && GenreIds.Count == 0
+        && OfficialRatings.Count == 0 && Studios.Count == 0 && StudioIds.Count == 0
+        && Tags.Count == 0 && TagIds.Count == 0 && Years.Count == 0
+        && MediaValues.Values.All(values => values.Count == 0);
 
     public bool Has(string id) => Toggles.Contains(id);
 
@@ -162,6 +178,98 @@ public sealed class ItemFilters
         return field.Choices.Any(choice => choice.OptionId is { } id && Toggles.Contains(id));
     }
 
+    /// <summary>
+    /// 某个值列表对应的 id 表（仅类型 / 工作室 / 标签有 id 形态），没有则 null。两份列表按同一
+    /// 下标对齐；长度不等或某一项 id 等于名称（旧存档 / 无 id 的值）时视为未解析，发名称键。
+    /// </summary>
+    private List<string>? IdList(string key) => key switch
+    {
+        EmbyFilterBy.Keys.Genres => GenreIds,
+        EmbyFilterBy.Keys.Studios => StudioIds,
+        EmbyFilterBy.Keys.Tags => TagIds,
+        _ => null
+    };
+
+    private static string? IdKeyOf(string key) => key switch
+    {
+        EmbyFilterBy.Keys.Genres => EmbyFilterBy.Keys.GenreIds,
+        EmbyFilterBy.Keys.Studios => EmbyFilterBy.Keys.StudioIds,
+        EmbyFilterBy.Keys.Tags => EmbyFilterBy.Keys.TagIds,
+        _ => null
+    };
+
+    /// <summary>这一组值是否有可用的 id 形态（逐项对齐且不是名称占位）。</summary>
+    public bool HasIds(string key)
+    {
+        var names = Values(key);
+        if (names.Count == 0 || IdList(key) is not { } ids || ids.Count != names.Count) return false;
+        for (var i = 0; i < names.Count; i++)
+            if (string.IsNullOrWhiteSpace(ids[i]) || string.Equals(ids[i], names[i], StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// 面板里勾选 / 取消一个带 id 的列表值：<see cref="Values(string)"/> 存显示名，id 表同下标存 id。
+    /// 旧存档只有名称时，先把已有名称复制成 id 占位再追加（那一整组继续走名称键，直到
+    /// <see cref="Reconcile"/> 用服务器清单把 id 补齐）。返回是否有变化。
+    /// </summary>
+    public bool SetOption(string key, string id, string name, bool on)
+    {
+        if (IdList(key) is not { } ids) return SetValue(key, name, on);
+
+        var names = Values(key);
+        if (!on) return RemoveValue(key, name);
+        if (names.Contains(name)) return false;
+
+        if (ids.Count != names.Count)
+        {
+            ids.Clear();
+            ids.AddRange(names);
+        }
+        names.Add(name);
+        ids.Add(string.IsNullOrWhiteSpace(id) ? name : id);
+        return true;
+    }
+
+    /// <summary>从一个值列表里去掉一项（连同对齐的 id）。筛选条上的 ✕ 走这里。</summary>
+    public bool RemoveValue(string key, string value)
+    {
+        var names = Values(key);
+        var index = names.IndexOf(value);
+        if (index < 0) return false;
+
+        if (IdList(key) is { } ids && ids.Count == names.Count) ids.RemoveAt(index);
+        names.RemoveAt(index);
+        return true;
+    }
+
+    /// <summary>
+    /// 用服务器刚返回的 (id, 名称) 清单，把已选但还没有 id 的旧条目换成真正的 id。
+    /// 面板每次渲染列表时调用；服务端没再提供的名称保留为占位（继续按名称发送）。
+    /// </summary>
+    public void Reconcile(string key, IReadOnlyList<FilterValue> options)
+    {
+        if (IdList(key) is not { } ids) return;
+
+        var names = Values(key);
+        if (names.Count == 0)
+        {
+            ids.Clear();
+            return;
+        }
+        if (HasIds(key)) return;
+
+        var resolved = new List<string>(names.Count);
+        foreach (var name in names)
+        {
+            var option = options.FirstOrDefault(value => string.Equals(value.Name, name, StringComparison.Ordinal));
+            resolved.Add(option is null ? name : option.Id);
+        }
+        ids.Clear();
+        ids.AddRange(resolved);
+    }
+
     /// <summary>Turns one value of a dynamic section on or off. Returns whether anything changed.</summary>
     public bool SetValue(string key, string value, bool on)
     {
@@ -182,9 +290,12 @@ public sealed class ItemFilters
 
         Toggles.Clear();
         Genres.Clear();
+        GenreIds.Clear();
         OfficialRatings.Clear();
         Studios.Clear();
+        StudioIds.Clear();
         Tags.Clear();
+        TagIds.Clear();
         Years.Clear();
         MediaValues.Clear();
         return true;
@@ -195,9 +306,12 @@ public sealed class ItemFilters
     {
         Toggles = [.. Toggles],
         Genres = [.. Genres],
+        GenreIds = [.. GenreIds],
         OfficialRatings = [.. OfficialRatings],
         Studios = [.. Studios],
+        StudioIds = [.. StudioIds],
         Tags = [.. Tags],
+        TagIds = [.. TagIds],
         Years = [.. Years],
         MediaValues = MediaValues.ToDictionary(pair => pair.Key, pair => new List<string>(pair.Value), StringComparer.Ordinal)
     };
@@ -222,9 +336,19 @@ public sealed class ItemFilters
         if (Has("resolution720")) yield return ("MaxWidth", "1799");
 
         foreach (var list in EmbyFilterBy.Lists)
-            foreach (var value in Values(list.Key))
+        {
+            var names = Values(list.Key);
+            if (names.Count == 0) continue;
+            if (IdKeyOf(list.Key) is { } idKey && HasIds(list.Key))
+            {
+                foreach (var id in IdList(list.Key)!)
+                    if (!string.IsNullOrWhiteSpace(id)) yield return (idKey, id);
+                continue;
+            }
+            foreach (var value in names)
                 if (!string.IsNullOrWhiteSpace(value))
                     yield return (list.Key, value);
+        }
     }
 
     /// <summary>

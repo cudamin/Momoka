@@ -782,17 +782,19 @@ internal static class EmbyTests
         {
             // 2026-10-17 用户令，附网页端截图。八行无标题的，功能四条，元数据两条，缺少元数据三条；
             // 媒体信息整组不出现 —— 剧集本身没有媒体流，网页端对它一条画质/字幕都不问。
+            // 4.10.3.0 的 getAvailableFields 字段表里 Series 有 Tags，所以「标签」这一行现在也出现（审计 1.20）。
             Assert.Equal(
-                "播放状态,收藏,重制,类型,家长评分,工作室,年份,状态,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
-                Rows(EmbySortPreset.Series, new Version(4, 10, 1)));
+                "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,状态,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                Rows(EmbySortPreset.Series, new Version(4, 10, 3)));
 
-            // 电影页多出整组媒体信息（2026-10-19 网页截图：媒体容器、视频编解码器、视频类型、分辨率、
-            // 3D、音频与字幕都在），没有剧集状态那一行，也没有「画质」「标签」这两行。
-            var movie = EmbyFilterBy.For(EmbySortPreset.Movie, new Version(4, 10, 1)).Select(field => field.Label).ToList();
+            // 电影页多出整组媒体信息（媒体容器、视频编解码器、视频类型、分辨率、3D、音频与字幕都在），
+            // 没有剧集状态那一行；「画质」这条死行在 4.10.3.0 的 filtermenu 里不存在，已删除。
+            var movie = EmbyFilterBy.For(EmbySortPreset.Movie, new Version(4, 10, 3)).Select(field => field.Label).ToList();
             Assert.True(movie.Contains("媒体容器") && movie.Contains("视频编解码器") && movie.Contains("分辨率")
                 && movie.Contains("3D") && movie.Contains("字幕"), "电影页缺少媒体信息那一组");
+            Assert.True(movie.Contains("标签"), "4.10.3.0 字段表里 Movie 有 Tags");
             Assert.True(!movie.Contains("状态"), "连载/完结只对剧有意义");
-            Assert.True(!movie.Contains("画质") && !movie.Contains("标签"), "电影页不该有画质或标签");
+            Assert.True(!movie.Contains("画质"), "画质这一行在 4.10.3.0 的 filtermenu 里不存在");
         });
 
         Test("筛选：分组标题只挂在每组第一行上", () =>
@@ -832,16 +834,21 @@ internal static class EmbyTests
             Assert.Equal("全部,已播放,未播放",
                 string.Join(',', field.ChoicesFor(EmbySortPreset.Series).Select(choice => choice.Label)));
 
-            var filters = new ItemFilters();
-            Assert.True(filters.Select(field, field.ChoicesFor(null)[1]));
-            Assert.True(filters.Has("played"));
-            Assert.False(filters.Select(field, field.ChoicesFor(null)[1]), "选同一个不算改动");
+            // 多类型页（null 预设）与 Mixed 同口径：getVisibleFilters 的 IsResumable case 表没有 ""
+            // 对应的 null 分支，网页端多类型页不推可继续播放（审计 1.21）。
+            Assert.Equal("全部,已播放,未播放",
+                string.Join(',', field.ChoicesFor(null).Select(choice => choice.Label)));
 
-            Assert.True(filters.Select(field, field.ChoicesFor(null)[3]));
+            var filters = new ItemFilters();
+            Assert.True(filters.Select(field, field.ChoicesFor(EmbySortPreset.Movie)[1]));
+            Assert.True(filters.Has("played"));
+            Assert.False(filters.Select(field, field.ChoicesFor(EmbySortPreset.Movie)[1]), "选同一个不算改动");
+
+            Assert.True(filters.Select(field, field.ChoicesFor(EmbySortPreset.Movie)[3]));
             Assert.True(filters.Has("resumable"));
             Assert.False(filters.Has("played"), "一个下拉只装得下一个答案");
 
-            Assert.True(filters.Select(field, field.ChoicesFor(null)[0]));
+            Assert.True(filters.Select(field, field.ChoicesFor(EmbySortPreset.Movie)[0]));
             Assert.True(filters.IsBlank, "选回「全部」就是把这一行关掉");
             Assert.Equal("全部", filters.Choice(field).Label);
         });

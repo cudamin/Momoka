@@ -46,6 +46,34 @@ public static class LibrarySortCatalog
         return [.. options.OrderBy(option => option.Label, StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// 表格列头可点排序时这一列发出的 <c>SortBy</c>（Emby 4.10.3.0 <c>baseitemcontroller.js</c> 的
+    /// <c>getColumns</c> 里各列的 <c>sortBy</c>）。类型、标签、工作室、标语、概要与「集号」
+    /// （<c>EpisodeNumber</c>，网页端 <c>sortBy: null</c>）不可点，返回 null。
+    /// </summary>
+    public static string? ColumnSortBy(LibraryField field) => field switch
+    {
+        LibraryField.Title => EmbySortBy.Name,
+        LibraryField.SeriesName => EpisodeOrder,
+        LibraryField.Filename => Filename,
+        LibraryField.CommunityRating => EmbySortBy.Rating,
+        LibraryField.CriticRating => "CriticRating,SortName",
+        LibraryField.OfficialRating => "OfficialRating,SortName",
+        LibraryField.ProductionYear => "ProductionYear,SortName",
+        LibraryField.Runtime => "Runtime,SortName",
+        LibraryField.Director => "Director,SortName",
+        LibraryField.PremiereDate => EmbySortBy.ReleaseDate,
+        LibraryField.DateCreated => EmbySortBy.DateAdded,
+        LibraryField.Container => "Container,SortName",
+        LibraryField.Resolution => "Resolution,SortName",
+        LibraryField.Bitrate => "TotalBitrate,SortName",
+        LibraryField.FileSize => "Size,SortName",
+        LibraryField.VideoCodec => "VideoCodec,SortName",
+        LibraryField.Framerate => "Framerate,SortName",
+        LibraryField.AudioCodec => "AudioCodec,SortName",
+        _ => null
+    };
+
     public static EmbySortOption Default(string? collectionType, LibrarySection section) =>
         section is LibrarySection.Episodes or LibrarySection.Folders
             ? For(collectionType, section).First(option => option.Value ==

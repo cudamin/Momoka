@@ -6,7 +6,13 @@ public enum LibrarySection
 
     /// <summary>Jellyfin's 合集 tab: the BoxSets contained in this library. Added at the end so the stored
     /// numeric values of the existing tabs do not move.</summary>
-    Collections
+    Collections,
+
+    /// <summary>
+    /// Emby 的「播放列表」分区（<c>dashboard-ui/videos/videos.js</c> 的 <c>playlists</c> 签，仅当库根
+    /// <c>Subviews</c> 含 <c>playlists</c>；4.10.3.0 的混合内容库就是这一种）。加在末尾，旧存档的数值不动。
+    /// </summary>
+    Playlists
 }
 
 /// <summary>
@@ -49,39 +55,57 @@ public static class LibraryBrowse
     public const int ChunkSize = 30;
 
     /// <summary>
-    /// 这个库的分类栏，按网页端的顺序。**三套名单互不通用**：电影库没有「合集」，混合内容库没有推荐、
-    /// 预告与收藏，电视剧库也没有「合集」。名单照用户给的网页截图定，不因为别的库有这一项就补进来 ——
-    /// 补一项就是给这一页装一个网页端没有的分区。
+    /// 这个库的分类栏，按网页端的顺序。
+    /// <para>
+    /// Emby 4.10.3.0 的签单以库根条目的 <c>Subviews</c> 为准 —— <c>tv/tv.js</c> 的 <c>TVView.getTabs</c>
+    /// 与 <c>videos/videos.js</c> 的 <c>HomeVideosView.getTabs</c> 都拿 <c>subviews.includes(名称)</c>
+    /// 开关每一项（<c>collections</c>、<c>playlists</c>、<c>genres</c>、<c>studios</c>、<c>episodes</c>…）。
+    /// 实服 4.10.3.0 的电视剧库带 <c>collections</c>、混合内容库带 <c>playlists</c> 与 <c>collections</c>。
+    /// 拿不到 <c>Subviews</c>（别的服务器、离线假数据、读取失败）时退回按库类型的固定名单，不让签栏空着。
+    /// </para>
+    /// <para>
+    /// Jellyfin Web 的签单是另一份（<see cref="JellyfinLibrary.Sections"/>），飞牛与 Plex 只有「内容」一项。
+    /// </para>
     /// </summary>
-    public static IReadOnlyList<LibrarySectionEntry> Sections(string? collectionType, MediaServerKind serverKind)
+    public static IReadOnlyList<LibrarySectionEntry> Sections(string? collectionType, MediaServerKind serverKind,
+        IReadOnlyCollection<string>? subviews = null)
     {
         // Jellyfin Web's tabs are their own list (合集 on movies, no 收藏/文件夹 on series). Keeping this
         // branch ahead of the Emby list is what stops a Jellyfin-only tab from leaking into Emby and
         // vice versa.
         if (serverKind == MediaServerKind.Jellyfin) return JellyfinLibrary.Sections(collectionType);
 
-        List<LibrarySectionEntry> entries = collectionType switch
+        List<LibrarySectionEntry> entries;
+        if (serverKind == MediaServerKind.Emby && subviews is { Count: > 0 })
         {
-            "movies" =>
-            [
-                new(LibrarySection.Items, "影片"), new(LibrarySection.Recommended, "推荐"),
-                new(LibrarySection.Trailers, "预告片"), new(LibrarySection.Genres, "类型"),
-                new(LibrarySection.Favorites, "收藏"), new(LibrarySection.Folders, "文件夹")
-            ],
-            "tvshows" =>
-            [
-                new(LibrarySection.Items, "节目"), new(LibrarySection.Recommended, "推荐"),
-                new(LibrarySection.Upcoming, "预告"), new(LibrarySection.Favorites, "收藏"),
-                new(LibrarySection.Genres, "类型"), new(LibrarySection.Studios, "播出平台"),
-                new(LibrarySection.Episodes, "集"), new(LibrarySection.Folders, "文件夹")
-            ],
-            "mixed" =>
-            [
-                new(LibrarySection.Items, "电影和节目"), new(LibrarySection.Genres, "类型"),
-                new(LibrarySection.Folders, "文件夹")
-            ],
-            _ => []
-        };
+            entries = EmbySections(collectionType, subviews);
+        }
+        else
+        {
+            entries = collectionType switch
+            {
+                "movies" =>
+                [
+                    new(LibrarySection.Items, "影片"), new(LibrarySection.Recommended, "推荐"),
+                    new(LibrarySection.Trailers, "预告片"), new(LibrarySection.Genres, "类型"),
+                    new(LibrarySection.Favorites, "收藏"), new(LibrarySection.Folders, "文件夹")
+                ],
+                "tvshows" =>
+                [
+                    new(LibrarySection.Items, "节目"), new(LibrarySection.Recommended, "推荐"),
+                    new(LibrarySection.Upcoming, "预告"), new(LibrarySection.Favorites, "收藏"),
+                    new(LibrarySection.Genres, "类型"), new(LibrarySection.Studios, "播出平台"),
+                    new(LibrarySection.Episodes, "集"), new(LibrarySection.Folders, "文件夹")
+                ],
+                "mixed" =>
+                [
+                    new(LibrarySection.Items, "电影和节目"), new(LibrarySection.Genres, "类型"),
+                    new(LibrarySection.Folders, "文件夹")
+                ],
+                _ => []
+            };
+        }
+
         // Other adapters don't implement the named indexes or physical folder hierarchy.
         // 飞牛只留「内容」一项：它的库页不摆分区签（官网页端也没有），库根进来时分区恒为 Items，
         // 留「收藏」只会是一份没有出口的配置 —— 收藏入口在标题栏收藏页、详情页与卡片菜单那边。
@@ -92,6 +116,54 @@ public static class LibraryBrowse
             MediaServerKind.Plex => entry.Section == LibrarySection.Items,
             _ => entry.Section == LibrarySection.Items
         })];
+    }
+
+    /// <summary>
+    /// 按库根 <c>Subviews</c> 得到 Emby 的签单，顺序逐项照 <c>videos.js</c> / <c>tv.js</c> 的
+    /// <c>getTabs</c>：<c>enabled</c> 为假的签在 <c>tabbedview.js</c> 里不进签栏，因此这里直接不列。
+    /// <para>
+    /// 默认开的签（没有任何 <c>subviews</c> 条件）：电视剧的 推荐 / 预告 / 收藏 / 文件夹，电影与混合的
+    /// 文件夹；电影专属的 推荐 / 预告片 / 收藏 看 <c>CollectionType==="movies"</c>。
+    /// </para>
+    /// </summary>
+    private static List<LibrarySectionEntry> EmbySections(string? collectionType, IReadOnlyCollection<string> subviews)
+    {
+        bool Has(string name) => subviews.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+        if (collectionType == "tvshows")
+        {
+            var list = new List<LibrarySectionEntry>();
+            if (Has("series")) list.Add(new(LibrarySection.Items, "节目"));
+            list.Add(new(LibrarySection.Recommended, "推荐"));
+            list.Add(new(LibrarySection.Upcoming, "预告"));
+            list.Add(new(LibrarySection.Favorites, "收藏"));
+            if (Has("collections")) list.Add(new(LibrarySection.Collections, "合集"));
+            if (Has("genres")) list.Add(new(LibrarySection.Genres, "类型"));
+            if (Has("studios")) list.Add(new(LibrarySection.Studios, "播出平台"));
+            if (Has("episodes")) list.Add(new(LibrarySection.Episodes, "集"));
+            list.Add(new(LibrarySection.Folders, "文件夹"));
+            return list;
+        }
+
+        // movies 与 mixed 都走 videos.js 的 HomeVideosView.getTabs。
+        var entries = new List<LibrarySectionEntry>();
+        var movies = Has("movies");
+        var series = Has("series");
+        if (collectionType == "movies" || movies)
+            entries.Add(new(LibrarySection.Items, collectionType == "movies" ? "影片" : "电影和节目"));
+        else if (series)
+            entries.Add(new(LibrarySection.Items, "电影和节目"));
+        if (collectionType == "movies")
+        {
+            entries.Add(new(LibrarySection.Recommended, "推荐"));
+            entries.Add(new(LibrarySection.Trailers, "预告片"));
+        }
+        if (Has("playlists")) entries.Add(new(LibrarySection.Playlists, "播放列表"));
+        if (Has("collections")) entries.Add(new(LibrarySection.Collections, "合集"));
+        if (Has("genres")) entries.Add(new(LibrarySection.Genres, "类型"));
+        if (collectionType == "movies") entries.Add(new(LibrarySection.Favorites, "收藏"));
+        entries.Add(new(LibrarySection.Folders, "文件夹"));
+        return entries;
     }
 
     /// <summary>
@@ -132,7 +204,7 @@ public static class LibraryBrowse
         // 电影库的「预告片」在网页端用电影那份排序菜单（十九条），不是 Trailer 类型那份。
         LibrarySection.Trailers => EmbySortPreset.ForCollection(collectionType),
         LibrarySection.Collections => EmbySortPreset.BoxSet,
-        LibrarySection.Folders => null,
+        LibrarySection.Folders or LibrarySection.Playlists => null,
         _ => EmbySortPreset.ForCollection(collectionType)
     };
 
@@ -145,22 +217,29 @@ public static class LibraryBrowse
     {
         LibrarySection.Trailers => EmbySortPreset.Trailer,
         LibrarySection.Episodes or LibrarySection.Upcoming => EmbySortPreset.Episode,
-        LibrarySection.Collections or LibrarySection.Folders => null,
+        LibrarySection.Collections or LibrarySection.Folders or LibrarySection.Playlists => null,
+        // 4.10.3.0 的多类型页 getDisplayPreset() 返回 null（getDisplayItemTypes 在类型多于一种时返回
+        // 多种，getDisplayPreset 只在单一类型或空类型时给出字符串）。null 预设拿的是字段表里 "" 那一行。
         LibrarySection.Items or LibrarySection.Genres or LibrarySection.Studios when collectionType == "mixed"
-            => EmbySortPreset.Mixed,
+            => null,
         _ => EmbySortPreset.ForCollection(collectionType)
     };
 
     public static ItemQuery Query(string collectionType, string parentId, LibrarySection section,
         int start, int limit, string sort, bool descending, ItemFilters filters, string? group = null,
-        LibraryDisplay? display = null)
+        LibraryDisplay? display = null, string? groupId = null, DateTimeOffset? now = null,
+        MediaServerKind serverKind = MediaServerKind.Emby)
     {
         if (section == LibrarySection.Upcoming) return LibraryUpcoming.Query(parentId, start, limit);
         var index = IsIndex(section, group);
         var indexKind = IndexKind(section, group);
+        var emby = serverKind == MediaServerKind.Emby;
+        // 预告片那一签是网页端的 TrailersTab：isGlobalQuery 为真，不挂 ParentId，只问近 180 天首映的
+        // Trailer（videos/trailers.js：MinPremiereDate = Date.now() - 15552e6，即 180 天）。
+        var globalTrailers = emby && section == LibrarySection.Trailers;
         return new ItemQuery
         {
-            ParentId = parentId,
+            ParentId = globalTrailers ? null : parentId,
             Recursive = section != LibrarySection.Folders,
             // 只问这一面墙要画的字段。导演要 People、概要要 Overview，勾上才要，没勾就不必替每一页
             // 多拖几十 KB；一条都没勾时退回列表的底座（图、年份、类型）。别的页独有的字段（文件夹页的
@@ -175,12 +254,24 @@ public static class LibraryBrowse
             // 发过去只会被丢掉，所以那一支明确不谈这件事。合集页列的就是合集本身，也没有再分组的说法。
             GroupItemsIntoCollections = display is null || section is LibrarySection.Recommended or LibrarySection.Collections
                 ? null : display.GroupIntoCollections,
+            ExcludeLocationTypes = emby && section == LibrarySection.Episodes ? "Virtual" : null,
+            MinPremiereDate = globalTrailers
+                ? (now ?? DateTimeOffset.UtcNow).AddDays(-180).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+                    System.Globalization.CultureInfo.InvariantCulture)
+                : null,
             IncludeItemTypes = section switch
             {
                 LibrarySection.Episodes => [EmbyItemType.Episode],
                 LibrarySection.Trailers => [EmbyItemType.Trailer],
                 LibrarySection.Collections => [EmbyItemType.BoxSet],
+                LibrarySection.Playlists => [EmbyItemType.Playlist],
                 LibrarySection.Folders => [],
+                // 4.10.3.0 网页端的 IncludeItemTypes 只写这一格要画的两种条目（listcontroller.js
+                // getQueryIncludeItemTypes → getDisplayItemTypes），混合库的「类型」索引页则不带任何
+                // 类型（getGenres 只拿 ParentId/Recursive）。电影/剧/混合三种库收窄，其余库与别的后端保持原样。
+                _ when emby && collectionType == "movies" => [EmbyItemType.Movie],
+                _ when emby && collectionType == "mixed" => index ? [] : [EmbyItemType.Movie, EmbyItemType.Series],
+                _ when emby && collectionType == "tvshows" => [EmbyItemType.Series],
                 // 「电影和节目」是同一格里并排的两种条目；电影库与电视剧库各自只要自己那一类。
                 _ => collectionType switch
                 {
@@ -194,19 +285,27 @@ public static class LibraryBrowse
             StartIndex = start,
             Limit = limit,
             IsFavorite = section == LibrarySection.Favorites,
+            // 下钻的固定条件按网页端发 id（item.id → GenreIds / StudioIds），名称只在没有 id
+            // （旧存档、跨库题材页等只知名字的入口）时退回名称键。
             Genre = section == LibrarySection.Genres ? group : null,
+            GenreId = emby && section == LibrarySection.Genres && group is not null ? groupId : null,
             Studio = section == LibrarySection.Studios ? group : null,
-            Filters = index || section == LibrarySection.Collections ? new ItemFilters() : filters.Clone()
+            StudioId = emby && section == LibrarySection.Studios && group is not null ? groupId : null,
+            Filters = index || section is LibrarySection.Collections or LibrarySection.Playlists
+                ? new ItemFilters() : filters.Clone()
         };
     }
 
-    public static string Path(LibrarySection section, string? group, string userId) => section switch
-    {
-        LibrarySection.Recommended => $"Users/{userId}/Suggestions",
-        LibrarySection.Trailers => "Trailers",
-        LibrarySection.Upcoming => "Shows/Upcoming",
-        LibrarySection.Genres when group is null => "Genres",
-        LibrarySection.Studios when group is null => "Studios",
-        _ => $"Users/{userId}/Items"
-    };
+    public static string Path(LibrarySection section, string? group, string userId,
+        MediaServerKind serverKind = MediaServerKind.Emby) => section switch
+        {
+            LibrarySection.Recommended => $"Users/{userId}/Suggestions",
+            LibrarySection.Upcoming => "Shows/Upcoming",
+            // 只有 Emby 的预告片签改成全域 Items 查询（TrailersTab.isGlobalQuery，审计 D6）；
+            // Jellyfin Web 的预告片仍走它自己的 /Trailers 端点。
+            LibrarySection.Trailers when serverKind != MediaServerKind.Emby => "Trailers",
+            LibrarySection.Genres when group is null => "Genres",
+            LibrarySection.Studios when group is null => "Studios",
+            _ => $"Users/{userId}/Items"
+        };
 }

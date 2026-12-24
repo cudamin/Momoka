@@ -15,7 +15,10 @@ internal static class LibraryUpcomingTests
             Assert.Equal(LibrarySection.Upcoming, LibraryBrowse.Sections("tvshows", MediaServerKind.Emby).Single(entry => entry.Label == "预告").Section);
             Assert.Equal(LibrarySection.Trailers, LibraryBrowse.Sections("movies", MediaServerKind.Emby).Single(entry => entry.Label == "预告片").Section);
             Assert.Equal("Shows/Upcoming", LibraryBrowse.Path(LibrarySection.Upcoming, null, "user"));
-            Assert.Equal("Trailers", LibraryBrowse.Path(LibrarySection.Trailers, null, "user"));
+            // Emby 4.10.3.0 的 TrailersTab 是全域 Items 查询（不挂 ParentId，带 MinPremiereDate）；
+            // Jellyfin 的预告片仍走它自己的 /Trailers 端点。
+            Assert.Equal("Users/user/Items", LibraryBrowse.Path(LibrarySection.Trailers, null, "user"));
+            Assert.Equal("Trailers", LibraryBrowse.Path(LibrarySection.Trailers, null, "user", MediaServerKind.Jellyfin));
             Assert.False(LibraryBrowse.Sections("movies", MediaServerKind.Emby).Any(entry => entry.Section == LibrarySection.Upcoming));
         });
         Test("电视预告：关闭日期显示也保留分组字段且不混入库筛选", () =>
