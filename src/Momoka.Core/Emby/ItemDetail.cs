@@ -893,6 +893,7 @@ public static class ItemDetail
                 Name = person.Name,
                 Type = EmbyItemType.Person,
                 IsStub = true,
+                FnNasTrimId = person.FnNasTrimId,
                 PlexRelation = person.PlexRelation,
                 IsDisplayOnly = person.DisplayWithoutIdentity && person.PlexRelation is null
             };

@@ -657,6 +657,9 @@ public sealed class EmbyPerson
     /// <summary>Image cache tag for the portrait; null when the server holds no photo.</summary>
     public string? PrimaryImageTag { get; set; }
 
+    /// <summary>飞牛人员行上的 <c>trim_id</c>；有值时人物卡才给「刷新元数据」（官方 canRefreshMetadata）。</summary>
+    public string? FnNasTrimId { get; set; }
+
     /// <summary>What a portrait card shows under the name: the character, else the credit.</summary>
     [JsonIgnore]
     public string Credit => Role is { Length: > 0 } role ? role.Trim() : CreditName(Type);
@@ -986,6 +989,18 @@ public sealed class EmbyItem
     /// 是否出现（<c>!!trimId</c>）。它不是 TMDB／IMDb 号，不能写进 <see cref="ProviderIds"/> 当外部 ID 用。
     /// </summary>
     public string? FnNasTrimId { get; set; }
+
+    /// <summary>
+    /// 飞牛「其他」库（<c>category=Others</c> → <c>homevideos</c>）里的条目：官方 <c>canRescrap</c>
+    /// 排除该库，不摆「手动匹配影片」。
+    /// </summary>
+    public bool FnNasOtherLibrary { get; set; }
+
+    /// <summary>
+    /// 飞牛「其他」库的库卡或库根列表页条目：官方 <c>canDelete</c> 在这些位置不给删除
+    /// （文件夹下钻 <c>depth&gt;1</c> 与详情页照常）。由适配器按查询上下文写入，不是服务端字段。
+    /// </summary>
+    public bool FnNasDeleteBlocked { get; set; }
 
     /// <summary>
     /// 列表响应自带的画质档位（飞牛 <c>media_stream.resolutions</c>，如 <c>1080p</c> / <c>4k</c>）。

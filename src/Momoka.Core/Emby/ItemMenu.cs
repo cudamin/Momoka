@@ -71,6 +71,15 @@ public enum ItemCommand
     /// <summary>编辑库封面：飞牛媒体库卡片的 mdb/getPoster + image/temp/upload + mdb/setPoster。</summary>
     FnNasLibraryPoster,
 
+    /// <summary>管理剧集：飞牛季卡片的官方弹窗（批量改季/集号与批量删除）。</summary>
+    FnNasManageEpisodes,
+
+    /// <summary>库文件视图：飞牛媒体库卡片的 fileViewAdmin 文件清单。</summary>
+    FnNasLibraryFiles,
+
+    /// <summary>库设置：从飞牛媒体库卡片直达设置页的该库编辑。</summary>
+    FnNasLibrarySettings,
+
     RefreshMetadata,
 
     ScanLibrary,
@@ -215,7 +224,8 @@ public static class ItemMenu
             ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
             ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
                 or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch
-                or ItemCommand.FnNasLibraryPoster => IsAdministrator(permissions),
+                or ItemCommand.FnNasLibraryPoster or ItemCommand.FnNasManageEpisodes
+                or ItemCommand.FnNasLibraryFiles or ItemCommand.FnNasLibrarySettings => IsAdministrator(permissions),
             _ => true
         };
     /// <summary>
@@ -292,6 +302,7 @@ public static class ItemMenu
             or ItemCommand.ManageVersions or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch or ItemCommand.Subtitles
             or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata or ItemCommand.Delete
             or ItemCommand.ScanLibrary or ItemCommand.FnNasLibraryPoster or ItemCommand.RestartPlay
+            or ItemCommand.FnNasManageEpisodes or ItemCommand.FnNasLibraryFiles or ItemCommand.FnNasLibrarySettings
             or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
         if (plex) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
             or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
@@ -313,18 +324,27 @@ public static class ItemMenu
 
     /// <summary>
     /// 飞牛的「更多」管理段照官方 0.9.8 的 <c>Dq</c> 权限函数与 <c>Eq</c> 分组排：
-    /// [管理版本, 手动匹配影片, 解除匹配影片] ｜ [刷新元数据, 编辑元数据] ｜ [删除]。
+    /// [管理剧集, 管理版本, 手动匹配影片, 解除匹配影片] ｜ [刷新元数据, 编辑元数据] ｜ [删除]。
     /// 条目自己的播放／已看／收藏仍排在它们前面；字幕入口（文件可播时）不属于官方管理组，放在最前。
     /// <para>
-    /// 管理版本与解除匹配要求条目已刮削（<c>trim_id</c> 非空）；手动匹配、刷新、编辑只落在
-    /// 电影／剧／文件夹／视频上；季只有删除（官方的「管理剧集」弹窗尚未实现，见 docs/飞牛影视-更多菜单对照.md）。
+    /// 管理剧集只落在季上；管理版本与解除匹配要求条目已刮削（<c>trim_id</c> 非空）；手动匹配、刷新、编辑
+    /// 只落在电影／剧／文件夹／视频上；人物只有刷新（要求 <c>trim_id</c>）与编辑。官方 <c>canRescrap</c>
+    /// 排除「其他」库，<c>canDelete</c> 在「其他」库的库卡/库根列表页也不给（文件夹下钻与详情页照常）。
     /// 全部管理项都先看 <c>isAdmin</c>：普通用户只剩状态行与字幕入口。
     /// </para>
     /// </summary>
     private static List<ItemMenuEntry> FnNasManagement(EmbyItem item, ItemMenuPermissions permissions)
     {
         if (item.Type == EmbyItemType.CollectionFolder) return FnNasLibraryManagement(permissions);
-        if (item.Type == EmbyItemType.Person) return [];
+        if (item.Type == EmbyItemType.Person)
+        {
+            if (!IsAdministrator(permissions)) return [];
+            var personRows = new List<ItemMenuEntry>(2);
+            // 官方 canRefreshMetadata 对人物要求 trim_id 非空；canEditMetadata 只要是管理员即可。
+            if (!string.IsNullOrWhiteSpace(item.FnNasTrimId)) personRows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
+            personRows.Add(new(ItemCommand.EditMetadata, "编辑元数据"));
+            return personRows;
+        }
 
         var rows = new List<ItemMenuEntry>(8);
         // 字幕挂在文件上；它不属于官方 Dq 那几组管理项，普通用户也照旧可用。
@@ -333,6 +353,7 @@ public static class ItemMenu
         if (!IsAdministrator(permissions)) return rows;
 
         var type = item.Type;
+        var season = type == EmbyItemType.Season;
         var movie = type == EmbyItemType.Movie;
         var series = type == EmbyItemType.Series;
         var episode = type == EmbyItemType.Episode;
@@ -340,8 +361,12 @@ public static class ItemMenu
         var video = type == EmbyItemType.Video;
         // trim_id 是官方 canManageVersions / canUnscrap 的前置条件（!!trimId）。
         var scraped = !string.IsNullOrWhiteSpace(item.FnNasTrimId);
+        // 官方 canRescrap 排除「其他」库（LT(library)）；canDelete 在「其他」库的库卡/库根列表页也不给。
+        var otherLibrary = item.FnNasOtherLibrary;
         // 飞牛服务端没有 CanDeleteContent 这一位；Momoka 账号若明确说不能删（策略/降权），仍照旧收起删除类入口。
         var canDelete = CanDelete(permissions);
+        // 官方 canDelete 在「其他」库的库卡/库根列表页不给；这只影响删除与移出，不影响管理版本（只看 isAdmin+trimId）。
+        var deleteAllowed = canDelete && !item.FnNasDeleteBlocked;
 
         void Group(Action fill)
         {
@@ -350,11 +375,12 @@ public static class ItemMenu
             if (rows.Count > start && start > 0) rows.Insert(start, ItemMenuEntry.Rule);
         }
 
-        // 组一照官方 Eq：管理版本 ｜ 手动匹配 ｜ 解除匹配。
+        // 组一照官方 Eq：管理剧集 ｜ 管理版本 ｜ 手动匹配 ｜ 解除匹配。
         Group(() =>
         {
+            if (season) rows.Add(new(ItemCommand.FnNasManageEpisodes, "管理剧集"));
             if ((movie || episode) && scraped && canDelete) rows.Add(new(ItemCommand.ManageVersions, "管理版本"));
-            if (movie || series || folder || video) rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
+            if ((movie || series || folder || video) && !otherLibrary) rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
             if ((movie || series) && scraped) rows.Add(new(ItemCommand.FnNasUnmatch, "解除匹配影片"));
         });
         // 组二：刷新与编辑元数据（电影、剧、文件夹、视频）。
@@ -367,7 +393,7 @@ public static class ItemMenu
         // 组三：删除。官方删除确认里另给「仅移出」；Momoka 保留独立的「移出媒体库…」入口（仅文件）。
         Group(() =>
         {
-            if (!canDelete) return;
+            if (!deleteAllowed) return;
             // 「移出媒体库…」只在账号明确是管理员时出现（Allows 同一条判据），未知权限不猜。
             if (IsFile(item) && permissions.IsAdministrator == true) rows.Add(new(ItemCommand.RemoveFromLibrary, "移出媒体库…"));
             rows.Add(new(ItemCommand.Delete, "删除"));
@@ -377,15 +403,16 @@ public static class ItemMenu
 
     /// <summary>
     /// 媒体库卡片的管理项，照官方 0.9.8 的库卡菜单 <c>Gq</c>（管理员、非直播）：
-    /// 扫描媒体库 → 刷新元数据 → 库文件视图 → 编辑库封面 → 库设置。Momoka 已接扫描、刷新与编辑库封面；
-    /// 库文件视图与库设置直达仍留在设置页（见 docs/飞牛影视-更多菜单对照.md）。非管理员照官方给空。
+    /// 扫描媒体库 → 刷新元数据 → 库文件视图 → 编辑库封面 → 库设置。非管理员照官方给空。
     /// </summary>
     private static List<ItemMenuEntry> FnNasLibraryManagement(ItemMenuPermissions permissions) =>
         IsAdministrator(permissions)
             ? [
                 new(ItemCommand.ScanLibrary, "扫描媒体库"),
                 new(ItemCommand.RefreshMetadata, "刷新元数据"),
-                new(ItemCommand.FnNasLibraryPoster, "编辑库封面…")
+                new(ItemCommand.FnNasLibraryFiles, "库文件视图"),
+                new(ItemCommand.FnNasLibraryPoster, "编辑库封面…"),
+                new(ItemCommand.FnNasLibrarySettings, "库设置")
             ]
             : [];
 

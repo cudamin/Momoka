@@ -558,7 +558,7 @@ internal static class ItemMenuTests
             Assert.Contains("编辑元数据…", labels);
         });
 
-        Test("更多菜单：飞牛人物没有收藏，因为 person_guid 不是可收藏的媒体条目", () =>
+        Test("更多菜单：飞牛人物没有收藏，管理员可编辑元数据，无 trim_id 时不给刷新", () =>
         {
             var labels = string.Join(" | ", ItemMenu.For(new EmbyItem { Id = "p1", Type = EmbyItemType.Person }, fnNas: true)
                 .Where(row => !row.IsRule)
@@ -566,7 +566,13 @@ internal static class ItemMenuTests
 
             Assert.Contains("打开", labels);
             Assert.DoesNotContain("收藏", labels);
-            Assert.DoesNotContain("编辑元数据", labels);
+            Assert.Contains("编辑元数据", labels);
+            Assert.DoesNotContain("刷新元数据", labels);
+
+            var matched = string.Join(" | ", ItemMenu.For(new EmbyItem { Id = "p1", Type = EmbyItemType.Person, FnNasTrimId = "trim-1" }, fnNas: true)
+                .Where(row => !row.IsRule)
+                .Select(row => row.Label));
+            Assert.Contains("刷新元数据", matched);
         });
 
         Test("更多菜单：单集上多一条「打开所属剧集」，电影上没有", () =>

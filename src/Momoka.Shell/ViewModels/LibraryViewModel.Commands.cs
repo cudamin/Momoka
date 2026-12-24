@@ -640,6 +640,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             IncludeItemTypes = types,
             // 飞牛文件夹下钻页发 parent_guid 取直接子项；库根仍发 ancestor_guid。
             FnNasDirectChildren = IsFolderDrillDown,
+            // 「其他」库上下文：菜单按官方 canRescrap/canDelete 判据收起入口。
+            FnNasOtherLibrary = UsesNativeLayout && request.FnNasOtherLibrary,
             SortBy = SortKey,
             Descending = SortDescending,
             StartIndex = start,

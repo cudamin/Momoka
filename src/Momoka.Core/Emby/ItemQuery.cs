@@ -266,6 +266,12 @@ public sealed class ItemQuery
     /// </summary>
     public bool FnNasDirectChildren { get; init; }
 
+    /// <summary>
+    /// 飞牛当前查询属于「其他」库（<c>homevideos</c>）：适配器据此给结果条目打上官方菜单所需的
+    /// 库分类上下文（<see cref="EmbyItem.FnNasOtherLibrary"/> 与 <see cref="EmbyItem.FnNasDeleteBlocked"/>）。
+    /// </summary>
+    public bool FnNasOtherLibrary { get; init; }
+
     /// <summary>"Video" restricts a recursive search to things that can actually be played.</summary>
     public string? MediaTypes { get; init; }
 

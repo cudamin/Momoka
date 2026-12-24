@@ -134,6 +134,7 @@ public sealed partial class FnNasMediaAdapter(FnNasClient client, FnNasConnectio
             ? await client.GetFavoritesAsync(connection, request, ct).ConfigureAwait(false)
             : await client.GetItemsAsync(connection, request, ct).ConfigureAwait(false);
         var values = Objects(response, "list").Select(MapItem).ToList();
+        ApplyQueryContext(values, query);
         var total = Integer(response, "total") ?? values.Count;
         Log.Debug("fnnas", $"item/list {request.ToJsonString()} -> total={total} list={values.Count}");
         var offset = Math.Max(0, query.StartIndex) % Math.Max(1, query.Limit);
@@ -144,8 +145,23 @@ public sealed partial class FnNasMediaAdapter(FnNasClient client, FnNasConnectio
                 ? await client.GetFavoritesAsync(connection, request, ct).ConfigureAwait(false)
                 : await client.GetItemsAsync(connection, request, ct).ConfigureAwait(false);
             values.AddRange(Objects(next, "list").Select(MapItem));
+            ApplyQueryContext(values, query);
         }
         return new ItemsResult { Items = values.Skip(offset).Take(Math.Max(0, query.Limit)).ToList(), TotalRecordCount = total };
+    }
+
+    /// <summary>
+    /// 给「其他」库查询的结果补上官方菜单判据需要的上下文：<c>canRescrap</c> 排除整个库；
+    /// <c>canDelete</c> 只在库根列表页收起，文件夹下钻（<c>parent_guid</c>，depth&gt;1）照常给。
+    /// </summary>
+    private static void ApplyQueryContext(IEnumerable<EmbyItem> values, ItemQuery query)
+    {
+        if (!query.FnNasOtherLibrary) return;
+        foreach (var item in values)
+        {
+            item.FnNasOtherLibrary = true;
+            item.FnNasDeleteBlocked = !query.FnNasDirectChildren;
+        }
     }
 
     public async Task<List<EmbyItem>> GetLatestAsync(string? parentId, int limit, string? types, CancellationToken ct) =>

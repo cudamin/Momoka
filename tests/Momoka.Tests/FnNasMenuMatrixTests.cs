@@ -15,7 +15,8 @@ internal static class FnNasMenuMatrixTests
     [
         ItemCommand.Subtitles, ItemCommand.ManageVersions, ItemCommand.FnNasMatch, ItemCommand.FnNasUnmatch,
         ItemCommand.RefreshMetadata, ItemCommand.EditMetadata, ItemCommand.RemoveFromLibrary, ItemCommand.Delete,
-        ItemCommand.ScanLibrary, ItemCommand.FnNasLibraryPoster
+        ItemCommand.ScanLibrary, ItemCommand.FnNasLibraryPoster, ItemCommand.FnNasManageEpisodes,
+        ItemCommand.FnNasLibraryFiles, ItemCommand.FnNasLibrarySettings
     ];
 
     public static void Register()
@@ -33,8 +34,9 @@ internal static class FnNasMenuMatrixTests
                 "手动匹配影片, 解除匹配影片 | 刷新元数据, 编辑元数据 | 删除");
             AssertMenu(Item(EmbyItemType.Series), admin,
                 "手动匹配影片 | 刷新元数据, 编辑元数据 | 删除");
-            // 官方季菜单应有「管理剧集」（canManageEpisodes）；Momoka 尚未实现该弹窗，矩阵记为缺失。
-            AssertMenu(Item(EmbyItemType.Season), admin, "删除");
+            // 官方季菜单首位「管理剧集」（canManageEpisodes）。
+            AssertMenu(Item(EmbyItemType.Season), admin, "管理剧集 | 删除");
+            AssertMenu(Item(EmbyItemType.Season, "trim-1"), admin, "管理剧集 | 删除");
             AssertMenu(Item(EmbyItemType.Episode, "trim-1"), admin,
                 "管理字幕… | 管理版本 | 移出媒体库…, 删除");
             AssertMenu(Item(EmbyItemType.Episode), admin,
@@ -44,8 +46,10 @@ internal static class FnNasMenuMatrixTests
             AssertMenu(Item(EmbyItemType.Folder), admin,
                 "手动匹配影片 | 刷新元数据, 编辑元数据 | 删除");
             AssertMenu(Item(EmbyItemType.CollectionFolder), admin,
-                "扫描媒体库, 刷新元数据, 编辑库封面…");
-            AssertMenu(Item(EmbyItemType.Person), admin, "");
+                "扫描媒体库, 刷新元数据, 库文件视图, 编辑库封面…, 库设置");
+            // 人物：管理员可编辑元数据；刷新元数据要求 trim_id（官方 canRefreshMetadata）。
+            AssertMenu(Item(EmbyItemType.Person), admin, "编辑元数据");
+            AssertMenu(Item(EmbyItemType.Person, "trim-1"), admin, "刷新元数据, 编辑元数据");
 
             // 普通用户照官方 Dq 只留字幕（文件）与条目自己的状态行，管理项全收起。
             AssertMenu(Item(EmbyItemType.Movie, "trim-1"), plain, "管理字幕…");
@@ -53,12 +57,41 @@ internal static class FnNasMenuMatrixTests
             AssertMenu(Item(EmbyItemType.Video), plain, "管理字幕…");
             AssertMenu(Item(EmbyItemType.Series, "trim-1"), plain, "");
             AssertMenu(Item(EmbyItemType.Season), plain, "");
+            AssertMenu(Item(EmbyItemType.Person, "trim-1"), plain, "");
             AssertMenu(Item(EmbyItemType.Folder), plain, "");
             AssertMenu(Item(EmbyItemType.CollectionFolder), plain, "");
 
             // 明确 CanDeleteContent=false：删除、管理版本、移出媒体库收起；刷新/编辑/匹配照官方仍按 isAdmin。
             AssertMenu(Item(EmbyItemType.Movie, "trim-1"), admin with { CanDeleteContent = false },
                 "管理字幕… | 手动匹配影片, 解除匹配影片 | 刷新元数据, 编辑元数据");
+
+            // 官方 canRescrap 排除「其他」库：不摆「手动匹配影片」。
+            var otherMovie = Item(EmbyItemType.Movie, "trim-1");
+            otherMovie.FnNasOtherLibrary = true;
+            AssertMenu(otherMovie, admin,
+                "管理字幕… | 管理版本, 解除匹配影片 | 刷新元数据, 编辑元数据 | 移出媒体库…, 删除");
+            var otherVideo = Item(EmbyItemType.Video);
+            otherVideo.FnNasOtherLibrary = true;
+            AssertMenu(otherVideo, admin,
+                "管理字幕… | 刷新元数据, 编辑元数据 | 移出媒体库…, 删除");
+            var otherFolder = Item(EmbyItemType.Folder);
+            otherFolder.FnNasOtherLibrary = true;
+            AssertMenu(otherFolder, admin, "刷新元数据, 编辑元数据 | 删除");
+
+            // 官方 canDelete 在「其他」库库卡/库根列表页不给（FnNasDeleteBlocked）：删除与移出媒体库收起。
+            var blockedVideo = Item(EmbyItemType.Video);
+            blockedVideo.FnNasOtherLibrary = true;
+            blockedVideo.FnNasDeleteBlocked = true;
+            AssertMenu(blockedVideo, admin, "管理字幕… | 刷新元数据, 编辑元数据");
+            var blockedFolder = Item(EmbyItemType.Folder);
+            blockedFolder.FnNasOtherLibrary = true;
+            blockedFolder.FnNasDeleteBlocked = true;
+            AssertMenu(blockedFolder, admin, "刷新元数据, 编辑元数据");
+            var blockedEpisode = Item(EmbyItemType.Episode, "trim-1");
+            blockedEpisode.FnNasOtherLibrary = true;
+            blockedEpisode.FnNasDeleteBlocked = true;
+            AssertMenu(blockedEpisode, admin, "管理字幕… | 管理版本");
+            AssertMenu(blockedEpisode, admin with { CanDeleteContent = false }, "管理字幕…");
 
             // 权限未知（默认）：按可用显示，但「移出媒体库…」仍要求明确 IsAdministrator==true（与 Allows 一致）。
             AssertMenu(Item(EmbyItemType.Movie, "trim-1"), default,
@@ -131,7 +164,7 @@ internal static class FnNasMenuMatrixTests
             Assert.True(adminEntries.Any(entry => entry.Command == ItemCommand.Open && entry.Label == "打开"));
             var labels = adminEntries.Where(entry => entry.Command is not null && Managed.Contains(entry.Command.Value))
                 .Select(entry => entry.Label).ToArray();
-            Assert.Equal("扫描媒体库,刷新元数据,编辑库封面…", string.Join(',', labels));
+            Assert.Equal("扫描媒体库,刷新元数据,库文件视图,编辑库封面…,库设置", string.Join(',', labels));
             var plainEntries = ItemMenu.For(library, fnNas: true, permissions: new(IsAdministrator: false));
             Assert.True(plainEntries.Any(entry => entry.Command == ItemCommand.Open));
             Assert.False(plainEntries.Any(entry => entry.Command is not null && Managed.Contains(entry.Command.Value)));
@@ -182,6 +215,17 @@ internal static class FnNasMenuMatrixTests
             Assert.Throws<ArgumentException>(() => FnNasPosterUpload.Validate([1], "a\nb.png"));
             Assert.Throws<ArgumentException>(() => FnNasPosterUpload.Validate(new byte[FnNasPosterUpload.MaxBytes + 1], "cover.jpg"));
             Assert.True(FnNasPosterUpload.Extensions.Contains(".webp"));
+        });
+
+        Test("飞牛适配器：「其他」库卡与查询结果带库分类上下文，文件夹下钻不阻断删除", () =>
+        {
+            var other = FnNasMediaAdapter.Library(new JsonObject { ["guid"] = "lib-other", ["name"] = "其他", ["category"] = "Others" });
+            Assert.Equal("homevideos", other.CollectionType);
+            Assert.True(other.FnNasOtherLibrary);
+            Assert.True(other.FnNasDeleteBlocked);
+            var movies = FnNasMediaAdapter.Library(new JsonObject { ["guid"] = "lib-movies", ["name"] = "电影", ["category"] = "Movie" });
+            Assert.False(movies.FnNasOtherLibrary);
+            Assert.False(movies.FnNasDeleteBlocked);
         });
 
         Test("飞牛适配器：trim_id 进条目字段，空串按未刮削处理", () =>

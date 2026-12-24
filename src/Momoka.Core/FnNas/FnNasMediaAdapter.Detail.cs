@@ -44,7 +44,8 @@ public sealed partial class FnNasMediaAdapter
                     Name = name,
                     Type = job == "Screenplay" ? "Writer" : job,
                     Role = job == "Actor" ? Text(value, "role") : null,
-                    PrimaryImageTag = Text(value, "profile_path")
+                    PrimaryImageTag = Text(value, "profile_path"),
+                    FnNasTrimId = Text(value, "trim_id") is { Length: > 0 } trim ? trim : null
                 });
                 if (result.Count >= ItemDetail.CastLimit) return result;
             }

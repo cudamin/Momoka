@@ -40,6 +40,12 @@ internal sealed record LibraryRequest
     public string? CollectionType { get; init; }
 
     /// <summary>
+    /// 飞牛「其他」库上下文：库根来自库卡的分类，文件夹下钻由 <see cref="Child"/> 一路带下去。
+    /// 只影响飞牛菜单的 canRescrap/canDelete 判据，不改变 Emby/Jellyfin 的查询形状。
+    /// </summary>
+    public bool FnNasOtherLibrary { get; init; }
+
+    /// <summary>
     /// 库根条目的 <c>Subviews</c>（Emby 4.10.3.0）。网页端的签单由它开关（<c>tv/tv.js</c> 的
     /// <c>TVView.getTabs</c>、<c>videos/videos.js</c> 的 <c>HomeVideosView.getTabs</c>）：
     /// 电视剧库带 <c>collections</c> 才有「合集」，混合内容库带 <c>playlists</c> 才有「播放列表」。
@@ -124,6 +130,7 @@ internal sealed record LibraryRequest
         ParentId = view.Id,
         Source = source,
         CollectionType = view.CollectionType,
+        FnNasOtherLibrary = view.FnNasOtherLibrary,
         Subviews = view.Subviews is { Count: > 0 } subviews ? [.. subviews] : null
     };
 
@@ -208,7 +215,11 @@ internal sealed record LibraryRequest
     /// <see cref="CollectionType"/> and <see cref="Tag"/>: below a library root the folder tree is
     /// what the user is walking, and it is no longer any single pane entry's destination.
     /// </summary>
-    public LibraryRequest Child(EmbyItem item) => For(Services, item) with { Source = item.Source ?? Source };
+    public LibraryRequest Child(EmbyItem item) => For(Services, item) with
+    {
+        Source = item.Source ?? Source,
+        FnNasOtherLibrary = item.FnNasOtherLibrary || FnNasOtherLibrary
+    };
 
     /// <summary>
     /// The same thing for a caller that has no request of its own to descend from — the home page, and
@@ -220,7 +231,8 @@ internal sealed record LibraryRequest
         Title = item.Name,
         Source = item.Source,
         ParentId = item.Id,
-        ParentType = item.Type
+        ParentType = item.Type,
+        FnNasOtherLibrary = item.FnNasOtherLibrary
     };
 
     /// <summary>
