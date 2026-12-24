@@ -1486,6 +1486,12 @@
   <data name="FilterPanel_Localization1.Text" xml:space="preserve">
     <value>筛选</value>
   </data>
+  <data name="FilterPanel_FilterFooterClear.Content" xml:space="preserve">
+    <value>清除全部</value>
+  </data>
+  <data name="FilterPanel_FilterFooterDone.Content" xml:space="preserve">
+    <value>完成</value>
+  </data>
   <data name="FnNasLibrariesPage_Localization1.Text" xml:space="preserve">
     <value>媒体库</value>
   </data>

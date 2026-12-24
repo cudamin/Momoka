@@ -924,7 +924,7 @@ internal static class EmbyTests
 
             Assert.Equal(EmbyFilterBy.Lists.Count, filters.Count);
 
-            Assert.Equal("Genres,OfficialRatings,Studios,Tags,Years,Containers,VideoCodecs,ExtendedVideoTypes,AudioCodecs,AudioLayouts,AudioLanguages,SubtitleCodecs,SubtitleLanguages",
+            Assert.Equal("Genres,OfficialRatings,Studios,Tags,Years,Containers,VideoCodecs,ExtendedVideoTypes,AudioCodecs,AudioLayouts,AudioLanguages,SubtitleCodecs,SubtitleLanguages,GenreIds",
                 string.Join(',', EmbyFilterBy.Lists.Select(list => list.Key)));
             Assert.Equal("Containers,VideoCodecs,ExtendedVideoTypes,AudioCodecs,AudioLayouts,AudioLanguages,SubtitleCodecs,SubtitleLanguages",
                 string.Join(',', EmbyFilterBy.MediaListKeys));

@@ -124,6 +124,7 @@
     <Compile Remove="ShellNavigationProbe.Inspect.cs" />
     <Compile Remove="ShellNavigationProbe.Integration.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinDialogs.cs" />
+    <Compile Remove="ShellNavigationProbe.JellyfinFilterPanel.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLatest.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinUpload.cs" />

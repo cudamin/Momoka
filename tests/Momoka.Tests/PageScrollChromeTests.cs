@@ -76,10 +76,10 @@ internal static class PageScrollChromeTests
             var panel = Page("LibrarySettingsPanel.xaml");
             Tracks(Named(panel, "GroupSwitch").Parent!, columns: "*,Auto");
             foreach (var (view, prefix) in new[] { (filter, "Filter"), (panel, "Settings") })
-            {
                 Tracks(Named(view, prefix + "CloseButton").Parent!, columns: "Auto,*");
-                Tracks(Named(view, prefix + "Scroll").Parent!, rows: "Auto,*");
-            }
+            // 筛选面板多了固定底栏（第 3 行），滚动区仍占中间那行星号高度；设置面板保持两行。
+            Tracks(Named(filter, "FilterScroll").Parent!, rows: "Auto,*,Auto");
+            Tracks(Named(panel, "SettingsScroll").Parent!, rows: "Auto,*");
 
             Tracks(Named(Page("ServersPage.xaml"), "AccountList").Parent!, columns: "Auto,*");
             var settings = Page("SettingsPage.xaml");

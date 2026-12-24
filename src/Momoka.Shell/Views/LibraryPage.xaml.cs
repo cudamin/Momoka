@@ -113,6 +113,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private MoviePilotSubtitlePanel? _moviePilotSubtitles;
     private AniBtSearchPanel? _aniBtPanel;
     private FilterPanel? _filterPane;
+    private Control? _filterReturnFocus;
     private LibrarySettingsPanel? _settingsPane;
 
     // 浮层的进出只动不透明度与位移：遮罩快一点，面板慢一点并轻推一段。
@@ -1068,8 +1069,20 @@ public sealed partial class LibraryPage : Page, IShellContent
         var (width, height) = Momoka.Infrastructure.LibraryPanelSize.For(PageRoot.ActualWidth, PageRoot.ActualHeight);
         if (_filterPane is { } filter)
         {
-            filter.Width = width;
-            filter.Height = height;
+            if (ViewModel.Caps.UsesCompactFilterPanel)
+            {
+                // Jellyfin 10.10：560 宽上限、高度随内容自适应、超出封顶 roomH 并在面板内滚动。
+                var roomW = Math.Max(0, PageRoot.ActualWidth - 24);
+                var roomH = Math.Max(0, PageRoot.ActualHeight - 24);
+                filter.Width = Math.Min(roomW, 560);
+                filter.Height = double.NaN;
+                filter.MaxHeight = roomH;
+            }
+            else
+            {
+                filter.Width = width;
+                filter.Height = height;
+            }
         }
         if (_settingsPane is { } settings)
         {
@@ -1553,6 +1566,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         var opening = FilterOverlay.Visibility == Visibility.Collapsed;
         FilterOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
+        if (opening && ViewModel.Caps.UsesCompactFilterPanel)
+        {
+            _filterReturnFocus = FocusManager.GetFocusedElement(XamlRoot) as Control ?? FilterButton;
+            FilterPane.FocusInitial();
+        }
         if (opening) LibraryMotion.OpenPanel((FrameworkElement)FilterPane.Content);
         (_filterScrimMotion ??= new SurfaceMotion(FilterScrim)).Enter(150, 0);
         if (_filterPane is { } filter) (_filterMotion ??= new SurfaceMotion(filter)).Enter(200, 12);
@@ -1601,6 +1619,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             _filterScrimMotion?.Collapse();
             _filterMotion?.Collapse();
             FilterOverlay.Visibility = Visibility.Collapsed;
+            RestoreFilterFocus();
             return;
         }
 
@@ -1614,6 +1633,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void FinishFilterClose()
     {
         FilterOverlay.Visibility = Visibility.Collapsed;
+        RestoreFilterFocus();
         if (!_filtersEdited) return;
         _filtersEdited = false;
         if (_released || ViewModel.FilterCount == 0) return;
@@ -1623,6 +1643,14 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     private void OnFilterScrimClicked(object sender, RoutedEventArgs e) => CloseFilter();
+
+    private void RestoreFilterFocus()
+    {
+        if (_filterReturnFocus is not { } target) return;
+        _filterReturnFocus = null;
+        if (target is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible } && target.Focus(FocusState.Programmatic)) return;
+        if (FilterButton is { IsLoaded: true }) FilterButton.Focus(FocusState.Programmatic);
+    }
 
     private void OnFilterCloseRequested(object? sender, EventArgs e) => CloseFilter();
 

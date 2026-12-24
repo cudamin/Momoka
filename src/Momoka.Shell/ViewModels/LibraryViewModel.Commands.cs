@@ -96,7 +96,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken) =>
         [.. (await FetchFilterOptionsAsync(key, cancellationToken).ConfigureAwait(true)).Select(value => value.Name)];
 
-    /// <summary>筛选面板读取一个字段的可选值（含 id，Emby 的 GenreIds/StudioIds/TagIds 要发 id）；查询范围就是本页当前的 <see cref="BuildQuery"/>。</summary>
+    /// <summary>筛选面板读取一个字段的可选值（含 id，Emby 的 GenreIds/StudioIds/TagIds 与 Jellyfin list 页 GenreIds 要发 id）；查询范围就是本页当前的 <see cref="BuildQuery"/>。</summary>
     internal async Task<IReadOnlyList<FilterValue>> FetchFilterOptionsAsync(string key, CancellationToken cancellationToken)
     {
         if (_request is null || Aggregated || _scope is not { IsAvailable: true } source) return [];
@@ -384,7 +384,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // A library that switched product (or a settings file written while it was Emby) may carry ids
         // Jellyfin's panel cannot show. They would not be counted or drawn, but they would still be sent;
         // pruning keeps the visible selection and the query saying the same thing.
-        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters);
+        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters, FilterCollectionType, Section);
 
         ShowFilterState();
     }
@@ -495,6 +495,11 @@ public sealed partial class LibraryViewModel : PageViewModel
             query.PlexFilters = _plexFilters.Clone();
             query.PlexSortKey = PlexType?.Sorts.Any(sort => sort.Key == SortKey) == true ? SortKey : null;
         }
+        // Jellyfin 10.x 剧集网格：未勾「未播出的剧集」时显式排除虚拟未播集（10.10 filterdialog.js）；
+        // 12.x 由 EmbyClient 的 12 路由门控移除。
+        if (query is not null && UsesListLayout && !_filters.Has("futureEpisode")
+            && JellyfinLibrary.HasFutureEpisodeFilter(FilterCollectionType, Section))
+            query.IsVirtualUnaired = false;
         return query;
     }
 

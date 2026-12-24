@@ -241,6 +241,7 @@ public static class EmbyFilterBy
         public const string ParentIndexNumber = "ParentIndexNumber";
         public const string IsMissing = "IsMissing";
         public const string IsUnaired = "IsUnaired";
+        public const string IsVirtualUnaired = "IsVirtualUnaired";
         public const string Containers = "Containers";
         public const string VideoCodecs = "VideoCodecs";
         public const string ExtendedVideoTypes = "ExtendedVideoTypes";
@@ -558,8 +559,12 @@ public static class EmbyFilterBy
 
     /// <summary>按面板顺序读取服务器清单，提示文字和参数名与对应的筛选行共用一份定义。</summary>
     public static readonly IReadOnlyList<EmbyFilterList> Lists =
-        [.. Fields.Where(field => field.Kind == FilterKind.Values)
-            .Select(field => new EmbyFilterList { Label = field.Label, Key = field.ListKey! })];
+    [
+        .. Fields.Where(field => field.Kind == FilterKind.Values)
+            .Select(field => new EmbyFilterList { Label = field.Label, Key = field.ListKey! }),
+        // Jellyfin list 页用 GenreIds 发类型筛选；Emby 面板没有这一行，空列表时它也不产生任何参数。
+        new EmbyFilterList { Label = "类型", Key = Keys.GenreIds }
+    ];
 
     public static IReadOnlyList<string> MediaListKeys { get; } =
         [.. Fields.Where(field => field.Group == Groups.Media && field.Kind == FilterKind.Values)
@@ -633,7 +638,10 @@ public static class EmbyFilterBy
             if (field.Kind != FilterKind.Values || field.ListKey is not { } listKey) continue;
 
             foreach (var value in filters.Values(listKey))
-                chips.Add(new FilterChip { Label = $"{field.Label}：{value}", Key = listKey, Value = value });
+            {
+                var shown = listKey == Keys.GenreIds ? filters.DisplayValue(listKey, value) : value;
+                chips.Add(new FilterChip { Label = $"{field.Label}：{shown}", Key = listKey, Value = value });
+            }
         }
 
         return chips;

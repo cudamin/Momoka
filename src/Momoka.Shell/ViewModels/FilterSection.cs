@@ -21,9 +21,10 @@ public sealed partial class FilterCheck : ObservableObject
     private readonly bool _seeded;
     private bool _syncing;
 
-    internal FilterCheck(string label, bool isChecked, Action<bool> write)
+    internal FilterCheck(string label, bool isChecked, Action<bool> write, string? value = null)
     {
         Label = label;
+        Value = value ?? label;
         _write = write;
 
         IsChecked = isChecked;
@@ -34,6 +35,9 @@ public sealed partial class FilterCheck : ObservableObject
 
     /// <summary>What the box says: the genre, rating, studio, tag or year itself.</summary>
     public string Label { get; }
+
+    /// <summary>写进选择的值；Emby 与大多数列表等于 <see cref="Label"/>，Jellyfin list 页类型是 GUID。</summary>
+    public string Value { get; }
 
     [ObservableProperty]
     public partial bool IsChecked { get; set; }
@@ -71,11 +75,23 @@ public sealed partial class FilterCheck : ObservableObject
 /// </summary>
 public abstract class FilterRow : ObservableObject
 {
-    protected FilterRow(EmbyFilterField field, string? heading)
+    protected FilterRow(EmbyFilterField field, string? heading, bool compact = false, bool divider = false)
     {
         Field = field;
         Heading = heading;
+        Compact = compact;
+        Divider = divider;
     }
+
+    /// <summary>Jellyfin 10.10 紧凑版式；Emby 保持原样。</summary>
+    public bool Compact { get; }
+
+    /// <summary>是否不是第一行：Emby 用上边距 12 延续原行距，Jellyfin 用 20 的组间距（不画分隔线）。</summary>
+    public bool Divider { get; }
+
+    public Thickness RowMargin => Divider ? new Thickness(0, Compact ? 20 : 12, 0, 0) : new Thickness(0);
+
+    public Thickness LabelMargin => Compact ? new Thickness(0, 0, 0, 8) : new Thickness(2, 0, 0, 6);
 
     /// <summary>The catalogue row this one draws.</summary>
     public EmbyFilterField Field { get; }
@@ -106,8 +122,9 @@ public sealed partial class FilterSelectRow : FilterRow
     private readonly IReadOnlyList<FilterChoice> _choices;
     private readonly bool _seeded;
 
-    internal FilterSelectRow(EmbyFilterField field, string? heading, string? preset, ItemFilters selection, Action changed)
-        : base(field, heading)
+    internal FilterSelectRow(EmbyFilterField field, string? heading, string? preset, ItemFilters selection, Action changed,
+        bool compact = false, bool divider = false)
+        : base(field, heading, compact, divider)
     {
         _selection = selection;
         _changed = changed;
@@ -149,8 +166,9 @@ public sealed partial class FilterSwitchRow : FilterRow
     private readonly Action _changed;
     private readonly bool _seeded;
 
-    internal FilterSwitchRow(EmbyFilterField field, string? heading, ItemFilters selection, Action changed)
-        : base(field, heading)
+    internal FilterSwitchRow(EmbyFilterField field, string? heading, ItemFilters selection, Action changed,
+        bool compact = false, bool divider = false)
+        : base(field, heading, compact, divider)
     {
         _selection = selection;
         _changed = changed;
@@ -189,8 +207,9 @@ public sealed partial class FilterChecksRow : FilterRow
     private readonly Action _changed;
     private readonly List<(string Id, FilterCheck Check)> _checks = [];
 
-    internal FilterChecksRow(EmbyFilterField field, string? heading, ItemFilters selection, Action changed)
-        : base(field, heading)
+    internal FilterChecksRow(EmbyFilterField field, string? heading, ItemFilters selection, Action changed,
+        bool compact = false, bool divider = false)
+        : base(field, heading, compact, divider)
     {
         _selection = selection;
         _changed = changed;
@@ -206,6 +225,12 @@ public sealed partial class FilterChecksRow : FilterRow
     }
 
     public ObservableCollection<FilterCheck> Values { get; } = [];
+
+    /// <summary>Emby 保留原 CheckBox 折行（4/4 间距）；Jellyfin 紧凑版改为胶囊 ToggleButton。</summary>
+    public Visibility CheckBoxVisibility => Compact ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Jellyfin 的 36 高胶囊折行（8/8 间距）。</summary>
+    public Visibility PillVisibility => Compact ? Visibility.Visible : Visibility.Collapsed;
 
     internal override IEnumerable<string> Labels => Values.Select(value => value.Label);
 
@@ -242,8 +267,9 @@ public sealed partial class FilterValuesRow : FilterRow
     private readonly ItemFilters _selection;
     private readonly FilterPanelViewModel _owner;
 
-    internal FilterValuesRow(EmbyFilterField field, EmbyFilterList list, ItemFilters selection, FilterPanelViewModel owner, string? heading)
-        : base(field, heading)
+    internal FilterValuesRow(EmbyFilterField field, EmbyFilterList list, ItemFilters selection, FilterPanelViewModel owner,
+        string? heading, bool compact = false, bool divider = false)
+        : base(field, heading, compact, divider)
     {
         _list = list;
         _selection = selection;
@@ -251,6 +277,21 @@ public sealed partial class FilterValuesRow : FilterRow
 
         ShowSummary();
     }
+
+    /// <summary>Jellyfin 的双列复选框网格（D2）；Emby 仍是原单列列表。</summary>
+    public bool UsesGrid => Compact;
+
+    public Visibility SingleColumnVisibility => Compact ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility GridVisibility => Compact ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>36 高选项 + 4 行距时 8 整行 = 316；Emby 保留原来的 320。</summary>
+    public double ScrollMaxHeight => Compact ? 316 : 320;
+
+    public double PickerHeight => Compact ? 36 : 32;
+
+    /// <summary>值浮层底部「全选」的最小高度：Jellyfin 36，Emby 保持原 32。</summary>
+    public double SelectAllHeight => Compact ? 36 : 32;
 
     public ObservableCollection<FilterCheck> Values { get; } = [];
 
@@ -274,9 +315,7 @@ public sealed partial class FilterValuesRow : FilterRow
     /// <summary>Emby actionsheet's 全选 means no restriction, rather than enumerating every value.</summary>
     public void SelectAll()
     {
-        var chosen = _selection.Values(_list.Key);
-        var changed = chosen.Count > 0;
-        chosen.Clear();
+        var changed = _selection.ClearValues(_list.Key);
         foreach (var check in Values) check.Set(false);
         ShowSummary();
         if (changed) _owner.Notify();
@@ -325,18 +364,40 @@ public sealed partial class FilterValuesRow : FilterRow
     {
         Values.Clear();
 
+        var idKeyed = _list.Key == EmbyFilterBy.Keys.GenreIds;
+        if (idKeyed)
+        {
+            // Jellyfin list 页的类型以 GUID 存选择、Name 作显示；没有 Reconcile 的配对 id 形态。
+            var chosenIds = _selection.Values(_list.Key);
+            var all = values.ToList();
+            var offeredIds = values.Select(value => value.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var id in chosenIds)
+                if (!offeredIds.Contains(id))
+                    all.Add(new FilterValue(id, _selection.DisplayValue(_list.Key, id)));
+
+            if (all.Count == 0)
+            {
+                Note = $"这里没有可选的{Label}";
+                return;
+            }
+
+            Note = "";
+            foreach (var option in all) Values.Add(CheckById(option));
+            return;
+        }
+
         // 旧存档里只有名称的已选项，用服务器这一趟回来的 (id, 名称) 补齐 id；之后发送 GenreIds/StudioIds/TagIds。
         _selection.Reconcile(_list.Key, values);
 
         // Anything already ticked that the server did not offer goes in anyway: a value that vanished
         // from the library — renamed, or filtered out by something else — must stay untickable-off.
         var chosen = _selection.Values(_list.Key);
-        var all = new List<FilterValue>(values);
+        var allValues = new List<FilterValue>(values);
         foreach (var name in chosen)
-            if (!all.Any(value => string.Equals(value.Name, name, StringComparison.Ordinal)))
-                all.Add(FilterValue.Named(name));
+            if (!allValues.Any(value => string.Equals(value.Name, name, StringComparison.Ordinal)))
+                allValues.Add(FilterValue.Named(name));
 
-        if (all.Count == 0)
+        if (allValues.Count == 0)
         {
             Note = $"这里没有可选的{Label}";
             return;
@@ -344,10 +405,21 @@ public sealed partial class FilterValuesRow : FilterRow
 
         Note = "";
 
-        foreach (var value in all) Values.Add(Check(value));
+        foreach (var option in allValues) Values.Add(CheckByName(option));
     }
 
-    private FilterCheck Check(FilterValue value) => new(
+    private FilterCheck CheckById(FilterValue value) => new(
+        value.Name,
+        _selection.Values(_list.Key).Contains(value.Id),
+        on =>
+        {
+            if (!_selection.SetValue(_list.Key, value.Id, on, value.Name)) return;
+
+            ShowSummary();
+            _owner.Notify();
+        }, value.Id);
+
+    private FilterCheck CheckByName(FilterValue value) => new(
         value.Name,
         _selection.Values(_list.Key).Contains(value.Name),
         on =>

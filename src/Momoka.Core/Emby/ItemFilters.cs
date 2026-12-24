@@ -21,6 +21,16 @@ public sealed class ItemFilters
     public List<string> Genres { get; set; } = [];
 
     /// <summary>
+    /// Jellyfin list 页筛选用的类型 GUID（<c>GenreIds</c>，逗号分隔）。与 Emby 4.10 的
+    /// <see cref="GenreIds"/>（与 <see cref="Genres"/> 逐项对齐）分开存，因为库根/详情页发的仍是名称列表，
+    /// 两种参数不能混在一起；显示名留在 <see cref="ListGenreNames"/>。
+    /// </summary>
+    public List<string> ListGenreIds { get; set; } = [];
+
+    /// <summary><see cref="ListGenreIds"/> 的显示名（GUID → 名称），让工具栏提示和已选值不显示裸 GUID。</summary>
+    public Dictionary<string, string> ListGenreNames { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// 家长评分 — <c>OfficialRatings</c>, pipe-delimited. A list rather than a single value because the
     /// web client's select is a multi-select and the server takes several ratings at once.
     /// </summary>
@@ -63,7 +73,7 @@ public sealed class ItemFilters
     /// </summary>
     public int Count =>
         Toggles.Count(id => EmbyFilterBy.Find(id) is not null)
-        + Genres.Count + OfficialRatings.Count + Studios.Count + Tags.Count + Years.Count
+        + Genres.Count + OfficialRatings.Count + Studios.Count + Tags.Count + Years.Count + ListGenreIds.Count
         + MediaValues.Where(pair => EmbyFilterBy.Lists.Any(list => list.Key == pair.Key)).Sum(pair => pair.Value.Count);
 
     public bool IsEmpty => Count == 0;
@@ -75,6 +85,7 @@ public sealed class ItemFilters
     /// the first time an older build touches the panel.
     /// </summary>
     public bool IsBlank => Toggles.Count == 0 && Genres.Count == 0 && GenreIds.Count == 0
+        && ListGenreIds.Count == 0 && ListGenreNames.Count == 0
         && OfficialRatings.Count == 0 && Studios.Count == 0 && StudioIds.Count == 0
         && Tags.Count == 0 && TagIds.Count == 0 && Years.Count == 0
         && MediaValues.Values.All(values => values.Count == 0);
@@ -88,6 +99,7 @@ public sealed class ItemFilters
     public List<string> Values(string key) => key switch
     {
         EmbyFilterBy.Keys.Genres => Genres,
+        EmbyFilterBy.Keys.GenreIds => ListGenreIds,
         EmbyFilterBy.Keys.OfficialRatings => OfficialRatings,
         EmbyFilterBy.Keys.Studios => Studios,
         EmbyFilterBy.Keys.Tags => Tags,
@@ -216,6 +228,7 @@ public sealed class ItemFilters
     /// </summary>
     public bool SetOption(string key, string id, string name, bool on)
     {
+        if (key == EmbyFilterBy.Keys.GenreIds) return SetValue(key, id, on, name);
         if (IdList(key) is not { } ids) return SetValue(key, name, on);
 
         var names = Values(key);
@@ -232,7 +245,7 @@ public sealed class ItemFilters
         return true;
     }
 
-    /// <summary>从一个值列表里去掉一项（连同对齐的 id）。筛选条上的 ✕ 走这里。</summary>
+    /// <summary>从一个值列表里去掉一项（连同对齐的 id / 显示名）。筛选条上的 ✕ 走这里。</summary>
     public bool RemoveValue(string key, string value)
     {
         var names = Values(key);
@@ -241,6 +254,7 @@ public sealed class ItemFilters
 
         if (IdList(key) is { } ids && ids.Count == names.Count) ids.RemoveAt(index);
         names.RemoveAt(index);
+        if (key == EmbyFilterBy.Keys.GenreIds) ListGenreNames.Remove(value);
         return true;
     }
 
@@ -271,16 +285,47 @@ public sealed class ItemFilters
     }
 
     /// <summary>Turns one value of a dynamic section on or off. Returns whether anything changed.</summary>
-    public bool SetValue(string key, string value, bool on)
+    public bool SetValue(string key, string value, bool on, string? label = null)
     {
         var values = Values(key);
 
-        if (!on) return values.Remove(value);
-        if (values.Contains(value)) return false;
+        if (!on)
+        {
+            var removed = values.Remove(value);
+            if (key == EmbyFilterBy.Keys.GenreIds) removed |= ListGenreNames.Remove(value);
+            return removed;
+        }
 
+        var renamed = false;
+        if (key == EmbyFilterBy.Keys.GenreIds && !string.IsNullOrWhiteSpace(label)
+            && (!ListGenreNames.TryGetValue(value, out var previous) || previous != label))
+        {
+            ListGenreNames[value] = label!;
+            renamed = true;
+        }
+
+        if (values.Contains(value)) return renamed;
         values.Add(value);
         return true;
     }
+
+    /// <summary>Empties one dynamic list, including aligned ids / display names kept beside it.</summary>
+    public bool ClearValues(string key)
+    {
+        var values = Values(key);
+        var hasIds = IdList(key) is { } ids && ids.Count > 0;
+        var hadNames = key == EmbyFilterBy.Keys.GenreIds && ListGenreNames.Count > 0;
+        if (values.Count == 0 && !hasIds && !hadNames) return false;
+        values.Clear();
+        if (IdList(key) is { } pairedIds) pairedIds.Clear();
+        if (key == EmbyFilterBy.Keys.GenreIds) ListGenreNames.Clear();
+        return true;
+    }
+
+    /// <summary>What a stored dynamic value should read as — names for list-page genre GUIDs, else itself.</summary>
+    public string DisplayValue(string key, string value) =>
+        key == EmbyFilterBy.Keys.GenreIds && ListGenreNames.TryGetValue(value, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name : value;
 
     public bool Clear()
     {
@@ -291,6 +336,8 @@ public sealed class ItemFilters
         Toggles.Clear();
         Genres.Clear();
         GenreIds.Clear();
+        ListGenreIds.Clear();
+        ListGenreNames.Clear();
         OfficialRatings.Clear();
         Studios.Clear();
         StudioIds.Clear();
@@ -307,6 +354,8 @@ public sealed class ItemFilters
         Toggles = [.. Toggles],
         Genres = [.. Genres],
         GenreIds = [.. GenreIds],
+        ListGenreIds = [.. ListGenreIds],
+        ListGenreNames = new(ListGenreNames, StringComparer.Ordinal),
         OfficialRatings = [.. OfficialRatings],
         Studios = [.. Studios],
         StudioIds = [.. StudioIds],
@@ -369,10 +418,15 @@ public sealed class ItemFilters
 
         if (labels.Count > 0) sections.Add(string.Join('、', labels));
 
-        foreach (var list in EmbyFilterBy.Lists)
+        foreach (var field in panel.Where(field => field.Kind == FilterKind.Values && field.ListKey is not null))
         {
-            var values = Values(list.Key);
-            if (values.Count > 0) sections.Add($"{list.Label}：{string.Join('、', values)}");
+            var listKey = field.ListKey!;
+            var values = Values(listKey);
+            if (values.Count == 0) continue;
+            var shown = listKey == EmbyFilterBy.Keys.GenreIds
+                ? values.Select(value => DisplayValue(listKey, value))
+                : values;
+            sections.Add($"{field.Label}：{string.Join('、', shown)}");
         }
 
         return string.Join("  ·  ", sections);
