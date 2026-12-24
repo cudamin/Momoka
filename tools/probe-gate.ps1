@@ -44,7 +44,8 @@ $allSections = @(
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
+    'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles',
+    'fnnas-toolbar', 'jellyfin-filter', 'jellyfin-card-menu'
 )
 
 $profiles = @{
