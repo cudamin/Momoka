@@ -728,10 +728,16 @@ internal static class LibraryDeepReturnTests
                 const string Items = "/emby/Users/fixture-user/Items";
                 var index = section is LibrarySection.Genres or LibrarySection.Studios;
                 var (listPath, list) = requests[0];
-                Assert.Equal(section == LibrarySection.Items ? Items : "/emby/" + section, listPath);
+                // Emby 的预告片签走全域 Items 查询（videos/trailers.js TrailsTab.isGlobalQuery，审计 D6），不带 ParentId。
+                Assert.Equal(section is LibrarySection.Items or LibrarySection.Trailers ? Items : "/emby/" + section, listPath);
                 Assert.Equal(grouped ? "true" : "false", list["GroupItemsIntoCollections"]);
                 if (!index) Assert.Equal("IsPlayed", list["Filters"]);
-                if (section == LibrarySection.Trailers) Assert.Equal("Trailer", list["IncludeItemTypes"]);
+                if (section == LibrarySection.Trailers)
+                {
+                    Assert.Equal("Trailer", list["IncludeItemTypes"]);
+                    Assert.False(list.ContainsKey("ParentId"), "预告片签不该带 ParentId");
+                    Assert.True(list.ContainsKey("MinPremiereDate"), "预告片签要带近 180 天截止");
+                }
                 var counts = requests.Where(read => read.Query["Limit"] == "0").ToArray();
                 Assert.Equal(2, counts.Length);
                 for (var i = 0; i < counts.Length; i++)
@@ -739,10 +745,18 @@ internal static class LibraryDeepReturnTests
                     var (path, query) = counts[i];
                     Assert.Equal(index ? listPath : Items, path);
                     var expected = new Dictionary<string, string>(list) { ["Fields"] = "", ["StartIndex"] = "0", ["Limit"] = "0" };
-                    if (section == LibrarySection.Trailers) expected.Remove("UserId");
+                    // MinPremiereDate 由每次查询按当前时间取近 180 天，两次请求的毫秒会差几毫秒，单独按时刻核对。
+                    if (section == LibrarySection.Trailers)
+                        Assert.True(list.ContainsKey("MinPremiereDate") && query.TryGetValue("MinPremiereDate", out var cutoff) &&
+                            DateTimeOffset.TryParse(cutoff, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) &&
+                            Math.Abs((DateTimeOffset.UtcNow - at).TotalDays - 180) < 0.01, "预告片截止应在近 180 天");
                     if (i == 1) expected.Add("NameStartsWithOrGreater", "M");
                     Assert.Equal(expected.Count, query.Count);
-                    foreach (var (key, value) in expected) Assert.Equal(value, query.GetValueOrDefault(key), key);
+                    foreach (var (key, value) in expected)
+                    {
+                        if (key == "MinPremiereDate" && section == LibrarySection.Trailers) continue;
+                        Assert.Equal(value, query.GetValueOrDefault(key), key);
+                    }
                 }
             });
         }
