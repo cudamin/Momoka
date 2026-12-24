@@ -62,6 +62,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public string SortTooltip => SortDescending ? UiText.Translate("降序，点击改为升序") : UiText.Translate("升序，点击改为降序");
 
+    /// <summary>非飞牛排序键里的方向图标；飞牛拆成独立方向按钮后，主键只留字段名和下拉箭头。</summary>
+    public Visibility SortArrowVisibility => Show(!UsesNativeLayout);
+    public Visibility SortChevronVisibility => Show(UsesNativeLayout);
+    public Visibility FnNasSortDirectionVisibility => Show(UsesNativeLayout && SortFilterVisibility == Visibility.Visible);
+
     /// <summary>
     /// 最近一次扣除滚动条和字母条后的墙宽，0 表示尚未测量。
     /// </summary>
@@ -175,7 +180,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>How many filters are on, for the badge on the filter button.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth))]
+    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth), nameof(FnNasFilterClearVisibility))]
     public partial int FilterCount { get; set; }
 
     public Visibility FilterBadgeVisibility => Show(FilterCount > 0);
@@ -187,7 +192,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>飞牛筛选面板在屏上、正在读标签、以及它自己那几行。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FnNasFilterVisibility))]
+    [NotifyPropertyChangedFor(nameof(FnNasFilterVisibility), nameof(FnNasFilterClearVisibility))]
     public partial bool FnNasFilterOpen { get; set; }
 
     [ObservableProperty]
@@ -199,6 +204,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility FnNasFilterVisibility => Show(UsesNativeLayout && _request?.PersonId is null && FnNasFilterOpen);
     public Visibility FnNasFilterTextVisibility => Show(UsesNativeLayout && _request?.PersonId is null);
     public Visibility FnNasFilterLoadingVisibility => Show(FnNasFilterLoading);
+    /// <summary>「清除筛选」只在有选中条件时出现，避免空面板底部留一颗点了没反应的键。</summary>
+    public Visibility FnNasFilterClearVisibility => Show(FnNasFilterVisibility == Visibility.Visible && FilterCount > 0);
 
     internal ServerCapabilitiesProfile ProfileOf(EmbySessionScope? scope) => _capabilities?.ProfileFor(scope) ?? ServerCapabilitiesProfile.For(scope?.Connection);
     internal ServerCapabilitiesProfile Caps => ProfileOf(_scope);

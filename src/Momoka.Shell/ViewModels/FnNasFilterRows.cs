@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -29,6 +30,10 @@ public sealed partial class FnNasFilterRow(string key, string label, Action chan
     public string Key { get; } = key;
     public string Label { get; } = label;
     public ObservableCollection<FnNasFilterChoice> Choices { get; } = [];
+
+    /// <summary>只有「全部」的行没有可选项，整行折叠隐藏；有任何一个选项才显示。</summary>
+    public bool HasChoices => Choices.Count > 1;
+    public Visibility RowVisibility => HasChoices ? Visibility.Visible : Visibility.Collapsed;
 
     internal string SelectedValue => Choices.FirstOrDefault(choice => choice.IsSelected)?.Value ?? "";
     internal string SelectedLabel => Choices.FirstOrDefault(choice => choice.IsSelected)?.Label ?? "";

@@ -41,8 +41,9 @@ public static class FnNasFilterCatalog
     {
         null or "" => true,
         FnNasLibraryQuery.All => true,
-        // 「其他」与单集页：分类、题材、地区、年代都不适用。
-        FnNasLibraryQuery.Other or "Episode" => key is not ("type" or "genres" or "locate" or "decades"),
+        // 「其他」与单集页：分类、题材、地区、年代都不适用，匹配状态也不开放（官方 0.9.8 对
+        // library.category===Others 调用 setRecognitionStatusEnabled(false)，单集页同样关闭）。
+        FnNasLibraryQuery.Other or "Episode" => key is not ("type" or "genres" or "locate" or "decades" or "recognition_status"),
         // 具体类型页（电影／电视节目／直播）：不再让人换分类。
         _ => key != "type"
     };

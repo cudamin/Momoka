@@ -169,7 +169,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         if (UsesNativeLayout)
         {
-            var fnNasFallback = FnNasSortCatalog.Default;
+            var fnNasFallback = IsFolderDrillDown ? FnNasSortCatalog.FolderDefault : FnNasSortCatalog.Default;
             SortKey = fnNasFallback.Value;
             var fnNasLabel = fnNasFallback.Label;
             var fnNasDescending = fnNasFallback.DescendingByDefault;
@@ -426,7 +426,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
         // 标签条本身留给 Emby，那里筛选面板整块盖住页面，收起后确实只剩那一条能说明筛了什么。
         FilterChips.Clear();
-        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth));
+        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth), nameof(FnNasFilterClearVisibility));
     }
 
     /// <summary>

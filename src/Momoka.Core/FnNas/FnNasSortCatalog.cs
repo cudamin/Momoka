@@ -19,5 +19,8 @@ public static class FnNasSortCatalog
 
     public static EmbySortOption Default => Options[0];
 
+    /// <summary>文件夹下钻页没有已保存排序时，官网页端默认标题升序（folder 页 customDefaultSortField: Title / Asc）。</summary>
+    public static EmbySortOption FolderDefault => Options[2];
+
     public static EmbySortOption? Find(string value) => Options.FirstOrDefault(option => option.Value == value);
 }

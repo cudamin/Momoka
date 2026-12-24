@@ -7,6 +7,9 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
+    /// <summary>宽屏下飞牛筛选面板的限宽；与居中工具栏同轴，窄窗回落为可用宽度。</summary>
+    private const double FnNasFilterPanelMaxWidth = 1040;
+
     private void ApplyAlphaResize()
     {
         // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
@@ -44,8 +47,10 @@ public sealed partial class LibraryPage
         var search = _request?.IsSearch == true;
         var sectionLibrary = ViewModel.IsSectionLibrary;
         var folderDrillDown = ViewModel.IsFolderDrillDown;
-        // 飞牛库根：只留筛选、排序、布局，摆到左上角（2026-11-01 用户令，照官网页端）。
-        var fnNasRoot = ViewModel.UsesNativeLayout && !folderDrillDown && !search;
+        // 飞牛所有子页（库根、混合库、其他库与文件夹下钻）工具栏一律居中，不再按 2026-11-01 靠左上。
+        var fnNas = ViewModel.UsesNativeLayout;
+        // 飞牛库根仍保留页内标题行，工具栏落在标题下方一行；文件夹下钻页标题由面包屑承担，工具栏独占第一行。
+        var fnNasRoot = fnNas && !folderDrillDown && !search;
         // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
         var jellyfinList = ViewModel.UsesListLayoutPage;
         var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
@@ -100,15 +105,20 @@ public sealed partial class LibraryPage
         Grid.SetColumn(LibrarySectionsSurface, 0);
         Grid.SetColumnSpan(LibrarySectionsSurface, 2);
         ToolbarSurface.HorizontalAlignment = search ? HorizontalAlignment.Right
-            : fnNasRoot ? HorizontalAlignment.Left
-            : sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Toolbar.CenterRows = !fnNasRoot && (sectionLibrary || folderDrillDown || jellyfinList);
+            : fnNas || sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Toolbar.CenterRows = fnNas || sectionLibrary || folderDrillDown || jellyfinList;
+        // 飞牛排序主键在药丸拆分后只占左半，右半留给独立可聚焦的方向按钮；非飞牛仍是整颗圆角药丸。
+        SortButton.Padding = fnNas ? new Thickness(12, 0, 4, 0) : new Thickness(12, 0, 12, 0);
+        SortButton.CornerRadius = fnNas ? new CornerRadius(16, 0, 0, 16)
+            : (CornerRadius)Application.Current.Resources["EgSegmentedTrackCornerRadius"];
         Grid.SetRow(SearchSurface, search ? 0 : 1);
         Grid.SetRow(LibraryTitle, 0);
         Grid.SetColumnSpan(LibraryTitle, search ? 1 : 2);
-        Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNasRoot ? 1 : sectionLibrary ? 2 : 1);
+        Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNas ? 1 : sectionLibrary ? 2 : 1);
         LibraryTitle.MaxWidth = width;
         ToolbarSurface.MaxWidth = width;
+        // 筛选面板与居中工具栏同轴：宽屏限宽 1040 居中，窄窗铺满可用宽度。
+        FnNasFilterPanel.Width = Math.Min(FnNasFilterPanelMaxWidth, width);
         if (!search) return;
 
         var formWidth = Math.Min(900, width);

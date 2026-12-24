@@ -685,8 +685,10 @@ internal static partial class FnNasMediaTests
 
             Assert.Equal("type,genres,resolutions,color_range,audio_type,locate,decades,recognition_status,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.All, false)));
-            Assert.Equal("resolutions,color_range,audio_type,recognition_status,watched",
+            Assert.Equal("resolutions,color_range,audio_type,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.Other, false)));
+            Assert.Equal("resolutions,color_range,audio_type,watched",
+                string.Join(',', FnNasFilterCatalog.Rows("Episode", false)));
             Assert.Equal("resolutions,color_range,audio_type,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(null, true)));
             Assert.Equal("genres", string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.Live, false)));
@@ -787,6 +789,9 @@ internal static partial class FnNasMediaTests
                 string.Join(',', FnNasSortCatalog.Options.Select(option => option.Label)));
             Assert.Equal("DateCreated,SortName,ProductionYear,PremiereDate,SortName,SortName,CommunityRating,SortName",
                 string.Join(',', FnNasSortCatalog.Options.Select(option => option.Value)));
+            Assert.Equal("标题", FnNasSortCatalog.FolderDefault.Label);
+            Assert.True(!FnNasSortCatalog.FolderDefault.DescendingByDefault, "文件夹默认排序应为标题升序");
+            Assert.Equal(FnNasSortCatalog.Default.Value, FnNasSortCatalog.Options[0].Value);
         });
         Test("飞牛媒体库：保存排序按屏幕顺序发 setSort", () =>
         {
