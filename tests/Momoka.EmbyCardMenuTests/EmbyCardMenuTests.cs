@@ -82,6 +82,31 @@ internal static class EmbyCardMenuTests
             Assert.Equal(string.Join("|", expected.Select(row => row.IsRule ? "──" : row.Label)), Signature(menu));
         });
 
+        Case("Emby 封面：多选排在用户状态之后、组织与元数据之前，自成一段", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            var item = scope.Item("movie-select", configure: i => i.UserData = new EmbyUserData { PlaybackPositionTicks = 40_000, PlayedPercentage = 40 });
+            var card = scope.Card(item);
+            var poster = scope.Poster(card);
+            var picked = 0;
+            var menu = scope.RightClick(poster, select: _ => () => picked++);
+            var labels = Labels(menu);
+            var select = labels.IndexOf("多选");
+
+            Assert.True(select > 0, "多选不再插在菜单最顶：" + string.Join("|", labels));
+            Assert.Equal("──", labels[select - 1], "多选前有分隔线");
+            Assert.Equal("从继续观看移除", labels[select - 2], "多选紧跟在用户状态段（收藏／已看／移除续播）之后");
+            Assert.Equal("──", labels[select + 1], "多选后有分隔线，自成一段");
+            Assert.Equal("添加到合集…", labels[select + 2], "多选排在组织段之前");
+            Assert.True(labels.IndexOf("下载到设备") > select && labels.IndexOf("编辑元数据…") > select && labels.Last() == "删除",
+                "多选排在下载、编辑与删除之前");
+
+            var row = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Text == "多选");
+            Assert.Equal("LibrarySelectItem", Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(row));
+            row.ClickForFixture();
+            Assert.Equal(1, picked);
+        });
+
         Case("Emby 封面：键盘菜单键与悬停更多打开同一张菜单，悬停锚在按钮上", () =>
         {
             using var scope = new EmbyCardMenuFixture();

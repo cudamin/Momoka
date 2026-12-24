@@ -86,7 +86,11 @@ namespace Microsoft.UI.Xaml.Automation
 {
     public static class AutomationProperties
     {
-        public static void SetAutomationId(object element, string id) { }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> Ids = new();
+
+        public static void SetAutomationId(object element, string id) => Ids.AddOrUpdate(element, id);
+
+        public static string GetAutomationId(object element) => Ids.TryGetValue(element, out var id) ? id : "";
     }
 }
 
