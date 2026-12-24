@@ -771,6 +771,17 @@ public sealed partial class LibraryViewModel : PageViewModel
             || (!UsesListLayout && _request.CollectionType is "mixed"));
 
     /// <summary>
+    /// 从侧栏、主页媒体库卡片或「最近添加」牌子打开的媒体库详情页（含它的所有分区）。这一档的库名交给
+    /// 外壳标题栏显示，页内不再重复大标题和右侧空位；搜索、全局收藏、主页某排、类型／人物／Plex 关系和
+    /// 文件夹／季集下钻都不算。
+    /// </summary>
+    internal bool IsLibraryDetailPage => _request is
+    {
+        IsSearch: false, ParentId.Length: > 0, ParentType: null,
+        Row: null, Genre: null, PersonId: null, PlexRelation: null
+    };
+
+    /// <summary>
     /// 从任一媒体库的「文件夹」点进一个文件夹后的那一页。网页端这一页是 <c>list.html</c>：顶栏是
     /// 返回键加文件夹名，工具条居中，默认按文件名升序，筛选与视图设置都在。
     /// <para>

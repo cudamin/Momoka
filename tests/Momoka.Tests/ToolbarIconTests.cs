@@ -97,6 +97,34 @@ internal static class ToolbarIconTests
             Assert.True(!Named(Shell(), "TitleActions").Descendants().Any(element =>
                 element.Attribute(Xaml + "Name")?.Value == "AppTitleLabel"), "标题文字进了按钮命中区");
         });
+        TestHarness.Test("媒体库详情页把标题栏应用名换成库名，页内标题行收起", () =>
+        {
+            var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            Assert.Contains("private const string DefaultAppTitle = \"Momoka\";", chrome);
+            var sync = chrome[chrome.IndexOf("    private void SyncAppTitle()", StringComparison.Ordinal)..];
+            sync = sync[..sync.IndexOf("\n    }", StringComparison.Ordinal)];
+            Assert.Contains("ContentFrame.Content is LibraryPage { ViewModel.IsLibraryDetailPage: true } page", sync);
+            Assert.Contains("page.ViewModel.Heading", sync);
+            Assert.Contains(": DefaultAppTitle;", sync);
+            Assert.Contains("AppTitleLabel.Text = title", sync);
+            var call = chrome.IndexOf("        SyncAppTitle();", StringComparison.Ordinal);
+            Assert.True(call > 0 && chrome.IndexOf("        ApplyChrome(ContentFrame.CanGoBack", call, StringComparison.Ordinal) > call,
+                "SyncChrome 没有在切换内容后同步标题栏库名");
+
+            var viewModel = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "LibraryViewModel.Grid.cs"));
+            var detail = viewModel[viewModel.IndexOf("internal bool IsLibraryDetailPage", StringComparison.Ordinal)..];
+            detail = detail[..detail.IndexOf("};", StringComparison.Ordinal)];
+            Assert.Contains("IsSearch: false, ParentId.Length: > 0, ParentType: null", detail);
+            Assert.Contains("Row: null, Genre: null, PersonId: null, PlexRelation: null", detail);
+
+            var header = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibraryPage.Header.cs"));
+            Assert.Contains("var detailLibrary = ViewModel.IsLibraryDetailPage;", header);
+            Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;", header);
+
+            // 主页「最近添加 · 库名」牌子与库卡片共用同一个进库入口，因此都落到上述库详情页。
+            var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));
+            Assert.Contains("_actions.TryOpenLibrary(id, shelf.Source);", home);
+        });
         TestHarness.Test("标题栏搜索框点击后把输入移进内容区", () =>
         {
             var box = Named(Shell(), "TitleSearchBox");

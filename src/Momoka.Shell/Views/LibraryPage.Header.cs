@@ -35,7 +35,7 @@ public sealed partial class LibraryPage
         Alpha.Margin = new Thickness(0, _alphaMargin.Top, right, _alphaMargin.Bottom);
     }
 
-    /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>
+    /// <summary>媒体库详情页的库名由外壳标题栏显示，页内不再重复标题行；分区、工具栏与搜索保留自己的版式。</summary>
     private void ApplyHeaderLayout()
     {
         if (_attaching) return;
@@ -47,13 +47,16 @@ public sealed partial class LibraryPage
         var search = _request?.IsSearch == true;
         var sectionLibrary = ViewModel.IsSectionLibrary;
         var folderDrillDown = ViewModel.IsFolderDrillDown;
+        var detailLibrary = ViewModel.IsLibraryDetailPage;
         // 飞牛所有子页（库根、混合库、其他库与文件夹下钻）工具栏一律居中，不再按 2026-11-01 靠左上。
         var fnNas = ViewModel.UsesNativeLayout;
-        // 飞牛库根仍保留页内标题行，工具栏落在标题下方一行；文件夹下钻页标题由面包屑承担，工具栏独占第一行。
+        // 飞牛库根与文件夹下钻页的页内标题都已收起（库名在标题栏，下钻页标题由面包屑承担），工具栏直接落第一行。
         var fnNasRoot = fnNas && !folderDrillDown && !search;
         // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
         var jellyfinList = ViewModel.UsesListLayoutPage;
         var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
+        // 非分区媒体库（如 Emby 家庭视频库）的详情页与分区库一样收起页内标题，不能把标题行的 20 DIP 行距留在头顶。
+        var plainDetail = detailLibrary && !contentPage;
         // 截图整理仅保留 Emby/Jellyfin 继续观看的小标题与紧凑留白，其他页面沿用原版。
         var compactResume = !search && _request?.Row == HomeLayout.HomeRowTarget.Resume
             && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
@@ -62,12 +65,12 @@ public sealed partial class LibraryPage
         // 这一档把这些间距改由元素自己的外边距表达：行收起就一个像素不占，显示时仍是原来的 12／16。
         // 文件夹下钻页同理：页内大标题收起，工具条是头部唯一的一行。Jellyfin list 页没有分区签，
         // 也不该被 Grid 里那两行空位撑出百来像素的空白，所以同样改由外边距控制。
-        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume;
+        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume || plainDetail;
         var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
         var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
         // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
         pageMargin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
-            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList ? new Thickness(20) : pageMargin;
+            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList || plainDetail ? new Thickness(20) : pageMargin;
         var storeInset = StoreContentInset;
         PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
         PageRoot.RowSpacing = search ? 0 : contentPage ? 4 : headerByMargin ? 0 : 20;
@@ -92,8 +95,9 @@ public sealed partial class LibraryPage
         LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
             : headerByMargin ? contentGap : searchGap;
         // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
-        // 页内不再重复一道大标题；标题收起后工具条独占头部，居中摆放。
-        LibraryTitle.Visibility = search || folderDrillDown ? Visibility.Collapsed : Visibility.Visible;
+        // 页内不再重复一道大标题；搜索页标题收起，媒体库详情页的库名外借给外壳标题栏，页内标题行连同
+        // 右侧空位整行收起。标题收起后下面的内容自然上移，不留下空槽。
+        LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;
         // 库页左上角标题一律是 Emby 媒体库那一档（2026-11-12 用户令：参考 emby 媒体库左上角标题的大小，
         // 统一其他库左上角标题的大小）。从前分类库、飞牛库根、Jellyfin list 与继续观看会落到分区库那一档
         // （36 → 20，2026-11-01 用户令），同一个库名在不同页面大小不一。档位只由 EgPageTitleStyle 决定，

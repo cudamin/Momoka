@@ -167,7 +167,7 @@ internal static class SearchCompactMergeTests
             Assert.Equal("{x:Bind local:LibraryPage.BrowseHintVisibility(ViewModel.SearchVisibility), Mode=OneWay}",
                 title.Attribute("Visibility")?.Value);
             var source = LibraryPageSource(sourceRoot);
-            Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown ? Visibility.Collapsed : Visibility.Visible", source);
+            Assert.Contains("LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible", source);
             Assert.Contains("Grid.SetRow(SearchSurface, search ? 0 : 1)", source);
             Assert.DoesNotContain("HeaderTitle(", source);
         });

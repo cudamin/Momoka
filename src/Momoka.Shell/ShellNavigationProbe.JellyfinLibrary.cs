@@ -152,9 +152,9 @@ internal sealed partial class ShellNavigationProbe
                 && !page.ViewModel.IsFolderDrillDown, "Jellyfin 混合内容根没有按 list 页处理");
             Require(TabLabels(page).Length == 0, $"Jellyfin 混合内容页仍画了分区签：{TabLabels(page)}");
             var mixedTitle = Get<TextBlock>(page, "LibraryTitle");
-            Require(mixedTitle.Visibility == Visibility.Visible
+            Require(page.ViewModel.IsLibraryDetailPage && mixedTitle.Visibility == Visibility.Collapsed
                 && Math.Abs(mixedTitle.FontSize - (double)Application.Current.Resources["EgHeaderFontSize"]) < 0.1,
-                $"Jellyfin 混合内容标题没有使用页面标题 36 刻度（{mixedTitle.FontSize}）");
+                $"Jellyfin 混合内容库详情页仍显示页内标题或标题样式丢失（{mixedTitle.Visibility}，{mixedTitle.FontSize}）");
             Require(Get<TextBlock>(page, "LibraryItemCount").Text == "44 的 1-44"
                 && page.ViewModel.TotalLabel == "44 的 1-44",
                 $"混合内容计数不是 list.html 的 ListPaging（{page.ViewModel.TotalLabel}）");
@@ -186,6 +186,11 @@ internal sealed partial class ShellNavigationProbe
             var mixedToolbar = Get<Grid>(page, "ToolbarSurface");
             var mixedToolbarBox = mixedToolbar.TransformToVisual(page)
                 .TransformBounds(new(0, 0, mixedToolbar.ActualWidth, mixedToolbar.ActualHeight));
+            var mixedRoot = Get<Grid>(page, "PageRoot");
+            var mixedRootTop = mixedRoot.TransformToVisual(page)
+                .TransformBounds(new(0, 0, mixedRoot.ActualWidth, mixedRoot.ActualHeight)).Top;
+            Require(Math.Abs(mixedToolbarBox.Top - mixedRootTop - 12) <= 1.5,
+                $"Jellyfin 混合库详情页仍给已收起的库名与右侧空位留空（{mixedToolbarBox.Top - mixedRootTop:0.#} DIP）");
             Require(Math.Abs(mixedToolbarBox.Left + mixedToolbarBox.Width / 2 - page.ActualWidth / 2) <= 2,
                 "混合内容工具条没有居中");
 
