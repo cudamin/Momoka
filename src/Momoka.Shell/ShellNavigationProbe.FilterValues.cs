@@ -50,7 +50,7 @@ internal sealed partial class ShellNavigationProbe
             panel.Open(selection, "mixed", new Version(4, 10, 1), (_, _) =>
             {
                 reads++;
-                return Task.FromResult<IReadOnlyList<string>>(Enumerable.Range(1997, 30).Reverse().Select(value => value.ToString()).ToArray());
+                return Task.FromResult<IReadOnlyList<FilterValue>>(Enumerable.Range(1997, 30).Reverse().Select(value => FilterValue.Named(value.ToString())).ToArray());
             });
             foreach (var size in new[] { (Width: 1100, Height: 900), (Width: 760, Height: 700), (Width: 360, Height: 500) })
             {

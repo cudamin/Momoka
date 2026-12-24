@@ -46,11 +46,14 @@ internal sealed partial class ShellNavigationProbe
                 });
             if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
                 return Json(new[] { RecommendationMovie("library-sample-latest") });
-            if (Query(request, "ParentId") is null) return null;
             // 用户网页端这两页都是 0 项（没装 Trailers 插件、没有收藏）。探针照空态跑，
             // 才能验电影库「预告片」「收藏」的工具栏、排序、筛选与设置，以及没有可播行时收起播放键。
-            if (Query(request, "IncludeItemTypes") == EmbyItemType.Trailer
-                || Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true)
+            // 4.10.3.0 预告片签走 Users/{uid}/Items（无 ParentId，TrailersTab），必须先于下面
+            // 「没有 ParentId 就交给默认答复」那一行，否则会被当成首页请求拿到一张假卡。
+            if (Query(request, "IncludeItemTypes") == EmbyItemType.Trailer)
+                return Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 });
+            if (Query(request, "ParentId") is null) return null;
+            if (Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true)
                 return Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 });
             var index = path.EndsWith("/Genres", StringComparison.Ordinal) || path.EndsWith("/Studios", StringComparison.Ordinal);
             // 继续观看那一条没有 IncludeItemTypes（它就是 Resume）。条目类型跟着库走：电影库那一排装电影，
@@ -265,8 +268,10 @@ internal sealed partial class ShellNavigationProbe
                 await CheckIndexSectionAsync(page, request, fixture, "genres", EmbyItemType.Genre, collection);
                 page.ViewModel.Open(page.ViewModel.Cards[0]);
                 await UntilAsync(() => request.BrowseGroup is not null && page.ViewModel.IsReady && !page.ViewModel.Busy);
+                // 4.10.3.0 下钻发 id（GenreIds=item.Id）；只有没有 id 的旧条目才退回名称键 Genres=。
                 Require(Get<Button>(page, "FilterButton").Visibility == Visibility.Visible
-                    && fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal)).Contains("Genres=", StringComparison.Ordinal), "类型下钻没有真正发出作用域查询");
+                    && fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal))
+                        .Contains("GenreIds=library-sample-Genre", StringComparison.Ordinal), "类型下钻没有真正发出作用域查询");
                 // 下钻之后那一页装的是剧集，不是类型名：卡片要退回普通海报（方卡与「只有标题」的字段表都属于
                 // 索引页）。字段表那一头问的是「这一页认不认那十四项」而不是「画了几项」—— 这一页生效的仍是
                 // 用户勾过的字段，而索引页上刚默认只勾了标题。
@@ -299,8 +304,8 @@ internal sealed partial class ShellNavigationProbe
                             $"电影收藏默认排序不是加入日期降序（{page.ViewModel.SortLabel}）");
                         Require(Get<Button>(page, "PlayAllButton").Visibility == Visibility.Collapsed,
                             "电影收藏空页仍显示播放");
-                        await CheckMovieOptionPanelsAsync("favorites", 27,
-                            "播放状态,收藏,重制,类型,家长评分,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                        await CheckMovieOptionPanelsAsync("favorites", 28,
+                            "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
                             22);
                     }
                 }
@@ -314,8 +319,8 @@ internal sealed partial class ShellNavigationProbe
                         "预告片空页仍显示播放");
                     Require(page.ViewModel.SortLabel == "标题" && !page.ViewModel.SortDescending,
                         $"预告片默认排序不是标题升序（{page.ViewModel.SortLabel}）");
-                    await CheckMovieOptionPanelsAsync("trailers", 10,
-                        "播放状态,收藏,分辨率,3D,字幕,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id", 22);
+                    await CheckMovieOptionPanelsAsync("trailers", 23,
+                        "播放状态,收藏,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id", 22);
                 }
                 else if (collection == "tvshows")
                 {
@@ -325,7 +330,8 @@ internal sealed partial class ShellNavigationProbe
                     await CheckIndexSectionAsync(page, request, fixture, "studios", EmbyItemType.Studio, collection);
                     page.ViewModel.Open(page.ViewModel.Cards[0]);
                     await UntilAsync(() => request.BrowseGroup is not null && page.ViewModel.IsReady && !page.ViewModel.Busy);
-                    Require(fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal)).Contains("Studios=", StringComparison.Ordinal), "播出平台没有真正下钻");
+                    Require(fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal))
+                        .Contains("StudioIds=library-sample-Studio", StringComparison.Ordinal), "播出平台没有真正下钻");
                     await page.ViewModel.LeaveBrowseGroupAsync();
                     await UntilAsync(() => !page.ViewModel.Busy);
                 }
@@ -497,36 +503,35 @@ internal sealed partial class ShellNavigationProbe
                 var rows = page.FilterPane.RowLabels;
                 if (collection == "tvshows")
                 {
-                    // 截图那一页：八行无标题的，功能四条，元数据两条，缺少元数据三条 —— 一行不多一行不少。
-                    // 媒体信息整组不出现：剧集本身没有流，服务器对它答不了画质、3D 与字幕。
+                    // 4.10.3.0 字段表（剧集预设）：视频行由 Series 的字段表裁掉，功能四条 / 元数据两条 / 缺少元数据三条不变；
+                    // 家长评分与标签放开（baseitemcontroller.js getAvailableFields 的 Series 列有这两项）。
                     Require(string.Join(',', rows)
-                        == "播放状态,收藏,重制,类型,家长评分,工作室,年份,状态,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                        == "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,状态,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
                         $"电视剧库的筛选面板与网页端不同：{string.Join(',', rows)}");
                 }
                 else if (collection == "mixed")
                 {
-                    // 2026-10-19 网页截图：混合内容没有「重制」「标签」「画质」与「状态」，
-                    // 媒体信息只有媒体容器、分辨率、3D、字幕这几项，后面接着功能、元数据与缺少元数据。
+                    // 4.10.3.0 混合内容页 getDisplayPreset() 返回 null：只推播放状态、收藏、类型、家长评分、
+                    // 工作室、标签、年份、媒体容器、分辨率、3D（没有重制、功能四行与元数据行）。
                     Require(string.Join(',', rows)
-                        == "播放状态,收藏,类型,家长评分,工作室,年份,媒体容器,分辨率,3D,字幕,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                        == "播放状态,收藏,类型,家长评分,工作室,标签,年份,媒体容器,分辨率,3D",
                         $"混合内容库的筛选面板不对：{string.Join(',', rows)}");
                 }
                 else
                 {
-                    // 2026-10-19 电影网页截图：没有「标签」「画质」「状态」，媒体信息是整组十一行。
+                    // 4.10.3.0 电影网页截图（对齐后的字段表）：标签放开、死行「画质」移除，媒体信息整组十一行 + 功能四行。
                     Require(string.Join(',', rows)
-                        == "播放状态,收藏,重制,类型,家长评分,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                        == "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
                         $"电影库的筛选面板不对：{string.Join(',', rows)}");
                 }
 
                 // 这一趟之前已经开着「类型：动画」，所以比的是「多了两条」，不是「等于两条」。
                 var filterCountBefore = page.ViewModel.FilterCount;
                 var playState = page.FilterPane.ViewModel.Rows.OfType<FilterSelectRow>().First(row => row.Label == "播放状态");
-                // 网页端只在 Movie／Episode／Trailer／Audio／MusicVideo／Video 的 visibleSettings 里放
-                // IsResumable（listcontroller.js 的 getVisibleFilters），剧集没有断点，所以「节目」这一页
-                // 的下拉里没有「可继续播放」（EmbyFilterBy.ChoicesFor 的 NotFor 就是这一条）。
+                // 网页端只在 Movie／Episode／Trailer／Audio／MusicVideo／Video 的 visibleSettings 里放 IsResumable；
+                // 剧集（Series）与 4.10.3.0 混合内容页的 null 预设都没有断点（EmbyFilterBy.ChoicesFor 的 NotFor 含 Mixed）。
                 Require(string.Join(',', playState.Choices)
-                    == (collection == "tvshows" ? "全部,已播放,未播放" : "全部,已播放,未播放,可继续播放"),
+                    == (collection == "movies" ? "全部,已播放,未播放,可继续播放" : "全部,已播放,未播放"),
                     $"播放状态的选项不对：{string.Join(',', playState.Choices)}");
                 playState.SelectedIndex = 2;
                 await UntilAsync(() => !page.ViewModel.Busy);
@@ -596,6 +601,22 @@ internal sealed partial class ShellNavigationProbe
                     && page.TableHeader.Children.Count == page.ViewModel.Fields.Count, "表格视图没有按字段生成列头");
                 Require(page.ViewModel.Cards.Count > 0 && page.ViewModel.Cards[0].Cells.Count == page.ViewModel.Fields.Count,
                     "表格视图的行没有按字段分格");
+                // 列头排序：可点列是一颗按钮（对齐 Emby datagrid.js column.sortBy）。点「标题」两次：
+                // 第一次切到 Name/Ascending，第二次同列翻转成 Descending，请求跟着走。
+                var titleHeader = page.TableHeader.Children.OfType<Button>()
+                    .FirstOrDefault(button => AutomationProperties.GetName(button)?.Contains("标题", StringComparison.Ordinal) == true);
+                Require(titleHeader is not null, "表格列头没有可点排序的标题按钮");
+                var clickTitle = FrameworkElementAutomationPeer.CreatePeerForElement(titleHeader!)
+                    ?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
+                Require(clickTitle is not null, "表格列头按钮没有可调用的自动化入口");
+                clickTitle!.Invoke();
+                await UntilAsync(() => page.ViewModel.SortKey == EmbySortBy.Name && !page.ViewModel.SortDescending && !page.ViewModel.Busy);
+                Require(fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal))
+                    .Contains("SortBy=SortName", StringComparison.Ordinal), "点标题列头没有按标题排序");
+                clickTitle.Invoke();
+                await UntilAsync(() => page.ViewModel.SortKey == EmbySortBy.Name && page.ViewModel.SortDescending && !page.ViewModel.Busy);
+                Require(fixture.Transport.Requests.Last(value => value.Contains("ParentId", StringComparison.Ordinal))
+                    .Contains("SortOrder=Descending", StringComparison.Ordinal), "再点标题列头没有翻转方向");
 
                 // 图像大小：回到海报，换到超大档，格子宽度要按档位变，而且卡片是按新宽度重造的。
                 pane.SetView(LibraryView.Poster);
@@ -774,8 +795,9 @@ internal sealed partial class ShellNavigationProbe
 
                     page.ShowFilterPanel();
                     await LayoutAsync(page);
+                    // 4.10.3.0 Episode 字段表同 Movie：家长评分 / 标签放开，视频行整组十一行（审计 1.20 / D3）。
                     Require(string.Join(',', page.FilterPane.RowLabels) ==
-                        "播放状态,收藏,重制,类型,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id", "集页筛选行不对");
+                        "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id", "集页筛选行不对");
                     await LayoutAtClientSizeAsync(page, 760, 900);
                     await SaveProbeScreenAsync("library-tvshows-episodes-filter-screen.png");
                     var filterScroll = Get<ScrollViewer>(page.FilterPane, "FilterScroll");

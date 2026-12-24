@@ -1,6 +1,6 @@
 # 接口清单
 
-下表记录**当前客户端调用**；规格中的其他方法放在备选表，源码在用但规格未登记的方法放在规格缺口表。规格对照使用 2026-10-08 的 `4.10.0.40` 快照；这是静态核对，不证明每条请求已在当前服务器实测。重新取得规格的方法见 [SKILL.md](../SKILL.md)；离线时明确报告快照版本与覆盖限制。
+下表记录**当前客户端调用**；规格中的其他方法放在备选表，源码在用但规格未登记的方法放在规格缺口表。规格对照使用 2026-10-08 的 `4.10.0.40` 快照；这是静态核对，不证明每条请求已在当前服务器实测。2026-12-24 另以只读方式核对了 4.10.3.0 实服的 `GET /openapi`（434 条路径，`/Users/{UserId}/Items` 99 个 query 参数，快照存 `work/emby-openapi-4.10.3.0.json`，不替换主表基准）。重新取得规格的方法见 [SKILL.md](../SKILL.md)；离线时明确报告快照版本与覆盖限制。
 
 路径写成规格的参数名（`{Id}` / `{UserId}`）；客户端源码里是 `{itemId}` / `{Connection.UserId}`——同一件事，见 SKILL.md「参数名不同不等于接口不同」。
 
@@ -18,7 +18,7 @@
 | GET | `/Genres` · `/Tags` · `/Years` | 筛选可选值；`EmbyFilterBy.Lists` 决定键 |
 | GET | `/Shows/NextUp` | 下一集 |
 | GET | `/Shows/Upcoming` | 电视节目「预告」：本库 upcoming 单集，带 `UserId` / `ParentId` / 分页，按 `PremiereDate,SortName` 升序；不发库筛选或合集分组 |
-| GET | `/Trailers` | 电影库「预告片」，与电视 upcoming 单集不同 |
+| GET | `/Trailers` | Jellyfin 电影库「预告片」；Emby 的预告片签改走 `/Users/{UserId}/Items`（见下节） |
 | GET | `/Shows/{Id}/Seasons` · `/Shows/{Id}/Episodes` | 季 / 集列表 |
 | GET | `/Items/{ItemId}/MetadataEditor` | Emby 原生编辑器目录；非 Emby 拒绝 |
 | POST | `/Items/{Id}` | 更新条目（元数据编辑） |
@@ -134,6 +134,19 @@
 
 2026-10-16 原生控制台与媒体库页退役，`/System/Configuration`、`/System/Restart`、`/System/Shutdown`、`/System/ActivityLog/Entries`、`/Sessions`、`/Localization/Cultures` · `/Localization/Countries` 都不再由客户端调用。
 
+## Emby 媒体库控件与列表查询（2026-12-24，对齐 4.10.3.0 dashboard-ui）
+
+真源：局域网 4.10.3.0 实服 `GET /openapi`、`/web/` 的 `dashboard-ui`（`modules/tabbedview/listcontroller.js`、`modules/common/itemmanager/baseitemcontroller.js`、`videos/videos.js`、`tv/tv.js`、`videos/trailers.js`、`modules/filtermenu/*`、`modules/viewsettings/*`、`modules/datagrid/datagrid.js`）。差分审计与 D1–D10 决策记录在 `work/emby-4.10.3.0-audit/Emby-4.10.3.0-媒体库控件差分审计.md`。以下参数均按实服只读探针与源码核对；`StudioIds`、`MinPremiereDate`、`GroupItemsIntoCollections` 在 4.10.3.0 规格内，`GenreIds` / `TagIds` / `ExcludeLocationTypes` 不在（登记进下方规格缺口）。
+
+- **`IncludeItemTypes` 收窄**（`getQueryIncludeItemTypes` → `getDisplayItemTypes`）：Emby 电影库 `Movie`、电视剧库 `Series`、混合内容 `Movie,Series`；混合「类型」索引的 `GET /Genres` 不带 `IncludeItemTypes`（实服 32 vs 带类型 20）；Jellyfin/飞牛/Plex 保留原来的 `Movie,Video` / `Series,Video` / `Movie,Series,Video`。
+- **集页 `ExcludeLocationTypes=Virtual`**（`videos/videostab.js` `getBaseQuery`）：仅 Emby 的「集」查询发送。
+- **预告片签改走全域 Items**（`videos/trailers.js` `TrailersTab.isGlobalQuery=true`）：Emby 电影库「预告片」为 `GET Users/{UserId}/Items?IncludeItemTypes=Trailer&Recursive=true&MinPremiereDate=<UTC now-180d>`，**不带 `ParentId`**；`MinPremiereDate` 写成 `yyyy-MM-dd'T'HH:mm:ss.fff'Z'`（`Date.now()-15552e6` 即 180 天）。Jellyfin 仍走 `/Trailers?ParentId=…`。
+- **类型 / 工作室 / 标签按 id 过滤**（`listcontroller.getQueryInfo`：`GenreIds`/`StudioIds`/`TagIds`）：面板可选值来自 `GET /Genres`、`/Studios`、`/Tags`，带同一 `ParentId`/`Recursive`/`IncludeItemTypes`；勾选后发 `GenreIds=id1,id2`（**逗号**）。旧存档只有名称或清单缺 id 时整组退回名称键 `Genres=名称|名称`（**竖线**，不可与逗号混用）；`Genres=名称1,名称2` 会被当成一个不存在的类型得 0 条。`GenreId`/`StudioId`（类型/平台下钻）同理优先发 `GenreIds`/`StudioIds`，无 id 时退回名称。实服只读核对：`Genres=动画|X` 与 `GenreIds=id1,id2` 同为 16 条；`TagIds` 无数据可验；`GenreIds`/`TagIds` 未入 OpenAPI。
+- **分区签由库根 `Subviews` 决定**（`videos/videos.js` / `tv/tv.js` `getTabs`）：4.10.3.0 实服电影库 6=`movies,genres,movies,folders`、电视库 4=`series,playlists,collections,studios,genres,episodes,series,folders`、混合库 13269=`movies,series,playlists,collections,genres,folders`。`Subviews` 缺省时退回按库类型的固定名单。
+- **视图设置按库×分区存**（`getSettingsKey` / `getViewSettings`）：网页端 `settingsKey` 如 `{libId}-1-videos`、`-trailers`、`-genres`、`-folders`、`-series`、`-collections`、`-studios`；Momoka 用 `identity:<sha>:<libId>[/section/<Section>]`，只有电影库「收藏」签与「影片」签共用同一个 settingsKey（网页端 `favorites` → `VideosTab`），收藏无存档时继承本库 Items 显示设置（不落盘），改过一次后独立保存；其余分区（如「集」默认只有标题）各有自己的 key 与默认值，不继承。
+- **表格列头排序**（`modules/datagrid/datagrid.js`）：有 `column.sortBy` 的列头是按钮（`title/aria-label = 排序方式：{列名}`），当前列带方向图标；点同列翻转 `SortOrder`，点别列按该选项默认方向。`baseitemcontroller.js` 的 `getColumns` 里「集号」`EpisodeNumber` 为 `sortBy: null` 不可排；`AudioCodec` 列头有 `sortBy="AudioCodec,SortName"` 但排序菜单不收它。
+- **筛选面板字段表**（`getVisibleFilters` + `baseitemcontroller.getAvailableFields`）：按 4.10.3.0 源码字段表裁剪；多类型页 `getDisplayPreset()=null` 只推 IsUnplayed/IsPlayed、IsFavorite、Is3D、Resolution、Containers、Years、Genres、Studios、Tags、OfficialRatings、HasOverview/IsLocked。4.10.3.0 的 `listcontroller.js` / `viewsettings.js` 没有「非管理员隐藏分组到合集」或「按筛选自动禁用分组」的逻辑（`supportsGroupIntoCollections()` 恒为 `true`，`getViewSettings` 直接读用户设置），Momoka 不另行加门控。
+
 ## 规格缺口
 
 **客户端在用，但 `4.10.0.40` 规格未登记相应方法**。源码及离线测试只能证明请求形状，服务器支持情况须另有实测证据：
@@ -144,6 +157,7 @@
 | GET / POST / DELETE | `/Notifications/Services/Configured` | 通知配置的读 / 存 / 删 |
 | GET | `/Users` | 通知页的限定用户列表 |
 | GET | `/Library/VirtualFolders` | 通知页的限定媒体库列表；规格登记了同路径的其他方法 |
+| GET | `/Users/{UserId}/Items` · `/Items` · `/Genres` | query `GenreIds`、`TagIds`（逗号分隔 id）、`ExcludeLocationTypes`（集页 `Virtual`）在 4.10.3.0 OpenAPI 中未登记；按 4.10.3.0 dashboard-ui（`listcontroller.getQueryInfo`、`videostab.getBaseQuery`）发送，实服只读探针已核 `GenreIds` 并集与 `ExcludeLocationTypes=Virtual` 返回正常，`TagIds` 因实服 `/Tags` 为空未取得数据 |
 
 规格里 `/Notifications/*` 只登记了 `Types`、`Admin`、`Services/Test`、`Services/Defaults`。通知选项的 `/Users` 和 `/Library/VirtualFolders` 返回列表；不要仅为匹配规格改成返回分页结果的 `/Users/Query` 或 `/Library/VirtualFolders/Query`。发现新缺口就补进这张表。
 

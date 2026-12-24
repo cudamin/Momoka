@@ -321,14 +321,20 @@ public sealed partial class FilterValuesRow : FilterRow
         }
     }
 
-    private void Render(IReadOnlyList<string> values)
+    private void Render(IReadOnlyList<FilterValue> values)
     {
         Values.Clear();
+
+        // 旧存档里只有名称的已选项，用服务器这一趟回来的 (id, 名称) 补齐 id；之后发送 GenreIds/StudioIds/TagIds。
+        _selection.Reconcile(_list.Key, values);
 
         // Anything already ticked that the server did not offer goes in anyway: a value that vanished
         // from the library — renamed, or filtered out by something else — must stay untickable-off.
         var chosen = _selection.Values(_list.Key);
-        var all = values.Concat(chosen.Where(value => !values.Contains(value))).ToList();
+        var all = new List<FilterValue>(values);
+        foreach (var name in chosen)
+            if (!all.Any(value => string.Equals(value.Name, name, StringComparison.Ordinal)))
+                all.Add(FilterValue.Named(name));
 
         if (all.Count == 0)
         {
@@ -341,12 +347,12 @@ public sealed partial class FilterValuesRow : FilterRow
         foreach (var value in all) Values.Add(Check(value));
     }
 
-    private FilterCheck Check(string value) => new(
-        value,
-        _selection.Values(_list.Key).Contains(value),
+    private FilterCheck Check(FilterValue value) => new(
+        value.Name,
+        _selection.Values(_list.Key).Contains(value.Name),
         on =>
         {
-            if (!_selection.SetValue(_list.Key, value, on)) return;
+            if (!_selection.SetOption(_list.Key, value.Id, value.Name, on)) return;
 
             ShowSummary();
             _owner.Notify();

@@ -20,6 +20,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (!IsSectionLibrary || _request!.BrowseGroup is null) return;
         _request.BrowseGroup = null;
+        _request.BrowseGroupId = null;
         RefreshBrowseChrome();
         await ReloadAsync().ConfigureAwait(true);
     }
@@ -591,6 +592,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             request.Section = LibrarySection.Items;
             request.BrowseGroup = null;
+            request.BrowseGroupId = null;
         }
         RestoreSort();
         RestoreDisplay();
