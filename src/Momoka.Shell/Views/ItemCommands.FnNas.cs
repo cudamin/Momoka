@@ -68,6 +68,16 @@ internal static partial class ItemCommands
             {
                 XamlRoot = root
             };
+            // 人物只走 person/refresh（正文 guid + refresh_mode），和条目的 item/refresh 不同。
+            if (card.Item.Type == EmbyItemType.Person)
+            {
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                var personBody = FnNasItemActions.PersonRefresh(card.Item.Id, FnNasItemActions.RefreshMode(dialog.Mode));
+                await TellAsync(session, (client, token) => client.FnNas.RefreshPersonAsync(
+                        client.FnNasConnection, personBody, token), shell, ItemCommand.RefreshMetadata).ConfigureAwait(true);
+                shell.Notify($"已请求刷新「{card.Item.Name}」的元数据，服务器在后台处理");
+                return;
+            }
             // 媒体库卡片的刷新走 mdb/refresh（正文 mdb_guid + refresh_mode），不是条目的 item/refresh。
             if (card.Item.Type == EmbyItemType.CollectionFolder)
             {
@@ -98,6 +108,22 @@ internal static partial class ItemCommands
             if (Root(owner) is not { } root) return;
 
             var item = card.Item;
+            // 人物有独立的 person/getEditDetail 与 saveEditDetail，字段只有名称、简介与是否官方。
+            if (item.Type == EmbyItemType.Person)
+            {
+                var personDetail = await AskAsync(session, (client, token) =>
+                    client.FnNas.GetPersonEditDetailAsync(client.FnNasConnection, item.Id, token)).ConfigureAwait(true);
+                var personDialog = new FnNasPersonEditDialog(personDetail, body => TellAsync(session, (client, token) =>
+                    client.FnNas.SavePersonEditDetailAsync(client.FnNasConnection, body, token), shell, ItemCommand.EditMetadata))
+                { XamlRoot = root };
+                await personDialog.ShowAsync();
+                if (!personDialog.Changed) return;
+
+                shell.Notify($"已保存「{personDialog.Edit.Name}」的元数据");
+                changed?.Invoke();
+                return;
+            }
+
             var detail = await AskAsync(session, (client, token) =>
                 client.FnNas.GetItemEditDetailAsync(client.FnNasConnection, item.Id, token)).ConfigureAwait(true);
 
@@ -108,6 +134,88 @@ internal static partial class ItemCommands
             if (!dialog.Changed) return;
 
             shell.Notify($"已保存「{dialog.Edit.Name}」的元数据");
+            changed?.Invoke();
+        });
+
+    private static Task FnNasManageEpisodesAsync(
+        EmbySessionScope session,
+        IShellActions shell,
+        FrameworkElement owner,
+        CardItem card,
+        Action? changed) =>
+        GuardAsync(shell, "管理剧集失败", async () =>
+        {
+            if (Root(owner) is not { } root) return;
+            var item = card.Item;
+            if (item.Type != EmbyItemType.Season) return;
+
+            var files = await AskAsync(session, (client, token) =>
+                client.FnNas.GetItemFilesAsync(client.FnNasConnection, item.Id, token)).ConfigureAwait(true);
+            var episodes = FnNasManageEpisodes.Create(item.Name, item.FnNasTrimId ?? "", files);
+            if (episodes.Rows.Count == 0)
+            {
+                shell.Notify($"服务器上没有「{item.Name}」的剧集文件", InfoBarSeverity.Warning);
+                return;
+            }
+
+            var dialog = new FnNasManageEpisodesDialog(episodes,
+                body => TellAsync(session, (client, token) => client.FnNas.BatchRescrapAsync(
+                    client.FnNasConnection, body, token), shell, ItemCommand.FnNasManageEpisodes),
+                (deleteFile, mediaGuids) => TellAsync(session, (client, token) => client.FnNas.BatchDeleteMediaAsync(
+                    client.FnNasConnection, FnNasItemActions.BatchDeleteMedia(deleteFile, mediaGuids), token),
+                    shell, ItemCommand.FnNasManageEpisodes))
+            { XamlRoot = root };
+            await dialog.ShowAsync();
+            if (!dialog.Changed) return;
+
+            shell.Notify(dialog.Summary.Length > 0 ? dialog.Summary : $"已更新「{item.Name}」的剧集");
+            changed?.Invoke();
+            shell.RefreshFavorites();
+        });
+
+    private static Task FnNasLibraryFilesAsync(EmbySessionScope session, IShellActions shell, FrameworkElement owner,
+        CardItem card, Action? changed) =>
+        GuardAsync(shell, "打开库文件视图失败", () =>
+        {
+            if (card.Item.Type != EmbyItemType.CollectionFolder) return Task.CompletedTask;
+            shell.OpenFnNasLibraryFiles(session, card.Item, owner, changed);
+            return Task.CompletedTask;
+        });
+
+    private static Task FnNasLibrarySettingsAsync(EmbySessionScope session, IShellActions shell, CardItem card) =>
+        GuardAsync(shell, "打开库设置失败", () =>
+        {
+            if (card.Item.Type != EmbyItemType.CollectionFolder) return Task.CompletedTask;
+            shell.OpenFnNasLibrarySettings(session, card.Item);
+            return Task.CompletedTask;
+        });
+
+    /// <summary>文件视图单文件手动匹配：关掉文件视图后由调用方弹出匹配表并提交单文件 rescrap。</summary>
+    internal static Task FnNasMatchFileAsync(EmbySessionScope session, IShellActions shell, FrameworkElement owner,
+        FnNasRemovedFile entry, Action? changed) =>
+        GuardAsync(shell, "手动匹配失败", async () =>
+        {
+            if (Root(owner) is not { } root) return;
+            var dialog = new FnNasMatchDialog(entry.Name, async (source, keyword, cancellationToken) =>
+            {
+                session.ThrowIfUnavailable();
+                var found = await session.ExecuteAsync((client, token) => client.FnNas.SearchScrapAsync(
+                        client.FnNasConnection,
+                        FnNasItemActions.SearchScrap(entry.Guid, source, keyword, FnNasLanguage), token), cancellationToken)
+                    .ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                session.ThrowIfUnavailable();
+                return found.Select(FnNasScrapResult.From).Where(result => result.SourceId.Length > 0).ToList();
+            })
+            { XamlRoot = root };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Selected is not { } selected) return;
+
+            var body = FnNasItemActions.FileRescrap(entry.Guid, selected.Result, entry.MediaGuid, entry.SeasonNumber, entry.EpisodeNumber);
+            await TellAsync(session, (client, token) =>
+                client.FnNas.RescrapAsync(client.FnNasConnection, body, token), shell, ItemCommand.FnNasMatch).ConfigureAwait(true);
+
+            shell.Notify($"已提交「{entry.Name}」的手动匹配，服务器在后台处理");
             changed?.Invoke();
         });
 
@@ -187,29 +295,6 @@ internal static partial class ItemCommands
             shell.RefreshFavorites();
         });
 
-    private static Task FnNasDeleteAsync(
-        EmbySessionScope session,
-        IShellActions shell,
-        FrameworkElement owner,
-        CardItem card,
-        Action? changed,
-        Action<CardItem>? removed) =>
-        GuardAsync(shell, "删除失败", async () =>
-        {
-            var item = card.Item;
-            var (title, body) = ItemMenu.DeletePrompt(item);
-            if (!await ConfirmDialog.ForLibrary(owner)(title, body, "删除").ConfigureAwait(true)) return;
-
-            await TellAsync(session, (client, token) => client.FnNas.DeleteItemAsync(
-                    client.FnNasConnection, item.Id, FnNasItemActions.Delete(deleteFile: true, []), token), shell, ItemCommand.Delete)
-                .ConfigureAwait(true);
-
-            shell.Notify($"已删除「{item.Name}」");
-            if (removed is not null) removed(card);
-            else changed?.Invoke();
-            shell.RefreshFavorites();
-        });
-
     private static Task FnNasRestartAsync(EmbySessionScope session, IShellActions shell, CardItem card) =>
         GuardAsync(shell, "重新播放失败", async () =>
         {
@@ -253,4 +338,62 @@ internal static partial class ItemCommands
             shell.Notify($"已保存「{item.Name}」的封面");
             changed?.Invoke();
         });
+    private static Task FnNasDeleteAsync(
+        EmbySessionScope session,
+        IShellActions shell,
+        FrameworkElement owner,
+        CardItem card,
+        Action? changed,
+        Action<CardItem>? removed) =>
+        GuardAsync(shell, "删除失败", async () =>
+        {
+            var item = card.Item;
+            if (Root(owner) is not { } root) return;
+
+            // 官方 0.9.8 删除确认是两键：危险键「移出并删除文件」（delete_file=1）与「仅移出媒体库」（delete_file=0）。
+            var (title, _) = ItemMenu.DeletePrompt(item);
+            var body = $"将从媒体库中移出「{item.Name}」。「移出并删除文件」会同时删除服务器磁盘上的文件，此操作无法撤销。"
+                + (item.Type is EmbyItemType.Series or EmbyItemType.Season ? "里面的所有单集都会被处理。" : "");
+            var danger = new Style(typeof(Button))
+            {
+                BasedOn = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"]
+            };
+            danger.Setters.Add(new Setter(Control.ForegroundProperty, Application.Current.Resources["EgDangerBrush"]));
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
+                Title = title,
+                Content = body,
+                PrimaryButtonText = "移出并删除文件",
+                SecondaryButtonText = "仅移出媒体库",
+                CloseButtonText = Localization.UiText.Translate("取消"),
+                PrimaryButtonStyle = danger,
+                SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"],
+                DefaultButton = ContentDialogButton.Close,
+                Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"]
+            };
+            ContentDialogResult result;
+            try
+            {
+                result = await dialog.ShowAsync();
+            }
+            catch (Exception error)
+            {
+                Log.Warn(Category, "无法显示删除确认对话框", error);
+                return;
+            }
+            if (result is not (ContentDialogResult.Primary or ContentDialogResult.Secondary)) return;
+            var deleteFile = result == ContentDialogResult.Primary;
+
+            await TellAsync(session, (client, token) => client.FnNas.DeleteItemAsync(
+                    client.FnNasConnection, item.Id, FnNasItemActions.Delete(deleteFile, []), token), shell, ItemCommand.Delete)
+                .ConfigureAwait(true);
+
+            shell.Notify(deleteFile ? $"已移出并删除「{item.Name}」" : $"已将「{item.Name}」移出媒体库");
+            if (removed is not null) removed(card);
+            else changed?.Invoke();
+            shell.RefreshFavorites();
+        });
+
 }

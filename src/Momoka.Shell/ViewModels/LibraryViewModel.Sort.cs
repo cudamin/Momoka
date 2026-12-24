@@ -26,8 +26,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (IsPlexSection) return PlexSortEntries();
 
         if (UsesNativeLayout)
-            return [.. FnNasSortCatalog.Options.Select(option =>
-                new SortEntry(option, option.Value == SortKey, SortDescending))];
+            return [.. FnNasSortCatalog.Options.Select(option => new SortEntry(option, option.Value == SortKey, SortDescending))];
 
         if (UsesListLayout)
             return [.. JellyfinLibrary.SortOptions(_request.CollectionType, Section)

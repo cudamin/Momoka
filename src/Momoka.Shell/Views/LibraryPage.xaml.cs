@@ -44,8 +44,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 {
     private const string Category = "媒体库";
 
-    public static Visibility BrowseHintVisibility(Visibility searchVisibility) =>
-        searchVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility BrowseHintVisibility(Visibility searchVisibility) => searchVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
     private LibraryRequest? _request;
 
@@ -911,8 +910,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
     }
 
-
-
     private void UpdateLoadingPosters()
     {
         var tiles = LibraryLoadingPosters.Children;
@@ -1053,7 +1050,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize.Stop();
         ViewModel.RebuildGrid();
     }
-
 
     /// <summary>官网页端的三件顺序：筛选、排序、布局；库根与文件夹下钻都按这个次序，其它服务器保持原顺序。</summary>
     private void ReorderFnNasToolbar()
@@ -2233,10 +2229,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             HomeMotion.Reveal(CardWall, 0, 120, 6);
     }
 
-
-
-
-
     /// <summary>
     /// 表格视图的横向滚动面。勾满字段时一行比页面宽，从前是从右边裁掉；现在画布跟着列宽走，多出来的
     /// 部分靠外面那层滚动器左右滚，列头在同一个画布里所以跟着走。
@@ -2268,6 +2260,5 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// 表格视图的列头。列 = 勾上的字段（含标题），宽度与行共用 <see cref="LibraryTableColumns"/>；
     /// 可排序列画成按钮并走排序管线（见 <see cref="LibraryTableHeader"/>，对齐 Emby datagrid.js 的 column.sortBy）。
     /// </summary>
-    private void BuildTableHeader() =>
-        LibraryTableHeader.Build(TableHeader, ViewModel, (Style)Resources["TableHeaderTextStyle"]);
+    private void BuildTableHeader() => LibraryTableHeader.Build(TableHeader, ViewModel, (Style)Resources["TableHeaderTextStyle"]);
 }

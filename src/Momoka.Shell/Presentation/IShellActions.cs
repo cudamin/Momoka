@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
@@ -129,6 +130,12 @@ internal interface IShellActions
     bool FnNasRemovalAvailable => false;
     Task<Momoka.FnNas.FnNasRemovalReceipt> RemoveFnNasLibraryItemAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<Momoka.FnNas.FnNasVersion> versions,
         string? mediaGuid, CancellationToken cancellationToken = default) => throw new NotSupportedException("飞牛移出能力尚未附加");
+
+    /// <summary>打开飞牛媒体库的「库文件视图」表（管理员）；未附加外壳时不打开。</summary>
+    void OpenFnNasLibraryFiles(EmbySessionScope scope, EmbyItem item, FrameworkElement owner, Action? changed) { }
+
+    /// <summary>跳到设置里这台飞牛服务器的「媒体库」并定位到该库的编辑表单。</summary>
+    void OpenFnNasLibrarySettings(EmbySessionScope scope, EmbyItem item) { }
 
     /// <summary>
     /// 打开一部 MoviePilot 媒体的订阅页（搜索结果、相关推荐）。给了订阅就开那条订阅的详情，

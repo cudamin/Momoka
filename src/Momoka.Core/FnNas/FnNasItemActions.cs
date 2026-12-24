@@ -190,6 +190,41 @@ public static class FnNasItemActions
         _ => "Movie"
     };
 
+    /// <summary>
+    /// 文件视图单文件手动匹配（官方 0.9.8 <c>mW</c>）：正文点名这一个文件的 <c>media_guids</c>；
+    /// 剧集类型才附季/集号与 <c>scrap_tv_type</c>（<c>kG</c> 的取值规则）。
+    /// </summary>
+    public static JsonObject FileRescrap(string itemGuid, FnNasScrapResult result, string mediaGuid,
+        int? seasonNumber = null, int? episodeNumber = null)
+    {
+        var array = new JsonArray();
+        if (mediaGuid.Length > 0) array.Add(mediaGuid);
+        var body = new JsonObject
+        {
+            ["item_guid"] = itemGuid,
+            ["source"] = result.Source,
+            ["source_id"] = result.SourceId,
+            ["type"] = result.Type,
+            ["media_guids"] = array
+        };
+        if (result.Type == "TV")
+        {
+            // 官方 DG/OG：集号空或非正 → -1；季号空且集号已知 → 归第 1 季。
+            var episode = episodeNumber is > 0 ? episodeNumber.Value : -1;
+            var season = seasonNumber is > 0 ? seasonNumber.Value : (episode != -1 ? 1 : -1);
+            body["season_number"] = season;
+            body["episode_number"] = episode;
+            body["scrap_tv_type"] = ScrapTvType(season, episode);
+        }
+        return body;
+    }
+
+    /// <summary>官方 <c>kG(e,t)</c>：季未知（-1）与集未知（-1）的四种组合。</summary>
+    public static string ScrapTvType(int seasonNumber, int episodeNumber) =>
+        seasonNumber == -1
+            ? (episodeNumber == -1 ? "MultiSeasonMultiEpisode" : "MultiEpisode")
+            : (episodeNumber == -1 ? "MultiEpisode" : "SingleEpisode");
+
     private static JsonArray MediaGuids(EmbyItem item, IReadOnlyList<FnNasVersion> files)
     {
         // 剧和季是一叠文件：服务器的「整理整份文件夹」路径认空清单，逐集点名会把整部剧拆成几十次匹配。

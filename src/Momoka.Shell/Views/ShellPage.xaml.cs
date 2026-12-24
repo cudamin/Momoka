@@ -1502,12 +1502,13 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// Which category to open on, or the empty string for the first card. 服务器 and 诊断 come in this way,
     /// which is what makes them 「in the settings」 rather than pages of their own.
     /// </param>
-    internal void ShowSettings(string category = "")
+    internal void ShowSettings(string category = "", string? sourceKey = null, string? fnNasLibraryId = null)
     {
         if (_services is null) return;
 
         _settingsWindow ??= SettingsWindow.TryCreate(_window);
-        var request = new SettingsRequest(_services, category) { ReadLibraryDirectory = () => _libraryViews };
+        var request = new SettingsRequest(_services, category)
+        { ReadLibraryDirectory = () => _libraryViews, SourceKey = sourceKey, FnNasLibraryId = fnNasLibraryId };
 
         if (_settingsWindow is null)
         {

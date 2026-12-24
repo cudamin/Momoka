@@ -171,8 +171,7 @@ public sealed partial class LibraryViewModel
         }
     }
 
-    private SearchResultGroup GroupOf(string? type) =>
-        _searchGroupBuckets.First(group => group.Kind == LibrarySearchGroups.KindOf(type));
+    private SearchResultGroup GroupOf(string? type) => _searchGroupBuckets.First(group => group.Kind == LibrarySearchGroups.KindOf(type));
 
     /// <summary>把分组清单整份对齐到 <see cref="Cards"/> 的次序；删除后的重排走这一支。</summary>
     private void RefreshSearchGroups()

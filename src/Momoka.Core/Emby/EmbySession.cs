@@ -530,19 +530,23 @@ public sealed class EmbySession : IDisposable
     }
 
     /// <summary>只确认同代次的库管理权限；调用方发布缓存后在锁外通知，不改变令牌或播放连接。</summary>
+    /// <param name="administrator">非空且 <paramref name="confirmAdministrator"/> 为真时一并确认账号管理员位（飞牛 is_admin）。</param>
     internal long ConfirmCollectionPermission(EmbySessionScope source, bool? allowed, long revision,
-        bool? uploadSubtitles = null, bool confirmUpload = false)
+        bool? uploadSubtitles = null, bool confirmUpload = false, bool? administrator = null, bool confirmAdministrator = false)
     {
         lock (_lifecycleGate)
         {
             if (!IsAvailable(source) || source.IdentityState.PermissionRevision != revision) return -1;
             var connection = source.Client.Connection;
             var upload = confirmUpload ? uploadSubtitles : connection.CanUploadSubtitles;
-            if (connection.CanManageCollections == allowed && connection.CanUploadSubtitles == upload) return revision;
+            var admin = confirmAdministrator ? administrator : connection.IsAdministrator;
+            if (connection.CanManageCollections == allowed && connection.CanUploadSubtitles == upload
+                && connection.IsAdministrator == admin) return revision;
             source.IdentityState.Client = new EmbyClient(_http, connection with
             {
                 CanManageCollections = allowed,
-                CanUploadSubtitles = upload
+                CanUploadSubtitles = upload,
+                IsAdministrator = admin
             });
             source.IdentityState.PermissionRevision++;
             return source.IdentityState.PermissionRevision;

@@ -723,6 +723,18 @@ internal static partial class ItemCommands
                 shell.ShowAniBtScrape(scope, item);
                 break;
 
+            case ItemCommand.FnNasManageEpisodes:
+                _ = FnNasManageEpisodesAsync(scope, shell, owner, card, changed);
+                break;
+
+            case ItemCommand.FnNasLibraryFiles:
+                _ = FnNasLibraryFilesAsync(scope, shell, owner, card, changed);
+                break;
+
+            case ItemCommand.FnNasLibrarySettings:
+                _ = FnNasLibrarySettingsAsync(scope, shell, card);
+                break;
+
             case ItemCommand.Delete:
                 _ = DeleteAsync(scope, shell, owner, card, changed, removed);
                 break;
@@ -999,6 +1011,9 @@ internal static partial class ItemCommands
             ItemCommand.RefreshMetadata => 0xE72C,
             ItemCommand.ScanLibrary => 0xE895,
             ItemCommand.ScanLibraryFiles => 0xE895,
+            ItemCommand.FnNasManageEpisodes => 0xE8F1,
+            ItemCommand.FnNasLibraryFiles => 0xE8B7,
+            ItemCommand.FnNasLibrarySettings => 0xE713,
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,

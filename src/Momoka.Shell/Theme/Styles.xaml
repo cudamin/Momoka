@@ -796,6 +796,9 @@
     <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasPersonEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasManageEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasLibraryFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasLibraryPosterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />

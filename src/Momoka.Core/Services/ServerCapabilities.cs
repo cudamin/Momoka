@@ -300,7 +300,9 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
     {
         foreach (var source in session.Sources)
         {
-            if (source.Connection.ServerKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin)) continue;
+            // 飞牛也走同一条账号权限探测：user/info 的 is_admin 是官方菜单唯一的权限输入，
+            // 确认后写回来源快照并推进 PermissionRevision，已打开的飞牛管理页随通知降权收起。
+            if (source.Connection.ServerKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.FnNas)) continue;
             if (!source.IsAvailable) continue;
             lock (_gate) { if (generation != _generation) return; }
 
@@ -309,14 +311,16 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
             {
                 var user = await source.ExecuteAsync((client, ct) => client.GetCurrentUserAsync(ct), token)
                     .ConfigureAwait(false);
-                var permissions = user.Policy?.ToPermissions(source.Connection.ServerKind) ?? default;
+                var kind = source.Connection.ServerKind;
+                var permissions = user.Policy?.ToPermissions(kind) ?? default;
                 var notify = false;
                 lock (_gate)
                 {
                     if (generation != _generation || token.IsCancellationRequested) return;
                     var previous = EffectivePermissions(source, revision);
                     var confirmed = session.ConfirmCollectionPermission(source, permissions.CanManageCollections, revision,
-                        permissions.CanUploadSubtitles, confirmUpload: source.Connection.IsJellyfin);
+                        permissions.CanUploadSubtitles, confirmUpload: source.Connection.IsJellyfin,
+                        administrator: permissions.IsAdministrator, confirmAdministrator: kind == MediaServerKind.FnNas);
                     if (confirmed >= 0 && source.PermissionRevision == confirmed)
                     {
                         _sourcePermissions[source.Key] = (permissions, source.UserStateOwner, confirmed);

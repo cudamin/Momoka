@@ -5,7 +5,10 @@ using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
-internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey = null);
+internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey = null)
+{
+    public string? LibraryId { get; init; }
+}
 
 public sealed partial class FnNasLibrariesPage : Page, IShellContent, ISessionScopedPage
 {
@@ -42,7 +45,16 @@ public sealed partial class FnNasLibrariesPage : Page, IShellContent, ISessionSc
         // 此页唯一服务解析点；外部交互通过视图模型及已捕获的会话身份。
         ViewModel.Attach(request.Services.GetRequiredService<EmbySession>(), request.SourceKey);
         ViewModel.UseRemovalService(request.Services.GetRequiredService<Momoka.Shell.Services.FnNasLibraryRemovalService>());
-        _ = ViewModel.ReloadAsync();
+        _ = LoadAsync(request);
+    }
+
+    private async Task LoadAsync(FnNasLibrariesRequest request)
+    {
+        await ViewModel.ReloadAsync();
+        // 从库卡「库设置」直达时，列表读完后打开对应库的编辑表单。
+        if (request.LibraryId is not { Length: > 0 } id || !ViewModel.CanUse) return;
+        var row = ViewModel.Libraries.FirstOrDefault(library => string.Equals(library.Id, id, StringComparison.Ordinal));
+        if (row is not null) await ViewModel.OpenAsync(row);
     }
 
     private async void OnLibraryClick(object sender, ItemClickEventArgs e)

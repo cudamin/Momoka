@@ -32,6 +32,8 @@ namespace Momoka.Shell.Views;
 internal sealed record SettingsRequest(IServiceProvider Services, string Category = "")
 {
     internal Func<IReadOnlyList<EmbyItem>>? ReadLibraryDirectory { get; init; }
+    internal string? SourceKey { get; init; }
+    internal string? FnNasLibraryId { get; init; }
 }
 
 /// <summary>
@@ -69,6 +71,7 @@ public sealed partial class SettingsPage : Page, IShellContent
 
     private readonly HashSet<SettingsCategoryGroup> _observedGroups = [];
     private SettingsRequest? _request;
+    private string? _pendingLibraryId;
     private EmbySession? _session;
     private readonly LoadGeneration _activity = new();
     private CancellationToken _activityToken;
@@ -551,7 +554,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         // OnNavigatedFrom 掉。第一次打开「服务器」「诊断」「通知」「网页控制台」正是选择会动的那一次，也就是说
         // 这几页每一次头回打开都白建一个，网页控制台那一页还白起一次 WebView2。
         // 同服换账号的同步刷新可能已经重建原生页；这一趟不能紧接着再重建、再起一次 GET。
-        if (!Select(request.Category) && ReferenceEquals(hostedBeforeRefresh, HostedFrame.Content)) ShowHosted();
+        _pendingLibraryId = request.FnNasLibraryId;
+        if (!Select(request.Category, request.SourceKey) && ReferenceEquals(hostedBeforeRefresh, HostedFrame.Content)) ShowHosted();
         QueueSettingsEntrance();
     }
 
@@ -658,7 +662,7 @@ public sealed partial class SettingsPage : Page, IShellContent
     /// True when the selection really moved, which means <see cref="ShowHosted"/> has already run off the
     /// property notification and must not be run again. See the call site.
     /// </returns>
-    private bool Select(string category)
+    private bool Select(string category, string? sourceKey = null)
     {
         if (string.IsNullOrEmpty(category)) return false;
         if (category == "着色器") category = "视频输出";
@@ -667,6 +671,14 @@ public sealed partial class SettingsPage : Page, IShellContent
             category = console;
 
         var entry = ViewModel.EntryFor(category);
+        // 多服务器分组里同名分类（如「媒体库」）先按来源键定位，定位不到再退回按名字找。
+        if (sourceKey is { Length: > 0 })
+        {
+            var scoped = ViewModel.Categories.FirstOrDefault(candidate =>
+                string.Equals(candidate.Label, category, StringComparison.Ordinal)
+                && string.Equals(candidate.SourceKey, sourceKey, StringComparison.Ordinal));
+            if (scoped is not null) entry = scoped;
+        }
         var target = entry?.Key ?? SettingsViewModel.FirstCardCategory;
 
         if (string.Equals(target, ViewModel.SelectedCategory, StringComparison.Ordinal)) return false;
@@ -746,7 +758,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         else if (fnNas && category == SettingsViewModel.FnNasLibrariesCategory)
         {
             page = typeof(FnNasLibrariesPage);
-            parameter = new FnNasLibrariesRequest(services, sourceKey);
+            parameter = new FnNasLibrariesRequest(services, sourceKey) { LibraryId = _pendingLibraryId };
+            _pendingLibraryId = null;
         }
         else if (fnNas && category == SettingsViewModel.FnNasUsersCategory)
         {
