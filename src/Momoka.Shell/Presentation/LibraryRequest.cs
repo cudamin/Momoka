@@ -112,6 +112,21 @@ internal sealed record LibraryRequest
 
     public const string FavoritesTag = "favorites";
 
+    /// <summary>
+    /// 侧栏 / 主页目录里的一个媒体库根。库根条目的 <c>Subviews</c> 一并带上：分区签由它开关（见 <see cref="Subviews"/>）。
+    /// <paramref name="source"/> 是目录项所属的在线来源（聚合时按来源提交）。
+    /// </summary>
+    public static LibraryRequest ForLibrary(IServiceProvider services, EmbyItem view, string tag, EmbySessionScope? source) => new()
+    {
+        Services = services,
+        Title = view.Name,
+        Tag = tag,
+        ParentId = view.Id,
+        Source = source,
+        CollectionType = view.CollectionType,
+        Subviews = view.Subviews is { Count: > 0 } subviews ? [.. subviews] : null
+    };
+
     public static LibraryRequest Favorites(IServiceProvider services) => new()
     {
         Services = services,

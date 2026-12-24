@@ -2968,16 +2968,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
             _libraryViews.Add(view);
 
-            _libraries[tag] = new LibraryRequest
-            {
-                Services = _services!,
-                Title = view.Name,
-                Tag = tag,
-                ParentId = view.Id,
-                Source = view.Source,
-                CollectionType = view.CollectionType,
-                Subviews = view.Subviews is { Count: > 0 } librarySubviews ? [.. librarySubviews] : null
-            };
+            _libraries[tag] = LibraryRequest.ForLibrary(_services!, view, tag, view.Source);
         }
 
         RebuildSidebarLibraries();
@@ -2997,16 +2988,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         foreach (var view in current)
         {
             var key = HomeLayout.LibraryKey(view);
-            _libraries[key] = new LibraryRequest
-            {
-                Services = _services!,
-                Title = view.Name,
-                Tag = key,
-                ParentId = view.Id,
-                Source = source,
-                CollectionType = view.CollectionType,
-                Subviews = view.Subviews is { Count: > 0 } librarySubviews ? [.. librarySubviews] : null
-            };
+            _libraries[key] = LibraryRequest.ForLibrary(_services!, view, key, source);
         }
         RebuildSidebarLibraries();
     }

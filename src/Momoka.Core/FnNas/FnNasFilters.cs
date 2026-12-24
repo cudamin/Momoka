@@ -61,6 +61,21 @@ public static class FnNasFilterCatalog
         "watched" => "是否已观看",
         _ => key
     };
+
+    /// <summary>一行筛选的可选项；类型与是否已观看是固定两项，其余直接用 <c>/tag/list</c> 给的那一组。</summary>
+    public static IEnumerable<FnNasTagOption> OptionsFor(string key, FnNasFilterOptions options) => key switch
+    {
+        "type" => [new("Movie", "电影"), new("TV", "电视节目")],
+        "genres" => options.Genres,
+        "resolutions" => options.Resolutions,
+        "color_range" => options.ColorRanges,
+        "audio_type" => options.AudioTypes,
+        "locate" => options.Locations,
+        "decades" => options.Decades,
+        "recognition_status" => options.RecognitionStatuses,
+        "watched" => [new("1", "已观看"), new("0", "未观看")],
+        _ => []
+    };
 }
 
 /// <summary>

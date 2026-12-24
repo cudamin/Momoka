@@ -383,24 +383,10 @@ public sealed partial class LibraryViewModel : PageViewModel
         var rows = FnNasFilterCatalog.Rows(defaultType, IsFolderDrillDown);
         if (!rows.Contains("recognition_status")) _fnNasFilters.RecognitionStatuses.Clear();
         foreach (var key in rows)
-            AddFnNasRow(key, FnNasFilterCatalog.RowLabel(key), FnNasOptions(key, options));
+            AddFnNasRow(key, FnNasFilterCatalog.RowLabel(key), FnNasFilterCatalog.OptionsFor(key, options));
 
         ShowFilterState();
     }
-
-    private static IEnumerable<FnNasTagOption> FnNasOptions(string key, FnNasFilterOptions options) => key switch
-    {
-        "type" => [new("Movie", "电影"), new("TV", "电视节目")],
-        "genres" => options.Genres,
-        "resolutions" => options.Resolutions,
-        "color_range" => options.ColorRanges,
-        "audio_type" => options.AudioTypes,
-        "locate" => options.Locations,
-        "decades" => options.Decades,
-        "recognition_status" => options.RecognitionStatuses,
-        "watched" => [new("1", "已观看"), new("0", "未观看")],
-        _ => []
-    };
 
     private void AddFnNasRow(string key, string label, IEnumerable<FnNasTagOption> options)
     {

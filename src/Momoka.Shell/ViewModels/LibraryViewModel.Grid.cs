@@ -107,22 +107,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>设置面板读的那一份副本；改动请走 <see cref="ApplyDisplay"/>。</summary>
     internal LibraryDisplay Display => _display.Clone();
 
-    /// <summary>What the view button shows; see <see cref="ViewGlyphOf"/>.</summary>
-    public string ViewGlyph => Glyph(ViewGlyphOf(View));
+    /// <summary>What the view button shows; see <see cref="LibraryViewGlyphs"/>.</summary>
+    public string ViewGlyph => Glyph(LibraryViewGlyphs.Of(View));
 
     public string ViewLabel => UiText.Translate(LibraryDisplayCatalog.LabelOf(View));
-
-    /// <summary>Segoe Fluent codepoints for the view shapes.</summary>
-    internal static int ViewGlyphOf(LibraryView view) => view switch
-    {
-        LibraryView.Thumb or LibraryView.ThumbCard => 0xE8A9,   // 网格（宽格）
-        LibraryView.List => 0xE8FD,    // 列表
-        LibraryView.Table => 0xE8FD,   // 表格
-        LibraryView.Banner => 0xE7C4,  // 横幅
-        LibraryView.Disc => 0xE958,    // 光盘
-        LibraryView.Logo => 0xE8D2,    // 徽标
-        _ => 0xE80A                    // 平铺（海报 / 海报卡片）
-    };
 
     /// <summary>Whether this grid draws a 16:9 still rather than a poster.</summary>
     internal bool ViewIsWide => View is LibraryView.Thumb or LibraryView.ThumbCard or LibraryView.Logo
