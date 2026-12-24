@@ -8,8 +8,9 @@ namespace Momoka.Tests;
 /// 字母跳转条与网格右缘（2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」）。
 /// <para>
 /// 栏仍照网页端 <c>alphaPicker-fixed</c> 那样浮在结果区右缘、不占列 —— 用户要的次序是「封面 → 栏 →
-/// 滚动条」，滚动条留在最右边。栏显示时在其右侧留白之内再给栏宽 28、空档 10 让位。
-/// 沉浸模式下栏的右侧留白由栏外的 16 和栏杆自带的 2 组成，商店模式下跟随页面边距。
+/// 滚动条」，滚动条留在最右边。栏显示时卡片墙让出「左空档 10 + 栏宽 28 + 右空档 10」整条，两侧等宽；网格
+/// 取整留下的尾差由栏杆在让位带里平移平分（2026-12-24 用户令「选择栏两边太宽了，特别是右边宽过头了，
+/// 改成两边空位对齐」）。
 /// </para>
 /// <para>
 /// 这里钉住接线：栏不在任何列里、留白和让位由页面提供；真屏上的坐标（最右一张封面
@@ -63,9 +64,9 @@ internal static class AlphaLaneLayoutTests
 
             var alpha = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Alpha");
             Assert.Null(alpha.Attribute("Grid.Column"));
-            // 右沿离窗口 16：栏杆自己还有 2 的右边距（AlphaBar.xaml 的 Rail Margin），合起来才是栏到滚动器
-            // 右沿的 18。这里改回 18 就会让那一段变 20，2026-12-10 用户最后定的是 18。
-            Assert.Equal(16d, Right((string?)alpha.Attribute("Margin")));
+            // 右空档 10：栏杆自己还有 2 的右边距（AlphaBar.xaml 的 Rail Margin），栏外边距 8 合上去才是 10。
+            // 2026-12-24 用户令「两边空档收窄对齐」把从前的 16（右空档 18）与商店页边距 25／35 一起收掉了。
+            Assert.Equal(8d, Right((string?)alpha.Attribute("Margin")));
 
             // 网格住在这层最外面的滚动器里，它自己不能被限定到某一列，否则右侧那条滚动条就离开窗口边。
             var table = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "TableScroll");
@@ -76,11 +77,16 @@ internal static class AlphaLaneLayoutTests
         Test("网格右缘按字母栏显隐让位，收起回到当前页面留白", () =>
         {
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            var layout = Read("src/Momoka.Shell/Views/AlphaLaneLayout.cs");
 
-            // 卡片墙从栏的右沿多让位 28 + 10，沉浸模式的总让位仍是 18 + 38。
-            Assert.Contains("private const double AlphaReserve = 38;", source);
+            // 卡片墙让位固定为整条 左空档 10 + 栏宽 28 + 右空档 10 = 48，不再由栏的外边距与商店页边距推出来。
+            // 常量与计算放进无 UI 的 AlphaLaneLayout（LibraryPage 类型族卡在冻结基线 3882 行，不能再堆）。
+            Assert.Contains("public const double RailWidth = 28;", layout);
+            Assert.Contains("public const double Gap = 10;", layout);
+            Assert.Contains("public const double Reserve = Gap + RailWidth + Gap;", layout);
+            Assert.Contains("var right = shown ? AlphaLaneLayout.Reserve : _storeInset ?? _lanePadding.Right;", source);
+            Assert.DoesNotContain("Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve", source);
             Assert.Contains("_lanePadding = CardWall.Padding;", source);
-            Assert.Contains("Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve", source);
             Assert.Contains("CardWall.Padding = wanted;", source);
             // 改了内边距要当场重算格宽（滚动器宽度没变，SizeChanged 不会替它发通知）。
             Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
@@ -106,20 +112,51 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("Rail.TransformToVisual(ancestor).TransformPoint", bar);
         });
 
-        Test("字母栏沉浸右边距由 16 加 2 组成，商店边距扣除栏杆自带的 2", () =>
+        Test("字母栏两侧空档统一 10：栏外边距 8 加栏杆自带的 2，不再跟随商店页边距", () =>
         {
             var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
             var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
             Assert.Equal(2d, Right((string?)rail.Attribute("Margin")));
-            Assert.Equal(16d, Right((string?)ResultLayout().Descendants()
+            Assert.Equal(8d, Right((string?)ResultLayout().Descendants()
                 .Single(element => (string?)element.Attribute(X + "Name") == "Alpha").Attribute("Margin")));
 
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
-            Assert.Contains("alphaInset - Alpha.RailRightInset", source);
+            var layout = Read("src/Momoka.Shell/Views/AlphaLaneLayout.cs");
+            Assert.Contains("return Gap - railInset + slack / 2;", layout);
+            Assert.Contains("AlphaLaneLayout.RailRight(", source);
+            Assert.Contains("Alpha.RailRightInset)", source);
+            Assert.DoesNotContain("alphaInset - Alpha.RailRightInset", source);
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryDiscoveryFilters.cs");
             Assert.Contains("lane.LeftGap, lane.RightGap", probe);
+            Assert.Contains("Math.Abs(lane.LeftGap - lane.RightGap) <= 1", probe);
             var selfCheck = Read("src/Momoka.Shell/ShellSelfCheck.Pages.cs");
             Assert.Contains("clearance.LeftGap:0.#} / {clearance.RightGap:0.#", selfCheck);
+            Assert.Contains("Math.Abs(clearance.LeftGap - clearance.RightGap) <= 1", selfCheck);
+        });
+
+        Test("字母栏两侧空档按网格取整尾差平分对齐，网格与表格都接上", () =>
+        {
+            // 2026-12-24 用户令「选择栏两边太宽了，特别是右边宽过头了，改成两边空位对齐」：只有名义 10／10
+            // 不够 —— FitWall 向下取整会在最右一列后面留下尾差，栏杆必须在这条 48 的让位带里平移半个尾差，
+            // 左右才严格等宽。文件夹页整行居中，尾差已各分一半，只需再挪四分之一。
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            var layout = Read("src/Momoka.Shell/Views/AlphaLaneLayout.cs");
+            Assert.Contains("private void ApplyAlphaAlignment()", source);
+            Assert.Contains("var used = columns * cell + (columns - 1) * LibraryCardMetrics.ColumnSpacing;", layout);
+            Assert.Contains("else if (section == LibrarySection.Folders)", layout);
+            Assert.Contains("slack /= 2;", layout);
+            Assert.Contains("return Gap - railInset + slack / 2;", layout);
+            Assert.Contains("Alpha.Margin = new Thickness(0, _alphaMargin.Top, right, _alphaMargin.Bottom);", source);
+            // 窗口宽度变化（滚动器 SizeChanged → RefreshWallMetrics）与栏显隐／视图切换（ApplyAlphaResize）都要重摆。
+            var refresh = source.IndexOf("private void RefreshWallMetrics()", StringComparison.Ordinal);
+            var refreshBody = source[refresh..source.IndexOf("private void RebuildWall()", StringComparison.Ordinal)];
+            Assert.Contains("ResizeGrid(width)", refreshBody);
+            Assert.Contains("ApplyAlphaAlignment();", refreshBody);
+            var resize = source.IndexOf("private void ApplyAlphaResize()", StringComparison.Ordinal);
+            var resizeBody = source[resize..source.IndexOf("private void ApplyAlphaAlignment()", StringComparison.Ordinal)];
+            Assert.Contains("ApplyAlphaAlignment();", resizeBody);
+            // ApplyResultInsets 不再按商店页边距设栏的外边距。
+            Assert.DoesNotContain("Alpha.Margin = inset is double", source);
         });
 
         Test("字母条照网页端：纯字无底板，写哪几个字由服务器给", () =>

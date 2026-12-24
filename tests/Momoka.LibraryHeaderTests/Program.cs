@@ -170,25 +170,35 @@ internal static class Program
                     Assert.Equal(new Thickness(0, 0, inset, 32), group.Margin);
             }
         });
-        Test("字母栏跟随商店页边距并为卡片让位，隐藏与搜索时恢复原布局", () =>
+        // 2026-12-24 用户令「选择栏两边太宽了，特别是右边宽过头了，改成两边空位对齐」：栏留在右侧，
+        // 两侧空档统一 10 DIP（栏外边距 8 + 栏杆自带 2），不再跟随商店页 25／35 的右边距；卡片墙让位 48。
+        Test("字母栏两侧空档同宽10并固定让位48，不再跟随商店页边距，隐藏与搜索时恢复原布局", () =>
         {
             var page = new LibraryPage { XamlRoot = new XamlRoot { Size = (720, 800) } };
             page.ViewModel.AlphaVisibility = Visibility.Visible;
             page.Alpha.Drawn = true;
             page.Apply();
-            Assert.Equal(35d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
-            Assert.Equal(73d, page.CardWall.Padding.Right);
+            Assert.Equal(10d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
+            Assert.Equal(48d, page.CardWall.Padding.Right);
+
+            // 换到宽窗那一档商店边距（35）：栏的两侧空档仍是 10，不再被页边距撑宽。
+            page.XamlRoot.Size = (1100, 800);
+            page.Apply();
+            Assert.Equal(new Thickness(35, 28, 35, 28), page.PageRoot.Margin);
+            Assert.Equal(10d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
+            Assert.Equal(48d, page.CardWall.Padding.Right);
 
             page.ViewModel.View = LibraryView.Table;
             page.ApplyGridView();
-            Assert.Equal(73d, page.TableScroll.Margin.Right);
+            Assert.Equal(48d, page.TableScroll.Margin.Right);
             Assert.Equal(0d, page.CardWall.Padding.Right);
+            Assert.Equal(10d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
             page.ViewModel.View = LibraryView.Poster;
             page.ApplyGridView();
             Assert.Equal(0d, page.TableScroll.Margin.Right);
-            Assert.Equal(73d, page.CardWall.Padding.Right);
+            Assert.Equal(48d, page.CardWall.Padding.Right);
 
-            // 2026-12-21 沉浸模式退役：字母栏始终跟随商店页边距，不再有显示模式分支。
+            // 2026-12-21 沉浸模式退役后不再有显示模式分支；栏收起与搜索仍回到商店页边距／滚动条车道。
             page.ViewModel.AlphaVisibility = Visibility.Collapsed;
             page.Apply();
             page.ApplyGridView();
@@ -197,6 +207,48 @@ internal static class Program
             page.Apply(search: true);
             Assert.Equal(new Thickness(32, 40, 32, 28), page.PageRoot.Margin);
             Assert.Equal(20d, page.CardWall.Padding.Right);
+        });
+        // 2026-12-24 用户令「两边空位对齐」：网格列宽由 FitWall 向下取整，最右一列后面的余量由栏杆右移半个
+        // 平分进左右两条空档。左空档 = 让位 48 − 栏杆 28 − (外边距 + 2) + 尾差 − 右移量；右空档 = 外边距 + 2。
+        Test("网格取整尾差平分进两侧空档：栏杆右移半个余量，左右空档相等", () =>
+        {
+            const double rail = 28;
+            var page = new LibraryPage { XamlRoot = new XamlRoot { Size = (1100, 800) } };
+            page.ViewModel.Section = LibrarySection.Items;
+            page.ViewModel.AlphaVisibility = Visibility.Visible;
+            page.Alpha.Drawn = true;
+            page.ViewModel.GridColumns = 5;
+            page.ViewModel.CellWidth = 152;      // 5 × 152 + 4 × 16 = 824
+            page.TableScroll.ActualWidth = 900;  // 墙 900 − 48 = 852，尾差 28
+            page.Apply();
+            Assert.Equal(48d, page.CardWall.Padding.Right);
+            Assert.Equal(22d, page.Alpha.Margin.Right); // 8 + 28 / 2
+
+            var wall = page.TableScroll.ActualWidth - page.CardWall.Padding.Right;
+            var used = page.ViewModel.GridColumns * page.ViewModel.CellWidth
+                + (page.ViewModel.GridColumns - 1) * LibraryCardMetrics.ColumnSpacing;
+            var slack = wall - used;
+            Assert.Equal(28d, slack);
+            var leftGap = page.CardWall.Padding.Right + slack - page.Alpha.Margin.Right - page.Alpha.RailRightInset - rail;
+            var rightGap = page.Alpha.Margin.Right + page.Alpha.RailRightInset;
+            Assert.Equal(24d, leftGap);
+            Assert.Equal(24d, rightGap);
+            Assert.Equal(leftGap, rightGap);
+
+            // 文件夹页的卡片整行居中，尾差本来就左右各一半：栏杆只需再右移余量的四分之一。
+            page.ViewModel.Section = LibrarySection.Folders;
+            page.ApplyGridView();
+            Assert.Equal(15d, page.Alpha.Margin.Right); // 8 + 28 / 4
+            Assert.Equal(17d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
+
+            // 表格与列表没有格宽取整：即使 VM 还留着旧的列数／格宽，也不该平移栏杆。
+            page.ViewModel.Section = LibrarySection.Items;
+            page.ViewModel.View = LibraryView.Table;
+            page.ApplyGridView();
+            Assert.Equal(8d, page.Alpha.Margin.Right);
+            page.ViewModel.View = LibraryView.List;
+            page.ApplyGridView();
+            Assert.Equal(8d, page.Alpha.Margin.Right);
         });
         Test("详情音频与字幕标签保留中文冒号", () =>
         {

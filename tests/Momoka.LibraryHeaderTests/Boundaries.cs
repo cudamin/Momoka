@@ -147,6 +147,9 @@ namespace Momoka.Shell.Views
         public Visibility MoviePilotTabsVisibility { get; set; }
         public Visibility AlphaVisibility { get; set; } = Visibility.Collapsed;
         public LibraryView View { get; set; }
+        public LibrarySection Section { get; set; }
+        public int GridColumns { get; set; }
+        public double CellWidth { get; set; }
         public bool IsBrowseIndex { get; set; }
         public void ResizeUpcoming(double width) { }
         public void ResizeFavorites(double width) { }
@@ -181,8 +184,7 @@ namespace Momoka.Shell.Views
     {
         private bool _attaching;
         private readonly Thickness _lanePadding = new(0, 0, 20, 0);
-        private readonly Thickness _alphaMargin = new(0, 0, 16, 0);
-        private const double AlphaReserve = 38;
+        private readonly Thickness _alphaMargin = new(0, 0, 8, 0);
         private double? _storeInset;
         private readonly HeaderSettings _settings = new();
         private sealed class HeaderSettings { public AppSettings Settings { get; } = new(); }
@@ -220,7 +222,7 @@ namespace Momoka.Shell.Views
         public FrameworkElement SearchSurface { get; } = new();
         public FrameworkElement SearchEntry { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
-        public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 16, 0) };
+        public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 8, 0) };
         public HeaderTabs SourceTabs { get; } = new();
         public HeaderSitePicker SearchSitePicker { get; } = new();
         public int SearchSource { get; set; }

@@ -71,13 +71,14 @@ internal sealed partial class ShellNavigationProbe
             Get<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase>(page, "SortMenu").Hide();
             await LayoutAsync(page);
             // 2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」：栏浮在右缘、不占列，网格在
-            // 右边多让出栏那一条 —— 量最靠右的封面与栏左沿的余量，退回复盖层就会变负。同日先令两侧等宽、
-            // 随即改令「太宽了，改回去」（左侧空档 10、右侧空档 20），所以这里只核「没压到封面」，两侧
-            // 的实际读数带进日志与证据，不当断言用。放在字母按钮那一步之前，免得被该用例既有的滚动失败盖住。
+            // 右边让出「左空档 10 + 栏宽 28 + 右空档 10」整条 —— 2026-12-24 用户令「选择栏两边太宽了，
+            // 特别是右边宽过头了，改成两边空位对齐」：尾差由栏杆平移平分，所以这里同时核「没压到封面」
+            // 与「左右空档相等（≤ 1 DIP）」，实际读数带进日志与证据。放在字母按钮那一步之前，免得被该用例
+            // 既有的滚动失败盖住。
             var lane = page.AlphaClearance();
             Momoka.Diagnostics.Log.Info("外壳探针", $"字母条让位：{(lane.Applicable ? $"{lane.Clearance:0.#}" : "不适用")}；{page.Landing}");
-            Require(lane.Applicable && lane.Clearance >= -0.5,
-                $"字母条压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}，{page.Landing}" : "栏没画出来，量不到")}");
+            Require(lane.Applicable && lane.Clearance >= -0.5 && Math.Abs(lane.LeftGap - lane.RightGap) <= 1,
+                $"字母条两侧空档没有对齐或压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}，左 {lane.LeftGap:0.#}、右 {lane.RightGap:0.#}，{page.Landing}" : "栏没画出来，量不到")}");
             evidence.Add(new { AlphaClearance = lane.Clearance, lane.LeftGap, lane.RightGap });
             var jump = await view.JumpToAsync("B");
             Require(jump is { Index: DiscoveryFiltersServer.FirstB, Letter: "B" } && server.AlphabetReads == 1,
