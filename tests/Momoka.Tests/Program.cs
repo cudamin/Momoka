@@ -152,6 +152,7 @@ internal static class Program
         (nameof(AlphaPrefixTests), AlphaPrefixTests.Register),
         (nameof(AggregateQueryTests), AggregateQueryTests.Register),
         (nameof(LibraryBrowseTests), LibraryBrowseTests.Register),
+        (nameof(JellyfinFilterTests), JellyfinFilterTests.Register),
         (nameof(LibraryRecommendedTests), LibraryRecommendedTests.Register),
         (nameof(LibraryFavoritesTests), LibraryFavoritesTests.Register),
         (nameof(LibraryUpcomingTests), LibraryUpcomingTests.Register),

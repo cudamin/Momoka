@@ -96,6 +96,7 @@
     <Compile Remove="ShellNavigationProbe.FnNasRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSettings.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSubtitles.cs" />
+    <Compile Remove="ShellNavigationProbe.FnNasToolbar.cs" />
     <Compile Remove="ShellNavigationProbe.Foundation.cs" />
     <Compile Remove="ShellNavigationProbe.HdrPlayback.cs" />
     <Compile Remove="ShellNavigationProbe.HdrSettings.cs" />
@@ -123,6 +124,7 @@
     <Compile Remove="ShellNavigationProbe.Inspect.cs" />
     <Compile Remove="ShellNavigationProbe.Integration.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinDialogs.cs" />
+    <Compile Remove="ShellNavigationProbe.JellyfinFilterPanel.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLatest.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinUpload.cs" />

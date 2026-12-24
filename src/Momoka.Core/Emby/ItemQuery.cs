@@ -278,6 +278,13 @@ public sealed class ItemQuery
     /// </summary>
     public string? NameBefore { get; set; }
 
+    /// <summary>
+    /// Jellyfin 10.x 剧集筛选的默认口径：没勾「未播出的剧集」时显式发 <c>IsVirtualUnaired=false</c>
+    /// （10.10 filterdialog.js）；12.x 的参数表已删除它，<see cref="EmbyClient"/> 在 12 路由上移除。
+    /// null = 不发，其他服务器始终为 null。
+    /// </summary>
+    public bool? IsVirtualUnaired { get; set; }
+
     public static ItemQuery Children(string parentId, int startIndex, int limit, string sortBy, bool descending) => new()
     {
         ParentId = parentId,
@@ -428,6 +435,8 @@ public sealed class ItemQuery
         if (!string.IsNullOrWhiteSpace(from)) parameters.Add(("NameStartsWithOrGreater", from.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
         if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
+        if (IsVirtualUnaired is { } virtualUnaired)
+            parameters.Add((EmbyFilterBy.Keys.IsVirtualUnaired, virtualUnaired ? "true" : "false"));
 
         foreach (var filter in Filtering()) parameters.Add(filter);
 

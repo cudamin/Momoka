@@ -215,6 +215,12 @@ public static class JellyfinLibrary
     private static readonly EmbyFilterField ListStatusField = Checks("jellyfinListStatus", "播放状态",
         ("unplayed", "未播放"), ("played", "已播放"), ("favorite", "我的最爱"), ("resumable", "继续观看"));
 
+    // 我的最爱分区本身就在问 IsFavorite，10.10 的 list.js 在这里把「我的最爱」从可见筛选项里去掉。
+    private static readonly EmbyFilterField ListFavoritesStatusField = Checks("jellyfinListStatus", "播放状态",
+        ("unplayed", "未播放"), ("played", "已播放"), ("resumable", "继续观看"));
+
+    private static readonly EmbyFilterField ListGenresField = EmbyFilterField.Values("jellyfinGenres", "类型", EmbyFilterBy.Keys.GenreIds);
+
     private static readonly EmbyFilterField ListVideoTypesField = Checks("jellyfinListVideoTypes", "视频类型",
         ("hd", "HD"), ("is4k", "4K"), ("sd", "SD"), ("3d", "3D"), ("bluray", "Blu-ray"), ("dvd", "DVD"));
 
@@ -232,8 +238,8 @@ public static class JellyfinLibrary
     public static IReadOnlyList<EmbyFilterField> AllFields { get; } =
     [
         StatusField, SeriesStatusField, EpisodeField, FeaturesField, VideoTypesField,
-        ListStatusField, ListVideoTypesField, ListFeaturesField,
-        GenresField, RatingsField, TagsField, YearsField
+        ListStatusField, ListFavoritesStatusField, ListVideoTypesField, ListFeaturesField,
+        GenresField, ListGenresField, RatingsField, TagsField, YearsField
     ];
 
     /// <summary>
@@ -253,9 +259,12 @@ public static class JellyfinLibrary
         // filter menu is filtermenu.js: four status checks, the server's genres, the six video types,
         // then features. It has no ratings, tags or years rows at all.
         if (IsListPage(collectionType))
-            return section is LibrarySection.Items or LibrarySection.Favorites
-                ? [ListStatusField, GenresField, ListVideoTypesField, ListFeaturesField]
-                : [];
+            return section switch
+            {
+                LibrarySection.Items => [ListStatusField, ListGenresField, ListVideoTypesField, ListFeaturesField],
+                LibrarySection.Favorites => [ListFavoritesStatusField, ListGenresField, ListVideoTypesField, ListFeaturesField],
+                _ => []
+            };
 
         if (!HasFilter(collectionType, section)) return [];
 
@@ -292,11 +301,37 @@ public static class JellyfinLibrary
     private static readonly HashSet<string> FilterIds = AllFields.SelectMany(field => field.Choices)
         .Select(choice => choice.OptionId).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>这一页是否提供「未播出的剧集」选项（Jellyfin 的剧集网格）；G2 的 IsVirtualUnaired 默认值按它判断。</summary>
+    public static bool HasFutureEpisodeFilter(string? collectionType, LibrarySection section) =>
+        FilterFields(collectionType, section).Any(field => field.Choices.Any(choice => choice.OptionId == "futureEpisode"));
+
+    /// <summary>
+    /// <paramref name="filters"/> 按具体页面裁剪：list 页只认 GenreIds（旧的 Genres 会变成面板外的隐形筛选），
+    /// 我的最爱分区去掉「我的最爱」开关；非 list 页反过来只认 Genres。
+    /// </summary>
+    public static ItemFilters Prune(ItemFilters filters, string? collectionType, LibrarySection section)
+    {
+        var pruned = Prune(filters);
+        if (IsListPage(collectionType))
+        {
+            pruned.Genres.Clear();
+            if (section == LibrarySection.Favorites) pruned.Toggles.Remove("favorite");
+        }
+        else
+        {
+            pruned.GenreIds.Clear();
+            pruned.GenreIdNames.Clear();
+        }
+        return pruned;
+    }
+
     /// <summary>A copy of <paramref name="filters"/> with options and lists Jellyfin does not offer removed.</summary>
     public static ItemFilters Prune(ItemFilters filters) => new()
     {
         Toggles = [.. filters.Toggles.Where(FilterIds.Contains)],
         Genres = [.. filters.Genres],
+        GenreIds = [.. filters.GenreIds],
+        GenreIdNames = new(filters.GenreIdNames, StringComparer.Ordinal),
         OfficialRatings = [.. filters.OfficialRatings],
         Tags = [.. filters.Tags],
         Years = [.. filters.Years]

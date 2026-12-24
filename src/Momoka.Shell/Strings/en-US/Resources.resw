@@ -1465,6 +1465,12 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="FilterPanel_Localization1.Text" xml:space="preserve">
     <value>Filter</value>
   </data>
+  <data name="FilterPanel_FilterFooterClear.Content" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="FilterPanel_FilterFooterDone.Content" xml:space="preserve">
+    <value>Done</value>
+  </data>
   <data name="FnNasLibrariesPage_Localization1.Text" xml:space="preserve">
     <value>Libraries</value>
   </data>

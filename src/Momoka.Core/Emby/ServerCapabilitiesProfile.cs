@@ -29,6 +29,9 @@ public sealed record ServerCapabilitiesProfile
     /// <summary>Jellyfin 网页端 list 页与字段筛选目录。</summary>
     public bool UsesListLayout => Kind == MediaServerKind.Jellyfin;
 
+    /// <summary>Jellyfin 10.10 紧凑筛选面板：560 宽上限、胶囊多选、双列值浮层与固定底栏。</summary>
+    public bool UsesCompactFilterPanel => Kind == MediaServerKind.Jellyfin;
+
     /// <summary>Plex 分区目录筛选与排序（由该分区服务器目录动态给出）。</summary>
     public bool UsesSectionCatalog => Kind == MediaServerKind.Plex;
 

@@ -50,7 +50,8 @@ internal sealed partial class ShellNavigationProbe
             panel.Open(selection, "mixed", new Version(4, 10, 1), (_, _) =>
             {
                 reads++;
-                return Task.FromResult<IReadOnlyList<string>>(Enumerable.Range(1997, 30).Reverse().Select(value => value.ToString()).ToArray());
+                return Task.FromResult<IReadOnlyList<FilterValueOption>>(Enumerable.Range(1997, 30).Reverse()
+                    .Select(value => new FilterValueOption(value.ToString(), value.ToString())).ToArray());
             });
             foreach (var size in new[] { (Width: 1100, Height: 900), (Width: 760, Height: 700), (Width: 360, Height: 500) })
             {
@@ -60,6 +61,14 @@ internal sealed partial class ShellNavigationProbe
                 holder.Width = _root.ActualWidth - 48;
                 holder.Height = _root.ActualHeight - 48;
                 await LayoutFilterAsync("面板容器就绪", panel);
+                if (size.Width == 1100)
+                {
+                    // Emby 仍走紧凑分支之外的原版式；Jellyfin 胶囊只能在 compact 行出现。
+                    Require(panel.ViewModel.Rows.All(row => !row.Compact), "Emby 筛选面板出现了 Jellyfin 紧凑行");
+                    var visiblePills = Descendants(panel).OfType<ToggleButton>()
+                        .Count(item => item.Visibility == Visibility.Visible && item.ActualWidth > 0);
+                    Require(visiblePills == 0, $"Emby 筛选面板出现了 {visiblePills} 个 Jellyfin 胶囊");
+                }
                 var row = panel.ViewModel.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Years);
                 activeRow = row;
                 var button = Descendants(panel).OfType<Button>().Single(value => ReferenceEquals(value.DataContext, row));

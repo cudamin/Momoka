@@ -92,14 +92,14 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// down to where to look: a list narrowed by the selection made from it empties itself as it is used.
     /// </para>
     /// </summary>
-    internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<FilterValueOption>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken)
     {
         if (_request is null || Aggregated || _scope is not { IsAvailable: true } source) return [];
 
         if (BuildQuery(0) is not { } scope) return [];
 
         return await source
-            .ExecuteAsync((client, token) => client.GetFilterValuesAsync(key, scope, token), cancellationToken)
+            .ExecuteAsync((client, token) => client.GetFilterValueOptionsAsync(key, scope, token), cancellationToken)
             .ConfigureAwait(true);
     }
 
@@ -377,7 +377,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // A library that switched product (or a settings file written while it was Emby) may carry ids
         // Jellyfin's panel cannot show. They would not be counted or drawn, but they would still be sent;
         // pruning keeps the visible selection and the query saying the same thing.
-        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters);
+        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters, FilterCollectionType, Section);
 
         ShowFilterState();
     }
@@ -440,7 +440,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_filters.IsBlank) return;
 
         _filters.Toggles.Clear();
-        foreach (var list in EmbyFilterBy.Lists) _filters.Values(list.Key).Clear();
+        foreach (var list in EmbyFilterBy.Lists) _filters.ClearValues(list.Key);
 
         ApplyFilters();
     }
@@ -490,6 +490,11 @@ public sealed partial class LibraryViewModel : PageViewModel
             query.PlexFilters = _plexFilters.Clone();
             query.PlexSortKey = PlexType?.Sorts.Any(sort => sort.Key == SortKey) == true ? SortKey : null;
         }
+        // Jellyfin 10.x 剧集网格：未勾「未播出的剧集」时显式排除虚拟未播集（10.10 filterdialog.js）；
+        // 12.x 由 EmbyClient 的 12 路由门控移除。
+        if (query is not null && UsesListLayout && !_filters.Has("futureEpisode")
+            && JellyfinLibrary.HasFutureEpisodeFilter(FilterCollectionType, Section))
+            query.IsVirtualUnaired = false;
         return query;
     }
 

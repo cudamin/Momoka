@@ -7,16 +7,67 @@
   这里只有三种形状：下拉、开关、可勾选的下拉。
 
   面板自己铺一层实底：它盖在卡片墙上，浮层默认是亚克力的，底下的海报会透上来。网页端这块也是个模态框。
+
+  Jellyfin 10.10（FilterPanelViewModel.Compact）在同一份数据模板上走紧凑版式：布尔组是胶囊 ToggleButton
+  折行、值列表是双列 CheckBox、组间 20+1px+20 分隔线、固定底栏；Emby 仍走原样式的单列复选框与底部清除链接。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.FilterPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
-    xmlns:vm="using:Momoka.Shell.ViewModels">
+    xmlns:vm="using:Momoka.Shell.ViewModels"
+    KeyDown="OnPanelKeyDown"
+    TabFocusNavigation="Cycle">
 
     <UserControl.Resources>
         <ResourceDictionary>
+
+        <!-- Jellyfin 胶囊 ToggleButton 的选中态；只在 FilterPanel 内生效，不污染其他页面的开关。
+             对比度模式留空，沿用系统高亮/禁用刷子。 -->
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Dark">
+                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="EgSurfaceAltBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentPressedBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="EgBorderBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentPressedBrush" />
+                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Light">
+                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="EgSurfaceAltBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentPressedBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="EgBorderBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
+                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentPressedBrush" />
+                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="HighContrast" />
+        </ResourceDictionary.ThemeDictionaries>
 
         <!-- 一行控件的标签。比正文小一档、比背景亮一档：它是控件的名字，不是一段话。 -->
         <Style x:Key="EgFilterLabelStyle" TargetType="TextBlock">
@@ -64,6 +115,38 @@
             <Setter Property="MinWidth" Value="0" />
         </Style>
 
+        <!-- Jellyfin 双列值列表的复选框：固定 36 高，行高对齐整行，长文本省略而不是换行撑高行。 -->
+        <Style x:Key="EgFilterOptionGridStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="MinWidth" Value="0" />
+        </Style>
+
+        <!-- Jellyfin 布尔组胶囊：36 高、18 圆角、1px 边线，选中态由上面的 ToggleButton 主题资源给出。 -->
+        <Style x:Key="EgFilterPillStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="EgFilterDoneButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogPrimaryButtonStyle}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
+        </Style>
+
         <Style x:Key="EgFilterValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
             <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
         </Style>
@@ -73,9 +156,9 @@
             <!-- 下拉：标签在上，控件占满一行。 -->
             <local:FilterSectionTemplates.Select>
                 <DataTemplate x:DataType="vm:FilterSelectRow">
-                    <StackPanel>
+                    <StackPanel Margin="{x:Bind RowMargin}">
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Text="{x:Bind Label}" />
+                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
                         <ComboBox
                             AutomationProperties.Name="{x:Bind Label}"
                             HorizontalAlignment="Stretch"
@@ -88,7 +171,7 @@
             <!-- 开关：标签在左，开关在右。 -->
             <local:FilterSectionTemplates.Switch>
                 <DataTemplate x:DataType="vm:FilterSwitchRow">
-                    <StackPanel>
+                    <StackPanel Margin="{x:Bind RowMargin}">
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
                         <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
                             <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="2,0,0,0" Text="{x:Bind Label}" VerticalAlignment="Center" />
@@ -104,14 +187,16 @@
                 </DataTemplate>
             </local:FilterSectionTemplates.Switch>
 
-            <!-- 可勾选的下拉：合起来写着「全部」或「已选 N 项」，点开是一列复选框。 -->
+            <!-- 可勾选的下拉：合起来写着「全部」或「已选 N 项」，点开是一列（Emby）或双列（Jellyfin）复选框。 -->
             <local:FilterSectionTemplates.Values>
                 <DataTemplate x:DataType="vm:FilterValuesRow">
-                    <StackPanel>
+                    <StackPanel Margin="{x:Bind RowMargin}">
+                        <Border Height="1" Margin="0,20,0,20" Background="{ThemeResource EgBorderBrush}" Visibility="{x:Bind DividerVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Text="{x:Bind Label}" />
+                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
                         <Button
                             AutomationProperties.Name="{x:Bind Label}"
+                            Height="{x:Bind PickerHeight}"
                             Style="{StaticResource EgFilterPickerStyle}"
                             ToolTipService.ToolTip="{x:Bind Summary, Mode=OneWay}">
                             <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto">
@@ -164,14 +249,15 @@
                                                 </ResourceDictionary.ThemeDictionaries>
                                             </ResourceDictionary>
                                         </Grid.Resources>
-                                        <ScrollViewer x:Name="FilterValuesScroll" MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                                        <ScrollViewer x:Name="FilterValuesScroll" MaxHeight="{x:Bind ScrollMaxHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
                                             <TextBlock
                                                 Style="{StaticResource EgFilterLabelStyle}"
                                                 Text="{x:Bind Note, Mode=OneWay}"
                                                 TextWrapping="Wrap"
                                                 Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
-                                            <ItemsControl ItemsSource="{x:Bind Values, Mode=OneWay}">
+                                            <!-- Emby：单列原样。 -->
+                                            <ItemsControl ItemsSource="{x:Bind Values, Mode=OneWay}" Visibility="{x:Bind SingleColumnVisibility}">
                                                 <ItemsControl.ItemContainerStyle>
                                                     <Style TargetType="ContentPresenter">
                                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -190,11 +276,37 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
+                                            <!-- Jellyfin：双列等宽网格，列距 8、行距 4、36 高整行。 -->
+                                            <ItemsControl ItemsSource="{x:Bind Values, Mode=OneWay}" Visibility="{x:Bind GridVisibility}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <local:ColumnGrid Columns="2" ColumnSpacing="8" RowSpacing="4" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemContainerStyle>
+                                                    <Style TargetType="ContentPresenter">
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    </Style>
+                                                </ItemsControl.ItemContainerStyle>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:FilterCheck">
+                                                        <CheckBox
+                                                            AutomationProperties.Name="{x:Bind Label}"
+                                                            IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                                            ToolTipService.ToolTip="{x:Bind Label}"
+                                                            VerticalContentAlignment="Center"
+                                                            Style="{StaticResource EgFilterOptionGridStyle}">
+                                                            <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                                Style="{StaticResource EgFilterValueTextStyle}" VerticalAlignment="Center" />
+                                                        </CheckBox>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
                                         </ScrollViewer>
                                         <HyperlinkButton x:Uid="FilterPanel_FilterValuesSelectAll" x:Name="FilterValuesSelectAll" Grid.Row="1" Content="全选"
                                             AutomationProperties.Name="{x:Bind SelectAllLabel}" Click="OnValuesSelectAll"
-                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="32" />
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="{x:Bind SelectAllHeight}" />
                                     </Grid>
                                 </Flyout>
                             </Button.Flyout>
@@ -204,13 +316,15 @@
             </local:FilterSectionTemplates.Values>
 
             <!-- Jellyfin 的一组复选：播放状态、视频类型、功能、剧集。几条可以同时勾，选项之间的
-                 互斥（已播放/未播放、HD/SD）由目录里的 Excludes 负责，勾完这一行会自己把另一格熄掉。 -->
+                 互斥（已播放/未播放、HD/SD）由目录里的 Excludes 负责，勾完这一行会自己把另一格熄掉。
+                 10.10 的紧凑版式下是 36 高胶囊 ToggleButton 折行。 -->
             <local:FilterSectionTemplates.Checks>
                 <DataTemplate x:DataType="vm:FilterChecksRow">
-                    <StackPanel>
+                    <StackPanel Margin="{x:Bind RowMargin}">
+                        <Border Height="1" Margin="0,20,0,20" Background="{ThemeResource EgBorderBrush}" Visibility="{x:Bind DividerVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Text="{x:Bind Label}" />
-                        <ItemsControl ItemsSource="{x:Bind Values}">
+                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
+                        <ItemsControl ItemsSource="{x:Bind Values}" Visibility="{x:Bind CheckBoxVisibility}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <local:WrapRow Spacing="4" RowSpacing="4" />
@@ -226,6 +340,22 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <ItemsControl ItemsSource="{x:Bind Values}" Visibility="{x:Bind PillVisibility}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <local:WrapRow Spacing="8" RowSpacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FilterCheck">
+                                    <ToggleButton
+                                        AutomationProperties.Name="{x:Bind Label}"
+                                        Content="{x:Bind Label}"
+                                        IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
+                                        Style="{StaticResource EgFilterPillStyle}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </DataTemplate>
             </local:FilterSectionTemplates.Checks>
@@ -234,7 +364,7 @@
     </UserControl.Resources>
 
     <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
-        <Grid RowDefinitions="Auto,*">
+        <Grid RowDefinitions="Auto,*,Auto">
 
             <Grid Padding="16,12,12,8" ColumnSpacing="8" ColumnDefinitions="Auto,*">
                 <Button x:Uid="FilterPanel_FilterCloseButton"
@@ -260,31 +390,57 @@
                 Padding="32,20,32,24"
                 HorizontalScrollMode="Disabled"
                 HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="12">
+                <StackPanel>
                     <ItemsControl
                         x:Name="FilterRows"
                         x:FieldModifier="internal"
                         ItemTemplateSelector="{StaticResource EgFilterRows}"
-                        ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Spacing="12" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                        ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}" />
 
                     <!-- 一次清空。网页端把它放在对话框头上；这里放在最下面一行 —— 它不是一条筛选，不该抢在
-                         第一屏最显眼的位置，而滚到底的人正是一路点下来、想找它的那个人。 -->
+                         第一屏最显眼的位置，而滚到底的人正是一路点下来、想找它的那个人。
+                         Jellyfin 紧凑版式把它移到固定底栏（见下），这一颗只给 Emby 保留。 -->
                     <HyperlinkButton
                         x:Name="FilterClearButton"
                         x:FieldModifier="internal"
                         x:Uid="FilterPanel_HyperlinkButton1"
                         AutomationProperties.AutomationId="FilterClearButton"
                         Command="{x:Bind ViewModel.ClearCommand}"
-                        Margin="0,4,0,0"
+                        Margin="0,16,0,0"
                         Padding="4,2,4,2" />
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- Jellyfin 固定底部操作栏：左「清除全部」+ 已选计数，右「完成」。 -->
+            <Border x:Name="FilterFooter" Grid.Row="2" Visibility="Collapsed"
+                BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0">
+                <Grid Padding="24,12,24,12" ColumnSpacing="12" ColumnDefinitions="Auto,Auto,*,Auto">
+                    <HyperlinkButton
+                        x:Name="FilterFooterClearButton"
+                        x:Uid="FilterPanel_FilterFooterClear"
+                        AutomationProperties.AutomationId="FilterFooterClearButton"
+                        Command="{x:Bind ViewModel.ClearCommand}"
+                        MinHeight="36"
+                        Padding="0,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="FilterFooterCount"
+                        Grid.Column="1"
+                        Text="{x:Bind ViewModel.SelectedCountText, Mode=OneWay}"
+                        FontSize="{StaticResource EgCaptionFontSize}"
+                        Foreground="{ThemeResource EgTextDimBrush}"
+                        VerticalAlignment="Center" />
+                    <Button
+                        x:Name="FilterFooterDoneButton"
+                        Grid.Column="3"
+                        x:Uid="FilterPanel_FilterFooterDone"
+                        AutomationProperties.AutomationId="FilterFooterDoneButton"
+                        Click="OnCloseClicked"
+                        Style="{StaticResource EgFilterDoneButtonStyle}"
+                        VerticalAlignment="Center" />
+                </Grid>
+            </Border>
         </Grid>
     </Border>
 </UserControl>

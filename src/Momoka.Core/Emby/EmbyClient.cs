@@ -77,27 +77,36 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// every other genre disappears, leaving no way back except 清除.
     /// </para>
     /// </summary>
-    public async Task<List<string>> GetFilterValuesAsync(string key, ItemQuery scope, CancellationToken cancellationToken)
+    public async Task<List<string>> GetFilterValuesAsync(string key, ItemQuery scope, CancellationToken cancellationToken) =>
+        [.. (await GetFilterValueOptionsAsync(key, scope, cancellationToken).ConfigureAwait(false)).Select(option => option.Label)];
+
+    /// <summary>
+    /// <see cref="GetFilterValuesAsync"/> 的带值版本：Jellyfin list 页的类型列表需要同时带回显示名和
+    /// 查询值（<c>GenreIds</c> 发 <c>{Id}</c> 的 Id，显示 Name）。其余列表 Value 与 Label 相同。
+    /// </summary>
+    public async Task<List<FilterValueOption>> GetFilterValueOptionsAsync(string key, ItemQuery scope, CancellationToken cancellationToken)
     {
         if (Connection.IsFnNas) throw new NotSupportedException("飞牛影视不支持此筛选列表");
         if (Connection.IsPlex) throw new NotSupportedException("Plex 不支持此筛选列表");
         if (!EmbyFilterBy.Lists.Any(list => list.Key == key))
             throw new ArgumentException("未知的筛选列表", nameof(key));
+        if (!Connection.IsJellyfin && key == EmbyFilterBy.Keys.GenreIds)
+            throw new ArgumentException("未知的筛选列表", nameof(key));
         var mediaList = EmbyFilterBy.MediaListKeys.Contains(key);
         if (Connection.IsJellyfin && mediaList) throw new NotSupportedException("Jellyfin 不支持此筛选列表");
         if (Connection.IsJellyfin)
         {
-            if (key is not (EmbyFilterBy.Keys.Genres or EmbyFilterBy.Keys.Tags or EmbyFilterBy.Keys.Years
-                or EmbyFilterBy.Keys.OfficialRatings))
+            if (key is not (EmbyFilterBy.Keys.Genres or EmbyFilterBy.Keys.GenreIds or EmbyFilterBy.Keys.Tags
+                or EmbyFilterBy.Keys.Years or EmbyFilterBy.Keys.OfficialRatings))
                 throw new ArgumentException("未知的筛选列表", nameof(key));
             var filters = await http.GetJsonAsync<JsonObject>(Url("Items/Filters",
                 ("UserId", Connection.UserId), ("ParentId", scope.ParentId),
                 ("IncludeItemTypes", string.Join(',', scope.IncludeItemTypes)), ("MediaTypes", scope.MediaTypes)),
                 Context, cancellationToken).ConfigureAwait(false);
-            var values = filters.FirstOrDefault(pair => pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value as JsonArray;
-            var names = values?.Select(value => value?.ToString() ?? "").Where(value => value.Length > 0)
-                .Distinct(StringComparer.Ordinal).ToList() ?? [];
-            return key == EmbyFilterBy.Keys.Years ? [.. names.OrderDescending(StringComparer.Ordinal)] : [.. names.Order(StringComparer.Ordinal)];
+            // /Items/Filters 的键一直叫 Genres；list 页只是把它翻译成 GenreIds 发回去。
+            var responseKey = key == EmbyFilterBy.Keys.GenreIds ? EmbyFilterBy.Keys.Genres : key;
+            var values = filters.FirstOrDefault(pair => pair.Key.Equals(responseKey, StringComparison.OrdinalIgnoreCase)).Value as JsonArray;
+            return [.. JellyfinQuery.ParseFilterValues(key, values)];
         }
         var query = new ItemQuery
         {
@@ -137,7 +146,8 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         return [.. result.Items
             .Select(item => item.Name)
             .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.Ordinal)];
+            .Distinct(StringComparer.Ordinal)
+            .Select(name => new FilterValueOption(name, name))];
     }
 
     /// <summary>
