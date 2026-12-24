@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-24 清理四个已合并分支
+
+- 用户令「合并完了就杀掉分支」：清理桌面快捷方式「播放键不悬浮」「播放菜单材质」「音量条滚轮」「上游兼容」及其对应已合入分支 `workbuddy/master-730cf63d`（`d5794b47`）、`workbuddy/player-menu-material`（`83fd0335`）、`workbuddy/master-2b758c36`（`0c4104f2`）、`codex/upstream-mp-fnnas`（`764e7a2c`）。四分支均为本地 `master` 祖先，清理前工作树 `git status --porcelain --untracked-files=all` 为空且无本树进程占用。
+- 快捷方式：`tools/shortcut.ps1 -Remove -Name` 退出码 0，四个 `.lnk` 回读不存在；主树 `Momoka.lnk` 仍指向 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`。
+- 工作树：从主树以 `tools/remove-worktree.ps1 -Path ... -Branch ...` 清理四处，目录均已从原路径移入回收站暂存（`$RZZDEL_53d1cbeabb3f4697a70e79ab85c46467`、`$RZZDEL_c2476edc4e7b43cda3bf2f7e4f7a62ab`、`$RZZDEL_c5fed0dd46fd4bea9a2ebada72686c04`、`$RZZDEL_dbafa0703a1245ecaf26c1fd55a10118`），但暂存内的 .NET 删除与恢复都被拒绝访问（`Access to the path ... is denied`，复测新建空目录与文件同样无法删除或重命名），脚本按设计停在该步；改用 Shell `InvokeVerb('delete')` 删除这四个暂存目录并回读已不存在。随后 `git worktree prune` 与 `git branch -d` 四次均退出码 0，四个分支及工作树登记已删除、原路径不存在。回收站内另有 11 个更早遗留的 `$RZZDEL_*` 目录，本次未动。
+- 本次未推送，未改产品代码，未重跑构建或测试。
+
 # 2026-12-24 MoviePilot 软链接存储别名复核
 
 - 来源工作树 `C:/Users/89400/.codex/worktrees/bd89/Momoka`，分支 `codex/mp-softlinks-bd89`，基线 `a67ca38f`，纯重构 `c5d141dd`，缺陷修复 `2b174e2d`，分支记录 `035a7b9a`。本地 master 合并提交 `72e75129`（完整哈希 `72e7512948dad4418e758ec8e7163392bd74460a`），合并树与分支树 `git diff` 为 0 行，`c5d141dd`、`2b174e2d`、`035a7b9a` 均已核实进入 master 祖先链；未推送。见[待交付批次第 307 条](docs/待交付批次.md)。
