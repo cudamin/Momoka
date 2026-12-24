@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-24 飞牛媒体库顶部控件居中、排序方向键与筛选面板重构（已合入本地 master）
+
+- 范围与改动：分支 `feat/fnnas-library-toolbar-redesign` 的产品提交 `9418de0f`（完整哈希 `9418de0fa4b21b24853bcc6fe73c5d67b9de7a4a`）。按已确认的 Q1–Q6／P1–P3 与 G1–G2 实现：飞牛所有子页（库根、混合库、电影/剧集库、「其他」库、文件夹下钻）工具栏居中；排序药丸拆为字段键与独立可聚焦方向键；排序/布局浮层统一内边距 6、最大宽 280、行高 36 与圆角 8；筛选面板宽屏限宽 1040 居中、窄窗回落可用宽度，空筛选项行折叠隐藏，「清除筛选」仅在选中条件时显示，选中态使用 `EgAccentSoftBrush` 柔光高亮 + 1px 边线 + 强调色文字并补 Dark/Light/HighContrast 局部主题回退；「其他」库与 `Episode` 默认类型隐藏「匹配状态」并清理残留选择；文件夹下钻默认「标题 升序」；布局菜单按官方分组顺序输出并保留列表态竖幅/横幅直达。旧临时原型探针 `ShellNavigationProbe.FnNasToolbarPreview.cs` 已删除，正式 `fnnas-toolbar` 探针与 `ShellProbeSections.FnNasToolbar` 已登记。
+- 分支验证：Shell x64 Release 构建 0 警告 0 错误；`fnnas-layout-fixture` 4/4、`fnnas-detail-fixture` 149/149、`fnnas-layout-vm-fixture` 11/11；`LibraryBrowseTests`／`LibraryDisplayTests`／`LibraryEpisodeFolderTests`／`LibraryFavoritesTests`／`LibraryTotalTests`／`AcrylicControlsTests`／`AgreementsTests` 共 132/132；`--probe-shell --probe-section fnnas-toolbar --screen=-2` 通过；`library` 分区中飞牛与共用库相关用例及 `materials` 的材质目标用例通过（同批个别无关详情/播放器用例超时，原始报告已归档）。证据目录 `artifacts/verification/20261224-fnnas-toolbar-final/`（含 6 张实屏截图与验收记录）。
+- 合并与合并后复验（用户令「合并到master」）：主树由 `feat/fnnas-library-toolbar-redesign` 先提交 `9418de0f`，随后切换到本地 `master` 以 `--no-ff` 合入，合并提交 `863eebbd7c6f1d9735db808be54412b9d8240bd4`（父 `ba235d45` 与 `9418de0f`）；LibraryViewModel.Commands／Grid、LibraryPage.xaml、FnNasMediaTests 由 Git 自动合并，无冲突。合并后主树 Shell x64 Release 0 警告 0 错误，`Momoka.Tests` Release 0 警告 0 错误，`fnnas-layout-fixture` 4/4、`fnnas-detail-fixture` 149/149、`fnnas-layout-vm-fixture` 11/11、共用库与约定测试 132/132，`fnnas-toolbar` 探针通过（`C:\Users\89400\AppData\Local\Momoka\logs\shell-probe-20261224-082331830-21260`）。未跑全量主测试／`tools/quality.ps1`／完整探针／发布；未推送，未删除分支；主树原有未提交 `.claude/skills/momoka-emby-api/references/endpoints.md` 与未跟踪 `.agents/` 保持原样未纳入提交。
+
 # 2026-12-24 媒体库字母条两侧空档收窄对齐（分支 feat/fnnas-library-toolbar-redesign）
 
 - 用户令与方案：媒体库详情页（Emby 媒体库 `LibraryPage`）的选择栏（`AlphaBar` 字母条）两边太宽、右边宽过头（用户截图 256×1090 裁切逐像素量：右空档 35 DIP 跟随商店页宽窗边距，左空档名义 10 + 网格取整尾差 6 = 16）。用户选「留在右侧，两边空档收窄对齐」：两侧统一 10 DIP，右侧不再沿用商店页 25／35 的右边距。
