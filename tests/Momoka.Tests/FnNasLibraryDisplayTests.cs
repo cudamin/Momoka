@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Reflection;
 using System.Text.Json;
 using Momoka.Emby;
@@ -19,6 +20,14 @@ internal static class FnNasLibraryDisplayTests
                 Assert.Equal("Poster,Thumb", string.Join(',', Views(collection, false)));
                 Assert.Equal("Poster,List", string.Join(',', Views(collection, true)));
             }
+        });
+        Test("飞牛布局：菜单按官方两组呈现顺序，Other/直播先列表后分隔海报形状", () =>
+        {
+            Assert.Equal("List:False,Poster:True,Thumb:False", Menu("homevideos", false));
+            Assert.Equal("List:False,Poster:True,Thumb:False", Menu("livetv", false));
+            Assert.Equal("Poster:False,Thumb:False", Menu("movies", false));
+            Assert.Equal("Poster:False,List:False", Menu("movies", true));
+            Assert.Equal("Poster:False,List:False", Menu(null, true));
         });
         Test("飞牛布局：旧横竖海报迁移保留，列表往返恢复最后海报形状", () =>
         {
@@ -62,6 +71,16 @@ internal static class FnNasLibraryDisplayTests
 
     private static LibraryDisplay Choose(LibraryDisplay display, LibraryView view, string? collection, bool folder) =>
         (LibraryDisplay)Rules().GetMethod("Choose")!.Invoke(null, [display, view, collection, folder])!;
+
+    private static string Menu(string? collection, bool folder)
+    {
+        var entries = (IEnumerable)Rules().GetMethod("Menu")!.Invoke(null, [collection, folder])!;
+        return string.Join(',', entries.Cast<object>().Select(entry =>
+        {
+            var type = entry.GetType();
+            return $"{type.GetProperty("View")!.GetValue(entry)}:{(bool)type.GetProperty("StartsGroup")!.GetValue(entry)!}";
+        }));
+    }
 
     private static LibraryView? PosterPreference(LibraryDisplay display) =>
         (LibraryView?)typeof(LibraryDisplay).GetProperty("FnNasPosterView", BindingFlags.Public | BindingFlags.Instance)!.GetValue(display);

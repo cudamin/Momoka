@@ -44,10 +44,12 @@ public static class ShellProbeSections
     public const string FnNasSubtitles = "fnnas-subtitles";
     /// <summary>手动离线试用，不属于自动全量探针，也不计自动检查通过数。</summary>
     public const string SearchPreview = "search-preview";
+    /// <summary>飞牛媒体库顶部控件：居中、拆分排序方向键、浮层、筛选面板与布局切换。</summary>
+    public const string FnNasToolbar = "fnnas-toolbar";
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>

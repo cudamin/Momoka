@@ -1,7 +1,10 @@
 using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
+using Momoka.Configuration;
+using Momoka.FnNas;
 using static Momoka.Tests.TestHarness;
 using static Momoka.Tests.LibraryResumePagingTests;
 
@@ -165,6 +168,90 @@ internal static class FnNasLibraryDisplayViewTests
             }
             finally { ((IDisposable)vm).Dispose(); }
         });
+        Test("飞牛排序实际VM：普通库默认添加日期降序，文件夹默认标题升序且保存排序优先", () =>
+        {
+            using var fixture = New(shell);
+            var movie = fixture.CreateLibraryView(collectionType: "movies");
+            try
+            {
+                Assert.Equal(FnNasSortCatalog.Default.Value, shell.Get<string>(movie, "SortKey"));
+                Assert.Equal("添加日期", shell.Get<string>(movie, "SortLabel"));
+                Assert.True(shell.Get<bool>(movie, "SortDescending"), "普通库默认排序应为添加日期降序");
+            }
+            finally { ((IDisposable)movie).Dispose(); }
+
+            var folder = fixture.CreateLibraryView(collectionType: null, parentType: EmbyItemType.Folder);
+            try
+            {
+                Assert.Equal(FnNasSortCatalog.FolderDefault.Value, shell.Get<string>(folder, "SortKey"));
+                Assert.Equal("标题", shell.Get<string>(folder, "SortLabel"));
+                Assert.False(shell.Get<bool>(folder, "SortDescending"), "文件夹默认排序应为标题升序");
+                var before = shell.Get<bool>(folder, "SortDescending");
+                shell.Invoke(folder, "FlipFnNasSortDirection");
+                Assert.Equal(!before, shell.Get<bool>(folder, "SortDescending"));
+                Assert.Equal("标题", shell.Get<string>(folder, "SortLabel"));
+            }
+            finally { ((IDisposable)folder).Dispose(); }
+
+            var key = BrowsingPreferences.LibraryKey(fixture.Source("a").Connection, "library");
+            fixture.Settings.Settings.Ui.Sort[key] = new LibrarySort { By = EmbySortBy.Rating, Descending = false };
+            var saved = fixture.CreateLibraryView(collectionType: null, parentType: EmbyItemType.Folder);
+            try
+            {
+                Assert.Equal(FnNasSortCatalog.Options[3].Value, shell.Get<string>(saved, "SortKey"));
+                Assert.Equal("评分", shell.Get<string>(saved, "SortLabel"));
+                Assert.False(shell.Get<bool>(saved, "SortDescending"));
+            }
+            finally { ((IDisposable)saved).Dispose(); }
+        });
+        Test("飞牛筛选实际VM：「其他」库隐藏匹配状态并清理残留选择，清除按钮按需显示", async () =>
+        {
+            using var fixture = New(shell);
+            ConfigureFilterReply(fixture);
+            var vm = fixture.CreateLibraryView(collectionType: "homevideos");
+            try
+            {
+                var selection = vm.GetType().GetField("_fnNasFilters", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!;
+                var statuses = (System.Collections.IList)selection.GetType().GetProperty("RecognitionStatuses")!.GetValue(selection)!;
+                statuses.Add("2");
+                await (Task)shell.Invoke(vm, "ToggleFnNasFilterAsync")!;
+                var rows = Rows(shell, vm);
+                Assert.Equal("分辨率,视频动态范围,音频规格,是否已观看",
+                    string.Join(',', rows.Select(row => shell.Get<string>(row, "Label"))));
+                Assert.Equal(0, statuses.Count);
+                Assert.Equal(0, shell.Get<int>(vm, "FilterCount"));
+                Assert.Equal("Collapsed", shell.Get<object>(vm, "FnNasFilterClearVisibility").ToString());
+                Assert.True(shell.Get<object>(rows[0], "RowVisibility").ToString() == "Visible", "有可选项的行应显示");
+                var choice = Choices(shell, rows[0]).Single(choice => shell.Get<string>(choice, "Value") == "4k");
+                choice.GetType().GetProperty("IsSelected")!.SetValue(choice, true);
+                Assert.Equal(1, shell.Get<int>(vm, "FilterCount"));
+                Assert.Equal("Visible", shell.Get<object>(vm, "FnNasFilterClearVisibility").ToString());
+                shell.Invoke(vm, "ClearFilters");
+                Assert.Equal(0, shell.Get<int>(vm, "FilterCount"));
+                Assert.Equal("Collapsed", shell.Get<object>(vm, "FnNasFilterClearVisibility").ToString());
+                Assert.Equal("", shell.Get<string>(rows[0], "SelectedValue"));
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
+        Test("飞牛筛选实际VM：纯空行折叠隐藏，有选项的行保持可见", async () =>
+        {
+            using var fixture = New(shell);
+            ConfigureFilterReply(fixture);
+            var vm = fixture.CreateLibraryView(collectionType: "movies");
+            try
+            {
+                await (Task)shell.Invoke(vm, "ToggleFnNasFilterAsync")!;
+                var rows = Rows(shell, vm);
+                Assert.Equal(9, rows.Count);
+                var status = rows.Single(row => shell.Get<string>(row, "Key") == "recognition_status");
+                Assert.Equal("Collapsed", shell.Get<object>(status, "RowVisibility").ToString());
+                Assert.False(shell.Get<bool>(status, "HasChoices"));
+                var watched = rows.Single(row => shell.Get<string>(row, "Key") == "watched");
+                Assert.Equal("Visible", shell.Get<object>(watched, "RowVisibility").ToString());
+                Assert.True(shell.Get<bool>(watched, "HasChoices"));
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
         Test("飞牛布局实际VM：释放与重新激活会通知菜单隐藏和恢复", () =>
         {
             using var fixture = New(shell);
@@ -197,6 +284,33 @@ internal static class FnNasLibraryDisplayViewTests
         });
         return fixture;
     }
+
+    private static void ConfigureFilterReply(Fixture fixture)
+    {
+        fixture.Transport.FnNasHomeReply = uri =>
+        {
+            var path = uri.AbsolutePath;
+            var data = path.EndsWith("/tag/list", StringComparison.Ordinal)
+                ? "{\"genres\":[1],\"resolutions\":[\"4k\",\"1080p\"],\"color_range\":[\"SDR\"],\"audio_type\":[\"Stereo\"],\"locate\":[\"CN\"],\"decades\":[\"2020s\"],\"recognition_status\":[]}"
+                : path.EndsWith("/tag/genres", StringComparison.Ordinal)
+                    ? "[{\"id\":1,\"value\":\"动作\"}]"
+                    : path.EndsWith("/tag/iso3166", StringComparison.Ordinal)
+                        ? "[{\"key\":\"CN\",\"value\":\"中国大陆\"}]"
+                        : path.EndsWith("/item/list", StringComparison.Ordinal)
+                            ? "{\"total\":0,\"list\":[]}"
+                            : "{}";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent("{\"code\":0,\"data\":" + data + "}")
+            });
+        };
+    }
+
+    private static List<object> Rows(ShellFixture shell, object vm) =>
+        ((System.Collections.IEnumerable)shell.Get<object>(vm, "FnNasFilterRows")).Cast<object>().ToList();
+
+    private static List<object> Choices(ShellFixture shell, object row) =>
+        ((System.Collections.IEnumerable)row.GetType().GetProperty("Choices")!.GetValue(row)!).Cast<object>().ToList();
 
     private static IReadOnlyList<LibraryView> Views(ShellFixture shell, object vm)
     {

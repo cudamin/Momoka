@@ -38,21 +38,25 @@ internal sealed partial class ShellNavigationProbe
 
             await LayoutAtClientSizeAsync(page, 1280, 800);
             var toolbar = Get<Grid>(page, "ToolbarSurface");
-            // 2026-11-01 用户令：飞牛媒体库上方只留筛选、排序、布局，并摆到左上角。
-            Require(toolbar.HorizontalAlignment == HorizontalAlignment.Left, "飞牛库工具条应靠左上对齐");
+            // 2026-12-24 重构：飞牛库根、混合库、其他库与文件夹下钻的工具栏统一居中。
+            Require(toolbar.HorizontalAlignment == HorizontalAlignment.Center, "飞牛库工具条应居中");
             Require(Get<TextBlock>(page, "LibraryItemCount").Visibility == Visibility.Collapsed,
                 "飞牛库工具条不该显示总数");
             Require(Get<Button>(page, "PlayAllButton").Visibility == Visibility.Collapsed
                 && Get<Button>(page, "PlayRandomButton").Visibility == Visibility.Collapsed,
                 "飞牛库工具条不该显示播放/随机播放");
             var visibleButtons = Get<WrapRow>(page, "Toolbar").Children
-                .Where(child => child.Visibility == Visibility.Visible).ToArray();
+                .Where(child => child is FrameworkElement element && element.Visibility == Visibility.Visible).ToArray();
             Require(visibleButtons.Length == 3
                 && ReferenceEquals(visibleButtons[0], Get<Button>(page, "FilterButton"))
-                && ReferenceEquals(visibleButtons[1], Get<Button>(page, "SortButton"))
+                && ReferenceEquals(visibleButtons[1], Get<Grid>(page, "SortSurface"))
                 && ReferenceEquals(visibleButtons[2], Get<Button>(page, "FnNasLayoutButton")),
-                "飞牛库工具条应只剩筛选、添加日期、布局，且顺序一致");
+                "飞牛库工具条应只剩筛选、排序（字段+方向拆分）、布局，且顺序一致");
+            Require(Get<Button>(page, "FnNasSortDirectionButton").Visibility == Visibility.Visible,
+                "飞牛排序药丸缺少独立方向按钮");
             var controls = toolbar.TransformToVisual(page).TransformBounds(new(0, 0, toolbar.ActualWidth, toolbar.ActualHeight));
+            Require(Math.Abs(controls.Left + controls.Width / 2 - page.ActualWidth / 2) <= 2,
+                $"飞牛库居中的工具条偏离页面中线 {controls.Left + controls.Width / 2 - page.ActualWidth / 2:0.#} 像素");
             var panel = Get<Border>(page, "FnNasFilterPanel");
             Require(panel.Visibility == Visibility.Collapsed, "筛选面板默认应收起");
             var closedGap = PosterTop(page) - controls.Bottom;
@@ -66,6 +70,12 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(panel.Visibility == Visibility.Visible, "筛选面板没有展开");
             var panelBox = panel.TransformToVisual(page).TransformBounds(new(0, 0, panel.ActualWidth, panel.ActualHeight));
+            Require(Math.Abs(panelBox.Left + panelBox.Width / 2 - page.ActualWidth / 2) <= 2,
+                $"宽屏筛选面板应与居中工具栏同轴，偏离 {panelBox.Left + panelBox.Width / 2 - page.ActualWidth / 2:0.#} 像素");
+            Require(Math.Abs(panelBox.Width - 1040) <= 1,
+                $"1280 宽窗筛选面板应限宽 1040 居中，实际 {panelBox.Width:0.#}");
+            Require(Get<HyperlinkButton>(page, "FnNasFilterClear").Visibility == Visibility.Collapsed,
+                "未选中任何筛选条件时不显示「清除筛选」");
             var panelGap = panelBox.Top - controls.Bottom;
             Require(panelGap is >= 12 and <= 20,
                 $"筛选面板离工具栏 {panelGap:0} 像素，期望 16 像素左右");

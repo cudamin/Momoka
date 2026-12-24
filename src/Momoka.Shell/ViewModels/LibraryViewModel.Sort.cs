@@ -378,8 +378,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         FnNasFilterRows.Clear();
 
         // 行集合来自官网页端的筛选组件：库根按默认类型裁剪，文件夹页只剩四行。
-        // 官方连没有可选项的行也照画（只有「全部」），这里不按空表跳过。
-        foreach (var key in FnNasFilterCatalog.Rows(defaultType, IsFolderDrillDown))
+        // 官方连没有可选项的行也照画（只有「全部」）；按 2026-12-24 确认的 P3，纯空行在 Momoka
+        // 折叠隐藏（FnNasFilterRow.RowVisibility），不让一整行失效控件占高度。
+        var rows = FnNasFilterCatalog.Rows(defaultType, IsFolderDrillDown);
+        if (!rows.Contains("recognition_status")) _fnNasFilters.RecognitionStatuses.Clear();
+        foreach (var key in rows)
             AddFnNasRow(key, FnNasFilterCatalog.RowLabel(key), FnNasOptions(key, options));
 
         ShowFilterState();
@@ -462,6 +465,14 @@ public sealed partial class LibraryViewModel : PageViewModel
         _fnNasFilters.Clear();
         FnNasFilterRows.Clear();
         FnNasFilterOpen = false;
+    }
+
+    /// <summary>飞牛排序药丸单独的方向键：只翻当前字段的方向，不打开排序菜单。</summary>
+    internal void FlipFnNasSortDirection()
+    {
+        if (!_active || !UsesNativeLayout || !SourcesAvailable || _request is null || Aggregated) return;
+        if (SortFilterVisibility != Visibility.Visible) return;
+        SortDescending = !SortDescending;
     }
 
     /// <summary>

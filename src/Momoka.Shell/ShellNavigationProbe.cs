@@ -205,6 +205,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛媒体库顶部控件居中、拆分排序、浮层、筛选与布局切换", FnNasToolbarAsync, 120, section: ShellProbeSections.FnNasToolbar);
             var resumeSection = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                 ? ShellProbeSections.MicroMotion : ShellProbeSections.Library;
             await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);

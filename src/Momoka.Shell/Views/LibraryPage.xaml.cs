@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.FnNas;
 using Momoka.MoviePilot;
 using Momoka.Services;
 using Momoka.Shell.Localization;
@@ -21,9 +22,10 @@ using Momoka.Shell.Presentation;
 namespace Momoka.Shell.Views;
 
 /// <summary>「布局」浮层的一行：两项互斥，勾跟着当前视图走；Jellyfin 的菜单也复用它。</summary>
-public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false, LibraryView View = LibraryView.Poster)
+public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false, LibraryView View = LibraryView.Poster, bool ShowsDivider = false)
 {
     public Visibility CheckVisibility => IsChecked ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DividerVisibility => ShowsDivider ? Visibility.Visible : Visibility.Collapsed;
 }
 
 /// <summary>
@@ -960,7 +962,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         ThemeHost.Changed -= UpdateTabColors;
         ThemeHost.Changed += UpdateTabColors;
         UpdateTabColors(ThemeHost.Current);
-        if (ViewModel.UsesNativeLayout && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
+        if (ViewModel.UsesNativeLayout && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -1037,6 +1039,7 @@ public sealed partial class LibraryPage : Page, IShellContent
                 _gridResize.Start();
             }
         }
+        // 窗口宽度一变，格宽取整留下的尾差也跟着变；让完位后把字母条摆回两侧等宽的位置。
         ApplyAlphaAlignment();
         UpdateLoadingPosters();
     }
@@ -1050,15 +1053,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         ViewModel.RebuildGrid();
     }
 
-    /// <summary>
-    /// 字母条在不在，决定网格右缘让不让位。栏照网页端浮在网格之上、不占列（滚动条仍留在最右边），所以
-    /// 这一让只能落在卡片墙的右内边距上：让出「栏宽 + 空档」（<see cref="AlphaReserve"/>），栏收起时回到
-    /// 页面原有的右侧留白。卡片墙改了 Padding 要当场重算格宽，商店表格由视口 SizeChanged 重算画布。
-    /// </summary>
-    /// <summary>官网页端的三件顺序：筛选、排序、布局。只对飞牛库根重排，其它服务器保持原顺序。</summary>
+
+    /// <summary>官网页端的三件顺序：筛选、排序、布局；库根与文件夹下钻都按这个次序，其它服务器保持原顺序。</summary>
     private void ReorderFnNasToolbar()
     {
-        UIElement[] order = [FilterButton, SortButton, FnNasLayoutButton];
+        UIElement[] order = [FilterButton, SortSurface, FnNasLayoutButton];
         foreach (var control in order) Toolbar.Children.Remove(control);
         for (var index = 0; index < order.Length; index++) Toolbar.Children.Insert(index, order[index]);
     }
@@ -1372,15 +1371,26 @@ public sealed partial class LibraryPage : Page, IShellContent
         SortMenu.Hide();
     }
 
-    /// <summary>箭头：同一字段翻方向。菜单留在原地，网格立刻重查。</summary>
+    /// <summary>排序菜单里选中的那条方向箭头；飞牛同一动作的目标是工具栏上的独立方向键。</summary>
     private void OnSortDirectionClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: EmbySortOption option }) return;
 
         var before = ViewModel.SortDescending;
-        ViewModel.FlipSort(option);
-        if (before != ViewModel.SortDescending) LibraryMotion.TurnArrow(SortArrow, ViewModel.SortDescending);
+        if (ViewModel.UsesNativeLayout) ViewModel.FlipFnNasSortDirection();
+        else ViewModel.FlipSort(option);
+        if (before != ViewModel.SortDescending)
+            LibraryMotion.TurnArrow(ViewModel.UsesNativeLayout ? FnNasSortDirectionIcon : SortArrow, ViewModel.SortDescending);
         BuildSortMenu();
+    }
+
+    /// <summary>飞牛排序药丸右半：点方向立即翻转升降序，不打开菜单。</summary>
+    private void OnFnNasSortDirectionClicked(object sender, RoutedEventArgs e)
+    {
+        var before = ViewModel.SortDescending;
+        ViewModel.FlipFnNasSortDirection();
+        if (before != ViewModel.SortDescending)
+            LibraryMotion.TurnArrow(FnNasSortDirectionIcon, ViewModel.SortDescending);
     }
 
     private void OnFavoriteAccountMenuOpening(object sender, object e) => BuildFavoriteAccountMenu();
@@ -1493,8 +1503,12 @@ public sealed partial class LibraryPage : Page, IShellContent
     internal IReadOnlyList<string> BuildFnNasLayoutMenu()
     {
         // 每次打开重建，和排序菜单同一套：勾要跟着刚刚落下的那一次选择走。
-        var entries = ViewModel.FnNasViews()
-            .Select(view => new LayoutEntry(ViewModel.FnNasViewLabel(view), view == ViewModel.View, View: view)).ToArray();
+        // Other/直播库按官方两组顺序：先「列表」，分隔线后竖幅/横幅海报直达项（Q4=B）。
+        var views = ViewModel.FnNasViews();
+        var entries = FnNasLibraryDisplay.Menu(ViewModel.CollectionType, ViewModel.IsFolderDrillDown)
+            .Where(entry => views.Contains(entry.View))
+            .Select(entry => new LayoutEntry(ViewModel.FnNasViewLabel(entry.View), entry.View == ViewModel.View,
+                View: entry.View, ShowsDivider: entry.StartsGroup)).ToArray();
         FnNasLayoutList.ItemsSource = entries;
         return [.. entries.Select(entry => entry.Label)];
     }

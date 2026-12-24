@@ -38,7 +38,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             nameof(LayoutVisibility), nameof(JellyfinLayoutVisibility), nameof(JellyfinMoreVisibility),
             nameof(SortIconVisibility), nameof(FilterIconVisibility), nameof(ItemCountVisibility),
             nameof(FilterTextVisibility), nameof(ToolbarSortLabel),
-            nameof(FnNasFilterVisibility), nameof(FnNasFilterTextVisibility),
+            nameof(SortArrowVisibility), nameof(SortChevronVisibility), nameof(FnNasSortDirectionVisibility),
+            nameof(FnNasFilterVisibility), nameof(FnNasFilterTextVisibility), nameof(FnNasFilterClearVisibility),
             nameof(FnNasLayoutWide), nameof(FilterButtonWidth), nameof(JellyfinListShowsTitles),
             nameof(FavoriteAccountFilterVisibility), nameof(FavoriteAccountLabel),
             nameof(RecommendedVisibility), nameof(GridVisibility), nameof(UpcomingVisibility), nameof(FavoritesVisibility),
@@ -580,6 +581,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             nameof(SortFilterVisibility), nameof(FilterVisibility),
             nameof(FnNasFilterTextVisibility), nameof(FilterButtonWidth),
             nameof(LayoutVisibility), nameof(SortIconVisibility),
+            nameof(SortArrowVisibility), nameof(SortChevronVisibility), nameof(FnNasSortDirectionVisibility),
             nameof(FilterIconVisibility), nameof(ItemCountVisibility));
 
         ResetFnNasFilters();

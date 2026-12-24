@@ -169,7 +169,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         if (UsesNativeLayout)
         {
-            var fnNasFallback = FnNasSortCatalog.Default;
+            var fnNasFallback = IsFolderDrillDown ? FnNasSortCatalog.FolderDefault : FnNasSortCatalog.Default;
             SortKey = fnNasFallback.Value;
             var fnNasLabel = fnNasFallback.Label;
             var fnNasDescending = fnNasFallback.DescendingByDefault;
@@ -421,7 +421,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // 飞牛的筛选面板自己就是「哪几条在生效」：选中的值在面板里保持高亮，收起来的时候按钮上还有数字。
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
         FilterChips.Clear();
-        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth));
+        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth), nameof(FnNasFilterClearVisibility));
     }
 
     /// <summary>整行清空 —— 飞牛面板底部那颗键；Plex 的清除走自己的命令。</summary>
