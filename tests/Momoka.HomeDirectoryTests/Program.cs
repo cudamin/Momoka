@@ -330,7 +330,13 @@ internal static class Program
         public bool FailSecond { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.Method != HttpMethod.Get || request.RequestUri is not { } url || !(url.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal) || url.AbsolutePath == "/UserViews"))
+            if (request.RequestUri is not { } url) { Writes++; throw new AssertionException("目录夹具拒绝无地址请求"); }
+            // D1 分区签：目录成功后生产会只读补一次库根 Subviews（GET Users/{uid}/Items?Ids=…&IncludeItemTypes=CollectionFolder&Fields=Subviews）。
+            if (request.Method == HttpMethod.Get && url.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal) &&
+                url.Query.Contains("IncludeItemTypes=CollectionFolder", StringComparison.Ordinal) &&
+                url.Query.Contains("Fields=Subviews", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = new StringContent("{\"Items\":[],\"TotalRecordCount\":0}", Encoding.UTF8, "application/json") };
+            if (request.Method != HttpMethod.Get || !(url.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal) || url.AbsolutePath == "/UserViews"))
             {
                 Writes++;
                 throw new AssertionException("目录夹具拒绝其它HTTP／登录／播放");

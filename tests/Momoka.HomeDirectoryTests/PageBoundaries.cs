@@ -114,6 +114,17 @@ namespace Momoka.Shell.Views
         // 与 ShellPage.xaml.cs 同值：媒体库根条目带的 Emby Subviews，传给 LibraryViewModel 决定分区签。
         public IReadOnlyList<string>? Subviews { get; init; }
         public static LibraryRequest Favorites(IServiceProvider services) => new() { Services = services, Title = "favorites", Tag = FavoritesTag };
+        // 与 Presentation/LibraryRequest.cs 的 ForLibrary 同签名：ShellPage 的库根目录改为经它构造。
+        public static LibraryRequest ForLibrary(IServiceProvider services, EmbyItem view, string tag, EmbySessionScope? source) => new()
+        {
+            Services = services,
+            Title = view.Name,
+            Tag = tag,
+            ParentId = view.Id,
+            Source = source,
+            CollectionType = view.CollectionType,
+            Subviews = view.Subviews is { Count: > 0 } subviews ? [.. subviews] : null
+        };
     }
     internal sealed class FavoritesBoundary : IDisposable
     {
