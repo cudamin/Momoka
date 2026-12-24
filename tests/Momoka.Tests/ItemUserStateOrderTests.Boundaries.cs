@@ -194,7 +194,6 @@ namespace Momoka.Shell.Views
         private static Task CollectAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task AddPlaylistAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task RemoveCollectionMemberAsync(EmbySessionScope scope, IShellActions shell, CardItem card, Action? changed) => throw Unrelated();
-        private static Task DownloadAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         private static Task EditAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task CoverAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task SubtitlesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
@@ -212,6 +211,24 @@ namespace Momoka.Shell.Views
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+
+        // 真实 Shell 里 Root 读 owner.XamlRoot（WinUI 类型）；夹具没有窗口，把 owner 本身当作「窗口还在」的根。
+        // Jellyfin 的媒体信息命令先用它核对窗口仍在，再交给下面这个弹窗桩记录算好的模型。
+        private static object? Root(FrameworkElement owner) => owner;
+    }
+
+    /// <summary>
+    /// Jellyfin「媒体信息」弹窗在真实 Shell 里是 WinUI ContentDialog；夹具只记录「弹了什么报告」，
+    /// 渲染与点外关闭由真实弹窗的 DialogChromeTests 与离线实跑截图另外盯住。
+    /// </summary>
+    internal static class JellyfinMediaInfoDialog
+    {
+        internal static List<JellyfinMediaInfoReport> ShownForFixture { get; } = [];
+        internal static Task ShowAsync(FrameworkElement owner, JellyfinMediaInfoReport report, IShellActions shell)
+        {
+            ShownForFixture.Add(report);
+            return Task.CompletedTask;
+        }
     }
 }
 #endif

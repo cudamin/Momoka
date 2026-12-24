@@ -59,7 +59,7 @@
             between(requests, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>") +
             between(requests, "    private static async Task TellAsync(", "\n}") +
             between(root, "    private static XamlRoot? Root(", "\n}") +
-            between(server, "    private static Task RemoveCollectionMemberAsync(", "\n    /// <summary>\n    /// 下载到设备。落点是写死的一个文件夹") +
+            between(server, "    private static Task RemoveCollectionMemberAsync(", "\n    /// <summary>\n    /// 修改媒体封面图：") +
             between(server, "    private static Task ResetMetadataAsync(", "\n    /// <summary>\n    /// 刷新元数据信息") +
             between(server, "    private static Task DeleteAsync(", "\n}") +
             between(fnnas, "    private static Task FnNasVersionsAsync(", "\n    private static Task FnNasUnmatchAsync(") +

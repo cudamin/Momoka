@@ -53,13 +53,14 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null || sender is not FrameworkElement owner) return;
         if (Card(owner) is not { } card) return;
 
         Show(session, shell, owner, card, args.TryGetPosition(owner, out var point) ? point : null, siblings, changed, removed, watched, presenterStyle, select,
-            resumeRemoved: resumeRemoved);
+            resumeRemoved: resumeRemoved, visible: visible);
 
         // Handled, or the request keeps bubbling and the page behind opens its own menu over ours.
         args.Handled = true;
@@ -82,7 +83,8 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null) return;
 
@@ -110,7 +112,7 @@ internal static partial class ItemCommands
                 break;
             default:
                 Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select,
-                    resumeRemoved: resumeRemoved);
+                    resumeRemoved: resumeRemoved, visible: visible);
                 break;
         }
     }
@@ -171,13 +173,14 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
         void InvokeCurrent(ItemCommand command)
         {
-            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched);
+            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched, visible);
         }
         // 匿名本地服务或缓存可能在菜单关完之前返回。先发命令，仅让局部核对等本菜单归还焦点。
         var closed = false;
@@ -188,7 +191,7 @@ internal static partial class ItemCommands
             else pendingResume = item;
         }
         Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, visible);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         menu.Closed += (_, _) =>
         {
@@ -247,7 +250,7 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, visible);
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -271,14 +274,14 @@ internal static partial class ItemCommands
             if (source.Key != card.Scope?.Key) return;
             owner.DispatcherQueue.TryEnqueue(() =>
             {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, visible));
             });
         }
         menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
         menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, visible));
         });
         menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
         menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
@@ -343,10 +346,11 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved));
+        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, visible));
         return menu;
     }
 
@@ -367,7 +371,8 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
@@ -403,7 +408,7 @@ internal static partial class ItemCommands
                 if (canContinue?.Invoke() == false) return;
                 Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
                     ? () => resumeRemoved(card) : changed;
-                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched);
+                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, visible);
             }));
         }
 
@@ -519,7 +524,7 @@ internal static partial class ItemCommands
         Action? changed = null,
         Action<CardItem>? removed = null,
         Action<CardItem>? watched = null) =>
-        Invoke(command, shell, owner, card, siblings, changed, removed, watched);
+        Invoke(command, shell, owner, card, siblings, changed, removed, watched, visible: null);
 
     /// <summary>
     /// 按下一行之后做什么。一处 switch 而不是把动作塞进 <see cref="ItemMenu"/>：那一头是「有哪几条」，这一头
@@ -533,7 +538,8 @@ internal static partial class ItemCommands
         IReadOnlyList<EmbyItem>? siblings,
         Action? changed,
         Action<CardItem>? removed,
-        Action<CardItem>? watched)
+        Action<CardItem>? watched,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
         if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
@@ -547,8 +553,10 @@ internal static partial class ItemCommands
 
         switch (command)
         {
-            // 媒体库卡片上的播放要先把这个库展开成一列视频；其余条目的播放仍交给播放器自己。
-            case ItemCommand.Play when item.Type == EmbyItemType.CollectionFolder:
+            // 媒体库卡片上的播放要先把这个库展开成一列视频；Jellyfin 的剧/季/合集/播放列表卡同理
+            // （网页端卡片的「播放」是整张卡展开成队列）；其余可播条目的播放仍交给播放器自己。
+            case ItemCommand.Play when item.Type == EmbyItemType.CollectionFolder
+                || scope.Connection.ServerKind == MediaServerKind.Jellyfin && !item.IsPlayable:
                 _ = PlayLibraryAsync(scope, shell, card, shuffle: false);
                 break;
 
@@ -558,6 +566,21 @@ internal static partial class ItemCommands
 
             case ItemCommand.Play:
                 _ = shell.PlayAsync(item, episodes: siblings);
+                break;
+
+            // Jellyfin 网页端「从这里开始全部播放」：从点击卡开始向后展开当前可见卡片（见 ItemCommands.Jellyfin.cs）。
+            case ItemCommand.PlayAllFromHere:
+                _ = PlayAllFromHereAsync(scope, shell, card, visible);
+                break;
+
+            // Jellyfin 网页端「全部下载」：剧/季（10.10.x 起）与合集（12.x 起）整容器逐项下载。
+            case ItemCommand.DownloadAll:
+                _ = DownloadAllAsync(scope, shell, card);
+                break;
+
+            // Jellyfin 网页端「媒体信息」：按 id 重拉完整条目，弹只读明细（见 JellyfinMediaInfoDialog）。
+            case ItemCommand.MoreMediaInfo:
+                _ = MediaInfoAsync(scope, shell, owner, card);
                 break;
 
             // 打开 rather than two entries for a series or a box set: for one this is the detail page and
@@ -990,6 +1013,9 @@ internal static partial class ItemCommands
             ItemCommand.RefreshMetadata => 0xE72C,
             ItemCommand.ScanLibrary => 0xE895,
             ItemCommand.ScanLibraryFiles => 0xE895,
+            ItemCommand.PlayAllFromHere => 0xE768,
+            ItemCommand.DownloadAll => 0xE896,
+            ItemCommand.MoreMediaInfo => 0xE946,
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,

@@ -1261,7 +1261,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_selecting) { args.Handled = true; return; }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval());
+            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), visible: ViewModel.Cards);
     }
 
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
@@ -1279,7 +1279,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval()));
+                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), visible: ViewModel.Cards));
     }
 
     private double ContentScrollOffset => ViewModel.IsUpcomingPage ? UpcomingScroll.VerticalOffset

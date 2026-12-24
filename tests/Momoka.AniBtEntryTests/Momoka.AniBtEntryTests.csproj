@@ -18,6 +18,8 @@
     <Compile Include="..\..\src\Momoka.Shell\Presentation\CardAction.cs" Link="Production\CardAction.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\IShellActions.cs" Link="Production\IShellActions.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Requests.cs" Link="Production\ItemCommands.Requests.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Download.cs" Link="Production\ItemCommands.Download.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Jellyfin.cs" Link="Production\ItemCommands.Jellyfin.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\CardActionEventArgs.cs" Link="Production\CardActionEventArgs.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.MenuRead.cs" Link="Production\HomePage.MenuRead.cs" />
     <Using Include="Momoka.Shell.Presentation" />
