@@ -96,7 +96,7 @@ internal static class FilterValuesTests
 
     internal static void RegisterCompact()
     {
-        Test("Jellyfin 紧凑筛选：胶囊互斥、已选计数、清除全部与组距/分隔线", () =>
+        Test("Jellyfin 紧凑筛选：胶囊互斥、已选计数、清除全部与组距", () =>
         {
             var selection = new ItemFilters();
             var owner = new FilterPanelViewModel();
@@ -117,13 +117,11 @@ internal static class FilterValuesTests
             Assert.Equal(Visibility.Collapsed, status.CheckBoxVisibility);
             Assert.Equal(Visibility.Visible, status.PillVisibility);
             Assert.False(status.Divider);
-            Assert.Equal(Visibility.Collapsed, status.DividerVisibility);
             Assert.Equal(new Thickness(0), status.RowMargin);
             Assert.Equal(new Thickness(0, 0, 0, 8), status.LabelMargin);
             var second = owner.Rows[1];
-            Assert.True(second.Divider, "second row divider");
-            Assert.Equal(Visibility.Visible, second.DividerVisibility);
-            Assert.Equal(new Thickness(0), second.RowMargin);
+            Assert.True(second.Divider, "second row spacing");
+            Assert.Equal(new Thickness(0, 20, 0, 0), second.RowMargin);
 
             var unplayed = status.Values.Single(check => check.Label == "未播放");
             var played = status.Values.Single(check => check.Label == "已播放");
@@ -211,7 +209,6 @@ internal static class FilterValuesTests
             Assert.Equal(new Thickness(0), rows[0].RowMargin);
             Assert.Equal(new Thickness(2, 0, 0, 6), rows[0].LabelMargin);
             Assert.True(rows[1].Divider);
-            Assert.Equal(Visibility.Collapsed, rows[1].DividerVisibility);
             Assert.Equal(new Thickness(0, 12, 0, 0), rows[1].RowMargin);
 
             var legacyChecks = new FilterChecksRow(

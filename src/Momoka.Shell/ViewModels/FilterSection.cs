@@ -86,12 +86,10 @@ public abstract class FilterRow : ObservableObject
     /// <summary>Jellyfin 10.10 紧凑版式；Emby 保持原样。</summary>
     public bool Compact { get; }
 
-    /// <summary>是否不是第一行：Emby 用上边距 12 延续原行距，Jellyfin 用 20+1px+20 的分组分隔线。</summary>
+    /// <summary>是否不是第一行：Emby 用上边距 12 延续原行距，Jellyfin 用 20 的组间距（不画分隔线）。</summary>
     public bool Divider { get; }
 
-    public Visibility DividerVisibility => Compact && Divider ? Visibility.Visible : Visibility.Collapsed;
-
-    public Thickness RowMargin => !Compact && Divider ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+    public Thickness RowMargin => Divider ? new Thickness(0, Compact ? 20 : 12, 0, 0) : new Thickness(0);
 
     public Thickness LabelMargin => Compact ? new Thickness(0, 0, 0, 8) : new Thickness(2, 0, 0, 6);
 

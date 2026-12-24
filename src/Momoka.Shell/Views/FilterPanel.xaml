@@ -9,7 +9,7 @@
   面板自己铺一层实底：它盖在卡片墙上，浮层默认是亚克力的，底下的海报会透上来。网页端这块也是个模态框。
 
   Jellyfin 10.10（FilterPanelViewModel.Compact）在同一份数据模板上走紧凑版式：布尔组是胶囊 ToggleButton
-  折行、值列表是双列 CheckBox、组间 20+1px+20 分隔线、固定底栏；Emby 仍走原样式的单列复选框与底部清除链接。
+  折行、值列表是双列 CheckBox、组间 20 留白（不画分隔线）、固定底栏；Emby 仍走原样式的单列复选框与底部清除链接。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.FilterPanel"
@@ -191,7 +191,6 @@
             <local:FilterSectionTemplates.Values>
                 <DataTemplate x:DataType="vm:FilterValuesRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <Border Height="1" Margin="0,20,0,20" Background="{ThemeResource EgBorderBrush}" Visibility="{x:Bind DividerVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
                         <Button
@@ -321,7 +320,6 @@
             <local:FilterSectionTemplates.Checks>
                 <DataTemplate x:DataType="vm:FilterChecksRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <Border Height="1" Margin="0,20,0,20" Background="{ThemeResource EgBorderBrush}" Visibility="{x:Bind DividerVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
                         <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
                         <ItemsControl ItemsSource="{x:Bind Values}" Visibility="{x:Bind CheckBoxVisibility}">
