@@ -228,7 +228,8 @@ internal static partial class ItemCommands
                     allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
                     listContext: playFromHere?.Invoke(card) is { Count: > 0 },
                     canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-                    serverVersion: scope.Connection.ServerVersion);
+                    serverVersion: scope.Connection.ServerVersion,
+                    plexMenu: shell.PlexMenuFor(scope));
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -381,6 +382,7 @@ internal static partial class ItemCommands
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
         var fromHere = playFromHere?.Invoke(card);
+        var plexMenu = card.Scope is { } plexScope ? shell.PlexMenuFor(plexScope) : null;
 
         if (select?.Invoke(card) is not null)
         {
@@ -401,7 +403,7 @@ internal static partial class ItemCommands
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
             collectionMembership: card.CollectionMembership, self: self,
             listContext: fromHere is { Count: > 0 }, canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-            serverVersion: card.Scope?.Connection.ServerVersion))
+            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
             // 详情页「更多」自己递了带着当前媒体源/音轨/字幕的「从头开始」行时，不再重复摆 Core 的通用「从头播放」。
@@ -551,7 +553,8 @@ internal static partial class ItemCommands
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
+        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item,
+                plexMenu: shell.PlexMenuFor(scope))) return;
         if (!ItemMenu.Supports(command, scope.Connection.Capabilities)) return;
         if ((ItemMenu.IsMoviePilot(command) || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.MoviePilotEnabled) return;
         if (command is (ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.AniBtEnabled) return;
@@ -559,6 +562,7 @@ internal static partial class ItemCommands
             or ItemCommand.MoviePilotDeleteAll or ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotMediaManagementEnabled) return;
         if (command == ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotSmartReorganizeEnabled) return;
         var item = card.Item;
+        if (scope.Connection.IsPlex && PlexInvoke(command, shell, owner, card, scope, changed, watched)) return;
 
         switch (command)
         {
@@ -1032,6 +1036,7 @@ internal static partial class ItemCommands
             ItemCommand.RefreshMetadata => 0xE72C,
             ItemCommand.ScanLibrary => 0xE895,
             ItemCommand.ScanLibraryFiles => 0xE895,
+            ItemCommand.MediaInfo => 0xE946,
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,
@@ -1041,7 +1046,6 @@ internal static partial class ItemCommands
             ItemCommand.PlayAllFromHere => 0xE768,
             ItemCommand.PlayNext => 0xE893,
             ItemCommand.AppendToQueue => 0xE8F4,
-            ItemCommand.MediaInfo => 0xE946,
             ItemCommand.MoviePilotVersions => 0xE721,
             ItemCommand.MoviePilotSubtitles => 0xED1E,
             ItemCommand.AniBtVersions => 0xE721,

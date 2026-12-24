@@ -78,6 +78,8 @@ The fixed official Web 4.163.0 source, permissions and intentional limits are re
 | Add | `PUT /playlists/{id}/items?uri=` or `PUT /library/collections/{id}/items?uri=` | Source URI uses current machineIdentifier and library metadata IDs. |
 | Remove member | `DELETE /playlists/{id}/items/{playlistItemID}` or `DELETE /library/collections/{id}/children/{ratingKey}` | Never deletes disk media. |
 | Playlist ordering | `PUT /playlists/{id}/items/{playlistItemID}/move?after={entry}` | Omit after to move first; no collection custom-sort management in this batch. |
+| Refresh metadata | `PUT /library/metadata/{ratingKey}/refresh` | Requires library provider `manage`; menu click sends directly, 2xx confirmed. |
+| Scan library section | `GET /library/sections/{id}/refresh` | Requires `manage` and a valid numeric section; confirm before send; GET carries write uncertainty semantics and unknown outcome is not retried. |
 
 ## Not called
 
@@ -86,7 +88,8 @@ The fixed official Web 4.163.0 source, permissions and intentional limits are re
 | Favourites | Plex's server API has no per-item favourite flag; favourites live in the account service. `SetFavoriteAsync` throws rather than faking it as a label. |
 | Arbitrarily nested filters | First batch supports declared single-level fields, not a general AND/OR editor. |
 | Smart playlists, collaborative grants, cloud Watchlist and cross-server lists | Outside ordinary single-account list scope. |
-| Metadata edit, identify, reset, delete | Plex's editing model is not this client's; the rows are not offered. |
+| Metadata edit, identify, reset, delete | Plex's editing model is not this client's; the rows are not offered. Refresh metadata and section scan are separate offers above; delete stays hidden. |
+| Copy streaming URL | Plex commonly appends `X-Plex-Token=` to URLs; this app forbids token in URLs and does not offer the row. |
 | Chapter thumbnails | No route this client uses; `GetChapterImageBytesAsync` throws. |
 | Missing episodes | No equivalent of Emby's `Shows/Missing`. |
 | Remote subtitle search | No equivalent. |

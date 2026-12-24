@@ -35,7 +35,8 @@ public sealed partial class HomePage
             aniBtEnabled: _actions.AniBtEnabled,
             allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
             listContext: false, canQueue: card.IsCurrent && _actions.CanQueueVideo(card.Item),
-            serverVersion: card.Scope?.Connection.ServerVersion);
+            serverVersion: card.Scope?.Connection.ServerVersion,
+            plexMenu: card.Scope is { } plexScope ? _actions.PlexMenuFor(plexScope) : null);
         var menu = ItemCommands.Build(_session, _actions, this, card);
         var labels = new List<string>(menu.Items.Count);
         var ok = menu.Items.Count == plan.Count;

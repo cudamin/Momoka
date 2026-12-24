@@ -8,20 +8,26 @@ public sealed partial class PlexClient
 {
     public async Task<PlexListCapabilities> GetListCapabilitiesAsync(PlexConnection c, CancellationToken ct = default)
     {
+        var menu = await GetMenuCapabilitiesAsync(c, ct).ConfigureAwait(false);
+        return new(menu.Playlist, menu.CanManageCollections, menu.VerificationError);
+    }
+
+    public async Task<PlexMenuCapabilities> GetMenuCapabilitiesAsync(PlexConnection c, CancellationToken ct = default)
+    {
         var root = await RootAsync(PlexEndpoint.Api(c.ApiBase, "media/providers"), c.Call, ct).ConfigureAwait(false);
-        if (!PlexListCapabilities.NeedsAccountProfile(root)) return PlexListCapabilities.Parse(root);
+        if (!PlexListCapabilities.NeedsAccountProfile(root)) return PlexListCapabilities.ParseMenu(root);
         try
         {
             var profile = await http.GetAccountProfileAsync(c.Call, ct).ConfigureAwait(false);
             if (profile["id"] is not JsonValue idValue || !idValue.TryGetValue<long>(out var id) || id <= 0
                 || id.ToString(CultureInfo.InvariantCulture) != c.AccountId
                 || profile["anonymous"] is not JsonValue anonymousValue || !anonymousValue.TryGetValue<bool>(out var anonymous))
-                return PlexListCapabilities.Parse(root) with { VerificationError = "Plex 账号权限响应未能确认当前账号身份或匿名状态，相关清单保持只读。" };
-            return PlexListCapabilities.Parse(root, authenticatedAccount: !anonymous);
+                return PlexListCapabilities.ParseMenu(root, verificationError: "Plex 账号权限响应未能确认当前账号身份或匿名状态，相关清单保持只读。");
+            return PlexListCapabilities.ParseMenu(root, authenticatedAccount: !anonymous);
         }
         catch (PlexApiException error) when (!error.IsTokenExpired)
         {
-            return PlexListCapabilities.Parse(root) with { VerificationError = "无法核对 Plex 账号的清单权限：" + error.Message };
+            return PlexListCapabilities.ParseMenu(root, verificationError: "无法核对 Plex 账号的清单权限：" + error.Message);
         }
     }
 
