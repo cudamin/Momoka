@@ -17,6 +17,7 @@ internal static partial class FnNasProtocolTests
     {
         RegisterLibraryRemoval();
         RegisterLibraryPoster();
+        RegisterMore();
         Test("飞牛续播移除：签名覆盖DELETE单条正文，不夹带读取", () =>
         {
             using var transport = new FixtureTransport(request =>
@@ -231,7 +232,7 @@ internal static partial class FnNasProtocolTests
             Assert.Equal("POST /v/api/v1/scrap/search {\"item_guid\":\"m\",\"source\":\"title\",\"source_keyword\":\"片名\",\"lan\":\"zh-CN\"}", sent[4]);
             Assert.DoesNotContain("\"scrap_tv_type\"", sent[5]);
             Assert.Contains("\"media_guids\":[\"file\"]", sent[5]);
-            Assert.Equal("DELETE /v/api/v1/scrap/m ", sent[6]);
+            Assert.Equal("DELETE /v/api/v1/scrap/m {\"media_guids\":[]}", sent[6]);
             Assert.Equal("DELETE /v/api/v1/item/m {\"delete_file\":1,\"media_guids\":[\"file\"]}", sent[7]);
         });
     }
