@@ -336,6 +336,8 @@ public static partial class ItemMenu
 
         // 移除识别只有 Emby 有那条接口；Jellyfin、飞牛和 Plex 都没有能替代它的一趟。
         if (command == ItemCommand.ResetMetadata) return !jellyfin && !fnNas && !plex;
+        // 媒体信息只有 Emby 与 Plex 有接入；Jellyfin 和飞牛不摆这一条。
+        if (command == ItemCommand.MediaInfo) return !jellyfin && !fnNas;
 
         // 这一批是 Emby 分支专属（网页端对应行或 Momoka 的 Emby 增强项），其余来源没有接线的入口不摆。
         if (command is ItemCommand.PlayFromBeginning or ItemCommand.PlayAllFromHere or ItemCommand.PlayNext
