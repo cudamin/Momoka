@@ -8,7 +8,7 @@
 - 实际 Dialog XAML 作为资源输入；边界只替代控件值、InitializeComponent 与事件投递。通用绑定求值不包含预览/确认业务状态机，全部状态转移仍执行生产源码。
 - AnonymousFixture 安装内存 EmbySessionScope 和无密钥 cached MoviePilot 身份；请求由虚拟 HttpMessageHandler 白名单接收。NoSecrets 的保护/解密入口一律抛错。不登录、不测试连接、不恢复/重认证、不读取配置/DPAPI、不创建或触碰 JSON 中的媒体路径，无实际网络/服务器操作。
 - 默认专项覆盖精确匹配、无关候选、年份筛选、自动显示目标零写入、取消、改选、迟到读取、Emby 电影与整剧目标、MoviePilot 确认的源文件和目标、整理方式、旧目标提示、混合批次、连接变化和防重。回执目标偏离预览时提示核对，不自动重试或重扫。R-024 仍检查原来的 Apply 和 Refresh 未完成时不会被重发掩盖。
-- [Legacy 专项项目](Legacy/Momoka.Tests.csproj) 只注册实际 AniBtTests、AniBtIntegrationTests、AniBtReceiptStateTests（**87 项**），引用实际 Core。项目名沿用仓库对同步测试运行器的既有分析器条件；不加 NoWarn、不更新约定基线，不运行 full Core、自检或用户级 mutex。
+- [Legacy 专项项目](Legacy/Momoka.Tests.csproj) 只注册实际 AniBtTests、AniBtIntegrationTests、[AniBtReceiptStateTests](../Momoka.Tests/README.md#anibt-整理回执专项r-038)，引用实际 Core。项目名沿用仓库对同步测试运行器的既有分析器条件，不加 NoWarn，不更新约定基线，不运行 full Core、自检或用户级 mutex。
 - [原整理记录复核](../../GLOSSARY.md#原整理记录复核)覆盖两个时点。确认后先复核整批，第二项已改变时零写入。首项发出后第二项才改变时，逐文件复核会阻止第二项并保留首项回执。客户端无法保证服务器原子执行，预览、接收回执和重扫请求均不能证明文件已完成整理。
 
 ## 离线命令
