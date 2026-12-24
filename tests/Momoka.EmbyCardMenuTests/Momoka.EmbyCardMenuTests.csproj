@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Momoka.EmbyCardMenuTests</AssemblyName>
+    <RootNamespace>Momoka.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);EMBY_CARD_MENU_FIXTURE</DefineConstants>
+    <StartupObject>Momoka.Tests.EmbyCardMenuTests</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
+    <Compile Include="..\..\src\Momoka.Shell\Localization\UiText.cs" Link="Production\UiText.cs" />
+    <EmbeddedResource Include="..\..\src\Momoka.Shell\Localization\ShellEnglish.json" Link="ShellEnglish.json" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.cs" Link="Production\ItemCommands.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Queue.cs" Link="Production\ItemCommands.Queue.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Requests.cs" Link="Production\ItemCommands.Requests.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Root.cs" Link="Production\ItemCommands.Root.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Emby.cs" Link="Production\ItemCommands.Emby.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.MediaInfo.cs" Link="Production\ItemCommands.MediaInfo.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.cs" Link="Production\CardItem.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\CardAction.cs" Link="Production\CardAction.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\IShellActions.cs" Link="Production\IShellActions.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\CardActionEventArgs.cs" Link="Production\CardActionEventArgs.cs" />
+    <Using Include="Momoka.Shell.Presentation" />
+    <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+  </ItemGroup>
+</Project>
