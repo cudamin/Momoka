@@ -96,6 +96,7 @@
     <Compile Remove="ShellNavigationProbe.FnNasRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSettings.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSubtitles.cs" />
+    <Compile Remove="ShellNavigationProbe.FnNasToolbar.cs" />
     <Compile Remove="ShellNavigationProbe.Foundation.cs" />
     <Compile Remove="ShellNavigationProbe.HdrPlayback.cs" />
     <Compile Remove="ShellNavigationProbe.HdrSettings.cs" />
