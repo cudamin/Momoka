@@ -315,12 +315,16 @@ internal static class MoviePilotSafetyTests
                     {"success":true,"data":{"items":[{"source":"/downloads/source.mkv","target":"/library/new.mkv","state":"completed","success":true}]}}
                     """);
                 MoviePilotTransferResult Submit() => service.TransferSubmitAsync(preview, false, default).GetAwaiter().GetResult();
+                var mediaSourceReads = transport.SentTo("media/source").Count;
 
                 if (blocked)
                     Assert.Contains("软链接记录引用（#2）", Assert.Catch<MoviePilotTransferBlockedException>(() => Submit()).Message);
                 else Assert.True(Submit().Success);
                 Assert.Equal(optionReads, transport.SentTo("storage/options").Count);
                 Assert.Equal(blocked ? 0 : 1, transport.SentTo("transfer/manual").Count(call => !Json(call.Body).GetProperty("preview").GetBoolean()));
+                Assert.Equal(mediaSourceReads, transport.SentTo("media/source").Count, "写前存储核验不重读媒体来源");
+                Assert.Equal(0, transport.SentTo("storage/directories").Count, "写前存储核验不请求媒体库目录");
+                Assert.Equal(0, transport.SentTo("system/global/user").Count, "写前存储核验不请求全局设置");
                 Assert.False(preview.CanSubmit);
             });
         }

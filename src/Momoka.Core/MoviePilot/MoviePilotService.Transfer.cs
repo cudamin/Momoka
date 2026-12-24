@@ -23,14 +23,7 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotTransferOptions> TransferOptionsAsync(CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
-        var storages = MoviePilotTransfer.Array(await GetAsync(identity, "storage/options", cancellationToken).ConfigureAwait(false))
-            .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
-            .Select(item => new MoviePilotStorage(
-                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
-                    ? name : MoviePilotTransfer.Text(item, "type")),
-                MoviePilotTransfer.Text(item, "type"), MoviePilotTransfer.Text(item, "id")))
-            .DistinctBy(item => item.Reference, StringComparer.Ordinal)
-            .ToList();
+        var storages = await TransferStoragesAsync(identity, cancellationToken).ConfigureAwait(false);
 
         var directories = MoviePilotTransfer.Array(await GetAsync(identity, "storage/directories?directory_type=library", cancellationToken)
             .ConfigureAwait(false))
@@ -73,6 +66,26 @@ public sealed partial class MoviePilotService
             return MoviePilotStorage.Find(storages, reference)?.Reference ?? reference;
         }
     }
+
+    /// <summary>写前核验只按需读取存储列表解析别名，不请求媒体库目录、媒体来源或全局设置。</summary>
+    internal async Task<MoviePilotTransferOptions> TransferStorageOptionsAsync(CancellationToken cancellationToken)
+    {
+        var identity = CaptureIdentity();
+        CheckIdentity(identity, cancellationToken);
+        var storages = await TransferStoragesAsync(identity, cancellationToken).ConfigureAwait(false);
+        CheckIdentity(identity, cancellationToken);
+        return new MoviePilotTransferOptions(storages, [], []);
+    }
+
+    private async Task<List<MoviePilotStorage>> TransferStoragesAsync(SessionIdentity identity, CancellationToken cancellationToken) =>
+        MoviePilotTransfer.Array(await GetAsync(identity, "storage/options", cancellationToken).ConfigureAwait(false))
+            .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
+            .Select(item => new MoviePilotStorage(
+                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
+                    ? name : MoviePilotTransfer.Text(item, "type")),
+                MoviePilotTransfer.Text(item, "type"), MoviePilotTransfer.Text(item, "id")))
+            .DistinctBy(item => item.Reference, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>手动整理只读查询 TMDB 剧集组；表单负责检查类型及拒绝过期回话。</summary>
     public async Task<IReadOnlyList<MoviePilotEpisodeGroup>> TransferEpisodeGroupsAsync(
@@ -193,7 +206,8 @@ public sealed partial class MoviePilotService
 
             async Task<MoviePilotTransferOptions> ReadOptionsAsync()
             {
-                var options = await TransferOptionsAsync(cancellationToken).ConfigureAwait(false);
+                CheckIdentity(identity, cancellationToken);
+                var options = await TransferStorageOptionsAsync(cancellationToken).ConfigureAwait(false);
                 CheckIdentity(identity, cancellationToken);
                 return options;
             }

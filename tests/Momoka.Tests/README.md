@@ -28,6 +28,7 @@ if ($LASTEXITCODE -ne 0) { throw '测试编译失败，停止' }
 用例执行实际 `AniBtService.SubmitAsync`、`MoviePilotService.TransferPreviewAsync` / `TransferSubmitAsync`、`MoviePilotTransfer.CompleteReceipt` 和 `EmbyClient.ScanLibraryAsync`。沿用 [StubTransport.cs](StubTransport.cs) 记录请求方法、路径、正文、顺序和次数。`preview:true` 是只读预览，`preview:false` 才计实际整理写入。整批每份预览都必须先于第一个写请求。
 
 - [MoviePilot 软链接引用](../../GLOSSARY.md#moviepilot-软链接引用)在首项提交前按整批核对。查第一份旧目标时已经发现第二份被引用，写入和重扫次数都为零。逐份复核时才发现第二份被引用，首项已完成的回执保留，只请求一次重扫。
+- 存储别名在整批确认和逐份提交前都按存储列表解析：第二份旧目标写实例编号、下游源写类型名且指向同一 SMB 实例时整批拦截；第二份指向另一同类型实例时两份提交、一次重扫。没有匹配的下游软链接时不读存储选项；写前核验只 GET 存储列表，不请求媒体库目录或全局设置。读取存储选项失败、期间取消或连接改变均整批零写入，存储身份矛盾仍拒绝。
 - `accepted` 已接收待完成，`skipped` 已跳过；都不能宣称文件已移到目标、也不能凭成功信封扫描。空成功信封按正式回执补齐为 accepted，完成状态待确认。
 - `completed` 配合逐文件 `success:true` 才报告完成。顶层失败信封中的唯一明确完成项仍保留；缺目标、缺行、重复/冲突回执、人工复核和未知状态不猜文件影响。
 - 6 文件混合回执覆盖 accepted、skipped、completed、manual_review、未知状态，后续文件照原处理逻辑发送。`AniBtScrapeResult.Success` 原契约不变，Shell 的「已处理 N / 总数」仍统计处理回执成功（包含 accepted/skipped），**不是已完成或已移动数量**；不改 UI 总数、严重级别或批次停发规则。
@@ -39,7 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw '测试编译失败，停止' }
 
 夹具设置、历史、FileItem、候选都只在内存。反射预置 MoviePilot 同身份的匿名 `CachedSession` 和 `_availableIdentity`，不调用测试连接或登录；保护器两方法一经访问即失败。假失联撤销 Available 时，仅为防重回归重新安装同身份匿名内存会话，**不清空账本**。静态完成助手来自 [MoviePilotTransferSubmissionTests.cs](MoviePilotTransferSubmissionTests.cs)，不注册或运行该文件的其他测试。
 
-两个 HTTP 客户端都只用正式假 handler；保留路径白名单和请求断言，AniBT 假 handler 请求数必须为 0。`192.0.2.10` 是占位地址，不发生实际网络。媒体路径只是 JSON 字符串，不创建/移动/删除真实文件。零真实配置/凭据/DPAPI、账号登录、服务器、native、WinUI、App、播放或 UI 操作。不重试 R001/003/005/031 受限链，不跑 `AniBtIntegrationTests` 中的登录/跨重定向/凭据用例，不跑全 Core 或 self-check mutex。
+两个 HTTP 客户端都只用正式假 handler；保留路径白名单和请求断言（写前核验额外只放行 GET `/api/v1/storage/options`），AniBT 假 handler 请求数必须为 0。`192.0.2.10` 是占位地址，不发生实际网络。媒体路径只是 JSON 字符串，不创建/移动/删除真实文件。零真实配置/凭据/DPAPI、账号登录、服务器、native、WinUI、App、播放或 UI 操作。不重试 R001/003/005/031 受限链，不跑 `AniBtIntegrationTests` 中的登录/跨重定向/凭据用例，不跑全 Core 或 self-check mutex。
 
 ### 在当前独立树复验
 

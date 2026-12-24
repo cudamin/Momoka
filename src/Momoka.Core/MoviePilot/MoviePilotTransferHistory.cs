@@ -92,11 +92,13 @@ public static class MoviePilotTransferHistoryMatch
                 "）。重新整理可能让它们失效，请先在 MoviePilot 处理引用关系；本次没有提交。");
     }
 
+    /// <summary>整批写入前复核原记录与旧目标引用；存储选项按需读取，避免后项存储别名引用被漏检。</summary>
     internal static async Task RecheckAniBtBatchAsync(IReadOnlyList<MoviePilotTransferHistory> selected,
-        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories)
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories,
+        Func<Task<MoviePilotTransferOptions>> readOptions)
     {
         await RecheckAsync(selected, HistoryCheck.AniBtBatch, readHistories).ConfigureAwait(false);
-        var links = await FindTargetLinksAsync(selected, readHistories, null).ConfigureAwait(false);
+        var links = await FindTargetLinksAsync(selected, readHistories, readOptions).ConfigureAwait(false);
         if (links.Count > 0)
             throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用，请先在 MoviePilot 处理；本批次没有提交");
     }

@@ -548,8 +548,17 @@ public sealed class AniBtService(AniBtClient client, MoviePilotService moviePilo
             return current;
         }
 
+        async Task<MoviePilotTransferOptions> ReadOptionsAsync()
+        {
+            CheckContinuation(canContinue, cancellationToken);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            var options = await moviePilot.TransferStorageOptionsAsync(cancellationToken).ConfigureAwait(false);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            return options;
+        }
+
         var histories = prepared.Transfers.SelectMany(item => item.Preview.Request.Histories).ToArray();
-        await MoviePilotTransferHistoryMatch.RecheckAniBtBatchAsync(histories, ReadHistoriesAsync).ConfigureAwait(false);
+        await MoviePilotTransferHistoryMatch.RecheckAniBtBatchAsync(histories, ReadHistoriesAsync, ReadOptionsAsync).ConfigureAwait(false);
     }
 
     private static void CheckContinuation(Func<bool>? canContinue, CancellationToken cancellationToken)
