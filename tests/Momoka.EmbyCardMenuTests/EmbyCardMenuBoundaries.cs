@@ -86,7 +86,11 @@ namespace Microsoft.UI.Xaml.Automation
 {
     public static class AutomationProperties
     {
-        public static void SetAutomationId(object element, string id) { }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, string> Ids = new();
+
+        public static void SetAutomationId(object element, string id) => Ids.AddOrUpdate(element, id);
+
+        public static string GetAutomationId(object element) => Ids.TryGetValue(element, out var id) ? id : "";
     }
 }
 
@@ -219,6 +223,10 @@ namespace Momoka.Shell.Views
         private static Task DeleteAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed) => throw Unrelated();
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        // Plex 封面菜单的容器播放、清单、媒体信息与写操作住在 ItemCommands.Plex.cs，不在 Emby 夹具里；
+        // 返回 false 让 Emby／通用分支照原样执行（与 ItemUserStateOrderTests.Boundaries.cs 同一约定）。
+        private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
+            EmbySessionScope scope, Action? changed, Action<CardItem>? watched) => false;
 
         // 真实 MediaInfoAsync 走到最后一步把行交给弹窗；这里只记录，不创建 WinUI。
         private static Task PresentMediaInfo(FrameworkElement owner, EmbyItem full, IReadOnlyList<InfoRow> rows)
