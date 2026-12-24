@@ -196,6 +196,9 @@ public sealed class MediaStream
 
     public int? Channels { get; set; }
 
+    /// <summary>飞牛 <c>audio_streams[].sample_rate</c>（Hz）；其他后端不在流上给这一格。</summary>
+    public int? SampleRate { get; set; }
+
     public int? Height { get; set; }
 
     public int? Width { get; set; }
@@ -495,6 +498,15 @@ public sealed class MediaSource
     public string? Name { get; set; }
 
     public string? Path { get; set; }
+
+    /// <summary>飞牛 <c>stream/list</c> 文件行的入库／创建时间（<c>createTime</c>，秒级时间戳）。</summary>
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>飞牛 <c>stream/list</c> 文件行的文件出生时间（<c>fileBirthTime</c>）；官方详情「更新时间」读它。</summary>
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>飞牛文件行所属文件夹 GUID（<c>parentFvGuid</c>），管理员「打开文件夹」要用。</summary>
+    public string? ParentFolderGuid { get; set; }
 
     public string? Container { get; set; }
 
@@ -968,6 +980,12 @@ public sealed class EmbyItem
 
     /// <summary>飞牛 item 的 ancestor_guid；用于精确匹配移出/恢复所属媒体库，不是父季或目录ID。</summary>
     public string? FnNasLibraryGuid { get; set; }
+
+    /// <summary>
+    /// 飞牛 <c>item/{guid}</c> 的 <c>trim_id</c>：刮削关联标识，官方网页端用它决定「管理版本」「解除匹配」
+    /// 是否出现（<c>!!trimId</c>）。它不是 TMDB／IMDb 号，不能写进 <see cref="ProviderIds"/> 当外部 ID 用。
+    /// </summary>
+    public string? FnNasTrimId { get; set; }
 
     /// <summary>
     /// 列表响应自带的画质档位（飞牛 <c>media_stream.resolutions</c>，如 <c>1080p</c> / <c>4k</c>）。

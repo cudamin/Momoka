@@ -34,6 +34,9 @@ public enum ItemCommand
     /// <summary>删除飞牛继续观看的单条播放记录，断点由服务器决定。</summary>
     RemoveContinueWatching,
 
+    /// <summary>飞牛继续观看卡「重新播放」：POST play/record 把进度归零后再起播。</summary>
+    RestartPlay,
+
     AddToCollection,
 
     /// <summary>下载到设备。一个文件下一个，一部剧或者一季把里头的单集都下下来。</summary>
@@ -64,6 +67,9 @@ public enum ItemCommand
 
     /// <summary>解除匹配影片：清掉飞牛上这个条目的识别结果。</summary>
     FnNasUnmatch,
+
+    /// <summary>编辑库封面：飞牛媒体库卡片的 mdb/getPoster + image/temp/upload + mdb/setPoster。</summary>
+    FnNasLibraryPoster,
 
     RefreshMetadata,
 
@@ -195,7 +201,9 @@ public static class ItemMenu
         MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null) => command switch
         {
             ItemCommand.Download => CanDownload(permissions),
-            ItemCommand.Delete or ItemCommand.ManageVersions => CanDelete(permissions),
+            // 飞牛的删除与管理版本只看 isAdmin（官方 Dq）；其余后端仍按 CanDeleteContent。
+            ItemCommand.Delete or ItemCommand.ManageVersions => CanDelete(permissions)
+                && (kind != MediaServerKind.FnNas || IsAdministrator(permissions)),
             ItemCommand.RemoveFromLibrary => kind == MediaServerKind.FnNas && permissions.IsAdministrator == true
                 && CanDelete(permissions) && (item is null || IsFile(item)),
             ItemCommand.Subtitles => kind == MediaServerKind.FnNas ? permissions.CanManageSubtitles != false : CanManageSubtitles(permissions),
@@ -206,7 +214,8 @@ public static class ItemMenu
                 && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false)),
             ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
             ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
-                or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
+                or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch
+                or ItemCommand.FnNasLibraryPoster => IsAdministrator(permissions),
             _ => true
         };
     /// <summary>
@@ -282,6 +291,7 @@ public static class ItemMenu
             or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite or ItemCommand.OpenSeries
             or ItemCommand.ManageVersions or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch or ItemCommand.Subtitles
             or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata or ItemCommand.Delete
+            or ItemCommand.ScanLibrary or ItemCommand.FnNasLibraryPoster or ItemCommand.RestartPlay
             or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
         if (plex) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
             or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
@@ -293,42 +303,91 @@ public static class ItemMenu
         // 飞牛的人物只有 person_guid，没有可收藏的媒体条目；人物菜单那一行只在 Emby/Jellyfin 成立。
         var rows = UserState(item, true, personFavorites: false);
         if (allowResumeRemoval && item.IsFnNasResumeRecord && !string.IsNullOrWhiteSpace(item.Id))
+        {
             rows.Add(new(ItemCommand.RemoveContinueWatching, "从继续观看移除"));
+            // 官方继续观看卡 Bhe 的第三项 RestartPlay：把断点归零再从头播（不删记录）。
+            rows.Add(new(ItemCommand.RestartPlay, "重新播放"));
+        }
         return rows;
     }
 
     /// <summary>
-    /// 飞牛的「更多」里照官网页端那六件事排：管理版本、手动匹配、解除匹配是一组；刷新与编辑元数据
-    /// 一组；删除单独收尾。条目自己的播放／已看／收藏仍排在它们前面 —— 那是这个客户端一直在做的
-    /// 事，删掉不是用户这次要的。
+    /// 飞牛的「更多」管理段照官方 0.9.8 的 <c>Dq</c> 权限函数与 <c>Eq</c> 分组排：
+    /// [管理版本, 手动匹配影片, 解除匹配影片] ｜ [刷新元数据, 编辑元数据] ｜ [删除]。
+    /// 条目自己的播放／已看／收藏仍排在它们前面；字幕入口（文件可播时）不属于官方管理组，放在最前。
     /// <para>
-    /// 管理版本只落在真有文件的条目上（电影、单集、视频）；剧和季是一叠文件，官网页端把版本表开在
-    /// 具体那一集上。删除和其余五项都要求「目录里的一个条目」，媒体库本身和演职人员不在其中。
+    /// 管理版本与解除匹配要求条目已刮削（<c>trim_id</c> 非空）；手动匹配、刷新、编辑只落在
+    /// 电影／剧／文件夹／视频上；季只有删除（官方的「管理剧集」弹窗尚未实现，见 docs/飞牛影视-更多菜单对照.md）。
+    /// 全部管理项都先看 <c>isAdmin</c>：普通用户只剩状态行与字幕入口。
     /// </para>
     /// </summary>
     private static List<ItemMenuEntry> FnNasManagement(EmbyItem item, ItemMenuPermissions permissions)
     {
-        if (!IsCatalogue(item)) return [];
+        if (item.Type == EmbyItemType.CollectionFolder) return FnNasLibraryManagement(permissions);
+        if (item.Type == EmbyItemType.Person) return [];
 
         var rows = new List<ItemMenuEntry>(8);
-        if (IsFile(item) && CanDelete(permissions)) rows.Add(new(ItemCommand.ManageVersions, "管理版本"));
+        // 字幕挂在文件上；它不属于官方 Dq 那几组管理项，普通用户也照旧可用。
         if (IsFile(item) && permissions.CanManageSubtitles != false) rows.Add(new(ItemCommand.Subtitles, "管理字幕…"));
-        if (IsAdministrator(permissions))
+        // 官方 Dq 的管理项全部先看 isAdmin：普通用户只留状态行与字幕入口。
+        if (!IsAdministrator(permissions)) return rows;
+
+        var type = item.Type;
+        var movie = type == EmbyItemType.Movie;
+        var series = type == EmbyItemType.Series;
+        var episode = type == EmbyItemType.Episode;
+        var folder = type == EmbyItemType.Folder;
+        var video = type == EmbyItemType.Video;
+        // trim_id 是官方 canManageVersions / canUnscrap 的前置条件（!!trimId）。
+        var scraped = !string.IsNullOrWhiteSpace(item.FnNasTrimId);
+        // 飞牛服务端没有 CanDeleteContent 这一位；Momoka 账号若明确说不能删（策略/降权），仍照旧收起删除类入口。
+        var canDelete = CanDelete(permissions);
+
+        void Group(Action fill)
         {
-            rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
-            rows.Add(new(ItemCommand.FnNasUnmatch, "解除匹配影片"));
-            rows.Add(ItemMenuEntry.Rule);
+            var start = rows.Count;
+            fill();
+            if (rows.Count > start && start > 0) rows.Insert(start, ItemMenuEntry.Rule);
+        }
+
+        // 组一照官方 Eq：管理版本 ｜ 手动匹配 ｜ 解除匹配。
+        Group(() =>
+        {
+            if ((movie || episode) && scraped && canDelete) rows.Add(new(ItemCommand.ManageVersions, "管理版本"));
+            if (movie || series || folder || video) rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
+            if ((movie || series) && scraped) rows.Add(new(ItemCommand.FnNasUnmatch, "解除匹配影片"));
+        });
+        // 组二：刷新与编辑元数据（电影、剧、文件夹、视频）。
+        Group(() =>
+        {
+            if (!(movie || series || folder || video)) return;
             rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
             rows.Add(new(ItemCommand.EditMetadata, "编辑元数据"));
-        }
-        if (CanDelete(permissions))
+        });
+        // 组三：删除。官方删除确认里另给「仅移出」；Momoka 保留独立的「移出媒体库…」入口（仅文件）。
+        Group(() =>
         {
-            if (rows.Count > 0) rows.Add(ItemMenuEntry.Rule);
-            if (permissions.IsAdministrator == true && IsFile(item)) rows.Add(new(ItemCommand.RemoveFromLibrary, "移出媒体库…"));
+            if (!canDelete) return;
+            // 「移出媒体库…」只在账号明确是管理员时出现（Allows 同一条判据），未知权限不猜。
+            if (IsFile(item) && permissions.IsAdministrator == true) rows.Add(new(ItemCommand.RemoveFromLibrary, "移出媒体库…"));
             rows.Add(new(ItemCommand.Delete, "删除"));
-        }
+        });
         return rows;
     }
+
+    /// <summary>
+    /// 媒体库卡片的管理项，照官方 0.9.8 的库卡菜单 <c>Gq</c>（管理员、非直播）：
+    /// 扫描媒体库 → 刷新元数据 → 库文件视图 → 编辑库封面 → 库设置。Momoka 已接扫描、刷新与编辑库封面；
+    /// 库文件视图与库设置直达仍留在设置页（见 docs/飞牛影视-更多菜单对照.md）。非管理员照官方给空。
+    /// </summary>
+    private static List<ItemMenuEntry> FnNasLibraryManagement(ItemMenuPermissions permissions) =>
+        IsAdministrator(permissions)
+            ? [
+                new(ItemCommand.ScanLibrary, "扫描媒体库"),
+                new(ItemCommand.RefreshMetadata, "刷新元数据"),
+                new(ItemCommand.FnNasLibraryPoster, "编辑库封面…")
+            ]
+            : [];
 
     /// <summary>
     /// 查看遗漏集。**只有剧和季**：一部剧、一季是一叠文件，服务器按刮削源的元数据算得出「本该有哪几集、

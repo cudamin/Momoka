@@ -798,6 +798,7 @@
     <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasLibraryPosterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />

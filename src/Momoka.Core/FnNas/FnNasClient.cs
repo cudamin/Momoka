@@ -140,6 +140,34 @@ public sealed partial class FnNasClient(FnNasHttp http)
     public Task RefreshItemAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
         ActionAsync(c, HttpMethod.Post, "api/v1/item/refresh", body, ct);
 
+    /// <summary>媒体库刷新元数据：官方 mdb/refresh；库卡只带 mdb_guid，弹窗另带 refresh_mode。</summary>
+    public Task RefreshLibraryAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/mdb/refresh", body, ct);
+
+    /// <summary>库封面的当前值（POST mdb/getPoster，官方 0.9.8 SDK 端点表）。</summary>
+    public Task<JsonObject> GetLibraryPosterAsync(FnNasConnection c, string guid, CancellationToken ct = default) =>
+        ObjectAsync(c, HttpMethod.Post, "api/v1/mdb/getPoster", FnNasItemActions.LibraryPoster(guid), ct);
+
+    public Task SetLibraryPosterAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/mdb/setPoster", body, ct);
+
+    /// <summary>
+    /// 上传库封面图片（官方 <c>POST image/temp/upload</c>，multipart 字段 <c>file</c> + <c>image_type=poster</c>），
+    /// 返回响应里的 <c>hash_path</c>，随后交给 <c>mdb/setPoster</c>。
+    /// </summary>
+    public async Task<string> UploadLibraryPosterAsync(FnNasConnection c, byte[] bytes, string filename, CancellationToken ct = default)
+    {
+        FnNasPosterUpload.Validate(bytes, filename);
+        c.ThrowIfNotCurrent();
+        ct.ThrowIfCancellationRequested();
+        var data = await http.UploadAsync(FnNasEndpoint.Api(c.ApiBase, "api/v1/image/temp/upload"), bytes, filename, c.AccessToken, ct,
+            new Dictionary<string, string> { ["image_type"] = "poster" }).ConfigureAwait(false);
+        if (data?["hash_path"] is not JsonValue hash || !hash.TryGetValue<string>(out var value) || string.IsNullOrWhiteSpace(value))
+            throw new FnNasApiException("飞牛影视上传响应缺少图片标识");
+        return value;
+    }
+
+
     public Task<IReadOnlyList<JsonObject>> SearchScrapAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
         ListAsync(c, HttpMethod.Post, "api/v1/scrap/search", body, ct);
 

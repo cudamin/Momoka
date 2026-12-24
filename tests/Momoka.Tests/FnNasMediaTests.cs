@@ -19,6 +19,7 @@ internal static partial class FnNasMediaTests
         RegisterSubtitleSwitch();
         RegisterDetailLists();
         RegisterContinueRemoval();
+        RegisterMenuPrototype();
         Test("飞牛媒体：登录、媒体库命名和 token 失效后同身份恢复", () =>
         {
             using var fixture = new Fixture();
@@ -584,16 +585,24 @@ internal static partial class FnNasMediaTests
         Test("飞牛媒体：菜单只提供适用操作且不向 Emby 路径发送请求", () =>
         {
             using var fixture = new Fixture(); fixture.Login();
-            var commands = ItemMenu.For(new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie }, fnNas: true);
+            // 官方 Dq：管理版本／解除匹配要求已刮削（trim_id）；未刮削的电影只剩手动匹配、刷新、编辑与删除。
+            var scraped = new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie, FnNasTrimId = "trim-1" };
+            var commands = ItemMenu.For(scraped, fnNas: true);
             Assert.True(commands.Where(row => row.Command is not null).All(row => ItemMenu.Supports(row.Command!.Value, false, true)));
             Assert.Equal("管理版本,手动匹配影片,解除匹配影片,刷新元数据,编辑元数据,删除",
                 string.Join(',', commands.Where(row => row.Command is ItemCommand.ManageVersions or ItemCommand.FnNasMatch
                     or ItemCommand.FnNasUnmatch or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata
                     or ItemCommand.Delete).Select(row => row.Label)));
+            var unscraped = ItemMenu.For(new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie }, fnNas: true);
+            Assert.Equal("手动匹配影片,刷新元数据,编辑元数据,删除",
+                string.Join(',', unscraped.Where(row => row.Command is ItemCommand.ManageVersions or ItemCommand.FnNasMatch
+                    or ItemCommand.FnNasUnmatch or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata
+                    or ItemCommand.Delete).Select(row => row.Label)));
 
-            var series = ItemMenu.For(new EmbyItem { Id = "s", Name = "剧", Type = EmbyItemType.Series }, fnNas: true);
+            var series = ItemMenu.For(new EmbyItem { Id = "s", Name = "剧", Type = EmbyItemType.Series, FnNasTrimId = "trim-2" }, fnNas: true);
             Assert.False(series.Any(row => row.Command == ItemCommand.ManageVersions));
             Assert.True(series.Any(row => row.Command == ItemCommand.FnNasMatch));
+            Assert.True(series.Any(row => row.Command == ItemCommand.FnNasUnmatch));
             Assert.True(series.Any(row => row.Command == ItemCommand.Delete));
 
             var before = fixture.Transport.Paths.Count;

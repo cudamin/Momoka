@@ -134,6 +134,7 @@ internal static class Program
         (nameof(FnMusicTests), FnMusicTests.Register),
         (nameof(FnNasMediaTests), FnNasMediaTests.Register),
         (nameof(FnNasLibraryDisplayTests), FnNasLibraryDisplayTests.Register),
+        (nameof(FnNasMenuMatrixTests), FnNasMenuMatrixTests.Register),
         (nameof(PlexProtocolTests), PlexProtocolTests.Register),
         (nameof(PlexMediaTests), PlexMediaTests.Register),
         (nameof(JellyfinWebConsoleTests), JellyfinWebConsoleTests.Register),

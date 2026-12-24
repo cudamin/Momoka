@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
+using Momoka.Playback;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -67,6 +68,16 @@ internal static partial class ItemCommands
             {
                 XamlRoot = root
             };
+            // 媒体库卡片的刷新走 mdb/refresh（正文 mdb_guid + refresh_mode），不是条目的 item/refresh。
+            if (card.Item.Type == EmbyItemType.CollectionFolder)
+            {
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                var libraryBody = FnNasItemActions.RefreshLibrary(card.Item.Id, FnNasItemActions.RefreshMode(dialog.Mode));
+                await TellAsync(session, (client, token) => client.FnNas.RefreshLibraryAsync(
+                        client.FnNasConnection, libraryBody, token), shell, ItemCommand.RefreshMetadata).ConfigureAwait(true);
+                shell.Notify($"已请求刷新「{card.Item.Name}」的元数据，服务器在后台处理");
+                return;
+            }
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
             var body = FnNasItemActions.Refresh(card.Item.Id, FnNasItemActions.RefreshMode(dialog.Mode));
@@ -197,5 +208,49 @@ internal static partial class ItemCommands
             if (removed is not null) removed(card);
             else changed?.Invoke();
             shell.RefreshFavorites();
+        });
+
+    private static Task FnNasRestartAsync(EmbySessionScope session, IShellActions shell, CardItem card) =>
+        GuardAsync(shell, "重新播放失败", async () =>
+        {
+            var item = card.Item;
+            if (!session.Connection.Capabilities.UsesNativeLayout || !card.IsCurrent || !item.IsFnNasResumeRecord
+                || string.IsNullOrWhiteSpace(item.Id)) return;
+            var mediaGuid = item.MediaSources.FirstOrDefault()?.Id ?? "";
+            // 官方 RestartPlay：先 POST play/record ts:0 把服务器断点归零，成功后从头起播（ExactStart 跳过续播点）。
+            await TellAsync(session, (client, token) => client.FnNas.ReportPlaybackAsync(client.FnNasConnection,
+                FnNasItemActions.RestartRecord(item.Id, mediaGuid), token), shell, ItemCommand.RestartPlay).ConfigureAwait(true);
+            var choice = new PlaybackChoice(null, null, null, false, 0) { ExactStart = true };
+            await shell.PlayAsync(item, choice: choice).ConfigureAwait(true);
+        });
+
+    private static Task FnNasScanLibraryAsync(EmbySessionScope session, IShellActions shell, CardItem card) =>
+        GuardAsync(shell, "扫描媒体库失败", async () =>
+        {
+            var item = card.Item;
+            if (item.Type != EmbyItemType.CollectionFolder || string.IsNullOrWhiteSpace(item.Id)) return;
+            await TellAsync(session, (client, token) => client.FnNas.ScanLibraryAsync(client.FnNasConnection, item.Id, null, token),
+                shell, ItemCommand.ScanLibrary).ConfigureAwait(true);
+            shell.Notify($"已提交扫描「{item.Name}」，服务器在后台处理");
+        });
+
+    private static Task FnNasLibraryPosterAsync(EmbySessionScope session, IShellActions shell, FrameworkElement owner,
+        CardItem card, Action? changed) =>
+        GuardAsync(shell, "编辑库封面失败", async () =>
+        {
+            if (Root(owner) is not { } root) return;
+            var item = card.Item;
+            var dialog = new FnNasLibraryPosterDialog(item.Name,
+                () => AskAsync(session, (client, token) => client.FnNas.GetLibraryPosterAsync(client.FnNasConnection, item.Id, token)),
+                (bytes, filename) => AskAsync(session, (client, token) =>
+                    client.FnNas.UploadLibraryPosterAsync(client.FnNasConnection, bytes, filename, token)),
+                (type, poster) => TellAsync(session, (client, token) => client.FnNas.SetLibraryPosterAsync(
+                    client.FnNasConnection, FnNasItemActions.SetLibraryPoster(item.Id, type, poster), token),
+                    shell, ItemCommand.FnNasLibraryPoster))
+            { XamlRoot = root };
+            await dialog.ShowAsync();
+            if (!dialog.Changed) return;
+            shell.Notify($"已保存「{item.Name}」的封面");
+            changed?.Invoke();
         });
 }

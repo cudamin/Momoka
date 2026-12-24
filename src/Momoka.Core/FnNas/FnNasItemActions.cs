@@ -39,6 +39,44 @@ public static class FnNasItemActions
     };
 
     /// <summary>
+    /// 媒体库刷新：库卡上的「刷新」只带 <c>mdb_guid</c>（官方直播库 <c>JT</c>），
+    /// 刷新元数据弹窗另带 <c>refresh_mode</c>（<c>bq</c> 的 Library 分支）。两处字段名不同：
+    /// 条目的 <c>item/refresh</c> 是 <c>item_guid</c>，库是 <c>mdb_guid</c>。
+    /// </summary>
+    public static JsonObject RefreshLibrary(string mdbGuid, int? mode = null)
+    {
+        var body = new JsonObject { ["mdb_guid"] = mdbGuid };
+        if (mode is { } value) body["refresh_mode"] = value;
+        return body;
+    }
+
+    /// <summary>库封面的当前值：官方 <c>R.mdb.getPoster({guid})</c>（POST，正文只有 guid）。</summary>
+    public static JsonObject LibraryPoster(string guid) => new() { ["guid"] = guid };
+
+    /// <summary>封面模式：官方枚举 Multiple=0（posters 拼封面墙）、Single=1（单张 poster）。</summary>
+    public const int PosterMultiple = 0;
+    public const int PosterSingle = 1;
+
+    /// <summary>保存库封面：<paramref name="poster"/> 是现有路径或上传后的 <c>hash_path</c>。</summary>
+    public static JsonObject SetLibraryPoster(string guid, int posterType, string? poster) => new()
+    {
+        ["guid"] = guid,
+        ["poster_type"] = posterType,
+        ["poster"] = poster ?? ""
+    };
+
+    /// <summary>
+    /// 继续观看卡「重新播放」（官方 <c>RestartPlay</c>）：向 <c>POST play/record</c> 交一条
+    /// <c>ts=0</c> 的记录把服务器断点归零，再起播。字段顺序照官方 <c>{media_guid, item_guid, ts:0}</c>。
+    /// </summary>
+    public static JsonObject RestartRecord(string itemGuid, string mediaGuid) => new()
+    {
+        ["media_guid"] = mediaGuid,
+        ["item_guid"] = itemGuid,
+        ["ts"] = 0
+    };
+
+    /// <summary>
     /// 删除条目（或它的某个版本）。官方前端在「管理版本」里删一个文件时仍走同一条
     /// <c>DELETE item/:guid</c>，只是把 <c>media_guids</c> 点名。
     /// </summary>

@@ -588,6 +588,10 @@ internal static partial class ItemCommands
                 _ = FnNasRemoveContinueAsync(scope, shell, owner, card, changed);
                 break;
 
+            case ItemCommand.RestartPlay:
+                _ = FnNasRestartAsync(scope, shell, card);
+                break;
+
             case ItemCommand.AddToCollection:
                 _ = CollectAsync(scope, shell, owner, card);
                 break;
@@ -645,8 +649,13 @@ internal static partial class ItemCommands
                 _ = RefreshAsync(scope, shell, owner, card);
                 break;
 
+            case ItemCommand.FnNasLibraryPoster:
+                _ = FnNasLibraryPosterAsync(scope, shell, owner, card, changed);
+                break;
+
             case ItemCommand.ScanLibrary:
-                ScanLibrary(scope, shell);
+                if (scope.Connection.Capabilities.UsesNativeLayout) _ = FnNasScanLibraryAsync(scope, shell, card);
+                else ScanLibrary(scope, shell);
                 break;
 
             case ItemCommand.ScanLibraryFiles:
