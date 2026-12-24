@@ -53,13 +53,14 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         if (session is null || shell is null || sender is not FrameworkElement owner) return;
         if (Card(owner) is not { } card) return;
 
         Show(session, shell, owner, card, args.TryGetPosition(owner, out var point) ? point : null, siblings, changed, removed, watched, presenterStyle, select,
-            resumeRemoved: resumeRemoved);
+            resumeRemoved: resumeRemoved, playFromHere: playFromHere);
 
         // Handled, or the request keeps bubbling and the page behind opens its own menu over ours.
         args.Handled = true;
@@ -82,7 +83,8 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         if (session is null || shell is null) return;
 
@@ -110,7 +112,7 @@ internal static partial class ItemCommands
                 break;
             default:
                 Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select,
-                    resumeRemoved: resumeRemoved);
+                    resumeRemoved: resumeRemoved, playFromHere: playFromHere);
                 break;
         }
     }
@@ -171,13 +173,14 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
         void InvokeCurrent(ItemCommand command)
         {
-            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched);
+            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched, playFromHere);
         }
         // 匿名本地服务或缓存可能在菜单关完之前返回。先发命令，仅让局部核对等本菜单归还焦点。
         var closed = false;
@@ -188,7 +191,7 @@ internal static partial class ItemCommands
             else pendingResume = item;
         }
         Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         menu.Closed += (_, _) =>
         {
@@ -221,7 +224,11 @@ internal static partial class ItemCommands
                     aniBtScrapeAvailable: scope.IsCurrent,
                     moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
                     moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
-                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled);
+                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled,
+                    allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
+                    listContext: playFromHere?.Invoke(card) is { Count: > 0 },
+                    canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
+                    serverVersion: scope.Connection.ServerVersion);
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -247,7 +254,7 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere);
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -271,14 +278,14 @@ internal static partial class ItemCommands
             if (source.Key != card.Scope?.Key) return;
             owner.DispatcherQueue.TryEnqueue(() =>
             {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere));
             });
         }
         menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
         menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere));
         });
         menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
         menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
@@ -343,10 +350,11 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved));
+        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere));
         return menu;
     }
 
@@ -367,10 +375,12 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
+        var fromHere = playFromHere?.Invoke(card);
 
         if (select?.Invoke(card) is not null)
         {
@@ -389,9 +399,13 @@ internal static partial class ItemCommands
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
-            collectionMembership: card.CollectionMembership, self: self))
+            collectionMembership: card.CollectionMembership, self: self,
+            listContext: fromHere is { Count: > 0 }, canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
+            serverVersion: card.Scope?.Connection.ServerVersion))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
+            // 详情页「更多」自己递了带着当前媒体源/音轨/字幕的「从头开始」行时，不再重复摆 Core 的通用「从头播放」。
+            if (row.Command == ItemCommand.PlayFromBeginning && restart is not null) continue;
             if (row.Command is not { } command)
             {
                 rows.Add(new MenuFlyoutSeparator());
@@ -403,7 +417,7 @@ internal static partial class ItemCommands
                 if (canContinue?.Invoke() == false) return;
                 Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
                     ? () => resumeRemoved(card) : changed;
-                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched);
+                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, playFromHere);
             }));
         }
 
@@ -533,7 +547,8 @@ internal static partial class ItemCommands
         IReadOnlyList<EmbyItem>? siblings,
         Action? changed,
         Action<CardItem>? removed,
-        Action<CardItem>? watched)
+        Action<CardItem>? watched,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
         if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
@@ -712,6 +727,33 @@ internal static partial class ItemCommands
             case ItemCommand.AniBtScrape:
                 if (!scope.IsCurrent) return;
                 shell.ShowAniBtScrape(scope, item);
+                break;
+
+            // Emby 分支新增（网页端播放组与导航）：从头播放、从这里播放、队列两行、转到季、合集遗漏项、媒体信息。
+            case ItemCommand.PlayFromBeginning:
+                PlayFromBeginning(scope, shell, card, siblings);
+                break;
+
+            case ItemCommand.PlayAllFromHere:
+                _ = PlayFromHereAsync(scope, shell, card, playFromHere?.Invoke(card));
+                break;
+
+            case ItemCommand.PlayNext:
+            case ItemCommand.AppendToQueue:
+                if (card.IsCurrent && shell.CanQueueVideo(card.Item))
+                    shell.QueueVideo(card.Item, next: command == ItemCommand.PlayNext);
+                break;
+
+            case ItemCommand.OpenSeason:
+                _ = OpenSeasonAsync(scope, shell, item);
+                break;
+
+            case ItemCommand.ViewMissingItems:
+                _ = MissingItemsAsync(scope, shell, card);
+                break;
+
+            case ItemCommand.MediaInfo:
+                _ = MediaInfoAsync(scope, shell, owner, card);
                 break;
 
             case ItemCommand.Delete:
@@ -993,6 +1035,13 @@ internal static partial class ItemCommands
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,
+            ItemCommand.ViewMissingItems => 0xE8FD,
+            ItemCommand.OpenSeason => 0xE7F4,
+            ItemCommand.PlayFromBeginning => 0xE892,
+            ItemCommand.PlayAllFromHere => 0xE768,
+            ItemCommand.PlayNext => 0xE893,
+            ItemCommand.AppendToQueue => 0xE8F4,
+            ItemCommand.MediaInfo => 0xE946,
             ItemCommand.MoviePilotVersions => 0xE721,
             ItemCommand.MoviePilotSubtitles => 0xED1E,
             ItemCommand.AniBtVersions => 0xE721,

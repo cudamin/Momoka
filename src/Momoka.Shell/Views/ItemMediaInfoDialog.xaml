@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  媒体信息弹窗：卡片「更多」里的「媒体信息」按需读一次条目详情（EmbyFields.MediaInfo）后弹出，
+  复用详情页那张媒体信息表（ItemDetail.MediaInfo）的行与列规则。只读，不写服务器。
+-->
+<ContentDialog x:Uid="ItemMediaInfoDialog_ContentDialog1"
+    x:Class="Momoka.Shell.Views.ItemMediaInfoDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:emby="using:Momoka.Emby"
+    Title="媒体信息"
+    DefaultButton="Close"
+    CloseButtonText="关闭">
+
+    <ContentDialog.Resources>
+        <ResourceDictionary>
+            <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
+            <DataTemplate x:Key="MediaInfoRowTemplate" x:DataType="emby:InfoRow">
+                <Grid Margin="0,0,0,2" ColumnDefinitions="72,*,*">
+                    <TextBlock
+                        FontSize="{StaticResource EgCaptionFontSize}"
+                        Foreground="{ThemeResource EgTextFaintBrush}"
+                        HorizontalAlignment="Right"
+                        LineHeight="20"
+                        Margin="0,0,12,0"
+                        Text="{x:Bind Label}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Grid.ColumnSpan="{x:Bind Span}"
+                        FontSize="{StaticResource EgCaptionFontSize}"
+                        Foreground="{ThemeResource EgTextDimBrush}"
+                        IsTextSelectionEnabled="True"
+                        LineHeight="20"
+                        Text="{x:Bind Value}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Grid.Column="2"
+                        FontSize="{StaticResource EgCaptionFontSize}"
+                        Foreground="{ThemeResource EgTextDimBrush}"
+                        IsTextSelectionEnabled="True"
+                        LineHeight="20"
+                        Text="{x:Bind Second}"
+                        TextWrapping="Wrap" />
+                </Grid>
+            </DataTemplate>
+        </ResourceDictionary>
+    </ContentDialog.Resources>
+
+    <ScrollViewer MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="{StaticResource EgSpaceM}">
+            <TextBlock x:Name="ItemTitle"
+                Style="{StaticResource EgDataStrongStyle}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="Wrap" />
+            <ItemsRepeater x:Name="InfoRows" ItemTemplate="{StaticResource MediaInfoRowTemplate}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="0" />
+                </ItemsRepeater.Layout>
+            </ItemsRepeater>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

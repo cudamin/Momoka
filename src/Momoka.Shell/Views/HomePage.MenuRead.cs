@@ -32,7 +32,10 @@ public sealed partial class HomePage
             moviePilotManagementAvailable: _actions.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: _actions.MoviePilotSmartReorganizeEnabled,
             permissions: card.Scope is { } scope ? _actions.MenuPermissionsFor(scope) : default,
-            aniBtEnabled: _actions.AniBtEnabled);
+            aniBtEnabled: _actions.AniBtEnabled,
+            allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
+            listContext: false, canQueue: card.IsCurrent && _actions.CanQueueVideo(card.Item),
+            serverVersion: card.Scope?.Connection.ServerVersion);
         var menu = ItemCommands.Build(_session, _actions, this, card);
         var labels = new List<string>(menu.Items.Count);
         var ok = menu.Items.Count == plan.Count;

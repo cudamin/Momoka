@@ -212,6 +212,13 @@ namespace Momoka.Shell.Views
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        // Emby 对齐那一批（ItemCommands.Emby.cs / ItemCommands.MediaInfo.cs）的执行层也不在夹具里：
+        // 真被调到就是越界；它们自己的流程由专门的 Emby 流程夹具覆盖。
+        private static void PlayFromBeginning(EmbySessionScope scope, IShellActions shell, CardItem card, IReadOnlyList<EmbyItem>? siblings) => throw Unrelated();
+        private static Task PlayFromHereAsync(EmbySessionScope scope, IShellActions shell, CardItem card, IReadOnlyList<EmbyItem>? items) => throw Unrelated();
+        private static Task OpenSeasonAsync(EmbySessionScope scope, IShellActions shell, EmbyItem item) => throw Unrelated();
+        private static Task MissingItemsAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task MediaInfoAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
     }
 }
 #endif

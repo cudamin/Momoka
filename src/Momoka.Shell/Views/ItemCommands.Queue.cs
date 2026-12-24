@@ -9,18 +9,9 @@ internal static partial class ItemCommands
     private static void AddQueueRows(List<MenuFlyoutItemBase> rows, IShellActions shell, CardItem card,
         Func<bool>? canContinue)
     {
+        // 「下一项播放 / 追加到队尾」两行已并进 Core 的 Emby 播放组（ItemMenu.Emby.cs，走 Allows/Supports），
+        // 这里只留 Momoka 自有的「本次播放队列」恢复子菜单，挂在菜单末尾。
         var queue = new List<MenuFlyoutItemBase>();
-        if (card.IsCurrent && shell.CanQueueVideo(card.Item))
-        {
-            queue.Add(QueueEntry("下一项播放", "ItemPlayNext", "\uE893", () =>
-            {
-                if (card.IsCurrent && shell.CanQueueVideo(card.Item)) shell.QueueVideo(card.Item, next: true);
-            }));
-            queue.Add(QueueEntry("追加到队尾", "ItemAppendQueue", "\uE8F4", () =>
-            {
-                if (card.IsCurrent && shell.CanQueueVideo(card.Item)) shell.QueueVideo(card.Item, next: false);
-            }));
-        }
         if (shell.HasPendingVideoQueue)
         {
             var pending = new MenuFlyoutSubItem { Text = "本次播放队列", Icon = new FontIcon { Glyph = "\uE142" } };
