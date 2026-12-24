@@ -24,14 +24,14 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     /// two openings of the same row share one round trip. A failed task is dropped, so closing the
     /// panel and opening it again retries instead of remembering the failure.
     /// </summary>
-    private readonly Dictionary<string, Task<IReadOnlyList<string>>> _requests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<IReadOnlyList<FilterValue>>> _requests = new(StringComparer.Ordinal);
 
     private ItemFilters _selection = new();
     private string? _preset;
     private Version? _serverVersion;
     private MediaServerKind _serverKind;
     private IReadOnlyList<EmbyFilterField>? _fields;
-    private Func<string, CancellationToken, Task<IReadOnlyList<string>>>? _lookup;
+    private Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>>? _lookup;
     private CancellationTokenSource? _cancel;
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         ItemFilters selection,
         string? preset,
         Version? serverVersion,
-        Func<string, CancellationToken, Task<IReadOnlyList<string>>> lookup,
+        Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>> lookup,
         MediaServerKind serverKind = MediaServerKind.Emby,
         IReadOnlyList<EmbyFilterField>? fields = null)
     {
@@ -109,7 +109,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     /// <inheritdoc cref="_requests"/>
     /// <returns>Null when there is nothing to ask yet, which is a panel built before its page attached.</returns>
-    internal Task<IReadOnlyList<string>>? Lookup(string key)
+    internal Task<IReadOnlyList<FilterValue>>? Lookup(string key)
     {
         if (_lookup is null || _cancel is null) return null;
         if (_requests.TryGetValue(key, out var cached)) return cached;

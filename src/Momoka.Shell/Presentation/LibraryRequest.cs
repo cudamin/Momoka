@@ -39,6 +39,13 @@ internal sealed record LibraryRequest
     /// </summary>
     public string? CollectionType { get; init; }
 
+    /// <summary>
+    /// 库根条目的 <c>Subviews</c>（Emby 4.10.3.0）。网页端的签单由它开关（<c>tv/tv.js</c> 的
+    /// <c>TVView.getTabs</c>、<c>videos/videos.js</c> 的 <c>HomeVideosView.getTabs</c>）：
+    /// 电视剧库带 <c>collections</c> 才有「合集」，混合内容库带 <c>playlists</c> 才有「播放列表」。
+    /// </summary>
+    public IReadOnlyList<string>? Subviews { get; init; }
+
     public string? MusicContainerType { get; init; }
     public string? MusicRootId { get; init; }
 
@@ -46,6 +53,12 @@ internal sealed record LibraryRequest
     public LibrarySection Section { get; set; }
 
     public string? BrowseGroup { get; set; }
+
+    /// <summary>
+    /// 类型 / 播出平台索引下钻那一格条目自己的 id。Emby 网页端的 <c>getBaseQuery</c> 对 Genre / Studio
+    /// 条目发 <c>GenreIds=item.Id</c> / <c>StudioIds=item.Id</c>；没有 id 时退回 <see cref="BrowseGroup"/> 名称键。
+    /// </summary>
+    public string? BrowseGroupId { get; set; }
 
     internal string? AlphaPrefix { get; set; }
 

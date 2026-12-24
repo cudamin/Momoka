@@ -1560,7 +1560,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_capabilities is null) return;
 
         EnsureFilterPanel().Open(ViewModel.Filters, ViewModel.FilterPreset, _capabilities.ServerVersion,
-            ViewModel.FetchFilterValuesAsync, ViewModel.SourceServerKind, ViewModel.FilterFieldsForPage());
+            ViewModel.FetchFilterOptionsAsync, ViewModel.SourceServerKind, ViewModel.FilterFieldsForPage());
     }
 
     /// <summary>
@@ -2229,26 +2229,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 表格视图的列头。列 = 勾上的字段（含标题），宽度取自 <see cref="LibraryTableColumns"/> ——
-    /// 行里每一格用的也是同一份宽度，两处各写一遍的话第一列就会歪。
+    /// 表格视图的列头。列 = 勾上的字段（含标题），宽度与行共用 <see cref="LibraryTableColumns"/>；
+    /// 可排序列画成按钮并走排序管线（见 <see cref="LibraryTableHeader"/>，对齐 Emby datagrid.js 的 column.sortBy）。
     /// </summary>
-    private void BuildTableHeader()
-    {
-        var fields = ViewModel.Fields;
-        TableHeader.ColumnDefinitions.Clear();
-        TableHeader.Children.Clear();
-
-        foreach (var field in fields)
-        {
-            TableHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LibraryTableColumns.WidthOf(field)) });
-            var label = new TextBlock
-            {
-                Text = LibraryDisplayCatalog.LabelOf(field),
-                Style = (Style)Resources["TableHeaderTextStyle"],
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(label, TableHeader.ColumnDefinitions.Count - 1);
-            TableHeader.Children.Add(label);
-        }
-    }
+    private void BuildTableHeader() =>
+        LibraryTableHeader.Build(TableHeader, ViewModel, (Style)Resources["TableHeaderTextStyle"]);
 }

@@ -230,7 +230,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         !Aggregated && !IsUpcomingPage && !IsFavoritesPage && Section != LibrarySection.Recommended
         && Section != LibrarySection.Collections && !IsJellyfinNextUpPage && !IsServerPlaylistPage
         && (UsesSectionCatalog ? PlexHasAlphabet : SupportsBrowseConditions) && _request?.IsSearch != true && IsNameSortInForce
-        && (!UsesListLayout || Caps.HasAlphabetPicker(CollectionType, Section))
+        && Caps.HasAlphabetPicker(CollectionType, Section)
         && !SortDescending
         // 筛着的时候总数可能只剩几部，这一列必须留着：再点同一格是唯一的取消方式（Jellyfin 也这样）。
         && (AlphaPrefix is not null || _total is > 30));
@@ -811,7 +811,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool IsBrowseIndex => IsSectionLibrary && LibraryBrowse.IsIndex(Section, _request!.BrowseGroup);
 
     internal IReadOnlyList<LibrarySectionEntry> BrowseSections => IsSectionLibrary
-        ? Caps.BrowseSections(_request!.CollectionType) : [];
+        ? Caps.BrowseSections(_request!.CollectionType, _request.Subviews) : [];
     /// <summary>飞牛媒体库不摆分区签：官网页端也没有这一条，分区表因此只剩「内容」一项，收藏仍在别处可达。</summary>
     public Visibility SectionVisibility => Show(!UsesNativeLayout && IsSectionLibrary && BrowseSections.Count > 1);
 
@@ -942,6 +942,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_request!.Section == section && _request.BrowseGroup is null) return;
         _request.Section = section;
         _request.BrowseGroup = null;
+        _request.BrowseGroupId = null;
         _request.ScrollOffset = 0;
         _request.LoadedCount = 0;
         ResetFnNasFilters();

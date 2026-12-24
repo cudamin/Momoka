@@ -2960,7 +2960,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
                 Tag = tag,
                 ParentId = view.Id,
                 Source = view.Source,
-                CollectionType = view.CollectionType
+                CollectionType = view.CollectionType,
+                Subviews = view.Subviews is { Count: > 0 } librarySubviews ? [.. librarySubviews] : null
             };
         }
 
@@ -2988,7 +2989,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
                 Tag = key,
                 ParentId = view.Id,
                 Source = source,
-                CollectionType = view.CollectionType
+                CollectionType = view.CollectionType,
+                Subviews = view.Subviews is { Count: > 0 } librarySubviews ? [.. librarySubviews] : null
             };
         }
         RebuildSidebarLibraries();

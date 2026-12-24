@@ -60,7 +60,7 @@ public sealed partial class FilterPanel : UserControl
         ItemFilters selection,
         string? preset,
         Version? serverVersion,
-        Func<string, CancellationToken, Task<IReadOnlyList<string>>> lookup,
+        Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>> lookup,
         MediaServerKind serverKind = MediaServerKind.Emby,
         IReadOnlyList<EmbyFilterField>? fields = null)
     {

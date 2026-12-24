@@ -224,6 +224,45 @@ internal static class LibraryFavoriteSourceTests
             Assert.Equal(0, FilterRows(fixture).Count);
             Assert.False(fixture.Get<bool>("NoticeOpen"));
         });
+        Case("Emby 电影收藏首次进入继承影片的显示设置，改写后独立保存（审计 D8）", () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                var key = BrowsingPreferences.LibraryKey(fixture.Source("a").Connection, "library");
+                fixture.Settings.Settings.Ui.Display[key] = new LibraryDisplay { View = LibraryView.Table };
+                using var vm = (IDisposable)fixture.CreateLibraryView(collectionType: "movies", section: LibrarySection.Favorites);
+                // 网页端电影库「收藏」与「影片」共用 «库»-1-videos 一个 settingsKey：没写过自己的收藏沿用影片的。
+                Assert.Equal(LibraryView.Table, shell.Get<LibraryView>(vm, "View"));
+                shell.Invoke(vm, "ApplyDisplay", new LibraryDisplay { View = LibraryView.List }, true, false);
+                var sectionKey = key + "/section/Favorites";
+                Assert.True(fixture.Settings.Settings.Ui.Display.ContainsKey(sectionKey), "收藏改过一次后必须独立保存");
+                Assert.Equal(LibraryView.List, fixture.Settings.Settings.Ui.Display[sectionKey].View);
+                Assert.Equal(LibraryView.Table, fixture.Settings.Settings.Ui.Display[key].View);
+                return Task.CompletedTask;
+            });
+        Case("Emby 电视剧集签不继承节目签的显示设置（网页端各有 settingsKey）", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            var key = BrowsingPreferences.LibraryKey(fixture.Source("a").Connection, "library");
+            fixture.Settings.Settings.Ui.Display[key] = new LibraryDisplay
+            {
+                View = LibraryView.Table,
+                Fields = [LibraryField.Title, LibraryField.ProductionYear]
+            };
+            using var vm = (IDisposable)fixture.CreateLibraryView(collectionType: "tvshows", section: LibrarySection.Episodes);
+            Assert.Equal(LibraryView.Poster, shell.Get<LibraryView>(vm, "View"));
+            Assert.Equal("Title", string.Join(',', shell.Get<IReadOnlyList<LibraryField>>(vm, "Fields")));
+            return Task.CompletedTask;
+        });
+        Case("Emby 电影收藏继承影片设置的产品能力位只有电影库为真", () =>
+        {
+            var emby = ServerCapabilitiesProfile.For(MediaServerKind.Emby);
+            Assert.True(emby.SharesFavoritesDisplayWithItems("movies"));
+            Assert.False(emby.SharesFavoritesDisplayWithItems("tvshows"));
+            Assert.False(emby.SharesFavoritesDisplayWithItems("mixed"));
+            foreach (var kind in new[] { MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+                Assert.False(ServerCapabilitiesProfile.For(kind).SharesFavoritesDisplayWithItems("movies"), kind + " 不继承");
+            return Task.CompletedTask;
+        });
     }
 
     private static void SetEmbyState(Fixture fixture)

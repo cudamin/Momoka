@@ -36,6 +36,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (IsBrowseIndex)
         {
             _request!.BrowseGroup = card.Item.Name;
+            _request.BrowseGroupId = card.Item.Id;
             RefreshBrowseChrome();
             _ = ReloadAsync();
             return;
@@ -92,15 +93,15 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// down to where to look: a list narrowed by the selection made from it empties itself as it is used.
     /// </para>
     /// </summary>
-    internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken) =>
+        [.. (await FetchFilterOptionsAsync(key, cancellationToken).ConfigureAwait(true)).Select(value => value.Name)];
+
+    /// <summary>筛选面板读取一个字段的可选值（含 id，Emby 的 GenreIds/StudioIds/TagIds 要发 id）；查询范围就是本页当前的 <see cref="BuildQuery"/>。</summary>
+    internal async Task<IReadOnlyList<FilterValue>> FetchFilterOptionsAsync(string key, CancellationToken cancellationToken)
     {
         if (_request is null || Aggregated || _scope is not { IsAvailable: true } source) return [];
-
         if (BuildQuery(0) is not { } scope) return [];
-
-        return await source
-            .ExecuteAsync((client, token) => client.GetFilterValuesAsync(key, scope, token), cancellationToken)
-            .ConfigureAwait(true);
+        return await source.ExecuteAsync((client, token) => client.GetFilterOptionsAsync(key, scope, token), cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -278,6 +279,12 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
 
         var saved = MemoryKey() is { } memoryKey ? SavedDisplay(memoryKey) : null;
+        // 网页端电影库的「收藏」签与「影片」签共用同一个 settingsKey（videos.js：favorites → VideosTab，
+        // 都是 «库»-1-videos），所以这一格没写过自己的显示设置时先继承「影片」那一格，改过后独立保存（审计 D8）。
+        // 其余分区在网页端各有自己的 key 与默认值（「集」默认只有标题），不继承。
+        if (saved is null && Section == LibrarySection.Favorites && Caps.SharesFavoritesDisplayWithItems(CollectionType)
+            && MemoryKey() is { } sectionKey && BrowsingPreferences.DisplayOwnerKey(sectionKey) is { } ownerKey)
+            saved = SavedDisplay(ownerKey);
         if (saved is not null)
         {
             _display = saved.Normalized();
@@ -439,9 +446,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         if (_filters.IsBlank) return;
 
-        _filters.Toggles.Clear();
-        foreach (var list in EmbyFilterBy.Lists) _filters.Values(list.Key).Clear();
-
+        _filters.Clear();
         ApplyFilters();
     }
 
@@ -612,7 +617,8 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         if (IsSectionLibrary)
             return LibraryBrowse.Query(request.CollectionType!, request.ParentId!, request.Section,
-                start, IsUpcomingPage ? LibraryUpcoming.PageSize : limit, SortKey, SortDescending, _filters, request.BrowseGroup, _display);
+                start, IsUpcomingPage ? LibraryUpcoming.PageSize : limit, SortKey, SortDescending, _filters,
+                request.BrowseGroup, _display, request.BrowseGroupId, serverKind: SourceServerKind);
 
         // 飞牛库根（电影、节目、混合）都照官网页端问电影、节目、文件夹、视频 —— 飞牛的库分类不描述
         // 内容，按分类收窄会漏项；Emby 的 mixed 预设不含文件夹。
