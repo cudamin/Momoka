@@ -314,11 +314,17 @@ internal sealed partial class ShellNavigationProbe
     {
         var colors = ThemeHost.Current.Colors;
         Require(choice.IsChecked == true, $"{stage}：筛选项没有进入选中态");
-        Require(BrushColor(choice.Background) == ThemeHost.ToColor(colors.AccentSoft)
-            && BrushColor(choice.BorderBrush) == ThemeHost.ToColor(colors.AccentMuted)
-            && BrushColor(choice.Foreground) == ThemeHost.ToColor(colors.Accent),
+        // 选中态由默认 ToggleButton 模板的 Checked 视觉状态写在模板根 ContentPresenter 上；控件自身的
+        // Background/BorderBrush/Foreground 仍是样式给的静止值，读它们永远拿不到选中色。
+        var presenter = Descendants(choice).OfType<ContentPresenter>().First();
+        var background = BrushColor(presenter.Background);
+        var border = BrushColor(presenter.BorderBrush);
+        var foreground = BrushColor(presenter.Foreground);
+        Require(background == ThemeHost.ToColor(colors.AccentSoft)
+            && border == ThemeHost.ToColor(colors.AccentMuted)
+            && foreground == ThemeHost.ToColor(colors.Accent),
             $"{stage}：筛选项的选中态不是「柔光底 + 强调描边 + 强调字」"
-            + $"（底 {BrushColor(choice.Background)} 边 {BrushColor(choice.BorderBrush)} 字 {BrushColor(choice.Foreground)}）");
+            + $"（底 {background} 边 {border} 字 {foreground}）");
     }
 
     private static ToggleButton FnNasChoiceToggle(ItemsControl rows, string rowLabel, string choiceLabel)

@@ -133,12 +133,27 @@ internal sealed partial class ShellNavigationProbe
                                 || (boxBorder is not null && BrushColor(boxBorder.BorderBrush) == ThemeHost.ToColor(theme.Colors.AccentMuted)),
                                 "勾选框的强调描边没有跟随当前主题：" + theme.Id);
                             var glyph = Descendants(options[0]).OfType<FrameworkElement>().Single(element => element.Name == "CheckGlyph");
-                            var glyphBrush = glyph switch { FontIcon icon => icon.Foreground, TextBlock text => text.Foreground, _ => null };
+                            // 默认模板里的 CheckGlyph 是 AnimatedIcon（IconElement 子类），勾选态前景由视觉状态写入。
+                            var glyphBrush = glyph is IconElement icon ? icon.Foreground : null;
                             Require(BrushColor(glyphBrush) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框的勾没有用强调色：" + theme.Id);
                             Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
                             await LayoutFilterAsync("主题切换后", surface);
                             await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
                         }
+                    if (size.Width == 1100)
+                    {
+                        // 关闭透明效果：浮层接的是应用那支亚克力（ComboBoxDropDownBackground），ThemeHost 关透明时
+                        // 就地把它切到回退实色；浮层必须跟着回退，不能停在半透明上。
+                        var opaqueTheme = ThemeHost.Current;
+                        var restoreTransparency = ThemeHost.TransparencyEnabled;
+                        ThemeHost.Apply(opaqueTheme, transparencyEnabled: false);
+                        await LayoutFilterAsync("关闭透明效果后", surface);
+                        Require(presenter.Background is AcrylicBrush { AlwaysUseFallback: true } or SolidColorBrush,
+                            "关闭透明效果后多选值浮层没有回退到实色");
+                        await SaveProbeScreenAsync($"filter-values-{size.Width}-opaque-screen.png", OpenMenuPopups());
+                        ThemeHost.Apply(opaqueTheme, restoreTransparency);
+                        await LayoutFilterAsync("恢复透明效果后", surface);
+                    }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
                     Require(invoke is not null, "全选没有 UIA Invoke 入口");
                     invoke!.Invoke();
