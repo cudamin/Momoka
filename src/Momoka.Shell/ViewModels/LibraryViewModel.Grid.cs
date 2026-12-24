@@ -207,13 +207,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool UsesSectionCatalog => Caps.UsesSectionCatalog;
 
     /// <summary>
-    /// 工具栏底下那一行筛选条，一条筛选一格。见 <see cref="EmbyFilterBy.Chips"/>：那颗按钮上的数字说「筛了
-    /// 几条」，这一行说「筛的是哪几条」，而且每一格自己能被点掉。
+    /// 工具栏底下那一行筛选条，一条筛选一格。用户 2026-12-24 令 Emby／Jellyfin 媒体库详情页不再显示，
+    /// 现仅 Plex 分区目录按能力位保留（<see cref="ServerCapabilitiesProfile.ShowsActiveFilterChips"/>）。
     /// </summary>
     public ObservableCollection<FilterChipRow> FilterChips { get; } = [];
 
     public Visibility FilterChipsVisibility => Show(
-        LibraryFilterChips.ShowsActiveChips(UsesNativeLayout) && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
+        Caps.ShowsActiveFilterChips && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
 
     /// <summary>
     /// Whether the letter bar belongs on this grid — Emby's own rule: name-ordered, and enough rows

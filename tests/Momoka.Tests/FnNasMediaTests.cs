@@ -600,10 +600,11 @@ internal static partial class FnNasMediaTests
             Assert.Throws<NotSupportedException>(() => fixture.Session.Client.ScanLibraryAsync(default).GetAwaiter().GetResult());
             Assert.Equal(before, fixture.Transport.Paths.Count);
         });
-        Test("飞牛筛选：工具栏下方不铺生效标签", () =>
+        Test("生效筛选标签行：Emby／Jellyfin／飞牛不显示，Plex 保留", () =>
         {
-            Assert.False(LibraryFilterChips.ShowsActiveChips(fnNas: true));
-            Assert.True(LibraryFilterChips.ShowsActiveChips(fnNas: false));
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.FnMusic })
+                Assert.False(ServerCapabilitiesProfile.For(kind).ShowsActiveFilterChips, kind + " 不显示生效筛选标签行");
+            Assert.True(ServerCapabilitiesProfile.For(MediaServerKind.Plex).ShowsActiveFilterChips, "Plex 分区目录保留生效筛选标签行");
         });
         Test("飞牛筛选：选择写成 item/list 的 tags，空值不发", () =>
         {

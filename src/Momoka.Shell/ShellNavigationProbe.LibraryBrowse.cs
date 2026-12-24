@@ -251,6 +251,10 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => !page.ViewModel.Busy);
                 await LayoutAsync(page);
                 Require(Get<Button>(page, "FilterButton").ActualWidth >= 52, "筛选数字徽标被窄按钮裁切");
+                var activeChips = Get<WrapRow>(page, "LibraryFilterChips");
+                Require(page.ViewModel.FilterCount > 0 && activeChips.Visibility == Visibility.Collapsed && activeChips.ActualHeight == 0
+                    && page.ViewModel.FilterChips.Count == 0,
+                    $"Emby 库生效筛选仍铺出标签行或占位（{activeChips.Visibility}，{activeChips.ActualHeight}，{page.ViewModel.FilterChips.Count}）");
                 await SaveProbeScreenAsync($"library-{collection}-filter-badge-screen.png");
                 await SelectAsync(LibrarySection.Genres);
                 Require(Get<Button>(page, "FilterButton").Visibility == Visibility.Collapsed

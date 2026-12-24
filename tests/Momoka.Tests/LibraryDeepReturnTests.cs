@@ -1152,6 +1152,33 @@ internal static class LibraryDeepReturnTests
             finally { ((IDisposable)vm).Dispose(); }
         });
 
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+            Case($"{kind} 媒体库：生效筛选不铺标签行，只保留筛选按钮徽标与提示", async () =>
+            {
+                using var fixture = new Fixture(shell, 40, firstKind: kind);
+                var vm = fixture.CreateLibraryView();
+                try
+                {
+                    await Load(vm, true);
+                    shell.Get<ItemFilters>(vm, "Filters").Toggles.Add("unplayed");
+                    shell.Invoke(vm, "ApplyFilters");
+                    await Load(vm, true);
+                    Assert.Equal(1, shell.Get<int>(vm, "FilterCount"));
+                    Assert.Equal("未播放", shell.Get<string>(vm, "FilterTooltip"));
+                    Assert.Equal(0, ((IEnumerable)shell.Get<object>(vm, "FilterChips")).Cast<object>().Count());
+                    Assert.Equal("Collapsed", shell.Get<object>(vm, "FilterChipsVisibility").ToString());
+                    Assert.Equal("Visible", shell.Get<object>(vm, "FilterBadgeVisibility").ToString());
+                    Assert.True(shell.Get<double>(vm, "FilterButtonWidth") > 32, "生效筛选的按钮仍需保留数字徽标宽度");
+
+                    shell.Invoke(vm, "ClearFilters");
+                    await Load(vm, true);
+                    Assert.Equal(0, shell.Get<int>(vm, "FilterCount"));
+                    Assert.Equal("Collapsed", shell.Get<object>(vm, "FilterChipsVisibility").ToString());
+                    Assert.Equal("Collapsed", shell.Get<object>(vm, "FilterBadgeVisibility").ToString());
+                }
+                finally { ((IDisposable)vm).Dispose(); }
+            });
+
         return TestHarness.Run();
 
         Fixture Movies(ShellFixture owner)

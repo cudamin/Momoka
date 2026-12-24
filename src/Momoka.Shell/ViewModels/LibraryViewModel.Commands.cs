@@ -407,12 +407,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         var fields = UsesListLayout ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : EmbyFilterBy.Fields;
         FilterTooltip = FilterCount == 0 ? UiText.Translate("筛选") : _filters.Describe(fields);
 
-        // 工具栏底下那一行：一条筛选一格，点一下去掉那一条。整行重建而不是逐格对账 —— 一次改动最多动一格，
-        // 而这一行最长也就十几格，重建一遍比「哪一格该留」这道题便宜得多，也不会算错。
+        // 用户 2026-12-24 令 Emby／Jellyfin 媒体库详情页不显示生效筛选标签行，只保留按钮上的数字与提示。
         FilterChips.Clear();
-        foreach (var chip in EmbyFilterBy.Chips(_filters, fields))
-            FilterChips.Add(new FilterChipRow(chip, DropFilter));
-
         OnPropertyChanged(nameof(FilterChipsVisibility));
     }
 
@@ -424,22 +420,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         // 飞牛的筛选面板自己就是「哪几条在生效」：选中的值在面板里保持高亮，收起来的时候按钮上还有数字。
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
-        // 标签条本身留给 Emby，那里筛选面板整块盖住页面，收起后确实只剩那一条能说明筛了什么。
         FilterChips.Clear();
         AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth));
     }
 
-    /// <summary>
-    /// 点掉一格筛选条。走的是面板打勾去勾的同一条路（<see cref="ApplyFilters"/>）：写进设置、重查、
-    /// 那颗按钮上的数跟着变。
-    /// </summary>
-    private void DropFilter(FilterChip chip)
-    {
-        chip.Remove(_filters);
-        ApplyFilters();
-    }
-
-    /// <summary>整行清空 —— 那一行末尾那颗键。</summary>
+    /// <summary>整行清空 —— 飞牛面板底部那颗键；Plex 的清除走自己的命令。</summary>
     [RelayCommand]
     private void ClearFilters()
     {

@@ -228,6 +228,8 @@ internal static class PlexLibraryViewTests
             Assert.True(f.Transport.Requests.Any(uri => uri.AbsolutePath.EndsWith("/firstCharacter", StringComparison.Ordinal)));
             await f.Select("year", "2025");
             Assert.False(before == f.ContentKey());
+            Assert.Equal("Visible", f.Get<object>("FilterChipsVisibility").ToString());
+            Assert.Equal(1, f.Many("FilterChips").Count);
             var count = f.Transport.Requests.Count;
             f.Scope.IdentityState.Lifetime.Cancel();
             await f.Select("genre", "7");

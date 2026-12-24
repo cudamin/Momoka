@@ -118,13 +118,12 @@ internal sealed partial class ShellNavigationProbe
             var badge = Get<InfoBadge>(page, "FilterBadge");
             Invoke(page.FilterScrim);
             if (animated)
-                await Task.WhenAll(SampleLibraryMotionAsync("筛选徽章", badge, () => Scale(badge)),
-                    SampleLibraryMotionAsync("条件标签", chips, () => (chips.RenderTransform as TranslateTransform)?.X ?? 0));
-            await UntilAsync(() => page.FilterOverlay.Visibility == Visibility.Collapsed && Settled(badge) && chips.Opacity == 1);
-            Require(badge.Value == 1 && badge.ActualWidth > 0 && chips.ActualWidth > 0 && chips.Visibility == Visibility.Visible,
-                "筛选徽章与条件行未同时出现");
+                await SampleLibraryMotionAsync("筛选徽章", badge, () => Scale(badge));
+            await UntilAsync(() => page.FilterOverlay.Visibility == Visibility.Collapsed && Settled(badge));
+            Require(badge.Value == 1 && badge.ActualWidth > 0 && chips.Visibility == Visibility.Collapsed && chips.ActualHeight == 0,
+                $"Emby 媒体库生效筛选仍铺出标签行（{chips.Visibility}，{chips.ActualHeight}）");
             await SaveSettledFrameAsync(page, "library-motion-results.png");
-            Invoke(Descendants(chips).OfType<Button>().Single(button => button.Command is not null));
+            view.ClearFiltersCommand.Execute(null);
             await UntilAsync(() => !view.Busy && view.FilterCount == 0 && chips.Visibility == Visibility.Collapsed);
 
             var settings = Get<Button>(page, "LibrarySettingsButton");

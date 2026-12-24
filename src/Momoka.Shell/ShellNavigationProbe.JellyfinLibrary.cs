@@ -62,7 +62,19 @@ internal sealed partial class ShellNavigationProbe
                 "Jellyfin 播放状态不是一组复选");
             await LayoutAsync(page);
             await SaveProbeScreenAsync("jellyfin-library-filter-screen.png");
+            status.Values.Single(check => check.Label == "未播放").IsChecked = true;
+            await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 1);
             page.CloseFilterImmediately();
+            await SettleAsync();
+            await LayoutAsync(page);
+            var jellyfinChips = Get<WrapRow>(page, "LibraryFilterChips");
+            Require(jellyfinChips.Visibility == Visibility.Collapsed && jellyfinChips.ActualHeight == 0
+                && page.ViewModel.FilterChips.Count == 0 && page.ViewModel.FilterTooltip == "未播放"
+                && page.ViewModel.FilterBadgeVisibility == Visibility.Visible && Get<Button>(page, "FilterButton").ActualWidth > 0,
+                $"Jellyfin 媒体库生效筛选仍铺出标签行、留下空位或丢失提示（{jellyfinChips.Visibility}，{jellyfinChips.ActualHeight}，{page.ViewModel.FilterChips.Count}，{page.ViewModel.FilterTooltip}，{page.ViewModel.FilterBadgeVisibility}）");
+            await SaveProbeScreenAsync("jellyfin-library-filter-active-screen.png");
+            page.ViewModel.ClearFiltersCommand.Execute(null);
+            await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 0);
             await SettleAsync();
 
             page.ViewModel.ChooseJellyfinView(LibraryView.PosterCard);

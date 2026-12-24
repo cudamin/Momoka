@@ -77,6 +77,12 @@ public sealed record ServerCapabilitiesProfile
     /// <summary>Emby 那套通用浏览条件（字母跳转、筛选面板、按库记住筛选）。</summary>
     public bool SupportsBrowseConditions => Kind is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.FnMusic;
 
+    /// <summary>
+    /// 工具栏下方另铺一条「生效中的筛选」标签行（含「全部清除」）。用户 2026-12-24 令 Emby／Jellyfin
+    /// 媒体库详情页不再显示这一行；飞牛面板在工具栏下展开，本就不铺；Plex 分区目录保留原有行为。
+    /// </summary>
+    public bool ShowsActiveFilterChips => Kind == MediaServerKind.Plex;
+
     /// <summary>升序/降序由目录项自带，还是沿用 Emby 的通用排序表。</summary>
     public bool UsesFixedSortCatalog => Kind == MediaServerKind.FnNas;
     public bool UsesServerSortCatalog => Kind == MediaServerKind.Jellyfin;
