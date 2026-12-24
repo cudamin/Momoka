@@ -248,6 +248,40 @@ internal static partial class FnNasMediaTests
             Assert.True(forbidden is not null, "HTTP 403 先于正文判定");
             Assert.Equal(HttpStatusCode.Forbidden, forbidden!.StatusCode);
         });
+
+        Test("飞牛权限刷新：Probe 用 user/info 的 is_admin 更新来源快照并通知降权", () =>
+        {
+            using var fixture = new Fixture();
+            fixture.Login();
+            var scope = fixture.Session.Capture();
+            var revision = scope.PermissionRevision;
+            Assert.True(scope.IsAdministrator == true);
+            var capabilities = new Momoka.Services.ServerCapabilities(fixture.Session);
+            var notified = 0;
+            var observed = default(ItemMenuPermissions);
+            fixture.Session.PermissionsChanged += (_, source) =>
+            {
+                notified++;
+                observed = capabilities.PermissionsFor(source.Key);
+            };
+            // 登录后会话快照是管理员；下一次探测 user/info 说普通用户，来源快照必须跟着降权并通知。
+            fixture.Transport.Override = (request, _) =>
+            {
+                var path = request.RequestUri!.AbsolutePath;
+                if (path == "/v/api/v1/user/info")
+                    return Task.FromResult(Envelope("""{"guid":"user","username":"fixture","is_admin":0}"""));
+                return null;
+            };
+            capabilities.ProbeAsync().GetAwaiter().GetResult();
+            Assert.Equal(1, notified);
+            Assert.Equal(false, observed.IsAdministrator);
+            Assert.Equal(false, scope.IsAdministrator);
+            Assert.True(scope.PermissionRevision > revision, "权限刷新后权限代次未推进");
+            Assert.Equal(false, capabilities.IsAdministrator);
+            Assert.Equal(false, scope.CanManageCollections);
+            // 捕获作用域的 Connection 是捕获当时的快照，按设计保持旧值；重新捕获才拿到降权后的连接。
+            Assert.Equal(false, fixture.Session.Capture().Connection.IsAdministrator);
+        });
     }
 
     private static HttpResponseMessage Envelope(string data, int code = 0, string? message = null)

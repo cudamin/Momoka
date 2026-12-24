@@ -1,0 +1,320 @@
+using System.Net;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Momoka.Emby;
+using Momoka.MoviePilot;
+using Momoka.Shell.Presentation;
+using Momoka.Shell.Services;
+using Momoka.Shell.ViewModels;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    /// <summary>
+    /// 飞牛媒体卡片「更多」菜单与新增弹窗（管理剧集、人物编辑、库文件视图、两键删除、库设置直达）。
+    /// 全程匿名离线夹具：真实 PosterCard 菜单、真实对话框与真实客户端请求正文，不连接任何真实飞牛服务器。
+    /// </summary>
+    private async Task FnNasMenuAsync()
+    {
+        using var fixture = CreateFixture();
+        var poster = await FixtureImageAsync(400, 600);
+        var writes = new List<string>();
+        var notify = new List<string>();
+        var movie = new JsonObject
+        {
+            ["guid"] = "menu-movie", ["title"] = "离线电影", ["type"] = "Movie", ["duration"] = 120,
+            ["poster"] = "/poster/menu.webp", ["trim_id"] = "trim-1"
+        };
+        var library = new JsonObject
+        {
+            ["guid"] = "library", ["name"] = "飞牛电影", ["category"] = "Movie", ["dir_list"] = new JsonArray("/media/电影")
+        };
+        // 第二个库让「媒体库」货架上有两张卡：库卡菜单位于左侧第一张时，弹出的菜单会盖住拍屏遮挡守卫的
+        // 左上取样点；选右侧第二张卡开菜单，菜单弹层就落在守卫取样点之外。
+        var library2 = new JsonObject
+        {
+            ["guid"] = "library-2", ["name"] = "飞牛剧集", ["category"] = "TV", ["dir_list"] = new JsonArray("/media/剧集")
+        };
+        fixture.Transport.Reply = async (request, cancellationToken) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (FnNasIdentityReply(path, "离线飞牛") is { } identity) return identity;
+            if (path.EndsWith("/api/v1/mediadb/list", StringComparison.Ordinal)
+                || path.EndsWith("/api/v1/mdb/list", StringComparison.Ordinal))
+                return FnNasEnvelope(new[] { library, library2 });
+            if (path.EndsWith("/api/v1/mediadb/sum", StringComparison.Ordinal))
+                return FnNasEnvelope(new JsonObject { ["library"] = 1, ["library-2"] = 1, ["total"] = 2 });
+            if (path.EndsWith("/api/v1/play/list", StringComparison.Ordinal)) return FnNasEnvelope(Array.Empty<object>());
+            if (path.EndsWith("/api/v1/item/list", StringComparison.Ordinal))
+                return FnNasEnvelope(new JsonObject { ["total"] = 1, ["list"] = new JsonArray(movie.DeepClone()) });
+            if (path.EndsWith("/api/v1/media/itemfile/season-1", StringComparison.Ordinal))
+                return FnNasEnvelope(new[]
+                {
+                    new { media_guid = "m1", filename = "S01E01.mkv", file_path = "/tv/S01E01.mkv", season_number = 1, episode_number = 1 },
+                    new { media_guid = "m2", filename = "S01E02.mkv", file_path = "/tv/S01E02.mkv", season_number = 1, episode_number = 2 }
+                });
+            if (path.EndsWith("/api/v1/item/media/batch", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
+            {
+                writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return Json(new { code = 0, data = (object?)null });
+            }
+            if (path.EndsWith("/api/v1/scrap/rescrap/batch", StringComparison.Ordinal))
+            {
+                writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return Json(new { code = 0, data = (object?)null });
+            }
+            if (path.EndsWith("/api/v1/person/getEditDetail", StringComparison.Ordinal))
+                return FnNasEnvelope(new { guid = "person-1", name = "匿名演员", biography = "旧简介", is_official = false, name_locked = false, biography_locked = false, profile_path_locked = false });
+            if (path.EndsWith("/api/v1/person/saveEditDetail", StringComparison.Ordinal))
+            {
+                writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return Json(new { code = 0, data = (object?)null });
+            }
+            if (path.EndsWith("/api/v1/fileViewAdmin/list", StringComparison.Ordinal))
+            {
+                var child = request.RequestUri.Query.Contains("fv_guid=folder", StringComparison.Ordinal);
+                return FnNasEnvelope(new JsonObject
+                {
+                    ["mdb_name"] = "飞牛电影",
+                    ["dir"] = child ? "/media/电影" : "",
+                    ["jump_list"] = new JsonArray(),
+                    ["list"] = child
+                        ? new JsonArray(new JsonObject
+                        {
+                            ["guid"] = "movie", ["media_guid"] = "media-a", ["file_name"] = "a.mkv",
+                            ["path"] = "/media/电影/a.mkv", ["type"] = "Movie", ["trim_id"] = "trim-a", ["blacked"] = 0
+                        })
+                        : new JsonArray(new JsonObject
+                        {
+                            ["guid"] = "folder", ["file_name"] = "电影", ["path"] = "/media/电影", ["type"] = "Directory", ["blacked"] = 0
+                        })
+                });
+            }
+            if (path.EndsWith("/api/v1/scrap/movie", StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
+            {
+                writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return Json(new { code = 0, data = (object?)null });
+            }
+            if (path.Contains("/api/v1/item/", StringComparison.Ordinal) && request.Method == HttpMethod.Delete
+                && !path.Contains("/media/batch", StringComparison.Ordinal))
+            {
+                writes.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+                return Json(new { code = 0, data = (object?)null });
+            }
+            if (path.Contains("/api/v1/mdb/", StringComparison.Ordinal))
+                return FnNasEnvelope((path.EndsWith("/library-2", StringComparison.Ordinal) ? library2 : library).DeepClone());
+            if (path.EndsWith("/api/v1/server/info", StringComparison.Ordinal))
+                return FnNasEnvelope(new { supported_languages = new[] { "zh", "en" } });
+            if (path.Contains("/api/v1/sys/img/", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
+            if (path.EndsWith("/api/v1/tag/list", StringComparison.Ordinal)) return FnNasEnvelope(new { });
+            if (path.EndsWith("/api/v1/tag/genres", StringComparison.Ordinal)
+                || path.EndsWith("/api/v1/tag/iso3166", StringComparison.Ordinal))
+                return FnNasEnvelope(Array.Empty<object>());
+            throw new InvalidOperationException("未登记的匿名飞牛菜单路径：" + path);
+        };
+        await fixture.SelectAsync(host: "fn-menu.invalid", kind: MediaServerKind.FnNas);
+        fixture.Actions.MenuPermissions = _ => new(IsAdministrator: true, CanDeleteContent: true);
+        fixture.Actions.CaptureNotify = (message, _) => notify.Add(message);
+
+        var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
+        fixture.Settings.Ui.ShowHomeBanner = false;
+        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries.Items));
+        var frame = AddProbeFrame();
+        try
+        {
+            ResizeProbeClient(1280, 1000);
+            frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries.Items, null));
+            var home = (HomePage)frame.Content;
+            await UntilAsync(() => home.IsReady && home.ViewModel.Shelves.Any(row => row.HomeKey == HomeLayout.LibraryKey(libraries.Items[0])));
+            await LayoutAsync(home);
+
+            var shelf = home.ViewModel.Shelves.Single(row => row.HomeKey == HomeLayout.LibraryKey(libraries.Items[0]));
+            var card = Descendants(home).OfType<PosterCard>().First(value => value.Card?.Item.Id == "menu-movie");
+            card.EnsureActionLayer();
+            await LayoutAsync(home);
+            new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
+            await UntilAsync(() => MenuItems().Length > 0);
+            var menuCommands = MenuItems().Select(row => row.Tag).OfType<ItemCommand>().ToArray();
+            Require(menuCommands.Contains(ItemCommand.ManageVersions) && menuCommands.Contains(ItemCommand.FnNasMatch)
+                && menuCommands.Contains(ItemCommand.FnNasUnmatch) && menuCommands.Contains(ItemCommand.RefreshMetadata)
+                && menuCommands.Contains(ItemCommand.EditMetadata) && menuCommands.Contains(ItemCommand.Delete),
+                "飞牛电影卡片更多菜单缺少官方管理项：" + string.Join(",", menuCommands));
+            await SaveProbeScreenAsync("fnnas-menu-movie-1280-screen.png", OpenMenuPopups());
+            CloseMenus();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+
+            var libraryCard = Descendants(home).OfType<PosterCard>().First(value => value.Card?.Item.Type == EmbyItemType.CollectionFolder && value.Card.Item.Id == "library-2");
+            libraryCard.EnsureActionLayer();
+            new ButtonAutomationPeer(Get<Button>(libraryCard, "MoreButton")).Invoke();
+            await UntilAsync(() => MenuItems().Length > 0);
+            var libraryCommands = MenuItems().Select(row => row.Tag).OfType<ItemCommand>().ToArray();
+            Require(libraryCommands.Contains(ItemCommand.FnNasLibraryFiles) && libraryCommands.Contains(ItemCommand.FnNasLibrarySettings),
+                "飞牛库卡更多菜单缺库文件视图/库设置：" + string.Join(",", libraryCommands));
+            await SaveProbeScreenAsync("fnnas-menu-library-1280-screen.png", OpenMenuPopups());
+            var settingsItem = MenuItems().Single(row => row.Tag is ItemCommand command && command == ItemCommand.FnNasLibrarySettings);
+            new MenuFlyoutItemAutomationPeer(settingsItem).Invoke();
+            await UntilAsync(() => fixture.Actions.LastLibrarySettings is { } target && target.Item.Id == "library-2");
+            CloseMenus();
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
+
+            // 两键删除：默认键是取消，次键仅移出（delete_file=0），主键移出并删除文件（delete_file=1）。
+            var movieItem = fixture.Session.Capture().Bind(new EmbyItem { Id = "menu-movie", Name = "离线电影", Type = EmbyItemType.Movie, FnNasTrimId = "trim-1" });
+            var movieCard = new CardItem(movieItem, fixture.Images, 160);
+            var changed = 0;
+            var deleteTask = (Task)typeof(ItemCommands).GetMethod("FnNasDeleteAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [fixture.Session.Capture(), fixture.Actions, home, movieCard, (Action)(() => changed++), null])!;
+            await UntilAsync(() => OpenDialogs().OfType<ContentDialog>().Any(dialog => dialog.SecondaryButtonText == "仅移出媒体库"));
+            var deleteDialog = OpenDialogs().OfType<ContentDialog>().Single(dialog => dialog.SecondaryButtonText == "仅移出媒体库");
+            await LayoutAsync(deleteDialog);
+            Require(deleteDialog.DefaultButton == ContentDialogButton.Close && deleteDialog.PrimaryButtonText == "移出并删除文件",
+                "飞牛删除确认默认未取消或主键不是移出并删除文件");
+            await SaveProbeScreenAsync("fnnas-menu-delete-two-key-screen.png", PopupContaining(deleteDialog));
+            var secondary = (Button)DialogDismiss.TemplatePart(deleteDialog, "SecondaryButton")!;
+            ((IInvokeProvider)new ButtonAutomationPeer(secondary).GetPattern(PatternInterface.Invoke)).Invoke();
+            await deleteTask;
+            Require(writes.LastOrDefault() == "{\"delete_file\":0,\"media_guids\":[]}" && changed == 1 && notify.Any(text => text.Contains("移出媒体库", StringComparison.Ordinal)),
+                $"仅移出媒体库没有发送 delete_file=0 或没有回执：writes=[{string.Join(" | ", writes)}] notify=[{string.Join(" | ", notify)}] changed={changed}");
+            await UntilAsync(() => !OpenDialogs().Any());
+
+            // 人物编辑：真实 person/getEditDetail → 对话框 → person/saveEditDetail。
+            var personItem = fixture.Session.Capture().Bind(new EmbyItem { Id = "person-1", Name = "匿名演员", Type = EmbyItemType.Person, FnNasTrimId = "trim-p" });
+            var personCard = new CardItem(personItem, fixture.Images, 160);
+            var editTask = (Task)typeof(ItemCommands).GetMethod("FnNasEditAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [fixture.Session.Capture(), fixture.Actions, home, personCard, (Action)(() => changed++)])!;
+            await UntilAsync(() => OpenDialogs().OfType<FnNasPersonEditDialog>().Any());
+            var personDialog = OpenDialogs().OfType<FnNasPersonEditDialog>().Single();
+            await LayoutAsync(personDialog);
+            await SaveProbeScreenAsync("fnnas-menu-person-edit-screen.png", PopupContaining(personDialog));
+            Get<TextBox>(personDialog, "NameBox").Text = "离线演员";
+            ClickDialogPrimary(personDialog);
+            await editTask;
+            Require(writes.LastOrDefault()?.Contains("\"name\":\"离线演员\"", StringComparison.Ordinal) == true, "人物编辑没有保存新名称");
+            await UntilAsync(() => !OpenDialogs().Any());
+
+            // 管理剧集：改集号 + 标记删除 → 弹窗内两键确认 → 批量删除 + 批量改号。
+            var seasonItem = fixture.Session.Capture().Bind(new EmbyItem { Id = "season-1", Name = "第一季", Type = EmbyItemType.Season, FnNasTrimId = "trim-s" });
+            var seasonCard = new CardItem(seasonItem, fixture.Images, 160);
+            var manageTask = (Task)typeof(ItemCommands).GetMethod("FnNasManageEpisodesAsync", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [fixture.Session.Capture(), fixture.Actions, home, seasonCard, (Action)(() => changed++)])!;
+            await UntilAsync(() => OpenDialogs().OfType<FnNasManageEpisodesDialog>().Any());
+            var manageDialog = OpenDialogs().OfType<FnNasManageEpisodesDialog>().Single();
+            await LayoutAsync(manageDialog);
+            await SaveProbeScreenAsync("fnnas-menu-manage-episodes-screen.png", PopupContaining(manageDialog));
+            var episodeBoxes = Descendants(manageDialog).OfType<TextBox>().Where(box => Equals(box.Tag, "集")).ToArray();
+            Require(episodeBoxes.Length == 2, $"管理剧集没有为每行给出集号输入框：{episodeBoxes.Length}");
+            episodeBoxes[0].Text = "5";
+            var mark = Descendants(manageDialog).OfType<Button>().First(button => Equals(button.Tag, "m2"));
+            ((IInvokeProvider)new ButtonAutomationPeer(mark).GetPattern(PatternInterface.Invoke)).Invoke();
+            await LayoutAsync(manageDialog);
+            ClickDialogPrimary(manageDialog);
+            await UntilAsync(() => Descendants(manageDialog).OfType<Border>().Any(border => border.Name == "ConfirmPanel" && border.Visibility == Visibility.Visible));
+            var confirmButton = Descendants(manageDialog).OfType<Button>().Single(button => Equals(button.Content, "移出并删除文件"));
+            Require(confirmButton.IsHitTestVisible, "管理剧集确认面板未显示");
+            await LayoutAsync(manageDialog);
+            await SaveProbeScreenAsync("fnnas-menu-manage-episodes-confirm-screen.png", PopupContaining(manageDialog));
+            ((IInvokeProvider)new ButtonAutomationPeer(confirmButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await manageTask;
+            Require(writes.Count >= 3 && writes[^2] == "{\"delete_file\":1,\"media_guids\":[\"m2\"]}"
+                && writes[^1] == "{\"media_items\":[{\"media_guid\":\"m1\",\"season_number\":1,\"episode_number\":5,\"source\":\"trim_id\",\"source_id\":\"trim-s\"}]}",
+                "管理剧集批量删除或批量改号正文不符：" + string.Join(" | ", writes));
+            await UntilAsync(() => !OpenDialogs().Any());
+
+            // 库文件视图：根目录深度 1 不给删除；进入文件夹后给删除，行菜单按 Fq 排列。
+            var service = fixture.Services.GetRequiredService<FnNasLibraryRemovalService>();
+            var libraryItem = fixture.Session.Capture().Bind(new EmbyItem { Id = "library", Name = "飞牛电影", Type = EmbyItemType.CollectionFolder });
+            var filesDialog = new FnNasLibraryFilesDialog(fixture.Session, fixture.Session.Capture().Key, service, libraryItem, _ => Task.CompletedTask)
+            { XamlRoot = _root.XamlRoot };
+            var filesShow = filesDialog.ShowAsync();
+            await UntilAsync(() => filesDialog.ViewModel.CanUse && filesDialog.ViewModel.Entries.Count == 1);
+            await LayoutAsync(filesDialog);
+            Require(!filesDialog.ViewModel.CanDeleteRows && filesDialog.ViewModel.Depth == 1, "库文件视图根目录深度不为 1 或误给删除");
+            await SaveProbeScreenAsync("fnnas-menu-library-files-root-screen.png", PopupContaining(filesDialog));
+            await filesDialog.ViewModel.OpenAsync(filesDialog.ViewModel.Entries.Single());
+            await UntilAsync(() => filesDialog.ViewModel.Entries.Count == 1 && filesDialog.ViewModel.Depth == 2 && filesDialog.ViewModel.CanDeleteRows);
+            await LayoutAsync(filesDialog);
+            await SaveProbeScreenAsync("fnnas-menu-library-files-folder-screen.png", PopupContaining(filesDialog));
+            var fileRow = filesDialog.ViewModel.Entries.Single();
+            Require(filesDialog.ViewModel.CanRescrapRow(fileRow) && filesDialog.ViewModel.CanUnscrapRow(fileRow) && filesDialog.ViewModel.CanDeleteRow(fileRow),
+                "库文件视图文件夹内电影行菜单不完整");
+            await filesDialog.ViewModel.UnscrapAsync(fileRow);
+            Require(writes.LastOrDefault() == "{\"media_guids\":[\"media-a\"]}", "库文件视图解除匹配没有点名 media_guids");
+            await filesDialog.ViewModel.DeleteAsync(fileRow, confirmed: true);
+            Require(writes.LastOrDefault() == "{\"delete_file\":1,\"media_guids\":[\"media-a\"]}", "库文件视图删除没有发送 delete_file=1 与 media_guids");
+            filesDialog.Hide();
+            await filesShow;
+
+            // 库设置直达：真实设置页承载飞牛媒体库页，ShowHosted 把待打开的库标识交给媒体库页，
+            // 列表读完后自动进入该库的编辑表单（与 ShellPage.ShowSettings 的宿主链路一致）。
+            home.Release();
+            _root.Children.Remove(frame);
+            frame.Content = null;
+            ResizeInspect(1420, 980);
+            fixture.Capabilities.ServerKind = MediaServerKind.FnNas;
+            fixture.Capabilities.InterfaceFlavor = ServerInterfaceFlavor.FnNas;
+            fixture.Capabilities.IsAdministrator = true;
+            var moviePilot = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            var settings = CreateHomeSettings(fixture, "fnnas-menu-settings", () => moviePilot);
+            await settings.ViewModel.ReloadAsync();
+            _root.Children.Add(settings);
+            try
+            {
+                BeginSettingsFixtureVisit(settings);
+                await settings.ViewModel.RefreshServerAdministrationAsync();
+                var sourceKey = fixture.Session.Capture().Key;
+                Field(settings, "_request", new SettingsRequest(fixture.Services, SettingsViewModel.FnNasLibrariesCategory)
+                {
+                    SourceKey = sourceKey,
+                    FnNasLibraryId = "library-2",
+                });
+                Field(settings, "_pendingLibraryId", "library-2");
+                var select = typeof(SettingsPage).GetMethod("Select", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                if (!(bool)select.Invoke(settings, [SettingsViewModel.FnNasLibrariesCategory, sourceKey])!)
+                    typeof(SettingsPage).GetMethod("ShowHosted", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(settings, null);
+                await UntilAsync(() => settings.CurrentPage is FnNasLibrariesPage page && page.ViewModel.Editing && page.ViewModel.LibraryName == "飞牛剧集");
+                var settingsPage = (FnNasLibrariesPage)settings.CurrentPage;
+                var navigation = (FnNasLibrariesRequest)settingsPage.NavigationRequest!;
+                Require(navigation.LibraryId == "library-2", "库设置直达没有把库标识交给媒体库页");
+                await LayoutAsync(settings);
+                await SaveProbeScreenAsync("fnnas-menu-library-settings-screen.png");
+                settingsPage.Release();
+                Field(settings, "_request", null);
+            }
+            finally
+            {
+                settings.Release();
+                _root.Children.Remove(settings);
+            }
+
+            Require(fixture.Actions.Plays == 0, "飞牛菜单探针意外播放");
+            home.Release();
+            await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "fnnas-menu-writes.txt"),
+                string.Join("\n", writes) + "\nnotify=" + string.Join(" | ", notify) + "\n");
+        }
+        finally
+        {
+            foreach (var dialog in VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                         .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()) dialog.Hide();
+            if (frame.Content is HomePage page) page.Release();
+            _root.Children.Remove(frame);
+            ResizeInspect(1420, 980);
+        }
+
+        MenuFlyoutItem[] MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+            .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();
+        void CloseMenus()
+        {
+            foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                .Where(popup => Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Any()).ToArray()) popup.IsOpen = false;
+        }
+        IEnumerable<ContentDialog> OpenDialogs() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+            .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>();
+    }
+}

@@ -97,5 +97,25 @@ internal static partial class FnNasProtocolTests
             Assert.Equal(2, file.EpisodeNumber);
             Assert.Equal("/poster/x.webp", file.Poster);
         });
+
+        Test("飞牛文件视图匹配正文：单文件点名 media_guid，剧集按 DG/OG/kG 附季集号与类型", () =>
+        {
+            var result = new FnNasScrapResult("剧", "tmdb", "123", "TV", "");
+            var episode = FnNasItemActions.FileRescrap("item-1", result, "media-1", 1, 2);
+            Assert.Equal("""{"item_guid":"item-1","source":"tmdb","source_id":"123","type":"TV","media_guids":["media-1"],"season_number":1,"episode_number":2,"scrap_tv_type":"SingleEpisode"}""",
+                episode.ToJsonString());
+            // 季号缺失且集号已知 → 归第 1 季；集号未知 → -1 且 MultiEpisode。
+            Assert.Equal("""{"item_guid":"item-1","source":"tmdb","source_id":"123","type":"TV","media_guids":["media-1"],"season_number":1,"episode_number":3,"scrap_tv_type":"SingleEpisode"}""",
+                FnNasItemActions.FileRescrap("item-1", result, "media-1", null, 3).ToJsonString());
+            Assert.Equal("""{"item_guid":"item-1","source":"tmdb","source_id":"123","type":"TV","media_guids":["media-1"],"season_number":-1,"episode_number":-1,"scrap_tv_type":"MultiSeasonMultiEpisode"}""",
+                FnNasItemActions.FileRescrap("item-1", result, "media-1", null, null).ToJsonString());
+            Assert.Equal("""{"item_guid":"item-1","source":"tmdb","source_id":"123","type":"TV","media_guids":["media-1"],"season_number":2,"episode_number":-1,"scrap_tv_type":"MultiEpisode"}""",
+                FnNasItemActions.FileRescrap("item-1", result, "media-1", 2, null).ToJsonString());
+            var movie = FnNasItemActions.FileRescrap("item-2", new FnNasScrapResult("电影", "tmdb", "456", "Movie", ""), "media-2");
+            Assert.Equal("""{"item_guid":"item-2","source":"tmdb","source_id":"456","type":"Movie","media_guids":["media-2"]}""",
+                movie.ToJsonString());
+            Assert.Equal("MultiEpisode", FnNasItemActions.ScrapTvType(-1, 5));
+            Assert.Equal("SingleEpisode", FnNasItemActions.ScrapTvType(0, 5));
+        });
     }
 }

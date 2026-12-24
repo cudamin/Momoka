@@ -212,6 +212,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: ShellProbeSections.FnNasMenu);
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛剧集卡片右上角的集数角标", FnNasEpisodeCountAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
@@ -1228,6 +1229,11 @@ internal sealed partial class ShellNavigationProbe
         public Task<Momoka.FnNas.FnNasRemovalReceipt> RemoveFnNasLibraryItemAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<Momoka.FnNas.FnNasVersion> versions,
             string? mediaGuid, CancellationToken cancellationToken = default) =>
             (FnNasRemove ?? throw new InvalidOperationException("离线移出能力尚未附加"))(scope, item, versions, mediaGuid, cancellationToken);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibrarySettings { get; private set; }
+        public void OpenFnNasLibrarySettings(EmbySessionScope scope, EmbyItem item) => LastLibrarySettings = (scope, item);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibraryFiles { get; private set; }
+        public void OpenFnNasLibraryFiles(EmbySessionScope scope, EmbyItem item, FrameworkElement owner, Action? changed) =>
+            LastLibraryFiles = (scope, item);
         public ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => MenuPermissions?.Invoke(scope) ?? default;
         public event EventHandler? MoviePilotAvailabilityChanged;
         public void RaiseMoviePilotAvailabilityChanged() => MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);
