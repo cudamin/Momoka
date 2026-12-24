@@ -1981,6 +1981,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
     ItemMenuPermissions IShellActions.MenuPermissionsFor(EmbySessionScope scope) =>
         _capabilities?.PermissionsFor(scope.Key) ?? default;
 
+    Momoka.Media.PlexMenuCapabilities? IShellActions.PlexMenuFor(EmbySessionScope scope) =>
+        _capabilities?.PlexMenuFor(scope.Key);
+
     void IShellActions.SearchMoviePilotVersions(EmbyItem item) => SearchMoviePilotVersions(item);
 
     void IShellActions.ShowMoviePilotReorganize(Momoka.MoviePilot.MoviePilotTransferContext context) =>

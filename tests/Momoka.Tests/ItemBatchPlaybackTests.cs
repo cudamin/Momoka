@@ -352,23 +352,39 @@ namespace Momoka.Tests
                 Assert.Contains("route failed", actions.Notices[0]);
                 Assert.False(page.LibraryBatchResult.IsOpen);
             }));
-            Test("批量播放页面：非Emby、未选卡片、异账号调用不起播", () => Run(async () =>
+            Test("批量播放页面：不支持的后端、未选卡片、异账号调用不起播", () => Run(async () =>
             {
                 using var fixture = new Fixture();
                 using var foreign = new Fixture();
-                using var jellyfin = new Fixture(MediaServerKind.Jellyfin);
+                using var plex = new Fixture(MediaServerKind.Plex);
                 var actions = new BatchPlaybackActions();
                 var own = new CardItem(fixture.Item("movie"));
                 var other = new CardItem(foreign.Item("movie"));
                 var page = new LibraryPage([own, other], actions, default);
                 await page.PlayForFixture();
-                var jellyPage = new LibraryPage([new CardItem(jellyfin.Item("movie"))], actions, default);
-                await jellyPage.PlayForFixture();
+                var plexPage = new LibraryPage([new CardItem(plex.Item("movie"))], actions, default);
+                await plexPage.PlayForFixture();
                 page.CardWall.SelectedItems.Clear();
                 await page.PlayCardsForFixture([own]);
                 Assert.Equal(0, actions.Plays.Count);
                 Assert.Equal(0, fixture.Http.Requests.Count);
                 Assert.Equal(0, foreign.Http.Requests.Count);
+                Assert.Equal(0, plex.Http.Requests.Count);
+            }));
+            // 差距矩阵 §4.3：Jellyfin 网页端多选可顺序/从头播放，Momoka 多选接入同一收集器与队列后也应起播。
+            Test("批量播放页面：Jellyfin 多选可顺序播放并从首项起播", () => Run(async () =>
+            {
+                using var jellyfin = new Fixture(MediaServerKind.Jellyfin);
+                var actions = new BatchPlaybackActions();
+                var first = new CardItem(jellyfin.Item("first"));
+                var second = new CardItem(jellyfin.Item("second"));
+                var page = new LibraryPage([first, second], actions, default);
+                await page.PlayForFixture(fromBeginning: true);
+                Assert.Equal(1, actions.Plays.Count);
+                Assert.Equal("first", actions.Plays[0].Item.Id);
+                Assert.NotNull(actions.Plays[0].Choice);
+                Assert.Equal("first,second", string.Join(',', actions.Plays[0].Queue!.Select(item => item.Id)));
+                Assert.Equal(0, jellyfin.Http.Requests.Count);
             }));
         }
 

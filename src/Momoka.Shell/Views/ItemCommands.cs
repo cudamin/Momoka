@@ -53,13 +53,15 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null || sender is not FrameworkElement owner) return;
         if (Card(owner) is not { } card) return;
 
         Show(session, shell, owner, card, args.TryGetPosition(owner, out var point) ? point : null, siblings, changed, removed, watched, presenterStyle, select,
-            resumeRemoved: resumeRemoved);
+            resumeRemoved: resumeRemoved, playFromHere: playFromHere, visible: visible);
 
         // Handled, or the request keeps bubbling and the page behind opens its own menu over ours.
         args.Handled = true;
@@ -82,7 +84,9 @@ internal static partial class ItemCommands
         Action<CardItem>? watched = null,
         Style? presenterStyle = null,
         Func<CardItem, Action?>? select = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (session is null || shell is null) return;
 
@@ -110,7 +114,7 @@ internal static partial class ItemCommands
                 break;
             default:
                 Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select,
-                    resumeRemoved: resumeRemoved);
+                    resumeRemoved: resumeRemoved, playFromHere: playFromHere, visible: visible);
                 break;
         }
     }
@@ -171,13 +175,15 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
         void InvokeCurrent(ItemCommand command)
         {
-            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched);
+            if (CanContinue()) Invoke(command, shell, owner, card, siblings, changed, removed, watched, playFromHere, visible);
         }
         // 匿名本地服务或缓存可能在菜单关完之前返回。先发命令，仅让局部核对等本菜单归还焦点。
         var closed = false;
@@ -188,7 +194,7 @@ internal static partial class ItemCommands
             else pendingResume = item;
         }
         Action<CardItem>? refreshResume = resumeRemoved is null ? null : ResumeChanged;
-        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+        var menu = Build(session, shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
         if (presenterStyle is not null) menu.MenuFlyoutPresenterStyle = presenterStyle;
         menu.Closed += (_, _) =>
         {
@@ -221,7 +227,12 @@ internal static partial class ItemCommands
                     aniBtScrapeAvailable: scope.IsCurrent,
                     moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
                     moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
-                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled);
+                    permissions: shell.MenuPermissionsFor(scope), aniBtEnabled: shell.AniBtEnabled,
+                    allowResumeRemoval: card.AllowResumeRemoval, collectionMembership: card.CollectionMembership,
+                    listContext: playFromHere?.Invoke(card) is { Count: > 0 },
+                    canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
+                    serverVersion: scope.Connection.ServerVersion,
+                    plexMenu: shell.PlexMenuFor(scope));
                 var versions = menu.Items.OfType<MenuFlyoutItem>().FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotVersions);
                 if (versions is not null)
                     menu.Items[menu.Items.IndexOf(versions)] =
@@ -247,7 +258,7 @@ internal static partial class ItemCommands
         // 服务器权限探测迟到而收起的那几条也不该连累整张菜单。
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume);
+            var rows = Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible);
             var before = MoviePilotCommands(menu.Items);
             var after = MoviePilotCommands(rows);
             if (before.SetEquals(after)) return;
@@ -271,14 +282,14 @@ internal static partial class ItemCommands
             if (source.Key != card.Scope?.Key) return;
             owner.DispatcherQueue.TryEnqueue(() =>
             {
-                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+                if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
             });
         }
         menu.Opened += (_, _) => session.PermissionsChanged += PermissionsChanged;
         menu.Closed += (_, _) => session.PermissionsChanged -= PermissionsChanged;
         void QueueChanged(object? sender, EventArgs args) => owner.DispatcherQueue.TryEnqueue(() =>
         {
-            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume));
+            if (CanContinue()) Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, CanContinue, select, self, restart, trailer, refreshResume, playFromHere, visible));
         });
         menu.Opened += (_, _) => shell.VideoQueueChanged += QueueChanged;
         menu.Closed += (_, _) => shell.VideoQueueChanged -= QueueChanged;
@@ -343,10 +354,12 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved));
+        Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere, visible));
         return menu;
     }
 
@@ -367,31 +380,50 @@ internal static partial class ItemCommands
         bool self = false,
         Action? restart = null,
         Action? trailer = null,
-        Action<CardItem>? resumeRemoved = null)
+        Action<CardItem>? resumeRemoved = null,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         var rows = new List<MenuFlyoutItemBase>(16);
         var permissions = card.Scope is { } scope ? shell.MenuPermissionsFor(scope) : default;
+        var fromHere = playFromHere?.Invoke(card);
+        var plexMenu = card.Scope is { } plexScope ? shell.PlexMenuFor(plexScope) : null;
+        var capabilities = card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
+        // Emby 网页端（baseitemcontroller.getCommands）与 Jellyfin 网页端（itemContextMenu.js getCommands）都把
+        // 「多选」摆在播放组之后、合集／播放列表／下载之前（网页端放在播放组后的第一条，Momoka 统一菜单在这一段
+        // 还有「标为已播放／收藏」的用户状态行，沿用与 Emby 相同的落点：用户状态段之后、组织段之前），各自独占一段；
+        // 飞牛与 Plex 维持既有「插最顶」，不在本次对齐范围内。
+        var positionedMenu = !capabilities.UsesNativeLayout && !capabilities.UsesSectionCatalog;
+        MenuFlyoutItem? selection = null;
 
         if (select?.Invoke(card) is not null)
         {
-            var selection = new MenuFlyoutItem { Text = "多选", Icon = new FontIcon { Glyph = "\uE762" } };
+            selection = new MenuFlyoutItem { Text = "多选", Icon = new FontIcon { Glyph = "\uE762" } };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(selection, "LibrarySelectItem");
             selection.Click += (_, _) =>
             {
                 if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();
             };
-            rows.Add(selection);
-            rows.Add(new MenuFlyoutSeparator());
+            if (!positionedMenu)
+            {
+                rows.Add(selection);
+                rows.Add(new MenuFlyoutSeparator());
+                selection = null;
+            }
         }
 
-        foreach (var row in ItemMenu.For(card.Item, card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default,
+        foreach (var row in ItemMenu.For(card.Item, capabilities,
             moviePilotEnabled: shell.MoviePilotEnabled, aniBtScrapeAvailable: card.Scope?.IsCurrent == true,
             moviePilotManagementAvailable: shell.MoviePilotMediaManagementEnabled,
             moviePilotSmartAvailable: shell.MoviePilotSmartReorganizeEnabled,
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
-            collectionMembership: card.CollectionMembership, self: self))
+            collectionMembership: card.CollectionMembership, self: self,
+            listContext: fromHere is { Count: > 0 }, canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
+            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
+            // 详情页「更多」自己递了带着当前媒体源/音轨/字幕的「从头开始」行时，不再重复摆 Core 的通用「从头播放」。
+            if (row.Command == ItemCommand.PlayFromBeginning && restart is not null) continue;
             if (row.Command is not { } command)
             {
                 rows.Add(new MenuFlyoutSeparator());
@@ -403,9 +435,11 @@ internal static partial class ItemCommands
                 if (canContinue?.Invoke() == false) return;
                 Action? refresh = resumeRemoved is not null && selected is (ItemCommand.HideFromResume or ItemCommand.RemoveContinueWatching)
                     ? () => resumeRemoved(card) : changed;
-                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched);
+                Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, playFromHere, visible);
             }));
         }
+
+        if (selection is not null) InsertMenuSelect(rows, selection);
 
         // 详情页的「从头开始」：紧跟在「继续播放」那一行后面（那是它从前站的位置 —— 播放键旁边），
         // 不在 Core 的 ItemMenu 里排，因为它带着那一页当前选中的媒体源、音轨和字幕，只有那一页自己知道。
@@ -466,6 +500,93 @@ internal static partial class ItemCommands
         for (var index = menu.Items.Count; index < rows.Count; index++) menu.Items.Add(rows[index]);
     }
 
+    /// <summary>用户状态段的命令：Emby／Jellyfin 的「多选」都紧跟在它们之后（网页端 favorite → markplayed → multiselect）。</summary>
+    private static readonly HashSet<ItemCommand> SelectAfterUserState =
+    [
+        ItemCommand.MarkPlayed, ItemCommand.MarkUnplayed, ItemCommand.Favorite, ItemCommand.Unfavorite,
+        ItemCommand.HideFromResume, ItemCommand.RemoveContinueWatching
+    ];
+
+    /// <summary>组织段的命令：条目没有用户状态行时，「多选」退到它们之前。</summary>
+    private static readonly HashSet<ItemCommand> SelectBeforeOrganising =
+    [
+        ItemCommand.RemoveFromCollection, ItemCommand.AddToCollection, ItemCommand.AddToPlaylist, ItemCommand.Download,
+        ItemCommand.DownloadAll
+    ];
+
+    /// <summary>播放组与遗漏项：连组织段也没有时，「多选」接在它们之后。</summary>
+    private static readonly HashSet<ItemCommand> SelectAfterOpening =
+    [
+        ItemCommand.Play, ItemCommand.Details, ItemCommand.Open, ItemCommand.PlayFromBeginning, ItemCommand.PlayAllFromHere,
+        ItemCommand.PlayNext, ItemCommand.AppendToQueue, ItemCommand.Shuffle, ItemCommand.ViewMissingEpisodes,
+        ItemCommand.ViewMissingItems
+    ];
+
+    /// <summary>
+    /// 把「多选」摆进 Emby／Jellyfin 菜单。网页端 getCommands 里它排在播放组之后、合集／播放列表／下载之前
+    /// （Jellyfin 10.10.7 与 12.4 同一位置）；Momoka 的 Core 行里没有这条命令（它不是协议动作，只是进入多选
+    /// 状态的壳层入口），由这里按用户状态段定位，不再像从前那样一律插最顶。飞牛与 Plex 不走这里。
+    /// </summary>
+    private static void InsertMenuSelect(List<MenuFlyoutItemBase> rows, MenuFlyoutItem selection)
+    {
+        var userState = LastCommandIndex(rows, SelectAfterUserState);
+        if (userState >= 0)
+        {
+            InsertOwnSectionAfter(rows, userState, selection);
+            return;
+        }
+
+        var organising = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand command } && SelectBeforeOrganising.Contains(command));
+        if (organising >= 0)
+        {
+            if (organising > 0 && rows[organising - 1] is MenuFlyoutSeparator)
+            {
+                rows.Insert(organising, selection);
+                rows.Insert(organising + 1, new MenuFlyoutSeparator());
+            }
+            else
+            {
+                rows.Insert(organising, new MenuFlyoutSeparator());
+                rows.Insert(organising + 1, selection);
+                rows.Insert(organising + 2, new MenuFlyoutSeparator());
+            }
+            return;
+        }
+
+        var opening = LastCommandIndex(rows, SelectAfterOpening);
+        if (opening >= 0)
+        {
+            InsertOwnSectionAfter(rows, opening, selection);
+            return;
+        }
+
+        rows.Insert(0, selection);
+        rows.Insert(1, new MenuFlyoutSeparator());
+    }
+
+    private static int LastCommandIndex(List<MenuFlyoutItemBase> rows, HashSet<ItemCommand> commands)
+    {
+        for (var index = rows.Count - 1; index >= 0; index--)
+            if (rows[index] is MenuFlyoutItem { Tag: ItemCommand command } && commands.Contains(command)) return index;
+        return -1;
+    }
+
+    /// <summary>把多选插成独立一段：前后各一条分隔线，和网页端 multiselect 自带 dividerAfter 一致。</summary>
+    private static void InsertOwnSectionAfter(List<MenuFlyoutItemBase> rows, int anchor, MenuFlyoutItem selection)
+    {
+        var next = anchor + 1;
+        if (next < rows.Count && rows[next] is MenuFlyoutSeparator)
+        {
+            rows.Insert(next + 1, selection);
+            rows.Insert(next + 2, new MenuFlyoutSeparator());
+        }
+        else
+        {
+            rows.Insert(next, new MenuFlyoutSeparator());
+            rows.Insert(next + 1, selection);
+        }
+    }
+
     /// <summary>
     /// 菜单上属于 MoviePilot 的那几条命令（含「重新整理」里的 AniBT 识别）。只比这一组：别的行不跟
     /// MoviePilot 的可用性走。
@@ -519,7 +640,7 @@ internal static partial class ItemCommands
         Action? changed = null,
         Action<CardItem>? removed = null,
         Action<CardItem>? watched = null) =>
-        Invoke(command, shell, owner, card, siblings, changed, removed, watched);
+        Invoke(command, shell, owner, card, siblings, changed, removed, watched, playFromHere: null, visible: null);
 
     /// <summary>
     /// 按下一行之后做什么。一处 switch 而不是把动作塞进 <see cref="ItemMenu"/>：那一头是「有哪几条」，这一头
@@ -533,10 +654,13 @@ internal static partial class ItemCommands
         IReadOnlyList<EmbyItem>? siblings,
         Action? changed,
         Action<CardItem>? removed,
-        Action<CardItem>? watched)
+        Action<CardItem>? watched,
+        Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
+        IReadOnlyList<CardItem>? visible = null)
     {
         if (card.Scope is not { IsAvailable: true } scope) return;
-        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item)) return;
+        if (!ItemMenu.Allows(command, shell.MenuPermissionsFor(scope), scope.Connection.Capabilities, card.Item,
+                plexMenu: shell.PlexMenuFor(scope))) return;
         if (!ItemMenu.Supports(command, scope.Connection.Capabilities)) return;
         if ((ItemMenu.IsMoviePilot(command) || command is ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.MoviePilotEnabled) return;
         if (command is (ItemCommand.AniBtScrape or ItemCommand.AniBtVersions) && !shell.AniBtEnabled) return;
@@ -544,11 +668,14 @@ internal static partial class ItemCommands
             or ItemCommand.MoviePilotDeleteAll or ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotMediaManagementEnabled) return;
         if (command == ItemCommand.MoviePilotSmartReorganize && !shell.MoviePilotSmartReorganizeEnabled) return;
         var item = card.Item;
+        if (scope.Connection.IsPlex && PlexInvoke(command, shell, owner, card, scope, changed, watched)) return;
 
         switch (command)
         {
-            // 媒体库卡片上的播放要先把这个库展开成一列视频；其余条目的播放仍交给播放器自己。
-            case ItemCommand.Play when item.Type == EmbyItemType.CollectionFolder:
+            // 媒体库卡片上的播放要先把这个库展开成一列视频；Jellyfin 的剧/季/合集/播放列表卡同理
+            // （网页端卡片的「播放」是整张卡展开成队列）；其余可播条目的播放仍交给播放器自己。
+            case ItemCommand.Play when item.Type == EmbyItemType.CollectionFolder
+                || scope.Connection.ServerKind == MediaServerKind.Jellyfin && !item.IsPlayable:
                 _ = PlayLibraryAsync(scope, shell, card, shuffle: false);
                 break;
 
@@ -558,6 +685,25 @@ internal static partial class ItemCommands
 
             case ItemCommand.Play:
                 _ = shell.PlayAsync(item, episodes: siblings);
+                break;
+
+            // 「从这里开始播放」：Jellyfin 从点击卡向后展开当前可见卡片成队列（见 ItemCommands.Jellyfin.cs）；
+            // Emby 用页面递进来的同页条目清单（见 ItemCommands.Emby.cs）。两边由 Supports 分派，互不越界。
+            case ItemCommand.PlayAllFromHere:
+                if (scope.Connection.ServerKind == MediaServerKind.Jellyfin)
+                    _ = PlayAllFromHereAsync(scope, shell, card, visible);
+                else
+                    _ = PlayFromHereAsync(scope, shell, card, playFromHere?.Invoke(card));
+                break;
+
+            // Jellyfin 网页端「全部下载」：剧/季（10.10.x 起）与合集（12.x 起）整容器逐项下载。
+            case ItemCommand.DownloadAll:
+                _ = DownloadAllAsync(scope, shell, card);
+                break;
+
+            // Jellyfin 网页端「媒体信息」：按 id 重拉完整条目，弹只读明细（见 JellyfinMediaInfoDialog）。
+            case ItemCommand.MoreMediaInfo:
+                _ = JellyfinMediaInfoAsync(scope, shell, owner, card);
                 break;
 
             // 打开 rather than two entries for a series or a box set: for one this is the detail page and
@@ -733,6 +879,29 @@ internal static partial class ItemCommands
 
             case ItemCommand.FnNasLibrarySettings:
                 _ = FnNasLibrarySettingsAsync(scope, shell, card);
+                break;
+
+            // Emby 分支新增（网页端播放组与导航）：从头播放、从这里播放、队列两行、转到季、合集遗漏项、媒体信息。
+            case ItemCommand.PlayFromBeginning:
+                PlayFromBeginning(scope, shell, card, siblings);
+                break;
+
+            case ItemCommand.PlayNext:
+            case ItemCommand.AppendToQueue:
+                if (card.IsCurrent && shell.CanQueueVideo(card.Item))
+                    shell.QueueVideo(card.Item, next: command == ItemCommand.PlayNext);
+                break;
+
+            case ItemCommand.OpenSeason:
+                _ = OpenSeasonAsync(scope, shell, item);
+                break;
+
+            case ItemCommand.ViewMissingItems:
+                _ = MissingItemsAsync(scope, shell, card);
+                break;
+
+            case ItemCommand.MediaInfo:
+                _ = MediaInfoAsync(scope, shell, owner, card);
                 break;
 
             case ItemCommand.Delete:
@@ -1014,9 +1183,18 @@ internal static partial class ItemCommands
             ItemCommand.FnNasManageEpisodes => 0xE8F1,
             ItemCommand.FnNasLibraryFiles => 0xE8B7,
             ItemCommand.FnNasLibrarySettings => 0xE713,
+            ItemCommand.DownloadAll => 0xE896,
+            ItemCommand.MoreMediaInfo => 0xE946,
+            ItemCommand.MediaInfo => 0xE946,
             ItemCommand.Shuffle => 0xE8B1,
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,
+            ItemCommand.ViewMissingItems => 0xE8FD,
+            ItemCommand.OpenSeason => 0xE7F4,
+            ItemCommand.PlayFromBeginning => 0xE892,
+            ItemCommand.PlayAllFromHere => 0xE768,
+            ItemCommand.PlayNext => 0xE893,
+            ItemCommand.AppendToQueue => 0xE8F4,
             ItemCommand.MoviePilotVersions => 0xE721,
             ItemCommand.MoviePilotSubtitles => 0xED1E,
             ItemCommand.AniBtVersions => 0xE721,

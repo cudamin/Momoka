@@ -73,14 +73,22 @@ Plex 用已确认服务器/代理基址下的 `/:/websockets/notifications`；�
 
 `PlexContainerPage.Consumed` 即使本地 smart 过滤删行也按原始条目前进；`HasMore` 在缺 `totalSize` 时仍能处理满页。每次写入都重新核对当前 provider/container/member 状态，并在异步预检读之后调用可选 `beforeWrite` 守卫；`PlexHttp.WriteAsync` 在可选回调里先确认 2xx 头，再读回执元数据；没有可用创建身份也算确认成功。`PlexWriteUncertainException` 不是可重试的 token 失败。会话调用方在晚到取消后保留已确认状态并单独刷新。没有真实 PMS 或渲染 UI 覆盖。
 
+### 封面与媒体卡片「更多」菜单
+
+- 装配集中在 `Core/Emby/ItemMenu.Plex.cs`，解析在 `Core/Plex/PlexContainers.cs`（`PlexMenuCapabilities` 来自 `/media/providers` 的 library provider Feature 与 protocols），Shell 执行集中在 `Views/ItemCommands.Plex.cs`、`Views/PlexMenuDialogs.cs`；`ItemMenu.cs` 只加 `plexMenu` 参数与 Plex 分支，`ItemCommands.cs` 只在 `scope.Connection.IsPlex` 时让 Plex 专属处理接手，不能改动 Emby/Jellyfin/飞牛分支。
+- 菜单以官方 Plex Web 4.163.0 / 8246fd2 卡片动作表为准：电影／单集／视频有刷新元数据与媒体信息；季没有刷新元数据和媒体信息；合集没有已看切换和添加到合集；播放列表没有已看切换与加入播放列表；分区卡片只有打开与扫描。`playlist` 的 `requires` 为 `nonAnonymousAccount` 时先请求 `https://plex.tv/api/v2/user` 核对当前账号数字 id 与 `anonymous=false`，失败只关闭受影响功能并保留 `VerificationError`；未知 `requires` 不可用。只读共享或匿名账号、`smart/readOnly` 容器不显示对应写入口。添加到合集当前只开放电影／剧集（比官方 4.163 新选择器的季／集更窄，受本客户端合集协议限制）。
+- 全部播放／随机播放用 `PlexPlayQueue` 展开容器（剧→季→集、合集、视频播放列表），按 `X-Plex-Container-Start/Size` 分页，保留重复成员并停止异常分页；随机播放只洗本地顺序。媒体信息用 `PlexMediaInfo` 按 `Media` 版本、`Part` 分段建模，Part 不升级成版本，弹窗不出现令牌或 View XML。刷新元数据为 `PUT /library/metadata/{id}/refresh`（不需要二次确认），分区扫描为 `GET /library/sections/{id}/refresh`（先确认，按写语义处理状态码与未知结果）；两者都要求 `manage`。不提供「复制串流URL地址」，令牌只放请求头。
+- 写入区分确认 2xx 与 `PlexWriteUncertainException`，未知写不自动重试并保留核对提示；会话层同身份 401 重认证允许重试已确定拒绝的请求，写前重新读取 provider／容器能力。`ServerCapabilities` 异步预检并按权限版本缓存只读快照，`PlexMenuFor` 在账号身份或权限版本变化后失效。以上均为协议级离线验证，未在真实 PMS 或 plex.tv 账号上核对。
+
 ### 多版本（Multipart）
 
 一个 `Media` 是一个可选版本；`Part` 不能展开成版本，也不能拿第一个 Part 代替完整时间线。多 Part 的服务端外挂字幕隐藏，内嵌与单 Part 外挂保留；时长缺失/非正/非有限/溢出或内部流布局不兼容的版本拒绝，其他可用版本保留。EDL 构造、固定 mpv/Kodi 源码证据与离线探针边界见 [多版本参考](references/multipart.md)。
 
 ## 验证与证据边界
 
-- `PlexProtocolTests` 覆盖地址归一、转义守卫、token 位置、重定向、错误翻译、账号交换、分页头与查询构造。
-- `PlexMediaTests` 通过 `EmbySession` + 假传输覆盖登录、401 后重认证、无二次账号登录的恢复、库筛选、搜索、详情映射、季/集、next-up、播放计划、上报与菜单。
+- `PlexProtocolTests` 覆盖地址归一、转义守卫、token 位置、重定向、错误翻译、账号交换、分页头与查询构造；其 `PlexProtocolTests.Menu` 覆盖 provider Feature／requires／protocols／scrobble 解析、匿名账号资料核对、刷新 PUT 与扫描 GET 的确认／拒绝／301-302／取消／503 未知写、401、多 Media/Part 与字符串数值边界、播放队列分页和异常响应。
+- `PlexMediaTests` 通过 `EmbySession` + 假传输覆盖登录、401 后重认证、无二次账号登录的恢复、库筛选、搜索、详情映射、季/集、next-up、播放计划、上报与菜单；其 `PlexMediaTests.Menu` 覆盖全部条目类型 × 特性位／账号权限的菜单矩阵、顺序、分隔线、Allows/Supports 一致性、只读／smart 容器、会话级 401 写重认证、未知写不重试，以及 `ServerCapabilities` 能力预检缓存与权限版本失效。
+- 匿名离线探针 `--probe-section plex-menu` 从真实 `PosterCard` 的 More 按钮驱动真实 `MenuFlyout`，走通媒体信息、加入播放列表／合集、刷新、扫描确认、全部／随机播放、只读用户与只读／智能清单、取消、错误提示、卡片回收和多选态，保存截图与 `plex-menu-receipt.json`；全部为协议级离线验证，未连接真实 PMS 或 plex.tv 账号。
 - `PlexV2LoginTests.Register()` 由现有 `PlexMediaTests.Register()` 调用；专用 `plex-login-fixture` 只需调 `PlexV2LoginTests.Register()` 再 `TestHarness.Run()`。它走当前 `EmbySession`、gateway 与 Core/Plex 路径和合成 handler，不打开真实 socket；持久化隔离在当前工作树的 `artifacts/staged-repair/batch07/r005/fixtures`。
 - R-005 覆盖顶层账号→PMS 握手、PMS 批准前不采纳/不持久化、401/403、缺失/错误类型身份或 token、资料名归属、未证实的嵌套/字符串 id 拒绝、token 头与重定向/取消、重认证身份变化、保存令牌/密码恢复；媒体/协议夹具用同一裸 v2 形状，不是只让测试变绿的包装。
 - 全部套件离线：它们说明本客户端发什么、如何读被交给它的答案。官方静态代码佐证 v2 响应契约与通知行为；源码阅读和假 HTTP 都不等于真实账号、PMS、DPAPI、播放、2FA 或 PIN 通过。

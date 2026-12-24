@@ -808,6 +808,9 @@ internal sealed partial class ShellNavigationProbe
                     page.CloseFilterImmediately();
                     page.ShowSortMenu();
                     await LayoutAsync(page);
+                    await UntilAsync(() => OpenMenuPopups().Length > 0);
+                    await LayoutAsync(page);
+                    RequireMenuChrome("Emby 排序浮层");
                     await SaveProbeScreenAsync("library-tvshows-episodes-sort-screen.png", OpenMenuPopup());
                     Get<Flyout>(page, "SortMenu").Hide();
                     await SelectAsync(LibrarySection.Folders);

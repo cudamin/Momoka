@@ -47,6 +47,8 @@ internal sealed partial class ShellNavigationProbe
             page.ShowJellyfinLayoutMenu();
             await LayoutAsync(page);
             await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await LayoutAsync(page);
+            RequireMenuChrome("Jellyfin 布局浮层");
             await SaveProbeScreenAsync("jellyfin-library-layout-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinLayoutMenu();
             await SettleAsync();
@@ -210,6 +212,17 @@ internal sealed partial class ShellNavigationProbe
             page.ShowJellyfinMoreMenu();
             await SettleAsync();
             await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await LayoutAsync(page);
+            RequireMenuChrome("Jellyfin 更多浮层");
+            var moreRoots = OpenMenuPopups().Select(popup => popup.Child as DependencyObject)
+                .Where(child => child is not null).Cast<DependencyObject>().ToArray();
+            var moreAll = moreRoots.Concat(moreRoots.SelectMany(root => Descendants(root))).ToArray();
+            var morePanel = moreAll.OfType<StackPanel>().First(panel => Math.Abs(panel.Width - 200) <= 0.1);
+            Require(morePanel.Children.OfType<TextBlock>().First().Margin == new Thickness(10, 6, 10, 2),
+                "Jellyfin 更多菜单的分组标题没有走弱化小字角色（EgMenuSectionHeaderStyle）");
+            Require(morePanel.Children.OfType<Border>().Any(border => border.Height == 1 && border.Margin == new Thickness(4, 3, 4, 4)
+                    && BrushColor(border.Background) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"])),
+                "Jellyfin 更多菜单的图片类型与显示标题之间没有发丝分隔线（EgMenuDividerStyle）");
             await SaveProbeScreenAsync("jellyfin-list-more-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinMoreMenu();
             page.ViewModel.SetJellyfinListShowTitles(false);

@@ -37,6 +37,7 @@ public class ContentDialog : FrameworkElement
 {
     private readonly TaskCompletionSource<ContentDialogResult> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public ElementTheme RequestedTheme { get; set; }
+    public object? Title { get; set; }
     public bool IsOpen { get; private set; }
     public int HideCount { get; private set; }
     public Task<ContentDialogResult> ShowAsync()

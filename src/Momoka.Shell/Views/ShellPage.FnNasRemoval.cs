@@ -15,12 +15,9 @@ public sealed partial class ShellPage
 
     void IShellActions.OpenFnNasLibraryFiles(Momoka.Emby.EmbySessionScope scope, Momoka.Emby.EmbyItem item, FrameworkElement owner, Action? changed)
     {
-        if (_services?.GetService<Momoka.Shell.Services.FnNasLibraryRemovalService>() is not { } service
-            || _services.GetService<Momoka.Emby.EmbySession>() is not { } session || owner.XamlRoot is null) return;
-        var dialog = new FnNasLibraryFilesDialog(session, scope.Key, service, item,
-            entry => ItemCommands.FnNasMatchFileAsync(scope, this, owner, entry, changed)) { XamlRoot = owner.XamlRoot };
+        if (_services?.GetService<Momoka.Shell.Services.FnNasLibraryRemovalService>() is not { } service || _services.GetService<Momoka.Emby.EmbySession>() is not { } session || owner.XamlRoot is null) return;
+        var dialog = new FnNasLibraryFilesDialog(session, scope.Key, service, item, entry => ItemCommands.FnNasMatchFileAsync(scope, this, owner, entry, changed)) { XamlRoot = owner.XamlRoot };
         _ = dialog.ShowAsync();
     }
-    void IShellActions.OpenFnNasLibrarySettings(Momoka.Emby.EmbySessionScope scope, Momoka.Emby.EmbyItem item) =>
-        ShowSettings(SettingsViewModel.FnNasLibrariesCategory, scope.Key, item.Id);
+    void IShellActions.OpenFnNasLibrarySettings(Momoka.Emby.EmbySessionScope scope, Momoka.Emby.EmbyItem item) => ShowSettings(SettingsViewModel.FnNasLibrariesCategory, scope.Key, item.Id);
 }

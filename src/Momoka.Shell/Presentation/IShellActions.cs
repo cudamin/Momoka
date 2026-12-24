@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 namespace Momoka.Shell.Presentation;
@@ -125,6 +126,12 @@ internal interface IShellActions
     /// 服务器明确不允许的入口；未知返回全 null，照旧显示由服务器拒绝。
     /// </summary>
     ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => default;
+
+    /// <summary>
+    /// 某个 Plex 来源已确认的 provider 特性位快照；未探测、失败或非 Plex 返回 null，
+    /// 菜单退回旧基线而不是凭空放开新入口。
+    /// </summary>
+    PlexMenuCapabilities? PlexMenuFor(EmbySessionScope scope) => null;
 
     /// <summary>飞牛保留文件移出能力；未附加外壳时隐藏入口。</summary>
     bool FnNasRemovalAvailable => false;

@@ -369,6 +369,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
         AddCheck("InspectHomeHeaderChrome", "主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
         AddCheck("InspectJellyfinPolish", "Jellyfin列表验证", JellyfinLibraryAsync);
+        AddCheck("InspectJellyfinCardMenu", "Jellyfin 卡片菜单、媒体信息与多选", JellyfinCardMenuAsync, ShellProbeSections.JellyfinCardMenu);
         AddCheck("InspectFnNasPolish", "飞牛列表验证", FnNasLibrarySpacingAsync);
         AddCheck("InspectFnNasContinueRemoval", "飞牛续播移除验证", FnNasContinueRemovalAsync);
         AddCheck("InspectFnNasRemoval", "飞牛移出恢复验证", FnNasRemovalAsync);

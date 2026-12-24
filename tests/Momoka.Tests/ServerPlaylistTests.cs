@@ -449,15 +449,40 @@ internal static class ServerPlaylistTests
             Assert.Equal(1, fixture.Http.Writes);
         }));
 
-        foreach (var type in new[] { EmbyItemType.Audio, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Folder,
-            EmbyItemType.BoxSet, EmbyItemType.Playlist, EmbyItemType.Person })
-            Test($"影视单项服务器清单不扩到容器与音乐[{type}]", () =>
+        foreach (var type in new[] { EmbyItemType.Audio, EmbyItemType.Person, EmbyItemType.Studio })
+            Test($"Jellyfin播放列表按网页端拒绝音乐、人物与播出平台[{type}]", () =>
             {
                 var item = new EmbyItem { Id = FirstId, Type = type };
                 Assert.False(ServerPlaylistItems.CanAddVideo(item));
                 Assert.False(ItemMenu.For(item, jellyfin: true).Any(x => x.Command == ItemCommand.AddToPlaylist));
                 Assert.False(ItemMenu.Allows(ItemCommand.AddToPlaylist, default, MediaServerKind.Jellyfin, item));
             });
+
+        // jellyfin-web supportsAddingToPlaylist：剧、季、文件夹、合集、播放列表都算「有 MediaType 或是文件夹」，
+        // 与 Emby 的 CanAddVideo 不同；音乐库仍被 Momoka 有意排除（CollectionFolder 只认视频库）。
+        foreach (var type in new[] { EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Folder,
+            EmbyItemType.BoxSet, EmbyItemType.Playlist, EmbyItemType.Movie, EmbyItemType.Episode })
+            Test($"Jellyfin播放列表按网页端收容器与单视频[{type}]", () =>
+            {
+                var item = new EmbyItem { Id = FirstId, Type = type };
+                Assert.True(ItemMenu.For(item, jellyfin: true).Any(x => x.Command == ItemCommand.AddToPlaylist));
+                Assert.True(ItemMenu.Allows(ItemCommand.AddToPlaylist, default, MediaServerKind.Jellyfin, item));
+            });
+
+        Test("Jellyfin播放列表只给视频库卡片，不给音乐、直播与合集库", () =>
+        {
+            foreach (var (collectionType, expected) in new[]
+            {
+                ("movies", true), ("tvshows", true), ("homevideos", true), ("mixed", true), (null, true),
+                ("music", false), ("livetv", false), ("boxsets", false), ("playlists", false)
+            })
+            {
+                var library = new EmbyItem { Id = FirstId, Type = EmbyItemType.CollectionFolder, CollectionType = collectionType, IsFolder = true };
+                Assert.Equal(expected, ItemMenu.Allows(ItemCommand.AddToPlaylist, default, MediaServerKind.Jellyfin, library));
+            }
+            var livePlaylist = new EmbyItem { Id = FirstId, Type = EmbyItemType.Folder, CollectionType = "livetv" };
+            Assert.False(ItemMenu.Allows(ItemCommand.AddToPlaylist, default, MediaServerKind.Jellyfin, livePlaylist));
+        });
 
         foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Episode, EmbyItemType.Series, EmbyItemType.Season,
             EmbyItemType.Folder, EmbyItemType.BoxSet, EmbyItemType.Playlist, EmbyItemType.CollectionFolder })

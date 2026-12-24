@@ -25,6 +25,7 @@ internal static partial class PlexProtocolTests
     {
         PlexContainerTests.Register();
         RegisterEndpoints();
+        RegisterMenu();
         Test("Plex 地址：默认端口、https 保留 443、Web 路径与账户信息", () =>
         {
             Assert.Equal("http://nas.invalid:32400/", PlexEndpoint.Normalize("nas.invalid").AbsoluteUri);

@@ -43,7 +43,8 @@ internal sealed partial class ShellNavigationProbe
                         new { Id = "g4", Name = "纪录片" },
                         new { Id = "g5", Name = "喜剧" }
                     },
-                    OfficialRatings = new[] { "PG-13" }, Tags = new[] { "科幻" },
+                    OfficialRatings = new[] { "PG-13" },
+                    Tags = new[] { "科幻" },
                     Years = new[] { "2025", "2024" }
                 }));
             return Task.FromResult(JellyfinResponse(request, poster));
@@ -126,6 +127,7 @@ internal sealed partial class ShellNavigationProbe
             Require(played.IsChecked == false && panel.ViewModel.SelectedCountText == "已选 1 项"
                 && Get<TextBlock>(panel, "FilterFooterCount").Text == "已选 1 项",
                 $"未播放勾选后计数/互斥不对：{panel.ViewModel.SelectedCountText}，played={played.IsChecked}");
+            RequireSoftChoice(unplayed, "Jellyfin 胶囊 深色");
             playedPeer.Toggle();
             await UntilAsync(() => !page.ViewModel.Busy && played.IsChecked == true && unplayed.IsChecked == false);
             Require(page.ViewModel.FilterCount == 1 && panel.ViewModel.SelectedCountText == "已选 1 项",
@@ -165,6 +167,11 @@ internal sealed partial class ShellNavigationProbe
             Require(presenter is not null, "没有找到类型浮层表面");
             Require(Math.Abs(presenter!.ActualWidth - 420) <= 1.5,
                 $"类型浮层宽度不是 420 上限：{presenter.ActualWidth:0.#}（表面 {surface.ActualWidth:0.#}）");
+            Require(BrushColor(presenter.Background) == BrushColor((Brush)Application.Current.Resources["ComboBoxDropDownBackground"]),
+                "类型浮层没有接 ComboBox 的展开面底（ComboBoxDropDownBackground）");
+            Require(picker.CornerRadius == (CornerRadius)Application.Current.Resources["EgSearchCornerRadius"]
+                && Math.Abs(picker.ActualHeight - genreRow.ControlHeight) <= 0.1,
+                $"可勾选下拉的圆角/高度没有和这一行的 ComboBox 同档（{picker.CornerRadius} / {picker.ActualHeight:0.#}）");
             var valuesScroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
             Require(valuesScroll.MaxHeight == 316, $"类型浮层滚动预算不是 8 整行 316：{valuesScroll.MaxHeight}");
             var options = Descendants(surface).OfType<CheckBox>().ToArray();
@@ -207,6 +214,10 @@ internal sealed partial class ShellNavigationProbe
             Stage("before select all");
             var beforeSelectAllClear = fixture.Transport.Requests.Count;
             var selectAll = Descendants(surface).OfType<HyperlinkButton>().Single();
+            var selectAllRule = VisualTreeHelper.GetParent(selectAll) as Border;
+            Require(selectAllRule is not null && selectAllRule.BorderThickness == new Thickness(0, 1, 0, 0)
+                && BrushColor(selectAllRule.BorderBrush) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"]),
+                "「全选」上方没有发丝分隔线");
             var selectAllPeer = (IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(selectAll).GetPattern(PatternInterface.Invoke);
             selectAllPeer.Invoke();
             await UntilAsync(() => !page.ViewModel.Busy && panel.ViewModel.SelectedCountText == "已选 0 项"

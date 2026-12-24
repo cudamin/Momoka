@@ -1,5 +1,7 @@
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Media;
+using Momoka.Plex;
 
 namespace Momoka.Services;
 
@@ -34,6 +36,12 @@ public interface IServerCapabilities
     /// 默认实现给假实现和旧测试留一条未知路；真实服务在 <see cref="ServerCapabilities"/>。
     /// </summary>
     ItemMenuPermissions PermissionsFor(string sourceKey) => default;
+
+    /// <summary>
+    /// 某个在线 Plex 来源已确认的「更多」菜单能力快照；未知、探测失败或非 Plex 返回 null，
+    /// 菜单保持旧基线，不凭空放开新入口。默认实现给假实现和旧测试留一条空路。
+    /// </summary>
+    PlexMenuCapabilities? PlexMenuFor(string sourceKey) => null;
 
     /// <summary>
     /// 服务器插件贡献的管理页（Emby 主菜单里的 Cinema Intros、DLNA，Jellyfin 的插件配置页）。产品或连接
@@ -107,6 +115,8 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
     private long _generation;
     private readonly Dictionary<string, (ItemMenuPermissions Permissions, object Owner, long Revision)> _sourcePermissions =
         new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (PlexMenuCapabilities Menu, object Owner, long Revision)> _plexMenus =
+        new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public Version? ServerVersion
@@ -152,6 +162,20 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
         if (source.Connection.IsFnMusic) return new(false, false, false, false, false);
 
         lock (_gate) return EffectivePermissions(source, source.PermissionRevision);
+    }
+
+    /// <inheritdoc />
+    public PlexMenuCapabilities? PlexMenuFor(string sourceKey)
+    {
+        var source = session.Sources.FirstOrDefault(value => value.Key == sourceKey);
+        if (source is not { IsAvailable: true } || !source.Connection.IsPlex) return null;
+        lock (_gate)
+        {
+            return _plexMenus.TryGetValue(source.Key, out var cached)
+                && ReferenceEquals(cached.Owner, source.UserStateOwner)
+                && cached.Revision == source.PermissionRevision
+                ? cached.Menu : null;
+        }
     }
 
     // Both menu reads and publication compare the same source and permission revision.
@@ -220,6 +244,36 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
         {
             Log.Debug(Category, $"读取服务器插件页失败：{error.Message}");
             return [];
+        }
+    }
+
+    private async Task ProbePlexMenuAsync(EmbySessionScope source, long generation, CancellationToken token)
+    {
+        lock (_gate) { if (generation != _generation) return; }
+        var revision = source.PermissionRevision;
+        try
+        {
+            var menu = await source.ExecuteAsync((client, ct) => client.GetPlexMenuCapabilitiesAsync(ct), token)
+                .ConfigureAwait(false);
+            var notify = false;
+            lock (_gate)
+            {
+                if (generation != _generation || token.IsCancellationRequested) return;
+                if (!source.IsAvailable || source.PermissionRevision != revision) return;
+                var known = _plexMenus.TryGetValue(source.Key, out var previous)
+                    && ReferenceEquals(previous.Owner, source.UserStateOwner) && previous.Revision == revision;
+                _plexMenus[source.Key] = (menu, source.UserStateOwner, revision);
+                notify = !known || previous.Menu != menu;
+            }
+            if (notify) session.NotifyPermissionsChanged(source);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            Log.Debug(Category, $"读取 {source.DisplayName} 的 Plex 菜单能力失败：{error.Message}");
         }
     }
 
@@ -302,8 +356,13 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
         {
             // 飞牛也走同一条账号权限探测：user/info 的 is_admin 是官方菜单唯一的权限输入，
             // 确认后写回来源快照并推进 PermissionRevision，已打开的飞牛管理页随通知降权收起。
-            if (source.Connection.ServerKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.FnNas)) continue;
             if (!source.IsAvailable) continue;
+            if (source.Connection.IsPlex)
+            {
+                await ProbePlexMenuAsync(source, generation, token).ConfigureAwait(false);
+                continue;
+            }
+            if (source.Connection.ServerKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.FnNas)) continue;
             lock (_gate) { if (generation != _generation) return; }
 
             var revision = source.PermissionRevision;

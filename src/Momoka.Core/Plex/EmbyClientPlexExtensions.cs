@@ -53,6 +53,25 @@ public static class EmbyClientPlexExtensions
     public static Task<PlexListCapabilities> GetPlexListCapabilitiesAsync(this EmbyClient client, CancellationToken cancellationToken) =>
         PlexOf(client).GetListCapabilitiesAsync(ConnectionOf(client), cancellationToken);
 
+    public static Task<PlexMenuCapabilities> GetPlexMenuCapabilitiesAsync(this EmbyClient client, CancellationToken cancellationToken) =>
+        PlexOf(client).GetMenuCapabilitiesAsync(ConnectionOf(client), cancellationToken);
+
+    public static Task RefreshPlexMetadataAsync(this EmbyClient client, string itemId, CancellationToken cancellationToken,
+        Action? confirmed = null, Action? beforeWrite = null) =>
+        PlexOf(client).RefreshMetadataAsync(ConnectionOf(client), itemId, cancellationToken, confirmed, beforeWrite);
+
+    public static Task ScanPlexLibraryAsync(this EmbyClient client, string sectionId, CancellationToken cancellationToken,
+        Action? confirmed = null, Action? beforeWrite = null) =>
+        PlexOf(client).ScanLibraryAsync(ConnectionOf(client), sectionId, cancellationToken, confirmed, beforeWrite);
+
+    public static Task<PlexMediaInfo> GetPlexMediaInfoAsync(this EmbyClient client, string itemId,
+        CancellationToken cancellationToken) =>
+        PlexOf(client).GetMediaInfoAsync(ConnectionOf(client), itemId, cancellationToken);
+
+    public static Task<IReadOnlyList<EmbyItem>> CollectPlexPlayQueueAsync(this EmbyClient client, EmbyItem container,
+        CancellationToken cancellationToken) =>
+        PlexPlayQueue.CollectAsync(PlexOf(client), ConnectionOf(client), container, cancellationToken);
+
     public static Task<PlexContainerPage> GetPlexVideoPlaylistsAsync(this EmbyClient client, int start, int limit, CancellationToken cancellationToken) =>
         PlexOf(client).GetVideoPlaylistsAsync(ConnectionOf(client), start, limit, cancellationToken);
 

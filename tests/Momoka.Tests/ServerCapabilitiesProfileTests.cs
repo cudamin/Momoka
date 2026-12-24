@@ -30,7 +30,7 @@ internal static class ServerCapabilitiesProfileTests
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex, profile.SupportsBatchSelection);
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.UsesCompactResumeHeader);
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.SupportsPersonNavigation);
-                Assert.Equal(kind == MediaServerKind.Emby, profile.SupportsSelectionPlayback);
+                Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.SupportsSelectionPlayback);
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.SupportsGenreBrowse);
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.SupportsMetadataEditing);
                 Assert.Equal(kind is MediaServerKind.Emby or MediaServerKind.Jellyfin, profile.SupportsHostSubtitleActions);

@@ -220,6 +220,7 @@ namespace Momoka.Shell.Views
         public FrameworkElement LibraryBrowseGroup { get; } = new();
         public FrameworkElement LibraryFilterChips { get; } = new();
         public FrameworkElement FnNasFilterPanel { get; } = new();
+        public FrameworkElement PlexFilterPanel { get; } = new();
         public FrameworkElement EmbyContent { get; } = new();
         public FrameworkElement LibraryNoticeBar { get; } = new();
         public FrameworkElement LibraryTitle { get; } = new();

@@ -94,4 +94,23 @@ public sealed partial class EmbyClient
             ("ImageRefreshMode", "Default"), ("MetadataRefreshMode", "Default"),
             ("ReplaceAllImages", "false"), ("ReplaceAllMetadata", "false")), null, Context, cancellationToken);
     }
+
+    /// <summary>
+    /// 合集的遗漏项（Emby 4.10.0.24 起，<c>GET Collections/{id}/Missing</c>）：服务器按刮削源的元数据算出
+    /// 这个合集本该有、而库里没有的条目。官方网页端 <c>MissingEpisodesDialog</c> 对 BoxSet 用的就是这一条，
+    /// 参数照它发（只要缩略图、简介与分页上限），不是剧集那一条 <c>Shows/Missing</c>。
+    /// </summary>
+    public async Task<List<EmbyItem>> GetMissingCollectionItemsAsync(string collectionId, CancellationToken cancellationToken)
+    {
+        RequireEmby("查看合集遗漏项");
+        var url = Url($"Collections/{CollectionSegment(collectionId)}/Missing",
+            ("UserId", Connection.UserId),
+            ("ParentId", collectionId),
+            ("ImageTypeLimit", "1"),
+            ("EnableImageTypes", "Primary,Backdrop,Thumb"),
+            ("Fields", "Overview"),
+            ("Limit", "500"));
+        var result = await http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken).ConfigureAwait(false);
+        return result.Items;
+    }
 }

@@ -112,6 +112,17 @@ public sealed class PlexHttp : IDisposable
     }
 
     /// <summary>
+    /// 服务端的扫描分区动作沿用 Plex Web 的 GET 路由，但仍按写入对待：只为确认 2xx，
+    /// 不自动重试，也不把未知结果当成成功。
+    /// </summary>
+    public async Task WriteGetAsync(Uri uri, PlexCall call, CancellationToken cancellationToken = default,
+        Action? confirmed = null)
+    {
+        _ = await SendAsync(HttpMethod.Get, uri, null, call, cancellationToken, optionalWriteReceipt: true, confirmed)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Exchanges a Plex account's credentials for an access token at the fixed account-service path.
     /// </summary>
     public async Task<JsonObject> SignInToAccountAsync(string username, string password, PlexCall call,
@@ -203,7 +214,7 @@ public sealed class PlexHttp : IDisposable
                         if (optionalWriteReceipt) throw new PlexWriteUncertainException("Plex 写入重定向到不同来源，已停止；请刷新原清单确认结果");
                         throw new PlexApiException("Plex 服务器重定向到了不同来源，已停止发送登录信息", response.StatusCode);
                     }
-                    if (method != HttpMethod.Get && (int)response.StatusCode is not (307 or 308))
+                    if ((method != HttpMethod.Get || optionalWriteReceipt) && (int)response.StatusCode is not (307 or 308))
                     {
                         if (optionalWriteReceipt) throw new PlexWriteUncertainException("Plex 写入要求改变请求方式，已停止；请刷新清单确认结果");
                         throw new PlexApiException("Plex 服务器要求改变请求方式的重定向", response.StatusCode);

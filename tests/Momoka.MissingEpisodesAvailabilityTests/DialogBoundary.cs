@@ -10,6 +10,7 @@ public sealed partial class MissingEpisodesDialog
 {
     private readonly ListView List = new();
     private readonly TextBlock Summary = new();
+    private readonly FrameworkElement Filters = new();
     private readonly ToggleSwitch SpecialsSwitch = new();
     private readonly ToggleSwitch UnairedSwitch = new();
 

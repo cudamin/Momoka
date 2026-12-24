@@ -32,9 +32,10 @@ public sealed partial class LibraryPage
         && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex
         && ViewModel.Cards.Any(CanSelectCard);
 
+    // 「能不能开始多选」只看卡片来源与作用域；某张卡当前有没有可用的批量命令由批量菜单逐项过滤（见
+    // ProbeBatchCommands / OnBatchCommand）。Jellyfin 网页端 multiSelect 同样只看卡片本身，媒体库卡片、人物卡片也能进入多选态。
     private bool CanSelectCard(CardItem card) => !card.IsNavigation && card.Scope is { IsAvailable: true } source
-        && ItemBatch.Commands.Any(command => ItemBatch.Allowed(command, source,
-            new(card.Item, card.CollectionMembership), _actions?.MenuPermissionsFor(source) ?? default));
+        && source.Connection.Capabilities.SupportsBatchSelection;
 
     private void RefreshSelectionAvailability()
     {
