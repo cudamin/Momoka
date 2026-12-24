@@ -141,14 +141,17 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAtClientSizeAsync(page, width, 800);
                     var title = Get<TextBlock>(page, "LibraryTitle");
-                    Require(title.Visibility == Visibility.Visible && title.Text == page.ViewModel.Heading,
-                        $"左上角没有库名（{title.Text}）");
-                    var titleBox = title.TransformToVisual(page).TransformBounds(new(0, 0, title.ActualWidth, title.ActualHeight));
-                    Require(titleBox.Left >= -1 && titleBox.Left < page.ActualWidth / 2, "库名不在左上角");
+                    Require(page.ViewModel.IsLibraryDetailPage && title.Visibility == Visibility.Collapsed
+                        && title.Text == page.ViewModel.Heading,
+                        $"媒体库详情页仍显示页内库名（{title.Text}：{title.Visibility}）");
                     var surface = Get<Border>(page, "LibrarySectionsSurface");
                     var box = surface.TransformToVisual(page).TransformBounds(new(0, 0, surface.ActualWidth, surface.ActualHeight));
+                    var pageRoot = Get<Grid>(page, "PageRoot");
+                    var rootTop = pageRoot.TransformToVisual(page)
+                        .TransformBounds(new(0, 0, pageRoot.ActualWidth, pageRoot.ActualHeight)).Top;
+                    Require(Math.Abs(box.Top - rootTop - 12) <= 1.5,
+                        $"页内原库名与右侧空位没有整行收起（分类栏顶距 {box.Top - rootTop:0.#} DIP）");
                     Require(box.Left >= -1 && box.Right <= page.ActualWidth + 1, "分类栏被裁切");
-                    Require(box.Top >= titleBox.Bottom - 1, "分类栏没有落到库名下方");
                     Require(Math.Abs(box.Left + box.Width / 2 - page.ActualWidth / 2) <= 2, "分类栏没有居中");
                     foreach (var line in tabs.Children.OfType<ToggleButton>().GroupBy(tab =>
                         Math.Round(tab.TransformToVisual(page).TransformPoint(new(0, 0)).Y)))

@@ -44,6 +44,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 {
     private const string Category = "外壳";
     private const int BrowsePageCacheSize = 2;
+    private const string DefaultAppTitle = "Momoka";
 
     public FavoritesViewModel Favorites { get; } = new();
 
@@ -2399,9 +2400,23 @@ public sealed partial class ShellPage : UserControl, IShellActions
         }
         HomeButton.IsEnabled = homeEnabled;
         SyncTitleActions();
+        SyncAppTitle();
 
         ApplyChrome(ContentFrame.CanGoBack, ContentFrame.CanGoForward, _trail.Count);
         SyncSidebar();
+    }
+
+    /// <summary>
+    /// 侧栏模式标题栏左上角平时写应用名；媒体库详情页（包括从主页「最近添加」牌子进的同一页及其分区）
+    /// 把这一格换成当前库名，离开库页就换回「Momoka」。只认库根请求，搜索、全局收藏、主页某排和各类
+    /// 下钻页不改标题栏应用名，也不改变各自的页内标题规则。
+    /// </summary>
+    private void SyncAppTitle()
+    {
+        var title = ContentFrame.Content is LibraryPage { ViewModel.IsLibraryDetailPage: true } page
+            ? page.ViewModel.Heading
+            : DefaultAppTitle;
+        if (!string.Equals(AppTitleLabel.Text, title, StringComparison.Ordinal)) AppTitleLabel.Text = title;
     }
 
     /// <summary>

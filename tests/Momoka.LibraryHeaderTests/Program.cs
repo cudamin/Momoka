@@ -44,31 +44,70 @@ internal static class Program
                 Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
                 Assert.Equal(12d, page.LibraryNoticeBar.Margin.Top);
                 Assert.Equal("EgPageTitleStyle", page.LibraryTitle.Style!.Key);
+                Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
                 Assert.Equal(HorizontalAlignment.Left, page.ToolbarSurface.HorizontalAlignment);
             });
         foreach (var kind in new[] { MediaServerKind.FnNas, MediaServerKind.Plex })
-            Test($"{kind}继续观看恢复原来的页头规则", () =>
+            Test($"{kind}继续观看保持原有页头规则与工具栏对齐", () =>
             {
                 var page = new LibraryPage();
                 page.ViewModel.SourceServerKind = kind;
                 page.Apply(resume: true);
                 Assert.Equal(kind == MediaServerKind.FnNas ? 20d : 0d, page.EmbyContent.Margin.Top);
                 Assert.Equal("EgPageTitleStyle", page.LibraryTitle.Style!.Key);
+                Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
                 Assert.Equal(kind == MediaServerKind.FnNas ? 0d : 20d, page.PageRoot.RowSpacing);
-                Assert.Equal(HorizontalAlignment.Left, page.ToolbarSurface.HorizontalAlignment);
+                Assert.Equal(kind == MediaServerKind.FnNas ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+                    page.ToolbarSurface.HorizontalAlignment);
             });
-        Test("Emby和Jellyfin普通库恢复20DIP间距并保持居中", () =>
+        Test("Emby和Jellyfin媒体库详情页收起页内标题，分区与工具栏保持20DIP与居中", () =>
         {
             foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
             {
                 var page = new LibraryPage();
                 page.ViewModel.SourceServerKind = kind;
                 page.ViewModel.IsSectionLibrary = true;
+                page.ViewModel.IsLibraryDetailPage = true;
                 page.Apply();
+                Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+                Assert.Equal(0d, page.HeaderLayout.RowSpacing);
+                Assert.Equal(12d, page.LibrarySectionsSurface.Margin.Top);
+                Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
                 Assert.Equal(20d, page.EmbyContent.Margin.Top);
                 Assert.Equal(HorizontalAlignment.Center, page.LibrarySectionsSurface.HorizontalAlignment);
                 Assert.Equal(HorizontalAlignment.Center, page.ToolbarSurface.HorizontalAlignment);
                 Assert.True(page.Toolbar.CenterRows);
+            }
+        });
+        Test("非分区媒体库详情页（如Emby家庭视频）同样收起标题且不残留20DIP行距", () =>
+        {
+            var page = new LibraryPage();
+            page.ViewModel.SourceServerKind = MediaServerKind.Emby;
+            page.ViewModel.IsLibraryDetailPage = true;
+            page.Apply();
+            Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+            Assert.Equal(0d, page.PageRoot.RowSpacing);
+            Assert.Equal(0d, page.HeaderGrid.RowSpacing);
+            Assert.Equal(0d, page.HeaderLayout.RowSpacing);
+            Assert.Equal(1, page.ToolbarSurface.Row);
+            Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
+            Assert.Equal(20d, page.EmbyContent.Margin.Top);
+            Assert.Equal(20d, page.PageRoot.Margin.Top);
+        });
+        Test("飞牛与Jellyfin列表库根同样只留标题栏库名，工具栏直接落第一行", () =>
+        {
+            foreach (var kind in new[] { MediaServerKind.FnNas, MediaServerKind.Jellyfin })
+            {
+                var page = new LibraryPage();
+                page.ViewModel.SourceServerKind = kind;
+                page.ViewModel.UsesListLayoutPage = kind == MediaServerKind.Jellyfin;
+                page.ViewModel.IsLibraryDetailPage = true;
+                page.Apply();
+                Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+                Assert.Equal(0d, page.HeaderLayout.RowSpacing);
+                Assert.Equal(1, page.ToolbarSurface.Row);
+                Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
+                Assert.Equal(20d, page.EmbyContent.Margin.Top);
             }
         });
         Test("收藏与预告恢复原有4DIP外层行距", () =>
@@ -77,9 +116,11 @@ internal static class Program
             {
                 var page = new LibraryPage();
                 page.ViewModel.IsSectionLibrary = true;
+                page.ViewModel.IsLibraryDetailPage = true;
                 page.ViewModel.IsFavoritesPage = !upcoming;
                 page.ViewModel.IsUpcomingPage = upcoming;
                 page.Apply();
+                Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
                 Assert.Equal(4d, page.PageRoot.RowSpacing);
                 Assert.Equal(12d, page.HeaderLayout.RowSpacing);
                 Assert.Equal(0d, page.EmbyContent.Margin.Top);
@@ -89,12 +130,18 @@ internal static class Program
         {
             var page = new LibraryPage();
             page.Apply(resume: true);
+            Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
             page.Apply();
-            Assert.Equal(20d, page.PageRoot.RowSpacing);
-            Assert.Equal(16d, page.HeaderGrid.RowSpacing);
-            Assert.Equal(0d, page.EmbyContent.Margin.Top);
+            page.ViewModel.IsLibraryDetailPage = true;
+            page.Apply();
+            Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
+            Assert.Equal(0d, page.PageRoot.RowSpacing);
+            Assert.Equal(0d, page.HeaderGrid.RowSpacing);
+            Assert.Equal(20d, page.EmbyContent.Margin.Top);
             Assert.Equal("EgPageTitleStyle", page.LibraryTitle.Style!.Key);
+            page.ViewModel.IsLibraryDetailPage = false;
             page.Apply(resume: true);
+            Assert.Equal(Visibility.Visible, page.LibraryTitle.Visibility);
             Assert.Equal(28d, page.EmbyContent.Margin.Top);
             Assert.Equal("EgPageTitleStyle", page.LibraryTitle.Style!.Key);
         });

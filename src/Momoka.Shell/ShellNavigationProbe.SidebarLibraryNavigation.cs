@@ -140,10 +140,13 @@ internal sealed partial class ShellNavigationProbe
             Require(secondPlaceholders.Visibility == Visibility.Collapsed && !Descendants(secondPlaceholders).OfType<Shimmer>().Any(),
                 "乙库列表回来后仍显示临时占位封面");
             var secondTitle = Get<TextBlock>(secondPage, "LibraryTitle");
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
             Require(ReferenceEquals(sidebar.SelectedItem, secondItem) && Equals(shell.CurrentTag, secondItem.Tag)
-                && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Visible && secondTitle.ActualHeight > 0
+                && secondPage.ViewModel.IsLibraryDetailPage
+                && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Collapsed
+                && appTitle.Text == secondLibrary.Name && appTitle.Visibility == Visibility.Visible
                 && secondPage.ViewModel.Cards.Select(card => card.Item.Id).SequenceEqual(secondFilms.Select(film => film.Id)),
-                "甲库的迟到响应覆盖了乙库标题、选中项或列表");
+                "甲库的迟到响应覆盖了乙库标题、选中项或列表，或标题栏未换成库名／页内仍重复库名");
 
             var shownCards = secondFilms.Select(film =>
             {
@@ -166,6 +169,7 @@ internal sealed partial class ShellNavigationProbe
             SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
             await UntilAsync(() => shell.Pages.Content is HomePage);
             await LayoutAsync((FrameworkElement)shell.Pages.Content);
+            Require(Get<TextBlock>(shell, "AppTitleLabel").Text == "Momoka", "离开媒体库回主页后标题栏没有恢复应用名");
             var warmFirstFrame = Pending<int>();
             void MeasureWarmFirstFrame(object? sender, object args)
             {
@@ -279,6 +283,24 @@ internal sealed partial class ShellNavigationProbe
                     "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
             }
             await SaveProbeScreenAsync("sidebar-grid-settled-screen.png");
+
+            // 主页「最近添加 · 库名」牌子与库卡片共用 TryOpenLibrary；从这里进乙库，标题栏同样换成库名，
+            // 页内标题行收起；回主页后换回应用名。先于海报图层检查执行，避免无关的悬停回归挡住本次标题栏断言。
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage { IsLoaded: true });
+            Require(shell.TryOpenLibrary(secondLibrary.Id, null), "从主页无法重新打开乙库");
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } && shell.Pages.Opacity == 1);
+            await LayoutAsync(shell);
+            var recentPage = (LibraryPage)shell.Pages.Content;
+            Require(recentPage.ViewModel.IsLibraryDetailPage
+                && Get<TextBlock>(recentPage, "LibraryTitle").Visibility == Visibility.Collapsed
+                && Get<TextBlock>(shell, "AppTitleLabel").Text == secondLibrary.Name,
+                "从主页「最近添加」牌子进入媒体库后，标题栏没有换成库名或页内仍重复库名");
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage { IsLoaded: true });
+            await LayoutAsync(shell);
+            Require(Get<TextBlock>(shell, "AppTitleLabel").Text == "Momoka", "从媒体库返回主页后标题栏没有恢复应用名");
+
             await CheckPosterLayersAsync(fixture, posterBytes);
 
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),

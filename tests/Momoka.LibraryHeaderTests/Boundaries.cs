@@ -22,7 +22,10 @@ namespace Microsoft.UI.Xaml
         public void AddHandler(object routed, Delegate handler, bool handledEventsToo) => _handlers.Add((routed, handler));
         public void RemoveHandler(object routed, Delegate handler) => _handlers.RemoveAll(item => item.Event == routed && item.Handler.Equals(handler));
     }
-    public readonly record struct CornerRadius(double Value);
+    public readonly record struct CornerRadius(double Value)
+    {
+        public CornerRadius(double topLeft, double topRight, double bottomRight, double bottomLeft) : this(topLeft) { }
+    }
     public sealed class SizeChangedEventArgs(double height) : EventArgs
     {
         public (double Width, double Height) NewSize => (30, height);
@@ -61,7 +64,8 @@ namespace Microsoft.UI.Xaml
         {
             ["EgPageMargin"] = new Thickness(32, 28, 32, 28),
             ["EgSectionTitleStyle"] = new Style("EgSectionTitleStyle"),
-            ["EgPageTitleStyle"] = new Style("EgPageTitleStyle")
+            ["EgPageTitleStyle"] = new Style("EgPageTitleStyle"),
+            ["EgSegmentedTrackCornerRadius"] = new CornerRadius(16, 16, 16, 16)
         };
     }
 }
@@ -140,7 +144,7 @@ namespace Momoka.Shell.Views
     public sealed class HeaderViewModel
     {
         public string SearchText { get; set; } = "";
-        public bool IsSectionLibrary, IsFolderDrillDown, UsesListLayoutPage, IsUpcomingPage, IsFavoritesPage;
+        public bool IsSectionLibrary, IsFolderDrillDown, UsesListLayoutPage, IsUpcomingPage, IsFavoritesPage, IsLibraryDetailPage;
         public Momoka.Emby.MediaServerKind SourceServerKind { get; set; }
         public bool UsesNativeLayout => SourceServerKind == Momoka.Emby.MediaServerKind.FnNas;
         public bool UsesListLayout => SourceServerKind == Momoka.Emby.MediaServerKind.Jellyfin;
@@ -219,6 +223,7 @@ namespace Momoka.Shell.Views
         public FrameworkElement EmbyContent { get; } = new();
         public FrameworkElement LibraryNoticeBar { get; } = new();
         public FrameworkElement LibraryTitle { get; } = new();
+        public FrameworkElement SortButton { get; } = new();
         public FrameworkElement SearchSurface { get; } = new();
         public FrameworkElement SearchEntry { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
