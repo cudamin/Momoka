@@ -172,6 +172,8 @@ public sealed partial class LibrarySettingsPanel : UserControl
             var label = new TextBlock
             {
                 Text = info.Label,
+                // 与本面板的分组标题、字段标签对齐在同一条左边线上（标题与标签都留 2）。
+                Margin = new Thickness(2, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
             if (Application.Current.Resources.TryGetValue("EgBodyStyle", out var body) && body is Style bodyStyle)

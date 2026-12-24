@@ -61,44 +61,14 @@
             <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
         </Style>
 
-        <!-- 飞牛筛选面板上的一个可选值。底仍是 ToggleButton 原生模板（选中、焦点、Automation 都跟着系统走），
-             只在 FnNasFilterPanel.Resources 里接住强调柔光底、1px 边线与强调色文字，不污染页面上别处的开关。 -->
-        <Style x:Key="FnNasFilterChoiceStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-            <Setter Property="MinHeight" Value="30" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgPill30CornerRadius}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-            <Setter Property="UseSystemFocusVisuals" Value="True" />
-        </Style>
-
-        <!-- 排序与布局浮层共用同一套原生浮层外观：保留系统实心浮层与 8px 圆角，只统一内边距和行反馈。 -->
-        <Style x:Key="FnNasMenuFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-            <Setter Property="Padding" Value="6" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MaxWidth" Value="280" />
-            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
-            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
-        </Style>
-        <Style x:Key="FnNasMenuRowStyle" TargetType="ListViewItem">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="UseSystemFocusVisuals" Value="True" />
-        </Style>
+        <!-- 飞牛筛选面板上的一个可选值与模态筛选面板的胶囊共用 EgFilterChoiceStyle（Styles.xaml）；选中态由
+             FnNasFilterPanel.Resources 合入的 Theme/OptionSelection.xaml 给出，与 FilterPanel 是同一份字典。 -->
 
         <DataTemplate x:Key="FnNasLayoutEntryTemplate" x:DataType="local:LayoutEntry">
             <StackPanel>
-                <Border Height="1" Margin="4,3,4,4" Background="{ThemeResource EgBorderBrush}"
-                    Visibility="{x:Bind DividerVisibility}" />
+                <Border Style="{StaticResource EgMenuDividerStyle}" Visibility="{x:Bind DividerVisibility}" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
-                    <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
-                        Foreground="{ThemeResource EgAccentBrush}"
-                        Visibility="{x:Bind CheckVisibility}" />
+                    <FontIcon Style="{StaticResource EgMenuCheckIconStyle}" Visibility="{x:Bind CheckVisibility}" />
                     <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind Label}" VerticalAlignment="Center" />
                 </StackPanel>
             </StackPanel>
@@ -107,8 +77,7 @@
         <!-- 收藏页的账号筛选：第一行「全部账号」，其余每行一个在线来源。 -->
         <DataTemplate x:Key="FavoriteAccountEntryTemplate" x:DataType="vm:FavoriteAccountEntry">
             <Grid ColumnSpacing="8" MinWidth="168" ColumnDefinitions="18,*">
-                <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
-                    VerticalAlignment="Center" Visibility="{x:Bind CheckVisibility}" />
+                <FontIcon Style="{StaticResource EgMenuCheckIconStyle}" Visibility="{x:Bind CheckVisibility}" />
                 <TextBlock Grid.Column="1" Style="{StaticResource EgBodyStyle}" Text="{x:Bind Label}"
                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
@@ -505,7 +474,8 @@
                                 <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
                             </StackPanel>
                             <Button.Flyout>
-                                <Flyout x:Name="FavoriteAccountMenu" Placement="Bottom" Opening="OnFavoriteAccountMenuOpening">
+                                <Flyout x:Name="FavoriteAccountMenu" Placement="Bottom" Opening="OnFavoriteAccountMenuOpening"
+                                    FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                                     <ListView
                                         x:Name="FavoriteAccountList"
                                         Width="240"
@@ -513,15 +483,8 @@
                                         SelectionMode="None"
                                         IsItemClickEnabled="True"
                                         ItemClick="OnFavoriteAccountItemClick"
-                                        ItemTemplate="{StaticResource FavoriteAccountEntryTemplate}">
-                                        <ListView.ItemContainerStyle>
-                                            <Style TargetType="ListViewItem">
-                                                <Setter Property="MinHeight" Value="36" />
-                                                <Setter Property="Padding" Value="10,0" />
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            </Style>
-                                        </ListView.ItemContainerStyle>
-                                    </ListView>
+                                        ItemContainerStyle="{StaticResource EgMenuRowStyle}"
+                                        ItemTemplate="{StaticResource FavoriteAccountEntryTemplate}" />
                                 </Flyout>
                             </Button.Flyout>
                         </Button>
@@ -581,7 +544,7 @@
                                          用 ListView 而不是 MenuFlyout：MenuFlyoutItem 画不出「右端还有一个可点的
                                          箭头」这一格。 -->
                                     <Flyout x:Name="SortMenu" Opening="OnSortMenuOpening" Placement="Bottom"
-                                        FlyoutPresenterStyle="{StaticResource FnNasMenuFlyoutPresenterStyle}">
+                                        FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                                         <ListView x:Uid="LibraryPage_SortList"
                                             x:Name="SortList"
                                             x:FieldModifier="internal"
@@ -589,16 +552,13 @@
                                             IsItemClickEnabled="True"
                                             ItemClick="OnSortItemClick"
                                             SelectionMode="None"
-                                            ItemContainerStyle="{StaticResource FnNasMenuRowStyle}"
+                                            ItemContainerStyle="{StaticResource EgMenuRowStyle}"
                                             Width="200">
                                             <ListView.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:SortEntry">
                                                     <Grid ColumnSpacing="8" MinWidth="168" ColumnDefinitions="18,*,Auto">
                                                         <FontIcon
-                                                            FontSize="{StaticResource EgCaptionFontSize}"
-                                                            Foreground="{ThemeResource EgAccentBrush}"
-                                                            Glyph="&#xE73E;"
-                                                            VerticalAlignment="Center"
+                                                            Style="{StaticResource EgMenuCheckIconStyle}"
                                                             Visibility="{x:Bind CheckVisibility}" />
                                                         <TextBlock
                                                             Grid.Column="1"
@@ -629,7 +589,7 @@
                             <Button x:Name="FnNasSortDirectionButton" Grid.Column="1" Style="{StaticResource EgLibraryPillStyle}"
                                 Visibility="{x:Bind ViewModel.FnNasSortDirectionVisibility, Mode=OneWay}"
                                 Width="32" Padding="0" HorizontalContentAlignment="Center"
-                                CornerRadius="0,16,16,0"
+                                CornerRadius="{StaticResource EgSegmentedTailCornerRadius}"
                                 BorderBrush="{ThemeResource EgBorderStrongBrush}" BorderThickness="1,0,0,0"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.SortTooltip, Mode=OneWay}"
                                 AutomationProperties.Name="{x:Bind ViewModel.SortTooltip, Mode=OneWay}"
@@ -679,21 +639,16 @@
                                  U+22EE 在 Segoe UI Symbol 里正是那一颗。 -->
                             <FontIcon FontSize="14" FontFamily="Segoe UI Symbol" Glyph="&#x22EE;" />
                             <Button.Flyout>
-                                <Flyout x:Name="JellyfinMoreMenu" Placement="Bottom" Opening="OnJellyfinMoreMenuOpening">
+                                <Flyout x:Name="JellyfinMoreMenu" Placement="Bottom" Opening="OnJellyfinMoreMenuOpening"
+                                    FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                                     <StackPanel Width="200" Spacing="4">
-                                        <TextBlock x:Uid="LibraryPage_Localization10" Text="图片类型" Style="{StaticResource EgDataStyle}"
-                                            Margin="10,6,10,2" />
+                                        <TextBlock x:Uid="LibraryPage_Localization10" Text="图片类型" Style="{StaticResource EgMenuSectionHeaderStyle}" />
                                         <ListView x:Name="JellyfinImageTypeList" Width="200" SelectionMode="None"
                                             IsItemClickEnabled="True" ItemClick="OnJellyfinImageTypeItemClick"
-                                            ItemTemplate="{StaticResource FnNasLayoutEntryTemplate}">
-                                            <ListView.ItemContainerStyle>
-                                                <Style TargetType="ListViewItem">
-                                                    <Setter Property="MinHeight" Value="36" />
-                                                    <Setter Property="Padding" Value="10,0" />
-                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                                </Style>
-                                            </ListView.ItemContainerStyle>
-                                        </ListView>
+                                            ItemContainerStyle="{StaticResource EgMenuRowStyle}"
+                                            ItemTemplate="{StaticResource FnNasLayoutEntryTemplate}" />
+                                        <!-- 图片类型是「选一个」，显示标题是「开或关」：两件事之间一根发丝线。 -->
+                                        <Border Style="{StaticResource EgMenuDividerStyle}" />
                                         <CheckBox x:Uid="LibraryPage_JellyfinShowTitleCheck" x:Name="JellyfinShowTitleCheck" Content="显示标题"
                                             Margin="10,4,10,8" AutomationProperties.Name="显示标题"
                                             Click="OnJellyfinShowTitleClicked" />
@@ -713,10 +668,10 @@
                             <Button.Flyout>
                                 <!-- 与排序菜单同一种浮层：MenuFlyout 在这颗键上会算错锚点、翻到工具栏上面去。 -->
                                 <Flyout x:Name="FnNasLayoutMenu" Placement="Bottom" Opening="OnFnNasLayoutMenuOpening"
-                                    FlyoutPresenterStyle="{StaticResource FnNasMenuFlyoutPresenterStyle}">
+                                    FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                                     <ListView x:Name="FnNasLayoutList" Width="186" SelectionMode="None"
                                         IsItemClickEnabled="True" ItemClick="OnFnNasLayoutItemClick"
-                                        ItemContainerStyle="{StaticResource FnNasMenuRowStyle}"
+                                        ItemContainerStyle="{StaticResource EgMenuRowStyle}"
                                         ItemTemplate="{StaticResource FnNasLayoutEntryTemplate}" />
                                 </Flyout>
                             </Button.Flyout>
@@ -733,18 +688,12 @@
                                 <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
                             </StackPanel>
                             <Button.Flyout>
-                                <Flyout x:Name="JellyfinLayoutMenu" Placement="Bottom" Opening="OnJellyfinLayoutMenuOpening">
+                                <Flyout x:Name="JellyfinLayoutMenu" Placement="Bottom" Opening="OnJellyfinLayoutMenuOpening"
+                                    FlyoutPresenterStyle="{StaticResource EgMenuFlyoutPresenterStyle}">
                                     <ListView x:Name="JellyfinLayoutList" Width="190" SelectionMode="None"
                                         IsItemClickEnabled="True" ItemClick="OnJellyfinLayoutItemClick"
-                                        ItemTemplate="{StaticResource FnNasLayoutEntryTemplate}">
-                                        <ListView.ItemContainerStyle>
-                                            <Style TargetType="ListViewItem">
-                                                <Setter Property="MinHeight" Value="36" />
-                                                <Setter Property="Padding" Value="10,0" />
-                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                            </Style>
-                                        </ListView.ItemContainerStyle>
-                                    </ListView>
+                                        ItemContainerStyle="{StaticResource EgMenuRowStyle}"
+                                        ItemTemplate="{StaticResource FnNasLayoutEntryTemplate}" />
                                 </Flyout>
                             </Button.Flyout>
                         </Button>
@@ -828,59 +777,11 @@
                 local:VisibilityReveal.IsEnabled="True">
                 <Border.Resources>
                     <ResourceDictionary>
-                        <!-- 选中态：强调柔光底 + 1px 强调边线 + 强调色文字。只接在飞牛筛选面板这一层，
-                             不把 ToggleButton 主题写进 Page.Resources，避免影响 Emby/Jellyfin 共用页面。 -->
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Dark">
-                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentMutedBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentMutedBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextDimBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentMutedBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentMutedBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextDimBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
-                            </ResourceDictionary>
-                            <!-- 高对比度：选中态显式回退到系统 Highlight / HighlightText，不让柔光底映射成窗口底色。
-                                 未选中的各键不覆盖，继续用平台高对比度默认值。 -->
-                            <ResourceDictionary x:Key="HighContrast">
-                                <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonBorderBrushChecked" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonBorderBrushCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                            </ResourceDictionary>
-                        </ResourceDictionary.ThemeDictionaries>
+                        <!-- 选中态与模态筛选面板是同一份字典（Theme/OptionSelection.xaml）：柔光底 + 强调描边 + 强调字。
+                             只合在飞牛筛选面板这一层，不把 ToggleButton 主题写进 Page.Resources，避免影响 Emby/Jellyfin 共用页面。 -->
+                        <ResourceDictionary.MergedDictionaries>
+                            <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+                        </ResourceDictionary.MergedDictionaries>
                     </ResourceDictionary>
                 </Border.Resources>
                 <StackPanel Spacing="12">
@@ -901,14 +802,14 @@
                                     <ItemsControl Grid.Column="1" ItemsSource="{x:Bind Choices}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <local:WrapRow Spacing="6" RowSpacing="6" />
+                                                <local:WrapRow Spacing="8" RowSpacing="8" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:FnNasFilterChoice">
                                                 <ToggleButton Content="{x:Bind Label}"
                                                     IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                                    Style="{StaticResource FnNasFilterChoiceStyle}" />
+                                                    Style="{StaticResource EgFilterChoiceStyle}" />
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -921,12 +822,16 @@
                         Command="{x:Bind ViewModel.ClearFiltersCommand}" Padding="4,2,4,2" />
                 </StackPanel>
             </Border>
-            <Border x:Name="PlexFilterPanel" Grid.Row="2" Margin="0,0,0,4" Padding="16,12"
+            <!-- Plex 行内筛选：与飞牛那一块同一套外框（同一层亚克力卡片、12 圆角、20,16 内边距、12 间距、
+                 宽度封顶居中，见 ApplyHeaderLayout）；标签保持 Plex 网页端「标题在上」的摆法，
+                 下拉的条目行接同一套 EgSelectionItemStyle。 -->
+            <Border x:Name="PlexFilterPanel" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,0,0,4" Padding="20,16"
+                HorizontalAlignment="Center"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1"
-                CornerRadius="{StaticResource EgSearchCornerRadius}"
+                CornerRadius="{StaticResource EgPickerCornerRadius}"
                 Visibility="{x:Bind ViewModel.PlexFilterVisibility, Mode=OneWay}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="12">
                     <Grid>
                         <TextBlock x:Uid="LibraryPage_Localization14" Text="筛选" Style="{StaticResource EgSubheadStyle}" VerticalAlignment="Center" />
                         <HyperlinkButton x:Uid="LibraryPage_PlexFilterCollapse" x:Name="PlexFilterCollapse" Content="收起" HorizontalAlignment="Right"
@@ -934,6 +839,7 @@
                     </Grid>
                     <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.PlexFilterLoadingVisibility, Mode=OneWay}" />
                     <ComboBox x:Uid="LibraryPage_PlexTypePicker" x:Name="PlexTypePicker" Header="媒体类型" HorizontalAlignment="Stretch"
+                        ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                         Visibility="{x:Bind ViewModel.PlexTypeVisibility, Mode=OneWay}"
                         ItemsSource="{x:Bind ViewModel.PlexTypes, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.PlexSelectedType, Mode=TwoWay}">
@@ -944,8 +850,9 @@
                     <ItemsControl x:Name="PlexFilterRowsList" ItemsSource="{x:Bind ViewModel.PlexFilterRows, Mode=OneWay}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:PlexFilterRow">
-                                <ComboBox x:Name="PlexFilterPicker" Header="{x:Bind Label}" Margin="0,0,0,8"
+                                <ComboBox x:Name="PlexFilterPicker" Header="{x:Bind Label}"
                                     HorizontalAlignment="Stretch" ItemsSource="{x:Bind Options, Mode=OneWay}"
+                                    ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                                     SelectedItem="{x:Bind SelectedOption, Mode=TwoWay}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PlexFilterChoice"><TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" /></DataTemplate>
@@ -958,7 +865,8 @@
                         <TextBlock Text="{x:Bind ViewModel.PlexFilterError, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
                         <HyperlinkButton x:Uid="LibraryPage_PlexFilterRetry" x:Name="PlexFilterRetry" Content="重试" HorizontalAlignment="Left" Click="OnPlexFilterRetryClicked" />
                     </StackPanel>
-                    <HyperlinkButton x:Uid="LibraryPage_PlexFilterClear" x:Name="PlexFilterClear" Content="清除筛选" HorizontalAlignment="Left" Click="OnPlexFilterClearClicked" />
+                    <HyperlinkButton x:Uid="LibraryPage_PlexFilterClear" x:Name="PlexFilterClear" Content="清除筛选" HorizontalAlignment="Left"
+                        Padding="4,2,4,2" Click="OnPlexFilterClearClicked" />
                 </StackPanel>
             </Border>
         </Grid>

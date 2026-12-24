@@ -7,8 +7,8 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
-    /// <summary>宽屏下飞牛筛选面板的限宽；与居中工具栏同轴，窄窗回落为可用宽度。</summary>
-    private const double FnNasFilterPanelMaxWidth = 1040;
+    /// <summary>宽屏下飞牛与 Plex 行内筛选面板的限宽；与居中工具栏同轴，窄窗回落为可用宽度。</summary>
+    private const double InlineFilterPanelMaxWidth = 1040;
 
     private void ApplyAlphaResize()
     {
@@ -82,9 +82,9 @@ public sealed partial class LibraryPage
         ToolbarSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryBrowseGroup.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryFilterChips.Margin = headerByMargin ? new Thickness(0, 16, 0, 0) : new Thickness(0);
-        // 飞牛的筛选面板也在头部那一列里，但它有自己的 4 像素下边距；展开时补 16 上边距，
+        // 飞牛与 Plex 的行内筛选面板也在头部那一列里，各有自己的 4 像素下边距；展开时补 16 上边距，
         // 收起时整行不占位置。
-        FnNasFilterPanel.Margin = headerByMargin ? new Thickness(0, 16, 0, 4) : new Thickness(0, 0, 0, 4);
+        FnNasFilterPanel.Margin = PlexFilterPanel.Margin = headerByMargin ? new Thickness(0, 16, 0, 4) : new Thickness(0, 0, 0, 4);
         // 搜索页没有标题和外卡；间距放在可见内容上，收起状态行不会留下空槽。
         var searchGap = search ? new Thickness(0, 8, 0, 0) : new Thickness(0);
         var contentMargin = headerByMargin ? contentGap : searchGap;
@@ -121,8 +121,8 @@ public sealed partial class LibraryPage
         Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNas ? 1 : sectionLibrary ? 2 : 1);
         LibraryTitle.MaxWidth = width;
         ToolbarSurface.MaxWidth = width;
-        // 筛选面板与居中工具栏同轴：宽屏限宽 1040 居中，窄窗铺满可用宽度。
-        FnNasFilterPanel.Width = Math.Min(FnNasFilterPanelMaxWidth, width);
+        // 两块行内筛选面板与居中工具栏同轴：宽屏限宽 1040 居中，窄窗铺满可用宽度。
+        FnNasFilterPanel.Width = PlexFilterPanel.Width = Math.Min(InlineFilterPanelMaxWidth, width);
         if (!search) return;
 
         var formWidth = Math.Min(900, width);

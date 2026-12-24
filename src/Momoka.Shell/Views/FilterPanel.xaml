@@ -9,7 +9,8 @@
   面板自己铺一层实底：它盖在卡片墙上，浮层默认是亚克力的，底下的海报会透上来。网页端这块也是个模态框。
 
   Jellyfin 10.10（FilterPanelViewModel.Compact）在同一份数据模板上走紧凑版式：布尔组是胶囊 ToggleButton
-  折行、值列表是双列 CheckBox、组间 20 留白（不画分隔线）、固定底栏；Emby 仍走原样式的单列复选框与底部清除链接。
+  折行、值列表是双列 CheckBox、固定底栏；Emby 仍走原样式的单列复选框与底部清除链接。两版的差别只在形态
+  （胶囊/复选、单列/双列、底栏/正文末尾的清除），圆角、底色、字号、内边距与行距是同一套 Token。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.FilterPanel"
@@ -23,85 +24,33 @@
     <UserControl.Resources>
         <ResourceDictionary>
 
-        <!-- Jellyfin 胶囊 ToggleButton 的选中态；只在 FilterPanel 内生效，不污染其他页面的开关。
-             对比度模式留空，沿用系统高亮/禁用刷子。 -->
-        <ResourceDictionary.ThemeDictionaries>
-            <ResourceDictionary x:Key="Dark">
-                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="EgSurfaceAltBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="EgBorderBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
-            </ResourceDictionary>
-            <ResourceDictionary x:Key="Light">
-                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="EgSurfaceAltBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="EgBorderBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="EgBorderStrongBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="EgBorderStrongBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="EgAccentBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
-            </ResourceDictionary>
-            <ResourceDictionary x:Key="HighContrast" />
-        </ResourceDictionary.ThemeDictionaries>
+        <!-- 面板里所有可选项的选中态（胶囊与复选框）走同一份字典：柔光底 + 强调描边 + 强调色字/勾。
+             只在这一层生效，不污染其他页面的开关；对比度模式由字典自己回退系统高亮。 -->
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+        </ResourceDictionary.MergedDictionaries>
 
-        <!-- 一行控件的标签。比正文小一档、比背景亮一档：它是控件的名字，不是一段话。 -->
-        <Style x:Key="EgFilterLabelStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-            <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
-            <Setter Property="Margin" Value="2,0,0,6" />
-        </Style>
-
-        <!-- 功能 / 元数据 / 缺少元数据。比行标签重一档、大一点，上面留出比行距更宽的一段空白，
-             读起来是「下一组从这里开始」，而不是「又一行」。 -->
-        <Style x:Key="EgFilterHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubheadStyle}">
-            <Setter Property="Margin" Value="2,16,0,2" />
-        </Style>
-
-        <!-- 可勾选的下拉：合起来是一颗和 ComboBox 同高同宽的键，右边一个向下的小箭头。 -->
+        <!-- 可勾选的下拉：和同一面板里的 ComboBox 穿同一套衣服（圆角、底、边线、字号、箭头），只是展开的是多选浮层。
+             悬停与按下的底和边线由实例自己的 Button.Resources 指到 ComboBox 的同几个键（见下面那颗键）。 -->
         <Style x:Key="EgFilterPickerStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Height" Value="32" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+            <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ComboBoxBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
         </Style>
 
+        <!-- 多选值浮层：与同一面板里 ComboBox 的展开面同一支底（ComboBoxDropDownBackground）。以前接的是
+             LayerFillColorDefaultBrush（深色下近乎窗口底色），浮在面板上发黑、和面板脱节。 -->
         <Style x:Key="EgFilterFlyoutStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
             <Setter Property="Padding" Value="4" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MaxWidth" Value="Infinity" />
-            <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+            <Setter Property="Background" Value="{ThemeResource ComboBoxDropDownBackground}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ComboBoxDropDownBorderBrush}" />
             <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         </Style>
 
@@ -127,19 +76,6 @@
             <Setter Property="MinWidth" Value="0" />
         </Style>
 
-        <!-- Jellyfin 布尔组胶囊：36 高、18 圆角、1px 边线，选中态由上面的 ToggleButton 主题资源给出。 -->
-        <Style x:Key="EgFilterPillStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-            <Setter Property="Height" Value="36" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="14,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
         <Style x:Key="EgFilterDoneButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogPrimaryButtonStyle}">
             <Setter Property="Height" Value="36" />
             <Setter Property="MinHeight" Value="36" />
@@ -147,21 +83,19 @@
             <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
         </Style>
 
-        <Style x:Key="EgFilterValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-        </Style>
-
         <local:FilterSectionTemplates x:Key="EgFilterRows">
 
-            <!-- 下拉：标签在上，控件占满一行。 -->
+            <!-- 下拉：标签在上，控件占满一行。与可勾选的下拉同高（ControlHeight），展开的条目也接同一套行样式。 -->
             <local:FilterSectionTemplates.Select>
                 <DataTemplate x:DataType="vm:FilterSelectRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
+                        <TextBlock Style="{StaticResource EgPanelGroupHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
+                        <TextBlock Style="{StaticResource EgPanelFieldLabelStyle}" Text="{x:Bind Label}" />
                         <ComboBox
                             AutomationProperties.Name="{x:Bind Label}"
+                            Height="{x:Bind ControlHeight}"
                             HorizontalAlignment="Stretch"
+                            ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                             ItemsSource="{x:Bind Choices}"
                             SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" />
                     </StackPanel>
@@ -172,9 +106,9 @@
             <local:FilterSectionTemplates.Switch>
                 <DataTemplate x:DataType="vm:FilterSwitchRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
+                        <TextBlock Style="{StaticResource EgPanelGroupHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
                         <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
-                            <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="2,0,0,0" Text="{x:Bind Label}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource EgPanelFieldLabelStyle}" Margin="2,0,0,0" Text="{x:Bind Label}" VerticalAlignment="Center" />
                             <ToggleSwitch
                                 Grid.Column="1"
                                 AutomationProperties.Name="{x:Bind Label}"
@@ -191,13 +125,34 @@
             <local:FilterSectionTemplates.Values>
                 <DataTemplate x:DataType="vm:FilterValuesRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
+                        <TextBlock Style="{StaticResource EgPanelGroupHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
+                        <TextBlock Style="{StaticResource EgPanelFieldLabelStyle}" Text="{x:Bind Label}" />
                         <Button
                             AutomationProperties.Name="{x:Bind Label}"
                             Height="{x:Bind PickerHeight}"
                             Style="{StaticResource EgFilterPickerStyle}"
                             ToolTipService.ToolTip="{x:Bind Summary, Mode=OneWay}">
+                            <Button.Resources>
+                                <!-- 悬停与按下指到 ComboBox 的同几个键：同一面板里两种下拉的手感才一样。
+                                     只接在这颗键上，面板里别的按钮（关闭、完成）不受影响。 -->
+                                <ResourceDictionary>
+                                    <ResourceDictionary.ThemeDictionaries>
+                                        <ResourceDictionary x:Key="Dark">
+                                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+                                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="ComboBoxBackgroundPressed" />
+                                            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="ComboBoxBorderBrushPointerOver" />
+                                            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="ComboBoxBorderBrushPressed" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="Light">
+                                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="ComboBoxBackgroundPointerOver" />
+                                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="ComboBoxBackgroundPressed" />
+                                            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="ComboBoxBorderBrushPointerOver" />
+                                            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="ComboBoxBorderBrushPressed" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="HighContrast" />
+                                    </ResourceDictionary.ThemeDictionaries>
+                                </ResourceDictionary>
+                            </Button.Resources>
                             <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto">
                                 <TextBlock
                                     Text="{x:Bind Summary, Mode=OneWay}"
@@ -205,7 +160,7 @@
                                     VerticalAlignment="Center" />
                                 <FontIcon
                                     Grid.Column="1"
-                                    FontSize="{StaticResource EgEyebrowFontSize}"
+                                    FontSize="{StaticResource EgCaptionFontSize}"
                                     Glyph="&#xE70D;"
                                     VerticalAlignment="Center" />
                             </Grid>
@@ -218,40 +173,18 @@
                                     Closed="OnValuesClosed">
                                     <Grid x:Name="FilterValuesSurface" MaxHeight="368" RowDefinitions="*,Auto">
                                         <Grid.Resources>
-                                            <!-- Popup content has no visual parent in FilterPanel. Keep the
-                                                 platform checkbox state brushes on the actual popup root. -->
+                                            <!-- Popup content has no visual parent in FilterPanel. Merge the same
+                                                 selection dictionary on the actual popup root. -->
                                             <ResourceDictionary>
-                                                <ResourceDictionary.ThemeDictionaries>
-                                                    <ResourceDictionary x:Key="Dark">
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="EgAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="EgAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="Light">
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="EgAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="EgAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="EgAccentPressedBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundChecked" ResourceKey="EgTextOnAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                                                        <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="EgTextOnAccentBrush" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="HighContrast" />
-                                                </ResourceDictionary.ThemeDictionaries>
+                                                <ResourceDictionary.MergedDictionaries>
+                                                    <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+                                                </ResourceDictionary.MergedDictionaries>
                                             </ResourceDictionary>
                                         </Grid.Resources>
                                         <ScrollViewer x:Name="FilterValuesScroll" MaxHeight="{x:Bind ScrollMaxHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
                                             <TextBlock
-                                                Style="{StaticResource EgFilterLabelStyle}"
+                                                Style="{StaticResource EgPanelFieldLabelStyle}"
                                                 Text="{x:Bind Note, Mode=OneWay}"
                                                 TextWrapping="Wrap"
                                                 Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
@@ -269,7 +202,7 @@
                                                             IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
                                                             VerticalContentAlignment="Center"
                                                             Style="{StaticResource EgFilterOptionStyle}">
-                                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Style="{StaticResource EgFilterValueTextStyle}"
+                                                            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}"
                                                                 VerticalAlignment="Center" />
                                                         </CheckBox>
                                                     </DataTemplate>
@@ -296,16 +229,20 @@
                                                             VerticalContentAlignment="Center"
                                                             Style="{StaticResource EgFilterOptionGridStyle}">
                                                             <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                                                Style="{StaticResource EgFilterValueTextStyle}" VerticalAlignment="Center" />
+                                                                Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
                                                         </CheckBox>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
                                         </ScrollViewer>
-                                        <HyperlinkButton x:Uid="FilterPanel_FilterValuesSelectAll" x:Name="FilterValuesSelectAll" Grid.Row="1" Content="全选"
-                                            AutomationProperties.Name="{x:Bind SelectAllLabel}" Click="OnValuesSelectAll"
-                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="{x:Bind SelectAllHeight}" />
+                                        <!-- 底部的「全选」是浮层里另一件事：上面一根发丝线把它和值列表分开，
+                                             与面板底栏、菜单分组用的是同一种分隔方式。 -->
+                                        <Border Grid.Row="1" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0">
+                                            <HyperlinkButton x:Uid="FilterPanel_FilterValuesSelectAll" x:Name="FilterValuesSelectAll" Content="全选"
+                                                AutomationProperties.Name="{x:Bind SelectAllLabel}" Click="OnValuesSelectAll"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="{x:Bind SelectAllHeight}" />
+                                        </Border>
                                     </Grid>
                                 </Flyout>
                             </Button.Flyout>
@@ -320,8 +257,8 @@
             <local:FilterSectionTemplates.Checks>
                 <DataTemplate x:DataType="vm:FilterChecksRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
-                        <TextBlock Style="{StaticResource EgFilterHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <TextBlock Style="{StaticResource EgFilterLabelStyle}" Margin="{x:Bind LabelMargin}" Text="{x:Bind Label}" />
+                        <TextBlock Style="{StaticResource EgPanelGroupHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
+                        <TextBlock Style="{StaticResource EgPanelFieldLabelStyle}" Text="{x:Bind Label}" />
                         <ItemsControl ItemsSource="{x:Bind Values}" Visibility="{x:Bind CheckBoxVisibility}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -350,7 +287,7 @@
                                         AutomationProperties.Name="{x:Bind Label}"
                                         Content="{x:Bind Label}"
                                         IsChecked="{x:Bind IsChecked, Mode=TwoWay}"
-                                        Style="{StaticResource EgFilterPillStyle}" />
+                                        Style="{StaticResource EgFilterChoiceStyle}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -368,10 +305,8 @@
                 <Button x:Uid="FilterPanel_FilterCloseButton"
                     x:Name="FilterCloseButton"
                     AutomationProperties.Name="关闭筛选"
-                    Background="Transparent"
-                    BorderThickness="0"
                     Click="OnCloseClicked"
-                    Padding="8"
+                    Style="{StaticResource EgPanelCloseButtonStyle}"
                     ToolTipService.ToolTip="关闭">
                     <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE711;" />
                 </Button>
@@ -385,7 +320,7 @@
             <ScrollViewer
                 x:Name="FilterScroll"
                 Grid.Row="1"
-                Padding="32,20,32,24"
+                Padding="{StaticResource EgPanelBodyPadding}"
                 HorizontalScrollMode="Disabled"
                 HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>

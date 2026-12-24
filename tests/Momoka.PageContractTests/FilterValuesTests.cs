@@ -148,10 +148,10 @@ internal static class FilterValuesTests
             Assert.Equal(Visibility.Visible, status.PillVisibility);
             Assert.False(status.Divider);
             Assert.Equal(new Thickness(0), status.RowMargin);
-            Assert.Equal(new Thickness(0, 0, 0, 8), status.LabelMargin);
+            Assert.Equal(36, status.ControlHeight);
             var second = owner.Rows[1];
             Assert.True(second.Divider, "second row spacing");
-            Assert.Equal(new Thickness(0, 20, 0, 0), second.RowMargin);
+            Assert.Equal(new Thickness(0, 16, 0, 0), second.RowMargin);
 
             var unplayed = status.Values.Single(check => check.Label == "未播放");
             var played = status.Values.Single(check => check.Label == "已播放");
@@ -224,7 +224,7 @@ internal static class FilterValuesTests
             Assert.Equal(2, changes, "不限时全选不能重复通知");
         });
 
-        Test("Emby 筛选面板：保持单列值列表、原有行距与项高，不走 Jellyfin 紧凑版式", () =>
+        Test("Emby 筛选面板：保持单列值列表与项高，行距与 Jellyfin 同一档，不走 Jellyfin 紧凑版式", () =>
         {
             var selection = new ItemFilters();
             var owner = new FilterPanelViewModel();
@@ -237,9 +237,9 @@ internal static class FilterValuesTests
             Assert.False(rows[0].Compact);
             Assert.False(rows[0].Divider);
             Assert.Equal(new Thickness(0), rows[0].RowMargin);
-            Assert.Equal(new Thickness(2, 0, 0, 6), rows[0].LabelMargin);
+            Assert.Equal(32, rows[0].ControlHeight);
             Assert.True(rows[1].Divider);
-            Assert.Equal(new Thickness(0, 12, 0, 0), rows[1].RowMargin);
+            Assert.Equal(new Thickness(0, 16, 0, 0), rows[1].RowMargin);
 
             var legacyChecks = new FilterChecksRow(
                 JellyfinLibrary.AllFields.First(field => field.Kind == FilterKind.Checks),

@@ -76,21 +76,14 @@ public sealed partial class FilterPanel : UserControl
         ApplyLayout();
     }
 
-    /// <summary>把紧凑版式写到页面级属性上；Emby 保持原 Padding、原清除链接与 30 高关闭钮。</summary>
+    /// <summary>把紧凑版式写到页面级属性上；Emby 保持清除链接在正文末尾的摆法。</summary>
     private void ApplyLayout()
     {
         var compact = ViewModel.Compact;
         FilterFooter.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         FilterClearButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        FilterScroll.Padding = compact ? new Thickness(24, 20, 24, 20) : new Thickness(32, 20, 32, 24);
-        // 关闭钮在紧凑版式纳入键盘顺序并放大到 36×36 热区；Emby 保持原样。
+        // 关闭钮在紧凑版式纳入键盘顺序；热区与正文内边距两版同一套（EgPanelCloseButtonStyle / EgPanelBodyPadding）。
         FilterCloseButton.IsTabStop = compact;
-        if (compact)
-        {
-            FilterCloseButton.Width = 36;
-            FilterCloseButton.Height = 36;
-            FilterCloseButton.Padding = new Thickness(0);
-        }
     }
 
     /// <summary>打开后把键盘焦点交给面板内第一颗控件；由 LibraryPage 在浮层可见后调用。</summary>
