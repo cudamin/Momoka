@@ -81,6 +81,27 @@ public enum ItemCommand
     ViewMissingEpisodes,
 
     /// <summary>
+    /// 查看遗漏项：合集（BoxSet）里服务器按刮削源算出、而库里没有的条目（Emby 4.10.0.24 起
+    /// <c>GET Collections/{id}/Missing</c>）。和剧/季的「查看遗漏集」是两张表：标题、筛选行和抬头都不同。
+    /// </summary>
+    ViewMissingItems,
+
+    /// <summary>媒体信息：按需读一次条目详情，把媒体信息表弹出来（Momoka 增强项，网页端只在详情页内嵌）。</summary>
+    MediaInfo,
+
+    /// <summary>打开所属季：单集跳回它所在的那一季详情页。</summary>
+    OpenSeason,
+
+    /// <summary>从这里播放：把列表里当前卡片起往后的条目收成队列开始播（Emby 网页端 playAllFromHere）。</summary>
+    PlayAllFromHere,
+
+    /// <summary>下一项播放：把条目插到当前播放队列的下一项（Emby 网页端 queuenext）。</summary>
+    PlayNext,
+
+    /// <summary>追加到队尾：把条目加到当前播放队列末尾（Emby 网页端 queue）。</summary>
+    AppendToQueue,
+
+    /// <summary>
     /// 在 MoviePilot 搜索这个条目的其他版本：新开一个窗口，按条目算好的关键字（见
     /// <see cref="MoviePilotVersionQuery"/>）去 MoviePilot 的站点搜索里找可下载的版本。
     /// 只在用户开了 MoviePilot、且条目对得上一部片时出现。
@@ -184,7 +205,7 @@ public readonly record struct ItemMenuPermissions(
 /// 动手的整理动作，平铺时会让菜单更长；分组以后和「媒体管理」的折叠范围并排，找整理入口仍然只有一处。
 /// </para>
 /// </summary>
-public static class ItemMenu
+public static partial class ItemMenu
 {
     /// <summary>能力视图入口：页面只交当前来源的能力档，不再直接比较产品。</summary>
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
@@ -194,19 +215,51 @@ public static class ItemMenu
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
         MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null) => command switch
         {
-            ItemCommand.Download => CanDownload(permissions),
-            ItemCommand.Delete or ItemCommand.ManageVersions => CanDelete(permissions),
+            // Emby 分支：电影/单集等条目自带逐项下载位时以它为准（剧/季仍按账号策略，既有决定）；
+            // 删除同时核对条目逐项删除位（与 ItemBatch.CanDelete 同一判据）；收藏排除季与文件夹。
+            ItemCommand.Download => CanDownload(permissions) && (kind != MediaServerKind.Emby || item is null || EmbyCanDownload(item)),
+            ItemCommand.Delete => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanDelete(item, permissions)
+                : CanDelete(permissions),
+            ItemCommand.ManageVersions => CanDelete(permissions),
             ItemCommand.RemoveFromLibrary => kind == MediaServerKind.FnNas && permissions.IsAdministrator == true
                 && CanDelete(permissions) && (item is null || IsFile(item)),
-            ItemCommand.Subtitles => kind == MediaServerKind.FnNas ? permissions.CanManageSubtitles != false : CanManageSubtitles(permissions),
-            ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item),
+            ItemCommand.Subtitles => kind == MediaServerKind.FnNas
+                ? permissions.CanManageSubtitles != false
+                : kind == MediaServerKind.Emby && item is not null
+                    ? EmbyCanManageSubtitles(item, permissions)
+                    : CanManageSubtitles(permissions),
+            ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item)
+                && (kind != MediaServerKind.Emby || item is null || item.Type != EmbyItemType.BoxSet || ServerAtLeast(ServerVersionOf(item), 4, 11, 0, 25)),
             ItemCommand.AddToPlaylist => kind is MediaServerKind.Emby or MediaServerKind.Jellyfin
                 && (item is null || CanAddToPlaylist(item, jellyfin: kind == MediaServerKind.Jellyfin)),
             ItemCommand.ResetMetadata => kind == MediaServerKind.Emby && IsAdministrator(permissions)
-                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false)),
-            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
-            ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
-                or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
+                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false))
+                && ServerAtLeast(ServerVersionOf(item), 4, 8, 0, 30),
+            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions)
+                && (item is null || EmbyCanScan(item)),
+            ItemCommand.EditMetadata => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanEditMetadata(item, permissions)
+                : IsAdministrator(permissions),
+            ItemCommand.ChangeCover => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanEditImage(item, permissions)
+                : IsAdministrator(permissions),
+            ItemCommand.Identify or ItemCommand.RefreshMetadata or ItemCommand.ScanLibrary
+                or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
+            ItemCommand.Favorite or ItemCommand.Unfavorite => kind != MediaServerKind.Emby || item is null || EmbyCanFavorite(item),
+            ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed => kind != MediaServerKind.Emby || item is null || EmbyCanMarkPlayed(item),
+            ItemCommand.OpenSeries => kind != MediaServerKind.Emby || item is null
+                || (item.Type is EmbyItemType.Episode or EmbyItemType.Season && item.SeriesId is { Length: > 0 }),
+            ItemCommand.OpenSeason => kind == MediaServerKind.Emby
+                && (item is null || item.Type == EmbyItemType.Episode && item.SeasonId is { Length: > 0 }),
+            ItemCommand.PlayFromBeginning => kind == MediaServerKind.Emby && (item is null || CanPlayFromBeginning(item)),
+            ItemCommand.PlayAllFromHere => kind == MediaServerKind.Emby && (item is null || CanPlayAllFromHere(item)),
+            ItemCommand.PlayNext or ItemCommand.AppendToQueue => kind == MediaServerKind.Emby && (item is null || item.IsPlayable),
+            ItemCommand.Shuffle => kind != MediaServerKind.Emby || item is null || EmbyCanShuffle(item),
+            ItemCommand.ViewMissingEpisodes => kind != MediaServerKind.Emby || item is null || EmbyMissingEpisodesSupported(item),
+            ItemCommand.ViewMissingItems => kind == MediaServerKind.Emby && (item is null
+                || item.Type == EmbyItemType.BoxSet && ServerAtLeast(ServerVersionOf(item), 4, 10, 0, 24)),
+            ItemCommand.MediaInfo => kind == MediaServerKind.Emby && (item is null || item.IsPlayable),
             _ => true
         };
     /// <summary>
@@ -231,16 +284,18 @@ public static class ItemMenu
         bool moviePilotEnabled = false, bool animeGenre = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) =>
+        CollectionMembership? collectionMembership = null, bool self = false,
+        bool listContext = false, bool canQueue = false, string? serverVersion = null) =>
         For(item, moviePilotEnabled, animeGenre, jellyfin: capabilities.UsesListLayout, fnNas: capabilities.UsesNativeLayout,
             plex: capabilities.UsesSectionCatalog, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self);
+            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self, listContext, canQueue, serverVersion);
 
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, bool moviePilotEnabled = false, bool animeGenre = false,
         bool jellyfin = false, bool fnNas = false, bool plex = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) => fnNas
+        CollectionMembership? collectionMembership = null, bool self = false,
+        bool listContext = false, bool canQueue = false, string? serverVersion = null) => fnNas
         ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
                 manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
@@ -250,6 +305,10 @@ public static class ItemMenu
         ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), UserState(item, true, favorites: false),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
                 manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
+        // Emby 专属装配抽在 ItemMenu.Emby.cs：对齐 Emby Web 26.0.60 的菜单与判据，Jellyfin 分支原样不动。
+        : !jellyfin
+        ? EmbyFor(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
+            permissions, aniBtEnabled, collectionMembership, self, listContext, canQueue, serverVersion)
         : Join(
         Opening(item, jellyfin, self),
         MissingEpisodes(item),
@@ -276,6 +335,11 @@ public static class ItemMenu
 
         // 移除识别只有 Emby 有那条接口；Jellyfin、飞牛和 Plex 都没有能替代它的一趟。
         if (command == ItemCommand.ResetMetadata) return !jellyfin && !fnNas && !plex;
+
+        // 这一批是 Emby 分支专属（网页端对应行或 Momoka 的 Emby 增强项），其余来源没有接线的入口不摆。
+        if (command is ItemCommand.PlayFromBeginning or ItemCommand.PlayAllFromHere or ItemCommand.PlayNext
+            or ItemCommand.AppendToQueue or ItemCommand.OpenSeason or ItemCommand.ViewMissingItems or ItemCommand.MediaInfo)
+            return !jellyfin && !fnNas && !plex;
 
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions) return true;
         if (fnNas) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed

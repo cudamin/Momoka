@@ -103,6 +103,16 @@ public static class EmbyFields
     public const string Files = "MediaSources,Path";
 
     /// <summary>
+    /// 卡片菜单「媒体信息」弹窗按需补读的那一趟：只要媒体信息表要的几样。
+    /// <para>
+    /// 比 <see cref="Detail"/> 少了章节表、演职员和图片比例，实测单项约 1.7KB；列表 DTO 不带
+    /// <c>MediaSources</c>/<c>Path</c>，硬塞进列表会让首屏多出约 200KB（见差距矩阵 §5.2），所以只在
+    /// 用户真的点开弹窗时问这一趟。带上 <c>Tags</c> 是因为表里最后一行「标签」要它。
+    /// </para>
+    /// </summary>
+    public const string MediaInfo = "MediaSources,Path,Tags";
+
+    /// <summary>
     /// 人物详情：出生/逝世、出生地、简介和刮削源标识。出生日期在 Emby 上也叫 <c>PremiereDate</c>，
     /// 出生地是 <c>ProductionLocations</c>（Jellyfin 的 TMDB 人物提供器把 PlaceOfBirth 放在这里）。
     /// 不点名的请求拿回来的 Person 没有这几项，屏上就只剩一个名字。

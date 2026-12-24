@@ -794,6 +794,12 @@ public sealed class EmbyItem
     /// <summary>Emby 的逐项删除授权；批量删除同时核对当前账号策略。</summary>
     public bool? CanDelete { get; set; }
 
+    /// <summary>Emby 的逐项下载授权（<c>BaseItemDto.CanDownload</c>）；null 为服务器未答。</summary>
+    public bool? CanDownload { get; set; }
+
+    /// <summary>Emby 条目是否支持续播（<c>BaseItemDto.SupportsResume</c>）；null 为服务器未答。</summary>
+    public bool? SupportsResume { get; set; }
+
     /// <summary>服务器返回的媒体种类，用于播放列表与 Emby 花絮入口适用性。</summary>
     public string? MediaType { get; set; }
 
