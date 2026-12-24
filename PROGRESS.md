@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-24 MoviePilot 软链接存储别名复核
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/bd89/Momoka`，分支 `codex/mp-softlinks-bd89`，基线 `a67ca38f`，纯重构 `c5d141dd`，缺陷修复 `2b174e2d`。合并与清理状态以合并后补充记录为准，未推送。见[待交付批次第 307 条](docs/待交付批次.md)。
+- 原缺陷：AniBT 整批写入前复核给软链接引用查询传了空存储选项。第二份旧目标写存储实例编号（`storage-a`）、下游软链接源写类型名（`smb`）时，两者指向同一 SMB 实例却被整批漏检，先提交第一份、到第二份逐项核验才拦截。修复后 `RecheckAniBtBatchAsync` 与手动整理共用 `MoviePilotService.Transfer.cs` 的存储列表解析，写前核验按需只读 `storage/options`（`TransferStorageOptionsAsync` 与表单 `TransferOptionsAsync` 共用 `TransferStoragesAsync`），不请求目录、媒体来源或全局设置。表单仍加载完整选项；原连接、选择、取消检查与每份发送前的再次核验保留；存储身份矛盾仍报错；媒体管理按所选文件核对的范围未改。
+- 先红实证（旧生产代码，Release 测试编译 0 警告 0 错误）：原复现用例 49 项中 48 过 1 失败，`preview:false` 期望 0 实际 1（`alias-fix-red.log`）。补齐新用例后在未修生产代码上，回执夹具 55 项 49 过 6 失败（别名拦截与配置读取失败／取消／连接变化用例均因第一份已写出而失败，见 `alias-red-anibt.log`）；手动整理边界夹具 101 项 99 过 2 失败（`storage-a`、`storage-b` 两个需解析别名的用例均抓到写前多读媒体来源与目录，见 `alias-red-boundary.log`）。
+- 修复后分支验证：`Momoka.Tests` 与 Shell x64 Release 编译均 0 警告 0 错误。`anibt-receipt-state-fixture` 55/55、`moviepilot-boundary-fixture` 101/101、`moviepilot-media-management-fixture` 99/99；MoviePilot、AniBT、Transfer 与开发结构 31 个组 `--group` 947/947，失败 0、跳过 0（`alias-fix-groups.log`）。`tools/run-regressions.ps1 -Suite` 跑 `Momoka.TransferSubmissionTests`、`Momoka.AniBtConfirmationTests`、`Momoka.AniBtSourceContractTests`、`Momoka.ArchitectureTests` 分别 96、60、40、17 项，全部 `passed`、无失败／跳过／延期（`regressions-final/summary.json`，覆盖可能重叠不累加）。链接编译同一回执测试的 Legacy 宿主另经 `Run-Fixture.ps1 -LegacyRegression` 通过 157/157（`legacy-fixture-utf8.log`，`TEST_EXIT=0`；同脚本前两次分别因 `-Command` 编码流和 GBK 解码 `0 个警告` 误判失败而保留原日志，改用 UTF-8 控制台编码的 `-File` 包装后通过）。`tools/quality.ps1` 12/12（全方案 Release 0 警告 0 错误、空白检查、脚本、文档、规则自测、凭据扫描、架构 17/17、jscpd 重复率 0.16% 低于 1% 预算、diff 检查），见 `quality-gate1.log` 与 `artifacts/quality/20261224-101712/`。
+- 体验件：在干净工作区提交 `2b174e2d` 上运行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '软链接复核'`，并用 `tools/verify-publish.ps1 -SelfContained -DesktopPreview` 独立复核通过：546 个文件、191.5 MB，省略 `libmpv-2.dll`（见 `verify-publish-desktop-preview.log`，`success=True`）。桌面「软链接复核」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为该目录，主树 `Momoka.lnk` 发布前后目标与工作目录均未变（`desktop-preview-readback.json`）。首趟包装脚本在 `publish.ps1` 已成功后额外调 `verify-publish.ps1` 漏传 `-SelfContained` 而退出 1，首份日志已保留为 `desktop-preview-publish-first-attempt.log`，补齐参数后重跑链路退出码 0。分支证据在 `artifacts/verification/mp-softlinks-bd89/`。
+- 边界：发布前主树有一份用户正在运行的体验件 `Momoka.exe`（主树 `desktop-preview` 路径），未结束、未触碰，本次未启动实窗或探针。未连接真实服务器、未播放、未做真实写入，未做四闸全验或统一交付验收，未推送或对外发布。
+
 # 2026-12-23 MoviePilot 写入防重
 
 - 来源工作树 `C:/Users/89400/.codex/worktrees/01e4/Momoka`，分支 `codex/mp-write-guard-01e4`。基线 `af39227b`，资源浏览测试修正 `d99d8e61`，[写入防重](GLOSSARY.md#moviepilot-写入防重)重构 `e9a03b41`。本地 master 合并提交 `42a56179` 与分支文件树一致，未推送。见[待交付批次第 306 条](docs/待交付批次.md)。
