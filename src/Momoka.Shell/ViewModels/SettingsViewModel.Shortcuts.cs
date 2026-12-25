@@ -335,16 +335,24 @@ public sealed partial class SettingsViewModel
     /// </summary>
     private IReadOnlyList<SettingRow> ShortcutRowsFor(ShortcutSectionPlan plan, IReadOnlyDictionary<string, KeyStroke> effective)
     {
-        var searching = !string.IsNullOrWhiteSpace(ShortcutSearchQuery);
+        var query = ShortcutSearchQuery.Trim();
+        // 步长说明会保留装机时的方向键。只有明确查「默认 →」才让说明里的箭头参与匹配。
+        var searchSpans = query.IndexOfAny(['←', '→', '↑', '↓']) < 0 || query.Contains("默认", StringComparison.Ordinal)
+            || query.Contains(UiText.Translate("默认"), StringComparison.OrdinalIgnoreCase);
         var rows = new List<SettingRow>(plan.Available.Count);
         foreach (var row in plan.Available.OfType<SettingShortcutRow>())
         {
             var id = row.Id;
             var spans = _shortcutSeekRows.GetValueOrDefault(id);
-            var matches = !searching
-                || ShortcutCatalog.MatchesSearch(ShortcutSearchQuery, row.Label, effective[id], UiText.Translate)
-                || (spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(ShortcutSearchQuery,
-                    $"{span.Label} {span.DisplayLabel} {span.Note} {span.DisplayNote}")));
+            var matches = query switch
+            {
+                "" => true,
+                // 通常加号作为组合键分隔符被忽略，单独查它时按实际按键显示串匹配。
+                "+" or "＋" => row.ComboText.Contains('+'),
+                _ => ShortcutCatalog.MatchesSearch(query, row.Label, effective[id], UiText.Translate)
+                    || (searchSpans && spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(query,
+                        $"{span.Label} {span.DisplayLabel} {span.Note} {span.DisplayNote}")))
+            };
             if (!matches) continue;
 
             rows.Add(row);

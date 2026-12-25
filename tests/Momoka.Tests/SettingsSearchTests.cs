@@ -243,6 +243,68 @@ internal static class SettingsSearchTests
             fixture.Invoke(vm, "ClearShortcutSearch");
             Assert.Equal(ShortcutCatalog.Actions.Count, Results().Length);
         });
+        TestHarness.Test("快捷键页：单独搜索加号只列出现行组合键和小键盘加号，清除后即时移除", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            settings.Settings.Shortcuts.Bindings["toggle-pause"] = "NumPadAdd";
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToArray();
+            IEnumerable<object> Actions() => sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>())
+                .Where(row => row.GetType().Name == "SettingShortcutRow");
+            var expected = Actions().Where(row => fixture.Get<string>(row, "ComboText").Contains('+')).ToArray();
+            var add = expected.Single(row => fixture.Get<string>(row, "Id") == "toggle-pause");
+            foreach (var query in new[] { "+", " ＋ " })
+            {
+                fixture.Set(vm, "ShortcutSearchQuery", query);
+                Assert.True(Actions().SequenceEqual(expected), "不能将加号视为空查询");
+            }
+            fixture.Invoke(add, "OnCommitted", add, "");
+            Assert.True(Actions().SequenceEqual(expected.Where(row => !ReferenceEquals(row, add))));
+            fixture.Set(vm, "ShortcutSearchQuery", "ctrl＋↑");
+            Assert.Equal("volume-up", fixture.Get<string>(Actions().Single(), "Id"));
+        });
+        TestHarness.Test("快捷键页：改绑或解绑后方向键只查现行绑定，显式搜索默认说明仍带出附属行", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
+            var progress = sections.Single(section => fixture.Get<string>(section, "Title") == "播放与进度");
+            var rows = fixture.List(progress, "Rows");
+            foreach (var (id, arrow, children) in new[]
+            {
+                ("seek-backward", "←", 2), ("seek-forward", "→", 2),
+                ("seek-backward-long", "↓", 1), ("seek-forward-long", "↑", 1)
+            })
+            {
+                fixture.Set(vm, "ShortcutSearchQuery", $" {arrow} ");
+                var action = rows.Cast<object>().Single(row => row.GetType().Name == "SettingShortcutRow"
+                    && fixture.Get<string>(row, "Id") == id);
+                fixture.Invoke(action, "OnCommitted", action, "Ctrl+F24");
+                Assert.False(rows.Contains(action), $"{id} 改绑后仍命中旧键 {arrow}");
+                fixture.Set(vm, "ShortcutSearchQuery", "Ctrl + F24");
+                Assert.True(ReferenceEquals(action, rows[0]));
+                Assert.Equal(children + 1, rows.Count);
+                fixture.Invoke(action, "OnCommitted", action, "");
+                Assert.Equal(0, rows.Count);
+                fixture.Set(vm, "ShortcutSearchQuery", arrow);
+                Assert.False(rows.Contains(action), $"{id} 解绑后仍命中旧键 {arrow}");
+                fixture.Set(vm, "ShortcutSearchQuery", $"{fixture.Get<string>(action, "Label")} {arrow}");
+                Assert.False(rows.Contains(action), $"{id} 和旧键的组合检索仍误命中");
+                fixture.Set(vm, "ShortcutSearchQuery", $"默认 {arrow}");
+                Assert.True(ReferenceEquals(action, rows[0]));
+                Assert.Equal(children + 1, rows.Count);
+                fixture.WithUiLanguage(Configuration.UiLanguages.English, () =>
+                {
+                    fixture.Set(vm, "ShortcutSearchQuery", $"default {arrow}");
+                    Assert.True(ReferenceEquals(action, rows[0]));
+                    fixture.Set(vm, "ShortcutSearchQuery", arrow);
+                    Assert.False(rows.Contains(action));
+                });
+            }
+            Assert.Equal(8, settings.TrySaveCalls);
+        });
         TestHarness.Test("快捷键页：退出、关闭提示和跳过提示可共键、改绑、搜索、清除与恢复", () =>
         {
             var settings = new SettingsPageStateTests.FakeSettings();
