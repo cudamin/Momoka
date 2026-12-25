@@ -155,7 +155,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
             MediaViewModel.PageWidth = args.NewSize.Width;
             // 窄窗给标题留足换行行距，避免两行大字挤在一起。
             var compact = args.NewSize.Width < 504;
-            MediaTitle.FontSize = (double)Application.Current.Resources[compact ? "EgTitleFontSize" : "EgHeaderFontSize"];
+            InterfaceTypography.SetBaseSize(MediaTitle, (double)Application.Current.Resources[compact ? "EgTitleFontSize" : "EgHeaderFontSize"]);
             MediaTitle.TextLineBounds = compact ? TextLineBounds.Full : TextLineBounds.Tight;
         }
         // 卡片与侧边栏／窗口边的间距按整扇窗口（含侧栏）判「窗口最宽」：2K 最大化 2560 时左右各 300。

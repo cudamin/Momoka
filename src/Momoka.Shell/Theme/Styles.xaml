@@ -422,6 +422,7 @@
 
     <!-- 页面标题：场记板的第二行，通栏线的上面。 -->
     <Style x:Key="EgPageTitleStyle" TargetType="TextBlock">
+        <Setter Property="theme:InterfaceTypography.Enabled" Value="True" />
         <Setter Property="FontFamily" Value="{StaticResource EgDisplayFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource EgHeaderFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -459,6 +460,7 @@
 
     <!-- 分区标题：卡片带的名字、设置页每张卡片的名字。 -->
     <Style x:Key="EgSectionTitleStyle" TargetType="TextBlock">
+        <Setter Property="theme:InterfaceTypography.Enabled" Value="True" />
         <Setter Property="FontFamily" Value="{StaticResource EgDisplayFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource EgTitleFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
@@ -496,6 +498,7 @@
     </Style>
 
     <Style x:Key="EgBodyStyle" TargetType="TextBlock">
+        <Setter Property="theme:InterfaceTypography.Enabled" Value="True" />
         <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
         <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />

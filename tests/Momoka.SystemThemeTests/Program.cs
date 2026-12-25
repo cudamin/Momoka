@@ -1,6 +1,8 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Configuration;
 using Momoka.Shell;
 using Momoka.Theming;
 using Windows.UI;
@@ -183,6 +185,95 @@ internal static class Program
             ThemeHost.Apply(UiThemes.SystemId);
             Assert.False(ThemeHost.Current.IsDark);
         });
+        Test("系统主题：订阅失败时窗口消息补齐深浅分档切换，固定模式与重复消息不重绘", () =>
+        {
+            Reset(false);
+            UISettings.FailSubscribe = true;
+            var ui = new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeSystem,
+                Appearance = new()
+                {
+                    SeparateModes = true,
+                    Dark = new() { Background = "#19182C", FontSize = 20 },
+                    Light = new() { Background = "#FFFAFA", FontSize = 12 }
+                }
+            };
+            var text = new TextBlock();
+            InterfaceTypography.SetEnabled(text, true);
+            text.Load();
+            ThemeHost.Apply(ui);
+            Assert.Equal(0, UISettings.Instances.Sum(instance => instance.Subscribers));
+            Assert.False(ThemeHost.Current.IsDark);
+            Assert.Equal(12d, text.FontSize);
+
+            var changed = 0;
+            void OnChanged(UiTheme _) => changed++;
+            ThemeHost.Changed += OnChanged;
+            try
+            {
+                SetDark(true);
+                UISettings.Notify();
+                DispatcherQueue.Current.Drain();
+                UISettings.FailRead = true;
+                ThemeHost.RefreshSystemTheme();
+                Assert.False(ThemeHost.Current.IsDark);
+                Assert.Equal(0, changed);
+                UISettings.FailRead = false;
+                ThemeHost.RefreshSystemTheme();
+                Assert.True(ThemeHost.Current.IsDark, "Windows 已切至深色，应用仍然显示浅色");
+                Assert.Equal("#19182C", ThemeHost.Current.Colors.Window.ToRgbHex());
+                Assert.Equal(20d, text.FontSize);
+                Assert.Equal(1, changed);
+                ThemeHost.RefreshSystemTheme();
+                Assert.Equal(1, changed);
+
+                SetDark(false);
+                ThemeHost.RefreshSystemTheme();
+                Assert.False(ThemeHost.Current.IsDark);
+                Assert.Equal("#FFFAFA", ThemeHost.Current.Colors.Window.ToRgbHex());
+                Assert.Equal(12d, text.FontSize);
+                Assert.Equal(2, changed);
+
+                ui.AppearanceMode = UiThemes.ModeLight;
+                ThemeHost.Apply(ui);
+                var reads = UISettings.Reads;
+                SetDark(true);
+                ThemeHost.RefreshSystemTheme();
+                Assert.Equal(reads, UISettings.Reads);
+                Assert.False(ThemeHost.Current.IsDark);
+                Assert.Equal(12d, text.FontSize);
+                Assert.Equal(3, changed);
+            }
+            finally
+            {
+                ThemeHost.Changed -= OnChanged;
+                text.Unload();
+            }
+        });
+        Test("系统主题：同一切换的窗口广播和已排队的系统事件只应用一次", () =>
+        {
+            Reset(true);
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeSystem });
+            var changed = 0;
+            void OnChanged(UiTheme _) => changed++;
+            ThemeHost.Changed += OnChanged;
+            try
+            {
+                SetDark(false);
+                UISettings.Notify();
+                ThemeHost.RefreshSystemTheme();
+                Assert.False(ThemeHost.Current.IsDark);
+                DispatcherQueue.Current.Drain();
+                Assert.Equal(1, changed);
+                ThemeHost.StopSystemWatch();
+                SetDark(true);
+                ThemeHost.RefreshSystemTheme();
+                Assert.False(ThemeHost.Current.IsDark);
+                Assert.Equal(1, changed);
+            }
+            finally { ThemeHost.Changed -= OnChanged; }
+        });
         Test("系统主题：弹窗附加注册随系统同步，播放信息可局部退出", () =>
         {
             Reset(true);
@@ -236,6 +327,197 @@ internal static class Program
             }
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MediaInfoDialog.cs"));
             Assert.Contains("ThemeHost.KeepDark(dialog)", source);
+        });
+        Test("分档外观：系统切换实时应用两档配色及文字，高对比度字典由 Windows 管理", () =>
+        {
+            Reset(true);
+            var ui = new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeSystem,
+                Appearance = new UiAppearance
+                {
+                    SeparateModes = true,
+                    Dark = new() { Background = "#19182C", FontFamily = "Missing UI", FontWeight = UiAppearanceProfile.SemiBold, FontSize = 20 },
+                    Light = new() { Background = "#FFFAFA", FontSize = 12 }
+                }
+            };
+            var highContrast = ThemeHost.ColorOf("HighContrast", "EgWindowBrush");
+            var text = new TextBlock { LineHeight = 21 };
+            var title = new TextBlock { FontSize = 28, FontWeight = new() { Weight = 700 }, FontFamily = new("Bahnschrift SemiCondensed, Microsoft YaHei UI") };
+            text.Load();
+            InterfaceTypography.SetEnabled(text, true);
+            InterfaceTypography.SetEnabled(title, true);
+            ThemeHost.Apply(ui);
+            Assert.Equal(20d, text.FontSize);
+            Assert.Equal(30d, text.LineHeight);
+            Assert.Equal(600, text.FontWeight.Weight);
+            Assert.Equal("Missing UI, Microsoft YaHei UI, Segoe UI", text.FontFamily.Source);
+            Assert.Equal(28d, title.FontSize);
+            title.Load();
+            Assert.Equal(40d, title.FontSize);
+            Assert.Equal(700, title.FontWeight.Weight);
+            foreach (var dark in new[] { false, true, true, false })
+            {
+                SetDark(dark);
+                UISettings.Notify();
+                DispatcherQueue.Current.Drain();
+                Assert.Equal(dark, ThemeHost.Current.IsDark);
+                Assert.Equal(dark ? "#19182C" : "#FFFAFA", ThemeHost.Current.Colors.Window.ToRgbHex());
+                Assert.Equal(highContrast, ThemeHost.ColorOf("HighContrast", "EgWindowBrush"));
+                Assert.Equal(dark ? 20d : 12d, text.FontSize);
+                Assert.Equal(dark ? 30d : 18d, text.LineHeight);
+                Assert.Equal(dark ? 600 : 400, text.FontWeight.Weight);
+                Assert.Equal(text.FontSize * 2, title.FontSize);
+            }
+            Assert.Equal(UiAppearanceProfile.DefaultFamily, text.FontFamily.Source);
+            text.Unload();
+            Assert.Equal(14d, text.FontSize);
+            Assert.Equal(21d, text.LineHeight);
+            text.Load();
+            Assert.Equal(12d, text.FontSize);
+            InterfaceTypography.SetEnabled(text, false);
+            Assert.Equal(14d, text.FontSize);
+            ThemeHost.Apply(UiThemes.DefaultId);
+            Assert.Equal(28d, title.FontSize);
+            title.Unload();
+        });
+        Test("界面字号：图标、等宽数据、局部字体和未登记的字幕文字不跟随", () =>
+        {
+            Reset(true);
+            var sample = new[] { "Segoe Fluent Icons", "Cascadia Mono, Consolas, Microsoft YaHei UI", "Custom", UiAppearanceProfile.DefaultFamily };
+            var blocks = sample.Select(source => new TextBlock { FontFamily = new(source) }).ToArray();
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                if (i < blocks.Length - 1) InterfaceTypography.SetEnabled(blocks[i], true);
+                blocks[i].Load();
+            }
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 18, FontFamily = "Arial" } } });
+            Assert.True(blocks.All(text => text.FontSize == 14));
+            Assert.True(blocks.Select(text => text.FontFamily.Source).SequenceEqual(sample));
+            Reset(true);
+        });
+        Test("界面字号：动态布局更新基准后仍叠加用户字号", () =>
+        {
+            Reset(true);
+            var title = new TextBlock { FontFamily = new("Bahnschrift SemiCondensed, Microsoft YaHei UI") };
+            InterfaceTypography.SetEnabled(title, true);
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 18 } } });
+            InterfaceTypography.SetBaseSize(title, 36);
+            Assert.Equal(36d, title.FontSize);
+            title.Load();
+            Assert.Equal(36d * 18 / 14, title.FontSize);
+
+            InterfaceTypography.SetBaseSize(title, 20);
+            InterfaceTypography.SetBaseSize(title, 20);
+            Assert.Equal(20d * 18 / 14, title.FontSize, "进入窄窗后订阅详情标题遗漏界面字号偏好");
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 12 } } });
+            Assert.Equal(20d * 12 / 14, title.FontSize);
+            title.Unload();
+            Assert.Equal(20d, title.FontSize);
+            title.Load();
+            Assert.Equal(20d * 12 / 14, title.FontSize);
+            InterfaceTypography.SetBaseSize(title, 36);
+            Assert.Equal(36d * 12 / 14, title.FontSize);
+            ThemeHost.Apply(new UiSettings());
+            Assert.Equal(36d, title.FontSize);
+            title.Unload();
+        });
+        Test("界面字号：商店轮播和普通轮播标题换样式后使用新的字号与行高", () =>
+        {
+            Reset(true);
+            const string family = "Bahnschrift SemiCondensed, Microsoft YaHei UI";
+            var store = new Style(26, family, 33, 600);
+            var full = new Style(52, family, 0, 600);
+            var title = new TextBlock { Style = store };
+            InterfaceTypography.SetEnabled(title, true);
+            title.Load();
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 18 } } });
+            Assert.Equal(26d * 18 / 14, title.FontSize);
+            Assert.Equal(33d * 18 / 14, title.LineHeight);
+            InterfaceTypography.ChangeStyle(title, full);
+            InterfaceTypography.ChangeStyle(title, full);
+            Assert.Equal(52d * 18 / 14, title.FontSize);
+            Assert.Equal(0d, title.LineHeight);
+            InterfaceTypography.ChangeStyle(title, store);
+            Assert.Equal(26d * 18 / 14, title.FontSize);
+            Assert.Equal(33d * 18 / 14, title.LineHeight);
+            ThemeHost.Apply(new UiSettings());
+            Assert.Equal(26d, title.FontSize);
+            Assert.Equal(33d, title.LineHeight);
+            title.Unload();
+            InterfaceTypography.ChangeStyle(title, full);
+            title.Load();
+            Assert.Equal(52d, title.FontSize);
+            Assert.Equal(0d, title.LineHeight);
+            title.Unload();
+        });
+        Test("界面字号：海报副行复用为等宽读数后释放旧字号、字重和字体", () =>
+        {
+            Reset(true);
+            var caption = new Style(12, UiAppearanceProfile.DefaultFamily);
+            var data = new Style(12, "Cascadia Mono, Consolas, Microsoft YaHei UI");
+            var line = new TextBlock { Style = caption };
+            InterfaceTypography.SetEnabled(line, true);
+            line.Load();
+            ThemeHost.Apply(new UiSettings
+            {
+                Appearance = new()
+                {
+                    Shared = new()
+                    { FontSize = 18, FontFamily = "Arial", FontWeight = UiAppearanceProfile.SemiBold }
+                }
+            });
+            Assert.Equal(600, line.FontWeight.Weight);
+            InterfaceTypography.SetEnabled(line, false);
+            InterfaceTypography.ChangeStyle(line, data);
+            Assert.Equal(data.Family, line.FontFamily.Source);
+            Assert.Equal(12d, line.FontSize);
+            Assert.Equal(400, line.FontWeight.Weight);
+            InterfaceTypography.ChangeStyle(line, caption);
+            InterfaceTypography.SetEnabled(line, true);
+            Assert.Equal(600, line.FontWeight.Weight);
+            Assert.Equal(12d * 18 / 14, line.FontSize);
+            Assert.Equal("Arial, Microsoft YaHei UI, Segoe UI", line.FontFamily.Source);
+            line.Unload();
+        });
+        Test("自检外观：同名主题也需要比对生效配色，命令行临时主题不回写偏好", () =>
+        {
+            Reset(true);
+            var ui = new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeDark,
+                Appearance = new() { Shared = new() { Accent = "#EEDDAA" } }
+            };
+            ThemeHost.Apply(ui);
+            var expected = AppearancePalette.Resolve(ui, true);
+            Assert.Equal(expected.Colors, ThemeHost.Current.Colors);
+            ThemeHost.Apply(UiThemes.DefaultId);
+            Assert.Equal(expected.Id, ThemeHost.Current.Id);
+            Assert.False(expected.Colors == ThemeHost.Current.Colors);
+            Assert.Equal("#EEDDAA", ui.Appearance.Shared.Accent);
+            var check = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellSelfCheck.Theme.cs"));
+            Assert.Contains("askedTheme ?? AppearancePalette.Resolve(ui, theme.IsDark)", check);
+            Assert.Contains("theme.Colors == expectedTheme.Colors", check);
+            Assert.Contains("实际显示色", check);
+        });
+        Test("系统消息与订阅详情尺寸入口均使用动态外观更新", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var host = File.ReadAllText(Path.Combine(shell, "Windowing", "HostWindow.cs"));
+            var message = host.IndexOf("case Native.WmSettingChange:", StringComparison.Ordinal);
+            var branch = host[message..host.IndexOf("break;", message, StringComparison.Ordinal)];
+            Assert.Contains("case Native.WmThemeChanged:", branch);
+            Assert.Contains("ThemeHost.RefreshSystemTheme()", branch);
+            var page = File.ReadAllText(Path.Combine(shell, "Views", "MoviePilotSubscriptionPage.xaml.cs"));
+            Assert.Contains("InterfaceTypography.SetBaseSize(MediaTitle,", page);
+            Assert.DoesNotContain("MediaTitle.FontSize =", page);
+            foreach (var (file, field) in new[] { ("HomeBanner.xaml.cs", "TitleText"), ("PosterCard.Caption.cs", "SubLine"),
+                ("ShelfHead.xaml.cs", "head.TitleText") })
+            {
+                var source = File.ReadAllText(Path.Combine(shell, "Views", file));
+                Assert.Contains($"InterfaceTypography.ChangeStyle({field},", source);
+                Assert.DoesNotContain($"{field}.Style =", source);
+            }
         });
         var result = Run();
         Reset(true);
