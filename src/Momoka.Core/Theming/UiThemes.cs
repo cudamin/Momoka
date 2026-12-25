@@ -1,17 +1,6 @@
 namespace Momoka.Theming;
 
-/// <summary>
-/// 五套固定深色主题与「跟随系统」，共用五个基础色推导出的角色表。
-/// 系统选项始终保留 system id，深浅由外壳读取 Windows 应用模式决定，不能把一次解析的结果保存成固定主题。
-/// 2026-09-05 删除的独立 daylight 主题仍不在目录，旧 id 继续回落到默认主题。
-/// <para>
-/// 2026-11-16 起设置页另有「选择模式」「透明效果」两项（用户令「参考上图修改新增设置中的相关功能」）：
-/// 色板仍是这五套固定深色加跟随系统，深浅由 <see cref="Compose"/> 在这份目录之上合成 ——
-/// 浅色一律用现有的系统浅色配色（用户当次选择），不另造五套浅色主题。
-/// 强调色始终取所选那套色板自己的：2026-11-16 晚按用户令「恢复主题自带强调色」，不再拿 Windows
-/// 个性化里的主题色去覆盖它 —— 薄荷影院的薄荷绿、午夜的亮蓝、紫夜的淡紫都该是这套主题的样子。
-/// </para>
-/// </summary>
+/// <summary>深浅两套默认色与兼容旧配置、命令行取证的历史目录。设置页只展示三种颜色模式。</summary>
 public static class UiThemes
 {
     /// <summary>设置文件里认不出来的 id 一律回落到这一套。</summary>
@@ -35,7 +24,7 @@ public static class UiThemes
         window: "#F1F3F6", surface: "#FFFFFF", surfaceAlt: "#E8EBEF", text: "#15181D", accent: "#2E7D32");
 
     /// <summary>
-    /// 顺序就是设置里那排色板的顺序：默认的在最前。
+    /// 兼容目录以默认深色开头。旧配置迁移后在设置页作为个性化颜色编辑。
     /// </summary>
     public static IReadOnlyList<UiTheme> All { get; } =
     [
@@ -112,7 +101,7 @@ public static class UiThemes
     /// 「朝前景」在深色主题里是朝白、浅色主题里是朝黑，这就是 <paramref name="dark"/> 在这里的全部作用。
     /// </para>
     /// </summary>
-    private static UiTheme Make(
+    internal static UiTheme Make(
         string id, string name, string note, bool dark,
         string window, string surface, string surfaceAlt, string text, string accent,
         string? danger = null, string? warning = null, string? info = null)

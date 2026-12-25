@@ -1,3 +1,4 @@
+using Momoka.Configuration;
 using Momoka.Theming;
 using static Momoka.Tests.TestHarness;
 
@@ -17,6 +18,7 @@ internal static class ThemeTests
         RegisterColor();
         RegisterCatalog();
         RegisterAppearance();
+        RegisterProfiles();
         RegisterContrast();
         RegisterDerivation();
     }
@@ -154,6 +156,77 @@ internal static class ThemeTests
 
             var light = UiThemes.Compose("midnight", UiThemes.ModeLight, systemDark: true);
             Assert.Equal(UiThemes.System(false).Colors.Accent, light.Colors.Accent);
+        });
+    }
+
+    private static void RegisterProfiles()
+    {
+        Test("外观：独立配色首次从共用复制，关闭与再次开启保留三份偏好", () =>
+        {
+            var shared = new UiAppearanceProfile { Accent = "#0987AB", FontFamily = "Segoe UI", FontSize = 16 };
+            var value = new UiAppearance { Shared = shared }.WithSeparateModes(true);
+            Assert.Equal(shared, value.For(true));
+            Assert.Equal(shared, value.For(false));
+            var dark = shared with { Accent = "#FFFFFF", FontWeight = UiAppearanceProfile.SemiBold };
+            value = value.WithProfile(true, dark);
+            Assert.Equal(shared, value.For(false));
+            Assert.Equal(dark, value.For(true));
+            value = value.WithSeparateModes(false);
+            Assert.Equal(shared, value.For(true));
+            value = value.WithProfile(false, new());
+            Assert.Equal(new UiAppearanceProfile(), value.For(true));
+            value = value.WithSeparateModes(true);
+            Assert.Equal(dark, value.For(true));
+            Assert.Equal(shared, value.For(false));
+            value = value.WithProfile(true, new());
+            Assert.Equal(new UiAppearanceProfile(), value.For(true));
+            Assert.Equal(shared, value.For(false));
+            Assert.Equal(16d, shared.Scale(14));
+            Assert.True(shared.Scale(12) < shared.Scale(14) && shared.Scale(14) < shared.Scale(26));
+        });
+        Test("外观：三种模式与系统变化使用对应配色，默认角色保持原样", () =>
+        {
+            var ui = new UiSettings();
+            Assert.Equal(UiThemes.Default, AppearancePalette.Resolve(ui, false));
+            ui.AppearanceMode = UiThemes.ModeLight;
+            Assert.Equal(UiThemes.System(false), AppearancePalette.Resolve(ui, true));
+            ui.AppearanceMode = UiThemes.ModeSystem;
+            ui.Appearance = ui.Appearance.WithSeparateModes(true)
+                .WithProfile(true, new() { Accent = "#FFBBDD", Background = "#202020", Foreground = "#DDEEFF" })
+                .WithProfile(false, new() { Accent = "#024678", Background = "#FBFBFA", Foreground = "#231313" });
+            foreach (var dark in new[] { true, false, true })
+            {
+                var theme = AppearancePalette.Resolve(ui, dark);
+                Assert.Equal(dark, theme.IsDark);
+                var expected = ui.Appearance.For(dark);
+                Assert.Equal(expected.Accent, theme.Colors.Accent.ToRgbHex());
+                Assert.Equal(expected.Background, theme.Colors.Window.ToRgbHex());
+                Assert.Equal(expected.Foreground, theme.Colors.Text.ToRgbHex());
+            }
+        });
+        Test("外观：极端颜色与跨模式共用不产生看不清的正文、次要文字、选中态或按钮", () =>
+        {
+            string[] colors = ["#000000", "#FFFFFF", "#777777", "#123456", "#808080", "#FF0088", "#0033FF", "#FFEE00", "#00FF3C"];
+            foreach (var dark in new[] { true, false })
+                foreach (var background in colors)
+                    foreach (var accent in colors)
+                    {
+                        var profile = new UiAppearanceProfile { Background = background, Accent = accent, Foreground = background };
+                        var theme = AppearancePalette.Compose(profile, dark);
+                        var c = theme.Colors;
+                        Assert.Equal(background, profile.Background);
+                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt, c.SurfaceElevated, c.AccentSoft })
+                            Ratio(theme, "主要文字", c.Text, surface, 4.5);
+                        foreach (var surface in new[] { c.Window, c.Surface })
+                        {
+                            Ratio(theme, "辅助说明", c.TextDim, surface, 4.5);
+                            Ratio(theme, "淡字", c.TextFaint, surface, 3);
+                            Ratio(theme, "强调标记", c.Accent, surface, 3);
+                        }
+                        Ratio(theme, "选中按钮", c.TextOnAccent, c.Accent, 4.5);
+                        Ratio(theme, "悬停按钮", c.TextOnAccent, c.AccentHover, 4);
+                        Ratio(theme, "按下按钮", c.TextOnAccent, c.AccentPressed, 4);
+                    }
         });
     }
 

@@ -38,19 +38,20 @@ public static class SettingsMigration
         // Normalize — walks into settings.Playback, settings.Video and the lists, and a document
         // holding a JSON null for one of them deserializes to a real null there.
         // 本机整理已从主线退役；旧 LocalMedia 段仅存档往返，不解释配置、解密令牌或操作媒体目录。
-        var settings = version >= 2 ? ReadCurrent(json) : ReadLegacy(root, protector);
+        var settings = version >= 2 ? ReadCurrent(json, rejectInvalidShortcuts) : ReadLegacy(root, protector);
         if (rejectInvalidShortcuts && settings.Shortcuts?.Bindings is { } bindings)
             ShortcutCatalog.ValidateStoredBindings(bindings);
         settings = Repair(settings);
 
-        // 2026-11-16 新增「选择模式」。旧文件没有这个键：在它出现之前，只有选「跟随系统」色板的人在跟随
-        // Windows，其余人一直是深色。新键的缺省是 dark，对后者正好；对前者要补成 system，否则升级后会被
-        // 固定在深色 —— 那正是旧文件里「跟随系统」四个字承诺过的事。显式写下的 AppearanceMode 一律尊重。
-        if (root.TryGetProperty("Ui", out var uiSection) && uiSection.ValueKind == JsonValueKind.Object
-            && !uiSection.TryGetProperty("AppearanceMode", out _)
-            && Theming.UiThemes.Resolve(settings.Ui.Theme).FollowsSystem)
+        // 与 ReadOptions 一致，字段名忽略大小写。只在尚无新字段的存档中迁移，重置后不能复活旧色板。
+        if (root.EnumerateObject().LastOrDefault(p => p.Name.Equals("Ui", StringComparison.OrdinalIgnoreCase)).Value is
+            { ValueKind: JsonValueKind.Object } ui)
         {
-            settings.Ui.AppearanceMode = Theming.UiThemes.ModeSystem;
+            bool Has(string name) => ui.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var legacy = Theming.UiThemes.Resolve(settings.Ui.Theme);
+            if (!Has(nameof(UiSettings.AppearanceMode)) && legacy.FollowsSystem)
+                settings.Ui.AppearanceMode = Theming.UiThemes.ModeSystem;
+            if (!Has(nameof(UiSettings.Appearance))) settings.Ui.Appearance = UiAppearance.FromLegacy(legacy);
         }
 
         if (root.TryGetProperty("Video", out var videoSection) && videoSection.ValueKind == JsonValueKind.Object
@@ -495,6 +496,7 @@ public static class SettingsMigration
 
         // 选择模式（2026-11-16）：只认三个值，认不出来回深色（缺键旧文件的默认档）。
         settings.Ui.AppearanceMode = Theming.UiThemes.NormalizeMode(settings.Ui.AppearanceMode);
+        settings.Ui.Appearance = settings.Ui.Appearance?.Normalize() ?? new();
         settings.Ui.Language = UiLanguages.Normalize(settings.Ui.Language);
 
         // 封面文字对齐（设置 → 界面，2026-11-28）：只认 center/left，认不出来回向左。缺键的旧文件也走这一档，
@@ -692,8 +694,19 @@ public static class SettingsMigration
             ? Math.Clamp(value, 0, 100) : fallback;
     }
 
-    private static AppSettings ReadCurrent(string json) =>
-        JsonSerializer.Deserialize<AppSettings>(json, SettingsSerializer.ReadOptions) ?? NewDefaults();
+    private static AppSettings ReadCurrent(string json, bool strict)
+    {
+        try { return JsonSerializer.Deserialize<AppSettings>(json, SettingsSerializer.ReadOptions) ?? NewDefaults(); }
+        catch (JsonException error) when (!strict && error.Path?.Split('.') is ["$", var ui, var appearance, ..]
+            && ui.Equals("Ui", StringComparison.OrdinalIgnoreCase) && appearance.Equals("Appearance", StringComparison.OrdinalIgnoreCase))
+        {
+            // 手改新字段的 JSON 类型不能连带清掉服务器和其他偏好。严格导入保留原始报错。
+            var document = System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+                { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!;
+            document[ui]![appearance] = null;
+            return document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions) ?? NewDefaults();
+        }
+    }
 
     /// <summary>
     /// Carries the v2 track-language settings over: the <c>&gt;</c>-separated subtitle priority string

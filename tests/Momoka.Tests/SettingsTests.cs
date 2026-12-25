@@ -383,6 +383,10 @@ internal static partial class SettingsTests
                 }),
                 Protector);
             Assert.Equal(Momoka.Theming.UiThemes.ModeDark, explicitDark.Ui.AppearanceMode);
+            var oldCase = SettingsMigration.FromJson("""{"SchemaVersion":30,"ui":{"theme":"system"}}""", Protector);
+            Assert.Equal(Theming.UiThemes.ModeSystem, oldCase.Ui.AppearanceMode);
+            var explicitCase = SettingsMigration.FromJson("""{"SchemaVersion":30,"Ui":{"theme":"system","appearanceMode":"light"}}""", Protector);
+            Assert.Equal(Theming.UiThemes.ModeLight, explicitCase.Ui.AppearanceMode);
         });
 
         Test("设置：服务器页排序偏好默认手动，保存读回一致", () =>
@@ -1165,6 +1169,54 @@ internal static partial class SettingsTests
             Assert.Equal("midnight", settings.Ui.Theme);
         });
 
+        Test("外观：旧深色与系统色只迁移一次，恢复默认后不会复活历史预设", () =>
+        {
+            foreach (var legacy in Theming.UiThemes.All)
+            {
+                var json = JsonSerializer.Serialize(new { SchemaVersion = AppSettings.CurrentSchemaVersion, Ui = new { Theme = legacy.Id } });
+                var settings = SettingsMigration.FromJson(json, Protector);
+                var expected = !legacy.FollowsSystem && legacy.Id != Theming.UiThemes.DefaultId;
+                Assert.Equal(expected, settings.Ui.Appearance.SeparateModes);
+                Assert.Equal(legacy.Colors, Theming.AppearancePalette.Resolve(settings.Ui, true).Colors);
+                settings.Ui.Appearance = new();
+                var again = SettingsMigration.FromJson(JsonSerializer.Serialize(settings), Protector);
+                Assert.Equal(legacy.Id, again.Ui.Theme);
+                Assert.Equal(Theming.UiThemes.Default.Colors, Theming.AppearancePalette.Resolve(again.Ui, true).Colors);
+            }
+        });
+        Test("外观：新字段缺失、非法格式与错误类型保留无关偏好，严格导入拒绝错型", () =>
+        {
+            var saved = SettingsMigration.FromJson("""
+                {"SchemaVersion":30,"Ui":{"Appearance":{"SeparateModes":true,"Dark":null,"Light":{"FontFamily":"C:/bad.ttf#name",
+                    "FontSize":700,"Accent":"#zzzzzz","Foreground":"#1a3b5c","Background":null,"FontWeight":"bold"},"Shared":null}}}
+                """, Protector);
+            Assert.Equal(new UiAppearanceProfile(), saved.Ui.Appearance.For(true));
+            Assert.Equal(new UiAppearanceProfile { Foreground = "#1A3B5C" }, saved.Ui.Appearance.For(false));
+            const string wrong = """{"SchemaVersion":30,"Ui":{"AnimationsEnabled":false,"appearance":{"Light":{"FontSize":"big"}}}}""";
+            var repaired = SettingsMigration.FromJson(wrong, Protector);
+            Assert.False(repaired.Ui.AnimationsEnabled);
+            Assert.Equal(new UiAppearance(), repaired.Ui.Appearance);
+            Assert.Throws<JsonException>(() => SettingsMigration.FromJson(wrong, Protector, rejectInvalidShortcuts: true));
+        });
+        Test("外观：深浅偏好与字体经备份、还原和重置，详情页和字幕值相互独立", () =>
+        {
+            var settings = SettingsMigration.NewDefaults();
+            settings.Ui.BackdropColor = "#123456";
+            settings.Ui.ControlBackgroundColor = "#775544";
+            settings.Ui.Appearance = new UiAppearance().WithSeparateModes(true)
+                .WithProfile(true, new() { Background = "#112233", FontFamily = "Unavailable font", FontSize = 18 })
+                .WithProfile(false, new() { Foreground = "#654321", FontWeight = UiAppearanceProfile.Medium });
+            var backup = SettingsPreferences.ToBackupDocument(settings);
+            var restored = SettingsPreferences.Apply(SettingsMigration.NewDefaults(),
+                SettingsMigration.FromJson(JsonSerializer.Serialize(backup), Protector, rejectInvalidShortcuts: true));
+            Assert.Equal(settings.Ui.Appearance, restored.Ui.Appearance);
+            Assert.Equal("#123456", restored.Ui.BackdropColor);
+            Assert.Equal("#775544", restored.Ui.ControlBackgroundColor);
+            Assert.Equal(settings.Playback.SubtitleFontFamily, restored.Playback.SubtitleFontFamily);
+            Assert.Equal(settings.Danmaku.FontFamily, restored.Danmaku.FontFamily);
+            SettingsReset.Restore(restored);
+            Assert.Equal(new UiAppearance(), restored.Ui.Appearance);
+        });
         Test("规整：选择模式只留认得的值，透明效果默认开", () =>
         {
             var settings = SettingsMigration.NewDefaults();
