@@ -20,6 +20,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (!IsSectionLibrary || _request!.BrowseGroup is null) return;
         _request.BrowseGroup = null;
+        _request.BrowseGroupId = null;
         RefreshBrowseChrome();
         await ReloadAsync().ConfigureAwait(true);
     }
@@ -38,7 +39,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             nameof(LayoutVisibility), nameof(JellyfinLayoutVisibility), nameof(JellyfinMoreVisibility),
             nameof(SortIconVisibility), nameof(FilterIconVisibility), nameof(ItemCountVisibility),
             nameof(FilterTextVisibility), nameof(ToolbarSortLabel),
-            nameof(FnNasFilterVisibility), nameof(FnNasFilterTextVisibility),
+            nameof(SortArrowVisibility), nameof(SortChevronVisibility), nameof(FnNasSortDirectionVisibility),
+            nameof(FnNasFilterVisibility), nameof(FnNasFilterTextVisibility), nameof(FnNasFilterClearVisibility),
             nameof(FnNasLayoutWide), nameof(FilterButtonWidth), nameof(JellyfinListShowsTitles),
             nameof(FavoriteAccountFilterVisibility), nameof(FavoriteAccountLabel),
             nameof(RecommendedVisibility), nameof(GridVisibility), nameof(UpcomingVisibility), nameof(FavoritesVisibility),
@@ -146,15 +148,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     private int _upcomingCardWidth = LibraryUpcoming.CardWidth;
     private int _upcomingReadCount;
 
-    private void RefreshUpcomingState() =>
-        AnnounceLayout(nameof(UpcomingLoading), nameof(UpcomingLoadingVisibility), nameof(UpcomingErrorVisibility));
+    private void RefreshUpcomingState() => AnnounceLayout(nameof(UpcomingLoading), nameof(UpcomingLoadingVisibility), nameof(UpcomingErrorVisibility));
 
     private (int Columns, int Cell) FitGrid(double width) =>
         LibraryCardMetrics.FitWall(width, _gridTarget, LibraryCardMetrics.ColumnSpacing,
             previousColumns: _gridWidth > 0 ? _gridFit.Columns : 0);
 
-    internal bool GridColumnsWillChange(double width) =>
-        View is not (LibraryView.List or LibraryView.Table) && FitGrid(width).Columns != _gridFit.Columns;
+    internal bool GridColumnsWillChange(double width) => View is not (LibraryView.List or LibraryView.Table) && FitGrid(width).Columns != _gridFit.Columns;
 
     /// <summary>原地更新卡片与网格尺寸；只有几何变化时才安排停拖后的图片刷新。</summary>
     internal bool ResizeGrid(double width)
@@ -458,8 +458,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 没有入口；万一被打开，仍走原来的通用查询，不把几家服务器的 NextUp 拼成一份没有服务器名可认的清单。
     /// </para>
     /// </summary>
-    private bool IsJellyfinNextUpPage =>
-        !Aggregated && UsesListLayout && _request?.Row == HomeLayout.HomeRowTarget.NextUp;
+    private bool IsJellyfinNextUpPage => !Aggregated && UsesListLayout && _request?.Row == HomeLayout.HomeRowTarget.NextUp;
 
     /// <summary>
     /// 「排序」与「筛选」这两颗键在这一页在不在。
@@ -580,6 +579,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             nameof(SortFilterVisibility), nameof(FilterVisibility),
             nameof(FnNasFilterTextVisibility), nameof(FilterButtonWidth),
             nameof(LayoutVisibility), nameof(SortIconVisibility),
+            nameof(SortArrowVisibility), nameof(SortChevronVisibility), nameof(FnNasSortDirectionVisibility),
             nameof(FilterIconVisibility), nameof(ItemCountVisibility));
 
         ResetFnNasFilters();
@@ -589,6 +589,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             request.Section = LibrarySection.Items;
             request.BrowseGroup = null;
+            request.BrowseGroupId = null;
         }
         RestoreSort();
         RestoreDisplay();

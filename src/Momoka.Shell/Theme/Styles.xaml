@@ -125,6 +125,8 @@
     <CornerRadius x:Key="EgOverlayPlayCornerRadius">24</CornerRadius>
     <CornerRadius x:Key="EgSegmentedTrackCornerRadius">16</CornerRadius>
     <CornerRadius x:Key="EgSegmentedItemCornerRadius">12</CornerRadius>
+    <!-- 分段轨道尾端那一半（媒体库工具栏里飞牛排序键右边的方向键）：左边与主键贴合所以取 0，右边跟轨道同档。 -->
+    <CornerRadius x:Key="EgSegmentedTailCornerRadius">0,16,16,0</CornerRadius>
     <CornerRadius x:Key="EgPill28CornerRadius">14</CornerRadius>
     <CornerRadius x:Key="EgPill30CornerRadius">15</CornerRadius>
     <CornerRadius x:Key="EgPill34CornerRadius">17</CornerRadius>
@@ -149,6 +151,64 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!--
+      媒体库工具栏那五个菜单浮层（排序、飞牛布局、Jellyfin 布局、Jellyfin 更多、收藏账号）共用的外壳。
+      2026-12-24 统一前只有排序与飞牛布局接了样式，另外三个走平台默认 presenter 与内联行样式：同一个
+      工具栏上按下三颗键，浮层的内边距、圆角和焦点框是两种。这里把同一套外壳收成中性共享角色，五个都接。
+
+      浮层保留系统实心底与它自己的圆角，只统一内边距 6、最大宽度 280（窄窗不横向滚动）；行是 36 高、
+      左右 10 内边距、8 圆角并保留系统焦点框；勾一律强调色；分组标题走弱化小字；分组之间一根发丝线。
+    -->
+    <Style x:Key="EgMenuFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MaxWidth" Value="280" />
+        <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style x:Key="EgMenuRowStyle" TargetType="ListViewItem">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+    </Style>
+    <Style x:Key="EgMenuCheckIconStyle" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE73E;" />
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EgMenuSectionHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Margin" Value="10,6,10,2" />
+    </Style>
+    <Style x:Key="EgMenuDividerStyle" TargetType="Border">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Margin" Value="4,3,4,4" />
+        <Setter Property="Background" Value="{ThemeResource EgBorderBrush}" />
+    </Style>
+
+    <!--
+      筛选面板与飞牛行内面板共用的一个可选值：36 高、18 圆角、1px 边线、14 号字。
+      选中态不在这里 —— 悬停、按下与选中由 Theme/OptionSelection.xaml 按主题给，两处面板合的是同一份字典，
+      所以同一个选项在模态面板和行内面板里是同一种选中态。
+    -->
+    <Style x:Key="EgFilterChoiceStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
+        <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
     </Style>
 
     <!-- 播放器、进度条和按内容形状定制的徽标。 -->
@@ -749,6 +809,32 @@
     </Style>
 
     <!--
+      媒体库筛选与库设置两块面板共用的正文节奏（2026-12-24 统一）：正文内边距、关闭键热区、行标签与分组标题。
+      两块面板的表面同是 LibraryDialogSurface（EgSurfaceBrush + EgCardCornerRadius），正文也得是同一套刻度：
+      以前一块 32,20,32,24、一块 24,20,24,20，关闭键一块约 30 见方、一块 36 见方，同一个齿轮点出来的两个面板
+      读起来不是一家。行标签与分组标题同理：标题与标签左边对齐在同一条线上，标签是 12 号弱化字。
+    -->
+    <Thickness x:Key="EgPanelBodyPadding">24,20,24,20</Thickness>
+    <Style x:Key="EgPanelCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EgPanelFieldLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+        <Setter Property="Margin" Value="2,0,0,6" />
+    </Style>
+    <Style x:Key="EgPanelGroupHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubheadStyle}">
+        <Setter Property="Margin" Value="2,16,0,2" />
+    </Style>
+
+    <!--
       所有 ContentDialog 共用原生 DefaultContentDialogStyle（WindowsAppSDK.WinUI 2.7.0）。
       generic.xaml 的 CommandSpace 取 Background，正文取 ContentDialogTopOverlay；两处都使用 EgSurfaceBrush。
       字符串标题保留框架的 20 DIP 半粗字和双行换行，富内容标题沿用各自内容。
@@ -796,11 +882,16 @@
     <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasPersonEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasManageEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasLibraryFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasLibraryPosterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:ItemMediaInfoDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />

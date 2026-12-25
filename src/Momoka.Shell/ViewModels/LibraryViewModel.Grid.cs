@@ -62,6 +62,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public string SortTooltip => SortDescending ? UiText.Translate("降序，点击改为升序") : UiText.Translate("升序，点击改为降序");
 
+    /// <summary>非飞牛排序键里的方向图标；飞牛拆成独立方向按钮后，主键只留字段名和下拉箭头。</summary>
+    public Visibility SortArrowVisibility => Show(!UsesNativeLayout);
+    public Visibility SortChevronVisibility => Show(UsesNativeLayout);
+    public Visibility FnNasSortDirectionVisibility => Show(UsesNativeLayout && SortFilterVisibility == Visibility.Visible);
+
     /// <summary>
     /// 最近一次扣除滚动条和字母条后的墙宽，0 表示尚未测量。
     /// </summary>
@@ -102,22 +107,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>设置面板读的那一份副本；改动请走 <see cref="ApplyDisplay"/>。</summary>
     internal LibraryDisplay Display => _display.Clone();
 
-    /// <summary>What the view button shows; see <see cref="ViewGlyphOf"/>.</summary>
-    public string ViewGlyph => Glyph(ViewGlyphOf(View));
+    /// <summary>What the view button shows; see <see cref="LibraryViewGlyphs"/>.</summary>
+    public string ViewGlyph => Glyph(LibraryViewGlyphs.Of(View));
 
     public string ViewLabel => UiText.Translate(LibraryDisplayCatalog.LabelOf(View));
-
-    /// <summary>Segoe Fluent codepoints for the view shapes.</summary>
-    internal static int ViewGlyphOf(LibraryView view) => view switch
-    {
-        LibraryView.Thumb or LibraryView.ThumbCard => 0xE8A9,   // 网格（宽格）
-        LibraryView.List => 0xE8FD,    // 列表
-        LibraryView.Table => 0xE8FD,   // 表格
-        LibraryView.Banner => 0xE7C4,  // 横幅
-        LibraryView.Disc => 0xE958,    // 光盘
-        LibraryView.Logo => 0xE8D2,    // 徽标
-        _ => 0xE80A                    // 平铺（海报 / 海报卡片）
-    };
 
     /// <summary>Whether this grid draws a 16:9 still rather than a poster.</summary>
     internal bool ViewIsWide => View is LibraryView.Thumb or LibraryView.ThumbCard or LibraryView.Logo
@@ -175,7 +168,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>How many filters are on, for the badge on the filter button.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth))]
+    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth), nameof(FnNasFilterClearVisibility))]
     public partial int FilterCount { get; set; }
 
     public Visibility FilterBadgeVisibility => Show(FilterCount > 0);
@@ -187,7 +180,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>飞牛筛选面板在屏上、正在读标签、以及它自己那几行。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FnNasFilterVisibility))]
+    [NotifyPropertyChangedFor(nameof(FnNasFilterVisibility), nameof(FnNasFilterClearVisibility))]
     public partial bool FnNasFilterOpen { get; set; }
 
     [ObservableProperty]
@@ -199,6 +192,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility FnNasFilterVisibility => Show(UsesNativeLayout && _request?.PersonId is null && FnNasFilterOpen);
     public Visibility FnNasFilterTextVisibility => Show(UsesNativeLayout && _request?.PersonId is null);
     public Visibility FnNasFilterLoadingVisibility => Show(FnNasFilterLoading);
+    /// <summary>「清除筛选」只在有选中条件时出现，避免空面板底部留一颗点了没反应的键。</summary>
+    public Visibility FnNasFilterClearVisibility => Show(FnNasFilterVisibility == Visibility.Visible && FilterCount > 0);
 
     internal ServerCapabilitiesProfile ProfileOf(EmbySessionScope? scope) => _capabilities?.ProfileFor(scope) ?? ServerCapabilitiesProfile.For(scope?.Connection);
     internal ServerCapabilitiesProfile Caps => ProfileOf(_scope);
@@ -207,13 +202,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool UsesSectionCatalog => Caps.UsesSectionCatalog;
 
     /// <summary>
-    /// 工具栏底下那一行筛选条，一条筛选一格。见 <see cref="EmbyFilterBy.Chips"/>：那颗按钮上的数字说「筛了
-    /// 几条」，这一行说「筛的是哪几条」，而且每一格自己能被点掉。
+    /// 工具栏底下那一行筛选条，一条筛选一格。用户 2026-12-24 令 Emby／Jellyfin 媒体库详情页不再显示，
+    /// 现仅 Plex 分区目录按能力位保留（<see cref="ServerCapabilitiesProfile.ShowsActiveFilterChips"/>）。
     /// </summary>
     public ObservableCollection<FilterChipRow> FilterChips { get; } = [];
 
     public Visibility FilterChipsVisibility => Show(
-        LibraryFilterChips.ShowsActiveChips(UsesNativeLayout) && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
+        Caps.ShowsActiveFilterChips && FilterChips.Count > 0 && FilterVisibility == Visibility.Visible);
 
     /// <summary>
     /// Whether the letter bar belongs on this grid — Emby's own rule: name-ordered, and enough rows
@@ -230,7 +225,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         !Aggregated && !IsUpcomingPage && !IsFavoritesPage && Section != LibrarySection.Recommended
         && Section != LibrarySection.Collections && !IsJellyfinNextUpPage && !IsServerPlaylistPage
         && (UsesSectionCatalog ? PlexHasAlphabet : SupportsBrowseConditions) && _request?.IsSearch != true && IsNameSortInForce
-        && (!UsesListLayout || Caps.HasAlphabetPicker(CollectionType, Section))
+        && Caps.HasAlphabetPicker(CollectionType, Section)
         && !SortDescending
         // 筛着的时候总数可能只剩几部，这一列必须留着：再点同一格是唯一的取消方式（Jellyfin 也这样）。
         && (AlphaPrefix is not null || _total is > 30));
@@ -764,6 +759,17 @@ public sealed partial class LibraryViewModel : PageViewModel
             || (!UsesListLayout && _request.CollectionType is "mixed"));
 
     /// <summary>
+    /// 从侧栏、主页媒体库卡片或「最近添加」牌子打开的媒体库详情页（含它的所有分区）。这一档的库名交给
+    /// 外壳标题栏显示，页内不再重复大标题和右侧空位；搜索、全局收藏、主页某排、类型／人物／Plex 关系和
+    /// 文件夹／季集下钻都不算。
+    /// </summary>
+    internal bool IsLibraryDetailPage => _request is
+    {
+        IsSearch: false, ParentId.Length: > 0, ParentType: null,
+        Row: null, Genre: null, PersonId: null, PlexRelation: null
+    };
+
+    /// <summary>
     /// 从任一媒体库的「文件夹」点进一个文件夹后的那一页。网页端这一页是 <c>list.html</c>：顶栏是
     /// 返回键加文件夹名，工具条居中，默认按文件名升序，筛选与视图设置都在。
     /// <para>
@@ -811,7 +817,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal bool IsBrowseIndex => IsSectionLibrary && LibraryBrowse.IsIndex(Section, _request!.BrowseGroup);
 
     internal IReadOnlyList<LibrarySectionEntry> BrowseSections => IsSectionLibrary
-        ? Caps.BrowseSections(_request!.CollectionType) : [];
+        ? Caps.BrowseSections(_request!.CollectionType, _request.Subviews) : [];
     /// <summary>飞牛媒体库不摆分区签：官网页端也没有这一条，分区表因此只剩「内容」一项，收藏仍在别处可达。</summary>
     public Visibility SectionVisibility => Show(!UsesNativeLayout && IsSectionLibrary && BrowseSections.Count > 1);
 
@@ -942,6 +948,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_request!.Section == section && _request.BrowseGroup is null) return;
         _request.Section = section;
         _request.BrowseGroup = null;
+        _request.BrowseGroupId = null;
         _request.ScrollOffset = 0;
         _request.LoadedCount = 0;
         ResetFnNasFilters();

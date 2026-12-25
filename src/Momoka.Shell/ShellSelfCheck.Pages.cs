@@ -278,13 +278,14 @@ internal static partial class ShellSelfCheck
         // 最靠右那张封面要停在栏的左沿之前。只比可见性证明不了这件事：栏照样能显示，而网格仍旧铺到它
         // 底下。栏没显示（或窗口太矮、栏自己整条收着）时这一半不适用。
         //
-        // 同日先令「把两边的空隙弄成一样的」，随即改令「太宽了，改回去」（左侧空档 10、右侧空档 20）：
-        // 两侧不再追求等宽，所以只核「封面没被压到」，两侧的实际读数照样打进报告 —— 它比一句「通过了」
-        // 有用，下一回改宽度就能对着这几个数比。
+        // 同日先令「把两边的空隙弄成一样的」，随即改令「太宽了，改回去」；2026-12-24 用户令「选择栏两边太宽了，
+        // 特别是右边宽过头了，改成两边空位对齐」：两侧同为 10 DIP，网格取整尾差再由栏杆平移平分，所以这里
+        // 同时核「没压到封面」与「左右两条空档相等（量坐标的取整余量 ≤ 1 DIP）」，实际读数照样打进报告。
         // The page's rule is the server's total (> 30), not the 30-card block it has loaded so far.
         var alphaWanted = library.NameSort && !library.Descending && library.Total > 30;
         var clearance = library.AlphaClearance;
-        var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
+        var laneOk = !clearance.Applicable
+            || (clearance.Clearance >= -0.5 && Math.Abs(clearance.LeftGap - clearance.RightGap) <= 1);
         var laneText = clearance.Applicable
             ? $"栏两侧空档 {clearance.LeftGap:0.#} / {clearance.RightGap:0.#}（{library.AlphaLanding}）"
             : "栏没画出来，横向余量不适用";

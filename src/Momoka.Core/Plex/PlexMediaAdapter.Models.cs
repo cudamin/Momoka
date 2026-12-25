@@ -78,6 +78,7 @@ public sealed partial class PlexMediaAdapter
 
         var item = Item(value);
         item.Id = id;
+        item.PlexSectionId = id;
         item.Type = EmbyItemType.CollectionFolder;
         item.IsFolder = true;
         item.CollectionType = Text(value, "type") switch
@@ -122,7 +123,11 @@ public sealed partial class PlexMediaAdapter
             Id = Text(value, "ratingKey"),
             Name = Text(value, "title"),
             Type = type,
+            PlexSectionId = Blank(Text(value, "librarySectionID")),
             PlexPlaylistType = type == EmbyItemType.Playlist ? Blank(Text(value, "playlistType")) : null,
+            PlexReadOnly = PlexContainerIdentity.Boolean(value, "readOnly"),
+            PlexSmart = PlexContainerIdentity.Boolean(value, "smart"),
+            PlexGuid = Blank(Text(value, "guid")),
             IsFolder = type is EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.BoxSet or EmbyItemType.Folder
                 or EmbyItemType.MusicArtist or EmbyItemType.MusicAlbum or EmbyItemType.Playlist,
             OriginalTitle = Blank(Text(value, "originalTitle")),

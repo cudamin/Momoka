@@ -7,23 +7,35 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
+    /// <summary>宽屏下飞牛与 Plex 行内筛选面板的限宽；与居中工具栏同轴，窄窗回落为可用宽度。</summary>
+    private const double InlineFilterPanelMaxWidth = 1040;
+
     private void ApplyAlphaResize()
     {
         // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
         var shown = ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn;
-        var right = shown ? Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve : _storeInset ?? _lanePadding.Right;
+        var right = shown ? AlphaLaneLayout.Reserve : _storeInset ?? _lanePadding.Right;
         // 商店表格从滚动视口留白，让横向滚动经过的列始终留在字母栏左侧。
         var insetTable = _storeInset.HasValue && ViewModel.View == LibraryView.Table && !ViewModel.IsBrowseIndex;
         var wanted = new Thickness(_lanePadding.Left, _lanePadding.Top, insetTable ? 0 : right, _lanePadding.Bottom);
         var tableMargin = new Thickness(0, 0, insetTable ? right : 0, 0);
-        if (CardWall.Padding.Equals(wanted) && TableScroll.Margin.Equals(tableMargin)) return;
-
-        CardWall.Padding = wanted;
-        TableScroll.Margin = tableMargin;
-        RefreshWallMetrics();
+        if (!CardWall.Padding.Equals(wanted) || !TableScroll.Margin.Equals(tableMargin))
+        {
+            CardWall.Padding = wanted;
+            TableScroll.Margin = tableMargin;
+            RefreshWallMetrics();
+        }
+        ApplyAlphaAlignment();
     }
 
-    /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>
+    private void ApplyAlphaAlignment()
+    {
+        var right = AlphaLaneLayout.RailRight(Alpha.Drawn && ViewModel.AlphaVisibility == Visibility.Visible, ViewModel.View,
+            ViewModel.Section, TableScroll.ActualWidth - CardWall.Padding.Right, ViewModel.GridColumns, ViewModel.CellWidth, Alpha.RailRightInset);
+        Alpha.Margin = new Thickness(0, _alphaMargin.Top, right, _alphaMargin.Bottom);
+    }
+
+    /// <summary>媒体库详情页的库名由外壳标题栏显示，页内不再重复标题行；分区、工具栏与搜索保留自己的版式。</summary>
     private void ApplyHeaderLayout()
     {
         if (_attaching) return;
@@ -35,11 +47,16 @@ public sealed partial class LibraryPage
         var search = _request?.IsSearch == true;
         var sectionLibrary = ViewModel.IsSectionLibrary;
         var folderDrillDown = ViewModel.IsFolderDrillDown;
-        // 飞牛库根：只留筛选、排序、布局，摆到左上角（2026-11-01 用户令，照官网页端）。
-        var fnNasRoot = ViewModel.UsesNativeLayout && !folderDrillDown && !search;
+        var detailLibrary = ViewModel.IsLibraryDetailPage;
+        // 飞牛所有子页（库根、混合库、其他库与文件夹下钻）工具栏一律居中，不再按 2026-11-01 靠左上。
+        var fnNas = ViewModel.UsesNativeLayout;
+        // 飞牛库根与文件夹下钻页的页内标题都已收起（库名在标题栏，下钻页标题由面包屑承担），工具栏直接落第一行。
+        var fnNasRoot = fnNas && !folderDrillDown && !search;
         // Jellyfin 的混合内容库根沿用网页端 list.html：没有分区签，工具条居中。文件夹下钻页标题仍由面包屑承担。
         var jellyfinList = ViewModel.UsesListLayoutPage;
         var contentPage = ViewModel.IsUpcomingPage || ViewModel.IsFavoritesPage;
+        // 非分区媒体库（如 Emby 家庭视频库）的详情页与分区库一样收起页内标题，不能把标题行的 20 DIP 行距留在头顶。
+        var plainDetail = detailLibrary && !contentPage;
         // 截图整理仅保留 Emby/Jellyfin 继续观看的小标题与紧凑留白，其他页面沿用原版。
         var compactResume = !search && _request?.Row == HomeLayout.HomeRowTarget.Resume
             && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin;
@@ -48,12 +65,12 @@ public sealed partial class LibraryPage
         // 这一档把这些间距改由元素自己的外边距表达：行收起就一个像素不占，显示时仍是原来的 12／16。
         // 文件夹下钻页同理：页内大标题收起，工具条是头部唯一的一行。Jellyfin list 页没有分区签，
         // 也不该被 Grid 里那两行空位撑出百来像素的空白，所以同样改由外边距控制。
-        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume;
+        var headerByMargin = fnNasRoot || (sectionLibrary && !contentPage) || folderDrillDown || jellyfinList || compactResume || plainDetail;
         var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
         var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
         // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
         pageMargin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
-            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList ? new Thickness(20) : pageMargin;
+            : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList || plainDetail ? new Thickness(20) : pageMargin;
         var storeInset = StoreContentInset;
         PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
         PageRoot.RowSpacing = search ? 0 : contentPage ? 4 : headerByMargin ? 0 : 20;
@@ -65,9 +82,9 @@ public sealed partial class LibraryPage
         ToolbarSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryBrowseGroup.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryFilterChips.Margin = headerByMargin ? new Thickness(0, 16, 0, 0) : new Thickness(0);
-        // 飞牛的筛选面板也在头部那一列里，但它有自己的 4 像素下边距；展开时补 16 上边距，
+        // 飞牛与 Plex 的行内筛选面板也在头部那一列里，各有自己的 4 像素下边距；展开时补 16 上边距，
         // 收起时整行不占位置。
-        FnNasFilterPanel.Margin = headerByMargin ? new Thickness(0, 16, 0, 4) : new Thickness(0, 0, 0, 4);
+        FnNasFilterPanel.Margin = PlexFilterPanel.Margin = headerByMargin ? new Thickness(0, 16, 0, 4) : new Thickness(0, 0, 0, 4);
         // 搜索页没有标题和外卡；间距放在可见内容上，收起状态行不会留下空槽。
         var searchGap = search ? new Thickness(0, 8, 0, 0) : new Thickness(0);
         var contentMargin = headerByMargin ? contentGap : searchGap;
@@ -78,8 +95,9 @@ public sealed partial class LibraryPage
         LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
             : headerByMargin ? contentGap : searchGap;
         // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
-        // 页内不再重复一道大标题；标题收起后工具条独占头部，居中摆放。
-        LibraryTitle.Visibility = search || folderDrillDown ? Visibility.Collapsed : Visibility.Visible;
+        // 页内不再重复一道大标题；搜索页标题收起，媒体库详情页的库名外借给外壳标题栏，页内标题行连同
+        // 右侧空位整行收起。标题收起后下面的内容自然上移，不留下空槽。
+        LibraryTitle.Visibility = search || folderDrillDown || detailLibrary ? Visibility.Collapsed : Visibility.Visible;
         // 库页左上角标题一律是 Emby 媒体库那一档（2026-11-12 用户令：参考 emby 媒体库左上角标题的大小，
         // 统一其他库左上角标题的大小）。从前分类库、飞牛库根、Jellyfin list 与继续观看会落到分区库那一档
         // （36 → 20，2026-11-01 用户令），同一个库名在不同页面大小不一。档位只由 EgPageTitleStyle 决定，
@@ -91,15 +109,20 @@ public sealed partial class LibraryPage
         Grid.SetColumn(LibrarySectionsSurface, 0);
         Grid.SetColumnSpan(LibrarySectionsSurface, 2);
         ToolbarSurface.HorizontalAlignment = search ? HorizontalAlignment.Right
-            : fnNasRoot ? HorizontalAlignment.Left
-            : sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Toolbar.CenterRows = !fnNasRoot && (sectionLibrary || folderDrillDown || jellyfinList);
+            : fnNas || sectionLibrary || folderDrillDown || jellyfinList ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Toolbar.CenterRows = fnNas || sectionLibrary || folderDrillDown || jellyfinList;
+        // 飞牛排序主键在药丸拆分后只占左半，右半留给独立可聚焦的方向按钮；非飞牛仍是整颗圆角药丸。
+        SortButton.Padding = fnNas ? new Thickness(12, 0, 4, 0) : new Thickness(12, 0, 12, 0);
+        SortButton.CornerRadius = fnNas ? new CornerRadius(16, 0, 0, 16)
+            : (CornerRadius)Application.Current.Resources["EgSegmentedTrackCornerRadius"];
         Grid.SetRow(SearchSurface, search ? 0 : 1);
         Grid.SetRow(LibraryTitle, 0);
         Grid.SetColumnSpan(LibraryTitle, search ? 1 : 2);
-        Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNasRoot ? 1 : sectionLibrary ? 2 : 1);
+        Grid.SetRow(ToolbarSurface, search || folderDrillDown ? 0 : fnNas ? 1 : sectionLibrary ? 2 : 1);
         LibraryTitle.MaxWidth = width;
         ToolbarSurface.MaxWidth = width;
+        // 两块行内筛选面板与居中工具栏同轴：宽屏限宽 1040 居中，窄窗铺满可用宽度。
+        FnNasFilterPanel.Width = PlexFilterPanel.Width = Math.Min(InlineFilterPanelMaxWidth, width);
         if (!search) return;
 
         var formWidth = Math.Min(900, width);
@@ -171,9 +194,6 @@ public sealed partial class LibraryPage
         var emptyMargin = LibraryEmptyPanel.Margin;
         LibraryEmptyPanel.Margin = new Thickness(emptyMargin.Left, emptyMargin.Top,
             emptyMargin.Left + (inset ?? 0), emptyMargin.Bottom);
-        Alpha.Margin = inset is double alphaInset
-            ? new Thickness(0, _alphaMargin.Top, alphaInset - Alpha.RailRightInset, _alphaMargin.Bottom)
-            : _alphaMargin;
         ApplyAlphaResize();
         ResizeUpcomingGroups();
         ResizeFavoriteGroups();

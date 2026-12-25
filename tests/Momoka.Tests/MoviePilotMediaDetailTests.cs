@@ -134,6 +134,64 @@ internal static class MoviePilotMediaDetailTests
             Assert.Equal(2, episodes[0].Number);
             Assert.Throws<MoviePilotException>(() => MoviePilotMediaSeason.Parse(Json("{}")));
         });
+        Test("MP 作品订阅：来源忽略大小写，异源同号、电影和缺少身份的记录不算新增", () =>
+        {
+            var special = Subscription(1, 0, "", source: "TheMovieDB");
+            MoviePilotSubscription[] rows = [special, Subscription(2, 0, "", source: "douban"),
+                Subscription(3, 0, "") with { Media = Media with { Type = "电影" } },
+                Subscription(4, 0, "") with { Media = Media with { MediaId = null } }];
+            var current = new MoviePilotMediaSubscriptions(Media, rows);
+            Assert.Equal(1, current.RecordCount);
+            Assert.Equal(special, current.Find(0, ""));
+            Assert.False(MoviePilotMediaSubscriptions.HasNewSubscription(Media, rows, new HashSet<int> { 1 }));
+            Assert.True(MoviePilotMediaSubscriptions.HasNewSubscription(Media, rows, new HashSet<int>()));
+            Assert.False(MoviePilotMediaSubscriptions.MatchSearch(Media with { MediaId = null }, rows).Subscribed);
+        });
+        Test("MP 作品订阅：整剧和指定季跨组汇总，特别篇与未订阅季各自匹配", () =>
+        {
+            MoviePilotSubscription[] rows = [Subscription(1, 1, ""), Subscription(2, 1, "alternate"), Subscription(3, 0, "")];
+            foreach (var media in new[] { Media, Media with { Season = 1 } })
+            {
+                var match = MoviePilotMediaSubscriptions.MatchSearch(media, rows);
+                Assert.True(match.Subscribed);
+                Assert.Null(match.Unique);
+            }
+            Assert.Equal(3, MoviePilotMediaSubscriptions.MatchSearch(Media with { Season = 0 }, rows).Unique!.Id);
+            Assert.False(MoviePilotMediaSubscriptions.MatchSearch(Media with { Season = 2 }, rows).Subscribed);
+        });
+        Test("MP 作品订阅：电影搜索忽略传入季号，只认空组无季记录，重复则要求核对", () =>
+        {
+            var movie = Media with { Type = "电影" };
+            var hit = movie with { Season = 1 };
+            var current = Subscription(5, 1, "") with { Media = movie };
+            MoviePilotSubscription[] rows = [current, Subscription(6, 1, "") with { Media = hit },
+                Subscription(7, 1, "other") with { Media = movie }];
+            Assert.Equal(current, MoviePilotMediaSubscriptions.MatchSearch(hit, rows).Unique);
+            Assert.Throws<MoviePilotException>(() => MoviePilotMediaSubscriptions.MatchSearch(hit, [.. rows, current with { Id = 8 }]));
+        });
+        Test("MP 作品订阅：同组同季重复只阻断该目标的计划，其他组或未显示季仍可独立处理", () =>
+        {
+            var current = new MoviePilotMediaSubscriptions(Media, [Subscription(1, 1, "A"), Subscription(2, 1, "A"),
+                Subscription(3, 1, "a"), Subscription(4, 0, "A"), Subscription(5, -1, "A")]);
+            Assert.Equal(5, current.RecordCount);
+            Assert.Equal(2, current.SeasonCount("A"));
+            Assert.Equal(1, current.SeasonCount("a"));
+            Assert.Throws<MoviePilotException>(() => current.Find(1, "A"));
+            var cancel = new MoviePilotSeasonChoice(1, false, MoviePilotSubscribeMode.Normal);
+            Assert.Throws<MoviePilotException>(() => MoviePilotSubscriptionPlan.Build(current, "A", [cancel]));
+            Assert.Equal(3, MoviePilotSubscriptionPlan.Build(current, "a", [cancel]).Single().Original!.Id);
+            Assert.Equal(4, MoviePilotSubscriptionPlan.Build(current, "A", [cancel with { Season = 0 }]).Single().Original!.Id);
+        });
+        Test("MP 作品订阅：回读时同编号必须仍属原季和组，原记录消失后只认唯一替代", () =>
+        {
+            var original = Subscription(11, 0, "A");
+            var replacement = Subscription(12, 0, "A");
+            var refreshed = Subscription(11, 0, "A", mode: 1);
+            Assert.Equal(refreshed, MoviePilotMediaSubscriptions.ResolveAfterRefresh(original, [replacement, refreshed]));
+            Assert.Equal(replacement, MoviePilotMediaSubscriptions.ResolveAfterRefresh(original, [Subscription(11, 1, "A"), replacement]));
+            Assert.Null(MoviePilotMediaSubscriptions.ResolveAfterRefresh(original, [Subscription(11, 0, "B"), replacement, Subscription(13, 0, "A")]));
+            Assert.Null(MoviePilotMediaSubscriptions.ResolveAfterRefresh(original, []));
+        });
         Test("MP 季订阅：仅当前组和可见季参与差量，异源异组不被取消", () =>
         {
             var plan = MoviePilotSubscriptionPlan.Build(Media, "group-a", [new(1, false, MoviePilotSubscribeMode.Normal), new(2, true, MoviePilotSubscribeMode.FullSeason)],

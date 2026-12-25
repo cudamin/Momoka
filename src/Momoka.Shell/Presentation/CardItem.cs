@@ -1353,6 +1353,16 @@ public sealed partial class CardItem : INotifyPropertyChanged
         bool Current() => !loading.IsCancellationRequested && ReferenceEquals(loading, _loading) && width == _width;
     }
 
+    /// <summary>主页横排明确回收了卡位。让出有限的下载队列，保留已经显示的图和其他容器的需求。</summary>
+    internal void CancelPendingPoster(object container)
+    {
+        if (!HeldBy(container) || !ImagePending || _loading is not { } loading) return;
+        _loading = null;
+        _resizeWanted = false;
+        loading.Cancel();
+        RaiseImagePending();
+    }
+
     /// <summary>这个容器是不是此刻拿着这张卡的那一个。</summary>
     private bool HeldBy(object container) =>
         _holder is { } weak && weak.TryGetTarget(out var target) && ReferenceEquals(target, container);

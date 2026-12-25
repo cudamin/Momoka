@@ -194,7 +194,6 @@ namespace Momoka.Shell.Views
         private static Task CollectAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task AddPlaylistAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task RemoveCollectionMemberAsync(EmbySessionScope scope, IShellActions shell, CardItem card, Action? changed) => throw Unrelated();
-        private static Task DownloadAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         private static Task EditAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task CoverAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task SubtitlesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
@@ -203,15 +202,51 @@ namespace Momoka.Shell.Views
         // 它的服务器那一路不在这几份卡片命令夹具里，照这排的办法当边界。
         private static Task ResetMetadataAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasVersionsAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed = null) => throw Unrelated();
+        private static Task FnNasRestartAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task FnNasScanLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task FnNasLibraryPosterAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasMatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasUnmatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task RefreshAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task MissingEpisodesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         private static Task DeleteAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed) => throw Unrelated();
+        private static Task FnNasManageEpisodesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
+        private static Task FnNasLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
+        private static Task FnNasLibrarySettingsAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         // 媒体库卡片整库播放与单库扫描同样属于别的批次的执行层（ItemCommands.Library.cs），
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+
+        // Emby 对齐那一批（ItemCommands.Emby.cs / ItemCommands.MediaInfo.cs）的执行层也不在夹具里：
+        // 真被调到就是越界；它们自己的流程由专门的 Emby 流程夹具覆盖。
+        private static void PlayFromBeginning(EmbySessionScope scope, IShellActions shell, CardItem card, IReadOnlyList<EmbyItem>? siblings) => throw Unrelated();
+        private static Task PlayFromHereAsync(EmbySessionScope scope, IShellActions shell, CardItem card, IReadOnlyList<EmbyItem>? items) => throw Unrelated();
+        private static Task OpenSeasonAsync(EmbySessionScope scope, IShellActions shell, EmbyItem item) => throw Unrelated();
+        private static Task MissingItemsAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
+        private static Task MediaInfoAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
+        // Plex 封面菜单的容器播放、清单、媒体信息与写操作住在 ItemCommands.Plex.cs，不在这些旧夹具里；
+        // 返回 false 让既有通用分支（电影/单集播放、详情、已看）照原样执行。
+        private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
+            EmbySessionScope scope, Action? changed, Action<CardItem>? watched) => false;
+
+        // 真实 Shell 里 Root 读 owner.XamlRoot（WinUI 类型）；夹具没有窗口，把 owner 本身当作「窗口还在」的根。
+        // Jellyfin 的媒体信息命令先用它核对窗口仍在，再交给下面这个弹窗桩记录算好的模型。
+        private static object? Root(FrameworkElement owner) => owner;
+    }
+
+    /// <summary>
+    /// Jellyfin「媒体信息」弹窗在真实 Shell 里是 WinUI ContentDialog；夹具只记录「弹了什么报告」，
+    /// 渲染与点外关闭由真实弹窗的 DialogChromeTests 与离线实跑截图另外盯住。
+    /// </summary>
+    internal static class JellyfinMediaInfoDialog
+    {
+        internal static List<JellyfinMediaInfoReport> ShownForFixture { get; } = [];
+        internal static Task ShowAsync(FrameworkElement owner, JellyfinMediaInfoReport report, IShellActions shell)
+        {
+            ShownForFixture.Add(report);
+            return Task.CompletedTask;
+        }
     }
 }
 #endif

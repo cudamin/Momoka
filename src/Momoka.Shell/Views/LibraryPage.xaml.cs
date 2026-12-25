@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.FnNas;
 using Momoka.MoviePilot;
 using Momoka.Services;
 using Momoka.Shell.Localization;
@@ -21,9 +22,10 @@ using Momoka.Shell.Presentation;
 namespace Momoka.Shell.Views;
 
 /// <summary>「布局」浮层的一行：两项互斥，勾跟着当前视图走；Jellyfin 的菜单也复用它。</summary>
-public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false, LibraryView View = LibraryView.Poster)
+public sealed record LayoutEntry(string Label, bool IsChecked, bool Wide = false, LibraryView View = LibraryView.Poster, bool ShowsDivider = false)
 {
     public Visibility CheckVisibility => IsChecked ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DividerVisibility => ShowsDivider ? Visibility.Visible : Visibility.Collapsed;
 }
 
 /// <summary>
@@ -42,8 +44,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 {
     private const string Category = "媒体库";
 
-    public static Visibility BrowseHintVisibility(Visibility searchVisibility) =>
-        searchVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility BrowseHintVisibility(Visibility searchVisibility) => searchVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
     private LibraryRequest? _request;
 
@@ -60,6 +61,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private ScrollView? _scroll;
     private bool _released = true;
+    private readonly BrowseCacheWatch _cacheWatch = new();
     private int _navigation;
     private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
@@ -111,6 +113,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private MoviePilotSubtitlePanel? _moviePilotSubtitles;
     private AniBtSearchPanel? _aniBtPanel;
     private FilterPanel? _filterPane;
+    private Control? _filterReturnFocus;
     private LibrarySettingsPanel? _settingsPane;
 
     // 浮层的进出只动不透明度与位移：遮罩快一点，面板慢一点并轻推一段。
@@ -160,12 +163,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private double? _storeInset;
     private XamlRoot? _layoutRoot;
 
-    /// <summary>从栏杆的右沿到卡片墙的可用区右沿，包含栏宽 28 和避让空档 10。</summary>
-    private const double AlphaReserve = 38;
-
-    /// <summary>
-    /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
-    /// </summary>
+    /// <summary>尺寸即时更新，停拖后才按新宽度重新取图。</summary>
     private readonly DispatcherQueueTimer _gridResize;
 
     public LibraryPage()
@@ -181,12 +179,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         NavigationTiming.Mark("init-end");
         NavigationCacheMode = NavigationCacheMode.Enabled;
 
-        // 几何在 SizeChanged 当场同步；停拖之后仅更新图片清晰度。
-        // 计时器在这里建，是因为「停下来」这件事只有页面知道 —— 尺寸变化本身不带「这是最后一帧」。
-        _gridResize = DispatcherQueue.CreateTimer();
+        _gridResize = WeakDispatcherTimer.Create(DispatcherQueue, this, static page =>
+        {
+            if (!page._released) page.RebuildWall();
+        });
         _gridResize.Interval = TimeSpan.FromMilliseconds(120);
-        _gridResize.IsRepeating = false;
-        _gridResize.Tick += (_, _) => RebuildWall();
 
         // Before the first load can raise it. The view model asks for one more page when it has just
         // added one; whether the window is full is the one thing only the view can answer.
@@ -617,13 +614,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 探针与自检：字母条和内容之间的横向关系。栏照网页端浮在网格之上、不占列（滚动条留在最右边），
-    /// 「不压在封面上」靠的是卡片墙的右缘让位（<see cref="ApplyAlphaResize"/>）；这里量的是活的控件 ——
-    /// 最靠右那张封面（没有卡片就按网格的让位算）必须停在栏的左沿之前。
+    /// 探针与自检：字母条和内容之间的横向关系。栏浮在网格之上、不占列，「不压在封面上」靠的是卡片墙的右缘让位
+    /// （<see cref="ApplyAlphaResize"/>）；这里量活的控件 —— 最靠右那张封面（没有卡片就按滚动器算）须停在栏左沿之前。
     /// </summary>
     /// <returns>
-    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→滚动器右沿）。
-    /// 栏没显示，或者窗口太矮、栏自己整条收着时 <c>Applicable</c> 为 false —— 那时没有东西可压。
+    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→窗口右沿）；栏没显示或太矮收着时 <c>Applicable</c> 为 false。
     /// </returns>
     internal (bool Applicable, double Clearance, double LeftGap, double RightGap) AlphaClearance()
     {
@@ -649,10 +644,8 @@ public sealed partial class LibraryPage : Page, IShellContent
             right = Math.Max(right, x + card.ActualWidth);
         }
 
-        if (counted == 0) right = wallLeft + wallWidth - CardWall.Padding.Right;
-
-        // 栏右侧那条空档量到滚动器的右沿：切走的那一截之后，滚动条仍在那儿。
-        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth;
+        if (counted == 0) right = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth - CardWall.Padding.Right;
+        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth + TableScroll.Margin.Right;
         var leftGap = left - right;
         var rightGap = outer - railRight;
 
@@ -692,6 +685,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _cacheWatch.Stop();
 
         if (e.Parameter is not LibraryRequest request)
         {
@@ -779,6 +773,9 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
+
+        // 根库页在同一个 Frame 中切到搜索时可能一直在树上，不会再次触发 Loaded。
+        if (request.IsSearch && IsLoaded && _layoutRoot is not null) PresentSearch();
     }
 
     // 只在侧栏切库计时期间采样。首帧有占位，另记首卡进入原生布局的时刻，避免把两者混作一次。
@@ -915,8 +912,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
     }
 
-
-
     private void UpdateLoadingPosters()
     {
         var tiles = LibraryLoadingPosters.Children;
@@ -967,7 +962,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         ThemeHost.Changed -= UpdateTabColors;
         ThemeHost.Changed += UpdateTabColors;
         UpdateTabColors(ThemeHost.Current);
-        if (ViewModel.UsesNativeLayout && !ViewModel.IsFolderDrillDown && _request?.IsSearch != true) ReorderFnNasToolbar();
+        if (ViewModel.UsesNativeLayout && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
@@ -979,22 +974,18 @@ public sealed partial class LibraryPage : Page, IShellContent
             finally { _suppressSourceApply = false; }
             ApplySource();
         }
-        // 侧边栏模式点标题框进来时，先让关联动画把那只框接到这里（它同时从标题栏收起）；
-        // 接不上才退回原来的淡入。
-        var connected = _request?.IsSearch == true
-            && TitleSearchTransition.Attach(Frame, SearchInput,
-                started => { if (!started) HomeMotion.Reveal(SearchSurface, 0, 220, 8); });
-        if (_request?.IsSearch == true && !connected)
-            HomeMotion.Reveal(SearchSurface, 0, 220, 8);
-
-        // 框刚落下来（或本来就空着）时光标就该在框里；带着结果回到这一页则不抢焦点。
-        // Here rather than in OnNavigatedTo: nothing can take focus before it is in the tree.
-        if (_request is { IsSearch: true } && (connected || ViewModel.SearchText.Length == 0))
-            SearchInput.Focus(FocusState.Programmatic);
+        if (_request?.IsSearch == true) PresentSearch();
         if (_request is { IsSearch: true, SearchSource: 1 } search && _moviePilotPanel is { } panel)
             panel.RestoreScroll(search.MoviePilotScrollOffset);
 
         ConnectWallScroll();
+    }
+
+    private void PresentSearch()
+    {
+        var navigation = _navigation;
+        TitleSearchTransition.Attach(Frame, SearchInput, SearchSurface, ViewModel.SearchText.Length == 0,
+            () => !_released && navigation == _navigation && IsLoaded);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -1007,6 +998,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize.Stop();
         StopViewSwitch();
         DisconnectWallScroll();
+        if (_released) _cacheWatch.OnUnloaded(this, () => CardWall.ItemsSource = null);
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) => ApplyHeaderLayout();
@@ -1044,6 +1036,8 @@ public sealed partial class LibraryPage : Page, IShellContent
                 _gridResize.Start();
             }
         }
+        // 窗口宽度一变，格宽取整留下的尾差也跟着变；让完位后把字母条摆回两侧等宽的位置。
+        ApplyAlphaAlignment();
         UpdateLoadingPosters();
     }
 
@@ -1056,15 +1050,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         ViewModel.RebuildGrid();
     }
 
-    /// <summary>
-    /// 字母条在不在，决定网格右缘让不让位。栏照网页端浮在网格之上、不占列（滚动条仍留在最右边），所以
-    /// 这一让只能落在卡片墙的右内边距上：让出「栏宽 + 空档」（<see cref="AlphaReserve"/>），栏收起时回到
-    /// 页面原有的右侧留白。卡片墙改了 Padding 要当场重算格宽，商店表格由视口 SizeChanged 重算画布。
-    /// </summary>
-    /// <summary>官网页端的三件顺序：筛选、排序、布局。只对飞牛库根重排，其它服务器保持原顺序。</summary>
+    /// <summary>官网页端的三件顺序：筛选、排序、布局；库根与文件夹下钻都按这个次序，其它服务器保持原顺序。</summary>
     private void ReorderFnNasToolbar()
     {
-        UIElement[] order = [FilterButton, SortButton, FnNasLayoutButton];
+        UIElement[] order = [FilterButton, SortSurface, FnNasLayoutButton];
         foreach (var control in order) Toolbar.Children.Remove(control);
         for (var index = 0; index < order.Length; index++) Toolbar.Children.Insert(index, order[index]);
     }
@@ -1075,8 +1064,20 @@ public sealed partial class LibraryPage : Page, IShellContent
         var (width, height) = Momoka.Infrastructure.LibraryPanelSize.For(PageRoot.ActualWidth, PageRoot.ActualHeight);
         if (_filterPane is { } filter)
         {
-            filter.Width = width;
-            filter.Height = height;
+            if (ViewModel.Caps.UsesCompactFilterPanel)
+            {
+                // Jellyfin 10.10：560 宽上限、高度随内容自适应、超出封顶 roomH 并在面板内滚动。
+                var roomW = Math.Max(0, PageRoot.ActualWidth - 24);
+                var roomH = Math.Max(0, PageRoot.ActualHeight - 24);
+                filter.Width = Math.Min(roomW, 560);
+                filter.Height = double.NaN;
+                filter.MaxHeight = roomH;
+            }
+            else
+            {
+                filter.Width = width;
+                filter.Height = height;
+            }
         }
         if (_settingsPane is { } settings)
         {
@@ -1255,7 +1256,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_selecting) { args.Handled = true; return; }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval());
+            select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards);
     }
 
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
@@ -1273,7 +1274,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>
             ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
-                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval()));
+                select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards));
     }
 
     private double ContentScrollOffset => ViewModel.IsUpcomingPage ? UpcomingScroll.VerticalOffset
@@ -1378,15 +1379,26 @@ public sealed partial class LibraryPage : Page, IShellContent
         SortMenu.Hide();
     }
 
-    /// <summary>箭头：同一字段翻方向。菜单留在原地，网格立刻重查。</summary>
+    /// <summary>排序菜单里选中的那条方向箭头；飞牛同一动作的目标是工具栏上的独立方向键。</summary>
     private void OnSortDirectionClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: EmbySortOption option }) return;
 
         var before = ViewModel.SortDescending;
-        ViewModel.FlipSort(option);
-        if (before != ViewModel.SortDescending) LibraryMotion.TurnArrow(SortArrow, ViewModel.SortDescending);
+        if (ViewModel.UsesNativeLayout) ViewModel.FlipFnNasSortDirection();
+        else ViewModel.FlipSort(option);
+        if (before != ViewModel.SortDescending)
+            LibraryMotion.TurnArrow(ViewModel.UsesNativeLayout ? FnNasSortDirectionIcon : SortArrow, ViewModel.SortDescending);
         BuildSortMenu();
+    }
+
+    /// <summary>飞牛排序药丸右半：点方向立即翻转升降序，不打开菜单。</summary>
+    private void OnFnNasSortDirectionClicked(object sender, RoutedEventArgs e)
+    {
+        var before = ViewModel.SortDescending;
+        ViewModel.FlipFnNasSortDirection();
+        if (before != ViewModel.SortDescending)
+            LibraryMotion.TurnArrow(FnNasSortDirectionIcon, ViewModel.SortDescending);
     }
 
     private void OnFavoriteAccountMenuOpening(object sender, object e) => BuildFavoriteAccountMenu();
@@ -1499,8 +1511,12 @@ public sealed partial class LibraryPage : Page, IShellContent
     internal IReadOnlyList<string> BuildFnNasLayoutMenu()
     {
         // 每次打开重建，和排序菜单同一套：勾要跟着刚刚落下的那一次选择走。
-        var entries = ViewModel.FnNasViews()
-            .Select(view => new LayoutEntry(ViewModel.FnNasViewLabel(view), view == ViewModel.View, View: view)).ToArray();
+        // Other/直播库按官方两组顺序：先「列表」，分隔线后竖幅/横幅海报直达项（Q4=B）。
+        var views = ViewModel.FnNasViews();
+        var entries = FnNasLibraryDisplay.Menu(ViewModel.CollectionType, ViewModel.IsFolderDrillDown)
+            .Where(entry => views.Contains(entry.View))
+            .Select(entry => new LayoutEntry(ViewModel.FnNasViewLabel(entry.View), entry.View == ViewModel.View,
+                View: entry.View, ShowsDivider: entry.StartsGroup)).ToArray();
         FnNasLayoutList.ItemsSource = entries;
         return [.. entries.Select(entry => entry.Label)];
     }
@@ -1545,6 +1561,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         var opening = FilterOverlay.Visibility == Visibility.Collapsed;
         FilterOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
+        if (opening && ViewModel.Caps.UsesCompactFilterPanel)
+        {
+            _filterReturnFocus = FocusManager.GetFocusedElement(XamlRoot) as Control ?? FilterButton;
+            FilterPane.FocusInitial();
+        }
         if (opening) LibraryMotion.OpenPanel((FrameworkElement)FilterPane.Content);
         (_filterScrimMotion ??= new SurfaceMotion(FilterScrim)).Enter(150, 0);
         if (_filterPane is { } filter) (_filterMotion ??= new SurfaceMotion(filter)).Enter(200, 12);
@@ -1560,7 +1581,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_capabilities is null) return;
 
         EnsureFilterPanel().Open(ViewModel.Filters, ViewModel.FilterPreset, _capabilities.ServerVersion,
-            ViewModel.FetchFilterValuesAsync, ViewModel.SourceServerKind, ViewModel.FilterFieldsForPage());
+            ViewModel.FetchFilterOptionsAsync, ViewModel.SourceServerKind, ViewModel.FilterFieldsForPage());
     }
 
     /// <summary>
@@ -1593,6 +1614,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             _filterScrimMotion?.Collapse();
             _filterMotion?.Collapse();
             FilterOverlay.Visibility = Visibility.Collapsed;
+            RestoreFilterFocus();
             return;
         }
 
@@ -1606,6 +1628,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void FinishFilterClose()
     {
         FilterOverlay.Visibility = Visibility.Collapsed;
+        RestoreFilterFocus();
         if (!_filtersEdited) return;
         _filtersEdited = false;
         if (_released || ViewModel.FilterCount == 0) return;
@@ -1615,6 +1638,14 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     private void OnFilterScrimClicked(object sender, RoutedEventArgs e) => CloseFilter();
+
+    private void RestoreFilterFocus()
+    {
+        if (_filterReturnFocus is not { } target) return;
+        _filterReturnFocus = null;
+        if (target is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible } && target.Focus(FocusState.Programmatic)) return;
+        if (FilterButton is { IsLoaded: true }) FilterButton.Focus(FocusState.Programmatic);
+    }
 
     private void OnFilterCloseRequested(object? sender, EventArgs e) => CloseFilter();
 
@@ -2197,10 +2228,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             HomeMotion.Reveal(CardWall, 0, 120, 6);
     }
 
-
-
-
-
     /// <summary>
     /// 表格视图的横向滚动面。勾满字段时一行比页面宽，从前是从右边裁掉；现在画布跟着列宽走，多出来的
     /// 部分靠外面那层滚动器左右滚，列头在同一个画布里所以跟着走。
@@ -2229,26 +2256,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 表格视图的列头。列 = 勾上的字段（含标题），宽度取自 <see cref="LibraryTableColumns"/> ——
-    /// 行里每一格用的也是同一份宽度，两处各写一遍的话第一列就会歪。
+    /// 表格视图的列头。列 = 勾上的字段（含标题），宽度与行共用 <see cref="LibraryTableColumns"/>；
+    /// 可排序列画成按钮并走排序管线（见 <see cref="LibraryTableHeader"/>，对齐 Emby datagrid.js 的 column.sortBy）。
     /// </summary>
-    private void BuildTableHeader()
-    {
-        var fields = ViewModel.Fields;
-        TableHeader.ColumnDefinitions.Clear();
-        TableHeader.Children.Clear();
-
-        foreach (var field in fields)
-        {
-            TableHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LibraryTableColumns.WidthOf(field)) });
-            var label = new TextBlock
-            {
-                Text = LibraryDisplayCatalog.LabelOf(field),
-                Style = (Style)Resources["TableHeaderTextStyle"],
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(label, TableHeader.ColumnDefinitions.Count - 1);
-            TableHeader.Children.Add(label);
-        }
-    }
+    private void BuildTableHeader() => LibraryTableHeader.Build(TableHeader, ViewModel, (Style)Resources["TableHeaderTextStyle"]);
 }

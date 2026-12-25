@@ -108,14 +108,14 @@ internal sealed partial class ShellNavigationProbe
             Require(firstPage.FindName("LibraryBusyBar") is null, "甲库等待列表时仍显示顶部进度条");
             var firstPlaceholders = Get<FrameworkElement>(firstPage, "LibraryLoadingPosters");
             var viewport = Get<ScrollViewer>(firstPage, "TableScroll");
-            var tall = await MeasurePlaceholdersAsync("宽高");
+            var tall = await MeasurePlaceholdersAsync("宽高", 1280, 1020);
             Require(tall.Rows > 1 && tall.Columns > 1, "甲库等待列表时占位封面没有铺到首屏的多行");
             await SaveProbeScreenAsync("sidebar-library-loading-screen.png");
             ResizeProbeClient(1280, 580);
-            var shortWindow = await MeasurePlaceholdersAsync("宽矮");
+            var shortWindow = await MeasurePlaceholdersAsync("宽矮", 1280, 580);
             Require(shortWindow.Rows < tall.Rows && shortWindow.Columns == tall.Columns, "占位行数没有随视口高度调整");
             ResizeProbeClient(860, 1020);
-            var narrow = await MeasurePlaceholdersAsync("窄高");
+            var narrow = await MeasurePlaceholdersAsync("窄高", 860, 1020);
             Require(narrow.Columns < tall.Columns && narrow.Rows > 1, "占位列数没有随视口宽度调整");
             HomeMotion.ApplyPreference(false);
             Require(firstPlaceholders.Visibility == Visibility.Visible
@@ -140,10 +140,13 @@ internal sealed partial class ShellNavigationProbe
             Require(secondPlaceholders.Visibility == Visibility.Collapsed && !Descendants(secondPlaceholders).OfType<Shimmer>().Any(),
                 "乙库列表回来后仍显示临时占位封面");
             var secondTitle = Get<TextBlock>(secondPage, "LibraryTitle");
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
             Require(ReferenceEquals(sidebar.SelectedItem, secondItem) && Equals(shell.CurrentTag, secondItem.Tag)
-                && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Visible && secondTitle.ActualHeight > 0
+                && secondPage.ViewModel.IsLibraryDetailPage
+                && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Collapsed
+                && appTitle.Text == secondLibrary.Name && appTitle.Visibility == Visibility.Visible
                 && secondPage.ViewModel.Cards.Select(card => card.Item.Id).SequenceEqual(secondFilms.Select(film => film.Id)),
-                "甲库的迟到响应覆盖了乙库标题、选中项或列表");
+                "甲库的迟到响应覆盖了乙库标题、选中项或列表，或标题栏未换成库名／页内仍重复库名");
 
             var shownCards = secondFilms.Select(film =>
             {
@@ -166,6 +169,7 @@ internal sealed partial class ShellNavigationProbe
             SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
             await UntilAsync(() => shell.Pages.Content is HomePage);
             await LayoutAsync((FrameworkElement)shell.Pages.Content);
+            Require(Get<TextBlock>(shell, "AppTitleLabel").Text == "Momoka", "离开媒体库回主页后标题栏没有恢复应用名");
             var warmFirstFrame = Pending<int>();
             void MeasureWarmFirstFrame(object? sender, object args)
             {
@@ -279,14 +283,34 @@ internal sealed partial class ShellNavigationProbe
                     "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
             }
             await SaveProbeScreenAsync("sidebar-grid-settled-screen.png");
+
+            // 主页「最近添加 · 库名」牌子与库卡片共用 TryOpenLibrary；从这里进乙库，标题栏同样换成库名，
+            // 页内标题行收起；回主页后换回应用名。先于海报图层检查执行，避免无关的悬停回归挡住本次标题栏断言。
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage { IsLoaded: true });
+            Require(shell.TryOpenLibrary(secondLibrary.Id, null), "从主页无法重新打开乙库");
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true } && shell.Pages.Opacity == 1);
+            await LayoutAsync(shell);
+            var recentPage = (LibraryPage)shell.Pages.Content;
+            Require(recentPage.ViewModel.IsLibraryDetailPage
+                && Get<TextBlock>(recentPage, "LibraryTitle").Visibility == Visibility.Collapsed
+                && Get<TextBlock>(shell, "AppTitleLabel").Text == secondLibrary.Name,
+                "从主页「最近添加」牌子进入媒体库后，标题栏没有换成库名或页内仍重复库名");
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage { IsLoaded: true });
+            await LayoutAsync(shell);
+            Require(Get<TextBlock>(shell, "AppTitleLabel").Text == "Momoka", "从媒体库返回主页后标题栏没有恢复应用名");
+
             await CheckPosterLayersAsync(fixture, posterBytes);
 
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                 "侧栏切库探针发生播放或服务写入");
             completed = true;
 
-            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window)
+            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window, int width, int height)
             {
+                // SetWindowPos 返回时 XAML 岛可能仍是上一次的尺寸。布局非零不足以证明已经切到目标视口。
+                await UntilAsync(() => Math.Abs(_root.ActualWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1);
                 await LayoutAsync(firstPage);
                 var shimmers = Descendants(firstPlaceholders).OfType<Shimmer>().ToArray();
                 Require(firstPlaceholders.Visibility == Visibility.Visible && shimmers.Length > 0
@@ -427,8 +451,12 @@ internal sealed partial class ShellNavigationProbe
             Call(poster, "AnimateCard");
             await UntilAsync(() => !Moving());
             var lift = Get<CompositeTransform>(poster, "CardMotion");
-            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f && main.RenderTransform is null,
-                "悬停仍放大了媒体库封面");
+            var shown = main.TransformToVisual(host).TransformBounds(new(0, 0, main.ActualWidth, main.ActualHeight));
+            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f
+                && main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }
+                && main.ActualWidth > 0 && main.ActualHeight > 0
+                && Math.Abs(shown.Width - main.ActualWidth) < 0.01 && Math.Abs(shown.Height - main.ActualHeight) < 0.01,
+                $"悬停后的媒体库封面尺寸错误：{main.ActualWidth}×{main.ActualHeight} → {shown.Width}×{shown.Height}");
             Call(poster, "AnimateCard");
             Require(!Moving(), "悬停已经落定，重复请求仍创建空动画");
             dwell.Reset();

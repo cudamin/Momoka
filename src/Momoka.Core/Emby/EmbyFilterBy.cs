@@ -58,6 +58,16 @@ public sealed record FilterChoice
     public IReadOnlyList<string> NotFor { get; init; } = [];
 }
 
+/// <summary>
+/// One option a server-side list offers — <c>/Genres</c>、<c>/Studios</c>、<c>/Tags</c> 等返回的
+/// <see cref="Id"/> 与 <see cref="Name"/>。<see cref="Id"/> 进查询（<c>GenreIds=id,id</c>），
+/// <see cref="Name"/> 只作显示与旧版兼容；列表接口没有 id 的（家长评分 / 年份 / 媒体值）两者相同。
+/// </summary>
+public sealed record FilterValue(string Id, string Name)
+{
+    public static FilterValue Named(string name) => new(name, name);
+}
+
 /// <summary>How a field is drawn.</summary>
 public enum FilterKind
 {
@@ -134,7 +144,7 @@ public sealed record EmbyFilterField
             && serverVersion < required)
             return false;
 
-        if (preset is null) return OnlyFor.Count == 0;
+        if (preset is null) return OnlyFor.Count == 0 || OnlyFor.Contains(EmbySortPreset.Mixed);
 
         if (OnlyFor.Count > 0 && !OnlyFor.Contains(preset)) return false;
 
@@ -143,10 +153,15 @@ public sealed record EmbyFilterField
 
     /// <summary>
     /// The choices to draw for a preset. Only 播放状态 varies: 可继续播放 asks for a resume position,
-    /// and a series, a box set, an album or a photo has none of its own.
+    /// and a series, a box set, an album or a photo has none of its own. A null preset is Emby's
+    /// multi-type page (<c>getDisplayPreset()</c> returns null), which <c>getVisibleFilters</c> handles
+    /// through the <c>case ""</c> branch — the same rows as <see cref="EmbySortPreset.Mixed"/>.
     /// </summary>
-    public IReadOnlyList<FilterChoice> ChoicesFor(string? preset) =>
-        preset is null ? Choices : [.. Choices.Where(choice => !choice.NotFor.Contains(preset))];
+    public IReadOnlyList<FilterChoice> ChoicesFor(string? preset)
+    {
+        var key = preset ?? EmbySortPreset.Mixed;
+        return [.. Choices.Where(choice => !choice.NotFor.Contains(key))];
+    }
 
     internal static EmbyFilterField Values(string id, string label, string listKey,
         IReadOnlyList<string>? notFor = null) => new()
@@ -197,9 +212,15 @@ public static class EmbyFilterBy
     {
         public const string Filters = "Filters";
         public const string Genres = "Genres";
+        /// <summary>类型下钻与类型筛选的 id 形态（网页端 <c>GenreIds=id,id</c>），逗号分隔。</summary>
+        public const string GenreIds = "GenreIds";
         public const string Tags = "Tags";
+        /// <summary>标签筛选的 id 形态（<c>TagIds=id,id</c>），逗号分隔。</summary>
+        public const string TagIds = "TagIds";
         public const string Years = "Years";
         public const string Studios = "Studios";
+        /// <summary>工作室筛选与下钻的 id 形态（<c>StudioIds=id,id</c>），逗号分隔。</summary>
+        public const string StudioIds = "StudioIds";
         public const string OfficialRatings = "OfficialRatings";
         public const string VideoTypes = "VideoTypes";
         public const string SeriesStatus = "SeriesStatus";
@@ -220,6 +241,7 @@ public static class EmbyFilterBy
         public const string ParentIndexNumber = "ParentIndexNumber";
         public const string IsMissing = "IsMissing";
         public const string IsUnaired = "IsUnaired";
+        public const string IsVirtualUnaired = "IsVirtualUnaired";
         public const string Containers = "Containers";
         public const string VideoCodecs = "VideoCodecs";
         public const string ExtendedVideoTypes = "ExtendedVideoTypes";
@@ -243,6 +265,7 @@ public static class EmbyFilterBy
     public static string? Delimiter(string key) => key switch
     {
         Keys.Genres or Keys.Tags or Keys.OfficialRatings or Keys.Studios => "|",
+        Keys.GenreIds or Keys.TagIds or Keys.StudioIds => ",",
         Keys.Filters or Keys.Years or Keys.VideoTypes or Keys.SeriesStatus => ",",
         _ when MediaListKeys.Contains(key) => ",",
         _ => null
@@ -304,13 +327,19 @@ public static class EmbyFilterBy
     // page's panel looks like.
     private static readonly string[] NoStreams = [Series, Season, BoxSet, Album, Song, Photo];
 
-    // Presets that can carry a trailer, an extra, a theme song or a theme video.
-    private static readonly string[] FeaturePresets =
-        [Movie, Series, Season, Episode, BoxSet, MusicVideo, Video, Mixed];
+    // getVisibleFilters 的媒体行 case 表：Movie / Episode / Trailer / MusicVideo / Video。
+    private static readonly string[] StreamPresets = [Movie, Episode, Trailer, MusicVideo, Video];
 
-    // Presets that carry a lock flag and an overview.
+    // getVisibleFilters 的功能行（HasTrailer / HasSpecialFeature / HasThemeSong / HasThemeVideo）case 表。
+    private static readonly string[] FeaturePresets =
+        [Movie, Series, Season, Episode, BoxSet, MusicVideo, Video];
+
+    // getVisibleFilters 的元数据行（HasOverview / IsLocked）case 表。
     private static readonly string[] MetadataPresets =
-        [Movie, Series, Season, Episode, BoxSet, Trailer, Song, Album, MusicVideo, Video, Photo, Mixed];
+        [Movie, Series, Season, Episode, BoxSet, Trailer, Song, Album, MusicVideo, Video, Photo];
+
+    // getAvailableFields 里 Container / Resolution / Video3DFormat 含空类型 ""（null 预设）那一行。
+    private static readonly string[] MediaFieldWithNull = [Movie, Episode, Trailer, MusicVideo, Video, Mixed];
 
     private static FilterChoice Choice(string id, string label, string? chip = null) =>
         new() { OptionId = id, Label = label, ChipLabel = chip ?? label };
@@ -331,11 +360,11 @@ public static class EmbyFilterBy
         Choices = [Choice(optionId ?? id, label, chip)]
     };
 
-    private static EmbyFilterField MediaValues(string id, string label, string key, bool includeMixed = false) =>
+    private static EmbyFilterField MediaValues(string id, string label, string key, IReadOnlyList<string>? onlyFor = null) =>
         EmbyFilterField.Values(id, label, key) with
         {
             Group = Groups.Media,
-            OnlyFor = includeMixed ? [Movie, Episode, Mixed] : [Movie, Episode]
+            OnlyFor = onlyFor ?? StreamPresets
         };
 
     private static EmbyFilterField Presence(string id, string negativeId, string label, string group,
@@ -347,7 +376,20 @@ public static class EmbyFilterBy
             NotFor = notFor ?? []
         };
 
-    private static EmbyFilterField Missing(string id, string label, bool includeBoxSet = false) =>
+    private static EmbyFilterField LegacyMedia(string id, string label, string key, bool includeMixed = false) =>
+        EmbyFilterField.Values(id, label, key) with
+        {
+            Group = Groups.Media,
+            OnlyFor = includeMixed ? [Movie, Episode, Mixed] : [Movie, Episode]
+        };
+
+    private static readonly string[] LegacyFeaturePresets =
+        [Movie, Series, Season, Episode, BoxSet, MusicVideo, Video, Mixed];
+
+    private static readonly string[] LegacyMetadataPresets =
+        [Movie, Series, Season, Episode, BoxSet, Trailer, Song, Album, MusicVideo, Video, Photo, Mixed];
+
+    private static EmbyFilterField LegacyMissing(string id, string label, bool includeBoxSet = false) =>
         Switch(id, label, id + "Id", "缺少 " + label) with
         {
             Group = Groups.Missing,
@@ -355,12 +397,19 @@ public static class EmbyFilterBy
                 .. includeBoxSet ? new[] { BoxSet } : Array.Empty<string>(), Mixed]
         };
 
+    private static EmbyFilterField Missing(string id, string label, bool includeBoxSet = false) =>
+        Switch(id, label, id + "Id", "缺少 " + label) with
+        {
+            Group = Groups.Missing,
+            OnlyFor = [Movie, Series, Season, Episode, MusicVideo, Video, Trailer,
+                .. includeBoxSet ? new[] { BoxSet } : Array.Empty<string>()]
+        };
+
     /// <summary>
-    /// The panel, in order. Every row is one of <see cref="FilterKind"/>; the headings come from
-    /// <see cref="Groups"/> and a row with a null <see cref="EmbyFilterField.Group"/> sits above all of
-    /// them, which is how the web client draws 播放状态 through 状态 with no heading at all.
+    /// Jellyfin / Plex / 飞牛 沿用这一份（行为不变）。Emby 用下面按 4.10.3.0
+    /// <c>getVisibleFilters</c> + <c>getAvailableFields</c> 字段表对齐后的 <see cref="Fields"/>。
     /// </summary>
-    public static readonly IReadOnlyList<EmbyFilterField> Fields =
+    internal static readonly IReadOnlyList<EmbyFilterField> LegacyFields =
     [
         Select("playstate", "播放状态",
             Choice("played", "已播放"),
@@ -384,9 +433,9 @@ public static class EmbyFilterBy
         Select("seriesStatus", "状态", Choice("continuing", "连载中"), Choice("ended", "已完结")) with { OnlyFor = [Series] },
 
         // ------------------------------------------------------------ 媒体信息
-        MediaValues("container", "媒体容器", Keys.Containers, includeMixed: true),
-        MediaValues("videoCodec", "视频编解码器", Keys.VideoCodecs),
-        MediaValues("videoType", "视频类型", Keys.ExtendedVideoTypes),
+        LegacyMedia("container", "媒体容器", Keys.Containers, includeMixed: true),
+        LegacyMedia("videoCodec", "视频编解码器", Keys.VideoCodecs),
+        LegacyMedia("videoType", "视频类型", Keys.ExtendedVideoTypes),
         Select("resolution", "分辨率",
             Choice("resolution4k", "4K"),
             Choice("resolution1080", "1080p"),
@@ -403,10 +452,88 @@ public static class EmbyFilterBy
             NotFor = [.. NoStreams, Episode, Movie, Trailer, Mixed]
         },
         Switch("threeD", "3D", "3d") with { Group = Groups.Media, NotFor = NoStreams },
+        LegacyMedia("audioCodec", "音频编解码器", Keys.AudioCodecs),
+        LegacyMedia("audioLayout", "音频布局", Keys.AudioLayouts),
+        LegacyMedia("audioLanguage", "音频语言", Keys.AudioLanguages),
+        Presence("subtitles", "noSubtitles", "字幕", Groups.Media, notFor: NoStreams),
+        LegacyMedia("subtitleCodec", "字幕编解码器", Keys.SubtitleCodecs),
+        LegacyMedia("subtitleLanguage", "字幕语言", Keys.SubtitleLanguages),
+
+        // ------------------------------------------------------------ 功能
+        Presence("trailer", "noTrailer", "预告片", Groups.Features, LegacyFeaturePresets),
+        Presence("special", "noSpecial", "附加篇", Groups.Features, LegacyFeaturePresets),
+        Presence("themeSong", "noThemeSong", "主题曲", Groups.Features, LegacyFeaturePresets),
+        Presence("themeVideo", "noThemeVideo", "主题视频", Groups.Features, LegacyFeaturePresets),
+
+        // ------------------------------------------------------------ 元数据
+        Select("locked", "已锁定", Choice("locked", "是", "已锁定"), Choice("unlocked", "否", "未锁定")) with
+        {
+            Group = Groups.Metadata,
+            OnlyFor = LegacyMetadataPresets
+        },
+        Presence("overview", "noOverview", "概要", Groups.Metadata, LegacyMetadataPresets),
+
+        // ------------------------------------------------------------ 缺少元数据
+        LegacyMissing("missingImdb", "IMDb Id", includeBoxSet: true),
+        LegacyMissing("missingTvdb", "Tvdb Id"),
+        LegacyMissing("missingTmdb", "MovieDb Id")
+    ];
+
+    /// <summary>
+    /// Emby 4.10.3.0 的筛选面板，逐行按 <c>libcontroller.js</c> 的 <c>getVisibleFilters</c> 与
+    /// <c>baseitemcontroller.js</c> 的 <c>getAvailableFields</c> 字段表对齐：
+    /// <list type="bullet">
+    /// <item>媒体行（编解码器、布局、字幕、视频类型）的 case 表是 Movie / Episode / Trailer / MusicVideo / Video；</item>
+    /// <item>3D / 分辨率 / 容器三行在字段表里含空类型（null 预设，即混合内容页）；</item>
+    /// <item>功能行与元数据行不含 Trailer 与 null 预设；</item>
+    /// <item>类型 / 家长评分 / 工作室 / 标签 / 年份 不再按 2026-10-19 截图隐藏（那只是当时服务器列表为空）；
+    /// BoxSet 的字段表没有 Genres / Studios / Tags，这三行对合集页隐藏；</item>
+    /// <item>「画质」行在 4.10.3.0 的 filtermenu 里不存在，删掉死行；</item>
+    /// <item>状态（SeriesStatus）在 4.10.3.0 的 filtermenu 模板里仍是单选（无 multiple），保持单选。</item>
+    /// </list>
+    /// </summary>
+    public static readonly IReadOnlyList<EmbyFilterField> Fields =
+    [
+        Select("playstate", "播放状态",
+            Choice("played", "已播放"),
+            Choice("unplayed", "未播放"),
+            // 续播点只对 ""、Movie、Episode、Trailer、Video、MusicVideo 开放（getVisibleFilters 的 case 表）。
+            Choice("resumable", "可继续播放") with { NotFor = [Series, BoxSet, Album, Photo, Mixed] }),
+        Switch("favorite", "收藏"),
+        Switch("duplicate", "重制") with
+        {
+            MinServerVersion = "4.9.0.42",
+            OnlyFor = [Movie, Series, Episode, Video]
+        },
+        EmbyFilterField.Values("genre", "类型", Keys.Genres) with { NotFor = [BoxSet] },
+        EmbyFilterField.Values("officialRating", "家长评分", Keys.OfficialRatings),
+        EmbyFilterField.Values("studio", "工作室", Keys.Studios) with { NotFor = [BoxSet] },
+        EmbyFilterField.Values("tag", "标签", Keys.Tags) with { NotFor = [BoxSet] },
+        EmbyFilterField.Values("year", "年份", Keys.Years),
+        Select("seriesStatus", "状态", Choice("continuing", "连载中"), Choice("ended", "已完结")) with { OnlyFor = [Series] },
+
+        // ------------------------------------------------------------ 媒体信息
+        MediaValues("container", "媒体容器", Keys.Containers, MediaFieldWithNull),
+        MediaValues("videoCodec", "视频编解码器", Keys.VideoCodecs),
+        MediaValues("videoType", "视频类型", Keys.ExtendedVideoTypes),
+        Select("resolution", "分辨率",
+            Choice("resolution4k", "4K"),
+            Choice("resolution1080", "1080p"),
+            Choice("resolution720", "720p"),
+            Choice("resolutionSd", "SD")) with
+        {
+            Group = Groups.Media,
+            OnlyFor = MediaFieldWithNull
+        },
+        Switch("threeD", "3D", "3d") with
+        {
+            Group = Groups.Media,
+            OnlyFor = MediaFieldWithNull
+        },
         MediaValues("audioCodec", "音频编解码器", Keys.AudioCodecs),
         MediaValues("audioLayout", "音频布局", Keys.AudioLayouts),
         MediaValues("audioLanguage", "音频语言", Keys.AudioLanguages),
-        Presence("subtitles", "noSubtitles", "字幕", Groups.Media, notFor: NoStreams),
+        Presence("subtitles", "noSubtitles", "字幕", Groups.Media, StreamPresets),
         MediaValues("subtitleCodec", "字幕编解码器", Keys.SubtitleCodecs),
         MediaValues("subtitleLanguage", "字幕语言", Keys.SubtitleLanguages),
 
@@ -432,8 +559,12 @@ public static class EmbyFilterBy
 
     /// <summary>按面板顺序读取服务器清单，提示文字和参数名与对应的筛选行共用一份定义。</summary>
     public static readonly IReadOnlyList<EmbyFilterList> Lists =
-        [.. Fields.Where(field => field.Kind == FilterKind.Values)
-            .Select(field => new EmbyFilterList { Label = field.Label, Key = field.ListKey! })];
+    [
+        .. Fields.Where(field => field.Kind == FilterKind.Values)
+            .Select(field => new EmbyFilterList { Label = field.Label, Key = field.ListKey! }),
+        // Jellyfin list 页用 GenreIds 发类型筛选；Emby 面板没有这一行，空列表时它也不产生任何参数。
+        new EmbyFilterList { Label = "类型", Key = Keys.GenreIds }
+    ];
 
     public static IReadOnlyList<string> MediaListKeys { get; } =
         [.. Fields.Where(field => field.Group == Groups.Media && field.Kind == FilterKind.Values)
@@ -441,10 +572,13 @@ public static class EmbyFilterBy
 
     /// <summary>The rows a grid should offer, in panel order.</summary>
     public static IReadOnlyList<EmbyFilterField> For(string? preset, Version? serverVersion = null,
-        MediaServerKind serverKind = MediaServerKind.Emby) =>
-        [.. Fields.Where(field => field.AppliesTo(preset, serverVersion)
+        MediaServerKind serverKind = MediaServerKind.Emby)
+    {
+        var catalogue = serverKind == MediaServerKind.Emby ? Fields : LegacyFields;
+        return [.. catalogue.Where(field => field.AppliesTo(preset, serverVersion)
             && (serverKind == MediaServerKind.Emby || field.ListKey is null || !MediaListKeys.Contains(field.ListKey))
             && (serverKind == MediaServerKind.Emby || field.Id != "resolution"))];
+    }
 
     /// <summary>The catalogue entry for a stored id, or null if it is no longer offered.</summary>
     public static EmbyFilterOption? Find(string? id) =>
@@ -504,7 +638,10 @@ public static class EmbyFilterBy
             if (field.Kind != FilterKind.Values || field.ListKey is not { } listKey) continue;
 
             foreach (var value in filters.Values(listKey))
-                chips.Add(new FilterChip { Label = $"{field.Label}：{value}", Key = listKey, Value = value });
+            {
+                var shown = listKey == Keys.GenreIds ? filters.DisplayValue(listKey, value) : value;
+                chips.Add(new FilterChip { Label = $"{field.Label}：{shown}", Key = listKey, Value = value });
+            }
         }
 
         return chips;
@@ -534,6 +671,6 @@ public sealed record FilterChip
         ArgumentNullException.ThrowIfNull(filters);
 
         if (Key.Length == 0) filters.Toggles.Remove(Value);
-        else filters.Values(Key).Remove(Value);
+        else filters.RemoveValue(Key, Value);
     }
 }

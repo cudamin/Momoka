@@ -6,6 +6,11 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 
+namespace Momoka.Shell.Presentation
+{
+    public sealed record CardItem(double CardWidth);
+}
+
 namespace Windows.Foundation
 {
     public delegate void TypedEventHandler<TSender, TResult>(TSender sender, TResult args);

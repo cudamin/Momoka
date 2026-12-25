@@ -105,7 +105,7 @@ namespace Momoka.Shell.Views
         }
         internal event Action DanmakuRequested { add { } remove { } }
         internal event Action<string>? DanmakuMatchFailed;
-        internal void RaiseMatchFailure(string text) => DanmakuMatchFailed?.Invoke(text);
+        internal void RaiseMatchFailure(string message) => DanmakuMatchFailed?.Invoke(message);
         // 播放队列事件只供实际界面使用，目录夹具不保存订阅者。
         internal event Action<bool> QueueRequested { add { } remove { } }
         internal event Action QueueManagementRequested { add { } remove { } }
@@ -157,6 +157,8 @@ namespace Momoka.Shell.Views
         internal bool LoginVisible => SignInVisible;
         internal bool ContentVisible => ContentHost.Visibility == Microsoft.UI.Xaml.Visibility.Visible;
         internal PlayerVmBoundary PlayerStop => Player.ViewModel;
+        internal void AttachMatchNoticeForShutdown() => Player.ViewModel.DanmakuMatchFailed += NotifyDanmakuMatchFailed;
+        private void NotifyDanmakuMatchFailed(string message) => Notify(message, InfoBarSeverity.Warning);
         internal DispatchBoundary Notifications => DispatcherQueue;
         internal int SourceOperations => _sourceOperations;
         internal bool PendingSourcesChange => _pendingSourcesChange;
@@ -182,7 +184,6 @@ namespace Momoka.Shell.Views
         private void OnPlayerSettingsRequested() { }
         private void OnPlayerDialogRequested(string action) => throw new Momoka.Tests.AssertionException("匿名目录夹具禁止播放器对话框：" + action);
         private void OnDanmakuRequested() { }
-        internal void NotifyDanmakuMatchFailed(string message) => Notify(message, InfoBarSeverity.Warning);
         private void OnQueueRequested(bool next) { }
         private void OnQueueManagementRequested() { }
         private void RefreshActive() { }

@@ -266,16 +266,56 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：Plex 媒体库目录能从架构总览追到术语、会话和刷新规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#plex-媒体库目录", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexBackendPort.cs", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexMediaAdapter.Library.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## Plex 媒体库目录", glossary);
+            Assert.Contains("媒体类型、筛选字段和排序方式", glossary);
+        });
+        Test("开发结构：MoviePilot 作品订阅能从架构总览追到匹配实现、术语和回读规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#moviepilot-作品订阅", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotMediaSubscriptions.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## MoviePilot 作品订阅", glossary);
+            Assert.Contains("docs/MoviePilot订阅.md#订阅与详情", glossary);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
+            Assert.Contains("按当前剧集组去重计季", guide);
+            Assert.Contains("原编号消失后只接受唯一替代", guide);
+        });
         Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
         {
             var root = Root();
             var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
             Assert.Contains("../GLOSSARY.md#原整理记录复核", overview);
+            Assert.Contains("../GLOSSARY.md#moviepilot-软链接引用", overview);
             Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotTransferHistory.cs", overview);
-            Assert.Contains("docs/MoviePilot订阅.md#剧资源重新整理", File.ReadAllText(Path.Combine(root, "GLOSSARY.md")));
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("docs/MoviePilot订阅.md#剧资源重新整理", glossary);
+            Assert.Contains("## MoviePilot 软链接引用", glossary);
+            Assert.Contains("同时核对存储和路径", glossary);
+            Assert.Contains("存储按 MoviePilot 存储列表解析到具体实例", glossary);
+            Assert.Contains("不加载完整表单选项", overview);
             var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
             Assert.Contains("原整理记录复核", guide);
             Assert.Contains("第一项的回执会保留", guide);
+            Assert.Contains("仅删除记录时不查文件引用", guide);
+            Assert.Contains("同一本地目标的重复记录", guide);
+            Assert.Contains("实例编号精确匹配优先", guide);
+            Assert.Contains("不为此请求媒体库目录、媒体来源或全局设置", guide);
+            var receiptGuide = File.ReadAllText(Path.Combine(root, "tests", "Momoka.Tests", "README.md"));
+            Assert.Contains("../../GLOSSARY.md#moviepilot-软链接引用", receiptGuide);
+            Assert.Contains("写入和重扫次数都为零", receiptGuide);
+            Assert.Contains("读取存储选项失败、期间取消或连接改变均整批零写入", receiptGuide);
+            var confirmation = File.ReadAllText(Path.Combine(root, "tests", "Momoka.AniBtConfirmationTests", "README.md"));
+            Assert.Contains("../Momoka.Tests/README.md#anibt-整理回执专项r-038", confirmation);
         });
         Test("开发结构：架构、前端和动效文档入口与当前实现一致", () =>
         {

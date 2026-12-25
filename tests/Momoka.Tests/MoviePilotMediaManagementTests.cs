@@ -314,6 +314,20 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             }
         });
+        Test("MP 写入防重：批次中第二条已提交，整批不重发也不占用第一条", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            var both = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            var first = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([1]);
+            var second = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([2]);
+
+            Assert.False(f.Submit(second).NeedsReview);
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(both));
+            Assert.Equal("{\"id\":2}", f.Transport.Writes.Single().Body);
+            Assert.False(f.Submit(first).NeedsReview);
+            Assert.Equal("{\"id\":2}|{\"id\":1}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+        });
         Test("MP 原整理记录复核：同名乱序按确认顺序只删记录，远程源无需本地文件核验", () =>
         {
             using var f = new HistoryFixture();
@@ -402,6 +416,40 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             });
         }
+        Test("MP 软链接引用：同批第二条以第一条的库文件为源，删除提交前拦截，智能整理在准备时拦截", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            f.Transport.Fault = "selected-dependency";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteDestination, batch: true);
+            Assert.Equal("Fixture|Fixture", string.Join("|", f.Transport.HistoryQueries));
+            f.Transport.HistoryQueries.Clear();
+
+            var deletion = Assert.Catch<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+            Assert.Contains("仍被其他软链接整理记录引用", deletion.Message);
+            Assert.Equal("Fixture|/library/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.True(plan.Claimed);
+            f.Transport.HistoryQueries.Clear();
+
+            var smart = Assert.Catch<MoviePilotOperationBlockedException>(() =>
+                f.Prepare(MoviePilotHistoryAction.SmartReorganize, batch: true));
+            Assert.Equal(deletion.Message, smart.Message);
+            Assert.Equal("Fixture|Fixture|/downloads/one.mkv|/library/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
+        Test("MP 软链接引用：仅删所选源文件时不核对保留的库文件，也不查未选记录", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            f.Transport.Fault = "selected-dependency";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteSource, batch: true).SelectRecords([1]);
+            f.Transport.HistoryQueries.Clear();
+
+            Assert.False(f.Submit(plan).NeedsReview);
+            Assert.Equal("Fixture|/downloads/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal("{\"id\":1}", f.Transport.Writes.Single().Body);
+            Assert.Equal("?deletesrc=true&deletedest=false", f.Transport.Writes.Single().Query);
+        });
         Test("MP 媒体管理准备：媒体编号冲突仍拒绝自动删除", () =>
         {
             using var f = new HistoryFixture();
@@ -420,7 +468,12 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal("99|1", string.Join("|", original.Histories.Select(history => history.Id)));
                 Assert.Equal(0, f.Transport.Writes.Count);
                 var selected = original.SelectRecords([1, 99]);
+                f.Transport.HistoryQueries.Clear();
                 var result = f.Submit(selected);
+                var queries = new List<string> { "Fixture" };
+                if (selected.DeleteSource) queries.Add("/downloads/one.mkv");
+                if (selected.DeleteDestination) queries.Add("/library/one.mkv");
+                Assert.Equal(string.Join("|", queries), string.Join("|", f.Transport.HistoryQueries), "相同路径只查一轮");
                 Assert.Equal("{\"id\":99}|{\"id\":1}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
                 Assert.False(result.NeedsReview);
                 Assert.Equal(2, result.Receipts.Count);

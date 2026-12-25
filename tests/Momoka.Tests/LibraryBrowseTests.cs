@@ -59,7 +59,9 @@ internal static class LibraryBrowseTests
             foreach (var section in Enum.GetValues<LibrarySection>())
             {
                 var query = Query(section);
-                Assert.Equal("library-a", query.ParentId);
+                // Emby 的预告片签是网页端的 TrailersTab（isGlobalQuery）：不挂 ParentId，问全服务器的
+                // 近 180 天预告片（videos/trailers.js，审计 D6）。其余分区都限定在本库。
+                Assert.Equal(section == LibrarySection.Trailers ? null : "library-a", query.ParentId);
                 Assert.Equal(20, query.StartIndex);
                 Assert.Equal(20, query.Limit);
                 Assert.Equal(section != LibrarySection.Folders, query.Recursive);
@@ -70,12 +72,34 @@ internal static class LibraryBrowseTests
             Assert.Equal("Episode", string.Join(',', Query(LibrarySection.Episodes).IncludeItemTypes));
             Assert.Equal("Episode", string.Join(',', Query(LibrarySection.Upcoming).IncludeItemTypes));
             Assert.Equal("Trailer", string.Join(',', Query(LibrarySection.Trailers).IncludeItemTypes));
+            Assert.Equal("Playlist", string.Join(',', Query(LibrarySection.Playlists).IncludeItemTypes));
             Assert.Equal(0, Query(LibrarySection.Folders).IncludeItemTypes.Count);
-            Assert.Equal("Movie,Video", string.Join(',', Query(LibrarySection.Items, collectionType: "movies").IncludeItemTypes));
-            Assert.Equal("Series,Video", string.Join(',', Query(LibrarySection.Items, collectionType: "tvshows").IncludeItemTypes));
-            Assert.Equal("Movie,Series,Video", string.Join(',', Query(LibrarySection.Items, collectionType: "mixed").IncludeItemTypes));
+            // 4.10.3.0 网页端 IncludeItemTypes 只写这一格要画的类型：电影 Movie、剧 Series、
+            // 混合 Movie,Series；集页另发 ExcludeLocationTypes=Virtual（videostab.js）。
+            Assert.Equal("Movie", string.Join(',', Query(LibrarySection.Items, collectionType: "movies").IncludeItemTypes));
+            Assert.Equal("Series", string.Join(',', Query(LibrarySection.Items, collectionType: "tvshows").IncludeItemTypes));
+            Assert.Equal("Movie,Series", string.Join(',', Query(LibrarySection.Items, collectionType: "mixed").IncludeItemTypes));
+            Assert.Equal("Virtual", Query(LibrarySection.Episodes).ExcludeLocationTypes);
+            Assert.Null(Query(LibrarySection.Items).ExcludeLocationTypes);
             Assert.False(LibraryBrowse.Query("movies", "library-a", LibrarySection.Items, 0, 20,
                 EmbySortBy.Name, false, new()).IncludeItemTypes.Contains(EmbyItemType.BoxSet));
+            // 非 Emby 后端保持旧的内容类型（不因 Emby 对齐而改 Jellyfin / 飞牛 / Plex 的请求）。
+            foreach (var kind in new[] { MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+            {
+                var legacy = LibraryBrowse.Query("mixed", "library-a", LibrarySection.Items, 0, 20,
+                    EmbySortBy.Name, false, new(), serverKind: kind);
+                Assert.Equal("Movie,Series,Video", string.Join(',', legacy.IncludeItemTypes), kind + " 混合内容类型不变");
+                Assert.Null(legacy.ExcludeLocationTypes, kind + " 不发 ExcludeLocationTypes");
+                Assert.Equal("library-a", legacy.ParentId, kind + " 预告路径不改");
+            }
+            Assert.Equal("library-a", LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers, 0, 20,
+                EmbySortBy.Name, false, new(), serverKind: MediaServerKind.Jellyfin).ParentId);
+            Assert.Null(LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers, 0, 20,
+                EmbySortBy.Name, false, new(), now: DateTimeOffset.UnixEpoch, serverKind: MediaServerKind.Jellyfin).MinPremiereDate);
+            // Emby 的预告片带 MinPremiereDate = now - 180 天（videos/trailers.js: Date.now() - 15552e6）。
+            Assert.Equal("1969-07-05T00:00:00.000Z", LibraryBrowse.Query("movies", "library-a", LibrarySection.Trailers,
+                0, 20, EmbySortBy.Name, false, new(), now: DateTimeOffset.UnixEpoch).MinPremiereDate);
+            Assert.Null(Query(LibrarySection.Items).MinPremiereDate);
         });
         Test("媒体库分类：收藏为不可清除的固定条件", () =>
         {
@@ -255,13 +279,37 @@ internal static class LibraryBrowseTests
         });
         Test("媒体库分类：类型与播出平台下钻仍限定同一库", () =>
         {
+            // 没有 id（旧存档、跨库题材页只知名称）时退回名称键，仍限定同一库。
             var genre = Query(LibrarySection.Genres, "动画 / 科幻");
             var studio = Query(LibrarySection.Studios, "TBS & Tokyo");
             Assert.Equal("library-a", genre.ParentId);
             Assert.Equal("动画 / 科幻", genre.Genre);
+            Assert.Null(genre.GenreId);
             Assert.Equal("TBS & Tokyo", studio.Studio);
+            Assert.Contains("Genres=%E5%8A%A8%E7%94%BB%20%2F%20%E7%A7%91%E5%B9%BB", genre.ToQueryString());
             Assert.Contains("Studios=TBS%20%26%20Tokyo", studio.ToQueryString());
             Assert.False(LibraryBrowse.IsIndex(LibrarySection.Studios, "TBS & Tokyo"));
+
+            // 从索引条目点进来带 id（listcontroller.js getBaseQuery：GenreIds=item.Id / StudioIds=item.Id），
+            // 有 id 就只发 id 键，不再发名称键（名称里带逗号会被服务端按逗号拆开）。
+            var genreById = LibraryBrowse.Query("tvshows", "library-a", LibrarySection.Genres, 0, 20,
+                EmbySortBy.Name, false, new(), "动画,科幻", groupId: "g-1");
+            Assert.Equal("library-a", genreById.ParentId);
+            Assert.Equal("g-1", genreById.GenreId);
+            Assert.Contains("GenreIds=g-1", genreById.ToQueryString());
+            Assert.DoesNotContain("Genres=", genreById.ToQueryString());
+            Assert.Equal("Series", string.Join(',', genreById.IncludeItemTypes));
+            var studioById = LibraryBrowse.Query("tvshows", "library-a", LibrarySection.Studios, 0, 20,
+                EmbySortBy.Name, false, new(), "TBS & Tokyo", groupId: "st-1");
+            Assert.Contains("StudioIds=st-1", studioById.ToQueryString());
+            Assert.DoesNotContain("Studios=", studioById.ToQueryString());
+            // 没有 id 的混合库「类型」索引不带 IncludeItemTypes（实服 32 vs 带类型 20，审计 D5）。
+            Assert.Equal(0, Query(LibrarySection.Genres, collectionType: "mixed").IncludeItemTypes.Count);
+            // 非 Emby 下钻仍走名称（不带 id 键）。
+            var jellyfinGenre = LibraryBrowse.Query("tvshows", "library-a", LibrarySection.Genres, 0, 20,
+                EmbySortBy.Name, false, new(), "动画", groupId: "g-1", serverKind: MediaServerKind.Jellyfin);
+            Assert.Null(jellyfinGenre.GenreId);
+            Assert.Contains("Genres=%E5%8A%A8%E7%94%BB", jellyfinGenre.ToQueryString());
         });
         Test("媒体库分类：推荐不覆盖服务端推荐顺序", () =>
         {
@@ -277,8 +325,15 @@ internal static class LibraryBrowseTests
             Assert.Equal(EmbySortPreset.Movie, LibraryBrowse.FilterPreset("movies", LibrarySection.Favorites));
             Assert.Equal(EmbySortPreset.Series, LibraryBrowse.FilterPreset("tvshows", LibrarySection.Items));
             Assert.Equal(EmbySortPreset.Episode, LibraryBrowse.FilterPreset("tvshows", LibrarySection.Episodes));
-            Assert.Equal(EmbySortPreset.Mixed, LibraryBrowse.FilterPreset("mixed", LibrarySection.Items));
+            // 4.10.3.0 的混合内容页 getDisplayPreset() 返回 null（多类型），筛选面板按 null 预设的字段表走。
+            Assert.Equal<string?>(null, LibraryBrowse.FilterPreset("mixed", LibrarySection.Items));
+            Assert.Equal<string?>(null, LibraryBrowse.FilterPreset("mixed", LibrarySection.Genres));
             Assert.Equal<string?>(null, LibraryBrowse.FilterPreset("mixed", LibrarySection.Folders));
+            // 合集页按 BoxSet：排序用合集预设，筛选没有行；播放列表两样都没有。
+            Assert.Equal(EmbySortPreset.BoxSet, LibraryBrowse.SortPreset("tvshows", LibrarySection.Collections));
+            Assert.Equal<string?>(null, LibraryBrowse.FilterPreset("tvshows", LibrarySection.Collections));
+            Assert.Equal<string?>(null, LibraryBrowse.SortPreset("mixed", LibrarySection.Playlists));
+            Assert.Equal<string?>(null, LibraryBrowse.FilterPreset("mixed", LibrarySection.Playlists));
             Assert.Equal<string?>(null, LibraryBrowse.SortPreset("movies", LibrarySection.Folders));
             Assert.Equal<string?>(null, LibraryBrowse.SortPreset("mixed", LibrarySection.Items));
             Assert.Equal<string?>(null, LibraryBrowse.SortPreset("mixed", LibrarySection.Folders));
@@ -301,17 +356,26 @@ internal static class LibraryBrowseTests
                 "IMDb 评分,上次发布集日期,上次添加集日期,加入日期,发行日期,家长评分,导演,年份,影评人评分,播放日期,播放时长,标题,随机",
                 SortLabels("tvshows", LibrarySection.Genres));
         });
-        Test("媒体库分类：电影、预告片与混合内容的筛选行照截图", () =>
+        Test("媒体库分类：电影、预告片与混合内容的筛选行照 4.10.3.0 字段表", () =>
         {
+            // 行表照 libcontroller.js 的 getVisibleFilters + baseitemcontroller.js 的 getAvailableFields：
+            // 类型/家长评分/工作室/标签/年份 各行不再因历史截图隐藏；「画质」死行删除。
             Assert.Equal(
-                "播放状态,收藏,重制,类型,家长评分,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
                 FilterLabels(EmbySortPreset.Movie));
+            // Trailer 有媒体行与元数据行，没有功能四行（功能 case 表不含 Trailer）。
             Assert.Equal(
-                "播放状态,收藏,分辨率,3D,字幕,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                "播放状态,收藏,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
                 FilterLabels(EmbySortPreset.Trailer));
+            // 混合内容（null 预设）：只有 3D/分辨率/容器 带空类型字段表，功能/元数据/缺少元数据都不推。
             Assert.Equal(
-                "播放状态,收藏,类型,家长评分,工作室,年份,媒体容器,分辨率,3D,字幕,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                "播放状态,收藏,类型,家长评分,工作室,标签,年份,媒体容器,分辨率,3D",
                 FilterLabels(EmbySortPreset.Mixed));
+            Assert.Equal(FilterLabels(EmbySortPreset.Mixed), FilterLabels(null));
+            // BoxSet 字段表没有 类型/工作室/标签，也没有媒体行。
+            Assert.Equal(
+                "播放状态,收藏,家长评分,年份,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id",
+                FilterLabels(EmbySortPreset.BoxSet));
         });
         Test("媒体库分类：电影默认加入日期降序，混合内容默认标题升序", () =>
         {
@@ -413,10 +477,93 @@ internal static class LibraryBrowseTests
             Assert.True(rejected, "Plex 不该有电影推荐接口");
             Assert.Equal(0, plex.Requests.Count);
         });
+        Test("媒体库分类：Emby 签单按库根 Subviews 开关（审计 D1）", () =>
+        {
+            // 实服 4.10.3.0 的 Subviews（tv.js / videos.js getTabs 的 enabled 条件）。
+            Assert.Equal("节目,推荐,预告,收藏,合集,类型,播出平台,集,文件夹",
+                SubviewsLabels("tvshows", ["series", "playlists", "collections", "studios", "genres", "episodes", "series", "folders"]));
+            Assert.Equal("节目,推荐,预告,收藏,类型,播出平台,集,文件夹",
+                SubviewsLabels("tvshows", ["series", "studios", "genres", "episodes"]));
+            Assert.Equal("影片,推荐,预告片,类型,收藏,文件夹",
+                SubviewsLabels("movies", ["movies", "genres", "movies", "folders"]));
+            Assert.Equal("影片,推荐,预告片,合集,类型,收藏,文件夹",
+                SubviewsLabels("movies", ["movies", "collections", "genres", "folders"]));
+            Assert.Equal("电影和节目,播放列表,合集,类型,文件夹",
+                SubviewsLabels("mixed", ["movies", "series", "playlists", "collections", "genres", "folders"]));
+            Assert.Equal("电影和节目,合集,类型,文件夹",
+                SubviewsLabels("mixed", ["movies", "series", "collections", "genres", "folders"]));
+            // 拿不到 Subviews（旧服、离线假数据）退回固定名单，不让签栏空着。
+            Assert.Equal("电影和节目,类型,文件夹", Labels("mixed", MediaServerKind.Emby));
+            Assert.Equal("电影和节目,类型,文件夹", SubviewsLabels("mixed", null));
+            // Jellyfin 的签单不受 Emby Subviews 影响。
+            Assert.Equal("电影,建议,预告片,我的最爱,合集,类型",
+                string.Join(',', LibraryBrowse.Sections("movies", MediaServerKind.Jellyfin, ["movies", "playlists", "collections", "genres"]).Select(entry => entry.Label)));
+        });
+        Test("媒体库筛选：类型/工作室/标签按 id 逗号发送，旧名称存档仍可发（审计 D4）", () =>
+        {
+            Assert.Equal(",", EmbyFilterBy.Delimiter(EmbyFilterBy.Keys.GenreIds));
+            Assert.Equal(",", EmbyFilterBy.Delimiter(EmbyFilterBy.Keys.TagIds));
+            Assert.Equal(",", EmbyFilterBy.Delimiter(EmbyFilterBy.Keys.StudioIds));
+            Assert.Equal("|", EmbyFilterBy.Delimiter(EmbyFilterBy.Keys.Genres));
+
+            var filters = new ItemFilters();
+            Assert.True(filters.SetOption(EmbyFilterBy.Keys.Genres, "g1", "动画", true));
+            Assert.True(filters.SetOption(EmbyFilterBy.Keys.Genres, "g2", "科幻", true));
+            Assert.True(filters.SetOption(EmbyFilterBy.Keys.Tags, "t1", "精选", true));
+            Assert.True(filters.SetOption(EmbyFilterBy.Keys.Studios, "s1", "京都动画", true));
+            var wire = new ItemQuery { Filters = filters }.ToQueryString();
+            Assert.Contains("GenreIds=g1%2Cg2", wire);
+            Assert.Contains("TagIds=t1", wire);
+            Assert.Contains("StudioIds=s1", wire);
+            Assert.DoesNotContain("Genres=", wire);
+            Assert.DoesNotContain("Tags=", wire);
+            Assert.DoesNotContain("Studios=", wire);
+            Assert.Equal(4, filters.Count);
+
+            // 筛选条点掉一格，名称和 id 一起移除。
+            var chips = EmbyFilterBy.Chips(filters);
+            Assert.Equal("类型：动画,类型：科幻,工作室：京都动画,标签：精选", string.Join(',', chips.Select(chip => chip.Label)));
+            chips[0].Remove(filters);
+            Assert.Equal("科幻", string.Join(',', filters.Genres));
+            Assert.Equal("g2", string.Join(',', filters.GenreIds));
+            Assert.Contains("GenreIds=g2", new ItemQuery { Filters = filters }.ToQueryString());
+
+            // 旧存档只有名称：整组退回名称键（竖线分隔），不会被误当成 id 拼逗号。
+            var legacy = new ItemFilters { Genres = ["动画", "科幻"] };
+            Assert.Contains("Genres=%E5%8A%A8%E7%94%BB%7C%E7%A7%91%E5%B9%BB", new ItemQuery { Filters = legacy }.ToQueryString());
+            // 面板拿服务器 (id, 名称) 清单 Reconcile 补齐 id 后改发 GenreIds。
+            legacy.Reconcile(EmbyFilterBy.Keys.Genres, [new FilterValue("g1", "动画"), new FilterValue("g2", "科幻")]);
+            Assert.True(legacy.HasIds(EmbyFilterBy.Keys.Genres));
+            var migrated = new ItemQuery { Filters = legacy }.ToQueryString();
+            Assert.Contains("GenreIds=g1%2Cg2", migrated);
+            Assert.DoesNotContain("Genres=", migrated);
+            // 清单里缺一个（改名/消失）：整组仍按名称发送，旧名称不丢。
+            var partial = new ItemFilters { Genres = ["动画", "失传"] };
+            partial.Reconcile(EmbyFilterBy.Keys.Genres, [new FilterValue("g1", "动画")]);
+            Assert.False(partial.HasIds(EmbyFilterBy.Keys.Genres));
+            Assert.Contains("Genres=%E5%8A%A8%E7%94%BB%7C%E5%A4%B1%E4%BC%A0", new ItemQuery { Filters = partial }.ToQueryString());
+        });
+        Test("媒体库筛选：Jellyfin 等非 Emby 后端沿用旧面板，不被 Emby 对齐改掉", () =>
+        {
+            Assert.Equal(
+                "播放状态,收藏,重制,类型,家长评分,工作室,年份,3D,字幕,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+                string.Join(',', EmbyFilterBy.For(EmbySortPreset.Movie, new Version(12, 2), MediaServerKind.Jellyfin).Select(field => field.Label)));
+            var emby = EmbyFilterBy.For(EmbySortPreset.Movie, new Version(4, 10, 3)).Select(field => field.Label).ToList();
+            Assert.True(emby.Contains("标签") && !emby.Contains("画质"), "Emby 4.10.3.0 面板出现标签、删除画质死行");
+        });
+        Test("视图设置记忆：分区未写过自己的设置时回落到本库那格（审计 D8）", () =>
+        {
+            Assert.Equal("identity:x:lib", BrowsingPreferences.DisplayOwnerKey("identity:x:lib/section/Genres"));
+            Assert.Equal("identity:x:lib", BrowsingPreferences.DisplayOwnerKey("identity:x:lib/section/Playlists"));
+            Assert.Null(BrowsingPreferences.DisplayOwnerKey("identity:x:lib"));
+            Assert.Null(BrowsingPreferences.DisplayOwnerKey("/section/"));
+        });
     }
 
     private static string Labels(string type, MediaServerKind kind) =>
         string.Join(',', LibraryBrowse.Sections(type, kind).Select(entry => entry.Label));
+    private static string SubviewsLabels(string type, string[]? subviews) =>
+        string.Join(',', LibraryBrowse.Sections(type, MediaServerKind.Emby, subviews).Select(entry => entry.Label));
     private static string SortLabels(string collectionType, LibrarySection section) =>
         string.Join(',', LibrarySortCatalog.For(collectionType, section, new Version(4, 10, 1)).Select(option => option.Label));
     private static string JellyfinSortLabels(string? collectionType, LibrarySection section) =>
@@ -431,7 +578,7 @@ internal static class LibraryBrowseTests
     private static string ViewLabels(string? collectionType, LibrarySection section) =>
         string.Join(',', JellyfinLibrary.Views(collectionType, section)
             .Select(view => view.ToString()));
-    private static string FilterLabels(string preset) =>
+    private static string FilterLabels(string? preset) =>
         string.Join(',', EmbyFilterBy.For(preset, new Version(4, 10, 1)).Select(field => field.Label));
     private static ItemQuery Query(LibrarySection section, string? group = null, ItemFilters? filters = null,
         string collectionType = "tvshows") =>
@@ -446,7 +593,14 @@ internal static class LibraryBrowseTests
         using var handler = new Transport();
         using var http = new EmbyHttp(handler);
         var client = Client(http, kind);
-        foreach (var entry in LibraryBrowse.Sections(collectionType, kind))
+        // Emby 的签单按实服 4.10.3.0 库根条目的 Subviews（审计 D1）；非 Emby 保持原名单。
+        string[]? subviews = kind != MediaServerKind.Emby ? null : collectionType switch
+        {
+            "movies" => ["movies", "genres", "movies", "folders"],
+            "tvshows" => ["series", "playlists", "collections", "studios", "genres", "episodes", "series", "folders"],
+            _ => ["movies", "series", "playlists", "collections", "genres", "folders"]
+        };
+        foreach (var entry in LibraryBrowse.Sections(collectionType, kind, subviews))
         {
             // Jellyfin 的「建议」页由 Movies/Recommendations、Items/Latest、NextUp 三份货架数据拼成，
             // 不走这条普通列表接口；它的控制器在网页端也一样。
@@ -454,13 +608,28 @@ internal static class LibraryBrowseTests
             await client.GetLibraryItemsAsync(collectionType, entry.Section, null,
                 Query(entry.Section, collectionType: collectionType), default);
             var uri = handler.Requests.Last();
-            Assert.Contains("ParentId=library-a", uri.Query);
+            // Emby 的预告片签是全域查询（TrailersTab.isGlobalQuery），不带 ParentId；其余都限定本库。
+            if (kind == MediaServerKind.Emby && entry.Section == LibrarySection.Trailers)
+            {
+                Assert.DoesNotContain("ParentId=", uri.Query);
+                Assert.Contains("MinPremiereDate=", uri.Query);
+            }
+            else
+            {
+                Assert.Contains("ParentId=library-a", uri.Query);
+            }
             Assert.DoesNotContain("fixture-token", uri.AbsoluteUri);
-            if (collectionType == "mixed" && entry.Section == LibrarySection.Items)
-                Assert.Contains("IncludeItemTypes=Movie%2CSeries%2CVideo", uri.Query);
+            if (kind == MediaServerKind.Emby && entry.Section == LibrarySection.Episodes)
+                Assert.Contains("ExcludeLocationTypes=Virtual", uri.Query);
+            if (kind == MediaServerKind.Emby && entry.Section == LibrarySection.Playlists)
+                Assert.Contains("IncludeItemTypes=Playlist", uri.Query);
+            if (kind == MediaServerKind.Emby && collectionType == "mixed" && entry.Section == LibrarySection.Items)
+                Assert.Contains("IncludeItemTypes=Movie%2CSeries", uri.Query);
+            if (kind == MediaServerKind.Emby && collectionType == "mixed" && entry.Section == LibrarySection.Genres)
+                Assert.DoesNotContain("IncludeItemTypes", uri.Query);
             if (entry.Section == LibrarySection.Collections)
                 Assert.Contains("IncludeItemTypes=BoxSet", uri.Query);
-            var path = LibraryBrowse.Path(entry.Section, null, "user");
+            var path = LibraryBrowse.Path(entry.Section, null, "user", kind);
             if (kind == MediaServerKind.Jellyfin && path == "Users/user/Items") path = "Items";
             Assert.Equal("/media/" + path, uri.AbsolutePath);
         }
@@ -468,10 +637,28 @@ internal static class LibraryBrowseTests
             Query(LibrarySection.Genres, "动画", collectionType: collectionType), default);
         Assert.Contains("Genres=%E5%8A%A8%E7%94%BB", handler.Requests.Last().Query);
         Assert.Contains("ParentId=library-a", handler.Requests.Last().Query);
+        if (kind == MediaServerKind.Emby)
+        {
+            // 带 id 的下钻走 GenreIds / StudioIds（listcontroller.js getBaseQuery）。
+            await client.GetLibraryItemsAsync(collectionType, LibrarySection.Genres, "动画",
+                LibraryBrowse.Query(collectionType, "library-a", LibrarySection.Genres, 0, 20,
+                    EmbySortBy.Name, false, new(), "动画", groupId: "g-1"), default);
+            Assert.Contains("GenreIds=g-1", handler.Requests.Last().Query);
+            Assert.DoesNotContain("Genres=", handler.Requests.Last().Query);
+            Assert.Contains("ParentId=library-a", handler.Requests.Last().Query);
+        }
         if (collectionType != "tvshows") return;
         await client.GetLibraryItemsAsync(collectionType, LibrarySection.Studios, "TBS & Tokyo",
             Query(LibrarySection.Studios, "TBS & Tokyo", collectionType: collectionType), default);
         Assert.Contains("Studios=TBS%20%26%20Tokyo", handler.Requests.Last().Query);
+        if (kind == MediaServerKind.Emby)
+        {
+            await client.GetLibraryItemsAsync(collectionType, LibrarySection.Studios, "TBS & Tokyo",
+                LibraryBrowse.Query(collectionType, "library-a", LibrarySection.Studios, 0, 20,
+                    EmbySortBy.Name, false, new(), "TBS & Tokyo", groupId: "st-1"), default);
+            Assert.Contains("StudioIds=st-1", handler.Requests.Last().Query);
+            Assert.DoesNotContain("Studios=", handler.Requests.Last().Query);
+        }
     }
 
     private sealed class Transport : HttpMessageHandler

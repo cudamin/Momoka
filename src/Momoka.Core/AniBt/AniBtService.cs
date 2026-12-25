@@ -548,15 +548,17 @@ public sealed class AniBtService(AniBtClient client, MoviePilotService moviePilo
             return current;
         }
 
-        var histories = prepared.Transfers.SelectMany(item => item.Preview.Request.Histories).ToArray();
-        await MoviePilotTransferHistoryMatch.RecheckAsync(histories,
-            MoviePilotHistoryCheck.AniBtBatch, ReadHistoriesAsync).ConfigureAwait(false);
-        foreach (var path in histories.Select(history => history.TargetPath).Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
+        async Task<MoviePilotTransferOptions> ReadOptionsAsync()
         {
-            var current = await ReadHistoriesAsync(path).ConfigureAwait(false);
-            if (MoviePilotTransferHistoryMatch.Dependents(histories, current).Count > 0)
-                throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用，请先在 MoviePilot 处理；本批次没有提交");
+            CheckContinuation(canContinue, cancellationToken);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            var options = await moviePilot.TransferStorageOptionsAsync(cancellationToken).ConfigureAwait(false);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            return options;
         }
+
+        var histories = prepared.Transfers.SelectMany(item => item.Preview.Request.Histories).ToArray();
+        await MoviePilotTransferHistoryMatch.RecheckAniBtBatchAsync(histories, ReadHistoriesAsync, ReadOptionsAsync).ConfigureAwait(false);
     }
 
     private static void CheckContinuation(Func<bool>? canContinue, CancellationToken cancellationToken)

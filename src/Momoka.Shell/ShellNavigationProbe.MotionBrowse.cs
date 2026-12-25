@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
 
@@ -16,8 +17,10 @@ internal sealed partial class ShellNavigationProbe
         const int total = 1000;
         using var fixture = CreateFixture();
         await fixture.SelectAsync("motion-browse.invalid");
+        int requests = 0;
         fixture.Transport.Reply = (request, _) =>
         {
+            Interlocked.Increment(ref requests);
             Require(request.Method == HttpMethod.Get, "滚动测量仅允许匿名读取");
             if (Query(request, "ParentId") != "motion-browse" || !request.RequestUri!.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
                 return Task.FromResult(FakeTransport.Standard(request));
@@ -75,6 +78,9 @@ internal sealed partial class ShellNavigationProbe
                 await ScrollProbeAsync(scroll, 0);
                 await UntilAsync(() => scroll.VerticalOffset < 1 && scroll.State == ScrollingInteractionState.Idle);
                 var intervals = new List<double>(240);
+                var offsets = new List<double>(241);
+                var requestStart = requests;
+                using var resources = new ScrollProbeResources();
                 var done = Pending<bool>();
                 long started = 0, previous = 0;
                 double? feedback = null;
@@ -94,7 +100,9 @@ internal sealed partial class ShellNavigationProbe
                     if (previous != 0) intervals.Add(Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds);
                     previous = now;
                     peak = Math.Max(peak, VisualTreeHelper.GetChildrenCount(repeater));
-                    farthest = Math.Max(farthest, scroll.VerticalOffset);
+                    var offset = scroll.VerticalOffset;
+                    offsets.Add(offset);
+                    farthest = Math.Max(farthest, offset);
                     var step = intervals.Count + 1;
                     if (step > 240) { done.TrySetResult(true); return; }
                     if (step == 1) started = Stopwatch.GetTimestamp();
@@ -108,7 +116,12 @@ internal sealed partial class ShellNavigationProbe
                     CompositionTarget.Rendering -= Render;
                     CompositionTarget.Rendered -= Rendered;
                 }
-                await UntilAsync(() => scroll.VerticalOffset < 1);
+                var strict = _options.ProbeSections?.Contains(ShellProbeSections.Scroll) == true;
+                await UntilAsync(() => scroll.VerticalOffset < 1 && (!strict || scroll.State == ScrollingInteractionState.Idle));
+                var finalOffset = scroll.VerticalOffset;
+                var settleMs = Stopwatch.GetElapsedTime(previous).TotalMilliseconds;
+                var counters = resources.Snapshot(requests - requestStart);
+                var travel = strict ? PerformanceProbeRules.Travel(offsets, 240, 4320, finalOffset) : (double?)null;
                 Require(ReferenceEquals(prefix, view.Cards) && prefix.SequenceEqual(items)
                     && view.WindowStart == 0 && view.WindowEnd == items.Length,
                     $"千片库第 {pass} 轮滚动替换了预读集合、卡片或分页范围");
@@ -119,6 +132,12 @@ internal sealed partial class ShellNavigationProbe
                     pass,
                     firstRenderedScrollMs = feedback,
                     frameP95Ms = intervals.Order().ElementAt(227),
+                    intervals,
+                    offsets,
+                    finalOffset,
+                    settleMs,
+                    travel,
+                    counters,
                     peakContainers = peak,
                     workingSetMiB = Environment.WorkingSet / 1048576d,
                     farthest,

@@ -36,6 +36,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (IsBrowseIndex)
         {
             _request!.BrowseGroup = card.Item.Name;
+            _request.BrowseGroupId = card.Item.Id;
             RefreshBrowseChrome();
             _ = ReloadAsync();
             return;
@@ -92,15 +93,15 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// down to where to look: a list narrowed by the selection made from it empties itself as it is used.
     /// </para>
     /// </summary>
-    internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<string>> FetchFilterValuesAsync(string key, CancellationToken cancellationToken) =>
+        [.. (await FetchFilterOptionsAsync(key, cancellationToken).ConfigureAwait(true)).Select(value => value.Name)];
+
+    /// <summary>筛选面板读取一个字段的可选值（含 id，Emby 的 GenreIds/StudioIds/TagIds 与 Jellyfin list 页 GenreIds 要发 id）；查询范围就是本页当前的 <see cref="BuildQuery"/>。</summary>
+    internal async Task<IReadOnlyList<FilterValue>> FetchFilterOptionsAsync(string key, CancellationToken cancellationToken)
     {
         if (_request is null || Aggregated || _scope is not { IsAvailable: true } source) return [];
-
         if (BuildQuery(0) is not { } scope) return [];
-
-        return await source
-            .ExecuteAsync((client, token) => client.GetFilterValuesAsync(key, scope, token), cancellationToken)
-            .ConfigureAwait(true);
+        return await source.ExecuteAsync((client, token) => client.GetFilterOptionsAsync(key, scope, token), cancellationToken).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -169,7 +170,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         if (UsesNativeLayout)
         {
-            var fnNasFallback = FnNasSortCatalog.Default;
+            var fnNasFallback = IsFolderDrillDown ? FnNasSortCatalog.FolderDefault : FnNasSortCatalog.Default;
             SortKey = fnNasFallback.Value;
             var fnNasLabel = fnNasFallback.Label;
             var fnNasDescending = fnNasFallback.DescendingByDefault;
@@ -278,6 +279,12 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
 
         var saved = MemoryKey() is { } memoryKey ? SavedDisplay(memoryKey) : null;
+        // 网页端电影库的「收藏」签与「影片」签共用同一个 settingsKey（videos.js：favorites → VideosTab，
+        // 都是 «库»-1-videos），所以这一格没写过自己的显示设置时先继承「影片」那一格，改过后独立保存（审计 D8）。
+        // 其余分区在网页端各有自己的 key 与默认值（「集」默认只有标题），不继承。
+        if (saved is null && Section == LibrarySection.Favorites && Caps.SharesFavoritesDisplayWithItems(CollectionType)
+            && MemoryKey() is { } sectionKey && BrowsingPreferences.DisplayOwnerKey(sectionKey) is { } ownerKey)
+            saved = SavedDisplay(ownerKey);
         if (saved is not null)
         {
             _display = saved.Normalized();
@@ -377,7 +384,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // A library that switched product (or a settings file written while it was Emby) may carry ids
         // Jellyfin's panel cannot show. They would not be counted or drawn, but they would still be sent;
         // pruning keeps the visible selection and the query saying the same thing.
-        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters);
+        if (UsesListLayout) _filters = JellyfinLibrary.Prune(_filters, FilterCollectionType, Section);
 
         ShowFilterState();
     }
@@ -407,12 +414,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         var fields = UsesListLayout ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : EmbyFilterBy.Fields;
         FilterTooltip = FilterCount == 0 ? UiText.Translate("筛选") : _filters.Describe(fields);
 
-        // 工具栏底下那一行：一条筛选一格，点一下去掉那一条。整行重建而不是逐格对账 —— 一次改动最多动一格，
-        // 而这一行最长也就十几格，重建一遍比「哪一格该留」这道题便宜得多，也不会算错。
+        // 用户 2026-12-24 令 Emby／Jellyfin 媒体库详情页不显示生效筛选标签行，只保留按钮上的数字与提示。
         FilterChips.Clear();
-        foreach (var chip in EmbyFilterBy.Chips(_filters, fields))
-            FilterChips.Add(new FilterChipRow(chip, DropFilter));
-
         OnPropertyChanged(nameof(FilterChipsVisibility));
     }
 
@@ -424,22 +427,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         // 飞牛的筛选面板自己就是「哪几条在生效」：选中的值在面板里保持高亮，收起来的时候按钮上还有数字。
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
-        // 标签条本身留给 Emby，那里筛选面板整块盖住页面，收起后确实只剩那一条能说明筛了什么。
         FilterChips.Clear();
-        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth));
+        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth), nameof(FnNasFilterClearVisibility));
     }
 
-    /// <summary>
-    /// 点掉一格筛选条。走的是面板打勾去勾的同一条路（<see cref="ApplyFilters"/>）：写进设置、重查、
-    /// 那颗按钮上的数跟着变。
-    /// </summary>
-    private void DropFilter(FilterChip chip)
-    {
-        chip.Remove(_filters);
-        ApplyFilters();
-    }
-
-    /// <summary>整行清空 —— 那一行末尾那颗键。</summary>
+    /// <summary>整行清空 —— 飞牛面板底部那颗键；Plex 的清除走自己的命令。</summary>
     [RelayCommand]
     private void ClearFilters()
     {
@@ -454,9 +446,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         if (_filters.IsBlank) return;
 
-        _filters.Toggles.Clear();
-        foreach (var list in EmbyFilterBy.Lists) _filters.Values(list.Key).Clear();
-
+        _filters.Clear();
         ApplyFilters();
     }
 
@@ -505,6 +495,11 @@ public sealed partial class LibraryViewModel : PageViewModel
             query.PlexFilters = _plexFilters.Clone();
             query.PlexSortKey = PlexType?.Sorts.Any(sort => sort.Key == SortKey) == true ? SortKey : null;
         }
+        // Jellyfin 10.x 剧集网格：未勾「未播出的剧集」时显式排除虚拟未播集（10.10 filterdialog.js）；
+        // 12.x 由 EmbyClient 的 12 路由门控移除。
+        if (query is not null && UsesListLayout && !_filters.Has("futureEpisode")
+            && JellyfinLibrary.HasFutureEpisodeFilter(FilterCollectionType, Section))
+            query.IsVirtualUnaired = false;
         return query;
     }
 
@@ -627,7 +622,8 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         if (IsSectionLibrary)
             return LibraryBrowse.Query(request.CollectionType!, request.ParentId!, request.Section,
-                start, IsUpcomingPage ? LibraryUpcoming.PageSize : limit, SortKey, SortDescending, _filters, request.BrowseGroup, _display);
+                start, IsUpcomingPage ? LibraryUpcoming.PageSize : limit, SortKey, SortDescending, _filters,
+                request.BrowseGroup, _display, request.BrowseGroupId, serverKind: SourceServerKind);
 
         // 飞牛库根（电影、节目、混合）都照官网页端问电影、节目、文件夹、视频 —— 飞牛的库分类不描述
         // 内容，按分类收窄会漏项；Emby 的 mixed 预设不含文件夹。
@@ -644,6 +640,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             IncludeItemTypes = types,
             // 飞牛文件夹下钻页发 parent_guid 取直接子项；库根仍发 ancestor_guid。
             FnNasDirectChildren = IsFolderDrillDown,
+            // 「其他」库上下文：菜单按官方 canRescrap/canDelete 判据收起入口。
+            FnNasOtherLibrary = UsesNativeLayout && request.FnNasOtherLibrary,
             SortBy = SortKey,
             Descending = SortDescending,
             StartIndex = start,

@@ -1,3 +1,4 @@
+using Momoka.Media;
 using Momoka.MoviePilot;
 
 namespace Momoka.Emby;
@@ -34,6 +35,9 @@ public enum ItemCommand
     /// <summary>删除飞牛继续观看的单条播放记录，断点由服务器决定。</summary>
     RemoveContinueWatching,
 
+    /// <summary>飞牛继续观看卡「重新播放」：POST play/record 把进度归零后再起播。</summary>
+    RestartPlay,
+
     AddToCollection,
 
     /// <summary>下载到设备。一个文件下一个，一部剧或者一季把里头的单集都下下来。</summary>
@@ -65,6 +69,18 @@ public enum ItemCommand
     /// <summary>解除匹配影片：清掉飞牛上这个条目的识别结果。</summary>
     FnNasUnmatch,
 
+    /// <summary>编辑库封面：飞牛媒体库卡片的 mdb/getPoster + image/temp/upload + mdb/setPoster。</summary>
+    FnNasLibraryPoster,
+
+    /// <summary>管理剧集：飞牛季卡片的官方弹窗（批量改季/集号与批量删除）。</summary>
+    FnNasManageEpisodes,
+
+    /// <summary>库文件视图：飞牛媒体库卡片的 fileViewAdmin 文件清单。</summary>
+    FnNasLibraryFiles,
+
+    /// <summary>库设置：从飞牛媒体库卡片直达设置页的该库编辑。</summary>
+    FnNasLibrarySettings,
+
     RefreshMetadata,
 
     ScanLibrary,
@@ -79,6 +95,27 @@ public enum ItemCommand
     /// </para>
     /// </summary>
     ViewMissingEpisodes,
+
+    /// <summary>
+    /// 查看遗漏项：合集（BoxSet）里服务器按刮削源算出、而库里没有的条目（Emby 4.10.0.24 起
+    /// <c>GET Collections/{id}/Missing</c>）。和剧/季的「查看遗漏集」是两张表：标题、筛选行和抬头都不同。
+    /// </summary>
+    ViewMissingItems,
+
+    /// <summary>媒体信息：按需读一次条目详情，把媒体信息表弹出来（Momoka 增强项，网页端只在详情页内嵌）。</summary>
+    MediaInfo,
+
+    /// <summary>打开所属季：单集跳回它所在的那一季详情页。</summary>
+    OpenSeason,
+
+    /// <summary>从这里播放：把列表里当前卡片起往后的条目收成队列开始播（Emby 网页端 playAllFromHere）。</summary>
+    PlayAllFromHere,
+
+    /// <summary>下一项播放：把条目插到当前播放队列的下一项（Emby 网页端 queuenext）。</summary>
+    PlayNext,
+
+    /// <summary>追加到队尾：把条目加到当前播放队列末尾（Emby 网页端 queue）。</summary>
+    AppendToQueue,
 
     /// <summary>
     /// 在 MoviePilot 搜索这个条目的其他版本：新开一个窗口，按条目算好的关键字（见
@@ -136,18 +173,27 @@ public enum ItemCommand
     ResetMetadata,
 
     /// <summary>扫描所选文件夹中的媒体库文件，不扫描整台服务器。</summary>
-    ScanLibraryFiles
+    ScanLibraryFiles,
+
+    /// <summary>Jellyfin 网页端的 <c>downloadall</c>：整部剧、整季（12.x 起还有合集）逐项下载。</summary>
+    DownloadAll,
+
+    /// <summary>Jellyfin 网页端的 <c>moremediainfo</c>：弹窗列出每个媒体源与媒体流明细。</summary>
+    MoreMediaInfo
 }
 
 /// <summary>
-/// 菜单上的一行：一条命令加它这一次该写的字，或者一条分隔线（<see cref="Command"/> 为空）。
+/// 菜单上的一行。命令带本次的文案，页面提供的多选入口和分隔线都没有条目命令。
 /// </summary>
 public readonly record struct ItemMenuEntry(ItemCommand? Command, string Label, IReadOnlyList<ItemMenuEntry>? Children = null)
 {
     /// <summary>一条分隔线。</summary>
     public static ItemMenuEntry Rule { get; } = new(null, "");
 
-    public bool IsRule => Command is null;
+    public static ItemMenuEntry MultiSelect { get; } = new(null, "多选") { IsMultiSelect = true };
+
+    public bool IsMultiSelect { get; private init; }
+    public bool IsRule => Command is null && !IsMultiSelect;
 }
 
 /// <summary>
@@ -184,35 +230,116 @@ public readonly record struct ItemMenuPermissions(
 /// 动手的整理动作，平铺时会让菜单更长；分组以后和「媒体管理」的折叠范围并排，找整理入口仍然只有一处。
 /// </para>
 /// </summary>
-public static class ItemMenu
+public static partial class ItemMenu
 {
     /// <summary>能力视图入口：页面只交当前来源的能力档，不再直接比较产品。</summary>
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
-        ServerCapabilitiesProfile capabilities, EmbyItem? item = null) =>
-        Allows(command, permissions, capabilities.Kind, item);
+        ServerCapabilitiesProfile capabilities, EmbyItem? item = null, PlexMenuCapabilities? plexMenu = null)
+    {
+        if (command is ItemCommand.DownloadAll or ItemCommand.MoreMediaInfo)
+        {
+            if (!Supports(command, capabilities)) return false;
+            if (command == ItemCommand.DownloadAll)
+                return CanDownload(permissions) && (item is null
+                    || JellyfinMenuRules.SupportsDownloadAll(item, capabilities.UsesJellyfin12Routes));
+            return Allows(command, permissions, MediaServerKind.Jellyfin, item, plexMenu);
+        }
+
+        return Allows(command, permissions, capabilities.Kind, item, plexMenu);
+    }
 
     public static bool Allows(ItemCommand command, ItemMenuPermissions permissions,
-        MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null) => command switch
+        MediaServerKind kind = MediaServerKind.Emby, EmbyItem? item = null, PlexMenuCapabilities? plexMenu = null) =>
+        kind == MediaServerKind.Plex ? PlexAllows(command, plexMenu, item) : command switch
         {
-            ItemCommand.Download => CanDownload(permissions),
-            ItemCommand.Delete or ItemCommand.ManageVersions => CanDelete(permissions),
+            // Emby 分支：电影/单集等条目自带逐项下载位时以它为准（剧/季仍按账号策略，既有决定）；
+            // 删除同时核对条目逐项删除位（与 ItemBatch.CanDelete 同一判据）；收藏排除季与文件夹。
+            // Jellyfin 分支：下载看条目自带 CanDownload 与「单个可播文件且非电子书」，删除看条目 CanDelete；
+            // 全部下载与媒体信息只在 Jellyfin 成立。
+            // 飞牛：删除与管理版本只看 isAdmin（官方 Dq）；其余后端仍按 CanDeleteContent。
+            ItemCommand.Download => CanDownload(permissions) && (kind switch
+            {
+                MediaServerKind.Emby when item is not null => EmbyCanDownload(item),
+                MediaServerKind.Jellyfin when item is not null =>
+                    item.CanDownload != false && item.IsPlayable && item.Type != "Book",
+                _ => true
+            }),
+            ItemCommand.DownloadAll => kind == MediaServerKind.Jellyfin && CanDownload(permissions)
+                && (item is null || JellyfinMenuRules.SupportsDownloadAll(item, uses12: true)),
+            ItemCommand.MoreMediaInfo => kind == MediaServerKind.Jellyfin
+                && (item is null || JellyfinMenuRules.SupportsMediaInfo(item)),
+            ItemCommand.Delete => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanDelete(item, permissions)
+                : CanDelete(permissions)
+                    && (kind != MediaServerKind.Jellyfin || item is null || item.CanDelete != false)
+                    && (kind != MediaServerKind.FnNas || IsAdministrator(permissions)),
+            ItemCommand.ManageVersions => CanDelete(permissions)
+                && (kind != MediaServerKind.FnNas || IsAdministrator(permissions)),
             ItemCommand.RemoveFromLibrary => kind == MediaServerKind.FnNas && permissions.IsAdministrator == true
                 && CanDelete(permissions) && (item is null || IsFile(item)),
-            ItemCommand.Subtitles => kind == MediaServerKind.FnNas ? permissions.CanManageSubtitles != false : CanManageSubtitles(permissions),
-            ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item),
-            ItemCommand.AddToPlaylist => kind is MediaServerKind.Emby or MediaServerKind.Jellyfin
-                && (item is null || CanAddToPlaylist(item, jellyfin: kind == MediaServerKind.Jellyfin)),
+            ItemCommand.Subtitles => kind switch
+            {
+                MediaServerKind.FnNas => permissions.CanManageSubtitles != false,
+                MediaServerKind.Emby when item is not null => EmbyCanManageSubtitles(item, permissions),
+                MediaServerKind.Jellyfin => JellyfinMenuRules.CanEditSubtitles(permissions)
+                    && (item is null || JellyfinMenuRules.CanEditSubtitlesItem(item)),
+                _ => CanManageSubtitles(permissions)
+            },
+            ItemCommand.AddToCollection => ItemCollections.CanManage(kind, permissions, item)
+                && (kind != MediaServerKind.Jellyfin || item is null || JellyfinMenuRules.SupportsAddingToCollection(item))
+                && (kind != MediaServerKind.Emby || item is null || item.Type != EmbyItemType.BoxSet || ServerAtLeast(ServerVersionOf(item), 4, 11, 0, 25)),
+            ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item)
+                && (kind != MediaServerKind.Emby || item is null || item.Type != EmbyItemType.BoxSet || ServerAtLeast(ServerVersionOf(item), 4, 11, 0, 25)),
+            ItemCommand.AddToPlaylist => kind switch
+            {
+                MediaServerKind.Emby => item is null || CanAddToPlaylist(item, jellyfin: false),
+                MediaServerKind.Jellyfin => item is null || JellyfinMenuRules.SupportsAddingToPlaylist(item),
+                _ => false
+            },
             ItemCommand.ResetMetadata => kind == MediaServerKind.Emby && IsAdministrator(permissions)
-                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false)),
-            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
-            ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
-                or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
+                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false))
+                && ServerAtLeast(ServerVersionOf(item), 4, 8, 0, 30),
+            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions)
+                && (item is null || EmbyCanScan(item)),
+            ItemCommand.EditMetadata => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanEditMetadata(item, permissions)
+                : IsAdministrator(permissions) && (kind != MediaServerKind.Jellyfin || item is null || JellyfinMenuRules.CanEdit(item)),
+            ItemCommand.ChangeCover => kind == MediaServerKind.Emby && item is not null
+                ? EmbyCanEditImage(item, permissions)
+                : IsAdministrator(permissions) && (kind != MediaServerKind.Jellyfin || item is null || JellyfinMenuRules.CanEditImages(item)),
+            ItemCommand.Identify => IsAdministrator(permissions)
+                && (kind != MediaServerKind.Jellyfin || item is null || JellyfinMenuRules.CanIdentify(item)),
+            ItemCommand.RefreshMetadata or ItemCommand.ScanLibrary => IsAdministrator(permissions)
+                && (kind != MediaServerKind.Jellyfin || item is null || JellyfinMenuRules.CanRefresh(item)),
+            ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
+            ItemCommand.FnNasLibraryPoster or ItemCommand.FnNasManageEpisodes
+                or ItemCommand.FnNasLibraryFiles or ItemCommand.FnNasLibrarySettings => IsAdministrator(permissions),
+            ItemCommand.Favorite or ItemCommand.Unfavorite => kind != MediaServerKind.Emby || item is null || EmbyCanFavorite(item),
+            ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed => kind != MediaServerKind.Emby || item is null || EmbyCanMarkPlayed(item),
+            ItemCommand.OpenSeries => kind != MediaServerKind.Emby || item is null
+                || (item.Type is EmbyItemType.Episode or EmbyItemType.Season && item.SeriesId is { Length: > 0 }),
+            ItemCommand.OpenSeason => kind == MediaServerKind.Emby
+                && (item is null || item.Type == EmbyItemType.Episode && item.SeasonId is { Length: > 0 }),
+            ItemCommand.PlayFromBeginning => kind == MediaServerKind.Emby && (item is null || CanPlayFromBeginning(item)),
+            ItemCommand.PlayAllFromHere => kind switch
+            {
+                MediaServerKind.Emby => item is null || CanPlayAllFromHere(item),
+                MediaServerKind.Jellyfin => item is null || JellyfinMenuRules.CanPlayAllFromHere(item),
+                _ => false
+            },
+            ItemCommand.PlayNext or ItemCommand.AppendToQueue => kind == MediaServerKind.Emby && (item is null || item.IsPlayable),
+            ItemCommand.Shuffle => kind != MediaServerKind.Emby || item is null || EmbyCanShuffle(item),
+            ItemCommand.ViewMissingEpisodes => kind != MediaServerKind.Emby || item is null || EmbyMissingEpisodesSupported(item),
+            ItemCommand.ViewMissingItems => kind == MediaServerKind.Emby && (item is null
+                || item.Type == EmbyItemType.BoxSet && ServerAtLeast(ServerVersionOf(item), 4, 10, 0, 24)),
+            ItemCommand.MediaInfo => kind == MediaServerKind.Emby && (item is null || item.IsPlayable),
             _ => true
         };
     /// <summary>
     /// 这个条目的菜单，从上到下。分隔线已经摆好：空的那一段不会留下一条线，也不会有两条线挨在一起、
     /// 或者一条线开头结尾（见 <see cref="Join"/>）。
     /// </summary>
+    /// <param name="capabilities">通过当前来源的能力决定飞牛、Jellyfin 和 Plex 的菜单布局。</param>
     /// <param name="moviePilotEnabled">
     /// 用户在设置里开没开 MoviePilot。开了才给「在 MoviePilot 搜索其他版本」那一条 —— 没开就和从前一模一样，
     /// 免得点下去弹个连不上的窗口。默认关：全新装机没有 MoviePilot，测试里不点名这一项的也照旧只看基础菜单。
@@ -226,35 +353,43 @@ public static class ItemMenu
     /// True for the 「更多」 button on a page that is already this item's own page: the 打开 row would push
     /// a second copy of the page that is already open, so it is left out. Every other row is unchanged.
     /// </param>
-    /// <summary>能力视图入口；飞牛/Jellyfin/Plex 的菜单行由能力位决定。</summary>
+    /// <param name="canSelect">页面当前允许从这张卡片进入多选。只控制排版，点击时由页面再次核对。</param>
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, ServerCapabilitiesProfile capabilities,
         bool moviePilotEnabled = false, bool animeGenre = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) =>
+        CollectionMembership? collectionMembership = null, bool self = false,
+        bool listContext = false, bool canQueue = false, string? serverVersion = null,
+        PlexMenuCapabilities? plexMenu = null, bool canSelect = false) =>
         For(item, moviePilotEnabled, animeGenre, jellyfin: capabilities.UsesListLayout, fnNas: capabilities.UsesNativeLayout,
             plex: capabilities.UsesSectionCatalog, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self);
+            permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self, listContext, canQueue, serverVersion, plexMenu,
+            jellyfin12Routes: capabilities.UsesJellyfin12Routes, canSelect: canSelect);
 
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, bool moviePilotEnabled = false, bool animeGenre = false,
         bool jellyfin = false, bool fnNas = false, bool plex = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
-        CollectionMembership? collectionMembership = null, bool self = false) => fnNas
-        ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
+        CollectionMembership? collectionMembership = null, bool self = false,
+        bool listContext = false, bool canQueue = false, string? serverVersion = null,
+        PlexMenuCapabilities? plexMenu = null, bool jellyfin12Routes = true, bool canSelect = false) => fnNas
+        ? Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
+            FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
                 manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
-        // Plex answers 已观看/未观看 but has no per-item favourite, so that row is left out rather than
-        // offered and then refused.
         : plex
-        ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), UserState(item, true, favorites: false),
-            MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
-                manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
+        ? PlexMenu(item, moviePilotEnabled, animeGenre, aniBtEnabled, moviePilotManagementAvailable,
+            moviePilotSmartAvailable, plexMenu, self, canSelect)
+        // Emby 专属装配抽在 ItemMenu.Emby.cs：对齐 Emby Web 26.0.60 的菜单与判据，Jellyfin 分支原样不动。
+        : !jellyfin
+        ? EmbyFor(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
+            permissions, aniBtEnabled, collectionMembership, self, listContext, canQueue, serverVersion, canSelect)
         : Join(
         Opening(item, jellyfin, self),
         MissingEpisodes(item),
         UserState(item, jellyfin),
-        Organising(item, jellyfin, permissions, collectionMembership),
+        Selection(canSelect),
+        Organising(item, jellyfin, permissions, collectionMembership, jellyfin12Routes),
         MoviePilotBlock(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
             aniBtEnabled: aniBtEnabled),
         Metadata(item, jellyfin, permissions),
@@ -276,15 +411,31 @@ public static class ItemMenu
 
         // 移除识别只有 Emby 有那条接口；Jellyfin、飞牛和 Plex 都没有能替代它的一趟。
         if (command == ItemCommand.ResetMetadata) return !jellyfin && !fnNas && !plex;
+        // 媒体信息只有 Emby 与 Plex 有接入；Jellyfin 的「媒体信息」走 MoreMediaInfo，飞牛不摆这一条。
+        if (command == ItemCommand.MediaInfo) return !jellyfin && !fnNas;
+
+        // 「从这里开始播放」Emby 与 Jellyfin 都有（各自网页端的 playallfromhere），飞牛与 Plex 没有。
+        if (command == ItemCommand.PlayAllFromHere) return !fnNas && !plex;
+        // 「全部下载」「媒体信息」是 Jellyfin 网页端专属行（Emby 的媒体信息是上面的 MediaInfo）。
+        if (command is ItemCommand.DownloadAll or ItemCommand.MoreMediaInfo) return jellyfin;
+
+        // 这一批是 Emby 分支专属（网页端对应行或 Momoka 的 Emby 增强项），其余来源没有接线的入口不摆。
+        if (command is ItemCommand.PlayFromBeginning or ItemCommand.PlayNext
+            or ItemCommand.AppendToQueue or ItemCommand.OpenSeason or ItemCommand.ViewMissingItems)
+            return !jellyfin && !fnNas && !plex;
 
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions) return true;
         if (fnNas) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
             or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite or ItemCommand.OpenSeries
             or ItemCommand.ManageVersions or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch or ItemCommand.Subtitles
             or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata or ItemCommand.Delete
+            or ItemCommand.ScanLibrary or ItemCommand.FnNasLibraryPoster or ItemCommand.RestartPlay
+            or ItemCommand.FnNasManageEpisodes or ItemCommand.FnNasLibraryFiles or ItemCommand.FnNasLibrarySettings
             or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
         if (plex) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
-            or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions;
+            or ItemCommand.MarkUnplayed or ItemCommand.OpenSeries or ItemCommand.MoviePilotVersions or ItemCommand.AniBtVersions
+            or ItemCommand.Shuffle or ItemCommand.AddToPlaylist or ItemCommand.AddToCollection
+            or ItemCommand.RefreshMetadata or ItemCommand.ScanLibraryFiles or ItemCommand.MediaInfo;
         return !jellyfin || command != ItemCommand.HideFromResume;
     }
 
@@ -293,42 +444,107 @@ public static class ItemMenu
         // 飞牛的人物只有 person_guid，没有可收藏的媒体条目；人物菜单那一行只在 Emby/Jellyfin 成立。
         var rows = UserState(item, true, personFavorites: false);
         if (allowResumeRemoval && item.IsFnNasResumeRecord && !string.IsNullOrWhiteSpace(item.Id))
+        {
             rows.Add(new(ItemCommand.RemoveContinueWatching, "从继续观看移除"));
+            // 官方继续观看卡 Bhe 的第三项 RestartPlay：把断点归零再从头播（不删记录）。
+            rows.Add(new(ItemCommand.RestartPlay, "重新播放"));
+        }
         return rows;
     }
 
     /// <summary>
-    /// 飞牛的「更多」里照官网页端那六件事排：管理版本、手动匹配、解除匹配是一组；刷新与编辑元数据
-    /// 一组；删除单独收尾。条目自己的播放／已看／收藏仍排在它们前面 —— 那是这个客户端一直在做的
-    /// 事，删掉不是用户这次要的。
+    /// 飞牛的「更多」管理段照官方 0.9.8 的 <c>Dq</c> 权限函数与 <c>Eq</c> 分组排：
+    /// [管理剧集, 管理版本, 手动匹配影片, 解除匹配影片] ｜ [刷新元数据, 编辑元数据] ｜ [删除]。
+    /// 条目自己的播放／已看／收藏仍排在它们前面；字幕入口（文件可播时）不属于官方管理组，放在最前。
     /// <para>
-    /// 管理版本只落在真有文件的条目上（电影、单集、视频）；剧和季是一叠文件，官网页端把版本表开在
-    /// 具体那一集上。删除和其余五项都要求「目录里的一个条目」，媒体库本身和演职人员不在其中。
+    /// 管理剧集只落在季上；管理版本与解除匹配要求条目已刮削（<c>trim_id</c> 非空）；手动匹配、刷新、编辑
+    /// 只落在电影／剧／文件夹／视频上；人物只有刷新（要求 <c>trim_id</c>）与编辑。官方 <c>canRescrap</c>
+    /// 排除「其他」库，<c>canDelete</c> 在「其他」库的库卡/库根列表页也不给（文件夹下钻与详情页照常）。
+    /// 全部管理项都先看 <c>isAdmin</c>：普通用户只剩状态行与字幕入口。
     /// </para>
     /// </summary>
     private static List<ItemMenuEntry> FnNasManagement(EmbyItem item, ItemMenuPermissions permissions)
     {
-        if (!IsCatalogue(item)) return [];
+        if (item.Type == EmbyItemType.CollectionFolder) return FnNasLibraryManagement(permissions);
+        if (item.Type == EmbyItemType.Person)
+        {
+            if (!IsAdministrator(permissions)) return [];
+            var personRows = new List<ItemMenuEntry>(2);
+            // 官方 canRefreshMetadata 对人物要求 trim_id 非空；canEditMetadata 只要是管理员即可。
+            if (!string.IsNullOrWhiteSpace(item.FnNasTrimId)) personRows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
+            personRows.Add(new(ItemCommand.EditMetadata, "编辑元数据"));
+            return personRows;
+        }
 
         var rows = new List<ItemMenuEntry>(8);
-        if (IsFile(item) && CanDelete(permissions)) rows.Add(new(ItemCommand.ManageVersions, "管理版本"));
+        // 字幕挂在文件上；它不属于官方 Dq 那几组管理项，普通用户也照旧可用。
         if (IsFile(item) && permissions.CanManageSubtitles != false) rows.Add(new(ItemCommand.Subtitles, "管理字幕…"));
-        if (IsAdministrator(permissions))
+        // 官方 Dq 的管理项全部先看 isAdmin：普通用户只留状态行与字幕入口。
+        if (!IsAdministrator(permissions)) return rows;
+
+        var type = item.Type;
+        var season = type == EmbyItemType.Season;
+        var movie = type == EmbyItemType.Movie;
+        var series = type == EmbyItemType.Series;
+        var episode = type == EmbyItemType.Episode;
+        var folder = type == EmbyItemType.Folder;
+        var video = type == EmbyItemType.Video;
+        // trim_id 是官方 canManageVersions / canUnscrap 的前置条件（!!trimId）。
+        var scraped = !string.IsNullOrWhiteSpace(item.FnNasTrimId);
+        // 官方 canRescrap 排除「其他」库（LT(library)）；canDelete 在「其他」库的库卡/库根列表页也不给。
+        var otherLibrary = item.FnNasOtherLibrary;
+        // 飞牛服务端没有 CanDeleteContent 这一位；Momoka 账号若明确说不能删（策略/降权），仍照旧收起删除类入口。
+        var canDelete = CanDelete(permissions);
+        // 官方 canDelete 在「其他」库的库卡/库根列表页不给；这只影响删除与移出，不影响管理版本（只看 isAdmin+trimId）。
+        var deleteAllowed = canDelete && !item.FnNasDeleteBlocked;
+
+        void Group(Action fill)
         {
-            rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
-            rows.Add(new(ItemCommand.FnNasUnmatch, "解除匹配影片"));
-            rows.Add(ItemMenuEntry.Rule);
+            var start = rows.Count;
+            fill();
+            if (rows.Count > start && start > 0) rows.Insert(start, ItemMenuEntry.Rule);
+        }
+
+        // 组一照官方 Eq：管理剧集 ｜ 管理版本 ｜ 手动匹配 ｜ 解除匹配。
+        Group(() =>
+        {
+            if (season) rows.Add(new(ItemCommand.FnNasManageEpisodes, "管理剧集"));
+            if ((movie || episode) && scraped && canDelete) rows.Add(new(ItemCommand.ManageVersions, "管理版本"));
+            if ((movie || series || folder || video) && !otherLibrary) rows.Add(new(ItemCommand.FnNasMatch, "手动匹配影片"));
+            if ((movie || series) && scraped) rows.Add(new(ItemCommand.FnNasUnmatch, "解除匹配影片"));
+        });
+        // 组二：刷新与编辑元数据（电影、剧、文件夹、视频）。
+        Group(() =>
+        {
+            if (!(movie || series || folder || video)) return;
             rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
             rows.Add(new(ItemCommand.EditMetadata, "编辑元数据"));
-        }
-        if (CanDelete(permissions))
+        });
+        // 组三：删除。官方删除确认里另给「仅移出」；Momoka 保留独立的「移出媒体库…」入口（仅文件）。
+        Group(() =>
         {
-            if (rows.Count > 0) rows.Add(ItemMenuEntry.Rule);
-            if (permissions.IsAdministrator == true && IsFile(item)) rows.Add(new(ItemCommand.RemoveFromLibrary, "移出媒体库…"));
+            if (!deleteAllowed) return;
+            // 「移出媒体库…」只在账号明确是管理员时出现（Allows 同一条判据），未知权限不猜。
+            if (IsFile(item) && permissions.IsAdministrator == true) rows.Add(new(ItemCommand.RemoveFromLibrary, "移出媒体库…"));
             rows.Add(new(ItemCommand.Delete, "删除"));
-        }
+        });
         return rows;
     }
+
+    /// <summary>
+    /// 媒体库卡片的管理项，照官方 0.9.8 的库卡菜单 <c>Gq</c>（管理员、非直播）：
+    /// 扫描媒体库 → 刷新元数据 → 库文件视图 → 编辑库封面 → 库设置。非管理员照官方给空。
+    /// </summary>
+    private static List<ItemMenuEntry> FnNasLibraryManagement(ItemMenuPermissions permissions) =>
+        IsAdministrator(permissions)
+            ? [
+                new(ItemCommand.ScanLibrary, "扫描媒体库"),
+                new(ItemCommand.RefreshMetadata, "刷新元数据"),
+                new(ItemCommand.FnNasLibraryFiles, "库文件视图"),
+                new(ItemCommand.FnNasLibraryPoster, "编辑库封面…"),
+                new(ItemCommand.FnNasLibrarySettings, "库设置")
+            ]
+            : [];
 
     /// <summary>
     /// 查看遗漏集。**只有剧和季**：一部剧、一季是一叠文件，服务器按刮削源的元数据算得出「本该有哪几集、
@@ -415,12 +631,27 @@ public static class ItemMenu
             return rows;
         }
 
-        return item.IsPlayable
-            ? [
-                new(ItemCommand.Play, jellyfin ? "播放" : item.HasResumePosition ? "继续播放" : "立即播放"),
-                new(ItemCommand.Details, "详细信息")
-            ]
-            : [new(ItemCommand.Open, "打开")];
+        // Jellyfin 网页端把剧/季/合集这类容器也当可播条目：播放组照 playallfromhere / shuffle / open 排。
+        if (jellyfin && !item.IsPlayable && (JellyfinMenuRules.CanPlay(item) || JellyfinMenuRules.CanShuffle(item)))
+        {
+            var rows = new List<ItemMenuEntry>(4);
+            if (JellyfinMenuRules.CanPlay(item)) rows.Add(new(ItemCommand.Play, "播放"));
+            if (JellyfinMenuRules.CanPlayAllFromHere(item)) rows.Add(new(ItemCommand.PlayAllFromHere, "从这里开始播放"));
+            if (JellyfinMenuRules.CanShuffle(item)) rows.Add(new(ItemCommand.Shuffle, "随机播放"));
+            rows.Add(new(ItemCommand.Open, "打开"));
+            return rows;
+        }
+
+        if (!item.IsPlayable) return [new(ItemCommand.Open, "打开")];
+
+        var playRows = new List<ItemMenuEntry>(3)
+        {
+            new(ItemCommand.Play, jellyfin ? "播放" : item.HasResumePosition ? "继续播放" : "立即播放")
+        };
+        if (jellyfin && JellyfinMenuRules.CanPlayAllFromHere(item))
+            playRows.Add(new(ItemCommand.PlayAllFromHere, "从这里开始播放"));
+        playRows.Add(new(ItemCommand.Details, "详细信息"));
+        return playRows;
     }
 
     /// <summary>
@@ -484,18 +715,29 @@ public static class ItemMenu
     }
 
     /// <summary>把它放进哪儿、拿到哪儿去：合集、服务器播放列表和下载。</summary>
-    private static List<ItemMenuEntry> Organising(EmbyItem item, bool jellyfin, ItemMenuPermissions permissions, CollectionMembership? membership)
+    private static List<ItemMenuEntry> Organising(EmbyItem item, bool jellyfin, ItemMenuPermissions permissions,
+        CollectionMembership? membership, bool jellyfin12Routes = true)
     {
-        var rows = new List<ItemMenuEntry>(3);
-        if (membership?.Matches(item) == true
-            && ItemCollections.CanManage(jellyfin ? MediaServerKind.Jellyfin : MediaServerKind.Emby, permissions, item))
+        var kind = jellyfin ? MediaServerKind.Jellyfin : MediaServerKind.Emby;
+        var rows = new List<ItemMenuEntry>(4);
+        if (membership?.Matches(item) == true && ItemCollections.CanManage(kind, permissions, item))
             rows.Add(new(ItemCommand.RemoveFromCollection, "从合集中移除"));
-        if (IsCatalogue(item) && ItemCollections.CanManage(jellyfin ? MediaServerKind.Jellyfin : MediaServerKind.Emby, permissions, item))
+        if (IsCatalogue(item) && (!jellyfin || JellyfinMenuRules.SupportsAddingToCollection(item))
+            && ItemCollections.CanManage(kind, permissions, item))
             rows.Add(new(ItemCommand.AddToCollection, jellyfin ? "加入集合" : "添加到合集…"));
-        if (CanAddToPlaylist(item, jellyfin))
+        if (jellyfin ? JellyfinMenuRules.SupportsAddingToPlaylist(item) : CanAddToPlaylist(item, jellyfin: false))
             rows.Add(new(ItemCommand.AddToPlaylist, "加入播放列表…"));
-        if ((IsFile(item) || IsEpisodeSet(item)) && CanDownload(permissions))
-            rows.Add(new(ItemCommand.Download, jellyfin ? "下载" : "下载到设备"));
+        if (jellyfin)
+        {
+            if (CanDownload(permissions) && JellyfinMenuRules.SupportsDownloadAll(item, jellyfin12Routes))
+                rows.Add(new(ItemCommand.DownloadAll, "全部下载"));
+            if (CanDownload(permissions) && item.IsPlayable && item.Type != "Book" && item.CanDownload != false)
+                rows.Add(new(ItemCommand.Download, "下载"));
+        }
+        else if ((IsFile(item) || IsEpisodeSet(item)) && CanDownload(permissions))
+        {
+            rows.Add(new(ItemCommand.Download, "下载到设备"));
+        }
 
         return rows;
     }
@@ -560,10 +802,11 @@ public static class ItemMenu
         // 编辑元数据对媒体库自己成立与否按服务器分：Emby 的 canEditInternal 把 CollectionFolder 列为
         // 不可编辑，网页端库卡上只有「编辑图像」；Jellyfin 的 canEdit 不排它，库卡上有「编辑元数据」。
         // 人物两边都成立（有名字、简介和照片），所以它不看 IsCatalogue。
-        var rows = new List<ItemMenuEntry>(6);
+        var rows = new List<ItemMenuEntry>(7);
         var person = item.Type == EmbyItemType.Person;
         var library = item.Type == EmbyItemType.CollectionFolder;
-        if (CanEdit(permissions) && (!library || jellyfin))
+        var canEditMetadata = jellyfin ? JellyfinMenuRules.CanEdit(item, permissions) : CanEdit(permissions);
+        if (canEditMetadata && (!library || jellyfin))
             rows.Add(new(ItemCommand.EditMetadata, jellyfin ? "编辑元数据" : "编辑元数据…"));
 
         // 人物不是「目录里的条目」，但它的照片、识别和刷新都作用在人物自己身上：从前和合集、删除、
@@ -573,13 +816,16 @@ public static class ItemMenu
         // 它们作用在这个库身上；单库扫描仍只有 Emby 有独立的「扫描媒体库文件」。
         if (IsCatalogue(item) || person || library)
         {
-            if (CanEdit(permissions))
+            if (jellyfin ? JellyfinMenuRules.CanEditImages(item, permissions) : CanEdit(permissions))
                 rows.Add(new(ItemCommand.ChangeCover, person
                     ? jellyfin ? "修改照片" : "修改照片…"
                     : jellyfin ? "修改图片" : "修改封面图…"));
-            if (IsFile(item) && CanManageSubtitles(permissions))
+            if (IsFile(item) && (jellyfin
+                    ? JellyfinMenuRules.CanEditSubtitles(item, permissions)
+                    : CanManageSubtitles(permissions)))
                 rows.Add(new(ItemCommand.Subtitles, jellyfin ? "修改字幕" : "搜索字幕…"));
-            if (ItemIdentify.Supports(item) && IsAdministrator(permissions))
+            if (ItemIdentify.Supports(item, jellyfin) && IsAdministrator(permissions)
+                && (!jellyfin || JellyfinMenuRules.CanIdentify(item)))
             {
                 rows.Add(new(ItemCommand.Identify, jellyfin ? "刮削元数据" : "识别"));
 
@@ -589,7 +835,10 @@ public static class ItemMenu
                 if (ItemIdentify.SupportsRemoval(item, jellyfin))
                     rows.Add(new(ItemCommand.ResetMetadata, "移除识别…"));
             }
-            if (IsAdministrator(permissions) && (!library || CanRefreshLibrary(item)))
+            if (jellyfin && JellyfinMenuRules.SupportsMediaInfo(item))
+                rows.Add(new(ItemCommand.MoreMediaInfo, "媒体信息"));
+            if (IsAdministrator(permissions) && (!jellyfin || JellyfinMenuRules.CanRefresh(item))
+                && (jellyfin || !library || CanRefreshLibrary(item)))
                 rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
         }
 
@@ -600,7 +849,8 @@ public static class ItemMenu
             if (IsAdministrator(permissions) && CanRefreshLibrary(item))
                 rows.Add(new(ItemCommand.ScanLibraryFiles, "扫描媒体库文件"));
         }
-        else if (item.Type != EmbyItemType.Person && IsAdministrator(permissions))
+        else if (item.Type != EmbyItemType.Person && IsAdministrator(permissions)
+            && (!jellyfin || JellyfinMenuRules.CanRefresh(item)))
         {
             rows.Add(new(ItemCommand.ScanLibrary, "重新扫描媒体库"));
         }
@@ -615,7 +865,7 @@ public static class ItemMenu
 
     /// <summary>删除，单独一段摆在最后：它连磁盘上的文件一起删，不该和「刷新元数据」贴在一起被误点。</summary>
     private static List<ItemMenuEntry> Destructive(EmbyItem item, bool jellyfin, ItemMenuPermissions permissions) =>
-        IsCatalogue(item) && CanDelete(permissions)
+        IsCatalogue(item) && CanDelete(permissions) && (!jellyfin || item.CanDelete != false)
             ? [new(ItemCommand.Delete, jellyfin ? JellyfinDeleteLabel(item) : "删除")]
             : [];
 
@@ -674,11 +924,14 @@ public static class ItemMenu
                 + (IsEpisodeSet(item) ? "里面的所有单集都会被删除。" : ""));
     }
 
+    private static IReadOnlyList<ItemMenuEntry> Selection(bool canSelect) =>
+        canSelect ? [ItemMenuEntry.MultiSelect] : [];
+
     /// <summary>
     /// 把几段拼成一张菜单，段与段之间摆一条分隔线。空的段整段跳过 —— 不然屏上就是两条挨着的线，或者一条
     /// 开头、结尾的线，而那正是「哪几条不出现」这件事唯一会留下的痕迹。
     /// </summary>
-    private static IReadOnlyList<ItemMenuEntry> Join(params List<ItemMenuEntry>[] blocks)
+    private static IReadOnlyList<ItemMenuEntry> Join(params IReadOnlyList<ItemMenuEntry>[] blocks)
     {
         var rows = new List<ItemMenuEntry>(16);
 

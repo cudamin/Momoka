@@ -112,6 +112,13 @@ internal sealed partial class ShellNavigationProbe
                         Require(BrushColor(border.Background) == ThemeHost.ToColor(theme.Colors.Surface)
                             && border.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             $"{theme.Id}/{name} 没有统一圆角或底色");
+                        // 两块面板共用正文节奏：正文内边距与关闭键热区是同一套共享角色（EgPanelBodyPadding / EgPanelCloseButtonStyle）。
+                        var body = (ScrollViewer)panel.FindName(name == "FilterPanel" ? "FilterScroll" : "SettingsScroll");
+                        Require(body.Padding == (Thickness)Application.Current.Resources["EgPanelBodyPadding"],
+                            $"{theme.Id}/{name} 正文内边距没有走共享角色 EgPanelBodyPadding（{body.Padding}）");
+                        var closeButton = (Button)panel.FindName(name == "FilterPanel" ? "FilterCloseButton" : "SettingsCloseButton");
+                        Require(closeButton.Width == 36 && closeButton.Height == 36 && closeButton.Padding == new Thickness(0),
+                            $"{theme.Id}/{name} 关闭键热区没有走共享角色 EgPanelCloseButtonStyle");
                         if (panel is LibrarySettingsPanel settings)
                         {
                             await RequireSelectionCornersAsync(settings.ViewCombo);

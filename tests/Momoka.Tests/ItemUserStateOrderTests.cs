@@ -24,6 +24,7 @@ internal static partial class ItemUserStateOrderTests
     public static void Register()
     {
         FnNasUserStateCardTests.Register();
+        RegisterJellyfinMenuFlows();
         RegisterCardCopies();
         RegisterQueueMenu();
         foreach (var action in new[] { CardAction.Watched, CardAction.Favorite })

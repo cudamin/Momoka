@@ -355,6 +355,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHomeMoviePilotLibrary", "首页 MP 订阅库验证", HomeMoviePilotLibraryAsync);
         AddCheck("InspectMoviePilotSidebar", "MP 分类订阅导航验证", MoviePilotSidebarAsync);
         AddCheck("InspectHomeClock", "轮播静止与读秒验证", HomeBannerClockAsync);
+        AddCheck("InspectHomeBannerLifetime", "轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, ShellProbeSections.Lifetime, 60);
         AddCheck("InspectHomeGlow", "轮播鼠标柔光验证", HomeBannerGlowAsync);
         AddCheck("InspectHomeStoreCarousel", "商店版式轮播四档验证", () => HomeStoreCarouselAsync());
         AddCheck("InspectHomeStoreCarouselFailure", "商店版式轮播翻页键失败反例", () => HomeStoreCarouselAsync(misplaceArrows: true));
@@ -369,6 +370,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
         AddCheck("InspectHomeHeaderChrome", "主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
         AddCheck("InspectJellyfinPolish", "Jellyfin列表验证", JellyfinLibraryAsync);
+        AddCheck("InspectJellyfinCardMenu", "Jellyfin 卡片菜单、媒体信息与多选", JellyfinCardMenuAsync, ShellProbeSections.JellyfinCardMenu);
         AddCheck("InspectFnNasPolish", "飞牛列表验证", FnNasLibrarySpacingAsync);
         AddCheck("InspectFnNasContinueRemoval", "飞牛续播移除验证", FnNasContinueRemovalAsync);
         AddCheck("InspectFnNasRemoval", "飞牛移出恢复验证", FnNasRemovalAsync);

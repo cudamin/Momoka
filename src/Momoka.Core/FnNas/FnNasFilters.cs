@@ -41,8 +41,9 @@ public static class FnNasFilterCatalog
     {
         null or "" => true,
         FnNasLibraryQuery.All => true,
-        // 「其他」与单集页：分类、题材、地区、年代都不适用。
-        FnNasLibraryQuery.Other or "Episode" => key is not ("type" or "genres" or "locate" or "decades"),
+        // 「其他」与单集页：分类、题材、地区、年代都不适用，匹配状态也不开放（官方 0.9.8 对
+        // library.category===Others 调用 setRecognitionStatusEnabled(false)，单集页同样关闭）。
+        FnNasLibraryQuery.Other or "Episode" => key is not ("type" or "genres" or "locate" or "decades" or "recognition_status"),
         // 具体类型页（电影／电视节目／直播）：不再让人换分类。
         _ => key != "type"
     };
@@ -59,6 +60,21 @@ public static class FnNasFilterCatalog
         "recognition_status" => "匹配状态",
         "watched" => "是否已观看",
         _ => key
+    };
+
+    /// <summary>一行筛选的可选项；类型与是否已观看是固定两项，其余直接用 <c>/tag/list</c> 给的那一组。</summary>
+    public static IEnumerable<FnNasTagOption> OptionsFor(string key, FnNasFilterOptions options) => key switch
+    {
+        "type" => [new("Movie", "电影"), new("TV", "电视节目")],
+        "genres" => options.Genres,
+        "resolutions" => options.Resolutions,
+        "color_range" => options.ColorRanges,
+        "audio_type" => options.AudioTypes,
+        "locate" => options.Locations,
+        "decades" => options.Decades,
+        "recognition_status" => options.RecognitionStatuses,
+        "watched" => [new("1", "已观看"), new("0", "未观看")],
+        _ => []
     };
 }
 

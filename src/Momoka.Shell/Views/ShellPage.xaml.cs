@@ -44,6 +44,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 {
     private const string Category = "外壳";
     private const int BrowsePageCacheSize = 2;
+    private const string DefaultAppTitle = "Momoka";
 
     public FavoritesViewModel Favorites { get; } = new();
 
@@ -1501,12 +1502,13 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// Which category to open on, or the empty string for the first card. 服务器 and 诊断 come in this way,
     /// which is what makes them 「in the settings」 rather than pages of their own.
     /// </param>
-    internal void ShowSettings(string category = "")
+    internal void ShowSettings(string category = "", string? sourceKey = null, string? fnNasLibraryId = null)
     {
         if (_services is null) return;
 
         _settingsWindow ??= SettingsWindow.TryCreate(_window);
-        var request = new SettingsRequest(_services, category) { ReadLibraryDirectory = () => _libraryViews };
+        var request = new SettingsRequest(_services, category)
+        { ReadLibraryDirectory = () => _libraryViews, SourceKey = sourceKey, FnNasLibraryId = fnNasLibraryId };
 
         if (_settingsWindow is null)
         {
@@ -1979,6 +1981,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
     ItemMenuPermissions IShellActions.MenuPermissionsFor(EmbySessionScope scope) =>
         _capabilities?.PermissionsFor(scope.Key) ?? default;
 
+    Momoka.Media.PlexMenuCapabilities? IShellActions.PlexMenuFor(EmbySessionScope scope) =>
+        _capabilities?.PlexMenuFor(scope.Key);
+
     void IShellActions.SearchMoviePilotVersions(EmbyItem item) => SearchMoviePilotVersions(item);
 
     void IShellActions.ShowMoviePilotReorganize(Momoka.MoviePilot.MoviePilotTransferContext context) =>
@@ -2399,9 +2404,23 @@ public sealed partial class ShellPage : UserControl, IShellActions
         }
         HomeButton.IsEnabled = homeEnabled;
         SyncTitleActions();
+        SyncAppTitle();
 
         ApplyChrome(ContentFrame.CanGoBack, ContentFrame.CanGoForward, _trail.Count);
         SyncSidebar();
+    }
+
+    /// <summary>
+    /// 侧栏模式标题栏左上角平时写应用名；媒体库详情页（包括从主页「最近添加」牌子进的同一页及其分区）
+    /// 把这一格换成当前库名，离开库页就换回「Momoka」。只认库根请求，搜索、全局收藏、主页某排和各类
+    /// 下钻页不改标题栏应用名，也不改变各自的页内标题规则。
+    /// </summary>
+    private void SyncAppTitle()
+    {
+        var title = ContentFrame.Content is LibraryPage { ViewModel.IsLibraryDetailPage: true } page
+            ? page.ViewModel.Heading
+            : DefaultAppTitle;
+        if (!string.Equals(AppTitleLabel.Text, title, StringComparison.Ordinal)) AppTitleLabel.Text = title;
     }
 
     /// <summary>
@@ -2953,15 +2972,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
             _libraryViews.Add(view);
 
-            _libraries[tag] = new LibraryRequest
-            {
-                Services = _services!,
-                Title = view.Name,
-                Tag = tag,
-                ParentId = view.Id,
-                Source = view.Source,
-                CollectionType = view.CollectionType
-            };
+            _libraries[tag] = LibraryRequest.ForLibrary(_services!, view, tag, view.Source);
         }
 
         RebuildSidebarLibraries();
@@ -2981,15 +2992,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         foreach (var view in current)
         {
             var key = HomeLayout.LibraryKey(view);
-            _libraries[key] = new LibraryRequest
-            {
-                Services = _services!,
-                Title = view.Name,
-                Tag = key,
-                ParentId = view.Id,
-                Source = source,
-                CollectionType = view.CollectionType
-            };
+            _libraries[key] = LibraryRequest.ForLibrary(_services!, view, key, source);
         }
         RebuildSidebarLibraries();
     }

@@ -252,9 +252,10 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(Get<Border>(page, "SearchSurface").Visibility == Visibility.Collapsed
                 && Get<Grid>(page, "ToolbarSurface").Visibility == Visibility.Visible, "普通媒体库工具栏被移除");
-            Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Visible
+            Require(page.ViewModel.IsLibraryDetailPage
+                && Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Collapsed
                 && Get<TextBlock>(page, "LibraryTitle").Text == page.ViewModel.Heading,
-                "普通媒体库标题没有恢复");
+                "普通媒体库详情页仍重复显示页内标题（新规则交给标题栏）或搜索状态没有恢复");
         }, restoreWindow: true);
 
         async Task RequireSearchGroupsAsync(LibraryPage page)

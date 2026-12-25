@@ -32,6 +32,7 @@ shell.png
 .claude/worktrees/
 
 # AI 助手的工作数据目录（记忆、会话状态），不是项目源码
+/.agents/
 .workbuddy/
 .workbuddy-ai/
 .zcode/

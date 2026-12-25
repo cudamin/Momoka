@@ -13,13 +13,17 @@ param(
     [switch]$UpdateBaseline,
     [switch]$Strict,
     [switch]$CopyScreenshots,
-    [string]$ArchiveDirectory = ''
+    [string]$ArchiveDirectory = '',
+    [ValidateRange(0, 86400)]
+    [int]$WaitSeconds = 600,
+    [switch]$NoCoalesce
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
+. (Join-Path $PSScriptRoot 'probe-queue.ps1')
 
 # 带探针验证件标记（AssemblyMetadata：prolog + 键长/键 + 值长/值 + 命名参数数 0），按字节读，不启动进程。
 function Test-ProbeMarker([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
@@ -43,8 +47,9 @@ function Assert-ProbeExecutable([string]$Target) {
 $allSections = @(
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
-    'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
+    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
+    'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
+    'emby-card-menu', 'jellyfin-card-menu'
 )
 
 $profiles = @{
@@ -100,12 +105,13 @@ function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Sourc
 
 function Read-Checks([string]$JsonPath) {
     try {
-        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
+        # Windows PowerShell 保留外层数组，PowerShell 7 默认展开它，单项分区会丢失数组身份。
+        $options = @{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
+        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json @options
     } catch {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
-    # PowerShell 7 把 JSON 的 [] 读成 $null；空报告与「不是数组」必须分开报，
-    # 否则自测与真实运行都会把「没执行任何检查」误报成格式错误。
     if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
     if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
@@ -155,14 +161,24 @@ function Read-Baseline([string]$Path) {
 
 function New-Archive([string]$Label) {
     $base = if ($ArchiveDirectory) { [IO.Path]::GetFullPath($ArchiveDirectory) } else {
-        Join-Path $root ('artifacts/probes/' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + $Label)
+        $tag = $Label.Substring(0, [Math]::Min(48, $Label.Length))
+        Join-Path $root ('artifacts/probes/' + [DateTime]::Now.ToString('yyyyMMdd-HHmmss') + '-' + $tag + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     }
     $allowed = [IO.Path]::GetFullPath((Join-Path $root 'artifacts')) + [IO.Path]::DirectorySeparatorChar
     if (-not $base.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase)) {
         throw '探针归档必须位于本树 artifacts 下。'
     }
-    if (Test-Path -LiteralPath $base) { throw "探针归档目录必须新建，不能覆盖已有证据：$base" }
-    [IO.Directory]::CreateDirectory($base) | Out-Null
+    # 先在同一父目录建空目录，再原子改名。两个请求显式指定同一路径时只有一个能创建成功。
+    $base = $base.TrimEnd('\', '/')
+    if ($base.Length -lt $allowed.Length) { throw '探针归档必须位于本树 artifacts 下。' }
+    $temporary = Join-Path ([IO.Path]::GetDirectoryName($base)) ([guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($temporary) | Out-Null
+    try { [IO.Directory]::Move($temporary, $base) }
+    catch {
+        [IO.Directory]::Delete($temporary)
+        if (Test-Path -LiteralPath $base) { throw "探针归档目录必须新建，不能覆盖已有证据：$base" }
+        throw
+    }
     return $base
 }
 
@@ -171,12 +187,15 @@ function Get-ScreenLine([string]$RunDirectory) {
     # 归档里留下这一行，报告才说得出实屏证据拍在哪块屏上。
     $logs = Join-Path $RunDirectory 'logs'
     if (-not (Test-Path -LiteralPath $logs -PathType Container)) { return '' }
-    $log = @(Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1)
-    if (-not $log.Count) { return '' }
-    $line = @(Select-String -LiteralPath $log[0].FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction SilentlyContinue)
-    if (-not $line.Count) { return '' }
-    return ([string]$line[-1].Line -replace '^.*主窗口开在第', '主窗口开在第').Trim()
+    # 同一轮可能跨午夜，次日的日志通常没有开窗行。只在本轮目录内由新到旧查找。
+    $files = Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction Stop |
+        Sort-Object LastWriteTimeUtc, Name -Descending
+    foreach ($file in $files) {
+        $line = Select-String -LiteralPath $file.FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction Stop |
+            Select-Object -Last 1
+        if ($line) { return ([string]$line.Line -replace '^.*主窗口开在第', '主窗口开在第').Trim() }
+    }
+    return ''
 }
 
 function Read-ArchivedRun([string]$Directory) {
@@ -384,22 +403,18 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
     return 0
 }
 
-function Test-SelfCheckLock {
-    $identity = '{0}\{1}' -f $env:USERDOMAIN, $env:USERNAME
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity)) } finally { $sha.Dispose() }
-    $name = 'Local\Momoka.SelfCheck.v1.' + ([BitConverter]::ToString($hash) -replace '-', '').Substring(0, 24)
+function Test-SelfCheckLock([string]$UserHash) {
+    $name = 'Local\Momoka.SelfCheck.v1.' + $UserHash
     try {
         $mutex = [Threading.Mutex]::OpenExisting($name)
-    } catch {
+    } catch [Threading.WaitHandleCannotBeOpenedException] {
         return $false
     }
     try {
-        $owned = $mutex.WaitOne(0)
-        if ($owned) { $mutex.ReleaseMutex(); return $false }
-        return $true
-    } catch [Threading.AbandonedMutexException] {
-        return $false
+        try { $owned = $mutex.WaitOne(0) }
+        catch [Threading.AbandonedMutexException] { $owned = $true }
+        if ($owned) { $mutex.ReleaseMutex() }
+        return -not $owned
     } finally {
         $mutex.Dispose()
     }
@@ -427,16 +442,37 @@ function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
         screenActual = $actual
         verdict = $null
     }
+    if ($Run['Queue']) {
+        $receipt | Add-Member -NotePropertyMembers @{
+            buildSha256 = $Run.BuildSha256
+            queueWaitMs = $Run.Queue.QueueWaitMs
+            executionMs = $Run.Queue.Result.executionMs
+            sharedCount = $Run.Queue.Result.sharedCount
+            busyRetries = $Run.Queue.BusyRetries
+            firstBusyPid = $Run.Queue.FirstBusyPid
+        }
+    }
     return Invoke-Analysis $Run.Directory $Label $Selected $receipt $actual
 }
 
-function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$ProcessId, [int]$ExitCode) {
+function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$ProcessId, [int]$ExitCode, [string]$NameHash = '') {
     $matches = @(Get-ChildItem -LiteralPath $LogRoot -Directory -Filter "shell-probe-*-$ProcessId" |
-        Where-Object { $Before -notcontains $_.FullName })
+        Where-Object { $Before -notcontains $_.FullName -and (-not $NameHash -or (Get-ProbeHash $_.Name) -ceq $NameHash) })
     if ($matches.Count -ne 1) {
         throw "探针宿主 PID $ProcessId 退出 $ExitCode，未找到唯一对应的新日志目录。"
     }
     return $matches[0].FullName
+}
+
+function Get-ProbeBuild([string]$Target) {
+    $exeHash = (Get-FileHash -LiteralPath $Target).Hash
+    $assembly = [IO.Path]::ChangeExtension($Target, '.dll')
+    $assemblyHash = (Get-FileHash -LiteralPath $assembly).Hash
+    # 只重编 Core 等项目也会改变行为。目录里的其他 Momoka 程序集同样纳入本轮身份。
+    $dependencies = Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($Target)) -File -Filter 'Momoka.*.dll' |
+        Sort-Object Name | ForEach-Object { $_.Name + '=' + (Get-FileHash -LiteralPath $_.FullName).Hash }
+    return @{ Exe = $exeHash; Assembly = $assemblyHash
+        Hash = Get-ProbeHash (@($exeHash, $assemblyHash, ($dependencies -join '|')) -join '|') }
 }
 
 function Invoke-Run([string[]]$Selected) {
@@ -444,23 +480,14 @@ function Invoke-Run([string[]]$Selected) {
         Join-Path $root 'artifacts/probe-publish/win-x64/Momoka.exe'
     }
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "带探针验证件不存在：$target；请先运行 tools/publish.ps1 -WithProbes。" }
-    Assert-ProbeExecutable $target
-    $running = @(Get-LiveMomoka)
-    if ($running.Count) {
-        throw "Momoka.exe 正在运行（PID $($running[0].Id)）；探针需要独占单实例与桌面，请先正常关闭，不结束他人进程。"
-    }
-    if (Test-SelfCheckLock) { throw '已有当前用户的自检或探针占着桌面锁；等它退出后再跑。' }
 
     $screenArgument = if ($Screen -eq 0) { '--screen=-2' } else { "--screen=$Screen" }
     $screenNote = if ($Screen -eq 0) { '主屏（--screen=-2，按 Windows 的 IsPrimary 认）' } else { "枚举第 $Screen 块（--screen=$Screen）" }
 
-    $exeHash = (Get-FileHash -LiteralPath $target).Hash
-    $assembly = [IO.Path]::ChangeExtension($target, '.dll')
-    $assemblyHash = if (Test-Path -LiteralPath $assembly -PathType Leaf) { (Get-FileHash -LiteralPath $assembly).Hash }
+    Assert-ProbeExecutable $target
+    $build = Get-ProbeBuild $target
     $logRoot = Join-Path $env:LOCALAPPDATA 'Momoka/logs'
     [IO.Directory]::CreateDirectory($logRoot) | Out-Null
-    $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName })
     # 全量走无 --probe-section 的默认入口：应用只在没选分区时把 defaultOff 用例记为
     # 「默认不跑」。显式列出所有分区会绕过这条判定，把商店预告等长期既有红拖进全量。
     $arguments = if ($Selected.Count -eq $allSections.Count) {
@@ -468,7 +495,6 @@ function Invoke-Run([string[]]$Selected) {
     } else {
         @('--probe-shell', '--probe-section', ($Selected -join ','), $screenArgument)
     }
-    Write-Host ("运行：{0} {1}" -f $target, ($arguments -join ' '))
     # Windows PowerShell 5.1 的 ProcessStartInfo 没有 ArgumentList；用 Arguments 组装命令行时
     # 逐项转义，--screen=-2 才能作为一个完整参数交给 Momoka（PowerShell 的 & 会把它拆开）。
     $startInfo = [Diagnostics.ProcessStartInfo]::new($target)
@@ -476,22 +502,62 @@ function Invoke-Run([string[]]$Selected) {
     $startInfo.Arguments = (($arguments | ForEach-Object {
         if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
     }) -join ' ')
-    $process = [Diagnostics.Process]::Start($startInfo)
-    try {
-        $processId = $process.Id
-        $process.WaitForExit()
-        $exitCode = $process.ExitCode
-    } finally { $process.Dispose() }
-    $runDirectory = Get-FreshProbeDirectory $logRoot $before $processId $exitCode
+    $startInfo.RedirectStandardError = $true
+    $key = Get-ProbeRequestKey $Selected $target $build.Hash
+    $queued = Invoke-ProbeQueue $key {
+        param($SharedCount)
+        # 每次启动前重新取快照，排队期间已结束的同 PID 进程不属于这次运行。
+        $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' |
+            ForEach-Object { $_.FullName })
+        if ((Get-ProbeBuild $target).Hash -ne $build.Hash) {
+            throw '排队期间验证件已改变，请重新发起探针。'
+        }
+        Assert-ProbeExecutable $target
+        Write-Host ("运行：{0} {1}（{2} 份请求）" -f $target, ($arguments -join ' '), $SharedCount)
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $stderr = $null
+        $process = [Diagnostics.Process]::Start($startInfo)
+        try {
+            $processId = $process.Id
+            $stderr = [IO.MemoryStream]::new()
+            $drain = $process.StandardError.BaseStream.CopyToAsync($stderr)
+            while (-not $process.WaitForExit(200)) { continue }
+            if (-not $drain.Wait(3000)) { throw "探针宿主 PID $processId 已退出，但错误流未关闭。" }
+            $exitCode = $process.ExitCode
+            $timer.Stop()
+            $busy = $false
+            if ($exitCode -eq 1 -and $stderr.Length -gt 0) {
+                $diagnostic = '[失败] Shell 探针准备失败（InvalidOperationException）：另一个诊断正在使用桌面；未启动主程序'
+                foreach ($encoding in @($utf8, [Console]::OutputEncoding, [Text.Encoding]::Default)) {
+                    if ($encoding.GetString($stderr.ToArray()).Trim() -cne $diagnostic) { continue }
+                    $logs = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter "shell-probe-*-$processId" |
+                        Where-Object { $before -notcontains $_.FullName })
+                    $busy = $logs.Count -eq 0
+                    break
+                }
+            }
+            if ($busy) { return @{ processId = $processId; busy = $true } }
+            $fresh = Get-FreshProbeDirectory $logRoot $before $processId $exitCode
+            return @{ processId = $processId; exitCode = $exitCode; busy = $false
+                logNameHash = Get-ProbeHash ([IO.Path]::GetFileName($fresh))
+                executionMs = $timer.ElapsedMilliseconds; sharedCount = $SharedCount }
+        } finally {
+            $process.Dispose()
+            if ($stderr) { $stderr.Dispose() }
+        }
+    }
+    $runDirectory = Get-FreshProbeDirectory $logRoot @() $queued.Result.processId $queued.Result.exitCode $queued.Result.logNameHash
     Assert-Scope $runDirectory $Selected
     return @{
+        Queue = $queued
         Directory = $runDirectory
-        ExitCode = $exitCode
+        ExitCode = $queued.Result.exitCode
         Screen = $screenNote
-        ProcessId = $processId
+        ProcessId = $queued.Result.processId
         Executable = $target
-        ExecutableSha256 = $exeHash
-        AssemblySha256 = $assemblyHash
+        BuildSha256 = $build.Hash
+        ExecutableSha256 = $build.Exe
+        AssemblySha256 = $build.Assembly
     }
 }
 
@@ -531,7 +597,9 @@ if ($Mode -eq 'selftest') {
         $saved = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
-            & $hostExe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @Arguments -ArchiveDirectory $archive *>&1 | Out-File -LiteralPath $log -Width 4096
+            # 保留原生错误行，避免 PowerShell 把自己的调用栈插入折行的诊断中。
+            & $hostExe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @Arguments -ArchiveDirectory $archive *>&1 |
+                ForEach-Object { $_.ToString() } | Out-File -LiteralPath $log -Width 4096
             $code = $LASTEXITCODE
         } finally { $ErrorActionPreference = $saved }
         Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$log"
@@ -567,6 +635,18 @@ if ($Mode -eq 'selftest') {
     }
 
     # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
+    $overnight = Write-Report 'overnight' @('甲') @($true) ''
+    $early = Join-Path $overnight 'logs/app-20261222.log'
+    $late = Join-Path $overnight 'logs/app-20261223.log'
+    [IO.File]::WriteAllText($early, "[INFO] $primaryScreen", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($early, [datetime]::UtcNow.AddDays(-1))
+    [IO.File]::WriteAllText($late, '[INFO] 继续执行', $utf8)
+    $null = Invoke-RunCase 'after-midnight' $overnight 0 0
+    [IO.File]::WriteAllText($late, "[INFO] $primaryScreen`n[INFO] $otherScreen", $utf8)
+    $null = Invoke-RunCase 'after-midnight-wrong-screen' $overnight 0 1
+    Check ((Get-ScreenLine $overnight) -eq $otherScreen) '跨日后没有采用最近的开屏记录。'
+    $noScreen = Write-Report 'no-screen-info' @('甲') @($true) ''
+    $null = Invoke-RunCase 'no-screen-info' $noScreen 0 1
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $greenRun = Invoke-RunCase 'run-green' $green 0 0
     $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0
@@ -578,8 +658,8 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail')) {
-        $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
+    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime')) {
+        $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
@@ -588,6 +668,9 @@ if ($Mode -eq 'selftest') {
             'micro-motion' { 'motion' }
             'detail-layout' { 'detail-cards' }
             'moviepilot-subscription-detail' { 'moviepilot' }
+            'performance-journey' { 'performance' }
+            'performance-scroll' { 'performance' }
+            'performance-lifetime' { 'performance' }
             default { $controls -replace '-controls$','' }
         }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
@@ -611,7 +694,7 @@ if ($Mode -eq 'selftest') {
         '{"checks":[{"name":"甲","passed":true},{"name":"甲","passed":false}]}', $utf8)
     $archive = Invoke-ProbeCase 'duplicate-baseline' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell',
         '-Baseline', $duplicateBaseline) 2
-    $duplicateLog = [IO.File]::ReadAllText((Join-Path $testRoot 'duplicate-baseline.log'))
+    $duplicateLog = [IO.File]::ReadAllText((Join-Path $testRoot 'duplicate-baseline.log')) -replace '\s+', ''
     Check ($duplicateLog.Contains('基线存在重名检查') -and -not (Test-Path -LiteralPath $archive)) '歧义基线应在给出结果前被拒绝。'
 
     $hostFailed = Invoke-RunCase 'run-green-host-failed' $green 1 1
@@ -699,6 +782,12 @@ if ($Mode -eq 'selftest') {
     [IO.File]::WriteAllText((Join-Path $broken 'logs/shell-probe.json'), '{not json', $utf8)
     $null = Invoke-ProbeCase 'broken' @('-Mode', 'analyze', '-ReportDirectory', $broken, '-Section', 'shell') 2
 
+    $singleObject = Write-Report 'single-object' @('甲') @($true)
+    [IO.File]::WriteAllText((Join-Path $singleObject 'logs/shell-probe.json'),
+        '{"Name":"甲","Passed":true,"Detail":""}', $utf8)
+    $null = Invoke-ProbeCase 'not-an-array' @('-Mode', 'analyze', '-ReportDirectory', $singleObject, '-Section', 'shell') 2
+    Check ((Get-Content -Raw -LiteralPath (Join-Path $testRoot 'not-an-array.log')) -match '探针报告必须是检查数组') '单项对象不可伪装成检查数组。'
+
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
     try {
@@ -735,6 +824,8 @@ if ($Mode -eq 'selftest') {
     $currentRun = [IO.Directory]::CreateDirectory((Join-Path $logFixture 'shell-probe-current-1234')).FullName
     $null = [IO.Directory]::CreateDirectory((Join-Path $logFixture 'shell-probe-concurrent-1235'))
     Check ((Get-FreshProbeDirectory $logFixture @($staleRun) 1234 0) -eq $currentRun) '只能选取本轮 PID 对应的新日志。'
+    $nameHash = Get-ProbeHash ([IO.Path]::GetFileName($currentRun))
+    Check ((Get-FreshProbeDirectory $logFixture @() 1234 0 $nameHash) -eq $currentRun) '共享请求必须匹配本轮目录名与 PID，不能误用排队期间同 PID 的旧报告。'
     try {
         Get-FreshProbeDirectory $logFixture @($staleRun, $currentRun) 1234 0
         throw '错误地选了其他运行的日志。'
@@ -760,7 +851,28 @@ if ($Mode -eq 'selftest') {
     Assert-ProbeExecutable $fixtureExe
     $cases.Add([pscustomobject]@{ name = 'probe-build-marker-guard'; passed = $true })
 
+    # 自测只在本地算请求摘要，不排队、不访问桌面。调用者的自定义取证环境始终要求独立运行。
+    foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
+        $sections = if ($scope -eq 'all') { $allSections } else { @('shell', $scope) }
+        $first = Get-ProbeRequestKey $sections $fixtureExe 'build'
+        Check ($first -ne (Get-ProbeRequestKey $sections $fixtureExe 'build')) "$scope 不可共用运行结果。"
+    }
+    $key = Get-ProbeRequestKey @('shell') $fixtureExe 'build'
+    $savedScreen = $Screen
+    $savedStrict = $Strict
+    try {
+        $Screen = ($Screen + 1) % 10
+        Check ($key -ne (Get-ProbeRequestKey @('shell') $fixtureExe 'build')) '不同屏幕不可共用运行结果。'
+        $Screen = $savedScreen
+        $Strict = -not $Strict
+        Check ($key -ne (Get-ProbeRequestKey @('shell') $fixtureExe 'build')) '不同判定条件不可共用运行结果。'
+    } finally { $Screen = $savedScreen; $Strict = $savedStrict }
+    $cases.Add([pscustomobject]@{ name = 'probe-queue-isolation'; passed = $true })
+
     $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
+    foreach ($term in @('-WaitSeconds 0', '-NoCoalesce', 'buildSha256', 'queueWaitMs', 'executionMs', 'sharedCount', 'busyRetries', 'firstBusyPid', 'tools/test-probe-queue.ps1')) {
+        Check ($guide.Contains($term)) "缺少探针排队用法或回执说明：$term"
+    }
     Check ($guide.Contains('-Section moviepilot-subscription-detail -Strict -CopyScreenshots')) '手册须包含订阅详情独立实屏检查命令。'
     $examples = @([regex]::Matches($guide, 'probe-gate\.ps1 -Mode analyze -ReportDirectory (\S+) -Section library -Baseline (\S+)'))
     Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and

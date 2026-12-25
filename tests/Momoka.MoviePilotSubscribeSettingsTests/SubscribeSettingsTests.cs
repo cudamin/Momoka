@@ -18,6 +18,71 @@ internal static class SubscribeSettingsTests
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
         void Test(string name, Func<Task> test) => cases.Add((name, test));
+        Test("同一份订阅清单：搜索按季跨组汇总，详情与取消计划只认当前组", async () =>
+        {
+            using var f = new SubscriptionFixture();
+            await f.ConnectAsync();
+            f.Http.SearchResults = Json("""
+                [{"title":"匿名示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":1},
+                 {"title":"匿名示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":0},
+                 {"title":"匿名示例","type":"电影","media_source":"themoviedb","media_id":"42"}]
+                """);
+            f.Http.GroupSeasons = Json("""[{"season_number":1,"name":"分组第一季","episode_count":8}]""");
+            f.Seed(Subscription(10, group: "group-a"), Subscription(11), Subscription(12, season: 0),
+                Subscription(13, source: "douban", season: 0), Subscription(14, type: "电影", season: null),
+                Subscription(15, mediaId: "43", season: 0));
+            using var search = new MoviePilotSearchViewModel();
+            search.Attach(f.Service);
+            var opened = new List<int?>();
+            search.UseMediaOpener((_, subscription) => opened.Add(subscription?.Id));
+            await search.SearchAsync("匿名");
+            foreach (var row in search.Results)
+            {
+                Check.Equal(MoviePilotSubscribeState.Done, row.State);
+                search.Open(row);
+            }
+            Check.True(opened.SequenceEqual(new int?[] { null, 12, 14 }));
+
+            using var picker = Picker(f);
+            await picker.ReloadAsync();
+            Check.Equal(3, picker.SubscriptionSeasonCount);
+            Check.True(picker.MovieSubscription is null);
+            Check.Equal("已订阅 2 季", picker.SubscribeLabel);
+            var first = picker.Seasons.Single(row => row.Season.Number == 1);
+            first.Selected = false;
+            Check.Equal(11, picker.Plan().Single().Original!.Id);
+            await picker.SelectGroupAsync(picker.Groups.Single(row => row.Group.Id == "group-a"));
+            Check.True(picker.IsFullySubscribed);
+            Check.Equal(10, picker.Seasons.Single().CurrentSubscription!.Id);
+            picker.Seasons.Single().Selected = false;
+            Check.Equal(10, picker.Plan().Single().Original!.Id);
+            Check.Equal(2, f.Http.Count("GET", "subscribe/"));
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("重复电影只锁住该作品，核对后原卡恢复，其他作品仍可打开", async () =>
+        {
+            using var f = new SubscriptionFixture();
+            f.Http.SearchResults = Json("""
+                [{"title":"同名","type":"电影","media_source":"themoviedb","media_id":"42"},
+                 {"title":"同名","type":"电影","media_source":"douban","media_id":"42"}]
+                """);
+            f.Seed(Subscription(1, type: "电影", season: null), Subscription(2, type: "电影", season: null),
+                Subscription(3, type: "电影", season: null, source: "douban"));
+            using var search = new MoviePilotSearchViewModel();
+            search.Attach(f.Service);
+            await search.SearchAsync("同名");
+            var first = search.Results[0];
+            Check.Equal(MoviePilotSubscribeState.Unknown, first.State);
+            Check.True(first.Subscription is null);
+            Check.Equal(3, search.Results[1].Subscription!.Id);
+            f.Http.Subscriptions.RemoveAt(0);
+            await first.SubscribeCommand.ExecuteAsync(null);
+            Check.True(ReferenceEquals(first, search.Results[0]));
+            Check.Equal(MoviePilotSubscribeState.Done, first.State);
+            Check.Equal(2, first.Subscription!.Id);
+            Check.Equal(1, f.Http.Count("GET", "media/search"));
+            Check.Equal(0, f.Http.Writes);
+        });
         Test("详情订阅键只统计当前剧集组，特别篇也须订阅才算全部", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
@@ -57,16 +122,71 @@ internal static class SubscribeSettingsTests
         Test("详情订阅键保留电影取消动作，状态读取失败时不冒充未订阅", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
-            f.Seed(Subscription(1, type: "电影", season: null));
+            f.Seed(Subscription(2, type: "电影", source: "douban", season: null), Subscription(3),
+                Subscription(1, type: "电影", season: null));
             using var vm = new MoviePilotMediaViewModel();
             vm.Attach(f.Service, f.Media("电影")); await vm.ReloadAsync();
             Check.Equal("取消订阅", vm.SubscribeLabel);
+            Check.Equal(1, vm.MovieSubscription!.Id);
+            f.Http.Subscriptions.Clear();
+            f.Seed(Subscription(4, type: "电影", season: null));
+            Check.Equal(1, vm.MovieSubscription!.Id);
+            await vm.ReloadAsync();
+            Check.Equal(4, vm.MovieSubscription!.Id);
             Check.Equal("\uEB52", vm.SubscribeGlyph); Check.True(vm.IsFullySubscribed);
             f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "subscribe/"
                 ? FakeMoviePilot.Reply(new { detail = "unavailable" }, HttpStatusCode.ServiceUnavailable) : null);
             await vm.ReloadAsync();
             Check.Equal("订阅状态未知", vm.SubscribeLabel); Check.False(vm.CanInteract);
+            Check.True(vm.MovieSubscription is null);
             Check.Equal("\uEB51", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("选季重读失败仍可查看季表，禁止按空清单提交，重试后采用新编号", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            f.Seed(Subscription(1));
+            using var vm = Picker(f);
+            await vm.ReloadAsync();
+            Check.Equal(1, vm.SubscriptionSeasonCount);
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "subscribe/"
+                ? FakeMoviePilot.Reply(new { detail = "unavailable" }, HttpStatusCode.ServiceUnavailable) : null);
+            await vm.ReloadAsync();
+            Check.Equal(0, vm.SubscriptionSeasonCount);
+            Check.Equal("订阅状态未知", vm.SubscribeLabel);
+            Check.Equal(3, vm.Seasons.Count);
+            Check.True(vm.Seasons.All(row => row.CurrentSubscription is null && !row.Editable));
+            vm.Seasons[0].Selected = true;
+            Check.False(vm.CanSubmit);
+            Check.Equal(0, vm.Plan().Count);
+            Check.Equal(MoviePilotSubscribeReportKind.Cancelled, (await vm.SubmitAsync()).Kind);
+            f.Http.Before = null;
+            f.Http.Subscriptions.Clear();
+            f.Seed(Subscription(2));
+            await vm.ReloadAsync();
+            Check.True(vm.CanInteract);
+            Check.Equal(2, vm.Seasons.Single(row => row.Selected).CurrentSubscription!.Id);
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("旧订阅清单迟到不得覆盖重载后的选季与取消目标", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            using var vm = Picker(f);
+            var hold = new TaskCompletionSource<HttpResponseMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Http.Before = (request, _) => request.Path == "subscribe/" ? hold.Task : Task.FromResult<HttpResponseMessage?>(null);
+            var stale = vm.ReloadAsync();
+            Check.Equal(1, f.Http.Count("GET", "subscribe/"));
+            f.Http.Before = null;
+            f.Seed(Subscription(20, season: 0));
+            await vm.ReloadAsync();
+            var special = vm.Seasons.Single(row => row.Selected);
+            hold.SetResult(FakeMoviePilot.Reply(new[] { Subscription(10), Subscription(11, season: 0) }));
+            await stale;
+            Check.True(ReferenceEquals(special, vm.Seasons.Single(row => row.Selected)));
+            Check.Equal(1, vm.SubscriptionSeasonCount);
+            Check.Equal(0, special.Season.Number);
+            special.Selected = false;
+            Check.Equal(20, vm.Plan().Single().Original!.Id);
             Check.Equal(0, f.Http.Writes);
         });
         Test("详情订阅键英文区分单季、多季和全部", async () =>
@@ -96,9 +216,12 @@ internal static class SubscribeSettingsTests
             using var vm = new MoviePilotMediaViewModel();
             vm.Attach(f.Service, f.Media());
             vm.AniBtSearch = true;
-            typeof(MoviePilotMediaViewModel).GetProperty(nameof(vm.Detail))!.SetValue(vm,
-                new MoviePilotMediaDetail(f.Media(), Json("{\"genres\":[{\"name\":\"Animation\"}],\"original_language\":\"ja\"}")));
-            typeof(MoviePilotMediaViewModel).GetField("_subscriptionStateKnown", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, true);
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "media/42"
+                ? FakeMoviePilot.Reply(Json("""
+                    {"title":"匿名示例","type":"电视剧","media_source":"themoviedb","media_id":"42",
+                     "genres":[{"name":"Animation"}],"original_language":"ja"}
+                    """)) : null);
+            await vm.ReloadAsync();
             Check.True(vm.CanSearchAniBt);
             var notices = 0;
             vm.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(vm.AniBtVisibility)) notices++; };
@@ -232,6 +355,21 @@ internal static class SubscribeSettingsTests
             await f.Service.ApplySubscriptionChangeAsync(Change(f.Media(season: 1)), default);
             Check.Equal(0, f.Http.Writes);
         });
+        Test("已提交的订阅只读命中后仍受保护，明确取消后才允许再次新增", async () =>
+        {
+            using var f = new SubscriptionFixture();
+            var change = Change(f.Media(season: 1));
+            await f.Service.SubscribeAsync(change.Media, default);
+            await f.Service.ApplySubscriptionChangeAsync(change, default);
+            Check.Equal(MoviePilotOperationState.Submitted, f.Service.SubscribeState(change.Media));
+            Check.Equal(1, f.Http.Writes);
+            var original = await f.ExistingAsync(100);
+            await f.Service.ManageSubscriptionAsync(original, MoviePilotSubscriptionAction.Delete, default);
+            Check.Equal(MoviePilotOperationState.Idle, f.Service.SubscribeState(change.Media));
+            await f.Service.ApplySubscriptionChangeAsync(change, default);
+            Check.Equal(2, f.Http.Count("POST", "subscribe/"));
+            Check.Equal(1, f.Http.Count("DELETE", "subscribe/100"));
+        });
         Test("新增前已存在不同模式：不偷改、不POST", async () =>
         {
             using var f = new SubscriptionFixture(); f.Seed(Subscription(1));
@@ -250,6 +388,60 @@ internal static class SubscribeSettingsTests
             await Check.ThrowsAsync<MoviePilotOperationBlockedException>(() => f.Service.ApplySubscriptionChangeAsync(change, default));
             Check.Equal(1, f.Http.Count("POST", "subscribe/"));
             hold.SetResult(null); await pending;
+        });
+        Test("新增已回执但仍在回读：核对与重复点击都不能解锁，回读成功后才可取消", async () =>
+        {
+            using var f = new SubscriptionFixture();
+            var change = Change(f.Media(season: 1), "group-a");
+            var readBack = new TaskCompletionSource<HttpResponseMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Http.Before = (request, _) => request is { Method: "GET", Path: "subscribe/100" }
+                ? readBack.Task : Task.FromResult<HttpResponseMessage?>(null);
+            var pending = f.Service.ApplySubscriptionChangeAsync(change, default);
+            try
+            {
+                Check.Equal(1, f.Http.Count("GET", "subscribe/100"));
+                f.Service.ConfirmSeasonSubscriptionReviewed(change.Media, change.EpisodeGroup);
+                Check.Equal(MoviePilotOperationState.Working, f.Service.SeasonSubscribeState(change.Media, change.EpisodeGroup));
+                await Check.ThrowsAsync<MoviePilotOperationBlockedException>(() => f.Service.ApplySubscriptionChangeAsync(change, default));
+                Check.Equal(1, f.Http.Count("GET", "subscribe/"));
+                Check.Equal(1, f.Http.Writes);
+            }
+            finally { readBack.TrySetResult(null); await pending; }
+            Check.Equal(MoviePilotOperationState.Idle, f.Service.SeasonSubscribeState(change.Media, change.EpisodeGroup));
+            var original = await f.ExistingAsync(100);
+            await f.Service.ApplySubscriptionChangeAsync(change with { Kind = MoviePilotSubscribeChangeKind.Delete, Original = original }, default);
+            Check.Equal(1, f.Http.Count("DELETE", "subscribe/100"));
+            Check.Equal(0, f.Http.Subscriptions.Count);
+        });
+        Test("同季两组都未取得编号：只核对一组仍不可重发，全部核对后按现状恢复", async () =>
+        {
+            using var f = new SubscriptionFixture();
+            f.Http.NoId = true;
+            var a = Change(f.Media(season: 1), "group-a");
+            var b = a with { EpisodeGroup = "group-b" };
+            var hold = new TaskCompletionSource<HttpResponseMessage?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Http.Before = (request, _) => request is { Method: "POST", Path: "subscribe/" }
+                && request.Body.GetProperty("episode_group").GetString() == a.EpisodeGroup
+                    ? hold.Task : Task.FromResult<HttpResponseMessage?>(null);
+            var first = f.Service.ApplySubscriptionChangeAsync(a, default);
+            try
+            {
+                Check.False(first.IsCompleted);
+                await Check.ThrowsAsync<MoviePilotException>(() => f.Service.ApplySubscriptionChangeAsync(b, default));
+                Check.Equal(MoviePilotOperationState.Working, f.Service.SeasonSubscribeState(a.Media, a.EpisodeGroup));
+                Check.Equal(MoviePilotOperationState.Uncertain, f.Service.SeasonSubscribeState(b.Media, b.EpisodeGroup));
+            }
+            finally { hold.TrySetResult(null); await Check.ThrowsAsync<MoviePilotException>(() => first); }
+            Check.Equal(2, f.Http.Writes);
+            var requests = f.Http.Requests.Count;
+            f.Service.ConfirmSeasonSubscriptionReviewed(b.Media, b.EpisodeGroup);
+            await Check.ThrowsAsync<MoviePilotOperationBlockedException>(() => f.Service.ApplySubscriptionChangeAsync(b, default));
+            f.Service.ConfirmSeasonSubscriptionReviewed(a.Media, a.EpisodeGroup);
+            Check.Equal(requests, f.Http.Requests.Count);
+            Check.Equal(MoviePilotOperationState.Idle, f.Service.SeasonSubscribeState(b.Media, b.EpisodeGroup));
+            await f.Service.ApplySubscriptionChangeAsync(b, default);
+            Check.Equal(2, f.Http.Writes);
+            Check.Equal(requests + 1, f.Http.Requests.Count);
         });
         Test("不同剧集组的确定身份独立，正常新增不被其他组状态冒充", async () =>
         {

@@ -17,7 +17,7 @@ namespace Momoka.Shell.Views;
 /// 票据按 Frame 记账：一次点击只可能对应一次导航；再次点击、导航失败、帧离树都会把上一张票收掉。
 /// </para>
 /// </summary>
-internal static class TitleSearchTransition
+internal static partial class TitleSearchTransition
 {
     private static readonly ConditionalWeakTable<Frame, Ticket> Tickets = new();
 
@@ -25,6 +25,8 @@ internal static class TitleSearchTransition
     internal static string LastOutcome { get; private set; } = "idle";
 
     internal static void ResetOutcome() => LastOutcome = "idle";
+
+    static partial void ObservePrepared(Frame frame, ConnectedAnimation animation);
 
     /// <summary>在导航之前调用。返回 false 表示这次不播动画，调用方照常导航即可。</summary>
     internal static bool Prepare(Frame? frame, UIElement? source)
@@ -42,6 +44,7 @@ internal static class TitleSearchTransition
             var ticket = new Ticket(frame, animation);
             Tickets.Add(frame, ticket);
             LastOutcome = "prepared";
+            ObservePrepared(frame, animation);
             return true;
         }
         catch (Exception)
@@ -51,15 +54,20 @@ internal static class TitleSearchTransition
         }
     }
 
-    /// <summary>
-    /// 搜索页落定后把输入框交给待启动的动画。没有待启动的票时返回 false（普通导航，页面自己决定入场动画）；
-    /// 有票时由这里在布局落定之后接上，并在接不上时回调 <paramref name="resolved"/> 且传 false。
-    /// </summary>
-    internal static bool Attach(Frame? frame, FrameworkElement target, Action<bool> resolved)
+    /// <summary>标题搜索移入或空搜索时聚焦输入框，带结果返回时保留原焦点。动画失败只回退到当前页。</summary>
+    internal static void Attach(Frame? frame, FrameworkElement target, FrameworkElement surface, bool empty, Func<bool> isCurrent)
     {
-        if (frame is null || !Tickets.TryGetValue(frame, out var ticket)) return false;
-        ticket.Attach(target, resolved);
-        return true;
+        if (frame is not null && Tickets.TryGetValue(frame, out var ticket))
+        {
+            ticket.Attach(target, started =>
+            {
+                if (!started && isCurrent()) HomeMotion.Reveal(surface, 0, 220, 8);
+            });
+            target.Focus(FocusState.Programmatic);
+            return;
+        }
+        HomeMotion.Reveal(surface, 0, 220, 8);
+        if (empty) target.Focus(FocusState.Programmatic);
     }
 
     private static void Cancel(Frame? frame)

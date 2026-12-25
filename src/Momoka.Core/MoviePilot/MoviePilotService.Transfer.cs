@@ -23,14 +23,7 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotTransferOptions> TransferOptionsAsync(CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
-        var storages = MoviePilotTransfer.Array(await GetAsync(identity, "storage/options", cancellationToken).ConfigureAwait(false))
-            .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
-            .Select(item => new MoviePilotStorage(
-                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
-                    ? name : MoviePilotTransfer.Text(item, "type")),
-                MoviePilotTransfer.Text(item, "type"), MoviePilotTransfer.Text(item, "id")))
-            .DistinctBy(item => item.Reference, StringComparer.Ordinal)
-            .ToList();
+        var storages = await TransferStoragesAsync(identity, cancellationToken).ConfigureAwait(false);
 
         var directories = MoviePilotTransfer.Array(await GetAsync(identity, "storage/directories?directory_type=library", cancellationToken)
             .ConfigureAwait(false))
@@ -73,6 +66,26 @@ public sealed partial class MoviePilotService
             return MoviePilotStorage.Find(storages, reference)?.Reference ?? reference;
         }
     }
+
+    /// <summary>写前核验只按需读取存储列表解析别名，不请求媒体库目录、媒体来源或全局设置。</summary>
+    internal async Task<MoviePilotTransferOptions> TransferStorageOptionsAsync(CancellationToken cancellationToken)
+    {
+        var identity = CaptureIdentity();
+        CheckIdentity(identity, cancellationToken);
+        var storages = await TransferStoragesAsync(identity, cancellationToken).ConfigureAwait(false);
+        CheckIdentity(identity, cancellationToken);
+        return new MoviePilotTransferOptions(storages, [], []);
+    }
+
+    private async Task<List<MoviePilotStorage>> TransferStoragesAsync(SessionIdentity identity, CancellationToken cancellationToken) =>
+        MoviePilotTransfer.Array(await GetAsync(identity, "storage/options", cancellationToken).ConfigureAwait(false))
+            .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
+            .Select(item => new MoviePilotStorage(
+                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
+                    ? name : MoviePilotTransfer.Text(item, "type")),
+                MoviePilotTransfer.Text(item, "type"), MoviePilotTransfer.Text(item, "id")))
+            .DistinctBy(item => item.Reference, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>手动整理只读查询 TMDB 剧集组；表单负责检查类型及拒绝过期回话。</summary>
     public async Task<IReadOnlyList<MoviePilotEpisodeGroup>> TransferEpisodeGroupsAsync(
@@ -191,21 +204,16 @@ public sealed partial class MoviePilotService
                 return current;
             }
 
-            await MoviePilotTransferHistoryMatch.RecheckAsync(preview.Request.Histories,
-                MoviePilotHistoryCheck.ManualTransfer, ReadHistoriesAsync).ConfigureAwait(false);
-            foreach (var path in preview.Request.Histories.Select(history => history.TargetPath)
-                         .Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
+            async Task<MoviePilotTransferOptions> ReadOptionsAsync()
             {
-                var current = await ReadHistoriesAsync(path).ConfigureAwait(false);
-                var options = HasRemoteDependencyCandidate(preview.Request.Histories, current)
-                    ? await TransferOptionsAsync(cancellationToken).ConfigureAwait(false) : null;
                 CheckIdentity(identity, cancellationToken);
-                var dependents = MoviePilotTransferHistoryMatch.Dependents(preview.Request.Histories, current, options);
-                if (dependents.Count > 0)
-                    throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用（" +
-                        string.Join("、", dependents.Select(history => $"#{history.Id}")) +
-                        "）。重新整理可能让它们失效，请先在 MoviePilot 处理引用关系；本次没有提交。");
+                var options = await TransferStorageOptionsAsync(cancellationToken).ConfigureAwait(false);
+                CheckIdentity(identity, cancellationToken);
+                return options;
             }
+
+            await MoviePilotTransferHistoryMatch.RecheckTransferAsync(preview.Request.Histories,
+                ReadHistoriesAsync, ReadOptionsAsync).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
             body = preview.Request.Body(preview.Files, preview: false);
         }
@@ -217,8 +225,8 @@ public sealed partial class MoviePilotService
             // not let a read failure masquerade as an actual request with an uncertain receipt.
             throw new MoviePilotTransferBlockedException("提交前核验失败：" + Failure.Describe(error), error);
         }
-        // WriteAsync alone owns the sent/uncertain ledger; never wrap its failures as preflight.
-        var reply = await WriteAsync(identity, TransferKeys(preview), (apiBase, token, client) => client.PostReplyAsync(
+        // 已发出与结果不明由写入防重统一处理，不能当作提交前核验失败。
+        var reply = await _writes.SubmitAsync(identity, TransferKeys(preview), (apiBase, token, client) => client.PostReplyAsync(
             apiBase, token, $"transfer/manual?background={(background ? "true" : "false")}", body, cancellationToken),
             cancellationToken).ConfigureAwait(false);
         var result = MoviePilotTransfer.ParseResult(reply.Data, reply.Success, preview: false);
@@ -226,12 +234,6 @@ public sealed partial class MoviePilotService
         Log.Info(Category, $"MoviePilot 手动整理（{(background ? "队列" : "同步")}）：{result.Summary}");
         return result;
     }
-
-    private static bool HasRemoteDependencyCandidate(IReadOnlyList<MoviePilotTransferHistory> selected,
-        IReadOnlyList<MoviePilotTransferHistory> current) =>
-        selected.Any(original => original.TargetStorage is not ("" or "local") &&
-            current.Any(history => history.Id != original.Id && history.Success && history.Mode == "softlink" &&
-                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath)));
 
     private static string TransferConnectionStamp(SessionIdentity identity) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(

@@ -196,13 +196,17 @@ public sealed partial class FnNasMediaAdapter
         // Mix（混合内容）与 Emby 的 mixed 共用一个集合类型；分类列表里的「其他（Others）」才是
         // homevideos。分类只决定库的归类，不当作内容类型过滤 —— 飞牛分类不描述库里的内容，
         // 库根的类型集合见 FnNasLibraryQuery。
-        item.CollectionType = Text(value, "category") switch
+        var category = Text(value, "category");
+        item.CollectionType = category switch
         {
             "Movie" => "movies",
             "TV" => "tvshows",
             "Mix" => "mixed",
             _ => "homevideos"
         };
+        // 「其他」库（category=Others）照官方 LT(library) 规则：不摆手动匹配，库卡本身也不给删除。
+        item.FnNasOtherLibrary = item.CollectionType == "homevideos";
+        item.FnNasDeleteBlocked = item.FnNasOtherLibrary;
         // 库封面照官方前端：poster_type=Multiple（0，默认）用 posters 拼封面墙，去重后取前三张；
         // 上传过单张封皮（Single=1）才只画那张 poster。实服四张，网页端也是三张并排。
         if (Integer(value, "poster_type") != 1)
@@ -247,6 +251,8 @@ public sealed partial class FnNasMediaAdapter
             ParentIndexNumber = Integer(value, "season_number"),
             ParentId = Text(value, "parent_guid"),
             FnNasLibraryGuid = Text(value, "ancestor_guid"),
+            // 官方 Dq：canManageVersions / canUnscrap 要求 !!trimId。空串按「没有」处理，不猜一个值。
+            FnNasTrimId = Text(value, "trim_id") is { Length: > 0 } trim ? trim : null,
             // 官方季详情只带 parent_guid（父剧）；单集的 parent_guid 则是季，不能直接当剧 ID。
             SeriesId = Text(value, "tv_guid") is { Length: > 0 } tv ? tv
                 : type == EmbyItemType.Season ? Text(value, "parent_guid") : null,
@@ -319,7 +325,12 @@ public sealed partial class FnNasMediaAdapter
                     && size > 0 ? size : null,
                 DirectStreamUrl = client.GetMediaUrl(connection, id),
                 SupportsDirectPlay = true,
-                SupportsDirectStream = true
+                SupportsDirectStream = true,
+                // 官方详情 fileInfo：创建时间读 files[].createTime，更新时间读 fileBirthTime；
+                // 管理员「打开文件夹」的链接要 parentFvGuid。
+                CreatedAt = Date(file, "createTime"),
+                UpdatedAt = Date(file, "fileBirthTime"),
+                ParentFolderGuid = Text(file, "parentFvGuid") is { Length: > 0 } folder ? folder : null
             };
             // item/detail can report duration=0 while play/info omits it. The file's own positive
             // duration wins; otherwise use a video stream from this file, never another version.
@@ -365,6 +376,7 @@ public sealed partial class FnNasMediaAdapter
                 Title = Text(stream, "title"),
                 ChannelLayout = Text(stream, "channel_layout"),
                 Channels = Integer(stream, "channels"),
+                SampleRate = Integer(stream, "sample_rate"),
                 Width = Integer(stream, "width"),
                 Height = Integer(stream, "height"),
                 BitRate = Integer(stream, "bps"),

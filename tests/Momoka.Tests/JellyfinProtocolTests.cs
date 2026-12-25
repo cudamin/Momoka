@@ -326,6 +326,95 @@ internal static partial class JellyfinProtocolTests
             Assert.False(original.IsSameIdentityAs(original with { ServerId = "other-server" }));
             Assert.True(original.IsSameIdentityAs(original with { AccessToken = "replacement" }));
         });
+        Case("Jellyfin：列表请求字段补 CanDelete 与 CanDownload，10.x 与 12.x 都生效", async () =>
+        {
+            foreach (var version in new[] { "10.10.7", "12.2.0" })
+            {
+                using var handler = new Transport();
+                using var http = new EmbyHttp(handler);
+                var client = Client(http, version);
+                await client.GetItemsAsync(new ItemQuery { Fields = EmbyFields.Browse }, default);
+
+                var fields = Query(handler.Sent[0].Url)["Fields"];
+                Assert.Equal(JellyfinQuery.MenuFields(EmbyFields.Browse), fields, version);
+                Assert.Contains("CanDelete", fields);
+                Assert.Contains("CanDownload", fields);
+                Assert.True(fields.Split(',').SequenceEqual(fields.Split(',').Distinct()), "Fields 不应重复");
+            }
+        });
+        Case("Jellyfin：12.x 单条详情不带 Fields，10.x 单条带补全后的字段", async () =>
+        {
+            using var handler = new Transport { Reply = _ => Json("""{"Id":"item","Type":"Movie"}""") };
+            using var http = new EmbyHttp(handler);
+            await Client(http, "12.2.0").GetItemAsync("item", default, EmbyFields.Detail);
+            await Client(http, "10.10.7").GetItemAsync("item", default, EmbyFields.Detail);
+            var modern = handler.Sent.First(sent => sent.Path == "/media/Items/item");
+            var legacy = handler.Sent.First(sent => sent.Path == "/media/Users/u1/Items/item");
+            Assert.False(Query(modern.Url).ContainsKey("Fields"), "12.x 的 /Items/{id} 返回完整条目，不带 Fields");
+            Assert.Equal(JellyfinQuery.MenuFields(EmbyFields.Detail), Query(legacy.Url)["Fields"]);
+        });
+        Case("Jellyfin：Emby 列表请求字段保持原样，不被追加 CanDelete/CanDownload", async () =>
+        {
+            using var handler = new Transport();
+            using var http = new EmbyHttp(handler);
+            var emby = Connection("4.10.3.0") with { ServerKind = MediaServerKind.Emby };
+            await new EmbyClient(http, emby).GetItemsAsync(new ItemQuery { Fields = EmbyFields.Browse }, default);
+            var fields = Query(handler.Sent[0].Url)["Fields"];
+            Assert.Equal(EmbyFields.Browse, fields);
+            Assert.False(fields.Contains("CanDelete", StringComparison.Ordinal));
+            Assert.False(fields.Contains("CanDownload", StringComparison.Ordinal));
+        });
+        Test("Jellyfin：媒体信息 DTO 新字段可反序列化且不破坏 Emby 旧响应", () =>
+        {
+            const string json = """
+                {
+                  "Id":"movie","Type":"Movie","Name":"片","CanDelete":true,"CanDownload":false,
+                  "MediaSources":[{
+                    "Id":"v1","Container":"mkv","Formats":["mkv","webm"],"Type":"Default","Timestamp":"2026-01-02T03:04:05Z",
+                    "MediaStreams":[{
+                      "Type":"Video","Codec":"hevc","CodecTag":"[0][0][0][0]","Level":153,"IsAVC":false,
+                      "ReferenceFrameRate":23.976,"IsAnamorphic":true,"IsInterlaced":false,"Rotation":90,
+                      "NalLengthSize":"4","ColorSpace":"bt2020nc","ColorTransfer":"smpte2084","ColorPrimaries":"bt2020",
+                      "PixelFormat":"yuv420p10le","RefFrames":4,"VideoDoViTitle":"Dolby Vision Profile 8.1",
+                      "DvVersionMajor":1,"DvVersionMinor":0,"DvProfile":8,"DvLevel":6,"RpuPresentFlag":1,
+                      "ElPresentFlag":0,"BlPresentFlag":1,"DvBlSignalCompatibilityId":1,
+                      "SampleRate":48000,"BitRate":8000000,"Index":0
+                    }]
+                  }]
+                }
+                """;
+            var item = JsonSerializer.Deserialize<EmbyItem>(json, EmbyHttp.Json)!;
+            Assert.Equal(true, item.CanDelete);
+            Assert.Equal(false, item.CanDownload);
+            var source = item.MediaSources.Single();
+            Assert.Equal("Default", source.Type);
+            Assert.Equal("2026-01-02T03:04:05Z", source.Timestamp);
+            Assert.True(source.Formats!.SequenceEqual(["mkv", "webm"]));
+            var stream = source.MediaStreams.Single();
+            Assert.Equal("[0][0][0][0]", stream.CodecTag);
+            Assert.Equal(153, stream.Level);
+            Assert.Equal(false, stream.IsAVC);
+            Assert.Equal(23.976, stream.ReferenceFrameRate);
+            Assert.Equal(true, stream.IsAnamorphic);
+            Assert.Equal(false, stream.IsInterlaced);
+            Assert.Equal(90, stream.Rotation);
+            Assert.Equal("4", stream.NalLengthSize);
+            Assert.Equal("bt2020nc", stream.ColorSpace);
+            Assert.Equal("smpte2084", stream.ColorTransfer);
+            Assert.Equal("bt2020", stream.ColorPrimaries);
+            Assert.Equal("yuv420p10le", stream.PixelFormat);
+            Assert.Equal(4, stream.RefFrames);
+            Assert.Equal("Dolby Vision Profile 8.1", stream.VideoDoViTitle);
+            Assert.Equal((1, 0, 8, 6, 1, 0, 1, 1), (stream.DvVersionMajor, stream.DvVersionMinor, stream.DvProfile,
+                stream.DvLevel, stream.RpuPresentFlag, stream.ElPresentFlag, stream.BlPresentFlag, stream.DvBlSignalCompatibilityId));
+            Assert.Equal(48000, stream.SampleRate);
+            // 旧响应（Emby 没有这些位）保持 null，不因新增字段报错或补默认值。
+            var legacy = JsonSerializer.Deserialize<EmbyItem>("""{"Id":"x","Type":"Movie","MediaSources":[{"Id":"v","MediaStreams":[{"Type":"Video"}]}]}""", EmbyHttp.Json)!;
+            Assert.Equal(null, legacy.CanDownload);
+            Assert.Equal(null, legacy.MediaSources[0].Formats);
+            Assert.Equal(null, legacy.MediaSources[0].MediaStreams[0].CodecTag);
+            Assert.Equal(null, legacy.MediaSources[0].MediaStreams[0].SampleRate);
+        });
     }
 
     private static EmbyConnection Connection(string version = "12.2.0") =>
@@ -333,6 +422,10 @@ internal static partial class JellyfinProtocolTests
         { ServerKind = MediaServerKind.Jellyfin, ServerVersion = version, ServerId = "server-id" };
 
     private static EmbyClient Client(EmbyHttp http, string version = "12.2.0") => new(http, Connection(version));
+    private static Dictionary<string, string> Query(string url) => url[(url.IndexOf('?') + 1)..]
+        .Split('&', StringSplitOptions.RemoveEmptyEntries)
+        .Select(pair => pair.Split('=', 2))
+        .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => pair.Length > 1 ? Uri.UnescapeDataString(pair[1]) : "", StringComparer.Ordinal);
     private static HttpResponseMessage Json(string content) => new(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
     private static void Case(string name, Func<Task> action) => Test(name, () => action().GetAwaiter().GetResult());
 

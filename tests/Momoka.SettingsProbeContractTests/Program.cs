@@ -289,6 +289,20 @@ internal static class Program
                 Assert.False(page.ViewModel.ShowsHosted);
             }, kind));
         }
+        Test("同名媒体库按来源选中，重复选择不再导航，来源缺失时沿用按名称匹配", () => WithPage((context, fixture, page) =>
+        {
+            var second = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+            ShellNavigationProbe.BeginVisitForContract(page);
+            context.Await(page.RefreshForContract());
+            Assert.True(page.SelectForContract("媒体库", second.Key));
+            Assert.Equal(second.Key, page.ViewModel.SelectedSourceKey);
+            var reads = page.HostedReads;
+            Assert.False(page.SelectForContract("媒体库", second.Key));
+            Assert.Equal(reads, page.HostedReads);
+            Assert.True(page.SelectForContract("媒体库", "missing-source"));
+            Assert.Equal(fixture.Source("a").Key, page.ViewModel.SelectedSourceKey);
+            Assert.False(page.SelectForContract("媒体库"));
+        }, MediaServerKind.FnNas));
         Test("真实默认守卫拒绝旧刷新；Hide后迟到插件不换源，重开可恢复", () => WithPage((context, fixture, page) =>
         {
             ShellNavigationProbe.BeginVisitForContract(page);

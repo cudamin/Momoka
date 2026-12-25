@@ -337,6 +337,139 @@ internal static class AniBtReceiptStateTests
             fixture.AssertTraffic(0, 0, 1);
         });
 
+        Test("AniBT 软链接引用：查第一份旧目标时已发现第二份被引用，整批不写也不重扫", () =>
+        {
+            using var fixture = new ReceiptFixture(new FileCase(Mode: "copy"), new FileCase(Mode: "copy"));
+            var first = "title=" + Uri.EscapeDataString(ReceiptFixture.OldTarget(0));
+            var second = "title=" + Uri.EscapeDataString(ReceiptFixture.OldTarget(1));
+            fixture.Transport.Answer(first, DownstreamLink(ReceiptFixture.OldTarget(1)));
+
+            var error = Assert.Catch<MoviePilotTransferBlockedException>(() => fixture.Submit());
+
+            Assert.Contains("旧目标还被软链接记录引用", error.Message);
+            Assert.Contains("本批次没有提交", error.Message);
+            Assert.Equal(1, fixture.Transport.SentTo(first).Count);
+            Assert.Equal(0, fixture.Transport.SentTo(second).Count);
+            fixture.AssertTraffic(0, 0, 2);
+        });
+        Test("AniBT 软链接引用：整批检查后才出现下游链接，仅保留第一份回执和一次重扫", () =>
+        {
+            using var fixture = new ReceiptFixture(new FileCase(Mode: "copy"), new FileCase(Mode: "copy"));
+            var second = ReceiptFixture.OldTarget(1);
+            var query = "title=" + Uri.EscapeDataString(second);
+            fixture.Transport.Sequence(query, (HttpStatusCode.OK, """{"total":0,"list":[]}"""),
+                (HttpStatusCode.OK, DownstreamLink(second)));
+
+            var rows = fixture.Submit();
+
+            Assert.True(rows[0].Success);
+            Assert.False(rows[1].Success);
+            Assert.Contains("软链接记录引用（#9）", rows[1].Message);
+            Assert.Equal(2, fixture.Transport.SentTo(query).Count);
+            Assert.Equal(1, JsonSerializer.Deserialize<JsonElement>(fixture.Writes.Single().Body).GetProperty("logid").GetInt32());
+            fixture.AssertTraffic(1, 1, 2);
+        });
+        Test("AniBT 软链接引用：第二份旧目标与下游源的存储别名相同，第一份也不能先提交", () =>
+        {
+            using var fixture = AliasFixture();
+            AnswerAliasDownstream(fixture, "smb");
+
+            MoviePilotTransferBlockedException? error = null;
+            try { fixture.Submit(); }
+            catch (MoviePilotTransferBlockedException blocked) { error = blocked; }
+            fixture.AssertTraffic(0, 0, 2);
+            Assert.Contains("本批次没有提交", error?.Message);
+            Assert.Equal(1, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：第二份旧目标属于另一同类型存储实例，两份都提交且只重扫一次", () =>
+        {
+            using var fixture = AliasFixture("storage-b");
+            AnswerAliasDownstream(fixture, "smb");
+
+            var rows = fixture.Submit();
+
+            Assert.Equal(2, rows.Count);
+            Assert.True(rows.All(row => row.Success));
+            Assert.True(rows.All(row => row.DisplayMessage == "整理完成 · 已请求媒体库重扫"));
+            fixture.AssertTraffic(2, 1, 2);
+            // 整批核对与第二份逐项核对各读一次存储选项；local 的第一份无需读取。
+            Assert.Equal(2, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：非本地旧目标没有下游匹配时不读存储选项，两份都提交", () =>
+        {
+            using var fixture = new ReceiptFixture(new FileCase(Mode: "copy", OldStorage: "storage-a"),
+                new FileCase(Mode: "copy", OldStorage: "storage-b"));
+            fixture.Transport.Answer("storage/options", TwoSmbStorages)
+                .Answer("storage/directories", "[]").Answer("system/global/user", "{}");
+
+            var rows = fixture.Submit();
+
+            Assert.True(rows.All(row => row.Success));
+            fixture.AssertTraffic(2, 1, 2);
+            Assert.Equal(0, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：整批读取存储选项失败时零写入零重扫", () =>
+        {
+            using var fixture = AliasFixture();
+            AnswerAliasDownstream(fixture, "smb");
+            fixture.Transport.Fail("storage/options", HttpStatusCode.InternalServerError);
+
+            Exception? error = null;
+            try { fixture.Submit(); }
+            catch (Exception caught) { error = caught; }
+            fixture.AssertTraffic(0, 0, 2);
+            Assert.True(error is MoviePilotException { Status: HttpStatusCode.InternalServerError },
+                "存储选项读取失败须在整批写入前拒绝，实际：" + DescribeError(error));
+            Assert.Equal(1, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：读取存储选项期间取消则整批零写入", () =>
+        {
+            using var fixture = AliasFixture();
+            AnswerAliasDownstream(fixture, "smb");
+            using var cancellation = new CancellationTokenSource();
+            fixture.Transport.When("storage/options", () => cancellation.Cancel());
+
+            Exception? error = null;
+            try { fixture.Submit(cancellation.Token); }
+            catch (Exception caught) { error = caught; }
+            fixture.AssertTraffic(0, 0, 2);
+            Assert.True(error is OperationCanceledException, "读取存储选项期间取消须拒绝整批，实际：" + DescribeError(error));
+            Assert.Equal(1, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：读取存储选项期间连接改变则整批零写入", () =>
+        {
+            using var fixture = AliasFixture();
+            AnswerAliasDownstream(fixture, "smb");
+            fixture.Transport.When("storage/options", () => fixture.Settings.MoviePilot.Url = "http://192.0.2.11:3001");
+
+            Exception? error = null;
+            try { fixture.Submit(); }
+            catch (Exception caught) { error = caught; }
+            fixture.AssertTraffic(0, 0, 2);
+            Assert.True(error is OperationCanceledException or MoviePilotOperationBlockedException,
+                "读取存储选项期间连接改变须拒绝整批，实际：" + DescribeError(error));
+            Assert.Equal(1, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
+        Test("AniBT 软链接引用：加载存储选项后下游源存储身份矛盾仍整批拒绝", () =>
+        {
+            using var fixture = AliasFixture();
+            AnswerAliasDownstream(fixture, "smb", fileStorage: "storage-b");
+
+            Exception? error = null;
+            try { fixture.Submit(); }
+            catch (Exception caught) { error = caught; }
+            fixture.AssertTraffic(0, 0, 2);
+            Assert.True(error is MoviePilotException && error.Message.Contains("存储身份互相矛盾", StringComparison.Ordinal),
+                "存储身份矛盾仍须拒绝，实际：" + DescribeError(error));
+            Assert.Equal(1, fixture.Transport.SentTo("storage/options").Count);
+            AssertFormEndpointsUntouched(fixture);
+        });
         Test("R038 实际 Submit：最后一份预览不可整理，前面的文件也不能先写", () =>
         {
             using var fixture = new ReceiptFixture(new FileCase(), new FileCase());
@@ -398,9 +531,51 @@ internal static class AniBtReceiptStateTests
         });
     }
 
+    private const string TwoSmbStorages = """[{"id":"storage-a","type":"smb"},{"id":"storage-b","type":"smb"}]""";
+
+    private static ReceiptFixture AliasFixture(string secondStorage = "storage-a") =>
+        new(new FileCase(Mode: "copy"), new FileCase(Mode: "copy", OldStorage: secondStorage));
+
+    private static void AnswerAliasDownstream(ReceiptFixture fixture, string sourceStorage, string? fileStorage = null)
+    {
+        var target = ReceiptFixture.OldTarget(1);
+        fixture.Transport.Answer("title=" + Uri.EscapeDataString(target), DownstreamLink(target, sourceStorage, fileStorage))
+            .Answer("storage/options", TwoSmbStorages)
+            .Answer("storage/directories", "[]").Answer("system/global/user", "{}");
+    }
+
+    private static void AssertFormEndpointsUntouched(ReceiptFixture fixture)
+    {
+        Assert.Equal(0, fixture.Transport.SentTo("storage/directories").Count, "写前核验不得请求媒体库目录");
+        Assert.Equal(0, fixture.Transport.SentTo("system/global/user").Count, "写前核验不得请求全局设置");
+    }
+
+    private static string DescribeError(Exception? error) =>
+        error is null ? "无异常" : error.GetType().Name + ": " + error.Message;
+
+    private static string DownstreamLink(string source, string storage = "local", string? fileStorage = null) =>
+        fileStorage is null
+            ? JsonSerializer.Serialize(new
+            {
+                total = 1,
+                list = new[] { new { id = 9, mode = "softlink", status = true, src = source, src_storage = storage } }
+            })
+            : JsonSerializer.Serialize(new
+            {
+                total = 1,
+                list = new[]
+                {
+                    new
+                    {
+                        id = 9, mode = "softlink", status = true, src = source, src_storage = storage,
+                        src_fileitem = new { storage = fileStorage, type = "file", path = source }
+                    }
+                }
+            });
+
     private sealed record FileCase(string State = "completed", string Mode = "move", bool HistorySuccess = true,
         string TransferType = "move", bool LineSuccess = true, bool EnvelopeSuccess = true, string? Target = null,
-        string TargetStorage = "local");
+        string TargetStorage = "local", string OldStorage = "local");
 
     /// <summary>
     /// 实际 AniBtService、MoviePilotService、EmbyClient，沿用正式 StubTransport；只安装匿名内存缓存会话。
@@ -421,11 +596,12 @@ internal static class AniBtReceiptStateTests
         private readonly RejectSecretAccess _secrets = new();
         public StubTransport Transport { get; } = new();
         public AniBtScrapePlan Plan { get; }
+        public AppSettings Settings { get; }
 
         public ReceiptFixture(params FileCase[] cases)
         {
             _cases = cases;
-            var settings = new AppSettings();
+            var settings = Settings = new AppSettings();
             settings.MoviePilot.Enabled = true;
             settings.MoviePilot.Url = "http://192.0.2.10:3001";
             settings.MoviePilot.Username = "anonymous-fixture";
@@ -492,7 +668,7 @@ internal static class AniBtReceiptStateTests
                 mode = file.Mode,
                 status = file.HistorySuccess,
                 src_fileitem = new { storage = "local", type = "file", path = $"/downloads/anonymous-{index + 1}.mkv" },
-                dest_fileitem = new { storage = "local", type = "file", path = OldTarget(index) }
+                dest_fileitem = new { storage = file.OldStorage, type = "file", path = OldTarget(index) }
             }).ToArray(),
             total = _cases.Length
         });
@@ -589,6 +765,8 @@ internal static class AniBtReceiptStateTests
             foreach (var request in Transport.SentTo(""))
             {
                 var path = new Uri(request.Url).AbsolutePath;
+                // 写前核验只按需 GET 存储列表解析别名；目录、媒体来源和全局设置不属于提交前核验入口。
+                if (request.Method == "GET" && path == "/api/v1/storage/options") continue;
                 Assert.True(path.EndsWith("/media/source", StringComparison.Ordinal) || path.EndsWith("/media/42", StringComparison.Ordinal) ||
                     path.EndsWith("/history/transfer", StringComparison.Ordinal) || path.EndsWith("/storage/list", StringComparison.Ordinal) ||
                     path.EndsWith("/transfer/manual/target-path", StringComparison.Ordinal) || path.EndsWith("/transfer/manual", StringComparison.Ordinal) ||

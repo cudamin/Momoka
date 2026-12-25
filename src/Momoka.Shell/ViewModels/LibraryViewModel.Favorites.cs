@@ -22,8 +22,7 @@ public sealed partial class LibraryViewModel
     /// <summary>标题栏收藏页的账号筛选：两个及以上可收藏的在线账号才出现。</summary>
     public Visibility FavoriteAccountFilterVisibility => Show(_request?.IsFavorites == true && _favoriteAccounts.Count > 1);
 
-    public string FavoriteAccountLabel =>
-        _favoriteAccounts.FirstOrDefault(source => source.Key == _request?.FavoriteAccountKey)?.DisplayName ?? "全部账号";
+    public string FavoriteAccountLabel => _favoriteAccounts.FirstOrDefault(source => source.Key == _request?.FavoriteAccountKey)?.DisplayName ?? "全部账号";
 
     internal IReadOnlyList<FavoriteAccountEntry> FavoriteAccountEntries()
     {

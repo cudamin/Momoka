@@ -76,6 +76,27 @@ internal static class MediaBackendPortsTests
             Assert.True(FnNasLibraryQuery.Types("music").Count == 0);
         });
 
+        Test("多后端端口：Plex 目录入口拒绝其他后端，缺少注册时不绕过会话直连", () =>
+        {
+            var previous = MediaBackends.Provider;
+            var device = DeviceIdentity.Create("fixture-device", "1.0");
+            var transport = new StubTransport();
+            using var http = new EmbyHttp(transport);
+            try
+            {
+                MediaBackends.Reset(null);
+                var other = new EmbyClient(http, Connection(MediaServerKind.FnNas, device));
+                Assert.Throws<NotSupportedException>(() => other.GetPlexLibraryCatalogAsync("1", default));
+                Assert.Throws<NotSupportedException>(() => other.GetPlexLibraryFilterOptionsAsync("1", "1", "genre", new(), default));
+                Assert.Throws<NotSupportedException>(() => other.GetPlexLibraryFirstCharactersAsync("1", new(), default));
+                Assert.Throws<NotSupportedException>(() => other.GetPlexUserDataAsync("10", default));
+                var plex = new EmbyClient(http, Connection(MediaServerKind.Plex, device));
+                Assert.Throws<InvalidOperationException>(() => plex.GetPlexLibraryCatalogAsync("1", default).GetAwaiter().GetResult());
+                Assert.Equal(0, transport.Total);
+            }
+            finally { MediaBackends.Reset(previous); }
+        });
+
         Test("多后端端口：EmbyClient 并发首次解析后端会话只构造一次", () =>
         {
             var previous = MediaBackends.Provider;

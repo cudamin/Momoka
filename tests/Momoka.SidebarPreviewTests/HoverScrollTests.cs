@@ -9,6 +9,152 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
+        Test("封面物理命中：滚出客户区的卡片不在窗外响应，回到可见部分按当前缩放重新测量", () =>
+        {
+            var root = new XamlRoot { Size = new(200, 100), RasterizationScale = 1.5 };
+            var card = new Grid { XamlRoot = root, ActualWidth = 80, ActualHeight = 60, Origin = new(160, 70) };
+            var previous = Native.PointerPosition;
+            try
+            {
+                Move(301, 140);
+                Assert.True(PhysicalCursorHit.TryRead(card, out var over, out var position));
+                Assert.False(over);
+                Assert.Equal((301, 140), position);
+                Move(299, 150);
+                Assert.False(PhysicalCursorHit.TryReadOver(card, out _));
+                Move(300, 149);
+                Assert.False(PhysicalCursorHit.TryReadOver(card, out _));
+                Assert.Equal(0, card.TransformCount);
+                Move(299, 149);
+                Assert.True(PhysicalCursorHit.TryReadOver(card, out _));
+                Assert.Equal(1, card.TransformCount);
+                root.Size = new(320, 200);
+                root.RasterizationScale = 1;
+                Move(209, 123);
+                Assert.True(PhysicalCursorHit.TryReadOver(card, out _));
+                card.Origin = new(-20, -20);
+                Move(-1, 10);
+                Assert.False(PhysicalCursorHit.TryReadOver(card, out _));
+                Move(10, -1);
+                Assert.False(PhysicalCursorHit.TryReadOver(card, out _));
+                Assert.Equal(2, card.TransformCount);
+                Move(0, 0);
+                Assert.True(PhysicalCursorHit.TryReadOver(card, out _));
+                Assert.Equal(3, card.TransformCount);
+            }
+            finally { Native.PointerPosition = previous; }
+
+            static void Move(int x, int y) => Native.PointerPosition = new NativePoint { X = x, Y = y };
+        });
+
+        Test("弱引用计时器：页面存活时重启仍能收到每次单次回调", () =>
+        {
+            var calls = new List<int>();
+            var timer = WeakDispatcherTimer.Create(DispatcherQueue.GetForCurrentThread()!, calls, static log => log.Add(log.Count));
+            try
+            {
+                Assert.False(timer.IsRepeating);
+                timer.Start();
+                timer.Fire();
+                timer.Stop();
+                timer.Start();
+                timer.Fire();
+                Assert.Equal(2, calls.Count);
+            }
+            finally
+            {
+                timer.Stop();
+                DispatcherQueue.LastCreated = null;
+            }
+        });
+
+        Test("封面悬停计时：静止和收起计时器不保活离树的卡片根与会话，迟到回调安全", () =>
+        {
+            var previous = Native.PointerPosition;
+            try
+            {
+                Native.PointerPosition = new NativePoint { X = 20, Y = 30 };
+                var (root, session, dwell, grace) = ArmTimers();
+                Assert.False(dwell.IsRunning || grace.IsRunning);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Assert.False(root.TryGetTarget(out _));
+                Assert.False(session.TryGetTarget(out _));
+                dwell.Fire();
+                grace.Fire();
+            }
+            finally
+            {
+                Native.PointerPosition = previous;
+                DispatcherQueue.LastCreated = null;
+            }
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            static (WeakReference<Grid>, WeakReference<CoverHoverSession>, DispatcherQueueTimer, DispatcherQueueTimer) ArmTimers()
+            {
+                var root = new Grid();
+                var host = new WinUiCoverHoverHost(root, supportsPreview: true, scrollGate: new HoverScrollGate());
+                var session = host.Session;
+                try
+                {
+                    session.OnPointerEntered(true);
+                    var dwell = DispatcherQueue.LastCreated!;
+                    Assert.True(dwell.IsRunning && session.IsDwellPending);
+                    session.OnPreviewOpened();
+                    session.OnPointerExited(false);
+                    var grace = DispatcherQueue.LastCreated!;
+                    Assert.True(!dwell.IsRunning && grace.IsRunning);
+                    return (new(root), new(session), dwell, grace);
+                }
+                finally { session.Detach(); }
+            }
+        });
+
+        Test("封面滚动监听：保留内容根和内层货架，拒绝根外宿主，换窗重挂不重复", () =>
+        {
+            var host = new ScrollViewer();
+            var page = new ScrollView { TreeParent = host };
+            var shelf = new ScrollViewer { TreeParent = page };
+            var card = new Grid { TreeParent = shelf, XamlRoot = new() { Content = page } };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(card, () => calls++);
+            watch.Watch();
+            watch.Watch();
+            shelf.RaiseViewChanged();
+            page.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            host.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            watch.Stop();
+            watch.Stop();
+            var root = new Grid { TreeParent = host };
+            var next = new ScrollView { TreeParent = root };
+            card.TreeParent = next;
+            card.XamlRoot = new() { Content = root };
+            watch.Watch();
+            page.RaiseViewChanged();
+            shelf.RaiseViewChanged();
+            host.RaiseViewChanged();
+            next.RaiseViewChanged();
+            Assert.Equal(3, calls);
+            watch.Stop();
+            next.RaiseViewChanged();
+            Assert.Equal(3, calls);
+        });
+
+        Test("封面滚动监听：卡片本身是内容根时没有应用内滚动祖先", () =>
+        {
+            var outside = new ScrollView();
+            var card = new Grid { TreeParent = outside };
+            card.XamlRoot = new() { Content = card };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(card, () => calls++);
+            watch.Watch();
+            outside.RaiseViewChanged();
+            Assert.Equal(0, calls);
+        });
+
         Test("媒体卡补读：离开事件尚未送达，返回时必须仍在封面图上", () =>
         {
             var (host, session) = NewHoverSession();

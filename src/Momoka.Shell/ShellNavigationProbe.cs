@@ -54,6 +54,23 @@ internal sealed partial class ShellNavigationProbe
         {
             ThemeHost.Apply(_options.Theme ?? "midnight");
             await InitializeProbeWindowAsync();
+            if (_options.ProbeSections is { } selected)
+            {
+                if (selected.Contains(ShellProbeSections.Scroll))
+                {
+                    await CaseAsync("定长滚动：千片库预热及三次往返", PerformanceMotionBrowseAsync, 90, ShellProbeSections.Scroll);
+                    await CaseAsync("定长滚动：详情页完整 300 帧往返", () => MeasureDetailScrollAsync(true), 90, ShellProbeSections.Scroll);
+                }
+                if (selected.Contains(ShellProbeSections.Lifetime))
+                {
+                    await CaseAsync("轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, 60, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名详情和媒体库离树后回收", PerformanceLifetimeAsync, 240, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名主页暖返回保留货架、缓存淘汰后回收", HomeRowsLifetimeAsync, 120, ShellProbeSections.Lifetime);
+                }
+                if (selected.Contains(ShellProbeSections.Journey))
+                    await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+            }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -130,10 +147,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 与 AniBT 同窗搜索及子表取消", MoviePilotSearchDialogAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
+            await CaseAsync("Plex 封面更多菜单、弹窗、写确认与多选态", PlexMenuAsync, 120, section: ShellProbeSections.PlexMenu);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90,
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
@@ -202,14 +221,19 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Emby与Jellyfin合集菜单权限、移除和恢复（匿名UIA）", LibraryCollectionsAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);
+            await CaseAsync("Jellyfin 筛选面板：紧凑版式、双列类型浮层、底栏与 10.10 参数", JellyfinFilterPanelAsync, 180, section: ShellProbeSections.JellyfinFilter);
+            await CaseAsync("Jellyfin 卡片更多菜单：从这里开始播放、全部下载、媒体信息与多选（匿名）", JellyfinCardMenuAsync, 180, section: ShellProbeSections.JellyfinCardMenu);
+            await CaseAsync("Emby 封面更多菜单、媒体信息与合集遗漏项弹窗（匿名离线）", EmbyCardMenuAsync, 180, section: ShellProbeSections.EmbyCardMenu);
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛媒体库顶部控件居中、拆分排序、浮层、筛选与布局切换", FnNasToolbarAsync, 120, section: ShellProbeSections.FnNasToolbar);
             var resumeSection = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                 ? ShellProbeSections.MicroMotion : ShellProbeSections.Library;
             await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: ShellProbeSections.FnNasMenu);
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛剧集卡片右上角的集数角标", FnNasEpisodeCountAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
@@ -1229,6 +1253,11 @@ internal sealed partial class ShellNavigationProbe
         public Task<Momoka.FnNas.FnNasRemovalReceipt> RemoveFnNasLibraryItemAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<Momoka.FnNas.FnNasVersion> versions,
             string? mediaGuid, CancellationToken cancellationToken = default) =>
             (FnNasRemove ?? throw new InvalidOperationException("离线移出能力尚未附加"))(scope, item, versions, mediaGuid, cancellationToken);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibrarySettings { get; private set; }
+        public void OpenFnNasLibrarySettings(EmbySessionScope scope, EmbyItem item) => LastLibrarySettings = (scope, item);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibraryFiles { get; private set; }
+        public void OpenFnNasLibraryFiles(EmbySessionScope scope, EmbyItem item, FrameworkElement owner, Action? changed) =>
+            LastLibraryFiles = (scope, item);
         public ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => MenuPermissions?.Invoke(scope) ?? default;
         public event EventHandler? MoviePilotAvailabilityChanged;
         public void RaiseMoviePilotAvailabilityChanged() => MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);

@@ -328,6 +328,16 @@ internal sealed partial class ShellNavigationProbe
             Require(entries.Count(entry => entry.IsChecked) == 1 && entries[0].IsChecked, "账号筛选默认勾错了");
             page.ShowFavoriteAccountMenu();
             await LayoutAsync(page);
+            await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await LayoutAsync(page);
+            RequireMenuChrome("收藏账号浮层");
+            var accountRoots = OpenMenuPopups().Select(popup => popup.Child as DependencyObject)
+                .Where(child => child is not null).Cast<DependencyObject>().ToArray();
+            var checkedRow = accountRoots.SelectMany(root => Descendants(root)).OfType<ListViewItem>()
+                .First(item => Descendants(item).OfType<FontIcon>().Any(icon => icon.Visibility == Visibility.Visible));
+            var check = Descendants(checkedRow).OfType<FontIcon>().First(icon => icon.Visibility == Visibility.Visible);
+            Require(BrushColor(check.Foreground) == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent),
+                "收藏账号菜单的勾没有用强调色（EgMenuCheckIconStyle）");
             await SaveProbeScreenAsync("favorites-accounts-menu-screen.png", OpenMenuPopup());
             ((Flyout)button.Flyout).Hide();
 

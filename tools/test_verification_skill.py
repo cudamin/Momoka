@@ -225,8 +225,8 @@ class VerificationSkillTests(unittest.TestCase):
     def test_subscription_redesign_record_maps_evidence_to_rechecks(self) -> None:
         branch = "codex/mp-subscription-design-27fe"
         archive = ROOT / "docs/archive/progress"
-        notes = (section for path in (ROOT / "PROGRESS.md", *archive.glob("PROGRESS-*.md"))
-                 for section in re.split(r"(?m)^# ", read(path)) if branch in section)
+        notes = [section for path in (ROOT / "PROGRESS.md", *archive.glob("PROGRESS-*.md"))
+                 for section in re.split(r"(?m)^# ", read(path)) if branch in section]
         note = next((item for item in notes if "scene-dark-1240-screen.png" in item), "")
         self.assertTrue(note, "订阅详情的同素材对照和实际操作记录缺失")
         for evidence in ("before/film", "review/options.png", "detail-drag.txt", "选季", "搜索字幕", "文件统计",
@@ -236,14 +236,22 @@ class VerificationSkillTests(unittest.TestCase):
             self.assertIn(evidence, note)
         number = re.search(r"待交付批次第 (\d+) 条", note)
         self.assertIsNotNone(number)
-        self.assertNotEqual(number[1], "304", "第 304 条已由主树 Plex 媒体库目录使用")
+        self.assertNotIn(number[1], ("304", "314"), "Plex 媒体库目录和浏览性能的批次号不能复用")
+        merge = next((item for item in notes if "mp-related4/summary.json" in item), "")
+        self.assertIn(f"待交付批次第 {number[1]} 条", merge)
+        for evidence in ("ca03b277", "40/43", "38/40", "6043/6059", "detail-drag.txt", "english-supplement-02.log"):
+            self.assertIn(evidence, merge)
         entries = re.split(r"(?m)^### ", read(ROOT / "docs/待交付批次.md"))
         matches = [item for item in entries if item.startswith(number[1] + ". ")]
         self.assertEqual(1, len(matches), "进展引用的批次必须唯一")
         entry = matches[0]
         self.assertIn(branch, entry)
-        for change in ("7429eec7", "86df5aa6", "fcb71e31", "349124dc"):
+        for change in ("7429eec7", "86df5aa6", "fcb71e31", "349124dc", "ca03b277"):
             self.assertIn(change, entry)
+        self.assertIn("已合入本地 master", entry)
+        self.assertRegex(entry, r"mp-related4.*新增.*首页 MP 订阅库入口.*760 DIP.*截断.*保留原基线")
+        self.assertRegex(entry, r"真实拖窗.*中间帧.*英文整页.*宽窄双场景")
+        self.assertRegex(entry, r"-All -IncludeExternal.*自检隔离.*系统通知.*闸门 3")
         suites = read(ROOT / "tools/regression-suites.json")
         for suite in ("Momoka.SubscriptionIdentityTests", "Momoka.SubscriptionEditorTests", "Momoka.SearchLifetimeTests"):
             self.assertIn(suite, entry)

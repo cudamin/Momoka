@@ -12,13 +12,16 @@ public sealed partial class EmbyClient
             || query.Any(pair => pair.Key.EndsWith("RefreshMode", StringComparison.OrdinalIgnoreCase)
                 && pair.Value == "ValidationOnly")) RequireEmby("此操作");
         var parameters = query.Select(pair => pair.Key.Equals("Fields", StringComparison.OrdinalIgnoreCase)
-            ? (pair.Key, pair.Value is null ? null : JellyfinQuery.FilterFields(pair.Value))
+            ? (pair.Key, pair.Value is null ? null : JellyfinQuery.MenuFields(pair.Value))
             : pair.Key.Equals("SortBy", StringComparison.OrdinalIgnoreCase)
                 ? (pair.Key, pair.Value is null ? null : JellyfinQuery.FilterSort(pair.Value)) : pair).ToList();
         parameters.RemoveAll(pair => pair.Key.Equals("ReplaceThumbnailImages", StringComparison.OrdinalIgnoreCase));
         // Jellyfin's /Items has no GroupItemsIntoCollections parameter; grouping is a per-library server
         // setting there. Sending an Emby-only key would be silently ignored at best.
         parameters.RemoveAll(pair => pair.Key.Equals("GroupItemsIntoCollections", StringComparison.OrdinalIgnoreCase));
+        // 12.x 的 /Items 已删除 IsVirtualUnaired（12.4 OpenAPI）；10.10 未勾「未播出的剧集」才需要它。
+        if (Connection.UsesJellyfin12Routes)
+            parameters.RemoveAll(pair => pair.Key.Equals(EmbyFilterBy.Keys.IsVirtualUnaired, StringComparison.OrdinalIgnoreCase));
         var prefix = $"Users/{Connection.UserId}/";
         if (Connection.UsesJellyfin12Routes && path.StartsWith(prefix, StringComparison.Ordinal))
         {

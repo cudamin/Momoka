@@ -1053,12 +1053,13 @@ def self_test(texts: dict[str, str]) -> int:
     source_fixture(lambda fixture: write_release_fixture(fixture, tamper_hash=True))
     source_fixture(lambda fixture: write_release_fixture(fixture, drop_file=True))
 
-    def mirrored_skill(fixture: Path) -> None:
-        (fixture / ".opencode" / "skills" / "mirror").mkdir(parents=True)
-        (fixture / ".opencode" / "skills" / "mirror" / "SKILL.md").write_text("---\nname: mirror\n---\n",
-                                                                              encoding="utf-8")
+    def mirrored_skill(fixture: Path, tool: str) -> None:
+        target = fixture / tool / "skills" / "mirror" / "SKILL.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("---\nname: mirror\n---\n", encoding="utf-8")
 
-    source_fixture(mirrored_skill)
+    for tool in (".opencode", ".agents"):
+        source_fixture(lambda fixture: mirrored_skill(fixture, tool))
 
     def retired_gallery_map(fixture: Path) -> None:
         target = fixture / RETIRED_GALLERY_MAP

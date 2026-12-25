@@ -47,6 +47,8 @@ internal sealed partial class ShellNavigationProbe
             page.ShowJellyfinLayoutMenu();
             await LayoutAsync(page);
             await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await LayoutAsync(page);
+            RequireMenuChrome("Jellyfin 布局浮层");
             await SaveProbeScreenAsync("jellyfin-library-layout-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinLayoutMenu();
             await SettleAsync();
@@ -62,7 +64,19 @@ internal sealed partial class ShellNavigationProbe
                 "Jellyfin 播放状态不是一组复选");
             await LayoutAsync(page);
             await SaveProbeScreenAsync("jellyfin-library-filter-screen.png");
+            status.Values.Single(check => check.Label == "未播放").IsChecked = true;
+            await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 1);
             page.CloseFilterImmediately();
+            await SettleAsync();
+            await LayoutAsync(page);
+            var jellyfinChips = Get<WrapRow>(page, "LibraryFilterChips");
+            Require(jellyfinChips.Visibility == Visibility.Collapsed && jellyfinChips.ActualHeight == 0
+                && page.ViewModel.FilterChips.Count == 0 && page.ViewModel.FilterTooltip == "未播放"
+                && page.ViewModel.FilterBadgeVisibility == Visibility.Visible && Get<Button>(page, "FilterButton").ActualWidth > 0,
+                $"Jellyfin 媒体库生效筛选仍铺出标签行、留下空位或丢失提示（{jellyfinChips.Visibility}，{jellyfinChips.ActualHeight}，{page.ViewModel.FilterChips.Count}，{page.ViewModel.FilterTooltip}，{page.ViewModel.FilterBadgeVisibility}）");
+            await SaveProbeScreenAsync("jellyfin-library-filter-active-screen.png");
+            page.ViewModel.ClearFiltersCommand.Execute(null);
+            await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.FilterCount == 0);
             await SettleAsync();
 
             page.ViewModel.ChooseJellyfinView(LibraryView.PosterCard);
@@ -140,9 +154,9 @@ internal sealed partial class ShellNavigationProbe
                 && !page.ViewModel.IsFolderDrillDown, "Jellyfin 混合内容根没有按 list 页处理");
             Require(TabLabels(page).Length == 0, $"Jellyfin 混合内容页仍画了分区签：{TabLabels(page)}");
             var mixedTitle = Get<TextBlock>(page, "LibraryTitle");
-            Require(mixedTitle.Visibility == Visibility.Visible
+            Require(page.ViewModel.IsLibraryDetailPage && mixedTitle.Visibility == Visibility.Collapsed
                 && Math.Abs(mixedTitle.FontSize - (double)Application.Current.Resources["EgHeaderFontSize"]) < 0.1,
-                $"Jellyfin 混合内容标题没有使用页面标题 36 刻度（{mixedTitle.FontSize}）");
+                $"Jellyfin 混合内容库详情页仍显示页内标题或标题样式丢失（{mixedTitle.Visibility}，{mixedTitle.FontSize}）");
             Require(Get<TextBlock>(page, "LibraryItemCount").Text == "44 的 1-44"
                 && page.ViewModel.TotalLabel == "44 的 1-44",
                 $"混合内容计数不是 list.html 的 ListPaging（{page.ViewModel.TotalLabel}）");
@@ -174,6 +188,11 @@ internal sealed partial class ShellNavigationProbe
             var mixedToolbar = Get<Grid>(page, "ToolbarSurface");
             var mixedToolbarBox = mixedToolbar.TransformToVisual(page)
                 .TransformBounds(new(0, 0, mixedToolbar.ActualWidth, mixedToolbar.ActualHeight));
+            var mixedRoot = Get<Grid>(page, "PageRoot");
+            var mixedRootTop = mixedRoot.TransformToVisual(page)
+                .TransformBounds(new(0, 0, mixedRoot.ActualWidth, mixedRoot.ActualHeight)).Top;
+            Require(Math.Abs(mixedToolbarBox.Top - mixedRootTop - 12) <= 1.5,
+                $"Jellyfin 混合库详情页仍给已收起的库名与右侧空位留空（{mixedToolbarBox.Top - mixedRootTop:0.#} DIP）");
             Require(Math.Abs(mixedToolbarBox.Left + mixedToolbarBox.Width / 2 - page.ActualWidth / 2) <= 2,
                 "混合内容工具条没有居中");
 
@@ -193,6 +212,17 @@ internal sealed partial class ShellNavigationProbe
             page.ShowJellyfinMoreMenu();
             await SettleAsync();
             await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await LayoutAsync(page);
+            RequireMenuChrome("Jellyfin 更多浮层");
+            var moreRoots = OpenMenuPopups().Select(popup => popup.Child as DependencyObject)
+                .Where(child => child is not null).Cast<DependencyObject>().ToArray();
+            var moreAll = moreRoots.Concat(moreRoots.SelectMany(root => Descendants(root))).ToArray();
+            var morePanel = moreAll.OfType<StackPanel>().First(panel => Math.Abs(panel.Width - 200) <= 0.1);
+            Require(morePanel.Children.OfType<TextBlock>().First().Margin == new Thickness(10, 6, 10, 2),
+                "Jellyfin 更多菜单的分组标题没有走弱化小字角色（EgMenuSectionHeaderStyle）");
+            Require(morePanel.Children.OfType<Border>().Any(border => border.Height == 1 && border.Margin == new Thickness(4, 3, 4, 4)
+                    && BrushColor(border.Background) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"])),
+                "Jellyfin 更多菜单的图片类型与显示标题之间没有发丝分隔线（EgMenuDividerStyle）");
             await SaveProbeScreenAsync("jellyfin-list-more-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinMoreMenu();
             page.ViewModel.SetJellyfinListShowTitles(false);

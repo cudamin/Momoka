@@ -19,6 +19,7 @@ internal static partial class FnNasMediaTests
         RegisterSubtitleSwitch();
         RegisterDetailLists();
         RegisterContinueRemoval();
+        RegisterMenuPrototype();
         Test("飞牛媒体：登录、媒体库命名和 token 失效后同身份恢复", () =>
         {
             using var fixture = new Fixture();
@@ -584,26 +585,35 @@ internal static partial class FnNasMediaTests
         Test("飞牛媒体：菜单只提供适用操作且不向 Emby 路径发送请求", () =>
         {
             using var fixture = new Fixture(); fixture.Login();
-            var commands = ItemMenu.For(new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie }, fnNas: true);
+            // 官方 Dq：管理版本／解除匹配要求已刮削（trim_id）；未刮削的电影只剩手动匹配、刷新、编辑与删除。
+            var scraped = new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie, FnNasTrimId = "trim-1" };
+            var commands = ItemMenu.For(scraped, fnNas: true);
             Assert.True(commands.Where(row => row.Command is not null).All(row => ItemMenu.Supports(row.Command!.Value, false, true)));
             Assert.Equal("管理版本,手动匹配影片,解除匹配影片,刷新元数据,编辑元数据,删除",
                 string.Join(',', commands.Where(row => row.Command is ItemCommand.ManageVersions or ItemCommand.FnNasMatch
                     or ItemCommand.FnNasUnmatch or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata
                     or ItemCommand.Delete).Select(row => row.Label)));
+            var unscraped = ItemMenu.For(new EmbyItem { Id = "m", Name = "电影", Type = EmbyItemType.Movie }, fnNas: true);
+            Assert.Equal("手动匹配影片,刷新元数据,编辑元数据,删除",
+                string.Join(',', unscraped.Where(row => row.Command is ItemCommand.ManageVersions or ItemCommand.FnNasMatch
+                    or ItemCommand.FnNasUnmatch or ItemCommand.RefreshMetadata or ItemCommand.EditMetadata
+                    or ItemCommand.Delete).Select(row => row.Label)));
 
-            var series = ItemMenu.For(new EmbyItem { Id = "s", Name = "剧", Type = EmbyItemType.Series }, fnNas: true);
+            var series = ItemMenu.For(new EmbyItem { Id = "s", Name = "剧", Type = EmbyItemType.Series, FnNasTrimId = "trim-2" }, fnNas: true);
             Assert.False(series.Any(row => row.Command == ItemCommand.ManageVersions));
             Assert.True(series.Any(row => row.Command == ItemCommand.FnNasMatch));
+            Assert.True(series.Any(row => row.Command == ItemCommand.FnNasUnmatch));
             Assert.True(series.Any(row => row.Command == ItemCommand.Delete));
 
             var before = fixture.Transport.Paths.Count;
             Assert.Throws<NotSupportedException>(() => fixture.Session.Client.ScanLibraryAsync(default).GetAwaiter().GetResult());
             Assert.Equal(before, fixture.Transport.Paths.Count);
         });
-        Test("飞牛筛选：工具栏下方不铺生效标签", () =>
+        Test("生效筛选标签行：Emby／Jellyfin／飞牛不显示，Plex 保留", () =>
         {
-            Assert.False(LibraryFilterChips.ShowsActiveChips(fnNas: true));
-            Assert.True(LibraryFilterChips.ShowsActiveChips(fnNas: false));
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.FnMusic })
+                Assert.False(ServerCapabilitiesProfile.For(kind).ShowsActiveFilterChips, kind + " 不显示生效筛选标签行");
+            Assert.True(ServerCapabilitiesProfile.For(MediaServerKind.Plex).ShowsActiveFilterChips, "Plex 分区目录保留生效筛选标签行");
         });
         Test("飞牛筛选：选择写成 item/list 的 tags，空值不发", () =>
         {
@@ -685,8 +695,10 @@ internal static partial class FnNasMediaTests
 
             Assert.Equal("type,genres,resolutions,color_range,audio_type,locate,decades,recognition_status,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.All, false)));
-            Assert.Equal("resolutions,color_range,audio_type,recognition_status,watched",
+            Assert.Equal("resolutions,color_range,audio_type,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.Other, false)));
+            Assert.Equal("resolutions,color_range,audio_type,watched",
+                string.Join(',', FnNasFilterCatalog.Rows("Episode", false)));
             Assert.Equal("resolutions,color_range,audio_type,watched",
                 string.Join(',', FnNasFilterCatalog.Rows(null, true)));
             Assert.Equal("genres", string.Join(',', FnNasFilterCatalog.Rows(FnNasLibraryQuery.Live, false)));
@@ -787,6 +799,9 @@ internal static partial class FnNasMediaTests
                 string.Join(',', FnNasSortCatalog.Options.Select(option => option.Label)));
             Assert.Equal("DateCreated,SortName,ProductionYear,PremiereDate,SortName,SortName,CommunityRating,SortName",
                 string.Join(',', FnNasSortCatalog.Options.Select(option => option.Value)));
+            Assert.Equal("标题", FnNasSortCatalog.FolderDefault.Label);
+            Assert.True(!FnNasSortCatalog.FolderDefault.DescendingByDefault, "文件夹默认排序应为标题升序");
+            Assert.Equal(FnNasSortCatalog.Default.Value, FnNasSortCatalog.Options[0].Value);
         });
         Test("飞牛媒体库：保存排序按屏幕顺序发 setSort", () =>
         {

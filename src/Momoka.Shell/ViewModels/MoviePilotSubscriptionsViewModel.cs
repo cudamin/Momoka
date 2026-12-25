@@ -620,10 +620,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         {
             var subscriptions = await _service.SubscriptionsAsync(pending.Token);
             if (!Live || !IsCurrent(load) || !ReferenceEquals(Selected, selected)) return;
-            var original = selected.Subscription;
-            var matches = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(item.Media, original.Media)
-                && item.Media.Season == original.Media.Season && item.EpisodeGroup == original.EpisodeGroup).ToArray();
-            var current = matches.FirstOrDefault(item => item.Id == original.Id) ?? (matches.Length == 1 ? matches[0] : null);
+            var current = MoviePilotMediaSubscriptions.ResolveAfterRefresh(selected.Subscription, subscriptions);
             Deleted = current is null;
             if (current is not null) selected.Update(current);
             else FileSummary = UiText.Translate("这条订阅已取消，已入库文件保留。");

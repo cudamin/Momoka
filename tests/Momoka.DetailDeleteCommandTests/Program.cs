@@ -195,7 +195,8 @@ internal sealed class DialogPlan
         }
         Assert.Equal(ContentDialogButton.Close, dialog.DefaultButton, "实际确认默认必须取消");
         Assert.Equal("取消", dialog.CloseButtonText);
-        Assert.True(dialog.PrimaryButtonText is "删除" or "移除" or "移出" or "移除识别");
+        Assert.True(dialog.PrimaryButtonText is "删除" or "移除" or "移出" or "移除识别" or "移出并删除文件");
+        if (dialog.PrimaryButtonText == "移出并删除文件") Assert.Equal("仅移出媒体库", dialog.SecondaryButtonText);
         Confirmations.Add(dialog);
         BeforeConfirm?.Invoke();
         if (FailConfirm) throw new InvalidOperationException("anonymous dialog busy");

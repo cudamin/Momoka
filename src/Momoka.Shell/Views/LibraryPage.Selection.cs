@@ -32,9 +32,10 @@ public sealed partial class LibraryPage
         && ViewModel.SourceServerKind is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex
         && ViewModel.Cards.Any(CanSelectCard);
 
+    // 「能不能开始多选」只看卡片来源与作用域；某张卡当前有没有可用的批量命令由批量菜单逐项过滤（见
+    // ProbeBatchCommands / OnBatchCommand）。Jellyfin 网页端 multiSelect 同样只看卡片本身，媒体库卡片、人物卡片也能进入多选态。
     private bool CanSelectCard(CardItem card) => !card.IsNavigation && card.Scope is { IsAvailable: true } source
-        && ItemBatch.Commands.Any(command => ItemBatch.Allowed(command, source,
-            new(card.Item, card.CollectionMembership), _actions?.MenuPermissionsFor(source) ?? default));
+        && source.Connection.Capabilities.SupportsBatchSelection;
 
     private void RefreshSelectionAvailability()
     {
@@ -226,25 +227,6 @@ public sealed partial class LibraryPage
 
     private void OnCancelBatch(object sender, RoutedEventArgs e) => _batchCancellation?.Cancel();
 
-    private static string BatchLabel(ItemCommand command) => command switch
-    {
-        ItemCommand.Play => "立即播放",
-        ItemCommand.PlayFromBeginning => "从头播放",
-        ItemCommand.Shuffle => "随机播放",
-        ItemCommand.MarkPlayed => "标记为已看",
-        ItemCommand.MarkUnplayed => "标记为未看",
-        ItemCommand.Favorite => "添加收藏",
-        ItemCommand.Unfavorite => "取消收藏",
-        ItemCommand.AddToCollection => "加入合集…",
-        ItemCommand.AddToPlaylist => "加入播放列表…",
-        ItemCommand.Delete => "删除…",
-        ItemCommand.ResetMetadata => "移除识别…",
-        ItemCommand.RefreshMetadata => "刷新元数据…",
-        ItemCommand.ScanLibraryFiles => "扫描媒体库文件",
-        ItemCommand.RemoveFromCollection => "移出当前合集",
-        _ => throw new ArgumentOutOfRangeException(nameof(command))
-    };
-
     private void OnBatchMenuOpening(object sender, object e)
     {
         LibraryBatchMenu.Items.Clear();
@@ -262,24 +244,12 @@ public sealed partial class LibraryPage
 
         MenuFlyoutItem Entry(ItemCommand command)
         {
-            var item = new MenuFlyoutItem { Text = BatchLabel(command), Tag = command, Icon = new FontIcon { Glyph = BatchGlyph(command) } };
+            var item = new MenuFlyoutItem { Text = LibraryBatchMenuText.Label(command), Tag = command, Icon = new FontIcon { Glyph = LibraryBatchMenuText.Glyph(command) } };
             AutomationProperties.SetAutomationId(item, "LibraryBatch" + command);
             item.Click += OnBatchCommand;
             return item;
         }
     }
-
-    private static string BatchGlyph(ItemCommand command) => command switch
-    {
-        ItemCommand.Play or ItemCommand.PlayFromBeginning => "\uE768",
-        ItemCommand.Shuffle => "\uE8B1",
-        ItemCommand.AddToCollection or ItemCommand.AddToPlaylist => "\uE8F4",
-        ItemCommand.Favorite or ItemCommand.Unfavorite => "\uEB52",
-        ItemCommand.MarkPlayed or ItemCommand.MarkUnplayed => "\uE73E",
-        ItemCommand.Delete => "\uE74D",
-        ItemCommand.ResetMetadata => "\uE8E4",
-        _ => "\uE72C"
-    };
 
     internal void ProbeBeginSelection() => BeginSelection();
     internal void ProbeSelectBatch(int index) { if (_selecting) CardWall.Select(index); }
@@ -363,13 +333,13 @@ public sealed partial class LibraryPage
                     ItemCommand.Delete => "这些媒体及其磁盘文件将被永久删除；剧集、季或目录包含的内容也会删除，无法撤销。",
                     ItemCommand.ResetMetadata => "将重置所选媒体的识别信息，手动编辑的片名、简介和分级等元数据也会丢失，无法撤销。媒体文件会保留。",
                     ItemCommand.ScanLibraryFiles => "将扫描所选目录中的媒体文件，由服务器在后台处理。",
-                    _ => $"对所选 {cards.Length} 项执行“{BatchLabel(command)}”？"
+                    _ => $"对所选 {cards.Length} 项执行“{LibraryBatchMenuText.Label(command)}”？"
                 };
                 if (!await ConfirmDialog.ForLibrary(this, async dialog =>
                     {
                         using var close = LibraryBatchDialogs.CancelDialog(this, dialog, confirmationToken);
                         return confirmationToken.IsCancellationRequested ? ContentDialogResult.None : await dialog.ShowAsync();
-                    })(BatchLabel(command), warning + "\n\n" + names,
+                    })(LibraryBatchMenuText.Label(command), warning + "\n\n" + names,
                     command == ItemCommand.Delete ? "永久删除" : "确认")) return;
             }
             if (!Current()) return;

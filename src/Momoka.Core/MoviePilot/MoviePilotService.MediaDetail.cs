@@ -59,22 +59,12 @@ public sealed partial class MoviePilotService
         return result;
     }
 
-    public MoviePilotOperationState SeasonSubscribeState(MoviePilotMedia media, string group = "") => SubscriptionSettingsState(media, group);
+    public MoviePilotOperationState SeasonSubscribeState(MoviePilotMedia media, string group = "") => _writes.SubscriptionState(media, group);
 
     /// <summary>仅在用户明确核对后解除当前身份的不明回执；读取和切换组不自动解除。</summary>
     public void ConfirmSeasonSubscriptionReviewed(MoviePilotMedia media, string group = "")
     {
         RequireResultConnection(media.ConnectionStamp);
-        var key = SubscribeKey(media, group);
-        var scope = SubscriptionReviewKey(media);
-        lock (_operationGate)
-        {
-            if (_operations.GetValueOrDefault(key) == MoviePilotOperationState.Uncertain) _operations.Remove(key);
-            if (_subscriptionReviews.TryGetValue(scope, out var keys))
-            {
-                keys.Remove(key);
-                if (keys.Count == 0) _subscriptionReviews.Remove(scope);
-            }
-        }
+        _writes.ConfirmReviewed(SubscribeKey(media, group), SubscriptionReviewKey(media));
     }
 }

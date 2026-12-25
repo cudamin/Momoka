@@ -90,6 +90,24 @@ internal static class PosterResumeTests
             Require(poster.Card.IsHeldBy(oldContainer), "离树恢复不能抢走仍显示容器的持有权");
             Require(poster.Card.Requests.Count == 0, "离树恢复不请求封面");
         });
+        test("home/deferred-shelf-rebinding-leaves-banner-owner-in-place", () =>
+        {
+            var banner = new PosterCard();
+            var shared = new CardItem();
+            banner.ChangeCard(shared);
+            var shelf = new PosterCard { DeferPoster = true };
+            shelf.ChangeCard(shared);
+            Require(ReferenceEquals(shared.Holder, banner), "离屏货架换绑不能夺走轮播正显示的媒体库封面");
+        });
+        test("home/offscreen-shelf-defers-image-demand-until-visible", () =>
+        {
+            var poster = new PosterDemandFixture { XamlRoot = new object(), DeferPoster = true };
+            poster.Request();
+            Require(poster.Card.Requests.Count == 0, "离屏货架测首张卡不能占用图片队列");
+            poster.DeferPoster = false;
+            poster.Request();
+            Require(poster.Card.Requests.Count == 1, "货架入屏恢复同一张卡的需求");
+        });
         test("home/overlay-return-resumes-only-realized-attached-library-cards", () =>
         {
             var home = new HomePage();

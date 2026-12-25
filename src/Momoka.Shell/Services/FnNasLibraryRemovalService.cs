@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json.Nodes;
 using Momoka.Emby;
 using Momoka.FnNas;
 
@@ -60,7 +61,16 @@ public sealed class FnNasLibraryRemovalService(RemovedMedia removed)
     }
 
     internal async Task<FnNasRemovedFileDirectory> ReadAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await ReadDirectoryAsync(scope, libraryGuid, folderGuid, all: false, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>库文件视图读取完整行（官方 fileViewAdmin/list 的全部条目，含视频与已刮削项）。</summary>
+    internal async Task<FnNasRemovedFileDirectory> ReadAllAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
+        CancellationToken cancellationToken = default) =>
+        await ReadDirectoryAsync(scope, libraryGuid, folderGuid, all: true, cancellationToken).ConfigureAwait(false);
+
+    private async Task<FnNasRemovedFileDirectory> ReadDirectoryAsync(EmbySessionScope scope, string libraryGuid, string? folderGuid,
+        bool all, CancellationToken cancellationToken)
     {
         Require(scope);
         var revision = scope.PermissionRevision;
@@ -70,8 +80,43 @@ public sealed class FnNasLibraryRemovalService(RemovedMedia removed)
         lock (restored)
         {
             foreach (var entry in directory.AllEntries.Where(entry => !entry.IsRemoved)) restored.Remove((libraryGuid, entry.Path));
-            return directory with { Entries = directory.Entries.Where(entry => !entry.IsRemoved || !restored.Contains((libraryGuid, entry.Path))).ToArray() };
+            var source = all ? directory.AllEntries : directory.Entries;
+            return directory with { Entries = source.Where(entry => !entry.IsRemoved || !restored.Contains((libraryGuid, entry.Path))).ToArray() };
         }
+    }
+
+    internal async Task ScanFileAsync(EmbySessionScope scope, string libraryGuid, string path, CancellationToken cancellationToken = default)
+    {
+        Require(scope);
+        var revision = scope.PermissionRevision;
+        await scope.ExecuteAsync((client, token) => client.FnNas.ScanLibraryAsync(
+            ScopedConnection(client, scope, revision), libraryGuid, [path], token), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task UnscrapFileAsync(EmbySessionScope scope, string itemGuid, string mediaGuid, CancellationToken cancellationToken = default)
+    {
+        Require(scope);
+        var revision = scope.PermissionRevision;
+        await scope.ExecuteAsync((client, token) => client.FnNas.UnscrapAsync(
+            ScopedConnection(client, scope, revision), itemGuid, [mediaGuid], token), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task DeleteFileAsync(EmbySessionScope scope, string itemGuid, string mediaGuid, bool deleteFile,
+        CancellationToken cancellationToken = default)
+    {
+        Require(scope);
+        var revision = scope.PermissionRevision;
+        await scope.ExecuteAsync((client, token) => client.FnNas.DeleteItemAsync(
+            ScopedConnection(client, scope, revision), itemGuid, FnNasItemActions.Delete(deleteFile, [mediaGuid]), token),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task RescrapFileAsync(EmbySessionScope scope, JsonObject body, CancellationToken cancellationToken = default)
+    {
+        Require(scope);
+        var revision = scope.PermissionRevision;
+        await scope.ExecuteAsync((client, token) => client.FnNas.RescrapAsync(
+            ScopedConnection(client, scope, revision), body, token), cancellationToken).ConfigureAwait(false);
     }
 
     internal async Task RestoreAsync(EmbySessionScope scope, string libraryGuid, string path, CancellationToken cancellationToken = default)

@@ -24,6 +24,7 @@ public static class EmbyItemType
     public const string MusicArtist = "MusicArtist";
     public const string Genre = "Genre";
     public const string Studio = "Studio";
+    public const string Book = "Book";
 
     private static readonly HashSet<string> Playable =
         new(StringComparer.OrdinalIgnoreCase) { Movie, Episode, Video, MusicVideo, Trailer };
@@ -196,11 +197,55 @@ public sealed class MediaStream
 
     public int? Channels { get; set; }
 
+    /// <summary>音轨采样率（Hz）：飞牛读 <c>audio_streams[].sample_rate</c>，Jellyfin 媒体信息读流字段；Emby 不展示。</summary>
+    public int? SampleRate { get; set; }
+
     public int? Height { get; set; }
 
     public int? Width { get; set; }
 
     public int? BitRate { get; set; }
+
+    /// <summary>Jellyfin 媒体信息弹窗的编码标签（如 <c>S_TEXT/UTF8</c>）；Emby 不请求也不展示。</summary>
+    public string? CodecTag { get; set; }
+
+    /// <summary>Jellyfin 媒体信息的编码等级（数值随编码而变，原样显示）。</summary>
+    public int? Level { get; set; }
+
+    public bool? IsAVC { get; set; }
+
+    /// <summary>Jellyfin 媒体信息里可作为动态范围标题的来源，如 <c>Dolby Vision Profile 8.1</c>。</summary>
+    public string? VideoDoViTitle { get; set; }
+
+    public int? DvVersionMajor { get; set; }
+    public int? DvVersionMinor { get; set; }
+    public int? DvProfile { get; set; }
+    public int? DvLevel { get; set; }
+    public int? RpuPresentFlag { get; set; }
+    public int? ElPresentFlag { get; set; }
+    public int? BlPresentFlag { get; set; }
+    public int? DvBlSignalCompatibilityId { get; set; }
+
+    public string? ColorSpace { get; set; }
+    public string? ColorTransfer { get; set; }
+    public string? ColorPrimaries { get; set; }
+    public string? PixelFormat { get; set; }
+
+    public int? RefFrames { get; set; }
+
+    /// <summary>视频旋转角度（度）；仅 Jellyfin 媒体信息弹窗显示。</summary>
+    public int? Rotation { get; set; }
+
+    public string? NalLengthSize { get; set; }
+
+    /// <summary>Jellyfin 的参考帧率；Emby 用 <see cref="AverageFrameRate"/>／<see cref="RealFrameRate"/>。</summary>
+    public double? ReferenceFrameRate { get; set; }
+
+    /// <summary>Jellyfin 媒体信息里显示的「畸形」标记；Emby 不提供。</summary>
+    public bool? IsAnamorphic { get; set; }
+
+    /// <summary>Jellyfin 媒体信息里的隔行扫描；Emby 不提供。</summary>
+    public bool? IsInterlaced { get; set; }
 
     /// <summary>
     /// 飞牛影视 <c>resolution_type</c> 那个档位字面量（<c>1080p</c> / <c>4k</c> …）。只有飞牛适配器填它
@@ -496,7 +541,25 @@ public sealed class MediaSource
 
     public string? Path { get; set; }
 
+    /// <summary>飞牛 <c>stream/list</c> 文件行的入库／创建时间（<c>createTime</c>，秒级时间戳）。</summary>
+    public DateTimeOffset? CreatedAt { get; set; }
+
+    /// <summary>飞牛 <c>stream/list</c> 文件行的文件出生时间（<c>fileBirthTime</c>）；官方详情「更新时间」读它。</summary>
+    public DateTimeOffset? UpdatedAt { get; set; }
+
+    /// <summary>飞牛文件行所属文件夹 GUID（<c>parentFvGuid</c>），管理员「打开文件夹」要用。</summary>
+    public string? ParentFolderGuid { get; set; }
+
     public string? Container { get; set; }
+
+    /// <summary>Jellyfin 媒体源容器格式列表（<c>Formats</c>）；Emby 不发送。</summary>
+    public List<string>? Formats { get; set; }
+
+    /// <summary>Jellyfin 媒体源类型（如 <c>Default</c>、<c>Grouping</c>）。</summary>
+    public string? Type { get; set; }
+
+    /// <summary>Jellyfin 媒体源时间戳（视频流信息末尾那行）；没有就不显示。</summary>
+    public string? Timestamp { get; set; }
 
     public long? Size { get; set; }
 
@@ -644,6 +707,9 @@ public sealed class EmbyPerson
 
     /// <summary>Image cache tag for the portrait; null when the server holds no photo.</summary>
     public string? PrimaryImageTag { get; set; }
+
+    /// <summary>飞牛人员行上的 <c>trim_id</c>；有值时人物卡才给「刷新元数据」（官方 canRefreshMetadata）。</summary>
+    public string? FnNasTrimId { get; set; }
 
     /// <summary>What a portrait card shows under the name: the character, else the credit.</summary>
     [JsonIgnore]
@@ -793,6 +859,12 @@ public sealed class EmbyItem
 
     /// <summary>Emby 的逐项删除授权；批量删除同时核对当前账号策略。</summary>
     public bool? CanDelete { get; set; }
+
+    /// <summary>条目自带的逐项下载授权（Emby <c>BaseItemDto.CanDownload</c>／Jellyfin 同名字段）；null 为服务器未答。</summary>
+    public bool? CanDownload { get; set; }
+
+    /// <summary>Emby 条目是否支持续播（<c>BaseItemDto.SupportsResume</c>）；null 为服务器未答。</summary>
+    public bool? SupportsResume { get; set; }
 
     /// <summary>服务器返回的媒体种类，用于播放列表与 Emby 花絮入口适用性。</summary>
     public string? MediaType { get; set; }
@@ -970,6 +1042,24 @@ public sealed class EmbyItem
     public string? FnNasLibraryGuid { get; set; }
 
     /// <summary>
+    /// 飞牛 <c>item/{guid}</c> 的 <c>trim_id</c>：刮削关联标识，官方网页端用它决定「管理版本」「解除匹配」
+    /// 是否出现（<c>!!trimId</c>）。它不是 TMDB／IMDb 号，不能写进 <see cref="ProviderIds"/> 当外部 ID 用。
+    /// </summary>
+    public string? FnNasTrimId { get; set; }
+
+    /// <summary>
+    /// 飞牛「其他」库（<c>category=Others</c> → <c>homevideos</c>）里的条目：官方 <c>canRescrap</c>
+    /// 排除该库，不摆「手动匹配影片」。
+    /// </summary>
+    public bool FnNasOtherLibrary { get; set; }
+
+    /// <summary>
+    /// 飞牛「其他」库的库卡或库根列表页条目：官方 <c>canDelete</c> 在这些位置不给删除
+    /// （文件夹下钻 <c>depth&gt;1</c> 与详情页照常）。由适配器按查询上下文写入，不是服务端字段。
+    /// </summary>
+    public bool FnNasDeleteBlocked { get; set; }
+
+    /// <summary>
     /// 列表响应自带的画质档位（飞牛 <c>media_stream.resolutions</c>，如 <c>1080p</c> / <c>4k</c>）。
     /// 别的后端不在列表里发这一项，所以为空；要完整流信息的地方仍读 <see cref="MediaSources"/>。
     /// </summary>
@@ -1009,6 +1099,18 @@ public sealed class EmbyItem
     /// <summary>Native playlist media family; video lists must not open the shared music browser.</summary>
     [JsonIgnore]
     public string? PlexPlaylistType { get; set; }
+
+    /// <summary>Plex playlist/container read-only flag when the server supplied it.</summary>
+    [JsonIgnore]
+    public bool? PlexReadOnly { get; set; }
+
+    /// <summary>Plex smart container flag; smart playlists only support filter editing, never rename or reorder.</summary>
+    [JsonIgnore]
+    public bool? PlexSmart { get; set; }
+
+    /// <summary>Plex metadata GUID kept for menu guards that depend on a real match.</summary>
+    [JsonIgnore]
+    public string? PlexGuid { get; set; }
 
     [JsonIgnore]
     public PlexBrowseRelation? PlexRelation { get; set; }

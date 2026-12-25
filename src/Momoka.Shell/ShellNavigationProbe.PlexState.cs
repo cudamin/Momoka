@@ -111,11 +111,12 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 Require(!page.ViewModel.NoticeOpen && page.ViewModel.ToggleWatchedCommand.CanExecute(null),
                     "Plex 初次详情未成功或生成命令主体未就绪");
-                Require(page.ViewModel.IsCompact == (width == 760), "Plex 详情未进入指定宽窄版式");
-                var handle = width == 760 ? "CompactWatchedButton" : "ColumnWatchedButton";
-                var watchedButton = Descendants(page).OfType<Button>().Single(button =>
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(button) == handle);
-                Require(watchedButton.ActualWidth > 0 && watchedButton.IsEnabled
+                // 匿名条目是电影。宽窄窗共用商店操作行，只有单集背景仍按紧凑断点切换。
+                Require(page.ViewModel.StoreMode && !page.ViewModel.IsCompact && page.CurrentItem!.Type == EmbyItemType.Movie,
+                    $"Plex 电影详情未进入商店版式，宽度 {width}");
+                var watchedButton = Get<Button>(page, "ColumnWatchedButton");
+                Require(Get<Grid>(page, "StoreCoverActions").Children.Contains(watchedButton)
+                    && watchedButton.ActualWidth > 0 && watchedButton.ActualHeight > 0 && watchedButton.IsEnabled
                     && ReferenceEquals(watchedButton.Command, page.ViewModel.ToggleWatchedCommand),
                     "真实详情已看按钮没有绑定可执行生成命令");
                 Require(!ReferenceEquals(seed, page.CurrentItem), "HTTP 详情必须是独立 DTO，不能共享种子遮住刷新缺陷");
@@ -132,25 +133,13 @@ internal sealed partial class ShellNavigationProbe
                     && bar.Title.Contains("已保存", StringComparison.Ordinal)
                     && bar.Title.Contains("刷新", StringComparison.Ordinal), "详情没有显示已保存但刷新失败的真实 InfoBar");
                 Require(actions.WatchedReports == (played ? 1 : 0), "详情确认已看附带回调次数错误");
-                // 商店宽版式把已看键搬进封面左上角并收成图标（2026-11-15 用户令）：那一档只剩图标，
-                // 文字组整组收起；紧凑版式与沉浸宽版式仍是带字胶囊，照旧量文字状态。
-                if (width == 760 || !page.ViewModel.StoreMode)
-                {
-                    // 宽版式那颗键的文字收在 ColumnWatchedLabels（与图标同一个 StackPanel 的兄弟），
-                    // 扁平版式才是直接子级；从实际内容里找那一组，别按按钮层数猜。
-                    var content = (StackPanel)watchedButton.Content;
-                    var labelsRoot = content.Children.OfType<StackPanel>()
-                        .FirstOrDefault(panel => panel.Name == "ColumnWatchedLabels") ?? content;
-                    var labels = labelsRoot.Children.OfType<TextBlock>()
-                        .Where(label => label.Visibility == Visibility.Visible).ToArray();
-                    Require(labels.Length == 1 && labels[0].Text == (played ? "已看" : "未看"),
-                        "详情已看按钮文字没有随确认状态更新：" + string.Join(" / ", labels.Select(label => label.Text)));
-                }
-                else
-                {
-                    Require(Get<StackPanel>(page, "ColumnWatchedLabels").Visibility == Visibility.Collapsed,
-                        "封面上的已看键没有收成图标");
-                }
+                var glyphs = Get<Grid>(page, "ColumnWatchedGlyphs");
+                StoreDetailProbeEvidence.RequireWatchedIcon(played,
+                    glyphs.Children.OfType<Grid>().Single().Visibility == Visibility.Visible,
+                    glyphs.Children.OfType<FontIcon>().Single().Visibility == Visibility.Visible,
+                    Get<StackPanel>(page, "ColumnWatchedLabels").Visibility == Visibility.Visible);
+                Require(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(watchedButton) == PosterCard.WatchedLabel(played),
+                    "详情已看按钮的无障碍名称没有随确认状态更新");
                 await SaveProbeScreenAsync($"plex-state-detail-{width}-{(int)status}-{played}-confirmed-screen.png");
                 await page.ScrollToEndAsync();
                 await LayoutAsync(page);

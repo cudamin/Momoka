@@ -69,6 +69,8 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1280, 900);
             var page = NavigateLibrary(frame, fixture.LibraryRoot(library.Name, library.Id, library.CollectionType));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+            Require(page.ViewModel.SortKey == EmbySortBy.DateAdded && page.ViewModel.SortDescending,
+                "飞牛普通/混合库无已保存排序时应默认添加日期降序");
             Require(string.Join(',', page.BuildFnNasLayoutMenu()) == "竖幅海报,横幅海报",
                 "飞牛电影库不应提供列表布局");
 
@@ -120,6 +122,9 @@ internal sealed partial class ShellNavigationProbe
             var folder = (LibraryPage?)frame.Content
                 ?? throw new InvalidOperationException("飞牛文件夹页没有创建");
             await UntilAsync(() => folder.ViewModel.IsReady && !folder.ViewModel.Busy);
+            Require(folder.ViewModel.SortKey == EmbySortBy.Name && !folder.ViewModel.SortDescending
+                && folder.ViewModel.SortLabel == "标题",
+                $"飞牛文件夹下钻无已保存排序时应默认标题升序，实际 {folder.ViewModel.SortKey}/{folder.ViewModel.SortLabel}/{folder.ViewModel.SortDescending}");
 
             var folderQuery = bodies.LastOrDefault(body => body["parent_guid"]?.GetValue<string>() == "fn-folder")
                 ?? throw new InvalidOperationException("文件夹页没有发 parent_guid 查询");
@@ -165,7 +170,22 @@ internal sealed partial class ShellNavigationProbe
             folder.Release();
             var other = NavigateLibrary(frame, fixture.LibraryRoot("其他媒体", "fn-other", "homevideos"));
             await UntilAsync(() => other.ViewModel.IsReady && !other.ViewModel.Busy);
-            Require(string.Join(',', other.BuildFnNasLayoutMenu()) == "竖幅海报,横幅海报,列表", "Other库应提供列表");
+            Require(other.ViewModel.SortKey == EmbySortBy.DateAdded && other.ViewModel.SortDescending,
+                "飞牛「其他」库无已保存排序时应默认添加日期降序");
+            Require(string.Join(',', other.BuildFnNasLayoutMenu()) == "列表,竖幅海报,横幅海报",
+                $"Other 库布局菜单应先列表、后竖幅/横幅海报，实际 {string.Join(',', other.BuildFnNasLayoutMenu())}");
+            var otherLayout = Get<ListView>(other, "FnNasLayoutList").Items.Cast<LayoutEntry>().ToArray();
+            Require(otherLayout.Length == 3 && !otherLayout[0].ShowsDivider
+                && otherLayout[1].ShowsDivider && !otherLayout[2].ShowsDivider,
+                "Other 库布局菜单应在视图切换与海报形状之间画分组分隔线");
+            var otherFilter = new ButtonAutomationPeer(Get<Button>(other, "FilterButton"));
+            ((IInvokeProvider)otherFilter.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => other.ViewModel.FnNasFilterOpen && !other.ViewModel.FnNasFilterLoading
+                && other.ViewModel.FnNasFilterRows.Count > 0);
+            Require(string.Join(',', other.ViewModel.FnNasFilterRows.Select(row => row.Label))
+                == "分辨率,视频动态范围,音频规格,是否已观看",
+                $"「其他」库筛选行不应包含匹配状态，实际 {string.Join(',', other.ViewModel.FnNasFilterRows.Select(row => row.Label))}");
+            other.ViewModel.CloseFnNasFilter();
             other.ViewModel.ChooseFnNasView(LibraryView.List);
             await UntilAsync(() => other.ViewModel.IsReady && !other.ViewModel.Busy);
             await VerifyFnNasListLayoutAsync(other, "other");

@@ -51,6 +51,36 @@ internal static class MoviePilotSubscriptionTests
             Assert.Equal("DELETE", transport.Only("subscribe/history/12").Method);
         });
 
+        Test("MoviePilot 写入防重：同号历史、订阅墙和当前订阅分别处理，核对不重发", () =>
+        {
+            const string history = "subscribe/history/12";
+            const string wall = "subscribe/refresh?type=";
+            const string status = "subscribe/status/12";
+            using var transport = Transport()
+                .Answer(history, """{"success":true,"data":{"status":"deleted"}}""")
+                .Answer(wall, """{"success":true}""")
+                .Sequence(status, (HttpStatusCode.OK, """{"success":false}"""), (HttpStatusCode.OK, """{"success":true}"""));
+            using var service = Service(transport);
+            var item = Read(service);
+            void Pause() => service.ManageSubscriptionAsync(item, MoviePilotSubscriptionAction.Pause, default).GetAwaiter().GetResult();
+            Assert.Throws<MoviePilotOperationUncertainException>(Pause);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                service.DeleteSubscriptionHistoryAsync(item, default).GetAwaiter().GetResult();
+                service.RefreshSubscriptionsAsync(true, default).GetAwaiter().GetResult();
+                Assert.Throws<MoviePilotOperationBlockedException>(Pause);
+            }
+            Assert.Equal(2, transport.Count(history));
+            Assert.Equal(2, transport.Count(wall));
+            Assert.Equal(1, transport.Count(status));
+            var before = transport.Total;
+            service.ConfirmSubscriptionReviewed(item);
+            Assert.Equal(before, transport.Total);
+            Pause();
+            Assert.Equal(2, transport.Count(status));
+            Assert.False(service.SubscriptionNeedsReview(item));
+        });
+
         Test("MoviePilot 订阅封面：更新相对时间与缺失值", () =>
         {
             var now = DateTimeOffset.Parse("2026-11-09T12:00:00+08:00");

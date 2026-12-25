@@ -10,6 +10,55 @@ internal static class DetailHeroCacheTests
 {
     internal static void Register()
     {
+        Test("实际WinRT：零模糊不复制整图，两种非零滤镜仍隔离原图，BMP交接逐像素相符", async () =>
+        {
+            using var ui = new TestUiContext();
+            BitmapImage.ExpectedThread = ui.ThreadId;
+            BitmapImage.Source = null;
+            await ui.Run(async () =>
+            {
+                const int width = 127, height = 73;
+                var bytes = new byte[width * height * 4];
+                new Random(62205).NextBytes(bytes);
+                for (int i = 3; i < bytes.Length; i += 4) bytes[i] = 255;
+                var original = bytes.ToArray();
+                var source = new HeroPictureLoader.HeroPixels(bytes, width, height);
+                foreach (var (radius, gaussian) in new[] { (0, false), (0, true), (6, false), (12, true) })
+                {
+                    var expected = original.ToArray();
+                    if (gaussian) GaussianBackdrop.Apply(expected, width, height, radius);
+                    else BackdropBlur.BoxBlur(expected, width, height, radius);
+                    using var timing = new BrowseTimingCapture();
+                    var picture = await HeroPictureLoader.RenderAsync(source, radius, default, Momoka.Diagnostics.NavigationTiming.Capture(), gaussian);
+                    Assert.Equal(width, picture!.DecodePixelWidth);
+                    Assert.Equal(DecodePixelType.Physical, picture.DecodePixelType);
+                    timing.RequireSpan("hero-copy", radius == 0 ? 0 : bytes.Length);
+                    timing.RequireSpan("hero-blur", radius);
+                    timing.RequireSpan("hero-xaml", width * height);
+                    Assert.True(bytes.AsSpan().SequenceEqual(original));
+                    var captured = await HeroPictureLoader.DecodePixelsAsync(picture.Bytes, width, default, timing: null);
+                    Assert.Equal((width, height), (captured!.Width, captured.Height));
+                    Assert.True(expected.AsSpan().SequenceEqual(captured.Pixels));
+                }
+            });
+        });
+        Test("实际WinRT：原图交接保留坏尺寸检查，预取消和交接中途取消均不返回位图", async () =>
+        {
+            using var ui = new TestUiContext();
+            BitmapImage.ExpectedThread = ui.ThreadId;
+            using var cancellation = new CancellationTokenSource();
+            await ui.Run(async () =>
+            {
+                var source = new HeroPictureLoader.HeroPixels(new byte[64], 4, 4);
+                var bad = source with { Width = 5 };
+                Assert.True(await Failure(HeroPictureLoader.RenderAsync(bad, 0, default)) is ArgumentException);
+                await Cancelled(HeroPictureLoader.RenderAsync(source, 0, new CancellationToken(true)));
+                BitmapImage.Source = _ => { cancellation.Cancel(); return Task.CompletedTask; };
+                try { await Cancelled(HeroPictureLoader.RenderAsync(source, 0, cancellation.Token)); }
+                finally { BitmapImage.Source = null; }
+                Assert.NotNull(await HeroPictureLoader.RenderAsync(source, 0, default));
+            });
+        });
         Test("实际WinRT：轮播与详情缩放像素一致，仅整宽扩边，仅详情记录头图阶段", async () =>
         {
             using var timing = new BrowseTimingCapture();

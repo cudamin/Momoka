@@ -79,6 +79,7 @@
     <Compile Remove="ShellNavigationProbe.Diagnostics.cs" />
     <Compile Remove="ShellNavigationProbe.DiagnosticsTitle.cs" />
     <Compile Remove="ShellNavigationProbe.DialogDismiss.cs" />
+    <Compile Remove="ShellNavigationProbe.EmbyCardMenu.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeBand.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeDelete.cs" />
     <Compile Remove="ShellNavigationProbe.EpisodeDeleteAcceptance.cs" />
@@ -92,10 +93,12 @@
     <Compile Remove="ShellNavigationProbe.FnNasEpisodeCount.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasHome.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasLibrary.cs" />
+    <Compile Remove="ShellNavigationProbe.FnNasMenu.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasMixed.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSettings.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSubtitles.cs" />
+    <Compile Remove="ShellNavigationProbe.FnNasToolbar.cs" />
     <Compile Remove="ShellNavigationProbe.Foundation.cs" />
     <Compile Remove="ShellNavigationProbe.HdrPlayback.cs" />
     <Compile Remove="ShellNavigationProbe.HdrSettings.cs" />
@@ -107,6 +110,7 @@
     <Compile Remove="ShellNavigationProbe.HomeHeader.cs" />
     <Compile Remove="ShellNavigationProbe.HomeHeaderChrome.cs" />
     <Compile Remove="ShellNavigationProbe.HomeLibraryReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.HomeLifetime.cs" />
     <Compile Remove="ShellNavigationProbe.HomeMoviePilotLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.HomeOrder.cs" />
     <Compile Remove="ShellNavigationProbe.HomeReplies.cs" />
@@ -122,11 +126,17 @@
     <Compile Remove="ShellNavigationProbe.InputThemeFixture.cs" />
     <Compile Remove="ShellNavigationProbe.Inspect.cs" />
     <Compile Remove="ShellNavigationProbe.Integration.cs" />
+    <Compile Remove="ShellNavigationProbe.JellyfinCardMenu.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinDialogs.cs" />
+    <Compile Remove="ShellNavigationProbe.JellyfinFilterPanel.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLatest.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinUpload.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardJourney.cs" />
+    <Compile Remove="ShellNavigationProbe.Journey.cs" />
+    <Compile Remove="ShellNavigationProbe.HomeStartup.cs" />
+    <Compile Remove="ShellNavigationProbe.Lifetime.cs" />
+    <Compile Remove="ScrollProbeResources.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardJourneyFixture.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardManualPrompt.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryBatch.cs" />
@@ -187,6 +197,7 @@
     <Compile Remove="ShellNavigationProbe.PlayerSkip.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSpeed.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerTransport.cs" />
+    <Compile Remove="ShellNavigationProbe.PlexMenu.cs" />
     <Compile Remove="ShellNavigationProbe.PlexState.cs" />
     <Compile Remove="ShellNavigationProbe.PreviewHeading.cs" />
     <Compile Remove="ShellNavigationProbe.ProbeAssets.cs" />
@@ -252,6 +263,7 @@
     <Compile Remove="ShellSelfCheck.Settings.cs" />
     <Compile Remove="ShellSelfCheck.Theme.cs" />
     <Compile Remove="StandalonePlaybackProbe.cs" />
+    <Compile Remove="JourneyProbeFrames.cs" />
     <Compile Remove="StoreDetailProbeEvidence.cs" />
     <Compile Remove="StoreDetailTailProbeEvidence.cs" />
     <Compile Remove="StoreTrailerScrollProbeEvidence.cs" />
@@ -259,6 +271,7 @@
     <Compile Remove="ViewModels\PlayerViewModel.SelfCheck.Transport.cs" />
     <Compile Remove="ViewModels\SettingsViewModel.Probe.cs" />
     <Compile Remove="Views\DetailPage.SelfCheck.cs" />
+    <Compile Remove="Views\TitleSearchTransition.Probe.cs" />
     <Compile Remove="Views\PlayerPage.MotionProbe.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Access.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Chrome.cs" />

@@ -20,7 +20,7 @@ public sealed partial class MoviePilotService
 {
     private static string SubtitleKey(MoviePilotSubtitle subtitle) => OperationKey(subtitle.Media.ConnectionStamp, "subtitle",
         MoviePilotSubscription.Text(subtitle.Data, "site"), MoviePilotSubscription.Text(subtitle.Data, "enclosure"));
-    public MoviePilotOperationState SubtitleState(MoviePilotSubtitle subtitle) => OperationState(SubtitleKey(subtitle));
+    public MoviePilotOperationState SubtitleState(MoviePilotSubtitle subtitle) => _writes.State(SubtitleKey(subtitle));
 
     public async Task<IReadOnlyList<MoviePilotSubtitle>> SearchSubtitlesAsync(MoviePilotMedia media, MoviePilotSiteSelection? sites,
         int? episode, CancellationToken cancellationToken, IProgress<MoviePilotSearchProgress>? progress = null)
@@ -50,7 +50,7 @@ public sealed partial class MoviePilotService
     {
         var identity = RequireResultConnection(subtitle.Media.ConnectionStamp);
         var body = new { subtitle_in = subtitle.Data, media_source = subtitle.Media.MediaSource, media_id = subtitle.Media.MediaId, save_path = string.IsNullOrWhiteSpace(path) ? null : path.Trim() };
-        var result = await WriteAsync(identity, [SubtitleKey(subtitle)], (address, token, client) =>
+        var result = await _writes.SubmitAsync(identity, [SubtitleKey(subtitle)], (address, token, client) =>
             client.PostAsync(address, token, "download/subtitle", body, cancellationToken), cancellationToken).ConfigureAwait(false);
         return MoviePilotSubscription.Member(result, "files") is { ValueKind: JsonValueKind.Array } files ? files.GetArrayLength() : 0;
     }
