@@ -107,6 +107,7 @@
     <Compile Remove="ShellNavigationProbe.HomeHeader.cs" />
     <Compile Remove="ShellNavigationProbe.HomeHeaderChrome.cs" />
     <Compile Remove="ShellNavigationProbe.HomeLibraryReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.HomeLifetime.cs" />
     <Compile Remove="ShellNavigationProbe.HomeMoviePilotLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.HomeOrder.cs" />
     <Compile Remove="ShellNavigationProbe.HomeReplies.cs" />

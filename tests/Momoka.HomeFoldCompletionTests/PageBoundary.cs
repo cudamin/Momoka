@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.ViewModels
 {
     internal sealed class CardShelf
     {
@@ -17,10 +17,18 @@ namespace Momoka.Shell.Views
         internal double RowHeight { get; set; } = 180;
         internal bool OnScrim { get; set; }
     }
+}
+
+namespace Momoka.Shell.Presentation
+{
     internal sealed class MoviePilotHomeRow
     {
         internal double RowHeight { get; set; }
     }
+}
+
+namespace Momoka.Shell.Views
+{
     internal sealed class ShelfStrip : FrameworkElement
     {
         internal List<PosterCard> RealizedCards { get; } = [];
@@ -237,6 +245,8 @@ namespace Momoka.Shell.Views
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryEntriesChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryCoverChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeDragPagingChanged;
+        internal static event Action<Momoka.Configuration.UiSettings>? EmbyRealtimeChanged;
+        internal static int RealtimeSubscribers => EmbyRealtimeChanged?.GetInvocationList().Length ?? 0;
         internal static event Action<Momoka.Configuration.UiSettings>? AppearanceChanged;
         internal static int HomeLibraryCoverSubscribers => HomeLibraryCoverChanged?.GetInvocationList().Length ?? 0;
         internal static void NotifyHomeLibraryEntries(Momoka.Configuration.UiSettings ui) => HomeLibraryEntriesChanged?.Invoke(ui);
@@ -366,6 +376,8 @@ namespace Momoka.Shell.Views
         private void OnHomeLibraryCoverChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeDragPagingPreferences() => ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;
         private void OnHomeDragPagingChanged(Momoka.Configuration.UiSettings ui) { }
+        internal void UseRealtimePreferences() => ShellPrefs.EmbyRealtimeChanged += OnEmbyRealtimeChanged;
+        private void OnEmbyRealtimeChanged(Momoka.Configuration.UiSettings ui) { }
         internal static Storyboard BoardOf(HomeFoldMotion motion) =>
             (Storyboard)(typeof(HomeFoldMotion).GetField("_board", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(motion) ?? throw new InvalidOperationException("Missing production storyboard"));

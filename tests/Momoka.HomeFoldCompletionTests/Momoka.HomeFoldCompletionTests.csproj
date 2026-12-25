@@ -16,6 +16,8 @@
         <None Include="..\..\src\Momoka.Shell\Views\HomePage.xaml.cs" Link="ProductionSources\HomePage.xaml.cs" CopyToOutputDirectory="PreserveNewest" />
         <None Include="..\..\src\Momoka.Shell\Views\PosterCard.xaml.cs" Link="ProductionSources\PosterCard.xaml.cs" CopyToOutputDirectory="PreserveNewest" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomeFoldMotion.cs" Link="Production\HomeFoldMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\BrowseCacheWatch.cs" Link="Production\BrowseCacheWatch.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\HomeRowTemplates.cs" Link="Production\HomeRowTemplates.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Carousel.cs" Link="Production\HomePage.Carousel.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StorePageLayout.cs" Link="Production\StorePageLayout.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Header.cs" Link="Production\HomePage.Header.cs" />
@@ -65,7 +67,7 @@
                     between(page, "    internal void PreparePlaybackReturn()", "\n    /// <summary>\n    /// The rows the page actually drew") +
                     between(page, "    private static long Now =>", "\n    /// <summary>\n    /// 元素顶边在「滚回顶上」") +
                     between(page, "    private double ViewportTopAtScrollZero", "\n    /// <summary>\n    /// 自检：轮播这条带的高度") +
-                    between(page, "    public void Release()", "\n    /// <summary>\n    /// 设置里主页那一组改了") +
+                    between(page, "    private void ClearShelves()", "\n    /// <summary>\n    /// 设置里主页那一组改了") +
                     "\n}\n";
                 var banner = File.ReadAllText(BannerSource).Replace("\r\n", "\n");
                 var countdown = File.ReadAllText(CountdownSource).Replace("\r\n", "\n");
@@ -131,5 +133,9 @@
     </Target>
   <ItemGroup>
     <Using Include="Momoka.Shell.Presentation" />
+    <Using Include="Momoka.Shell.ViewModels" />
+    <Using Include="Microsoft.UI.Xaml" />
+    <Using Include="Microsoft.UI.Xaml.Controls" />
+    <Using Include="Microsoft.UI.Xaml.Navigation" />
   </ItemGroup>
 </Project>

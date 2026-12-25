@@ -67,6 +67,7 @@ public sealed partial class HomePage : Page, IShellContent
     private bool _entranceSuppressed;
     private int _navigation;
     private bool _released;
+    private readonly BrowseCacheWatch _cacheWatch = new();
 
     /// <summary>
     /// Resolved on navigation, for the card menus. The page needs it for nothing else — every request
@@ -239,6 +240,7 @@ public sealed partial class HomePage : Page, IShellContent
         {
             if (_carouselLayoutRoot is { } root) root.Changed -= OnCarouselWindowLayoutChanged;
             _carouselLayoutRoot = null;
+            if (_released) _cacheWatch.OnUnloaded(this, ClearShelves);
         };
     }
 
@@ -1303,6 +1305,7 @@ public sealed partial class HomePage : Page, IShellContent
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _cacheWatch.Stop();
 
         if (e.Parameter is not HomeRequest request)
         {
@@ -1410,6 +1413,19 @@ public sealed partial class HomePage : Page, IShellContent
         }
         // Cached empty slides need not raise SlideChanged again on return.
         ResetHeaderScroll();
+    }
+
+    private void ClearShelves()
+    {
+        ShelfRepeater.ItemsSource = null;
+        // 两种行模板在实例化后关联所属页面，选择器继续持有它们会留住整棵可视树。
+        if (ShelfRepeater.ItemTemplate is HomeRowTemplates templates)
+        {
+            templates.Library = null;
+            templates.Subscription = null;
+            // ItemsRepeater 不接受空选择器。断源后用空模板解除对本页选择器的引用。
+            ShelfRepeater.ItemTemplate = new DataTemplate();
+        }
     }
 
     public void Release()
