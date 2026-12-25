@@ -357,6 +357,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
     private readonly List<MoviePilotSearchPage> _nextPages = [];
     private MoviePilotDetailSearch? _resourceSearch;
     private string _resourceConnection = "";
+    private EventHandler? _availabilityChanged;
     private CancellationTokenSource? _recommendation;
     private int _recommendationGeneration;
     private int _resultsGeneration;
@@ -419,14 +420,15 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
     public Visibility SubtitlesVisibility => Show(_options?.Subtitles == true);
     public Visibility TorrentsVisibility => Show(_options?.Subtitles != true);
 
-    internal void Attach(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
+    internal void Attach(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher,
+        MoviePilotMediaSearchOptions? options = null, Action<Action>? dispatch = null)
     {
         CancelRecommendation();
         _searchGeneration++;
         _resultsGeneration++;
-        if (Service is { } previous) previous.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
+        StopObservingAvailability();
         AttachResources(service, launcher);
-        service.AvailabilityChanged += OnRecommendationAvailabilityChanged;
+        ObserveAvailability(service, dispatch);
         _media = media;
         _options = options;
         Subtitles.Clear();
@@ -444,12 +446,13 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         _searchGeneration++;
         _resultsGeneration++;
         base.Cancel();
+        ClearNotice();
         IsReady = true;
         SearchDiagnostics.Clear();
         ClearResourcePages();
         Browser.SetResults([]);
         Subtitles.Clear();
-        EmptyNotice = "选择搜索站点后，点击“搜索资源”开始";
+        EmptyNotice = UiText.Translate("选择搜索站点后，点击“搜索资源”开始");
         ShowEmptyNotice = true;
     }
 
@@ -477,7 +480,8 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
             if (!IsCurrent(token)) return;
             if (!SearchSites.HasSelection)
             {
-                EmptyNotice = "请先选择搜索站点，或使用 MoviePilot 默认站点";
+                EmptyNotice = SearchSites.HasPendingSelection && SearchSites.NoticeOpen
+                    ? UiText.Translate("读取搜索站点失败，点击“搜索资源”重试") : SearchSites.MissingSelectionPrompt;
                 ShowEmptyNotice = true;
                 EndLoad(token);
                 return;
@@ -488,7 +492,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
                 var subtitles = await Service.SearchSubtitlesAsync(_media, SearchSites.Selection, _options.Episode, token, progress);
                 if (!IsCurrent(token)) return;
                 foreach (var subtitle in subtitles) Subtitles.Add(new(subtitle, DownloadSubtitleAsync, Service.SubtitleState(subtitle)));
-                EmptyNotice = "没有找到字幕"; ShowEmptyNotice = subtitles.Count == 0; EndLoad(token); return;
+                EmptyNotice = UiText.Translate("没有找到字幕"); ShowEmptyNotice = subtitles.Count == 0; EndLoad(token); return;
             }
             var search = new MoviePilotDetailSearch(media, _options ?? new(), SearchSites.Selection);
             var page = await service.SearchDetailResourcesAsync(search, token, progress).ConfigureAwait(true);
@@ -504,7 +508,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
             _resultsGeneration++;
             RaiseRecommendationProperties();
 
-            EmptyNotice = "没找到可下载的资源，换个别的片或稍后再试";
+            EmptyNotice = UiText.Translate("没找到可下载的资源，换个别的片或稍后再试");
             ShowEmptyNotice = found.Count == 0;
             EndLoad(token);
         }
@@ -517,7 +521,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
             if (!IsCurrent(token)) return;
 
             Log.Warn(Category, $"搜《{_media.Title}》资源失败", error);
-            Report("搜索资源失败", error);
+            Report(UiText.Translate("搜索资源失败"), error);
             Browser.SetResults([]);
             ShowEmptyNotice = false;
             EndLoad(token);
@@ -736,11 +740,34 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
             or nameof(MoviePilotResourceBrowserViewModel.RecommendedOnly)) RaiseRecommendationProperties();
     }
 
-    private void OnRecommendationAvailabilityChanged(object? sender, EventArgs e)
+    private void ObserveAvailability(MoviePilotService service, Action<Action>? dispatch)
     {
-        if (Service is not { Available: true } service || !TryGetVisibleRecommendationIndices(out _, out var stamp)
-            || !service.IsCurrentConnection(stamp)) CancelRecommendation();
-        RaiseRecommendationProperties();
+        void Changed(object? sender, EventArgs e)
+        {
+            // 先记下推荐代次，避免读到断线后再把刚重连的新推荐当成旧任务。
+            var generation = Volatile.Read(ref _recommendationGeneration);
+            var available = service.Available;
+            void Apply()
+            {
+                // 关闭后可能已挂回同一个服务，排队的旧通知只属于当时的面板和推荐。
+                if (_availabilityChanged != Changed || !ReferenceEquals(sender, Service)) return;
+                if (!service.Available || (!available && generation == _recommendationGeneration)
+                    || !TryGetVisibleRecommendationIndices(out _, out var stamp) || !service.IsCurrentConnection(stamp))
+                    CancelRecommendation();
+                else RaiseRecommendationProperties();
+            }
+
+            // HTTP 失败可在后台触发。沿用本次挂接的面板队列，离页后不能借用下一次的队列。
+            if (dispatch is null) Apply(); else dispatch(Apply);
+        }
+        _availabilityChanged = Changed;
+        service.AvailabilityChanged += _availabilityChanged;
+    }
+
+    private void StopObservingAvailability()
+    {
+        if (Service is { } service && _availabilityChanged is { } changed) service.AvailabilityChanged -= changed;
+        _availabilityChanged = null;
     }
 
     private void RaiseRecommendationProperties() => AnnounceLayout(nameof(CanLoadMoreResources), nameof(RecommendationVisibility),
@@ -765,19 +792,20 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         IsReady = true;
         if (Browser.HasResults || Subtitles.Count > 0)
         {
-            Notify("搜索站点已更改", "当前结果仍是刚才那次搜索的；点“搜索资源”后才会按新站点重搜。", InfoBarSeverity.Informational);
+            Notify(UiText.Translate("搜索站点已更改"), UiText.Translate("当前结果仍是刚才那次搜索的；点“搜索资源”后才会按新站点重搜。"),
+                InfoBarSeverity.Informational);
             return;
         }
-        EmptyNotice = SearchSites.HasSelection
-            ? "搜索站点已更改，点击“搜索资源”应用"
-            : "请至少选择一个站点，或使用 MoviePilot 默认站点";
+        ClearNotice();
+        EmptyNotice = SearchSites.HasSelection || SearchSites.HasPendingSelection
+            ? UiText.Translate("搜索站点已更改，点击“搜索资源”应用") : SearchSites.MissingSelectionPrompt;
         ShowEmptyNotice = true;
     }
 
     public override void Cancel()
     {
+        StopObservingAvailability();
         CancelRecommendation();
-        if (Service is { } service) service.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
         CancelActions();
         Subtitles.Clear();
         SearchDiagnostics.Clear();
@@ -787,6 +815,8 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
 
     public override void Dispose()
     {
+        StopObservingAvailability();
+        SearchSites.Dispose();
         CancelRecommendation();
         base.Dispose();
     }

@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using static Momoka.Tests.TestHarness;
 
@@ -11,6 +13,148 @@ internal static class SearchProgressTests
 {
     internal static void Register()
     {
+        foreach (var catalogue in new[] { false, true })
+        {
+            Test("精确搜索：断线只在界面线程通知推荐状态 catalogue=" + catalogue, () =>
+            {
+                using var context = new PumpContext();
+                using var fixture = new SiteFixture();
+                using var vm = new MoviePilotResourceViewModel();
+                context.AttachPanel(vm, fixture.Service);
+                vm.PrepareSearch();
+                using var draft = vm.SearchSites.CreateDraft();
+                var ui = Environment.CurrentManagedThreadId;
+                var background = new ConcurrentQueue<string?>();
+                var updates = 0;
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (Environment.CurrentManagedThreadId != ui) background.Enqueue(e.PropertyName);
+                    if (e.PropertyName == nameof(vm.RecommendationVisibility)) updates++;
+                };
+                var pending = HoldRequest(fixture, catalogue);
+                var search = catalogue ? draft.ReloadAsync() : vm.SearchAsync();
+                Assert.False(search.IsCompleted);
+                FailRequest(pending, catalogue);
+                context.Finish(search);
+                Assert.False(fixture.Service.Available);
+                Assert.True(catalogue ? draft.NoticeOpen : vm.NoticeOpen);
+                Assert.Equal(0, background.Count);
+                Assert.Equal(1, context.Dispatched, "后台断线必须由面板提供的队列派发一次");
+                if (catalogue) Assert.Equal(1, updates, "断线只需刷新一轮宿主状态");
+            });
+
+            Test("关键词搜索：断线后复用同词面板，提示手动重试且保留成功结果 catalogue=" + catalogue, () =>
+            {
+                var language = UiText.Language;
+                try
+                {
+                    UiText.Language = catalogue ? UiLanguages.English : UiLanguages.Chinese;
+                    using var context = new PumpContext();
+                    using var fixture = new SiteFixture();
+                    if (catalogue) fixture.Service.SaveSearchSitePreference(fixture.Service.ConnectionStamp, null, false, [2]);
+                    using var vm = new MoviePilotVersionsViewModel();
+                    var cache = new MoviePilotResourceSearchCache();
+                    vm.Attach(fixture.Service, new FixtureLauncher());
+                    vm.UseCache(cache);
+                    // 与搜索页一样，连接变化先排队收起来源，恢复后复用原面板。
+                    fixture.Service.AvailabilityChanged += (_, _) => context.Post(_ =>
+                    {
+                        if (!fixture.Service.Available) vm.Cancel();
+                        else { vm.ResumeDiagnostics(); vm.SearchSites.ReloadPreference(); }
+                    }, null);
+                    var pending = HoldRequest(fixture, catalogue);
+                    var search = vm.SearchAsync("Target");
+                    Assert.False(search.IsCompleted);
+                    FailRequest(pending, catalogue);
+                    context.Finish(search);
+                    Assert.False(fixture.Service.Available);
+                    var before = fixture.Transport.Requests.Count;
+                    context.Finish(fixture.Service.RefreshAvailabilityAsync());
+                    Assert.True(fixture.Service.Available);
+                    Assert.True(vm.IsReady && vm.ShowEmptyNotice && !vm.NoticeOpen && !vm.Busy);
+                    Assert.Equal(catalogue ? "The previous search didn’t finish. Press Enter or click Search to try again."
+                        : "上次搜索没有完成，按回车或点击搜索图标重新搜索", vm.EmptyNotice);
+                    Assert.Equal(vm.EmptyNotice, cache.Match(fixture.Service.ConnectionStamp, "Target")?.EmptyNotice);
+                    Assert.Equal(before + 1, fixture.Transport.Requests.Count, "重连只检查服务可用性");
+                    fixture.Transport.PendingCatalogue = null;
+                    fixture.Transport.FailSearch = false;
+                    fixture.Transport.StreamReply = null;
+                    fixture.Transport.SearchResults = "[" + SearchSitePreferenceTests.Result("重试", "站点乙") + "]";
+                    context.Finish(vm.SearchAsync("Target"));
+                    vm.Cancel();
+                    vm.ResumeDiagnostics();
+                    vm.SearchSites.ReloadPreference();
+                    Assert.False(vm.ShowEmptyNotice || vm.NoticeOpen || vm.Busy);
+                    Assert.Equal("重试", vm.Versions.Single().Title);
+                }
+                finally { UiText.Language = language; }
+            });
+        }
+        foreach (var (term, hasResults) in new[] { ("Target", false), ("Target", true), ("Other", false) })
+        {
+            Test($"关键词搜索：取消时不借用别的页面的结果提示 {term} results={hasResults}", () =>
+            {
+                using var context = new PumpContext();
+                using var fixture = new SiteFixture();
+                var cache = new MoviePilotResourceSearchCache();
+                using var first = new MoviePilotVersionsViewModel();
+                first.Attach(fixture.Service, new FixtureLauncher());
+                first.UseCache(cache);
+                var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+                fixture.Transport.StreamReply = (_, _) => pending.Task;
+                var old = first.SearchAsync("Target");
+                Assert.True(first.Busy && !old.IsCompleted);
+                var interrupted = cache.Match(fixture.Service.ConnectionStamp, "Target")!.EmptyNotice;
+
+                using var second = new MoviePilotVersionsViewModel();
+                second.Attach(fixture.Service, new FixtureLauncher());
+                second.UseCache(cache);
+                fixture.Transport.StreamReply = null;
+                fixture.Transport.SearchResults = hasResults ? "[" + SearchSitePreferenceTests.Result("新批次", "站点乙") + "]" : "[]";
+                context.Finish(second.SearchAsync(term));
+                Assert.True(!second.Busy && !second.NoticeOpen && second.IsReady);
+                Assert.Equal(hasResults, second.Browser.HasResults);
+                var saved = cache.Match(fixture.Service.ConnectionStamp, term);
+                Assert.NotNull(saved);
+                var before = (cache.Revision, fixture.Transport.StreamReads, fixture.Transport.Requests.Count);
+
+                first.Cancel();
+                pending.SetResult(Stream("{\"type\":\"done\",\"items\":[]}"));
+                context.Finish(old);
+                first.ResumeDiagnostics();
+                first.SearchSites.ReloadPreference();
+                Assert.True(first.IsReady && !first.Busy && !first.NoticeOpen && first.ShowEmptyNotice);
+                Assert.Equal(interrupted, first.EmptyNotice);
+                Assert.True(ReferenceEquals(saved, cache.Match(fixture.Service.ConnectionStamp, term)));
+                Assert.Equal(before, (cache.Revision, fixture.Transport.StreamReads, fixture.Transport.Requests.Count));
+            });
+        }
+
+        Test("精确搜索：断线通知排队后关闭再挂接相同服务，旧回调不能更新新面板", () =>
+        {
+            using var context = new PumpContext();
+            using var fixture = new SiteFixture();
+            using var vm = new MoviePilotResourceViewModel();
+            context.AttachPanel(vm, fixture.Service);
+            using var signalled = new ManualResetEventSlim();
+            fixture.Service.AvailabilityChanged += (_, _) => signalled.Set();
+            var updates = 0;
+            vm.PropertyChanged += (_, _) => updates++;
+            using var draft = vm.SearchSites.CreateDraft();
+            var pending = HoldRequest(fixture, true);
+            var search = draft.ReloadAsync();
+            FailRequest(pending, true);
+            Assert.True(signalled.Wait(TimeSpan.FromSeconds(5)), "未收到后台断线通知");
+            Assert.Equal(0, updates, "队列尚未执行，不能在后台直接刷新绑定");
+            Assert.Equal(1, context.Dispatched, "必须先排入旧面板的断线回调");
+            vm.Cancel();
+            context.AttachPanel(vm, fixture.Service);
+            vm.PrepareSearch();
+            updates = 0;
+            context.Finish(search);
+            Assert.Equal(1, context.Delivered, "旧通知尚未出队，无法验证重新挂接后的归属");
+            Assert.Equal(0, updates);
+        });
         foreach (var precise in new[] { false, true })
         {
             Test("进度流：实际关键词/精确搜索接最终快照 precise=" + precise, () =>
@@ -177,6 +321,22 @@ internal static class SearchProgressTests
         }
     }
 
+    private static TaskCompletionSource<HttpResponseMessage> HoldRequest(SiteFixture fixture, bool catalogue)
+    {
+        var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (catalogue) fixture.Transport.PendingCatalogue = pending;
+        else
+        {
+            fixture.Transport.StreamReply = (_, _) => pending.Task;
+            fixture.Transport.FailSearch = true;
+        }
+        return pending;
+    }
+
+    private static void FailRequest(TaskCompletionSource<HttpResponseMessage> pending, bool catalogue) =>
+        pending.SetResult(new(catalogue ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NotFound)
+        { Content = new StringContent("{}") });
+
     private static HttpResponseMessage Stream(params string[] events) => new(HttpStatusCode.OK)
     { Content = new StringContent(string.Concat(events.Select(value => "data: " + value + "\n\n")), Encoding.UTF8, "text/event-stream") };
 
@@ -190,7 +350,25 @@ internal static class SearchProgressTests
     {
         private readonly SynchronizationContext? _previous = Current;
         private readonly ConcurrentQueue<Action> _queue = new();
+        private readonly int _ui = Environment.CurrentManagedThreadId;
+        private int _dispatched;
+        internal int Dispatched => Volatile.Read(ref _dispatched);
+        internal int Delivered { get; private set; }
         public PumpContext() => SetSynchronizationContext(this);
+        internal void AttachPanel(MoviePilotResourceViewModel vm, MoviePilotService service)
+        {
+            // 控件有自己的队列。即使接线时线程没有环境上下文，后台通知也必须交回此队列。
+            var previous = Current;
+            SetSynchronizationContext(null);
+            try { vm.Attach(service, ResourceFixture.Media, new FixtureLauncher(), dispatch: Run); }
+            finally { SetSynchronizationContext(previous); }
+        }
+        private void Run(Action action)
+        {
+            if (Environment.CurrentManagedThreadId == _ui) { action(); return; }
+            _queue.Enqueue(() => { Delivered++; action(); });
+            Interlocked.Increment(ref _dispatched);
+        }
         public override void Post(SendOrPostCallback d, object? state) => _queue.Enqueue(() => d(state));
         internal void Drain() { while (_queue.TryDequeue(out var action)) action(); }
         internal void Finish(Task task)
