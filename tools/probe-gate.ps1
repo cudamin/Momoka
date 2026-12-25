@@ -100,12 +100,11 @@ function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Sourc
 
 function Read-Checks([string]$JsonPath) {
     try {
-        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
+        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json -NoEnumerate
     } catch {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
-    # PowerShell 7 把 JSON 的 [] 读成 $null；空报告与「不是数组」必须分开报，
-    # 否则自测与真实运行都会把「没执行任何检查」误报成格式错误。
+    # 保留外层数组，单项分区也要能归档。不能用 @() 包住裸对象冒充数组。
     if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
     if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
@@ -128,7 +127,7 @@ function Read-Checks([string]$JsonPath) {
 function Read-Baseline([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "基线不存在：$Path" }
     try {
-        $data = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
+        $data = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json -NoEnumerate
     } catch {
         throw "基线不是合法 JSON：$Path；$($_.Exception.Message)"
     }
@@ -567,6 +566,26 @@ if ($Mode -eq 'selftest') {
     }
 
     # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
+    foreach ($singlePassed in @($true, $false)) {
+        $fixture = Write-Report "single-$singlePassed" @('独立交互') @($singlePassed)
+        $expected = [int](-not $singlePassed)
+        $receipt = Invoke-RunCase "run-single-$singlePassed" $fixture $expected $expected
+        $single = Read-Summary $receipt
+        $fixtureState = Read-Baseline (Join-Path $fixture 'logs/shell-probe.json')
+        Check ($fixtureState.Failed.Count -eq $expected -and $fixtureState.Passed.Count -eq (1 - $expected)) '单项数组基线未正确读取。'
+        Check ($single.total -eq 1 -and $single.failed -eq $expected -and $single.passed -eq (1 - $expected)) '单项检查被展开成对象或丢失结论。'
+        $null = Invoke-ProbeCase "single-$singlePassed" @('-Mode', 'analyze', '-ReportDirectory', $receipt, '-Section', 'shell') $expected
+    }
+    $singleObject = Write-Report 'single-object' @('非数组') @($true)
+    $singlePath = Join-Path $singleObject 'logs/shell-probe.json'
+    [IO.File]::WriteAllText($singlePath, '{"Name":"非数组","Passed":true,"Detail":""}', $utf8)
+    try {
+        $null = Read-Checks $singlePath
+        throw '错误接受了裸对象。'
+    } catch {
+        Check ($_.Exception.Message -like '*必须是检查数组*') '单个非数组对象必须拒绝。'
+    }
+    $cases.Add([pscustomobject]@{ name = 'single-object'; passed = $true })
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $greenRun = Invoke-RunCase 'run-green' $green 0 0
     $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0
