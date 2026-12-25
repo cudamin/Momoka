@@ -48,7 +48,7 @@ public sealed partial class ShellPage
     private const double PreviewRailGap = 8;
 
     private DispatcherQueueTimer? _previewOpenTimer;
-    private DispatcherQueueTimer? _previewCloseTimer;
+    private ViewDebounce? _previewCloseTimer;
     private SurfaceMotion? _previewMotion;
     private CancellationTokenSource? _previewLoad;
     private EmbyImageStore? _previewImages;
@@ -77,14 +77,7 @@ public sealed partial class ShellPage
         // NavigationViewItem 会处理按下事件；仍监听这一拍，在导航/捕获变化之前取消悬停。
         Sidebar.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSidebarPreviewPointerPressed), true);
 
-        _previewCloseTimer = DispatcherQueue.CreateTimer();
-        _previewCloseTimer.IsRepeating = false;
-        _previewCloseTimer.Interval = TimeSpan.FromMilliseconds(160);
-        _previewCloseTimer.Tick += (_, _) =>
-        {
-            _previewCloseTimer?.Stop();
-            HideLibraryPreview();
-        };
+        _previewCloseTimer = new ViewDebounce(DispatcherQueue, TimeSpan.FromMilliseconds(160), ClosePreviewIfAway, TimeProvider.System);
 
         // 订阅那两条是 XAML 里的常驻项，接线只做一次；库项每次重建栏时重新接（见 RebuildSidebarLibraries）。
         foreach (var item in new[] { SidebarMoviePilotMovies, SidebarMoviePilotSeries })
@@ -248,9 +241,15 @@ public sealed partial class ShellPage
 
     private void SchedulePreviewClose()
     {
-        if (!PreviewShown) return;
-        _previewCloseTimer?.Stop();
-        _previewCloseTimer?.Start();
+        if (PreviewShown) _previewCloseTimer?.Restart();
+    }
+
+    private void ClosePreviewIfAway()
+    {
+        // 指针越过栏边空隙后，进入面板的事件可能排在关闭回调之后。
+        if (!PreviewShown || TryReadPreviewPointer(LibraryPreviewPanel, out _)
+            || _previewAnchor is { } anchor && TryReadSidebarPreviewPointer(anchor, out _)) return;
+        HideLibraryPreview();
     }
 
     private async Task ShowLibraryPreviewAsync(NavigationViewItem anchor, string tag)
@@ -286,6 +285,7 @@ public sealed partial class ShellPage
     /// </summary>
     private CancellationTokenSource PresentLibraryPreview(NavigationViewItem anchor, string tag, string label)
     {
+        _previewCloseTimer?.Stop();
         _previewAnchor = anchor;
         _previewTag = tag;
         _previewLoad?.Cancel();

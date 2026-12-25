@@ -25,7 +25,8 @@ namespace Microsoft.UI.Dispatching
 {
     public sealed class DispatcherQueue
     {
-        public DispatcherQueueTimer CreateTimer() => new();
+        internal DispatcherQueueTimer? LastTimer { get; private set; }
+        public DispatcherQueueTimer CreateTimer() => LastTimer = new();
         public static DispatcherQueue? GetForCurrentThread() => new();
     }
     public sealed class DispatcherQueueTimer
@@ -35,6 +36,12 @@ namespace Microsoft.UI.Dispatching
         public bool IsRunning { get; private set; }
         public int Starts { get; private set; }
         public event Action<DispatcherQueueTimer, object>? Tick;
+        internal int Handlers => Tick?.GetInvocationList().Length ?? 0;
+        internal Action CaptureTick()
+        {
+            var handlers = Tick;
+            return () => handlers?.Invoke(this, new object());
+        }
         public void Start() { IsRunning = true; Starts++; }
         public void Stop() => IsRunning = false;
         internal void Fire() => Tick?.Invoke(this, new object());

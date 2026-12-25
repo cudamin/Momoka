@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PosterHoverDwell.cs" Link="Production/PosterHoverDwell.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/ViewDebounce.cs" Link="Production/ViewDebounce.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollGate.cs" Link="Production/HoverScrollGate.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverScrollSensor.cs" Link="Production/HoverScrollSensor.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverMask.cs" Link="Production/HoverMask.cs" />
@@ -59,7 +60,7 @@
             || probe.IndexOf(entryEnd, entryLast + entryEnd.Length, StringComparison.Ordinal) >= 0)
             throw new InvalidOperationException("Missing or ambiguous production subscription entry probe boundary");
         var generated = "// Exact production source; only monotonic clock reads use the fixture clock.\n#nullable enable\nusing Microsoft.UI.Xaml.Automation.Provider;\n" +
-            source.Replace(clock, "PreviewClock.Now") +
+            source.Replace(clock, "PreviewClock.Now").Replace("TimeProvider.System", "PreviewClock.Instance") +
             "\ninternal static class PreviewProbeContract\n{\ninternal static void Validate(Grid previewCovers)\n{\n" +
             probe.Substring(probeFirst, probeLast - probeFirst) +
             "\n}\nprivate static IEnumerable<UIElement> Descendants(UIElement root) => Momoka.Shell.Views.PreviewTree.Descendants(root);\nprivate static void Require(bool condition, string message)\n{\nif (!condition) throw new InvalidOperationException(message);\n}\n}\n" +
