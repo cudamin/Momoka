@@ -7,6 +7,18 @@ internal static class ConnectedProbeSourceTests
 {
     internal static void Register()
     {
+        Test("人物转场探针保留失败回执，早退不能替代实际启动和唯一完成", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Person.cs"));
+            var terminal = probe.IndexOf("await UntilAsync(() => receipts.Any(receipt => receipt.Terminal)", StringComparison.Ordinal);
+            var started = probe.IndexOf("Require(receipts.Any(receipt => receipt.Started && !receipt.Terminal)", StringComparison.Ordinal);
+            var complete = probe.IndexOf("receipts.Count(receipt => receipt.Terminal) == 1 && receipts.Any(receipt => receipt.Completed)", StringComparison.Ordinal);
+            var failure = probe.IndexOf("person-transition-failure.json", StringComparison.Ordinal);
+            var cleanup = probe.LastIndexOf("PersonTransition.Cancel(frame)", StringComparison.Ordinal);
+            Assert.True(terminal >= 0 && started > terminal && complete > started && failure > complete && cleanup > failure);
+            foreach (var field in new[] { "receipts,", "adopted =", "imageLoaded =", "showing =", "throw;" })
+                Assert.Contains(field, probe[failure..cleanup]);
+        });
         Test("Plex 先等实际卡片加载，再独立断言初始状态并点击已看", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlexState.cs"));
