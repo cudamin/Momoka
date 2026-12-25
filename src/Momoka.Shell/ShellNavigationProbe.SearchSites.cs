@@ -1,6 +1,7 @@
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
@@ -38,6 +39,361 @@ internal sealed partial class ShellNavigationProbe
     {
         var primary = (Button)DialogDismiss.TemplatePart(dialog, "PrimaryButton")!;
         ((IInvokeProvider)new ButtonAutomationPeer(primary).GetPattern(PatternInterface.Invoke)).Invoke();
+    }
+
+    // 仅指定的匿名目录超时一次，保持 MP 在线，供同一入口原地重试。
+    private sealed class SiteCatalogueRetryHandler(SearchProbeServer server) : DelegatingHandler(server)
+    {
+        internal string? TimeoutNextPath { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri is { Host: "moviepilot.invalid", AbsolutePath: var path } && path == TimeoutNextPath
+                && request.Method == HttpMethod.Get)
+            {
+                TimeoutNextPath = null;
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.RequestTimeout));
+            }
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    // 夹具的流式接口返回 404，随后回退到普通 GET。两次请求必须各自只带同一个完整站点编号。
+    private static bool MatchesSiteSearch(string[] requests, string route, string site, string? keyword = null, string? season = null)
+    {
+        static bool SingleValue(string path, string key, string value) => path[(path.IndexOf('?') + 1)..].Split('&')
+            .Where(part => part.StartsWith(key + "=", StringComparison.Ordinal))
+            .SequenceEqual([key + "=" + Uri.EscapeDataString(value)]);
+
+        return requests.Length == 2 && requests[0].StartsWith(route + "/stream?", StringComparison.Ordinal)
+            && requests[1].StartsWith(route + "?", StringComparison.Ordinal)
+            && requests.All(path => SingleValue(path, "sites", site) && (keyword is not null
+                ? SingleValue(path, "keyword", keyword)
+                : SingleValue(path, "media_source", "themoviedb") && SingleValue(path, "mtype", season is null ? "电影" : "电视剧")
+                    && (season is null ? !path.Contains("season=", StringComparison.Ordinal) : SingleValue(path, "season", season))));
+    }
+
+    /// <summary>订阅结果卡进入精确搜索，取消、首次确认、搜索、换站保留结果，再换片搜索。</summary>
+    private async Task ExactResourceSitesAsync()
+    {
+        const string keyword = "星光旅程";
+        var server = new SearchProbeServer
+        {
+            MediaResults = [
+                new { title = keyword, type = "电影", media_source = "themoviedb", media_id = "101", tmdb_id = 101 },
+                new { title = "星光旅程 · 归途", type = "电影", media_source = "themoviedb", media_id = "102", tmdb_id = 102 },
+                new { title = "星光旅程 · 番外", type = "电视剧", media_source = "themoviedb", media_id = "103", tmdb_id = 103, season = 2 }
+            ],
+            ResourceResults = [new { torrent_info = new
+            {
+                title = "星光旅程 2026 1080p WEB-DL H.264", site_name = "站点乙", seeders = 12, size = 2147483648
+            } }]
+        };
+        var catalogue = new SiteCatalogueRetryHandler(server);
+        using var fixture = await CreateFixture(catalogue).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
+        var log = Path.Combine(_options.Paths.LogDirectory, "search-exact-sites.txt");
+        string[] Searches() => server.Paths.Where(path => path.Contains("/search/media/", StringComparison.Ordinal)).ToArray();
+        await WithProbeFrameAsync(async frame =>
+        {
+            ThemeHost.Register(frame);
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+            await LayoutAtClientSizeAsync(page, 720, 600);
+            var input = Get<AutoSuggestBox>(page, "SearchInput");
+            Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 1;
+            await LayoutAsync(page);
+            input.Text = keyword;
+            Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
+            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 3);
+            var subscriptions = page.MoviePilotPanel!;
+            var movies = Get<ItemsView>(subscriptions, "Results");
+            var header = Get<Grid>(page, "HeaderGrid");
+            var panel = subscriptions.ResourceOverlay;
+            var vm = panel.ViewModel;
+            var picker = Get<MoviePilotSitePicker>(panel, "SearchSitePicker");
+            var choose = Get<Button>(picker, "ChooseSites");
+            var initial = UiText.Translate("选择搜索站点后，点击“搜索资源”开始");
+            var summary = UiText.Translate("已选 1 个站点");
+            static bool Shows(FrameworkElement root, string text) => Descendants(root).OfType<TextBlock>().Any(t =>
+                t.Text == text && t.Visibility == Visibility.Visible && t.ActualWidth > 0 && t.ActualHeight > 0 && !t.IsTextTrimmed);
+
+            async Task EnterAsync(string id)
+            {
+                await LayoutAsync(subscriptions);
+                var result = subscriptions.ViewModel.Results.Single(row => row.Media.MediaId == id);
+                var open = Descendants(movies).OfType<Button>().Single(b => b.Name == "SearchResources" && b.ActualWidth > 0
+                    && ReferenceEquals(b.Tag, result) && AutomationProperties.GetName(b) == result.SearchResourcesAutomationName);
+                Press(open);
+                await UntilAsync(() => panel.Visibility == Visibility.Visible && header.Visibility == Visibility.Collapsed);
+                await LayoutAsync(panel);
+                Require(Get<TextBlock>(panel, "MediaHeading").Text == result.Media.Display && Shows(panel, initial)
+                    && !vm.NoticeOpen && !Descendants(panel).OfType<InfoBar>().Any(bar => bar.IsOpen)
+                    && vm.Browser.Rows.Count == 0, "进入另一部影片时仍有旧提示、旧卡片或缺少初始说明");
+            }
+
+            static async Task SelectSiteAsync(MoviePilotSiteDialog dialog, bool replace)
+            {
+                await LayoutAsync(dialog);
+                ToggleButton Row(int id) => Descendants(dialog).OfType<ToggleButton>().Single(button =>
+                    button.Tag is MoviePilotSearchSiteRow site && site.Id == id && button.ActualWidth > 0);
+                Require(Row(2).IsChecked == replace, "取消后草稿仍保留或再次打开时丢失已确认站点");
+                Toggle(Row(2));
+                if (replace) Toggle(Row(1));
+                await UntilAsync(() => dialog.ViewModel.Selection?.Ids.SequenceEqual([replace ? 1 : 2]) == true);
+            }
+
+            async Task ChangeSiteAsync(bool cancel, bool replace = false)
+            {
+                var before = server.Paths.Count;
+                Press(choose);
+                await UntilAsync(() => picker.CurrentDialog is { IsLoaded: true, IsPrimaryButtonEnabled: true } current
+                    && current.ViewModel.Sites.Count == 3 && server.Paths.Skip(before).Any(p => p.EndsWith("/site/media/movie", StringComparison.Ordinal)));
+                var dialog = picker.CurrentDialog!;
+                await SelectSiteAsync(dialog, replace);
+                if (cancel) Press(Get<Button>(dialog, "CloseSiteDialog"));
+                else
+                {
+                    if (!replace) await SaveProbeScreenAsync("search-exact-sites-dialog-screen.png", PopupContaining(dialog));
+                    ClickDialogPrimary(dialog);
+                }
+                await UntilAsync(() => picker.CurrentDialog is null);
+                await LayoutAsync(panel);
+            }
+
+            async Task RecordAsync(string step)
+            {
+                await SaveProbeScreenAsync($"search-exact-sites-{step}-screen.png");
+                await File.AppendAllTextAsync(log, $"{step} heading={vm.Heading} sites={picker.ViewModel.Summary} searches={Searches().Length} "
+                    + $"rows={vm.Browser.Rows.Count} empty={(vm.ShowEmptyNotice ? vm.EmptyNotice : "-")} notice={(vm.NoticeOpen ? vm.NoticeMessage : "-")}\n");
+            }
+
+            async Task ClosePanelAsync()
+            {
+                Press(Get<Button>(panel, "CloseButton"));
+                await UntilAsync(() => panel.Visibility == Visibility.Collapsed && header.Visibility == Visibility.Visible);
+            }
+
+            async Task RetrySeriesAsync()
+            {
+                // 同类型换片沿用目录，换成已存偏好的电视剧才需重新核对站点编号。
+                const string cataloguePath = "/api/v1/site/media/tv";
+                const string title = "星光旅程 · 番外 S02E01 1080p";
+                server.ResourceResults = [new { torrent_info = new { title, site_name = "站点乙", size = 2147483648 } }];
+                service.SaveSearchSitePreference(service.ConnectionStamp, "电视剧", false, [2]);
+                var before = Searches();
+                await EnterAsync("103");
+                var retry = Get<Button>(panel, "RetrySearch");
+                Require(Shows(choose, summary) && !server.Paths.Contains(cataloguePath) && Searches().SequenceEqual(before),
+                    "进入剧集精确搜索时沿用了电影目录、丢失已选站点数量或提前检索");
+                catalogue.TimeoutNextPath = cataloguePath;
+                Press(retry);
+                await UntilAsync(() => catalogue.TimeoutNextPath is null && !vm.Busy);
+                await LayoutAsync(panel);
+                Require(service.Available && retry.IsEnabled && Shows(choose, summary) && vm.ShowEmptyNotice && !vm.NoticeOpen
+                    && Shows(panel, UiText.Translate("读取搜索站点失败，点击“搜索资源”重试"))
+                    && service.SearchSitePreference("电视剧").SiteIds.SequenceEqual([2]) && !server.Paths.Contains(cataloguePath)
+                    && Searches().SequenceEqual(before) && vm.Browser.Rows.Count == 0,
+                    "剧集站点目录超时后未保留原选择和重试提示，或擅自重试、提交搜索");
+                await RecordAsync("failed");
+                Press(retry);
+                await UntilAsync(() => vm.Browser.Rows.Count == 1 && !vm.Busy);
+                await LayoutAsync(panel);
+                Require(server.Paths.Count(path => path == cataloguePath) == 1 && Shows(choose, "站点乙")
+                    && MatchesSiteSearch(Searches().Skip(before.Length).ToArray(), "/api/v1/search/media/103", "2", season: "2")
+                    && vm.Browser.Rows.Single() is { Title: title, SiteName: "站点乙" } row && Shows(panel, row.DisplayTitle)
+                    && !vm.ShowEmptyNotice && !vm.NoticeOpen && !picker.ViewModel.NoticeOpen
+                    && service.SearchSitePreference("电影").SiteIds.SequenceEqual([1]) && service.SearchSitePreference().UseDefault,
+                    "重试未仅按站点乙搜索当前剧集、残留错误提示或覆盖其他类型的选择");
+                await RecordAsync("retry");
+                await ClosePanelAsync();
+            }
+
+            var topMost = _window!.TopMost;
+            try
+            {
+                _window.TopMost = true;
+                await EnterAsync("101");
+                await ChangeSiteAsync(cancel: true);
+                await RecordAsync("cancel");
+                Require(service.SearchSitePreference("电影").UseDefault && Shows(choose, UiText.Translate("默认站点"))
+                    && Shows(panel, initial) && Searches().Length == 0, "取消站点草稿后提交了选择或搜索");
+                await ChangeSiteAsync(cancel: false);
+                await RecordAsync("confirm");
+                Require(service.SearchSitePreference("电影").SiteIds.SequenceEqual([2]) && Shows(choose, "站点乙")
+                    && Shows(panel, UiText.Translate("搜索站点已更改，点击“搜索资源”应用")) && Searches().Length == 0,
+                    "首次确认后，站点摘要、空态和实际搜索范围不一致");
+                Press(Get<Button>(panel, "RetrySearch"));
+                await UntilAsync(() => vm.Browser.Rows.Count == 1 && !vm.Busy);
+                await LayoutAsync(panel);
+                var row = vm.Browser.Rows.Single();
+                var requests = Searches();
+                Require(MatchesSiteSearch(requests, "/api/v1/search/media/101", "2") && Shows(panel, row.DisplayTitle),
+                    "未按确认的站点搜索第一部影片");
+                await RecordAsync("result");
+                await ChangeSiteAsync(cancel: false, replace: true);
+                await RecordAsync("changed");
+                Require(Shows(choose, "站点甲") && service.SearchSitePreference("电影").SiteIds.SequenceEqual([1])
+                    && vm.NoticeOpen && Descendants(panel).OfType<InfoBar>().Any(bar => bar.IsOpen && bar.ActualHeight > 0
+                        && bar.Title == UiText.Translate("搜索站点已更改") && !string.IsNullOrWhiteSpace(bar.Message))
+                    && vm.Browser.Rows.Single() == row && Shows(panel, row.DisplayTitle) && Searches().SequenceEqual(requests),
+                    "换站后未保留当前卡片、缺少重搜说明或意外多发了搜索");
+                await ClosePanelAsync();
+                await EnterAsync("102");
+                await RecordAsync("reopen");
+                Require(Shows(choose, "站点甲") && Searches().SequenceEqual(requests) && service.SearchSitePreference().UseDefault
+                    && fixture.Actions.Plays == 0, "换片时丢失电影站点、污染默认站点或触发额外操作");
+                var original = server.ResourceResults;
+                const string nextTitle = "星光旅程 · 归途 2026 1080p";
+                server.ResourceResults = [new { torrent_info = new { title = nextTitle, site_name = "站点甲", size = 2147483648 } }];
+                Press(Get<Button>(panel, "RetrySearch"));
+                await UntilAsync(() => vm.Browser.Rows.Count == 1 && !vm.Busy);
+                await LayoutAsync(panel);
+                Require(MatchesSiteSearch(Searches().Skip(requests.Length).ToArray(), "/api/v1/search/media/102", "1")
+                    && vm.Browser.Rows.Single() is { Title: nextTitle, SiteName: "站点甲" } next && Shows(panel, next.DisplayTitle)
+                    && !vm.NoticeOpen && !vm.ShowEmptyNotice, "换片搜索未限定为站点甲，或仍显示上一部电影的结果");
+                await RecordAsync("reopen-result");
+                await ClosePanelAsync();
+                await RetrySeriesAsync();
+                server.ResourceResults = original;
+
+                // 同一页转到关键词搜索。模拟另一窗口改站后，此入口还没加载不限媒体类型的目录。
+                Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex = 2;
+                await UntilAsync(() => page.MoviePilotResources is { Visibility: Visibility.Visible });
+                var keywords = page.MoviePilotResources!;
+                var sites = Get<MoviePilotSitePicker>(page, "SearchSitePicker");
+                var submit = Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton");
+                string[] KeywordSearches() => server.Paths.Where(p => p.Contains("/search/title", StringComparison.Ordinal)).ToArray();
+                var changedPrompt = UiText.Translate("搜索站点已更改，按回车或点击搜索图标重新搜索");
+                service.SaveSearchSitePreference(service.ConnectionStamp, null, false, [2]);
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-keyword-sites-pending-screen.png");
+                Require(Shows(sites, summary) && Shows(keywords, changedPrompt),
+                    "关键词搜索的站点摘要与重搜提示不一致");
+                catalogue.TimeoutNextPath = "/api/v1/site/";
+                Press(submit);
+                await UntilAsync(() => catalogue.TimeoutNextPath is null && !keywords.ViewModel.Busy);
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-keyword-sites-failed-screen.png");
+                Require(Shows(sites, summary) && Shows(keywords, UiText.Translate("读取搜索站点失败，按回车或点击搜索图标重试"))
+                    && KeywordSearches().Length == 0, "目录失败后误发搜索或丢失重试提示");
+                Press(submit);
+                await UntilAsync(() => keywords.ViewModel.Versions.Count == 1 && !keywords.ViewModel.Busy);
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-keyword-sites-retry-screen.png");
+                Require(Shows(sites, "站点乙") && !keywords.ViewModel.ShowEmptyNotice
+                    && MatchesSiteSearch(KeywordSearches(), "/api/v1/search/title", "2", keyword)
+                    && service.SearchSitePreference("电影").SiteIds.SequenceEqual([1]), "关键词重试未按已存站点搜索或覆盖电影站点");
+
+                // 同词再次提交，在普通 GET 挂起后才返回 503，让页面先收起来源，再复用原面板。
+                var before = KeywordSearches().Length;
+                var pending = Pending<HttpResponseMessage>();
+                server.PendingResource = pending;
+                var unavailable = Get<StackPanel>(page, "SearchUnavailableSurface");
+                try
+                {
+                    Press(submit);
+                    await UntilAsync(() => keywords.ViewModel.Busy && KeywordSearches().Length >= before + 2);
+                    server.Offline = true;
+                    pending.SetResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+                    await UntilAsync(() => !service.Available && keywords.Visibility == Visibility.Collapsed
+                        && unavailable.Visibility == Visibility.Visible && !keywords.ViewModel.Busy);
+                    await LayoutAsync(unavailable);
+                    Require(Shows(unavailable, UiText.Translate("MoviePilot 尚未连接")), "断线未显示连接说明");
+                }
+                finally
+                {
+                    pending.TrySetCanceled();
+                    server.PendingResource = null;
+                    server.Offline = false;
+                }
+                Require(await service.RefreshAvailabilityAsync(), "匿名 MoviePilot 未恢复连接");
+                await UntilAsync(() => keywords.Visibility == Visibility.Visible && unavailable.Visibility == Visibility.Collapsed);
+                await LayoutAsync(page);
+                await SaveSettledFrameAsync(frame, "search-keyword-sites-reconnected.png");
+                var prompt = UiText.Translate("上次搜索没有完成，按回车或点击搜索图标重新搜索");
+                Require(ReferenceEquals(page.MoviePilotResources, keywords) && input.Text == keyword
+                    && Get<SearchSourceTabs>(page, "SourceTabs").SelectedIndex == 2 && Shows(sites, "站点乙")
+                    && Shows(keywords, prompt) && !keywords.ViewModel.NoticeOpen && keywords.ViewModel.Versions.Count == 0
+                    && MatchesSiteSearch(KeywordSearches().Skip(before).ToArray(), "/api/v1/search/title", "2", keyword),
+                    "重连后同词面板空白、丢失站点、保留旧结果或自动重搜");
+                await File.AppendAllTextAsync(log, $"reconnected keyword={keyword} sites={sites.ViewModel.Summary} searches={KeywordSearches().Length} empty={prompt}\n");
+                before = KeywordSearches().Length;
+                Press(submit);
+                await UntilAsync(() => keywords.ViewModel.Versions.Count == 1 && !keywords.ViewModel.Busy);
+                await LayoutAsync(keywords);
+                await SaveProbeScreenAsync("search-keyword-sites-reconnected-retry-screen.png");
+                var restored = keywords.ViewModel.Versions.Single();
+                Require(MatchesSiteSearch(KeywordSearches().Skip(before).ToArray(), "/api/v1/search/title", "2", keyword)
+                    && input.Text == keyword && Shows(sites, "站点乙") && restored.SiteName == "站点乙"
+                    && !keywords.ViewModel.ShowEmptyNotice && !keywords.ViewModel.NoticeOpen && Shows(keywords, restored.DisplayTitle)
+                    && fixture.Actions.Plays == 0, "重连后手动重试没有按原站点恢复卡片");
+                await File.AppendAllTextAsync(log, $"reconnected-retry keyword={keyword} sites={sites.ViewModel.Summary} searches={KeywordSearches().Length} "
+                    + $"rows={keywords.ViewModel.Versions.Count} title={restored.DisplayTitle}\n");
+
+                // 键入只收起上一批。弹窗选甲、点“完成”也不能把空结果写回原词。
+                const string typed = "另一段旅程";
+                var submitted = KeywordSearches();
+                input.Text = typed;
+                await page.SearchTypingAsync(typed);
+                Require(keywords.ViewModel.Versions.Count == 0 && KeywordSearches().SequenceEqual(submitted),
+                    "键入新词时没有收起原卡片或意外发起搜索");
+                try
+                {
+                    var start = server.Paths.Count;
+                    Press(Get<Button>(sites, "ChooseSites"));
+                    await UntilAsync(() => sites.CurrentDialog is { IsLoaded: true, CanConfirm: true } current
+                        && current.ViewModel.Sites.Count == 3 && server.Paths.Skip(start).Contains("/api/v1/site/"));
+                    var dialog = sites.CurrentDialog!;
+                    await SelectSiteAsync(dialog, replace: true);
+                    Press(Get<Button>(dialog, "CompleteButton"));
+                    await UntilAsync(() => sites.CurrentDialog is null);
+                }
+                finally { sites.ClosePopup(); }
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-keyword-sites-typed-screen.png");
+                Require(input.Text == typed && Shows(sites, "站点甲") && Shows(keywords, changedPrompt)
+                    && service.SearchSitePreference().SiteIds.SequenceEqual([1]) && keywords.ViewModel.Versions.Count == 0
+                    && KeywordSearches().SequenceEqual(submitted), "键入新词后点完成没有只保存站点甲");
+                await File.AppendAllTextAsync(log, $"typed keyword={input.Text} sites={sites.ViewModel.Summary} searches={KeywordSearches().Length} rows={keywords.ViewModel.Versions.Count}\n");
+
+                page.Release();
+                var returned = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services, keyword) with { SearchSource = 2 });
+                await LayoutAsync(returned);
+                var originalInput = Get<AutoSuggestBox>(returned, "SearchInput");
+                var originalSites = Get<MoviePilotSitePicker>(returned, "SearchSitePicker");
+                var originalResults = returned.MoviePilotResources ?? throw new InvalidOperationException("返回原关键词没有打开资源面板");
+                await SaveProbeScreenAsync("search-keyword-sites-restored-screen.png");
+                Require(originalInput.Text == keyword && Shows(originalSites, summary) && originalResults.Visibility == Visibility.Visible
+                    && originalResults.ViewModel.Versions.SingleOrDefault() is { SiteName: "站点乙" } cached && cached.Title == restored.Title
+                    && Shows(originalResults, restored.DisplayTitle) && Descendants(originalResults).OfType<InfoBar>().Any(bar => bar.IsOpen
+                        && bar.ActualHeight > 0 && bar.Title == UiText.Translate("搜索站点已更改") && !string.IsNullOrWhiteSpace(bar.Message))
+                    && KeywordSearches().SequenceEqual(submitted), "返回原词没有同时恢复旧站点卡片和换站提示，或自动提交了搜索");
+                await File.AppendAllTextAsync(log, $"restored keyword={originalInput.Text} sites={originalSites.ViewModel.Summary} searches={KeywordSearches().Length} "
+                    + $"rows={originalResults.ViewModel.Versions.Count} title={originalResults.ViewModel.Versions.Single().DisplayTitle}\n");
+
+                // 模拟另一窗口保存了其后停用的站点 4。此页首次读目录，不能回退到默认站点。
+                service.SaveSearchSitePreference(service.ConnectionStamp, null, false, [4]);
+                var reads = server.Paths.Count(path => path == "/api/v1/site/");
+                var resubmit = Descendants(originalInput).OfType<Button>().Single(b => b.Name == "QueryButton");
+                Press(resubmit);
+                await UntilAsync(() => server.Paths.Count(path => path == "/api/v1/site/") > reads && !originalResults.ViewModel.Busy);
+                await LayoutAsync(returned);
+                await SaveProbeScreenAsync("search-keyword-sites-unavailable-screen.png");
+                Require(Shows(originalSites, UiText.Translate("未选择站点")) && originalResults.ViewModel.ShowEmptyNotice
+                    && Shows(originalResults, UiText.Translate("所选站点暂不可用，请重新选择或使用 MoviePilot 默认站点"))
+                    && !originalResults.ViewModel.NoticeOpen && originalResults.ViewModel.Versions.Count == 0
+                    && service.SearchSitePreference().SiteIds.SequenceEqual([4]) && KeywordSearches().SequenceEqual(submitted)
+                    && fixture.Actions.Plays == 0, "所选站点停用后未说明原因，仍保留旧卡片或误发了默认搜索");
+                await File.AppendAllTextAsync(log, $"unavailable keyword={originalInput.Text} sites={originalSites.ViewModel.Summary} searches={KeywordSearches().Length} "
+                    + $"rows={originalResults.ViewModel.Versions.Count} empty={originalResults.ViewModel.EmptyNotice}\n");
+            }
+            finally
+            {
+                picker.ClosePopup();
+                _window.TopMost = topMost;
+            }
+        }, restoreWindow: true);
     }
 
     private async Task MoviePilotSearchSitesAsync()

@@ -1,5 +1,7 @@
+using System.Net;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
+using Momoka.Shell.ViewModels;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -11,6 +13,82 @@ internal static class SiteGridContractTests
 
     internal static void Register(string sourceRoot)
     {
+        Test("站点说明：关键词与精确搜索的重试入口和匿名取证路径", () => CheckSiteGuide(sourceRoot));
+        Test("站点取证：漏掉手动重试、换站后原词恢复或停用提示时拒绝通过", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+            CheckRetryEvidence(probe);
+            foreach (var step in new[] { "RecordAsync(\"failed\")", "Press(retry);", "RecordAsync(\"retry\")", "await RetrySeriesAsync();",
+                "search-keyword-sites-pending-screen.png",
+                "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png", "search-keyword-sites-reconnected.png",
+                "Press(submit);", "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
+                "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
+                "search-keyword-sites-typed-screen.png", "typed keyword=", "LibraryRequest.Search(fixture.Services, keyword)",
+                "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
+                "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
+            {
+                // 只移去最后一次提交，前面几次同名按钮操作不能替重连后的重试作证。
+                var index = probe.LastIndexOf(step, StringComparison.Ordinal);
+                Assert.True(index >= 0, step);
+                var missing = probe.Remove(index, step.Length);
+                Assert.Throws<AssertionException>(() => CheckRetryEvidence(missing), step);
+            }
+        });
+
+        foreach (var clear in new[] { false, true })
+        {
+            Test("站点网格：已读目录的同词搜索断线后" + (clear ? "尊重明确清空" : "重试沿用原站点"), () =>
+            {
+                using var fixture = new SiteFixture();
+                var service = fixture.Service;
+                var transport = fixture.Transport;
+                service.SaveSearchSitePreference(service.ConnectionStamp, null, false, [2]);
+                using var vm = new MoviePilotVersionsViewModel();
+                var cache = new MoviePilotResourceSearchCache();
+                vm.Attach(service, new FixtureLauncher());
+                vm.UseCache(cache);
+                transport.SearchResults = "[" + SearchSitePreferenceTests.Result("旧结果", "站点乙") + "]";
+                ResourceFixture.Complete(vm.SearchAsync("Target"));
+                Assert.Equal("旧结果", vm.Versions.Single().Title);
+                Assert.Equal("站点乙", vm.SearchSites.Summary);
+
+                // 服务在失败回执到达搜索面板之前通知断线。来源收起时沿用页面的取消路径。
+                service.AvailabilityChanged += (_, _) => { if (!service.Available) vm.Cancel(); };
+                transport.FailSearch = true;
+                transport.SearchFailure = HttpStatusCode.ServiceUnavailable;
+                ResourceFixture.Complete(vm.SearchAsync("Target"));
+                Assert.False(service.Available || vm.Busy || vm.NoticeOpen);
+                Assert.True(vm.ShowEmptyNotice && vm.Versions.Count == 0);
+                Assert.Contains("上次搜索没有完成", vm.EmptyNotice);
+                if (clear) service.SaveSearchSitePreference(service.ConnectionStamp, null, false, []);
+
+                transport.FailSearch = false;
+                var requests = transport.Requests.Count;
+                var streams = transport.StreamReads;
+                ResourceFixture.Complete(service.RefreshAvailabilityAsync());
+                vm.ResumeDiagnostics();
+                vm.SearchSites.ReloadPreference();
+                Assert.True(service.Available && !vm.SearchSites.UseDefault && vm.ShowEmptyNotice);
+                Assert.Equal(vm.EmptyNotice, cache.Match(service.ConnectionStamp, "Target")?.EmptyNotice);
+                Assert.Equal((requests + 1, streams), (transport.Requests.Count, transport.StreamReads), "仅检查连接");
+                Assert.Equal(clear ? "未选择站点" : "站点乙", vm.SearchSites.Summary);
+                transport.SearchResults = "[" + SearchSitePreferenceTests.Result("重试结果", "站点乙") + "]";
+                ResourceFixture.Complete(vm.SearchAsync("Target"));
+                if (clear)
+                {
+                    Assert.True(vm.ShowEmptyNotice && vm.Versions.Count == 0 && !vm.SearchSites.HasSelection);
+                    Assert.Contains("请先选择搜索站点", vm.EmptyNotice);
+                    Assert.Equal((requests + 1, streams), (transport.Requests.Count, transport.StreamReads));
+                    return;
+                }
+                Assert.Equal((requests + 2, streams + 1), (transport.Requests.Count, transport.StreamReads));
+                Assert.Contains("/search/title?keyword=Target", transport.Requests.Last());
+                Assert.Contains("sites=2", transport.Requests.Last());
+                Assert.False(vm.ShowEmptyNotice || vm.NoticeOpen);
+                Assert.Equal("重试结果", vm.Versions.Single().Title);
+            });
+        }
+
         Test("站点网格：入口是原生按钮，内容由单一ContentDialog承载", () =>
         {
             var picker = Load(sourceRoot, "Views/MoviePilotSitePicker.xaml");
@@ -248,6 +326,45 @@ internal static class SiteGridContractTests
             Assert.Equal(1, vm.Versions.Count);
             Assert.Equal(2, fixture.Transport.Requests.Count, "确认只保存，不由VM擅自发出搜索");
         });
+    }
+
+    private static void CheckSiteGuide(string root)
+    {
+        var guide = File.ReadAllText(Path.Combine(root, "docs/MoviePilot订阅.md"));
+        foreach (var step in new[] { "已保存的站点数量", "按回车或点击搜索图标重试", "点击“搜索资源”重试",
+            "不会改用默认站点", "“完成”只保存选择", "保留当前结果", "不带入上一部影片的结果和提示",
+            "重新连接后显示重试提示", "保留原关键词和站点选择" })
+            Assert.Contains(step, guide);
+
+        var verification = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
+        var probe = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+        foreach (var output in new[] { "search-exact-sites.txt", "search-exact-sites-failed-screen.png", "search-exact-sites-retry-screen.png",
+            "search-keyword-sites-pending-screen.png", "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png",
+            "search-keyword-sites-reconnected.png", "search-keyword-sites-reconnected-retry-screen.png", "`reconnected-retry`",
+            "search-keyword-sites-typed-screen.png", "search-keyword-sites-restored-screen.png", "search-keyword-sites-unavailable-screen.png" })
+            Assert.Contains(output, verification);
+        CheckRetryEvidence(probe);
+    }
+
+    private static void CheckRetryEvidence(string probe)
+    {
+        Assert.Contains("search-exact-sites.txt", probe);
+        Assert.Contains("search-exact-sites-{step}-screen.png", probe);
+        var offset = 0;
+        foreach (var step in new[] { "RecordAsync(\"failed\")", "Press(retry);", "RecordAsync(\"retry\")", "await RetrySeriesAsync();",
+            "search-keyword-sites-pending-screen.png", "Press(submit);", "search-keyword-sites-failed-screen.png",
+            "Press(submit);", "search-keyword-sites-retry-screen.png", "Press(submit);", "HttpStatusCode.ServiceUnavailable",
+            "search-keyword-sites-reconnected.png", "reconnected keyword=", "Press(submit);",
+            "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
+            "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
+            "search-keyword-sites-typed-screen.png", "typed keyword=", "LibraryRequest.Search(fixture.Services, keyword)",
+            "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
+            "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
+        {
+            var index = probe.IndexOf(step, offset, StringComparison.Ordinal);
+            Assert.True(index >= 0, "缺少站点取证步骤或顺序错误：" + step);
+            offset = index + step.Length;
+        }
     }
 
     private static void CheckGrid(XDocument dialog)
