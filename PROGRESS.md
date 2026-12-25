@@ -7,7 +7,9 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-25 聚合主页快速滚动与回顶（分支待合并）
+# 2026-12-25 聚合主页快速滚动与回顶（已合入本地 master，未推送）
+
+- 本地 master 从 `76d468cc` 快进至 `b45a460d`，包含下列五个实现与测试提交及批次记录。合并后在主树用 `dotnet run --project tests/Momoka.HomeFoldCompletionTests -c Release` 和 `dotnet run --project tests/Momoka.DetailStickyHeaderTests -c Release` 复验，分别通过 148/148 和 107/107。日志在来源工作树 `artifacts/home-scroll/merged-*.log`。按用户要求保留桌面验收入口、体验件及其所在分支工作树，待清理。
 
 - 工作树 `C:/Users/89400/.codex/worktrees/f0eb/Momoka`，分支 `codex/home-scroll-f0eb`，基线 `76d468cc`，未推送。精简发布补全服务菜单探针排除项 `a8c074ee`，滚动中结束入场、跳过无关页眉刷新和轮播测量 `958b3538`，流光忽略复用后的迟到卸载 `49e5899c`，离屏按容器取消等图并在回屏恢复 `48901633`，横排布局与往返探针 `bd8a73c5`。未到过的横排仅量首卡，浏览过的排保留当前一屏和相邻卡，因而保留的图片内存会随浏览过的排数增加。
 - 修复前在主屏用 `tools/probe-gate.ps1 -Section accounts -CopyScreenshots -Strict` 的匿名夹具复现。三个账号各五库，关闭轮播，1280×800 下 17 排，延迟最近添加图片，纵向往返 10 次跳转。`artifacts/probes/red-state-1/aggregate-home-scroll.json` 记录 244 次准备、161 次回收、10 次页眉刷新、56 次缺流光，第二次到底可见 13 张且占位为 0。未复现永久死锁。
