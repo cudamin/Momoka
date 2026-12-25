@@ -7,6 +7,38 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-25 MoviePilot 订阅详情合入本地 master（第 315 批，未销账）
+
+- 按用户要求合并 `codex/mp-subscription-design-27fe` 至本地主树。分支截至 `ca03b277`，整合主线 `efd62bb4`，原 314 与浏览性能重号，改记[待交付批次第 315 条](docs/待交付批次.md)。电影按钮和取消预读共用本次订阅索引，核对来源、编号及洗版模式，订阅刷新、选季防重和季内统计检查均保留。工作树 `27fe` 仍是本会话目录，完整原始现场仍在使用，保留分支及工作树待清理。未推送、未切换发布目录或刷新快捷方式。
+- 合并检查见主树 `artifacts/mp-detail-27fe/integration/`。首次构建时目录夹具仍有冲突且主线新测试项目缺还原文件。解决重复通知替身并还原后，`dotnet build ./Momoka.sln -c Release --no-restore` 为 0 警告、0 错误。整合代码的页面状态 53/53、剧集组播放 79/79、订阅 168/168，见 `merge-rebuild.log` 和 `merge-moviepilot-*.log`。
+- 整合后 `tools/run-regressions.ps1 -Suite` 选跑 8 套均通过。订阅身份 55/55、首页目录 89/89、订阅设置 99/99、搜索生命周期 94/94、编辑器 24/24、检查台接线 24/24、页面契约 570/570、资源浏览 321/321。增补电影换编号时重读才更新取消目标、读取失败清空目标、同号异源及剧集不串用的断言。见 `merge-suites.log` 和 `summary.json`。
+- 文档用例 21/21，链接、命令、规则、支持说明及凭据检查通过。以分支为起点检查主线迁入文件时，`alignment-audit.md` 末尾缺换行、`Momoka.DetailDeleteCommandTests.csproj` 含 BOM，两文件与主线原件逐字节相同，未改动。按实际合入主树的 52 个路径跑 `tools/check-diff.ps1 -Paths` 通过，见 `merge-docs.log` 和 `merge-changes.log`。
+- 下列为合并前分支结果。主树留档在 `artifacts/mp-detail-27fe/`，原始路径均相对于来源树。`ca03b277` 修正剧照迟到时的首屏占位，`artifacts/mp-detail/late-quality.log` 为 12/12。精简件和带探针件 `artifacts/candidates/mp-ca03b277-01/` 均已校验。主屏 `artifacts/probes/mp-recheck2/summary.json` 为 6/6，保留 99 张截图、32 个场景与 88 次程序调宽。`mp-final-cards` 为 3/3。
+- 关联分区 `artifacts/probes/mp-related4/summary.json` 为 40/43。对照 `artifacts/mp-detail/before/related/shell-probe.json` 及同包对照 `baseline-published/mp-published-before`（均为 38/40），新增「首页 MP 订阅库入口、汇总与连接恢复」在 OnCarousel 760 DIP 报库卡截断。既有两项是混排轮播阈值漂移和剧资源 TMDB 多选预览超时。`mp-final-related` 为 40/43，`mp-related2` 为 34/43。保留各轮失败，最终主线须重跑，未更新基线。
+- 共享测试四轮受占用影响，末轮 `artifacts/regressions/20261225-130934371-c45e060cea4742e4b1acf134211bba66/summary.json` 主测试 6043/6059，自检隔离 16 项失败，系统通知退出 3。该轮其余 77 套未启动。需重跑含外部 DOM 的完整回归、统一交付闸门及同提交候选验证。
+- 最后一次主屏实拖从 1408 至 1071，手动停止后清理成功。`artifacts/verification/20261225-132314-71cacabcfe7a422ca567967f0cc34cd7/logs/detail-drag.txt` 仅一个有效帧，仍需连续拖窗留证。`artifacts/mp-detail/english-02-raw/` 有 14 张宽窄英文图，旧宿主单项报告被折叠，`english-supplement-02.log` 显示拒收。双场景宿主已编译未运行。其他 DPI、跟随系统浅色、英文偏好重启、读屏与高对比待验。未用真实账号、未真实起播或写入，另按授权安排。
+
+# 2026-12-25 MoviePilot 订阅详情首屏、播放入口与季内文件统计
+
+- 详情页、电影回执保护、分季统计与实窗探针见 `349124dc`。独立页面测试原先假定入库标签的祖父节点就是标题，新增换行容器后为 51/52。改为同时核对所属季标题、两种统计与按钮位置，复验 52/52，播放分组 79/79，订阅 167/167。见 `artifacts/mp-detail/header-moviepilot-*.log`。
+- 集成回归首轮 77/79 套通过，见 `artifacts/regressions/20261225-064430874-5254fac65e2c40979985e494896f64a0/summary.json`。补回架构文档的主题资源名与宽度依据。另以 `fcb71e31` 同步主线对资源及字幕搜索权限拒绝的测试，两种搜索均不重试，319/321 到 321/321，见 `artifacts/mp-detail/forbidden-run.log`。主屏排队脚本取自主线 `b56a0345`，独立运行本树验证件。关联分区在 `queue-b-related` 仅完成 8 项，宿主窗口消失后终止本轮实例，保留失败回执。最终结果另见本树 `artifacts/mp-detail/验收报告.md`。
+- 工作树 `C:/Users/89400/.codex/worktrees/27fe/Momoka`，分支 `codex/mp-subscription-design-27fe`，从 `2732d873` 开始，以下为合并前的开发记录。`20272b98` 增加同素材对照与匿名探针。`6b968dbc` 单独补齐主页目录测试用的弹幕通知替身，`HomeDirectoryTests` 88/88，未改主页产品代码。见[待交付批次第 315 条](docs/待交付批次.md)与 [MoviePilot 订阅](docs/MoviePilot订阅.md)。以下证据默认位于 `artifacts/mp-detail/`，分别对应各轮匿名代码和产物。
+- 本树 `artifacts/mp-detail/` 下的 `before/film`、`cinema`、`compact` 和 `related-b` 各有主屏实图 `screens/logs/scene-dark-1240-screen.png`。同一部匿名剧、1240×820、100% 缩放，九版对照见 `review/options.png`。大海报版把季列表推到窗口下部，紧凑版把统计放在右侧资料区。选用海报右侧显示进度与入库统计、下方整行操作的方案。`related-b/subscription-scenes.txt` 中统计、操作和季区的上沿分别为 262、320、452 DIP。播放图标和目标文字共用一个按钮。
+- 当轮主屏检查台归档在 `artifacts/verification/20261225-030855-b94de172821b4496b0bb61075638965d/`。两次拖窗在 `logs/detail-drag.txt` 留下客户区宽 807、439 像素的两帧。窄窗选季勾选第二季后关闭，重开时只保留第一季，再取消。搜索字幕选站后关闭，第一次点文件统计未展开，重新激活后通过「更多」展开。匿名服务写入 0 次，Cleanup 成功。`19-stable-0.png` 可见季标题上沿被裁，作为修前证据。`english-green/subscription-resize.txt` 的 81 条程序调宽读数另记，524 和 528 DIP 之间操作排相差 13 DIP。
+- 分支阶段性结果见 `artifacts/mp-detail/`。订阅身份 46/46、订阅设置 92/92、页面契约 554/554、检查台接线 24/24，分别见 `empty-range-SubscriptionIdentityTests.log`、`rating-green-MoviePilotSubscribeSettingsTests.log`、`english-green-PageContractTests.log`、`blend-MoviePilotJourneyTests.log`。主屏 `moviepilot-subscription-detail` 在 `blend-a` 通过 5/5，后续 `english-green` 为 4/5，首个场景等待窗口尺寸超时。`detail-cards` 在 `layout-d` 通过 3/3。`moviepilot,moviepilot-detail-delete` 在 `related-b` 通过 40/42，改前 `before/related` 为 38/40。两次均有主页混排轮播阈值漂移、剧资源按 TMDB 筛选后多选预览超时，新增失败 0。各轮见对应目录的 `summary.json`、`shell-probe.json` 与 `screen.txt`。未用真实账号登录、起播或写服务器。
+- 主屏定位与调宽复验。`alignment-red` 复现 360 DIP 季标题上沿在 −24 DIP、526 缩到 525 DIP 时操作排跳动。`alignment-green` 通过 5/5，`subscription-resize.txt` 中 526 和 525 DIP 的操作排上沿分别为 249、250 DIP。这轮早于后续菜单与统计改动。
+- `7429eec7` 修复 Jellyfin 电影和默认组剧集按 `itemid` 定位。只允许同类服务器，须核对文件路径、媒体类型及剧集季集号。非默认组仍只认已核对作品下的唯一路径。`jellyfin-fallback/` 中 `moviepilot-episode-group-playback-fixture` 从 59/67 到 67/67，`moviepilot-subscription-fixture` 51/51，见 `red-fixture.log`、`green-fixture.log`、`green-subscriptions.log`。
+- 分支已提交 `86df5aa6`。无播放权限、离线及虚拟条目不能成为电影或单集的播放目标，也不能进入连播队列。工作树下 `work/mp-review-safety-movie/red-play.log` 与 `green-play.log` 记录同一专项从 69/79 到 79/79，140 次匿名 HTTP 请求。
+- 匿名电影与剧集通过播放命令传递正片、父级和队列时曾丢失原账号。改为绑定原账号及读取前的用户状态、权限版本，撤销账号后拒绝使用旧目标。`owner-test/red-2-fixture.log` 复现，`owner-test/green-fixture.log` 48/48。只核对匿名回调，未起播。
+- 电影在编辑器中确认取消后同步订阅按钮。点击前若其他客户端已完成操作，只刷新状态。写入后重载仍提示回执不明且不重发，见 `editor-sync/red-receipt-test.log` 和 `editor-sync/green-receipt-test.log`，搜索生命周期 69/70 到 70/70。同片换编号、同编号改洗版模式和预读期间重载的检查见工作树 `work/mp-review-safety-movie/red.log`、`green.log`，69/72 到 72/72。
+- 核对电影回执时，确认前没有编号的操作只解除电影限制，不能顺带解除重读时才出现的编号对应的管理限制。取消、离页、重载或中途切回原账号均保留限制。`review-scope-red.log` 与 `review-scope-green.log` 从 92/94 到 94/94。主屏 `closed-b/screens/logs/mp-movie-review-screen.png` 对应先取消再重开确认，匿名取消请求共一次。
+- 季内筛选结果为空时可切回“全部”。无集数范围或统计失败时收起筛选。`filters-red-SubscriptionIdentityTests.log` 复现两个空筛选问题。`filters-green-SubscriptionIdentityTests.log` 的匿名夹具在断线后尝试刷新，遇到空引用。现分别核对 HTTP 503 后撤销入口、连接有效但回包缺统计时通过“刷新文件统计”恢复原筛选，写入 0 次。`filters-b-SubscriptionIdentityTests.log` 54/54，其中统计 34 项、播放账号 2 项。同轮 `filters-green-*.log` 中订阅设置 92/92、页面契约 554/554、编辑器 24/24、搜索生命周期 70/70。
+- 电影统计缺少零号记录时曾无提示。`blank-red-SubscriptionIdentityTests.log` 复现，`blank-green-SubscriptionIdentityTests.log` 54/54。成功读到空统计显示“入库状态未知”，读取失败用通知条。主屏对照见 `closed-b/screens/logs/scene-movie-unknown-520-screen.png` 与 `scene-movie-failed-520-screen.png`。
+- `reading-a` 1/5，四项在 `ApplyBodyLayout` 遇到空引用。`reading-b.log` 和 `closed-a.log` 未取得唯一日志，`interaction-red.log` 和 `interaction-red2.log` 因单实例占用未执行。`interaction-red6` 36/42，新增搜索高亮、最窄窗集号、电影按钮和编辑器同步四项失败。`actions-green` 4/6，预告关闭高亮未恢复且电影核对超时。
+- 同一 `closed-a-bin` 验证件在主屏跑 `closed-a-cards` 通过 3/3。`closed-a-related` 40/43，两项基线失败仍在，另有按季订阅截图被其他窗口遮挡。`closed-b` 单跑详情 5/6，预告展开时入口高亮未达到预期。各轮以对应目录的 `summary.json` 和 `shell-probe.json` 为准。
+- 后续 `queue-b` 的主屏复验通过了中文菜单开合反馈、预告权限过滤、本地与远程回调、关闭时取消读取、重开后丢弃旧结果和离页后拒绝旧菜单项。`queue-b/screens/logs/scene-trailer-screen.png` 中可见预告选项及入口高亮，`scene-statistics-narrow-screen.png` 中订阅季标题与筛选器均完整可见。
+- `menu-red` 4/5，生成的英文“更多”菜单混入中文。`queue-b` 已核对七个英文菜单项的文字与顺序、续播名和未入库统计。探针仅切换 `UiText.Language`，`scene-english-360-screen.png` 中仍有中文静态控件。实际打开搜索、更多和预告菜单时用的是中文。完整英文启动与三个英文菜单的开合和高亮待验。`queue-b/subscription-resize.txt` 的中文及动态英文读数来自程序调宽，不能替代拖窗实测。
+
 # 2026-12-25 浏览性能与首页缓存回收（已合入本地 master，未推送）
 
 - 主树 `7de66110` 移除 `.agents` 下的 81 个旧镜像文件，保留 `.claude/skills`，补充忽略规则、接口文档链接和防回归检查。原先 4 个失效链接已消除。主树本轮证据根目录为 `artifacts/merge-05a6/`，清理记录见 `cleanup/`。

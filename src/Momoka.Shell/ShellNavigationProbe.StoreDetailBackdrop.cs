@@ -253,31 +253,37 @@ internal sealed partial class ShellNavigationProbe
             var text = Get<TextBlock>(page, "HeroOverviewText");
             var image = Get<Grid>(page, "StoreBackdrop");
             var tagline = media.Tagline;
-            var pushed = false;
-            foreach (var width in new[] { 1240, 1024, 760, 1024, 1240 })
+            // 无播放范围的提示独占一行。1360 时首行中线在清晰区，标题和标语换行后进入渐隐区。
+            foreach (var width in new[] { 1360, 1240, 1024, 760, 921, 922, 1024, 1360 })
             {
                 ResizeProbeClient(width, 900);
                 await UntilAsync(() => Math.Abs(media.PageWidth - width) < 1);
                 await LayoutAsync(page);
-                if (width == 1240 && !pushed)
+                if (width == 1360)
                 {
-                    pushed = true;
-                    // 2026-12-21 阈值收到图高 90% 后：1240 常态首行仍在清晰画面里，保持 520。
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
                     await SaveProbeScreenAsync("subscription-overview-beside.png");
-                    // 同窗宽补到的多行标语把剧情推入底部渐隐带后放宽，去掉后应恢复，不能只在拖窗时重算。
-                    // 图高 90% 触发线（428×0.9=385.2）比 80% 更高，6 行只把首行中线推到 377，8 行才越过触发线。
-                    media.Tagline = string.Join("\n", Enumerable.Repeat(tagline, 8));
+                    // 同窗宽改变标题、标语的行数，复核渐隐带和还原，不依赖拖动来刷新。
+                    var heading = media.Heading;
+                    var title = Get<TextBlock>(page, "MediaTitle");
+                    var longTitle = string.Concat(Enumerable.Repeat(heading, 8));
+                    server.SeriesTitle = longTitle;
+                    await media.ReloadAsync();
+                    media.Tagline = tagline + "\n" + tagline;
+                    await UntilAsync(() => title.Text == longTitle && media.Backdrop is not null);
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync("subscription-overview-below.png");
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: true);
-                    media.Tagline = tagline;
+                    server.SeriesTitle = heading;
+                    await media.ReloadAsync();
+                    await UntilAsync(() => title.Text == heading && media.Backdrop is not null);
                     await LayoutAsync(page);
                     RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
                     continue;
                 }
-                // 图高 90% 触发线下 1024 常态首行仍压在清晰画面（约图高 87%），760 窄窗也保持原宽。
-                RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
+                if (width >= 921) RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: true);
+                else Require(text.MaxWidth == 520 && text.ActualWidth is > 0 and <= 520 && text.IsTextTrimmed,
+                    $"{width} 窄窗背景被简介高度反向撑开，或丢失长文折行");
             }
             Require(server.Writes.Count == 0, "缩放订阅详情触发写入");
         }

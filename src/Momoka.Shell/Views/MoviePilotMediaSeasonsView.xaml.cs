@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -12,6 +13,9 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
     private MoviePilotSubscriptionsViewModel? _files;
     public MoviePilotMediaSeasonsView() => InitializeComponent();
     internal bool HasSubscriptionFiles => ViewModel.Seasons.Any(row => row.Files is not null);
+
+    public static Brush? StatusBrush(bool stored, bool pending) =>
+        Application.Current?.Resources[stored ? "EgAccentBrush" : pending ? "EgWarningBrush" : "EgTextDimBrush"] as Brush;
 
     public static Visibility HeadingVisibility(bool store) => store ? Visibility.Collapsed : Visibility.Visible;
     public static double HeadingSpacing(bool store) => store ? 0 : 16;
@@ -50,7 +54,17 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
             if (ViewModel.Seasons[index].Files is null) continue;
             ViewModel.Seasons[index].Expanded = true;
             if (MediaSeasonList.GetOrCreateElement(index) is FrameworkElement container)
-                container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
+            {
+                // 折叠时标题可能已经可见。按展开后的高度定位，确保统计筛选器也进入视口。
+                container.UpdateLayout();
+                container.StartBringIntoView(new BringIntoViewOptions
+                {
+                    AnimationDesired = HomeMotion.AnimationsEnabled,
+                    VerticalAlignmentRatio = 0,
+                    // 正值在季标题上方留出空隙，也避开窄窗右上角的窗口按钮。
+                    VerticalOffset = 44
+                });
+            }
             return;
         }
     }
@@ -67,6 +81,7 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
             var host = _files is not null && card is not null && !_files.Deleted && !row.IsMovie && row.Season.Number == season
                 && ViewModel.GroupId == card.Subscription.EpisodeGroup;
             row.Files = host ? _files : null;
+            UpdateFileControls(row);
             if (!host)
             {
                 row.FilesEpisodes = null;
@@ -83,6 +98,12 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
         }
     }
 
+    private static void UpdateFileControls(MoviePilotMediaSeasonRow row)
+    {
+        row.HasFileRange = row.Files?.HasFileRange == true;
+        row.FilesRetryCommand = row.Files is { CanManage: true, HasFileRange: false } files ? files.RefreshCommand : null;
+    }
+
     private void OnFilesPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (_files is null) return;
@@ -95,7 +116,11 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
         if (row is null) return;
         switch (args.PropertyName)
         {
-            case nameof(MoviePilotSubscriptionsViewModel.FileSummary): row.FilesSummary = _files.FileSummary; break;
+            case nameof(MoviePilotSubscriptionsViewModel.FileSummary):
+                row.FilesSummary = _files.FileSummary;
+                UpdateFileControls(row);
+                break;
+            case nameof(MoviePilotSubscriptionsViewModel.CanManage): UpdateFileControls(row); break;
             case nameof(MoviePilotSubscriptionsViewModel.PlaybackStatus): row.FilesPlaybackStatus = _files.PlaybackStatus; break;
             case nameof(MoviePilotSubscriptionsViewModel.FilterNotice): row.FilesEmptyNotice = _files.FilterNotice; break;
             case nameof(MoviePilotSubscriptionsViewModel.FilterIndex): row.FilesFilterIndex = _files.FilterIndex; break;
@@ -121,8 +146,20 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
     {
         if (sender is not Grid grid) return;
         var picture = (Border)grid.Children[0];
-        // 窄行缩小缩略图，文字始终在同一行；图片迟到或失败只收放 Auto 列，不留下空的上方行。
-        ResizeEpisodeArtwork(grid, picture, args.NewSize.Width);
+        // 窄行让画面与操作占第一行，片名、状态和播出日期用足第二行。
+        // 无图时仍沿用一行。图片到达、回收或失败时由行高变化重新选择。
+        var stacked = args.NewSize.Width < 320 && picture.Visibility == Visibility.Visible;
+        var text = (StackPanel)grid.Children[1];
+        if (Grid.GetRow(text) != (stacked ? 1 : 0))
+        {
+            Grid.SetRow(text, stacked ? 1 : 0);
+            Grid.SetColumn(text, stacked ? 0 : 1);
+            Grid.SetColumnSpan(text, stacked ? 3 : 1);
+            Grid.SetColumnSpan(picture, stacked ? 2 : 1);
+            grid.RowSpacing = stacked ? 8 : 0;
+            picture.Margin = stacked ? default : new Thickness(0, 0, 16, 0);
+        }
+        ResizeEpisodeArtwork(grid, picture, args.NewSize.Width, fileRow: true);
     }
 
     private void OnEpisodeSizeChanged(object sender, SizeChangedEventArgs args)
@@ -137,16 +174,17 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
     /// 等于把这一串变化原地喂回同一拍，2026-11-14 在「图片从失败恢复成功、两行同时有图」时实测打成
     /// LayoutCycle。改到下一拍执行并跳过相同尺寸，布局环就断了。
     /// </summary>
-    private static void ResizeEpisodeArtwork(Grid grid, Border picture, double rowWidth)
+    private static void ResizeEpisodeArtwork(Grid grid, Border picture, double rowWidth, bool fileRow = false)
     {
-        var width = Math.Min(144, Math.Max(0, rowWidth / 3));
+        double Fit(double room) => Math.Clamp(fileRow && room < 320 ? room - 56 : room / 3, 0, 144);
+        var width = Fit(rowWidth);
         var height = width * 9 / 16;
         if (Math.Abs(picture.Width - width) < 0.5 && Math.Abs(picture.Height - height) < 0.5) return;
         grid.DispatcherQueue.TryEnqueue(() =>
         {
             // 排队期间行宽可能已经变了（换布局模式、窗口缩放），按执行时的实际行宽算；
             // 拿排队那一刻的旧宽度写回去，缩略图会永远停在小尺寸（2026-11-15 交付实跑 760 宽复现）。
-            var actual = Math.Min(144, Math.Max(0, grid.ActualWidth / 3));
+            var actual = Fit(grid.ActualWidth);
             if (Math.Abs(picture.Width - actual) < 0.5 && Math.Abs(picture.Height - actual * 9 / 16) < 0.5) return;
             picture.Width = actual;
             picture.Height = actual * 9 / 16;

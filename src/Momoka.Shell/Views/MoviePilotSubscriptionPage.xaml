@@ -6,46 +6,41 @@
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
     <Page.Resources>
+        <!-- 播放图标和目标合为一次点击。管理操作共用一块薄底。 -->
         <Style x:Key="EgActionButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
-            <Setter Property="Padding" Value="14,0,14,2" />
+            <Setter Property="MinWidth" Value="44" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="14,0" />
         </Style>
-        <!-- 操作沿用详情页的圆角与高度，图标按动作着色，文字沿用按钮前景。 -->
-        <Style x:Key="EgAccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource EgAccentSoftBrush}" />
+        <Style x:Key="EgPlayActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="CornerRadius" Value="{StaticResource EgPickerCornerRadius}" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <Style x:Key="EgWarningActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource EgWarningSoftBrush}" />
-        </Style>
-        <!-- 操作排每颗键的「图标 + 文案」：Content 仍是那条本地化字符串（x:Uid/.Content、探针与自动化名
-             都读它），所以图标走 ContentTemplate 包一层，文案由 {Binding} 交给一个继承按钮前台的
-             TextBlock —— 禁用时它随模板一起变淡，图标保留角色色。 -->
         <DataTemplate x:Key="EgSearchActionContent">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE721;" Foreground="{ThemeResource EgAccentBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="9">
+                <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE721;" />
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                <FontIcon FontSize="{StaticResource EgEyebrowFontSize}" Glyph="&#xE70D;" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="EgSiteSearchActionContent">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE774;" />
-                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-            </StackPanel>
-        </DataTemplate>
-        <DataTemplate x:Key="EgPlayActionContent">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE768;" Foreground="{ThemeResource EgAccentBrush}" />
+                <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE774;" />
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="EgTrailerActionContent">
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE786;" />
+                <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE786;" />
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
             </StackPanel>
         </DataTemplate>
+        <DataTemplate x:Key="SearchSymbol"><FontIcon FontSize="{StaticResource EgTimelineFontSize}" Glyph="&#xE721;" /></DataTemplate>
+        <DataTemplate x:Key="SiteSymbol"><FontIcon FontSize="{StaticResource EgTimelineFontSize}" Glyph="&#xE774;" /></DataTemplate>
+        <DataTemplate x:Key="TrailerSymbol"><FontIcon FontSize="{StaticResource EgTimelineFontSize}" Glyph="&#xE786;" /></DataTemplate>
         <!-- 预告片控制排：同媒体详情页那颗 40×40 的圆形底色键（Gallery CommandBar 样例同一档尺寸）。 -->
         <Style x:Key="EgPreviewButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="40" />
@@ -56,13 +51,13 @@
             <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
         </Style>
         <DataTemplate x:Key="SubscriptionFactTemplate" x:DataType="mp:MoviePilotMediaFact">
-            <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}" Padding="14,8">
+            <Border Padding="18,6">
                 <Grid ColumnSpacing="{StaticResource EgSpaceM}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
+                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                         VerticalAlignment="Top" MaxWidth="112" TextWrapping="Wrap" />
                     <Grid Grid.Column="1" ColumnSpacing="6"
                         HorizontalAlignment="{x:Bind local:MoviePilotSubscriptionPage.FactAlignment(Cloud, ReleaseCountry), Mode=OneTime}">
@@ -76,24 +71,23 @@
                             Visibility="{x:Bind local:MoviePilotSubscriptionPage.ReleaseCountryVisibility(ReleaseCountry), Mode=OneTime}">
                             <TextBlock Text="{x:Bind ReleaseCountry}" Style="{StaticResource EgCaptionStyle}" />
                         </Border>
-                        <TextBlock Grid.Column="1" Text="{x:Bind local:MoviePilotSubscriptionPage.FactValue(Value), Mode=OneTime}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold"
+                        <TextBlock Grid.Column="1" Text="{x:Bind local:MoviePilotSubscriptionPage.FactValue(Value), Mode=OneTime}" Style="{StaticResource EgBodyStyle}"
                             HorizontalAlignment="Stretch" TextAlignment="Right" TextWrapping="Wrap" />
                     </Grid>
                 </Grid>
             </Border>
         </DataTemplate>
-        <!-- 资料卡下半段那几行订阅摘要（2026-11-17 用户令「给订阅详情页的卡片添加更多信息」）：
-             与上面那张媒体字段同一个行高、同一道分隔线，只是没有云图标与国家角标。 -->
+        <!-- 订阅摘要在作品资料下方独立分组，字段之间不画表格线。 -->
         <DataTemplate x:Key="SubscriptionSummaryFactTemplate" x:DataType="mp:MoviePilotSubscriptionFact">
-            <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}" Padding="14,8">
+            <Border Padding="18,6">
                 <Grid ColumnSpacing="{StaticResource EgSpaceM}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
+                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                         VerticalAlignment="Top" MaxWidth="112" TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="1" Text="{x:Bind Value}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold"
+                    <TextBlock Grid.Column="1" Text="{x:Bind Value}" Style="{StaticResource EgBodyStyle}"
                         HorizontalAlignment="Stretch" TextAlignment="Right" TextWrapping="Wrap" />
                 </Grid>
             </Border>
@@ -186,30 +180,23 @@
                                 Stretch="UniformToFill" AlignmentX="Right" AlignmentY="Top" />
                 </Border.Background>
             </Border>
-    <Grid x:Name="StoreBackdropAcrylic" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed">
-        <Border x:Name="StoreBackdropAcrylicFill" />
-        <Border x:Name="StoreBackdropAcrylicBottom" Height="120" VerticalAlignment="Bottom" />
-    </Grid>
+            <Grid x:Name="StoreBackdropAcrylic" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed">
+                <Border x:Name="StoreBackdropAcrylicFill">
+                    <Border x:Name="NarrowReadingTint" Background="{ThemeResource EgWindowBrush}" />
+                </Border>
+                <Border x:Name="StoreBackdropAcrylicBottom" Height="120" VerticalAlignment="Bottom" />
             </Grid>
+        </Grid>
         <Border x:Name="StoreBackdropMask" />
     </Grid>
-    <!-- 2026-11-17 用户令「复刻媒体详情页商店档的背景图渐变效果到订阅详情页」：左边一道横着的深色渐变
-         （往右散尽），上面再叠一道竖着的（顶边最浓、往下散尽）。与 DetailPage.xaml 的 StoreShade 同一支：
-         两道都用比例停点，元素跟着窗口拉高拉长时整道渐变一起拉伸；高取环境底与视口里大的那个（MinHeight）。
-         压在静图与环境底上、预告片那块之前：视频与它那排控制键不该跟着变暗。
-         颜色取固定的 0C0E11 一家（同主页大图与详情页）：高对比度那本词典里只有画刷没有颜色键，
-         渐变里写 ThemeResource 的颜色键会在运行时抛。不接指针，只当一层画。
-         2026-11-30 同媒体详情页：深色阅读底在剧照左右使用镜像渐隐，浅色使用温和的对称淡墨。
-         选择模式变化时由 PaintStoreBackdrop 重取当前有效主题；色标归 StoreBackdropBlend，
-         横向画刷由代码设置，XAML 只保留竖向初值，视频叠图按相同色标补齐端点色。 -->
-    <Grid x:Name="StoreShade"
-          Height="{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}"
-          MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}"
-          HorizontalAlignment="Stretch" VerticalAlignment="Top"
+    <!-- 横向阅读底伸到正文末尾，滚动后不会看到视口下沿。竖向压光仍只覆盖首屏和剧照。 -->
+    <Grid x:Name="StoreShade" MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}"
+          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
           IsHitTestVisible="False" Visibility="Collapsed">
-        <!-- 横向画刷在 PaintStoreBackdrop 中按有效主题设置，避免重复维护色标。 -->
         <Border x:Name="StoreShadeAcross" />
-        <Border x:Name="StoreShadeDown">
+        <Border x:Name="StoreShadeDown" VerticalAlignment="Top"
+                Height="{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}"
+                MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                     <GradientStop Offset="0" Color="#300C0E11" />
@@ -242,23 +229,19 @@
         </Button>
     </StackPanel>
         <StackPanel>
-            <!-- 剧情说明与操作排挪到封面下方、贴着内容左沿（2026-11-17 用户令「去简介两个字，剧情说明
-                 tmdb、imdb、下方的按钮移动到封面下方，向左对齐」），资料站链接跟在标语下面（同日用户令
-                 「TMDB IMDb 移到 一场生日，两个世界。 下面」）。头部不再画卡面（2026-11-14 用户令「去掉
-                 订阅详情页的卡片」）：海报与片名直接压在剧照上，评分与资料卡挪到正文右列，占商店条目页
-                 「发现更多」那一格。 -->
+            <!-- 作品身份和订阅统计共享海报右边的空间，窄窗把统计移到海报下方。 -->
             <StackPanel x:Name="HeroSection">
-            <StackPanel x:Name="HeroBlock" Padding="{x:Bind MediaViewModel.HeaderPadding, Mode=OneWay}" Spacing="12"
+            <StackPanel x:Name="HeroBlock" Margin="0,0,0,14" Padding="{x:Bind MediaViewModel.HeaderPadding, Mode=OneWay}" Spacing="12"
                 SizeChanged="OnHeroContentSizeChanged">
             <Grid x:Name="HeroRow">
-                <StackPanel x:Name="BodyPrimary" Spacing="{StaticResource EgSpaceM}" VerticalAlignment="Top">
-                <!-- 左侧封面和右侧信息分别测量，较高的一侧决定整行高度，播放键与封面底边对齐。 -->
-                <Grid x:Name="HeroGrid" ColumnSpacing="20" MaxWidth="560" HorizontalAlignment="Left">
+                <StackPanel x:Name="BodyPrimary" Spacing="14" VerticalAlignment="Top">
+                <Grid x:Name="HeroGrid" ColumnSpacing="24" RowSpacing="0" HorizontalAlignment="Left" Width="600">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="DetailPoster" Width="140" MinHeight="210" Style="{StaticResource EgFrameStyle}">
+                    <Border x:Name="DetailPoster" Width="156" Height="234" VerticalAlignment="Top" Style="{StaticResource EgFrameStyle}">
                         <Grid>
                             <local:Shimmer x:Name="DetailPosterShimmer" CornerRadius="{StaticResource EgPosterCornerRadius}"
                                 IsActive="{x:Bind MediaViewModel.PosterPending, Mode=OneWay}" />
@@ -272,47 +255,119 @@
                         </Grid>
                     </Border>
                     <Grid x:Name="HeroInfo" Grid.Column="1">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                         <StackPanel x:Name="HeroContent" Spacing="6" VerticalAlignment="Top">
-                            <Border x:Name="LibraryBadge" Background="{ThemeResource EgAccentSoftBrush}"
-                                CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="8,2" HorizontalAlignment="Left"
-                                Visibility="{x:Bind ViewModel.LibraryBadgeVisibility, Mode=OneWay}">
-                                <TextBlock Text="{x:Bind ViewModel.LibraryBadge, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                    Foreground="{ThemeResource EgAccentBrush}" />
-                            </Border>
-                            <TextBlock x:Name="MediaTitle" Text="{x:Bind MediaViewModel.Title, Mode=OneWay}" Style="{StaticResource EgOnScrimPageTitleStyle}" TextWrapping="Wrap" />
-                            <TextBlock x:Name="MediaMeta" Text="{x:Bind MediaViewModel.Meta, Mode=OneWay}" Style="{StaticResource EgOnScrimDataStyle}" TextWrapping="Wrap" />
-                            <local:WrapRow Spacing="12" RowSpacing="4">
-                                <TextBlock x:Name="MediaRating" Text="{x:Bind MediaViewModel.Rating, Mode=OneWay}"
-                                    Style="{StaticResource EgOnScrimDataStyle}" Foreground="{ThemeResource EgAccentBrush}" TextWrapping="Wrap" />
-                                <TextBlock Text="{x:Bind ViewModel.DetailStatus, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
-                                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(ViewModel.DetailStatus), Mode=OneWay}"
-                                    Foreground="{ThemeResource EgAccentBrush}" TextWrapping="Wrap" />
+                            <local:WrapRow x:Name="SubscriptionState" Spacing="10" RowSpacing="4">
+                                <Border x:Name="LibraryBadge" Background="{ThemeResource EgAccentSoftBrush}"
+                                    CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="8,3" HorizontalAlignment="Left"
+                                    Visibility="{x:Bind ViewModel.LibraryBadgeVisibility, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.LibraryBadge, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                                        FontWeight="SemiBold" Foreground="{ThemeResource EgAccentBrush}" />
+                                </Border>
+                                <Border x:Name="EmptyLibraryBadge" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="8,3"
+                                    Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
+                                    Visibility="{x:Bind ViewModel.EmptyLibraryVisibility, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.LibraryBadge, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" />
+                                </Border>
+                                <TextBlock Text="{x:Bind ViewModel.DetailSeason, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center"
+                                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(ViewModel.DetailSeason), Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind ViewModel.DetailStatus, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center"
+                                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(ViewModel.DetailStatus), Mode=OneWay}" />
                             </local:WrapRow>
-                            <TextBlock x:Name="MediaTagline" Text="{x:Bind MediaViewModel.Tagline, Mode=OneWay}"
+                            <TextBlock x:Name="MediaTitle" Text="{x:Bind MediaViewModel.Heading, Mode=OneWay}" Style="{StaticResource EgHeroTitleStyle}"
+                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind MediaViewModel.Title, Mode=OneWay}" />
+                            <local:WrapRow Spacing="14" RowSpacing="4">
+                                <TextBlock x:Name="MediaRating" Text="{x:Bind MediaViewModel.Rating, Mode=OneWay}"
+                                    Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" Foreground="{ThemeResource EgTextBrush}"
+                                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(MediaViewModel.Rating), Mode=OneWay}" />
+                                <TextBlock x:Name="MediaMeta" Text="{x:Bind MediaViewModel.HeadingMeta, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
+                            </local:WrapRow>
+                            <TextBlock x:Name="MediaTagline" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind MediaViewModel.Tagline, Mode=OneWay}" Text="{x:Bind MediaViewModel.Tagline, Mode=OneWay}"
                                 Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(MediaViewModel.Tagline), Mode=OneWay}"
-                                Style="{StaticResource EgDataStyle}" FontStyle="Italic" TextWrapping="Wrap" />
+                                Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextBrush}" TextWrapping="Wrap" />
                             <ItemsControl x:Name="MediaSourceLinks" ItemsSource="{x:Bind MediaViewModel.Links, Mode=OneWay}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="mp:MoviePilotMediaLink">
-                                    <HyperlinkButton x:Name="OpenMediaSource" Content="{x:Bind Label}" NavigateUri="{x:Bind Url}" />
+                                    <HyperlinkButton x:Name="OpenMediaSource" Padding="0,2" MinHeight="24" NavigateUri="{x:Bind Url}"
+                                        AutomationProperties.Name="{x:Bind Label}" Foreground="{ThemeResource EgTextBrush}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center" />
+                                            <Path Width="10" Height="10" VerticalAlignment="Center" StrokeThickness="1.25"
+                                                Stroke="{Binding Foreground, ElementName=OpenMediaSource}" Data="M1 9 L9 1 M2 1 H9 V8" />
+                                        </StackPanel>
+                                    </HyperlinkButton>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
-                        <Button x:Uid="MoviePilotSubscriptionPage_PlayMediaLibraryItem" x:Name="PlayMediaLibraryItem" Grid.Row="1" VerticalAlignment="Bottom" Content="播放已入库"
-                            Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgPlayActionContent}"
-                            Visibility="{x:Bind ViewModel.PlayFirstVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFirstCommand}" />
-                        <Border x:Name="EmptyLibraryBadge" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="12,6"
-                            Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgMediaActionCornerRadius}"
-                            Visibility="{x:Bind ViewModel.EmptyLibraryVisibility, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind ViewModel.LibraryBadge, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" />
-                        </Border>
+                        <ItemsControl x:Name="SummaryMetrics" ItemsSource="{x:Bind ViewModel.DetailMetrics, Mode=OneWay}" Grid.Row="1" VerticalAlignment="Bottom" Margin="0,12,0,0"
+                            Visibility="{x:Bind ViewModel.DetailMetricsVisibility, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="26" RowSpacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="mp:MoviePilotSubscriptionFact">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{x:Bind Value}" Style="{StaticResource EgSectionTitleStyle}" />
+                                        <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Grid>
                 </Grid>
-                <StackPanel x:Name="HeroOverview" VerticalAlignment="Top" Margin="0,0,0,8" Spacing="2"
+                <Grid x:Name="HeroCommands" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Button x:Name="PlayMediaLibraryItem" Margin="0,0,12,0" Style="{StaticResource EgPlayActionButtonStyle}"
+                        Visibility="{x:Bind ViewModel.PlayFirstVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFirstCommand}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.PlayFirstName, Mode=OneWay}" AutomationProperties.Name="{x:Bind ViewModel.PlayFirstName, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <Path x:Name="PlayGlyph" Width="14" Height="16" VerticalAlignment="Center"
+                                Fill="{Binding Foreground, ElementName=PlayMediaLibraryItem}"
+                                Data="M1 2.2 Q1 0.1 2.9 1.2 L12.5 6.9 Q14.3 8 12.5 9.1 L2.9 14.8 Q1 15.9 1 13.8 Z" />
+                            <TextBlock x:Name="PlayLabel" Text="{x:Bind ViewModel.PlayFirstLabel, Mode=OneWay}"
+                                VerticalAlignment="Center" FontWeight="SemiBold" />
+                            <TextBlock x:Name="CompactPlayLabel" Text="{x:Bind ViewModel.PlayFirstCompactLabel, Mode=OneWay}"
+                                VerticalAlignment="Center" FontWeight="SemiBold" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Button>
+                    <Border x:Name="ManagementBar" Grid.Column="2" IsHitTestVisible="False"
+                        CornerRadius="{StaticResource EgPickerCornerRadius}" Background="{ThemeResource EgCardFillBrush}" />
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Grid.Column="1" Content="搜索资源"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
+                        IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
+                        <Button.Flyout><MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
+                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
+                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Text="搜索字幕" Click="OnSearchSubtitles" />
+                        </MenuFlyout></Button.Flyout>
+                    </Button>
+                    <local:WrapRow x:Name="DetailActions" Grid.Column="2" Spacing="0" RowSpacing="4">
+                        <Button x:Uid="MoviePilotSubscriptionPage_SearchAniBt" x:Name="SearchAniBt" Content="搜索AniBT"
+                            Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSiteSearchActionContent}"
+                            Visibility="{x:Bind MediaViewModel.AniBtVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind MediaViewModel.CanSearchAniBt, Mode=OneWay}" Click="OnSearchAniBt" />
+                        <Button x:Name="ChooseSubscribeSeasons" ToolTipService.ToolTip="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}"
+                            Style="{StaticResource EgActionButtonStyle}"
+                            IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnChooseSeasons">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon x:Name="SubscribeHeart" FontSize="{StaticResource EgSubheadFontSize}"
+                                    Foreground="{x:Bind local:MoviePilotSubscriptionPage.SubscribeBrush(MediaViewModel.IsFullySubscribed, MediaViewModel.SeasonsVisibility), Mode=OneWay}" Glyph="{x:Bind MediaViewModel.SubscribeGlyph, Mode=OneWay}" />
+                                <TextBlock x:Name="SubscribeText" Text="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片"
+                            Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgTrailerActionContent}"
+                            Visibility="{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}" Click="OnTrailerButtonClick" />
+                        <Button x:Uid="MoviePilotSubscriptionPage_MoreActions" x:Name="MoreActions" Width="{StaticResource EgActionHeight}"
+                            Padding="0" Style="{StaticResource EgActionButtonStyle}" Click="OnMoreActions"
+                            ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">
+                            <FontIcon Glyph="&#xE712;" FontSize="{StaticResource EgTitleFontSize}" />
+                        </Button>
+                    </local:WrapRow>
+                </Grid>
+                <TextBlock x:Name="PlaybackHint" Text="{x:Bind ViewModel.PlaybackHint, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
+                    MaxWidth="520" HorizontalAlignment="Left" TextWrapping="Wrap"
+                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(ViewModel.PlaybackHint), Mode=OneWay}" />
+                <StackPanel x:Name="HeroOverview" VerticalAlignment="Top" Spacing="2"
                     Background="Transparent" BorderThickness="0" Padding="0"
                     Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(MediaViewModel.Overview), Mode=OneWay}">
                     <TextBlock x:Name="HeroOverviewText" Style="{StaticResource EgBodyStyle}"
@@ -332,49 +387,21 @@
                         Content="{x:Bind MediaViewModel.ReadMoreText, Mode=OneWay}"
                         Visibility="{x:Bind MediaViewModel.ReadMoreVisibility, Mode=OneWay}" />
                 </StackPanel>
-                <local:WrapRow x:Name="DetailActions" Spacing="8" RowSpacing="10">
-                    <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
-                        Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
-                        IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
-                        <Button.Flyout><MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Text="搜索字幕" Click="OnSearchSubtitles" />
-                        </MenuFlyout></Button.Flyout>
-                    </Button>
-                    <Button x:Uid="MoviePilotSubscriptionPage_SearchAniBt" x:Name="SearchAniBt" Content="搜索AniBT"
-                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSiteSearchActionContent}"
-                        Visibility="{x:Bind MediaViewModel.AniBtVisibility, Mode=OneWay}"
-                        IsEnabled="{x:Bind MediaViewModel.CanSearchAniBt, Mode=OneWay}" Click="OnSearchAniBt" />
-                    <Button x:Name="ChooseSubscribeSeasons" AutomationProperties.Name="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}"
-                        Style="{StaticResource EgWarningActionButtonStyle}"
-                        IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnChooseSeasons">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon x:Name="SubscribeHeart" FontSize="{StaticResource EgBodyFontSize}"
-                                Glyph="{x:Bind MediaViewModel.SubscribeGlyph, Mode=OneWay}"
-                                Foreground="{x:Bind local:MoviePilotSubscriptionPage.SubscribeBrush(MediaViewModel.IsFullySubscribed), Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片"
-                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgTrailerActionContent}"
-                        Visibility="{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}" Click="OnTrailerButtonClick" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_MoreActions" x:Name="MoreActions" Width="{StaticResource EgActionHeight}"
-                        Padding="0" CornerRadius="{StaticResource EgPrimaryActionCornerRadius}" Style="{StaticResource EgActionButtonStyle}" Click="OnMoreActions"
-                        ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">
-                        <FontIcon Glyph="&#xE712;" FontSize="{StaticResource EgTitleFontSize}" />
-                    </Button>
-                </local:WrapRow>
                 </StackPanel>
             </Grid>
             <InfoBar Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
-                Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
+                Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}">
+                <InfoBar.ActionButton>
+                    <Button x:Name="RetrySubscriptionFiles" Content="{x:Bind ViewModel.NoticeActionLabel, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.NoticeActionVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanManage, Mode=OneWay}" Command="{x:Bind ViewModel.RefreshCommand}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
 
             <InfoBar Visibility="{x:Bind MediaViewModel.NoticeVisibility, Mode=OneWay}" IsOpen="{x:Bind MediaViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind MediaViewModel.NoticeSeverity, Mode=OneWay}"
                 Title="{x:Bind MediaViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind MediaViewModel.NoticeMessage, Mode=OneWay}">
                 <InfoBar.ActionButton>
-                    <Button Content="{x:Bind MediaViewModel.NoticeActionLabel, Mode=OneWay}"
+                    <Button x:Name="MediaNoticeAction" Content="{x:Bind MediaViewModel.NoticeActionLabel, Mode=OneWay}"
                             Visibility="{x:Bind MediaViewModel.NoticeActionVisibility, Mode=OneWay}"
                             Click="OnMediaNoticeActionClick" />
                 </InfoBar.ActionButton>
@@ -387,9 +414,7 @@
             <StackPanel x:Name="BodySheet" Background="{ThemeResource EgWindowBrush}"
                 Padding="{x:Bind MediaViewModel.BodySheetPadding, Mode=OneWay}"
                 Spacing="{x:Bind MediaViewModel.BodySheetSpacing, Mode=OneWay}">
-            <!-- 正文分两列（2026-11-14 用户令「订阅页面右上角的评分卡片放到参考图片 发现更多 的那个位置」）：
-                 左列是季与三段货架，右列是评分与媒体资料卡；窄到并排不下时资料卡换到正文最上面，
-                 左列顺次下移（见 MoviePilotSubscriptionPage.ApplyBodyLayout）。 -->
+            <!-- 季列表优先。宽窗资料并排，单列时移至剧集后；电影没有剧集，资料自然平铺。 -->
             <Grid x:Name="BodyRow" SizeChanged="OnBodyRowSizeChanged" ColumnSpacing="24" RowSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -403,7 +428,7 @@
             <StackPanel x:Name="SeasonPanel" local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind MediaViewModel.SeasonsVisibility, Mode=OneWay}"
                 Style="{StaticResource EgBodyPanelStyle}" VerticalAlignment="Top">
                 <Border x:Name="SeasonPanelHeader">
-                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季" />
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季与剧集" />
                 </Border>
                 <StackPanel x:Name="SeasonPanelContent">
                     <local:MoviePilotMediaSeasonsView x:Name="MediaSeasons" />
@@ -442,37 +467,21 @@
             </StackPanel>
             </StackPanel>
             <Border x:Name="HeroFacts" Grid.Row="0" Grid.Column="1" VerticalAlignment="Top"
-                CornerRadius="{StaticResource EgCardCornerRadius}"
-                BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="{StaticResource EgCardBorderThickness}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <Border x:Name="SubscriptionRating" Padding="8,16"
-                        Visibility="{x:Bind MediaViewModel.StarsVisibility, Mode=OneWay}">
-                        <ItemsRepeater x:Name="SubscriptionStars" ItemsSource="{x:Bind MediaViewModel.Stars, Mode=OneWay}" HorizontalAlignment="Center">
-                            <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="8" /></ItemsRepeater.Layout>
-                            <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="vm:MoviePilotRatingStar">
-                                    <Grid Width="16" Height="20">
-                                        <FontIcon Glyph="&#xE734;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" Opacity="0.23" />
-                                        <Grid>
-                                            <Grid.Clip><RectangleGeometry Rect="{x:Bind local:MoviePilotSubscriptionPage.StarClip(Fill), Mode=OneTime}" /></Grid.Clip>
-                                            <FontIcon Glyph="&#xE735;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgWarningBrush}" />
-                                        </Grid>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsRepeater.ItemTemplate>
-                        </ItemsRepeater>
-                    </Border>
-                    <StackPanel x:Name="FactList" Grid.Row="1" Spacing="0">
+                CornerRadius="{StaticResource EgCardCornerRadius}" Padding="0,16"
+                Background="{ThemeResource EgCardFillBrush}">
+                <StackPanel x:Name="FactList" Spacing="8">
+                    <Grid Padding="18,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="MoviePilotSubscriptionPage_About" Text="作品资料" Style="{StaticResource EgSubheadStyle}" />
+                        <TextBlock x:Name="MediaIdentity" Grid.Column="1" Text="{x:Bind MediaViewModel.SourceIdentity, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                            TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
+                    </Grid>
                         <ItemsRepeater x:Name="MediaFacts" ItemsSource="{x:Bind MediaViewModel.Facts, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionFactTemplate}">
                             <ItemsRepeater.Layout><local:SubscriptionFactsLayout /></ItemsRepeater.Layout>
                         </ItemsRepeater>
-                        <!-- 媒体字段之后是订阅摘要（用户令 2026-11-17「给订阅详情页的卡片添加更多信息」）：
-                             纯媒体详情没有订阅时整段收起，不画小标题也不留空行。 -->
-                        <Border BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" Padding="14,10"
-                            Visibility="{x:Bind ViewModel.DetailSummaryVisibility, Mode=OneWay}">
-                            <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization4" Text="订阅" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" />
+                    <StackPanel Visibility="{x:Bind ViewModel.DetailSummaryVisibility, Mode=OneWay}" Spacing="6">
+                        <Border BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" Margin="18,4,18,0" Padding="0,14,0,0">
+                            <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization4" Text="订阅" Style="{StaticResource EgSubheadStyle}" />
                         </Border>
                         <ItemsRepeater x:Name="SubscriptionFacts" ItemsSource="{x:Bind ViewModel.DetailSummaryFacts, Mode=OneWay}"
                             ItemTemplate="{StaticResource SubscriptionSummaryFactTemplate}"
@@ -480,7 +489,7 @@
                             <ItemsRepeater.Layout><local:SubscriptionFactsLayout /></ItemsRepeater.Layout>
                         </ItemsRepeater>
                     </StackPanel>
-                </Grid>
+                </StackPanel>
             </Border>
             </Grid>
             </StackPanel>
