@@ -58,6 +58,8 @@ internal sealed partial class ShellNavigationProbe
             ? Json(new { Items = results, TotalRecordCount = results.Length }) : null);
         await WithProbeFrameAsync(async frame =>
         {
+            ThemeHost.Register(frame);
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             foreach (var width in new[] { 1040, 360 })
             {
@@ -108,6 +110,11 @@ internal sealed partial class ShellNavigationProbe
                 var categoryBox = Bounds(categoryScroll, page);
                 Require(categoryBox.Left >= -1 && categoryBox.Right <= page.ActualWidth + 1, "搜索分类滚动区域超出窗口");
                 var lastCategory = Get<SelectorBarItem>(page, "PlaylistsCategory");
+                var categoryItems = Bounds(categories, page);
+                Require(Math.Abs(categoryItems.Left + categoryItems.Width / 2 - page.ActualWidth / 2) <= 1,
+                    $"{width} 搜索结果分类与搜索框中线不一致");
+                Require(Bounds(lastCategory, categoryScroll).Right <= categoryScroll.ViewportWidth + 1,
+                    $"{width} 播放列表要先横向滚动才能看到");
                 lastCategory.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
                 await LayoutAsync(page);
                 var lastBox = Bounds(lastCategory, categoryScroll);
@@ -196,19 +203,31 @@ internal sealed partial class ShellNavigationProbe
                 if (width == 1040)
                 {
                     var themeBefore = ThemeHost.Current;
+                    var background = frame.Background;
                     try
                     {
                         foreach (var theme in UiThemes.All)
                         {
                             ThemeHost.Apply(theme);
-                            await LayoutAsync(page);
-                            Require(Colour(focusEdge.BorderBrush) == Role("EgBorderBrush") && focusEdge.BorderThickness == new Thickness(1),
-                                $"主题 {theme.Id} 搜索框出现强调色边框");
-                            RequirePill((SegmentedItem)tabs.Items[tabs.SelectedIndex], selected: true);
-                            await SaveProbeScreenAsync($"search-focus-neutral-{theme.Id}-screen.png");
+                            await CheckThemeAsync($"search-focus-neutral-{theme.Id}-screen.png");
                         }
+                        // 跟随系统只覆盖当前的深浅状态。显式浅色也要验证选中底和小字号文字。
+                        ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = ThemeHost.TransparencyEnabled });
+                        await CheckThemeAsync("search-focus-neutral-light-screen.png");
+                        Require(page.ActualTheme == ElementTheme.Light, "没有切到浅色主题");
                     }
-                    finally { ThemeHost.Apply(themeBefore); }
+                    finally { frame.Background = background; ThemeHost.Apply(themeBefore); }
+
+                    async Task CheckThemeAsync(string file)
+                    {
+                        frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+                        await LayoutAsync(page);
+                        Require(page.ActualTheme == (ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light), "搜索页未跟随当前深浅模式");
+                        Require(Colour(focusEdge.BorderBrush) == Role("EgBorderBrush") && focusEdge.BorderThickness == new Thickness(1),
+                            $"{file} 搜索框出现强调色边框");
+                        RequirePill((SegmentedItem)tabs.Items[tabs.SelectedIndex], selected: true);
+                        await SaveProbeScreenAsync(file);
+                    }
                 }
                 await SaveReturnFrameAsync(page, $"search-layout-{width}.png");
                 if (width is 1040 or 360)
@@ -219,6 +238,9 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(Get<Grid>(page, "RecentSearchSection").Visibility == Visibility.Visible, "清空后未显示最近搜索");
             await SaveReturnFrameAsync(page, "search-recent.png");
+            var clear = Get<Button>(page, "ClearRecentSearches");
+            var remove = Descendants(Get<ListView>(page, "RecentSearchList")).OfType<Button>().First(button => button.Name == "RemoveRecentSearch");
+            Require(Math.Abs(Bounds(clear, page).Right - Bounds(remove, page).Right) <= 1, "最近搜索的清除与行尾移除没有对齐");
             await SaveProbeScreenAsync("search-recent-screen-narrow.png");
             await LayoutAtWindowSizeAsync(page, 1040, 880);
             await SaveProbeScreenAsync("search-recent-screen-wide.png");
@@ -271,6 +293,10 @@ internal sealed partial class ShellNavigationProbe
                 .Where(text => text.Visibility == Visibility.Visible).Select(text => text.Text).ToArray();
             Require(topTexts.Contains("节目") && topTexts.Contains("影片"),
                 $"分组标题没有画出来：{string.Join('、', topTexts)}");
+            var heading = Descendants(list).OfType<TextBlock>().First(text => text.Text == "节目");
+            var poster = Descendants(list).OfType<PosterCard>().First(card => card.Card?.Item.Type == EmbyItemType.Series);
+            var gap = Bounds(poster, page).Top - Bounds(heading, page).Bottom;
+            Require(gap is >= 11 and <= 14, $"分组标题与海报间距 {gap:F1}，应为 12 DIP 加上布局取整");
             await SaveProbeScreenAsync("search-groups-1040-screen.png");
 
             var movie = Descendants(list).OfType<PosterCard>()
@@ -349,7 +375,10 @@ internal sealed partial class ShellNavigationProbe
             var shape = Descendants(item).OfType<Grid>().Single(node => node.Name == "PART_Root");
             Require(shape.CornerRadius == new CornerRadius(12), "来源项仍是长方形");
             if (selected)
+            {
                 Require(Colour(shape.Background) == Role("EgAccentSoftBrush"), "来源胶囊选中底色未跟随主题");
+                Require(Colour(((TextBlock)item.Content).Foreground) == Role("EgAccentHoverBrush"), "来源胶囊文字未使用可读的强调色");
+            }
         }
 
         static Rect Bounds(FrameworkElement element, UIElement relative)
@@ -530,8 +559,8 @@ internal sealed partial class ShellNavigationProbe
         var submit = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
         foreach (var width in new[] { 1040, 360 })
         {
-            var scale = _root.XamlRoot.RasterizationScale;
-            ResizeInspect((int)(width * scale), (int)(880 * scale));
+            await LayoutAtClientSizeAsync(page, width, 880);
+            await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 1 && Math.Abs(_root.ActualHeight - 880) <= 1);
             tabs.SelectedIndex = 2;
             await LayoutAsync(page);
             var resources = page.MoviePilotResources
@@ -567,10 +596,22 @@ internal sealed partial class ShellNavigationProbe
                 "搜索框、站点、搜索按钮的横向次序或窄窗可用宽度错误");
             Require(submitBox.Right <= Box(input).Right && sitesBox.Left >= Box(input).Left,
                 "站点选择没有与搜索框同行或已裁切");
-            var resourceBox = Box(Get<MoviePilotResourceBrowser>(resources, "Browser"));
+            var browser = Get<MoviePilotResourceBrowser>(resources, "Browser");
+            var list = Get<ItemsView>(browser, "ResourceList");
+            var resourceBox = Box(browser);
             Require(resourceBox.Top - Box(search).Bottom <= 16, "资源结果与搜索栏之间仍有过大空白");
+            Require(Math.Abs(page.ActualWidth - width) <= 1, $"资源搜索实际宽度 {page.ActualWidth}，预期 {width}");
             await SaveProbeScreenAsync($"search-persistent-resources-{width}-screen.png");
-            Require(Get<ItemsView>(Get<MoviePilotResourceBrowser>(resources, "Browser"), "ResourceList").Focus(FocusState.Programmatic),
+            if (width == 360)
+            {
+                var complete = Descendants(list).OfType<Grid>().Where(card => card.Name == "ResourceCard" && card.ActualHeight > 0
+                    && Box(card).Top >= Box(list).Top - 1 && Box(card).Bottom <= Box(list).Bottom + 1).ToArray();
+                Require(complete.Length >= 3, $"360×880 应至少显示三张完整短卡，实际 {complete.Length}");
+                foreach (var card in complete)
+                    Require(Descendants(card).OfType<TextBlock>().Count(label => label.Visibility == Visibility.Visible
+                        && label.Text.StartsWith("离线资源 S01E", StringComparison.Ordinal)) == 1, "卡片重复显示相同发布名");
+            }
+            Require(list.Focus(FocusState.Programmatic),
                 "资源列表无法接收恢复前的焦点");
             var field = Descendants(input).OfType<TextBox>().First();
             Require(field.Focus(FocusState.Keyboard), "搜索栏无法通过键盘重新聚焦");
@@ -617,6 +658,7 @@ internal sealed partial class ShellNavigationProbe
     {
         internal bool Offline { get; set; }
         internal object[]? MediaResults { get; set; }
+        internal object[]? ResourceResults { get; set; }
         /// <summary>媒体库搜索同时搜订阅（2026-11-13）：这一页读到的那份订阅清单。</summary>
         internal object[]? Subscriptions { get; set; }
         internal List<string> Paths { get; } = [];
@@ -664,7 +706,7 @@ internal sealed partial class ShellNavigationProbe
             if (path.Contains("media/search?", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
             { new { title = "测试电影", type = "电影", media_source = "themoviedb", media_id = "123", tmdb_id = 123 } }));
             if (path.Contains("search/title?", StringComparison.Ordinal) || path.Contains("search/media/", StringComparison.Ordinal))
-                return PendingResource?.Task ?? Task.FromResult(Json(Array.Empty<object>()));
+                return PendingResource?.Task ?? Task.FromResult(Json(ResourceResults ?? Array.Empty<object>()));
             // 外壳自己的可用性轮询也会打到这台夹具（进树那一刻就开始）：正常答掉，别让它变成夹具异常。
             // 以前弹层开在第二扇窗里，轮询不经过这里；弹层搬进主窗（2026-12-04）之后就成了必答项。
             if (path.EndsWith("user/current", StringComparison.Ordinal))

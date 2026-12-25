@@ -290,6 +290,13 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 手动整理自动路径、季集与宽窄窗口", MoviePilotManualOrganizeAsync, 45, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 搜索海报、资源卡片与多选筛选布局", MoviePilotSearchCardsAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("搜索宽窄布局和媒体库工具栏隔离", SearchHeaderLayoutAsync, 45, section: ShellProbeSections.Search);
+            // 搜索与独立资源分区共用同一组场景，合跑时只执行一次。
+            var resources = _options.ProbeSections?.Contains(ShellProbeSections.MoviePilotResources) == true
+                ? ShellProbeSections.MoviePilotResources : ShellProbeSections.Search;
+            await CaseAsync("资源卡显示发布名、副标题与站点描述", ResourceCardContentAsync, 45, section: resources);
+            await CaseAsync("资源卡换列保留首项与长规格", ResourceGridResizeAsync, 45, section: resources);
+            await CaseAsync("资源筛选短窗保留结果、勾选和焦点", ResourceFilterResizeAsync, 60, section: resources);
+            await CaseAsync("从订阅搜索进入精确资源面板", ExactResourceLayoutAsync, 45, section: resources);
             await CaseAsync("加载中禁止播放全部", PlaybackBusyAsync, section: ShellProbeSections.Playback);
             await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.Search);
             await CaseAsync("离页后写操作不重开详情", DetailWriteAsync, section: ShellProbeSections.Library);

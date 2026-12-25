@@ -15,6 +15,25 @@ internal static class SearchSitePreferenceTests
 {
     internal static void Register()
     {
+        Test("搜索站点摘要按当前语言显示，不翻译用户的站点名", () =>
+        {
+            var language = UiText.Language;
+            try
+            {
+                using var sites = new MoviePilotSitePickerViewModel();
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("Default sites", sites.Summary);
+                sites.UseDefault = false;
+                Assert.Equal("No sites", sites.Summary);
+                sites.Sites.Add(new(new(1, "站点甲"), _ => { }) { Selected = true });
+                Assert.Equal("站点甲", sites.Summary);
+                sites.Sites.Add(new(new(2, "站点乙"), _ => { }) { Selected = true });
+                Assert.Equal("2 sites", sites.Summary);
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("已选 2 个站点", sites.Summary);
+            }
+            finally { UiText.Language = language; }
+        });
         Test("搜索站点：新页面自动恢复选项并在首次搜索前读取目录", () =>
         {
             using var fixture = new SiteFixture();

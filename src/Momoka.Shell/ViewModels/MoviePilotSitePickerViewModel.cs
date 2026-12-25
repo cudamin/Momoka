@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -48,11 +49,11 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(Summary), nameof(CanPick))]
     public partial bool UseDefault { get; set; } = true;
 
-    public string Summary => UseDefault ? "默认站点" : Sites.Count(site => site.Selected) switch
+    public string Summary => UseDefault ? UiText.Translate("默认站点") : Sites.Count(site => site.Selected) switch
     {
-        0 => "未选择站点",
+        0 => UiText.Translate("未选择站点"),
         1 => Sites.First(site => site.Selected).Name,
-        var count => $"已选 {count} 个站点"
+        var count => UiText.Format("已选 {0} 个站点", count)
     };
     /// <summary>目录没读出来时不显示「0 个站点」冒充成功。</summary>
     public string CatalogueText => _loaded ? $"{Sites.Count} 个站点" : "";
