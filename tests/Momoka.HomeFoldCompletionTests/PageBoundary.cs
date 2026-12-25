@@ -129,7 +129,8 @@ namespace Momoka.Shell.Views
         internal bool FnNasWide { get; init; }
         internal bool FolderCollage { get; init; }
         internal bool LibraryWall { get; init; }
-        internal void ClaimCard(PosterCard card) { }
+        internal PosterCard? Holder { get; private set; }
+        internal void ClaimCard(PosterCard card) => Holder = card;
         internal void ReleasePoster(PosterCard card, bool keepWaiting) { }
     }
     internal sealed class HomeRowsLayout

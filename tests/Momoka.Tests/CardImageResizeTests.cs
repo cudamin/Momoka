@@ -703,6 +703,34 @@ internal static class CardImageResizeTests
             await initial;
         });
 
+        Case("聚合主页：横排回收让出慢图队列，反向滚回立即重取，旧容器不能撤销新需求", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var card = fixture.Card;
+            var initial = fixture.Begin();
+            var old = await fixture.Handler.AtAsync(0);
+            var token = fixture.LoadingToken!.Value;
+            card.CancelPendingPoster(fixture.Container);
+            Assert.True(token.IsCancellationRequested);
+            Assert.False(card.ImagePending);
+            var current = new object();
+            card.ClaimCard(current);
+            var reentry = fixture.Ensure();
+            Assert.True(card.ImagePending);
+            card.CancelPendingPoster(fixture.Container);
+            Assert.True(card.ImagePending);
+            var visible = await fixture.Handler.AtAsync(1);
+            await fixture.DeliverAsync(old, "obsolete");
+            await initial;
+            Assert.True(card.ImagePending);
+            await fixture.DeliverAsync(visible, "visible");
+            await reentry;
+            await PosterAsync(fixture, 170, "visible");
+            Assert.False(card.ImagePending);
+            card.CancelPendingPoster(current);
+            Assert.True(card.Poster is not null, "已到达的封面不应因离屏闪回空白");
+        });
+
         Case("R-012：放手一张还在等的卡，ImagePending 当场收掉", async () =>
         {
             await using var fixture = new CardImageFixture();
