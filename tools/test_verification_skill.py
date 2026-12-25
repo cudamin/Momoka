@@ -322,6 +322,8 @@ class VerificationSkillTests(unittest.TestCase):
     def test_shortcut_recipe_distinguishes_text_filter_and_binding_reset(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         self.assertLessEqual({"快捷键分类", "搜索快捷键", "ClearShortcutSearchButton"}, set(HANDLE.findall(settings)))
+        self.assertRegex(settings, r"搜索框.*Tab.*已选分类.*按键框.*Shift\+Tab.*清空筛选")
+        self.assertRegex(settings, r"方向键.*Home.*End.*回车.*空格")
         self.assertRegex(settings, r"Alt \+ \[.*字幕缩小.*播放与进度.*0 项.*长按快进倍速.*1 项.*清空筛选.*焦点")
         self.assertRegex(settings, r"按键框.*回车.*Ctrl\+F9.*冲突.*取消.*替换.*静音.*清除快捷键.*恢复默认快捷键")
         self.assertRegex(settings, r"截图.*全局搜索框.*长按快进倍速.*提交.*局部筛选.*焦点")
@@ -330,6 +332,7 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(guide, r"加号.*方向箭头.*当前绑定.*默认 →")
         self.assertRegex(guide, r"× 只清空文字.*清空筛选.*全部.*焦点回到搜索框")
         self.assertRegex(guide, r"取交集.*只统计可改绑动作.*跨度和倍速.*1 项")
+        self.assertRegex(guide, r"Tab.*已选分类.*方向键.*Home.*End.*清空筛选.*Shift\+Tab")
         self.assertRegex(guide, r"弹幕.*隐藏.*保留绑定.*全部.*恢复可用")
         self.assertRegex(guide, r"快捷键页.*即时筛选.*旧行.*淡出副本.*其他设置")
         self.assertRegex(guide, r"改绑或清除.*录制框.*清除按钮.*焦点.*搜索框.*不抢")

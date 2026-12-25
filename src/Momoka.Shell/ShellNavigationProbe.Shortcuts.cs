@@ -143,7 +143,30 @@ internal sealed partial class ShellNavigationProbe
             await SaveShortcutScreenAsync($"settings-shortcut-search-all-{width}-screen.png");
 
             var filters = Get<ItemsControl>(page, "ShortcutFilters");
+            var editor = Descendants(search).OfType<TextBox>().Single();
             RadioButton[] Chips() => Descendants(filters).OfType<RadioButton>().ToArray();
+            async Task CheckTabOrderAsync(ShortcutCaptureBox first, bool filtered)
+            {
+                var selected = Chips().Single(option => option.IsChecked == true);
+                Control[] stops = filtered ? [editor, selected, clear, first] : [editor, selected, first];
+                var navigation = new FindNextElementOptions { SearchRoot = windowRoot };
+                Require(first.Focus(FocusState.Keyboard), "首个快捷键按键框无法接收焦点");
+                foreach (var direction in new[] { FocusNavigationDirection.Previous, FocusNavigationDirection.Next })
+                {
+                    var path = direction == FocusNavigationDirection.Previous ? stops.Reverse() : stops;
+                    foreach (var expected in path.Skip(1))
+                    {
+                        var moved = FocusManager.TryMoveFocus(direction, navigation);
+                        await LayoutAsync(page);
+                        var actual = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
+                        static string Describe(FrameworkElement? control) => control is null ? "无焦点"
+                            : $"{control.GetType().Name}({control.Name}, {AutomationProperties.GetName(control)})";
+                        var reading = $"筛选={filtered} {direction} 移动={moved} 期望={Describe(expected)} 实际={Describe(actual)}";
+                        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, $"settings-shortcut-tab-{width}-evidence.txt"), reading + "\n");
+                        Require(moved && ReferenceEquals(actual, expected), reading);
+                    }
+                }
+            }
             async Task FilterAsync(string title)
             {
                 var chip = Chips().Single(option => AutomationProperties.GetName(option) == title);
@@ -164,6 +187,8 @@ internal sealed partial class ShellNavigationProbe
                 Require(at.X >= -1 && at.X + chip.ActualWidth <= filters.ActualWidth + 1 && chip.ActualHeight >= 32,
                     $"标签被裁切 {chip.Content}，尺寸 {chip.ActualWidth}×{chip.ActualHeight}");
             }
+            await CheckTabOrderAsync(Descendants(page).OfType<ShortcutCaptureBox>()
+                .Single(box => ReferenceEquals(box.DataContext, originalRows["toggle-pause"])), filtered: false);
             await FilterAsync("字幕");
             Require(Shown().Count() == 17 && Shown().All(x => shortcutCards.Single(c => c.Title == "字幕").Rows.Contains(x)), "分区未缩小范围");
             await QueryAsync("Alt + [");
@@ -175,10 +200,10 @@ internal sealed partial class ShellNavigationProbe
                 && ReferenceEquals(result.DataContext, Shown().Single()) && result.Combo == "Alt + [",
                 "快捷键计数更新后旧行仍在淡出或按键框不是唯一匹配项");
             await SaveShortcutScreenAsync($"settings-shortcut-filter-{width}-screen.png");
+            await CheckTabOrderAsync(result, filtered: true);
             await FilterAsync("播放与进度");
             Require(!Shown().Any() && !AllRows().Contains(originalRows["seek-forward"])
                 && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 0 项", StringComparison.Ordinal), "空交集仍保留动作");
-            var editor = Descendants(search).OfType<TextBox>().Single();
             Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
             await LayoutAsync(page);
             var clearText = Descendants(editor).OfType<Button>().Single(b => b.Name == "DeleteButton");

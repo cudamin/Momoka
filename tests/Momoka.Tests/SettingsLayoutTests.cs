@@ -99,6 +99,15 @@ internal static class SettingsLayoutTests
             Assert.Equal("WrapRow", reset.Parent?.Name.LocalName);
             Assert.True(reset.ElementsBeforeSelf().Any(e => e.Name.LocalName == "NumberBox"));
         });
+        TestHarness.Test("快捷键：Tab 跳过纯布局容器，分类作为一组接收键盘焦点", () =>
+        {
+            var page = Page("SettingsPage.xaml");
+            foreach (var name in new[] { "ShortcutFilters", "SettingsSections", "SettingsRowsList" })
+                Assert.Equal("False", Named(page, name).Attribute("IsTabStop")?.Value, name);
+            var filters = Named(page, "ShortcutFilters");
+            Assert.Equal("Once", filters.Attribute("TabFocusNavigation")?.Value);
+            Assert.Equal("OnShortcutFilterKeyDown", filters.Attribute("PreviewKeyDown")?.Value);
+        });
         TestHarness.Test("界面字体：输入框和候选项共同处理焦点，跨列表失焦收起", () =>
         {
             var template = Page("SettingsPage.xaml").Descendants().Single(element =>

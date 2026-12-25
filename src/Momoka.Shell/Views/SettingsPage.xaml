@@ -1762,6 +1762,8 @@
                                     AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
                             <ItemsControl x:Name="ShortcutFilters" x:Uid="SettingsPage_ShortcutFilters"
+                                IsTabStop="False" TabFocusNavigation="Once" GettingFocus="OnShortcutFilterGettingFocus"
+                                PreviewKeyDown="OnShortcutFilterKeyDown"
                                 AutomationProperties.Name="快捷键分类" ItemsSource="{x:Bind ViewModel.ShortcutFilters, Mode=OneWay}">
                                 <ItemsControl.Resources>
                                     <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
@@ -1794,7 +1796,7 @@
                             </Grid>
                         </StackPanel>
                         <ItemsControl x:Name="SettingsSections" ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            IsTabStop="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <!--
@@ -1828,7 +1830,7 @@
                                             BorderThickness="{StaticResource EgCardBorderThickness}"
                                             CornerRadius="{StaticResource EgCardCornerRadius}"
                                             Padding="6">
-                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}"
+                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
                                                 Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
                                                 ItemTemplateSelector="{StaticResource EgSettingRows}"
                                                 ItemsSource="{x:Bind Rows}">

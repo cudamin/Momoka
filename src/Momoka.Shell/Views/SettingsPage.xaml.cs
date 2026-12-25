@@ -16,6 +16,7 @@ using Momoka.Services;
 using Momoka.Shell;
 using Momoka.Shell.ViewModels;
 using Momoka.Updates;
+using Windows.System;
 
 namespace Momoka.Shell.Views;
 
@@ -198,6 +199,41 @@ public sealed partial class SettingsPage : Page, IShellContent
     }
 
     private void OnSettingsSearchClick(object sender, RoutedEventArgs args) => SubmitSettingsSearch(SettingsSearchBox, null);
+
+    private RadioButton? ShortcutFilterAt(int index) =>
+        index >= 0 && ShortcutFilters.ContainerFromIndex(index) is { } container
+            ? FirstFocusable(container) as RadioButton : null;
+
+    // 一整组只停一次。反向进入也回到已选标签，不让 Tab 遍历全部分区。
+    private void OnShortcutFilterGettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.Direction is not (FocusNavigationDirection.Next or FocusNavigationDirection.Previous)
+            || args.NewFocusedElement is RadioButton { IsChecked: true }) return;
+        var options = ViewModel.ShortcutFilters;
+        if (options.FirstOrDefault(option => option.IsSelected) is { } selected
+            && ShortcutFilterAt(options.IndexOf(selected)) is { } target)
+            args.TrySetNewFocusedElement(target);
+    }
+
+    private void OnShortcutFilterKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.OriginalSource is not RadioButton { DataContext: ShortcutFilterOption option }) return;
+        var options = ViewModel.ShortcutFilters;
+        var index = options.IndexOf(option);
+        if (index < 0) return;
+        var next = args.Key switch
+        {
+            VirtualKey.Left or VirtualKey.Up => Math.Max(0, index - 1),
+            VirtualKey.Right or VirtualKey.Down => Math.Min(options.Count - 1, index + 1),
+            VirtualKey.Home => 0,
+            VirtualKey.End => options.Count - 1,
+            VirtualKey.Enter => index,
+            _ => -1
+        };
+        if (ShortcutFilterAt(next) is not { } target || !target.Focus(FocusState.Keyboard)) return;
+        target.IsChecked = true;
+        args.Handled = true;
+    }
 
     private void SyncControlColumnWidth() => SyncControlColumnWidth(SettingsScroll.ViewportWidth);
 
