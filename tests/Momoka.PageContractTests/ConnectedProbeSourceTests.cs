@@ -307,6 +307,10 @@ internal static class ConnectedProbeSourceTests
             // 飞行中途的圆角判读：直边是红、角点不红；任何一帧直角都拒绝，且至少一帧中途帧判读过。
             Assert.Contains("Marker(pixels, left + 1, top + 1) || Marker(pixels, left + 1, bottom - 1)", source);
             Assert.Contains("Require(!markerBounds.Any(bounds => bounds.Square), \"封面飞行中途四角变直", source);
+            Assert.Contains("Direction: \"forward\", Started: true, Terminal: false", source);
+            Assert.Contains("captureFlight = MotionScreenSampler.RunAsync(", source);
+            Assert.Contains("markerBounds.Count >= 17", source);
+            Assert.Contains("framePixels[middle].Frame.SaveAsync", source);
             Assert.Contains("中间帧全部为同一旧帧，BitBlt 无法采到 DWM 合成中间帧", source);
             Assert.Contains("\"BitBlt 未采到可判读圆角的飞行中间帧；飞行由目标封面矩形采样证明，圆角中途保持未验证\"", source);
         });
