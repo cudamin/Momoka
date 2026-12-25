@@ -371,7 +371,10 @@ public sealed partial class SettingsViewModel
         return rows;
     }
 
-    private void RefreshShortcutFilter()
+    // 先通知页面，原行移除后 WinUI 已把焦点移到容器，无法再分辨用户正在操作哪一行。
+    internal event Action<SettingRow>? EditedShortcutLeaving;
+
+    private void RefreshShortcutFilter(string? editedId = null)
     {
         if (_settings is null || _shortcutSectionPlans.Count == 0) return;
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
@@ -381,6 +384,8 @@ public sealed partial class SettingsViewModel
         {
             var rows = group.Length == 0 || plan.Section.Title == group ? ShortcutRowsFor(plan, effective) : [];
             matched += rows.OfType<SettingShortcutRow>().Count();
+            if (editedId is not null && plan.Section.Rows.OfType<SettingShortcutRow>().FirstOrDefault(row => row.Id == editedId) is { } edited
+                && !rows.Contains(edited)) EditedShortcutLeaving?.Invoke(edited);
             if (plan.Tail) plan.Section.HeadingVisibility = Show(rows.Count > 0);
             plan.Section.UpdateRows(plan.Tail ? ShortcutTailRows(matched, rows) : rows);
         }
@@ -463,7 +468,7 @@ public sealed partial class SettingsViewModel
         }
 
         Save();
-        RefreshShortcutRows();
+        RefreshShortcutRows(id);
     }
 
     /// <summary>「恢复默认快捷键」：改动全清掉（Bindings 变回空＝全默认），落盘、刷新、说一声。</summary>
@@ -477,12 +482,12 @@ public sealed partial class SettingsViewModel
     }
 
     /// <summary>照当前绑定把每一行的显示串重算一遍（重绑、清一个、清全部之后都走它）。</summary>
-    private void RefreshShortcutRows()
+    private void RefreshShortcutRows(string? editedId = null)
     {
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
         foreach (var row in _shortcutRows)
             RefreshShortcutRow(row, effective[row.Id]);
-        RefreshShortcutFilter();
+        RefreshShortcutFilter(editedId);
         ShellPrefs.ApplyShortcuts();
     }
 

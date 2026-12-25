@@ -25,6 +25,7 @@ internal static class Program
         (string Name, Func<Task> Run)[] tests =
         [
             ("清空快捷键筛选在按钮折叠前将焦点交回输入框", ClearShortcutFiltersAsync),
+            ("改绑或清除使当前行退出搜索才交还键盘焦点，不抢其他行、对话框或已离开页面的焦点", EditedShortcutLeavingAsync),
             ("高级搜索使用普通设置列表定位，跳过隐藏和禁用的控件", AdvancedRowsAsync),
             ("搜索排队后行失效不滚动，滚动期间行移除或隐藏不交接焦点", UnavailableRowsAsync),
             ("同步位置完成并退订，随后才聚焦", SynchronousCompletionAsync),
@@ -299,6 +300,49 @@ internal static class Program
         await scrolling.CleanAsync();
         Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsSearchBox.FocusCalls == 1);
         Check(scrolling.Page.SettingsScroll.Subscribers == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange);
+    }
+
+    private static Task EditedShortcutLeavingAsync()
+    {
+        using var f = new Fixture();
+        var page = f.Page;
+        page.ViewModel.SelectedCategory = "快捷键";
+        var box = page.ShortcutSearchBox;
+        var capture = new ShortcutCaptureBox { DataContext = f.Row };
+        capture.ClearSource.Parent = capture;
+        try
+        {
+            page.LoadShortcutSearch();
+            page.LoadShortcutSearch();
+            foreach (var target in new DependencyObject[] { capture, capture.ClearSource })
+            {
+                Microsoft.UI.Xaml.Input.FocusManager.Current = target;
+                page.RemovingShortcut(f.Row);
+                Check(box.FocusState == FocusState.Keyboard);
+                page.RemovingShortcut(new SettingRow());
+            }
+            Check(box.FocusCalls == 2);
+            Microsoft.UI.Xaml.Input.FocusManager.Current = new Control();
+            page.RemovingShortcut(f.Row);
+            Microsoft.UI.Xaml.Input.FocusManager.Current = capture;
+            page.ViewModel.SelectedCategory = "界面";
+            page.RemovingShortcut(f.Row);
+            page.ViewModel.SelectedCategory = "快捷键";
+            box.Visibility = Visibility.Collapsed;
+            page.RemovingShortcut(f.Row);
+            box.Visibility = Visibility.Visible;
+            box.IsEnabled = false;
+            page.RemovingShortcut(f.Row);
+            box.IsEnabled = true;
+            page.UnloadShortcutSearch();
+            page.RemovingShortcut(f.Row);
+            page.LoadShortcutSearch();
+            page.Release();
+            page.RemovingShortcut(f.Row);
+            Check(box.FocusCalls == 2 && page.SettingsSearchBox.FocusCalls == 0);
+        }
+        finally { Microsoft.UI.Xaml.Input.FocusManager.Current = null; }
+        return Task.CompletedTask;
     }
 
     private static Task ClearShortcutFiltersAsync()

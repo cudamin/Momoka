@@ -42,6 +42,7 @@ namespace Microsoft.UI.Xaml
 
     public class FrameworkElement : DependencyObject
     {
+        public object? DataContext { get; set; }
         public string Name { get; set; } = "";
         public double ActualHeight { get; set; } = 40;
         public double Top { get; set; }
@@ -227,6 +228,8 @@ namespace Momoka.Shell.ViewModels
     // The VM owns acceptance/category selection. Tests supply the acceptance outcome, not its algorithm.
     public sealed class SettingsViewModel
     {
+        internal event Action<SettingRow>? EditedShortcutLeaving;
+        public void RemoveShortcut(SettingRow row) => EditedShortcutLeaving?.Invoke(row);
         public Command ClearShortcutSearchCommand { get; } = new();
         public sealed class Command
         {
@@ -265,6 +268,9 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.Controls.AutoSuggestBox SettingsSearchBox { get; } = new();
         public Microsoft.UI.Xaml.Controls.AutoSuggestBox ShortcutSearchBox { get; } = new();
         public void ClearShortcutFilters() => OnClearShortcutFilters(this, new());
+        public void LoadShortcutSearch() => OnShortcutSearchLoaded(ShortcutSearchBox, new());
+        public void UnloadShortcutSearch() => OnShortcutSearchUnloaded(ShortcutSearchBox, new());
+        public void RemovingShortcut(ViewModels.SettingRow row) => ViewModel.RemoveShortcut(row);
         public bool Pending => HasPendingSearchNavigation;
         public bool HasPendingOwner => _pendingSearchNavigation is not null;
         public SettingsPage() => _activityToken = _activity.Begin();

@@ -1803,6 +1803,7 @@
                             </StackPanel>
                             <Grid>
                                 <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox"
+                                    Loaded="OnShortcutSearchLoaded" Unloaded="OnShortcutSearchUnloaded"
                                     PlaceholderText="搜索功能名称或当前按键" MinHeight="36" MinWidth="0"
                                     CornerRadius="{StaticResource EgSearchCornerRadius}" TextBoxStyle="{StaticResource SettingsSearchTextBox}"
                                     AutomationProperties.Name="搜索快捷键" AutomationProperties.AutomationId="ShortcutSearchBox"
