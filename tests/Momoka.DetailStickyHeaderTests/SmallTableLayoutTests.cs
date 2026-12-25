@@ -63,6 +63,36 @@ internal static class SmallTableLayoutTests
                 Assert.Equal(cells[1].DesiredSize.Height, cells[1].ArrangedBounds!.Value.Height);
             }
         });
+        Test("综合筛选按每行最高组排版，九组在一二列边界往返不互相裁切", () =>
+        {
+            var layout = new SubscriptionFactsLayout { Spacing = 12, Stretch = true };
+            var cells = Enumerable.Range(0, 9).Select(_ => new UIElement()).ToArray();
+            foreach (var cell in cells)
+                cell.OnMeasure = size =>
+                {
+                    Assert.True(double.IsPositiveInfinity(size.Height));
+                    cell.DesiredSize = new(100, cell == cells[1] ? size.Width < 400 ? 326 : 212 : 98);
+                };
+            var context = new NonVirtualizingLayoutContext(cells);
+            foreach (var width in new[] { 306, 571, 572, 573, 706, 571 })
+            {
+                var two = width >= 572;
+                var tall = two || width < 400 ? 326 : 212;
+                var height = tall + (two ? 4 : 8) * (98 + 12);
+                var measured = layout.MeasureForFixture(context, new(width, 385));
+                Assert.Equal(new Size(width, height), measured, "滚动范围须包含整张表");
+                layout.ArrangeForFixture(context, measured);
+                var cellWidth = two ? (width - 12) / 2d : width;
+                Assert.Equal(new Rect(0, 0, cellWidth, two ? tall : 98), cells[0].ArrangedBounds!.Value);
+                Assert.Equal(new Rect(two ? cellWidth + 12 : 0, two ? 0 : 110, cellWidth, tall), cells[1].ArrangedBounds!.Value);
+                Assert.Equal(new Rect(0, tall + (two ? 12 : 122), cellWidth, 98), cells[2].ArrangedBounds!.Value);
+                Assert.Equal(new Rect(0, height - 98, width, 98), cells[^1].ArrangedBounds!.Value);
+            }
+            Assert.Equal(new Size(0, 0), layout.MeasureForFixture(new([]), new(572, 385)));
+            Assert.Equal(new Size(100, 98), layout.MeasureForFixture(new([cells[0]]), new(double.PositiveInfinity, 60)));
+            layout.Stretch = false;
+            Assert.Equal(new Size(212, 326), layout.MeasureForFixture(new([cells[0], cells[1]]), new(572, 60)));
+        });
         Test("媒体小表按全部行的实际高度测量，窄宽切换重测换行且无额外间距", () =>
         {
             var layout = new HomeRowsLayout();

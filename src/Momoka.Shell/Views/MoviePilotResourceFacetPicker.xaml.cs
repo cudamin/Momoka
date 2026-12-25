@@ -21,18 +21,41 @@ public sealed partial class MoviePilotResourceFacetPicker : UserControl
         InitializeComponent();
     }
 
+    private bool _compact;
+
+    internal (double Width, double Height) MeasureShortcut(Windows.Foundation.Size space, TextBlock measure)
+    {
+        // 隐藏的是外层选择器。保留按钮模板、图标和箭头的实测宽度，只替换计数字样。
+        OpenFacet.Measure(space);
+        measure.Text = Facet.WidestSummary;
+        measure.Measure(space);
+        return (OpenFacet.DesiredSize.Width + Math.Max(0, measure.DesiredSize.Width - FacetSummary.DesiredSize.Width), OpenFacet.DesiredSize.Height);
+    }
+
+    internal bool SetCompact(bool compact)
+    {
+        if (_compact == compact) return false;
+        var focused = OpenFacet.FocusState != FocusState.Unfocused || ChoicesFlyout.IsOpen;
+        _compact = compact;
+        if (compact) ClosePopup();
+        RefreshVisibility();
+        return compact && focused;
+    }
+
+    private void RefreshVisibility() => Visibility = _compact ? Visibility.Collapsed : Facet.Visibility;
+
     private static void OnFacetChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var picker = (MoviePilotResourceFacetPicker)sender;
         if (args.OldValue is MoviePilotResourceFacet old) old.PropertyChanged -= picker.OnFacetPropertyChanged;
         if (args.NewValue is MoviePilotResourceFacet current) current.PropertyChanged += picker.OnFacetPropertyChanged;
-        picker.Visibility = picker.Facet.Visibility;
+        picker.RefreshVisibility();
         picker.Bindings?.Update();
     }
 
     private void OnFacetPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(MoviePilotResourceFacet.Visibility)) Visibility = Facet.Visibility;
+        if (args.PropertyName == nameof(MoviePilotResourceFacet.Visibility)) RefreshVisibility();
     }
 
     internal void ClosePopup() => ChoicesFlyout.Hide();

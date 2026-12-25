@@ -192,15 +192,6 @@ public sealed partial class LibraryPage
             ? UiText.Translate("请在设置 → MoviePilot 中启用 AniBT；此入口会一直保留。")
             : UiText.Translate("请在设置 → MoviePilot 中启用并连接服务，然后在这里继续搜索。");
         ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility;
-        SearchInput.PlaceholderText = source switch
-        {
-            1 => UiText.Translate("输入关键词，按回车搜索可订阅的影视"),
-            2 => UiText.Translate("输入资源关键词，按回车搜索"),
-            3 => UiText.Translate("输入片名，按回车查找影片，再点一部查看字幕"),
-            4 => UiText.Translate("输入番剧名称，按回车搜索 AniBT"),
-            _ => ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible
-                ? UiText.Translate("搜索影片、节目、人物、合集和播放列表") : UiText.Translate("搜索媒体库中的影片、节目和单集")
-        };
         ApplyHeaderLayout();
         ViewModel.Cancel();
         ViewModel.NoticeOpen = false;

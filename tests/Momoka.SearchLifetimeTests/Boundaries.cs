@@ -31,7 +31,11 @@ namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
     public enum ElementTheme { Default, Light, Dark }
-    public sealed class XamlRoot;
+    public enum FocusState { Unfocused, Programmatic, Pointer, Keyboard }
+    public sealed class XamlRoot
+    {
+        internal Controls.Button? Focused { get; set; }
+    }
     public sealed class ResourceDictionary : Dictionary<object, object>;
     public struct CornerRadius
     {
@@ -68,6 +72,10 @@ namespace Microsoft.UI.Xaml
 }
 namespace Microsoft.UI.Xaml.Input
 {
+    public static class FocusManager
+    {
+        public static object? GetFocusedElement(XamlRoot root) => root.Focused;
+    }
     public sealed class KeyRoutedEventArgs : EventArgs
     {
         public Windows.System.VirtualKey Key { get; set; }
@@ -156,7 +164,21 @@ namespace Microsoft.UI.Xaml.Controls
         public bool CheckCurrent() => Current;
     }
     public sealed class ComboBox : Microsoft.UI.Xaml.FrameworkElement { public int SelectedIndex { get; set; } }
-    public sealed class Button : Microsoft.UI.Xaml.FrameworkElement { public bool IsEnabled { get; set; } = true; }
+    public sealed class Button : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public string Name { get; init; } = "";
+        public bool IsLoaded { get; set; } = true;
+        public bool IsEnabled { get; set; } = true;
+        public FocusState FocusState { get; private set; }
+        public bool Focus(FocusState state)
+        {
+            if (!IsEnabled || !IsLoaded || XamlRoot is null) return false;
+            if (XamlRoot.Focused is { } old) old.FocusState = FocusState.Unfocused;
+            XamlRoot.Focused = this;
+            FocusState = state;
+            return true;
+        }
+    }
     public sealed class ProgressBar : Microsoft.UI.Xaml.FrameworkElement;
     public sealed class InfoBar : Microsoft.UI.Xaml.FrameworkElement
     {
@@ -219,6 +241,12 @@ namespace Momoka.Shell.Views
     }
     public sealed class MoviePilotResourcePanel : Microsoft.UI.Xaml.FrameworkElement
     {
+        public event EventHandler? Closed;
+        internal void PressBack() => Closed?.Invoke(this, EventArgs.Empty);
+        internal bool IsEnabled { get; set; } = true;
+        internal bool OwnsFocus() => ReferenceEquals(Back.XamlRoot?.Focused, Back);
+        internal Microsoft.UI.Xaml.Controls.Button Back { get; } = new();
+        internal void FocusBack(FocusState state) => Back.Focus(state);
         public int Opens { get; private set; }
         public int Releases { get; private set; }
         public void Open(Momoka.MoviePilot.MoviePilotService service, Momoka.MoviePilot.MoviePilotMedia media,
@@ -237,10 +265,14 @@ namespace Momoka.Shell.Views
     }
     public sealed partial class MoviePilotSearchPanel
     {
-        internal MoviePilotResourcePanel ResourceOverlay { get; } = new();
         internal Microsoft.UI.Xaml.FrameworkElement SearchContent { get; } = new();
         internal Microsoft.UI.Xaml.Controls.ItemsView Results { get; } = new();
-        private void InitializeComponent() { Results.ItemsSource = ViewModel.Results; }
+        internal void PressBack() => ResourceOverlay.PressBack();
+        private void InitializeComponent()
+        {
+            Results.ItemsSource = ViewModel.Results;
+            ResourceOverlay.Back.XamlRoot = XamlRoot;
+        }
     }
     public sealed partial class FnNasMatchDialog
     {

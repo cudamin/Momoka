@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Momoka.MoviePilot;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
@@ -6,7 +8,7 @@ namespace Momoka.Shell.Views;
 
 /// <summary>
 /// 一部片的资源（种子）列表，作为 <see cref="MoviePilotSearchPanel"/> 之上的一层覆盖面板。内容全在
-/// <see cref="MoviePilotResourceViewModel"/>；这里留的是：把服务和媒体交给视图模型并开搜、把下载确认接到本控件的
+/// <see cref="MoviePilotResourceViewModel"/>；这里留的是：把服务和媒体交给视图模型并准备搜索、把下载确认接到本控件的
 /// <c>XamlRoot</c>、以及面板顶上的「返回」「搜索资源」两颗键。
 /// <para>
 /// 订阅详情那份资源结果页已按用户令（2026-11-22）撤掉，入口改在搜索页的 MoviePilot 资源来源；这一层现在只服务
@@ -18,6 +20,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     public MoviePilotResourcePanel()
     {
         InitializeComponent();
+        SearchSitePicker.SetCompact();
     }
 
     /// <summary>返回键按下：由宿主收起这层覆盖面板。</summary>
@@ -36,7 +39,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     /// <summary>接上媒体、站点选择和下载对话框，等待用户确定搜索范围。</summary>
     internal void Open(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
-        ViewModel.Attach(service, media, launcher, options);
+        ViewModel.Attach(service, media, launcher, options, new UiDispatcher(DispatcherQueue).Run);
         SearchProgress.Attach(ViewModel.SearchProgress);
         ResourceList.Attach(ViewModel.Browser);
         SearchSitePicker.Attach(ViewModel.SearchSites);
@@ -79,7 +82,36 @@ public sealed partial class MoviePilotResourcePanel : UserControl
 
     private void OnToggleRecommended(object sender, RoutedEventArgs e) => ViewModel.ToggleRecommendedOnly();
 
+    internal void FocusBack(FocusState state) => CloseButton.Focus(state);
+
+    internal bool OwnsFocus()
+    {
+        if (XamlRoot is null) return false;
+        for (var node = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; node is not null;
+            node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, this)) return true;
+        }
+        return false;
+    }
+
     private void OnClose(object sender, RoutedEventArgs e) => Closed?.Invoke(this, EventArgs.Empty);
+
+    // 为四个全角字和末尾的省略号各留一个字宽，避免刚回到同一行就只看得见三个字。
+    private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var width = ResourceHeader.ActualWidth;
+        if (width <= 0 || RetrySearch.ActualWidth <= 0) return;
+        SearchSitePicker.SetCompact(Math.Clamp(width - RetrySearch.ActualWidth - ResourceActions.ColumnSpacing, 0, 180));
+        var space = width - CloseButton.ActualWidth - ResourceActions.ActualWidth - 2 * ResourceHeader.ColumnSpacing;
+        var wrap = space < 5 * MediaHeading.FontSize;
+        if (wrap == (Grid.GetRow(ResourceActions) == 1)) return;
+        Grid.SetColumnSpan(MediaHeading, wrap ? 2 : 1);
+        Grid.SetRow(ResourceActions, wrap ? 1 : 0);
+        Grid.SetColumn(ResourceActions, wrap ? 0 : 2);
+        Grid.SetColumnSpan(ResourceActions, wrap ? 3 : 1);
+        ResourceHeader.RowSpacing = wrap ? 4 : 0;
+    }
 
     private void OnPanelLoaded(object sender, RoutedEventArgs args) => UpdateTitleBleed();
 

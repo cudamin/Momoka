@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
+using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -55,6 +56,32 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     public ObservableCollection<MoviePilotResourceChoice> ActiveChoices { get; } = [];
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
+    internal const int CompactCardHeight = 184;
+
+    // 与 WrapRow 按同一顺序换行，逐排恢复快捷项。头两项是计数、排序，末两项是综合筛选、清除。
+    internal static int ShortcutLimit(IReadOnlyList<(double Width, double Height)> boxes, double width, double height,
+        double spacing, double rowSpacing, double cardHeight)
+    {
+        var count = boxes.Count - 4;
+        if (count == 0) return 0;
+        // 矮到放不下一张完整卡片时，仍填满计数、排序和两颗固定操作本来就要占的行。
+        var minimum = WrapLayout.Place([boxes[0], boxes[1], boxes[^2], boxes[^1]], width, spacing, rowSpacing).Height;
+        var available = Math.Max(minimum, height - cardHeight);
+        if (Fits(boxes)) return count;
+        var visible = boxes.ToList();
+        while (--count > 0)
+        {
+            visible.RemoveAt(count + 2);
+            if (Fits(visible)) return count;
+        }
+        return 0;
+
+        bool Fits(IReadOnlyList<(double Width, double Height)> items) =>
+            WrapLayout.Place(items, width, spacing, rowSpacing).Height <= available;
+    }
+
+    // 整批结果决定统一行高，筛选或换排序时不可改用当前屏幕上的几张卡。
+    internal IReadOnlyList<MoviePilotResourceRow> UnfilteredRows => _all;
     public ObservableCollection<MoviePilotResourceGroup> Groups { get; } = [];
     public ObservableCollection<string> Labels { get; } = [AllLabels];
     public ObservableCollection<string> Seasons { get; } = [AllSeasons];
@@ -106,6 +133,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
             return visible == 1 ? UiText.Translate("1 个资源") : UiText.Format("{0} 个资源", visible);
         }
     }
+    // 结果徽标使用等宽数字。筛选后最多显示总数减一，兼顾 10、100 等位数变化和本地化文案。
+    internal string WidestFilteredCountText => UiText.Format("{0} / {1} 个资源", Math.Max(0, _all.Count - 1), _all.Count);
     public Visibility ActiveChoicesVisibility => ActiveChoices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResetVisibility => ActiveChoices.Count > 0 || Text.Length > 0 || SelectedLabel != AllLabels ||
         SelectedEpisode != AllEpisodes || SelectedSeason != AllSeasons || DateIndex != 0 ||
@@ -202,11 +231,49 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         OnPropertyChanged(nameof(UnmappedRecommendationCount));
     }
 
+    // 最窄卡内宽 236 - 2×14。与模板的 WrapRow 使用同一换行容差。
+    internal const double TagLineWidth = 236 - 2 * 14;
+
+    // 只测规格，不在滚动或换列时逐张测量资源卡。
+    internal static double GridRowHeight(IReadOnlyList<MoviePilotResourceRow> rows, Func<string, bool, double> measure)
+    {
+        var height = CompactCardHeight;
+        foreach (var row in rows)
+        {
+            // 基础高度含两行标题、一行规格、站点、日期和带操作按钮的底栏。
+            var card = CompactCardHeight;
+            if (row.SeasonEpisodeVisibility == Visibility.Visible) card += 24;
+            if (row.ReleaseTitleVisibility == Visibility.Visible) card += 78;
+            else if (row.TitleMaxLines > 2) card += 42;
+            if (row.DescriptionVisibility == Visibility.Visible) card += 42;
+            ReadOnlySpan<string> tags = [row.WebSource, row.Edition,
+                row.ResourceTypeVisibility == Visibility.Visible ? row.ResourceType : "", row.Resolution, row.VideoCodec,
+                row.ReleaseGroup, row.EffectVisibility == Visibility.Visible ? row.ResourceEffect : "",
+                row.HitAndRunVisibility == Visibility.Visible ? "HR" : "", row.LabelsText];
+            var used = 0d;
+            for (var i = 0; i < tags.Length; i++)
+            {
+                if (tags[i].Length == 0) continue;
+                var plain = i == tags.Length - 1;
+                var width = measure(tags[i], plain) + (plain ? 0 : 10);
+                if (used > 0 && used + width > TagLineWidth + WrapLayout.Slack)
+                {
+                    card += 24; // 20 DIP 标签和 4 DIP 行距
+                    used = 0;
+                }
+                used += width + 4;
+            }
+            height = Math.Max(card, height);
+        }
+        return height;
+    }
+
     private void RefreshResults(bool resetFilters)
     {
         _suppressFilterChanged++;
         try
         {
+            OnPropertyChanged(nameof(UnfilteredRows));
             // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
             // 展开状态与列表里正在使用的组引用都不会丢。
             _groups.Clear();
@@ -591,9 +658,11 @@ public sealed partial class MoviePilotResourceFacet(string key, string label, st
     public string Glyph { get; } = glyph;
     public ObservableCollection<MoviePilotResourceChoice> Choices { get; } = [];
     public IReadOnlyList<string> Selected => Choices.Where(choice => choice.Selected).Select(choice => choice.Value).ToArray();
-    public string Summary => Selected.Count == 0 ? Label : $"{Label} · {Selected.Count}";
+    public string Summary => FormatSummary(Choices.Count(choice => choice.Selected));
+    internal string WidestSummary => FormatSummary(Choices.Count);
+    private string FormatSummary(int count) => count == 0 ? Label : $"{Label} · {count}";
     public Visibility Visibility => Choices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SelectionVisibility => Selected.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SelectionVisibility => Choices.Any(choice => choice.Selected) ? Visibility.Visible : Visibility.Collapsed;
 
     internal void SetChoices(IEnumerable<(string Value, string Label)> values)
     {

@@ -154,6 +154,7 @@ public static class MoviePilotMediaParser
         {
             Title = title!,
             RecognizedTitle = recognizedTitle,
+            RecognizedSubtitle = MoviePilotJson.String(meta, "subtitle")?.Trim() is { Length: > 0 } subtitle ? subtitle : null,
             Description = Text(torrent, "description"),
             SiteName = Text(torrent, "site_name"),
             SiteId = Number(torrent, "site") is > 0 and var siteId ? siteId : null,

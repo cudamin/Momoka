@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -13,7 +14,7 @@ public sealed partial class MoviePilotSiteDialog : ContentDialog
     private readonly MoviePilotSitePickerViewModel _owner;
 
     public MoviePilotSitePickerViewModel ViewModel { get; }
-    public string ConfirmText => _searchNow ? "" : _searchOnConfirm ? "搜索" : "完成";
+    public string ConfirmText => _searchNow ? "" : UiText.Translate(_searchOnConfirm ? "搜索" : "完成");
     public Visibility SearchNowVisibility => _searchNow ? Visibility.Visible : Visibility.Collapsed;
     public bool CanConfirm => _searchOnConfirm ? ViewModel.CanSearch : ViewModel.CanComplete;
 

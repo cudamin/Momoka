@@ -112,11 +112,12 @@ internal sealed partial class ShellNavigationProbe
             var home = NavigateProbeHome(frame, fixture, [library]);
             await UntilAsync(() => home.IsReady && home.HomeRows.OfType<MoviePilotHomeRow>().Count() == 2);
             var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
+            static string RowKey(object row) => row is CardShelf shelf ? shelf.HomeKey : ((MoviePilotHomeRow)row).Key;
             foreach (var width in new[] { 1100, 760 })
             {
                 ResizeInspect(width, 980);
                 await LayoutAsync(home);
-                var keys = home.HomeRows.Select(row => row is CardShelf shelf ? shelf.HomeKey : ((MoviePilotHomeRow)row).Key).ToArray();
+                var keys = home.HomeRows.Select(RowKey).ToArray();
                 // 聚合模式不排「接下来看」：存档里那一排还留着（关掉聚合会回来），主页采用的口径是设置表投影后的可见行。
                 Require(choices.Where(row => row.Visible).Select(row => row.Key).SequenceEqual(keys), "主页未采用排序表次序");
                 for (var index = 0; index < home.HomeRows.Count; index++)
@@ -142,27 +143,53 @@ internal sealed partial class ShellNavigationProbe
             while (libraryChoice.CanUp) libraryChoice.UpCommand.Execute(null);
             var resume = choices.Single(row => row.Key == HomeLayout.Resume);
             while (choices.IndexOf(resume) > 2) resume.UpCommand.Execute(null);
+            var ordered = choices.Where(row => row.Visible).Select(row => row.Key).ToArray();
+            var overlay = Get<Border>(home, "LibraryOverlay");
+            var host = Get<ContentPresenter>(home, "LibraryHost");
+            async Task CheckPlacementAsync(bool on)
+            {
+                await UntilAsync(() => home.IsReady && !home.ViewModel.Busy && home.ViewModel.LibraryOnBanner == on
+                    && home.ViewModel.LibraryShelf is not null && Get<HomeBanner>(home, "Banner").Visibility == Visibility.Visible);
+                await LayoutAsync(home);
+                await UntilAsync(() => Get<HomeFoldMotion?>(home, "_fold") is null && Get<HomeFoldMotion?>(home, "_foldLate") is null);
+                await LayoutAsync(home);
+                Require(on
+                    ? overlay.Visibility == Visibility.Visible && host.ActualHeight > 0 && ReferenceEquals(host.Content, home.ViewModel.LibraryShelf)
+                    : overlay.Visibility == Visibility.Collapsed && host.Content is null && ReferenceEquals(home.HomeRows.FirstOrDefault(), home.ViewModel.LibraryShelf),
+                    "混排媒体库没有落到当前档位的宿主");
+                var expected = ordered.Where(key => !on || key != HomeLayout.Libraries);
+                Require(home.HomeRows.Select(RowKey).SequenceEqual(expected), "翻档改变了订阅和媒体库的混排次序");
+            }
+
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
             ShellPrefs.Apply(fixture.Settings.Ui);
-            await UntilAsync(() => home.IsReady && Get<HomeBanner>(home, "Banner").Visibility == Visibility.Visible);
             ResizeInspect(1100, 980);
-            await LayoutAsync(home);
-            await Task.Delay(700);
-            var before = ((double Line, bool HasNext))Call(home, "MeasureCoversLine")!;
+            await CheckPlacementAsync(false);
+
+            // 应用设置会重建货架，旧媒体库的实测高度不能借给新货架。先在同一批对象上比较两种位置。
+            var flowLibrary = home.ViewModel.LibraryShelf;
+            var flowRows = home.HomeRows.Skip(1).ToArray();
+            var before = ((double Line, bool HasNext)?)Call(home, "MeasureCoversLine")
+                ?? throw new InvalidOperationException("混排下方的文字行尚未布局");
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
-            ShellPrefs.Apply(fixture.Settings.Ui);
-            await UntilAsync(() => home.IsReady && home.ViewModel.LibraryOnBanner);
-            await LayoutAsync(home);
-            await Task.Delay(700);
-            var after = ((double Line, bool HasNext))Call(home, "MeasureCoversLine")!;
-            Require(before.HasNext && after.HasNext && Math.Abs(before.Line - after.Line) < 2,
+            Call(home, "UpdateLibraryOverlay");
+            await CheckPlacementAsync(true);
+            Require(ReferenceEquals(flowLibrary, home.ViewModel.LibraryShelf)
+                && home.HomeRows.SequenceEqual(flowRows, ReferenceEqualityComparer.Instance), "比较折叠阈值期间混排货架被重建");
+            var after = ((double Line, bool HasNext)?)Call(home, "MeasureCoversLine")
+                ?? throw new InvalidOperationException("混排压上轮播后的文字行尚未布局");
+            Require(before.HasNext && after.HasNext && Math.Abs(before.Line - after.Line) < 2 && before.Line > 0 && after.Line > 0,
                 $"订阅混排的轮播折叠阈值漂移：{before.Line:0.0} → {after.Line:0.0}");
+
+            // 另走设置通知，重新核对当前宿主和混排行序，保留停留与手动刷新验证。
+            ShellPrefs.Apply(fixture.Settings.Ui);
+            await CheckPlacementAsync(true);
             await SaveProbeScreenAsync("home-subscription-order-overlay.png");
             await HomeSubscriptionIdleAsync(home, server);
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
             ShellPrefs.Apply(fixture.Settings.Ui);
-            await UntilAsync(() => home.IsReady && !home.ViewModel.LibraryOnBanner);
+            await CheckPlacementAsync(false);
 
             choices.Single(row => row.Key == HomeLayout.MoviePilotSeries).Visible = false;
             await UntilAsync(() => home.HomeRows.OfType<MoviePilotHomeRow>().Count() == 1);

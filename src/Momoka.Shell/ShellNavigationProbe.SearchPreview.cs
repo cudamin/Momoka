@@ -183,6 +183,9 @@ internal sealed partial class ShellNavigationProbe
                 }).ToArray()));
             if (path.EndsWith("/media/source", StringComparison.Ordinal)) return Task.FromResult(SearchProbeServer.Sources());
             if (path.EndsWith("/media/search", StringComparison.Ordinal)) return Task.FromResult(Json(Media()));
+            if (path == "/api/v1/subscribe/") return Task.FromResult(Json(Array.Empty<object>()));
+            // 试用只提供普通搜索。明确告知客户端没有进度流，让它回退到下方的 8 条离线结果。
+            if (path == "/api/v1/search/title/stream") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (path.EndsWith("/search/last/context", StringComparison.Ordinal))
                 return Task.FromResult(Json(new { success = true, data = new { @params = new { }, results = Array.Empty<object>() } }));
             if (path.EndsWith("/search/title", StringComparison.Ordinal) || path.Contains("/search/media/", StringComparison.Ordinal))

@@ -202,12 +202,14 @@
     <Compile Remove="ShellNavigationProbe.PreviewHeading.cs" />
     <Compile Remove="ShellNavigationProbe.ProbeAssets.cs" />
     <Compile Remove="ShellNavigationProbe.RecentSearch.cs" />
+    <Compile Remove="ShellNavigationProbe.ResourceContrast.cs" />
     <Compile Remove="ShellNavigationProbe.ResourceOptions.cs" />
     <Compile Remove="ShellNavigationProbe.ResourceSort.cs" />
     <Compile Remove="ShellNavigationProbe.ResumeRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.ReviewEditors.cs" />
     <Compile Remove="ShellNavigationProbe.ReviewSettings.cs" />
     <Compile Remove="ShellNavigationProbe.SearchCards.cs" />
+    <Compile Remove="ShellNavigationProbe.SearchExact.cs" />
     <Compile Remove="ShellNavigationProbe.SearchLayout.cs" />
     <Compile Remove="ShellNavigationProbe.SearchMotion.cs" />
     <Compile Remove="ShellNavigationProbe.SearchPreview.cs" />
