@@ -242,6 +242,29 @@ internal static class Program
                 Assert.True(page.CategorySourceWrites >= 4);
             }, kind));
         }
+        Test("两台飞牛的外观按来源定位，与本机界面共用页面标题，离开即隐藏", () => WithPage((context, fixture, page) =>
+        {
+            var first = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+            var second = fixture.Add("server-c", "c", MediaServerKind.FnNas);
+            ShellNavigationProbe.BeginVisitForContract(page);
+            context.Await(page.RefreshForContract());
+            string? Header() => ShellRuntime.Current.Get<object>(fixture.Vm, "AppearanceHeaderVisibility").ToString();
+            Assert.Equal("Collapsed", Header());
+            foreach (var source in new[] { second, first })
+            {
+                Assert.True(page.SelectForContract("外观", source.Key));
+                Assert.Equal(source.Key, page.ViewModel.SelectedSourceKey);
+                Assert.False(page.ViewModel.ShowsHosted);
+                Assert.Equal("Visible", Header(), "飞牛外观应显示本机界面标题");
+                Assert.False(page.SelectForContract("外观", source.Key));
+            }
+            Assert.True(page.SelectForContract("界面"));
+            Assert.True(page.ViewModel.SelectedSourceKey is null);
+            Assert.Equal("Visible", Header());
+            Assert.True(page.SelectForContract("快捷键"));
+            Assert.Equal("Collapsed", Header());
+            Assert.Equal(0, fixture.Settings.Writes);
+        }));
         Test("真实多来源目录按服务器排列，默认收起；Jellyfin撤权隐藏、飞牛仍保留帐号", () => WithPage((context, fixture, page) =>
         {
             _ = fixture.Add("server-b", "b", MediaServerKind.Jellyfin);

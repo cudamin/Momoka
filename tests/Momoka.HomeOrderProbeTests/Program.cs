@@ -627,18 +627,23 @@ internal static class Program
             Assert.False(f.Service.Available);
             f.Stable();
         });
-        Test("HomeOrder 非主页分类不误等隐藏表；回主页才同步当前可用性", async () =>
-        {
-            using var f = new HomeOrderFixture();
-            await f.Open();
-            HomeOrderFixture.Runtime.Set(f.Vm, "SelectedCategory", "关于");
-            Assert.True(await f.Connect());
-            f.Drain();
-            Assert.Equal(4, f.Rows.Count);
-            HomeOrderFixture.Runtime.Set(f.Vm, "SelectedCategory", "主页");
-            await f.WaitRows(6);
-            f.Stable();
-        });
+        foreach (var category in new[] { "关于", "界面", "快捷键" })
+            Test($"HomeOrder 停在{category}时保持当前分类，回主页才同步当前可用性", async () =>
+            {
+                using var f = new HomeOrderFixture();
+                await f.Open();
+                var runtime = HomeOrderFixture.Runtime;
+                runtime.Set(f.Vm, "SelectedCategory", category);
+                Assert.True(await f.Connect());
+                f.Drain();
+                Assert.Equal(4, f.Rows.Count);
+                Assert.Equal(category, runtime.Get<string>(f.Vm, "SelectedCategory"));
+                Assert.Equal(category == "界面" ? "Visible" : "Collapsed", runtime.Get<object>(f.Vm, "AppearanceHeaderVisibility").ToString());
+                Assert.Equal(category == "快捷键" ? "Visible" : "Collapsed", runtime.Get<object>(f.Vm, "ShortcutSearchVisibility").ToString());
+                runtime.Set(f.Vm, "SelectedCategory", "主页");
+                await f.WaitRows(6);
+                f.Stable();
+            });
         Test("HomeOrder 原样缓存重入调用先开共享活动期，保留投影后的5项与真实表身份", async () =>
         {
             using var f = new HomeOrderFixture();

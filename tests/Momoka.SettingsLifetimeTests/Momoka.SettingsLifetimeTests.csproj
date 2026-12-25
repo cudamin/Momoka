@@ -54,7 +54,7 @@
             between(page, "    private const string Category = \"设置\";", "    internal bool IsReady =>") +
             between(page, "    public object? NavigationRequest => _request;", "\n    private void UpdateCategoryGroups()") +
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
-            between(page, "    private bool Select(string category)", "\n    /// <summary>\n    /// What is really on screen") +
+            between(page, "    private bool Select(string category, string? sourceKey = null)", "\n    /// <summary>\n    /// What is really on screen") +
             between(page, "    internal object CurrentPage =>", "\n    /// <summary>\n    /// Drops whatever") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Counts realised") +
             between(colors, "    private void CancelAppearanceColors()", "\n}") +

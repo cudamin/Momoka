@@ -72,10 +72,11 @@
             "namespace Momoka.Shell.Views\n{\n" +
             between(page, "internal sealed record SettingsRequest", "\n/// <summary>\n/// 设置页。") +
             "\npublic sealed partial class SettingsPage : Page, IShellContent\n{\n" +
-            between(page, "    private const string Category = \"设置\";", "    internal bool IsReady =>") +
+            between(page, "    private const string Category = \"设置\";", "    private string? _pendingLibraryId;") +
+            between(page, "    private EmbySession? _session;", "    internal bool IsReady =>") +
             between(page, "    private async Task RefreshServerAdministrationAsync()", "\n    private void UpdateCategoryGroups()") +
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
-            between(page, "    private bool Select(string category)", "\n    /// <summary>\n    /// Keeps <c>HostedFrame") +
+            between(page, "    private bool Select(string category, string? sourceKey = null)", "\n    /// <summary>\n    /// Keeps <c>HostedFrame") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Ends this visit\u0027s reads") +
             between(page, "    public void Release() => ReleaseHosted();", "\n") +
             between(colors, "    private void CancelAppearanceColors()", "\n}") +
