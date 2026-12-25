@@ -7,7 +7,9 @@ using Momoka.Services;
 namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
-    public class FrameworkElement { public Visibility Visibility { get; set; } = Visibility.Visible; }
+    public class DependencyObject;
+    public sealed class DataTemplate;
+    public class FrameworkElement : DependencyObject { public Visibility Visibility { get; set; } = Visibility.Visible; }
     public sealed class XamlRootChangedEventArgs : EventArgs;
     public sealed class XamlRoot
     {
@@ -18,6 +20,7 @@ namespace Microsoft.UI.Xaml
 }
 namespace Microsoft.UI.Xaml.Navigation
 {
+    public enum NavigationCacheMode { Disabled, Enabled }
     public enum NavigationMode { New, Back, Forward, Refresh }
     public sealed class NavigationEventArgs(NavigationMode mode) { public NavigationMode NavigationMode { get; } = mode; }
 }
@@ -30,14 +33,53 @@ namespace Microsoft.UI.Xaml.Media.Animation
 namespace Microsoft.UI.Xaml.Controls
 {
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
-    public sealed class Frame
+    public class Page : FrameworkElement
+    {
+        public Frame? Frame { get; set; }
+        public NavigationCacheMode NavigationCacheMode { get; set; }
+    }
+    public class DataTemplateSelector
+    {
+        protected virtual DataTemplate? SelectTemplateCore(object item) => null;
+        protected virtual DataTemplate? SelectTemplateCore(object item, DependencyObject container) => null;
+    }
+    public sealed class ItemsRepeater
+    {
+        public object? ItemsSource { get; set; }
+        public object? ItemTemplate { get; set; }
+    }
+    public sealed class Frame : FrameworkElement
     {
         public object? Content { get; set; }
         public List<object> BackStack { get; } = [];
         public List<object> ForwardStack { get; } = [];
         private int _cacheSize = 2;
         public List<int> CacheWrites { get; } = [];
-        public int CacheSize { get => _cacheSize; set { _cacheSize = value; CacheWrites.Add(value); } }
+        public static object CacheSizeProperty { get; } = new();
+        private readonly Dictionary<long, Action<DependencyObject, object>> _callbacks = [];
+        private long _sequence;
+        internal int Watchers => _callbacks.Count;
+        public int CacheSize
+        {
+            get => _cacheSize;
+            set
+            {
+                CacheWrites.Add(value);
+                if (_cacheSize == value) return;
+                _cacheSize = value;
+                foreach (var callback in _callbacks.Values.ToArray()) callback(this, CacheSizeProperty);
+            }
+        }
+        public long RegisterPropertyChangedCallback(object property, Action<DependencyObject, object> callback)
+        {
+            if (property != CacheSizeProperty) throw new ArgumentException(nameof(property));
+            _callbacks.Add(++_sequence, callback);
+            return _sequence;
+        }
+        public void UnregisterPropertyChangedCallback(object property, long token)
+        {
+            if (property != CacheSizeProperty || !_callbacks.Remove(token)) throw new ArgumentException(nameof(token));
+        }
         public int Navigations { get; private set; }
         public object? LastParameter { get; private set; }
         public object? LastTransition { get; private set; }
@@ -49,10 +91,15 @@ namespace Microsoft.UI.Xaml.Controls
             LastTransition = transition;
             LastPage = page;
             if (Content is not null) BackStack.Add(Content);
-            Content = page == typeof(Momoka.Shell.Views.HomePage) ? new Momoka.Shell.Views.HomePage((Momoka.Shell.Views.HomeRequest)parameter) : new object();
+            Content = page == typeof(Momoka.Shell.Views.HomePage)
+                ? new Momoka.Shell.Views.HomePage((Momoka.Shell.Views.HomeRequest)parameter) { Frame = this }
+                : new object();
         }
     }
 }
+// 选择器只需要两个行类型标识。缓存、模板选择、解挂均由生产源码执行。
+namespace Momoka.Shell.ViewModels { internal sealed class CardShelf; }
+namespace Momoka.Shell.Presentation { internal sealed class MoviePilotHomeRow; }
 namespace Momoka.Shell.Windowing { internal sealed class HostWindow; }
 namespace Momoka.Shell.Platform
 {
@@ -78,11 +125,10 @@ namespace Momoka.Shell.Views
         internal void Stop() { }
     }
     internal interface IShellContent { void Release(); }
-    internal sealed partial class HomePage : IShellContent
+    internal sealed partial class HomePage : Page, IShellContent
     {
         internal HomePage(HomeRequest request) => Request = request;
         public HomeRequest Request { get; }
-        public void Release() => _released = true;
     }
     internal sealed class LibraryPage;
     internal sealed class MusicLibraryPage;

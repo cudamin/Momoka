@@ -108,14 +108,14 @@ internal sealed partial class ShellNavigationProbe
             Require(firstPage.FindName("LibraryBusyBar") is null, "甲库等待列表时仍显示顶部进度条");
             var firstPlaceholders = Get<FrameworkElement>(firstPage, "LibraryLoadingPosters");
             var viewport = Get<ScrollViewer>(firstPage, "TableScroll");
-            var tall = await MeasurePlaceholdersAsync("宽高");
+            var tall = await MeasurePlaceholdersAsync("宽高", 1280, 1020);
             Require(tall.Rows > 1 && tall.Columns > 1, "甲库等待列表时占位封面没有铺到首屏的多行");
             await SaveProbeScreenAsync("sidebar-library-loading-screen.png");
             ResizeProbeClient(1280, 580);
-            var shortWindow = await MeasurePlaceholdersAsync("宽矮");
+            var shortWindow = await MeasurePlaceholdersAsync("宽矮", 1280, 580);
             Require(shortWindow.Rows < tall.Rows && shortWindow.Columns == tall.Columns, "占位行数没有随视口高度调整");
             ResizeProbeClient(860, 1020);
-            var narrow = await MeasurePlaceholdersAsync("窄高");
+            var narrow = await MeasurePlaceholdersAsync("窄高", 860, 1020);
             Require(narrow.Columns < tall.Columns && narrow.Rows > 1, "占位列数没有随视口宽度调整");
             HomeMotion.ApplyPreference(false);
             Require(firstPlaceholders.Visibility == Visibility.Visible
@@ -307,8 +307,10 @@ internal sealed partial class ShellNavigationProbe
                 "侧栏切库探针发生播放或服务写入");
             completed = true;
 
-            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window)
+            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window, int width, int height)
             {
+                // SetWindowPos 返回时 XAML 岛可能仍是上一次的尺寸。布局非零不足以证明已经切到目标视口。
+                await UntilAsync(() => Math.Abs(_root.ActualWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1);
                 await LayoutAsync(firstPage);
                 var shimmers = Descendants(firstPlaceholders).OfType<Shimmer>().ToArray();
                 Require(firstPlaceholders.Visibility == Visibility.Visible && shimmers.Length > 0
@@ -449,8 +451,12 @@ internal sealed partial class ShellNavigationProbe
             Call(poster, "AnimateCard");
             await UntilAsync(() => !Moving());
             var lift = Get<CompositeTransform>(poster, "CardMotion");
-            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f && main.RenderTransform is null,
-                "悬停仍放大了媒体库封面");
+            var shown = main.TransformToVisual(host).TransformBounds(new(0, 0, main.ActualWidth, main.ActualHeight));
+            Require((float)lift.ScaleX == 1f && (float)lift.ScaleY == 1f
+                && main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }
+                && main.ActualWidth > 0 && main.ActualHeight > 0
+                && Math.Abs(shown.Width - main.ActualWidth) < 0.01 && Math.Abs(shown.Height - main.ActualHeight) < 0.01,
+                $"悬停后的媒体库封面尺寸错误：{main.ActualWidth}×{main.ActualHeight} → {shown.Width}×{shown.Height}");
             Call(poster, "AnimateCard");
             Require(!Moving(), "悬停已经落定，重复请求仍创建空动画");
             dwell.Reset();

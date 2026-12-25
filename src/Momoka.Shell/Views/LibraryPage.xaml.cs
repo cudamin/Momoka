@@ -61,6 +61,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private ScrollView? _scroll;
     private bool _released = true;
+    private readonly BrowseCacheWatch _cacheWatch = new();
     private int _navigation;
     private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
@@ -162,9 +163,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private double? _storeInset;
     private XamlRoot? _layoutRoot;
 
-    /// <summary>
-    /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
-    /// </summary>
+    /// <summary>尺寸即时更新，停拖后才按新宽度重新取图。</summary>
     private readonly DispatcherQueueTimer _gridResize;
 
     public LibraryPage()
@@ -180,12 +179,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         NavigationTiming.Mark("init-end");
         NavigationCacheMode = NavigationCacheMode.Enabled;
 
-        // 几何在 SizeChanged 当场同步；停拖之后仅更新图片清晰度。
-        // 计时器在这里建，是因为「停下来」这件事只有页面知道 —— 尺寸变化本身不带「这是最后一帧」。
-        _gridResize = DispatcherQueue.CreateTimer();
+        _gridResize = WeakDispatcherTimer.Create(DispatcherQueue, this, static page =>
+        {
+            if (!page._released) page.RebuildWall();
+        });
         _gridResize.Interval = TimeSpan.FromMilliseconds(120);
-        _gridResize.IsRepeating = false;
-        _gridResize.Tick += (_, _) => RebuildWall();
 
         // Before the first load can raise it. The view model asks for one more page when it has just
         // added one; whether the window is full is the one thing only the view can answer.
@@ -687,6 +685,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _cacheWatch.Stop();
 
         if (e.Parameter is not LibraryRequest request)
         {
@@ -774,6 +773,9 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
+
+        // 根库页在同一个 Frame 中切到搜索时可能一直在树上，不会再次触发 Loaded。
+        if (request.IsSearch && IsLoaded && _layoutRoot is not null) PresentSearch();
     }
 
     // 只在侧栏切库计时期间采样。首帧有占位，另记首卡进入原生布局的时刻，避免把两者混作一次。
@@ -972,22 +974,18 @@ public sealed partial class LibraryPage : Page, IShellContent
             finally { _suppressSourceApply = false; }
             ApplySource();
         }
-        // 侧边栏模式点标题框进来时，先让关联动画把那只框接到这里（它同时从标题栏收起）；
-        // 接不上才退回原来的淡入。
-        var connected = _request?.IsSearch == true
-            && TitleSearchTransition.Attach(Frame, SearchInput,
-                started => { if (!started) HomeMotion.Reveal(SearchSurface, 0, 220, 8); });
-        if (_request?.IsSearch == true && !connected)
-            HomeMotion.Reveal(SearchSurface, 0, 220, 8);
-
-        // 框刚落下来（或本来就空着）时光标就该在框里；带着结果回到这一页则不抢焦点。
-        // Here rather than in OnNavigatedTo: nothing can take focus before it is in the tree.
-        if (_request is { IsSearch: true } && (connected || ViewModel.SearchText.Length == 0))
-            SearchInput.Focus(FocusState.Programmatic);
+        if (_request?.IsSearch == true) PresentSearch();
         if (_request is { IsSearch: true, SearchSource: 1 } search && _moviePilotPanel is { } panel)
             panel.RestoreScroll(search.MoviePilotScrollOffset);
 
         ConnectWallScroll();
+    }
+
+    private void PresentSearch()
+    {
+        var navigation = _navigation;
+        TitleSearchTransition.Attach(Frame, SearchInput, SearchSurface, ViewModel.SearchText.Length == 0,
+            () => !_released && navigation == _navigation && IsLoaded);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -1000,6 +998,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize.Stop();
         StopViewSwitch();
         DisconnectWallScroll();
+        if (_released) _cacheWatch.OnUnloaded(this, () => CardWall.ItemsSource = null);
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) => ApplyHeaderLayout();

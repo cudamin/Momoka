@@ -15,6 +15,7 @@ internal static class Program
         RegisterMotion();
         RegisterPage();
         RegisterCaptionGeometry();
+        BrowseCacheTests.Register(Case);
         HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
         PosterResumeTests.Register(Case);

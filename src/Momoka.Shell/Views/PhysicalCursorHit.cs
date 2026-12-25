@@ -23,12 +23,15 @@ internal static class PhysicalCursorHit
     {
         over = false;
         position = default;
-        if (!TryResolve(target, out var content, out var handle, out var scale)) return false;
+        if (!TryResolve(target, out var content, out var handle, out var scale, out var size)) return false;
         if (!Native.GetCursorPos(out var cursor)) return false;
         position = (cursor.X, cursor.Y);
         if (!Native.ScreenToClient(handle, ref cursor)) return false;
+        // 指针在客户区外是明确未命中。离窗观察器可立即收起遮罩，滚动时也不用逐卡创建变换。
+        var point = new Point(cursor.X / scale, cursor.Y / scale);
+        if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height) return true;
         if (!TryBounds(target, content, out var bounds)) return false;
-        over = bounds.Contains(new Point(cursor.X / scale, cursor.Y / scale));
+        over = bounds.Contains(point);
         return true;
     }
 
@@ -36,14 +39,15 @@ internal static class PhysicalCursorHit
     internal static bool TryReadBounds(FrameworkElement target, out Rect bounds)
     {
         bounds = default;
-        return TryResolve(target, out var content, out _, out _) && TryBounds(target, content, out bounds);
+        return TryResolve(target, out var content, out _, out _, out _) && TryBounds(target, content, out bounds);
     }
 
-    private static bool TryResolve(FrameworkElement target, out UIElement content, out IntPtr handle, out double scale)
+    private static bool TryResolve(FrameworkElement target, out UIElement content, out IntPtr handle, out double scale, out Size size)
     {
         content = null!;
         handle = IntPtr.Zero;
         scale = 1;
+        size = default;
         if (target.XamlRoot is not { Content: UIElement rootContent } root
             || target.ActualWidth <= 0 || target.ActualHeight <= 0)
             return false;
@@ -52,6 +56,7 @@ internal static class PhysicalCursorHit
         scale = root.RasterizationScale;
         if (handle == IntPtr.Zero || scale <= 0) return false;
         content = rootContent;
+        size = root.Size;
         return true;
     }
 

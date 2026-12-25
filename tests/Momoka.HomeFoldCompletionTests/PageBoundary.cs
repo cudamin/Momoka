@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 
-namespace Momoka.Shell.Views
+namespace Momoka.Shell.ViewModels
 {
     internal sealed class CardShelf
     {
@@ -17,10 +17,18 @@ namespace Momoka.Shell.Views
         internal double RowHeight { get; set; } = 180;
         internal bool OnScrim { get; set; }
     }
+}
+
+namespace Momoka.Shell.Presentation
+{
     internal sealed class MoviePilotHomeRow
     {
         internal double RowHeight { get; set; }
     }
+}
+
+namespace Momoka.Shell.Views
+{
     internal sealed class ShelfStrip : FrameworkElement
     {
         internal List<PosterCard> RealizedCards { get; } = [];

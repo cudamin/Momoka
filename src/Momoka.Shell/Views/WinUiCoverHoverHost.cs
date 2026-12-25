@@ -88,10 +88,10 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
     public bool IsPointerOverActionButton() => _isPointerOverActionButton?.Invoke() ?? false;
 
     public void StartDwellTimer(long delayMs) =>
-        Restart(_dwellTimer ??= CreateTimer(Session.OnDwellTimerElapsed), delayMs);
+        Restart(_dwellTimer ??= CreateTimer(static session => session.OnDwellTimerElapsed()), delayMs);
     public void StopDwellTimer() => _dwellTimer?.Stop();
     public void StartCloseGraceTimer(long delayMs) =>
-        Restart(_closeGraceTimer ??= CreateTimer(Session.OnCloseGraceTimerElapsed), delayMs);
+        Restart(_closeGraceTimer ??= CreateTimer(static session => session.OnCloseGraceTimerElapsed()), delayMs);
     public void StopCloseGraceTimer() => _closeGraceTimer?.Stop();
 
     public void EnterWatch() => Watch.Enter();
@@ -129,12 +129,6 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
         timer.Start();
     }
 
-    private static DispatcherQueueTimer? CreateTimer(Action tick)
-    {
-        var timer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
-        if (timer is null) return null;
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) => tick();
-        return timer;
-    }
+    private DispatcherQueueTimer? CreateTimer(Action<CoverHoverSession> tick) =>
+        DispatcherQueue.GetForCurrentThread() is { } queue ? WeakDispatcherTimer.Create(queue, Session, tick) : null;
 }

@@ -10,6 +10,46 @@ internal static class GaussianBackdropTests
 {
     public static void Register()
     {
+        Test("轮播计时：文档区分首次与预热样本，两个入口都拒绝归档外文件", () =>
+        {
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/开发与验证.md"));
+            Assert.Contains("compare-carousel <旧版Core> <新版Core> [first]", guide);
+            Assert.Contains("暖态只统计 `i >= 0`", guide);
+            var invalid = Path.Combine(Root(), "Momoka.Core.dll");
+            Assert.Equal(2, TestFixtureCommands.TryRun(["compare-carousel", invalid, invalid]));
+            Assert.Equal(2, TestFixtureCommands.TryRun(["compare-carousel", invalid, invalid, "first"]));
+        });
+        Test("轮播计时：限定归档根、普通 Core 文件和两个不同版本，拒绝坏路径与目录联接", () =>
+        {
+            var scratch = Directory.CreateTempSubdirectory("Momoka-Carousel-");
+            var root = scratch.CreateSubdirectory("artifacts").FullName;
+            var outside = scratch.CreateSubdirectory("artifacts-copy").FullName;
+            const string name = "Momoka.Core.dll";
+            var local = Path.Combine(root, name);
+            var other = Path.Combine(outside, name);
+            try
+            {
+                File.WriteAllText(local, "test");
+                File.WriteAllText(other, "test");
+                Assert.Equal(local, CarouselComparison.CorePath(root, local));
+                foreach (var path in new[] { "", "\0", other, Path.Combine(root, "bad.dll"), Path.Combine(root, "missing", name),
+                    Path.Combine(root, "..", "artifacts-copy", name), @"\\localhost\refuse\Momoka.Core.dll" })
+                    Assert.True(CarouselComparison.CorePath(root, path) is null);
+                if (OperatingSystem.IsWindows())
+                    LogProbeArtifactsTests.WithJunction(Path.Combine(root, "link"), outside, link =>
+                        Assert.True(CarouselComparison.CorePath(root, Path.Combine(link, name)) is null));
+                Assert.Equal(2, CarouselComparison.Run(local, other));
+                Assert.Equal(2, TestFixtureCommands.TryRun(["compare-carousel", other, local, "first"]));
+            }
+            finally
+            {
+                File.Delete(local);
+                File.Delete(other);
+                Directory.Delete(root);
+                Directory.Delete(outside);
+                scratch.Delete();
+            }
+        });
         Test("背景亚克力：高斯模糊与颜色遮罩两档退役，背景固定走亚克力", () =>
         {
             var root = Root();
@@ -117,6 +157,55 @@ internal static class GaussianBackdropTests
             GaussianBackdrop.Apply(pixels, 17, 9, 12);
             Assert.True(original.AsSpan().SequenceEqual(pixels));
         });
+        Test("真高斯：窄图、奇数行宽、并行边界与不同核宽逐字节对照标量参考", () =>
+        {
+            var random = new Random(56201);
+            foreach (var (width, height, sigma) in new[]
+            {
+                (1, 1, 128d), (1, 127, 12d), (1, 4096, 1d), (13, 1, 24d), (7, 5, 0.1), (19, 37, 1.5),
+                (63, 65, 12d), (64, 64, 12d), (65, 97, 24d), (330, 720, 12d)
+            })
+            {
+                var pixels = new byte[width * height * 4];
+                random.NextBytes(pixels);
+                var expected = Scalar(pixels, width, height, sigma);
+                GaussianBackdrop.Apply(pixels, width, height, sigma);
+                Assert.True(expected.AsSpan().SequenceEqual(pixels), $"{width}×{height} σ={sigma} 像素不等");
+            }
+        });
+        Test("真高斯：局部输出保留右侧采样，多个相同尺寸调用互不串色且不动源图", () =>
+        {
+            const int width = 373, height = 57, columns = 294;
+            var random = new Random(56202);
+            var inputs = Enumerable.Range(0, 5).Select(_ =>
+            {
+                var source = new byte[width * height * 4];
+                random.NextBytes(source);
+                return (source, saved: source.ToArray(), expected: Scalar(source, width, height, 12));
+            }).ToArray();
+            Parallel.ForEach(inputs, input =>
+            {
+                var result = GaussianBackdrop.ApplyLeft(input.source, width, height, columns, 12, default);
+                Assert.Equal(columns * height * 3, result.Length);
+                for (int y = 0; y < height; y++)
+                    for (int x = 0; x < columns; x++)
+                        Assert.True(input.expected.AsSpan((y * width + x) * 4, 3).SequenceEqual(result.AsSpan((y * columns + x) * 3, 3)));
+                Assert.True(input.saved.AsSpan().SequenceEqual(input.source));
+            });
+            var next = inputs[0];
+            Assert.Throws<OperationCanceledException>(() => GaussianBackdrop.ApplyLeft(next.source, width, height, columns, 12, new CancellationToken(true)));
+            Assert.True(next.saved.AsSpan().SequenceEqual(next.source));
+        });
+        Test("真高斯：局部计算拒绝坏尺寸、越界列数和无效核，未分配临时图便响应取消", () =>
+        {
+            var pixels = new byte[8];
+            foreach (var columns in new[] { -1, 0, 3 })
+                Assert.Throws<ArgumentOutOfRangeException>(() => GaussianBackdrop.ApplyLeft(pixels, 2, 1, columns, 12, default));
+            foreach (var sigma in new[] { double.NaN, double.PositiveInfinity, -1, 0, 129 })
+                Assert.Throws<ArgumentOutOfRangeException>(() => GaussianBackdrop.ApplyLeft(pixels, 2, 1, 1, sigma, default));
+            Assert.Throws<ArgumentException>(() => GaussianBackdrop.ApplyLeft(pixels, 2, 2, 1, 12, default));
+            Assert.Throws<OperationCanceledException>(() => GaussianBackdrop.ApplyLeft(pixels, 2, 1, 1, 12, new CancellationToken(true)));
+        });
         Test("真高斯：两趟分离卷积对称，零半径与取消不改原图", () =>
         {
             const int size = 15;
@@ -146,6 +235,32 @@ internal static class GaussianBackdropTests
             Assert.False(shelf.Contains("InkProperty", StringComparison.Ordinal));
             Assert.Contains("ApplyBackdropInk", shelf);
         });
+    }
+
+    private static byte[] Scalar(byte[] source, int width, int height, double sigma)
+    {
+        int radius = (int)Math.Ceiling(sigma * 3);
+        var weights = Enumerable.Range(-radius, radius * 2 + 1).Select(i => Math.Exp(-0.5 * i * i / (sigma * sigma))).ToArray();
+        double sum = weights.Sum();
+        for (int i = 0; i < weights.Length; i++) weights[i] /= sum;
+        var rows = new float[source.Length];
+        var result = source.ToArray();
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < source.Length; i++)
+            {
+                if (i % 4 == 3) continue;
+                int x = i / 4 % width, y = i / 4 / width;
+                double value = 0;
+                for (int k = -radius; k <= radius; k++)
+                {
+                    int offset = pass == 0 ? (Math.Clamp(x + k, 0, width - 1) - x) * 4
+                        : (Math.Clamp(y + k, 0, height - 1) - y) * width * 4;
+                    value += weights[k + radius] * (pass == 0 ? source[i + offset] : rows[i + offset]);
+                }
+                if (pass == 0) rows[i] = (float)value;
+                else result[i] = (byte)Math.Clamp(Math.Round(value), 0, 255);
+            }
+        return result;
     }
 
     private static string Root()
