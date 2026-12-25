@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-25 封面菜单多选分组（已合入本地 master，未推送）
+
+- 来源工作树 `C:/Users/89400/.codex/worktrees/a866/Momoka`，分支 `codex/menu-selection-a866`。以 `76d468cc` 起步，`c37e796d` 将多选位置和分隔线交给 Core 的 `ItemMenu.For`，Shell 负责入口资格、点击时再次核对与执行。移除三组共 21 条重复命令判断。`4abbda48`、`20e70211`、`6330b3ca` 修复设置和主页夹具，更新筛选、详情与飞牛读取断言。`3bb033ea` 同步主线，`1e118985` 补文档索引。主树从 `3c7ddf01` 快进至 `1e118985`。见[批次 313](docs/待交付批次.md)。
+- `dotnet build Momoka.sln -c Release --no-restore` 零警告、零错误。用 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- --group` 分组跑菜单、管理和飞牛，分别通过 361、99、154 项。按专项清单跑 10 个 Release 测试程序集，另跑详情题材、Plex 媒体库、库深层返回三个夹具和 `tests/Momoka.DetailDeleteCommandTests/Run-Fixture.ps1`，合计 17 组、1820 项通过，失败和跳过均为 0。覆盖无可选项、末段分隔、重排后入口隐藏与旧卡点击失效。
+- 在同一份带探针的 Release 构建上运行 `tools/probe-gate.ps1 -Mode run -Section emby-card-menu,jellyfin-card-menu,plex-menu,fnnas-menu -Screen 0 -Strict -CopyScreenshots -Exe <本树验证程序>`。Plex 首轮在第二次打开播放列表时等待海报键盘焦点超时（`menu-selection-a866-final2`），同程序集复跑 4/4 通过，保留 33 张主屏截图。Emby 和两版 Jellyfin 的多选在用户状态与组织操作之间，Plex 媒体库首项多选并选中一项，飞牛样例不显示入口。只用匿名数据，未登录实服、播放或写入真实服务器。
+- 主树证据在 `artifacts/architecture-review-a866/architecture-review/integrated-verification.txt`、同目录构建和回归日志、`artifacts/architecture-review-a866/probes/menu-selection-a866-final4/`。改动文件格式、架构、脚本、重复率、文档命令和本批文档断言通过。全仓 `check-docs.py` 的 4 个旧锚点和 `check-main-tree-policy.py --self-test` 的工具私有技能镜像检查仍失败，均在未改动的 `.agents/skills`。用户取消体验版前已生成无播放体验件，已移除本次 `封面多选.lnk`，主树快捷方式未改。主树已逐份核对 287 份归档。临时工作树和分支待清理，`tools/remove-worktree.ps1` 移出目录时访问被拒，保留原树与分支，未强删。
+
 # 2026-12-25 聚合主页快速滚动与回顶（已合入本地 master，未推送）
 
 - 本地 master 从 `76d468cc` 快进至 `b45a460d`，包含下列五个实现与测试提交及批次记录。合并后在主树用 `dotnet run --project tests/Momoka.HomeFoldCompletionTests -c Release` 和 `dotnet run --project tests/Momoka.DetailStickyHeaderTests -c Release` 复验，分别通过 148/148 和 107/107。日志在来源工作树 `artifacts/home-scroll/merged-*.log`。按用户要求保留桌面验收入口、体验件及其所在分支工作树，待清理。
