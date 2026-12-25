@@ -24,6 +24,41 @@ internal static class Program
                 ["EgFrostBrush"] = new AcrylicBrush()
             };
         Application.Current.Resources.MergedDictionaries.Add(palette);
+        Test("主题：原生开关和列表选中指示复用常驻画刷，高对比度跟随系统", () =>
+        {
+            var file = Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml");
+            System.Xml.Linq.XName key = "{http://schemas.microsoft.com/winfx/2006/xaml}Key";
+            var dictionaries = System.Xml.Linq.XDocument.Load(file).Descendants()
+                .Where(node => node.Name.LocalName == "ResourceDictionary" && node.Attribute(key) is not null)
+                .ToDictionary(node => node.Attribute(key)!.Value);
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var entries = dictionaries[theme].Elements().ToDictionary(item => item.Attribute(key)!.Value);
+                foreach (var (state, role) in new[] { ("", "Default"), ("PointerOver", "Secondary"),
+                    ("Pressed", "Tertiary"), ("Disabled", "Disabled") })
+                {
+                    Alias($"ToggleSwitchFillOn{state}", $"AccentFillColor{role}Brush");
+                    Alias($"ToggleSwitchStrokeOn{state}", $"AccentFillColor{role}Brush");
+                    if (state != "Disabled") Alias($"ToggleSwitchKnobFillOn{state}", "TextOnAccentFillColorPrimaryBrush");
+                    Alias($"ListViewItemSelectionIndicator{state}Brush",
+                        state == "Disabled" ? "AccentFillColorDisabledBrush" : "AccentFillColorDefaultBrush");
+                }
+
+                void Alias(string name, string target)
+                {
+                    if (theme == "HighContrast")
+                    {
+                        Assert.False(entries.ContainsKey(name), name);
+                        return;
+                    }
+                    Assert.True(entries.TryGetValue(name, out var alias), $"{theme}/{name}");
+                    Assert.Equal("StaticResource", alias!.Name.LocalName, name);
+                    Assert.Equal(target, (string?)alias.Attribute("ResourceKey"), name);
+                    Assert.True(alias.ElementsBeforeSelf().Contains(entries[target]), target);
+                    Assert.True(ThemeHost.BrushKeys.Contains(target), target);
+                }
+            }
+        });
         Test("透明效果：关掉时画布与侧栏落成实色、亚克力走回退；重新打开恢复浓度", () =>
         {
             Reset(true);
