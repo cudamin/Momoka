@@ -50,7 +50,11 @@ public sealed partial class SettingsViewModel
         RefreshSettingsSearch();
     }
 
-    private void OnSearchRowsChanged(object? sender, NotifyCollectionChangedEventArgs args) => RefreshSettingsSearch();
+    private void OnSearchRowsChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        // 快捷键的能力目录单独刷新。输入一个字符时不用跟着上百次行增删重建索引。
+        if (!_shortcutSectionPlans.Any(plan => ReferenceEquals(plan.Section.Rows, sender))) RefreshSettingsSearch();
+    }
 
     /// <summary>只读当前行表；从属功能隐藏后即从索引消失，恢复后可再次搜索且偏好不变。</summary>
     internal void RefreshSettingsSearch()
@@ -68,12 +72,12 @@ public sealed partial class SettingsViewModel
                 DisplayLocation = entry.Group.DisplayName
             }, entry.Label, entry.PickerLabel);
             if (IsHostedEntry(entry)) continue;
-            foreach (var section in Sections.Where(section => section.Category == entry.CardCategory && section.Rows.Count > 0))
+            foreach (var section in Sections.Where(section => section.Category == entry.CardCategory))
             {
                 var location = section.Title == entry.Label ? entry.PickerLabel : entry.PickerLabel + " / " + section.Title;
                 var displayLocation = section.Title == entry.Label ? entry.DisplayPickerLabel : entry.DisplayPickerLabel + " / " + section.DisplayTitle;
                 var sectionText = section.Description + " " + section.DisplayDescription;
-                foreach (var row in section.Rows)
+                foreach (var row in SearchableRows(section))
                 {
                     if (row is SettingToggleGroupRow group)
                     {
@@ -118,7 +122,9 @@ public sealed partial class SettingsViewModel
         var entry = Categories.FirstOrDefault(entry => !entry.IsSection && entry.Key == result.CategoryKey);
         if (entry is null || result.Section is { } section
             && (IsHostedEntry(entry) || section.Category != entry.CardCategory || !Sections.Contains(section)
-                || result.Row is null || !section.Rows.Contains(result.Row))) return false;
+                || result.Row is null || !SearchableRows(section).Contains(result.Row))) return false;
+        if (result.Section is { Category: "快捷键" } shortcuts && !shortcuts.Rows.Contains(result.Row!))
+            ClearShortcutSearch();
         SelectedEntry = entry;
         return true;
     }

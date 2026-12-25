@@ -1793,18 +1793,49 @@
                     </ScrollViewer.Resources>
                     <!-- 右侧 20 DIP 是滚动条的独立槽位；卡片不伸进滚动指示器区域，上下与宿主二级页统一留白 12 DIP。 -->
                     <StackPanel x:Name="SettingsCardsContent" Margin="0,12,20,12">
-                        <StackPanel Spacing="8" Margin="0,0,0,20"
+                        <StackPanel Spacing="10" Margin="0,0,0,16"
                             Visibility="{x:Bind ViewModel.ShortcutSearchVisibility, Mode=OneWay}">
-                            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto">
-                                <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox" PlaceholderText="搜索快捷键名称或按键，如：字幕、Ctrl + ↑"
-                                    AutomationProperties.Name="搜索快捷键" QueryIcon="Find"
+                            <StackPanel Spacing="4" Margin="4,0,4,2">
+                                <TextBlock x:Uid="SettingsPage_ShortcutTitle" Text="快捷键"
+                                    Style="{StaticResource EgSubpageTitleStyle}" AutomationProperties.HeadingLevel="Level1" />
+                                <TextBlock x:Uid="SettingsPage_ShortcutGuide" Style="{StaticResource EgSettingNote}"
+                                    Text="选中按键框，按下新的快捷键。支持 Ctrl、Alt 和 Shift 组合。" />
+                            </StackPanel>
+                            <Grid>
+                                <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox"
+                                    PlaceholderText="搜索功能名称或当前按键" MinHeight="36" MinWidth="0"
+                                    CornerRadius="{StaticResource EgSearchCornerRadius}" TextBoxStyle="{StaticResource SettingsSearchTextBox}"
+                                    AutomationProperties.Name="搜索快捷键" AutomationProperties.AutomationId="ShortcutSearchBox"
                                     Text="{x:Bind ViewModel.ShortcutSearchQuery, Mode=TwoWay}" />
-                                <Button x:Uid="SettingsPage_ClearShortcutSearchButton" x:Name="ClearShortcutSearchButton" Grid.Column="1" Content="清空搜索"
-                                    Command="{x:Bind ViewModel.ClearShortcutSearchCommand}"
+                                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgBodyFontSize}" Width="32"
+                                    HorizontalAlignment="Left" Foreground="{ThemeResource EgTextDimBrush}" IsHitTestVisible="False"
+                                    AutomationProperties.AccessibilityView="Raw" />
+                            </Grid>
+                            <ItemsControl x:Name="ShortcutFilters" x:Uid="SettingsPage_ShortcutFilters"
+                                AutomationProperties.Name="快捷键分类" ItemsSource="{x:Bind ViewModel.ShortcutFilters, Mode=OneWay}">
+                                <ItemsControl.Resources>
+                                    <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+                                </ItemsControl.Resources>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:WrapRow Spacing="6" RowSpacing="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ShortcutFilterOption">
+                                        <RadioButton GroupName="ShortcutFilter" Style="{StaticResource EgFilterChoiceStyle}"
+                                            Height="Auto" MinHeight="32" Padding="12,4" Content="{x:Bind Label}"
+                                            AutomationProperties.Name="{x:Bind Label}" IsChecked="{x:Bind Checked, Mode=TwoWay}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto" MinHeight="32" Margin="4,0,0,0">
+                                <TextBlock x:Name="ShortcutSearchSummary" Style="{StaticResource EgSettingNote}" VerticalAlignment="Center"
+                                    automation:AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.ShortcutSearchSummary, Mode=OneWay}" />
+                                <Button x:Uid="SettingsPage_ClearShortcutSearchButton" x:Name="ClearShortcutSearchButton" Grid.Column="1" Content="清空筛选"
+                                    Click="OnClearShortcutFilters" CornerRadius="{StaticResource EgSearchCornerRadius}"
                                     Visibility="{x:Bind ViewModel.ClearShortcutSearchVisibility, Mode=OneWay}" />
                             </Grid>
-                            <TextBlock x:Name="ShortcutSearchSummary" Style="{StaticResource EgSettingNote}"
-                                Text="{x:Bind ViewModel.ShortcutSearchSummary, Mode=OneWay}" />
                         </StackPanel>
                         <ItemsControl x:Name="SettingsSections" ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
@@ -1830,7 +1861,7 @@
                                         <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
                                              分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
                                              给设置搜索当索引用。 -->
-                                        <StackPanel Margin="8,0,0,12">
+                                        <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
                                             <TextBlock x:Name="SettingsSectionTitle"
                                                 Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
                                                 AutomationProperties.HeadingLevel="Level2" />

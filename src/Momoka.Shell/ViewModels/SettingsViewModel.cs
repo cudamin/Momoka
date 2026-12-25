@@ -60,6 +60,10 @@ public sealed partial class SettingSection : ObservableObject
 
     public string DisplayTitle => UiText.Translate(Title);
 
+    // 搜索结果只有恢复入口时，不再给它挂上「退出、跳过」标题。
+    [ObservableProperty]
+    public partial Visibility HeadingVisibility { get; set; } = Visibility.Visible;
+
     /// <summary>
     /// 同一张卡挂两个左栏入口时改抬头：飞牛的「外观」就是「界面」卡，选中哪一项，卡上就写哪一项，
     /// 否则左栏说「外观」、右边却写「界面」。别的卡不动。

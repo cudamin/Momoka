@@ -35,6 +35,13 @@ public sealed partial class SettingsPage
         args.Handled = true;
     }
 
+    private void OnClearShortcutFilters(object sender, RoutedEventArgs args)
+    {
+        // 按钮清空后会折叠，先把键盘焦点还给输入框，避免跳回侧栏。
+        ShortcutSearchBox.Focus(FocusState.Programmatic);
+        ViewModel.ClearShortcutSearchCommand.Execute(null);
+    }
+
     private void OnSettingsSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         => SubmitSettingsSearch(sender, args.ChosenSuggestion as SettingsSearchResult);
 

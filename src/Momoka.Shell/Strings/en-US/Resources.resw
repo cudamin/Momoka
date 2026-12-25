@@ -3799,14 +3799,23 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>No matching settings</value>
   </data>
+  <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
+    <value>Keyboard shortcuts</value>
+  </data>
+  <data name="SettingsPage_ShortcutGuide.Text" xml:space="preserve">
+    <value>Select a key box and press a new shortcut. You can combine keys with Ctrl, Alt, or Shift.</value>
+  </data>
+  <data name="SettingsPage_ShortcutFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Shortcut categories</value>
+  </data>
   <data name="SettingsPage_ShortcutSearchBox.PlaceholderText" xml:space="preserve">
-    <value>Search shortcut names or keys, e.g. subtitles, Ctrl + ↑</value>
+    <value>Search by action or current key</value>
   </data>
   <data name="SettingsPage_ShortcutSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search shortcuts</value>
   </data>
   <data name="SettingsPage_ClearShortcutSearchButton.Content" xml:space="preserve">
-    <value>Clear search</value>
+    <value>Clear filters</value>
   </data>
   <data name="ShellPage_Localization1.Text" xml:space="preserve">
     <value>Aggregate mode</value>

@@ -187,6 +187,62 @@ internal static class SettingsSearchTests
                 Assert.Equal(note, fixture.Get<string>(rows[multiplierIndex], "Note"));
             }
         });
+        TestHarness.Test("快捷键页：可用分区与名称、按键、从属搜索取交集，失效后恢复选择和绑定", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            settings.Settings.Danmaku.Enabled = true;
+            settings.Settings.Shortcuts.Bindings["toggle-danmaku"] = "Ctrl+F9";
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
+            var options = fixture.List(vm, "ShortcutFilters");
+            IEnumerable<string> Keys() => options.Cast<object>().Select(item => fixture.Get<string>(item, "Key"));
+            string Selected() => fixture.Get<string>(options.Cast<object>().Single(item => fixture.Get<bool>(item, "IsSelected")), "Key");
+            void Pick(string key) => fixture.Set(options.Cast<object>().Single(item => fixture.Get<string>(item, "Key") == key), "Checked", true);
+            string[] Results() => sections.SelectMany(s => fixture.List(s, "Rows").Cast<object>())
+                .Where(row => row.GetType().Name == "SettingShortcutRow").Select(row => fixture.Get<string>(row, "Id")).ToArray();
+            Assert.True(Keys().SequenceEqual(sections.Select(s => fixture.Get<string>(s, "Title")).Prepend("")));
+            Assert.Equal("", Selected());
+            Pick("播放与进度");
+            Pick("播放与进度");
+            Assert.Equal(12, Results().Length);
+            fixture.Set(vm, "ShortcutSearchQuery", "长按快进倍速");
+            Assert.Equal("seek-forward", Results().Single());
+            Pick("字幕");
+            Assert.Equal(0, Results().Length);
+            fixture.Set(vm, "ShortcutSearchQuery", "Ctrl + F9");
+            Assert.Equal(0, Results().Length);
+            Pick("弹幕");
+            Assert.Equal("toggle-danmaku", Results().Single());
+            var stale = fixture.List(sections.Single(s => fixture.Get<string>(s, "Title") == "弹幕"), "Rows")[0]!;
+            settings.Settings.Danmaku.Enabled = false;
+            fixture.Invoke(vm, "RefreshShortcutAvailability");
+            Assert.False(Keys().Contains("弹幕"));
+            Assert.Equal("", Selected());
+            Assert.Equal(0, Results().Length);
+            fixture.Invoke(stale, "OnCommitted", stale, "");
+            Assert.Equal("Ctrl+F9", settings.Settings.Shortcuts.Bindings["toggle-danmaku"]);
+            settings.Settings.Danmaku.Enabled = true;
+            fixture.Invoke(vm, "RefreshShortcutAvailability");
+            Assert.Equal("弹幕", Selected());
+            Assert.Equal("toggle-danmaku", Results().Single());
+            fixture.Invoke(vm, "ClearShortcutSearch");
+            Assert.Equal("", Selected());
+            Assert.Equal("", fixture.Get<string>(vm, "ShortcutSearchQuery"));
+            Assert.Equal(ShortcutCatalog.Actions.Count, Results().Length);
+            Pick("截图");
+            Assert.Equal(7, Results().Length);
+            foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
+            fixture.Set(vm, "SettingsSearchQuery", "长按快进倍速");
+            var global = fixture.List(vm, "SettingsSearchResults").Cast<object>().First();
+            Assert.Equal("长按快进倍速", fixture.Get<string>(global, "Label"));
+            Assert.Equal("截图", Selected());
+            Assert.True((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", global)!);
+            Assert.Equal("", Selected());
+            Assert.Equal("快捷键", fixture.Get<string>(vm, "SelectedCategory"));
+            fixture.Invoke(vm, "ClearShortcutSearch");
+            Assert.Equal(ShortcutCatalog.Actions.Count, Results().Length);
+        });
         TestHarness.Test("快捷键页：退出、关闭提示和跳过提示可共键、改绑、搜索、清除与恢复", () =>
         {
             var settings = new SettingsPageStateTests.FakeSettings();
@@ -243,6 +299,7 @@ internal static class SettingsSearchTests
             // 末尾恢复入口照旧在。
             fixture.Set(vm, "ShortcutSearchQuery", "默认 →");
             Assert.Equal(4, Rows().Count, "搜索步长说明应带出上面那颗快捷键与同组附注");
+            Assert.Equal($"找到 1 项 · 共 {expectedActions} 个可改快捷键", fixture.Get<string>(vm, "ShortcutSearchSummary"));
             Assert.Equal("快进", Label(Rows()[0]!));
             Assert.Equal("快进跨度（秒）", Label(Rows()[1]!));
             Assert.Equal("长按快进倍速", Label(Rows()[2]!));
@@ -251,6 +308,7 @@ internal static class SettingsSearchTests
             // 「按住「」同时出现在快退、快进两行倍率说明里：两组的快捷键与全部附注都要带出来，而不是只剩附注。
             fixture.Set(vm, "ShortcutSearchQuery", "按住「");
             Assert.Equal(7, Rows().Count, "搜索长按倍率说明应带出两组快捷键与附注");
+            Assert.Equal($"找到 2 项 · 共 {expectedActions} 个可改快捷键", fixture.Get<string>(vm, "ShortcutSearchSummary"));
             Assert.Equal("快退", Label(Rows()[0]!));
             Assert.Equal("快退跨度（秒）", Label(Rows()[1]!));
             Assert.Equal("长按快退倍率", Label(Rows()[2]!));

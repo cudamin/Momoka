@@ -3820,14 +3820,23 @@
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>未找到匹配的设置项</value>
   </data>
+  <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
+    <value>快捷键</value>
+  </data>
+  <data name="SettingsPage_ShortcutGuide.Text" xml:space="preserve">
+    <value>选中按键框，按下新的快捷键。支持 Ctrl、Alt 和 Shift 组合。</value>
+  </data>
+  <data name="SettingsPage_ShortcutFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>快捷键分类</value>
+  </data>
   <data name="SettingsPage_ShortcutSearchBox.PlaceholderText" xml:space="preserve">
-    <value>搜索快捷键名称或按键，如：字幕、Ctrl + ↑</value>
+    <value>搜索功能名称或当前按键</value>
   </data>
   <data name="SettingsPage_ShortcutSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>搜索快捷键</value>
   </data>
   <data name="SettingsPage_ClearShortcutSearchButton.Content" xml:space="preserve">
-    <value>清空搜索</value>
+    <value>清空筛选</value>
   </data>
   <data name="ShellPage_Localization1.Text" xml:space="preserve">
     <value>聚合模式</value>
