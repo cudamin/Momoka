@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System.Runtime.CompilerServices;
 
@@ -34,6 +35,13 @@ public static class VisibilityReveal
 
     public static double GetStepOffset(DependencyObject target) => (double)target.GetValue(StepOffsetProperty)!;
     public static void SetStepOffset(DependencyObject target, double value) => target.SetValue(StepOffsetProperty, value);
+
+    /// <summary>固定操作键的点击位置，只有其内容横移，按钮本身淡入。用于内容是静态面板的按钮。</summary>
+    public static readonly DependencyProperty ContentOffsetProperty = DependencyProperty.RegisterAttached(
+        "ContentOffset", typeof(double), typeof(VisibilityReveal), new PropertyMetadata(0d));
+
+    public static double GetContentOffset(DependencyObject target) => (double)target.GetValue(ContentOffsetProperty)!;
+    public static void SetContentOffset(DependencyObject target, double value) => target.SetValue(ContentOffsetProperty, value);
 
     private static readonly ConditionalWeakTable<FrameworkElement, Watch> Watches = new();
 
@@ -111,14 +119,17 @@ public static class VisibilityReveal
                     return;
                 }
                 var step = GetStepOffset(_element);
-                var horizontal = step != 0;
-                if (_motion is null || horizontal != _horizontal)
+                var offset = GetContentOffset(_element);
+                var drift = offset != 0 && _element is ContentControl { Content: FrameworkElement content } ? content : _element;
+                var horizontal = step != 0 || drift != _element;
+                if (_motion is null || horizontal != _horizontal || _motion.DriftTarget != drift)
                 {
-                    _motion = new SurfaceMotion(_element, horizontal);
+                    _motion?.Collapse();
+                    _motion = new SurfaceMotion(_element, horizontal, drift);
                     _horizontal = horizontal;
                 }
-                _motion.Enter(horizontal ? StepMilliseconds : EnterMilliseconds,
-                    horizontal ? step : EnterOffset, startOpacity: EnterOpacity);
+                _motion.Enter(step != 0 ? StepMilliseconds : EnterMilliseconds,
+                    drift != _element ? offset : step != 0 ? step : EnterOffset, startOpacity: EnterOpacity);
             }
             else
             {

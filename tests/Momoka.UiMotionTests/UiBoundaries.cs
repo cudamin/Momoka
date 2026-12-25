@@ -445,7 +445,11 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class Grid : FrameworkElement;
     public sealed class ScrollView : FrameworkElement;
-    public sealed class Button : FrameworkElement;
+    public class ContentControl : FrameworkElement
+    {
+        public object? Content { get; set; }
+    }
+    public sealed class Button : ContentControl;
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement
     {

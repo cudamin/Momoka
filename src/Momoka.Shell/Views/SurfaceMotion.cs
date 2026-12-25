@@ -38,9 +38,13 @@ internal sealed class SurfaceMotion
     private int _generation;
     private bool _shown;
 
-    internal SurfaceMotion(FrameworkElement element, bool horizontal = false)
+    // 保持按钮命中区域不动时，只在内容上平移。透明度、离树与偏好始终归宿主管。
+    internal FrameworkElement DriftTarget { get; }
+
+    internal SurfaceMotion(FrameworkElement element, bool horizontal = false, FrameworkElement? driftTarget = null)
     {
         _element = element;
+        DriftTarget = driftTarget ?? element;
         _horizontal = horizontal;
         _preferences = new MotionPreferenceWatch(element, ApplyPreference);
     }
@@ -69,7 +73,7 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = HomeMotion.DriftFor(_element);
+        var drift = HomeMotion.DriftFor(DriftTarget);
         var opacity = _element.Opacity;
         if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
@@ -101,7 +105,7 @@ internal sealed class SurfaceMotion
         }
 
         _shown = false;
-        var drift = HomeMotion.DriftFor(_element);
+        var drift = HomeMotion.DriftFor(DriftTarget);
         Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
     }
 
@@ -116,7 +120,7 @@ internal sealed class SurfaceMotion
         Cancel();
         _shown = shown;
         _element.Opacity = 1;
-        Place(_element.RenderTransform as TranslateTransform, 0);
+        Place(DriftTarget.RenderTransform as TranslateTransform, 0);
     }
 
     private void Play(double fromOpacity, double toOpacity, TranslateTransform? drift, double fromOffset, double toOffset,
@@ -165,7 +169,7 @@ internal sealed class SurfaceMotion
         var offset = _finalOffset;
         Cancel();
         _element.Opacity = opacity;
-        Place(_element.RenderTransform as TranslateTransform, offset);
+        Place(DriftTarget.RenderTransform as TranslateTransform, offset);
         landed?.Invoke();
     }
 
@@ -183,7 +187,7 @@ internal sealed class SurfaceMotion
 
         // 先把动画值抄回本地值，Stop 之后不跳回起点（打断时新动画从这里接上）。
         var opacity = _element.Opacity;
-        var drift = _element.RenderTransform as TranslateTransform;
+        var drift = DriftTarget.RenderTransform as TranslateTransform;
         var offset = OffsetOf(drift);
         board.Stop();
         _element.Opacity = opacity;

@@ -15,6 +15,38 @@ internal static class VisibilityRevealTests
 {
     internal static void Register()
     {
+        Test("操作提示只推图文，命中框固定，中断后重用按钮不再动旧内容", () =>
+        {
+            Reset();
+            var row = new FrameworkElement();
+            var button = new Microsoft.UI.Xaml.Controls.Button { Content = row, Visibility = Visibility.Collapsed };
+            VisibilityReveal.SetIsEnabled(button, true);
+            VisibilityReveal.SetContentOffset(button, -6);
+            button.Visibility = Visibility.Visible;
+            var first = (TranslateTransform)row.RenderTransform!;
+            Assert.Null(button.RenderTransform);
+            Assert.Equal(-6d, first.X);
+            Assert.Equal(0d, first.Y);
+            Storyboard.Advance(55);
+            Assert.True(first.X is > -6 and < 0 && button.Opacity is > 0.66 and < 1);
+            HomeMotion.ApplyPreference(false);
+            Assert.Equal(0d, first.X);
+            Assert.Equal(1d, button.Opacity);
+            Hide(button);
+            HomeMotion.ApplyPreference(true);
+            var next = new FrameworkElement();
+            button.Content = next;
+            button.Visibility = Visibility.Visible;
+            var second = (TranslateTransform)next.RenderTransform!;
+            Assert.Equal(-6d, second.X);
+            Assert.Equal(0d, first.X);
+            Hide(button);
+            Assert.Equal(0d, second.X);
+            Assert.Equal(1d, button.Opacity);
+            Assert.Null(button.RenderTransform);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
         Test("面板首次可见不播，收起再显示从下方淡入", () =>
         {
             Reset();
