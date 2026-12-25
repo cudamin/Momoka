@@ -152,11 +152,14 @@ internal static class MotionWiringTests
             Assert.False(source.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal), "流光要读双开关观察的读数");
             var start = source[source.IndexOf("    private void Start()", StringComparison.Ordinal)..];
             start = start[..start.IndexOf("        var width", StringComparison.Ordinal)];
-            Assert.Contains("if (!IsLoaded || !IsActive)", start);
+            Assert.Contains("if (XamlRoot is null || !IsActive)", start);
             Assert.Contains("_motion.Stop();", start);
             Assert.Contains("_motion.Start();", start);
             Assert.Contains("if (!_motion.AnimationsEnabled)", start);
-            Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
+            var unload = Between(source.Replace("\r\n", "\n"), "    private void OnUnloaded(", "\n    }\n");
+            var attached = unload.IndexOf("if (XamlRoot is not null) return;", StringComparison.Ordinal);
+            Assert.True(attached >= 0 && unload.IndexOf("_motion.Stop();", StringComparison.Ordinal) > attached,
+                "复用卡片迟到的 Unloaded 不能摘掉屏上流光");
         });
         Test("媒体库加载时没有顶部进度条，仍保留封面流光和失败重试", () =>
         {
