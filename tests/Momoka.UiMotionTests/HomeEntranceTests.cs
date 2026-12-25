@@ -114,6 +114,21 @@ internal static class HomeEntranceTests
             }
         });
 
+        Test("横向入场不改外层负责的垂直偏移，零时长只归零横移", () =>
+        {
+            Reset();
+            var drift = new TranslateTransform { X = 3, Y = -7 };
+            var element = new FrameworkElement { RenderTransform = drift };
+            HomeMotion.RevealHorizontally(element, 0, 150, 8);
+            var start = (drift.X, drift.Y);
+            Storyboard.Advance(150);
+            Assert.Equal((8d, -7d), start);
+            Assert.Equal((0d, -7d), (drift.X, drift.Y));
+            drift.X = 3;
+            HomeMotion.RevealHorizontally(element, 0, 0, -8);
+            Assert.Equal((0d, -7d), (drift.X, drift.Y));
+        });
+
         Test("横向淡入中途换成纵向淡入：横移先归零，不停在半路", () =>
         {
             Reset();
@@ -132,6 +147,85 @@ internal static class HomeEntranceTests
             Assert.Equal(0, Storyboard.Count);
         });
 
+        Test("一万排的主页只检查开头，收尾不遍历数据，深处晚到的货架立即可读", () =>
+        {
+            Reset();
+            var root = new FrameworkElement();
+            var repeater = new ItemsRepeater { ItemsSourceView = new(10_000), ThrowOnCreate = true };
+            var rows = Enumerable.Range(0, 10).Select(_ => new FrameworkElement()).ToArray();
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var template = new FrameworkElement();
+                template.AddVisualChild(rows[i]);
+                repeater.Prepare(i, template);
+            }
+            try
+            {
+                HomeMotion.Enter(root, repeater, 10_000);
+                Assert.True(repeater.TryGetCount <= 6 && Storyboard.Count is > 0 and <= 6);
+                Assert.Equal(0, repeater.CreateCount);
+                Assert.Equal(1d, rows[^1].Opacity);
+                var distant = new FrameworkElement();
+                var target = new FrameworkElement();
+                distant.AddVisualChild(target);
+                repeater.Prepare(9900, distant);
+                Assert.Null(HomeMotion.CurrentBoard(target));
+                Assert.Equal(1d, target.Opacity);
+                var probes = repeater.TryGetCount;
+                HomeMotion.StopEnter(repeater);
+                Assert.Equal(probes, repeater.TryGetCount);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.True(rows.All(row => row.Opacity == 1));
+            }
+            finally { HomeMotion.StopEnter(repeater); }
+        });
+        Test("主页数据晚到和重复通知只播一次，回收已播过的同排不会空闪", () =>
+        {
+            Reset();
+            var root = new FrameworkElement();
+            var repeater = new ItemsRepeater { ItemsSourceView = new(3) };
+            var item = new FrameworkElement();
+            var row = new FrameworkElement();
+            item.AddVisualChild(row);
+            try
+            {
+                HomeMotion.Enter(root, repeater, 0);
+                repeater.Prepare(1, item);
+                var first = HomeMotion.CurrentBoard(row);
+                Assert.NotNull(first);
+                Storyboard.Advance(102);
+                var opacity = row.Opacity;
+                HomeMotion.Enter(root, repeater, 3);
+                Assert.True(ReferenceEquals(first, HomeMotion.CurrentBoard(row)));
+                Assert.Equal(opacity, row.Opacity);
+                repeater.Clear(1);
+                repeater.Prepare(1, item);
+                Assert.Null(HomeMotion.CurrentBoard(row));
+                Assert.Equal(1d, row.Opacity);
+                HomeMotion.StopEnter(repeater);
+            }
+            finally { HomeMotion.StopEnter(repeater); }
+        });
+        Test("同轴反复切换从亮度中间值接续，不再从透明起步", () =>
+        {
+            Reset();
+            var target = new FrameworkElement();
+            try
+            {
+                HomeMotion.Reveal(target, 0, 185, 12);
+                Storyboard.Advance(50);
+                var opacity = target.Opacity;
+                var y = ((TranslateTransform)target.RenderTransform!).Y;
+                HomeMotion.Reveal(target, 0, 185, 12);
+                Assert.Equal(opacity, target.Opacity);
+                Assert.Equal(y, ((TranslateTransform)target.RenderTransform!).Y);
+                Assert.Equal(1, Storyboard.Count);
+                Storyboard.Advance(185);
+                Assert.Equal(1d, target.Opacity);
+                Assert.Equal(0d, ((TranslateTransform)target.RenderTransform!).Y);
+            }
+            finally { HomeMotion.Stop(target); }
+        });
         Test("货架只动画已实现模板，缺目标不强制实现且回收取消等待", () =>
         {
             Reset();
