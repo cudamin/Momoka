@@ -7,9 +7,6 @@
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
             <Style x:Key="ResourceTag" TargetType="Border">
                 <Setter Property="Padding" Value="5,2" />
                 <Setter Property="CornerRadius" Value="{StaticResource EgResourceTagCornerRadius}" />
@@ -17,7 +14,8 @@
             </Style>
             <Style x:Key="ResourceTagText" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
             </Style>
             <!-- 网页端 TorrentCard 底栏那颗「更多来源」文字键：无底、强调色字，悬停仍留在强调色上。 -->
             <Style x:Key="MoreSourcesButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -32,12 +30,12 @@
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid RowDefinitions="Auto,Auto,*">
-        <StackPanel Spacing="8" Margin="0,0,0,8" Visibility="{x:Bind ViewModel.FiltersVisibility, Mode=OneWay}">
+    <Grid RowDefinitions="Auto,Auto,*" SizeChanged="OnBrowserSizeChanged">
+        <StackPanel x:Name="FilterHeader" Spacing="8" Margin="0,0,20,8" Visibility="{x:Bind ViewModel.FiltersVisibility, Mode=OneWay}">
             <TextBlock x:Uid="MoviePilotResourceBrowser_Localization1" Text="资源搜索结果" Style="{StaticResource EgSubheadStyle}" />
-            <Border Padding="10" Background="{ThemeResource EgSurfaceBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}">
-                <local:WrapRow x:Name="FilterToolbar" Spacing="8" RowSpacing="8">
-                    <Border x:Name="ResultCountBadge" MinHeight="28" Padding="8,4,10,4"
+            <Border Padding="8" Background="{ThemeResource EgSurfaceBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}">
+                <local:WrapRow x:Name="FilterToolbar" SizeChanged="OnBrowserSizeChanged" Spacing="6" RowSpacing="6">
+                    <Border x:Name="ResultCountBadge" SizeChanged="OnShortcutSizeChanged" MinHeight="28" Padding="8,4,10,4"
                         CornerRadius="{StaticResource EgPill28CornerRadius}" Background="{ThemeResource EgAccentBrush}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <FontIcon x:Name="ResultCountIcon" Glyph="&#xE721;" FontSize="{StaticResource EgCaptionFontSize}"
@@ -46,7 +44,7 @@
                                 Foreground="{ThemeResource EgTextOnAccentBrush}" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" />
                         </StackPanel>
                     </Border>
-                    <DropDownButton x:Name="SortOrder" Height="32" MinWidth="0" Padding="12,4,6,4" CornerRadius="{ThemeResource ControlCornerRadius}"
+                    <DropDownButton x:Name="SortOrder" SizeChanged="OnShortcutSizeChanged" Height="32" MinWidth="0" Padding="6,4,4,4" CornerRadius="{ThemeResource ControlCornerRadius}"
                         Background="{ThemeResource ControlFillColorTransparentBrush}" Foreground="{ThemeResource EgTextDimBrush}" BorderThickness="0"
                         VerticalAlignment="Center" AutomationProperties.Name="{x:Bind ViewModel.SortAutomationName, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -96,7 +94,7 @@
                     <!-- 2026-11-22 用户令「参考网页端源码，修改综合筛选，做成弹窗」：网页端的全部筛选是居中弹窗，
                          这里改成按钮 + ContentDialog；弹窗内容见 MoviePilotResourceFilterDialog.xaml。
                          悬停/按下状态钉在强调色柔和底上，避免框架默认的浅色悬停背景把图标衬没。 -->
-                    <Button x:Uid="MoviePilotResourceBrowser_FilterExpander" x:Name="FilterExpander" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}"
+                    <Button x:Uid="MoviePilotResourceBrowser_FilterExpander" x:Name="FilterExpander" SizeChanged="OnShortcutSizeChanged" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}"
                         AutomationProperties.Name="综合筛选" Style="{StaticResource EgResourceButtonStyle}" Click="OnAdvancedFilters">
                         <Button.Resources>
                             <ResourceDictionary>
@@ -119,38 +117,43 @@
                         </Button.Resources>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
+                            <TextBlock Text="{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 MaxWidth="220" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <Button x:Uid="MoviePilotResourceBrowser_ResetFilters" x:Name="ResetFilters" Content="清除筛选" Padding="10,4" MinHeight="30" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}"
-                        Command="{x:Bind ViewModel.ResetCommand}" Visibility="{x:Bind ViewModel.ResetVisibility, Mode=OneWay}" />
+                    <!-- 仅收起外层，未勾选时也可测量清除按钮的实际宽度。 -->
+                    <Grid Visibility="{x:Bind ViewModel.ResetVisibility, Mode=OneWay}">
+                        <Button x:Uid="MoviePilotResourceBrowser_ResetFilters" x:Name="ResetFilters" Content="清除筛选" Padding="10,4" MinHeight="30" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}"
+                            Command="{x:Bind ViewModel.ResetCommand}" />
+                    </Grid>
                 </local:WrapRow>
             </Border>
         </StackPanel>
-        <ItemsControl x:Name="ActiveFilters" Grid.Row="1" Margin="0,0,0,8" ItemsSource="{x:Bind ViewModel.ActiveChoices, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="6" RowSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:MoviePilotResourceChoice">
-                    <Border x:Name="ActiveFilterTag" Background="{ThemeResource EgAccentSoftBrush}" BorderBrush="{ThemeResource EgAccentMutedBrush}"
-                        BorderThickness="1" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}" Padding="10,0,2,0">
-                        <Grid ColumnSpacing="4">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind FilterLabel}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
-                                VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="220" />
-                            <Button x:Name="RemoveFilter" Grid.Column="1" Command="{x:Bind RemoveCommand}"
-                                AutomationProperties.Name="{x:Bind RemoveName}" ToolTipService.ToolTip="{x:Bind RemoveName}"
-                                CornerRadius="{StaticResource EgPill28CornerRadius}" Padding="6" MinWidth="28" MinHeight="28"
-                                Background="{ThemeResource ControlFillColorTransparentBrush}" Foreground="{ThemeResource EgAccentBrush}"
-                                BorderThickness="0" UseSystemFocusVisuals="True">
-                                <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" />
-                            </Button>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <ScrollViewer x:Name="SelectedFilters" Grid.Row="1" MaxHeight="74" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto" Margin="0,0,0,6" Padding="0,4,20,4" Visibility="{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}">
+            <ItemsControl x:Name="ActiveFilters" ItemsSource="{x:Bind ViewModel.ActiveChoices, Mode=OneWay}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="6" RowSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MoviePilotResourceChoice">
+                        <Border x:Name="ActiveFilterTag" Background="{ThemeResource EgAccentSoftBrush}" BorderBrush="{ThemeResource EgAccentMutedBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}" Padding="10,0,2,0">
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind FilterLabel}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="220" />
+                                <Button x:Name="RemoveFilter" Grid.Column="1" Command="{x:Bind RemoveCommand}"
+                                    AutomationProperties.Name="{x:Bind RemoveName}" ToolTipService.ToolTip="{x:Bind RemoveName}"
+                                    CornerRadius="{StaticResource EgPill28CornerRadius}" Padding="6" MinWidth="28" MinHeight="28"
+                                    Background="{ThemeResource ControlFillColorTransparentBrush}" Foreground="{ThemeResource EgAccentBrush}"
+                                    BorderThickness="0" UseSystemFocusVisuals="True" FocusVisualMargin="0">
+                                    <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
         <Grid Grid.Row="2">
             <!-- 整张卡就是下载入口（2026-10-29 用户令，对齐网页端 TorrentCard）：点卡片打开下载选择栏，
                  卡上不再有下载按钮。右下角那颗方钮只打开站点网页；它按下去之后 ItemContainer 紧跟的那次调用
@@ -159,74 +162,79 @@
                 Padding="{StaticResource EgScrollBarLane}"
                 SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnResourceInvoked" ItemTransitionProvider="{x:Null}">
                 <ItemsView.Layout>
-                    <UniformGridLayout MinItemWidth="236" MinItemHeight="364" MinRowSpacing="12" MinColumnSpacing="12"
+                    <UniformGridLayout MinItemWidth="236" MinItemHeight="{x:Bind MeasureRowHeight(ViewModel.UnfilteredRows), Mode=OneWay}" MinRowSpacing="12" MinColumnSpacing="12"
                         ItemsStretch="Fill" ItemsJustification="Start" />
                 </ItemsView.Layout>
                 <ItemsView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MoviePilotResourceRow">
                         <ItemContainer AutomationProperties.Name="{x:Bind CardAutomationName, Mode=OneWay}"
                             AutomationProperties.HelpText="{x:Bind CardHint, Mode=OneWay}">
-                            <Grid x:Name="ResourceCard" Height="364" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
+                            <Grid x:Name="ResourceCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
                                 ToolTipService.ToolTip="{x:Bind CardHint, Mode=OneWay}">
                                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <Grid Padding="14,14,14,8" RowSpacing="6">
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                    <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource EgSubheadStyle}" FontWeight="SemiBold"
-                                        FontFamily="{StaticResource EgUiFontFamily}" Margin="0,4,30,0" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
-                                    <Border Grid.Row="1" Style="{StaticResource ResourceTag}" HorizontalAlignment="Left" Background="{ThemeResource EgAccentSoftBrush}"
-                                        Visibility="{x:Bind SeasonEpisodeVisibility}">
-                                        <TextBlock Text="{x:Bind SeasonEpisode}" Style="{StaticResource ResourceTagText}" />
-                                    </Border>
-                                    <Grid Grid.Row="2" ColumnSpacing="8">
+                                <Grid Padding="14,0,14,8" RowDefinitions="Auto,Auto,*">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,-14,0">
+                                        <local:WrapRow Margin="0,14,14,0" Spacing="8" RowSpacing="4">
+                                            <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource EgSubheadStyle}" FontWeight="SemiBold"
+                                                FontFamily="{StaticResource EgUiFontFamily}" MaxLines="{x:Bind TitleMaxLines}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
+                                            <Border Style="{StaticResource ResourceTag}" Background="{ThemeResource EgAccentSoftBrush}" VerticalAlignment="Center"
+                                                Visibility="{x:Bind SeasonEpisodeVisibility}">
+                                                <TextBlock Text="{x:Bind SeasonEpisode}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
+                                            </Border>
+                                        </local:WrapRow>
+                                        <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="7,3" CornerRadius="{StaticResource EgResourcePromotionCornerRadius}"
+                                            Background="{ThemeResource EgWarningBrush}" Visibility="{x:Bind PromotionVisibility}" ToolTipService.ToolTip="{x:Bind PromotionText}">
+                                            <TextBlock Text="{x:Bind PromotionBadge}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" Foreground="{ThemeResource EgTextOnAccentBrush}" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid Grid.Row="1" Margin="0,6,0,0" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <Grid ColumnSpacing="6">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <local:MoviePilotSiteIcon Row="{x:Bind}" Width="20" Height="20" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind SiteName}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind SiteName}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         </Grid>
-                                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization8" Grid.Column="1" Text="{x:Bind Seeders}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" ToolTipService.ToolTip="做种人数" />
+                                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization8" Grid.Column="1" Text="{x:Bind Seeders}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" ToolTipService.ToolTip="做种人数" />
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization9" Grid.Column="2" Text="{x:Bind Peers}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgWarningBrush}" ToolTipService.ToolTip="下载人数" />
                                     </Grid>
-                                    <TextBlock Grid.Row="3" Text="{x:Bind Title}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}"
-                                        MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
-                                    <TextBlock Grid.Row="4" VerticalAlignment="Top" Text="{x:Bind Description}" Style="{StaticResource EgCaptionStyle}" MaxLines="3" TextWrapping="Wrap"
-                                        TextTrimming="CharacterEllipsis" Visibility="{x:Bind DescriptionVisibility}" ToolTipService.ToolTip="{x:Bind Description}" />
-                                    <Grid Grid.Row="5" ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind PublishedLine}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis"
-                                            ToolTipService.ToolTip="{x:Bind PublishedLine}" />
-                                        <!-- 身份待核对与过程状态各说各的：前者不因后者出现或消失而收起来。
-                                             底栏留给体积和「更多来源」，这两句放进发布时间这一行，窄卡上先裁发布时间。 -->
-                                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization10" Grid.Column="1" Text="身份待核对" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" Foreground="{ThemeResource EgWarningBrush}"
-                                            Visibility="{x:Bind DownloadProblemVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DownloadProblem}" />
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}"
-                                            VerticalAlignment="Center" DataContext="{x:Bind}" Loaded="OnDownloadStatusLoaded">
-                                            <FontIcon x:Name="DownloadSubmittedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
-                                                IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
-                                                Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind SubmittedVisibility, Mode=OneWay}">
-                                                <FontIcon.RenderTransform><TranslateTransform /></FontIcon.RenderTransform>
-                                            </FontIcon>
-                                            <TextBlock x:Name="DownloadStatus" Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
-                                                Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusText, Mode=OneWay}" />
-                                        </StackPanel>
+                                    <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto,Auto" VerticalAlignment="Top">
+                                        <TextBlock Margin="0,6,0,0" Text="{x:Bind Title}" Visibility="{x:Bind ReleaseTitleVisibility}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold"
+                                            MaxLines="4" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
+                                        <TextBlock Grid.Row="1" Margin="0,6,0,0" VerticalAlignment="Top" Text="{x:Bind Description}" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap"
+                                            TextTrimming="CharacterEllipsis" Visibility="{x:Bind DescriptionVisibility}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
+                                        <Grid Grid.Row="2" Margin="0,6,0,0" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind PublishedLine}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis"
+                                                IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
+                                            <!-- 身份待核对与过程状态各说各的：前者不因后者出现或消失而收起来。
+                                                 底栏留给体积和「更多来源」，这两句放进发布时间这一行，窄卡上先裁发布时间。 -->
+                                            <TextBlock x:Uid="MoviePilotResourceBrowser_Localization10" Grid.Column="1" Text="身份待核对" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" Foreground="{ThemeResource EgWarningBrush}"
+                                                Visibility="{x:Bind DownloadProblemVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DownloadProblem}" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}"
+                                                VerticalAlignment="Center" DataContext="{x:Bind}" Loaded="OnDownloadStatusLoaded">
+                                                <FontIcon x:Name="DownloadSubmittedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                                                    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind SubmittedVisibility, Mode=OneWay}">
+                                                    <FontIcon.RenderTransform><TranslateTransform /></FontIcon.RenderTransform>
+                                                </FontIcon>
+                                                <TextBlock x:Name="DownloadStatus" Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusText, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <local:WrapRow Grid.Row="3" Margin="0,6,0,0" Spacing="4" RowSpacing="4">
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind WebSourceVisibility}"><TextBlock Text="{x:Bind WebSource}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind EditionVisibility}"><TextBlock Text="{x:Bind Edition}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind ResourceTypeVisibility}"><TextBlock Text="{x:Bind ResourceType}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind ResolutionVisibility}"><TextBlock Text="{x:Bind Resolution}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind VideoVisibility}"><TextBlock Text="{x:Bind VideoCodec}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" Foreground="{ThemeResource EgWarningBrush}" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind GroupVisibility}"><TextBlock Text="{x:Bind ReleaseGroup}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" Foreground="{ThemeResource EgTextBrush}" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind EffectVisibility}"><TextBlock Text="{x:Bind ResourceEffect}" Style="{StaticResource ResourceTagText}" IsTextTrimmedChanged="OnCardTextTrimmedChanged" /></Border>
+                                            <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind HitAndRunVisibility}"><TextBlock Text="HR" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgWarningBrush}" /></Border>
+                                            <TextBlock Text="{x:Bind LabelsText}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                IsTextTrimmedChanged="OnCardTextTrimmedChanged" Visibility="{x:Bind LabelsVisibility}" />
+                                        </local:WrapRow>
                                     </Grid>
-                                    <local:WrapRow Grid.Row="6" Spacing="4" RowSpacing="4">
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind WebSourceVisibility}"><TextBlock Text="{x:Bind WebSource}" Style="{StaticResource ResourceTagText}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind ResourceTypeVisibility}"><TextBlock Text="{x:Bind ResourceType}" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgDangerBrush}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind ResolutionVisibility}"><TextBlock Text="{x:Bind Resolution}" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgInfoBrush}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind VideoVisibility}"><TextBlock Text="{x:Bind VideoCodec}" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgWarningBrush}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind EditionVisibility}"><TextBlock Text="{x:Bind Edition}" Style="{StaticResource ResourceTagText}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind GroupVisibility}"><TextBlock Text="{x:Bind ReleaseGroup}" Style="{StaticResource ResourceTagText}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind EffectVisibility}"><TextBlock Text="{x:Bind ResourceEffect}" Style="{StaticResource ResourceTagText}" /></Border>
-                                        <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind HitAndRunVisibility}"><TextBlock Text="HR" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgDangerBrush}" /></Border>
-                                    </local:WrapRow>
-                                    <TextBlock Grid.Row="7" Text="{x:Bind LabelsText}" Style="{StaticResource EgCaptionStyle}" MaxLines="1" TextTrimming="CharacterEllipsis"
-                                        Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind LabelsVisibility}" />
                                 </Grid>
-                                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Padding="7,3" CornerRadius="{StaticResource EgResourcePromotionCornerRadius}"
-                                    Background="{ThemeResource EgWarningBrush}" Visibility="{x:Bind PromotionVisibility}" ToolTipService.ToolTip="{x:Bind PromotionText}">
-                                    <TextBlock Text="{x:Bind PromotionBadge}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" Foreground="{ThemeResource EgTextOnAccentBrush}" />
-                                </Border>
                                 <!-- 已加入下载：整圈强调色，和网页端「已下载」的绿框同一个意思；只是读的状态，不接指针。 -->
                                 <Border BorderBrush="{ThemeResource EgAccentBrush}" BorderThickness="{StaticResource EgOutlineThickness}"
                                     CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind SubmittedVisibility, Mode=OneWay}" />
@@ -239,11 +247,11 @@
                                         ToolTipService.ToolTip="{x:Bind MoreHint}">
                                         <StackPanel Orientation="Horizontal" Spacing="2">
                                             <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}" VerticalAlignment="Center" Foreground="{ThemeResource EgAccentBrush}" />
-                                            <TextBlock Text="{x:Bind MoreLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind MoreLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
                                         <Button x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Tag="{x:Bind}" Click="OnOpenDetails"
                                             Width="30" Height="30" Padding="0"
                                             AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}">

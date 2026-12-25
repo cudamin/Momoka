@@ -151,11 +151,11 @@
             <StackPanel Spacing="12">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgSectionTitleStyle}"
                     AutomationProperties.HeadingLevel="Level2" />
-                <ItemsRepeater ItemsSource="{x:Bind Cards}" ItemTemplate="{StaticResource ShelfCardTemplate}">
+                <ItemsRepeater ItemsSource="{x:Bind Cards}" ItemTemplate="{StaticResource ShelfCardTemplate}" ElementPrepared="OnSearchCardPrepared">
                     <ItemsRepeater.Layout>
                         <UniformGridLayout ItemsJustification="Start" ItemsStretch="None"
                             MinItemWidth="{x:Bind CardWidth, Mode=OneWay}" MinItemHeight="{x:Bind RowHeight, Mode=OneWay}"
-                            MinColumnSpacing="16" MinRowSpacing="24" />
+                            MinColumnSpacing="16" MinRowSpacing="{StaticResource EgSpaceM}" />
                     </ItemsRepeater.Layout>
                 </ItemsRepeater>
             </StackPanel>
@@ -331,6 +331,14 @@
                          从前那两列是 Auto，输入框一收，两列就只剩来源栏的宽度、栏被钉在搜索区左沿 ——
                          截图里的「歪」就是这一条。 -->
                     <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
+                        <Grid.Resources>
+                            <ResourceDictionary>
+                                <ResourceDictionary.MergedDictionaries>
+                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
+                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
+                                </ResourceDictionary.MergedDictionaries>
+                            </ResourceDictionary>
+                        </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -383,11 +391,6 @@
                             Visibility="Collapsed">
                             <local:SearchSourceTabs.Resources>
                                 <ResourceDictionary>
-                                    <!-- 显式载入当前 Toolkit 的按钮模板，保留原生单选、键盘与辅助功能。 -->
-                                    <ResourceDictionary.MergedDictionaries>
-                                        <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
-                                        <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
-                                    </ResourceDictionary.MergedDictionaries>
                                     <ResourceDictionary.ThemeDictionaries>
                                         <ResourceDictionary x:Key="Dark">
                                             <StaticResource x:Key="ButtonItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
@@ -399,9 +402,9 @@
                                             <StaticResource x:Key="ButtonItemForeground" ResourceKey="EgTextDimBrush" />
                                             <StaticResource x:Key="ButtonItemForegroundPointerOver" ResourceKey="EgTextBrush" />
                                             <StaticResource x:Key="ButtonItemForegroundPressed" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="EgAccentBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="EgAccentBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="EgAccentBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
                                         </ResourceDictionary>
                                         <ResourceDictionary x:Key="Light">
                                             <StaticResource x:Key="ButtonItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
@@ -413,9 +416,9 @@
                                             <StaticResource x:Key="ButtonItemForeground" ResourceKey="EgTextDimBrush" />
                                             <StaticResource x:Key="ButtonItemForegroundPointerOver" ResourceKey="EgTextBrush" />
                                             <StaticResource x:Key="ButtonItemForegroundPressed" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="EgAccentBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="EgAccentBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="EgAccentBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
+                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
                                         </ResourceDictionary>
                                         <ResourceDictionary x:Key="HighContrast" />
                                     </ResourceDictionary.ThemeDictionaries>
@@ -906,11 +909,11 @@
                 <ScrollViewer x:Name="SearchCategoriesScroll" HorizontalScrollBarVisibility="Auto"
                     HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
                     HorizontalContentAlignment="Center" Visibility="{x:Bind ViewModel.SearchCategoriesVisibility, Mode=OneWay}">
-                    <SelectorBar x:Name="SearchCategories" HorizontalAlignment="Center">
+                    <SelectorBar x:Name="SearchCategories" HorizontalAlignment="Center" Margin="0,0,0,8">
                         <SelectorBarItem x:Uid="LibraryPage_TopResultsCategory" x:Name="TopResultsCategory" Text="热门结果" IsSelected="True" Tag="TopResults" />
                         <SelectorBarItem x:Uid="LibraryPage_SeriesCategory" x:Name="SeriesCategory" Text="节目" Tag="Series" />
                         <SelectorBarItem x:Uid="LibraryPage_MoviesCategory" x:Name="MoviesCategory" Text="影片" Tag="Movies" />
-                        <SelectorBarItem x:Uid="LibraryPage_EpisodesCategory" x:Name="EpisodesCategory" Text="集" Tag="Episodes" />
+                        <SelectorBarItem x:Uid="LibraryPage_EpisodesCategory" x:Name="EpisodesCategory" Text="集" Tag="Episodes" MinWidth="32" />
                         <SelectorBarItem x:Uid="LibraryPage_PeopleCategory" x:Name="PeopleCategory" Text="人物" Tag="People"
                             Visibility="{x:Bind ViewModel.ExtendedSearchCategoriesVisibility, Mode=OneWay}" />
                         <SelectorBarItem x:Uid="LibraryPage_CollectionsCategory" x:Name="CollectionsCategory" Text="合集" Tag="Collections"
@@ -1011,7 +1014,7 @@
                 VerticalScrollMode="Auto"
                 Visibility="{x:Bind ViewModel.SearchGroupsVisibility, Mode=OneWay}">
                 <ScrollViewer.RenderTransform><TranslateTransform /></ScrollViewer.RenderTransform>
-                <StackPanel Spacing="32" Padding="0,0,20,32">
+                <StackPanel Spacing="{StaticResource EgSpaceM}" Padding="0,0,32,32">
                     <!-- 同时搜到的订阅排在最上面：它们往往就是用户正在找、媒体库里还没有的那一项。
                          摆法和下面那些类型组一致（组标题 + 同一档海报卡），读起来是同一张结果表里的一组。 -->
                     <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.SubscriptionMatchesVisibility, Mode=OneWay}">
@@ -1037,8 +1040,7 @@
                         ItemTemplate="{StaticResource SearchGroupTemplate}"
                         ItemsSource="{x:Bind ViewModel.SearchGroups, Mode=OneWay}">
                         <ItemsRepeater.Layout>
-                            <!-- 组与组之间 32：比组标题到卡片的 12 宽得多，一眼读得出是几件事。 -->
-                            <StackLayout Orientation="Vertical" Spacing="32" />
+                            <StackLayout Orientation="Vertical" Spacing="{StaticResource EgSpaceM}" />
                         </ItemsRepeater.Layout>
                     </ItemsRepeater>
                 </StackPanel>
@@ -1137,13 +1139,13 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid>
                     <TextBlock x:Uid="LibraryPage_Localization17" Text="最近搜索" Style="{StaticResource EgSectionTitleStyle}" VerticalAlignment="Center" />
-                    <Button x:Uid="LibraryPage_ClearRecentSearches" x:Name="ClearRecentSearches" Content="清除" HorizontalAlignment="Right"
+                    <Button x:Uid="LibraryPage_ClearRecentSearches" x:Name="ClearRecentSearches" Content="清除" HorizontalAlignment="Right" Margin="0,0,24,0"
                         Style="{StaticResource RecentSearchButtonStyle}" Command="{x:Bind ViewModel.ClearRecentSearchesCommand}"
                         Visibility="{x:Bind ViewModel.ClearRecentVisibility, Mode=OneWay}" />
                 </Grid>
                 <ListView x:Name="RecentSearchList" Grid.Row="1" ItemsSource="{x:Bind ViewModel.RecentSearches, Mode=OneWay}"
                     Loaded="OnRecentSearchLoaded" Unloaded="OnRecentSearchUnloaded"
-                    Padding="{StaticResource EgScrollBarLane}" SelectionMode="None" HorizontalContentAlignment="Stretch">
+                    Padding="0,0,24,0" SelectionMode="None" HorizontalContentAlignment="Stretch">
                     <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:RecentSearchRow">
@@ -1172,7 +1174,7 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <TextBlock x:Uid="LibraryPage_Localization18" Grid.Row="1" Text="暂无最近搜索" Margin="0,20" Style="{StaticResource EgBodyStyle}"
+                <TextBlock x:Uid="LibraryPage_Localization18" Grid.Row="1" Text="暂无最近搜索" Style="{StaticResource EgBodyStyle}"
                     Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind ViewModel.NoRecentVisibility, Mode=OneWay}" />
             </Grid>
         </Grid>
@@ -1181,7 +1183,7 @@
              普通媒体库不替它们付构造和隐藏控件的价钱（见 EnsureMoviePilotPanel 等）。 -->
         <Grid x:Name="SearchSourceHost" Grid.Row="2" />
 
-        <!-- 四个搜索来源固定可见；未启用或未连接时保留所选来源，说明恢复路径，不改搜媒体库。 -->
+        <!-- 五个搜索来源固定可见；未启用或未连接时保留所选来源，说明恢复路径，不改搜媒体库。 -->
         <StackPanel x:Name="SearchUnavailableSurface" Grid.Row="2" Visibility="Collapsed"
             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="20,36" Spacing="12" MaxWidth="480">
             <FontIcon Glyph="&#xE774;" Foreground="{ThemeResource EgAccentBrush}" HorizontalAlignment="Center" />
@@ -1190,6 +1192,9 @@
             <TextBlock x:Name="SearchUnavailableMessage" Style="{StaticResource EgBodyStyle}"
                 Foreground="{ThemeResource EgTextDimBrush}" TextAlignment="Center" TextWrapping="Wrap" />
         </StackPanel>
+
+        <!-- 从订阅卡进入精确搜索时盖住整张搜索页，底下的海报与页头在过渡中保持原位。 -->
+        <Grid x:Name="ResourceSearchHost" Grid.RowSpan="3" />
 
         <!-- 筛选面板盖在整页上。与设置面板同一套做法：铺满整层、点外面关掉、面板自己一颗 ✕。 -->
         <Grid

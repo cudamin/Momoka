@@ -1,3 +1,4 @@
+using Momoka.Configuration;
 using Momoka.MoviePilot;
 
 namespace Momoka.Shell.ViewModels;
@@ -76,4 +77,5 @@ internal sealed record MoviePilotResourceSearchSnapshot(string ConnectionStamp, 
     IReadOnlyList<MoviePilotResource> Resources, int? AutoEpisode, string EmptyNotice, bool ShowEmptyNotice,
     MoviePilotDetailSearch? DetailSearch = null, IReadOnlyList<MoviePilotSearchPage>? NextPages = null,
     MoviePilotResourceFilter? Filter = null, MoviePilotSearchDiagnostics? Diagnostics = null,
-    MoviePilotSiteSelection? Sites = null);
+    MoviePilotSiteSelection? Sites = null, MoviePilotSearchSitePreference? SearchPreference = null,
+    bool BlockedBySites = false);

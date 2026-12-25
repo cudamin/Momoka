@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
 using static Momoka.Tests.TestHarness;
@@ -111,6 +113,88 @@ internal static class MoviePilotAiRecommendViewModelTests
             });
         }
 
+        foreach (var queued in new[] { false, true })
+        {
+            Test("AI 推荐：返回重开并重新搜索后，旧" + (queued ? "界面回调" : "服务响应") + "不影响新推荐", () =>
+            {
+                var settings = new AppSettings();
+                settings.MoviePilot.Enabled = true;
+                settings.MoviePilot.Url = "https://moviepilot.invalid";
+                settings.MoviePilot.Username = "anonymous-fixture";
+                settings.MoviePilot.ProtectedPassword = "placeholder";
+                var resources = new ResourceTransport(false, "", "exact");
+                resources.QueueRecommendationReplies(Idle(), Completed(0), Idle(), Completed(1));
+                using var transport = new DelayedRecommendations(resources);
+                using var client = new MoviePilotClient(transport);
+                using var service = new MoviePilotService(client, new MoviePilotCredentials(new FixtureProtector()), settings);
+                ResourceFixture.Complete(service.RefreshAvailabilityAsync());
+                Assert.True(service.Available);
+                using var vm = new MoviePilotResourceViewModel();
+                var launcher = new FixtureLauncher();
+                void Open()
+                {
+                    vm.Attach(service, ResourceFixture.Media, launcher);
+                    vm.PrepareSearch();
+                    ResourceFixture.Complete(vm.SearchAsync());
+                    Assert.Equal(2, vm.Resources.Count);
+                }
+
+                Open();
+                var oldRows = vm.Resources.ToArray();
+                var ui = new PendingCallback();
+                var previous = SynchronizationContext.Current;
+                Task old;
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(ui);
+                    old = vm.RecommendAsync();
+                }
+                finally { SynchronizationContext.SetSynchronizationContext(previous); }
+                var first = transport.Submissions.Single();
+                // 服务成功但 UI 尚未处理的窗口也要覆盖，否则 Core 的取消检查会提前挡住旧结果。
+                if (queued)
+                {
+                    first.Release.SetResult();
+                    ui.Callback.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                }
+                vm.Cancel();
+                if (!queued) Assert.True(first.Token.IsCancellationRequested, "仍在途的旧推荐请求必须被取消");
+                Open();
+                var rows = vm.Resources.ToArray();
+                Assert.False(rows.Intersect(oldRows).Any());
+                var current = vm.RecommendAsync();
+                Assert.Equal(2, transport.Submissions.Count);
+                var second = transport.Submissions[1];
+                try
+                {
+                    Assert.False(old.IsCompleted);
+                    Assert.False(current.IsCompleted);
+                    if (!queued) first.Release.SetResult();
+                    ui.Callback.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult().Invoke();
+                    ResourceFixture.Complete(old);
+                    Assert.True(vm.RecommendationIsBusy, "旧推荐收尾不能提前解除新推荐的忙态");
+                    Assert.False(vm.CanRequestRecommendation);
+                    Assert.Equal("正在生成 AI 推荐…", vm.RecommendationMessage);
+                    Assert.True(rows.SequenceEqual(vm.Resources), "旧索引仍然有效，不能套用到重开的同一组资源");
+                    Assert.False(vm.Browser.HasRecommendations);
+                    Assert.False(second.Token.IsCancellationRequested);
+                }
+                finally
+                {
+                    second.Release.SetResult();
+                    current.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                }
+                Assert.False(vm.RecommendationIsBusy);
+                Assert.True(vm.CanRequestRecommendation);
+                Assert.True(vm.Browser.RecommendedOnly);
+                Assert.Equal("已显示 AI 推荐资源。", vm.RecommendationMessage);
+                Assert.Equal("Target.S01E03.1080p", vm.Resources.Single().Title);
+                Assert.Equal(2, resources.Reads);
+                Assert.Equal(4, resources.RecommendationRequests.Count);
+                Assert.Equal(0, resources.Writes);
+            });
+        }
+
         Test("AI 推荐：服务端终态后重试带 force 并替换推荐映射", () =>
         {
             using var fixture = new ResourceFixture();
@@ -164,6 +248,42 @@ internal static class MoviePilotAiRecommendViewModelTests
             Assert.Equal(MoviePilotDownloadState.Done, recommended.State);
             Assert.Equal(2, vm.Resources.Count);
         });
+    }
+
+    private sealed class PendingCallback : SynchronizationContext
+    {
+        private readonly TaskCompletionSource<Action> _callback = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task<Action> Callback => _callback.Task;
+        public override void Post(SendOrPostCallback d, object? state) => _callback.SetResult(() => d(state));
+    }
+
+    private sealed class FixtureProtector : ISecretProtector
+    {
+        public string Protect(string text) => throw new AssertionException("不写凭据");
+        public string Unprotect(string text) => text == "placeholder" ? text : throw new AssertionException("只允许匿名占位符");
+    }
+
+    private sealed class DelayedRecommendations(ResourceTransport resources) : DelegatingHandler(resources)
+    {
+        internal List<(CancellationToken Token, TaskCompletionSource Release)> Submissions { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("moviepilot.invalid", request.RequestUri!.Host);
+            var path = request.RequestUri.AbsolutePath;
+            if (request.Method == HttpMethod.Post && path == "/api/v1/login/access-token")
+                return new() { Content = new StringContent("{\"access_token\":\"fixture-token\"}", Encoding.UTF8, "application/json") };
+            if (request.Method == HttpMethod.Get && path == "/api/v1/dashboard/system")
+                return new() { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (path == "/api/v1/search/recommend" && resources.RecommendationRequests[^1].Body.Contains("filtered_indices", StringComparison.Ordinal))
+            {
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Submissions.Add((cancellationToken, release));
+                await release.Task.ConfigureAwait(false); // 模拟已经发出、取消也不能收回的响应。
+            }
+            return response;
+        }
     }
 
     private static string Idle() => "{\"success\":true,\"data\":{\"status\":\"idle\"}}";

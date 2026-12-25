@@ -951,6 +951,31 @@ internal static class Program
             scene.Page.ViewModel.LibraryShelf = new CardShelf();
             Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a different library must obtain its own flow measurement");
         });
+        Case("page/mixed-fold-keeps-the-caption-line-only-for-the-same-shelves", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var subscription = new MoviePilotHomeRow { RowHeight = 120 };
+            var scene = new Scene(subscription: subscription);
+            scene.AssertFlowOnly();
+            Check(scene.Page.HomeRows.SequenceEqual([scene.Library, subscription, scene.Filler, scene.Below]),
+                "subscription must precede the measured resume shelf");
+            var before = scene.Page.ReadCoversLine()!.Value;
+            Equal((984d, true), before, "the caption includes the subscription row and its gap");
+            scene.Change(true);
+            scene.Drain();
+            scene.AssertOverlayOnly();
+            Check(scene.Page.HomeRows.SequenceEqual([subscription, scene.Filler, scene.Below]),
+                "only the library moves to the overlay");
+            Equal(before, scene.Page.ReadCoversLine()!.Value, "the two placements must yield the same caption line");
+
+            // A settings reload can give the same key to a new target. The previous measurement no longer applies.
+            scene.Page.HomeRows[1] = new CardShelf { HomeKey = HomeLayout.Resume };
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a replacement target must not reuse the old calibration");
+            scene.Change(false);
+            scene.Drain();
+            scene.AssertFlowOnly();
+            Equal(before, scene.Page.ReadCoversLine()!.Value, "returning to flow measures the mixed layout again");
+        });
         Case("page/auto-overlay-strip-height-change-updates-the-default-caption-line", () =>
         {
             HomeMotion.AnimationsEnabled = false;
@@ -1679,8 +1704,10 @@ internal static class Program
         internal ShelfStrip FillerStrip => FillerRow.TestChildren.OfType<ShelfStrip>().Single();
         internal PosterCard ResumeCard => FillerStrip.RealizedCards.Single();
         internal ShelfStrip OverlayStrip { get; } = new() { ActualHeight = 180 };
-        internal Scene(bool initialOn = false)
+        private readonly MoviePilotHomeRow? _subscription;
+        internal Scene(bool initialOn = false, MoviePilotHomeRow? subscription = null)
         {
+            _subscription = subscription;
             Page.LibraryHost.TestChildren.Add(OverlayStrip);
             Page.ViewModel.LibraryShelf = Library;
             Page.ViewModel.Shelves.AddRange([Library, Filler, Below]);
@@ -1728,10 +1755,17 @@ internal static class Program
                 Page.ShelfRepeater.Elements.Add(0, LibraryRow);
             }
             var index = on ? 0 : 1;
+            var top = on ? 516d : 760d;
+            if (_subscription is not null)
+            {
+                Page.HomeRows.Add(_subscription);
+                Page.ShelfRepeater.Elements.Add(index++, new FrameworkElement { TestTop = top, ActualHeight = _subscription.RowHeight });
+                top += _subscription.RowHeight + 4;
+            }
             Page.HomeRows.Add(Filler);
             Page.HomeRows.Add(Below);
-            FillerRow.TestTop = on ? 516 : 760;
-            BelowRow.TestTop = on ? 776 : 1020;
+            FillerRow.TestTop = top;
+            BelowRow.TestTop = top + 260;
             Page.ShelfRepeater.Elements.Add(index, FillerRow);
             Page.ShelfRepeater.Elements.Add(index + 1, BelowRow);
         }

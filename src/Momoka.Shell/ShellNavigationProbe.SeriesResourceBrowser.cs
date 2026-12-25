@@ -101,6 +101,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(picker);
             Require(vm.SelectedCount == 6 && Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
                 .All(box => box.IsChecked == true), "展开分组没有恢复原生行选择或复选框状态");
+            CheckSeriesSelectionLayout(list, "grouped");
             await SaveProbeScreenAsync("mp-series-group-expanded-screen.png", PopupContaining(picker));
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewList");
             Require(!vm.Grouped && vm.SelectedCount == 6 && ReferenceEquals(list.ItemsSource, vm.Rows), "返回列表模式丢失当前选择或仍显示分组头");
