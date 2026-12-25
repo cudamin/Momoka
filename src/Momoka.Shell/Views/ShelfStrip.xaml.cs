@@ -235,6 +235,58 @@ public sealed partial class ShelfStrip : UserControl
 
     private StackLayout Rows => (StackLayout)Repeater.Layout;
 
+    private bool _homeShelfVisible;
+
+    /// <summary>主页纵滚时保留横排的卡位，仅在进入或退出视口时交接图片需求。</summary>
+    public bool IsHomeShelf
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (value)
+            {
+                Repeater.Layout = new HomeShelfLayout { Spacing = ItemSpacing };
+                EffectiveViewportChanged += OnHomeViewportChanged;
+                Repeater.ElementClearing += OnHomeCardClearing;
+            }
+            else
+            {
+                EffectiveViewportChanged -= OnHomeViewportChanged;
+                Repeater.ElementClearing -= OnHomeCardClearing;
+                _homeShelfVisible = false;
+                Repeater.Layout = new StackLayout { Orientation = Orientation.Horizontal, Spacing = ItemSpacing };
+            }
+        }
+    }
+
+    private void OnHomeViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        var viewport = args.EffectiveViewport;
+        var visible = viewport.Height > 0 && viewport.Width > 0 && viewport.Y < ActualHeight
+            && viewport.Y + viewport.Height > 0;
+        if (_homeShelfVisible == visible) return;
+        _homeShelfVisible = visible;
+        if (visible) ForEachRealizedCard(static poster =>
+        {
+            poster.DeferPoster = false;
+            poster.ResumePoster();
+        });
+        else ForEachRealizedCard(DeferHomePoster);
+    }
+
+    private static void DeferHomePoster(PosterCard poster)
+    {
+        poster.DeferPoster = true;
+        poster.Card?.CancelPendingPoster(poster);
+    }
+
+    private static void OnHomeCardClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (CardIn(args.Element) is { } poster) DeferHomePoster(poster);
+    }
+
     /// <inheritdoc cref="OnScrimProperty"/>
     public bool OnScrim
     {
@@ -713,6 +765,15 @@ public sealed partial class ShelfStrip : UserControl
         AutomationProperties.SetPositionInSet(element, args.Index + 1);
         AutomationProperties.SetSizeOfSet(element, ItemCount);
 
+        // 回收后仍在树上且复用了同一张卡，未必再收到 Loaded 或 CardChanged。
+        // 换绑尚未完成时由新卡自己的通知接手，不能把旧卡的请求重新排回去。
+        if (IsHomeShelf && CardIn(element) is { } poster)
+        {
+            poster.DeferPoster = !_homeShelfVisible;
+            if (_homeShelfVisible && ReferenceEquals(poster.Card, sender.ItemsSourceView.GetAt(args.Index)))
+                poster.ResumePoster();
+        }
+
         // 这一带压在剧照上时（集页那一带）卡片底下那两行字要换墨。放在这里而不是只在开关翻转时过一遍：
         // 容器是回收着用的，翻页翻出来的那些是「之后才建的」，漏掉就会有几张卡的字读不出来。
         PaintInk(element);
@@ -1123,7 +1184,8 @@ public sealed partial class ShelfStrip : UserControl
     {
         var strip = (ShelfStrip)sender;
 
-        strip.Rows.Spacing = (double)args.NewValue;
+        if (strip.IsHomeShelf) strip.Repeater.Layout = new HomeShelfLayout { Spacing = (double)args.NewValue };
+        else strip.Rows.Spacing = (double)args.NewValue;
         strip._pitch = 0;
     }
 

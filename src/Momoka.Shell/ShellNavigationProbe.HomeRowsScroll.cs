@@ -1,4 +1,5 @@
-using System.Net;
+using System.Diagnostics;
+using Microsoft.UI.Composition;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -20,12 +21,18 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         var poster = await FixtureImageAsync(400, 600);
-        fixture.Transport.Reply = (request, _) =>
+        var postersReady = Pending<bool>();
+        async Task<HttpResponseMessage> PictureAsync(string path, CancellationToken token)
+        {
+            if (path.Contains("-latest-", StringComparison.Ordinal)) await postersReady.Task.WaitAsync(token);
+            return Picture(poster);
+        }
+        fixture.Transport.Reply = (request, token) =>
         {
             var uri = request.RequestUri!;
             var path = uri.AbsolutePath;
             if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
+                return PictureAsync(path, token);
             if (path.EndsWith("/Views", StringComparison.Ordinal))
                 return Task.FromResult(Json(new
                 {
@@ -48,9 +55,9 @@ internal sealed partial class ShellNavigationProbe
                     TotalRecordCount = 5
                 }));
             if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
-                return Task.FromResult(Json(Enumerable.Range(0, 6).Select(index => new EmbyItem
+                return Task.FromResult(Json(Enumerable.Range(0, 24).Select(index => new EmbyItem
                 {
-                    Id = uri.Host + "-latest-" + index,
+                    Id = Query(request, "ParentId") + "-latest-" + index,
                     Name = "最近入库 " + index,
                     Type = EmbyItemType.Movie,
                     ImageTags = new() { ["Primary"] = "poster" }
@@ -75,7 +82,6 @@ internal sealed partial class ShellNavigationProbe
             var home = NavigateProbeHome(frame, fixture, libraries.Items);
             await UntilAsync(() => home.IsReady && home.HomeRows.Count == 17);
             await LayoutAsync(home);
-            await Task.Delay(700); // 首次进场淡入走完，量到的才是最终版面。
 
             var scroller = Get<ScrollView>(home, "Scroller");
             var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
@@ -83,16 +89,108 @@ internal sealed partial class ShellNavigationProbe
             Require(Enumerable.Range(0, home.HomeRows.Count).All(index => repeater.TryGetElement(index) is not null),
                 "主页竖向货架的排没有全部实现，后面的「最近添加」滚不到也长不出来");
 
-            // 用户那条路：把滚动条拖到底。估短了的话，这里到的「底」其实在最后一排之前。
-            scroller.ScrollTo(0, scroller.ScrollableHeight, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
-            await LayoutAsync(home);
-            await Task.Delay(400);
-
             var last = home.HomeRows.Count - 1;
-            var element = repeater.TryGetElement(last) as FrameworkElement;
-            Require(element is not null, "滚到底后最后一排货架没有实现，主页的最近添加显示不全");
-            Require(VisibleArea(element!, home) > 0, "最后一排货架滚到底后仍不在屏上");
+            var strips = Enumerable.Range(0, last + 1).Select(index =>
+                HomeFoldMotion.Find<ShelfStrip>(repeater.TryGetElement(index))!).ToArray();
+            var prepared = 0;
+            var cleared = 0;
+            foreach (var strip in strips)
+            {
+                var cards = Get<ItemsRepeater>(strip, "Repeater");
+                cards.ElementPrepared += (_, _) => prepared++;
+                cards.ElementClearing += (_, _) => cleared++;
+            }
+            var samples = new List<object>();
+            var gaps = new List<string>();
+            var top = strips[0];
+            var bottom = strips[last];
+            var height = scroller.ScrollableHeight;
+            var headerUpdates = 0;
+            var firstPass = 0;
+            int repeatPrepared;
+            fixture.Actions.HomeHeaderChanged = () => headerUpdates++;
+            var layouts = home.ForcedLayouts;
+            // 让慢图停在可验证的等待状态，在滚动到位时就读控件，不能用截图前的停顿掩盖空白。
+            try
+            {
+                HomeMotion.Enter(home, repeater, home.HomeRows.Count);
+                foreach (var fraction in new[] { 1d, 0.75, 0.5, 0.25, 0, 0.25, 0.5, 0.75, 1, 0 })
+                {
+                    var started = Stopwatch.GetTimestamp();
+                    await ScrollProbeAsync(scroller, fraction * height);
+                    await WaitForDiagnosticsFrameAsync();
+                    var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    var visible = 0;
+                    var pending = 0;
+                    foreach (var strip in strips)
+                    {
+                        var y = strip.TransformToVisual(scroller).TransformPoint(default).Y;
+                        if (y < -strip.ActualHeight / 2 || y > scroller.ViewportHeight - strip.ActualHeight / 2) continue;
+                        var count = 0;
+                        strip.ForEachRealizedCard(card =>
+                        {
+                            if (VisibleArea(card, home) <= 0) return;
+                            count++;
+                            if (card.Card?.Item.Id?.Contains("-latest-", StringComparison.Ordinal) != true) return;
+                            var shimmer = Descendants(card).OfType<Shimmer>().Single();
+                            var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
+                            if (shimmer.IsActive && VisibleArea(shimmer, home) > 0 && (HomeMotion.AnimationsEnabled
+                                ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null)) pending++;
+                            else gaps.Add($"{fraction} 等图时缺少流光占位，等待 {card.Card.ImagePending}，有图 {card.Card.Poster is not null}，"
+                                + $"激活 {shimmer.IsActive}，加载 {shimmer.IsLoaded}，面积 {VisibleArea(shimmer, home):0}，视觉 {visual is not null}");
+                        });
+                        // 1280 宽至少能显示四张。只量过首卡的货架不能算已恢复。
+                        if (count < Math.Min(4, Get<ItemsRepeater>(strip, "Repeater").ItemsSourceView.Count))
+                            gaps.Add($"{fraction} 可见货架只显示了 {count} 张卡片");
+                        visible += count;
+                    }
+                    if (visible == 0 || (fraction == 1 && pending == 0)) gaps.Add($"{fraction} 可见卡片或末排占位为空");
+                    samples.Add(new { fraction, visible, pending, prepared, cleared, elapsedMs });
+                    if (samples.Count == 5) firstPass = prepared;
+                }
+                repeatPrepared = prepared - firstPass;
+                await WritePerformanceEvidenceAsync("aggregate-home-scroll.json", new
+                {
+                    samples,
+                    gaps,
+                    repeatPrepared,
+                    headerUpdates,
+                    forcedLayouts = home.ForcedLayouts - layouts,
+                    HomeMotion.AnimationsEnabled
+                });
+                await ScrollProbeAsync(scroller, height);
+                Require(VisibleArea(bottom, home) > 0, "最后一排货架滚到底后仍不在屏上");
+                await SaveProbeScreenAsync("aggregate-home-rows-waiting-screen.png");
+            }
+            finally { postersReady.TrySetResult(true); }
+            bool VisiblePostersReady(ShelfStrip strip)
+            {
+                var total = 0;
+                var ready = 0;
+                strip.ForEachRealizedCard(card =>
+                {
+                    if (VisibleArea(card, home) <= 0) return;
+                    total++;
+                    if (card.ConnectedPoster.Source is not null && !Descendants(card).OfType<Shimmer>().Single().IsActive) ready++;
+                });
+                return total >= 4 && ready == total;
+            }
+            await UntilAsync(() => VisiblePostersReady(bottom));
             await SaveProbeScreenAsync("aggregate-home-rows-bottom-screen.png");
+            bottom.JumpTo(12);
+            var bottomCards = Get<ItemsRepeater>(bottom, "Repeater");
+            await UntilAsync(() => bottom.Offset > 0 && bottomCards.TryGetElement(12) is FrameworkElement target
+                && VisibleArea(target, home) > 0 && VisiblePostersReady(bottom));
+            bottom.JumpTo(0);
+            await UntilAsync(() => bottom.Offset < 1 && VisiblePostersReady(bottom));
+            await ScrollProbeAsync(scroller, 0);
+            await WaitForDiagnosticsFrameAsync();
+            Require(VisibleArea(top, home) > 0 && Descendants(top).OfType<PosterCard>().Count(card => VisibleArea(card, home) > 0) >= 4,
+                "反向滚动后媒体库卡片消失");
+            await SaveProbeScreenAsync("aggregate-home-rows-return-screen.png");
+            Require(gaps.Count == 0, string.Join("；", gaps.Take(5)));
+            Require(repeatPrepared <= strips.Length, "反向纵滚反复重建已经显示过的整排卡片");
+            Require(headerUpdates == 0, $"主页滚动重复刷新固定页眉 {headerUpdates} 次");
             Require(fixture.Actions.Plays == 0, "货架滚动探针意外请求播放");
         }, restoreWindow: true);
     }
