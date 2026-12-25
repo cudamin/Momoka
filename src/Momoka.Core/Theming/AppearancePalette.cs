@@ -41,16 +41,18 @@ public static class AppearancePalette
         // 纯白或接近白色时无法继续提亮卡面，向内收一档，保留面和次面之间的差异。
         if (!dark && window.Luminance > 0.96) surface = window.Mix(Black, 0.025);
         var alt = original ? basis.Colors.SurfaceAlt : window.Mix(ink, dark ? 0.09 : 0.05);
+        // 选中项用强调色作正文和悬停描边。保留足够醒目的原色，优先在柔光底上补足文字对比度。
         var accent = Adjust(Read(values.Accent, colors.Accent), ink, color =>
-            Contrast(color, window, surface, alt) >= 3.0);
+            Contrast(color, window, surface, alt) >= 3.0 && ThemeColor.Contrast(color, background) >= 4.5);
         var softAmount = dark ? 0.16 : 0.12;
+        var accentSoft = Adjust(window.Mix(accent, softAmount), background, color => ThemeColor.Contrast(accent, color) >= 4.5);
         ThemeColor Status(ThemeColor tone) => Adjust(tone, ink, color =>
             Contrast(color, window, surface, alt, window.Mix(color, softAmount)) >= 3);
         var danger = Adjust(colors.Danger, ink, color => Contrast(color, window, surface, alt) >= 3);
         var info = Status(colors.Info);
         var warning = Status(colors.Warning);
         var foreground = Adjust(Read(values.Foreground, colors.Text), ink, color =>
-            Contrast(color, window, surface, alt, surface.Mix(ink, 0.05), window.Mix(accent, softAmount),
+            Contrast(color, window, surface, alt, surface.Mix(ink, 0.05), alt.Mix(ink, 0.07), accentSoft,
                 window.Mix(info, softAmount), window.Mix(warning, softAmount)) >= 4.5);
         var theme = UiThemes.Make(basis.Id, basis.Name, basis.Note, dark, window.ToRgbHex(), surface.ToRgbHex(),
             alt.ToRgbHex(), foreground.ToRgbHex(), accent.ToRgbHex(), danger.ToRgbHex(), warning.ToRgbHex(), info.ToRgbHex());
@@ -74,6 +76,7 @@ public static class AppearancePalette
                 TextDim = Adjust(result.TextDim, ink, color => Contrast(color, surface, window, alt) >= 4.5),
                 TextFaint = Adjust(result.TextFaint, ink, color => Contrast(color, surface, window, alt) >= 3),
                 TextOnAccent = onAccent,
+                AccentSoft = accentSoft,
                 AccentHover = hover,
                 AccentPressed = pressed
             }

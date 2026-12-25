@@ -212,6 +212,27 @@ internal static class ThemeTests
             Ratio(theme, "信息色", c.Info, c.Surface, 3);
             Ratio(theme, "实色卡片说明", c.TextDim, c.SurfaceAlt, 4.5);
         });
+        Test("外观：浅色下自定义亮粉色时，已选分类的文字在柔光底上保持可读", () =>
+        {
+            var profile = new UiAppearanceProfile { Accent = "#FF0088" };
+            var theme = AppearancePalette.Compose(profile, false);
+            var c = theme.Colors;
+            Ratio(theme, "选中分类文字", c.Accent, c.AccentSoft, 4.5);
+            Ratio(theme, "选中分类悬停描边", c.Accent, c.Window, 3);
+            Assert.Equal("#FF0088", profile.Accent);
+            Assert.Equal(UiThemes.System(false), AppearancePalette.Compose(profile with { Accent = "" }, false));
+        });
+        Test("外观：浅色下只改文字时保留默认绿色，仅校正选中底色", () =>
+        {
+            var theme = AppearancePalette.Compose(new() { Foreground = "#112233" }, false);
+            Assert.Equal(UiThemes.System(false).Colors.Accent, theme.Colors.Accent);
+            Ratio(theme, "选中分类文字", theme.Colors.Accent, theme.Colors.AccentSoft, 4.5);
+        });
+        Test("外观：偏亮深色背景上的分类悬停后仍可读", () =>
+        {
+            var theme = AppearancePalette.Compose(new() { Background = "#484848", Accent = "#484848", Foreground = "#484848" }, true);
+            Ratio(theme, "未选分类悬停文字", theme.Colors.Text, theme.Colors.SurfaceHover, 4.5);
+        });
         Test("外观：极端颜色与跨模式共用不产生看不清的正文、次要文字、选中态或按钮", () =>
         {
             string[] colors = ["#000000", "#FFFFFF", "#777777", "#484848", "#FEFEFE", "#010101", "#123456", "#808080", "#FF0088", "#0033FF", "#FFEE00", "#00FF3C"];
@@ -223,8 +244,9 @@ internal static class ThemeTests
                         var theme = AppearancePalette.Compose(profile, dark);
                         var c = theme.Colors;
                         Assert.Equal(background, profile.Background);
-                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt, c.SurfaceElevated, c.AccentSoft, c.InfoSoft, c.WarningSoft })
+                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt, c.SurfaceElevated, c.SurfaceHover, c.AccentSoft, c.InfoSoft, c.WarningSoft })
                             Ratio(theme, "主要文字", c.Text, surface, 4.5);
+                        Ratio(theme, "选中分类文字", c.Accent, c.AccentSoft, 4.5);
                         foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt })
                         {
                             Ratio(theme, "辅助说明", c.TextDim, surface, 4.5);
