@@ -437,7 +437,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task SubscriptionActionsAsync()
     {
         // 六个操作同时可见，检查播放匹配、极窄布局和预告菜单的迟到响应。
-        using var server = new SubscriptionProbeServer { Anime = true };
+        var backdropGate = Pending<bool>();
+        using var server = new SubscriptionProbeServer { Anime = true, ImageGate = backdropGate, ImageGateUrl = "backdrop-4.png" };
         await SetSubscriptionArtworkAsync(server);
         var (_, service) = SubscriptionService(server);
         var item = (await service.SubscriptionsAsync(CancellationToken.None)).First(subscription => subscription.IsSeries);
@@ -505,6 +506,22 @@ internal sealed partial class ShellNavigationProbe
             var trailerButton = Get<Button>(page, "PlaySubscriptionTrailer");
             var commands = Get<Grid>(page, "HeroCommands");
             Require(Descendants(commands).OfType<Button>().Count(button => button.Visibility == Visibility.Visible) == 6, "未覆盖完整操作排");
+            // 先固定同一宽度让剧照迟到，随后只改变宽度，分别验证两种布局变化。
+            await ResizeDetailClientAsync(page, 922, 800);
+            await UntilAsync(() => Volatile.Read(ref server.GatedPortraitRequestCount) > 0 && page.MediaViewModel.Poster is not null);
+            await LayoutAsync(page);
+            var sheet = Get<Grid>(page, "BodyRow");
+            var prose = Get<TextBlock>(page, "HeroOverviewText");
+            var beforeImage = (Top: Bounds(sheet, page).Top, Width: prose.MaxWidth);
+            Require(page.MediaViewModel.Backdrop is null && beforeImage.Top > 0, "未覆盖剧照等待中的正文");
+            await SaveProbeScreenAsync("scene-backdrop-waiting-screen.png");
+            backdropGate.TrySetResult(true);
+            await UntilAsync(() => page.MediaViewModel.Backdrop is not null && Get<Grid>(page, "StoreBackdrop").ActualHeight > 0);
+            await LayoutAsync(page);
+            var afterImage = (Top: Bounds(sheet, page).Top, Width: prose.MaxWidth);
+            await SaveProbeScreenAsync("scene-backdrop-ready-screen.png");
+            Require(Math.Abs(beforeImage.Top - afterImage.Top) <= 1 && Math.Abs(beforeImage.Width - afterImage.Width) <= 1,
+                $"922 DIP 剧照迟到导致正文或简介跳动：{beforeImage} → {afterImage}");
             (int Width, double PictureHeight, double PictureLeft, double BodyTop, double ActionTop)? previous = null;
             async Task ResizeAsync(int width)
             {
@@ -638,6 +655,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             _window.TopMost = topMost;
+            backdropGate.TrySetResult(true);
             released.TrySetResult(true);
             UiText.Language = language;
             ThemeHost.Apply(theme, transparency);

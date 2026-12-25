@@ -13,8 +13,14 @@ public sealed partial class MoviePilotSubscriptionPage
     private void UpdateOverviewWidth()
     {
         // 在中等宽度下图高已独立于简介行数。进入图底渐隐带后逐步放开行宽上限。
-        var width = 520 + (StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient) - 520)
-            * MediaViewModel.OverviewTransition;
+        var limit = StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient);
+        // 取图时环境底尚未排版。按同一坐标原点和预定图高算渐隐带，避免图到后简介突然少一行。
+        if (MediaViewModel.Plain && !_accessibility.HighContrast && HeroOverviewText.IsLoaded && HeroOverviewText.ActualHeight > 0
+            && (MediaViewModel.BackdropPending || (MediaViewModel.Backdrop is not null && StoreAmbient.ActualHeight == 0))
+            && DetailHero.OverviewBelowBackdrop(HeroOverviewText.TransformToVisual(StoreScrollContent).TransformPoint(default).Y,
+                HeroOverviewText.LineHeight, MediaViewModel.StoreAmbientHeight))
+            limit = (double)Application.Current.Resources["EgProseWidth"];
+        var width = 520 + (limit - 520) * MediaViewModel.OverviewTransition;
         if (HeroOverviewText.MaxWidth != width) HeroOverviewText.MaxWidth = width;
     }
 

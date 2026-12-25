@@ -583,6 +583,34 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterOverviewState(Assembly shell)
     {
+        Test("MP 剧照到达前宽窗为画面留位，窄窗、图片失败和离页不留空白", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: false);
+            var gate = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.UseFetch((_, _) => gate.Task);
+            fixture.Set("PageWidth", 1440d);
+            fixture.Set("HeroBandHeight", 320d);
+            fixture.Reload();
+            Assert.True((double)fixture.Get("StoreTailHeight") > 0, "宽窗剧照到达前没有预留画面高度");
+            fixture.Set("PageWidth", 760d);
+            Assert.Equal(0d, (double)fixture.Get("StoreTailHeight"));
+            fixture.Set("PageWidth", 1440d);
+            gate.SetException(new IOException("anonymous fixture"));
+            Assert.True(SpinWait.SpinUntil(() => (double)fixture.Get("StoreTailHeight") == 0, TimeSpan.FromSeconds(5)),
+                "取图失败仍在为不存在的剧照留白");
+            // 让旧取图请求在新详情加载中同步返回，旧失败不能收走新图的留位。
+            var previous = new TaskCompletionSource<byte[]>();
+            fixture.UseFetch((_, _) => previous.Task);
+            fixture.Reload();
+            var next = new TaskCompletionSource<byte[]>();
+            fixture.UseFetch((_, _) => next.Task);
+            fixture.Reload();
+            previous.SetException(new IOException("previous reply"));
+            Assert.True((double)fixture.Get("StoreTailHeight") > 0);
+            fixture.Cancel();
+            next.SetException(new IOException("late reply"));
+            Assert.Equal(0d, (double)fixture.Get("StoreTailHeight"));
+        });
         Test("MP 订阅详情宽窄切换按原序通知背景、留白与预告，保持商店布局", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);

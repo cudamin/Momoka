@@ -244,6 +244,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
     public partial BitmapImage? Backdrop { get; set; }
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
+    internal partial bool BackdropPending { get; private set; }
     private bool _posterLoading;
     public bool PosterPending => Poster is null && (InitialLoading || _posterLoading);
     public Visibility PosterEmptyVisibility => Show(Poster is null && !PosterPending);
@@ -399,7 +402,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 同媒体详情页 <c>DetailViewModel.TailMinHeight</c>：内容已经高过画面时返回 0；
     /// 预告那排控制键 2026-11-18 起在画框里面，不再让位。
     /// </summary>
-    public double StoreTailHeight => StoreWide && (Backdrop is not null || TrailerSubject is not null)
+    public double StoreTailHeight => StoreWide && (BackdropPending || Backdrop is not null || TrailerSubject is not null)
         ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)
         : 0;
 
@@ -651,6 +654,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         TrailerSubject = null;
         _firstDetailLoad = Detail is null;
         Detail = null;
+        BackdropPending = false;
         SetPosterLoading(false);
         AnnounceInitialLoading();
         Seasons.Clear();
@@ -773,6 +777,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private async Task LoadHeroImagesAsync(MoviePilotMediaDetail detail, CancellationToken token)
     {
         if (_service is null) return;
+        BackdropPending = _fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.BackdropUrl);
         SetPosterLoading(_fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.PosterUrl));
         async Task LoadAsync(string? url, bool backdrop)
         {
@@ -793,9 +798,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             }
             finally
             {
-                // 旧页面、旧详情的迟到图片不得停掉当前封面的加载态。
-                if (!backdrop && !token.IsCancellationRequested && ReferenceEquals(detail, Detail))
-                    SetPosterLoading(false);
+                // 旧请求不得撤销当前剧照的留位或封面的加载态。
+                if (!token.IsCancellationRequested && ReferenceEquals(detail, Detail))
+                {
+                    if (backdrop) BackdropPending = false;
+                    else SetPosterLoading(false);
+                }
             }
         }
         await Task.WhenAll(LoadAsync(detail.Media.PosterUrl, false), LoadAsync(detail.Media.BackdropUrl, true));
@@ -1198,6 +1206,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         _subscriptionStateKnown = false;
         UpdateSubscribeButton();
         _firstDetailLoad = false;
+        BackdropPending = false;
         SetPosterLoading(false);
         AnnounceInitialLoading();
         BackdropPixels = null;
