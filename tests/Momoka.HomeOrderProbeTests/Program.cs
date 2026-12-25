@@ -108,6 +108,24 @@ internal static class Program
             f.Stable();
         });
         Test("HomeOrder 原case断言、截图和轮播阈值全部保留（源码契约，非像素）", () => CoverageContract(root));
+        Test("HomeOrder 在同批货架量两条线，另验两档设置重载和混排行序", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeOrder.cs"));
+            var first = source.IndexOf("Call(home, \"MeasureCoversLine\")", StringComparison.Ordinal);
+            var second = source.LastIndexOf("Call(home, \"MeasureCoversLine\")", StringComparison.Ordinal);
+            Assert.True(first >= 0 && second > first, "保留下方和轮播内的两次真实量测");
+            var transition = source[first..second];
+            Assert.False(transition.Contains("ShellPrefs.Apply", StringComparison.Ordinal), "应用偏好会重建货架，旧基准失效");
+            Assert.Contains("Call(home, \"UpdateLibraryOverlay\")", transition);
+            Assert.Contains("ReferenceEquals(flowLibrary, home.ViewModel.LibraryShelf)", transition);
+            Assert.Contains("home.HomeRows.SequenceEqual(flowRows, ReferenceEqualityComparer.Instance)", transition);
+            Assert.Contains("ShellPrefs.Apply(fixture.Settings.Ui)", source[..first]);
+            var reload = source[second..source.IndexOf("await HomeSubscriptionIdleAsync(home, server)", StringComparison.Ordinal)];
+            Assert.Contains("ShellPrefs.Apply(fixture.Settings.Ui)", reload);
+            Assert.Contains("await CheckPlacementAsync(true)", reload);
+            Assert.Contains("ReferenceEquals(host.Content, home.ViewModel.LibraryShelf)", source);
+            Assert.Contains("home.HomeRows.Select(RowKey).SequenceEqual(expected)", source);
+        });
         Test("HomeOrder 实际CategoryGroups通知在活动期换绑定源，主页表与选择保持", async () =>
         {
             using var f = new HomeOrderFixture();
