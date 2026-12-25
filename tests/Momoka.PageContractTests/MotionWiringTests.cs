@@ -176,6 +176,30 @@ internal static class MotionWiringTests
             foreach (var animation in new[] { "Storyboard", "SurfaceMotion", "MotionPreferenceWatch", "StartAnimation" })
                 Assert.DoesNotContain(animation, code, "启动层仍有动效");
         });
+        Test("启动读目录时拦住宽窗搜索框和窄窗按钮，首屏恢复后从按钮进入搜索", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var modal = File.ReadAllText(Path.Combine(shell, "Views", "ShellPage.MoviePilotSearch.cs"));
+            Assert.Contains("SearchBackground.IsEnabled = !Starting && !MoviePilotSearch.IsOpen;", modal);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Startup.cs"));
+            var previous = -1;
+            foreach (var step in new[]
+            {
+                "ResizeProbeClient(1120, 760)", "shell.ShowStartup(icon.Source)", "shell.StartAsync()",
+                "Get<AutoSuggestBox>(shell, \"TitleSearchBox\")", "Get<Button>(shell, \"SearchButton\")",
+                "RequireBlocked(wide)", "HomeMotion.ApplyPreference(false)", "!CanSearch(wide)",
+                "ResizeProbeClient(680, 760)", "wide.Visibility == Visibility.Collapsed", "RequireBlocked(search)",
+                "directory.SetResult(", "await startup", "shell.ActiveContentReady", "CanSearch(search)",
+                "Invoke(search)", "shell.Pages.Content is LibraryPage", "page.SearchState.IsSearch"
+            })
+            {
+                var next = probe.IndexOf(step, previous + 1, StringComparison.Ordinal);
+                Assert.True(next > previous, $"启动保护与真实入口的执行顺序错误或缺少 {step}");
+                previous = next;
+            }
+            Assert.Contains("hits.Contains(cover) && !hits.Contains(entry) && !entry.IsEnabled", probe);
+            Assert.Contains("AtCenter(entry).Contains(entry)", probe);
+        });
         Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
         {
             var violations = new List<string>();
