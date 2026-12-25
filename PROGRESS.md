@@ -10,12 +10,20 @@
 # 2026-12-25 Momoka 设置「界面外观」「高级外观」「快捷键」改造（codex/settings-appearance-fb6c，待统一验收）
 
 - 用户要求以参考截图的信息层级和交互为依据，保持 Momoka 现有 WinUI 3 设计语言。后续拍板为：放弃五套固定预设入口，暂不实现「减少动态效果」开关；高级区域常驻显示，不新增专属折叠和分隔线。
-- 工作树 C:/Users/89400/.codex/worktrees/fb6c/Momoka，分支 codex/settings-appearance-fb6c，基线 76d468cc0bb9966e32dccb299c35e6ed4af914b0，最近已提交修复 b836a080；当前仍有产品、测试、规则和探针改动未提交，尚未合入本地 master。
+- 工作树 C:/Users/89400/.codex/worktrees/fb6c/Momoka，分支 codex/settings-appearance-fb6c，基线 76d468cc0bb9966e32dccb299c35e6ed4af914b0，已提交设置产品、控件探针及验证说明至 75edfd60，已合入含 dc30f542 的本地排队入口。主屏键盘复验发现反向 Tab 两次缺少可见焦点，正在复核设置容器的停靠顺序。
 - 外观页新增三张实际主题色模式预览、全局强调色／背景色／主要文字色编辑、透明效果保留、字号 12–20、字体／字重、深浅模式独立偏好和恢复当前外观。颜色选择器支持预览、HEX、取消与恢复默认，并与详情页原有颜色设置分离。字号按原角色比例缩放，继续叠加 Windows 文字缩放与 DPI。
 - 快捷键页新增可用分区标签、关键词与当前按键交集筛选、准确动作数量、从属参数跟随、清空筛选、空态、改绑后刷新及完整组合键匹配。保留录制、冲突确认、取消、清除和恢复默认行为，并补充清除按钮无障碍名称。
 - 已完成的匿名回归包括设置三夹具 85/85、24/24、46/46，设置选定组 391/391，组合键查询 59/59，清除按钮与搜索导航 28/28，导航长文字换行 19/19，对比度矩阵 10006 组。相关回执在 artifacts/settings-study/。
 - 已完成真实主屏设置截图与原型实验，证据在 artifacts/settings-study/primary-focus-b-1/、artifacts/settings-study/evidence/原型与基线.html。1100×760 首屏可见 7 行，760×760 可见 5 行；分类标签自动换行比横向滚动可见更多分类；搜索字号可交接焦点；颜色模式卡片比下拉少一步操作。
 - 仍需在最终源码上重建并完成非透明设置截图、强调色资源一致性、无障碍高对比／文字缩放恢复、快捷键结果消失后的焦点去向、正式 settings,shortcuts 分区和真实键盘操作流程。完成后再更新本条为已合入／已验收，并记录最终提交、截图和发布回执。
+
+# 2026-12-26 MoviePilot 订阅文件统计合入本地 master（第 316 批）
+
+- 从 `21b3e394` 创建 `codex/subscription-file-stats-763e`，重构提交 `59adacc2`，按用户授权合并为 `e44159b0`。两次提交的 Git 文件树一致。Core 统一按集判断入库、待入库和缺集，未入库包含后两项。详情筛选保留整季统计和首个可播目标，订阅进度取自订阅快照。未推送，已登记[待交付批次](docs/待交付批次.md)。
+- 主树证据在 `artifacts/subscription-file-stats-763e/integration/`。Release 编译 Shell、Core 与相关测试均为 0 警告、0 错误。`Momoka.Tests --group` 选全部 24 个 MoviePilot 组通过 778/778，另选订阅与开发结构两组通过 78/78。订阅、页面状态和剧集组播放夹具分别通过 170/170、53/53、79/79。`tools/run-regressions.ps1 -Suite` 选跑 7 套全部通过，含订阅身份 58/58。详见 `merged-*.log` 和 `regressions/summary.json`，各入口覆盖有重叠。
+- 来源树证据在 `artifacts/subscription-file-stats-763e/branch/`。全方案 Release 编译 0 警告、0 错误，`tools/quality.ps1` 复跑通过 11/12。架构 17/17，重复代码 36 段、0.21%。全仓空白检查在三个飞牛菜单文件报 47 处，与干净基点的文件、行、列逐项一致。本批 7 个 C# 文件格式和全部 9 个文件的差异检查通过。见 `quality/20261226-001412/` 和 `verification/subscription-file-stats/final-format-baseline-comparison.log`。
+- 来源树 Release 探针首次排队超时，重试主屏 `moviepilot-subscription-detail` 通过 6/6。见 `probes/20261225-235756-moviepilot-subscription-detail-4581e69c/`。实屏 `scene-statistics-screen.png` 展示 4 集中 1 集入库、1 集待入库、2 集缺集，季标题为未入库 3，订阅进度为 2/4。已核对 200 份归档文件的摘要。初次清理遇构建进程占用，恢复来源树并等占用解除后，用 `tools/remove-worktree.ps1` 删除临时树和分支，见 `integration/cleanup*.log`。
+- 共享桌面检查锁被其他会话占用，未运行无参主测试。程序运行中，快捷方式仍指向旧版。体验刷新按 30 秒上限跳过，见 `integration/desktop-result.log`。未连接真实服务器，未真实起播或写入。未做统一交付，未销账。
 
 # 2026-12-25 MoviePilot 订阅详情合入本地 master（第 315 批，未销账）
 

@@ -180,6 +180,8 @@ static async Task<int> CheckStatisticsAsync(List<string> failures)
         && all.Select(row => row.Status).SequenceEqual(["已入库", "已下载 · 待入库", "缺集", "缺集"]),
         "library and download on the same episode must count once");
     Check(files.FileSummary == "已入库 1 / 4" && files.FileRemainder == "未入库 3", "season header totals");
+    Check(all.Select(row => row.StatusGlyph).SequenceEqual(["\uE73E", "\uE823", "\uE738", "\uE738"]),
+        "episode icons must use the same library-first order as the file dialog");
     Check(NoPlayback() && files.PlaybackHint.Contains("Emby", StringComparison.Ordinal)
         && files.PlaybackHint.Contains("Jellyfin", StringComparison.Ordinal), "library count is not play permission");
     foreach (var (index, numbers) in new (int, int[])[] { (1, [1]), (2, [2, 3, 4]), (3, [2]), (4, [3, 4]), (99, [1, 2, 3, 4]), (0, [1, 2, 3, 4]) })
@@ -191,6 +193,18 @@ static async Task<int> CheckStatisticsAsync(List<string> failures)
             && files.Episodes.All(row => ReferenceEquals(row, all[row.Episode.Number - 1])) && NoPlayback(),
             $"filter {index} mutated the counts or original rows");
     }
+    // Keep the same badge, progress and library count. Only the split within the unimported episodes changes.
+    files.FilterIndex = 3;
+    handler.SetStatistics(4, 2, 1, 3);
+    await files.RefreshCommand.ExecuteAsync(null);
+    Check(files.LibraryBadge == "部分入库" && Values("2 / 4", "1", "2", "1") && files.FileRemainder == "未入库 3"
+        && files.Episodes.Select(row => row.Episode.Number).SequenceEqual([2, 3]) && ReferenceEquals(collection, files.Episodes),
+        "refresh with the same badge must replace counts and reapply the pending filter");
+    files.FilterIndex = 4;
+    Check(files.Episodes.Single().Episode.Number == 4 && files.FileSummary == "已入库 1 / 4" && NoPlayback(),
+        "missing filter must exclude both pending episodes after refresh");
+    files.FilterIndex = 0;
+    handler.SetStatistics(4, 2, 1, 2);
     var initialLanguage = UiText.Language;
     try
     {
@@ -243,12 +257,14 @@ static async Task<int> CheckStatisticsAsync(List<string> failures)
     var oldEpisode = files.Episodes[0];
     files.Deleted = true;
     Check(files.DetailMetrics.Count == 0 && files.LibraryBadge.Length == 0 && !oldEpisode.CanSearch && files.Episodes.Count == 0
-        && files.PlaybackStatus.Length == 0 && files.FileRemainder.Length == 0, "cancel left stale file stats on the media view");
+        && files.PlaybackStatus.Length == 0 && files.FileRemainder.Length == 0 && !FiltersAvailable()
+        && files.FileSummary == "这条订阅已取消，已入库文件保留。", "cancel left stale file stats on the media view");
     Check(files.DetailSummaryFacts.Any(fact => fact.Label == "入库情况" && fact.Value == "部分入库")
         && files.DetailSummaryFacts.All(fact => fact.Label is not ("订阅进度" or "订阅季数")), "cancel lost the last library snapshot");
     files.Cancel();
     Check(files.DetailStatus.Length == 0 && files.Selected is null && files.FilterIndex == 0 && Values() && files.PlaybackHint.Length == 0
-        && files.Episodes.Count == 0 && NoPlayback() && handler.Writes == 0, "release, read-only operations");
+        && files.FileSummary == "正在读取文件统计…" && files.Episodes.Count == 0 && NoPlayback() && handler.Writes == 0,
+        "release, read-only operations");
     return count;
 }
 
