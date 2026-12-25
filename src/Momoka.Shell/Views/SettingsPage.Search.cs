@@ -140,7 +140,8 @@ public sealed partial class SettingsPage
 
     private static Control? FirstFocusable(DependencyObject root)
     {
-        if (root is Control { IsTabStop: true, Visibility: Visibility.Visible } control) return control;
+        if (root is FrameworkElement { Visibility: Visibility.Collapsed } or Control { IsEnabled: false }) return null;
+        if (root is Control { IsTabStop: true } control) return control;
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
             if (FirstFocusable(VisualTreeHelper.GetChild(root, index)) is { } child) return child;
         return null;

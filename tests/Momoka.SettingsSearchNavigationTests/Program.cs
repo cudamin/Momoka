@@ -6,6 +6,7 @@ using Momoka.Diagnostics;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Shell.Localization;
@@ -23,6 +24,9 @@ internal static class Program
         Console.WriteLine($"SettingsPage.Search.cs SHA256: {Convert.ToHexString(SHA256.HashData(source))}");
         (string Name, Func<Task> Run)[] tests =
         [
+            ("清空快捷键筛选在按钮折叠前将焦点交回输入框", ClearShortcutFiltersAsync),
+            ("高级搜索使用普通设置列表定位，跳过隐藏和禁用的控件", AdvancedRowsAsync),
+            ("搜索排队后行失效不滚动，滚动期间行移除或隐藏不交接焦点", UnavailableRowsAsync),
             ("同步位置完成并退订，随后才聚焦", SynchronousCompletionAsync),
             ("仅最终目标位置完成可聚焦，中途和错误位置均继续等待", CorrelatedCompletionAsync),
             ("旧extent不能提前ChangeView，实际extent到达后定位", DelayedExtentAsync),
@@ -38,6 +42,10 @@ internal static class Program
             ("Ctrl+F只聚焦活动搜索，隐藏、未加载、禁用和失败时放行", FindAsync),
             ("设置搜索原生Ctrl+F接线保留查询和建议浏览行为", FindWiringAsync),
             ("Ctrl+F放行快捷键捕获控件及其后代", FindCaptureAsync),
+            ("键盘开始录制保留键盘焦点，指针开始仍使用指针焦点，聚焦失败不开始录制", ShortcutFocusAsync),
+            ("清除按钮带当前动作名且不重复，按键冒泡不重新录制，清除只提交一次空绑定", ShortcutClearAsync),
+            ("快捷键录制保留 Esc、Tab、Ctrl+F 和单独修饰键，失焦取消待定修饰键", ShortcutKeysAsync),
+            ("长组合键、录制提示和取消后的按键对辅助技术完整可读", ShortcutStatusAsync),
             ("长按回车或空格只提交一次并退出录键，重新点按才继续录键", ShortcutCaptureRepeatAsync),
             ("英文录键提示和未设置文案随界面语言展示", ShortcutCaptureLanguageAsync),
             ("Ctrl+F撤销旧搜索位置焦点，保留已选分类", FindPendingAsync),
@@ -121,6 +129,124 @@ internal static class Program
         return Task.CompletedTask;
     }
 
+    private static Task ShortcutFocusAsync()
+    {
+        var capture = new ShortcutCaptureBox();
+        foreach (var key in new[] { VirtualKey.Enter, VirtualKey.Space })
+        {
+            Check(capture.Focus(FocusState.Keyboard));
+            // 对原本已聚焦的控件再次调用 Focus 可以返回 false，仍须进入录制。
+            capture.AcceptFocus = false;
+            Check(capture.RaiseKeyDown(key) && capture.IsCapturing && capture.FocusState == FocusState.Keyboard,
+                $"{key} 开始录制丢失键盘焦点");
+            capture.RaiseLostFocus();
+            capture.AcceptFocus = true;
+        }
+        capture.PressCaptureBox();
+        Check(capture.IsCapturing && capture.FocusState == FocusState.Pointer);
+        capture.AcceptFocus = false;
+        Check(capture.RaiseKeyDown(VirtualKey.J) && !capture.IsCapturing);
+        capture.PressCaptureBox();
+        Check(capture.IsCapturing && capture.FocusState == FocusState.Pointer);
+        capture.RaiseLostFocus();
+        capture.PressCaptureBox();
+        Check(!capture.IsCapturing, "聚焦失败仍显示录制提示");
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutClearAsync()
+    {
+        var original = UiText.Language;
+        try
+        {
+            foreach (var (language, clear, action, next) in new[]
+            {
+                (UiLanguages.Chinese, "清除快捷键", "快进", "静音"),
+                (UiLanguages.English, "Clear shortcut", "Seek forward", "Mute")
+            })
+            {
+                UiText.Language = language;
+                var capture = new ShortcutCaptureBox();
+                Check(AutomationProperties.GetName(capture.ClearSource) == clear);
+                foreach (var name in new[] { action, action, next, "" })
+                {
+                    AutomationProperties.SetName(capture, name);
+                    capture.Combo = "Ctrl + J";
+                    capture.PressClearButton();
+                    Check(AutomationProperties.GetName(capture.ClearSource) == (name.Length == 0 ? clear : $"{clear} · {name}"),
+                        $"{language} 的清除按钮名称缺少动作或含有重复、过期的动作名");
+                }
+            }
+        }
+        finally { UiText.Language = original; }
+        foreach (var key in new[] { VirtualKey.Enter, VirtualKey.Space })
+        {
+            var capture = new ShortcutCaptureBox { Combo = "Ctrl + J" };
+            var submissions = new List<string>();
+            capture.Committed += (_, token) => submissions.Add(token);
+            Check(!capture.RaiseKeyDown(key, source: capture.ClearSource) && !capture.IsCapturing,
+                $"清除按钮的 {key} 被录制框截获");
+            Check(!capture.RaiseKeyDown(key, repeat: true, source: capture.ClearSource));
+            capture.PressClearButton();
+            capture.RaiseKeyUp(key, capture.ClearSource);
+            Check(!capture.IsCapturing && submissions.SequenceEqual([""]));
+            capture.PressCaptureBox();
+            Check(capture.RaiseKeyDown(VirtualKey.Control));
+            capture.RaiseKeyUp(VirtualKey.Control, capture.ClearSource);
+            Check(capture.IsCapturing && submissions.Count == 1, "清除按钮的抬键事件提交了待定修饰键");
+            capture.PressClearButton();
+            Check(!capture.IsCapturing && submissions.SequenceEqual(["", ""]));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutKeysAsync()
+    {
+        using var f = new Fixture();
+        var capture = new ShortcutCaptureBox();
+        var submissions = new List<string>();
+        capture.Committed += (_, token) => submissions.Add(token);
+        foreach (var key in new[] { VirtualKey.Escape, VirtualKey.Tab })
+        {
+            Check(capture.RaiseKeyDown(VirtualKey.Enter) && capture.RaiseKeyDown(key) && !capture.IsCapturing);
+        }
+        Check(capture.RaiseKeyDown(VirtualKey.Space) && capture.RaiseKeyDown(VirtualKey.Control));
+        try
+        {
+            Microsoft.UI.Xaml.Input.FocusManager.Current = capture;
+            Shell.Interop.Native.CtrlHeld = true;
+            Check(!f.Page.InvokeFind() && capture.RaiseKeyDown(VirtualKey.F) && !capture.IsCapturing);
+        }
+        finally
+        {
+            Microsoft.UI.Xaml.Input.FocusManager.Current = null;
+            Shell.Interop.Native.CtrlHeld = false;
+        }
+        capture.RaiseKeyUp(VirtualKey.Control);
+        capture.PressCaptureBox();
+        Check(capture.RaiseKeyDown(VirtualKey.LeftShift));
+        capture.RaiseLostFocus();
+        capture.RaiseKeyUp(VirtualKey.LeftShift);
+        capture.PressCaptureBox();
+        Check(capture.RaiseKeyDown(VirtualKey.RightControl));
+        capture.RaiseKeyUp(VirtualKey.RightControl);
+        Check(!capture.IsCapturing && submissions.SequenceEqual(["Escape", "Tab", "Ctrl+F", "RightControl"]));
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutStatusAsync()
+    {
+        const string combo = "Ctrl + Alt + Shift + NumPadEnter";
+        var capture = new ShortcutCaptureBox { Combo = combo };
+        Check(capture.ItemStatus == combo && capture.DisplayedCombo == combo, "辅助技术未取得完整按键");
+        capture.PressCaptureBox();
+        capture.Combo = "Ctrl + J";
+        Check(capture.ItemStatus == capture.DisplayedCombo && capture.ItemStatus != capture.Combo);
+        capture.RaiseLostFocus();
+        Check(capture.ItemStatus == "Ctrl + J" && capture.DisplayedCombo == capture.ItemStatus);
+        return Task.CompletedTask;
+    }
+
     private static Task ShortcutCaptureRepeatAsync()
     {
         foreach (var (key, token) in new[] { (VirtualKey.Enter, "Enter"), (VirtualKey.Space, "Space") })
@@ -146,9 +272,9 @@ internal static class Program
         {
             UiText.Language = UiLanguages.English;
             var capture = new ShortcutCaptureBox();
-            Check(capture.DisplayedCombo == "Not set");
+            Check(capture.DisplayedCombo == "Not set" && capture.ItemStatus == "Not set");
             capture.PressCaptureBox();
-            Check(capture.DisplayedCombo == "Press shortcut…");
+            Check(capture.DisplayedCombo == "Press shortcut…" && capture.ItemStatus == "Press shortcut…");
             capture.RaiseLostFocus();
             Check(capture.DisplayedCombo == "Not set");
         }
@@ -173,6 +299,57 @@ internal static class Program
         await scrolling.CleanAsync();
         Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsSearchBox.FocusCalls == 1);
         Check(scrolling.Page.SettingsScroll.Subscribers == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange);
+    }
+
+    private static Task ClearShortcutFiltersAsync()
+    {
+        using var f = new Fixture();
+        var calls = new List<string>();
+        f.Page.ShortcutSearchBox.Focused = () => calls.Add("focus");
+        f.Page.ViewModel.ClearShortcutSearchCommand.Invoked = () => calls.Add("clear");
+        f.Page.ClearShortcutFilters();
+        Check(calls.SequenceEqual(["focus", "clear"]) && f.Page.SettingsSearchBox.FocusCalls == 0);
+        return Task.CompletedTask;
+    }
+
+    private static async Task UnavailableRowsAsync()
+    {
+        using var queued = new Fixture();
+        queued.Page.SettingsScroll.NoOperation = true;
+        Check(queued.Page.NavigateSettingsSearchResult(queued.Result));
+        queued.Section.Rows.Remove(queued.Row);
+        queued.Page.DispatcherQueue.Drain();
+        await queued.CleanAsync();
+        Check(queued.Page.SettingsScroll.Requests.Count == 0 && queued.Focus.FocusCalls == 0, "已移除的行仍然开始定位");
+
+        foreach (var remove in new[] { true, false })
+        {
+            using var scrolling = new Fixture();
+            scrolling.Start();
+            var id = await scrolling.Started.Task;
+            if (remove) scrolling.Section.Rows.Remove(scrolling.Row);
+            else scrolling.Target.Visibility = Visibility.Collapsed;
+            scrolling.Page.SettingsScroll.Complete(id);
+            await scrolling.CleanAsync();
+            Check(scrolling.Focus.FocusCalls == 0 && scrolling.Page.SettingsScroll.BringIntoViewOnFocusChange,
+                remove ? "行移除后仍然聚焦" : "行隐藏后仍然聚焦");
+        }
+    }
+
+    private static async Task AdvancedRowsAsync()
+    {
+        using var f = new Fixture();
+        var result = f.Result with { Label = "界面基础字号", Location = "界面 / 高级", CategoryKey = "界面" };
+        var disabled = new Control { IsEnabled = false };
+        var child = new Control();
+        disabled.Children.Add(child);
+        f.Target.Children.Insert(0, disabled);
+        f.Page.SettingsScroll.NoOperation = true;
+        Check(f.Page.NavigateSettingsSearchResult(result) && f.Page.ViewModel.SelectedCategory == "界面");
+        f.Page.DispatcherQueue.RunOne();
+        await f.CleanAsync();
+        Check(f.Page.SettingsScroll.VerticalOffset == 820 && f.Focus.FocusCalls == 1);
+        Check(disabled.FocusCalls == 0 && child.FocusCalls == 0 && f.SubscribersAtFocus == 0);
     }
 
     private static async Task SynchronousCompletionAsync()
