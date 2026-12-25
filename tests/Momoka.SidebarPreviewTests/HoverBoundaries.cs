@@ -6,6 +6,7 @@ namespace Microsoft.UI.Xaml.Controls
     public class ScrollViewer : FrameworkElement
     {
         public event Action<object?, ScrollViewerViewChangedEventArgs>? ViewChanged;
+        internal int Listeners => ViewChanged?.GetInvocationList().Length ?? 0;
         internal void RaiseViewChanged() => ViewChanged?.Invoke(this, new());
     }
 
@@ -13,6 +14,7 @@ namespace Microsoft.UI.Xaml.Controls
     public class ScrollView : FrameworkElement
     {
         public event Action<ScrollView, object>? ViewChanged;
+        internal int Listeners => ViewChanged?.GetInvocationList().Length ?? 0;
         internal void RaiseViewChanged() => ViewChanged?.Invoke(this, new object());
     }
 }

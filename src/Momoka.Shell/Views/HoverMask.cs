@@ -8,7 +8,7 @@ namespace Momoka.Shell.Views;
 
 /// <summary>
 /// 音乐封面上的暗罩：指针停在封面上显示，移开收回；滚轮把内容从静止指针下方滚过时也按物理光标立即切换，
-/// 不等待 WinUI 补发的进入／离开事件。媒体卡和订阅封面各自还有放大与预览，这里只负责同一层遮罩。
+/// 不等待 WinUI 补发的进入／离开事件。媒体卡和订阅封面各自还有操作按钮与预览，这里只负责同一层遮罩。
 /// </summary>
 internal sealed class HoverMask : IDisposable
 {

@@ -10,9 +10,41 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal static class HoverScrollSensor
 {
+    // 只在同一个同步 ViewChanged 内复用屏幕坐标和该窗口的 DIP 坐标。每卡仍按最新布局做命中。
+    [ThreadStatic] private static Sample _sample;
+
+    private struct Sample
+    {
+        internal bool Active, Available, Marked, Outside;
+        internal NativePoint Screen;
+        internal XamlRoot? Root;
+        internal UIElement? Content;
+        internal Point Client;
+    }
+
+    internal static void Notify(Action? listeners)
+    {
+        if (listeners is null) return;
+        var previous = _sample;
+        try
+        {
+            _sample = new Sample { Active = true, Available = Native.GetCursorPos(out var cursor), Screen = cursor };
+            listeners();
+        }
+        finally { _sample = previous; }
+    }
+
+    private static bool TryCursor(out NativePoint cursor)
+    {
+        if (!_sample.Active) return Native.GetCursorPos(out cursor);
+        cursor = _sample.Screen;
+        return _sample.Available;
+    }
+
     internal static void Scrolled()
     {
-        if (!Native.GetCursorPos(out var cursor)) return;
+        if (_sample.Marked || !TryCursor(out var cursor)) return;
+        if (_sample.Active) _sample.Marked = true;
         HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y);
     }
 
@@ -41,18 +73,36 @@ internal static class HoverScrollSensor
     internal static bool TryReadPointerOver(FrameworkElement target, out (int X, int Y) position)
     {
         position = default;
-        if (target.XamlRoot is not { Content: UIElement content } root
-            || target.ActualWidth <= 0 || target.ActualHeight <= 0)
-            return false;
-        if (!Native.GetCursorPos(out var cursor)) return false;
+        if (target.XamlRoot is not { } root || !TryCursor(out var cursor)) return false;
         position = (cursor.X, cursor.Y);
-        var id = root.ContentIslandEnvironment?.AppWindowId;
-        var handle = id is { } window ? Win32Interop.GetWindowFromWindowId(window) : IntPtr.Zero;
-        if (handle == IntPtr.Zero || root.RasterizationScale <= 0 || !Native.ScreenToClient(handle, ref cursor))
-            return false;
-        var bounds = target.TransformToVisual(content)
-            .TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
-        return bounds.Contains(new Point(cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale));
+        var content = _sample.Content;
+        var point = _sample.Client;
+        var outside = _sample.Outside;
+        if (content is null || !ReferenceEquals(root, _sample.Root))
+        {
+            content = root.Content;
+            if (content is null) return false;
+            var id = root.ContentIslandEnvironment?.AppWindowId;
+            var handle = id is { } window ? Win32Interop.GetWindowFromWindowId(window) : IntPtr.Zero;
+            var scale = root.RasterizationScale;
+            if (handle == IntPtr.Zero || scale <= 0 || !Native.ScreenToClient(handle, ref cursor)) return false;
+            point = new Point(cursor.X / scale, cursor.Y / scale);
+            var size = root.Size;
+            outside = point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height;
+            if (_sample.Active)
+            {
+                _sample.Outside = outside;
+                _sample.Root = root;
+                _sample.Content = content;
+                _sample.Client = point;
+            }
+        }
+        if (outside) return false;
+        var width = target.ActualWidth;
+        var height = target.ActualHeight;
+        if (width <= 0 || height <= 0) return false;
+        var bounds = target.TransformToVisual(content).TransformBounds(new Rect(0, 0, width, height));
+        return bounds.Contains(point);
     }
 
     internal static void Reset() => HoverScrollGate.Shared.Reset();
