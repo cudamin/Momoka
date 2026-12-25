@@ -27,32 +27,17 @@
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalAlignment" Value="Stretch" />
-            <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
+                        <!-- 保留模板状态和自动化名称。透明热区静止，反馈由标题下划线和箭头承担。 -->
                         <Grid x:Name="ScopeChrome" Background="Transparent" CornerRadius="{ThemeResource ControlCornerRadius}">
                             <VisualStateManager.VisualStateGroups>
                                 <VisualStateGroup x:Name="CommonStates">
                                     <VisualState x:Name="Normal" />
-                                    <VisualState x:Name="PointerOver">
-                                        <Storyboard>
-                                            <DoubleAnimation
-                                                Storyboard.TargetName="ScopeChrome"
-                                                Storyboard.TargetProperty="Opacity"
-                                                To="0.62"
-                                                Duration="0:0:0.12" />
-                                        </Storyboard>
-                                    </VisualState>
-                                    <VisualState x:Name="Pressed">
-                                        <Storyboard>
-                                            <DoubleAnimation
-                                                Storyboard.TargetName="ScopeChrome"
-                                                Storyboard.TargetProperty="Opacity"
-                                                To="0.45"
-                                                Duration="0:0:0.06" />
-                                        </Storyboard>
-                                    </VisualState>
+                                    <VisualState x:Name="PointerOver" />
+                                    <VisualState x:Name="Pressed" />
                                     <VisualState x:Name="Disabled" />
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
@@ -94,7 +79,11 @@
                         Margin="0,2,0,0"
                         Opacity="0"
                         Background="{ThemeResource EgAccentBrush}"
-                        CornerRadius="{StaticResource EgHairlineCornerRadius}" />
+                        CornerRadius="{StaticResource EgHairlineCornerRadius}">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="LineScale" ScaleX="0.18" />
+                        </Border.RenderTransform>
+                    </Border>
                 </StackPanel>
                 <Border
                     x:Name="NoteCapsule"
@@ -117,7 +106,11 @@
                     Foreground="{ThemeResource EgTextDimBrush}"
                     Glyph="&#xE76C;"
                     VerticalAlignment="Center"
-                    Visibility="Collapsed" />
+                    Visibility="Collapsed">
+                    <FontIcon.RenderTransform>
+                        <TranslateTransform x:Name="ArrowShift" />
+                    </FontIcon.RenderTransform>
+                </FontIcon>
             </StackPanel>
 
             <!-- 后画的透明按钮收点击与悬停，左右各保留 8 DIP 余量。 -->

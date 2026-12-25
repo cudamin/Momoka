@@ -13,6 +13,33 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("货架标题保留按钮状态和系统焦点，透明热区不再运行透明度动画", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var xml = XDocument.Load(Path.Combine(views, "ShelfHead.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var style = xml.Descendants().Single(e => (string?)e.Attribute(x + "Key") == "ShelfScopeStyle");
+            var grid = style.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ScopeChrome");
+            var states = grid.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CommonStates");
+            foreach (var name in new[] { "Normal", "PointerOver", "Pressed", "Disabled" })
+                Assert.True(states.Elements().Any(e => (string?)e.Attribute(x + "Name") == name));
+            Assert.False(grid.Descendants().Any(e => e.Name.LocalName == "Storyboard"));
+            Assert.Equal("Transparent", (string?)grid.Attribute("Background"));
+            Assert.True(style.Elements().Any(e => (string?)e.Attribute("Property") == "UseSystemFocusVisuals"
+                && (string?)e.Attribute("Value") == "True"));
+            var source = File.ReadAllText(Path.Combine(views, "ShelfHead.xaml.cs"));
+            Assert.Contains("Scope.FocusState == FocusState.Keyboard", source);
+            Assert.Contains("ButtonBase.IsPressedProperty", source);
+            Assert.Contains("AutomationProperties.SetName(head.Scope, head.TitleText.Text)", source);
+            Assert.Contains("UpdateFeedback(reset: true)", source);
+            Assert.Contains("Scope.Unloaded += (_, _) => ResetFeedback();", source);
+            Assert.Contains("if (!offered) head.ResetFeedback();", source);
+            Assert.Contains("if (_hovered) _hover.Leave();", source);
+            Assert.Contains("if (!Scope.IsEnabled) ResetFeedback();", source);
+            Assert.Contains("(float)fromWidth == width", source);
+            var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MotionHome.cs"));
+            Assert.Contains("(float)reopenedScale == .18f && reactivated is null", home);
+        });
         Test("媒体库多选从键盘聚焦的海报进入，等按需创建的更多按钮就绪", () =>
         {
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.LibraryMotion.cs"));

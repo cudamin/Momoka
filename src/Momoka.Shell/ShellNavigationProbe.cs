@@ -106,6 +106,8 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("动效：人物前进与完成回执", PersonTransitionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：主页真实历史、滚动与入场抑制", FoundationHomeDirectoryReturnAsync, 45, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
                 return;
             }
             // inspect 是留给人手点的那一版检查台：它自己建假身份和假数据，前面的整套用例既拖时间又

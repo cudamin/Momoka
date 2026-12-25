@@ -166,6 +166,7 @@
     <Compile Remove="ShellNavigationProbe.MoreSources.cs" />
     <Compile Remove="ShellNavigationProbe.Motion.cs" />
     <Compile Remove="ShellNavigationProbe.MotionBrowse.cs" />
+    <Compile Remove="ShellNavigationProbe.MotionHome.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotAvailability.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotClientFeatures.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotDeleteRefresh.cs" />
