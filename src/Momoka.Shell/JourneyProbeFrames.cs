@@ -1,4 +1,29 @@
+using System.Diagnostics;
+
 namespace Momoka.Shell;
+
+/// <summary>进程创建时间来自系统时钟。仅在起点换算一次，此后与操作、帧和宿主都用同一性能计数器。</summary>
+internal readonly struct JourneyProbeClock
+{
+    private readonly double _initialAgeMs;
+    internal long Origin { get; }
+
+    internal JourneyProbeClock(long origin, double initialAgeMs)
+    {
+        if (initialAgeMs < 0 || !double.IsFinite(initialAgeMs))
+            throw new ArgumentOutOfRangeException(nameof(initialAgeMs));
+        Origin = origin;
+        _initialAgeMs = initialAgeMs;
+    }
+
+    internal double OffsetMs(long timestamp)
+    {
+        if (timestamp < Origin) throw new ArgumentOutOfRangeException(nameof(timestamp));
+        return Stopwatch.GetElapsedTime(Origin, timestamp).TotalMilliseconds;
+    }
+
+    internal double ProcessAgeMs(long timestamp) => _initialAgeMs + OffsetMs(timestamp);
+}
 
 /// <summary>
 /// Rendering 发生在绘制前。先等本步确实出现一次提交，再接受同一目标的下一帧复核，

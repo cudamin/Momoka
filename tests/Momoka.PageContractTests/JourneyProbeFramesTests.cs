@@ -7,6 +7,20 @@ internal static class JourneyProbeFramesTests
 {
     internal static void Register()
     {
+        Test("旅程计时：同一单调钟串起进程准备、操作间隔和拆页，不随系统校时改变", () =>
+        {
+            var second = System.Diagnostics.Stopwatch.Frequency;
+            var clock = new JourneyProbeClock(2 * second, 750);
+            Assert.Equal(0d, clock.OffsetMs(2 * second));
+            Assert.Equal(750d, clock.ProcessAgeMs(2 * second));
+            Assert.Equal(250d, clock.OffsetMs(2 * second + second / 4));
+            Assert.Equal(1000d, clock.ProcessAgeMs(2 * second + second / 4));
+            Assert.Equal(3750d, clock.ProcessAgeMs(5 * second));
+            Assert.Throws<ArgumentOutOfRangeException>(() => clock.OffsetMs(2 * second - 1));
+            foreach (var age in new[] { -1d, double.NaN, double.PositiveInfinity })
+                Assert.Throws<ArgumentOutOfRangeException>(() => new JourneyProbeClock(second, age));
+        });
+
         Test("启动计时：进程准备和首步等待只各算一次，未提交的帧不补造时间", () =>
         {
             var frames = new JourneyProbeFrames();

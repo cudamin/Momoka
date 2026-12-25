@@ -73,7 +73,7 @@ internal sealed partial class ShellNavigationProbe
         var phase = "start";
         int visit = 0;
         var complete = false;
-        var clock = Stopwatch.StartNew();
+        var clock = new JourneyProbeClock(Stopwatch.GetTimestamp(), (DateTime.UtcNow - launched).TotalMilliseconds);
         NavigationTiming.Start(new NavigationTimingRecorder(sink));
         try
         {
@@ -82,7 +82,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 _root.Children.Add(icon);
                 Require(await icon.WaitForFrameAsync(), "未提交启动图标");
-                iconMs = clock.Elapsed.TotalMilliseconds;
+                iconMs = clock.OffsetMs(Stopwatch.GetTimestamp());
                 _root.Children.Remove(icon);
                 Mark("icon");
                 shell = new ShellPage();
@@ -215,12 +215,32 @@ internal sealed partial class ShellNavigationProbe
             }
             _root.Children.Remove(icon);
             HomeMotion.ApplyPreference(preference);
+            // 末帧后的清理、步骤间的工作也计入资源总量。各步另带同一时基的起点，
+            // 复算用户等待时止于末帧，不把清理时间算入，也不漏掉两步间的停顿。
+            process.Refresh();
+            var finished = Stopwatch.GetTimestamp();
+            var elapsedMs = clock.OffsetMs(finished);
+            var ageTotal = clock.ProcessAgeMs(finished);
+            var entire = new
+            {
+                cpu = process.TotalProcessorTime.TotalMilliseconds,
+                allocated = GC.GetTotalAllocatedBytes(true),
+                pause = GC.GetTotalPauseDuration().TotalMilliseconds,
+                gen0 = GC.CollectionCount(0),
+                gen2 = GC.CollectionCount(2),
+                uiJit = JitInfo.GetCompilationTime(currentThread: true).TotalMilliseconds,
+                jit = JitInfo.GetCompilationTime().TotalMilliseconds,
+                ws = process.WorkingSet64,
+                priv = process.PrivateMemorySize64,
+                peak = process.PeakWorkingSet64
+            };
             await WritePerformanceEvidenceAsync("performance-journey.json", new
             {
                 complete, phase, totals, reads, images, searches, writes, plays = actions?.Plays, capture, iconMs,
                 startup, runtime = Environment.Version.ToString(), processId = Environment.ProcessId,
                 width = _root.ActualWidth, height = _root.ActualHeight, dpi = _root.XamlRoot.RasterizationScale,
-                elapsedMs = clock.Elapsed.TotalMilliseconds, peakWorkingSet = process.PeakWorkingSet64,
+                elapsedMs, ageTotal, entire, peakWorkingSet = entire.peak,
+                origin = clock.Origin, frequency = Stopwatch.Frequency,
                 steps, stages = sink.Snapshot()
             });
         }
@@ -351,10 +371,10 @@ internal sealed partial class ShellNavigationProbe
             double? ageAtStartMs = null;
             try
             {
-                if (name == "home-start") ageAtStartMs = (DateTime.UtcNow - launched).TotalMilliseconds;
                 started = Stopwatch.GetTimestamp();
-                if (ageAtStartMs is not null)
+                if (name == "home-start")
                 {
+                    ageAtStartMs = clock.ProcessAgeMs(started);
                     startupStart = started;
                     Mark("begin");
                 }
@@ -377,6 +397,7 @@ internal sealed partial class ShellNavigationProbe
                 process.Refresh();
                 steps.Add(new
                 {
+                    offsetMs = clock.OffsetMs(started),
                     name, visit, first = timing.First, full = timing.Full, elapsed, pauseMs, allocated, uiAllocated, uiMs, cpuMs,
                     uiJitMs, uiMethods, ageAtStartMs, launchFirst = launch.First, launchFull = launch.Full,
                     timing.FirstSignal, timing.FullSignal, checksMs = checkTicks * 1000d / Stopwatch.Frequency,
