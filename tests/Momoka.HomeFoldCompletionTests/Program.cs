@@ -112,6 +112,133 @@ internal static class Program
             Check(decoded.SequenceEqual(new[] { 0, 1, 2, 13, 14 }),
                 "last slide wraps recommendations to the start and releases old middle slides");
         });
+        Case("banner/interrupted-nearly-opaque-image-never-darkens-through-midpoint-or-reversal", () =>
+        {
+            foreach (var start in new[] { .32, .5, .9, .9999 })
+            {
+                var banner = new BannerReturnFixture();
+                var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                banner.Turn(first, 0, 0);
+                banner.Turn(next, 1, start);
+                Equal(start, banner.Contribution(first), "initial image must keep its current contribution");
+                Equal(0d, banner.Contribution(next), "new image must not flash in");
+                var previous = start;
+                foreach (var progress in new[] { .125, .25, .5 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage >= previous, $"fade at {progress} darkened {previous} to {banner.Coverage}");
+                    previous = banner.Coverage;
+                }
+                var firstPart = banner.Contribution(first);
+                var nextPart = banner.Contribution(next);
+                banner.Turn(first, -1, banner.Top);
+                Check(Math.Abs(banner.Contribution(first) - firstPart) < 1e-6
+                    && Math.Abs(banner.Contribution(next) - nextPart) < 1e-6, "reversal changed the visible mixture");
+                foreach (var progress in new[] { .05, .25, .5, .75, 1 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= previous, "return faded through the backdrop");
+                    previous = banner.Coverage;
+                }
+                banner.Finish();
+                Equal(1d, banner.Contribution(first), "wrong image settled after reversal");
+            }
+        });
+        Case("banner/first-arrival-interrupted-preserves-coverage", () =>
+        {
+            var banner = new BannerReturnFixture();
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            banner.Turn(first, 0, 0);
+            banner.Turn(next, 1, .32);
+            Equal(.32, banner.Contribution(first), "first image cannot jump opaque when interrupted");
+            Equal(0d, banner.Contribution(next), "next image must start transparent while the first is only partial");
+            banner.Finish();
+            Equal(1d, banner.PictureOpacity, "new image is opaque after completion");
+            Check(ReferenceEquals(next, banner.Front), "accepted the wrong image");
+        });
+        Case("banner/missing-artwork-arrival-or-reversal-uses-the-visible-layer", () =>
+        {
+            foreach (var reverse in new[] { true, false })
+            {
+                var banner = new BannerReturnFixture();
+                var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                var next = reverse ? first : new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                banner.Turn(first, 0, 0);
+                banner.Turn(null, 1, .48);
+                Equal(.48, banner.Top, "late picture cannot force previous fade to finish first");
+                Check(banner.ShimmerActive, "missing picture still needs loading feedback");
+                banner.Turn(next, -1, .24);
+                Equal(.24, banner.Contribution(first), "new arrival or reversal must continue from current opacity");
+                Equal(.24, banner.Coverage, "new picture should not flash in");
+                banner.Finish();
+                Equal(1d, banner.PictureOpacity, "arrival settles");
+                Check(!banner.ShimmerActive && ReferenceEquals(next, banner.Front), "old picture or shimmer survived arrival");
+            }
+        });
+        Case("banner/opaque-transfer-reverses-at-current-blend-and-keeps-dominant-layer-on-third-slide", () =>
+        {
+            var banner = new BannerReturnFixture();
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var third = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            banner.Turn(first, 0, 0);
+            var automatic = banner.Span;
+            banner.Finish();
+            banner.Turn(next, 1, 1);
+            var full = banner.Span;
+            Check(full < automatic, "manual advance should respond faster than timed advance");
+            Equal(1d, banner.Bottom, "lower layer must not fade through the backdrop");
+            Equal(1d, banner.Top, "upper image should initially cover the new lower layer");
+            banner.Turn(first, -1, .65);
+            Equal(.65, banner.Top, "reverse does not snap to endpoint");
+            Check(banner.Span < full && banner.Span > TimeSpan.Zero, "reverse uses the remaining distance");
+            banner.Turn(third, -1, .35);
+            Equal(1d, banner.Bottom, "third slide preserves opacity");
+            Equal(0d, banner.Top, "dominant old image starts on bottom");
+            banner.Finish();
+            Check(ReferenceEquals(third, banner.Front), "latest picture wins");
+            Equal(1d, banner.PictureOpacity, "front settles opaque");
+        });
+        Case("banner/repeated-reverse-and-third-arrival-never-loses-visible-coverage", () =>
+        {
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var second = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var third = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            foreach (var start in new[] { 0d, .12, .72, .999, 1 })
+            {
+                var banner = new BannerReturnFixture();
+                banner.Turn(first, 0, 0);
+                banner.Turn(second, 1, start);
+                var current = second;
+                foreach (var progress in new[] { .1, .25, .5, .01, .9, 0, .35, .04 })
+                {
+                    var before = banner.Coverage;
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= before, "反向中途暗帧");
+                    var a = banner.Contribution(first);
+                    var b = banner.Contribution(second);
+                    current = ReferenceEquals(current, first) ? second : first;
+                    banner.Turn(current, ReferenceEquals(current, first) ? -1 : 1, banner.Top);
+                    Check(Math.Abs(banner.Contribution(first) - a) < 1e-6 && Math.Abs(banner.Contribution(second) - b) < 1e-6,
+                        "反向第一帧没有延续此前的可见比例");
+                }
+                var coverage = banner.Coverage;
+                banner.Turn(third, 1, banner.Top);
+                Check(Math.Abs(banner.Coverage - coverage) < 1e-6 && banner.Contribution(third) == 0,
+                    "连续反向插入第三张时出现暗帧或新图抢先出现");
+                foreach (var progress in new[] { .02, .15, .35, .8, 1 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= coverage, "第三张图进入过程透出底色");
+                    coverage = banner.Coverage;
+                }
+                banner.Finish();
+                Check(ReferenceEquals(third, banner.Front) && banner.Contribution(third) >= .999,
+                    "第三张图没有成为最终可见层");
+            }
+        });
         Cases.Add(("banner/warm-loaded-keeps-cached-art-but-fades-late-art", () =>
         {
             var banner = new BannerReturnFixture();

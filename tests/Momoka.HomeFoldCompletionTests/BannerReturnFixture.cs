@@ -19,9 +19,32 @@ namespace Momoka.Shell.Views
         private readonly Layer LogoRow = new();
         private readonly ShimmerBoundary PictureShimmer = new();
         private readonly TranslateTransform LogoShift = new();
-        private static readonly TimeSpan CrossFade = TimeSpan.FromMilliseconds(650);
-        private static readonly TimeSpan Lift = TimeSpan.FromMilliseconds(600);
-        private const double TextDrop = 22;
+        private static readonly TimeSpan CrossFade = TimeSpan.FromMilliseconds(520);
+        private static readonly TimeSpan PageFade = TimeSpan.FromMilliseconds(360);
+        private static readonly TimeSpan Lift = TimeSpan.FromMilliseconds(440);
+        private const double TextDrop = 16;
+        private int _direction;
+        private Action? _settle;
+        private (Layer Target, double From, double To)[] _imageTracks = [];
+        internal double Bottom => LayerA.Opacity;
+        internal double Top => LayerB.Opacity;
+        internal double Coverage => Visible(LayerB) + (1 - Visible(LayerB)) * Visible(LayerA);
+        private static double Visible(Layer layer) => layer.ImageSource is null ? 0 : layer.Opacity;
+        internal void Sample(double progress)
+        {
+            foreach (var (target, from, to) in _imageTracks) target.Opacity = from + (to - from) * progress;
+        }
+        internal double Contribution(BitmapImage picture) =>
+            ReferenceEquals(LayerB.ImageSource, picture) ? Top : ReferenceEquals(LayerA.ImageSource, picture) ? Bottom * (1 - Visible(LayerB)) : 0;
+        internal object? Front => FrontPicture;
+        internal TimeSpan Span { get; private set; }
+        internal void Turn(BitmapImage? image, int direction, double top)
+        {
+            _direction = direction;
+            LayerB.Opacity = top;
+            Paint(image);
+        }
+        internal void Finish() => StopMotion("image");
         internal int Rises { get; private set; }
         internal int ImageFades { get; private set; }
         internal int LogoFades { get; private set; }
@@ -52,13 +75,29 @@ namespace Momoka.Shell.Views
             DuringShow?.Invoke();
         }
         private void PaintBackdropShade() { }
-        private void StopMotion(string channel) { }
+        private void StopMotion(string channel)
+        {
+            if (channel != "image") return;
+            _settle?.Invoke();
+            _settle = null;
+        }
         private void Play(Storyboard board, Action settle, string channel)
         {
-            if (channel == "image") ImageFades++;
+            if (channel == "image")
+            {
+                ImageFades++;
+                _settle = settle;
+                Span = board.Children[0].Duration.TimeSpan;
+                _imageTracks = board.Children.Select(track =>
+                {
+                    var target = (Layer)track.Target!;
+                    return (target, target.Opacity, track.To!.Value);
+                }).ToArray();
+            }
             if (channel == "logo") LogoFades++;
         }
-        private static DoubleAnimation FadeTo(DependencyObject target, double to, TimeSpan span, TimeSpan delay) => new();
+        private static DoubleAnimation FadeTo(DependencyObject target, double to, TimeSpan span, TimeSpan delay) =>
+            new() { Duration = new Duration(span), Target = target, To = to };
         private static DoubleAnimation SlideTo(TranslateTransform target, double to, TimeSpan span, TimeSpan delay) => new();
         private static Layer Brush(Layer layer) => layer;
         private sealed class Layer : FrameworkElement
