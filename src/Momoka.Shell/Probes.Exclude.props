@@ -202,6 +202,7 @@
     <Compile Remove="ShellNavigationProbe.PreviewHeading.cs" />
     <Compile Remove="ShellNavigationProbe.ProbeAssets.cs" />
     <Compile Remove="ShellNavigationProbe.RecentSearch.cs" />
+    <Compile Remove="ShellNavigationProbe.ResourceContrast.cs" />
     <Compile Remove="ShellNavigationProbe.ResourceOptions.cs" />
     <Compile Remove="ShellNavigationProbe.ResourceSort.cs" />
     <Compile Remove="ShellNavigationProbe.ResumeRemoval.cs" />

@@ -7,9 +7,6 @@
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
             <Style x:Key="ResourceTag" TargetType="Border">
                 <Setter Property="Padding" Value="5,2" />
                 <Setter Property="CornerRadius" Value="{StaticResource EgResourceTagCornerRadius}" />
@@ -120,7 +117,7 @@
                         </Button.Resources>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
+                            <TextBlock Text="{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 MaxWidth="220" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
@@ -142,7 +139,7 @@
                             BorderThickness="1" CornerRadius="{StaticResource EgSegmentedTrackCornerRadius}" Padding="10,0,2,0">
                             <Grid ColumnSpacing="4">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Bind FilterLabel}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
+                                <TextBlock Text="{x:Bind FilterLabel}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                     VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="220" />
                                 <Button x:Name="RemoveFilter" Grid.Column="1" Command="{x:Bind RemoveCommand}"
                                     AutomationProperties.Name="{x:Bind RemoveName}" ToolTipService.ToolTip="{x:Bind RemoveName}"

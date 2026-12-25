@@ -36,52 +36,12 @@
                             <Button x:Uid="MoviePilotResourceFilterDialog_SelectAll" x:Name="SelectAllGroup" Grid.Column="2" Content="全选"
                                 Command="{x:Bind SelectAllCommand}" Style="{StaticResource EgDialogSecondaryButtonStyle}"
                                 Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                                Foreground="{ThemeResource EgAccentBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center">
-                                <Button.Resources>
-                                    <ResourceDictionary>
-                                        <ResourceDictionary.ThemeDictionaries>
-                                            <ResourceDictionary x:Key="Dark">
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgAccentMutedBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgAccentSoftBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgAccentBrush" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="Light">
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgAccentMutedBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgAccentSoftBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgAccentBrush" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="HighContrast" />
-                                        </ResourceDictionary.ThemeDictionaries>
-                                    </ResourceDictionary>
-                                </Button.Resources>
-                            </Button>
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center" />
                             <Button x:Uid="MoviePilotResourceFilterDialog_ClearGroup" x:Name="ClearGroup" Grid.Column="3" Content="清除"
                                 Command="{x:Bind ClearCommand}" Visibility="{x:Bind SelectionVisibility, Mode=OneWay}"
                                 Style="{StaticResource EgDialogSecondaryButtonStyle}"
                                 Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                                Foreground="{ThemeResource EgDangerBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center">
-                                <Button.Resources>
-                                    <ResourceDictionary>
-                                        <ResourceDictionary.ThemeDictionaries>
-                                            <ResourceDictionary x:Key="Dark">
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgDangerBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgDangerBrush" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="Light">
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgDangerBrush" />
-                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgDangerBrush" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="HighContrast" />
-                                        </ResourceDictionary.ThemeDictionaries>
-                                    </ResourceDictionary>
-                                </Button.Resources>
-                            </Button>
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center" />
                         </Grid>
                         <ItemsControl ItemsSource="{x:Bind Choices}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
                             <ItemsControl.ItemsPanel>
@@ -105,27 +65,7 @@
                 Command="{x:Bind ViewModel.ResetCommand}" Visibility="{x:Bind ViewModel.ResetVisibility, Mode=OneWay}"
                 Style="{StaticResource EgDialogSecondaryButtonStyle}" VerticalAlignment="Center"
                 Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                Foreground="{ThemeResource EgDangerBrush}">
-                <Button.Resources>
-                    <ResourceDictionary>
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Dark">
-                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgDangerBrush" />
-                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgDangerBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgDangerBrush" />
-                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgDangerBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast" />
-                        </ResourceDictionary.ThemeDictionaries>
-                    </ResourceDictionary>
-                </Button.Resources>
-            </Button>
+                Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
         </Grid>
     </ContentDialog.Title>
     <ScrollViewer x:Name="AdvancedFilterScroll" MaxHeight="560" VerticalScrollBarVisibility="Auto"
