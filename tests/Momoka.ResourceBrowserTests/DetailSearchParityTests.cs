@@ -579,7 +579,8 @@ internal static class DetailSearchParityTests
             Assert.Equal(Visibility.Collapsed, vm.MoreVisibility);
         });
 
-        foreach (var failure in Enum.GetValues<StreamFailure>().Where(failure => failure != StreamFailure.ExplicitRejection))
+        var rejections = new[] { StreamFailure.Forbidden, StreamFailure.ExplicitRejection };
+        foreach (var failure in Enum.GetValues<StreamFailure>().Except(rejections))
         {
             foreach (var subtitles in new[] { false, true })
             {
@@ -621,31 +622,38 @@ internal static class DetailSearchParityTests
             }
         }
 
-        foreach (var subtitles in new[] { false, true })
-        {
-            Test("详情首轮：来源明确拒绝不重放搜索 subtitles=" + subtitles, () =>
+        foreach (var rejection in rejections)
+            foreach (var subtitles in new[] { false, true })
             {
-                using var fixture = new ParityFixture();
-                fixture.Transport.Failure = StreamFailure.ExplicitRejection;
-                if (subtitles)
+                Test("详情首轮：来源明确拒绝不重放搜索 " + rejection + " subtitles=" + subtitles, () =>
                 {
-                    using var vm = new MoviePilotSubtitleSearchViewModel();
-                    vm.Attach(fixture.Service);
-                    var search = fixture.Search("title") with { Options = new(Subtitles: true) };
-                    ResourceFixture.Complete(vm.LoadSubtitlesAsync(search.Media, null, search));
-                    Assert.Equal(0, vm.Subtitles.Count);
-                    Assert.True(vm.NoticeOpen);
-                }
-                else
-                {
-                    using var vm = fixture.Resources();
-                    ResourceFixture.Complete(vm.SearchDetailAsync(fixture.Search("title")));
-                    Assert.Equal(0, vm.Versions.Count);
-                    Assert.True(vm.NoticeOpen);
-                }
-                Assert.Equal(1, fixture.Transport.SearchRequests.Count);
-            });
-        }
+                    using var fixture = new ParityFixture();
+                    fixture.Transport.Failure = rejection;
+                    string? message;
+                    if (subtitles)
+                    {
+                        using var vm = new MoviePilotSubtitleSearchViewModel();
+                        vm.Attach(fixture.Service);
+                        var search = fixture.Search("title") with { Options = new(Subtitles: true) };
+                        ResourceFixture.Complete(vm.LoadSubtitlesAsync(search.Media, null, search));
+                        Assert.Equal(0, vm.Subtitles.Count);
+                        Assert.True(vm.NoticeOpen);
+                        message = vm.NoticeMessage;
+                    }
+                    else
+                    {
+                        using var vm = fixture.Resources();
+                        ResourceFixture.Complete(vm.SearchDetailAsync(fixture.Search("title")));
+                        Assert.Equal(0, vm.Versions.Count);
+                        Assert.True(vm.NoticeOpen);
+                        message = vm.NoticeMessage;
+                    }
+                    var path = subtitles ? "/api/v1/search/subtitle/media/42/stream" : "/api/v1/search/media/42/stream";
+                    Assert.Equal(path, fixture.Transport.SearchRequests.Single().AbsolutePath);
+                    if (rejection == StreamFailure.Forbidden) Assert.Contains("权限", message ?? "");
+                    Assert.Equal(0, fixture.Saves);
+                });
+            }
 
         foreach (var fallback in new[] { false, true })
         {
