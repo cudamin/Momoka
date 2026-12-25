@@ -16,14 +16,14 @@ internal static class SiteGridContractTests
         Test("站点说明：关键词与精确搜索的重试入口和匿名取证路径", () => CheckSiteGuide(sourceRoot));
         Test("站点取证：漏掉手动重试、换站后原词恢复或停用提示时拒绝通过", () =>
         {
-            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+            var probe = ExactSiteScenario(sourceRoot);
             CheckRetryEvidence(probe);
             foreach (var step in new[] { "RecordAsync(\"failed\")", "Press(retry);", "RecordAsync(\"retry\")", "await RetrySeriesAsync();",
                 "search-keyword-sites-pending-screen.png",
                 "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png", "search-keyword-sites-reconnected.png",
                 "Press(submit);", "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
                 "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
-                "search-keyword-sites-typed-screen.png", "typed keyword=", "LibraryRequest.Search(fixture.Services, keyword)",
+                "search-keyword-sites-typed-screen.png", "typed keyword=", "page.Release();", "LibraryRequest.Search(fixture.Services, keyword)",
                 "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
                 "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
             {
@@ -333,17 +333,28 @@ internal static class SiteGridContractTests
         var guide = File.ReadAllText(Path.Combine(root, "docs/MoviePilot订阅.md"));
         foreach (var step in new[] { "已保存的站点数量", "按回车或点击搜索图标重试", "点击“搜索资源”重试",
             "不会改用默认站点", "“完成”只保存选择", "保留当前结果", "不带入上一部影片的结果和提示",
-            "重新连接后显示重试提示", "保留原关键词和站点选择" })
+            "重新连接后显示重试提示", "保留原关键词和站点选择", "离开搜索页后，以原关键词重新进入" })
             Assert.Contains(step, guide);
 
         var verification = File.ReadAllText(Path.Combine(root, "docs/开发与验证.md"));
-        var probe = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+        var probe = ExactSiteScenario(root);
         foreach (var output in new[] { "search-exact-sites.txt", "search-exact-sites-failed-screen.png", "search-exact-sites-retry-screen.png",
             "search-keyword-sites-pending-screen.png", "search-keyword-sites-failed-screen.png", "search-keyword-sites-retry-screen.png",
             "search-keyword-sites-reconnected.png", "search-keyword-sites-reconnected-retry-screen.png", "`reconnected-retry`",
             "search-keyword-sites-typed-screen.png", "search-keyword-sites-restored-screen.png", "search-keyword-sites-unavailable-screen.png" })
             Assert.Contains(output, verification);
+        Assert.Contains("离开搜索页后，以原关键词重新进入", verification);
         CheckRetryEvidence(probe);
+    }
+
+    // 同一文件的其他场景也会离页，不能拿它们的 Release 证明本次换站后重进。
+    private static string ExactSiteScenario(string root)
+    {
+        var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.SearchSites.cs"));
+        var start = source.IndexOf("private async Task ExactResourceSitesAsync()", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = source.IndexOf("\n    private ", start, StringComparison.Ordinal);
+        return end < 0 ? source[start..] : source[start..end];
     }
 
     private static void CheckRetryEvidence(string probe)
@@ -357,7 +368,7 @@ internal static class SiteGridContractTests
             "search-keyword-sites-reconnected.png", "reconnected keyword=", "Press(submit);",
             "search-keyword-sites-reconnected-retry-screen.png", "reconnected-retry keyword=",
             "await page.SearchTypingAsync(typed);", "Press(Get<Button>(dialog, \"CompleteButton\"));",
-            "search-keyword-sites-typed-screen.png", "typed keyword=", "LibraryRequest.Search(fixture.Services, keyword)",
+            "search-keyword-sites-typed-screen.png", "typed keyword=", "page.Release();", "LibraryRequest.Search(fixture.Services, keyword)",
             "search-keyword-sites-restored-screen.png", "restored keyword=", "Press(resubmit);",
             "search-keyword-sites-unavailable-screen.png", "unavailable keyword=" })
         {
