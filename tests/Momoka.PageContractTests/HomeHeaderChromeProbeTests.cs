@@ -185,24 +185,37 @@ internal static class HomeHeaderChromeProbeTests
             })
                 Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.State(HomeHeaderMode.Revealed, bad));
         });
-        Test("顶部运行读数：焦点转移须仍在原来的深处", () =>
+        Test("商店主页保留侧栏宽度，偏移未同步、旧宽和无效数据不能冒充到位", () =>
         {
-            HomeHeaderChromeProbeReadings.FocusTransfer(300, 300, false);
-            HomeHeaderChromeProbeReadings.FocusTransfer(300, 300.5, false);
-            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.FocusTransfer(300, 0, false));
-            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.FocusTransfer(300, 300, true));
-            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.FocusTransfer(double.NaN, 300, false));
-            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.FocusTransfer(0, 0, false));
+            var wide = new HomeHeaderChromeLayoutReading(1240, true, 1240, 96, 1, 1240, 984, 256, 256);
+            HomeHeaderChromeProbeReadings.Layout(wide, true);
+            HomeHeaderChromeProbeReadings.Layout(wide with { HomeWidth = 1184, SidebarWidth = 56, HomeLeft = 56 }, true);
+            foreach (var bad in new[] { wide with { HomeLeft = 0 }, wide with { HomeWidth = 1240 },
+                wide with { SidebarWidth = double.NaN }, wide with { HomeLeft = double.NaN },
+                wide with { SidebarWidth = -1, HomeLeft = -1, HomeWidth = 1241 } })
+                Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.Layout(bad, true));
+        });
+        Test("固定标题栏滚动时保留原按钮焦点并核对偏移", () =>
+        {
+            HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(300, 300, true);
+            HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(300, 300.5, true);
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(300, 0, true));
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(300, 300, false));
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(double.NaN, 300, true));
+            Assert.Throws<InvalidOperationException>(() => HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(0, 0, true));
         });
         Test("顶部运行入口：真实滚动、原生区域、匿名动作和回执判据仍接线", () =>
         {
             var root = FindRoot();
             string Source(string path) => File.ReadAllText(Path.Combine(root, "src/Momoka.Shell", path));
             var registration = Source("ShellNavigationProbe.cs");
-            Assert.Contains("HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell", registration);
+            Assert.Contains("主页固定侧栏与标题栏、滚动焦点和原生三键\", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell", registration);
             Assert.Contains("public void RefreshHomeHeader() => HomeHeaderChanged?.Invoke()", registration);
             Assert.Contains("InspectHomeHeaderChrome", Source("ShellNavigationProbe.Inspect.cs"));
             var caller = Source("ShellNavigationProbe.HomeHeaderChrome.cs");
+            Assert.Contains("Read(\"down\", HomeHeaderMode.Top)", caller);
+            Assert.Contains("sidebar.ActualWidth", caller);
+            Assert.Contains("page?.TransformToVisual(shell)", caller);
             Assert.Contains("fixture.Actions.HomeHeaderChanged = shell.RefreshHomeHeader", caller);
             Assert.Contains("await ScrollProbeAsync(scroll, 240)", caller);
             Assert.Contains("await ScrollProbeAsync(scroll, 236)", caller);
@@ -211,14 +224,14 @@ internal static class HomeHeaderChromeProbeTests
             Assert.Contains("HomeHeaderChromeProbeReadings.WaitForReturnAsync", caller);
             Assert.Contains("Get<double?>(home, \"_restoredScroll\") is not null", caller);
             Assert.Contains("scroll.ScrollPresenter?.IsLoaded == true", caller);
-            Assert.Contains("Read(\"history-return\", HomeHeaderMode.Revealed)", caller);
+            Assert.Contains("Read(\"history-return\", HomeHeaderMode.Top)", caller);
             Assert.True(caller.IndexOf("HomeHeaderChromeProbeReadings.WaitForReturnAsync", StringComparison.Ordinal)
-                < caller.IndexOf("Read(\"history-return\", HomeHeaderMode.Revealed)", StringComparison.Ordinal));
+                < caller.IndexOf("Read(\"history-return\", HomeHeaderMode.Top)", StringComparison.Ordinal));
             Assert.Contains("new { snapshots, layouts, returns,", caller);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui)", caller);
             Assert.Contains("source.GetRegionRects(kind)", caller);
             Assert.Contains("HomeHeaderChromeProbeReadings.State(expected, reading)", caller);
-            Assert.Contains("HomeHeaderChromeProbeReadings.FocusTransfer(240, scroll.VerticalOffset, FocusInHeader())", caller);
+            Assert.Contains("HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(240, scroll.VerticalOffset,", caller);
             Assert.Contains("fixture.Actions.Plays == 0", caller);
             Assert.Contains("request.Method == HttpMethod.Get", caller);
             Assert.Contains("ReadLayout(width, \"home-layout\", true)", caller);
