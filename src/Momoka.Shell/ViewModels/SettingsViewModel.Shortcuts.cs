@@ -214,7 +214,7 @@ public sealed partial class SettingsViewModel
 
     private SettingShortcutRow ShortcutRow(ShortcutAction action, KeyStroke stroke)
     {
-        var row = new SettingShortcutRow(action.Label, action.Id, "", token => ApplyShortcut(action.Id, token));
+        var row = new SettingShortcutRow(action.Label, action.Id, "", token => _ = ApplyShortcutAsync(action.Id, token));
         RefreshShortcutRow(row, stroke);
         return row;
     }
@@ -402,13 +402,9 @@ public sealed partial class SettingsViewModel
     /// 一个绑定都不改（那一行方框还显示着原来的，因为 <c>ComboText</c> 没动）；否则写回、落盘、逐行刷新显示。
     /// 写回一份新字典即可，播放器那头每次按键现读同一个单例设置，所以已经开着的播放器也当场跟上。
     /// </summary>
-    private void ApplyShortcut(string id, string token)
-    {
-        if (AvailableShortcutActions().Any(action => action.Id == id)) _ = ApplyShortcutAsync(id, token);
-    }
-
     private async Task ApplyShortcutAsync(string id, string token)
     {
+        if (!_active || _disposed || !AvailableShortcutActions().Any(action => action.Id == id)) return;
         var bindings = Settings.Shortcuts.Bindings;
 
         if (token.Length == 0)
@@ -425,6 +421,10 @@ public sealed partial class SettingsViewModel
                 var beforeConfirmation = ShortcutCatalog.Resolve(bindings);
                 var previous = beforeConfirmation[id];
                 var occupied = beforeConfirmation[occupant];
+                // 离页或下一次确认会撤销本次请求。失效再恢复的动作会重新建行，旧确认也不能替它改键。
+                var confirmation = BeginBackgroundLoad();
+                var requestedRow = _shortcutRows.Find(row => row.Id == id);
+                var occupiedRow = _shortcutRows.Find(row => row.Id == occupant);
                 var replacement = await ConfirmAsync(UiText.Translate("替换快捷键"),
                     UiText.Format("「{0}」已绑定到「{1}」。确认后，新动作会使用这个键；",
                         ShortcutCatalog.Format(stroke, UiText.Translate), UiText.Translate(ShortcutCatalog.Label(occupant)))
@@ -432,7 +432,9 @@ public sealed partial class SettingsViewModel
                         ? UiText.Format("「{0}」将解绑。", UiText.Translate(ShortcutCatalog.Label(occupant)))
                         : UiText.Format("「{0}」将改用「{1}」。", UiText.Translate(ShortcutCatalog.Label(occupant)), ShortcutCatalog.Format(previous, UiText.Translate))),
                     UiText.Translate("替换"));
-                if (!replacement || !AvailableShortcutActions().Any(action => action.Id == id)) return;
+                if (!replacement || !IsCurrent(confirmation) || !AvailableShortcutActions().Any(action => action.Id == id)
+                    || requestedRow is null || !_shortcutRows.Contains(requestedRow)
+                    || occupiedRow != _shortcutRows.Find(row => row.Id == occupant)) return;
 
                 // 等待确认期间设置可能已改变；若冲突对象变了，保留当前绑定并让用户重新录制确认。
                 var currentBindings = Settings.Shortcuts.Bindings;

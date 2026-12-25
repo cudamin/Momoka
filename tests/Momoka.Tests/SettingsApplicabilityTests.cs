@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using Momoka.Configuration;
 using Momoka.Mpv;
+using Momoka.Playback;
 using Momoka.Services;
 
 namespace Momoka.Tests;
@@ -168,6 +169,7 @@ internal static class SettingsApplicabilityTests
             Assert.Equal("audio", state.Settings.Settings.Video.VideoSync);
         });
         if (videoOnly) return;
+        RegisterShortcutConflicts(shell);
         TestHarness.Test("媒体库封面设置VM：总开关收起预设且保留选择，每次编辑只通知封面", () =>
         {
             var state = shell.Create(settings => settings.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Gradient);
@@ -598,6 +600,102 @@ internal static class SettingsApplicabilityTests
         }
     }
 
+    private static void RegisterShortcutConflicts(ShellFixture shell)
+    {
+        TestHarness.Test("快捷键冲突：取消保留原键，确认后交换绑定并更新当前搜索和播放器映射", () =>
+        {
+            var state = Create();
+            var pause = state.Row("播放与进度", "播放 / 暂停");
+            var mute = state.Row("播放控制", "静音");
+            state.Set(state.Vm, "ShortcutSearchQuery", "Ctrl+F9");
+            var replace = false;
+            state.UseConfirm((_, _, _) => Task.FromResult(replace));
+            shell.Invoke(pause, "OnCommitted", pause, "M");
+            Assert.Equal(0, state.Settings.Saves);
+            Assert.True(ReferenceEquals(pause, state.Row("播放与进度", "播放 / 暂停")));
+            Assert.Equal("Ctrl + F9", state.Get<string>(pause, "ComboText"));
+            replace = true;
+            shell.Invoke(pause, "OnCommitted", pause, "M");
+            Assert.Equal(1, state.Settings.Saves);
+            Assert.Equal(0, state.Labels("播放与进度").Length);
+            Assert.True(ReferenceEquals(mute, state.Row("播放控制", "静音")));
+            Assert.Equal("Ctrl + F9", state.Get<string>(mute, "ComboText"));
+            var bindings = state.Settings.Settings.Shortcuts.Bindings;
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(bindings, new KeyStroke("M", false, false, false)));
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(bindings, new KeyStroke("F9", true, false, false)));
+        });
+        TestHarness.Test("快捷键冲突：离页再返回后忽略旧确认，新确认仍可替换", async () =>
+        {
+            var state = Create();
+            await LateConfirmation(state, "toggle-pause", () =>
+            {
+                shell.Invoke(state.Vm, "Cancel");
+                shell.Invoke(state.Vm, "Activate");
+            });
+            var pause = state.Row("播放与进度", "播放 / 暂停");
+            shell.Invoke(pause, "OnCommitted", pause, "M");
+            Assert.Equal(1, state.Settings.Saves);
+            Assert.Equal("M", state.Get<string>(pause, "ComboText"));
+        });
+        TestHarness.Test("快捷键冲突：销毁页面后忽略旧确认", async () =>
+        {
+            var state = Create();
+            await LateConfirmation(state, "toggle-pause", () => shell.Invoke(state.Vm, "Dispose"));
+        });
+        TestHarness.Test("快捷键冲突：弹幕功能失效后双方的旧确认都作废，重新启用也保留原偏好", async () =>
+        {
+            foreach (var (action, key, restore) in new[]
+            {
+                ("toggle-danmaku", "M", false), ("toggle-pause", "D", false),
+                ("toggle-danmaku", "M", true), ("toggle-pause", "D", true)
+            })
+            {
+                var state = Create();
+                Assert.NotNull(state.Row("弹幕", "弹幕显示开关"));
+                await LateConfirmation(state, action, () =>
+                {
+                    state.Settings.Settings.Danmaku.Enabled = false;
+                    shell.Invoke(state.Vm, "RefreshShortcutAvailability");
+                    Assert.Equal(0, state.Labels("弹幕").Length);
+                    if (!restore) return;
+                    state.Settings.Settings.Danmaku.Enabled = true;
+                    shell.Invoke(state.Vm, "RefreshShortcutAvailability");
+                    Assert.NotNull(state.Row("弹幕", "弹幕显示开关"));
+                }, key);
+            }
+        });
+
+        State Create()
+        {
+            var state = shell.Create(settings =>
+            {
+                settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv;
+                settings.Danmaku.Enabled = true;
+                settings.Shortcuts.Bindings["toggle-pause"] = "Ctrl+F9";
+            });
+            var sections = state.List(state.Vm, "Sections");
+            sections.Clear();
+            foreach (var section in (IEnumerable)shell.Invoke(state.Vm, "ShortcutSections")!) sections.Add(section);
+            state.Set(state.Vm, "SelectedCategory", "快捷键");
+            return state;
+        }
+
+        async Task LateConfirmation(State state, string action, Action invalidate, string key = "M")
+        {
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            state.UseConfirm((_, _, _) => pending.Task);
+            var task = (Task)shell.Invoke(state.Vm, "ApplyShortcutAsync", action, key)!;
+            Assert.False(task.IsCompleted);
+            invalidate();
+            pending.SetResult(true);
+            await task;
+            Assert.Equal(0, state.Settings.Saves);
+            var bindings = state.Settings.Settings.Shortcuts.Bindings;
+            Assert.Equal(1, bindings.Count);
+            Assert.Equal("Ctrl+F9", bindings["toggle-pause"]);
+        }
+    }
+
     private static void RegisterWindowsHdr(ShellFixture shell)
     {
         var screen = new HdrDisplay("fixture-private-id", 7, true, false, true, 620, 203, 10);
@@ -625,7 +723,7 @@ internal static class SettingsApplicabilityTests
                 requests++;
                 return Task.FromResult(confirmed);
             });
-            UseConfirm(state, answer);
+            state.UseConfirm(answer);
             Attach(state, () => Task.FromResult(current), () => revocations++);
             Assert.Equal("屏幕 7", Value(state, "当前播放屏幕"));
             Assert.Equal("支持 HDR", Value(state, "屏幕 HDR 支持情况"));
@@ -678,7 +776,7 @@ internal static class SettingsApplicabilityTests
             var state = Create();
             state.Settings.Settings.Video.HdrMode = "passthrough";
             var pending = new TaskCompletionSource<bool>();
-            UseConfirm(state, (_, _, _) => pending.Task);
+            state.UseConfirm((_, _, _) => pending.Task);
             Attach(state, () => Task.FromResult(screen), () => throw new AssertionException("没有授权可撤销"));
             state.Toggle(HdrTitle, HdrToggle, true);
             Assert.False(state.Get<bool>(state.Row(HdrTitle, HdrToggle), "IsOn"));
@@ -738,11 +836,6 @@ internal static class SettingsApplicabilityTests
         });
 
         State Create() => shell.Create(settings => settings.Mpv.Backend = MpvBackendKind.BuiltInLibMpv);
-        void UseConfirm(State state, Func<string, string, string, Task<bool>> answer)
-        {
-            var confirm = state.Vm.GetType().Assembly.GetType("Momoka.Shell.ViewModels.ConfirmRequest", true)!;
-            shell.Invoke(state.Vm, "UseConfirm", answer.Method.CreateDelegate(confirm, answer.Target));
-        }
         void Attach(State state, Func<Task<HdrDisplay>> read, Action revoke)
         {
             Assert.False(state.Labels(HdrTitle).Contains("当前播放屏幕"));
@@ -884,6 +977,11 @@ internal static class SettingsApplicabilityTests
         public T Get<T>(object target, string name) => _shell.Get<T>(target, name);
         public void Set(object target, string name, object value) => _shell.Set(target, name, value);
         public IList List(object target, string name) => _shell.List(target, name);
+        public void UseConfirm(Func<string, string, string, Task<bool>> answer)
+        {
+            var confirm = Vm.GetType().Assembly.GetType("Momoka.Shell.ViewModels.ConfirmRequest", true)!;
+            _shell.Invoke(Vm, "UseConfirm", answer.Method.CreateDelegate(confirm, answer.Target));
+        }
         public void Toggle(string title, string label, bool value) => Set(Row(title, label), "IsOn", value);
         public void Shadow(double value) => Set(Row(SubtitleAppearanceTitle, "阴影偏移 / 背景盒留白"), "Value", value);
         public string SelectedLabel(string title, string label) => Get<string>(Get<object>(Row(title, label), "Selected"), "Label");
