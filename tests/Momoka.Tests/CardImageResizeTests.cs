@@ -480,7 +480,7 @@ internal static class CardImageResizeTests
             Assert.Equal(1, fixture.Handler.Count);
             Assert.Null(fixture.Card.Poster);
 
-            // PosterCard.OnLoaded only calls EnsurePosterAsync; it does not ClaimCard again.
+            // A returning container may request the same image before the next template hand-off.
             var reloaded = fixture.Ensure();
             await fixture.DeliverAsync(await fixture.Handler.AtAsync(1), "reloaded-visible");
             await reloaded;
@@ -555,6 +555,92 @@ internal static class CardImageResizeTests
             Assert.Equal("current-holder", fixture.Card.Poster!.FixtureImage);
             GC.KeepAlive(actualHolder);
         });
+
+        Case("重叠容器逆序放手不打断停拖补图，最后换卡才释放", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var first = await ReadyPosterAsync(fixture);
+            var card = fixture.Card;
+            card.Resize(250, refreshImage: false);
+            var late = new object();
+            card.ClaimCard(late);
+            await fixture.Ensure();
+            card.ReleasePoster(late);
+            card.ReleasePoster(late, keepWaiting: false);
+            Assert.True(ReferenceEquals(first, card.Poster));
+            Assert.Equal(1, fixture.Handler.Count);
+            card.RefreshPosterSize();
+            await fixture.DeliverAsync(await fixture.Handler.AtAsync(1), "drag-ended");
+            await PosterAsync(fixture, 250, "drag-ended");
+            card.ReleasePoster(fixture.Container, keepWaiting: false);
+            card.Resize(330);
+            Assert.Null(card.Poster);
+            Assert.Null(fixture.LoadingToken);
+            Assert.Equal(2, fixture.Handler.Count);
+        });
+
+        Case("交接还在等图时离页，所有旧容器都失去补图资格", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var first = fixture.Begin();
+            var request = await fixture.Handler.AtAsync(0);
+            var late = new object();
+            fixture.Card.ClaimCard(late);
+            fixture.Card.AbandonPoster();
+            await fixture.DeliverAsync(request, "late-after-leave");
+            await first;
+            fixture.Card.ReleasePoster(late);
+            fixture.Card.ReleasePoster(fixture.Container, false);
+            fixture.Card.Resize(250);
+            Assert.Null(fixture.Card.Poster);
+            Assert.Null(fixture.LoadingToken);
+            Assert.Equal(1, fixture.Handler.Count);
+        });
+
+        Case("最后一个容器暂离树时接管已回收的主容器，随后换卡仍能拒收晚图", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var load = fixture.Begin();
+            var request = await fixture.Handler.AtAsync(0);
+            var recycled = ClaimTemporary(fixture);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.False(recycled.IsAlive);
+            fixture.Card.ReleasePoster(fixture.Container);
+            fixture.Card.ReleasePoster(fixture.Container, keepWaiting: false);
+            await fixture.DeliverAsync(request, "late-after-recycle");
+            await load;
+            Assert.Null(fixture.Card.Poster);
+            Assert.Null(fixture.LoadingToken);
+            Assert.Equal(1, fixture.Handler.Count);
+        });
+
+        foreach (var remaining in new[] { true, false })
+            Case($"容器被回收时补图仅服务仍有持有者的卡片：remaining={remaining}", async () =>
+            {
+                await using var fixture = new CardImageFixture();
+                var original = await ReadyPosterAsync(fixture);
+                var owner = ClaimTemporary(fixture);
+                if (!remaining) fixture.Card.ReleasePoster(fixture.Container, false);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Assert.False(owner.IsAlive, "卡片不应强持有回收的容器");
+                fixture.Card.Resize(250, refreshImage: false);
+                if (remaining) Assert.True(ReferenceEquals(original, fixture.Card.Poster));
+                else Assert.Null(fixture.Card.Poster);
+                fixture.Card.RefreshPosterSize();
+                if (remaining)
+                {
+                    await fixture.DeliverAsync(await fixture.Handler.AtAsync(1), "remaining");
+                    await PosterAsync(fixture, 250, "remaining");
+                    fixture.Card.ReleasePoster(fixture.Container, false);
+                }
+                Assert.Null(fixture.Card.Poster);
+                Assert.Null(fixture.LoadingToken);
+                Assert.Equal(remaining ? 2 : 1, fixture.Handler.Count);
+            });
 
         Case("R-012：同宽和非法宽度不取消有效等待或重发请求", async () =>
         {
@@ -724,6 +810,14 @@ internal static class CardImageResizeTests
             Assert.Null(card.Poster);
             Assert.False(card.ImagePending, "服务器上就没有这张图，等的状态必须收掉");
         });
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference ClaimTemporary(CardImageFixture fixture)
+    {
+        var container = new object();
+        fixture.Card.ClaimCard(container);
+        return new WeakReference(container);
     }
 
     private static Task PosterAsync(CardImageFixture fixture, int width, string image) =>

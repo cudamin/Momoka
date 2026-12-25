@@ -145,9 +145,6 @@ public sealed partial class EpisodeRow : UserControl
         row.StopPlayMotion();
         if (row._hovered) row._watch.Leave();
 
-        // 接手新卡，同 PosterCard.OnCardChanged（见 CardItem.ClaimCard）。
-        (args.NewValue as CardItem)?.ClaimCard(row);
-
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
         // keepWaiting: false —— 同 PosterCard.OnCardChanged：这一句是「它失去容器了」，但放手的是不是持有者，
         // 由 ReleasePoster 自己认（同一张卡会短暂地挂在两个容器上）。
@@ -254,6 +251,7 @@ public sealed partial class EpisodeRow : UserControl
     private void Begin()
     {
         if (XamlRoot is null) return;
+        Card?.ClaimCard(this);
         _ = Card?.EnsurePosterAsync(BrowsePresentation.WaitForImagesAsync(this));
     }
 

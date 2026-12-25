@@ -50,6 +50,7 @@ internal sealed partial class BannerDemandFixture
 internal sealed partial class DemandCard
 {
     private WeakReference<object>? _holder;
+    private List<WeakReference<object>>? _otherHolders;
     private bool _resizeWanted;
     private bool _deferImageRefresh;
     private bool _wanted;

@@ -431,9 +431,6 @@ public sealed partial class PosterCard : UserControl
         var card = (PosterCard)sender;
         card.EndStateFeedback();
 
-        // 接手新卡：从这一刻起，这张卡的图归这个容器管（见 CardItem.ClaimCard）。
-        (args.NewValue as CardItem)?.ClaimCard(card);
-
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
         // keepWaiting: false —— 「它失去容器了」是这一句说的：这个容器改去装另一张卡了。离树那一声
         // （OnUnloaded）不算，它会对一个仍然在屏上的元素喊出来，见 CardItem.ReleasePoster 上那段。
@@ -731,8 +728,6 @@ public sealed partial class PosterCard : UserControl
     internal void ResumePoster()
     {
         if (XamlRoot is null) return;
-        // 缓存返回和翻档会复用已绑定的卡；重新认领后，旧模板的迟到释放不能清掉当前封面。
-        Card?.ClaimCard(this);
         Begin();
     }
 
@@ -741,6 +736,7 @@ public sealed partial class PosterCard : UserControl
     {
         // 初次赋卡可能早于挂入页面；Loaded 会重试。回收幻影仍有 XamlRoot，不能用 _live 拦它。
         if (XamlRoot is null) return;
+        Card?.ClaimCard(this);
         _ = Card?.EnsurePosterAsync(BrowsePresentation.WaitForImagesAsync(this));
     }
 
