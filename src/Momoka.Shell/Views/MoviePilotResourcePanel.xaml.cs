@@ -36,7 +36,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
     /// <summary>接上媒体、站点选择和下载对话框，等待用户确定搜索范围。</summary>
     internal void Open(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
-        ViewModel.Attach(service, media, launcher, options);
+        ViewModel.Attach(service, media, launcher, options, new UiDispatcher(DispatcherQueue).Run);
         SearchProgress.Attach(ViewModel.SearchProgress);
         ResourceList.Attach(ViewModel.Browser);
         SearchSitePicker.Attach(ViewModel.SearchSites);

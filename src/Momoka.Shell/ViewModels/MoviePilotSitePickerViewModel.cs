@@ -38,19 +38,37 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     private int _ownerEditVersion;
     private int _preferenceVersion;
     private int _ownerPreferenceVersion;
-    private MoviePilotSitePickerViewModel? _committingDraft;
-    private bool _ownSaveObserved;
+    private SelectionCommit? _committing;
     private bool _editing = true;
+
+    // 保存会同步通知其他窗口。它们可以在本站点入口收到通知前，重读目录或再次改选。
+    private sealed class SelectionCommit(MoviePilotSitePickerViewModel draft)
+    {
+        internal MoviePilotSitePickerViewModel Draft { get; } = draft;
+        internal bool UseDefault { get; } = draft.UseDefault;
+        internal HashSet<int> SiteIds { get; } = [.. draft._preferredIds];
+        internal MoviePilotSearchSite[]? Catalogue { get; } = draft._loaded
+            ? [.. draft.Sites.Select(site => new MoviePilotSearchSite(site.Id, site.Name))] : null;
+        internal bool Observed { get; set; }
+    }
 
     public ObservableCollection<MoviePilotSearchSiteRow> Sites { get; } = [];
     internal event Action? SelectionChanged;
+    internal event Action? CatalogueReconfirmed;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Summary), nameof(CanPick))]
     public partial bool UseDefault { get; set; } = true;
 
-    public string Summary => UseDefault ? UiText.Translate("默认站点") : Sites.Count(site => site.Selected) switch
+    // 目录读出前只知道本机保存的编号。数量可用于提示，不能据此放行搜索。
+    internal bool HasPendingSelection => !UseDefault && !_loaded && _preferredIds.Count > 0;
+    internal string MissingSelectionPrompt => UiText.Translate(_loaded && _preferredIds.Count > 0 && SelectedCount == 0
+        ? "所选站点暂不可用，请重新选择或使用 MoviePilot 默认站点"
+        : "请先选择搜索站点，或使用 MoviePilot 默认站点");
+    public string Summary => UseDefault ? UiText.Translate("默认站点") : SelectedCount switch
     {
+        0 when HasPendingSelection => _preferredIds.Count == 1
+            ? UiText.Translate("已选 1 个站点") : UiText.Format("已选 {0} 个站点", _preferredIds.Count),
         0 => UiText.Translate("未选择站点"),
         1 => Sites.First(site => site.Selected).Name,
         var count => UiText.Format("已选 {0} 个站点", count)
@@ -95,28 +113,21 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     /// <summary>只有确认才保存；失败留在弹窗里，不把未保存的选择当成搜索确认。</summary>
     internal bool CommitSelection()
     {
-        if (_draftOwner is not { } owner || !CanComplete) return false;
-        var preference = new MoviePilotSearchSitePreference { UseDefault = UseDefault, SiteIds = [.. _preferredIds] };
-        _ownSaveObserved = false;
-        owner._committingDraft = this;
+        if (_draftOwner is not { } owner || !CanComplete || owner._committing is not null) return false;
+        var commit = new SelectionCommit(this);
+        owner._committing = commit;
         try
         {
-            _service!.SaveSearchSitePreference(_connectionStamp, _mediaType, UseDefault, _preferredIds, restoreOnFailure: true);
-            if (!IsDraftOwnerCurrent) return false;
-            if (_loaded)
-            {
-                owner.CopySites(Sites.Select(site => new MoviePilotSearchSite(site.Id, site.Name)));
-                owner._loaded = true;
-            }
-            owner.Apply(preference, notify: true);
-            return true;
+            _service!.SaveSearchSitePreference(_connectionStamp, _mediaType, commit.UseDefault, commit.SiteIds, restoreOnFailure: true);
+            if (!commit.Observed && IsDraftOwnerCurrent) owner.RefreshSelection();
+            return commit.Observed && IsDraftOwnerCurrent;
         }
         catch (Exception error)
         {
             Report("搜索站点未能保存，请重试或取消", error);
             return false;
         }
-        finally { owner._committingDraft = null; }
+        finally { owner._committing = null; }
     }
 
     internal void Attach(MoviePilotService service, string? mediaType = null)
@@ -168,26 +179,58 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     private void Apply(MoviePilotSearchSitePreference preference, bool notify = false)
     {
         var changed = UseDefault != preference.UseDefault || !_preferredIds.SetEquals(preference.SiteIds);
+        var previousVersion = _preferenceVersion;
         if (changed) _preferenceVersion++;
         // SaveSearchSitePreference 同步广播：只认本次写入的第一份同值回执。
         // 别处先改、通知中再改或 A→B→A 都不借这个豁免更新草稿的归属。
-        if (_committingDraft is { _ownSaveObserved: false } draft)
+        MoviePilotSearchSite[]? confirmed = null;
+        if (_committing is { Observed: false } commit)
         {
-            draft._ownSaveObserved = true;
-            if (_preferenceVersion == draft._ownerPreferenceVersion + (changed ? 1 : 0)
-                && preference.UseDefault == draft.UseDefault && draft._preferredIds.SetEquals(preference.SiteIds))
+            commit.Observed = true;
+            var draft = commit.Draft;
+            if (preference.UseDefault != commit.UseDefault || !commit.SiteIds.SetEquals(preference.SiteIds))
+            {
+                // 另一个窗口已抢先写回原值，界面无需刷新提示，旧草稿仍须失效。
+                if (!changed) _preferenceVersion++;
+            }
+            else if (previousVersion == draft._ownerPreferenceVersion)
+            {
                 draft._ownerPreferenceVersion = _preferenceVersion;
+                if (draft.IsDraftOwnerCurrent) confirmed = commit.Catalogue;
+            }
         }
         _updating = true;
         try
         {
-            UseDefault = preference.UseDefault;
             _preferredIds = preference.SiteIds.ToHashSet();
-            foreach (var site in Sites) site.Selected = _preferredIds.Contains(site.Id);
+            // 首次确认时宿主可能还没有目录。先装好勾选和站点名，再让页面据此更新空态。
+            if (confirmed is not null)
+            {
+                // 已存编号不变，目录刷新仍可能让站点停用或恢复。首次正常读出同一选择不算换站。
+                if (!changed && !preference.UseDefault)
+                {
+                    var selected = Sites.Where(site => site.Selected).Select(site => site.Id).ToHashSet();
+                    changed = _loaded ? !selected.SetEquals(confirmed.Select(site => site.Id).Where(_preferredIds.Contains))
+                        : NoticeOpen;
+                }
+                // 只作废宿主先前的目录读取，保留服务订阅和正在确认的草稿归属。
+                _catalogueLoad = null;
+                base.Cancel();
+                ClearNotice();
+                CopySites(confirmed);
+                _loaded = true;
+                IsReady = true;
+            }
+            else
+            {
+                foreach (var site in Sites) site.Selected = _preferredIds.Contains(site.Id);
+            }
+            UseDefault = preference.UseDefault;
         }
         finally { _updating = false; }
         AnnounceSelection();
         if (notify && changed) SelectionChanged?.Invoke();
+        else if (confirmed is not null) CatalogueReconfirmed?.Invoke();
     }
 
     /// <summary>跟着一个服务听「站点选择变了」；换服务或离页时把这根线拆掉。</summary>
