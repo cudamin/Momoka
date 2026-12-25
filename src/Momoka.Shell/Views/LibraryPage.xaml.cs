@@ -1940,6 +1940,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         AutomationProperties.SetAutomationId(panel, "MoviePilotPanel");
         panel.Attach(request.Services.GetRequiredService<MoviePilotService>(),
             request.Services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), _actions!.OpenMoviePilotMedia);
+        panel.ResourceVisibilityChanged += open => HeaderGrid.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        ResourceSearchHost.Children.Add(panel.ResourceOverlay);
         SearchSourceHost.Children.Add(panel);
         _moviePilotPanel = panel;
 

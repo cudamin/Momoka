@@ -32,6 +32,8 @@ internal static class Program
             Assert.Equal(0d, page.SearchForm.RowSpacing);
             Assert.Equal(8d, page.SourceTabs.Margin.Top);
             Assert.Equal(40d, page.PageRoot.Margin.Top);
+            Assert.Equal(48d, page.PageRoot.Margin.Top + page.ResourceSearchHost.Margin.Top);
+            Assert.Equal(0d, page.PageRoot.Margin.Right + page.ResourceSearchHost.Margin.Right);
         });
         foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
             Test($"{kind}继续观看保留小标题和28DIP间距", () =>

@@ -556,6 +556,14 @@ internal sealed partial class ShellNavigationProbe
     private async Task ExactResourceLayoutAsync()
     {
         var server = FilterServer();
+        server.MediaResults = Enumerable.Range(1, 24).Select(i => (object)new
+        {
+            title = i == 13 ? "测试电影" : $"星光旅程 · 第 {i} 部",
+            type = "电影",
+            media_source = "themoviedb",
+            media_id = $"{100 + i}",
+            tmdb_id = 100 + i
+        }).ToArray();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var log = Path.Combine(_options.Paths.LogDirectory, "search-exact.txt");
@@ -564,32 +572,138 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Register(frame);
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
-            await LayoutAtClientSizeAsync(page, 1040, 800);
+            await LayoutAtClientSizeAsync(page, 600, 560);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            // 同一控件还承载从订阅结果进入的精确资源搜索。面板上方有独立的站点栏，留给资源的高度更小。
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
+            var tabs = Get<Segmented>(page, "SourceTabs");
+            tabs.SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = "测试电影";
             Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
-            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 1);
+            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 24);
             var subscriptions = page.MoviePilotPanel!;
             await LayoutAsync(subscriptions);
-            Press(Descendants(subscriptions).OfType<Button>().Single(button => button.Name == "SearchResources" && button.ActualWidth > 0));
-            var panel = Get<MoviePilotResourcePanel>(subscriptions, "ResourceOverlay");
-            await UntilAsync(() => panel.Visibility == Visibility.Visible);
-            await LayoutAtClientSizeAsync(page, 600, 560);
-            Press(Get<Button>(panel, "RetrySearch"));
-            var exact = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
-            await UntilAsync(() => exact.ViewModel.Rows.Count == 20);
-            var exactList = Get<ItemsView>(exact, "ResourceList");
-            await LayoutAsync(exact);
-            await File.AppendAllTextAsync(log, $"exact {Bounds(exact, page)} viewport={exactList.ScrollView?.ViewportHeight}\n");
-            await SaveProbeScreenAsync("search-filters-exact-600-560-screen.png");
-            Require(exactList.ScrollView!.ViewportHeight > 0 && Get<Button>(exact, "FilterExpander").IsEnabled,
-                "精确资源面板无法查看结果或打开综合筛选");
-            Press(Get<Button>(panel, "CloseButton"));
-            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+            var movies = Get<ItemsView>(subscriptions, "Results");
+            movies.StartBringItemIntoView(12, new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+            await UntilAsync(() => subscriptions.ScrollOffset > 500);
+            await LayoutAsync(page);
+            var openName = subscriptions.ViewModel.Results[12].SearchResourcesAutomationName;
+            Button? FindOpener() => Descendants(movies).OfType<Button>().FirstOrDefault(b => b.Name == "SearchResources" && b.ActualWidth > 0
+                && AutomationProperties.GetName(b) == openName && Bounds(b, movies).Top >= 0 && Bounds(b, movies).Bottom <= movies.ActualHeight + 1);
+            await UntilAsync(() => FindOpener() is not null);
+            var opener = FindOpener()!;
+            Require(opener.Focus(FocusState.Keyboard), "搜索资源按钮未收到键盘焦点");
+            await LayoutAsync(page);
+            var original = subscriptions.ScrollOffset;
+            var anchor = Bounds(opener, page);
+            var panel = subscriptions.ResourceOverlay;
+            var close = Get<Button>(panel, "CloseButton");
+            var search = Get<Button>(panel, "RetrySearch");
+            var browser = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
+            var header = Get<Grid>(page, "HeaderGrid");
+            var preference = HomeMotion.PreferenceEnabled;
+            var topMost = _window!.TopMost;
+            try
+            {
+                _window.TopMost = true;
+                await SaveProbeScreenAsync("search-exact-start-screen.png");
+                await CaptureExactTransitionAsync("enter", opener);
+                await UntilAsync(() => panel.Visibility == Visibility.Visible);
+                Require(!server.Paths.Any(p => p.Contains("/search/media/", StringComparison.Ordinal)), "打开面板不应自动提交搜索");
+                await SaveProbeScreenAsync("search-exact-ready-screen.png");
+                var entryFocus = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), close);
+                var top = Bounds(close, page).Top;
+                await File.AppendAllTextAsync(log, $"enter motion={HomeMotion.AnimationsEnabled} header={header.Visibility} close={Bounds(close, page)} focus={entryFocus} offset={original} opener={anchor}\n");
+                Press(search);
+                await UntilAsync(() => browser.ViewModel.Rows.Count == 20);
+                await LayoutAsync(browser);
+                var fits = await CheckExactResultsAsync(page, panel, browser, log);
+                Require(close.Focus(FocusState.Keyboard), "返回键无法获得焦点");
+                await CaptureExactTransitionAsync("back", close);
+                await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-exact-return-screen.png");
+                var restored = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), opener);
+                await File.AppendAllTextAsync(log, $"return header={header.Visibility} focus={restored} offset={subscriptions.ScrollOffset} opener={Bounds(opener, page)} query={input.Text} source={tabs.SelectedIndex}\n");
+                Require(fits && top >= 40 && top <= 56, "精确搜索空出原页头或挤掉结果正文");
+                Require(entryFocus && restored && Math.Abs(subscriptions.ScrollOffset - original) <= 1 && Bounds(opener, page).Equals(anchor),
+                    "进入或返回后键盘焦点和阅读位置未还原");
+                Require(tabs.SelectedIndex == 1 && input.Text == "测试电影" && header.Visibility == Visibility.Visible,
+                    "返回后查询、页头或来源改变");
+            }
+            finally
+            {
+                browser.ClosePopups();
+                HomeMotion.ApplyPreference(preference);
+                _window.TopMost = topMost;
+            }
         }, restoreWindow: true);
+    }
+
+    private async Task<bool> CheckExactResultsAsync(LibraryPage page, MoviePilotResourcePanel panel, MoviePilotResourceBrowser browser, string log)
+    {
+        var list = Get<ItemsView>(browser, "ResourceList");
+        var search = Get<Button>(panel, "RetrySearch");
+        var warning = Descendants(panel).OfType<TextBlock>().Single(t => t.Text == panel.ViewModel.RecommendationScopeWarning);
+        var toolbar = Get<WrapRow>(browser, "FilterToolbar");
+        var fits = true;
+        foreach (var selected in new[] { false, true })
+        {
+            if (selected)
+            {
+                Press(Get<Button>(browser, "FilterExpander"));
+                await UntilAsync(() => browser.AdvancedFilterDialog is { IsLoaded: true });
+                var dialog = browser.AdvancedFilterDialog!;
+                await LayoutAsync(dialog);
+                await SelectAllResourceGroupsAsync(dialog, browser.ViewModel);
+                Press(Descendants(dialog).OfType<Button>().Single(b => b.Name == "CloseButton"));
+                await UntilAsync(() => browser.AdvancedFilterDialog is null);
+            }
+            foreach (var (width, height) in new[] { (1040, 800), (360, 560), (600, 560) })
+            {
+                await LayoutAtClientSizeAsync(page, width, height);
+                var state = selected ? "selected" : "all";
+                var end = Bounds(search, page).Right;
+                var right = Bounds(toolbar, page).Right + ((Border)toolbar.Parent).Padding.Right;
+                var viewport = list.ScrollView!.ViewportHeight;
+                await File.AppendAllTextAsync(log, $"{state} {width}x{height} actionRight={end} edge={right} warning={Bounds(warning, page)} browser={Bounds(browser, page)} viewport={viewport}\n");
+                await SaveProbeScreenAsync($"search-exact-{state}-{width}-{height}-screen.png");
+                Require(warning.ActualHeight > 0 && !warning.IsTextTrimmed && Bounds(warning, page).Right <= page.ActualWidth + 1,
+                    "精确资源的推荐范围提示消失或被裁切");
+                fits &= Math.Abs(end - right) <= 1 && (width < 600 || viewport >= MoviePilotResourceBrowserViewModel.CompactCardHeight)
+                    && CheckFirstResourceHeading(list, browser.ViewModel.Rows[0]);
+            }
+        }
+        return fits;
+    }
+
+    // 短窗放不下整张卡时，首条资源仍应能从片名和集号辨认，不能只露出一条卡片背景。
+    private static bool CheckFirstResourceHeading(ItemsView list, MoviePilotResourceRow row)
+    {
+        var labels = ResourceCardLabels(FirstResourceCard(list));
+        return Visible(row.DisplayTitle) && Visible(row.SeasonEpisode);
+
+        bool Visible(string text)
+        {
+            var label = labels.Single(t => t.Text == text);
+            var box = Bounds(label, list);
+            return !label.IsTextTrimmed && box.Top >= -1 && box.Bottom <= list.ScrollView!.ViewportHeight + 1
+                && box.Left >= -1 && box.Right <= list.ActualWidth + 1;
+        }
+    }
+
+    private async Task CaptureExactTransitionAsync(string name, Button trigger)
+    {
+        var hwnd = _window!.Handle;
+        var frames = new List<CompositionPlaybackProbe.MotionScreenFrame>();
+        await WaitForDiagnosticsFrameAsync();
+        RequireIslandMatchesClient();
+        var start = Environment.TickCount64;
+        Press(trigger);
+        await MotionScreenSampler.RunAsync(() => CompositionPlaybackProbe.CaptureMotionFrame(hwnd, Environment.TickCount64 - start, null),
+            (frame, _) => frames.Add(frame), () => Environment.TickCount64 - start, 480, 20, CancellationToken.None);
+        Require(frames.Count >= 3 && frames.All(frame => frame.Pixels.Stable), "精确搜索切换时窗口移动或有效帧不足");
+        for (var i = 0; i < frames.Count; i++)
+            await frames[i].SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"search-exact-{name}-{i:00}-{frames[i].Pixels.At}ms.png"));
     }
 
     private static ToggleButton[] Choices(FrameworkElement group) => Descendants(group).OfType<ToggleButton>()

@@ -172,6 +172,7 @@ public sealed partial class LibraryPage
     private void ApplySearchPanelMargins(Thickness margin)
     {
         margin = new Thickness(margin.Left, margin.Top, -PageRoot.Margin.Right, margin.Bottom);
+        ResourceSearchHost.Margin = margin;
         if (_moviePilotPanel is { } moviePilot) moviePilot.Margin = margin;
         if (_moviePilotResources is { } resources) resources.Margin = margin;
         if (_moviePilotSubtitles is { } subtitles) subtitles.Margin = margin;

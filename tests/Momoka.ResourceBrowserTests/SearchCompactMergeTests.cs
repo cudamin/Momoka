@@ -267,6 +267,51 @@ internal static class SearchCompactMergeTests
             Assert.Throws<AssertionException>(() => CheckSearchEntry(xml));
         });
 
+        Test("精确资源：操作说明与订阅卡入口、返回及实屏取证一致", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
+            var guide = Read("docs/MoviePilot订阅.md");
+            Assert.DoesNotContain("并支持按来源筛选", guide);
+            Assert.DoesNotContain("返回订阅搜索保留已选来源", guide);
+            foreach (var phrase in new[] { "来源仅在卡片上显示", "不会立即搜索", "保留原关键词和滚动位置", "用户已将焦点移到别处" })
+                Assert.Contains(phrase, guide);
+            var styles = Read("docs/前端一致性.md");
+            Assert.Contains("| 订阅搜索的精确资源面板 | `MoviePilotResourcePanel` |", styles);
+            Assert.Contains("站点与搜索按钮一起换行", styles);
+            Assert.Contains("搜索页和资源面板在同一帧切换", styles);
+            var steps = Read("docs/开发与验证.md");
+            var cards = Read("src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs");
+            foreach (var direction in new[] { "enter", "back" })
+            {
+                Assert.Contains($"search-exact-{direction}-*.png", steps);
+                Assert.Contains($"CaptureExactTransitionAsync(\"{direction}\"", cards);
+            }
+            const string log = "search-exact-adaptive.txt";
+            Assert.Contains(log, steps);
+            var adaptive = Read("src/Momoka.Shell/ShellNavigationProbe.SearchExact.cs");
+            Assert.Contains(log, adaptive);
+            Assert.DoesNotContain("TryMoveFocus(FocusNavigationDirection.Previous", adaptive);
+            Assert.Contains("FocusManager.FindFirstFocusableElement(panel)", adaptive);
+            Assert.Contains("FocusManager.FindLastFocusableElement(panel)", adaptive);
+            Assert.Contains("FocusManager.FindFirstFocusableElement(page)", adaptive);
+            Assert.Contains("FocusManager.FindLastFocusableElement(page)", adaptive);
+            Assert.Contains("ShellNavigationProbe.SearchExact.cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
+        });
+
+        Test("精确资源：片名与集号可见，换行临界点从两侧验证", () =>
+        {
+            var cards = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
+            var adaptive = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchExact.cs"));
+            Assert.Contains("CheckFirstResourceHeading(list, browser.ViewModel.Rows[0])", cards);
+            Assert.Contains("CheckFirstResourceHeading(list, browser.ViewModel.Rows[0])", adaptive);
+            Assert.DoesNotContain("CompactCardHeight : 1)", cards);
+            Assert.DoesNotContain("184 : 1)", adaptive);
+            Assert.Contains("threshold + 1, threshold, threshold - 1, threshold, threshold + 1", adaptive);
+            Assert.Contains("Grid.GetRow(actions)", adaptive);
+            Assert.Contains("Get<Grid>(panel, \"ResourceActions\")", adaptive);
+            Assert.Contains("search-exact-wrap-", adaptive);
+            Assert.Contains("search-exact-wrap-", File.ReadAllText(Path.Combine(sourceRoot, "docs/开发与验证.md")));
+        });
         Test("资源卡：重复跨列后，按实际渲染和原文核对省略提示", () =>
         {
             var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));

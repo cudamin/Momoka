@@ -201,6 +201,7 @@ namespace Momoka.Shell.Views
         public Grid HeaderLayout { get; } = new();
         public Grid PageRoot { get; } = new();
         public Grid HeaderGrid { get; } = new();
+        public Grid ResourceSearchHost { get; } = new();
         public FrameworkElement UpcomingScroll { get; } = new() { Parent = new Grid() };
         public FrameworkElement UpcomingGroups { get; } = new() { Margin = new Thickness(0, 0, 20, 32) };
         public FrameworkElement FavoritesScroll { get; } = new();

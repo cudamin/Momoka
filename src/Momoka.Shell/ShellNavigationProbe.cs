@@ -298,6 +298,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("资源筛选短窗保留结果、勾选和焦点", ResourceFilterResizeAsync, 60, section: resources);
             await CaseAsync("资源筛选文字、下拉和综合筛选各状态可读", ResourceFilterContrastAsync, 90, section: resources);
             await CaseAsync("从订阅搜索进入精确资源面板", ExactResourceLayoutAsync, 45, section: resources);
+            await CaseAsync("精确资源的中英文标题、推荐范围和快速返回", ExactResourceAdaptiveAsync, 50, section: resources);
             await CaseAsync("加载中禁止播放全部", PlaybackBusyAsync, section: ShellProbeSections.Playback);
             await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.Search);
             await CaseAsync("离页后写操作不重开详情", DetailWriteAsync, section: ShellProbeSections.Library);
