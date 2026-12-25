@@ -107,6 +107,8 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：主页真实历史、滚动与入场抑制", FoundationHomeDirectoryReturnAsync, 45, ShellProbeSections.Motion);
                 await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：登录连接、返回和输入焦点", FormStepMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：侧栏选库、返回与前进", HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
                 return;
             }

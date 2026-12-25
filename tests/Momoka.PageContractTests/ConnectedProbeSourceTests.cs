@@ -47,8 +47,10 @@ internal static class ConnectedProbeSourceTests
             var performance = probe.IndexOf("PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance", StringComparison.Ordinal);
             Assert.True(motion >= 0 && performance > motion);
             var group = probe[motion..probe.IndexOf("return;", motion, StringComparison.Ordinal)];
-            Assert.Equal(8, group.Split("await CaseAsync(").Length - 1);
+            Assert.Equal(10, group.Split("await CaseAsync(").Length - 1);
             Assert.Contains("ShelfMotionAsync, 60, ShellProbeSections.Motion", group);
+            Assert.Contains("FormStepMotionAsync, 60, ShellProbeSections.Motion", group);
+            Assert.Contains("HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion", group);
             Assert.Contains("HomeInteractionMotionAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[^1]);
             Assert.Contains("MotionPageTransitionsAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[1]);
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
