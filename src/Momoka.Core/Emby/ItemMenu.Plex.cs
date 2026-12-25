@@ -11,16 +11,16 @@ public static partial class ItemMenu
 {
     private static IReadOnlyList<ItemMenuEntry> PlexMenu(EmbyItem item, bool moviePilotEnabled, bool animeGenre,
         bool aniBtEnabled, bool moviePilotManagementAvailable, bool moviePilotSmartAvailable,
-        PlexMenuCapabilities? plexMenu, bool self)
+        PlexMenuCapabilities? plexMenu, bool self, bool canSelect)
     {
         var moviePilot = MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable,
             moviePilotSmartAvailable, manualReorganize: false, aniBtEnabled: aniBtEnabled);
         if (plexMenu is null)
-            return Join(Opening(item, false, self, libraryPlayback: false, shuffle: false),
+            return Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
                 UserState(item, true, favorites: false), moviePilot, Navigation(item));
 
-        return Join(PlexOpening(item, plexMenu, self), PlexUserState(item, plexMenu), PlexOrganising(item, plexMenu),
-            moviePilot, PlexMetadata(item, plexMenu), Navigation(item));
+        return Join(Selection(canSelect), PlexOpening(item, plexMenu, self), PlexUserState(item, plexMenu),
+            PlexOrganising(item, plexMenu), moviePilot, PlexMetadata(item, plexMenu), Navigation(item));
     }
 
     private static List<ItemMenuEntry> PlexOpening(EmbyItem item, PlexMenuCapabilities plexMenu, bool self)

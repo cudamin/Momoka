@@ -280,7 +280,8 @@ Jellyfin 12 默认关闭旧式 `?api_key=`；项目红线禁止令牌进 URL/日
 - `Views/ItemCommands.Jellyfin.cs`：`PlayAllFromHereAsync`（只收点击卡及其后当前可见、同来源可收集卡，季/剧展开并按播出顺序从未看那一集起播，空容器给出提示条）、`DownloadAllAsync`（复用 `DownloadGate`／`SaveAsync` 逐项落盘，剧/季走单集列表、12.x 合集走 `ItemBatchPlayback.CollectAsync`）、`JellyfinMediaInfoAsync`（按 id 重拉完整条目再建模，卡片回收／换号／权限回收后丢弃迟到结果）。
 - `Views/ItemCommands.Download.cs`：下载链（队列、落点、保存与进度提示）从 `ItemCommands.Server.cs` 拆出共用，`ItemCommand.DownloadAll` 每个文件前仍重查「全部下载」与单条下载权限。
 - `Views/JellyfinMediaInfoDialog.cs`：只读媒体信息 `ContentDialog`，按版本分区渲染并支持逐块/整版复制。
-- `Views/ItemCommands.cs`：Jellyfin 容器卡的「播放」展开整卡为队列；新增三条命令的执行分支与图标；**「多选」不再插菜单最顶**——Emby 与 Jellyfin 分支都按网页端 `getCommands` 摆在用户状态段（标为已播放/未播放、加入收藏）之后、组织段（加入集合／加入播放列表／下载／全部下载）之前，前后各一条分隔线自成一段；没有用户状态行时退到组织段前，再没有则接在播放组后；飞牛与 Plex 维持插顶（`InsertMenuSelect`）。
+- `Views/ItemCommands.cs` 把 Jellyfin 容器卡的「播放」展开为队列，处理新增三条命令的执行与图标。菜单打开或重排时通过 `LibraryPage.SelectionCallback` 判断当前卡片能否多选，点击时再次核对。
+- `ItemMenu.For` 将 Emby 和 Jellyfin 的「多选」放在用户状态之后、组织之前。`Join` 跳过空组，只在非空组之间留一条分隔线。Plex 在页面允许时置顶，飞牛媒体库当前不提供多选。
 - `Views/LibraryPage.Selection.cs`：能否进入多选改看能力位 `SupportsBatchSelection`（卡片来源与作用域），Jellyfin 媒体库卡与人物卡也能进入多选态，批量命令仍逐项过滤；`LibraryPage.xaml.cs` 把当前可见卡片传给菜单，多选回调与 Emby `PlayFromHere` 并存。
 - 范围外：不做复制串流 URL、不做 Jellyfin 独有播放列表页/菜单、不覆盖直播与音乐页。
 

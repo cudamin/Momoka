@@ -107,6 +107,35 @@ internal static class EmbyCardMenuTests
             Assert.Equal(1, picked);
         });
 
+        Case("Emby 封面：多选在末段，重排与点击都复核当前卡片能否入选", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            scope.Shell.Permissions = new(IsAdministrator: false);
+            var card = scope.Card(scope.Item("live", EmbyItemType.CollectionFolder, configure: i => i.CollectionType = "livetv"));
+            var available = true;
+            var picked = new List<CardItem>();
+            var menu = scope.RightClick(scope.Poster(card), select: current => available ? () => picked.Add(current) : null);
+            Assert.Equal("打开|──|多选", Signature(menu));
+            var initial = (MenuFlyoutItem)menu.Items[^1];
+            Assert.True(initial.Tag is null);
+
+            available = false;
+            initial.ClickForFixture();
+            Assert.Equal(0, picked.Count, "点击时不能沿用打开菜单时的回调");
+            scope.NotifyPermissionsChanged(scope.Scope);
+            Assert.Equal("打开", Signature(menu));
+
+            available = true;
+            scope.NotifyPermissionsChanged(scope.Scope);
+            Assert.Equal("打开|──|多选", Signature(menu));
+            var restored = (MenuFlyoutItem)menu.Items[^1];
+            restored.ClickForFixture();
+            menu.Hide();
+            restored.ClickForFixture();
+            Assert.True(ReferenceEquals(card, picked.Single()), "仅在菜单打开时选中原卡片一次");
+            Assert.Equal(0, scope.Handler.Count);
+        });
+
         Case("Emby 封面：键盘菜单键与悬停更多打开同一张菜单，悬停锚在按钮上", () =>
         {
             using var scope = new EmbyCardMenuFixture();

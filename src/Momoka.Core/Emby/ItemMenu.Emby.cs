@@ -24,7 +24,8 @@ public static partial class ItemMenu
         bool self,
         bool listContext,
         bool canQueue,
-        string? serverVersion)
+        string? serverVersion,
+        bool canSelect)
     {
         var version = ParseVersion(serverVersion) ?? ServerVersionOf(item);
 
@@ -32,6 +33,7 @@ public static partial class ItemMenu
             EmbyOpening(item, self, listContext, canQueue),
             EmbyMissing(item, version),
             EmbyUserState(item),
+            Selection(canSelect),
             EmbyOrganising(item, permissions, collectionMembership, version),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable,
                 moviePilotSmartAvailable, aniBtEnabled: aniBtEnabled),

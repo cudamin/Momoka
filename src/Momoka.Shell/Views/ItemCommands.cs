@@ -389,28 +389,7 @@ internal static partial class ItemCommands
         var fromHere = playFromHere?.Invoke(card);
         var plexMenu = card.Scope is { } plexScope ? shell.PlexMenuFor(plexScope) : null;
         var capabilities = card.Scope?.Connection.Capabilities ?? ServerCapabilitiesProfile.Default;
-        // Emby 网页端（baseitemcontroller.getCommands）与 Jellyfin 网页端（itemContextMenu.js getCommands）都把
-        // 「多选」摆在播放组之后、合集／播放列表／下载之前（网页端放在播放组后的第一条，Momoka 统一菜单在这一段
-        // 还有「标为已播放／收藏」的用户状态行，沿用与 Emby 相同的落点：用户状态段之后、组织段之前），各自独占一段；
-        // 飞牛与 Plex 维持既有「插最顶」，不在本次对齐范围内。
-        var positionedMenu = !capabilities.UsesNativeLayout && !capabilities.UsesSectionCatalog;
-        MenuFlyoutItem? selection = null;
-
-        if (select?.Invoke(card) is not null)
-        {
-            selection = new MenuFlyoutItem { Text = "多选", Icon = new FontIcon { Glyph = "\uE762" } };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(selection, "LibrarySelectItem");
-            selection.Click += (_, _) =>
-            {
-                if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();
-            };
-            if (!positionedMenu)
-            {
-                rows.Add(selection);
-                rows.Add(new MenuFlyoutSeparator());
-                selection = null;
-            }
-        }
+        var canSelect = select?.Invoke(card) is not null;
 
         foreach (var row in ItemMenu.For(card.Item, capabilities,
             moviePilotEnabled: shell.MoviePilotEnabled, aniBtScrapeAvailable: card.Scope?.IsCurrent == true,
@@ -419,12 +398,23 @@ internal static partial class ItemCommands
             permissions: permissions, aniBtEnabled: shell.AniBtEnabled, allowResumeRemoval: card.AllowResumeRemoval,
             collectionMembership: card.CollectionMembership, self: self,
             listContext: fromHere is { Count: > 0 }, canQueue: card.IsCurrent && shell.CanQueueVideo(card.Item),
-            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu))
+            serverVersion: card.Scope?.Connection.ServerVersion, plexMenu: plexMenu, canSelect: canSelect))
         {
             if (row.Command == ItemCommand.RemoveFromLibrary && !shell.FnNasRemovalAvailable) continue;
             // 详情页「更多」自己递了带着当前媒体源/音轨/字幕的「从头开始」行时，不再重复摆 Core 的通用「从头播放」。
             if (row.Command == ItemCommand.PlayFromBeginning && restart is not null) continue;
-            if (row.Command is not { } command)
+            if (row.IsMultiSelect)
+            {
+                var selection = new MenuFlyoutItem { Text = row.Label, Icon = new FontIcon { Glyph = "\uE762" } };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(selection, "LibrarySelectItem");
+                selection.Click += (_, _) =>
+                {
+                    if (canContinue?.Invoke() != false) select?.Invoke(card)?.Invoke();
+                };
+                rows.Add(selection);
+                continue;
+            }
+            if (row.IsRule)
             {
                 rows.Add(new MenuFlyoutSeparator());
                 continue;
@@ -438,8 +428,6 @@ internal static partial class ItemCommands
                 Invoke(selected, shell, owner, card, siblings, refresh, removed, watched, playFromHere, visible);
             }));
         }
-
-        if (selection is not null) InsertMenuSelect(rows, selection);
 
         // 详情页的「从头开始」：紧跟在「继续播放」那一行后面（那是它从前站的位置 —— 播放键旁边），
         // 不在 Core 的 ItemMenu 里排，因为它带着那一页当前选中的媒体源、音轨和字幕，只有那一页自己知道。
@@ -498,93 +486,6 @@ internal static partial class ItemCommands
         for (var index = 0; index < shared; index++) menu.Items[index] = rows[index];
         while (menu.Items.Count > rows.Count) menu.Items.RemoveAt(menu.Items.Count - 1);
         for (var index = menu.Items.Count; index < rows.Count; index++) menu.Items.Add(rows[index]);
-    }
-
-    /// <summary>用户状态段的命令：Emby／Jellyfin 的「多选」都紧跟在它们之后（网页端 favorite → markplayed → multiselect）。</summary>
-    private static readonly HashSet<ItemCommand> SelectAfterUserState =
-    [
-        ItemCommand.MarkPlayed, ItemCommand.MarkUnplayed, ItemCommand.Favorite, ItemCommand.Unfavorite,
-        ItemCommand.HideFromResume, ItemCommand.RemoveContinueWatching
-    ];
-
-    /// <summary>组织段的命令：条目没有用户状态行时，「多选」退到它们之前。</summary>
-    private static readonly HashSet<ItemCommand> SelectBeforeOrganising =
-    [
-        ItemCommand.RemoveFromCollection, ItemCommand.AddToCollection, ItemCommand.AddToPlaylist, ItemCommand.Download,
-        ItemCommand.DownloadAll
-    ];
-
-    /// <summary>播放组与遗漏项：连组织段也没有时，「多选」接在它们之后。</summary>
-    private static readonly HashSet<ItemCommand> SelectAfterOpening =
-    [
-        ItemCommand.Play, ItemCommand.Details, ItemCommand.Open, ItemCommand.PlayFromBeginning, ItemCommand.PlayAllFromHere,
-        ItemCommand.PlayNext, ItemCommand.AppendToQueue, ItemCommand.Shuffle, ItemCommand.ViewMissingEpisodes,
-        ItemCommand.ViewMissingItems
-    ];
-
-    /// <summary>
-    /// 把「多选」摆进 Emby／Jellyfin 菜单。网页端 getCommands 里它排在播放组之后、合集／播放列表／下载之前
-    /// （Jellyfin 10.10.7 与 12.4 同一位置）；Momoka 的 Core 行里没有这条命令（它不是协议动作，只是进入多选
-    /// 状态的壳层入口），由这里按用户状态段定位，不再像从前那样一律插最顶。飞牛与 Plex 不走这里。
-    /// </summary>
-    private static void InsertMenuSelect(List<MenuFlyoutItemBase> rows, MenuFlyoutItem selection)
-    {
-        var userState = LastCommandIndex(rows, SelectAfterUserState);
-        if (userState >= 0)
-        {
-            InsertOwnSectionAfter(rows, userState, selection);
-            return;
-        }
-
-        var organising = rows.FindIndex(row => row is MenuFlyoutItem { Tag: ItemCommand command } && SelectBeforeOrganising.Contains(command));
-        if (organising >= 0)
-        {
-            if (organising > 0 && rows[organising - 1] is MenuFlyoutSeparator)
-            {
-                rows.Insert(organising, selection);
-                rows.Insert(organising + 1, new MenuFlyoutSeparator());
-            }
-            else
-            {
-                rows.Insert(organising, new MenuFlyoutSeparator());
-                rows.Insert(organising + 1, selection);
-                rows.Insert(organising + 2, new MenuFlyoutSeparator());
-            }
-            return;
-        }
-
-        var opening = LastCommandIndex(rows, SelectAfterOpening);
-        if (opening >= 0)
-        {
-            InsertOwnSectionAfter(rows, opening, selection);
-            return;
-        }
-
-        rows.Insert(0, selection);
-        rows.Insert(1, new MenuFlyoutSeparator());
-    }
-
-    private static int LastCommandIndex(List<MenuFlyoutItemBase> rows, HashSet<ItemCommand> commands)
-    {
-        for (var index = rows.Count - 1; index >= 0; index--)
-            if (rows[index] is MenuFlyoutItem { Tag: ItemCommand command } && commands.Contains(command)) return index;
-        return -1;
-    }
-
-    /// <summary>把多选插成独立一段：前后各一条分隔线，和网页端 multiselect 自带 dividerAfter 一致。</summary>
-    private static void InsertOwnSectionAfter(List<MenuFlyoutItemBase> rows, int anchor, MenuFlyoutItem selection)
-    {
-        var next = anchor + 1;
-        if (next < rows.Count && rows[next] is MenuFlyoutSeparator)
-        {
-            rows.Insert(next + 1, selection);
-            rows.Insert(next + 2, new MenuFlyoutSeparator());
-        }
-        else
-        {
-            rows.Insert(next, new MenuFlyoutSeparator());
-            rows.Insert(next + 1, selection);
-        }
     }
 
     /// <summary>
