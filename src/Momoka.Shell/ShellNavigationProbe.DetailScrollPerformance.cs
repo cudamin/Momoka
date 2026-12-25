@@ -14,7 +14,9 @@ internal sealed partial class ShellNavigationProbe
     /// 一个事件能占二十多毫秒；这条检查守住「滚动这一路只做随偏移变的事」。
     /// 只读匿名假数据，不启动播放、不连真实服务器。
     /// </summary>
-    private async Task PerformanceDetailScrollAsync()
+    private Task PerformanceDetailScrollAsync() => MeasureDetailScrollAsync(false);
+
+    private async Task MeasureDetailScrollAsync(bool fixedLength)
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(260, 375);
@@ -36,8 +38,14 @@ internal sealed partial class ShellNavigationProbe
                 PrimaryImageTag = "face-" + index
             }).ToList()
         };
-        fixture.Transport.Reply = DetailReplies([item], _ => poster, similar: (14, "similar-"),
+        int requests = 0;
+        var reply = DetailReplies([item], _ => poster, similar: (14, "similar-"),
             getOnlyMessage: "详情滚动探针不得写入服务器");
+        fixture.Transport.Reply = (message, token) =>
+        {
+            Interlocked.Increment(ref requests);
+            return reply(message, token);
+        };
         var host = new Grid { Margin = new Thickness(0, 68, 0, 0) };
         var frame = new Frame();
         host.Children.Add(frame);
@@ -67,7 +75,13 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(1200);
             page.UpdateLayout();
 
-            var intervals = new List<double>();
+            if (fixedLength) await ScrollProbeAsync(scroll, 0);
+            var intervals = new List<double>(300);
+            var offsets = new List<double>(301);
+            var target = Math.Min(scroll.ScrollableHeight, 2700);
+            var options = new ScrollingScrollOptions(ScrollingAnimationMode.Disabled);
+            var requestStart = requests;
+            using var resources = new ScrollProbeResources();
             var frames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var clock = Stopwatch.StartNew();
             var last = 0L;
@@ -83,15 +97,19 @@ internal sealed partial class ShellNavigationProbe
 
             void OnRendering(object? sender, object args)
             {
+                if (frames.Task.IsCompleted) return;
                 var now = Stopwatch.GetTimestamp();
                 if (last != 0) intervals.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
                 last = now;
 
                 var offset = scroll.VerticalOffset;
+                offsets.Add(offset);
                 var bottom = scroll.ScrollableHeight;
                 if (offset <= 0.5) direction = 1;
                 else if (offset >= bottom - 0.5) direction = -1;
-                scroll.ScrollBy(0, direction * 18, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
+                if (!fixedLength) scroll.ScrollBy(0, direction * 18, options);
+                else if (intervals.Count < 300)
+                    scroll.ScrollTo(0, PerformanceProbeRules.DetailOffset(intervals.Count + 1, target), options);
 
                 // 回到页顶时横幅是按设计先播完按钮移回的关联动画再收起，所以这里只量「在同一位置停了多久」。
                 // UI 线程被占住时这段会被拉长，正常应该只有动画本身的百来毫秒。
@@ -106,7 +124,7 @@ internal sealed partial class ShellNavigationProbe
                 else topHoldSince = 0;
 
                 if (scroll.VerticalOffset <= 0.5 && direction == 1) cycles++;
-                if (intervals.Count >= 300 || clock.Elapsed > TimeSpan.FromSeconds(8))
+                if (intervals.Count >= 300 || (!fixedLength && clock.Elapsed > TimeSpan.FromSeconds(8)))
                 {
                     sampledDurationMs = clock.Elapsed.TotalMilliseconds;
                     frames.TrySetResult();
@@ -114,9 +132,15 @@ internal sealed partial class ShellNavigationProbe
             }
 
             CompositionTarget.Rendering += OnRendering;
-            try { await frames.Task.WaitAsync(TimeSpan.FromSeconds(20)); }
+            try { await frames.Task.WaitAsync(TimeSpan.FromSeconds(fixedLength ? 60 : 20)); }
             finally { CompositionTarget.Rendering -= OnRendering; }
 
+            if (fixedLength)
+                await UntilAsync(() => scroll.VerticalOffset < 1 && scroll.State == ScrollingInteractionState.Idle);
+            var finalOffset = scroll.VerticalOffset;
+            var settleMs = clock.Elapsed.TotalMilliseconds - sampledDurationMs;
+            var counters = resources.Snapshot(requests - requestStart);
+            var travel = fixedLength ? PerformanceProbeRules.Travel(offsets, 300, target, finalOffset) : (double?)null;
             var collapseClock = Stopwatch.StartNew();
             await ScrollProbeAsync(scroll, 0);
             await UntilAsync(() => header.Visibility == Visibility.Collapsed);
@@ -127,6 +151,17 @@ internal sealed partial class ShellNavigationProbe
             var evidence = new
             {
                 frames = intervals.Count,
+                fixedLength,
+                intervals,
+                offsets,
+                finalOffset,
+                settleMs,
+                travel,
+                counters,
+                HomeMotion.AnimationsEnabled,
+                page.ActualWidth,
+                page.ActualHeight,
+                page.XamlRoot.RasterizationScale,
                 cycles,
                 scrollable = scroll.ScrollableHeight,
                 offsetAtStart,

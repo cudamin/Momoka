@@ -54,6 +54,23 @@ internal sealed partial class ShellNavigationProbe
         {
             ThemeHost.Apply(_options.Theme ?? "midnight");
             await InitializeProbeWindowAsync();
+            if (_options.ProbeSections is { } selected)
+            {
+                if (selected.Contains(ShellProbeSections.Scroll))
+                {
+                    await CaseAsync("定长滚动：千片库预热及三次往返", PerformanceMotionBrowseAsync, 90, ShellProbeSections.Scroll);
+                    await CaseAsync("定长滚动：详情页完整 300 帧往返", () => MeasureDetailScrollAsync(true), 90, ShellProbeSections.Scroll);
+                }
+                if (selected.Contains(ShellProbeSections.Lifetime))
+                {
+                    await CaseAsync("轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, 60, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名详情和媒体库离树后回收", PerformanceLifetimeAsync, 240, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名主页暖返回保留货架、缓存淘汰后回收", HomeRowsLifetimeAsync, 120, ShellProbeSections.Lifetime);
+                }
+                if (selected.Contains(ShellProbeSections.Journey))
+                    await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+            }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -135,6 +152,7 @@ internal sealed partial class ShellNavigationProbe
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);

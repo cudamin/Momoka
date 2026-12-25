@@ -3,6 +3,33 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    internal static (int Online, int Contributing) SourceCounts(IEnumerable<string> online, IEnumerable<string?> directory)
+    {
+        var sources = online.ToHashSet(StringComparer.Ordinal);
+        return (sources.Count, directory.Where(key => key is not null && sources.Contains(key)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    internal static bool SearchSettled(string outcome, bool completed) => outcome switch
+    {
+        "started" => completed,
+        "idle" or "skipped" => true,
+        _ => false
+    };
+
+    // 300 个步长，先下后上，避免根据执行速度提前结束或在底端反复原地滚动。
+    internal static double DetailOffset(int step, double bottom) => Math.Min(bottom, 2700) * Math.Min(step, 300 - step) / 150;
+
+    internal static double Travel(IReadOnlyList<double> offsets, int frames, double target, double finalOffset)
+    {
+        if (frames < 2 || offsets.Count != frames + 1 || !double.IsFinite(target) || target <= 0 || offsets[0] >= 1
+            || !double.IsFinite(finalOffset) || finalOffset is < 0 or >= 1
+            || offsets.Any(x => !double.IsFinite(x) || x < 0) || offsets.Max() < target * 0.95)
+            throw new InvalidOperationException("滚动没有覆盖完整往返或缺少有效帧");
+        double travel = 0;
+        for (int i = 1; i < offsets.Count; i++) travel += Math.Abs(offsets[i] - offsets[i - 1]);
+        return travel + Math.Abs(offsets[^1] - finalOffset);
+    }
+
     internal static int RowStart(IEnumerable<(int Index, double X, double Y)> visible, double targetY) =>
         visible.Where(card => card.Index >= 0 && Math.Abs(card.Y - targetY) < 3)
             .MinBy(card => card.X).Index;

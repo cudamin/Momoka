@@ -14,6 +14,11 @@
     <Compile Include="..\Momoka.SubtitleDialogTests\UiQueue.cs" Link="UiQueue.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="..\..\src\Momoka.Shell\FoundationProbeReadings.cs" Link="Production\FoundationProbeReadings.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\BrowseCacheWatch.cs" Link="Production\BrowseCacheWatch.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\HomeRowTemplates.cs" Link="Production\HomeRowTemplates.cs" />
+    <Using Include="Microsoft.UI.Xaml" />
+    <Using Include="Microsoft.UI.Xaml.Controls" />
+    <Using Include="Microsoft.UI.Xaml.Navigation" />
   </ItemGroup>
   <UsingTask TaskName="ExtractHomeDirectorySources" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -58,10 +63,15 @@
             "\ninternal sealed partial class HomePage\n{\n" +
             between(home, "    private bool _entranceSuppressed;", "\n    /// <summary>\n    /// Resolved on navigation") +
             "    internal void BeginVisit(HomeRequest request, NavigationEventArgs e)\n    {\n" +
+            between(home, "        _cacheWatch.Stop();", "\n\n        if (e.Parameter is not HomeRequest request)") + "\n" +
             between(home, "        _request = request;", "\n        // 播放层把窗口交回来的那一拍") + "\n    }\n" +
             "    internal void RestoreVisit(HomeRequest request, NavigationEventArgs e, bool reused)\n    {\n" +
-            between(home, "        var restored = reused || ViewModel.RestoreSnapshot();", "\n    }\n\n    public void Release()") + "\n    }\n" +
+            between(home, "        var restored = reused || ViewModel.RestoreSnapshot();", "\n    }\n\n    private void ClearShelves()") + "\n    }\n" +
+            between(home, "    private void ClearShelves()", "\n    public void Release()") +
+            "    public void Release()\n    {\n" +
+            between(home, "        _released = true;", "\n        _homeSettings = null;") + "\n    }\n" +
             "    internal void WireLoaded()\n    {\n" +
+            between(home, "        NavigationCacheMode = NavigationCacheMode.Enabled;", "\n        NavigationTiming.Mark(\"init-end\");") + "\n" +
             between(home, "        Loaded += (_, _) =>", "\n    }\n\n    /// <summary>\n    /// Created with the page rather") + "\n    }\n" +
             // 页头滚动状态与绘制在 HomePage.Header.cs / HomePage.Carousel.cs；本夹具只测目录、账号与导航控制流，
             // 这里给提取到的那几处调用留同签名的空实现，不让页头实现细节把整个生成文件拖成不可编译。

@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-25 浏览性能与首页缓存回收（已合入本地 master，未推送）
+
+- 主树 `7de66110` 移除 `.agents` 下的 81 个旧镜像文件，保留 `.claude/skills`，补充忽略规则、接口文档链接和防回归检查。原先 4 个失效链接已消除。主树本轮证据根目录为 `artifacts/merge-05a6/`，清理记录见 `cleanup/`。
+- 合并 `4ea45793` 的两个父提交分别是 `7de66110` 和 `ce60ddb5`。分支 `codex/performance-05a6` 原有 14 个提交，另将 20 个未提交文件分成旅程计时与归档校验 `7bd90574`、首页与媒体库缓存回收 `ce60ddb5`。保留主树两类封面共用的悬停会话和探针队列，迁入窗外裁剪与弱引用计时器，性能采样独立运行。逐路径核对见 `integration/final/merge-audit.json`。源工作树 `C:/Users/89400/.codex/worktrees/05a6/Momoka` 仍为本会话目录，历史研究资料尚未全部归档，保留分支和工作树待清理。
+- 首页离开缓存后仍有一个行模板选择器存活，在 `probes/life-source-repro-1/` 和 `probes/merge-life-1/` 均复现，原实窗分区各通过 2/3。缓存淘汰时先断开列表数据源，再解除行模板引用。旧实现两组测试各失败一项，修复后通过 89/89 和 153/153，见 `integration/before-selector/` 与 `integration/selector2/`。
+- 匿名主屏运行 `tools/probe-gate.ps1 -Section performance-lifetime -Strict -CopyScreenshots -Exe <本树验证程序>`，两轮均通过 3/3。最终一轮访问 12 次，其中 4 次带订阅，12 次完成绑定。3 次返回均保留两排 8 卡和原滚动位置，偏移依次为 585、367、585。清缓存后第一轮垃圾回收还留有最后一页，第二至第六轮页面、模型、选择器、列表、卡片均为零。见 `probes/merge-life-final/raw/home-lifetime.json`、`screen.txt` 与同目录下 `screens/logs/home-cached-return-screen.png`、`home-banner-reloaded-screen.png`。
+- 同一门禁分别跑 `performance-scroll` 通过 2/2，`performance-journey` 两个独立进程各通过 1/1。用 `py -B tools/performance_journey.py --before artifacts/probes/merge-travel-5 --after artifacts/probes/merge-travel-6` 核对同一构建的 21 步可比性，见 `probes/merge-scroll-3/`、`probes/merge-travel-5/`、`probes/merge-travel-6/` 和 `integration/paired-travel.json`。此对照不衡量整页提速。
+- 同机 Release 运行 `compare-carousel`，对比 `7de66110` 与整合版 Core。两进程交换顺序，1280×720 同一输入每进程预热 6 对、正式 40 对，输出逐字节一致。80 对样本的扩边中位耗时从 39.543 降至 9.179 毫秒，分配从 9,017,272 降至 4,941,220 字节。高斯卷积 σ=12 从 136.494 降至 25.422 毫秒，σ=24 从 268.916 降至 43.322 毫秒。见 `integration/carousel-combined.txt` 和两份原始 JSONL。
+- Shell x64 Release 构建 0 警告、0 错误。整合版 10 组相关 C# 测试共 1589 项、Python 16 项、探针自测 69 个路径和双进程排队测试通过。格式校验通过，Shell 格式工具有工作区加载提示。命令与结果见 `integration/final/` 及 `integration/` 下的构建和测试日志。未做真实播放、实服写入、统一交付或发布，后续复验见[待交付批次](docs/待交付批次.md)第 314 条。
+
 # 2026-12-25 桌面探针排队与重复请求合并（已合入本地 master，未推送）
 
 - 本地 `master` 从 `fc35a30a` 快进至 `54dac435`，包含功能提交 `dc30f542`。来源分支 `codex/probe-queue-2277` 和独立工作树 `C:/Users/89400/.codex/visualizations/2026/12/25/01a2ab16-9d3f-7a53-9b2c-320bd2277c3f/Momoka` 已清理。分支验证产物共 4861 个文件，已逐份核对摘要并保存到主树 `artifacts/probe-queue-2277/branch-artifacts.zip`。下文分支证据路径以该压缩包为原 `artifacts/` 目录，常用日志另存于 `artifacts/probe-queue-2277/branch/`。

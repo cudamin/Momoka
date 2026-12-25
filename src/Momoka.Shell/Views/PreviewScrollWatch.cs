@@ -20,6 +20,9 @@ internal sealed class PreviewScrollWatch(FrameworkElement anchor, Action scrolle
     {
         // 还没挂进树时先找不到祖先，留给 Loaded 再试，不能把空订阅当成已接好。
         if (_viewers.Count > 0 || _views.Count > 0) return;
+        // Content 上面还有窗口宿主的 ScrollViewer。它不滚动应用内容，却会把离树的卡片一直留在窗口上。
+        var root = anchor.XamlRoot?.Content;
+        if (ReferenceEquals(anchor, root)) return;
         for (var parent = VisualTreeHelper.GetParent(anchor); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
             switch (parent)
@@ -33,6 +36,7 @@ internal sealed class PreviewScrollWatch(FrameworkElement anchor, Action scrolle
                     _views.Add(view);
                     break;
             }
+            if (ReferenceEquals(parent, root)) break;
         }
     }
 

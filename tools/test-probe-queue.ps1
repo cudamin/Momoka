@@ -158,6 +158,7 @@ Test-Pair 'shared-red' 'settings' 'settings' 2 -ExitCode 1
 Test-Pair 'distinct' 'shell' 'library' 1
 Test-Pair 'cross-tree' 'shell' 'shell' 1 $other
 Test-Pair 'performance' 'performance' 'performance' 1
+Test-Pair 'journey' 'performance-journey' 'performance-journey' 1
 Test-Pair 'baseline' 'shell' 'shell' 1
 Test-Pair 'custom' 'shell' 'shell' 1
 

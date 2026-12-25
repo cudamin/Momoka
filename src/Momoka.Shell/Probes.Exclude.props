@@ -110,6 +110,7 @@
     <Compile Remove="ShellNavigationProbe.HomeHeader.cs" />
     <Compile Remove="ShellNavigationProbe.HomeHeaderChrome.cs" />
     <Compile Remove="ShellNavigationProbe.HomeLibraryReturn.cs" />
+    <Compile Remove="ShellNavigationProbe.HomeLifetime.cs" />
     <Compile Remove="ShellNavigationProbe.HomeMoviePilotLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.HomeOrder.cs" />
     <Compile Remove="ShellNavigationProbe.HomeReplies.cs" />
@@ -132,6 +133,10 @@
     <Compile Remove="ShellNavigationProbe.JellyfinLibrary.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinUpload.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardJourney.cs" />
+    <Compile Remove="ShellNavigationProbe.Journey.cs" />
+    <Compile Remove="ShellNavigationProbe.HomeStartup.cs" />
+    <Compile Remove="ShellNavigationProbe.Lifetime.cs" />
+    <Compile Remove="ScrollProbeResources.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardJourneyFixture.cs" />
     <Compile Remove="ShellNavigationProbe.KeyboardManualPrompt.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryBatch.cs" />
@@ -257,6 +262,7 @@
     <Compile Remove="ShellSelfCheck.Settings.cs" />
     <Compile Remove="ShellSelfCheck.Theme.cs" />
     <Compile Remove="StandalonePlaybackProbe.cs" />
+    <Compile Remove="JourneyProbeFrames.cs" />
     <Compile Remove="StoreDetailProbeEvidence.cs" />
     <Compile Remove="StoreDetailTailProbeEvidence.cs" />
     <Compile Remove="StoreTrailerScrollProbeEvidence.cs" />
@@ -264,6 +270,7 @@
     <Compile Remove="ViewModels\PlayerViewModel.SelfCheck.Transport.cs" />
     <Compile Remove="ViewModels\SettingsViewModel.Probe.cs" />
     <Compile Remove="Views\DetailPage.SelfCheck.cs" />
+    <Compile Remove="Views\TitleSearchTransition.Probe.cs" />
     <Compile Remove="Views\PlayerPage.MotionProbe.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Access.cs" />
     <Compile Remove="Views\PlayerPage.SelfCheck.Chrome.cs" />

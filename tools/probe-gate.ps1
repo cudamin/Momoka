@@ -47,7 +47,7 @@ function Assert-ProbeExecutable([string]$Target) {
 $allSections = @(
     'shell', 'settings', 'settings-scroll', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
-    'metadata', 'performance', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
+    'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
     'emby-card-menu', 'jellyfin-card-menu'
 )
@@ -105,12 +105,13 @@ function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Sourc
 
 function Read-Checks([string]$JsonPath) {
     try {
-        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
+        # Windows PowerShell 保留外层数组，PowerShell 7 默认展开它，单项分区会丢失数组身份。
+        $options = @{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
+        $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json @options
     } catch {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
-    # PowerShell 7 把 JSON 的 [] 读成 $null；空报告与「不是数组」必须分开报，
-    # 否则自测与真实运行都会把「没执行任何检查」误报成格式错误。
     if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
     if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
@@ -186,12 +187,15 @@ function Get-ScreenLine([string]$RunDirectory) {
     # 归档里留下这一行，报告才说得出实屏证据拍在哪块屏上。
     $logs = Join-Path $RunDirectory 'logs'
     if (-not (Test-Path -LiteralPath $logs -PathType Container)) { return '' }
-    $log = @(Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1)
-    if (-not $log.Count) { return '' }
-    $line = @(Select-String -LiteralPath $log[0].FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction SilentlyContinue)
-    if (-not $line.Count) { return '' }
-    return ([string]$line[-1].Line -replace '^.*主窗口开在第', '主窗口开在第').Trim()
+    # 同一轮可能跨午夜，次日的日志通常没有开窗行。只在本轮目录内由新到旧查找。
+    $files = Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction Stop |
+        Sort-Object LastWriteTimeUtc, Name -Descending
+    foreach ($file in $files) {
+        $line = Select-String -LiteralPath $file.FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction Stop |
+            Select-Object -Last 1
+        if ($line) { return ([string]$line.Line -replace '^.*主窗口开在第', '主窗口开在第').Trim() }
+    }
+    return ''
 }
 
 function Read-ArchivedRun([string]$Directory) {
@@ -631,6 +635,18 @@ if ($Mode -eq 'selftest') {
     }
 
     # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
+    $overnight = Write-Report 'overnight' @('甲') @($true) ''
+    $early = Join-Path $overnight 'logs/app-20261222.log'
+    $late = Join-Path $overnight 'logs/app-20261223.log'
+    [IO.File]::WriteAllText($early, "[INFO] $primaryScreen", $utf8)
+    [IO.File]::SetLastWriteTimeUtc($early, [datetime]::UtcNow.AddDays(-1))
+    [IO.File]::WriteAllText($late, '[INFO] 继续执行', $utf8)
+    $null = Invoke-RunCase 'after-midnight' $overnight 0 0
+    [IO.File]::WriteAllText($late, "[INFO] $primaryScreen`n[INFO] $otherScreen", $utf8)
+    $null = Invoke-RunCase 'after-midnight-wrong-screen' $overnight 0 1
+    Check ((Get-ScreenLine $overnight) -eq $otherScreen) '跨日后没有采用最近的开屏记录。'
+    $noScreen = Write-Report 'no-screen-info' @('甲') @($true) ''
+    $null = Invoke-RunCase 'no-screen-info' $noScreen 0 1
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $greenRun = Invoke-RunCase 'run-green' $green 0 0
     $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0
@@ -642,8 +658,8 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail')) {
-        $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
+    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout','moviepilot-subscription-detail','performance-journey','performance-scroll','performance-lifetime')) {
+        $fixture = Write-Report $controls @('甲') @($true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
@@ -652,6 +668,9 @@ if ($Mode -eq 'selftest') {
             'micro-motion' { 'motion' }
             'detail-layout' { 'detail-cards' }
             'moviepilot-subscription-detail' { 'moviepilot' }
+            'performance-journey' { 'performance' }
+            'performance-scroll' { 'performance' }
+            'performance-lifetime' { 'performance' }
             default { $controls -replace '-controls$','' }
         }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
@@ -763,6 +782,12 @@ if ($Mode -eq 'selftest') {
     [IO.File]::WriteAllText((Join-Path $broken 'logs/shell-probe.json'), '{not json', $utf8)
     $null = Invoke-ProbeCase 'broken' @('-Mode', 'analyze', '-ReportDirectory', $broken, '-Section', 'shell') 2
 
+    $singleObject = Write-Report 'single-object' @('甲') @($true)
+    [IO.File]::WriteAllText((Join-Path $singleObject 'logs/shell-probe.json'),
+        '{"Name":"甲","Passed":true,"Detail":""}', $utf8)
+    $null = Invoke-ProbeCase 'not-an-array' @('-Mode', 'analyze', '-ReportDirectory', $singleObject, '-Section', 'shell') 2
+    Check ((Get-Content -Raw -LiteralPath (Join-Path $testRoot 'not-an-array.log')) -match '探针报告必须是检查数组') '单项对象不可伪装成检查数组。'
+
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
     try {
@@ -827,7 +852,7 @@ if ($Mode -eq 'selftest') {
     $cases.Add([pscustomobject]@{ name = 'probe-build-marker-guard'; passed = $true })
 
     # 自测只在本地算请求摘要，不排队、不访问桌面。调用者的自定义取证环境始终要求独立运行。
-    foreach ($scope in @('performance', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
+    foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
         $sections = if ($scope -eq 'all') { $allSections } else { @('shell', $scope) }
         $first = Get-ProbeRequestKey $sections $fixtureExe 'build'
         Check ($first -ne (Get-ProbeRequestKey $sections $fixtureExe 'build')) "$scope 不可共用运行结果。"
