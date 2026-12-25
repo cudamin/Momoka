@@ -456,8 +456,9 @@ public sealed partial class HomePage : Page, IShellContent
         if (since < FoldSettleMilliseconds)
         {
             // 拦下的这一次不能就这么丢了：用户拉着窗口停在半路，档位就会停在旧的那一档上。约在落地那一刻补一次。
-            if (DispatcherQueue is { } queue && (_foldRetry ??= CreateFoldRetry(queue)) is { } retry)
+            if (DispatcherQueue is { } queue)
             {
+                var retry = _foldRetry ??= CreateFoldRetry(queue);
                 retry.Stop();
                 retry.Interval = TimeSpan.FromMilliseconds(FoldSettleMilliseconds - since);
                 retry.Start();
@@ -475,12 +476,23 @@ public sealed partial class HomePage : Page, IShellContent
     {
         var timer = queue.CreateTimer();
         timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            UpdateLibraryOverlay();
-        };
+        timer.Tick += RetryFold;
         return timer;
+    }
+
+    private void RetryFold(DispatcherQueueTimer sender, object args)
+    {
+        if (!ReferenceEquals(sender, _foldRetry)) return;
+        StopFoldRetry();
+        UpdateLibraryOverlay();
+    }
+
+    private void StopFoldRetry()
+    {
+        if (_foldRetry is not { } timer) return;
+        _foldRetry = null;
+        timer.Stop();
+        timer.Tick -= RetryFold;
     }
 
     /// <summary>
@@ -1010,7 +1022,7 @@ public sealed partial class HomePage : Page, IShellContent
         _fold = null;
         _foldLate = null;
         _before = null;
-        _foldRetry?.Stop();
+        StopFoldRetry();
         motion?.Stop();
         late?.Stop();
     }

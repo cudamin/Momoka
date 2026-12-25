@@ -1564,8 +1564,27 @@ internal static class Program
             Check(scene.Page.Retry!.Interval <= TimeSpan.FromMilliseconds(520), "same two-phase settle span");
             Board(motion).Complete();
             scene.Page.ExpireSettle();
-            scene.Page.Retry.Fire();
+            var retry = scene.Page.Retry;
+            retry.Fire();
+            Equal(0, retry.Handlers, "a completed retry releases the page");
+            Check(scene.Page.Retry is null, "a later fold needs a fresh clock");
             Check(!scene.Page.ViewModel.LibraryOnBanner, "retry publishes the retained decision");
+        });
+        Case("page/release-detaches-fold-retry-and-ignores-stale-tick", () =>
+        {
+            var scene = new Scene();
+            scene.Start(true);
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.BelowCarousel;
+            scene.Page.UpdateFold();
+            var retry = scene.Page.DispatcherQueue!.Timers.Single(timer => timer.IsRunning);
+            var late = retry.Capture();
+            Equal(1, retry.Handlers, "one retry for the current visit");
+            scene.Page.Release();
+            Check(!retry.IsRunning, "no detached fold work");
+            Equal(0, retry.Handlers, "stopping the clock must release the page delegate");
+            scene.Page.ExpireSettle();
+            late();
+            Check(scene.Page.ViewModel.LibraryOnBanner, "late tick cannot move a detached row");
         });
         Case("page/rejected-late-dispatch-does-not-retain-completed-main", () =>
         {
