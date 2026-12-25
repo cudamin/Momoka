@@ -61,11 +61,19 @@ internal static class PlaybackOwnerTests
             await files.ReloadAsync();
             if (source.UserStateRevision <= revision.User || source.PermissionRevision <= revision.Permission)
                 throw new InvalidOperationException($"{kind}: no intervening user or permission update");
+            if (series)
+            {
+                // Both episodes are stored. An empty missing-only view must still hand off ep1 and the full queue.
+                files.FilterIndex = 4;
+                if (files.Episodes.Count != 0 || files.FileSummary != "已入库 2 / 2" || files.FileRemainder != "未入库 0")
+                    throw new InvalidOperationException("Empty filter changed the season totals");
+            }
             if (!files.PlayFirstCommand.CanExecute(null))
                 throw new InvalidOperationException($"{kind}: no playable target after matching");
             await files.PlayFirstCommand.ExecuteAsync(null);
             if (series)
             {
+                files.FilterIndex = 0;
                 var second = files.Episodes.Single(row => row.Episode.Number == 2);
                 if (!second.PlayCommand.CanExecute(null)) throw new InvalidOperationException("Second episode unavailable");
                 await second.PlayCommand.ExecuteAsync(null);

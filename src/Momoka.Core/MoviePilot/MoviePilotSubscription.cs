@@ -230,6 +230,8 @@ public static class MoviePilotSubscriptionFacts
     }
 }
 
+internal enum MoviePilotFileState { Missing, Pending, InLibrary }
+
 public sealed record MoviePilotSubscriptionEpisode(int Number, string Title, string Description,
     IReadOnlyList<string> LibraryFiles, IReadOnlyList<string> DownloadFiles)
 {
@@ -243,9 +245,17 @@ public sealed record MoviePilotSubscriptionEpisode(int Number, string Title, str
     /// </summary>
     public DateTimeOffset? AirDate { get; init; }
 
-    public bool InLibrary => LibraryFiles.Count > 0;
+    // 同一集可以同时有下载和入库记录，按入库优先只归到一种状态。
+    internal MoviePilotFileState FileState => LibraryFiles.Count > 0 ? MoviePilotFileState.InLibrary
+        : DownloadFiles.Count > 0 ? MoviePilotFileState.Pending : MoviePilotFileState.Missing;
+    public bool InLibrary => FileState == MoviePilotFileState.InLibrary;
     public string Label => Number == 0 ? "电影" : $"第 {Number} 集";
-    public string Status => InLibrary ? "已入库" : DownloadFiles.Count > 0 ? "已下载 · 待入库" : "缺集";
+    public string Status => FileState switch
+    {
+        MoviePilotFileState.InLibrary => "已入库",
+        MoviePilotFileState.Pending => "已下载 · 待入库",
+        _ => "缺集"
+    };
 
     /// <summary>
     /// 播出日期那一行：已经播出的写「播出 yyyy-MM-dd」，还没播的写「待播出 yyyy-MM-dd」，没有日期就是空串。
@@ -265,12 +275,40 @@ public sealed record MoviePilotSubscriptionEpisode(int Number, string Title, str
 
 public sealed record MoviePilotSubscriptionLibraryFile(string Path, string ServerType, string ItemId);
 
+/// <summary>本次订阅目标范围的统计。没有目标条目时无法判断入库情况。</summary>
+internal readonly record struct MoviePilotSubscriptionFileCounts(int Total, int InLibrary, int Pending)
+{
+    public int NotInLibrary => Total - InLibrary;
+    public int Missing => NotInLibrary - Pending;
+
+    public string Badge(bool isSeries) => Total == 0 ? "" : InLibrary == Total ? "已入库"
+        : InLibrary > 0 ? "部分入库" : !isSeries && Pending > 0 ? "已下载 · 待入库" : "未入库";
+
+    public string Summary => Total == 0 ? "服务器尚未提供集信息，无法判断入库情况"
+        : $"已入库 {InLibrary} / {Total} 项 · 未入库 {NotInLibrary} 项";
+}
+
 public sealed record MoviePilotSubscriptionFiles(IReadOnlyList<MoviePilotSubscriptionEpisode> Episodes)
 {
-    public int LibraryCount => Episodes.Count(episode => episode.InLibrary);
-    public int MissingCount => Episodes.Count(episode => !episode.InLibrary);
-    public string Summary => Episodes.Count == 0 ? "服务器尚未提供集信息，无法判断入库情况"
-        : $"已入库 {LibraryCount} / {Episodes.Count} 项 · 未入库 {MissingCount} 项";
+    internal MoviePilotSubscriptionFileCounts GetCounts()
+    {
+        var stored = 0;
+        var pending = 0;
+        foreach (var episode in Episodes)
+        {
+            switch (episode.FileState)
+            {
+                case MoviePilotFileState.InLibrary: stored++; break;
+                case MoviePilotFileState.Pending: pending++; break;
+            }
+        }
+        return new(Episodes.Count, stored, pending);
+    }
+
+    public int LibraryCount => GetCounts().InLibrary;
+    /// <summary>原有的未入库总数，包含待入库和缺集。</summary>
+    public int MissingCount => GetCounts().NotInLibrary;
+    public string Summary => GetCounts().Summary;
 
     public static MoviePilotSubscriptionFiles Parse(JsonElement data, MoviePilotSubscription subscription)
     {

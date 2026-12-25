@@ -31,7 +31,7 @@ public sealed partial class MoviePilotSubscriptionEpisodeRow(
     [NotifyPropertyChangedFor(nameof(ArtworkVisibility))]
     public partial BitmapImage? Artwork { get; set; }
     public Visibility ArtworkVisibility => Artwork is null ? Visibility.Collapsed : Visibility.Visible;
-    public bool Pending => !InLibrary && Episode.DownloadFiles.Count > 0;
+    public bool Pending => Episode.FileState == MoviePilotFileState.Pending;
     public string Status => UiText.Translate(Episode.Status);
     public string StatusGlyph => InLibrary ? "\uE73E" : Pending ? "\uE823" : "\uE738";
 
