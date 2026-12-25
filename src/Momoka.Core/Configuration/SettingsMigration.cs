@@ -2,6 +2,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
+using System.Text.Json.Nodes;
 
 namespace Momoka.Configuration;
 
@@ -42,6 +43,7 @@ public static class SettingsMigration
         if (rejectInvalidShortcuts && settings.Shortcuts?.Bindings is { } bindings)
             ShortcutCatalog.ValidateStoredBindings(bindings);
         settings = Repair(settings);
+        if (rejectInvalidShortcuts) UiAppearance.ValidateStored(settings.Ui);
 
         // 与 ReadOptions 一致，字段名忽略大小写。只在尚无新字段的存档中迁移，重置后不能复活旧色板。
         if (root.EnumerateObject().LastOrDefault(p => p.Name.Equals("Ui", StringComparison.OrdinalIgnoreCase)).Value is
@@ -696,15 +698,30 @@ public static class SettingsMigration
 
     private static AppSettings ReadCurrent(string json, bool strict)
     {
-        try { return JsonSerializer.Deserialize<AppSettings>(json, SettingsSerializer.ReadOptions) ?? NewDefaults(); }
-        catch (JsonException error) when (!strict && error.Path?.Split('.') is ["$", var ui, var appearance, ..]
-            && ui.Equals("Ui", StringComparison.OrdinalIgnoreCase) && appearance.Equals("Appearance", StringComparison.OrdinalIgnoreCase))
+        JsonObject? repaired = null;
+        while (true)
         {
-            // 手改新字段的 JSON 类型不能连带清掉服务器和其他偏好。严格导入保留原始报错。
-            var document = System.Text.Json.Nodes.JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
-                { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!;
-            document[ui]![appearance] = null;
-            return document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions) ?? NewDefaults();
+            try
+            {
+                var settings = repaired is null
+                    ? JsonSerializer.Deserialize<AppSettings>(json, SettingsSerializer.ReadOptions)
+                    : repaired.Deserialize<AppSettings>(SettingsSerializer.ReadOptions);
+                return settings ?? NewDefaults();
+            }
+            catch (JsonException error) when (!strict && error.Path?.Split('.') is ["$", var ui, var appearance, ..] path
+                && ui.Equals(nameof(AppSettings.Ui), StringComparison.OrdinalIgnoreCase)
+                && (appearance.Equals(nameof(UiSettings.Appearance), StringComparison.OrdinalIgnoreCase)
+                    || appearance.Equals(nameof(UiSettings.AppearanceMode), StringComparison.OrdinalIgnoreCase)))
+            {
+                // 只在普通启动遇到错型时重读。每次移除一个报错字段，同档其他偏好和另一档都保留。
+                repaired ??= JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+                    { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
+                JsonNode? parent = repaired;
+                for (var i = 1; i < path.Length - 1; i++) parent = parent?[path[i]];
+                if (parent is not JsonObject fields || !fields.Remove(path[^1])) throw;
+                // 唯一字段损坏的档位视为缺失，继续由共用档补齐。
+                if (path.Length == 5 && fields.Count == 0) fields.Parent!.AsObject().Remove(path[3]);
+            }
         }
     }
 

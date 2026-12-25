@@ -24,8 +24,7 @@ public sealed record UiAppearanceProfile
     public UiAppearanceProfile Normalize()
     {
         var family = FontFamily?.Trim() ?? "";
-        if (family.Length > 128 || family.Any(char.IsControl) || family.IndexOfAny([',', '#', ':', '/', '\\']) >= 0
-            || family.Equals(DefaultFamily, StringComparison.OrdinalIgnoreCase)) family = "";
+        if (!ValidFamily(family) || family.Equals(DefaultFamily, StringComparison.OrdinalIgnoreCase)) family = "";
         return this with
         {
             Accent = NormalizeColor(Accent), Background = NormalizeColor(Background), Foreground = NormalizeColor(Foreground),
@@ -35,8 +34,22 @@ public sealed record UiAppearanceProfile
         };
     }
 
+    private static bool ValidFamily(string family) => family.Length <= 128 && !family.Any(char.IsControl)
+        && family.IndexOfAny([',', '#', ':', '/', '\\']) < 0;
+
+    // 严格读取只校验格式。本机缺字体仍允许导入，由文字控件回退。
+    internal void ValidateStored(string name)
+    {
+        static bool ValidColor(string? color) => color == "" || HtmlColor.TryParseExact(color, out _);
+        if (!ValidColor(Accent) || !ValidColor(Background) || !ValidColor(Foreground))
+            throw new InvalidDataException($"外观 {name} 的颜色无效。");
+        if (FontFamily is null || !ValidFamily(FontFamily.Trim()) || FontSize is < MinimumSize or > MaximumSize
+            || FontWeight is not (Regular or Medium or SemiBold))
+            throw new InvalidDataException($"外观 {name} 的字体、字号或字重无效。");
+    }
+
     private static string NormalizeColor(string? color) =>
-        HtmlColor.TryParse(color, out var rgb) ? HtmlColor.Format(rgb) : "";
+        HtmlColor.TryParseExact(color, out var rgb) ? HtmlColor.Format(rgb) : "";
 
     // 只缩放逻辑字号，系统文字缩放和屏幕 DPI 由 WinUI 处理。
     public double Scale(double original) => original * FontSize / DefaultSize;
@@ -64,6 +77,19 @@ public sealed record UiAppearance
     {
         Shared = Shared?.Normalize() ?? new(), Dark = Dark?.Normalize(), Light = Light?.Normalize()
     }).WithSeparateModes(SeparateModes);
+
+    internal static void ValidateStored(UiSettings ui)
+    {
+        var mode = ui.AppearanceMode?.Trim();
+        if (!string.Equals(mode, UiThemes.NormalizeMode(mode), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("颜色模式无效。");
+        var appearance = ui.Appearance;
+        if (appearance?.Shared is null) throw new InvalidDataException("外观偏好无效。");
+        // 分档关闭时也保留深浅值，重新开启会再次使用，必须一起检查。
+        appearance.Shared.ValidateStored(nameof(Shared));
+        appearance.Dark?.ValidateStored(nameof(Dark));
+        appearance.Light?.ValidateStored(nameof(Light));
+    }
 
     internal static UiAppearance FromLegacy(UiTheme theme)
     {

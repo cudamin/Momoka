@@ -1198,6 +1198,126 @@ internal static partial class SettingsTests
             Assert.Equal(new UiAppearance(), repaired.Ui.Appearance);
             Assert.Throws<JsonException>(() => SettingsMigration.FromJson(wrong, Protector, rejectInvalidShortcuts: true));
         });
+        Test("外观：错型字段逐个回退，保留同档其他偏好、另一档和共用设置", () =>
+        {
+            const string json = """
+                {"SchemaVersion":30,"uI":{"AnimationsEnabled":false,"appearance":{
+                    "SeparateModes":true,"shared":{"FontSize":17,"FontWeight":false},
+                    "Dark":{"Accent":"#ABDCEF","FontSize":100000000000},
+                    "lIght":{"fOntSize":"big","Background":"a1b2c3","Foreground":[12],"FontFamily":"Segoe UI"},
+                }}}
+                """;
+            var settings = SettingsMigration.FromJson(json, Protector);
+            Assert.False(settings.Ui.AnimationsEnabled);
+            var appearance = settings.Ui.Appearance;
+            Assert.True(appearance.SeparateModes);
+            Assert.Equal(new UiAppearanceProfile { FontSize = 17 }, appearance.Shared);
+            Assert.Equal(new UiAppearanceProfile { Accent = "#ABDCEF" }, appearance.Dark);
+            Assert.Equal(new UiAppearanceProfile { Background = "#A1B2C3", FontFamily = "Segoe UI" }, appearance.Light);
+            Assert.Equal(appearance, SettingsMigration.FromJson(JsonSerializer.Serialize(settings), Protector).Ui.Appearance);
+            Assert.Throws<JsonException>(() => SettingsMigration.FromJson(json, Protector, rejectInvalidShortcuts: true));
+        });
+        Test("外观：错型档位与开关独立回退，其他区域的读取错误照常报告", () =>
+        {
+            const string wrong = """
+                {"SchemaVersion":30,"Ui":{"Theme":"midnight","Appearance":{"SeparateModes":"yes","Light":[],
+                    "Dark":{"FontSize":19},"Shared":{"FontSize":18}}}}
+                """;
+            var appearance = SettingsMigration.FromJson(wrong, Protector).Ui.Appearance;
+            Assert.False(appearance.SeparateModes);
+            Assert.Equal(18, appearance.For(true).FontSize);
+            Assert.Equal(19, appearance.WithSeparateModes(true).For(true).FontSize);
+            Assert.Equal(18, appearance.WithSeparateModes(true).For(false).FontSize);
+            var invalidField = SettingsMigration.FromJson("""
+                {"SchemaVersion":30,"Ui":{"Appearance":{"SeparateModes":true,"Light":{"FontSize":null},
+                    "Dark":{"FontFamily":5,"FontSize":16,"FutureField":[42]},"Shared":{"FontSize":18}}}}
+                """, Protector).Ui.Appearance;
+            Assert.Equal(18, invalidField.For(false).FontSize);
+            Assert.Equal(16, invalidField.For(true).FontSize);
+            var invalidSection = SettingsMigration.FromJson("""{"SchemaVersion":30,"Ui":{"Theme":"midnight","Appearance":[]}}""", Protector);
+            Assert.Equal(new UiAppearance(), invalidSection.Ui.Appearance);
+            Assert.Throws<JsonException>(() => SettingsMigration.FromJson(
+                """{"SchemaVersion":30,"Ui":{"Appearance":{"Light":false},"AnimationsEnabled":5}}""", Protector));
+        });
+        Test("外观：导入和严格自检拒绝非法值且不改写文件，普通启动只回退坏值", () =>
+        {
+            using var dir = new FixtureDirectory();
+            var paths = new AppPaths(dir.FullName);
+            paths.EnsureCreated();
+            var store = new SettingsStore(paths, Protector);
+            var backup = Path.Combine(dir.FullName, "bad-appearance.json");
+            foreach (var appearance in new[]
+            {
+                """{"Shared":{"FontSize":21}}""", """{"Dark":{"FontSize":11}}""", """{"Light":{"FontWeight":"bold"}}""",
+                """{"Shared":{"FontFamily":"C:/bad.ttf#name"}}""", """{"Light":{"FontFamily":"A,B"}}""",
+                """{"Dark":{"Accent":"#zzzzzz"}}""", """{"Light":{"Background":"##123456"}}""",
+                """{"Shared":{"Foreground":"#123"}}""", """{"Dark":{"Accent":null}}""", """{"Shared":null}""", "null"
+            })
+            {
+                var json = "{\"SchemaVersion\":30,\"Ui\":{\"AnimationsEnabled\":false,\"Appearance\":" + appearance + "}}";
+                File.WriteAllText(backup, json);
+                File.WriteAllText(paths.SettingsFile, json);
+                Assert.Throws<InvalidDataException>(() => store.ReadBackup(backup), appearance);
+                Assert.Throws<InvalidDataException>(() => store.LoadStrict(), appearance);
+                Assert.Equal(json, File.ReadAllText(backup));
+                Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
+                var ui = store.Load().Ui;
+                Assert.False(ui.AnimationsEnabled);
+                Assert.Equal(new UiAppearanceProfile(), ui.Appearance.Shared);
+                Assert.Equal(new UiAppearanceProfile(), ui.Appearance.WithSeparateModes(true).For(true));
+                Assert.Equal(new UiAppearanceProfile(), ui.Appearance.WithSeparateModes(true).For(false));
+            }
+        });
+        Test("外观：严格读取保留可规整的颜色、旧版缺字段与本机缺失字体", () =>
+        {
+            using var dir = new FixtureDirectory();
+            var paths = new AppPaths(dir.FullName);
+            paths.EnsureCreated();
+            var store = new SettingsStore(paths, Protector);
+            File.WriteAllText(paths.SettingsFile, """{"SchemaVersion":29,"Ui":{"Theme":"midnight"}}""");
+            Assert.True(store.LoadStrict().Ui.Appearance.SeparateModes);
+            const string valid = """
+                {"SchemaVersion":30,"Ui":{"AppearanceMode":" LIGHT ","Appearance":{"SeparateModes":true,
+                    "Shared":{"FontFamily":"Microsoft YaHei UI","FontWeight":"regular","Accent":""},
+                    "Dark":null,"Light":{"FontSize":20,"FontWeight":"medium","Background":" #aBcDEF ",
+                        "Foreground":"012345","FontFamily":"Missing UI"}}}}
+                """;
+            File.WriteAllText(paths.SettingsFile, valid);
+            var ui = store.LoadStrict().Ui;
+            Assert.Equal("light", ui.AppearanceMode);
+            Assert.Equal(new UiAppearanceProfile(), ui.Appearance.For(true));
+            Assert.Equal(new UiAppearanceProfile { FontSize = 20, FontWeight = "medium", Background = "#ABCDEF",
+                Foreground = "#012345", FontFamily = "Missing UI" }, ui.Appearance.For(false));
+            Assert.Equal(ui.Appearance, store.ReadBackup(paths.SettingsFile).Ui.Appearance);
+            Assert.Equal(valid, File.ReadAllText(paths.SettingsFile));
+        });
+        Test("外观：非法模式严格拒绝，普通启动按默认深色加载", () =>
+        {
+            foreach (var mode in new[] { "\"sepia\"", "null" })
+            {
+                var json = "{\"SchemaVersion\":30,\"Ui\":{\"AppearanceMode\":" + mode + "}}";
+                Assert.Throws<InvalidDataException>(() => SettingsMigration.FromJson(json, Protector, rejectInvalidShortcuts: true));
+                Assert.Equal("dark", SettingsMigration.FromJson(json, Protector).Ui.AppearanceMode);
+            }
+        });
+        Test("外观：模式错型的普通启动保留同级偏好及有效档案，不隔离整份设置", () =>
+        {
+            using var dir = new FixtureDirectory();
+            var paths = new AppPaths(dir.FullName);
+            paths.EnsureCreated();
+            var store = new SettingsStore(paths, Protector);
+            const string json = """
+                {"SchemaVersion":30,"Ui":{"aPpearanceMode":[],"AnimationsEnabled":false,
+                    "Appearance":{"Shared":{"FontSize":17,"Accent":false}}}}
+                """;
+            File.WriteAllText(paths.SettingsFile, json);
+            Assert.Throws<JsonException>(() => store.LoadStrict());
+            var ui = store.Load().Ui;
+            Assert.False(ui.AnimationsEnabled);
+            Assert.Equal("dark", ui.AppearanceMode);
+            Assert.Equal(new UiAppearanceProfile { FontSize = 17 }, ui.Appearance.Shared);
+            Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
+        });
         Test("外观：深浅偏好与字体经备份、还原和重置，详情页和字幕值相互独立", () =>
         {
             var settings = SettingsMigration.NewDefaults();
