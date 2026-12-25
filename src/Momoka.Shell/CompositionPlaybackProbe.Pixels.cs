@@ -154,10 +154,11 @@ internal static partial class CompositionPlaybackProbe
     }
 
     // The settings page intentionally paints the theme's window color in its bottom and right gutters.
-    internal static async Task SaveSettingsScreenAsync(IntPtr handle, Microsoft.UI.Xaml.FrameworkElement root, string file)
+    internal static async Task SaveSettingsScreenAsync(IntPtr handle, Microsoft.UI.Xaml.FrameworkElement root, string file,
+        bool allowOwnedPopups = false)
     {
         var scale = root.XamlRoot.RasterizationScale;
-        var frame = CapturePixels(handle, validateEdges: false);
+        var frame = CapturePixels(handle, 0x0016110Cu, validateEdges: false, allowOwnedPopups);
         ProbeCaptureGuard.RequireSettingsFrame(frame.Bytes, frame.Width, frame.Height,
             (int)Math.Round(root.ActualWidth * scale), (int)Math.Round(root.ActualHeight * scale));
         await EncodeAsync(frame, file);

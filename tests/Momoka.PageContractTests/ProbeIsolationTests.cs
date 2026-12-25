@@ -63,6 +63,8 @@ internal static class ProbeIsolationTests
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
             Assert.Equal(listed.Length, listed.Distinct(StringComparer.Ordinal).Count(), "排除清单存在重复项");
+            var missing = expected.Except(listed, StringComparer.Ordinal).ToArray();
+            Assert.True(missing.Length == 0, $"精简构建遗漏了探针排除项：{string.Join("、", missing)}");
             Assert.Equal(string.Join('\n', expected), string.Join('\n', listed));
             foreach (var relative in listed)
                 Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
