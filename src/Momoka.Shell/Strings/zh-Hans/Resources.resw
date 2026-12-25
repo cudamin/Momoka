@@ -2363,9 +2363,9 @@
     <value>选择剧集组</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization1.Text" xml:space="preserve">
-    <value>按 MoviePilot 关联的媒体库统计；已下载但未入库、尚未播出的集也会计入未入库。</value>
+    <value>按 MoviePilot 关联的媒体库统计。未入库包括待入库和缺集，也可能包含未播出的集。</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.Header" xml:space="preserve">
+  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>显示范围</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization2.Content" xml:space="preserve">
@@ -2375,7 +2375,7 @@
     <value>已入库</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization4.Content" xml:space="preserve">
-    <value>缺集 / 未入库</value>
+    <value>未入库（含待入库）</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_SearchMediaEpisode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>搜索这一集的资源</value>
@@ -3103,8 +3103,8 @@
   <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Text" xml:space="preserve">
     <value>搜索字幕</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_PlayMediaLibraryItem.Content" xml:space="preserve">
-    <value>播放已入库</value>
+  <data name="MoviePilotSubscriptionPage_About.Text" xml:space="preserve">
+    <value>作品资料</value>
   </data>
   <data name="MoviePilotSubscriptionPage_PlaySubscriptionTrailer.Content" xml:space="preserve">
     <value>预告片</value>
@@ -3116,7 +3116,7 @@
     <value>更多</value>
   </data>
   <data name="MoviePilotSubscriptionPage_SeasonHead.Title" xml:space="preserve">
-    <value>季</value>
+    <value>季与剧集</value>
   </data>
   <data name="MoviePilotSubscriptionPage_Localization1.Title" xml:space="preserve">
     <value>演员阵容</value>
@@ -4106,4 +4106,13 @@
   <data name="MoviePilotSearchDialog_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>关闭搜索</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.PlaceholderText" xml:space="preserve"><value>输入片名</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>搜索 MoviePilot 字幕</value></data>
+  <data name="MoviePilotMediaSeasonsView_Pending.Content" xml:space="preserve">
+    <value>待入库</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_RefreshSeasonFiles.Content" xml:space="preserve">
+    <value>刷新文件统计</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_Missing.Content" xml:space="preserve">
+    <value>缺集</value>
+  </data>
 </root>

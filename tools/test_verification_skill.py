@@ -122,9 +122,155 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertRegex(drive, r"搜索资源.*搜索字幕.*取消.*选站.*菜单")
         self.assertRegex(limits, r"MP 订阅操作.*搜索页.*MP 订阅详情.*结束检查.*没有可播放")
         self.assertRegex(drive, r"封面右侧的入库徽标")
-        self.assertRegex(limits, r"`moviepilot-subscription-detail`.*封面在左.*右侧徽标.*顶边.*播放键.*底边.*刷新")
+        self.assertRegex(drive, r"搜索资源.*主操作.*文件统计.*展开.*筛选")
+        self.assertRegex(drive, r"拖动.*窗口.*中间帧.*detail-drag")
+        self.assertRegex(limits, r"`moviepilot-subscription-detail`.*封面在左.*右侧徽标.*顶边.*首个可播.*电影.*刷新")
+        self.assertIn("统计失败", limits)
+        self.assertIn("同一行", limits)
         self.assertRegex(limits, r"`moviepilot`.*零入库.*字幕")
         self.assertRegex(limits, r"(?:不|禁止|勿).*探针.*人工输入.*真实播放")
+
+    def test_subscription_guidance_distinguishes_files_account_and_playback(self) -> None:
+        detail = read(ROOT / "docs/MoviePilot订阅.md")
+        self.assertRegex(detail, r"分集剧照最大为 144×81 DIP.*订阅季.*不足 320 DIP.*图下")
+        self.assertRegex(detail, r"普通媒体详情单集入口不追加关键词.*自动筛集")
+        self.assertRegex(detail, r"订阅季中已播出的集.*搜索资源.*剧名 S0x E0x")
+        self.assertRegex(detail, r"订阅进度.*total_episode.*lack_episode.*入库")
+        self.assertRegex(detail, r"未入库.*待入库.*缺集.*未播出")
+        self.assertRegex(detail, r"统计无效.*电影.*零号.*不推断.*有效.*episodes.*订阅范围.*缺集")
+        self.assertRegex(detail, r"零入库.*搜索资源.*电影.*继续播放")
+        self.assertRegex(detail, r"统计失败.*重试.*写入")
+        self.assertRegex(detail, r"取消订阅.*最后一次.*入库.*更新时间")
+        for source in ("MediaDetailView.vue", "SubscribeFilesDialog.vue", "useMediaSubscribe.ts", "query.py"):
+            self.assertRegex(detail, rf"github\.com/jxxghp/MoviePilot(?:-Frontend)?/blob/[0-9a-f]{{40}}/[^ )]+/{re.escape(source)}#L\d+")
+        self.assertIn("moviepilot-subscription-detail", detail)
+        for path in ("架构总览", "前端一致性"):
+            text = read(ROOT / "docs" / f"{path}.md")
+            self.assertRegex(text, r"订阅详情.*搜索资源.*高对比度")
+        self.assertRegex(read(ROOT / "docs/后端能力矩阵.md"), r"订阅详情.*Emby.*Jellyfin.*当前账号.*可播放")
+
+    def test_subscription_action_labels_and_movie_changes(self) -> None:
+        detail = read(ROOT / "docs/MoviePilot订阅.md").split("## 订阅与详情", 1)[1].split("\n## ", 1)[0]
+        for pattern in (
+            r"首个可播集.*播放第 N 集.*继续第 N 集",
+            r"六个操作.*集号.*E1.*图标.*电影.*集号.*悬停.*读屏",
+            r"搜索资源.*预告片.*更多.*菜单.*次操作.*高亮",
+            r"电影.*取消订阅.*心形.*文字.*同色",
+            r"编辑器.*取消.*成功.*订阅按钮.*标记",
+            r"电影.*点击.*已完成.*只刷新.*相反操作",
+            r"正片.*父级.*队列.*原账号.*读取前.*用户状态.*权限版本.*切换账号.*重新匹配",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(re.search(pattern, detail), f"订阅详情缺少操作说明 {pattern}")
+
+    def test_movie_review_preserves_the_original_intent_and_account(self) -> None:
+        detail = read(ROOT / "docs/MoviePilot订阅.md").split("## 订阅与详情", 1)[1].split("\n## ", 1)[0]
+        for pattern in (
+            r"点击.*订阅编号.*洗版模式.*只刷新.*相反操作",
+            r"电影.*回执不明.*没有订阅编号.*核对后继续.*下载任务.*已核对，允许继续.*不重发",
+            r"重读.*解除.*电影.*当前订阅编号.*限制",
+            r"确认时没有编号.*新出现的编号.*单独核对",
+            r"取消确认.*离页.*切回原账号.*保留.*限制",
+            r"核对.*编号.*模式.*新记录.*取消已生效.*旧编号",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertTrue(re.search(pattern, detail), f"电影核对说明缺少 {pattern}")
+
+    def test_subscription_playback_permissions_and_season_scope(self) -> None:
+        guide = read(ROOT / "docs/MoviePilot订阅.md")
+        self.assertRegex(guide, r"电影.*缺少零号记录.*入库状态未知.*搜索资源")
+        detail = guide.split("## 订阅与详情", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(detail, r"播放权限.*离线.*虚拟.*入库.*可播.*连播队列")
+        self.assertRegex(detail, r"切换账号.*同一账号.*重新匹配")
+        files = guide.split("## 入库与缺集", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(files, r"剧集组.*季号.*同时匹配.*文件统计.*同号季")
+        self.assertRegex(files, r"start_episode.*total_episode.*季标题.*未入库.*待入库.*缺集")
+        self.assertRegex(files, r"电影.*零号.*待入库.*缺集.*筛选")
+        self.assertRegex(files, r"筛选.*不影响.*首个可播集")
+
+    def test_subscription_statistics_distinguish_empty_filter_from_missing_range(self) -> None:
+        files = read(ROOT / "docs/MoviePilot订阅.md").split("## 入库与缺集", 1)[1].split("\n## ", 1)[0]
+        self.assertRegex(files, r"本季订阅.*目标.*已入库.*当前账号可播")
+        self.assertRegex(files, r"筛选结果为空.*切回.*全部")
+        self.assertRegex(files, r"集数范围.*统计失败.*收起筛选.*连接有效.*刷新文件统计")
+
+    def test_subscription_file_sources_and_playback_fallback(self) -> None:
+        detail = read(ROOT / "docs/MoviePilot订阅.md")
+        files = detail.split("## 入库与缺集", 1)[1].split("\n## ", 1)[0]
+        upstream = ("https://github.com/jxxghp/MoviePilot/blob/"
+                    "e17fbc14a0406ae5c0848a1f644bd232ba4f56b2/app/chain/subscribe/query.py")
+        for symbol, lines in (("_append_subscribe_library_files", "L516-L541"),
+                              ("_append_subscribe_media_servers", "L615-L669")):
+            with self.subTest(source=symbol):
+                self.assertIn(f"[{symbol}]({upstream}#{lines})", files)
+        self.assertRegex(files, r"单集编号.*整部剧.*路径.*分属两条记录")
+        for document in ("MoviePilot订阅", "后端能力矩阵"):
+            with self.subTest(document=document):
+                evidence = next((line for line in read(ROOT / f"docs/{document}.md").splitlines()
+                                 if "itemid" in line and "默认组" in line), "")
+                self.assertRegex(evidence, r"电影.*默认组.*服务器类型.*当前连接一致.*当前账号.*itemid.*重新查询")
+                self.assertRegex(evidence, r"路径.*吻合.*季号.*集号")
+                self.assertRegex(evidence, r"非默认组.*唯一路径.*不.*itemid")
+
+    def test_subscription_facts_order_and_reading_surface(self) -> None:
+        for document in ("MoviePilot订阅", "前端一致性"):
+            with self.subTest(document=document):
+                facts = next((line for line in read(ROOT / f"docs/{document}.md").splitlines()
+                              if "960 DIP" in line and "资料卡" in line), "")
+                self.assertRegex(facts, r"正文可用宽度.*960 DIP.*右侧栏.*窄窗.*季与剧集.*资料卡.*演员阵容.*推荐.*电影.*正文开头")
+        surfaces = read(ROOT / "docs/前端一致性.md")
+        reading = next((line for line in surfaces.splitlines() if "订阅详情" in line and "EgWindowBrush" in line), "")
+        self.assertRegex(reading, r"窄窗.*EgWindowBrush.*亮部.*760 DIP.*921\.6 DIP.*剧照.*预告.*淡入")
+
+    def test_subscription_redesign_record_maps_evidence_to_rechecks(self) -> None:
+        branch = "codex/mp-subscription-design-27fe"
+        archive = ROOT / "docs/archive/progress"
+        notes = [section for path in (ROOT / "PROGRESS.md", *archive.glob("PROGRESS-*.md"))
+                 for section in re.split(r"(?m)^# ", read(path)) if branch in section]
+        note = next((item for item in notes if "scene-dark-1240-screen.png" in item), "")
+        self.assertTrue(note, "订阅详情的同素材对照和实际操作记录缺失")
+        for evidence in ("before/film", "review/options.png", "detail-drag.txt", "选季", "搜索字幕", "文件统计",
+                         "7429eec7", "jellyfin-fallback", "alignment-green", "menu-red", "editor-sync",
+                         "owner-test", "filters-b-SubscriptionIdentityTests.log", "349124dc", "fcb71e31",
+                         "header-moviepilot-", "forbidden-run.log", "queue-b-related", "验收报告.md"):
+            self.assertIn(evidence, note)
+        number = re.search(r"待交付批次第 (\d+) 条", note)
+        self.assertIsNotNone(number)
+        self.assertNotIn(number[1], ("304", "314"), "Plex 媒体库目录和浏览性能的批次号不能复用")
+        merge = next((item for item in notes if "mp-related4/summary.json" in item), "")
+        self.assertIn(f"待交付批次第 {number[1]} 条", merge)
+        for evidence in ("ca03b277", "40/43", "38/40", "6043/6059", "detail-drag.txt", "english-supplement-02.log"):
+            self.assertIn(evidence, merge)
+        entries = re.split(r"(?m)^### ", read(ROOT / "docs/待交付批次.md"))
+        matches = [item for item in entries if item.startswith(number[1] + ". ")]
+        self.assertEqual(1, len(matches), "进展引用的批次必须唯一")
+        entry = matches[0]
+        self.assertIn(branch, entry)
+        for change in ("7429eec7", "86df5aa6", "fcb71e31", "349124dc", "ca03b277"):
+            self.assertIn(change, entry)
+        self.assertIn("已合入本地 master", entry)
+        self.assertRegex(entry, r"mp-related4.*新增.*首页 MP 订阅库入口.*760 DIP.*截断.*保留原基线")
+        self.assertRegex(entry, r"真实拖窗.*中间帧.*英文整页.*宽窄双场景")
+        self.assertRegex(entry, r"-All -IncludeExternal.*自检隔离.*系统通知.*闸门 3")
+        suites = read(ROOT / "tools/regression-suites.json")
+        for suite in ("Momoka.SubscriptionIdentityTests", "Momoka.SubscriptionEditorTests", "Momoka.SearchLifetimeTests"):
+            self.assertIn(suite, entry)
+            self.assertIn(f'"{suite}"', suites)
+        commands = read(ROOT / "tests/Momoka.Tests/TestFixtureCommands.cs")
+        for command in ("moviepilot-subscription-page-state-fixture", "moviepilot-episode-group-playback-fixture",
+                        "moviepilot-subscription-fixture"):
+            self.assertIn(command, entry)
+            self.assertIn(f'"{command}"', commands)
+        sections = read(ROOT / "src/Momoka.Core/Infrastructure/ShellProbeSections.cs")
+        for section in ("moviepilot-subscription-detail", "detail-cards", "moviepilot-detail-delete"):
+            self.assertIn(section, entry)
+            self.assertIn(f'"{section}"', sections)
+        self.assertRegex(entry, r"零入库.*搜索资源.*电影.*继续播放")
+        self.assertRegex(entry, r"轮播.*TMDB.*超时")
+        self.assertRegex(entry, r"Jellyfin.*itemid.*路径.*非默认组")
+        self.assertRegex(entry, r"编辑器.*取消.*只刷新.*回执不明.*不重发")
+        self.assertRegex(entry, r"筛选结果为空.*全部.*统计失败.*刷新文件统计")
+        self.assertRegex(entry, r"中英文.*菜单.*高亮")
 
     def test_integrated_notice_recipes_distinguish_shortcut_and_material_scope(self) -> None:
         settings = read(FEATURES / "settings-search.md")

@@ -15,6 +15,7 @@ using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
 using Windows.UI;
+using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -73,6 +74,21 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         PaintBackdropFade();
         PrepareShowcase();
         PrepareActionAppearance();
+        WatchActionMenu(SearchSubscription, (MenuFlyout)SearchSubscription.Flyout);
+        PlayMediaLibraryItem.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            ApplyActionAppearance();
+            LayoutActions();
+        });
+        foreach (var button in new[] { SearchAniBt, PlaySubscriptionTrailer })
+            button.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => LayoutActions());
+        foreach (var label in new[] { PlayLabel, CompactPlayLabel, SubscribeText })
+            label.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => LayoutActions());
+        foreach (var button in new[] { SearchSubscription, SearchAniBt, PlaySubscriptionTrailer })
+        {
+            AutomationProperties.SetName(button, (string)button.Content);
+            ToolTipService.SetToolTip(button, button.Content);
+        }
         WatchTrailerPreferences();
         WatchShowcaseTheme();
         WatchAppearance();
@@ -153,25 +169,113 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         if (args.NewSize.Width > 0)
         {
             MediaViewModel.PageWidth = args.NewSize.Width;
-            // 窄窗给标题留足换行行距，避免两行大字挤在一起。
-            var compact = args.NewSize.Width < 504;
-            MediaTitle.FontSize = (double)Application.Current.Resources[compact ? "EgTitleFontSize" : "EgHeaderFontSize"];
-            MediaTitle.TextLineBounds = compact ? TextLineBounds.Full : TextLineBounds.Tight;
         }
         // 卡片与侧边栏／窗口边的间距按整扇窗口（含侧栏）判「窗口最宽」：2K 最大化 2560 时左右各 300。
         var fullWidth = XamlRoot?.Size.Width ?? 0;
         if (fullWidth > 0) MediaViewModel.FullWindowWidth = fullWidth;
+        LayoutHeading(MediaViewModel.PageWidth);
         ApplyMaterialAppearance();
         if (args.NewSize.Height > 0) MediaViewModel.Viewport = args.NewSize.Height;
     }
 
-    /// <summary>
-    /// 头部那一叠（封面、片名、操作）本来多高 —— 背景那张至少垫住它，否则头部下半截会落到
-    /// 图外面那段页底色上。量的是让开高度那一层里面这一叠，所以「让开多少」不会回头改这个数。
-    /// </summary>
+    // 只用视口和可见命令计算尺寸。海报按 2:3 缩放，长片名、统计换行都不改变图片的裁切。
+    private void LayoutHeading(double width)
+    {
+        if (width <= 0) return;
+        var room = Math.Max(0, width - 2 * MediaViewModel.HeaderPadding.Left);
+        const double summaryBreakpoint = 460;
+        var stacked = room < summaryBreakpoint;
+        var cover = Math.Round(Math.Clamp(width * 0.154, 98, 156));
+        DetailPoster.Width = cover;
+        DetailPoster.Height = cover * 1.5;
+        HeroGrid.ColumnSpacing = Math.Clamp(width / 46, 14, 26);
+        HeroGrid.Width = Math.Min(room, Math.Clamp(width * 0.49, 510, 840));
+        // 统计从整行移回右栏时，先与海报下沿对齐，再随可用宽度逐步收回空隙。
+        // 长标题仍由 Auto 行自行增高，不能用固定高度截掉来源链接。
+        HeroInfo.RowDefinitions[0].MinHeight = Math.Max(0, DetailPoster.Height - Math.Max(0, room - summaryBreakpoint));
+        // 左栏海报只参与一行测量，避免 ScrollViewer 的无限高度把跨行海报重复计入两行。
+        var host = stacked ? HeroGrid : HeroInfo;
+        if (!host.Children.Contains(SummaryMetrics))
+        {
+            (stacked ? HeroInfo : HeroGrid).Children.Remove(SummaryMetrics);
+            Grid.SetColumnSpan(SummaryMetrics, stacked ? 2 : 1);
+            host.Children.Add(SummaryMetrics);
+        }
+        var title = (double)Application.Current.Resources["EgHeaderFontSize"];
+        var floor = (double)Application.Current.Resources["EgTitleFontSize"];
+        MediaTitle.FontSize = Math.Round(Math.Clamp(width / 22, floor, title));
+        MediaTitle.LineHeight = Math.Round(MediaTitle.FontSize * 1.16);
+        // 纯媒体页没有订阅状态和统计。大海报旁还能容下第三行，不必提前截掉片名。
+        MediaTitle.MaxLines = _request is { Subscription: null } && cover >= 150 ? 3 : 2;
+        HeroContent.Spacing = Math.Clamp((width - 360) / 200 + 5, 5, 8);
+        LayoutActions();
+    }
+
+    // 文字由 WinUI 按当前字体、语言和系统缩放测量。只切换按钮的内容，保持命令、焦点和弹层锚点。
+    private readonly TextBlock _measureLabel = new();
+
+    private void LayoutActions()
+    {
+        var room = MediaViewModel.PageWidth - 2 * MediaViewModel.HeaderPadding.Left;
+        if (room <= 0) return;
+        var play = PlayMediaLibraryItem.Visibility == Visibility.Visible;
+        var cell = MoreActions.Width;
+        var free = room - cell * DetailActions.Children.Count(child => child.Visibility == Visibility.Visible)
+            - (play ? 2 : 1) * cell - PlayMediaLibraryItem.Margin.Right;
+        // 每颗先保留最小点击区，再计入图标、间隔、两侧内边距和文字多占的宽度。
+        double Extra(Button button, string label, double icons, double padding)
+        {
+            _measureLabel.Text = label;
+            _measureLabel.FontFamily = button.FontFamily;
+            _measureLabel.FontSize = button == PlayMediaLibraryItem ? PlayLabel.FontSize : button.FontSize;
+            _measureLabel.FontWeight = button.FontWeight;
+            _measureLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return Math.Max(0, Math.Ceiling(_measureLabel.DesiredSize.Width + icons + 2 * padding - cell));
+        }
+        bool Fit(Button button, string label, double icons, double padding)
+        {
+            if (button.Visibility != Visibility.Visible || string.IsNullOrEmpty(label)) return false;
+            var extra = Extra(button, label, icons, padding);
+            if (extra > free) return false;
+            free -= extra;
+            return true;
+        }
+
+        // 电影的心形是直接切换订阅。先为动词留位置，空间差一点时均匀收紧两颗按钮的内边距。
+        var movie = MediaViewModel.MovieSubscription is not null;
+        var inset = 0d;
+        if (movie && play)
+        {
+            var excess = Extra(PlayMediaLibraryItem, PlayLabel.Text, 23, 18) + Extra(ChooseSubscribeSeasons, SubscribeText.Text, 24, 14) - free;
+            if (excess is > 0 and <= 28) inset = Math.Ceiling(excess / 4);
+        }
+        var playPadding = 18 - inset;
+        var subscribePadding = 14 - inset;
+        var showPlay = Fit(PlayMediaLibraryItem, PlayLabel.Text, 23, playPadding);
+        var compact = !showPlay && Fit(PlayMediaLibraryItem, CompactPlayLabel.Text, 23, 8);
+        PlayLabel.Visibility = FactVisibility(showPlay);
+        CompactPlayLabel.Visibility = FactVisibility(compact);
+        PlayMediaLibraryItem.Padding = showPlay ? new Thickness(playPadding, 0, playPadding, 0) : compact ? new Thickness(8, 0, 8, 0) : default;
+        var showSubscribe = movie && Fit(ChooseSubscribeSeasons, SubscribeText.Text, 24, subscribePadding);
+        SetAction(SearchSubscription, Fit(SearchSubscription, (string)SearchSubscription.Content, 45, 14), "SearchSymbol", "EgSearchActionContent");
+        if (!movie) showSubscribe = Fit(ChooseSubscribeSeasons, SubscribeText.Text, 24, subscribePadding);
+        ChooseSubscribeSeasons.Padding = showSubscribe ? new Thickness(subscribePadding, 0, subscribePadding, 0) : default;
+        SubscribeText.Visibility = FactVisibility(showSubscribe);
+        SetAction(PlaySubscriptionTrailer, Fit(PlaySubscriptionTrailer, (string)PlaySubscriptionTrailer.Content, 24, 14), "TrailerSymbol", "EgTrailerActionContent");
+        SetAction(SearchAniBt, Fit(SearchAniBt, (string)SearchAniBt.Content, 24, 14), "SiteSymbol", "EgSiteSearchActionContent");
+    }
+
+    private void SetAction(Button button, bool showText, string symbol, string full)
+    {
+        var template = (DataTemplate)Resources[showText ? full : symbol];
+        if (ReferenceEquals(button.ContentTemplate, template)) return;
+        button.ContentTemplate = template;
+        button.Padding = showText ? new Thickness(14, 0, 14, 0) : default;
+    }
+
     private void OnHeroContentSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (args.NewSize.Height > 0) MediaViewModel.HeroBandHeight = args.NewSize.Height;
+        if (args.NewSize.Height > 0) MediaViewModel.HeroBandHeight = args.NewSize.Height + HeroBlock.Margin.Bottom;
     }
 
     private void LiftBackdrop()
@@ -195,11 +299,9 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     public static Visibility ReleaseCountryVisibility(string country) => FactVisibility(country.Length > 0);
     public static HorizontalAlignment FactAlignment(bool cloud, string country) => cloud || country.Length > 0
         ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-    public static Windows.Foundation.Rect StarClip(double fill) => new(0, 0, 16 * fill, 20);
-
     private void OnBodyRowSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        // 只认宽度：ApplyBodyLayout 会把资料卡在行 0／行 1 之间搬，正文高度跟着变；要是高度变化也回
+        // 只认宽度：ApplyBodyLayout 会调整资料卡的位置，正文高度跟着变；要是高度变化也回
         // 到这里，就成了「自己改版面 → 自己再算一遍」的回路，拖边框或切模式时能打成 LayoutCycle。
         if (args.NewSize.Width <= 0) return;
         if (!double.IsNaN(_bodyLayoutWidth) && Math.Abs(args.NewSize.Width - _bodyLayoutWidth) < 0.5) return;
@@ -212,22 +314,29 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     private void ApplyBodyLayout(double width)
     {
-        var side = width >= FactsSideBreakpoint;
-        // 宽版式：左列季与三段货架，右列评分与资料卡（同商店条目页「发现更多」那一格）。
-        // 并排不下时资料卡换到正文最上面，左列顺次下移 —— 评分仍紧接头部，不必滚到页尾才看得到。
-        Grid.SetColumn(BodyFlow, 0);
-        Grid.SetRow(BodyFlow, side ? 0 : 1);
+        var series = (_request?.Subscription?.Media ?? _request?.Media)?.Type == "电视剧";
+        var side = series && width >= FactsSideBreakpoint;
+        // 单列剧集页把同一份资料紧接在季区之后，不让三条推荐货架隔开订阅摘要。
+        // Attach 时页面还没进可视树，Parent 可能为空。只移动资料卡，选季、剧集和货架保留原实例。
+        var inline = series && !side;
+        if (inline != BodyFlow.Children.Contains(HeroFacts))
+        {
+            var source = inline ? BodyRow.Children : BodyFlow.Children;
+            source.Remove(HeroFacts);
+            if (inline) BodyFlow.Children.Insert(1, HeroFacts);
+            else BodyRow.Children.Add(HeroFacts);
+        }
+        Grid.SetRow(BodyFlow, series ? 0 : 1);
         Grid.SetColumn(HeroFacts, side ? 1 : 0);
-        Grid.SetRow(HeroFacts, 0);
         FactsColumn.Width = side ? new GridLength(FactsSideWidth) : new GridLength(0);
         // 窄窗右列宽 0 时列间距也跟着归零：留 24 的话左列会比改动前窄一截，600 宽下的集行会被挤到换行。
         BodyRow.ColumnSpacing = side ? FactsColumnSpacing : 0;
-        BodyRow.RowSpacing = side ? 0 : 8;
+        BodyRow.RowSpacing = series ? 0 : MediaViewModel.BodySheetSpacing;
         MediaViewModel.WideLayout = side;
     }
 
-    public static Brush SubscribeBrush(bool fullySubscribed) =>
-        (Brush)Application.Current.Resources[fullySubscribed ? "EgDangerBrush" : "EgWarningBrush"];
+    public static Brush SubscribeBrush(bool fullySubscribed, Visibility seasons) =>
+        (Brush)Application.Current.Resources[fullySubscribed && seasons == Visibility.Visible ? "EgDangerBrush" : "EgTextBrush"];
 
     /// <summary>
     /// 设置 → 详情页外观里那条「显示模式」改了：这一页和电影／剧／季详情页一样当场跟上，不要求重开页面。
@@ -287,6 +396,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     internal void Attach(MoviePilotSubscriptionRequest request)
     {
         _posterArrival ??= CreatePosterArrival();
+        CloseTrailerMenu();
         _pageLifetime?.Cancel(); _pageLifetime?.Dispose(); _pageLifetime = new();
         _request = request;
         MediaViewModel.PropertyChanged -= OnShowcaseChanged;
@@ -294,6 +404,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         var media = request.Subscription?.Media ?? request.Media;
         if (media is null) return;
         if (request.Subscription is not null) ViewModel.Attach(request.Service, request.Subscription);
+        else ViewModel.Cancel();
         ViewModel.AttachPlayback(request.PlaybackScope, request.Play);
         ViewModel.AttachSearch(request.OpenResourceSearch);
         ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
@@ -313,6 +424,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         Bindings.Update();
         // 尺寸没变时 SizeChanged 不会再发一次，这里按当前实际宽度补算一遍。尚未排版时读到 0，
         // 随后的 SizeChanged 会把它纠正过来。
+        LayoutHeading(MediaViewModel.PageWidth);
         ApplyBodyLayout(BodyRow.ActualWidth);
         _bodyLayoutWidth = BodyRow.ActualWidth > 0 ? BodyRow.ActualWidth : double.NaN;
         ApplyMaterialAppearance();
@@ -348,10 +460,13 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     {
         var menu = MoviePilotMenuBrand.CreateDetailMenu();
         MoviePilotSubscriptionMenu.Watch(menu, _request?.Service);
-        var manage = ViewModel.CanWriteSelected;
+        var reviewMovie = MovieNeedsReview;
+        var manage = !reviewMovie && ViewModel.CanWriteSelected;
+        if (reviewMovie)
+            Add("核对后继续", "\uE946", MediaViewModel.CanInteract, (_, _) => { _ = ReviewMovieAsync(); });
         if (SubscriptionVisibility == Visibility.Visible)
         {
-            if (ViewModel.Selected is { } selected && ViewModel.NeedsReview(selected))
+            if (!reviewMovie && ViewModel.Selected is { } selected && ViewModel.NeedsReview(selected))
                 Add("核对后继续", "\uE946", ViewModel.CanManage, OnReviewSubscription);
             Add(ViewModel.DetailPauseLabel, ViewModel.DetailPaused ? "\uE768" : "\uE769", manage, OnTogglePause);
             Add("重置订阅", "\uE777", manage, OnReset);
@@ -369,7 +484,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
         void Add(string text, string glyph, bool enabled, RoutedEventHandler handler)
         {
-            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+            var item = new MenuFlyoutItem { Text = Localization.UiText.Translate(text), Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
             // 句柄跟封面更多键上那一份同一个写法：这两处从前共用 Fill，摊平之后各自建项，读屏名不能跟着丢。
             AutomationProperties.SetAutomationId(item, "Subscription" + text);
             MoviePilotMenuBrand.Apply(item);
@@ -382,7 +497,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     {
         if (sender is not Button anchor) return;
         var menu = BuildMoreMenu();
-        // 操作排换行后，「更多」可能落到左沿，按实际位置朝有空间的一边展开。
+        WatchActionMenu(anchor, menu);
+        // 按实际位置朝有空间的一边展开。
         var center = anchor.TransformToVisual(this).TransformPoint(default).X + anchor.ActualWidth / 2;
         menu.Placement = center < ActualWidth / 2 ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight;
         menu.ShowAt(anchor);
@@ -394,11 +510,21 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     private void OnOpenFilesSection(object sender, RoutedEventArgs args) => OpenFilesSection();
 
-    private void OnEdit(object sender, RoutedEventArgs args)
+    private void OnEdit(object sender, RoutedEventArgs args) => _ = EditSubscriptionAsync();
+
+    private async Task EditSubscriptionAsync()
     {
-        if (ViewModel.Selected is { } card)
-            _ = ViewModel.EditAsync(card,
-                (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, _request?.Service, save, remove));
+        if (_request is not { } request || !ViewModel.CanWriteSelected || ViewModel.Selected is not { } card) return;
+        bool IsCurrent() => ReferenceEquals(_request, request) && request.Service.Available && ViewModel.Owns(card);
+        try
+        {
+            await ViewModel.EditAsync(card,
+                (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, request.Service, save, remove));
+            // 编辑器的删除也会关闭窗口。只有收到明确的删除回执后，才与菜单取消共用同一条状态刷新路径。
+            if (ViewModel.Deleted && IsCurrent()) await RefreshSubscriptionStateAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { if (IsCurrent()) MediaViewModel.OperationFailed(error); }
     }
 
     /// <summary>「更多」菜单的「搜索」：立即搜这条订阅（服务端动作，可能自动加入下载，有确认）。
@@ -413,6 +539,10 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     {
         _ = ManageSubscriptionAsync(MoviePilotSubscriptionAction.Delete);
     }
+
+    private Task<bool> ConfirmMovieReviewAsync(string title, string message, string primary) => _request is { } request
+        ? ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service))(title, message, primary)
+        : Task.FromResult(false);
 
     private void OnReviewSubscription(object sender, RoutedEventArgs args)
     {
@@ -510,7 +640,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     {
         _posterArrival?.Dispose();
         _posterArrival = null;
-        _trailerMenu?.Hide();
+        CloseTrailerMenu();
         StopStoreTrailer();
         StoreTrailer.ClearFailure();
         _storeAmbientBrush.Clear();

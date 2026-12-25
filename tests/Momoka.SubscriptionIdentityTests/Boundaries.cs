@@ -6,8 +6,15 @@ namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
     public sealed class SizeChangedEventArgs : EventArgs { public (double Width, double Height) NewSize { get; set; } }
+    public readonly record struct Thickness(double Left, double Top, double Right, double Bottom);
     public class FrameworkElement
     {
+        public Visibility Visibility { get; set; }
+        public Thickness Margin { get; set; }
+        internal int Row { get; set; }
+        internal int Column { get; set; }
+        internal int ColumnSpan { get; set; } = 1;
+        public void UpdateLayout() { }
         public object? Tag { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
@@ -17,7 +24,12 @@ namespace Microsoft.UI.Xaml
         public void StartBringIntoView() { }
         public void StartBringIntoView(BringIntoViewOptions options) { }
     }
-    public sealed class BringIntoViewOptions { public bool AnimationDesired { get; set; } }
+    public sealed class BringIntoViewOptions
+    {
+        public bool AnimationDesired { get; set; }
+        public double VerticalAlignmentRatio { get; set; }
+        public double VerticalOffset { get; set; }
+    }
     public sealed class Application { public static Application? Current => null; public Dictionary<string, object> Resources { get; } = []; }
 }
 namespace Microsoft.UI.Dispatching
@@ -33,7 +45,16 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
     public class UserControl : Microsoft.UI.Xaml.FrameworkElement;
-    public class Grid : Microsoft.UI.Xaml.FrameworkElement { public List<object> Children { get; } = []; }
+    public class StackPanel : FrameworkElement;
+    public class Grid : FrameworkElement
+    {
+        public List<FrameworkElement> Children { get; } = [];
+        public double RowSpacing { get; set; }
+        public static int GetRow(FrameworkElement element) => element.Row;
+        public static void SetRow(FrameworkElement element, int value) => element.Row = value;
+        public static void SetColumn(FrameworkElement element, int value) => element.Column = value;
+        public static void SetColumnSpan(FrameworkElement element, int value) => element.ColumnSpan = value;
+    }
     public class Border : Microsoft.UI.Xaml.FrameworkElement;
     public class ComboBox : Microsoft.UI.Xaml.FrameworkElement { public int SelectedIndex { get; set; } }
     public class SelectionChangedEventArgs : EventArgs;
@@ -79,5 +100,10 @@ namespace Momoka.Shell.Views
         private InertBindings Bindings { get; } = new();
         private Microsoft.UI.Xaml.Controls.ItemsRepeater MediaSeasonList { get; } = new();
         private void InitializeComponent() { }
+        internal void ResizeFileRow(Microsoft.UI.Xaml.Controls.Grid grid, double width)
+        {
+            grid.ActualWidth = width;
+            OnFilesEpisodeSizeChanged(grid, new Microsoft.UI.Xaml.SizeChangedEventArgs { NewSize = (width, 0) });
+        }
     }
 }
