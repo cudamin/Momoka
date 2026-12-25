@@ -204,9 +204,17 @@ internal static class ThemeTests
                 Assert.Equal(expected.Foreground, theme.Colors.Text.ToRgbHex());
             }
         });
+        Test("外观：偏亮深色卡片上的状态图标和辅助说明保持可读", () =>
+        {
+            var theme = AppearancePalette.Compose(new() { Background = "#484848" }, true);
+            var c = theme.Colors;
+            Ratio(theme, "危险色", c.Danger, c.Surface, 3);
+            Ratio(theme, "信息色", c.Info, c.Surface, 3);
+            Ratio(theme, "实色卡片说明", c.TextDim, c.SurfaceAlt, 4.5);
+        });
         Test("外观：极端颜色与跨模式共用不产生看不清的正文、次要文字、选中态或按钮", () =>
         {
-            string[] colors = ["#000000", "#FFFFFF", "#777777", "#123456", "#808080", "#FF0088", "#0033FF", "#FFEE00", "#00FF3C"];
+            string[] colors = ["#000000", "#FFFFFF", "#777777", "#484848", "#FEFEFE", "#010101", "#123456", "#808080", "#FF0088", "#0033FF", "#FFEE00", "#00FF3C"];
             foreach (var dark in new[] { true, false })
                 foreach (var background in colors)
                     foreach (var accent in colors)
@@ -215,14 +223,22 @@ internal static class ThemeTests
                         var theme = AppearancePalette.Compose(profile, dark);
                         var c = theme.Colors;
                         Assert.Equal(background, profile.Background);
-                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt, c.SurfaceElevated, c.AccentSoft })
+                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt, c.SurfaceElevated, c.AccentSoft, c.InfoSoft, c.WarningSoft })
                             Ratio(theme, "主要文字", c.Text, surface, 4.5);
-                        foreach (var surface in new[] { c.Window, c.Surface })
+                        foreach (var surface in new[] { c.Window, c.Surface, c.SurfaceAlt })
                         {
                             Ratio(theme, "辅助说明", c.TextDim, surface, 4.5);
                             Ratio(theme, "淡字", c.TextFaint, surface, 3);
                             Ratio(theme, "强调标记", c.Accent, surface, 3);
+                            Ratio(theme, "信息", c.Info, surface, 3);
+                            Ratio(theme, "警告", c.Warning, surface, 3);
+                            Ratio(theme, "危险", c.Danger, surface, 3);
                         }
+                        Assert.True(c.Window != c.Surface && c.Surface != c.SurfaceAlt, $"{background} 面板层级消失");
+                        Assert.True(c.Accent != c.AccentHover && c.Accent != c.AccentPressed && c.AccentHover != c.AccentPressed,
+                            $"{accent} 强调按钮的悬停、按下和普通状态同色");
+                        Ratio(theme, "提示图标", c.Info, c.InfoSoft, 3);
+                        Ratio(theme, "警告图标", c.Warning, c.WarningSoft, 3);
                         Ratio(theme, "选中按钮", c.TextOnAccent, c.Accent, 4.5);
                         Ratio(theme, "悬停按钮", c.TextOnAccent, c.AccentHover, 4);
                         Ratio(theme, "按下按钮", c.TextOnAccent, c.AccentPressed, 4);

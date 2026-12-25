@@ -38,25 +38,44 @@ public static class AppearancePalette
             color => dark ? color.Luminance <= 0.07 : color.Luminance >= 0.70);
         var original = window == basis.Colors.Window;
         var surface = original ? basis.Colors.Surface : window.Mix(White, dark ? 0.045 : 0.65);
+        // 纯白或接近白色时无法继续提亮卡面，向内收一档，保留面和次面之间的差异。
+        if (!dark && window.Luminance > 0.96) surface = window.Mix(Black, 0.025);
         var alt = original ? basis.Colors.SurfaceAlt : window.Mix(ink, dark ? 0.09 : 0.05);
         var accent = Adjust(Read(values.Accent, colors.Accent), ink, color =>
             Contrast(color, window, surface, alt) >= 3.0);
+        var softAmount = dark ? 0.16 : 0.12;
+        ThemeColor Status(ThemeColor tone) => Adjust(tone, ink, color =>
+            Contrast(color, window, surface, alt, window.Mix(color, softAmount)) >= 3);
+        var danger = Adjust(colors.Danger, ink, color => Contrast(color, window, surface, alt) >= 3);
+        var info = Status(colors.Info);
+        var warning = Status(colors.Warning);
         var foreground = Adjust(Read(values.Foreground, colors.Text), ink, color =>
-            Contrast(color, window, surface, alt, surface.Mix(ink, 0.05), window.Mix(accent, dark ? 0.16 : 0.12)) >= 4.5);
+            Contrast(color, window, surface, alt, surface.Mix(ink, 0.05), window.Mix(accent, softAmount),
+                window.Mix(info, softAmount), window.Mix(warning, softAmount)) >= 4.5);
         var theme = UiThemes.Make(basis.Id, basis.Name, basis.Note, dark, window.ToRgbHex(), surface.ToRgbHex(),
-            alt.ToRgbHex(), foreground.ToRgbHex(), accent.ToRgbHex());
+            alt.ToRgbHex(), foreground.ToRgbHex(), accent.ToRgbHex(), danger.ToRgbHex(), warning.ToRgbHex(), info.ToRgbHex());
         var result = theme.Colors;
         var onAccent = ThemeColor.Contrast(result.TextOnAccent, accent) >= 4.5 ? result.TextOnAccent
             : ThemeColor.Contrast(Black, accent) > ThemeColor.Contrast(White, accent) ? Black : White;
+        // 靠近纯黑、纯白时悬停和按下不能沿同一方向继续加深或提亮。
+        var hover = Adjust(result.AccentHover, accent, color => ThemeColor.Contrast(color, onAccent) >= 4);
+        var pressed = Adjust(result.AccentPressed, accent, color => ThemeColor.Contrast(color, onAccent) >= 4);
+        if (hover == accent || pressed == accent || hover == pressed)
+        {
+            var direction = accent.Luminance < 0.02 ? White : accent.Luminance > 0.9 ? Black
+                : onAccent.Luminance > accent.Luminance ? Black : White;
+            hover = accent.Mix(direction, 0.08);
+            pressed = accent.Mix(direction, 0.16);
+        }
         return theme with
         {
             Colors = result with
             {
-                TextDim = Adjust(result.TextDim, ink, color => Contrast(color, surface, window) >= 4.5),
-                TextFaint = Adjust(result.TextFaint, ink, color => Contrast(color, surface, window) >= 3),
+                TextDim = Adjust(result.TextDim, ink, color => Contrast(color, surface, window, alt) >= 4.5),
+                TextFaint = Adjust(result.TextFaint, ink, color => Contrast(color, surface, window, alt) >= 3),
                 TextOnAccent = onAccent,
-                AccentHover = Adjust(result.AccentHover, accent, color => ThemeColor.Contrast(color, onAccent) >= 4),
-                AccentPressed = Adjust(result.AccentPressed, accent, color => ThemeColor.Contrast(color, onAccent) >= 4)
+                AccentHover = hover,
+                AccentPressed = pressed
             }
         };
     }
