@@ -11,10 +11,18 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
     private string SortDirectionGroup => $"mp-resource-direction-{_sortGroup}";
     private string SortFieldGroup => $"mp-resource-field-{_sortGroup}";
     public MoviePilotResourceBrowserViewModel ViewModel { get; private set; } = new();
+    private readonly List<MoviePilotResourceFacetPicker> _shortcuts = [];
+    private readonly List<(double Width, double Height)> _shortcutSizes = [];
 
     public MoviePilotResourceBrowser()
     {
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            ViewModel.PropertyChanged += OnFilterChanged;
+            MeasureShortcuts();
+        };
+        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnFilterChanged;
         // 与媒体库卡片墙一致，换列时用左上角的卡片定位，避免同排末项把视口带走。
         ResourceList.RegisterPropertyChangedCallback(ItemsView.ScrollViewProperty, static (sender, _) =>
         {
@@ -22,10 +30,65 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         });
     }
 
+    private void OnBrowserSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_shortcutSizes.Count == 0) MeasureShortcuts();
+        else UpdateShortcuts();
+    }
+
+    private void OnShortcutSizeChanged(object sender, SizeChangedEventArgs args) => MeasureShortcuts();
+
+    private void OnFilterChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        // 九组候选全部同步后再测一次，避免依次移除或插入分组时关闭仍能容纳的下拉。
+        if (args.PropertyName == nameof(ViewModel.CountText)) MeasureShortcuts();
+    }
+
+    private void MeasureShortcuts()
+    {
+        _shortcuts.Clear();
+        _shortcutSizes.Clear();
+        if (!IsLoaded || !ViewModel.HasResults || FilterToolbar.ActualWidth <= 0) return;
+        // 为本批可能出现的最长计数和清除键留位。缩放窗口时复用这些尺寸，不在每帧创建文字控件。
+        var space = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        ResetFilters.Measure(space);
+        ResultCountBadge.Measure(space);
+        var count = new TextBlock { Style = ResultCountLabel.Style, FontWeight = ResultCountLabel.FontWeight, Text = ViewModel.WidestFilteredCountText };
+        count.Measure(space);
+        var extra = Math.Max(0, count.DesiredSize.Width - ResultCountLabel.DesiredSize.Width);
+        _shortcutSizes.Add((ResultCountBadge.DesiredSize.Width + extra, ResultCountBadge.DesiredSize.Height));
+        _shortcutSizes.Add((SortOrder.DesiredSize.Width, SortOrder.DesiredSize.Height));
+        var caption = new TextBlock { Style = (Style)Application.Current.Resources["EgCaptionStyle"] };
+        foreach (var picker in FilterToolbar.Children.OfType<MoviePilotResourceFacetPicker>())
+        {
+            if (picker.Facet.Visibility != Visibility.Visible) continue;
+            _shortcuts.Add(picker);
+            _shortcutSizes.Add(picker.MeasureShortcut(space, caption));
+        }
+        _shortcutSizes.Add((FilterExpander.DesiredSize.Width, FilterExpander.DesiredSize.Height));
+        _shortcutSizes.Add((ResetFilters.DesiredSize.Width, ResetFilters.DesiredSize.Height));
+        UpdateShortcuts();
+    }
+
+    private void UpdateShortcuts()
+    {
+        var width = FilterToolbar.ActualWidth;
+        if (width <= 0 || ActualHeight <= 0 || _shortcuts.Count == 0) return;
+        var height = ActualHeight - (FilterHeader.ActualHeight - FilterToolbar.ActualHeight + FilterHeader.Margin.Bottom)
+            - (SelectedFilters.MaxHeight + SelectedFilters.Margin.Bottom);
+        var cardHeight = ((UniformGridLayout)ResourceList.Layout).MinItemHeight;
+        var limit = MoviePilotResourceBrowserViewModel.ShortcutLimit(_shortcutSizes, width, height, FilterToolbar.Spacing, FilterToolbar.RowSpacing, cardHeight);
+        for (var i = 0; i < _shortcuts.Count; i++)
+            if (_shortcuts[i].SetCompact(i >= limit)) FilterExpander.Focus(FocusState.Keyboard);
+    }
+
     internal void Attach(MoviePilotResourceBrowserViewModel viewModel)
     {
+        ViewModel.PropertyChanged -= OnFilterChanged;
         ViewModel = viewModel;
+        if (IsLoaded) ViewModel.PropertyChanged += OnFilterChanged;
         Bindings.Update();
+        MeasureShortcuts();
     }
 
     private double MeasureRowHeight(IReadOnlyList<MoviePilotResourceRow> rows)

@@ -23,6 +23,7 @@ internal static class ResourceFilterCardTests
                 UiText.Language = UiLanguages.Chinese;
                 var vm = Browser();
                 Assert.Equal("4 个资源", vm.CountText);
+                Assert.Equal("3 / 4 个资源", vm.WidestFilteredCountText);
                 var updates = new List<string>();
                 vm.PropertyChanged += (_, args) =>
                 {
@@ -36,10 +37,20 @@ internal static class ResourceFilterCardTests
 
                 UiText.Language = UiLanguages.English;
                 Assert.Equal("4 resources", vm.CountText);
+                Assert.Equal("3 / 4 resources", vm.WidestFilteredCountText);
                 vm.Text = "Chinese";
                 Assert.Equal("1 / 4 resources", vm.CountText);
                 vm.SetResults([vm.Rows.Single()]);
                 Assert.Equal("1 resource", vm.CountText);
+                Assert.Equal("0 / 1 resources", vm.WidestFilteredCountText);
+                vm.SetResults(Enumerable.Range(1, 20).Select(i => Row(Season($"第 {i} 集", $"S{i:00}", i))));
+                Assert.Equal("19 / 20 resources", vm.WidestFilteredCountText);
+                Assert.Equal("季 · 20", vm.SeasonFacet.WidestSummary);
+                Assert.Equal("季", vm.SeasonFacet.Summary);
+                vm.SeasonFacet.SelectAllCommand.Execute(null);
+                Assert.Equal(vm.SeasonFacet.WidestSummary, vm.SeasonFacet.Summary);
+                vm.ResetCommand.Execute(null);
+                Assert.Equal("季", vm.SeasonFacet.Summary);
             }
             finally { UiText.Language = previousLanguage; }
         });
@@ -422,11 +433,77 @@ internal static class ResourceFilterCardTests
             Assert.False(styles.Descendants().Any(node => node.Name.LocalName == "SolidColorBrush"));
             Assert.False(styles.Descendants().Attributes().Any(attribute => attribute.Name.LocalName == "HighContrastAdjustment"));
         });
+        Test("资源快捷筛选：实测宽度决定收起，短窗留给结果的高度不被第三排挤掉", () =>
+        {
+            // 20 个结果中选中一条，含九组已选条件。计数比季或源宽，不能按等宽列估算。
+            (double Width, double Height)[] boxes = [(122, 28), (98, 32), (100, 30), (88, 30), (88, 30),
+                (100, 30), (124, 30), (124, 30), (100, 30), (112, 30), (112, 30), (86, 30), (78, 30)];
+            int Limit(double width, double height = 251, double cardHeight = 184) =>
+                MoviePilotResourceBrowserViewModel.ShortcutLimit(boxes, width, height, 6, 6, cardHeight);
+            Assert.Equal(1, Limit(532, 263, 376), "只能容纳部分正文时保留原有一排中的站点");
+            Assert.Equal(1, Limit(532, 443, 376));
+            Assert.Equal(5, Limit(532, 444, 376), "两排和一张完整长卡");
+            Assert.Equal(9, Limit(532, 480, 376));
+            Assert.Equal(1, Limit(325, 263), "393 宽时再加两项会挤出第三行");
+            Assert.Equal(0, Limit(507));
+            Assert.Equal(1, Limit(507.5), "沿用 WrapLayout 的半像素容差");
+            Assert.Equal(1, Limit(508));
+            Assert.Equal(1, Limit(532), "单排保留站点和所有固定操作");
+            Assert.Equal(1, Limit(601));
+            Assert.Equal(2, Limit(602));
+            Assert.Equal(2, Limit(603));
+            Assert.Equal(5, Limit(532, 252), "还有一排时补齐快捷分组");
+            Assert.Equal(5, Limit(532, 263));
+            Assert.Equal(5, Limit(532, 287));
+            Assert.Equal(8, Limit(755, 263));
+            Assert.Equal(9, Limit(756, 263));
+            Assert.Equal(9, Limit(757, 263));
+            Assert.Equal(9, Limit(972, 263));
+            Assert.Equal(9, Limit(532, 288), "刚好容下三排和一张短卡");
+            Assert.Equal(9, Limit(532, 289));
+            Assert.Equal(9, Limit(292, 583), "窄而高时仍能完整展开");
+            Assert.Equal(2, MoviePilotResourceBrowserViewModel.ShortcutLimit(
+                [boxes[0], boxes[1], boxes[6], boxes[10], boxes[^2], boxes[^1]], 360, 263, 6, 6, 184),
+                "缺少其他字段时只计算有内容的两组");
+            Assert.Equal(0, MoviePilotResourceBrowserViewModel.ShortcutLimit(
+                [boxes[0], boxes[1], boxes[^2], boxes[^1]], 325, 120, 6, 6, 184));
+            // 同批可到 19 / 20 个资源、季 · 20。按最宽字样预留，允许逐排恢复，不能一次挤入两排。
+            boxes[0] = (129, 28);
+            boxes[3] = (95, 30);
+            Assert.Equal(1, Limit(532, 263, 376));
+            Assert.Equal(5, Limit(535, 444, 376));
+            Assert.Equal(6, Limit(536, 444, 376));
+            Assert.Equal(8, Limit(769, 444, 376));
+            Assert.Equal(9, Limit(770, 444, 376));
+            Assert.Equal(5, Limit(532, 479, 376));
+            Assert.Equal(9, Limit(532, 480, 376));
+            // 对每个换行位置复用实际排版算法核验，宽度极限处也不能把操作挤进结果区。
+            foreach (var height in new[] { 252, 263, 287, 288, 324, 360, 396 })
+                for (var width = 292; width <= 1000; width++)
+                {
+                    var limit = Limit(width, height);
+                    var visible = boxes.Take(2 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                    var layout = WrapLayout.Place(visible, width, 6, 6);
+                    Assert.True(layout.Height + MoviePilotResourceBrowserViewModel.CompactCardHeight <= height);
+                    if (limit == 9) continue;
+                    var more = boxes.Take(3 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                    Assert.True(WrapLayout.Place(more, width, 6, 6).Height + MoviePilotResourceBrowserViewModel.CompactCardHeight > height);
+                }
+        });
         Test("资源已选标签：柔和主题边线、独立X/UIA/Command，扩展单选标签", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var active = Named(xml, "ActiveFilters");
             Assert.Equal("{x:Bind ViewModel.ActiveChoices, Mode=OneWay}", active.Attribute("ItemsSource")?.Value);
+            var viewport = Named(xml, "SelectedFilters");
+            Assert.Equal("ScrollViewer", viewport.Name.LocalName);
+            Assert.True(ReferenceEquals(viewport, active.Parent));
+            Assert.Equal("74", viewport.Attribute("MaxHeight")?.Value);
+            Assert.Equal("Auto", viewport.Attribute("VerticalScrollBarVisibility")?.Value);
+            Assert.Equal("Disabled", viewport.Attribute("HorizontalScrollMode")?.Value);
+            Assert.Equal("Disabled", viewport.Attribute("HorizontalScrollBarVisibility")?.Value);
+            Assert.Equal("{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}", viewport.Attribute("Visibility")?.Value);
+            Assert.False(Named(xml, "ResourceList").Ancestors().Contains(viewport), "滚动已选条件不能卷走结果列表");
             var tag = Named(xml, "ActiveFilterTag");
             Assert.Equal("{ThemeResource EgAccentSoftBrush}", tag.Attribute("Background")?.Value);
             Assert.Equal("{ThemeResource EgAccentMutedBrush}", tag.Attribute("BorderBrush")?.Value);
@@ -438,6 +515,7 @@ internal static class ResourceFilterCardTests
             Assert.Null(remove.Attribute("Content"), "标签不是可误触的整颗移除按钮");
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
+            Assert.Equal("0", remove.Attribute("FocusVisualMargin")?.Value);
         });
         Test("资源卡按 MoviePilot 的顺序读取副标题，原始描述与下载正文保持不变", () =>
         {
@@ -657,16 +735,17 @@ internal static class ResourceFilterCardTests
         {
             string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
             var guide = Read("docs/MoviePilot订阅.md");
-            foreach (var text in new[] { "meta_info.subtitle", "torrent_info.description", "WEB-DL DV", "HDR10", "悬停查看原文" })
+            foreach (var text in new[] { "meta_info.subtitle", "torrent_info.description", "WEB-DL DV", "HDR10", "悬停查看原文", "收起快捷入口", "已选条件可独立滚动" })
                 Assert.Contains(text, guide);
             var styles = Read("docs/前端一致性.md");
             Assert.Contains("MoviePilotResourceBrowser", styles);
             Assert.Contains("AccentTextFillColorPrimaryBrush", styles);
+            Assert.Contains("焦点回到综合筛选", styles);
             var runner = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
             Assert.Contains("? ShellProbeSections.MoviePilotResources : ShellProbeSections.Search", runner);
             var evidence = Read("docs/开发与验证.md");
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs");
-            foreach (var file in new[] { "search-release-", "search-stress-", "search-grid-frame-" })
+            foreach (var file in new[] { "search-release-", "search-stress-", "search-grid-frame-", "search-filters-", "search-filters-frame-", "search-filters.txt", "search-exact.txt" })
             {
                 Assert.Contains(file, evidence);
                 Assert.Contains(file, probe);

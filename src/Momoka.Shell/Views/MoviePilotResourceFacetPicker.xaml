@@ -56,7 +56,7 @@
         <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="{x:Bind Facet.Glyph, Mode=OneWay}"
                 Foreground="{ThemeResource EgAccentBrush}" />
-            <TextBlock Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
+            <TextBlock x:Name="FacetSummary" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
                 Text="{x:Bind Facet.Summary, Mode=OneWay}" />
         </StackPanel>
         <DropDownButton.Flyout>

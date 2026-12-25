@@ -228,6 +228,15 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task CaptureResourceReflowAsync(ItemsView list)
     {
+        var widths = new[] { 548, 547, 546, 545, 544, 543, 542, 541, 540, 539, 540, 544, 548 };
+        await CaptureResourceFramesAsync(list, "search-grid-frame-", widths.Select(width => (width, 880)));
+        Require(ResourceCardLabels(FirstResourceCard(list)).Any(label => label.Text == "S01E31"),
+            "快速跨列返回后丢失滚动锚点");
+    }
+
+    private async Task CaptureResourceFramesAsync(FrameworkElement root, string prefix, IEnumerable<(int Width, int Height)> sizes,
+        Action? check = null)
+    {
         var window = _window!;
         var topMost = window.TopMost;
         var frames = new List<CompositionPlaybackProbe.MotionScreenFrame>();
@@ -235,26 +244,304 @@ internal sealed partial class ShellNavigationProbe
         {
             window.TopMost = true;
             await WaitForDiagnosticsFrameAsync();
-            foreach (var width in new[] { 548, 547, 546, 545, 544, 543, 542, 541, 540, 539, 540, 544, 548 })
+            foreach (var (width, height) in sizes)
             {
-                ResizeProbeClient(width, 880);
+                ResizeProbeClient(width, height);
                 await WaitForDiagnosticsFrameAsync();
                 RequireIslandMatchesClient();
-                frames.Add(CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Environment.TickCount64, null));
+                Capture();
             }
-            await LayoutAsync(list);
-            frames.Add(CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Environment.TickCount64, null));
-            Require(ResourceCardLabels(FirstResourceCard(list)).Any(label => label.Text == "S01E31"),
-                "快速跨列返回后丢失滚动锚点");
+            await LayoutAsync(root);
+            Capture();
         }
         finally { window.TopMost = topMost; }
         foreach (var (frame, index) in frames.Select((item, i) => (item, i)))
         {
-            Require(frame.Pixels.Stable, "阅读位置取样时客户区发生变化");
+            Require(frame.Pixels.Stable, "取样时客户区发生变化");
             await frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory,
-                $"search-grid-frame-{index:00}-{frame.Pixels.Width}-{frame.Pixels.At - frames[0].Pixels.At}ms.png"));
+                $"{prefix}{index:00}-{frame.Pixels.Width}x{frame.Pixels.Height}-{frame.Pixels.At - frames[0].Pixels.At}ms.png"));
+        }
+
+        void Capture()
+        {
+            frames.Add(CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, Environment.TickCount64, null));
+            check?.Invoke();
         }
     }
+
+    private static SearchProbeServer FilterServer() => new()
+    {
+        ResourceResults = Enumerable.Range(1, 20).Select(index => (object)new
+        {
+            torrent_info = new
+            {
+                title = $"离线示例 · 星光旅程 S01E{index:00} 2026 1080p WEB-DL AAC2.0 H.264 中文字幕",
+                site_name = "站点甲", page_url = "https://site.invalid/details", seeders = 12, size = 2147483648,
+                description = "离线多标签示例，检查长描述和换行。电影、剧集、字幕，全季共十二集，简繁双语，片名较长时仍可查看发布时间和文件大小。",
+                labels = new[] { "中字", "内嵌字幕" }, pubdate = "2026-10-20 12:00", downloadvolumefactor = 0, uploadvolumefactor = 2
+            },
+            meta_info = new
+            {
+                name = "星光旅程很长的片名测试与角标的距离", season_episode = $"S01E{index:00}", begin_season = 1, begin_episode = index,
+                video_encode = "H.264", resource_pix = "1080p", edition = "WEB-DL", resource_type = "WEB-DL",
+                web_source = "离线平台", resource_effect = "HDR10", resource_team = "示例发布组"
+            }
+        }).ToArray()
+    };
+
+    private async Task ResourceFilterResizeAsync()
+    {
+        var server = FilterServer();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        await ConnectMoviePilotAsync(fixture);
+        var log = Path.Combine(_options.Paths.LogDirectory, "search-filters.txt");
+        await WithProbeFrameAsync(async frame =>
+        {
+            ThemeHost.Register(frame);
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+            await LayoutAtClientSizeAsync(page, 1040, 800);
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 2;
+            await LayoutAsync(page);
+            var input = Get<AutoSuggestBox>(page, "SearchInput");
+            input.Text = "离线资源布局";
+            Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
+            var browser = Get<MoviePilotResourceBrowser>(page.MoviePilotResources!, "Browser");
+            var vm = browser.ViewModel;
+            await UntilAsync(() => vm.Rows.Count == 20 && vm.DialogFacets.Count == 9);
+            await LayoutAsync(browser);
+            var wasTopMost = _window!.TopMost;
+            try
+            {
+                await CheckResourceDialogsAsync(page, browser, log);
+                await CheckFilterSizesAsync(page, browser, log);
+                await CheckFilterActionsAsync(page, browser);
+                await CheckSparseFiltersAsync(page, browser, server, input);
+            }
+            finally
+            {
+                browser.ClosePopups();
+                _window.TopMost = wasTopMost;
+            }
+        }, restoreWindow: true);
+    }
+
+    private async Task CheckResourceDialogsAsync(LibraryPage page, MoviePilotResourceBrowser browser, string log)
+    {
+        var vm = browser.ViewModel;
+        var expander = Get<Button>(browser, "FilterExpander");
+        foreach (var width in new[] { 1040, 600, 360 })
+        {
+            await LayoutAtClientSizeAsync(page, width, width == 1040 ? 800 : 560);
+            Press(expander);
+            await UntilAsync(() => browser.AdvancedFilterDialog is { IsLoaded: true });
+            var dialog = browser.AdvancedFilterDialog!;
+            await LayoutAsync(dialog);
+            var groups = Get<ItemsRepeater>(dialog, "DialogFacetGroups");
+            var scroll = Get<ScrollViewer>(dialog, "AdvancedFilterScroll");
+            var season = (FrameworkElement)groups.TryGetElement(vm.DialogFacets.IndexOf(vm.SeasonFacet))!;
+            var choices = Choices(season);
+            Require(choices.Length == 20 && choices.All(item => item.ActualHeight > 0 && Bounds(item, season).Bottom <= season.ActualHeight + 1),
+                $"{width} 季集分组没有容纳全部 20 项");
+            var last = choices[^1];
+            Require(last.Focus(FocusState.Keyboard), "最后一集无法取得键盘焦点");
+            await UntilAsync(() => Bounds(last, scroll).Top >= -1 && Bounds(last, scroll).Bottom <= scroll.ViewportHeight + 1);
+            await SaveProbeScreenAsync($"search-filters-dialog-{width}-focus-screen.png", PopupContaining(dialog));
+            Toggle(last);
+            await UntilAsync(() => vm.Rows.Count == 1 && vm.Rows[0].SeasonEpisode == "S01E01");
+            await LayoutAsync(dialog);
+            var before = choices.Select(item => Bounds(item, scroll)).ToArray();
+            Toggle(choices[0]);
+            await UntilAsync(() => vm.Rows.Count == 2);
+            await LayoutAsync(dialog);
+            var moved = choices.Where((item, i) => !Bounds(item, scroll).Equals(before[i])).Count();
+            await File.AppendAllTextAsync(log, $"dialog {width} count={choices.Length} movedMulti={moved} last={Bounds(last, scroll)} viewport={scroll.ViewportHeight}\n");
+            Require(last.IsChecked == true && choices[0].IsChecked == true && moved == 0,
+                $"{width} 多选丢失勾号或造成 {moved} 个选项移位");
+            await SaveProbeScreenAsync($"search-filters-dialog-{width}-multi-screen.png", PopupContaining(dialog));
+            if (width != 360) Press(Get<Button>(dialog, "ResetAdvancedFilters"));
+            else
+            {
+                Toggle(last);
+                await SelectAllResourceGroupsAsync(dialog, vm);
+            }
+            Press(Descendants(dialog).OfType<Button>().Single(b => b.Name == "CloseButton"));
+            await UntilAsync(() => browser.AdvancedFilterDialog is null);
+            await LayoutAsync(page);
+            Require(vm.ActiveChoices.Count == (width == 360 ? 9 : 0), "关闭弹窗改写了筛选条件");
+        }
+    }
+
+    private static async Task SelectAllResourceGroupsAsync(MoviePilotResourceFilterDialog dialog, MoviePilotResourceBrowserViewModel vm)
+    {
+        var scroll = Get<ScrollViewer>(dialog, "AdvancedFilterScroll");
+        var groups = Get<ItemsRepeater>(dialog, "DialogFacetGroups");
+        for (var i = 0; i < vm.DialogFacets.Count; i++)
+        {
+            if (vm.DialogFacets[i].SelectionVisibility == Visibility.Visible) continue;
+            var choice = Choices((FrameworkElement)groups.TryGetElement(i)!)[0];
+            Require(choice.Focus(FocusState.Keyboard), "筛选项没有获得焦点");
+            await UntilAsync(() => Bounds(choice, scroll).Top >= -1 && Bounds(choice, scroll).Bottom <= scroll.ViewportHeight + 1);
+            Toggle(choice);
+            await UntilAsync(() => choice.IsChecked == true);
+        }
+        await UntilAsync(() => vm.ActiveChoices.Count == 9 && vm.Rows.Count == 1);
+    }
+
+    private async Task CheckFilterSizesAsync(LibraryPage page, MoviePilotResourceBrowser browser, string log)
+    {
+        var vm = browser.ViewModel;
+        var list = Get<ItemsView>(browser, "ResourceList");
+        var toolbar = Get<WrapRow>(browser, "FilterToolbar");
+        var selected = Get<ScrollViewer>(browser, "SelectedFilters");
+        var expander = Get<Button>(browser, "FilterExpander");
+        int VisibleCount() => toolbar.Children.OfType<MoviePilotResourceFacetPicker>().Count(item => item.Visibility == Visibility.Visible);
+        bool HasResult() => vm.ActiveChoices.Count == 9 && vm.Rows.Single().SeasonEpisode == "S01E20"
+            && list.ScrollView!.ViewportHeight >= MoviePilotResourceBrowserViewModel.CompactCardHeight;
+        foreach (var (width, height) in new[] { (600, 560), (360, 560), (393, 560), (1040, 560),
+            (603, 741), (604, 741), (605, 741), (837, 741), (838, 741), (839, 741),
+            (600, 720), (600, 740), (600, 741), (600, 742), (600, 776), (600, 777), (600, 778), (600, 800), (360, 880), (360, 560) })
+        {
+            await LayoutAtClientSizeAsync(page, width, height);
+            RequireIslandMatchesClient();
+            await File.AppendAllTextAsync(log, $"{width}x{height} actual={page.ActualWidth}x{page.ActualHeight} picks={VisibleCount()} selected={vm.ActiveChoices.Count} scroll={selected.ScrollableHeight} toolbar={Bounds(toolbar, page)} list={Bounds(list, page)} viewport={list.ScrollView?.ViewportHeight} card={((UniformGridLayout)list.Layout).MinItemHeight}\n");
+            if (width is 360 or 393 or 600 or 1040)
+                await SaveProbeScreenAsync($"search-filters-all-{width}-{height}-screen.png");
+            Require(Math.Abs(page.ActualWidth - width) <= 1 && Math.Abs(page.ActualHeight - height) <= 1,
+                $"预期 {width}×{height}，实际 {page.ActualWidth}×{page.ActualHeight}");
+            Require(HasResult(), $"{width}×{height} 筛选后资源区不足一张短卡，或已选项丢失");
+            if (width == 600 && height == 560)
+                Require(VisibleCount() > 0 && toolbar.ActualHeight <= Get<DropDownButton>(browser, "SortOrder").ActualHeight + 1,
+                    "最小窗口没有给长卡保留单排工具栏，或站点入口消失");
+            if (width >= 600 && height >= 741)
+                Require(list.ScrollView!.ViewportHeight + 1 >= ((UniformGridLayout)list.Layout).MinItemHeight, "恢复快捷分组裁掉了卡片底栏");
+        }
+        await LayoutAtClientSizeAsync(page, 600, 740);
+        Require(expander.Focus(FocusState.Keyboard), "无法聚焦综合筛选");
+        var before = VisibleCount();
+        await CaptureResourceFramesAsync(page, "search-filters-frame-",
+            [(600, 740), (600, 741), (600, 742), (600, 750), (600, 760), (600, 770), (600, 776), (600, 777), (600, 778),
+             (600, 777), (600, 776), (600, 770), (600, 760), (600, 750), (600, 742), (600, 741),
+             (603, 741), (604, 741), (605, 741), (604, 741), (603, 741), (600, 741), (600, 740)],
+            () => Require(HasResult() && expander.FocusState == FocusState.Keyboard, "快速缩放期间结果或焦点丢失"));
+        Require(before == VisibleCount(), "回到原宽后快捷项没有恢复");
+        await LayoutAtClientSizeAsync(page, 360, 560);
+    }
+
+    private async Task CheckFilterActionsAsync(LibraryPage page, MoviePilotResourceBrowser browser)
+    {
+        var vm = browser.ViewModel;
+        var expander = Get<Button>(browser, "FilterExpander");
+        var toolbar = Get<WrapRow>(browser, "FilterToolbar");
+        var active = Get<ItemsControl>(browser, "ActiveFilters");
+        var video = Get<DropDownButton>(Get<MoviePilotResourceFacetPicker>(browser, "VideoFilter"), "OpenFacet");
+        var tail = Descendants(active).OfType<Button>().Last(b => b.Name == "RemoveFilter");
+        var selected = Descendants(browser).OfType<ScrollViewer>().Single(s => ReferenceEquals(s.Content, active));
+        Require(tail.Focus(FocusState.Keyboard), "最后一个移除按钮无法聚焦");
+        await UntilAsync(() => selected.VerticalOffset > 0 && Bounds(tail, selected).Top >= -1
+            && Bounds(tail, selected).Bottom <= selected.ActualHeight + 1);
+        await SaveProbeScreenAsync("search-filters-focus-360-560-screen.png");
+        var head = Descendants(active).OfType<Button>().First(b => b.Name == "RemoveFilter");
+        Require(head.Focus(FocusState.Keyboard), "第一个移除按钮无法重新聚焦");
+        await UntilAsync(() => Bounds(head, selected).Top >= -1 && Bounds(head, selected).Bottom <= selected.ActualHeight + 1);
+        Require(tail.Focus(FocusState.Keyboard), "末项无法再次聚焦");
+        await UntilAsync(() => Bounds(tail, selected).Top >= -1 && Bounds(tail, selected).Bottom <= selected.ActualHeight + 1);
+        Press(tail);
+        await UntilAsync(() => vm.ActiveChoices.Count == 8);
+        Press(Get<Button>(browser, "ResetFilters"));
+        await UntilAsync(() => vm.Rows.Count == 20 && vm.ActiveChoices.Count == 0 && selected.Visibility == Visibility.Collapsed);
+        await LayoutAtClientSizeAsync(page, 1040, 800);
+        _window!.TopMost = true;
+        Require(video.Focus(FocusState.Keyboard), "放宽窗口后视频编码没有恢复");
+        ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(video).GetPattern(PatternInterface.ExpandCollapse)).Expand();
+        var content = (FrameworkElement)((Flyout)video.Flyout).Content;
+        await UntilAsync(() => video.Flyout.IsOpen && content.IsLoaded && Choices(content).Any(button => button.ActualHeight > 0));
+        await SaveProbeScreenAsync("search-filters-choices-screen.png", OpenMenuPopup());
+        var choice = Choices(content).First();
+        Toggle(choice);
+        await UntilAsync(() => vm.ActiveChoices.Count == 1 && choice.IsChecked == true);
+        await LayoutAsync(browser);
+        Require(video.Flyout.IsOpen && choice.IsLoaded, "勾选后下拉意外关闭");
+        await SaveProbeScreenAsync("search-filters-checked-screen.png", OpenMenuPopup());
+        await LayoutAtClientSizeAsync(page, 600, 560);
+        await UntilAsync(() => !video.Flyout.IsOpen && expander.FocusState == FocusState.Keyboard);
+        await SaveProbeScreenAsync("search-filters-after-compact-screen.png");
+        await LayoutAtClientSizeAsync(page, 1040, 800);
+        Require(toolbar.Children.OfType<MoviePilotResourceFacetPicker>().Count(p => p.Visibility == Visibility.Visible) == 9
+            && vm.Rows.Count == 20 && vm.ActiveChoices.Single().Value == "H.264", "恢复后快捷项或结果未还原");
+        Press(Get<Button>(browser, "ResetFilters"));
+        await UntilAsync(() => vm.ActiveChoices.Count == 0);
+        await SaveProbeScreenAsync("search-filters-reset-screen.png");
+    }
+
+    private async Task CheckSparseFiltersAsync(LibraryPage page, MoviePilotResourceBrowser browser, SearchProbeServer server, AutoSuggestBox input)
+    {
+        var original = server.ResourceResults;
+        var vm = browser.ViewModel;
+        var toolbar = Get<WrapRow>(browser, "FilterToolbar");
+        await LayoutAtClientSizeAsync(page, 600, 560);
+        server.ResourceResults = [new { torrent_info = new { title = "仅有站点的资源", site_name = "站点乙" } }];
+        input.Text = "少量字段";
+        Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
+        await UntilAsync(() => vm.Rows.Count == 1 && vm.SiteFacet.Choices.Any(c => c.Value == "站点乙"));
+        await LayoutAsync(browser);
+        var visible = toolbar.Children.OfType<MoviePilotResourceFacetPicker>().Where(p => p.Visibility == Visibility.Visible);
+        Require(visible.Select(p => p.Facet).SequenceEqual(vm.DialogFacets) && vm.DialogFacets.Count < 9,
+            "稀疏搜索后仍显示上一批分组或遗漏有效分组");
+        await SaveProbeScreenAsync("search-filters-sparse-screen.png");
+        server.ResourceResults = original;
+        input.Text = "恢复全部分组";
+        Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
+        await UntilAsync(() => vm.Rows.Count == 20 && vm.DialogFacets.Count == 9);
+        await LayoutAtClientSizeAsync(page, 1040, 800);
+        Require(visible.Count() == 9 && vm.ActiveChoices.Count == 0, "恢复搜索没有重新展示全部分组");
+    }
+
+    private async Task ExactResourceLayoutAsync()
+    {
+        var server = FilterServer();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        await ConnectMoviePilotAsync(fixture);
+        var log = Path.Combine(_options.Paths.LogDirectory, "search-exact.txt");
+        await WithProbeFrameAsync(async frame =>
+        {
+            ThemeHost.Register(frame);
+            frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+            await LayoutAtClientSizeAsync(page, 1040, 800);
+            var input = Get<AutoSuggestBox>(page, "SearchInput");
+            // 同一控件还承载从订阅结果进入的精确资源搜索。面板上方有独立的站点栏，留给资源的高度更小。
+            Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
+            await LayoutAsync(page);
+            input.Text = "测试电影";
+            Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
+            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 1);
+            var subscriptions = page.MoviePilotPanel!;
+            await LayoutAsync(subscriptions);
+            Press(Descendants(subscriptions).OfType<Button>().Single(button => button.Name == "SearchResources" && button.ActualWidth > 0));
+            var panel = Get<MoviePilotResourcePanel>(subscriptions, "ResourceOverlay");
+            await UntilAsync(() => panel.Visibility == Visibility.Visible);
+            await LayoutAtClientSizeAsync(page, 600, 560);
+            Press(Get<Button>(panel, "RetrySearch"));
+            var exact = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
+            await UntilAsync(() => exact.ViewModel.Rows.Count == 20);
+            var exactList = Get<ItemsView>(exact, "ResourceList");
+            await LayoutAsync(exact);
+            await File.AppendAllTextAsync(log, $"exact {Bounds(exact, page)} viewport={exactList.ScrollView?.ViewportHeight}\n");
+            await SaveProbeScreenAsync("search-filters-exact-600-560-screen.png");
+            Require(exactList.ScrollView!.ViewportHeight > 0 && Get<Button>(exact, "FilterExpander").IsEnabled,
+                "精确资源面板无法查看结果或打开综合筛选");
+            Press(Get<Button>(panel, "CloseButton"));
+            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+        }, restoreWindow: true);
+    }
+
+    private static ToggleButton[] Choices(FrameworkElement group) => Descendants(group).OfType<ToggleButton>()
+        .Where(choice => choice.Name == "SelectChoice").ToArray();
+    private static void Toggle(ToggleButton button) => ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button)
+        .GetPattern(PatternInterface.Toggle)).Toggle();
+    private static void Press(Button button) => ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button)
+        .GetPattern(PatternInterface.Invoke)).Invoke();
 
     private async Task MoviePilotSearchCardsAsync()
     {

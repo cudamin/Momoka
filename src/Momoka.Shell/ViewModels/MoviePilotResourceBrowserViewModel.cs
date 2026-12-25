@@ -57,6 +57,29 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
     internal const int CompactCardHeight = 184;
+
+    // 与 WrapRow 按同一顺序换行，逐排恢复快捷项。头两项是计数、排序，末两项是综合筛选、清除。
+    internal static int ShortcutLimit(IReadOnlyList<(double Width, double Height)> boxes, double width, double height,
+        double spacing, double rowSpacing, double cardHeight)
+    {
+        var count = boxes.Count - 4;
+        if (count == 0) return 0;
+        // 矮到放不下一张完整卡片时，仍填满计数、排序和两颗固定操作本来就要占的行。
+        var minimum = WrapLayout.Place([boxes[0], boxes[1], boxes[^2], boxes[^1]], width, spacing, rowSpacing).Height;
+        var available = Math.Max(minimum, height - cardHeight);
+        if (Fits(boxes)) return count;
+        var visible = boxes.ToList();
+        while (--count > 0)
+        {
+            visible.RemoveAt(count + 2);
+            if (Fits(visible)) return count;
+        }
+        return 0;
+
+        bool Fits(IReadOnlyList<(double Width, double Height)> items) =>
+            WrapLayout.Place(items, width, spacing, rowSpacing).Height <= available;
+    }
+
     // 整批结果决定统一行高，筛选或换排序时不可改用当前屏幕上的几张卡。
     internal IReadOnlyList<MoviePilotResourceRow> UnfilteredRows => _all;
     public ObservableCollection<MoviePilotResourceGroup> Groups { get; } = [];
@@ -110,6 +133,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
             return visible == 1 ? UiText.Translate("1 个资源") : UiText.Format("{0} 个资源", visible);
         }
     }
+    // 结果徽标使用等宽数字。筛选后最多显示总数减一，兼顾 10、100 等位数变化和本地化文案。
+    internal string WidestFilteredCountText => UiText.Format("{0} / {1} 个资源", Math.Max(0, _all.Count - 1), _all.Count);
     public Visibility ActiveChoicesVisibility => ActiveChoices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResetVisibility => ActiveChoices.Count > 0 || Text.Length > 0 || SelectedLabel != AllLabels ||
         SelectedEpisode != AllEpisodes || SelectedSeason != AllSeasons || DateIndex != 0 ||
@@ -633,9 +658,11 @@ public sealed partial class MoviePilotResourceFacet(string key, string label, st
     public string Glyph { get; } = glyph;
     public ObservableCollection<MoviePilotResourceChoice> Choices { get; } = [];
     public IReadOnlyList<string> Selected => Choices.Where(choice => choice.Selected).Select(choice => choice.Value).ToArray();
-    public string Summary => Selected.Count == 0 ? Label : $"{Label} · {Selected.Count}";
+    public string Summary => FormatSummary(Choices.Count(choice => choice.Selected));
+    internal string WidestSummary => FormatSummary(Choices.Count);
+    private string FormatSummary(int count) => count == 0 ? Label : $"{Label} · {count}";
     public Visibility Visibility => Choices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SelectionVisibility => Selected.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SelectionVisibility => Choices.Any(choice => choice.Selected) ? Visibility.Visible : Visibility.Collapsed;
 
     internal void SetChoices(IEnumerable<(string Value, string Label)> values)
     {
