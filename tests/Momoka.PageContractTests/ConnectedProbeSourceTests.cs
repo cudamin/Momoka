@@ -53,6 +53,14 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion", group);
             Assert.Contains("HomeInteractionMotionAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[^1]);
             Assert.Contains("MotionPageTransitionsAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[1]);
+            var combined = probe[probe.IndexOf("if (SearchPreviewRequested)", motion, StringComparison.Ordinal)..];
+            var firstMicro = combined.IndexOf("SearchMotionAsync, 60,", StringComparison.Ordinal);
+            var entrance = combined.IndexOf("MotionPageTransitionsAsync, 90,", StringComparison.Ordinal);
+            var poster = combined.IndexOf("CardDetailConnectedAnimationAsync, 120,", StringComparison.Ordinal);
+            Assert.True(entrance >= 0 && poster > entrance && firstMicro > poster);
+            foreach (var check in new[] { "MotionPageTransitionsAsync", "CardDetailConnectedAnimationAsync", "ShelfMotionAsync",
+                "FormStepMotionAsync", "HistoryButtonsMotionAsync", "HomeInteractionMotionAsync" })
+                Assert.Equal(1, combined.Split(check + ",").Length - 1);
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
