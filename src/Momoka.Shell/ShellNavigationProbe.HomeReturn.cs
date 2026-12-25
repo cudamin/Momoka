@@ -57,8 +57,11 @@ internal sealed partial class ShellNavigationProbe
                     "默认档夹具没有落在媒体库下方的阈值边缘");
 
                 // 主动施加真实入场动画作正对照，稳定布局与渲染位移必须给出同一条界线。
+                // 上一批的已播标记会阻止回收时重播。正对照另起一批，再验证返回能中断它。
+                HomeMotion.StopEnter(repeater);
                 HomeMotion.Enter(home, repeater, home.HomeRows.Count);
-                var animated = ShelfTargets(repeater).Any(target => target.RenderTransform is TranslateTransform { Y: > 0 });
+                var animated = ShelfTargets(repeater).Any(target => HomeMotion.CurrentBoard(target) is not null
+                    && target.RenderTransform is TranslateTransform { Y: > 0 });
                 Require(!HomeMotion.AnimationsEnabled || animated, "货架入场正对照没有开始");
                 var movingLine = ((ValueTuple<double, bool>)Call(home, "MeasureCoversLine")!).Item1;
                 Require(Math.Abs(movingLine - line) <= 0.5, $"入场动画改变阈值：{line:0.0} → {movingLine:0.0}");

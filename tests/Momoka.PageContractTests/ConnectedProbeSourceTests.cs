@@ -19,6 +19,18 @@ internal static class ConnectedProbeSourceTests
             foreach (var field in new[] { "receipts,", "adopted =", "imageLoaded =", "showing =", "throw;" })
                 Assert.Contains(field, probe[failure..cleanup]);
         });
+        Test("首页返回正对照先结束旧批次再入场，同时检验真时钟与返回后的稳定画面", () =>
+        {
+            foreach (var name in new[] { "PlaybackReturn", "HomeReturn" })
+            {
+                var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", $"ShellNavigationProbe.{name}.cs"));
+                var stop = probe.IndexOf("HomeMotion.StopEnter(repeater);", StringComparison.Ordinal);
+                var enter = probe.IndexOf("HomeMotion.Enter(home, repeater,", StringComparison.Ordinal);
+                var active = probe.IndexOf("HomeMotion.CurrentBoard(target)", StringComparison.Ordinal);
+                var settled = probe.IndexOf("AssertShelvesSettled(repeater)", StringComparison.Ordinal);
+                Assert.True(stop >= 0 && enter > stop && active > enter && settled > active);
+            }
+        });
         Test("Plex 先等实际卡片加载，再独立断言初始状态并点击已看", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlexState.cs"));
