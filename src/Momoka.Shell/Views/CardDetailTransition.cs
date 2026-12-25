@@ -66,6 +66,11 @@ internal static class CardDetailTransition
             // core/core/elements/framework.cpp 的 UpdateRequiresCompNodeForRoundedCorners）。
             // 2026-11-21 改回 Image 只是排查「无动画」的试验，真因是来源身份判定；圆角按用户令（2026-12-01）恢复。
             animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail." + Guid.NewGuid().ToString("N"), source.ConnectedPosterSurface);
+            if (Tickets.TryGetValue(frame, out _))
+            {
+                Ticket.DiscardPreparation(animation, releaseSource);
+                return RejectPreparation(ConnectedMotionReason.Superseded);
+            }
             var motionClock = clock ?? TimeProvider.System;
             var preparedTimestamp = motionClock.GetTimestamp();
             ticket = new Ticket(frame, item, source, artwork, picture, animation, releaseSource, motionClock, preparedTimestamp);
@@ -76,19 +81,14 @@ internal static class CardDetailTransition
         }
         catch (Exception)
         {
-            Cancel(frame, ConnectedMotionReason.PrepareFailed);
             if (ticket is not null)
             {
+                if (Tickets.TryGetValue(frame, out var current) && ReferenceEquals(current, ticket))
+                    Cancel(frame, ConnectedMotionReason.PrepareFailed);
                 ticket.Dispose(ConnectedMotionReason.PrepareFailed);
                 return false; // 已有生命周期结算，不再写第二个 PrepareFailed 阶段。
             }
-            else
-            {
-                try { animation?.Cancel(); }
-                catch (Exception) { }
-                try { releaseSource?.Invoke(); }
-                catch (Exception) { }
-            }
+            Ticket.DiscardPreparation(animation, releaseSource);
             return RejectPreparation(ConnectedMotionReason.PrepareFailed);
         }
     }
@@ -224,6 +224,8 @@ internal static class CardDetailTransition
 
         internal void Attach(DetailPage page)
         {
+            if (IsDisposed || IsResolved || IsStarting) return;
+            DetachTargetWait();
             _target = page;
             // 先订阅再抢排：强制布局这一趟若自己抬起 LayoutUpdated，抢跑不会漏掉。
             page.Loaded += OnLayout;
@@ -261,7 +263,7 @@ internal static class CardDetailTransition
         /// </summary>
         private void TryStartEarly()
         {
-            if (IsDisposed || IsResolved || _target is not { } target || target.IsLoaded) return;
+            if (IsDisposed || IsResolved || IsStarting || _target is not { } target || target.IsLoaded) return;
             if (!HomeMotion.AnimationsEnabled) return;
             if (Item.Source?.IsAvailable != true) return;
             if (target.ViewModel.CurrentItem is not { } current || !Matches(current)) return;
@@ -283,12 +285,15 @@ internal static class CardDetailTransition
             if (_target is { IsLoaded: false }) TryStartEarly();
             else TryStart();
         }
-        private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel(Frame, ConnectedMotionReason.TargetUnavailable);
+        private void OnTargetUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (ReferenceEquals(sender, _target)) CancelCurrent(ConnectedMotionReason.TargetUnavailable);
+        }
 
         private void TryStart()
         {
             // OnNavigatedTo尚在Frame事务里；取消/普通淡入同样等Loaded，不能拆正在创建的新页。
-            if (IsDisposed || IsResolved || _target is not { IsLoaded: true } target) return;
+            if (IsDisposed || IsResolved || IsStarting || _target is not { IsLoaded: true } target) return;
             if (!HomeMotion.AnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
             if (Item.Source?.IsAvailable != true || target.ViewModel.CurrentItem is { } item && !Matches(item))
             { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
@@ -336,7 +341,13 @@ internal static class CardDetailTransition
                 // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，按下回弹的卡片缩放可能仍在收尾，
                 // 平台会按当时的状态算终点；这里先把卡片缩放归 1，避免返回落地时跟着缩一下。
                 source.SettleForConnectedReturn();
-                Animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
+                var returning = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
+                if (IsDisposed || previousGeneration != Generation || !HomeMotion.AnimationsEnabled)
+                {
+                    DiscardPreparation(returning);
+                    return false;
+                }
+                Animation = returning;
                 Lifecycle = new("card", "return", Clock, Clock.GetTimestamp());
                 Lifecycle.Prepared();
                 IsReturning = true;
@@ -358,7 +369,7 @@ internal static class CardDetailTransition
             }
             catch (Exception)
             {
-                Cancel(Frame, ConnectedMotionReason.PrepareFailed);
+                CancelCurrent(ConnectedMotionReason.PrepareFailed);
                 return returnPrepared ? false : RejectReturn(ConnectedMotionReason.PrepareFailed);
             }
         }
@@ -386,7 +397,7 @@ internal static class CardDetailTransition
         /// </summary>
         private void TryStartReturn(int generation)
         {
-            if (IsDisposed || generation != Generation || !IsReturning || Started) return;
+            if (IsDisposed || generation != Generation || !IsReturning || Started || IsStarting) return;
 
             var reason = ReturnFailure();
             if (reason == ConnectedMotionReason.None)
@@ -396,11 +407,13 @@ internal static class CardDetailTransition
                     started = TryStart(source.ConnectedPosterSurface);
                 else reason = ConnectedMotionReason.SourceUnavailable;
 
+                if (IsDisposed || generation != Generation) return;
                 if (started)
                 {
                     Started = true;
+                    DetachReturnWait();
                     BrowsePresentation.ResolveConnectedMotion(Frame, true);
-                    Report(true, completed: false, ConnectedMotionReason.None, terminal: false);
+                    ReportStarted();
                     return;
                 }
                 if (reason == ConnectedMotionReason.None) reason = ConnectedMotionReason.StartRejected;
