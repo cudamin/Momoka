@@ -524,20 +524,70 @@ internal static class Program
             Assert.Equal(0, icon.UnloadedSubscriptionCount);
         });
 
-        Test("连点两次从原尺寸重新弹，不越弹越大", () =>
+        foreach (var elapsed in new[] { 0, 18, 45, 89, 90, 105, 135, 162, 179 })
+            Test($"图标在第 {elapsed}ms 连点时保留当前大小、只用一对轨道并在 180ms 内落定", () =>
+            {
+                Reset();
+                var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+                Assert.True(GlyphPulse.Play(icon));
+                Storyboard.Advance(elapsed);
+                var scale = (ScaleTransform)icon.RenderTransform!;
+                var before = scale.ScaleX;
+                for (var i = 0; i < 8; i++) Assert.True(GlyphPulse.Play(icon));
+                Assert.True(Math.Abs(before - scale.ScaleX) < 0.000001 && scale.ScaleX == scale.ScaleY);
+                Assert.Equal(1, Storyboard.Count);
+                Assert.Equal(1, Storyboard.Begun.Count);
+                Assert.Equal(1, icon.UnloadedSubscriptionCount);
+                var toPeak = Math.Abs(elapsed - GlyphPulse.HalfMilliseconds);
+                Storyboard.Advance(toPeak);
+                Assert.Equal(GlyphPulse.Peak, scale.ScaleX);
+                Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                Assert.Equal(1d, scale.ScaleX);
+                Assert.Equal(1d, scale.ScaleY);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(0, icon.UnloadedSubscriptionCount);
+            });
+
+        foreach (var state in new[] { ClockState.Filling, ClockState.Stopped })
+            Test($"图标时钟已到 {state} 但完成消息还在队列时，新点击必须有反馈", () =>
+            {
+                Reset();
+                var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+                Assert.True(GlyphPulse.Play(icon));
+                var old = Storyboard.Active.Single();
+                var stale = old.CapturePostedCompletion();
+                old.State = state;
+                try
+                {
+                    Assert.True(GlyphPulse.Play(icon));
+                    Assert.False(ReferenceEquals(old, Storyboard.Active.Single()));
+                    stale();
+                    Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                    Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+                    Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                }
+                finally { GlyphPulse.Stop(icon); }
+            });
+
+        Test("回弹折返失败时立即落定，旧时钟的完成回调不影响下一次按键", () =>
         {
             Reset();
             var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
             GlyphPulse.Play(icon);
-            Storyboard.Advance(GlyphPulse.HalfMilliseconds / 2);
+            Storyboard.Advance(152);
             var old = Storyboard.Active.Single();
             var stale = old.CapturePostedCompletion();
 
-            GlyphPulse.Play(icon);
+            Storyboard.ThrowOnSeek = true;
+            Assert.False(GlyphPulse.Play(icon));
             var scale = (ScaleTransform)icon.RenderTransform!;
             Assert.Equal(1d, scale.ScaleX);
-            Assert.Equal(1, Storyboard.Count);
+            Assert.Equal(0, Storyboard.Count);
             Assert.Equal(0, old.CompletionSubscriptionCount);
+            Storyboard.ThrowOnSeek = false;
+            Assert.True(GlyphPulse.Play(icon));
             stale();
             Assert.Equal(1, Storyboard.Count);
 
@@ -545,6 +595,26 @@ internal static class Program
             Assert.True(scale.ScaleX > 1.1);
             Storyboard.Advance(GlyphPulse.HalfMilliseconds);
             Assert.Equal(1d, scale.ScaleX);
+        });
+
+        Test("回弹中图标丢失尺寸或被换上外部变换时不再复用旧缩放", () =>
+        {
+            Reset();
+            var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+            Assert.True(GlyphPulse.Play(icon));
+            Storyboard.Advance(35);
+            icon.ActualWidth = 0;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.Equal(0, Storyboard.Count);
+            icon.ActualWidth = 20;
+            Assert.True(GlyphPulse.Play(icon));
+            Storyboard.Advance(45);
+            var replacement = new TranslateTransform { Y = 4 };
+            icon.RenderTransform = replacement;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(ReferenceEquals(replacement, icon.RenderTransform) && replacement.Y == 4);
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(0, icon.UnloadedSubscriptionCount);
         });
 
         foreach (var reason in new[] { "应用关闭", "系统关闭", "离树", "启动失败" })
@@ -641,6 +711,38 @@ internal static class Program
 
             plain.XamlRoot = null;
             Assert.False(GlyphPulse.Play(plain));
+        });
+
+        Test("外部的非单位缩放与显式矩阵都不被确认回弹覆盖", () =>
+        {
+            Reset();
+            var scale = new ScaleTransform { ScaleX = .91, ScaleY = .96 };
+            var icon = new FrameworkElement { ActualWidth = 20, Height = 20, RenderTransform = scale };
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(scale.ScaleX == .91 && scale.ScaleY == .96);
+            var matrix = new MatrixTransform();
+            icon.RenderTransform = matrix;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(ReferenceEquals(icon.RenderTransform, matrix));
+            Assert.Equal(0, Storyboard.Count);
+        });
+
+        Test("锁按钮只在点击时弹内部图标，热区、无图标按钮与禁动画均保持原状", () =>
+        {
+            Reset();
+            var button = new Microsoft.UI.Xaml.Controls.Button { Content = "锁" };
+            GlyphPulse.OnIconClick(button, new());
+            var icon = new Microsoft.UI.Xaml.Controls.FontIcon { ActualWidth = 16, Height = 16 };
+            button.Content = icon;
+            Assert.Equal(0, Storyboard.Count);
+            GlyphPulse.OnIconClick(button, new());
+            Storyboard.Advance(90);
+            Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+            Assert.Null(button.RenderTransform);
+            HomeMotion.ApplyPreference(false);
+            GlyphPulse.OnIconClick(button, new());
+            Assert.Equal(1d, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+            Assert.Equal(0, Storyboard.Count);
         });
 
         HomeEntranceTests.Register();

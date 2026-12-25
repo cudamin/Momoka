@@ -450,6 +450,7 @@ namespace Microsoft.UI.Xaml.Controls
         public object? Content { get; set; }
     }
     public sealed class Button : ContentControl;
+    public sealed class FontIcon : FrameworkElement;
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement
     {
@@ -588,11 +589,23 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
+    public enum ClockState { Active, Filling, Stopped }
+
     public sealed partial class Storyboard
     {
         private static readonly List<Storyboard> Running = [];
         private static double _now;
         private double _started;
+        public TimeSpan GetCurrentTime() => TimeSpan.FromMilliseconds(_now - _started);
+        public ClockState State { get; set; } = ClockState.Active;
+        public ClockState GetCurrentState() => State;
+        public static bool ThrowOnSeek { get; set; }
+        public void SeekAlignedToLastTick(TimeSpan position)
+        {
+            if (ThrowOnSeek) throw new InvalidOperationException("Injected Storyboard.Seek failure.");
+            _started = _now - position.TotalMilliseconds;
+            Step();
+        }
         private EventHandler<object>? _completed;
         public static bool ThrowOnBegin { get; set; }
         public static int Count => Running.Count;
@@ -653,7 +666,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             foreach (var board in Running.ToArray()) board.Stop();
             Begun.Clear();
             _now = 0;
-            ThrowOnBegin = false;
+            ThrowOnBegin = ThrowOnSeek = false;
             Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Clear();
         }
     }
