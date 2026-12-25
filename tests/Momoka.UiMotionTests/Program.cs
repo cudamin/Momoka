@@ -614,6 +614,7 @@ internal static class Program
         VisibilityRevealTests.Register();
         SubscriptionFailureTests.Register();
         ShelfFocusTests.Register();
+        ViewDebounceTests.Register();
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();

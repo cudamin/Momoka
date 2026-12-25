@@ -43,8 +43,33 @@ namespace Microsoft.UI.Dispatching
 {
     public enum DispatcherQueuePriority { Low = -10, Normal = 0, High = 10 }
 
+    public sealed class DispatcherQueueTimer
+    {
+        public bool IsRepeating { get; set; }
+        public bool IsRunning { get; private set; }
+        public bool Reject { get; set; }
+        public TimeSpan Interval { get; set; }
+        public event Action<DispatcherQueueTimer, object>? Tick;
+        public void Start()
+        {
+            if (Reject) throw new InvalidOperationException("Timer rejected");
+            IsRunning = true;
+        }
+        public void Stop() => IsRunning = false;
+        public void Fire() => Tick?.Invoke(this, EventArgs.Empty);
+        public int Handlers => Tick?.GetInvocationList().Length ?? 0;
+        public Action Stale()
+        {
+            var saved = Tick;
+            return () => saved?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     public sealed class DispatcherQueue
     {
+        public bool RejectTimer { get; set; }
+        public DispatcherQueueTimer? LastTimer { get; private set; }
+        public DispatcherQueueTimer CreateTimer() => LastTimer = new DispatcherQueueTimer { Reject = RejectTimer };
         private readonly List<(DispatcherQueuePriority Priority, Action Callback)> _pending = [];
         public bool HasThreadAccess { get; set; } = true;
         public bool RejectEnqueue { get; set; }
