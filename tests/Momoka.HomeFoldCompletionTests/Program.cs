@@ -429,6 +429,20 @@ internal static class Program
             card.TestTop = double.NaN;
             Check(card.FoldCaptionBottomIn(space) is null, "non-finite layout remains unmeasurable");
         });
+        Case("page/scrolling-unrelated-shelves-does-not-force-layout", () =>
+        {
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.UpdateFold();
+            scene.Drain();
+            var before = scene.Page.ForcedLayouts;
+            var other = scene.Page.ShelfRepeater.Elements[2].TestChildren.OfType<ShelfStrip>().Single().RealizedCards.Single();
+            other.TitleLine.RaiseLoaded();
+            scene.Drain();
+            other.SubLine.RaiseSizeChanged();
+            scene.Drain();
+            Equal(before, scene.Page.ForcedLayouts, "recycling a different library cannot remeasure the whole page");
+        });
         Case("page/recycled-caption-data-rechecks-without-any-outer-resize", () =>
         {
             HomeMotion.AnimationsEnabled = false;
@@ -590,6 +604,32 @@ internal static class Program
             page.Release();
             Equal(1d, row.Opacity, "cached row must be opaque before Unloaded");
             Equal(0d, drift.Y, "cached row cannot retain entrance offset");
+        });
+        Case("page/first-scroll-reveals-pending-shelves", () =>
+        {
+            var page = new HomePage();
+            var drift = new TranslateTransform();
+            var row = new FrameworkElement { RenderTransform = drift };
+            page.ShelfRepeater.Elements[8] = row;
+            page.RaiseLoaded();
+            row.Opacity = 0;
+            drift.Y = 20;
+            page.ScrollHeader(0);
+            Equal(0d, row.Opacity, "initial layout preserves entrance");
+            page.ScrollHeader(2400);
+            Equal(1d, row.Opacity, "fast scrolling cannot leave a pending row transparent");
+            Equal(0d, drift.Y, "the placeholder must be at its final position");
+            page.ScrollHeader(100);
+            Equal(1d, row.Opacity, "reversing direction keeps the shelf visible");
+        });
+        Case("page/scrolling-stable-header-does-not-refresh-shell", () =>
+        {
+            var page = new HomePage();
+            page.RaiseLoaded();
+            var before = page.HeaderRefreshes;
+            foreach (var offset in new[] { 120, 480, 2400, 600, 240, 0 }) page.ScrollHeader(offset);
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays visible");
+            Equal(before, page.HeaderRefreshes, "constant header cannot remeasure title bar on every scroll");
         });
         Case("page/store-header-real-events-ignore-appearance-and-release", () =>
         {

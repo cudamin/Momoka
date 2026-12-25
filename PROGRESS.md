@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-25 聚合主页快速滚动与回顶（已合入本地 master，未推送）
+
+- 本地 master 从 `76d468cc` 快进至 `b45a460d`，包含下列五个实现与测试提交及批次记录。合并后在主树用 `dotnet run --project tests/Momoka.HomeFoldCompletionTests -c Release` 和 `dotnet run --project tests/Momoka.DetailStickyHeaderTests -c Release` 复验，分别通过 148/148 和 107/107。日志在来源工作树 `artifacts/home-scroll/merged-*.log`。按用户要求保留桌面验收入口、体验件及其所在分支工作树，待清理。
+
+- 工作树 `C:/Users/89400/.codex/worktrees/f0eb/Momoka`，分支 `codex/home-scroll-f0eb`，基线 `76d468cc`，未推送。精简发布补全服务菜单探针排除项 `a8c074ee`，滚动中结束入场、跳过无关页眉刷新和轮播测量 `958b3538`，流光忽略复用后的迟到卸载 `49e5899c`，离屏按容器取消等图并在回屏恢复 `48901633`，横排布局与往返探针 `bd8a73c5`。未到过的横排仅量首卡，浏览过的排保留当前一屏和相邻卡，因而保留的图片内存会随浏览过的排数增加。
+- 修复前在主屏用 `tools/probe-gate.ps1 -Section accounts -CopyScreenshots -Strict` 的匿名夹具复现。三个账号各五库，关闭轮播，1280×800 下 17 排，延迟最近添加图片，纵向往返 10 次跳转。`artifacts/probes/red-state-1/aggregate-home-scroll.json` 记录 244 次准备、161 次回收、10 次页眉刷新、56 次缺流光，第二次到底可见 13 张且占位为 0。未复现永久死锁。
+- `artifacts/home-scroll/` 留存本树证据。`dotnet build src/Momoka.Shell -c Release -p:Platform=x64 --no-restore` 与主测试编译均 0 警告、0 错误。Release 主页组 194/194、HomeFoldCompletionTests 148/148、DetailStickyHeaderTests 107/107、UiMotionTests 165/165、主页性能夹具 66/66、架构 17/17 均通过。PageContractTests 559/560 和封面夹具 36/37，新增用例通过，旧动效与样图断言仍失败。主测初跑 6176/6196，16 项受桌面锁影响，另有子视图请求、预告参数、圆角及技能副本问题。文档检查预跑已有技能副本及锚点、文档地图和飞牛 XAML 清单缺项。
+- 修复后实窗待复验，其他会话占用桌面，见 `artifacts/home-scroll/green4-0-doctor.log`。未连接真实服务器。待按台账 312 复核滚动到位的可见卡片、流光、图片到达、横翻、回顶和重复创建次数。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 主页滚动修复` 已通过 546 个文件的体验校验。桌面 `主页滚动修复.lnk` 目标为本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录与程序目录一致，原快捷方式哈希不变。见 `artifacts/home-scroll/preview.log` 和 `artifacts/home-scroll/shortcut.json`。未带 libmpv，未验播放，未作正式交付。
+
 # 2026-12-25 Jellyfin 媒体库封面与媒体卡片「更多」菜单对齐（已合入本地 master，未推送）
 
 - 来源工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-884ee770`，分支 `feat/jellyfin-card-menu`，基线 `9a45734f`。提交：`668b1296`（Core：Jellyfin 判据与媒体信息模型）、`88f150aa`（Shell：三条新命令执行、媒体信息弹窗与多选流程）、`4c12eeee`（`jellyfin-card-menu` 匿名离线探针分区）、`4b651de9`（并入 master 的 Emby/Plex 封面菜单改动，解决 ItemMenu/ItemCommands/探针/夹具冲突，并按用户反馈「多选放第一个」把 Jellyfin 的「多选」从菜单最顶移到用户状态段之后、组织段之前，与 Emby 分支同一落点）、`e9376a91`（格式统一）、`c3b9f17a`（文档）。**已快进合入本地 master（主树 `0e69dbd7` → `c3b9f17a`），未推送；分支与工作树保留待清理。**

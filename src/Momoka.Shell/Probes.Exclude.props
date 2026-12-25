@@ -93,6 +93,7 @@
     <Compile Remove="ShellNavigationProbe.FnNasEpisodeCount.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasHome.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasLibrary.cs" />
+    <Compile Remove="ShellNavigationProbe.FnNasMenu.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasMixed.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasRemoval.cs" />
     <Compile Remove="ShellNavigationProbe.FnNasSettings.cs" />
@@ -124,6 +125,7 @@
     <Compile Remove="ShellNavigationProbe.InputThemeFixture.cs" />
     <Compile Remove="ShellNavigationProbe.Inspect.cs" />
     <Compile Remove="ShellNavigationProbe.Integration.cs" />
+    <Compile Remove="ShellNavigationProbe.JellyfinCardMenu.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinDialogs.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinFilterPanel.cs" />
     <Compile Remove="ShellNavigationProbe.JellyfinLatest.cs" />
@@ -190,6 +192,7 @@
     <Compile Remove="ShellNavigationProbe.PlayerSkip.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerSpeed.cs" />
     <Compile Remove="ShellNavigationProbe.PlayerTransport.cs" />
+    <Compile Remove="ShellNavigationProbe.PlexMenu.cs" />
     <Compile Remove="ShellNavigationProbe.PlexState.cs" />
     <Compile Remove="ShellNavigationProbe.PreviewHeading.cs" />
     <Compile Remove="ShellNavigationProbe.ProbeAssets.cs" />
