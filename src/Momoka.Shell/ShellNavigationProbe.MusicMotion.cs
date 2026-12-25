@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
@@ -211,6 +212,7 @@ internal sealed partial class ShellNavigationProbe
             await CaptureConnectedAsync("expand");
             await UntilAsync(() => !page.IsArtworkConnected);
             await SaveSettledFrameAsync(page, "music-motion-artwork-expanded-render.png");
+            await CheckLyricProgressAsync();
             Require(AutomationProperties.GetName(pageFavorite) == MusicPlayerBar.FavoriteLabel(true)
                 && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null, "展开后收藏可访问名称未同步或重弹");
             Invoke(pageFavorite);
@@ -410,6 +412,94 @@ internal sealed partial class ShellNavigationProbe
                     windowsAnimationPreferenceChanged = false,
                     appPreferenceRestored = HomeMotion.PreferenceEnabled == originalMotion
                 });
+            }
+        }
+
+        async Task CheckLyricProgressAsync()
+        {
+            var list = Get<ListView>(page, "LyricsList");
+            TextBlock? Line(int index) => list.ContainerFromIndex(index) is ListViewItem item
+                ? Descendants(item).OfType<TextBlock>().SingleOrDefault(line => line.Text == vm.Lyrics[index].Text)
+                : null;
+            await UntilAsync(() => vm.Lyrics.Count == 2 && list.ActualWidth > 0);
+            backend.Handle!.PublishPosition(1);
+            await UntilAsync(() => vm.ActiveLyric == vm.Lyrics[0]);
+            await LayoutAsync(list);
+            trace.Add(new
+            {
+                step = "lyric-template",
+                active = vm.ActiveLyric?.Text,
+                root = (list.ContainerFromIndex(0) as ListViewItem)?.ContentTemplateRoot?.GetType().Name,
+                first = Line(0)?.Text,
+                second = Line(1)?.Text
+            });
+            Require(Line(0) is { IsLoaded: true } && Line(1) is { IsLoaded: true }, "歌词模板未呈现两行文字");
+            var first = Line(0)!;
+            var second = Line(1)!;
+            bool AtRest() => LyricMotion.CurrentBoard(first) is null && LyricMotion.CurrentBoard(second) is null
+                && Math.Abs(first.Opacity - vm.Lyrics[0].ActiveOpacity) < 0.001
+                && Math.Abs(second.Opacity - vm.Lyrics[1].ActiveOpacity) < 0.001;
+            await UntilAsync(AtRest);
+            var bright = first.Opacity;
+            var dim = second.Opacity;
+            Require(bright > dim && bright == 1, "歌词未显示首句高亮");
+            await CaptureAsync("before");
+            backend.Handle!.PublishPosition(9);
+            await UntilAsync(() => vm.ActiveLyric == vm.Lyrics[1]);
+            var fadeOut = LyricMotion.CurrentBoard(first);
+            var fadeIn = LyricMotion.CurrentBoard(second);
+            Require(fadeOut is not null && fadeIn is not null, "进度换句时两个可见歌词行未同时交接");
+            fadeOut!.Pause();
+            fadeIn!.Pause();
+            foreach (var ms in new[] { 0, 80 })
+            {
+                fadeOut.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                fadeIn.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                await Task.Delay(60);
+                await CaptureAsync($"{ms:000}");
+            }
+            var previous = first.Opacity;
+            var next = second.Opacity;
+            Require(previous > dim && previous < bright && next > dim && next < bright
+                && Math.Abs(previous + next - bright - dim) < 0.01, "歌词中间帧没有一明一暗地交接");
+            backend.Handle.PublishPosition(0);
+            await UntilAsync(() => vm.ActiveLyric == vm.Lyrics[0]);
+            var returning = LyricMotion.CurrentBoard(first);
+            var leaving = LyricMotion.CurrentBoard(second);
+            trace.Add(new
+            {
+                step = "lyric-reverse-start",
+                first = first.Opacity,
+                second = second.Opacity,
+                sameRows = ReferenceEquals(first, Line(0)) && ReferenceEquals(second, Line(1)),
+                returnFrom = (returning?.Children[0] as DoubleAnimation)?.From,
+                leaveFrom = (leaving?.Children[0] as DoubleAnimation)?.From
+            });
+            Require(returning is not null && leaving is not null && returning != fadeOut && leaving != fadeIn,
+                "切回首句未接续明暗过渡");
+            returning!.Pause();
+            leaving!.Pause();
+            returning.SeekAlignedToLastTick(TimeSpan.Zero);
+            leaving.SeekAlignedToLastTick(TimeSpan.Zero);
+            await Task.Delay(60);
+            await CaptureAsync("reverse");
+            Require(Math.Abs(first.Opacity - previous) < 0.01 && Math.Abs(second.Opacity - next) < 0.01,
+                "切回首句时歌词亮度跳变");
+            HomeMotion.ApplyPreference(false);
+            Require(AtRest() && first.Opacity == bright, "关闭动效后歌词未回到绑定值");
+            backend.Handle.PublishPosition(9);
+            await UntilAsync(() => vm.ActiveLyric == vm.Lyrics[1]);
+            Require(AtRest() && second.Opacity == bright, "关闭动效后歌词仍渐变或未换句");
+            await CaptureAsync("disabled");
+            HomeMotion.ApplyPreference(true);
+            backend.Handle.PublishPosition(0);
+            await UntilAsync(() => vm.ActiveLyric == vm.Lyrics[0] && AtRest());
+            await CaptureAsync("settled");
+
+            async Task CaptureAsync(string state)
+            {
+                trace.Add(new { step = "lyric-" + state, first = first.Opacity, second = second.Opacity, active = vm.ActiveLyric?.Text });
+                await SaveProbeScreenAsync($"music-lyric-{state}-screen.png");
             }
         }
 

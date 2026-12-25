@@ -323,10 +323,19 @@ internal static class MotionWiringTests
             Assert.True(changed.IndexOf("LightActiveLyric();", StringComparison.Ordinal) is >= 0 and var light
                 && light < changed.IndexOf("ScrollToActive();", StringComparison.Ordinal), "换句要先交接明暗再滚动");
             var lighting = Between(source, "    private void LightActiveLyric()", "    private UIElement? LyricText(");
-            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible) return;", lighting);
+            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible || _motion?.IsShown != true)", lighting);
+            Assert.Contains("if (args.InRecycleQueue) LyricMotion.Stop(LyricTextIn(args.ItemContainer));", source);
+            Assert.Contains("LyricMotion.Stop(LyricTextIn(item));", source);
+            Assert.Contains("_litLyric = ViewModel.ActiveLyric;", Between(source, "    internal void Open(", "    internal void Close()"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MusicMotion.cs"));
+            Assert.Contains("await CheckLyricProgressAsync();", probe);
+            Assert.Contains("Math.Abs(first.Opacity - previous) < 0.01", probe);
+            Assert.Contains("AtRest() && second.Opacity == bright", probe);
+            Assert.Contains("if (!_attached || _motion?.IsShown != true || !IsLoaded) return;", source);
             Assert.Contains("LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);", lighting);
             Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
-            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text }", source);
+            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem item ? LyricTextIn(item)", source);
+            Assert.Contains("ContentTemplateRoot as TextBlock ?? item.FindDescendant<TextBlock>()", source);
             var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
             Assert.Contains("if (!LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, force))", scroll);
             Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
