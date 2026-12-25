@@ -67,7 +67,7 @@ internal static class DialogChromeTests
             Column(Control("ShortcutCaptureBox", "ClearButton"), 1, "*,Auto");
             Column(Control("HtmlColorPicker", "HueBar"), 1, "Auto,Auto,Auto");
             var value = Control("HtmlColorPicker", "ValueBox");
-            Column(value, 3, "Auto,72,Auto,72");
+            Column(value, 3, "Auto,84,Auto,84");
             Row(value, 2, "Auto,Auto,Auto");
         });
 
