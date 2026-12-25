@@ -29,18 +29,28 @@ internal sealed partial class ShellNavigationProbe
         var notify = new List<string>();
         var movie = new JsonObject
         {
-            ["guid"] = "menu-movie", ["title"] = "离线电影", ["type"] = "Movie", ["duration"] = 120,
-            ["poster"] = "/poster/menu.webp", ["trim_id"] = "trim-1"
+            ["guid"] = "menu-movie",
+            ["title"] = "离线电影",
+            ["type"] = "Movie",
+            ["duration"] = 120,
+            ["poster"] = "/poster/menu.webp",
+            ["trim_id"] = "trim-1"
         };
         var library = new JsonObject
         {
-            ["guid"] = "library", ["name"] = "飞牛电影", ["category"] = "Movie", ["dir_list"] = new JsonArray("/media/电影")
+            ["guid"] = "library",
+            ["name"] = "飞牛电影",
+            ["category"] = "Movie",
+            ["dir_list"] = new JsonArray("/media/电影")
         };
         // 第二个库让「媒体库」货架上有两张卡：库卡菜单位于左侧第一张时，弹出的菜单会盖住拍屏遮挡守卫的
         // 左上取样点；选右侧第二张卡开菜单，菜单弹层就落在守卫取样点之外。
         var library2 = new JsonObject
         {
-            ["guid"] = "library-2", ["name"] = "飞牛剧集", ["category"] = "TV", ["dir_list"] = new JsonArray("/media/剧集")
+            ["guid"] = "library-2",
+            ["name"] = "飞牛剧集",
+            ["category"] = "TV",
+            ["dir_list"] = new JsonArray("/media/剧集")
         };
         fixture.Transport.Reply = async (request, cancellationToken) =>
         {
@@ -88,12 +98,21 @@ internal sealed partial class ShellNavigationProbe
                     ["list"] = child
                         ? new JsonArray(new JsonObject
                         {
-                            ["guid"] = "movie", ["media_guid"] = "media-a", ["file_name"] = "a.mkv",
-                            ["path"] = "/media/电影/a.mkv", ["type"] = "Movie", ["trim_id"] = "trim-a", ["blacked"] = 0
+                            ["guid"] = "movie",
+                            ["media_guid"] = "media-a",
+                            ["file_name"] = "a.mkv",
+                            ["path"] = "/media/电影/a.mkv",
+                            ["type"] = "Movie",
+                            ["trim_id"] = "trim-a",
+                            ["blacked"] = 0
                         })
                         : new JsonArray(new JsonObject
                         {
-                            ["guid"] = "folder", ["file_name"] = "电影", ["path"] = "/media/电影", ["type"] = "Directory", ["blacked"] = 0
+                            ["guid"] = "folder",
+                            ["file_name"] = "电影",
+                            ["path"] = "/media/电影",
+                            ["type"] = "Directory",
+                            ["blacked"] = 0
                         })
                 });
             }
