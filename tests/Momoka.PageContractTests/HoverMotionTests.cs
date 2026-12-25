@@ -46,6 +46,73 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("XamlCompInterop", source);
         });
 
+        Test("普通和订阅海报的遮罩可打断，滚动跳过建表，移除与悬停不能同时操作卡片", () =>
+        {
+            foreach (var name in new[] { "PosterCard", "MoviePilotSubscriptionPoster" })
+            {
+                var source = Read($"src/Momoka.Shell/Views/{name}.xaml.cs");
+                var animate = Block(source, name == "PosterCard" ? "private void ApplyCardMotion(" : "private void Animate(");
+                Assert.Contains("_motion?.Current is not null && goal == _motionGoal", animate);
+                Assert.Contains(".Play(board, Settle);", animate);
+                Assert.Contains("if (shadeChanges)", animate);
+                Assert.Contains("if (pressChanges)", animate);
+                Assert.True(animate.IndexOf("HoverShade.Opacity = shade;", StringComparison.Ordinal) is >= 0 and var target
+                    && target < animate.IndexOf("void Settle()", StringComparison.Ordinal), "中断后不变的轨道没有预置终值");
+                Assert.True(animate.IndexOf("if (snapOverlay)", StringComparison.Ordinal) < animate.IndexOf("new Storyboard()", StringComparison.Ordinal));
+                Assert.Contains("_motion?.Stop();", Block(source, name == "PosterCard" ? "private void ClearHoverVisual(" : "private void ResetMotion("));
+                Assert.DoesNotContain("board.Begin()", animate);
+            }
+            var card = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            Assert.Contains("if (IsRemoving) return;", Block(card, "private void ApplyCardMotion("));
+            var removal = Block(card, "internal FocusWatch.RemovalHold BeginRemoval(");
+            Assert.Contains("if (!hold.First) return hold;", removal);
+            Assert.Contains("Play(board, hold.Land)", removal);
+            Assert.Contains("Root.Opacity = 0;", removal);
+            Assert.Contains("(actionsVisible, actionsVisible || _previewOpen, pressed)", card);
+            var home = Read("src/Momoka.Shell/Views/HomePage.Removal.cs");
+            Assert.Contains("holds.Add(poster.BeginRemoval())", home);
+            Assert.Contains("foreach (var hold in holds) hold.Dispose();", home);
+            var resume = Read("src/Momoka.Shell/Views/ResumeRemoval.cs");
+            Assert.Contains("using var hold = element is PosterCard poster ? poster.BeginRemoval() : ((EpisodeRow)element).BeginRemoval();", resume);
+            Assert.Contains("hold.Completion.WaitAsync(token)", resume);
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SidebarLibraryNavigation.cs");
+            Assert.Contains("stale.Dispose()", probe);
+            Assert.Contains("!next.Completion.IsCompleted", probe);
+        });
+
+        Test("移除卡片屏蔽宿主指针与二次调用，旧的等待者不得改写新容器的状态", () =>
+        {
+            var poster = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
+            Assert.Contains("_focus.HoldForRemoval(ResetRemoval)", Block(poster, "internal FocusWatch.RemovalHold BeginRemoval("));
+            Assert.Contains("_focus.CancelRemoval()", Block(poster, "private void ResetMotion("));
+            var row = Read("src/Momoka.Shell/Views/EpisodeRow.xaml.cs");
+            Assert.Contains("row._focus.CancelRemoval()", Block(row, "private static void OnCardChanged("));
+            Assert.Contains("if (!hold.First) return hold;", Block(row, "internal FocusWatch.RemovalHold BeginRemoval("));
+            Assert.Contains("IsRemoving", Block(poster, "private void Raise("));
+            var home = Read("src/Momoka.Shell/Views/HomePage.xaml.cs");
+            Assert.Contains("IsRemoving", Block(home, "private void OnCardClicked("));
+            Assert.Contains("IsRemoving", Block(home, "private void OnCardContextRequested("));
+            var library = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            var wall = Block(library, "private void OnItemInvoked(");
+            var shelf = Block(library, "private void OnShelfCardClicked(");
+            Assert.Contains("IsRemoving", wall);
+            Assert.Contains("IsRemoving: false", shelf);
+            foreach (var entry in new[] { wall, shelf })
+            {
+                Assert.Contains("_selecting", entry);
+                Assert.Contains("ConsumeActionInvoke(card)", entry);
+                Assert.Contains("OpenCard(card,", entry);
+            }
+            var open = Block(library, "private void OpenCard(");
+            Assert.Contains("CardDetailTransition.Navigate(this, poster,", open);
+            Assert.Contains("NavigationTiming.Click(\"card\");", open);
+            Assert.Contains("ViewModel.Open(card);", open);
+            Assert.Contains("IsRemoving", Block(library, "private void OnCardContextRequested("));
+            var resume = Read("src/Momoka.Shell/Views/ResumeRemoval.cs");
+            Assert.DoesNotContain("host.IsHitTestVisible = hit", resume);
+            Assert.Contains("!host.IsHitTestVisible", Read("src/Momoka.Shell/ShellNavigationProbe.SidebarLibraryNavigation.cs"));
+        });
+
         Test("悬停按钮：静止卡不创建操作树，首次指针或键盘动作才加载", () =>
         {
             var xaml = Read("src/Momoka.Shell/Views/PosterCard.xaml");
@@ -120,11 +187,11 @@ internal static class HoverMotionTests
             var live = unloaded.IndexOf("_live = XamlRoot is not null;", StringComparison.Ordinal);
             var guard = unloaded.IndexOf("if (_live) return;", StringComparison.Ordinal);
             Assert.True(live >= 0 && guard > live && unloaded.IndexOf("_hover.Detach();", StringComparison.Ordinal) > guard);
-            var removal = Block(source, "internal Task PlayRemovalAsync()");
+            var removal = Block(source, "internal FocusWatch.RemovalHold BeginRemoval(");
             Assert.Contains("_hover.Detach();", removal);
             Assert.Contains("ClearHoverVisual();", removal);
             Assert.Contains("Hover.IsHitTestVisible = false;", Block(source, "private void ClearHoverVisual()"));
-            Assert.Contains("_hover.Attach();", Block(source, "internal void ResetRemoval()"));
+            Assert.Contains("_hover.Attach();", Block(source, "private void ResetRemoval()"));
         });
 
         Test("媒体卡探针：保留反射字段、观察器与无参动画入口", () =>

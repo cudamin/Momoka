@@ -11,6 +11,28 @@ internal static class CardArtworkIdentityTests
 {
     internal static void Register()
     {
+        foreach (var inFlight in new[] { true, false })
+            Test($"旧模板最后加载又先换卡，真实取图和换宽需求仍归在屏的模板，下载在途={inFlight}", () => CardImageContext.Run(async () =>
+            {
+                await using var fixture = new CardImageFixture();
+                var card = fixture.Card;
+                var load = fixture.Begin();
+                var request = await fixture.Handler.AtAsync(0);
+                var old = new object();
+                card.ClaimCard(old);
+                await fixture.Ensure();
+                if (inFlight) card.ReleasePoster(old, false);
+                request.Complete("visible");
+                await load;
+                if (!inFlight) card.ReleasePoster(old, false);
+                Assert.Equal("visible", card.Poster?.FixtureImage);
+                card.Resize(250);
+                (await fixture.Handler.AtAsync(1)).Complete("larger");
+                await CardImageFixture.UntilAsync(() => card.Poster?.FixtureImage == "larger", "在屏卡换宽未补图");
+                Assert.Equal(2, fixture.Handler.Count);
+                card.ReleasePoster(fixture.Container, false);
+                Assert.Null(card.Poster);
+            }));
         Test("媒体库海报与列表往返保留选择，按新形状取图且旧容器不能清掉新图", () => CardImageContext.Run(async () =>
         {
             await using var fixture = new CardImageFixture();

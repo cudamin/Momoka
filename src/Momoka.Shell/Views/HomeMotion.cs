@@ -15,7 +15,8 @@ namespace Momoka.Shell.Views;
 internal static class HomeMotion
 {
     private const int DurationMs = 440;
-    private const int StaggerMs = 65;
+    private const int ShelfLimit = 4;
+    private const int StaggerMs = 36;
     private static readonly UISettings Settings = new();
     private static readonly ConditionalWeakTable<FrameworkElement, Motion> Active = new();
     private static readonly ConditionalWeakTable<FrameworkElement, WaitingEntrance> Waiting = new();
@@ -65,20 +66,15 @@ internal static class HomeMotion
     {
         if (repeater is null) return;
 
-        // Loaded 往往早于服务端数据；即使此刻 count 为零，也监听随后实现的货架。
-        if (root?.XamlRoot is not null && !Shelves.TryGetValue(repeater, out _))
-            Shelves.Add(repeater, new ShelfEntrance(root, repeater));
-
-        for (var row = 0; row < count; row++)
+        if (root?.XamlRoot is null || !AnimationsEnabled)
         {
-            if (repeater.TryGetElement(row) is not FrameworkElement shelf) continue;
-
-            var target = TargetOf(shelf);
-            if (target is null) continue;
-
-            if (root?.XamlRoot is null) Stop(target);
-            else RevealWhenLoaded(target, Math.Min(row, 5) * StaggerMs);
+            StopEnter(repeater);
+            return;
         }
+        // 数据可能晚于 Loaded。纵向 HomeRowsLayout 会实现全部行，屏外行不等动画才可读。
+        var entrance = Shelves.GetValue(repeater, owner => new ShelfEntrance(root, owner));
+        for (var row = 0; row < Math.Min(count, ShelfLimit); row++)
+            if (repeater.TryGetElement(row) is FrameworkElement shelf) entrance.Prepare(row, shelf);
     }
 
     internal static void Reveal(FrameworkElement element)
@@ -87,7 +83,7 @@ internal static class HomeMotion
         for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
             if (parent is SettingsPage)
             {
-                Reveal(element, 0, SettingsPage.PageTransitionDurationMs, SettingsPage.PageTransitionDistance);
+                RevealSection(element, SettingsPage.PageTransitionDurationMs, SettingsPage.PageTransitionDistance);
                 return;
             }
         Reveal(element, 0);
@@ -108,7 +104,7 @@ internal static class HomeMotion
         }
         if (element.IsLoaded)
         {
-            Reveal(element, delay);
+            RevealShelf(element, delay);
             return;
         }
 
@@ -133,9 +129,26 @@ internal static class HomeMotion
     internal static void RevealHorizontally(FrameworkElement element, int delay, int durationMs, double distance)
         => Play(element, delay, durationMs, distance, horizontal: true);
 
-    private static void Play(FrameworkElement element, int delay, int durationMs, double distance, bool horizontal)
+    internal static void RevealSection(FrameworkElement section, int duration, double distance) =>
+        Play(section, 0, duration, distance, horizontal: false, startOpacity: 0.68);
+
+    private static void RevealShelf(FrameworkElement element, int delay) =>
+        Play(element, delay, 285, 14, horizontal: false, startOpacity: 0.60);
+
+    private static void Play(FrameworkElement element, int delay, int durationMs, double distance, bool horizontal,
+        double startOpacity = 0)
     {
-        Stop(element);
+        if (Active.TryGetValue(element, out var previous))
+        {
+            startOpacity = element.Opacity;
+            delay = 0;
+            if (horizontal == previous.Horizontal && element.RenderTransform is TranslateTransform position)
+            {
+                var current = horizontal ? position.X : position.Y;
+                if (Math.Sign(current) == Math.Sign(distance)) distance = current;
+            }
+        }
+        StopCore(element, horizontal);
         if (element.XamlRoot is null || !AnimationsEnabled || durationMs <= 0) return;
 
         // 2026-09-16 十六报：这一段原来是 composition 的 SetIsTranslationEnabled + GetElementVisual +
@@ -145,19 +158,19 @@ internal static class HomeMotion
         // 未处理异常当场带走进程（走到「主页」时崩，八个闸门日全绿、一个系统开关全崩）。改走 XAML
         // Storyboard：Opacity 与 RenderTransform 都不参与布局、不占用 composition，与 HomeBanner 的
         // Rise/Push 同一条路。
-        var drift = DriftFor(element);
+        var drift = distance == 0 ? null : DriftFor(element);
         if (drift is not null)
         {
             if (horizontal) drift.X = distance;
             else drift.Y = distance;
         }
-        element.Opacity = 0;
+        element.Opacity = startOpacity;
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var begin = TimeSpan.FromMilliseconds(delay);
         var duration = TimeSpan.FromMilliseconds(durationMs);
         var board = new Storyboard();
-        board.AddDouble(element, "Opacity", 0, 1, duration, ease, begin);
+        board.AddDouble(element, "Opacity", startOpacity, 1, duration, ease, begin);
         if (drift is not null)
             board.AddDouble(drift, horizontal ? "X" : "Y", distance, 0, duration, ease, begin);
 
@@ -175,13 +188,15 @@ internal static class HomeMotion
     }
 
     /// <summary>
-    /// 进场用的位移 Transform：没有 RenderTransform 就装一支 TranslateTransform，已有 TranslateTransform
+    /// 进场用的位移 Transform：未设置或只有系统默认单位矩阵时安装 TranslateTransform，已有 TranslateTransform
     /// 就接着用，别的 Transform（页面自己摆的缩放之类）不抢 —— 那一档只淡入、不上浮。
     /// </summary>
     internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
-        if (element.RenderTransform is not null) return null;
+        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return null;
+        var local = element.ReadLocalValue(UIElement.RenderTransformProperty);
+        if (local is not null && local != DependencyProperty.UnsetValue) return null;
 
         var drift = new TranslateTransform();
         element.RenderTransform = drift;
@@ -189,11 +204,12 @@ internal static class HomeMotion
     }
 
     /// <summary>恢复最终画面；没有正在播放的动画时也必须保持不透明，尤其是离树的自检实例。</summary>
-    internal static void Stop(FrameworkElement? element)
+    internal static void Stop(FrameworkElement? element) => StopCore(element, horizontal: false);
+
+    private static void StopCore(FrameworkElement? element, bool horizontal)
     {
         if (element is null) return;
 
-        element.Unloaded -= OnUnloaded;
         if (Waiting.TryGetValue(element, out var waiting))
         {
             Waiting.Remove(element);
@@ -203,7 +219,11 @@ internal static class HomeMotion
         if (!Active.TryGetValue(element, out var motion))
         {
             element.Opacity = 1;
-            if (element.RenderTransform is TranslateTransform resting) resting.Y = 0;
+            if (element.RenderTransform is TranslateTransform resting)
+            {
+                if (horizontal) resting.X = 0;
+                else resting.Y = 0;
+            }
             return;
         }
 
@@ -244,7 +264,7 @@ internal static class HomeMotion
 
         private void OnLoaded(object sender, RoutedEventArgs args)
         {
-            if (IsCurrent) Reveal(element, delay);
+            if (IsCurrent) RevealShelf(element, delay);
         }
 
         private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
@@ -321,6 +341,9 @@ internal static class HomeMotion
         private readonly FrameworkElement _root;
         private readonly ItemsRepeater _repeater;
 
+        private readonly FrameworkElement?[] _targets = new FrameworkElement?[ShelfLimit];
+        private readonly bool[] _played = new bool[ShelfLimit];
+
         internal ShelfEntrance(FrameworkElement root, ItemsRepeater repeater)
         {
             _root = root;
@@ -332,15 +355,28 @@ internal static class HomeMotion
 
         private void OnPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
         {
-            if (_root.XamlRoot is null || args.Element is not FrameworkElement element) return;
-
-            var target = TargetOf(element);
-            if (target is not null) RevealWhenLoaded(target, Math.Min(args.Index, 5) * StaggerMs);
+            if (args.Element is FrameworkElement element) Prepare(args.Index, element);
         }
 
-        private static void OnClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+        internal void Prepare(int index, FrameworkElement element)
         {
-            if (args.Element is FrameworkElement element) Stop(TargetOf(element));
+            if ((uint)index >= ShelfLimit || _root.XamlRoot is null || !AnimationsEnabled || _played[index]) return;
+            var target = TargetOf(element);
+            if (target is null || ReferenceEquals(_targets[index], target)) return;
+            if (_targets[index] is { } previous) Stop(previous);
+            _targets[index] = target;
+            RevealWhenLoaded(target, index * StaggerMs);
+        }
+
+        private void OnClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+        {
+            if (args.Element is not FrameworkElement element || TargetOf(element) is not { } target) return;
+            var index = Array.IndexOf(_targets, target);
+            if (index < 0) return;
+            // Loaded 之前回收还没上过屏，允许新模板接手。已经播过则原地复用，避免返回时空闪。
+            _played[index] = !Waiting.TryGetValue(target, out _);
+            _targets[index] = null;
+            Stop(target);
         }
 
         private void OnRootUnloaded(object sender, RoutedEventArgs e) => Detach();
@@ -352,14 +388,8 @@ internal static class HomeMotion
             _repeater.ElementClearing -= OnClearing;
             Shelves.Remove(_repeater);
 
-            var count = _repeater.ItemsSourceView?.Count ?? 0;
-            for (var index = 0; index < count; index++)
-            {
-                if (_repeater.TryGetElement(index) is not FrameworkElement element) continue;
-
-                var target = TargetOf(element);
+            foreach (var target in _targets)
                 if (target is not null) Stop(target);
-            }
         }
     }
 }

@@ -1004,6 +1004,56 @@ internal static class Program
             Assert.True(BrowsePresentation.Results.All(result => result.Started));
             Assert.Equal(0, fixture.Source.Retentions);
         });
+        RegisterReentrantTransitions();
+        foreach (var outcome in new[] { "load", "layout", "hidden", "off", "leave", "expire", "changed", "owner", "id" })
+            Test($"人物页先于头像加载时只等待真实落点，晚到事件不得重新启动：{outcome}", () =>
+            {
+                using var fixture = new PersonFixture();
+                Assert.True(fixture.Prepare());
+                var receipts = new List<PersonTransitionReceipt>();
+                PersonTransition.Observe(fixture.Frame, receipts.Add);
+                var animation = ConnectedAnimationService.Created.Last();
+                var page = fixture.TargetPage;
+                var image = fixture.TargetImage;
+                fixture.Frame.Content = page;
+                image.IsLoaded = outcome == "layout";
+                if (image.IsLoaded) image.ActualWidth = 0;
+                PersonTransition.Attach(page, fixture.Item, image);
+                page.Layout();
+                Assert.Equal(0, animation.StartCalls);
+                Assert.Equal(0, receipts.Count);
+                Assert.True(page.HasLayoutHandlers);
+                switch (outcome)
+                {
+                    case "load": image.Load(); break;
+                    case "layout": image.ActualWidth = 200; page.Layout(); break;
+                    case "hidden": image.Visibility = Visibility.Collapsed; page.Layout(); break;
+                    case "off": HomeMotion.Change(false); break;
+                    case "leave": page.Unload(); break;
+                    case "expire": DispatcherTimer.Created.Last().Fire(); break;
+                    case "changed": fixture.Item.PrimaryTag = "updated"; page.Layout(); break;
+                    case "owner": fixture.Item.Source = new(); page.Layout(); break;
+                    case "id": fixture.Item.IdentityKey = "source:replacement"; page.Layout(); break;
+                }
+                var started = outcome is "load" or "layout";
+                Assert.Equal(started ? 1 : 0, animation.StartCalls);
+                if (started) animation.Complete();
+                Assert.False(page.HasLayoutHandlers || image.HasLoadedHandlers);
+                image.Load();
+                page.Layout();
+                Assert.Equal(started ? 1 : 0, animation.StartCalls);
+                Assert.Equal(1, receipts.Count(r => r.Terminal));
+                Assert.Equal(outcome switch
+                {
+                    "load" or "layout" => ConnectedMotionReason.None,
+                    "changed" => ConnectedMotionReason.ArtworkChanged,
+                    "owner" or "id" => ConnectedMotionReason.IdentityChanged,
+                    "off" => ConnectedMotionReason.Disabled,
+                    "expire" => ConnectedMotionReason.PrepareTimeout,
+                    _ => ConnectedMotionReason.TargetUnavailable
+                }, receipts.Last().Reason);
+                Assert.Equal(0, fixture.Source.Retentions);
+            });
         Test("人物回执区分准备超时、目标不可见、图版本与动画关闭", () =>
         {
             foreach (var state in new[] { "timeout", "target", "artwork", "disabled" })
@@ -1264,6 +1314,172 @@ internal static class Program
             if (Fail) throw new IOException("fixture sink unavailable");
             Entries.Add(entry);
         }
+    }
+
+    private static void RegisterReentrantTransitions()
+    {
+        foreach (var failure in new[] { ConnectedAnimation.EventFailure.Before, ConnectedAnimation.EventFailure.After })
+            Test($"详情抢跑订阅未完成时保留 Loaded 重试机会，成功后只订阅一次：{failure}", () =>
+            {
+                using var fixture = new Fixture();
+                Assert.True(fixture.Prepare());
+                var animation = ConnectedAnimationService.Created.Last();
+                animation.AddFailure = failure;
+                fixture.Target.IsLoaded = false;
+                CardDetailTransition.Attach(fixture.Target, fixture.Item);
+                Assert.Equal(0, animation.StartCalls);
+                Assert.Null(animation.Handlers);
+                animation.AddFailure = ConnectedAnimation.EventFailure.None;
+                fixture.Target.Load();
+                Assert.Equal(1, animation.StartCalls);
+                Assert.Equal(1, animation.Handlers?.GetInvocationList().Length ?? 0);
+                animation.Complete();
+                Assert.False(DispatcherTimer.Created.Last().IsRunning);
+                Assert.Equal(0, fixture.Source.Retentions);
+            });
+        Test("准备人物头像时被新导航替代，外层不能撤销新的准备", () =>
+        {
+            using var fixture = new PersonFixture();
+            var prepared = false;
+            ConnectedAnimationService.Preparing = () =>
+            {
+                ConnectedAnimationService.Preparing = null;
+                prepared = fixture.Prepare();
+            };
+            Assert.False(fixture.Prepare());
+            Assert.True(prepared && PersonTransition.IsPrepared(fixture.Frame, fixture.Item));
+            Assert.Equal(1, fixture.Source.Retentions);
+            Assert.Equal(1, ConnectedAnimationService.Created.Last().CancelCalls);
+        });
+        Test("准备详情海报时被新导航替代，保留新的前进资格", () =>
+        {
+            using var fixture = new Fixture();
+            var prepared = false;
+            ConnectedAnimationService.Preparing = () =>
+            {
+                ConnectedAnimationService.Preparing = null;
+                prepared = fixture.Prepare();
+            };
+            Assert.False(fixture.Prepare());
+            Assert.True(prepared && CardDetailTransition.IsPrepared(fixture.Frame, new DetailRequest { Item = fixture.Item }));
+            Assert.Equal(1, fixture.Source.Retentions);
+            Assert.Equal(1, ConnectedAnimationService.Created.Last().CancelCalls);
+        });
+        Test("准备返回时离开页面，不得重挂旧计时器或偏好监听", () =>
+        {
+            using var fixture = new Fixture();
+            Assert.True(fixture.Prepare());
+            CardDetailTransition.Attach(fixture.Target, fixture.Item);
+            ConnectedAnimationService.Created.Last().Complete();
+            ConnectedAnimationService.Preparing = () => CardDetailTransition.Cancel(fixture.Frame);
+            Assert.False(CardDetailTransition.BeginReturn(fixture.Target));
+            Assert.False(DispatcherTimer.Created.Last().IsRunning);
+            Assert.Null(HomeMotion.Handlers);
+            Assert.Equal(1, ConnectedAnimationService.Created.Last().CancelCalls);
+        });
+        foreach (var route in new[] { "人物", "详情", "详情提前排版", "返回" })
+            Test($"{route}原生启动中重入布局与同步完成只启动一次，先报开始再报结束", () =>
+            {
+                var stages = new List<(bool Started, bool Completed, bool Terminal)>();
+                static void DuringStart(ConnectedAnimation animation, FrameworkElement target)
+                {
+                    animation.Starting = null;
+                    target.Layout();
+                    animation.Complete();
+                    animation.Complete();
+                }
+                ConnectedAnimation animation;
+                if (route == "人物")
+                {
+                    using var person = new PersonFixture();
+                    Assert.True(person.Prepare());
+                    person.Frame.Content = person.TargetPage;
+                    PersonTransition.Observe(person.Frame, r => stages.Add((r.Started, r.Completed, r.Terminal)));
+                    animation = ConnectedAnimationService.Created.Last();
+                    animation.Starting = () => DuringStart(animation, person.TargetPage);
+                    PersonTransition.Attach(person.TargetPage, person.Item, person.TargetImage);
+                    Assert.Equal(0, person.Source.Retentions);
+                }
+                else
+                {
+                    using var fixture = new Fixture();
+                    Assert.True(fixture.Prepare());
+                    if (route == "返回")
+                    {
+                        CardDetailTransition.Attach(fixture.Target, fixture.Item);
+                        ConnectedAnimationService.Created.Last().Complete();
+                        Assert.True(CardDetailTransition.BeginReturn(fixture.Target));
+                    }
+                    CardDetailTransition.Observe(fixture.Frame, r => stages.Add((r.Started, r.Completed, r.Terminal)));
+                    animation = ConnectedAnimationService.Created.Last();
+                    animation.Starting = () => DuringStart(animation, fixture.Target);
+                    if (route == "返回")
+                    {
+                        CardDetailTransition.CompleteReturn(fixture.Frame);
+                        fixture.Frame.DispatcherQueue.Drain();
+                    }
+                    else
+                    {
+                        fixture.Target.IsLoaded = route == "详情";
+                        CardDetailTransition.Attach(fixture.Target, fixture.Item);
+                    }
+                    Assert.Equal(0, fixture.Source.Retentions);
+                }
+                Assert.Equal(1, animation.StartCalls);
+                Assert.Equal(2, stages.Count);
+                Assert.Equal((true, false, false), stages[0]);
+                Assert.Equal((true, true, true), stages[1]);
+                Assert.False(DispatcherTimer.Created.Last().IsRunning);
+                Assert.Null(animation.Handlers);
+            });
+        Test("原生拒绝启动时同步的完成通知不能冒充成功", () =>
+        {
+            using var fixture = new Fixture();
+            Assert.True(fixture.Prepare());
+            var animation = ConnectedAnimationService.Created.Last();
+            animation.Starts = false;
+            animation.Starting = animation.Complete;
+            var receipts = new List<CardDetailTransitionReceipt>();
+            CardDetailTransition.Observe(fixture.Frame, receipts.Add);
+            CardDetailTransition.Attach(fixture.Target, fixture.Item);
+            Assert.Equal(ConnectedMotionReason.StartRejected, receipts.Single().Reason);
+            Assert.False(receipts.Single().Started);
+            Assert.Equal(0, fixture.Source.Retentions);
+        });
+        Test("人物交接头像时同步切页，不再写入或监听旧落点", () =>
+        {
+            using var fixture = new PersonFixture();
+            Assert.True(fixture.Prepare());
+            var page = fixture.TargetPage;
+            var image = fixture.TargetImage;
+            fixture.Frame.Content = page;
+            PersonTransition.Attach(page, fixture.Item, image, _ => fixture.Prepare());
+            Assert.Null(image.Source);
+            Assert.False(page.HasLayoutHandlers || page.HasLoadedHandlers || page.HasUnloadedHandlers);
+            page.Unload();
+            Assert.True(PersonTransition.IsPrepared(fixture.Frame, fixture.Item));
+            Assert.Equal(1, fixture.Source.Retentions);
+        });
+        Test("详情提前启动被拒后迟来的完成通知无效，Loaded 可正常重试", () =>
+        {
+            using var fixture = new Fixture();
+            Assert.True(fixture.Prepare());
+            var receipts = new List<CardDetailTransitionReceipt>();
+            CardDetailTransition.Observe(fixture.Frame, receipts.Add);
+            fixture.Target.IsLoaded = false;
+            var animation = ConnectedAnimationService.Created.Last();
+            animation.Starts = false;
+            CardDetailTransition.Attach(fixture.Target, fixture.Item);
+            animation.Complete();
+            Assert.Equal(0, receipts.Count);
+            animation.Starts = true;
+            fixture.Target.Load();
+            Assert.Equal(2, animation.StartCalls);
+            Assert.Equal(1, receipts.Count);
+            animation.Complete();
+            Assert.True(receipts.Last().Completed);
+            Assert.Equal(0, fixture.Source.Retentions);
+        });
     }
 
     private sealed class Fixture : IDisposable

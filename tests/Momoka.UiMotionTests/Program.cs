@@ -11,6 +11,127 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("暗罩折返沿用可见透明度，滚动、关闭动画和离树立即落定", () =>
+        {
+            foreach (var exit in new[] { "scroll", "unload", "app", "system", "complete" })
+            {
+                Reset();
+                var shade = new FrameworkElement { Opacity = 0 };
+                var motion = new FeedbackMotion(shade);
+                motion.FadeTo(.78, 150);
+                var stale = motion.Current!.CapturePostedCompletion();
+                Storyboard.Advance(41);
+                var turning = shade.Opacity;
+                Assert.True(turning is > 0 and < .78);
+                motion.FadeTo(0, 110);
+                stale();
+                Assert.Equal(turning, shade.Opacity);
+                Storyboard.Advance(36);
+                Assert.True(shade.Opacity > 0 && shade.Opacity < turning);
+                if (exit == "scroll") motion.Stop();
+                if (exit == "unload") shade.RaiseUnload();
+                if (exit == "app") HomeMotion.ApplyPreference(false);
+                if (exit == "system") UISettings.SetAnimationsEnabled(false);
+                if (exit == "complete") Storyboard.Advance(120);
+                Assert.Equal(0d, shade.Opacity);
+                Assert.Equal(0, shade.UnloadedSubscriptionCount);
+                Assert.True(motion.Current is null);
+                motion.FadeTo(.78, 0);
+                motion.FadeTo(.78, 150);
+                Assert.Equal(.78, shade.Opacity);
+                Assert.Equal(0, Storyboard.Count);
+            }
+            Reset();
+        });
+
+        Test("控件反馈从当前值反向，旧回调、离树、双开关与启动失败不覆盖业务终值", () =>
+        {
+            Reset();
+            var target = new FrameworkElement();
+            var motion = new FeedbackMotion(target);
+            Storyboard Animate(double value)
+            {
+                var board = new Storyboard();
+                board.AddDouble(target, "Opacity", target.Opacity, value, 200);
+                target.Opacity = value;
+                motion.Play(board);
+                return board;
+            }
+
+            var first = Animate(0);
+            var stale = first.CapturePostedCompletion();
+            Storyboard.Advance(60);
+            var turning = target.Opacity;
+            Assert.True(turning is > 0 and < 1);
+            var second = Animate(1);
+            stale();
+            Assert.True(motion.Current == second);
+            Assert.Equal(turning, target.Opacity);
+            Assert.Equal(0, first.CompletionSubscriptionCount);
+            Storyboard.Advance(200);
+            Assert.True(motion.Current is null);
+            Assert.Equal(1d, target.Opacity);
+            foreach (var exit in new[] { "unload", "app", "system", "failure" })
+            {
+                Storyboard.ThrowOnBegin = exit == "failure";
+                Animate(.5);
+                if (exit == "unload") target.RaiseUnload();
+                if (exit == "app") HomeMotion.ApplyPreference(false);
+                if (exit == "system") UISettings.SetAnimationsEnabled(false);
+                Assert.Equal(.5, target.Opacity);
+                Assert.Equal(0, target.UnloadedSubscriptionCount);
+                Assert.Equal(0, Storyboard.Count);
+                Reset();
+            }
+        });
+
+        foreach (var end in new[] { "complete", "app", "system", "unload", "failure", "skip", "cancel", "replace" })
+            Test("海报过渡仅在有效落定时交还命中或完成等待，回收不接收旧回调 " + end, () =>
+            {
+                Reset();
+                var target = new FrameworkElement();
+                var motion = new FeedbackMotion(target);
+                var board = new Storyboard();
+                board.AddDouble(target, "Opacity", 1, 0, 150);
+                var completed = 0;
+                if (end == "skip") HomeMotion.ApplyPreference(false);
+                Storyboard.ThrowOnBegin = end == "failure";
+                motion.Play(board, () =>
+                {
+                    Assert.True(motion.Current is null);
+                    Assert.Equal(0, target.UnloadedSubscriptionCount);
+                    target.Opacity = 0;
+                    completed++;
+                });
+                if (end is not ("skip" or "failure"))
+                {
+                    var late = board.CapturePostedCompletion();
+                    Storyboard.Advance(49);
+                    Assert.True(target.Opacity is > 0 and < 1);
+                    if (end == "complete") Storyboard.Advance(150);
+                    if (end == "app") HomeMotion.ApplyPreference(false);
+                    if (end == "system") UISettings.SetAnimationsEnabled(false);
+                    if (end == "unload") target.RaiseUnload();
+                    if (end == "cancel") motion.Stop();
+                    if (end == "replace")
+                    {
+                        var next = new Storyboard();
+                        next.AddDouble(target, "Opacity", 0.8, 1, 90);
+                        motion.Play(next);
+                        late();
+                        Assert.True(ReferenceEquals(motion.Current, next));
+                        Storyboard.Advance(100);
+                    }
+                    late();
+                }
+                Assert.Equal(end is "cancel" or "replace" ? 0 : 1, completed);
+                Assert.Equal(end is "cancel" or "replace" ? 1d : 0d, target.Opacity);
+                Assert.True(motion.Current is null);
+                Assert.Equal(0, board.CompletionSubscriptionCount);
+                Assert.Equal(0, Storyboard.Count);
+                Reset();
+            });
+
         Test("常驻元素第一次显示从下方淡入，落定后停在原位", () =>
         {
             Reset();
@@ -131,6 +252,31 @@ internal static class Program
             UISettings.SetAnimationsEnabled(false);
             Assert.Equal(4, landed);
             Assert.Equal(1d, element.Opacity);
+            Assert.False(motion.IsAnimating);
+        });
+
+        Test("浮层重复退出共用落点，立即反向保留第一帧并释放闲置订阅", () =>
+        {
+            Reset();
+            var panel = new FrameworkElement();
+            var motion = new SurfaceMotion(panel);
+            motion.Enter(startOpacity: 0.6);
+            Assert.Equal(0.6, panel.Opacity);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            var landed = 0;
+            motion.Exit(landed: () => landed++);
+            motion.Enter();
+            Assert.Equal(1d, panel.Opacity);
+            Assert.Equal(0d, Drift(panel).Y);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            motion.Exit(landed: () => landed++);
+            var board = motion.CurrentBoard;
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            motion.Exit(landed: () => landed++);
+            Assert.True(ReferenceEquals(board, motion.CurrentBoard));
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            Assert.Equal(2, landed);
+            Assert.Equal(0, panel.UnloadedSubscriptionCount);
             Assert.False(motion.IsAnimating);
         });
 
@@ -378,20 +524,70 @@ internal static class Program
             Assert.Equal(0, icon.UnloadedSubscriptionCount);
         });
 
-        Test("连点两次从原尺寸重新弹，不越弹越大", () =>
+        foreach (var elapsed in new[] { 0, 18, 45, 89, 90, 105, 135, 162, 179 })
+            Test($"图标在第 {elapsed}ms 连点时保留当前大小、只用一对轨道并在 180ms 内落定", () =>
+            {
+                Reset();
+                var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+                Assert.True(GlyphPulse.Play(icon));
+                Storyboard.Advance(elapsed);
+                var scale = (ScaleTransform)icon.RenderTransform!;
+                var before = scale.ScaleX;
+                for (var i = 0; i < 8; i++) Assert.True(GlyphPulse.Play(icon));
+                Assert.True(Math.Abs(before - scale.ScaleX) < 0.000001 && scale.ScaleX == scale.ScaleY);
+                Assert.Equal(1, Storyboard.Count);
+                Assert.Equal(1, Storyboard.Begun.Count);
+                Assert.Equal(1, icon.UnloadedSubscriptionCount);
+                var toPeak = Math.Abs(elapsed - GlyphPulse.HalfMilliseconds);
+                Storyboard.Advance(toPeak);
+                Assert.Equal(GlyphPulse.Peak, scale.ScaleX);
+                Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                Assert.Equal(1d, scale.ScaleX);
+                Assert.Equal(1d, scale.ScaleY);
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(0, icon.UnloadedSubscriptionCount);
+            });
+
+        foreach (var state in new[] { ClockState.Filling, ClockState.Stopped })
+            Test($"图标时钟已到 {state} 但完成消息还在队列时，新点击必须有反馈", () =>
+            {
+                Reset();
+                var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+                Assert.True(GlyphPulse.Play(icon));
+                var old = Storyboard.Active.Single();
+                var stale = old.CapturePostedCompletion();
+                old.State = state;
+                try
+                {
+                    Assert.True(GlyphPulse.Play(icon));
+                    Assert.False(ReferenceEquals(old, Storyboard.Active.Single()));
+                    stale();
+                    Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                    Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+                    Storyboard.Advance(GlyphPulse.HalfMilliseconds);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Equal(0, icon.UnloadedSubscriptionCount);
+                }
+                finally { GlyphPulse.Stop(icon); }
+            });
+
+        Test("回弹折返失败时立即落定，旧时钟的完成回调不影响下一次按键", () =>
         {
             Reset();
             var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
             GlyphPulse.Play(icon);
-            Storyboard.Advance(GlyphPulse.HalfMilliseconds / 2);
+            Storyboard.Advance(152);
             var old = Storyboard.Active.Single();
             var stale = old.CapturePostedCompletion();
 
-            GlyphPulse.Play(icon);
+            Storyboard.ThrowOnSeek = true;
+            Assert.False(GlyphPulse.Play(icon));
             var scale = (ScaleTransform)icon.RenderTransform!;
             Assert.Equal(1d, scale.ScaleX);
-            Assert.Equal(1, Storyboard.Count);
+            Assert.Equal(0, Storyboard.Count);
             Assert.Equal(0, old.CompletionSubscriptionCount);
+            Storyboard.ThrowOnSeek = false;
+            Assert.True(GlyphPulse.Play(icon));
             stale();
             Assert.Equal(1, Storyboard.Count);
 
@@ -399,6 +595,26 @@ internal static class Program
             Assert.True(scale.ScaleX > 1.1);
             Storyboard.Advance(GlyphPulse.HalfMilliseconds);
             Assert.Equal(1d, scale.ScaleX);
+        });
+
+        Test("回弹中图标丢失尺寸或被换上外部变换时不再复用旧缩放", () =>
+        {
+            Reset();
+            var icon = new FrameworkElement { ActualWidth = 20, Height = 20 };
+            Assert.True(GlyphPulse.Play(icon));
+            Storyboard.Advance(35);
+            icon.ActualWidth = 0;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.Equal(0, Storyboard.Count);
+            icon.ActualWidth = 20;
+            Assert.True(GlyphPulse.Play(icon));
+            Storyboard.Advance(45);
+            var replacement = new TranslateTransform { Y = 4 };
+            icon.RenderTransform = replacement;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(ReferenceEquals(replacement, icon.RenderTransform) && replacement.Y == 4);
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(0, icon.UnloadedSubscriptionCount);
         });
 
         foreach (var reason in new[] { "应用关闭", "系统关闭", "离树", "启动失败" })
@@ -497,10 +713,43 @@ internal static class Program
             Assert.False(GlyphPulse.Play(plain));
         });
 
+        Test("外部的非单位缩放与显式矩阵都不被确认回弹覆盖", () =>
+        {
+            Reset();
+            var scale = new ScaleTransform { ScaleX = .91, ScaleY = .96 };
+            var icon = new FrameworkElement { ActualWidth = 20, Height = 20, RenderTransform = scale };
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(scale.ScaleX == .91 && scale.ScaleY == .96);
+            var matrix = new MatrixTransform();
+            icon.RenderTransform = matrix;
+            Assert.False(GlyphPulse.Play(icon));
+            Assert.True(ReferenceEquals(icon.RenderTransform, matrix));
+            Assert.Equal(0, Storyboard.Count);
+        });
+
+        Test("锁按钮只在点击时弹内部图标，热区、无图标按钮与禁动画均保持原状", () =>
+        {
+            Reset();
+            var button = new Microsoft.UI.Xaml.Controls.Button { Content = "锁" };
+            GlyphPulse.OnIconClick(button, new());
+            var icon = new Microsoft.UI.Xaml.Controls.FontIcon { ActualWidth = 16, Height = 16 };
+            button.Content = icon;
+            Assert.Equal(0, Storyboard.Count);
+            GlyphPulse.OnIconClick(button, new());
+            Storyboard.Advance(90);
+            Assert.Equal(GlyphPulse.Peak, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+            Assert.Null(button.RenderTransform);
+            HomeMotion.ApplyPreference(false);
+            GlyphPulse.OnIconClick(button, new());
+            Assert.Equal(1d, ((ScaleTransform)icon.RenderTransform!).ScaleX);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
         HomeEntranceTests.Register();
         VisibilityRevealTests.Register();
         SubscriptionFailureTests.Register();
         ShelfFocusTests.Register();
+        ViewDebounceTests.Register();
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();

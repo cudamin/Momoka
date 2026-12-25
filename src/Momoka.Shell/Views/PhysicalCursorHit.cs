@@ -11,6 +11,36 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal static class PhysicalCursorHit
 {
+    // ViewChanged 同步分发给一整面墙。只在这次分发内复用读数，嵌套滚动结束后恢复外层坐标。
+    [ThreadStatic] private static ScrollSample _scroll;
+
+    private struct ScrollSample
+    {
+        internal bool Active, Available;
+        internal NativePoint Screen;
+        internal XamlRoot? Root;
+        internal Point Client;
+    }
+
+    internal static void NotifyScroll(Action? listeners)
+    {
+        if (listeners is null) return;
+        var previous = _scroll;
+        try
+        {
+            _scroll = new ScrollSample { Active = true, Available = Native.GetCursorPos(out var cursor), Screen = cursor };
+            listeners();
+        }
+        finally { _scroll = previous; }
+    }
+
+    internal static bool TryReadCursor(out NativePoint cursor)
+    {
+        if (!_scroll.Active) return Native.GetCursorPos(out cursor);
+        cursor = _scroll.Screen;
+        return _scroll.Available;
+    }
+
     /// <summary>目标元素此刻是否被物理光标压中；读不到光标或元素边界时返回 false。</summary>
     internal static bool TryReadOver(FrameworkElement target, out (int X, int Y) position) =>
         TryRead(target, out var over, out position) && over;
@@ -23,12 +53,30 @@ internal static class PhysicalCursorHit
     {
         over = false;
         position = default;
-        if (!TryResolve(target, out var content, out var handle, out var scale, out var size)) return false;
-        if (!Native.GetCursorPos(out var cursor)) return false;
+        if (!TryReadCursor(out var cursor) || target.XamlRoot is not { } root) return false;
         position = (cursor.X, cursor.Y);
-        if (!Native.ScreenToClient(handle, ref cursor)) return false;
-        // 指针在客户区外是明确未命中。离窗观察器可立即收起遮罩，滚动时也不用逐卡创建变换。
-        var point = new Point(cursor.X / scale, cursor.Y / scale);
+        UIElement content;
+        Size size;
+        Point point;
+        if (_scroll.Active && ReferenceEquals(_scroll.Root, root))
+        {
+            if (root.Content is not UIElement current || target.ActualWidth <= 0 || target.ActualHeight <= 0) return false;
+            content = current;
+            size = root.Size;
+            point = _scroll.Client;
+        }
+        else
+        {
+            if (!TryResolve(target, out content, out var handle, out var scale, out size)
+                || !Native.ScreenToClient(handle, ref cursor)) return false;
+            point = new Point(cursor.X / scale, cursor.Y / scale);
+            if (_scroll.Active)
+            {
+                _scroll.Root = root;
+                _scroll.Client = point;
+            }
+        }
+        // 不能缓存卡片位置或命中结论。滚动期间布局和可见范围都可能变化。
         if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height) return true;
         if (!TryBounds(target, content, out var bounds)) return false;
         over = bounds.Contains(point);

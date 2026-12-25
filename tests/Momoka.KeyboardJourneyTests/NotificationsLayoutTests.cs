@@ -30,6 +30,26 @@ internal static class NotificationsLayoutTests
             Assert.Equal(0, json.RootElement[0].GetProperty("drawn").GetInt32());
             Assert.Equal(1, json.RootElement[1].GetProperty("drawn").GetInt32());
         });
+        Test("实时通知在布局完成时分别读取绑定、可见与说明跟随，不拿开关值代替绑定", () =>
+        {
+            foreach (var expected in new[] { (true, false, false), (false, true, false), (false, false, true) })
+            {
+                var notifications = new NotificationsPage { IsReady = true, Realised = (1, 0) };
+                var page = new SettingsPage { Notifications = notifications };
+                ShellSelfCheck.BeginNotificationsFixture(_ => { });
+                Assert.True(ShellSelfCheck.VisitNotificationsFixture(page));
+                Assert.Null(ShellSelfCheck.RealtimeReading);
+                notifications.OnLayout = () =>
+                {
+                    notifications.Realised = (1, 1);
+                    notifications.EmbyRealtime = (!expected.Item1, expected.Item1, expected.Item2);
+                    notifications.EmbyRealtimeNoteFollows = expected.Item3;
+                };
+                Assert.True(ShellSelfCheck.VisitNotificationsFixture(page));
+                Assert.Equal(expected, ShellSelfCheck.RealtimeReading!.Value);
+                Assert.Equal(1, page.NextCalls);
+            }
+        });
         Test("通知自检空列表无额外等待，未Ready不读未测模板", () =>
         {
             var page = new SettingsPage { Notifications = new NotificationsPage { Realised = (1, 0) } };

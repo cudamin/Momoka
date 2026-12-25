@@ -38,12 +38,15 @@ internal sealed class SurfaceMotion
     private int _generation;
     private bool _shown;
 
-    internal SurfaceMotion(FrameworkElement element, bool horizontal = false)
+    // 保持按钮命中区域不动时，只在内容上平移。透明度、离树与偏好始终归宿主管。
+    internal FrameworkElement DriftTarget { get; }
+
+    internal SurfaceMotion(FrameworkElement element, bool horizontal = false, FrameworkElement? driftTarget = null)
     {
         _element = element;
+        DriftTarget = driftTarget ?? element;
         _horizontal = horizontal;
         _preferences = new MotionPreferenceWatch(element, ApplyPreference);
-        element.Unloaded += OnUnloaded;
     }
 
     internal bool IsAnimating => _board is not null;
@@ -52,7 +55,7 @@ internal sealed class SurfaceMotion
     /// <summary>元素此刻是不是停在「显示着」那一档；重复显示不必重播。</summary>
     internal bool IsShown => _shown;
 
-    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null)
+    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null, double startOpacity = 0)
     {
         if (milliseconds <= 0 || !HomeMotion.AnimationsEnabled || _element.XamlRoot is null)
         {
@@ -70,13 +73,13 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = HomeMotion.DriftFor(_element);
+        var drift = HomeMotion.DriftFor(DriftTarget);
         var opacity = _element.Opacity;
-        if (opacity >= 1 && OffsetOf(drift) == 0)
+        if (!IsAnimating && opacity >= 1 && OffsetOf(drift) == 0)
         {
             // 第一次显示：元素刚从 Collapsed 变回可见，还没有画过一帧，这一步不会闪。
-            _element.Opacity = 0;
-            opacity = 0;
+            opacity = Math.Clamp(startOpacity, 0, 1);
+            _element.Opacity = opacity;
             Place(drift, offset);
         }
 
@@ -93,15 +96,16 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        if (!_shown && !IsAnimating)
+        if (!_shown)
         {
-            // 本来就没显示：把调用方的收尾照常做完，不凭空播一段。
-            landed?.Invoke();
+            // 连续收到离开、失焦、收起时共用同一个结束时刻，不重新计时。
+            if (IsAnimating) _landed += landed;
+            else landed?.Invoke();
             return;
         }
 
         _shown = false;
-        var drift = HomeMotion.DriftFor(_element);
+        var drift = HomeMotion.DriftFor(DriftTarget);
         Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
     }
 
@@ -116,7 +120,7 @@ internal sealed class SurfaceMotion
         Cancel();
         _shown = shown;
         _element.Opacity = 1;
-        Place(_element.RenderTransform as TranslateTransform, 0);
+        Place(DriftTarget.RenderTransform as TranslateTransform, 0);
     }
 
     private void Play(double fromOpacity, double toOpacity, TranslateTransform? drift, double fromOffset, double toOffset,
@@ -135,6 +139,7 @@ internal sealed class SurfaceMotion
             board.AddDouble(drift, _horizontal ? "X" : "Y", fromOffset, toOffset, milliseconds, ease);
 
         _board = board;
+        _element.Unloaded += OnUnloaded;
         _completed = (_, _) =>
         {
             if (generation == _generation && ReferenceEquals(_board, board)) Finish();
@@ -164,7 +169,7 @@ internal sealed class SurfaceMotion
         var offset = _finalOffset;
         Cancel();
         _element.Opacity = opacity;
-        Place(_element.RenderTransform as TranslateTransform, offset);
+        Place(DriftTarget.RenderTransform as TranslateTransform, offset);
         landed?.Invoke();
     }
 
@@ -178,10 +183,11 @@ internal sealed class SurfaceMotion
         _generation++;
         _preferences.Stop();
         if (board is null) return;
+        _element.Unloaded -= OnUnloaded;
 
         // 先把动画值抄回本地值，Stop 之后不跳回起点（打断时新动画从这里接上）。
         var opacity = _element.Opacity;
-        var drift = _element.RenderTransform as TranslateTransform;
+        var drift = DriftTarget.RenderTransform as TranslateTransform;
         var offset = OffsetOf(drift);
         board.Stop();
         _element.Opacity = opacity;

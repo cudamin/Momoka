@@ -48,7 +48,7 @@ public sealed partial class ShellPage
     private const double PreviewRailGap = 8;
 
     private DispatcherQueueTimer? _previewOpenTimer;
-    private DispatcherQueueTimer? _previewCloseTimer;
+    private ViewDebounce? _previewCloseTimer;
     private SurfaceMotion? _previewMotion;
     private CancellationTokenSource? _previewLoad;
     private EmbyImageStore? _previewImages;
@@ -77,14 +77,7 @@ public sealed partial class ShellPage
         // NavigationViewItem 会处理按下事件；仍监听这一拍，在导航/捕获变化之前取消悬停。
         Sidebar.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSidebarPreviewPointerPressed), true);
 
-        _previewCloseTimer = DispatcherQueue.CreateTimer();
-        _previewCloseTimer.IsRepeating = false;
-        _previewCloseTimer.Interval = TimeSpan.FromMilliseconds(160);
-        _previewCloseTimer.Tick += (_, _) =>
-        {
-            _previewCloseTimer?.Stop();
-            HideLibraryPreview();
-        };
+        _previewCloseTimer = new ViewDebounce(DispatcherQueue, TimeSpan.FromMilliseconds(160), ClosePreviewIfAway, TimeProvider.System);
 
         // 订阅那两条是 XAML 里的常驻项，接线只做一次；库项每次重建栏时重新接（见 RebuildSidebarLibraries）。
         foreach (var item in new[] { SidebarMoviePilotMovies, SidebarMoviePilotSeries })
@@ -135,12 +128,12 @@ public sealed partial class ShellPage
             SuppressLibraryPreview(item);
             return;
         }
-        if (!TryReadSidebarPreviewPointer(item, out var position)) return;
+        if (!TryReadPreviewPointer(item, out var position)) return;
 
         // 一个库的点击抑制只在真正移开后解除；布局/捕获产生的同坐标 Exit/Enter 不能解除。
         foreach (var (other, state) in _previewDwells)
         {
-            if (!ReferenceEquals(other, item) && state.IsSuppressed && !TryReadSidebarPreviewPointer(other, out _))
+            if (!ReferenceEquals(other, item) && state.IsSuppressed && !TryReadPreviewPointer(other, out _))
                 state.Reset();
         }
         if (!_previewDwells.TryGetValue(item, out var dwell)) return;
@@ -171,7 +164,7 @@ public sealed partial class ShellPage
         sender.Stop();
         if (_previewHoverAnchor is not { Tag: string tag } anchor
             || !_previewDwells.TryGetValue(anchor, out var dwell) || !dwell.IsPending) return;
-        if (!CanPreviewLibrary || !TryReadSidebarPreviewPointer(anchor, out var position))
+        if (!CanPreviewLibrary || !TryReadPreviewPointer(anchor, out var position))
         {
             dwell.Cancel();
             _previewHoverAnchor = null;
@@ -188,9 +181,6 @@ public sealed partial class ShellPage
         _ = ShowLibraryPreviewAsync(anchor, tag);
     }
 
-    private bool TryReadSidebarPreviewPointer(NavigationViewItem item, out (int X, int Y) position)
-        => TryReadPreviewPointer(item, out position);
-
     private bool TryReadPreviewPointer(FrameworkElement target, out (int X, int Y) position)
     {
         // 侧栏重建时旧条目的滞后事件可能仍指向另一棵树；先核对它与页面同根，再共用统一物理命中。
@@ -204,7 +194,7 @@ public sealed partial class ShellPage
 
     private void OnSidebarLibraryPointerExited(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is not NavigationViewItem item || TryReadSidebarPreviewPointer(item, out _)) return;
+        if (sender is not NavigationViewItem item || TryReadPreviewPointer(item, out _)) return;
         if (_previewDwells.TryGetValue(item, out var dwell)) dwell.Reset();
         if (ReferenceEquals(_previewHoverAnchor, item))
         {
@@ -221,7 +211,7 @@ public sealed partial class ShellPage
         foreach (var item in new[] { invoked, _previewHoverAnchor, _previewAnchor })
         {
             if (item is not null && _previewDwells.TryGetValue(item, out var dwell)
-                && TryReadSidebarPreviewPointer(item, out _)) dwell.Suppress();
+                && TryReadPreviewPointer(item, out _)) dwell.Suppress();
         }
         HideLibraryPreview();
     }
@@ -236,9 +226,15 @@ public sealed partial class ShellPage
 
     private void SchedulePreviewClose()
     {
-        if (!PreviewShown) return;
-        _previewCloseTimer?.Stop();
-        _previewCloseTimer?.Start();
+        if (PreviewShown) _previewCloseTimer?.Restart();
+    }
+
+    private void ClosePreviewIfAway()
+    {
+        // 指针越过栏边空隙后，进入面板的事件可能排在关闭回调之后。
+        if (!PreviewShown || TryReadPreviewPointer(LibraryPreviewPanel, out _)
+            || _previewAnchor is { } anchor && TryReadPreviewPointer(anchor, out _)) return;
+        HideLibraryPreview();
     }
 
     private async Task ShowLibraryPreviewAsync(NavigationViewItem anchor, string tag)
@@ -274,6 +270,7 @@ public sealed partial class ShellPage
     /// </summary>
     private CancellationTokenSource PresentLibraryPreview(NavigationViewItem anchor, string tag, string label)
     {
+        _previewCloseTimer?.Stop();
         _previewAnchor = anchor;
         _previewTag = tag;
         _previewLoad?.Cancel();

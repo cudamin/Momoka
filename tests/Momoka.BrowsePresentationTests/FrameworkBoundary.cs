@@ -38,6 +38,7 @@ namespace Microsoft.UI.Xaml
         public bool IsLoaded { get; private set; }
         public object? XamlRoot { get; private set; }
         public double Opacity { get; set; } = 1;
+        public Media.TranslateTransform? RenderTransform { get; set; }
         public int LoadedHandlers => _loaded?.GetInvocationList().Length ?? 0;
         public int UnloadedHandlers => _unloaded?.GetInvocationList().Length ?? 0;
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
@@ -63,6 +64,11 @@ namespace Microsoft.UI.Xaml
     }
 }
 
+namespace Microsoft.UI.Xaml.Navigation
+{
+    public enum NavigationMode { New, Back, Forward, Refresh }
+}
+
 namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class Page : Microsoft.UI.Xaml.FrameworkElement
@@ -77,6 +83,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 namespace Microsoft.UI.Xaml.Media
 {
+    public sealed class TranslateTransform : Microsoft.UI.Xaml.DependencyObject;
     public static class VisualTreeHelper
     {
         public static int ParentReads { get; private set; }

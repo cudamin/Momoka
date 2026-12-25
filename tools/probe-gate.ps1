@@ -134,7 +134,10 @@ function Read-Checks([string]$JsonPath) {
 function Read-Baseline([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "基线不存在：$Path" }
     try {
-        $data = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
+        # 与 Read-Checks 一样保留单项数组，也兼容 Windows PowerShell。
+        $options = @{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $options.NoEnumerate = $true }
+        $data = Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json @options
     } catch {
         throw "基线不是合法 JSON：$Path；$($_.Exception.Message)"
     }
@@ -647,6 +650,16 @@ if ($Mode -eq 'selftest') {
     Check ((Get-ScreenLine $overnight) -eq $otherScreen) '跨日后没有采用最近的开屏记录。'
     $noScreen = Write-Report 'no-screen-info' @('甲') @($true) ''
     $null = Invoke-RunCase 'no-screen-info' $noScreen 0 1
+    foreach ($singlePassed in @($true, $false)) {
+        $fixture = Write-Report "single-$singlePassed" @('独立交互') @($singlePassed)
+        $expected = [int](-not $singlePassed)
+        $receipt = Invoke-RunCase "run-single-$singlePassed" $fixture $expected $expected
+        $single = Read-Summary $receipt
+        $fixtureState = Read-Baseline (Join-Path $fixture 'logs/shell-probe.json')
+        Check ($fixtureState.Failed.Count -eq $expected -and $fixtureState.Passed.Count -eq (1 - $expected)) '单项数组基线未正确读取。'
+        Check ($single.total -eq 1 -and $single.failed -eq $expected -and $single.passed -eq (1 - $expected)) '单项检查被展开成对象或丢失结论。'
+        $null = Invoke-ProbeCase "single-$singlePassed" @('-Mode', 'analyze', '-ReportDirectory', $receipt, '-Section', 'shell') $expected
+    }
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $greenRun = Invoke-RunCase 'run-green' $green 0 0
     $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0

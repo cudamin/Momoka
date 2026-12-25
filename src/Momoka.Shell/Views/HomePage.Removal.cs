@@ -118,20 +118,24 @@ public sealed partial class HomePage
         // 先记住再等动画：动画中途离开这一页，重读也不该把它带回来。
         ViewModel.Remember(removed);
 
-        var posters = new List<PosterCard>();
-        foreach (var card in ViewModel.CardsOf(removed))
-            if (PosterOf(card) is { } poster) posters.Add(poster);
-        if (posters.Count > 0) RemovalMotions++;
-
-        // 同一件可能同时挂在两排上（继续观看和最近添加），一起走完再一起摘。
-        if (posters.Count > 0)
+        var holds = new List<FocusWatch.RemovalHold>();
+        try
         {
-            var played = Task.WhenAll(posters.Select(poster => poster.PlayRemovalAsync()));
-            await Task.WhenAny(played, Task.Delay(700));
-        }
+            foreach (var card in ViewModel.CardsOf(removed))
+                if (PosterOf(card) is { } poster) holds.Add(poster.BeginRemoval());
 
-        // 动画把不透明度留在 0 上；容器会被回收给下一张卡，先还原再摘，免得下一张卡带着透明的底上来。
-        foreach (var poster in posters) poster.ResetRemoval();
+            // 同一件可能同时挂在两排上（继续观看和最近添加），一起走完再一起摘。
+            if (holds.Count > 0)
+            {
+                RemovalMotions++;
+                var played = Task.WhenAll(holds.Select(hold => hold.Completion));
+                if (!played.IsCompleted) await Task.WhenAny(played, Task.Delay(700));
+            }
+        }
+        finally
+        {
+            foreach (var hold in holds) hold.Dispose();
+        }
 
         var offset = Scroller.VerticalOffset;
         ViewModel.Remove(removed);

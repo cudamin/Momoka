@@ -43,8 +43,33 @@ namespace Microsoft.UI.Dispatching
 {
     public enum DispatcherQueuePriority { Low = -10, Normal = 0, High = 10 }
 
+    public sealed class DispatcherQueueTimer
+    {
+        public bool IsRepeating { get; set; }
+        public bool IsRunning { get; private set; }
+        public bool Reject { get; set; }
+        public TimeSpan Interval { get; set; }
+        public event Action<DispatcherQueueTimer, object>? Tick;
+        public void Start()
+        {
+            if (Reject) throw new InvalidOperationException("Timer rejected");
+            IsRunning = true;
+        }
+        public void Stop() => IsRunning = false;
+        public void Fire() => Tick?.Invoke(this, EventArgs.Empty);
+        public int Handlers => Tick?.GetInvocationList().Length ?? 0;
+        public Action Stale()
+        {
+            var saved = Tick;
+            return () => saved?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     public sealed class DispatcherQueue
     {
+        public bool RejectTimer { get; set; }
+        public DispatcherQueueTimer? LastTimer { get; private set; }
+        public DispatcherQueueTimer CreateTimer() => LastTimer = new DispatcherQueueTimer { Reject = RejectTimer };
         private readonly List<(DispatcherQueuePriority Priority, Action Callback)> _pending = [];
         public bool HasThreadAccess { get; set; } = true;
         public bool RejectEnqueue { get; set; }
@@ -420,7 +445,12 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class Grid : FrameworkElement;
     public sealed class ScrollView : FrameworkElement;
-    public sealed class Button : FrameworkElement;
+    public class ContentControl : FrameworkElement
+    {
+        public object? Content { get; set; }
+    }
+    public sealed class Button : ContentControl;
+    public sealed class FontIcon : FrameworkElement;
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement
     {
@@ -515,6 +545,11 @@ namespace Microsoft.UI.Xaml.Media
     }
 
     public abstract class Transform : DependencyObject;
+    public readonly record struct Matrix(bool IsIdentity);
+    public sealed class MatrixTransform : Transform
+    {
+        public Matrix Matrix { get; set; } = new(true);
+    }
     public sealed class TranslateTransform : Transform
     {
         public static DependencyProperty XProperty { get; } = new("X", 0d);
@@ -554,11 +589,23 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
+    public enum ClockState { Active, Filling, Stopped }
+
     public sealed partial class Storyboard
     {
         private static readonly List<Storyboard> Running = [];
         private static double _now;
         private double _started;
+        public TimeSpan GetCurrentTime() => TimeSpan.FromMilliseconds(_now - _started);
+        public ClockState State { get; set; } = ClockState.Active;
+        public ClockState GetCurrentState() => State;
+        public static bool ThrowOnSeek { get; set; }
+        public void SeekAlignedToLastTick(TimeSpan position)
+        {
+            if (ThrowOnSeek) throw new InvalidOperationException("Injected Storyboard.Seek failure.");
+            _started = _now - position.TotalMilliseconds;
+            Step();
+        }
         private EventHandler<object>? _completed;
         public static bool ThrowOnBegin { get; set; }
         public static int Count => Running.Count;
@@ -619,7 +666,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             foreach (var board in Running.ToArray()) board.Stop();
             Begun.Clear();
             _now = 0;
-            ThrowOnBegin = false;
+            ThrowOnBegin = ThrowOnSeek = false;
             Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Clear();
         }
     }

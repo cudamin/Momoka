@@ -1,7 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Momoka.Shell.Interop;
 
 namespace Momoka.Shell.Views;
 
@@ -76,7 +75,7 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
     public bool TryReadCursor(out (int X, int Y) position)
     {
         position = default;
-        if (!Native.GetCursorPos(out var cursor)) return false;
+        if (!PhysicalCursorHit.TryReadCursor(out var cursor)) return false;
         position = (cursor.X, cursor.Y);
         return true;
     }

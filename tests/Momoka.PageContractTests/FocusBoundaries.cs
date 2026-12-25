@@ -15,6 +15,7 @@ namespace Microsoft.UI.Xaml.Controls
     public class Control : FrameworkElement
     {
         public FocusState FocusState { get; set; }
+        public bool IsHitTestVisible { get; set; } = true;
         public event RoutedEventHandler? GotFocus;
         public event RoutedEventHandler? LostFocus;
         internal int GotHandlers => GotFocus?.GetInvocationList().Length ?? 0;

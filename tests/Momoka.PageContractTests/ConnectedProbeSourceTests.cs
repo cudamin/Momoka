@@ -51,7 +51,9 @@ internal static class ConnectedProbeSourceTests
             Assert.True(hit >= 0 && clear > hit && late > clear && miss > late);
             Assert.Contains("ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0", cache);
             var sidebar = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SidebarLibraryNavigation.cs"));
-            Assert.Equal(3, sidebar.Split("Call(poster, \"AnimateCard\");").Length - 1);
+            Assert.Equal(4, sidebar.Split("Call(poster, \"AnimateCard\");").Length - 1);
+            Assert.Contains("ReferenceEquals(first, feedback.Current)", sidebar);
+            Assert.Contains("Math.Abs(hover.Opacity - middle) < .001", sidebar);
             Assert.Contains("main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }", sidebar);
             Assert.Contains("Math.Abs(shown.Width - main.ActualWidth) < 0.01", sidebar);
             Assert.Contains("Math.Abs(shown.Height - main.ActualHeight) < 0.01", sidebar);
