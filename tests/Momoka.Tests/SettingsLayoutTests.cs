@@ -69,6 +69,79 @@ internal static class SettingsLayoutTests
             Assert.Equal(search.Parent, searchButton.Parent);
             Assert.True(Named(document, "CompactCategoryNavigation").Ancestors().Contains(navigation));
         });
+        TestHarness.Test("设置布局：大字号的分类名称和服务器分组在图标旁换行", () =>
+        {
+            var page = Page("SettingsPage.xaml");
+            var navigation = Named(page, "CategoryNavigation");
+            var entry = navigation.Descendants().Single(element => element.Attribute("Visibility")?.Value == "{x:Bind EntryVisibility}");
+            Assert.Equal("Auto,*", entry.Attribute("ColumnDefinitions")?.Value);
+            var label = entry.Elements().Single(e => e.Name.LocalName == "TextBlock");
+            Assert.Equal("1", label.Attribute("Grid.Column")?.Value);
+            Assert.Equal("Wrap", label.Attribute("TextWrapping")?.Value);
+            var group = Named(page, "SettingsServerGroupToggle").Elements().Single();
+            Assert.Equal("*,Auto", group.Attribute("ColumnDefinitions")?.Value);
+            Assert.Equal("Wrap", group.Elements().First().Attribute("TextWrapping")?.Value);
+            Assert.Equal("1", group.Elements().Last().Attribute("Grid.Column")?.Value);
+        });
+        TestHarness.Test("外观和快捷键：长标题与分类换行，字号和恢复按钮按可用宽度排列", () =>
+        {
+            var page = Page("SettingsPage.xaml");
+            foreach (var uid in new[] { "SettingsPage_AppearanceTitle", "SettingsPage_ShortcutTitle" })
+                Assert.Equal("Wrap", page.Descendants().Single(e => e.Attribute(Xaml + "Uid")?.Value == uid).Attribute("TextWrapping")?.Value, uid);
+            Assert.Equal("Wrap", Named(page, "SettingsSectionTitle").Attribute("TextWrapping")?.Value);
+            var search = Named(page, "ShortcutSearchBox");
+            Assert.Equal("搜索快捷键", search.Attribute("AutomationProperties.Name")?.Value);
+            Assert.True(search.Attribute("AutomationProperties.AutomationId") is null, "快捷键搜索使用 x:Name 作为唯一定位标识");
+            var filter = Named(page, "ShortcutFilters").Descendants().Single(e => e.Name.LocalName == "RadioButton");
+            Assert.Equal("{x:Bind Label}", filter.Attribute("Content")?.Value);
+            Assert.Equal("Wrap", filter.Descendants().Single(e => e.Name.LocalName == "TextBlock").Attribute("TextWrapping")?.Value);
+            var reset = page.Descendants().Single(e => e.Attribute(Xaml + "Uid")?.Value == "SettingsPage_ResetSize");
+            Assert.Equal("WrapRow", reset.Parent?.Name.LocalName);
+            Assert.True(reset.ElementsBeforeSelf().Any(e => e.Name.LocalName == "NumberBox"));
+        });
+        TestHarness.Test("界面字体：输入框和候选项共同处理焦点，跨列表失焦收起", () =>
+        {
+            var template = Page("SettingsPage.xaml").Descendants().Single(element =>
+                element.Attribute(Xaml + "DataType")?.Value == "vm:SettingFontRow");
+            var input = template.Descendants().Single(e => e.Name.LocalName == "TextBox");
+            var list = template.Descendants().Single(e => e.Name.LocalName == "ListView");
+            Assert.Equal(input.Parent, list.Parent);
+            Assert.Equal("OnFontPickerLostFocus", input.Parent?.Attribute("LostFocus")?.Value);
+            Assert.True(list.Attribute("Height") is null, "短名单随内容收缩，不能为两条结果保留整屏名单的空白");
+            Assert.Equal("252", list.Attribute("MaxHeight")?.Value, "长名单仍在原高度内滚动");
+            Assert.True(input.Attribute("LostFocus") is null);
+            Assert.Equal("{x:Bind OpenList}", input.Attribute("GotFocus")?.Value);
+        });
+        TestHarness.Test("界面外观：原生单选预览有真实画刷和选中角标，高级沿用常驻分组及标准间距", () =>
+        {
+            var page = Page("SettingsPage.xaml");
+            Assert.Equal("OnAppearanceThemeChanged", page.Root!.Attribute("ActualThemeChanged")?.Value);
+            Assert.Equal("Level1", Named(page, "AppearanceTitle").Attribute("AutomationProperties.HeadingLevel")?.Value);
+            var option = Template(page, "EgThemeTile").Elements().Single();
+            Assert.Equal("RadioButton", option.Name.LocalName);
+            Assert.Equal("AppearanceMode", option.Attribute("GroupName")?.Value);
+            Assert.Equal("{x:Bind Checked, Mode=TwoWay}", option.Attribute("IsChecked")?.Value);
+            Assert.Equal("{x:Bind DisplayName}", option.Attribute("AutomationProperties.Name")?.Value);
+            Assert.True(option.Descendants().Any(e => e.Attribute("Visibility")?.Value == "{x:Bind CheckVisibility, Mode=OneWay}"));
+            foreach (var half in new[] { "Left", "Right" })
+                foreach (var role in new[] { "Window", "Surface", "Ink", "Accent" })
+                    Assert.True(option.Descendants().Any(e => e.Attribute("Background")?.Value == $"{{x:Bind {half}.{role}, Mode=OneWay}}"));
+            var card = Named(page, "SettingsSectionCard");
+            Assert.True(card.Attribute(Xaml + "Load") is null, "分组统一使用常驻卡片");
+            Assert.False(Named(page, "SettingsSection").Descendants().Any(e => e.Name.LocalName == "Expander"));
+            Assert.Equal(card, Named(page, "SettingsRowsList").Parent);
+            Assert.Equal("{StaticResource EgSettingRows}", Named(page, "SettingsRowsList").Attribute("ItemTemplateSelector")?.Value);
+            Assert.False(page.Descendants().Any(e => e.Attribute("Padding")?.Value == "{x:Bind RowPadding}"));
+            Assert.True(page.Descendants().Any(e => e.Attribute(Xaml + "Uid")?.Value == "SettingsPage_ResetSize"));
+            var picker = Page("HtmlColorPicker.xaml");
+            Assert.Equal("{Binding EffectiveLabel}", Named(picker, "AppearanceEffective").Attribute("Text")?.Value);
+            var hex = Named(picker, "HexBox");
+            Assert.True(hex.Attribute("Width") is null, "HEX 输入应使用预览条全宽");
+            Assert.Equal(Named(picker, "PreviewBlock"), hex.ElementsBeforeSelf().Last());
+            Assert.False(picker.Descendants().Any(e => e.Attribute(Xaml + "Uid")?.Value == "HtmlColorPicker_HashLabel"));
+            foreach (var name in new[] { "Default", "Cancel", "Complete" })
+                Assert.Equal("Button", Named(picker, "AppearanceColor" + name).Name.LocalName);
+        });
         TestHarness.Test("设置布局：正文卡片标题、数量与分隔线规则", () =>
         {
             var document = Page("SettingsPage.xaml");
@@ -264,6 +337,34 @@ internal static class SettingsLayoutTests
                 && element.Attribute("Glyph")?.Value == "{x:Bind Label, Converter={StaticResource CategoryGlyph}}");
             Assert.Equal("Raw", icon.Parent?.Attribute("AutomationProperties.AccessibilityView")?.Value);
             Assert.True(icon.Attribute("Foreground") is null, "导航图标应继承选择和高对比度颜色");
+        });
+        TestHarness.Test("拾色器：150% 文字缩放时两列紧凑步进框均留够三位数字且能放进窄窗", () =>
+        {
+            var picker = Page("HtmlColorPicker.xaml");
+            var grid = Named(picker, "RedBox").Parent!;
+            var columns = grid.Attribute("ColumnDefinitions")!.Value.Split(',');
+            foreach (var name in new[] { "RedBox", "GreenBox", "BlueBox", "HueBox", "SaturationBox", "ValueBox" })
+            {
+                var box = Named(picker, name);
+                Assert.Equal(grid, box.Parent);
+                Assert.Equal("Compact", box.Attribute("SpinButtonPlacementMode")?.Value);
+                var width = int.Parse(columns[(int)box.Attribute("Grid.Column")!]);
+                Assert.True(width >= 84, $"{name} 列宽 {width} 容不下三位数和步进按钮");
+            }
+            // Windows App SDK 2.7 的 FlyoutThemeMaxWidth 是 456。为 150% 下的两列字母留 28，另计两侧各 16 的留白和高对比度边框。
+            var square = Named(picker, "SatValSquare");
+            var outer = square.Parent!.Parent!;
+            var total = (int)square.Attribute("Width")! + (int)Named(picker, "HueBar").Attribute("Width")!
+                + (int)outer.Attribute("ColumnSpacing")! * 2 + (int)grid.Attribute("ColumnSpacing")! * 3
+                + int.Parse(columns[1]) + int.Parse(columns[3]) + 28 + 32 + 4;
+            Assert.True(total <= 456, $"拾色器需要 {total}，超过弹层最大宽度");
+        });
+        TestHarness.Test("设置拾色器：整个弹层避开 32 高的标题栏，首排色块不再重复留白", () =>
+        {
+            var flyout = Page("SettingsPage.xaml").Descendants().Single(e => e.Name.LocalName == "HtmlColorPicker").Parent!;
+            Assert.True(flyout.Descendants().Any(e => e.Attribute("Property")?.Value == "Margin"
+                && e.Attribute("Value")?.Value == "0,32,0,0"));
+            Assert.True(Named(Page("HtmlColorPicker.xaml"), "AppearancePresets").Attribute("Margin") is null);
         });
     }
 

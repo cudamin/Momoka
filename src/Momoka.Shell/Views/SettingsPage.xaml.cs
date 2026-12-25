@@ -63,6 +63,15 @@ public sealed partial class SettingsPage : Page, IShellContent
         if (sender is TextBox { DataContext: SettingTextRow row }) row.IsEditing = false;
     }
 
+    private void OnFontPickerLostFocus(object sender, RoutedEventArgs args)
+    {
+        if (sender is not StackPanel { Tag: SettingFontRow row } picker || row.ListVisibility != Visibility.Visible) return;
+        var focus = picker.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        for (var current = focus; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, picker)) return;
+        row.CloseList();
+    }
+
     private const string Category = "设置";
 
     // DefaultListViewItemStyle 的 ListViewItemMinHeight（generic.xaml）。展开的条目用默认行高；

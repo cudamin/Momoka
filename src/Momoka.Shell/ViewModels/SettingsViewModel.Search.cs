@@ -87,9 +87,12 @@ public sealed partial class SettingsViewModel
                     }
                     else
                     {
-                        var choiceText = row is SettingChoiceRow choice
-                            ? " " + string.Join(' ', choice.Choices.Select(item => item.Label + " " + item.DisplayLabel))
-                            : "";
+                        var choiceText = row switch
+                        {
+                            SettingChoiceRow choice => " " + string.Join(' ', choice.Choices.Select(item => item.Label + " " + item.DisplayLabel)),
+                            SettingThemeRow modes => " 选择模式 跟随系统 浅色 深色 " + string.Join(' ', modes.Swatches.Select(s => s.DisplayName)),
+                            _ => ""
+                        };
                         Add(new(row.Label, location, entry.Key, section, row) { DisplayLocation = displayLocation },
                             row.Label, location + " " + row.Note + " " + UiText.Translate(row.Note) + choiceText, sectionText);
                     }

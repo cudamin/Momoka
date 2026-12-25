@@ -1,4 +1,5 @@
 using Momoka.Infrastructure;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -44,6 +45,7 @@ public sealed partial class HtmlColorPicker : UserControl
     {
         _appearanceRow = row;
         _appearanceFlyout = flyout;
+        AppearanceEffective.DataContext = row;
         AppearanceConfirm.Visibility = Visibility.Visible;
         AppearancePresets.Visibility = Visibility.Visible;
         ClearButton.Visibility = Visibility.Collapsed;
@@ -66,7 +68,7 @@ public sealed partial class HtmlColorPicker : UserControl
                 Padding = new Thickness(0),
                 Tag = hex
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, UiText.Translate(name));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "AppearancePreset" + index);
             Grid.SetColumn(button, index % 6);
             Grid.SetRow(button, index / 6);
@@ -77,19 +79,29 @@ public sealed partial class HtmlColorPicker : UserControl
 
     internal void OnAppearanceOpened(object? sender, object args)
     {
-        _appearanceRow?.BeginEdit();
-        _selection.SetHex(_appearanceRow?.Color);
+        if (_appearanceRow is not { } row) return;
+        row.BeginEdit();
+        row.EditInvalidated += CloseStalePicker;
+        _selection.SetHex(row.Color);
         _appearanceHexValid = true;
         Refresh(validEdit: true);
     }
 
-    internal void OnAppearanceClosed(object? sender, object args) => _appearanceRow?.CancelEdit();
-    internal void OnAppearanceOwnerUnloaded(object sender, RoutedEventArgs args) => _appearanceRow?.CancelEdit();
+    private void CloseStalePicker() => _appearanceFlyout?.Hide();
+
+    internal void OnAppearanceClosed(object? sender, object args)
+    {
+        if (_appearanceRow is not { } row) return;
+        row.EditInvalidated -= CloseStalePicker;
+        row.CancelEdit();
+    }
+
+    internal void OnAppearanceOwnerUnloaded(object sender, RoutedEventArgs args) => OnAppearanceClosed(sender, args);
     private void OnAppearanceDefault(object sender, RoutedEventArgs args)
     {
+        _appearanceRow?.PreviewDefault();
         _selection.SetHex(_appearanceRow?.DefaultColor);
         Refresh(validEdit: true);
-        Commit();
     }
     private void OnAppearanceCancel(object sender, RoutedEventArgs args)
     {
@@ -286,16 +298,18 @@ public sealed partial class HtmlColorPicker : UserControl
     {
         if (_quiet || _pendingHex is not { } text) return;
         _pendingHex = null;
-        if (!_selection.SetHex(text))
+        if (_appearanceRow is not null)
         {
-            if (_appearanceRow is not null)
+            if (!HtmlColor.TryParseExact(text, out var rgb))
             {
                 _appearanceHexValid = false;
                 AppearanceColorComplete.IsEnabled = false;
-                AppearanceColorError.Text = "请输入六位颜色代码，例如 #808080";
+                AppearanceColorError.Text = UiText.Translate("请输入六位颜色代码，例如 #808080");
+                return;
             }
-            return;
+            _selection.SetRgb(rgb);
         }
+        else if (!_selection.SetHex(text)) return;
         _appearanceHexValid = true;
         Refresh();
         Commit();
@@ -347,7 +361,7 @@ public sealed partial class HtmlColorPicker : UserControl
             if (_appearanceRow is not null)
             {
                 AppearanceColorComplete.IsEnabled = _appearanceHexValid;
-                AppearanceColorError.Text = _appearanceHexValid ? "" : "请输入六位颜色代码，例如 #808080";
+                AppearanceColorError.Text = _appearanceHexValid ? "" : UiText.Translate("请输入六位颜色代码，例如 #808080");
             }
         }
         finally { _quiet = false; }

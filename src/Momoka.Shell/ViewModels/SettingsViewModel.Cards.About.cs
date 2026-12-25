@@ -6,7 +6,6 @@ using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Security;
-using Momoka.Theming;
 using Momoka.Updates;
 
 namespace Momoka.Shell.ViewModels;
@@ -24,19 +23,16 @@ public sealed partial class SettingsViewModel : PageViewModel
     private SettingSection InterfaceCard()
     {
         var ui = Settings.Ui;
-        var mode = AppearanceModeRow(ui);
-        _appearanceMode = mode;
-        Themes = ThemeSwatches(ui);
+        _appearance = new AppearanceSettings(ui, Save);
+        return new SettingSection("界面", "界面", "颜色模式、透明效果和应用配色。",
+            [_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors]);
+    }
 
+    private SettingSection InterfacePreferencesCard()
+    {
+        var ui = Settings.Ui;
         var rows = new List<SettingRow>
         {
-            // 「参考上图修改新增设置中的相关功能」（2026-11-16）：选择模式、透明效果排在这里。主题那一行
-            // 保留五套固定色板加「跟随系统」—— 2026-11-16 晚用户令「右下角的主题色改为跟随当前系统设置，
-            // 不要自己自选」，原先那格自选主题色撤掉，强调色回到所选色板自带。
-            mode,
-            TransparencyRow(ui),
-            Themes,
-
             Toggle("UI 动画", "页面切换、卡片悬停等界面动效，改完立即生效；开启时仍遵循 Windows 动画设置",
                 () => ui.AnimationsEnabled,
                 value => ui.AnimationsEnabled = value,
@@ -95,29 +91,15 @@ public sealed partial class SettingsViewModel : PageViewModel
             InterfaceLanguageRow(ui)
         };
 
-        return new SettingSection("界面", "界面",
-            "选择外观模式、透明效果、主题色板、UI 动画、封面文字对齐、隐藏功能下方说明与界面语言。",
-            rows);
+        return new SettingSection("界面", "界面偏好", "UI 动画、封面文字对齐、说明与语言。", rows);
     }
-
-    /// <summary>
-    /// 「选择模式」：深色用当前选中的主题色板，浅色用系统浅色配色，跟随系统随 Windows 的浅色或深色应用模式。
-    /// 三档只在 <see cref="UiThemes"/> 里认，存进设置文件的也是那三个值。
-    /// </summary>
-    private SettingChoiceRow AppearanceModeRow(UiSettings ui) =>
-        Choice("选择模式",
-            new[] { ("深色", UiThemes.ModeDark), ("浅色", UiThemes.ModeLight), ("跟随系统", UiThemes.ModeSystem) },
-            () => UiThemes.NormalizeMode(ui.AppearanceMode),
-            value => ui.AppearanceMode = value,
-            "深色使用下面选中的主题色板；浅色使用系统浅色配色；跟随系统会随 Windows 的浅色或深色应用模式自动切换。",
-            after: () => ThemeHost.Apply(ui));
 
     /// <summary>
     /// 「透明效果」：窗口、卡片和输入框等表面的半透明总开关。关掉时窗口的 Mica 与亚克力表面一起落成实色。
     /// </summary>
     private SettingToggleRow TransparencyRow(UiSettings ui) =>
         Toggle("透明效果",
-            "窗口、卡片和输入框显示半透明；关掉后这些表面全部落成实色，窗口的 Mica 也一并撤掉。改完立即生效。",
+            "在支持的窗口、卡片和输入框中显示半透明材质。",
             () => ui.TransparencyEffects,
             value => ui.TransparencyEffects = value,
             after: () => ThemeHost.Apply(ui));

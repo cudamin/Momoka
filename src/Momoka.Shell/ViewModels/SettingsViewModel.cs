@@ -58,7 +58,8 @@ public sealed partial class SettingSection : ObservableObject
 
     public string Title { get; private set; }
 
-    public string DisplayTitle => UiText.Translate(Title);
+    // 保留飞牛「外观」与通用「界面」的分类别名，首组用内容标题。
+    public string DisplayTitle => UiText.Translate(Category == "界面" && Title is "界面" or "外观" ? "颜色与显示" : Title);
 
     // 搜索结果只有恢复入口时，不再给它挂上「退出、跳过」标题。
     [ObservableProperty]
@@ -142,7 +143,7 @@ public sealed partial class SettingSection : ObservableObject
     /// 卡片牌子右端那个读数：这张卡管着几件事。
     /// <para>
     /// 数的是设置的件数，不是树上的容器数（那是 <see cref="SettingsViewModel.Containers"/> 的活）—— 一组
-    /// 开关是好几件事，而包着它们的那一行本身不是一件；一行色板是一件事，不是六件。
+    /// 开关是好几件事，而包着它们的那一行本身不是一件；颜色模式的三块预览算一项。
     /// </para>
     /// </summary>
     public string Count => $"{Rows.Sum(row => row is SettingToggleGroupRow group ? group.Toggles.Count : 1)} 项";
@@ -505,7 +506,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// </summary>
     private async Task FillFontsAsync()
     {
-        if (_fonts is null || _subtitleFont is null)
+        if (_fonts is null || (_subtitleFont is null && _danmakuFont is null && _appearance is null))
         {
             // Nothing to wait for: without a library the row keeps the one family the settings file names.
             FontsReady = true;
@@ -518,6 +519,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         // current one is asked for rather than the one captured above.
         _subtitleFont?.Fill(catalogue);
         _danmakuFont?.Fill(catalogue);
+        _appearance?.FillFonts(catalogue);
         FontsReady = true;
     }
 

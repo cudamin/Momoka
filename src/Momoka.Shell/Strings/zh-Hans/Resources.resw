@@ -674,14 +674,11 @@
   <data name="HtmlColorPicker_HLabel.Text" xml:space="preserve">
     <value>H</value>
   </data>
-  <data name="HtmlColorPicker_HashLabel.Text" xml:space="preserve">
-    <value>#</value>
-  </data>
   <data name="HtmlColorPicker_HexBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>HTML 颜色代码</value>
   </data>
   <data name="HtmlColorPicker_HexBox.PlaceholderText" xml:space="preserve">
-    <value>RRGGBB</value>
+    <value>#RRGGBB</value>
   </data>
   <data name="HtmlColorPicker_HueBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>色相</value>
@@ -3819,6 +3816,15 @@
   </data>
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>未找到匹配的设置项</value>
+  </data>
+  <data name="SettingsPage_AppearanceTitle.Text" xml:space="preserve">
+    <value>界面外观</value>
+  </data>
+  <data name="SettingsPage_AppearanceGuide.Text" xml:space="preserve">
+    <value>自定义 Momoka 的颜色和文字。颜色会按对比度调整，Windows 高对比度优先。</value>
+  </data>
+  <data name="SettingsPage_ResetSize.Content" xml:space="preserve">
+    <value>恢复字号</value>
   </data>
   <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
     <value>快捷键</value>

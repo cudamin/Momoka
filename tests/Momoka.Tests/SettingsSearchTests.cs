@@ -95,6 +95,27 @@ internal static class SettingsSearchTests
             Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", result)!);
             Assert.Equal("主页", fixture.Get<string>(vm, "SelectedCategory"));
         });
+        TestHarness.Test("设置搜索：高级分组按标题和行名定位，过期建议不切换分类", () =>
+        {
+            var vm = fixture.NewViewModel();
+            var row = Fact("界面基础字号");
+            var section = fixture.NewSection("界面", "高级", "字体和字号", row);
+            fixture.List(vm, "Sections").Add(section);
+            fixture.Set(vm, "SettingsSearchQuery", "高级 界面基础字号");
+            var result = Results(vm).Single();
+            Assert.True(ReferenceEquals(section, fixture.Get<object>(result, "Section")));
+            Assert.True(fixture.Get<string>(result, "Location").EndsWith(" / 高级", StringComparison.Ordinal));
+            Assert.True((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", result)!);
+            Assert.True(fixture.Get<bool>(section, "IsVisible"));
+            Assert.Equal("Visible", fixture.Get<object>(section, "HeadingVisibility").ToString());
+            Assert.Equal("界面", fixture.Get<string>(vm, "SelectedCategory"));
+            Assert.True(ReferenceEquals(row, fixture.Get<object>(result, "Row")));
+            fixture.Set(vm, "SelectedCategory", "主页");
+            fixture.List(section, "Rows").Remove(row);
+            Assert.Equal(0, Results(vm).Count());
+            Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", result)!);
+            Assert.Equal("主页", fixture.Get<string>(vm, "SelectedCategory"));
+        });
         TestHarness.Test("设置搜索：旧页面建议不越过当前目录权限", () =>
         {
             var vm = fixture.NewViewModel();

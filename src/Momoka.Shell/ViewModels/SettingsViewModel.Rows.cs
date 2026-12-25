@@ -4,7 +4,6 @@ using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
-using Momoka.Theming;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -12,51 +11,6 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class SettingsViewModel : PageViewModel
 {
-    /// <summary>
-    /// 主题色板。点中就立刻换，不等保存 —— 一套配色是看着挑的，不是填完表格再确认的。
-    /// <para>
-    /// 这里原先是个下拉框。一套主题该让人看见它的颜色，而不是读它的名字，所以现在是几块各自画着自己那套
-    /// 配色的方块，点哪块是哪块（见 <see cref="SettingThemeRow"/>）。
-    /// </para>
-    /// <para>
-    /// 直接调 <see cref="ThemeHost.Apply(UiTheme)"/>：它是这次换肤的那一个执行点，同一个程序集里的静态类，
-    /// 再包一层接口注进来只是为了好看。写进设置文档的仍然只有 id，落盘由行自己的 <c>Save</c> 负责。
-    /// </para>
-    /// <para>
-    /// 认不出来的 id 走不到这里 —— <c>SettingsMigration.Normalize</c> 已经在读盘时拨回默认那套了 —— 但真漏
-    /// 过来一个，角标会落在实际生效的那一套上（见 <c>SettingThemeRow.Sync</c>），而不是几块全不带角标。
-    /// </para>
-    /// </summary>
-    private SettingThemeRow ThemeSwatches(UiSettings ui) =>
-        new(
-            "主题",
-            "点中即生效。浅色模式下改用系统浅色配色，色板供深色模式使用；「跟随系统」随 Windows 的浅色或深色应用模式自动切换。强调色跟着所选色板走。",
-            UiThemes.All,
-            () => ui.Theme,
-            value =>
-            {
-                ui.Theme = value;
-
-                // 色板只覆盖深色档：点一块固定色板时把模式拨回深色，否则浅色档下选完屏上不会有变化。
-                // 点「跟随系统」则把模式一起拨到跟随系统，那一格承诺的就是这件事。
-                var mode = UiThemes.Resolve(value).FollowsSystem ? UiThemes.ModeSystem : UiThemes.ModeDark;
-                if (!string.Equals(UiThemes.NormalizeMode(ui.AppearanceMode), mode, StringComparison.Ordinal))
-                {
-                    ui.AppearanceMode = mode;
-                    _appearanceMode?.ReseedSelection(ModeLabel(mode));
-                }
-
-                ThemeHost.Apply(ui);
-            },
-            Save);
-
-    private static string ModeLabel(string mode) => UiThemes.NormalizeMode(mode) switch
-    {
-        UiThemes.ModeLight => "浅色",
-        UiThemes.ModeSystem => "跟随系统",
-        _ => "深色"
-    };
-
     // ── Row factories ────────────────────────────────────────────────────────────────────────────────
 
     private SettingChoiceRow Pick<T>(string label, string? note, IEnumerable<(string Label, T Value)> options, Func<T> read, Action<T> write, IEqualityComparer<T> comparer, Func<T, string>? describe = null, Action? after = null)

@@ -338,6 +338,10 @@ internal static class UiLanguageDisplayTests
                 else NoCjk(where + " DisplayNote", note);
                 switch (row.GetType().Name)
                 {
+                    case "SettingThemeRow":
+                        foreach (var option in fixture.List(row, "Swatches").Cast<object>())
+                            NoCjk(where + " Mode", fixture.Get<string>(option, "DisplayName"));
+                        break;
                     case "SettingChoiceRow":
                         if (!unlocalizedChoices.Contains(label))
                             foreach (var choice in fixture.List(row, "Choices").Cast<object>())
@@ -351,7 +355,9 @@ internal static class UiLanguageDisplayTests
                         break;
                     case "SettingFactRow":
                         NoCjk(where + " DisplayActionLabel", fixture.Get<string>(row, "DisplayActionLabel"));
-                        NoCjk(where + " ActionAutomationName", fixture.Get<string>(row, "ActionAutomationName"));
+                        var accessibleName = fixture.Get<string>(row, "ActionAutomationName");
+                        NoCjk(where + " ActionAutomationName", accessibleName);
+                        Assert.DoesNotContain("，", accessibleName);
                         break;
                     case "SettingSecretRow":
                         NoCjk(where + " Status", fixture.Get<string>(row, "Status"));
@@ -476,7 +482,11 @@ internal static class UiLanguageDisplayTests
                     AuditSections("single", singleCards.Select(name => fixture.Invoke(vm, name)!));
                     foreach (var name in multiSections)
                         AuditSections(name, (System.Collections.IEnumerable)fixture.Invoke(vm, name)!);
-                    AuditRow("Interface", fixture.Invoke(vm, "AppearanceModeRow", settings.Settings.Ui)!);
+                    var appearance = fixture.NewRow("AppearanceSettings", settings.Settings.Ui, (Action)(() => { }),
+                        (Action<UiSettings>)(_ => { }), (Func<bool>)(() => false));
+                    AuditRow("Interface", fixture.Get<object>(appearance, "Mode"));
+                    foreach (var color in fixture.List(appearance, "Colors").Cast<object>()) AuditRow("Interface", color);
+                    AuditSections("Interface", new[] { fixture.Get<object>(appearance, "Advanced"), fixture.Invoke(vm, "InterfacePreferencesCard")! });
                     AuditRow("Interface", fixture.Invoke(vm, "TransparencyRow", settings.Settings.Ui)!);
                     AuditRow("Interface", fixture.Invoke(vm, "InterfaceLanguageRow", settings.Settings.Ui)!);
                 }

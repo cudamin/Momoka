@@ -139,39 +139,13 @@ public sealed partial class SettingFontRow : SettingRow
     }
 
     /// <summary>
-    /// The box gave the keyboard back. A search nobody finished is not a value: the family in use goes
-    /// back into the box and the list folds away.
-    /// <para>
-    /// Called from the box's <c>LostFocus</c>, which also fires when a family in the list is clicked —
-    /// focus moves on the press and the pick lands on the release — so this asks where the focus went
-    /// first, and folding the list under a pending pick would make the row unuseable.
-    /// </para>
+    /// Leaving the picker without choosing a family restores the current font.
     /// </summary>
     internal void CloseList()
     {
-        if (FocusIsInsideTheList()) return;
-
         ListVisibility = Visibility.Collapsed;
         Query = string.Empty;
         PlaceCurrentFont();
-    }
-
-    /// <summary>
-    /// Whether the element that just took the keyboard sits inside the family list. Walks up from
-    /// <see cref="FocusManager.GetFocusedElement"/> rather than comparing types, because a click lands
-    /// focus somewhere inside the item container.
-    /// </summary>
-    private static bool FocusIsInsideTheList()
-    {
-        if (FocusManager.GetFocusedElement() is not DependencyObject element) return false;
-
-        while (element is not null)
-        {
-            if (element is ListView) return true;
-            element = VisualTreeHelper.GetParent(element);
-        }
-
-        return false;
     }
 
     /// <summary>Puts the family in use into the box, without running the filter.</summary>
