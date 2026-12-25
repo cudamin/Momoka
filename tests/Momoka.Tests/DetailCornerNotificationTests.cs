@@ -25,12 +25,19 @@ internal static partial class DetailActionReadinessTests
         });
         Test("艺术图通知：整窗还原时末次留白变化不会留下过渡窄盒", () =>
         {
-            using var f = CornerFixture(assembly, root);
-            SetCornerValue(f, "FullWindowWidth", 2560d);
-            Assert.True((double)f.Get("CornerMaxHeight")! < 20, "先建立旧整窗留白挤出的过渡小盒");
-            CheckCornerChange(f, () => SetCornerValue(f, "FullWindowWidth", 1280d), "整窗还原");
-            Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
-            Assert.Equal(202.5d, (double)f.Get("CornerMaxHeight")!);
+            // 商店封面兜底宽 180。旧整窗 2560 留白仍在时，除原 1280 档外再测一个不足 20 高的窄盒。
+            foreach (var (width, boxWidth) in new[] { (1280d, 244d), (1064d, 28d) })
+            {
+                using var f = CornerFixture(assembly, root);
+                SetCornerValue(f, "FullWindowWidth", 2560d);
+                SetCornerValue(f, "PageWidth", width);
+                SetCornerValue(f, "WindowWidth", width);
+                Assert.Equal(boxWidth, (double)f.Get("CornerMaxWidth")!, "旧整窗留白没有挤窄艺术图");
+                Assert.Equal(boxWidth * 9 / 16, (double)f.Get("CornerMaxHeight")!);
+                CheckCornerChange(f, () => SetCornerValue(f, "FullWindowWidth", width), "整窗还原 " + width);
+                Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
+                Assert.Equal(202.5d, (double)f.Get("CornerMaxHeight")!);
+            }
         });
         Test("艺术图通知：封面单独变宽同步宽高上限与头部高度", () =>
         {
@@ -58,14 +65,25 @@ internal static partial class DetailActionReadinessTests
             CheckCornerChange(f, () => Scale(1280d), "还原倍率");
             Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
         });
-        Test("艺术图通知：背景值变更仍成对通知并重算高度", () =>
+        Test("艺术图通知：切换商店背景与艺术图时成对通知并重算高度", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 1600d);
-            foreach (var art in new[] { false, true })
-                CheckCornerChange(f, () => SetCornerValue(f, "HeroArt", art), "背景 " + art);
-            // 2026-12-21 沉浸模式退役：不再有显示模式开关可切，外观刷新保持同一状态且不改变通知口径。
-            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+            var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
+            var notices = Watch(f, "StoreArtSelected");
+            Assert.False((bool)f.Get("StoreArtSelected")!, "夹具应有背景候选");
+            foreach (var art in new[] { true, false })
+            {
+                notices.Clear();
+                SetCornerValue(f, "CornerHeight", 0d); // 旧高度失效，只发通知而不重算必须失败。
+                CheckCornerChange(f, () =>
+                {
+                    f.Ui.StoreCornerArt = art;
+                    refresh.Invoke(f.Vm, null);
+                }, "艺术图偏好 " + art);
+                Assert.True(notices.Count > 0, "商店背景切换未通知艺术图绑定");
+                Assert.Equal(art, (bool)f.Get("StoreArtSelected")!);
+            }
         });
     }
 
