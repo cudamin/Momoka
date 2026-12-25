@@ -267,6 +267,20 @@ internal static class SearchCompactMergeTests
             Assert.Throws<AssertionException>(() => CheckSearchEntry(xml));
         });
 
+        Test("资源卡：重复跨列后，按实际渲染和原文核对省略提示", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
+            var begin = source.IndexOf("async Task<TextBlock[]> CheckCardAsync", StringComparison.Ordinal);
+            Assert.True(begin >= 0);
+            var check = source[begin..source.IndexOf("private static Grid FirstResourceCard", begin, StringComparison.Ordinal)];
+            Assert.Contains("800, 1040, 800, 1040", source);
+            Assert.Contains("Math.Abs(page.ActualWidth - width)", check);
+            Assert.True(check.IndexOf("await WaitForDiagnosticsFrameAsync()", StringComparison.Ordinal) is >= 0 and var frame
+                && frame < check.IndexOf("FirstResourceCard(list)", StringComparison.Ordinal));
+            Assert.Contains("label.IsTextTrimmed ? Equals(tip, text) : tip is null", check);
+            Assert.Contains("descriptionTrimmed/hasTip=", check);
+        });
+
         Test("搜索合并：订阅契约拒绝旧分支重新带回来源筛选", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotSearchPanel.xaml");
