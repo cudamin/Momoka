@@ -614,7 +614,7 @@ namespace Momoka.Shell.Views
         internal void SetRequest(SettingsRequest? request) => _request = request;
         internal void PrepareCached(SettingsRequest request) { _request = request; _activityToken = default; }
         internal Task RefreshForContract() => RefreshServerAdministrationAsync();
-        internal bool SelectForContract(string category) => Select(category);
+        internal bool SelectForContract(string category, string? sourceKey = null) => Select(category, sourceKey);
         internal void QueueEntranceForContract() => QueueSettingsEntrance();
         internal void DrainRows()
         {
@@ -687,6 +687,8 @@ namespace Momoka.Shell.ViewModels
     public sealed class SettingsCategoryEntry(object inner)
     {
         public string Key => ShellRuntime.Current.Get<string>(inner, "Key");
+        public string Label => ShellRuntime.Current.Get<string>(inner, "Label");
+        public string? SourceKey => ShellRuntime.Current.Get<string?>(inner, "SourceKey");
     }
     public sealed class SettingsViewModel
     {
@@ -698,6 +700,8 @@ namespace Momoka.Shell.ViewModels
             remove => ((INotifyPropertyChanged)Inner).PropertyChanged -= value;
         }
         public object CategoryGroups => Runtime.Get<object>(Inner, "CategoryGroups");
+        public IEnumerable<SettingsCategoryEntry> Categories => Runtime.List(Inner, "Categories").Cast<object>()
+            .Select(entry => new SettingsCategoryEntry(entry));
         public IEnumerable<SettingSection> Sections => Runtime.List(Inner, "Sections").Cast<object>().Select(section => new SettingSection(section));
         public bool IsReady => Runtime.Get<bool>(Inner, "IsReady");
         public string SelectedCategory { get => Runtime.Get<string>(Inner, "SelectedCategory"); set => Runtime.Set(Inner, "SelectedCategory", value); }
