@@ -192,14 +192,25 @@ internal static class CardImageResizeTests
             await using var fixture = new CardImageFixture();
             var initial = fixture.Begin();
             var oldA = await fixture.Handler.AtAsync(0);
+            var oldCardA = fixture.LoadingToken!.Value;
+            using var propagation = fixture.HoldDownloadCancellation();
             fixture.Card.Resize(250);
+            Assert.True(oldCardA.IsCancellationRequested, "换宽应同步撤销旧A的卡片等待");
             var oldB = await fixture.Handler.AtAsync(1);
+            var oldCardB = fixture.LoadingToken!.Value;
             fixture.Card.Resize(170);
+            Assert.True(oldCardB.IsCancellationRequested, "换回原宽应同步撤销B的卡片等待");
             var currentA = await fixture.Handler.AtAsync(2);
             var currentToken = fixture.LoadingToken!.Value;
             Assert.Equal(400, currentA.Width, "零需求已撤销原A，回到A必须自动建立新需求");
-            Assert.True(oldA.Token.IsCancellationRequested);
-            Assert.True(oldB.Token.IsCancellationRequested);
+            await propagation.Entered.WaitAsync(TimeSpan.FromSeconds(3));
+            // 旧 A 的 CancelAsync 可以晚于新 A 建立。撤销卡片等待必须同步，HTTP 链接令牌则由回调传播。
+            Assert.False(oldA.Token.IsCancellationRequested, "应能在旧 A 取消回调尚未送达时重取新 A");
+            Assert.Equal(1, fixture.DownloadDemands, "只允许新 A 仍有需求");
+            propagation.Release();
+            await CardImageFixture.UntilAsync(() => oldA.Token.IsCancellationRequested && oldB.Token.IsCancellationRequested,
+                "旧 A 或 B 的 HTTP 取消未传播");
+            Assert.False(currentA.Token.IsCancellationRequested);
             await fixture.DeliverAsync(oldA, "zero-demand-old-A");
             await fixture.DeliverAsync(oldB, "zero-demand-old-B");
             await initial;
@@ -701,6 +712,34 @@ internal static class CardImageResizeTests
             await PosterAsync(fixture, 170, "pending-resolved");
             Assert.False(card.ImagePending, "图到了就该收");
             await initial;
+        });
+
+        Case("聚合主页：横排回收让出慢图队列，反向滚回立即重取，旧容器不能撤销新需求", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var card = fixture.Card;
+            var initial = fixture.Begin();
+            var old = await fixture.Handler.AtAsync(0);
+            var token = fixture.LoadingToken!.Value;
+            card.CancelPendingPoster(fixture.Container);
+            Assert.True(token.IsCancellationRequested);
+            Assert.False(card.ImagePending);
+            var current = new object();
+            card.ClaimCard(current);
+            var reentry = fixture.Ensure();
+            Assert.True(card.ImagePending);
+            card.CancelPendingPoster(fixture.Container);
+            Assert.True(card.ImagePending);
+            var visible = await fixture.Handler.AtAsync(1);
+            await fixture.DeliverAsync(old, "obsolete");
+            await initial;
+            Assert.True(card.ImagePending);
+            await fixture.DeliverAsync(visible, "visible");
+            await reentry;
+            await PosterAsync(fixture, 170, "visible");
+            Assert.False(card.ImagePending);
+            card.CancelPendingPoster(current);
+            Assert.True(card.Poster is not null, "已到达的封面不应因离屏闪回空白");
         });
 
         Case("R-012：放手一张还在等的卡，ImagePending 当场收掉", async () =>

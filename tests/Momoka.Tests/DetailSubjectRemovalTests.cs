@@ -27,16 +27,15 @@ internal static class DetailSubjectRemovalTests
             AssemblyLoadContext.Default.Resolving += (context, name) => File.Exists(Path.Combine(directory, name.Name + ".dll"))
                 ? context.LoadFromAssemblyPath(Path.Combine(directory, name.Name + ".dll")) : null;
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
-            Test("R07-009 宽窗背景强度零档不保留裁切模糊，恢复非零仍沿原规则", () =>
+            Test("R07-009 商店详情宽窗调整背景浓度不会重新启用沉浸模式的裁切模糊", () =>
             {
                 using var f = new Fixture(assembly, root, MediaServerKind.Emby);
                 f.BackgroundGeometry(1920, 600);
-                f.BackdropStrength(0);
-                Assert.Equal(0, (int)f.Get("HeroBlurTarget")!);
-                f.BackdropStrength(45);
-                Assert.True((int)f.Get("HeroBlurTarget")! > 0);
-                f.BackdropStrength(0);
-                Assert.Equal(0, (int)f.Get("HeroBlurTarget")!);
+                foreach (var strength in new[] { 0, 45, 100, 0 })
+                {
+                    f.BackdropStrength(strength);
+                    Assert.Equal(0, (int)f.Get("HeroBlurTarget")!, $"背景浓度 {strength}");
+                }
             });
             Test("R07-002 详情货架删除当前主体后主按钮也失效", () =>
             {
@@ -128,7 +127,12 @@ internal static class DetailSubjectRemovalTests
                     Assert.NotNull(f.Get("PlayTarget"));
                     Assert.NotNull(f.Get("CurrentItem"));
                     Assert.True(f.CanPlay());
-                    Assert.Equal(1, f.Transport.Requests);
+                    if (kind == MediaServerKind.FnNas)
+                    {
+                        // 飞牛首次取详情会先读取题材名。题材表缺失仍须继续请求一次条目。
+                        Assert.Equal("/v/api/v1/tag/genres|/v/api/v1/item/item", string.Join('|', f.Transport.Paths));
+                    }
+                    else Assert.Equal(1, f.Transport.Requests);
                 });
                 Test("R025 旧成功回调在Attach新条目后不能清新目标 " + kind, () =>
                 {
@@ -534,12 +538,14 @@ internal static class DetailSubjectRemovalTests
     }
     public sealed class DeleteTransport : HttpMessageHandler
     {
-        public int Requests { get; private set; }
+        public List<string> Paths { get; } = [];
+        public int Requests => Paths.Count;
         public bool Missing { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested(); Requests++;
+            cancellationToken.ThrowIfCancellationRequested();
             if (request.Method != HttpMethod.Get || request.RequestUri?.Host != "delete-fixture.invalid") throw new AssertionException("仅允许匿名详情GET");
+            Paths.Add(request.RequestUri.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(Missing ? HttpStatusCode.NotFound : HttpStatusCode.ServiceUnavailable) { Content = new StringContent("") });
         }
     }

@@ -119,6 +119,7 @@ namespace Microsoft.UI.Xaml
         public static Application Current { get; } = new();
         public Dictionary<string, object> Resources { get; } = new() { ["EgCardCornerRadius"] = new CornerRadius(16) };
     }
+    public sealed class DataTemplate;
     public class DependencyObject
     {
         public List<DependencyObject> TestChildren { get; } = [];
@@ -212,8 +213,49 @@ namespace Microsoft.UI.Xaml.Media
     }
 }
 
+namespace Microsoft.UI.Xaml.Navigation
+{
+    public enum NavigationCacheMode { Disabled, Enabled }
+}
+
 namespace Microsoft.UI.Xaml.Controls
 {
+    public class DataTemplateSelector
+    {
+        protected virtual DataTemplate? SelectTemplateCore(object item) => null;
+        protected virtual DataTemplate? SelectTemplateCore(object item, DependencyObject container) => null;
+        public DataTemplate? SelectTemplate(object item) => SelectTemplateCore(item);
+    }
+    public sealed class Frame : FrameworkElement
+    {
+        public static object CacheSizeProperty { get; } = new();
+        private readonly Dictionary<long, Action<DependencyObject, object>> _callbacks = [];
+        private long _sequence;
+        private int _size;
+        public object? Content { get; set; }
+        public int Watchers => _callbacks.Count;
+        public void SetCacheSizeWithoutNotification(int size) => _size = size;
+        public int CacheSize
+        {
+            get => _size;
+            set
+            {
+                if (_size == value) return;
+                _size = value;
+                foreach (var callback in _callbacks.Values.ToArray()) callback(this, CacheSizeProperty);
+            }
+        }
+        public long RegisterPropertyChangedCallback(object property, Action<DependencyObject, object> callback)
+        {
+            if (property != CacheSizeProperty) throw new ArgumentException(nameof(property));
+            _callbacks.Add(++_sequence, callback);
+            return _sequence;
+        }
+        public void UnregisterPropertyChangedCallback(object property, long token)
+        {
+            if (property != CacheSizeProperty || !_callbacks.Remove(token)) throw new ArgumentException(nameof(token));
+        }
+    }
     public sealed class Grid : FrameworkElement;
     public sealed class TextBlock : FrameworkElement
     {
@@ -221,6 +263,8 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public class Page : FrameworkElement
     {
+        public Frame? Frame { get; set; }
+        public NavigationCacheMode NavigationCacheMode { get; set; } = NavigationCacheMode.Enabled;
         public XamlRoot? XamlRoot { get; set; } = new();
         public event EventHandler<RoutedEventArgs>? Unloaded;
         public void RaiseUnloaded() => Unloaded?.Invoke(this, new RoutedEventArgs());
@@ -246,6 +290,8 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class ItemsRepeater : FrameworkElement
     {
+        public object? ItemsSource { get; set; }
+        public object? ItemTemplate { get; set; }
         public Dictionary<int, FrameworkElement> Elements { get; } = [];
         public object? Layout { get; set; } = new StackLayout();
         public object? TryGetElement(int index) => Elements.GetValueOrDefault(index);

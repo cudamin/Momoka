@@ -356,7 +356,13 @@ namespace Momoka.Shell.Views
     internal sealed class DiagnosticsPage : RejectedPage { }
     internal sealed class NotificationsPage : RejectedPage { }
     internal sealed class FnNasPasswordPage : RejectedPage { }
-    internal sealed class FnNasLibrariesPage : RejectedPage { }
+    // Capture the navigation target without starting a library read or edit.
+    internal sealed class FnNasLibrariesPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        internal FnNasLibrariesRequest? Request { get; private set; }
+        protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) =>
+            Request = (FnNasLibrariesRequest)args.Parameter!;
+    }
     internal sealed class FnNasUsersPage : RejectedPage { }
     internal sealed class FnNasSettingsPage : RejectedPage { }
     internal sealed class FnNasTasksPage : RejectedPage { }
@@ -369,7 +375,7 @@ namespace Momoka.Shell.Views
     internal sealed record DiagnosticsRequest(IServiceProvider Services);
     internal sealed record NotificationsRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasPasswordRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey = null)
+    internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey)
     {
         public string? LibraryId { get; init; }
     }

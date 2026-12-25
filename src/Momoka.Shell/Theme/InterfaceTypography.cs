@@ -60,16 +60,17 @@ public static class InterfaceTypography
         if (_profile != Default) Update(text, original, Default, null);
     }
 
-    // 响应式布局切换文字角色时传入未缩放的字号。未加载的文字由下一次 Attach 接管。
-    internal static void SetBaseSize(TextBlock text, double size)
+    // 响应式布局传入未缩放的字号和行高。未加载的文字由下一次 Attach 接管。
+    internal static void SetBaseSize(TextBlock text, double size, double lineHeight)
     {
         if (!LoadedText.TryGetValue(text, out var original))
         {
             text.FontSize = size;
+            text.LineHeight = lineHeight;
             return;
         }
-        if (original.Size == size) return;
-        var updated = original with { Size = size };
+        if (original.Size == size && original.LineHeight == lineHeight) return;
+        var updated = original with { Size = size, LineHeight = lineHeight };
         LoadedText.AddOrUpdate(text, updated);
         Update(text, updated, _profile, _family);
     }

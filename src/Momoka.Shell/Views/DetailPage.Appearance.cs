@@ -93,7 +93,11 @@ public sealed partial class DetailPage
     private void StopAppearance()
     {
         _appearanceObserved = false;
-        _appearanceSystemTimer?.Stop();
+        if (_appearanceSystemTimer is { } timer)
+        {
+            timer.Stop();
+            timer.Tick -= CheckAppearanceSystem;
+        }
         _appearanceLifetime++;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
     }

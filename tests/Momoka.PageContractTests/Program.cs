@@ -126,6 +126,7 @@ internal static class Program
         SubscriptionTrailerLayoutTests.Register();
         SubscriptionResourceFlowTests.Register();
         StoreTrailerWebTests.Register();
+        JourneyProbeFramesTests.Register();
         StoreDetailProbeEvidenceTests.Register();
         ArtworkAmbientTests.Register();
         DetailTrailerMenuTests.Register();

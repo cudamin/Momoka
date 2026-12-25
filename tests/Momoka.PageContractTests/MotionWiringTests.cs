@@ -32,7 +32,7 @@ internal static class MotionWiringTests
             Assert.True(loop >= 0 && ensure > loop && buttons > ensure,
                 "测量按需按钮前先实际创建该海报的动作层");
         });
-        Test("媒体库十处动效有控件回执和文档，浮动高亮不接管命中", () =>
+        Test("媒体库九处动效有控件回执和文档，浮动高亮不接管命中", () =>
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");
             var page = XDocument.Load(Path.Combine(shell, "Views", "LibraryPage.xaml"));
@@ -43,13 +43,24 @@ internal static class MotionWiringTests
             var guide = File.ReadAllText(Path.Combine(Root(), "docs", "前端一致性.md"));
             var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryMotion.cs"))
                 + File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryBrowse.cs"));
-            foreach (var name in new[] { "分类滑动", "升降序翻转", "首字定位", "面板展开", "筛选徽章", "条件标签", "图像大小", "显示字段", "设置重排", "多选计数" })
+            foreach (var name in new[] { "分类滑动", "升降序翻转", "首字定位", "面板展开", "筛选徽章", "图像大小", "显示字段", "设置重排", "多选计数" })
             {
                 Assert.Contains(name, guide);
                 Assert.Contains($"SampleLibraryMotionAsync(\"{name}\"", probe);
             }
             Assert.Contains("library-motion.txt", File.ReadAllText(Path.Combine(Root(), "docs", "开发与验证.md")));
             Assert.Contains("媒体库局部动效", File.ReadAllText(Path.Combine(Root(), "docs", "后端能力矩阵.md")));
+        });
+        Test("条件标签仅在可见时进场，Emby 与 Jellyfin 探针验证隐藏且不占位", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var page = File.ReadAllText(Path.Combine(shell, "Views", "LibraryPage.xaml.cs"));
+            Assert.True(Regex.IsMatch(page, @"if \(LibraryFilterChips.Visibility == Visibility.Visible\)\s+HomeMotion.RevealHorizontally\(LibraryFilterChips,"));
+            Assert.Contains("chips.Visibility == Visibility.Collapsed && chips.ActualHeight == 0",
+                File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryMotion.cs")));
+            Assert.Contains("jellyfinChips.Visibility == Visibility.Collapsed && jellyfinChips.ActualHeight == 0",
+                File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.JellyfinLibrary.cs")));
+            Assert.Contains("Plex 分区筛选的条件行", File.ReadAllText(Path.Combine(Root(), "docs", "前端一致性.md")));
         });
         Test("搜索首批结果只淡入一次，空态和错误沿可见性安全收敛", () =>
         {
@@ -152,11 +163,14 @@ internal static class MotionWiringTests
             Assert.False(source.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal), "流光要读双开关观察的读数");
             var start = source[source.IndexOf("    private void Start()", StringComparison.Ordinal)..];
             start = start[..start.IndexOf("        var width", StringComparison.Ordinal)];
-            Assert.Contains("if (!IsLoaded || !IsActive)", start);
+            Assert.Contains("if (XamlRoot is null || !IsActive)", start);
             Assert.Contains("_motion.Stop();", start);
             Assert.Contains("_motion.Start();", start);
             Assert.Contains("if (!_motion.AnimationsEnabled)", start);
-            Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
+            var unload = Between(source.Replace("\r\n", "\n"), "    private void OnUnloaded(", "\n    }\n");
+            var attached = unload.IndexOf("if (XamlRoot is not null) return;", StringComparison.Ordinal);
+            Assert.True(attached >= 0 && unload.IndexOf("_motion.Stop();", StringComparison.Ordinal) > attached,
+                "复用卡片迟到的 Unloaded 不能摘掉屏上流光");
         });
         Test("媒体库加载时没有顶部进度条，仍保留封面流光和失败重试", () =>
         {

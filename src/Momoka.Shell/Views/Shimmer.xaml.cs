@@ -49,6 +49,8 @@ public sealed partial class Shimmer : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        // 横排复用可能在重新挂树后才送达上一轮的 Unloaded，且不会再补 Loaded。
+        if (XamlRoot is not null) return;
         _motion.Stop();
         Stop();
     }
@@ -61,7 +63,7 @@ public sealed partial class Shimmer : UserControl
     /// </summary>
     private void Start()
     {
-        if (!IsLoaded || !IsActive)
+        if (XamlRoot is null || !IsActive)
         {
             _motion.Stop();
             Stop();

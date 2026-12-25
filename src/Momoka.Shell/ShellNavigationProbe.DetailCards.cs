@@ -550,9 +550,12 @@ internal sealed partial class ShellNavigationProbe
         Require(side == (row.ActualWidth >= 960), "订阅正文列没有按实际宽度切换并排与堆叠");
         StoreDetailProbeEvidence.RequireSubscriptionColumns(canvas.ActualWidth, inset, cover.Left,
             flowBox.Left, flowBox.Right, factsBox.Left, factsBox.Right, row.ColumnSpacing, side);
-        Require(side ? Math.Abs(facts.ActualWidth - 288) < 1 && Grid.GetRow(flow) == 0
-            : Grid.GetRow(flow) == 1 && Grid.GetRow(facts) == 0
-                && Math.Abs(flowBox.Top - factsBox.Bottom - row.RowSpacing - facts.Margin.Bottom - flow.Margin.Top) < 1
+        var season = Bounds(Get<StackPanel>(page, "SeasonPanel"), canvas);
+        var people = Bounds(Get<StackPanel>(page, "PeoplePanel"), canvas);
+        Require(side ? Math.Abs(facts.ActualWidth - 288) < 1 && Grid.GetRow(flow) == 0 && ReferenceEquals(facts.Parent, row)
+            : Grid.GetRow(flow) == 0 && ReferenceEquals(facts.Parent, flow)
+                && Math.Abs(factsBox.Top - season.Bottom - flow.Spacing) < 1
+                && Math.Abs(people.Top - factsBox.Bottom - flow.Spacing) < 1
                 && Math.Abs(facts.ActualWidth - row.ActualWidth) < 1,
             "订阅资料列宽度或窄窗堆叠顺序与间距错误");
         foreach (var name in names)

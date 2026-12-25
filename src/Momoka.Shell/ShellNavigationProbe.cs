@@ -54,6 +54,23 @@ internal sealed partial class ShellNavigationProbe
         {
             ThemeHost.Apply(_options.Theme ?? "midnight");
             await InitializeProbeWindowAsync();
+            if (_options.ProbeSections is { } selected)
+            {
+                if (selected.Contains(ShellProbeSections.Scroll))
+                {
+                    await CaseAsync("定长滚动：千片库预热及三次往返", PerformanceMotionBrowseAsync, 90, ShellProbeSections.Scroll);
+                    await CaseAsync("定长滚动：详情页完整 300 帧往返", () => MeasureDetailScrollAsync(true), 90, ShellProbeSections.Scroll);
+                }
+                if (selected.Contains(ShellProbeSections.Lifetime))
+                {
+                    await CaseAsync("轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, 60, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名详情和媒体库离树后回收", PerformanceLifetimeAsync, 240, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名主页暖返回保留货架、缓存淘汰后回收", HomeRowsLifetimeAsync, 120, ShellProbeSections.Lifetime);
+                }
+                if (selected.Contains(ShellProbeSections.Journey))
+                    await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+            }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -135,6 +152,7 @@ internal sealed partial class ShellNavigationProbe
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
@@ -380,10 +398,13 @@ internal sealed partial class ShellNavigationProbe
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
+            await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             // 剧集包含异步头像加载和滚动，电影跨八个宽度并打开两次菜单。定向与整组共用同一份检查。
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync, 45, section: ShellProbeSections.MoviePilotSubscriptionDetail);
+            await CaseAsync("MoviePilot 电影取消回执不明时只核对不重发", MoviePilotMovieReviewAsync, 30, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync, 30, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅切服、旧确认与离页取消", MoviePilotSubscriptionIdentityAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 海报刷新重试与原地更新", MoviePilotSubscriptionPosterRefreshAsync, section: ShellProbeSections.MoviePilot);

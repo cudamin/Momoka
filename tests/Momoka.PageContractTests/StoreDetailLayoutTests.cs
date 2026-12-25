@@ -296,8 +296,17 @@ internal static class StoreDetailLayoutTests
                         Assert.True(color.EndsWith("0C0E11", StringComparison.Ordinal), "淡墨没有用 #0C0E11 那一族墨色");
                     }
                 }
-                // 淡墨那一格的高就是这两条绑定的大的那个（代码里按同一个数算视频边沿的色）。
-                Assert.True(((string?)grid.Attribute("Height"))?.EndsWith("StoreAmbientHeight, Mode=OneWay}", StringComparison.Ordinal) == true,
+                // 订阅页的横向阅读底伸到全文末尾，竖向渐变仍按预告片同一个视口高度计算。
+                var verticalShade = grid;
+                if (sheet != page)
+                {
+                    Assert.Null(grid.Attribute("Height"));
+                    Assert.Equal("Stretch", (string?)grid.Attribute("VerticalAlignment"));
+                    verticalShade = grid.Elements().Single(element => (string?)element.Attribute(X + "Name") == "StoreShadeDown");
+                    Assert.Equal("Top", (string?)verticalShade.Attribute("VerticalAlignment"));
+                    Assert.True(((string?)verticalShade.Attribute("MinHeight"))?.EndsWith("Viewport, Mode=OneWay}", StringComparison.Ordinal) == true);
+                }
+                Assert.True(((string?)verticalShade.Attribute("Height"))?.EndsWith("StoreAmbientHeight, Mode=OneWay}", StringComparison.Ordinal) == true,
                     "淡墨的高度不再跟环境底走");
                 Assert.True(((string?)grid.Attribute("MinHeight"))?.EndsWith("Viewport, Mode=OneWay}", StringComparison.Ordinal) == true,
                     "淡墨不再最低铺满一屏");

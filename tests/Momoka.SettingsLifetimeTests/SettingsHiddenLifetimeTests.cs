@@ -23,6 +23,7 @@ internal static class SettingsHiddenLifetimeTests
         TestHarness.Test("R-026 显式内嵌设置页离页后来源通知无GET", ExplicitPageLeave);
         TestHarness.Test("R-026 注销Release结束订阅与在飞回调", SignOutRelease);
         TestHarness.Test("R-026 同服A/B切换在可见期正常重建真实偏好页", VisibleSwitch);
+        TestHarness.Test("飞牛媒体库设置按指定服务器直达，切走再返回不重复打开该库", OpenLibraryBySource);
         TestHarness.Test("R-026 隐藏后SelectedCategory通知不启动内嵌页", HiddenSelection);
         TestHarness.Test("R-026 Hide与X重复收起只发送一次Hidden", HideParity);
         TestHarness.Test("R-026 真Close也先释放订阅与目录活动期", RealClose);
@@ -32,6 +33,28 @@ internal static class SettingsHiddenLifetimeTests
         TestHarness.Test("快捷键切换至界面再重开，保留分类、搜索和快进从属行", ReopenShortcutFilter);
         foreach (var path in new[] { "Hide", "标题栏X", "离页", "Release", "Close" })
             TestHarness.Test($"设置颜色草稿在{path}时跨卡取消且不保存", () => CancelAppearance(path));
+    }
+
+    private static void OpenLibraryBySource()
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture(MediaServerKind.FnNas);
+        var second = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+        var page = fixture.NewCachedPage("主页");
+        var window = new SettingsWindow(page);
+        window.Show(new SettingsRequest(fixture.Services, "媒体库") { SourceKey = second.Key, FnNasLibraryId = "library-b" });
+        context.Await(page.RefreshForFixture());
+        Assert.Equal(1, page.HostedFrame.Navigations);
+        Assert.True(page.HostedFrame.Content is FnNasLibrariesPage { Request: { LibraryId: "library-b" } });
+        Assert.Equal(second.Key, ((FnNasLibrariesPage)page.HostedFrame.Content!).Request!.SourceKey);
+
+        var category = page.ViewModel.SelectedCategory;
+        page.ViewModel.SelectedCategory = "主页";
+        page.ViewModel.SelectedCategory = category;
+        Assert.Equal(2, page.HostedFrame.Navigations);
+        Assert.True(page.HostedFrame.Content is FnNasLibrariesPage { Request: { LibraryId: null } });
+        Assert.Equal(second.Key, ((FnNasLibrariesPage)page.HostedFrame.Content!).Request!.SourceKey);
+        page.Release();
     }
 
     private static void CancelAppearance(string path)

@@ -108,6 +108,7 @@ namespace Momoka.Tests
             test("主页轮播：离页解除原窗口布局订阅，回页接上新窗口", () =>
             {
                 var page = new HomePage(new HomeRequest(null!, [], null));
+                page.Frame = new Frame { Content = new object() };
                 var original = new XamlRoot();
                 var replacement = new XamlRoot();
                 page.XamlRoot = original;
@@ -121,12 +122,14 @@ namespace Momoka.Tests
                 page.Release();
                 page.XamlRoot = null;
                 page.RaiseUnloaded();
+                Assert.Equal(1, page.Frame.Watchers, "离页后等待缓存淘汰");
                 Assert.Equal(0, original.ChangeSubscribers, "当前窗口根清空后仍须解除原窗口的订阅");
                 original.RaiseChanged();
 
                 page.XamlRoot = replacement;
                 page.Visit(NavigationMode.Back, restored: true);
                 page.RaiseLoaded();
+                Assert.Equal(0, page.Frame.Watchers, "历史返回必须撤掉上一次离页的监听");
                 Assert.Equal(1, replacement.ChangeSubscribers);
                 replacement.RaiseChanged();
                 Assert.Equal(2, page.WindowLayoutCalls, "离页后的旧窗口不能再触发布局");
@@ -161,8 +164,8 @@ namespace Momoka.Shell.Views
         private event Action<object?, object?>? Unloaded;
         private XamlRoot? _carouselLayoutRoot;
         private string Tag { get; set; } = "";
-        private object ShelfRepeater { get; } = new();
-        private List<object> HomeRows { get; } = [];
+        internal ItemsRepeater ShelfRepeater { get; } = new();
+        internal List<object> HomeRows { get; } = [];
         internal EntranceState ViewModel { get; } = new();
         internal ScrollBoundary Scroller { get; } = new();
         internal XamlRoot? XamlRoot { get; set; }

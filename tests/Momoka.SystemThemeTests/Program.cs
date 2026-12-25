@@ -402,24 +402,33 @@ internal static class Program
             var title = new TextBlock { FontFamily = new("Bahnschrift SemiCondensed, Microsoft YaHei UI") };
             InterfaceTypography.SetEnabled(title, true);
             ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 18 } } });
-            InterfaceTypography.SetBaseSize(title, 36);
+            InterfaceTypography.SetBaseSize(title, 36, 42);
             Assert.Equal(36d, title.FontSize);
+            Assert.Equal(42d, title.LineHeight);
             title.Load();
             Assert.Equal(36d * 18 / 14, title.FontSize);
+            Assert.Equal(42d * 18 / 14, title.LineHeight);
 
-            InterfaceTypography.SetBaseSize(title, 20);
-            InterfaceTypography.SetBaseSize(title, 20);
+            InterfaceTypography.SetBaseSize(title, 20, 24);
+            InterfaceTypography.SetBaseSize(title, 20, 23);
+            InterfaceTypography.SetBaseSize(title, 20, 23);
             Assert.Equal(20d * 18 / 14, title.FontSize, "进入窄窗后订阅详情标题遗漏界面字号偏好");
+            Assert.Equal(23d * 18 / 14, title.LineHeight);
             ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = new() { FontSize = 12 } } });
             Assert.Equal(20d * 12 / 14, title.FontSize);
+            Assert.Equal(23d * 12 / 14, title.LineHeight);
             title.Unload();
             Assert.Equal(20d, title.FontSize);
+            Assert.Equal(23d, title.LineHeight);
             title.Load();
             Assert.Equal(20d * 12 / 14, title.FontSize);
-            InterfaceTypography.SetBaseSize(title, 36);
+            Assert.Equal(23d * 12 / 14, title.LineHeight);
+            InterfaceTypography.SetBaseSize(title, 36, 42);
             Assert.Equal(36d * 12 / 14, title.FontSize);
+            Assert.Equal(42d * 12 / 14, title.LineHeight);
             ThemeHost.Apply(new UiSettings());
             Assert.Equal(36d, title.FontSize);
+            Assert.Equal(42d, title.LineHeight);
             title.Unload();
         });
         Test("界面字号：商店轮播和普通轮播标题换样式后使用新的字号与行高", () =>
@@ -511,6 +520,7 @@ internal static class Program
             var page = File.ReadAllText(Path.Combine(shell, "Views", "MoviePilotSubscriptionPage.xaml.cs"));
             Assert.Contains("InterfaceTypography.SetBaseSize(MediaTitle,", page);
             Assert.DoesNotContain("MediaTitle.FontSize =", page);
+            Assert.DoesNotContain("MediaTitle.LineHeight =", page);
             foreach (var (file, field) in new[] { ("HomeBanner.xaml.cs", "TitleText"), ("PosterCard.Caption.cs", "SubLine"),
                 ("ShelfHead.xaml.cs", "head.TitleText") })
             {

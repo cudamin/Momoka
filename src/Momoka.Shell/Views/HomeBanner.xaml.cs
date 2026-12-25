@@ -610,7 +610,6 @@ public sealed partial class HomeBanner : UserControl
         {
             _timer.Interval = TickInterval;
             _timer.IsRepeating = true;
-            _timer.Tick += OnTick;
         }
 
         SizeChanged += OnResized;
@@ -1663,6 +1662,12 @@ public sealed partial class HomeBanner : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _active = true;
+        // 原生计时器即使没有启动也会保留 Tick 回调。仅在控件挂载期间订阅。
+        if (_timer is not null)
+        {
+            _timer.Tick -= OnTick;
+            _timer.Tick += OnTick;
+        }
         _pointerGlow.SetEnabled(!_colorAccessibility.HighContrast && _uiSettings.AdvancedEffectsEnabled);
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         ShellPrefs.AppearanceChanged += OnAppearanceChanged;
@@ -1711,12 +1716,14 @@ public sealed partial class HomeBanner : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _colorSystemTimer?.Stop();
+        if (_colorSystemTimer is not null) _colorSystemTimer.Tick -= OnColorSystemTick;
         _active = false;
         _appearanceLifetime++;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         _focusWithin = false;
         ThemeHost.Changed -= OnAppearanceThemeChanged;
         _timer?.Stop();
+        if (_timer is not null) _timer.Tick -= OnTick;
         _watch.Leave();
         _heroWatch.Leave();
         _pointerGlow.Leave(immediate: true);

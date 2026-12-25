@@ -687,9 +687,9 @@ namespace Momoka.Shell.ViewModels
     public sealed class SettingsCategoryGroup { }
     public sealed class SettingsCategoryEntry(object inner)
     {
+        public string Key => ShellRuntime.Current.Get<string>(inner, "Key");
         public string Label => ShellRuntime.Current.Get<string>(inner, "Label");
         public string? SourceKey => ShellRuntime.Current.Get<string?>(inner, "SourceKey");
-        public string Key => ShellRuntime.Current.Get<string>(inner, "Key");
     }
     public sealed class SettingsViewModel
     {

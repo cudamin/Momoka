@@ -183,14 +183,17 @@ public enum ItemCommand
 }
 
 /// <summary>
-/// 菜单上的一行：一条命令加它这一次该写的字，或者一条分隔线（<see cref="Command"/> 为空）。
+/// 菜单上的一行。命令带本次的文案，页面提供的多选入口和分隔线都没有条目命令。
 /// </summary>
 public readonly record struct ItemMenuEntry(ItemCommand? Command, string Label, IReadOnlyList<ItemMenuEntry>? Children = null)
 {
     /// <summary>一条分隔线。</summary>
     public static ItemMenuEntry Rule { get; } = new(null, "");
 
-    public bool IsRule => Command is null;
+    public static ItemMenuEntry MultiSelect { get; } = new(null, "多选") { IsMultiSelect = true };
+
+    public bool IsMultiSelect { get; private init; }
+    public bool IsRule => Command is null && !IsMultiSelect;
 }
 
 /// <summary>
@@ -336,6 +339,7 @@ public static partial class ItemMenu
     /// 这个条目的菜单，从上到下。分隔线已经摆好：空的那一段不会留下一条线，也不会有两条线挨在一起、
     /// 或者一条线开头结尾（见 <see cref="Join"/>）。
     /// </summary>
+    /// <param name="capabilities">通过当前来源的能力决定飞牛、Jellyfin 和 Plex 的菜单布局。</param>
     /// <param name="moviePilotEnabled">
     /// 用户在设置里开没开 MoviePilot。开了才给「在 MoviePilot 搜索其他版本」那一条 —— 没开就和从前一模一样，
     /// 免得点下去弹个连不上的窗口。默认关：全新装机没有 MoviePilot，测试里不点名这一项的也照旧只看基础菜单。
@@ -349,18 +353,18 @@ public static partial class ItemMenu
     /// True for the 「更多」 button on a page that is already this item's own page: the 打开 row would push
     /// a second copy of the page that is already open, so it is left out. Every other row is unchanged.
     /// </param>
-    /// <summary>能力视图入口；飞牛/Jellyfin/Plex 的菜单行由能力位决定。</summary>
+    /// <param name="canSelect">页面当前允许从这张卡片进入多选。只控制排版，点击时由页面再次核对。</param>
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, ServerCapabilitiesProfile capabilities,
         bool moviePilotEnabled = false, bool animeGenre = false, bool aniBtScrapeAvailable = true,
         bool moviePilotManagementAvailable = false, bool moviePilotSmartAvailable = false,
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
         CollectionMembership? collectionMembership = null, bool self = false,
         bool listContext = false, bool canQueue = false, string? serverVersion = null,
-        PlexMenuCapabilities? plexMenu = null) =>
+        PlexMenuCapabilities? plexMenu = null, bool canSelect = false) =>
         For(item, moviePilotEnabled, animeGenre, jellyfin: capabilities.UsesListLayout, fnNas: capabilities.UsesNativeLayout,
             plex: capabilities.UsesSectionCatalog, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
             permissions, aniBtEnabled, allowResumeRemoval, collectionMembership, self, listContext, canQueue, serverVersion, plexMenu,
-            jellyfin12Routes: capabilities.UsesJellyfin12Routes);
+            jellyfin12Routes: capabilities.UsesJellyfin12Routes, canSelect: canSelect);
 
     public static IReadOnlyList<ItemMenuEntry> For(EmbyItem item, bool moviePilotEnabled = false, bool animeGenre = false,
         bool jellyfin = false, bool fnNas = false, bool plex = false, bool aniBtScrapeAvailable = true,
@@ -368,21 +372,23 @@ public static partial class ItemMenu
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
         CollectionMembership? collectionMembership = null, bool self = false,
         bool listContext = false, bool canQueue = false, string? serverVersion = null,
-        PlexMenuCapabilities? plexMenu = null, bool jellyfin12Routes = true) => fnNas
-        ? Join(Opening(item, false, self, libraryPlayback: false, shuffle: false), FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
+        PlexMenuCapabilities? plexMenu = null, bool jellyfin12Routes = true, bool canSelect = false) => fnNas
+        ? Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
+            FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
             MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
                 manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
         : plex
         ? PlexMenu(item, moviePilotEnabled, animeGenre, aniBtEnabled, moviePilotManagementAvailable,
-            moviePilotSmartAvailable, plexMenu, self)
+            moviePilotSmartAvailable, plexMenu, self, canSelect)
         // Emby 专属装配抽在 ItemMenu.Emby.cs：对齐 Emby Web 26.0.60 的菜单与判据，Jellyfin 分支原样不动。
         : !jellyfin
         ? EmbyFor(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            permissions, aniBtEnabled, collectionMembership, self, listContext, canQueue, serverVersion)
+            permissions, aniBtEnabled, collectionMembership, self, listContext, canQueue, serverVersion, canSelect)
         : Join(
         Opening(item, jellyfin, self),
         MissingEpisodes(item),
         UserState(item, jellyfin),
+        Selection(canSelect),
         Organising(item, jellyfin, permissions, collectionMembership, jellyfin12Routes),
         MoviePilotBlock(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
             aniBtEnabled: aniBtEnabled),
@@ -918,11 +924,14 @@ public static partial class ItemMenu
                 + (IsEpisodeSet(item) ? "里面的所有单集都会被删除。" : ""));
     }
 
+    private static IReadOnlyList<ItemMenuEntry> Selection(bool canSelect) =>
+        canSelect ? [ItemMenuEntry.MultiSelect] : [];
+
     /// <summary>
     /// 把几段拼成一张菜单，段与段之间摆一条分隔线。空的段整段跳过 —— 不然屏上就是两条挨着的线，或者一条
     /// 开头、结尾的线，而那正是「哪几条不出现」这件事唯一会留下的痕迹。
     /// </summary>
-    private static IReadOnlyList<ItemMenuEntry> Join(params List<ItemMenuEntry>[] blocks)
+    private static IReadOnlyList<ItemMenuEntry> Join(params IReadOnlyList<ItemMenuEntry>[] blocks)
     {
         var rows = new List<ItemMenuEntry>(16);
 

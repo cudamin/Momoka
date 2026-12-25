@@ -126,6 +126,14 @@ internal static class ProbeIsolationTests
             var excluded = Regex.Matches(props, "<Compile Remove=\"([^\"]+)\" />")
                 .Select(match => match.Groups[1].Value.Replace('\\', '/'))
                 .ToHashSet(StringComparer.Ordinal);
+            var navigation = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            foreach (var menu in new[] { "EmbyCardMenu", "FnNasMenu", "JellyfinCardMenu", "PlexMenu" })
+            {
+                var source = $"ShellNavigationProbe.{menu}.cs";
+                Assert.Contains($"{menu}Async,", navigation);
+                Assert.Contains($"Task {menu}Async(", Read($"src/Momoka.Shell/{source}"));
+                Assert.True(excluded.Contains(source), $"精简构建仍包含已注册的服务菜单探针：{source}");
+            }
             var offenders = new List<string>();
             foreach (var path in Directory.EnumerateFiles(shell, "*.cs", SearchOption.AllDirectories))
             {

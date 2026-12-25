@@ -16,6 +16,7 @@
     <Compile Include="../../src/Momoka.Shell/Views/ICoverHoverHost.cs" Link="Production/ICoverHoverHost.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/CoverHoverSession.cs" Link="Production/CoverHoverSession.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/WinUiCoverHoverHost.cs" Link="Production/WinUiCoverHoverHost.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/WeakDispatcherTimer.cs" Link="Production/WeakDispatcherTimer.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HoverMask.cs" Link="Production/HoverMask.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/MusicLibraryPage.Hover.cs" Link="Production/MusicLibraryPage.Hover.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/PreviewScrollWatch.cs" Link="Production/PreviewScrollWatch.cs" />

@@ -1,4 +1,5 @@
 using Momoka.Emby;
+using Momoka.Media;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -21,11 +22,64 @@ internal static class ItemMenuTests
         RegisterSeries();
         RegisterMovie();
         RegisterShape();
+        RegisterMultiSelect();
         RegisterWording();
         RegisterMoviePilot();
         RegisterDownloadPlan();
         RegisterJellyfin();
         RegisterEmbyAlignment();
+    }
+
+    private static void RegisterMultiSelect()
+    {
+        Test("封面菜单：Emby 与 Jellyfin 多选在用户状态之后、组织之前，单独成组", () =>
+        {
+            var item = Resuming();
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+            {
+                var profile = ServerCapabilitiesProfile.For(kind);
+                var menu = ItemMenu.For(item, profile, listContext: true, canQueue: true, canSelect: true).ToList();
+                var selection = menu.Single(row => row.IsMultiSelect);
+                Assert.Equal("多选", selection.Label);
+                Assert.True(selection.Command is null && !selection.IsRule);
+                var index = menu.IndexOf(selection);
+                var lastState = kind == MediaServerKind.Emby ? ItemCommand.HideFromResume : ItemCommand.Favorite;
+                Assert.Equal(lastState, menu[index - 2].Command);
+                Assert.True(menu[index - 1].IsRule && menu[index + 1].IsRule);
+                Assert.Equal(ItemCommand.AddToCollection, menu[index + 2].Command);
+
+                menu.RemoveRange(index, 2);
+                var original = ItemMenu.For(item, profile, listContext: true, canQueue: true);
+                Assert.True(original.SequenceEqual(menu), "关闭多选后其余行与分隔线完全不变");
+            }
+        });
+
+        Test("封面菜单：用户状态和组织段都为空时，多选可以收尾或独占菜单", () =>
+        {
+            var library = new EmbyItem { Id = "live", Type = EmbyItemType.CollectionFolder, CollectionType = "livetv" };
+            var denied = new ItemMenuPermissions(IsAdministrator: false);
+            Assert.Equal("打开 | ── | 多选", Labels(ItemMenu.For(library, permissions: denied, canSelect: true)));
+            Assert.Equal("多选", Labels(ItemMenu.For(library, permissions: denied, self: true, canSelect: true)));
+            Assert.Equal("打开", Labels(ItemMenu.For(library, permissions: denied)));
+        });
+
+        Test("封面菜单：Plex 能力返回前后和飞牛均按页面资格决定是否置顶多选", () =>
+        {
+            var item = Resuming();
+            var plex = ServerCapabilitiesProfile.For(MediaServerKind.Plex);
+            foreach (var snapshot in new[] { null, PlexMenuCapabilities.None })
+            {
+                var menu = ItemMenu.For(item, plex, plexMenu: snapshot, canSelect: true);
+                Assert.True(menu[0].IsMultiSelect && menu[1].IsRule);
+                Assert.True(menu.Skip(2).SequenceEqual(ItemMenu.For(item, plex, plexMenu: snapshot)));
+            }
+            var fnNas = ServerCapabilitiesProfile.For(MediaServerKind.FnNas);
+            var original = ItemMenu.For(item, fnNas);
+            Assert.False(original.Any(row => row.IsMultiSelect));
+            var selectable = ItemMenu.For(item, fnNas, canSelect: true);
+            Assert.True(selectable[0].IsMultiSelect && selectable[1].IsRule);
+            Assert.True(selectable.Skip(2).SequenceEqual(original));
+        });
     }
 
     private static void RegisterJellyfin()

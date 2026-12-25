@@ -67,6 +67,7 @@ public sealed partial class HomePage : Page, IShellContent
     private bool _entranceSuppressed;
     private int _navigation;
     private bool _released;
+    private readonly BrowseCacheWatch _cacheWatch = new();
 
     /// <summary>
     /// Resolved on navigation, for the card menus. The page needs it for nothing else — every request
@@ -239,6 +240,7 @@ public sealed partial class HomePage : Page, IShellContent
         {
             if (_carouselLayoutRoot is { } root) root.Changed -= OnCarouselWindowLayoutChanged;
             _carouselLayoutRoot = null;
+            if (_released) _cacheWatch.OnUnloaded(this, ClearShelves);
         };
     }
 
@@ -640,6 +642,18 @@ public sealed partial class HomePage : Page, IShellContent
     private FoldFlowMeasure? _foldFlowMeasure;
     private bool _foldCalibrationPending;
 
+    private int FoldCaptionRowIndex()
+    {
+        if (ViewModel.LibraryShelf is null || _homeLibraryFlowIndex < 0) return -1;
+        var next = _homeLibraryFlowIndex + (ViewModel.LibraryOnBanner ? 0 : 1);
+        if (next >= HomeRows.Count) return -1;
+        for (var index = 0; index < HomeRows.Count; index++)
+            if (HomeRows[index] is CardShelf { HomeKey: HomeLayout.Resume }) return index;
+        for (var index = next; index < HomeRows.Count; index++)
+            if (HomeRows[index] is CardShelf) return index;
+        return -1;
+    }
+
     /// <summary>
     /// 优先量继续观看卡片的季集行；没有这一排时量媒体库后首个普通货架的文字行。
     /// 压上后若目标在媒体库后面，添回移走的整排行高和行间距，两个方向始终比较同一条默认布局线。
@@ -648,26 +662,10 @@ public sealed partial class HomePage : Page, IShellContent
     private (double Line, bool HasNext)? MeasureCoversLine()
     {
         if (ViewModel.LibraryShelf is not { } shelf) return (0, false);
-        var libraryIndex = _homeLibraryFlowIndex;
-        if (libraryIndex < 0) return (0, false);
-        var on = ViewModel.LibraryOnBanner;
-        if (on ? libraryIndex >= HomeRows.Count : libraryIndex + 1 >= HomeRows.Count) return (0, false);
-
-        var targetIndex = -1;
-        for (var index = 0; index < HomeRows.Count; index++)
-            if (HomeRows[index] is CardShelf { HomeKey: HomeLayout.Resume })
-            {
-                targetIndex = index;
-                break;
-            }
-        if (targetIndex < 0)
-            for (var index = on ? libraryIndex : libraryIndex + 1; index < HomeRows.Count; index++)
-                if (HomeRows[index] is CardShelf)
-                {
-                    targetIndex = index;
-                    break;
-                }
+        var targetIndex = FoldCaptionRowIndex();
         if (targetIndex < 0) return (0, false);
+        var libraryIndex = _homeLibraryFlowIndex;
+        var on = ViewModel.LibraryOnBanner;
 
         if (RowAt(targetIndex) is not { } target) return null;
         if (HomeFoldMotion.Find<ShelfStrip>(target) is not { } cards) return null;
@@ -721,7 +719,20 @@ public sealed partial class HomePage : Page, IShellContent
 
     private void OnFoldGeometryChanged(object sender, SizeChangedEventArgs e) => ScheduleOverlay();
 
-    private void OnFoldCaptionGeometryChanged(object? sender, EventArgs e) => ScheduleOverlay();
+    private void OnFoldCaptionGeometryChanged(object? sender, EventArgs e)
+    {
+        // 快滚会成批回收和重绑卡片。只有自动放置所量的那排文字能改变裁切线。
+        if (Banner.Layout == CarouselLayout.Store || _homeSettings?.Settings.Ui.ShowHomeBanner == false
+            || ViewModel.LibraryPlacement != HomeLibraryPlacement.Auto) return;
+        var index = FoldCaptionRowIndex();
+        if (index < 0 || RowAt(index) is not { } target) return;
+        for (var node = sender as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, target))
+            {
+                ScheduleOverlay();
+                return;
+            }
+    }
 
     /// <summary>
     /// 货架集合、页面/视口/货架尺寸、轮播尺寸和幻灯片变化之后排一拍重查：事件当场树上还是半成品，量不出数；
@@ -1303,6 +1314,7 @@ public sealed partial class HomePage : Page, IShellContent
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _cacheWatch.Stop();
 
         if (e.Parameter is not HomeRequest request)
         {
@@ -1410,6 +1422,19 @@ public sealed partial class HomePage : Page, IShellContent
         }
         // Cached empty slides need not raise SlideChanged again on return.
         ResetHeaderScroll();
+    }
+
+    private void ClearShelves()
+    {
+        ShelfRepeater.ItemsSource = null;
+        // 两种行模板在实例化后关联所属页面，选择器继续持有它们会留住整棵可视树。
+        if (ShelfRepeater.ItemTemplate is HomeRowTemplates templates)
+        {
+            templates.Library = null;
+            templates.Subscription = null;
+            // ItemsRepeater 不接受空选择器。断源后用空模板解除对本页选择器的引用。
+            ShelfRepeater.ItemTemplate = new DataTemplate();
+        }
     }
 
     public void Release()

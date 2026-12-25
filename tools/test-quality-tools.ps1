@@ -4,8 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# tools/check-diff.ps1 与 tools/check-duplication.ps1 的离线回归。不联网、不构建产品：
-# 前者在临时 git 仓库里造行尾/BOM/末尾换行问题，后者直接喂一份假的 jscpd 报告验预算。
+# 非随包检查工具的离线回归。可单独检查探针入口及其队列，不联网、不构建产品。
+# 用临时 git 仓库验证行尾/BOM/末尾换行，用模拟的 jscpd 报告验预算。
 # 这不是产品行为验收，只证明两个脚本该红时红、该绿时绿。
 
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
@@ -49,6 +49,16 @@ function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$C
         $ErrorActionPreference = $saved
     }
 }
+
+# ---- probe-gate -------------------------------------------------------------------------------
+$probeGate = Join-Path $PSScriptRoot 'probe-gate.ps1'
+$result = Run-Script $probeGate @('-Mode', 'selftest')
+if ($result.ExitCode -ne 0) { Write-Output $result.Output }
+Check ($result.ExitCode -eq 0) '探针门禁的自测路径全部通过'
+Check ($result.Output -match '通过 probe-gate 自测') '探针门禁报告自测结果'
+$result = Run-Script (Join-Path $PSScriptRoot 'test-probe-queue.ps1')
+Write-Output $result.Output
+Check ($result.ExitCode -eq 0 -and $result.Output -match '通过探针排队测试') '探针排队、去重、超时和失败恢复'
 
 $diffChecker = Join-Path $PSScriptRoot 'check-diff.ps1'
 $dupChecker = Join-Path $PSScriptRoot 'check-duplication.ps1'
@@ -320,12 +330,6 @@ if ($LASTEXITCODE -ne 0) { throw '无法暂存待删文档夹具。' }
 Remove-Item -LiteralPath (Join-Path $defaultFixture '中文目录/待删文档.md')
 $result = Run-Script $commandChecker @('-Repo', $defaultFixture) $gbk
 Check ($result.ExitCode -eq 0 -and $result.Output -match '：1 个文档，1 个 PowerShell/pwsh 代码块，0 个问题') '文档命令默认模式跳过工作区已删除但尚未暂存的已跟踪文档'
-
-# ---- probe-gate -------------------------------------------------------------------------------
-$probeGate = Join-Path $PSScriptRoot 'probe-gate.ps1'
-$result = Run-Script $probeGate @('-Mode', 'selftest')
-Check ($result.ExitCode -eq 0) '探针门禁的自测路径全部通过'
-Check ($result.Output -match '通过 probe-gate 自测') '探针门禁报告自测结果'
 
 Write-Output ''
 Write-Output ''

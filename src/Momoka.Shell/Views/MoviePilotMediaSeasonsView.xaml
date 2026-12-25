@@ -11,33 +11,32 @@
                 VerticalAlignment="Center" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}" />
         </Grid>
         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}">
-            <ItemsRepeater x:Name="EpisodeGroups" ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}">
-                <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="160" MinItemHeight="64" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" /></ItemsRepeater.Layout>
+            <ItemsRepeater x:Name="EpisodeGroups" ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
+                MaxWidth="408" HorizontalAlignment="Left">
+                <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="76" MinItemHeight="48" MaximumRowsOrColumns="3" MinColumnSpacing="4" MinRowSpacing="6" ItemsStretch="Fill" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:MoviePilotEpisodeGroupRow">
-                        <Button x:Name="SwitchEpisodeGroup" Command="{x:Bind SwitchCommand}" Style="{StaticResource EgArtworkTileStyle}"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        <Button x:Name="SwitchEpisodeGroup" Command="{x:Bind SwitchCommand}" Style="{StaticResource EgArtworkTileStyle}" BorderThickness="0" MinWidth="0"
+                            Background="Transparent" Padding="0" HorizontalContentAlignment="Stretch"
                             AutomationProperties.Name="{x:Bind SwitchName}" ToolTipService.ToolTip="{x:Bind SwitchHelp}">
                             <Button.Resources>
                                 <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="CardBackgroundFillColorSecondaryBrush" />
                                 <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="CardBackgroundFillColorSecondaryBrush" />
-                                <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="CardBackgroundFillColorDefaultBrush" />
+                                <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="EgAccentSoftBrush" />
                             </Button.Resources>
                             <Grid>
-                                <StackPanel Orientation="Horizontal" Padding="12,8" Spacing="10">
-                                    <FontIcon Glyph="&#xE8F1;" Foreground="{ThemeResource EgAccentBrush}" />
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind Summary}" Style="{StaticResource EgCaptionStyle}" />
-                                    </StackPanel>
+                                <StackPanel Padding="2,6,2,8" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="GroupCounts" Text="{x:Bind Summary}" Style="{StaticResource EgCaptionStyle}" TextAlignment="Center"
+                                        TextTrimming="CharacterEllipsis" Visibility="{x:Bind SummaryVisibility}" />
                                 </StackPanel>
-                                <Border Style="{StaticResource EgFrameActiveStyle}" Background="Transparent" IsHitTestVisible="False" Visibility="{x:Bind CurrentVisibility}" />
+                                <Border Background="{ThemeResource EgAccentBrush}" Width="24" Height="3" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                    CornerRadius="{StaticResource EgProgressCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind CurrentVisibility}" />
                             </Grid>
                         </Button>
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
-            <TextBlock Text="{x:Bind ViewModel.GroupSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
         </StackPanel>
         <TextBlock Text="{x:Bind ViewModel.SeasonNotice, Mode=OneWay}" Visibility="{x:Bind ViewModel.SeasonNoticeVisibility, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
         <ItemsRepeater x:Name="MediaSeasonList" ItemsSource="{x:Bind ViewModel.Seasons, Mode=OneWay}">
@@ -45,9 +44,9 @@
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="vm:MoviePilotMediaSeasonRow">
                     <Expander x:Name="ExpandMediaSeason" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
+                        Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
                         BorderThickness="{StaticResource EgCardBorderThickness}"
-                        CornerRadius="{StaticResource EgCardCornerRadius}"
+                        CornerRadius="{StaticResource EgPickerCornerRadius}"
                         IsExpanded="{x:Bind Expanded, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title}">
                         <!-- 框架的折叠栏画刷已提前解析，须在此覆盖它实际读取的键，避免默认半透明白叠在深色面板上。 -->
                         <Expander.Resources>
@@ -76,22 +75,24 @@
                             </ResourceDictionary>
                         </Expander.Resources>
                         <Expander.Header>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <StackPanel VerticalAlignment="Center">
-                                    <local:WrapRow Spacing="8" RowSpacing="4">
+                            <Grid ColumnSpacing="8" Padding="0,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <local:WrapRow Spacing="10" RowSpacing="2">
                                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        <Border Background="{ThemeResource EgSurfaceElevatedBrush}" CornerRadius="{StaticResource EgSmallMediaOverlayBadgeCornerRadius}" Padding="8,2">
-                                            <TextBlock Text="{x:Bind EpisodeCountLabel}" Style="{StaticResource EgDataStyle}" />
-                                        </Border>
+                                        <TextBlock Text="{x:Bind EpisodeCountLabel}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
+                                    </local:WrapRow>
+                                    <local:WrapRow Spacing="10" RowSpacing="2">
+                                        <TextBlock x:Name="SeasonHeaderStatus" Text="{x:Bind HeaderStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                                            TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SeasonHeaderRemainder" Text="{x:Bind HeaderRemainder, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                                            Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(HeaderRemainder), Mode=OneWay}" VerticalAlignment="Center" />
                                     </local:WrapRow>
                                 </StackPanel>
-                                <TextBlock x:Name="SeasonHeaderStatus" Grid.Column="1" Text="{x:Bind HeaderStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                    Foreground="{ThemeResource EgAccentBrush}" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" />
-                                <Button x:Name="SubscribeMediaSeason" Grid.Column="2" Command="{x:Bind SubscribeCommand}" Style="{StaticResource EgIconButtonStyle}"
+                                <Button x:Name="SubscribeMediaSeason" Grid.Column="1" Command="{x:Bind SubscribeCommand}" Style="{StaticResource EgIconButtonStyle}"
                                     IsEnabled="{x:Bind Editable, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind SubscribeLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind SubscribeLabel, Mode=OneWay}">
-                                    <FontIcon Glyph="{x:Bind HeartGlyph, Mode=OneWay}" Foreground="{ThemeResource EgAccentBrush}" />
+                                    <FontIcon Glyph="{x:Bind HeartGlyph, Mode=OneWay}" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
                                 </Button>
                             </Grid>
                         </Expander.Header>
@@ -99,15 +100,24 @@
                             <!-- 订阅季（row.Files 由视图挂到匹配季号的行上）：文件统计与逐集播放/搜索直接住进折叠栏，
                                  通用集列表给订阅季让位（用户令 2026-10-12）。数值与筛选由视图从订阅详情的视图模型推进来 ——
                                  不用嵌套 x:Bind（bind 基线只许减），也不用 ElementName。 -->
-                            <StackPanel Spacing="8" Visibility="{x:Bind FilesHostVisibility, Mode=OneWay}">
-                                <TextBlock Text="{x:Bind FilesPlaybackStatus, Mode=OneWay}" Visibility="{x:Bind FilesPlaybackStatusVisibility, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                    TextWrapping="Wrap" Foreground="{ThemeResource EgTextFaintBrush}" />
-                                <TextBlock x:Uid="MoviePilotMediaSeasonsView_Localization1" Text="按 MoviePilot 关联的媒体库统计；已下载但未入库、尚未播出的集也会计入未入库。" Style="{StaticResource EgCaptionStyle}"
-                                    TextWrapping="Wrap" Foreground="{ThemeResource EgTextFaintBrush}" />
-                                <ComboBox x:Uid="MoviePilotMediaSeasonsView_EpisodeFilter" x:Name="EpisodeFilter" Header="显示范围" SelectedIndex="{x:Bind FilesFilterIndex, Mode=OneWay}"
-                                    MinWidth="180" SelectionChanged="OnFilesFilterChanged" Tag="{x:Bind}">
-                                    <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization2" Content="全部" /><ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization3" Content="已入库" /><ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization4" Content="缺集 / 未入库" />
-                                </ComboBox>
+                            <Button x:Name="RefreshSeasonFiles" x:Uid="MoviePilotMediaSeasonsView_RefreshSeasonFiles" Content="刷新文件统计"
+                                Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Left"
+                                Visibility="{x:Bind FilesRetryVisibility, Mode=OneWay}" Command="{x:Bind FilesRetryCommand, Mode=OneWay}" />
+                            <StackPanel x:Name="SeasonFileControls" Spacing="8" Visibility="{x:Bind FilesHostVisibility, Mode=OneWay}">
+                                <local:WrapRow Spacing="18" RowSpacing="6">
+                                    <ComboBox x:Uid="MoviePilotMediaSeasonsView_EpisodeFilter" x:Name="EpisodeFilter" AutomationProperties.Name="显示范围"
+                                        SelectedIndex="{x:Bind FilesFilterIndex, Mode=OneWay}" MinWidth="152" SelectionChanged="OnFilesFilterChanged" Tag="{x:Bind}">
+                                        <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization2" Content="全部" />
+                                        <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization3" Content="已入库" />
+                                        <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Localization4" Content="未入库（含待入库）" />
+                                        <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Pending" Content="待入库" />
+                                        <ComboBoxItem x:Uid="MoviePilotMediaSeasonsView_Missing" Content="缺集" />
+                                    </ComboBox>
+                                    <TextBlock Text="{x:Bind FilesPlaybackStatus, Mode=OneWay}" Visibility="{x:Bind FilesPlaybackStatusVisibility, Mode=OneWay}"
+                                        Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </local:WrapRow>
+                                <TextBlock x:Uid="MoviePilotMediaSeasonsView_Localization1" Text="按 MoviePilot 关联的媒体库统计。未入库包括待入库和缺集，也可能包含未播出的集。"
+                                    Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                                 <TextBlock Text="{x:Bind FilesEmptyNotice, Mode=OneWay}" Visibility="{x:Bind FilesEmptyNoticeVisibility, Mode=OneWay}"
                                     Style="{StaticResource EgCaptionStyle}" Margin="0,8" TextWrapping="Wrap" />
                                 <ItemsRepeater x:Name="EpisodeStatistics" ItemsSource="{x:Bind FilesEpisodes, Mode=OneWay}" ElementPrepared="OnFilesEpisodePrepared">
@@ -123,17 +133,22 @@
                                                         <Border.Background><ImageBrush ImageSource="{x:Bind Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
                                                     </Border>
                                                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                                                        <local:WrapRow Spacing="8" RowSpacing="4">
-                                                            <TextBlock Text="{x:Bind RowTitle}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <Border Background="{ThemeResource EgSurfaceElevatedBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="6,2" Visibility="{x:Bind AirDateVisibility}">
-                                                                <TextBlock Text="{x:Bind AirDateLabel}" Style="{StaticResource EgDataStyle}" />
-                                                            </Border>
-                                                            <TextBlock Text="{x:Bind Status}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind RowTitle}" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
+                                                        <local:WrapRow Spacing="12" RowSpacing="4">
+                                                            <Grid ColumnSpacing="6">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                                <FontIcon Glyph="{x:Bind StatusGlyph}" FontSize="{StaticResource EgBodyFontSize}"
+                                                                    Foreground="{x:Bind local:MoviePilotMediaSeasonsView.StatusBrush(InLibrary, Pending), Mode=OneTime}" />
+                                                                <TextBlock x:Name="EpisodeStatus" Grid.Column="1" Text="{x:Bind Status}" TextWrapping="Wrap"
+                                                                    Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}" />
+                                                            </Grid>
+                                                            <TextBlock x:Name="EpisodeAired" Text="{x:Bind AirDateLabel}" Visibility="{x:Bind AirDateVisibility}"
+                                                                Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                                                         </local:WrapRow>
                                                         <TextBlock Text="{x:Bind Description}" Visibility="{x:Bind DescriptionVisibility}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                     <!-- 右侧一列：播放键在上、已播出集的「搜索资源」键在下（用户令 2026-10-10）。 -->
-                                                    <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
+                                                    <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
                                                         <Button x:Name="PlaySubscriptionEpisode" Style="{StaticResource EgIconButtonStyle}" Margin="12,0,0,0"
                                                             Command="{x:Bind PlayCommand}" Visibility="{x:Bind PlayVisibility, Mode=OneWay}" AutomationProperties.Name="{x:Bind PlayName, Mode=OneWay}"
                                                             ToolTipService.ToolTip="{x:Bind PlayHelp, Mode=OneWay}">

@@ -46,6 +46,7 @@ internal static class SubscribeSettingsTests
             using var picker = Picker(f);
             await picker.ReloadAsync();
             Check.Equal(3, picker.SubscriptionSeasonCount);
+            Check.True(picker.MovieSubscription is null);
             Check.Equal("已订阅 2 季", picker.SubscribeLabel);
             var first = picker.Seasons.Single(row => row.Season.Number == 1);
             first.Selected = false;
@@ -121,15 +122,23 @@ internal static class SubscribeSettingsTests
         Test("详情订阅键保留电影取消动作，状态读取失败时不冒充未订阅", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
-            f.Seed(Subscription(1, type: "电影", season: null));
+            f.Seed(Subscription(2, type: "电影", source: "douban", season: null), Subscription(3),
+                Subscription(1, type: "电影", season: null));
             using var vm = new MoviePilotMediaViewModel();
             vm.Attach(f.Service, f.Media("电影")); await vm.ReloadAsync();
             Check.Equal("取消订阅", vm.SubscribeLabel);
+            Check.Equal(1, vm.MovieSubscription!.Id);
+            f.Http.Subscriptions.Clear();
+            f.Seed(Subscription(4, type: "电影", season: null));
+            Check.Equal(1, vm.MovieSubscription!.Id);
+            await vm.ReloadAsync();
+            Check.Equal(4, vm.MovieSubscription!.Id);
             Check.Equal("\uEB52", vm.SubscribeGlyph); Check.True(vm.IsFullySubscribed);
             f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Path == "subscribe/"
                 ? FakeMoviePilot.Reply(new { detail = "unavailable" }, HttpStatusCode.ServiceUnavailable) : null);
             await vm.ReloadAsync();
             Check.Equal("订阅状态未知", vm.SubscribeLabel); Check.False(vm.CanInteract);
+            Check.True(vm.MovieSubscription is null);
             Check.Equal("\uEB51", vm.SubscribeGlyph); Check.False(vm.IsFullySubscribed);
             Check.Equal(0, f.Http.Writes);
         });
@@ -802,6 +811,23 @@ internal static class SubscribeSettingsTests
             await reloading;
             Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
         });
+        Test("片名下只呈现有效的十分制评分，刷新无评分时撤掉旧值", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            double? vote = 8.5;
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Method == "GET" && request.Path == "media/42"
+                ? FakeMoviePilot.Reply(new { title = "匿名示例", type = "电影", media_source = "themoviedb", media_id = "42", vote_average = vote })
+                : null);
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media("电影"));
+            foreach (var value in new double?[] { 8.5, 0, 10, 12, null })
+            {
+                vote = value;
+                await vm.ReloadAsync();
+                Check.True(vm.Detail is not null);
+                Check.Equal(value is > 0 and <= 10 ? $"★ {value:0.0} / 10" : "", vm.Rating);
+            }
+        });
         Test("媒体详情读取失败也收起加载动画", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
@@ -1319,6 +1345,44 @@ internal static class SubscribeSettingsTests
             vm.PageWidth = 1200;
             // 2026-12-21 沉浸模式退役：订阅详情固定商店版式，不再保留沉浸档 12 的顶线。
             Check.Equal(DetailHero.StoreHeroTop, vm.HeaderPadding.Top);
+            return Task.CompletedTask;
+        });
+        Test("订阅详情连续调宽时列宽不倒退，标题与正文左右对齐", () =>
+        {
+            using var vm = new MoviePilotMediaViewModel { PageWidth = 360 };
+            var previous = vm.HeaderPadding;
+            for (var width = 361; width <= 2560; width++)
+            {
+                vm.PageWidth = width;
+                var next = vm.HeaderPadding;
+                Check.True(next.Left >= previous.Left && next.Left - previous.Left <= .501);
+                Check.True(next.Top >= previous.Top && next.Top - previous.Top <= .501);
+                Check.Equal(next.Left, vm.BodySheetPadding.Left);
+                Check.Equal(next.Left, vm.BodySheetPadding.Right);
+                if (width < DetailHero.StoreWideFloor) Check.Equal(next.Top, next.Left);
+                previous = next;
+            }
+            return Task.CompletedTask;
+        });
+        Test("订阅详情静态剧照在中等宽度连续转入预告画框，窄窗和宽窗沿用原尺寸", () =>
+        {
+            using var vm = new MoviePilotMediaViewModel { HeroBandHeight = 470, PageWidth = 759 };
+            var last = (vm.StoreBackdropWidth, vm.StoreBackdropHeight, vm.StorePreviewMargin.Right);
+            for (var width = 760; width <= 1024; width++)
+            {
+                vm.PageWidth = width;
+                Check.True(Math.Abs(vm.StoreBackdropWidth - last.StoreBackdropWidth) < 4, $"{width} 裁切突变");
+                Check.True(Math.Abs(vm.StoreBackdropHeight - last.StoreBackdropHeight) < 3, $"{width} 图底突变");
+                Check.True(Math.Abs(vm.StorePreviewMargin.Right - last.Right) < 1, $"{width} 右边距突变");
+                Check.Equal(vm.StoreBackdropHeight, vm.StoreAmbientHeight);
+                if (width == 760 || vm.StoreWide)
+                {
+                    Check.Equal(DetailHero.StoreBackdropWidth(width), vm.StoreBackdropWidth);
+                    Check.Equal(DetailHero.StoreBackdropHeight(width, vm.HeroBandHeight), vm.StoreBackdropHeight);
+                    Check.Equal(DetailHero.StorePreviewRightMargin(width, width), vm.StorePreviewMargin.Right);
+                }
+                last = (vm.StoreBackdropWidth, vm.StoreBackdropHeight, vm.StorePreviewMargin.Right);
+            }
             return Task.CompletedTask;
         });
         Test("订阅详情仅在商店宽版给右侧画面留位，窄窗不留空行", () =>
