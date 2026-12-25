@@ -46,8 +46,13 @@ public static class MoviePilotLibraryPlayback
     {
         cancellationToken.ThrowIfCancellationRequested();
         var result = new Dictionary<int, MoviePilotPlaybackTarget>();
-        // 主提供者定位已实现 Emby 与 Jellyfin；旧文案不是移除 Jellyfin 能力的依据。
-        if (client.Connection.ServerKind is not (MediaServerKind.Emby or MediaServerKind.Jellyfin) || files.LibraryCount == 0) return result;
+        var serverType = client.Connection.ServerKind switch
+        {
+            MediaServerKind.Emby => "emby",
+            MediaServerKind.Jellyfin => "jellyfin",
+            _ => null
+        };
+        if (serverType is null || files.LibraryCount == 0) return result;
         var grouped = subscription.IsSeries && !string.IsNullOrWhiteSpace(subscription.EpisodeGroup);
         var candidates = new List<MoviePilotPlaybackTarget>();
         if (Provider(subscription.Media) is { } provider)
@@ -83,8 +88,8 @@ public static class MoviePilotLibraryPlayback
             else if (matches.Length == 1) result[episode.Number] = matches[0];
             if (result.ContainsKey(episode.Number)) continue;
 
-            // 媒体源在 Emby 中没有对应提供者时，尝试文件统计提供的条目；只有文件路径也匹配才接受。
-            foreach (var file in episode.LibraryEntries.Where(file => file.ServerType.Equals("emby", StringComparison.OrdinalIgnoreCase)
+            // 只在当前账号查询同类服务器的编号。MoviePilot 可把编号和实际路径分列在同一集的不同记录中。
+            foreach (var file in episode.LibraryEntries.Where(file => file.ServerType.Equals(serverType, StringComparison.OrdinalIgnoreCase)
                 && file.ItemId.Length > 0 && file.ItemId.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')))
             {
                 try
