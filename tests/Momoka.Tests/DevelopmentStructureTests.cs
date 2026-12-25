@@ -290,6 +290,19 @@ internal static class DevelopmentStructureTests
             Assert.Contains("按当前剧集组去重计季", guide);
             Assert.Contains("原编号消失后只接受唯一替代", guide);
         });
+        Test("开发结构：MoviePilot 订阅文件统计能追到入库口径与详情筛选行为", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#moviepilot-订阅文件统计", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotSubscription.cs", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/MoviePilotSubscriptionsViewModel.cs", overview);
+            Assert.Contains("保留整季统计和原有的可播目标", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## MoviePilot 订阅文件统计", glossary);
+            Assert.Contains("待入库与缺集合计为未入库", glossary);
+            Assert.Contains("docs/MoviePilot订阅.md#入库与缺集", glossary);
+        });
         Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
         {
             var root = Root();
