@@ -237,6 +237,8 @@ namespace Momoka.Shell.Views
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryEntriesChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeLibraryCoverChanged;
         internal static event Action<Momoka.Configuration.UiSettings>? HomeDragPagingChanged;
+        internal static event Action<Momoka.Configuration.UiSettings>? EmbyRealtimeChanged;
+        internal static int RealtimeSubscribers => EmbyRealtimeChanged?.GetInvocationList().Length ?? 0;
         internal static event Action<Momoka.Configuration.UiSettings>? AppearanceChanged;
         internal static int HomeLibraryCoverSubscribers => HomeLibraryCoverChanged?.GetInvocationList().Length ?? 0;
         internal static void NotifyHomeLibraryEntries(Momoka.Configuration.UiSettings ui) => HomeLibraryEntriesChanged?.Invoke(ui);
@@ -361,6 +363,8 @@ namespace Momoka.Shell.Views
         internal void ReplaceLate(HomeFoldMotion motion) => _foldLate = motion;
         internal void SetFlowIndex(int index) => _homeLibraryFlowIndex = index;
         private void OnShellPrefsChanged() { }
+        internal void UseRealtimePreferences() => ShellPrefs.EmbyRealtimeChanged += OnEmbyRealtimeChanged;
+        private void OnEmbyRealtimeChanged(Momoka.Configuration.UiSettings ui) { }
         private void OnHomeLibraryEntriesChanged(Momoka.Configuration.UiSettings ui) { }
         internal void UseHomeLibraryCoverPreferences() => ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
         private void OnHomeLibraryCoverChanged(Momoka.Configuration.UiSettings ui) { }
