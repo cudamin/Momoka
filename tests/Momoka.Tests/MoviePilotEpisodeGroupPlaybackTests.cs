@@ -28,6 +28,7 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
         PreservedTests();
         JellyfinTests();
         ItemIdFallbackTests();
+        PlayabilityTests();
         BoundaryTests();
     }
 
@@ -490,6 +491,70 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
                 JellyfinRequests(fixture, series, "Items", $"Items/{item.Id}", $"MediaSegments/{item.Id}");
                 Assert.Equal(0, targets.Count);
             });
+        }
+    }
+
+    private static void PlayabilityTests()
+    {
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+        {
+            Test($"R-035 {kind}：电影主身份和路径都匹配，明确无播放权时不能改播另一个版本", () =>
+            {
+                var denied = Series("blocked");
+                denied.Type = EmbyItemType.Movie;
+                denied.Path = LibraryPath;
+                denied.PlayAccess = "None";
+                var other = Series("other");
+                other.Type = EmbyItemType.Movie;
+                other.Path = "/other/movie.mkv";
+                using var fixture = new Fixture(kind, denied, other);
+                var targets = fixture.Find(Subscription(series: false), Files(0, Entry(LibraryPath)));
+                Assert.Equal(0, targets.Count);
+                Assert.Equal(1, fixture.Transport.Total);
+            });
+            Test($"R-035 {kind}：电影有视频源且未被拒绝时仍支持无顶层路径的目标", () =>
+            {
+                var movie = Series("movie-source");
+                movie.Type = EmbyItemType.Movie;
+                movie.MediaType = "Video";
+                movie.PlayAccess = "Full";
+                movie.MediaSources = [new MediaSource { Id = "version", Path = LibraryPath }];
+                using var fixture = new Fixture(kind, movie);
+                Target(fixture.Find(Subscription(series: false), Files(0, Entry(LibraryPath))), 0, movie, null);
+            });
+            foreach (var group in new[] { "", "fixture-group" })
+            {
+                Test($"R-035 {kind} {(group.Length == 0 ? "默认组" : "非默认组")}：不可播集不进入目标或同季队列", () =>
+                {
+                    var show = Series();
+                    var ready = Episode("ready", 1, 1, LibraryPath);
+                    var denied = Episode("blocked", 1, 2, "/library/02.mkv");
+                    denied.PlayAccess = "none";
+                    var offline = Episode("offline", 1, 3, "/library/03.mkv");
+                    offline.LocationType = "Offline";
+                    var placeholder = Episode("placeholder", 1, 4, "/library/04.mkv");
+                    placeholder.LocationType = "Virtual";
+                    using var fixture = new Fixture(kind, show).Episodes(show, ready, denied, offline, placeholder);
+                    var files = new MoviePilotSubscriptionFiles(new[] { ready, denied, offline, placeholder }
+                        .Select(item => Files(item.IndexNumber!.Value, Entry(item.Path!)).Episodes.Single()).ToArray());
+                    Target(fixture.Find(Subscription(group), files), 1, ready, show, ready);
+                });
+            }
+            foreach (var series in new[] { true, false })
+            {
+                Test($"R-035 {kind} {(series ? "剧集" : "电影")}：编号回退不能绕过播放权限", () =>
+                {
+                    var item = series ? Episode("denied", 1, 1, LibraryPath)
+                        : new EmbyItem { Id = "denied", Type = EmbyItemType.Movie, Path = LibraryPath };
+                    item.PlayAccess = "None";
+                    using var fixture = new Fixture(kind).Item(item);
+                    var targets = fixture.Find(Subscription(group: "", series: series),
+                        Files(series ? 1 : 0, new MoviePilotSubscriptionLibraryFile(LibraryPath, kind.ToString(), item.Id)));
+                    if (kind == MediaServerKind.Jellyfin) JellyfinRequests(fixture, series, "Items", $"Items/{item.Id}", $"MediaSegments/{item.Id}");
+                    else Requests(fixture, ProviderRoute, ItemRoute(item.Id));
+                    Assert.Equal(0, targets.Count);
+                });
+            }
         }
     }
 

@@ -66,8 +66,10 @@ public static class MoviePilotLibraryPlayback
                 foreach (var group in episodes.Where(item => item.Type == EmbyItemType.Episode
                     && (grouped || item.ParentIndexNumber == subscription.Media.Season)).GroupBy(item => item.ParentIndexNumber))
                 {
-                    var season = group.ToArray();
-                    candidates.AddRange(season.Select(item => new MoviePilotPlaybackTarget(item, media, season)));
+                    // 先按全部候选核对身份，不能因某个版本不可播就把另一版本误当成唯一候选。
+                    // 同季连播队列只保留当前账号可播的条目。
+                    var season = group.Where(ItemExtras.IsPlayable).ToArray();
+                    candidates.AddRange(group.Select(item => new MoviePilotPlaybackTarget(item, media, season)));
                 }
             }
         }
@@ -79,14 +81,17 @@ public static class MoviePilotLibraryPlayback
             {
                 // 非默认组只信已核主身份下的唯一路径，不能猜组内数字或借外服 itemid 绕过主媒体核对。
                 var groupedPaths = candidates.Where(candidate => MatchesPath(episode, candidate.Item)).ToArray();
-                if (groupedPaths.Length == 1) result[episode.Number] = groupedPaths[0];
+                if (groupedPaths.Length == 1 && ItemExtras.IsPlayable(groupedPaths[0].Item)) result[episode.Number] = groupedPaths[0];
                 continue;
             }
             var matches = candidates.Where(candidate => MatchesEpisode(subscription, episode, candidate.Item)).ToArray();
             var paths = matches.Where(candidate => MatchesPath(episode, candidate.Item)).ToArray();
-            if (paths.Length == 1) result[episode.Number] = paths[0];
-            else if (matches.Length == 1) result[episode.Number] = matches[0];
-            if (result.ContainsKey(episode.Number)) continue;
+            var matched = paths.Length == 1 ? paths[0] : matches.Length == 1 ? matches[0] : null;
+            if (matched is not null)
+            {
+                if (ItemExtras.IsPlayable(matched.Item)) result[episode.Number] = matched;
+                continue;
+            }
 
             // 只在当前账号查询同类服务器的编号。MoviePilot 可把编号和实际路径分列在同一集的不同记录中。
             foreach (var file in episode.LibraryEntries.Where(file => file.ServerType.Equals(serverType, StringComparison.OrdinalIgnoreCase)
@@ -95,7 +100,7 @@ public static class MoviePilotLibraryPlayback
                 try
                 {
                     var item = await client.GetItemAsync(file.ItemId, cancellationToken).ConfigureAwait(false);
-                    if (MatchesEpisode(subscription, episode, item) && MatchesPath(episode, item))
+                    if (ItemExtras.IsPlayable(item) && MatchesEpisode(subscription, episode, item) && MatchesPath(episode, item))
                     {
                         result[episode.Number] = new(item, null, []);
                         break;
