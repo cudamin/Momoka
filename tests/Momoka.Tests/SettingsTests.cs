@@ -1286,8 +1286,14 @@ internal static partial class SettingsTests
             var ui = store.LoadStrict().Ui;
             Assert.Equal("light", ui.AppearanceMode);
             Assert.Equal(new UiAppearanceProfile(), ui.Appearance.For(true));
-            Assert.Equal(new UiAppearanceProfile { FontSize = 20, FontWeight = "medium", Background = "#ABCDEF",
-                Foreground = "#012345", FontFamily = "Missing UI" }, ui.Appearance.For(false));
+            Assert.Equal(new UiAppearanceProfile
+            {
+                FontSize = 20,
+                FontWeight = "medium",
+                Background = "#ABCDEF",
+                Foreground = "#012345",
+                FontFamily = "Missing UI"
+            }, ui.Appearance.For(false));
             Assert.Equal(ui.Appearance, store.ReadBackup(paths.SettingsFile).Ui.Appearance);
             Assert.Equal(valid, File.ReadAllText(paths.SettingsFile));
         });

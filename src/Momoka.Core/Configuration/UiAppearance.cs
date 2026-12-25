@@ -27,7 +27,9 @@ public sealed record UiAppearanceProfile
         if (!ValidFamily(family) || family.Equals(DefaultFamily, StringComparison.OrdinalIgnoreCase)) family = "";
         return this with
         {
-            Accent = NormalizeColor(Accent), Background = NormalizeColor(Background), Foreground = NormalizeColor(Foreground),
+            Accent = NormalizeColor(Accent),
+            Background = NormalizeColor(Background),
+            Foreground = NormalizeColor(Foreground),
             FontFamily = family,
             FontSize = FontSize is >= MinimumSize and <= MaximumSize ? FontSize : DefaultSize,
             FontWeight = FontWeight is Medium or SemiBold ? FontWeight : Regular
@@ -75,7 +77,9 @@ public sealed record UiAppearance
 
     public UiAppearance Normalize() => (this with
     {
-        Shared = Shared?.Normalize() ?? new(), Dark = Dark?.Normalize(), Light = Light?.Normalize()
+        Shared = Shared?.Normalize() ?? new(),
+        Dark = Dark?.Normalize(),
+        Light = Light?.Normalize()
     }).WithSeparateModes(SeparateModes);
 
     internal static void ValidateStored(UiSettings ui)
@@ -97,10 +101,13 @@ public sealed record UiAppearance
         var colors = theme.Colors;
         return new UiAppearance
         {
-            SeparateModes = true, Light = new(),
+            SeparateModes = true,
+            Light = new(),
             Dark = new UiAppearanceProfile
             {
-                Accent = colors.Accent.ToRgbHex(), Background = colors.Window.ToRgbHex(), Foreground = colors.Text.ToRgbHex()
+                Accent = colors.Accent.ToRgbHex(),
+                Background = colors.Window.ToRgbHex(),
+                Foreground = colors.Text.ToRgbHex()
             }
         };
     }

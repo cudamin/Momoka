@@ -715,7 +715,7 @@ public static class SettingsMigration
             {
                 // 只在普通启动遇到错型时重读。每次移除一个报错字段，同档其他偏好和另一档都保留。
                 repaired ??= JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
-                    { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
+                { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
                 JsonNode? parent = repaired;
                 for (var i = 1; i < path.Length - 1; i++) parent = parent?[path[i]];
                 if (parent is not JsonObject fields || !fields.Remove(path[^1])) throw;
