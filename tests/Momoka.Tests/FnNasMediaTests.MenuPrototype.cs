@@ -198,8 +198,11 @@ internal static partial class FnNasMediaTests
                 {
                     ["media_items"] = new JsonArray(new JsonObject
                     {
-                        ["media_guid"] = "file-a", ["season_number"] = "1", ["episode_number"] = "3",
-                        ["source"] = "trim_id", ["source_id"] = "trim-1"
+                        ["media_guid"] = "file-a",
+                        ["season_number"] = "1",
+                        ["episode_number"] = "3",
+                        ["source"] = "trim_id",
+                        ["source_id"] = "trim-1"
                     })
                 }, token).GetAwaiter().GetResult();
             http.SendAsync(HttpMethod.Delete, new Uri(baseUri, "api/v1/item/media/batch"),
