@@ -48,11 +48,16 @@ internal static class HoverScrollSensor
         position = (cursor.X, cursor.Y);
         var id = root.ContentIslandEnvironment?.AppWindowId;
         var handle = id is { } window ? Win32Interop.GetWindowFromWindowId(window) : IntPtr.Zero;
-        if (handle == IntPtr.Zero || root.RasterizationScale <= 0 || !Native.ScreenToClient(handle, ref cursor))
+        var scale = root.RasterizationScale;
+        if (handle == IntPtr.Zero || scale <= 0 || !Native.ScreenToClient(handle, ref cursor))
             return false;
+        // 离屏容器的矩形可能伸出窗口。先按当前根的可见范围排除窗外指针，避免逐卡创建 WinRT 变换。
+        var point = new Point(cursor.X / scale, cursor.Y / scale);
+        var size = root.Size;
+        if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height) return false;
         var bounds = target.TransformToVisual(content)
             .TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
-        return bounds.Contains(new Point(cursor.X / root.RasterizationScale, cursor.Y / root.RasterizationScale));
+        return bounds.Contains(point);
     }
 
     internal static void Reset() => HoverScrollGate.Shared.Reset();

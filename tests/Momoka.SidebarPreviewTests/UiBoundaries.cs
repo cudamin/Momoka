@@ -119,11 +119,17 @@ namespace Microsoft.UI.Xaml
         // 否则「上一次的 top 被算进这次量到的高度」这一类回归在离线夹具里看不出来。
         public void Measure(Windows.Foundation.Size size) => DesiredSize = new(
             size.Width + Margin.Left + Margin.Right, 232 + Margin.Top + Margin.Bottom);
-        public Media.GeneralTransform TransformToVisual(UIElement target) => new(new Windows.Foundation.Point(Origin.X + Margin.Left, Origin.Y + Margin.Top));
+        public int TransformCount { get; private set; }
+        public Media.GeneralTransform TransformToVisual(UIElement target)
+        {
+            TransformCount++;
+            return new(new Windows.Foundation.Point(Origin.X + Margin.Left, Origin.Y + Margin.Top));
+        }
     }
     public sealed class XamlRoot
     {
         public UIElement Content { get; set; } = new();
+        public Windows.Foundation.Size Size { get; set; } = new(1920, 1080);
         public double RasterizationScale { get; set; } = 1;
         public ContentIslandEnvironment ContentIslandEnvironment { get; } = new();
     }

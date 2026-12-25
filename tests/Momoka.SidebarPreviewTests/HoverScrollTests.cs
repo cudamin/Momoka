@@ -10,6 +10,33 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
+        Test("封面物理命中：滚出客户区的卡片不在窗外响应，回到可见部分按当前缩放重新测量", () =>
+        {
+            var root = new XamlRoot { Size = new(200, 100), RasterizationScale = 1.5 };
+            var card = new Grid { XamlRoot = root, ActualWidth = 80, ActualHeight = 60, Origin = new(160, 70) };
+            ResetHoverCursor(301, 140);
+            Assert.False(HoverScrollSensor.TryReadPointerOver(card, out var position));
+            Assert.Equal((301, 140), position);
+            ResetHoverCursor(299, 151);
+            Assert.False(HoverScrollSensor.TryReadPointerOver(card, out _));
+            Assert.Equal(0, card.TransformCount);
+            ResetHoverCursor(299, 149);
+            Assert.True(HoverScrollSensor.TryReadPointerOver(card, out _));
+            Assert.Equal(1, card.TransformCount);
+            root.Size = new(320, 200);
+            root.RasterizationScale = 1;
+            ResetHoverCursor(209, 123);
+            Assert.True(HoverScrollSensor.TryReadPointerOver(card, out _));
+            card.Origin = new(-20, -20);
+            ResetHoverCursor(-1, 10);
+            Assert.False(HoverScrollSensor.TryReadPointerOver(card, out _));
+            ResetHoverCursor(10, -1);
+            Assert.False(HoverScrollSensor.TryReadPointerOver(card, out _));
+            Assert.Equal(2, card.TransformCount);
+            ResetHoverCursor(0, 0);
+            Assert.True(HoverScrollSensor.TryReadPointerOver(card, out _));
+            Assert.Equal(3, card.TransformCount);
+        });
         Test("封面悬停计时：原生计时器单独留存时不保活媒体卡或订阅卡，迟到回调安全", () =>
         {
             var (media, subscription, first, second) = ArmCards();
