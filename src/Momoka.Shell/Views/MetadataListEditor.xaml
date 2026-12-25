@@ -27,7 +27,8 @@
                 <FontIcon x:Name="LockIcon" Glyph="&#xE785;" />
             </ToggleButton>
         </Grid>
-        <TextBlock x:Uid="MetadataListEditor_EmptyText" x:Name="EmptyText" Text="尚未添加" Style="{StaticResource EgCaptionStyle}" />
+        <TextBlock x:Uid="MetadataListEditor_EmptyText" x:Name="EmptyText" Text="尚未添加" Style="{StaticResource EgCaptionStyle}"
+            local:VisibilityReveal.IsEnabled="True" />
         <ListView x:Name="Entries" ItemsSource="{x:Bind Rows}" SelectionMode="Single"
             CanDragItems="True" CanReorderItems="True" AllowDrop="True" ReorderMode="Enabled"
             SelectionChanged="OnSelectionChanged" KeyDown="OnListKeyDown"

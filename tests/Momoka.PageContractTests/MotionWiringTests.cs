@@ -40,6 +40,21 @@ internal static class MotionWiringTests
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MotionHome.cs"));
             Assert.Contains("(float)reopenedScale == .18f && reactivated is null", home);
         });
+        Test("元数据锁每次使用当前控件的自动化模式，截图前后折返都要保持状态和焦点", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            Assert.Contains("toggle.Click += GlyphPulse.OnIconClick", File.ReadAllText(Path.Combine(views, "EmbyMetadataDialog.xaml.cs")));
+            Assert.Contains("LockToggle.Click += GlyphPulse.OnIconClick", File.ReadAllText(Path.Combine(views, "MetadataListEditor.xaml.cs")));
+            var list = XDocument.Load(Path.Combine(views, "MetadataListEditor.xaml"));
+            var empty = list.Descendants().Single(element => element.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "EmptyText"));
+            Assert.True(empty.Attributes().Any(a => a.Name.LocalName == "VisibilityReveal.IsEnabled" && a.Value == "True"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Metadata.cs"));
+            Assert.Contains("FrameworkElementAutomationPeer.CreatePeerForElement(button)?.GetPattern(PatternInterface.Toggle)", probe);
+            Assert.Contains("button.IsLoaded && button.IsEnabled", probe);
+            Assert.Contains("FocusManager.GetFocusedElement(button.XamlRoot)", probe);
+            Assert.Contains("Math.Abs(before - after) < .003", probe);
+            Assert.Equal(5, probe.Split("ToggleLock();", StringSplitOptions.None).Length);
+        });
         Test("媒体库多选从键盘聚焦的海报进入，等按需创建的更多按钮就绪", () =>
         {
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.LibraryMotion.cs"));
