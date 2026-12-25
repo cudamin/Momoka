@@ -619,6 +619,23 @@ internal static class SubscribeSettingsTests
             await reloading;
             Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
         });
+        Test("片名下只呈现有效的十分制评分，刷新无评分时撤掉旧值", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            double? vote = 8.5;
+            f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Method == "GET" && request.Path == "media/42"
+                ? FakeMoviePilot.Reply(new { title = "匿名示例", type = "电影", media_source = "themoviedb", media_id = "42", vote_average = vote })
+                : null);
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media("电影"));
+            foreach (var value in new double?[] { 8.5, 0, 10, 12, null })
+            {
+                vote = value;
+                await vm.ReloadAsync();
+                Check.True(vm.Detail is not null);
+                Check.Equal(value is > 0 and <= 10 ? $"★ {value:0.0} / 10" : "", vm.Rating);
+            }
+        });
         Test("媒体详情读取失败也收起加载动画", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
@@ -1136,6 +1153,44 @@ internal static class SubscribeSettingsTests
             vm.PageWidth = 1200;
             // 2026-12-21 沉浸模式退役：订阅详情固定商店版式，不再保留沉浸档 12 的顶线。
             Check.Equal(DetailHero.StoreHeroTop, vm.HeaderPadding.Top);
+            return Task.CompletedTask;
+        });
+        Test("订阅详情连续调宽时列宽不倒退，标题与正文左右对齐", () =>
+        {
+            using var vm = new MoviePilotMediaViewModel { PageWidth = 360 };
+            var previous = vm.HeaderPadding;
+            for (var width = 361; width <= 2560; width++)
+            {
+                vm.PageWidth = width;
+                var next = vm.HeaderPadding;
+                Check.True(next.Left >= previous.Left && next.Left - previous.Left <= .501);
+                Check.True(next.Top >= previous.Top && next.Top - previous.Top <= .501);
+                Check.Equal(next.Left, vm.BodySheetPadding.Left);
+                Check.Equal(next.Left, vm.BodySheetPadding.Right);
+                if (width < DetailHero.StoreWideFloor) Check.Equal(next.Top, next.Left);
+                previous = next;
+            }
+            return Task.CompletedTask;
+        });
+        Test("订阅详情静态剧照在中等宽度连续转入预告画框，窄窗和宽窗沿用原尺寸", () =>
+        {
+            using var vm = new MoviePilotMediaViewModel { HeroBandHeight = 470, PageWidth = 759 };
+            var last = (vm.StoreBackdropWidth, vm.StoreBackdropHeight, vm.StorePreviewMargin.Right);
+            for (var width = 760; width <= 1024; width++)
+            {
+                vm.PageWidth = width;
+                Check.True(Math.Abs(vm.StoreBackdropWidth - last.StoreBackdropWidth) < 4, $"{width} 裁切突变");
+                Check.True(Math.Abs(vm.StoreBackdropHeight - last.StoreBackdropHeight) < 3, $"{width} 图底突变");
+                Check.True(Math.Abs(vm.StorePreviewMargin.Right - last.Right) < 1, $"{width} 右边距突变");
+                Check.Equal(vm.StoreBackdropHeight, vm.StoreAmbientHeight);
+                if (width == 760 || vm.StoreWide)
+                {
+                    Check.Equal(DetailHero.StoreBackdropWidth(width), vm.StoreBackdropWidth);
+                    Check.Equal(DetailHero.StoreBackdropHeight(width, vm.HeroBandHeight), vm.StoreBackdropHeight);
+                    Check.Equal(DetailHero.StorePreviewRightMargin(width, width), vm.StorePreviewMargin.Right);
+                }
+                last = (vm.StoreBackdropWidth, vm.StoreBackdropHeight, vm.StorePreviewMargin.Right);
+            }
             return Task.CompletedTask;
         });
         Test("订阅详情仅在商店宽版给右侧画面留位，窄窗不留空行", () =>

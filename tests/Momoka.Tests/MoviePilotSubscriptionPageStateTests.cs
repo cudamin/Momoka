@@ -32,6 +32,7 @@ internal static class MoviePilotSubscriptionPageStateTests
             {
                 var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(shell);
                 var type = assembly.GetType("Momoka.Shell.ViewModels.MoviePilotSubscriptionsViewModel", true)!;
+                RegisterHeadings(assembly);
                 RegisterImageLifetime(assembly);
                 RegisterOverviewState(assembly);
 
@@ -198,7 +199,7 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterDetailLayout(string root)
     {
-        Test("MP 详情布局：剧情说明与操作排在封面下方左对齐，头部无卡片，资料卡在正文右列，季与相关列表在正文左列", () =>
+        Test("MP 详情布局：片名与整季统计、独立播放、管理操作、剧情和资料分组", () =>
         {
             var document = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -209,16 +210,19 @@ internal static class MoviePilotSubscriptionPageStateTests
             // 2026-11-14 用户令「去掉订阅详情页的卡片」：头部不再有 HeroSurface / HeroMica 那层卡面。
             Assert.True(ReferenceEquals(Named("HeroGrid").Parent, primary));
             Assert.False(document.Descendants().Any(element => (string?)element.Attribute(x + "Name") is "HeroSurface" or "HeroMica" or "HeroFactColumn"));
-            // 2026-11-17 用户令「去简介两个字，剧情说明 tmdb、imdb、下方的按钮移动到封面下方，向左对齐」。
+            // 操作与剧情共用海报左边线，完整剧情仍由原控件展示。
             Assert.False(document.Descendants().Any(element => element.Name.LocalName == "TextBlock"
                 && (string?)element.Attribute("Text") == "简介"), "「简介」两个字还在页面上");
             var overviewPanel = Named("HeroOverview");
             var actions = Named("DetailActions");
             Assert.True(ReferenceEquals(overviewPanel.Parent, primary));
-            Assert.True(ReferenceEquals(overviewPanel.ElementsBeforeSelf().Last(), Named("HeroGrid")));
-            Assert.True(ReferenceEquals(overviewPanel.ElementsAfterSelf().First(), actions));
+            var commands = Named("HeroCommands");
+            Assert.True(ReferenceEquals(commands.ElementsBeforeSelf().Last(), Named("HeroGrid")));
+            Assert.True(ReferenceEquals(commands.ElementsAfterSelf().First(), Named("PlaybackHint")));
+            Assert.True(ReferenceEquals(overviewPanel.ElementsBeforeSelf().Last(), Named("PlaybackHint")));
+            Assert.True(ReferenceEquals(actions.Parent, commands) && ReferenceEquals(Named("ManagementBar").Parent, commands));
             Assert.Contains("TextVisibility(MediaViewModel.Overview)", (string?)overviewPanel.Attribute("Visibility") ?? "");
-            Assert.Equal("0,0,0,8", (string?)overviewPanel.Attribute("Margin"), "有剧情时为下一排按钮多留 8 DIP");
+            Assert.Null(overviewPanel.Attribute("Margin"));
             var overview = Named("HeroOverviewText");
             var readMore = Named("HeroOverviewReadMore");
             Assert.True(ReferenceEquals(overview.Parent, overviewPanel) && ReferenceEquals(readMore.Parent, overviewPanel));
@@ -235,39 +239,44 @@ internal static class MoviePilotSubscriptionPageStateTests
                 .Where(node => node.Name.LocalName == "MenuFlyoutItem").Select(node => (string?)node.Attribute("Text"))));
             var subscribe = Named("ChooseSubscribeSeasons");
             Assert.True(ReferenceEquals(subscribe.Parent, actions));
-            Assert.Equal("{StaticResource EgWarningActionButtonStyle}", (string?)subscribe.Attribute("Style"));
+            Assert.Equal("{StaticResource EgActionButtonStyle}", (string?)subscribe.Attribute("Style"));
             Assert.Equal("{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}", (string?)subscribe.Attribute("AutomationProperties.Name"));
             Assert.Equal("{x:Bind MediaViewModel.SubscribeGlyph, Mode=OneWay}", (string?)Named("SubscribeHeart").Attribute("Glyph"));
             Assert.Contains("IsFullySubscribed", (string?)Named("SubscribeHeart").Attribute("Foreground") ?? "");
-            var tones = new Dictionary<string, string>
-            {
-                ["SearchSubscription"] = "EgAccentActionButtonStyle",
-                ["PlayMediaLibraryItem"] = "EgAccentActionButtonStyle"
-            };
+            Assert.Contains("SeasonsVisibility", (string?)Named("SubscribeHeart").Attribute("Foreground") ?? "");
+            var play = Named("PlayMediaLibraryItem");
+            Assert.True(ReferenceEquals(play.Parent, commands) && ReferenceEquals(commands.Elements().First(e => e.Name.LocalName == "Button"), play));
+            Assert.Equal("{StaticResource EgPlayActionButtonStyle}", (string?)play.Attribute("Style"));
+            Assert.Equal("{x:Bind ViewModel.PlayFirstCommand}", (string?)play.Attribute("Command"));
+            Assert.Equal("{x:Bind ViewModel.PlayFirstName, Mode=OneWay}", (string?)play.Attribute("AutomationProperties.Name"));
+            Assert.Equal("{x:Bind ViewModel.PlayFirstName, Mode=OneWay}", (string?)play.Attribute("ToolTipService.ToolTip"));
+            Assert.Equal("{x:Bind ViewModel.PlayFirstLabel, Mode=OneWay}", (string?)Named("PlayLabel").Attribute("Text"));
+            Assert.Equal("{x:Bind ViewModel.PlayFirstCompactLabel, Mode=OneWay}", (string?)Named("CompactPlayLabel").Attribute("Text"));
+            Assert.Equal("Path", Named("PlayGlyph").Name.LocalName);
+            Assert.Equal("{Binding Foreground, ElementName=PlayMediaLibraryItem}", (string?)Named("PlayGlyph").Attribute("Fill"));
+            Assert.Equal("14", (string?)Named("PlayGlyph").Attribute("Width"));
+            Assert.Equal("16", (string?)Named("PlayGlyph").Attribute("Height"));
+            Assert.True(ReferenceEquals(Named("PlayGlyph").Parent, Named("PlayLabel").Parent));
+            Assert.False(play.Descendants().Any(child => child.Name.LocalName == "Border"));
             var templates = new Dictionary<string, string>
             {
                 ["SearchSubscription"] = "EgSearchActionContent",
                 ["SearchAniBt"] = "EgSiteSearchActionContent",
-                ["PlayMediaLibraryItem"] = "EgPlayActionContent",
                 ["PlaySubscriptionTrailer"] = "EgTrailerActionContent"
             };
             var more = Named("MoreActions");
             Assert.True(ReferenceEquals(more, actions.Elements().Last()), "更多应位于操作排末尾");
             Assert.Equal("\uE712", (string?)more.Elements().Single().Attribute("Glyph"));
             Assert.Equal("OnMoreActions", (string?)more.Attribute("Click"));
-            Assert.Equal("{StaticResource EgPrimaryActionCornerRadius}", (string?)more.Attribute("CornerRadius"));
+            Assert.Equal("{StaticResource EgActionHeight}", (string?)more.Attribute("Width"));
             Assert.Equal("更多", (string?)more.Attribute("AutomationProperties.Name"));
             foreach (var name in templates.Keys)
             {
                 var button = Named(name);
-                var key = tones.GetValueOrDefault(name, "EgActionButtonStyle");
-                Assert.True(ReferenceEquals(button.Parent, name == "PlayMediaLibraryItem" ? Named("HeroInfo") : actions));
-                Assert.Equal($"{{StaticResource {key}}}", (string?)button.Attribute("Style"));
+                Assert.True(ReferenceEquals(button.Parent, name == "SearchSubscription" ? commands : actions));
+                Assert.Equal("{StaticResource EgActionButtonStyle}", (string?)button.Attribute("Style"));
                 Assert.Null(button.Attribute("CornerRadius"));
-                var style = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
-                if (key != "EgActionButtonStyle")
-                    Assert.Equal("{StaticResource EgActionButtonStyle}", (string?)style.Attribute("BasedOn"));
-                Assert.Equal("{StaticResource EgMediaActionCornerRadius}", (string?)document.Descendants()
+                Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", (string?)document.Descendants()
                     .Single(element => (string?)element.Attribute(x + "Key") == "EgActionButtonStyle").Elements()
                     .Single(setter => (string?)setter.Attribute("Property") == "CornerRadius").Attribute("Value"));
                 Assert.Equal($"{{StaticResource {templates[name]}}}", (string?)button.Attribute("ContentTemplate"));
@@ -320,22 +329,33 @@ internal static class MoviePilotSubscriptionPageStateTests
             Assert.True(ReferenceEquals(seasonHeading.Parent, groupHeading.Parent));
             Assert.Equal("{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}", (string?)groupHeading.Attribute("Visibility"));
             var group = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SwitchEpisodeGroup");
-            Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", (string?)group.Attribute("Background"));
+            Assert.Equal("Transparent", (string?)group.Attribute("Background"));
+            Assert.Equal("{x:Bind SwitchCommand}", (string?)group.Attribute("Command"));
+            Assert.True(group.Descendants().Any(element => (string?)element.Attribute("Visibility") == "{x:Bind CurrentVisibility}"));
             foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled" })
                 Assert.True(group.Descendants().Any(element => (string?)element.Attribute(x + "Key") == key
-                    && ((string?)element.Attribute("ResourceKey"))?.StartsWith("CardBackgroundFillColor", StringComparison.Ordinal) == true));
+                    && (string?)element.Attribute("ResourceKey") == (key == "ButtonBackgroundDisabled" ? "EgAccentSoftBrush" : "CardBackgroundFillColorSecondaryBrush")));
             Assert.True(seasons.Descendants().Any(element => (string?)element.Attribute(x + "Key") == "ExpanderHeaderBackground"
                 && (string?)element.Attribute("ResourceKey") == "CardBackgroundFillColorDefaultBrush"));
             var status = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeasonHeaderStatus");
             var heart = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SubscribeMediaSeason");
-            Assert.True(ReferenceEquals(status.Parent, heart.Parent), "摘要和爱心必须在同一季标题行");
-            Assert.True(int.Parse((string)status.Attribute("Grid.Column")!) < int.Parse((string)heart.Attribute("Grid.Column")!));
+            var remainder = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeasonHeaderRemainder");
+            var header = status.Ancestors().Single(element => element.Name.LocalName == "Expander.Header");
+            Assert.True(heart.Ancestors().Contains(header) && ReferenceEquals(heart.Parent, header.Elements().Single()),
+                "入库摘要与订阅按钮应同属一个季标题");
+            Assert.True(ReferenceEquals(status.Parent, remainder.Parent) && status.Parent!.Name.LocalName == "WrapRow",
+                "已入库和未入库摘要应在同一行按宽度换行");
+            Assert.Equal("{x:Bind HeaderRemainder, Mode=OneWay}", (string?)remainder.Attribute("Text"));
+            Assert.Equal("1", (string?)heart.Attribute("Grid.Column"));
+            var filter = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "EpisodeFilter");
+            Assert.Equal("全部|已入库|未入库（含待入库）|待入库|缺集", string.Join("|", filter.Elements().Select(row => row.Attribute("Content")?.Value)));
+            Assert.Equal("OnFilesFilterChanged", (string?)filter.Attribute("SelectionChanged"));
             Assert.Equal("{x:Bind HeaderStatus, Mode=OneWay}", (string?)status.Attribute("Text"));
             Assert.False(seasons.Descendants().Attributes("Text").Any(attribute => attribute.Value == "{x:Bind SeasonMeta}"));
             var grid = Named("HeroGrid");
             var columns = grid.Elements().Single(element => element.Name.LocalName == "Grid.ColumnDefinitions");
             Assert.True(columns.Elements().Select(column => (string?)column.Attribute("Width")).SequenceEqual(new[] { "Auto", "*" }),
-                "封面应在左侧固定宽度列，文字与播放键在右侧自适应列");
+                "海报旁的片名和状态应使用剩余宽度");
             var poster = Named("DetailPoster");
             Assert.True(ReferenceEquals(poster.Parent, grid));
             Assert.Equal("0", (string?)poster.Attribute("Grid.Column") ?? "0");
@@ -344,16 +364,65 @@ internal static class MoviePilotSubscriptionPageStateTests
             Assert.Equal("1", (string?)info.Attribute("Grid.Column"));
             Assert.True(ReferenceEquals(info.Parent, poster.Parent));
             Assert.True(ReferenceEquals(Named("HeroContent").Parent, info));
-            Assert.Equal("210", (string?)poster.Attribute("MinHeight"));
-            Assert.Null(poster.Attribute("Height"));
-            Assert.True(ReferenceEquals(Named("LibraryBadge"), Named("HeroContent").Elements().First()));
-            foreach (var action in new[] { Named("PlayMediaLibraryItem"), Named("EmptyLibraryBadge") })
+            Assert.Equal("{x:Bind MediaViewModel.Heading, Mode=OneWay}", (string?)Named("MediaTitle").Attribute("Text"));
+            Assert.True(ReferenceEquals(Named("SubscriptionState"), Named("HeroContent").Elements().First()));
+            foreach (var badge in new[] { Named("LibraryBadge"), Named("EmptyLibraryBadge") })
+                Assert.True(ReferenceEquals(badge.Parent, Named("SubscriptionState")));
+            Assert.True(ReferenceEquals(Named("SummaryMetrics").Parent, info));
+            Assert.Equal("{x:Bind ViewModel.DetailMetrics, Mode=OneWay}", (string?)Named("SummaryMetrics").Attribute("ItemsSource"));
+            Assert.Equal("{x:Bind MediaViewModel.SourceIdentity, Mode=OneWay}", (string?)Named("MediaIdentity").Attribute("Text"));
+        });
+    }
+
+    private static void RegisterHeadings(Assembly shell)
+    {
+        foreach (var series in new[] { true, false })
+            Test($"MP 详情：片名、年份、来源编号分层，选季和确认标题保留年份 {series}", () =>
             {
-                Assert.True(ReferenceEquals(action.Parent, info));
-                Assert.Null(action.Attribute("Grid.Column"));
-                Assert.Equal("1", (string?)action.Attribute("Grid.Row"));
-                Assert.Equal("Bottom", (string?)action.Attribute("VerticalAlignment"));
-            }
+                using var fixture = new MediaFixture(shell, series);
+                var type = series ? "电视剧" : "电影";
+                fixture.Transport.Answer("media/42", JsonSerializer.Serialize(new
+                {
+                    title = "原片名",
+                    year = "2026",
+                    type,
+                    media_source = "themoviedb",
+                    media_id = "42",
+                    tmdb_id = 42,
+                    genres = new[] { new { name = "剧情" } },
+                    original_title = "Original"
+                }));
+                fixture.UseFetch((_, _) => Task.FromResult(Array.Empty<byte>()));
+                fixture.Reload();
+                Assert.Equal("原片名", fixture.Get("Heading"));
+                Assert.Equal("原片名 (2026)", fixture.Get("Title"));
+                Assert.Equal($"2026  ·  {type}  ·  剧情", fixture.Get("HeadingMeta"));
+                Assert.Equal($"{type} · 剧情 · TMDB 42", fixture.Get("Meta"));
+                Assert.Equal("TMDB 42", fixture.Get("SourceIdentity"));
+                var facts = (IEnumerable<MoviePilotMediaFact>)fixture.Get("Facts");
+                Assert.True(facts.Any(fact => fact.Value == "Original") && !facts.Any(fact => fact.Label == "ID"));
+                fixture.Cancel();
+                Assert.True(new[] { "Heading", "HeadingMeta", "SourceIdentity" }.All(key => (string)fixture.Get(key) == ""));
+            });
+        Test("MP 详情：辅助 TMDB 编号与豆瓣主编号相同也不能误删", () =>
+        {
+            using var fixture = new MediaFixture(shell, false);
+            var media = new MoviePilotMedia
+            {
+                Title = "原片名",
+                Type = "电影",
+                MediaSource = "douban",
+                MediaId = "42",
+                ConnectionStamp = fixture.Service.ConnectionStamp
+            };
+            fixture.Type.GetMethod("Attach", Members)!.Invoke(fixture.Vm,
+                [fixture.Service, media, "", false, null, null, null, CancellationToken.None]);
+            fixture.Transport.Answer("media/42", JsonSerializer.Serialize(new
+            { title = "原片名", type = "电影", media_source = "douban", media_id = "42", douban_id = "42", tmdb_id = 42 }));
+            fixture.UseFetch((_, _) => Task.FromResult(Array.Empty<byte>()));
+            fixture.Reload();
+            Assert.Equal("豆瓣 42", fixture.Get("SourceIdentity"));
+            Assert.True(((IEnumerable<MoviePilotMediaFact>)fixture.Get("Facts")).Any(fact => fact.Value == "42"));
         });
     }
 

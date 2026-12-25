@@ -13,6 +13,18 @@ internal static class SubscriptionTrailerLayoutTests
 
     internal static void Register()
     {
+        Test("订阅详情：文件统计重试与媒体通知各有独立入口，不串到同一个命令", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
+            var buttons = page.Descendants().Where(element => element.Name.LocalName == "InfoBar.ActionButton")
+                .Select(element => element.Elements().Single()).ToArray();
+            var files = buttons.Single(button => (string?)button.Attribute(X + "Name") == "RetrySubscriptionFiles");
+            var media = buttons.Single(button => (string?)button.Attribute(X + "Name") == "MediaNoticeAction");
+            Assert.Equal("{x:Bind ViewModel.RefreshCommand}", (string?)files.Attribute("Command"));
+            Assert.Equal("{x:Bind ViewModel.CanManage, Mode=OneWay}", (string?)files.Attribute("IsEnabled"));
+            Assert.Equal("OnMediaNoticeActionClick", (string?)media.Attribute("Click"));
+            Assert.Equal("{x:Bind MediaViewModel.NoticeActionVisibility, Mode=OneWay}", (string?)media.Attribute("Visibility"));
+        });
         Test("订阅长货架探针等待末尾滚动和实际回收，再以窄窗新尺寸检查目标", () =>
         {
             var probe = Source("ShellNavigationProbe.MediaDetail.cs");
@@ -85,10 +97,12 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("StoreTrailerContent.CornerRadius = previewCorner;", store);
 
             var viewModel = Source("ViewModels/MoviePilotMediaViewModel.cs");
-            // 2026-11-17 用户令「订阅详情页用到是跟媒体详情页一样的逻辑，记得一起改」：画面尺寸仍按 1840
+            // 2026-11-17 用户令「订阅详情页用到是跟媒体详情页一样的逻辑，记得一起改」：画面尺寸仍按 1860
             // 基准，右边缘那道缝随窗口变宽而加大；内容列与窗口同宽之后 margin 直接相对窗口右沿。
-            Assert.Contains("public double StoreBackdropWidth => DetailHero.StoreBackdropWidth(StorePageWidth);", viewModel);
-            Assert.Contains("public double StoreBackdropHeight => DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);", viewModel);
+            Assert.Contains("StoreWide ? DetailHero.StoreBackdropWidth(StorePageWidth)", viewModel);
+            Assert.Contains("if (StoreWide) return DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);", viewModel);
+            Assert.Contains("MediaViewModel.BackdropTransition", store);
+            Assert.Contains("MediaViewModel.OverviewTransition", store);
             Assert.Contains("DetailHero.StorePreviewRightMargin(PageWidth, PageWidth)", viewModel);
             // 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：环境底不再跟着资料卡那一叠撑高，
             // 与剧照盒同高、在画面下沿收口（媒体详情页同一条）。
@@ -126,7 +140,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.DoesNotContain("BackdropFadeStops", code);
             Assert.DoesNotContain("BackdropFadeMargin", Source("ViewModels/MoviePilotMediaViewModel.cs"));
         });
-        Test("订阅详情：预告片从当前媒体库条目取，商店宽版式自动铺、沉浸档留入口", () =>
+        Test("订阅详情：预告片从当前媒体库条目取，保留自动预览及按身份显隐的手动选择", () =>
         {
             var subscription = Source("Views/MoviePilotSubscriptionPage.Trailer.cs");
             Assert.Contains("new(this, MediaViewModel, StoreTrailerHost, StoreTrailerContent,", subscription);
@@ -152,13 +166,18 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("FindTrailerSubjectAsync(scope, \"Tmdb\", tmdb, series, lookup.Token)", viewModel);
             Assert.Contains("client.FindByProviderAsync(provider, mediaId, series, cancellationToken)", viewModel);
             Assert.Contains("scope.Connection.Capabilities.HasTrailers(item)", viewModel);
-            Assert.Contains("public Visibility TrailerButtonVisibility => Visibility.Collapsed;", viewModel);
+            Assert.Contains("Show(Live && TrailerSubject?.Source?.IsAvailable == true && _playbackScope?.IsCurrent == true)", viewModel);
 
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
             Assert.Equal("{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}",
                 (string?)Named("PlaySubscriptionTrailer").Attribute("Visibility"));
             Assert.Equal("OnTrailerButtonClick", (string?)Named("PlaySubscriptionTrailer").Attribute("Click"));
+            Assert.Contains("CreateLinkedTokenSource(lifetime, scope.Lifetime)", subscription);
+            Assert.Contains("ReferenceEquals(request, _request)", subscription);
+            Assert.Contains("ReferenceEquals(subject, MediaViewModel.TrailerSubject)", subscription);
+            Assert.Contains("ItemTrailers.Remote(subject)", subscription);
+            Assert.Contains("if (!CurrentMenu()) return;", subscription);
             var host = Named("StoreTrailerHost");
             Assert.True(host.Elements().Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerContent"));
             Assert.Equal("1", (string?)Named("StoreTrailerFade").Attribute("Canvas.ZIndex"));
@@ -192,21 +211,35 @@ internal static class SubscriptionTrailerLayoutTests
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
 
-            // 订阅摘要接在媒体字段下面：同一张卡、同一列，纯媒体详情时整段收起。
+            Assert.Equal("{x:Bind MediaViewModel.Rating, Mode=OneWay}", (string?)Named("MediaRating").Attribute("Text"));
+            foreach (var name in new[] { "MediaRating", "MediaTagline", "OpenMediaSource" })
+                Assert.Equal("{ThemeResource EgTextBrush}", (string?)Named(name).Attribute("Foreground"));
+            Assert.Equal("{x:Bind Label}", (string?)Named("OpenMediaSource").Attribute("AutomationProperties.Name"));
+            Assert.Equal("{x:Bind Url}", (string?)Named("OpenMediaSource").Attribute("NavigateUri"));
+            Assert.True(ReferenceEquals(Named("NarrowReadingTint").Parent, Named("StoreBackdropAcrylicFill")));
+            Assert.Equal("{ThemeResource EgWindowBrush}", (string?)Named("NarrowReadingTint").Attribute("Background"));
+            Assert.Equal("{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(MediaViewModel.Rating), Mode=OneWay}",
+                (string?)Named("MediaRating").Attribute("Visibility"));
+            // 订阅摘要接在媒体字段下面，同一张卡，纯媒体详情时整段收起。
             var summary = Named("SubscriptionFacts");
             Assert.Equal("ItemsRepeater", summary.Name.LocalName);
             Assert.Equal("{x:Bind ViewModel.DetailSummaryFacts, Mode=OneWay}", (string?)summary.Attribute("ItemsSource"));
             Assert.Equal("{x:Bind ViewModel.DetailSummaryVisibility, Mode=OneWay}", (string?)summary.Attribute("Visibility"));
             Assert.Equal("{StaticResource SubscriptionSummaryFactTemplate}", (string?)summary.Attribute("ItemTemplate"));
-            var list = summary.Parent!;
-            Assert.Equal("FactList", (string?)list.Attribute(X + "Name"));
-            Assert.Equal("MediaFacts", (string?)list.Elements().First().Attribute(X + "Name"));
+            var group = summary.Parent!;
+            Assert.Equal("{x:Bind ViewModel.DetailSummaryVisibility, Mode=OneWay}", (string?)group.Attribute("Visibility"));
+            Assert.True(ReferenceEquals(group.Parent, Named("FactList")));
+            Assert.True(ReferenceEquals(Named("MediaFacts"), group.ElementsBeforeSelf().Last()));
+            Assert.True(Named("MediaIdentity").Ancestors().Contains(Named("FactList")));
             Assert.Equal("SubscriptionSummaryFactTemplate", (string?)page.Descendants()
                 .Single(element => (string?)element.Attribute(X + "Key") == "SubscriptionSummaryFactTemplate").Attribute(X + "Key"));
 
             // 商店档与媒体详情共用横向画刷，XAML 保留竖向初值；层仍夹在装饰背景与预告片之间。
             var shade = Named("StoreShade");
-            Assert.Equal("{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}", (string?)shade.Attribute("Height"));
+            Assert.True(shade.Attribute("Height") is null);
+            Assert.Equal("Stretch", (string?)shade.Attribute("VerticalAlignment"));
+            Assert.Equal("{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}", (string?)Named("StoreShadeDown").Attribute("Height"));
+            Assert.Equal("{x:Bind MediaViewModel.Viewport, Mode=OneWay}", (string?)Named("StoreShadeDown").Attribute("MinHeight"));
             Assert.Equal("{x:Bind MediaViewModel.Viewport, Mode=OneWay}", (string?)shade.Attribute("MinHeight"));
             Assert.Equal("Collapsed", (string?)shade.Attribute("Visibility"));
             Assert.Equal("False", (string?)shade.Attribute("IsHitTestVisible"));
@@ -236,7 +269,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("var bleed = 0d;", store);
             Assert.Contains("StoreAmbient.Margin = bleedMargin;", store);
             Assert.Contains("StoreShade.Margin = bleedMargin;", store);
-            Assert.Contains("MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, LibraryBadge, Deleted)",
+            Assert.Contains("MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted)",
                 Source("ViewModels/MoviePilotSubscriptionsViewModel.cs"));
         });
     }

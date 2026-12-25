@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -18,11 +19,11 @@ public sealed partial class MoviePilotSubscriptionEpisodeRow(
     internal void BindImages(Func<string, CancellationToken, Task<byte[]>> fetch) => _fetchImage ??= fetch;
     public MoviePilotSubscriptionEpisode Episode { get; } = episode;
     public MoviePilotPlaybackTarget? Target { get; private set; }
-    public string Label => Episode.Label;
+    public string Label => Episode.Number == 0 ? UiText.Translate("电影") : UiText.Format("第 {0} 集", Episode.Number);
     public string Title => Episode.Title;
     public string Description => Episode.Description;
     public string RowTitle => string.IsNullOrWhiteSpace(Title) || string.Concat(Title.Where(character => !char.IsWhiteSpace(character)))
-        == string.Concat(Label.Where(character => !char.IsWhiteSpace(character))) ? Label : $"{Label} · {Title.Trim()}";
+        == string.Concat(Episode.Label.Where(character => !char.IsWhiteSpace(character))) ? Label : $"{Label} · {Title.Trim()}";
     public Visibility DescriptionVisibility => string.IsNullOrWhiteSpace(Description) ? Visibility.Collapsed : Visibility.Visible;
     public double ArtworkWidth => 144;
     public double ArtworkHeight => ArtworkWidth * 9 / 16;
@@ -30,28 +31,31 @@ public sealed partial class MoviePilotSubscriptionEpisodeRow(
     [NotifyPropertyChangedFor(nameof(ArtworkVisibility))]
     public partial BitmapImage? Artwork { get; set; }
     public Visibility ArtworkVisibility => Artwork is null ? Visibility.Collapsed : Visibility.Visible;
-    public string Status => Episode.Status;
+    public bool Pending => !InLibrary && Episode.DownloadFiles.Count > 0;
+    public string Status => UiText.Translate(Episode.Status);
+    public string StatusGlyph => InLibrary ? "\uE73E" : Pending ? "\uE823" : "\uE738";
 
     /// <summary>
     /// 播出日期那一行（来自 TMDB，见 <see cref="MoviePilotEpisodeAirDates"/>）。取不到日期时整行不出现 ——
     /// 不写「未知」占位，因为「服务器没给」和「确实没有日期」在屏上该长得不一样。
     /// </summary>
-    public string AirDateLabel => Episode.AirDateLabel;
+    public string AirDateLabel => Episode.AirDate is { } date
+        ? UiText.Format(Episode.HasAired ? "播出 {0}" : "待播出 {0}", date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) : "";
     public Visibility AirDateVisibility => AirDateLabel.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public bool InLibrary => Episode.InLibrary;
     public bool HasPlayableTarget => !_retired && InLibrary && Target is not null && playbackAvailable();
     public bool CanPlay => HasPlayableTarget && canPlay();
     public Visibility PlayVisibility => HasPlayableTarget ? Visibility.Visible : Visibility.Collapsed;
-    public string PlayLabel => Target?.Item.HasResumePosition == true ? "继续播放" : "播放";
+    public string PlayLabel => UiText.Translate(Target?.Item.HasResumePosition == true ? "继续播放" : "播放");
     public string PlayName => $"{PlayLabel} · {RowTitle}";
-    public string PlayHelp => Target is null ? "当前 Emby 中尚未找到匹配的可播放条目，可刷新重试" : "使用当前 Emby 账号播放";
+    public string PlayHelp => PlayName;
 
     /// <summary>只有已播出的集才给「搜索资源」：没播出的集搜也搜不到，摆一颗按不动的键只会让人以为坏了。</summary>
-    public bool CanSearch => Episode.HasAired && canSearch();
+    public bool CanSearch => !_retired && Episode.HasAired && canSearch();
     public Visibility SearchVisibility => Episode.HasAired ? Visibility.Visible : Visibility.Collapsed;
-    public string SearchName => $"搜索资源 · {RowTitle}";
-    public string SearchHelp => "在 MoviePilot 各站点搜索这一集的可下载资源";
+    public string SearchName => UiText.Format("搜索资源 · {0}", RowTitle);
+    public string SearchHelp => UiText.Translate("在 MoviePilot 各站点搜索这一集的可下载资源");
 
     internal void SetTarget(MoviePilotPlaybackTarget? target) { Target = target; Refresh(); }
     internal void Refresh()
@@ -65,7 +69,7 @@ public sealed partial class MoviePilotSubscriptionEpisodeRow(
     [RelayCommand(CanExecute = nameof(CanPlay))]
     private Task PlayAsync() => play(this);
     [RelayCommand(CanExecute = nameof(CanSearch))]
-    private void Search() => search(this);
+    private void Search() { if (CanSearch) search(this); }
 
     internal async Task LoadArtworkAsync(MoviePilotService service, CancellationToken lifetime)
     {

@@ -12,9 +12,9 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void UpdateOverviewWidth()
     {
-        var width = MediaViewModel.Plain
-            ? StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient)
-            : (double)Application.Current.Resources["EgProseWidth"];
+        // 在中等宽度下图高已独立于简介行数。进入图底渐隐带后逐步放开行宽上限。
+        var width = 520 + (StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient) - 520)
+            * MediaViewModel.OverviewTransition;
         if (HeroOverviewText.MaxWidth != width) HeroOverviewText.MaxWidth = width;
     }
 
@@ -62,6 +62,11 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreTrailerFoundation.Margin = bleedMargin;
         StoreBackdropSides.Background = _storeAmbientBrush.Resolve(MediaViewModel.BackdropPixels,
             StoreAmbient.Visibility == Visibility.Visible, ThemeHost.Current);
+        // 窄窗的读数横跨剧照亮部。沿用原图的遮罩，按主题补入少量窗口色；画框移出文字区后再退尽。
+        // 宽窗和预告沿用共享画刷的端点色，防止切入视频时露出接缝。
+        var transition = MediaViewModel.BackdropTransition;
+        NarrowReadingTint.Opacity = ThemeHost.Current.IsDark ? 0.34 : 0.16;
+        StoreBackdropAcrylic.Opacity = 0.76 * (1 - transition * transition);
         StoreBackdropAcrylic.Width = StoreBackdrop.Width;
         StoreBackdropAcrylic.Height = StoreBackdrop.Height;
         StoreBackdropAcrylic.Visibility = MediaViewModel.Plain && width is > 0 and < DetailHero.StoreWideFloor

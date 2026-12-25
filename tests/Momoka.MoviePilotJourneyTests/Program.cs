@@ -230,6 +230,23 @@ internal static class Program
                 return Task.CompletedTask;
             }
             ));
+            tests.Add(("仅匿名详情采集拖窗帧，保留遮挡、客户区、布局与离页守卫", () =>
+            {
+                var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.MoviePilotJourney.cs"));
+                Check(source.Contains("if (openDetail && shell.Pages.Content is MoviePilotSubscriptionPage detail)", StringComparison.Ordinal));
+                Check(source.Contains("page.SizeChanged += OnDetailResized", StringComparison.Ordinal));
+                Check(source.Contains("_resizing.SizeChanged -= OnDetailResized", StringComparison.Ordinal));
+                Check(source.Split("StopDetailResize();", StringSplitOptions.None).Length == 3);
+                var save = source.IndexOf("await frame.SaveAsync", StringComparison.Ordinal);
+                foreach (var guard in new[] { "ReferenceEquals(_shell.Pages.Content, page)", "RequireIslandMatchesClient()",
+                    "RequireOnlyPopups(", "if (!frame.Stable)", "RequireActionBounds(page)", "RequireCompactHeading(page)" })
+                {
+                    var index = source.IndexOf(guard, StringComparison.Ordinal);
+                    Check(index >= 0 && index < save);
+                }
+                return Task.CompletedTask;
+            }
+            ));
             tests.Add(("窄窗口先给订阅详情腾出空间，启动失败恢复检查台", () =>
             {
                 var inspect = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));

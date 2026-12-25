@@ -262,8 +262,16 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(dialog);
                 Require(dialog.ViewModel.Seasons.Any(row => row.Season.Number == 1 && row.Selected && row.CurrentSubscription is not null),
                     "重新打开选季时，第一季没有保留已订阅状态");
+                var nextSeason = dialog.ViewModel.Seasons.Single(row => row.Season.Number == 2);
+                Require(!nextSeason.Selected, "上一次已取消的选季草稿泄漏到新窗口");
                 if (closeName == "DismissSeasonPicker")
+                {
+                    var toggle = Descendants(dialog).OfType<ToggleSwitch>().Single(control =>
+                        control.Name == "SelectSubscribeSeason" && !control.IsOn && control.IsEnabled);
+                    ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                    await UntilAsync(() => nextSeason.Selected);
                     await SaveProbeScreenAsync("mp-subscription-picker-open-screen.png", PopupContaining(dialog));
+                }
                 var reads = server.SubscriptionReads;
                 InvokeSubscriptionButton(closeName == "CloseButton" ? FooterButton(dialog, closeName) : Get<Button>(dialog, closeName));
                 await UntilAsync(() => OpenPicker() is null && dialog.ViewModel.Detail is null);
@@ -323,7 +331,7 @@ internal sealed partial class ShellNavigationProbe
             var overviewPanel = Get<StackPanel>(page, "HeroOverview");
             var actions = Get<WrapRow>(page, "DetailActions");
             var emptyGap = Bounds(actions, page).Top - Bounds(Get<Grid>(page, "HeroGrid"), page).Bottom;
-            Require(overviewPanel.Visibility == Visibility.Collapsed && Math.Abs(emptyGap - 12) < 1,
+            Require(overviewPanel.Visibility == Visibility.Collapsed && Math.Abs(emptyGap - Get<StackPanel>(page, "BodyPrimary").Spacing) < 1,
                 $"订阅快照没有剧情时仍占位，封面区与操作排间距 {emptyGap:0.#} DIP");
             Require(loadingProgress.Visibility == Visibility.Visible && loadingProgress.IsIndeterminate && loadingShimmer.IsActive
                 && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
@@ -399,7 +407,8 @@ internal sealed partial class ShellNavigationProbe
             Require(Descendants(host).OfType<ItemsRepeater>().Any(repeater => repeater.Name == "MediaEpisodeList" && repeater.Visibility == Visibility.Collapsed),
                 "订阅季的通用集列表没有让位");
             Require(Descendants((Grid)host.Header).OfType<TextBlock>().Any(text => text.Text == vm.FileSummary)
-                && Descendants(host).OfType<TextBlock>().Count(text => text.Text.Contains("已入库 1 / 4 项", StringComparison.Ordinal)) == 1,
+                && Descendants((Grid)host.Header).OfType<TextBlock>().Any(text => text.Text == "未入库 3")
+                && Descendants(host).OfType<TextBlock>().Count(text => text.Text == "已入库 1 / 4") == 1,
                 "入库摘要没有统一放在季标题，或展开后重复显示");
             foreach (var width in new[] { 1240, 760 })
             {
@@ -482,21 +491,18 @@ internal sealed partial class ShellNavigationProbe
                 Require(!Descendants(page).OfType<TextBlock>().Any(text => text.Text == "订阅规则")
                     && Descendants(page).OfType<FrameworkElement>().All(element => element.Name is not ("RulePanel" or "SubscriptionRules")),
                     "页面上还立着「订阅规则」板块");
-                Require(Get<ItemsRepeater>(page, "SubscriptionStars").ItemsSource is IReadOnlyList<MoviePilotRatingStar> { Count: 10 } stars
-                    && stars.Count(star => star.Fill == 1) == 8 && stars.Count(star => star.Fill == 0.5) == 1,
-                    "十星评分没有使用媒体详情的半星值");
+                Require(Get<ItemsControl>(page, "SummaryMetrics").ItemsSource is IReadOnlyList<MoviePilotSubscriptionFact> { Count: 4 } counts
+                    && counts.Select(metric => metric.Value).SequenceEqual(["2 / 4", "1", "1", "2"]),
+                    "订阅快照进度与三种互斥入库读数不符");
                 Require(Get<ItemsRepeater>(page, "MediaFacts").ItemsSource is IReadOnlyList<MoviePilotMediaFact> { Count: > 0 } mediaFacts
                     && mediaFacts.Any(fact => fact.Label == "片长") && mediaFacts.Any(fact => fact.Label == "评分人数")
                     && mediaFacts.Any(fact => fact.Label == "热度") && mediaFacts.Any(fact => fact.Label == "类型"),
                     "网页媒体字段没有补上规格、评分人数与热度");
                 Require(!Descendants(facts).OfType<TextBlock>().Any(text => text.Text is "媒体信息" or "订阅信息" or "订阅编号"),
                     "资料卡还保留网页没有的小标题");
-                var card = ((Grid)facts.Child).Children.OfType<FrameworkElement>().ToList();
-                Require(card.Count == 2 && Descendants(card[0]).OfType<FrameworkElement>().Any(element => element.Name == "SubscriptionStars")
-                    && card[1] is StackPanel { Spacing: 0 } list && list.Children.Count == 3
-                    && list.Children[0] is ItemsRepeater { Name: "MediaFacts" }
-                    && list.Children[2] is ItemsRepeater { Name: "SubscriptionFacts" },
-                    "资料卡不是评分、媒体字段与订阅摘要的次序");
+                Require(Get<TextBlock>(page, "MediaIdentity").Text == "TMDB 4"
+                    && Bounds(Get<ItemsRepeater>(page, "SubscriptionFacts"), facts).Top > Bounds(Get<ItemsRepeater>(page, "MediaFacts"), facts).Bottom - 1,
+                    "作品资料缺少带来源的编号，或订阅摘要覆盖了资料");
                 // 评分留在头部；剧情说明排在封面下方，季在正文左列，资料卡在正文右列。
                 var rating = Get<TextBlock>(page, "MediaRating");
                 var heroOverview = Get<StackPanel>(page, "HeroOverview");
@@ -530,13 +536,11 @@ internal sealed partial class ShellNavigationProbe
                     && heroOverview.Background is not Microsoft.UI.Xaml.Media.AcrylicBrush
                     && (heroOverview.Background is not Microsoft.UI.Xaml.Media.SolidColorBrush fill || fill.Color.A == 0),
                     "简介那一块还画着底色或外圈");
-                // 2026-11-14 用户令「评分卡片放到参考图片 发现更多 的那个位置」：资料卡住正文右列；
-                // 窄窗换到正文最上面，左列顺次下移。
                 Require(width >= 1080
                     ? Math.Abs(facts.ActualWidth - 288) < 1 && Grid.GetRow(facts) == 0 && Grid.GetColumn(facts) == 1
-                        && ReferenceEquals(facts.Parent, Get<Grid>(page, "BodyRow"))
-                    : facts.ActualWidth > 320 && Grid.GetRow(facts) == 0 && Grid.GetColumn(facts) == 0,
-                    $"资料卡在 {width} 宽下没有按预期并排或叠起来：宽 {facts.ActualWidth}，行 {Grid.GetRow(facts)}，列 {Grid.GetColumn(facts)}，页宽 {page.ActualWidth}");
+                    : facts.ActualWidth > 320 && ReferenceEquals(facts.Parent, Get<StackPanel>(page, "BodyFlow"))
+                        && Grid.GetColumn(facts) == 0,
+                    $"资料卡在 {width} 宽下没有并排或移到季列表下方");
                 // 这一页不画加载条（用户令 2026-10-12：「不要显示那个加载条」；此前是两份数据合并成的
                 // 一条进度，再往前是订阅与媒体详情各一条并排）。那条线落在「简介」与「演职员」之间那块
                 // 空地方，看着像那一块在加载东西。详情正文仍不画线；资源搜索覆盖层使用自己的进度卡片。
@@ -546,16 +550,16 @@ internal sealed partial class ShellNavigationProbe
 
                 // 操作排：编辑订阅保留在「更多」菜单里，详情页这排只显示常用动作。
                 // 2026-10-19 起「搜索AniBT」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
-                var rowButtons = Descendants(actions).OfType<Button>().ToArray();
+                var rowButtons = Descendants(actions).OfType<Button>().Prepend(Get<Button>(page, "SearchSubscription")).ToArray();
                 Require(rowButtons.Select(button => button.Name).SequenceEqual(
                         new[] { "SearchSubscription", "SearchAniBt", "ChooseSubscribeSeasons", "PlaySubscriptionTrailer", "MoreActions" }),
                     "操作排动作不符：" + string.Join("、", rowButtons.Select(button => button.Name)));
-                var actionCorner = (CornerRadius)Application.Current.Resources["EgMediaActionCornerRadius"];
-                var roundCorner = (CornerRadius)Application.Current.Resources["EgPrimaryActionCornerRadius"];
-                Require(rowButtons.All(button => button.CornerRadius == (button.Name == "MoreActions" ? roundCorner : actionCorner)),
-                    "更多应为圆形图标，其他操作沿用媒体详情圆角");
+                var actionCorner = (CornerRadius)Application.Current.Resources["EgSmallSurfaceCornerRadius"];
+                Require(rowButtons.All(button => button.CornerRadius == actionCorner)
+                    && Get<Button>(page, "PlayMediaLibraryItem").CornerRadius == Get<Border>(page, "ManagementBar").CornerRadius,
+                    "播放键和管理组外沿应该使用相同的主题圆角");
                 Require(rowButtons[0].Content as string == "搜索资源" && rowButtons[1].Content as string == "搜索AniBT"
-                    && rowButtons[3].Content as string == "预告片" && Get<Button>(page, "PlayMediaLibraryItem").Content as string == "播放已入库",
+                    && rowButtons[3].Content as string == "预告片" && Get<TextBlock>(page, "PlayLabel").Text == vm.PlayFirstLabel && vm.PlayFirstLabel.Contains("第 1 集", StringComparison.Ordinal),
                     "操作按钮文案不对");
                 Require(Descendants(rowButtons[2]).OfType<TextBlock>().Any(label => label.Text == "已订阅 1 季")
                     && Get<FontIcon>(page, "SubscribeHeart").Glyph == "\uEB52" && !page.MediaViewModel.IsFullySubscribed,
@@ -603,14 +607,22 @@ internal sealed partial class ShellNavigationProbe
                 // ——指针停在哪条带上整页就滚不动（用户报「往下翻页之后不能往上翻」）。所以带子必须是
                 // ShelfStrip（用的是 ScrollView），段里一个 ScrollViewer 都不许再有。
                 var media = page.MediaViewModel;
-                var body = Get<Grid>(page, "BodyRow");
                 var previousPanel = (FrameworkElement)Get<StackPanel>(page, "SeasonPanel");
+                if (!media.WideLayout)
+                {
+                    Require(Math.Abs(Bounds(facts, page).Top - Bounds(previousPanel, page).Bottom - media.BodySheetSpacing) <= 1,
+                        "单列作品资料没有紧跟季区");
+                    previousPanel = facts;
+                    facts.StartBringIntoView();
+                    await LayoutAsync(page);
+                    await SaveProbeScreenAsync($"mp-subscription-facts-{width}-screen.png");
+                }
                 foreach (var name in new[] { "PeoplePanel", "RecommendationsPanel", "SimilarPanel" })
                 {
                     var nextPanel = Get<StackPanel>(page, name);
                     var gap = nextPanel.TransformToVisual(page).TransformPoint(default).Y
                         - previousPanel.TransformToVisual(page).TransformPoint(default).Y - previousPanel.ActualHeight;
-                    Require(gap is >= 6 and <= 10, $"{name} 前仍有过大留白或重叠：{gap:0.0}");
+                    Require(Math.Abs(gap - media.BodySheetSpacing) <= 0.5, $"{name} 间距与正文节奏不符：{gap:0.000}");
                     previousPanel = nextPanel;
                 }
                 var sections = new (string Name, string Title, IReadOnlyList<MoviePilotRelatedCard> Cards)[]
@@ -641,14 +653,12 @@ internal sealed partial class ShellNavigationProbe
                         $"{name} 那一段不是「板 + 卡头 + 卡身货架带」：子项 "
                             + string.Join("、", section.Children.OfType<FrameworkElement>().Select(part => part.GetType().Name)));
                     var panel = section;
-                    // 2026-11-14 用户令「评分卡片放到参考图片 发现更多 的那个位置」：资料卡在正文右列，
-                    // 季与三段货架在左列；窄窗资料卡换到正文最上面。
+                    // 资料在正文右侧，单列时在季与货架之间。
                     var factsBox = Get<Border>(page, "HeroFacts");
                     var factsPosition = factsBox.TransformToVisual(page).TransformPoint(default);
-                    var factsBottom = factsPosition.Y + factsBox.ActualHeight;
                     var panelPosition = panel.TransformToVisual(page).TransformPoint(default);
                     var panelRight = panelPosition.X + panel.ActualWidth;
-                    var overlaps = media.WideLayout ? panelRight > factsPosition.X + 0.5 : panelPosition.Y < factsBottom;
+                    var overlaps = media.WideLayout ? panelRight > factsPosition.X + 0.5 : panelPosition.Y + 0.5 < factsPosition.Y + factsBox.ActualHeight;
                     var expectedWidth = Get<StackPanel>(page, "BodyFlow").ActualWidth;
                     Require(!overlaps && Math.Abs(panel.ActualWidth - expectedWidth) < 1,
                         $"{name} 应填满正文左列且不与资料卡重叠：{panel.ActualWidth:0.0}/{expectedWidth:0.0}");
@@ -908,10 +918,18 @@ internal sealed partial class ShellNavigationProbe
                     Require(!overlaps && Math.Abs(relatedPanel.ActualWidth - movieBodyFlow.ActualWidth) < 1,
                         $"电影 {panelName} 应填满正文左列且不重叠：顶 {position.Y:0.0}、资料底 {movieFactsBottom:0.0}、宽 {relatedPanel.ActualWidth:0.0}/{movieBodyFlow.ActualWidth:0.0}");
                 }
-                RequireSubscriptionBodyLayout(page, width == 1420);
+                RequireSubscriptionBodyLayout(page, false);
                 if (width is 503 or 504 or 505) continue; // 头部可用宽 439、440、441，检查临界值即可。
                 await SaveSettledFrameAsync(page, $"mp-movie-subscription-detail-{width}.png");
                 await SaveProbeScreenAsync($"mp-movie-overlap-{width}-screen.png");
+                if (width == 360 && new Windows.UI.ViewManagement.UISettings().TextScaleFactor == 1)
+                {
+                    var icon = Get<FontIcon>(page, "SubscribeHeart");
+                    var action = Get<Button>(page, "ChooseSubscribeSeasons");
+                    Require(Get<TextBlock>(page, "SubscribeText") is { Visibility: Visibility.Visible, Text: "取消订阅", IsTextTrimmed: false }
+                        && icon.Foreground is SolidColorBrush heart && action.Foreground is SolidColorBrush ink && heart.Color == ink.Color,
+                        "窄窗电影只有低反差红心，未明示取消订阅");
+                }
                 if (width is 1136 or 360)
                     await CheckSubscriptionMenuAnchorAsync(Get<Button>(page, "MoreActions"), $"mp-detail-menu-{width}-screen.png");
             }
@@ -1047,8 +1065,8 @@ internal sealed partial class ShellNavigationProbe
         var media = page.MediaViewModel;
         void RequireActionGap()
         {
-            var gap = Bounds(actions, page).Top - Bounds(panel, page).Bottom;
-            Require(Math.Abs(gap - 20) < 1, $"剧情说明与操作排间距 {gap:0.#} DIP，预期 20 DIP");
+            var gap = Bounds(panel, page).Top - Bounds(actions, page).Bottom;
+            Require(Math.Abs(gap - Get<StackPanel>(page, "BodyPrimary").Spacing) < 1, $"剧情说明没有紧跟在操作下方，间距 {gap:0.#} DIP");
         }
         try
         {
@@ -1233,6 +1251,10 @@ internal sealed partial class ShellNavigationProbe
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         internal bool FailStatistics { get; set; }
+        internal bool NoLibrary { get; set; }
+        internal bool MovieDownloaded { get; set; }
+        internal bool EmptyStatistics { get; set; }
+        internal bool ThirdInLibrary { get; set; }
         internal string SeriesTitle { get; set; } = "漫长的旅途";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1474,6 +1496,8 @@ internal sealed partial class ShellNavigationProbe
             if (!Items.TryGetValue(itemId, out var item)) return new(HttpStatusCode.NotFound);
             if (path.Contains("/files/", StringComparison.Ordinal) && FailStatistics)
                 return Json(new { subscribe = (object?)null, episodes = new { } });
+            if (path.Contains("/files/", StringComparison.Ordinal) && EmptyStatistics)
+                return Json(new { subscribe = item, episodes = new { } });
             if (path.Contains("/files/", StringComparison.Ordinal) && CompactEpisodes)
                 return Json(new
                 {
@@ -1497,13 +1521,20 @@ internal sealed partial class ShellNavigationProbe
                     episodes = item["type"]!.GetValue<string>() == "电影"
                         ? new Dictionary<string, object>
                         {
-                            ["0"] = new { title = item["name"]!.GetValue<string>(), description = "", backdrop = "https://poster.invalid/backdrop-1.png", library = new[] { new { file_path = "/媒体库/电影/星际远航.mkv" } }, download = Array.Empty<object>() }
+                            ["0"] = new
+                            {
+                                title = item["name"]!.GetValue<string>(),
+                                description = "",
+                                backdrop = "https://poster.invalid/backdrop-1.png",
+                                library = NoLibrary ? [] : new[] { new { file_path = "/媒体库/电影/星际远航.mkv" } },
+                                download = MovieDownloaded ? new[] { new { file_path = "/下载/星际远航.mkv" } } : []
+                            }
                         }
                         : new Dictionary<string, object>
                         {
-                            ["1"] = new { title = "新的开始", description = "第一集", backdrop = "https://poster.invalid/episode-1.png", library = new[] { new { file_path = "/媒体库/漫长的旅途/S01E01.mkv" } }, download = Array.Empty<object>() },
+                            ["1"] = new { title = "新的开始", description = "第一集", backdrop = "https://poster.invalid/episode-1.png", library = NoLibrary ? [] : new[] { new { file_path = "/媒体库/漫长的旅途/S01E01.mkv" } }, download = Array.Empty<object>() },
                             ["2"] = new { title = "重逢", description = "第二集", backdrop = "https://poster.invalid/episode-2.png", library = Array.Empty<object>(), download = new[] { new { file_path = "/下载/S01E02.mkv" } } },
-                            ["3"] = new { title = "远方", description = "第三集", backdrop = "https://poster.invalid/episode-3.png", library = Array.Empty<object>(), download = Array.Empty<object>() }
+                            ["3"] = new { title = "远方", description = "第三集", backdrop = "https://poster.invalid/episode-3.png", library = ThirdInLibrary ? new[] { new { file_path = "/library/03.mkv" } } : [], download = Array.Empty<object>() }
                         }
                 }
             });

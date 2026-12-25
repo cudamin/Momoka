@@ -262,7 +262,44 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(CanWriteSelected))]
     public partial MoviePilotSubscriptionCard? Selected { get; set; }
     public string DetailTitle => Selected?.Title ?? UiText.Translate("订阅媒体详情");
-    public string DetailStatus => Deleted ? UiText.Translate("已取消订阅") : Selected?.Status ?? "";
+    public string DetailStatus => Deleted ? UiText.Translate("已取消订阅") : UiText.Translate(Selected?.Status ?? "");
+    public string DetailSeason => !Deleted && Selected?.Subscription is { IsSeries: true, Media.Season: { } season }
+        ? UiText.Format("第 {0} 季", season) : "";
+
+    // 下载进度取订阅快照。入库的三项只从该次完整文件响应生成，切换逐集筛选或图片到达都不重算。
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailMetricsVisibility))]
+    public partial IReadOnlyList<MoviePilotSubscriptionFact> DetailMetrics { get; private set; } = [];
+    public Visibility DetailMetricsVisibility => Show(DetailMetrics.Count != 0);
+
+    private void UpdateDetailMetrics()
+    {
+        if (Deleted || Selected?.Subscription is not { IsSeries: true } subscription)
+        {
+            DetailMetrics = [];
+            return;
+        }
+        var metrics = new List<MoviePilotSubscriptionFact>(4);
+        if (subscription.DownloadedEpisodes is { } downloaded)
+            metrics.Add(new(UiText.Translate("订阅进度"), $"{downloaded} / {subscription.TotalEpisodes}"));
+        if (_episodes.Count > 0 && LibraryBadge.Length > 0)
+        {
+            var stored = 0;
+            var pending = 0;
+            foreach (var row in _episodes)
+            {
+                if (row.InLibrary) stored++;
+                else if (row.Pending) pending++;
+            }
+            metrics.Add(new(UiText.Translate("已入库"), stored.ToString()));
+            metrics.Add(new(UiText.Translate("待入库"), pending.ToString()));
+            metrics.Add(new(UiText.Translate("缺集"), (_episodes.Count - stored - pending).ToString()));
+        }
+        DetailMetrics = metrics;
+    }
+
+    partial void OnLibraryBadgeChanged(string value) => UpdateDetailMetrics();
+
     public string DetailMeta => Selected?.Meta ?? "";
     public string DetailOverview => Selected?.Overview ?? "";
     public BitmapImage? DetailPoster => Selected?.Poster;
@@ -271,13 +308,15 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     public Visibility DetailBackdropVisibility => Show(Selected?.Backdrop is not null);
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailInfoFacts => Selected?.InfoFacts ?? [];
 
+    private string _lastLibraryBadge = "";
+
     /// <summary>
     /// 资料卡下半段的订阅摘要（2026-11-17 用户令「给订阅详情页的卡片添加更多信息」）：投影在 Core 的
     /// <see cref="MoviePilotSubscriptionFacts.Summary"/>，只取状态、季数、进度、入库与上次更新这几行。
     /// 纯媒体详情（没有订阅）时为空，卡片那一段整块收起。
     /// </summary>
     public IReadOnlyList<MoviePilotSubscriptionFact> DetailSummaryFacts =>
-        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, LibraryBadge, Deleted);
+        MoviePilotSubscriptionFacts.Summary(Selected?.Subscription, SubscribedSeasons, Deleted ? _lastLibraryBadge : LibraryBadge, Deleted);
     public Visibility DetailSummaryVisibility => Show(DetailSummaryFacts.Count > 0);
 
     /// <summary>这部作品在服务器上已订阅的季数（由页面从媒体视图模型同步过来），只用来写「订阅季数」一行。</summary>
@@ -308,27 +347,46 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         if (newValue is not null) newValue.PropertyChanged += SelectedChanged;
         SelectedChanged(null, null);
     }
-    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? args) =>
-        AnnounceLayout(nameof(DetailTitle), nameof(DetailStatus), nameof(DetailMeta), nameof(DetailOverview),
+    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? args)
+    {
+        if (string.IsNullOrEmpty(args?.PropertyName)) UpdateDetailMetrics();
+        AnnounceLayout(nameof(DetailTitle), nameof(DetailStatus), nameof(DetailSeason), nameof(DetailMeta), nameof(DetailOverview),
             nameof(DetailPoster), nameof(DetailBackdrop), nameof(DetailPosterEmptyVisibility), nameof(DetailBackdropVisibility),
             nameof(DetailInfoFacts), nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility),
             nameof(DetailRatingText), nameof(DetailStars), nameof(DetailPaused), nameof(DetailPauseLabel));
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected))]
     public partial bool Working { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected), nameof(DetailStatus),
-        nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility))]
+        nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility), nameof(DetailSeason), nameof(PlaybackHint))]
     public partial bool Deleted { get; set; }
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FileRemainder))]
     public partial string FileSummary { get; set; } = UiText.Translate("正在读取文件统计…");
-    [ObservableProperty]
-    public partial string PlaybackStatus { get; set; } = "";
+    internal bool HasFileRange => !Deleted && Selected?.Subscription.IsSeries == true && _episodes.Count > 0;
+    public string FileRemainder => HasFileRange
+        ? UiText.Format("未入库 {0}", _episodes.Count(row => !row.InLibrary)) : "";
+    // 绑定到本次登录身份。临时撤下回调可恢复，同名账号重新登录也要重新匹配。
+    private object? _playbackOwner;
+    private string _matchStatus = "";
+    private bool HasPlaybackScope => _playbackScope?.IsCurrent == true && _play is not null;
+    private bool SamePlaybackOwner => HasPlaybackScope && ReferenceEquals(_playbackOwner, _playbackScope!.UserStateOwner);
+    public string PlaybackStatus => Deleted || LibraryBadge.Length == 0 || EmptyLibrary ? ""
+        : !HasPlaybackScope ? UiText.Translate("请连接对应的 Emby 或 Jellyfin 媒体库。")
+        : !SamePlaybackOwner ? UiText.Translate("请刷新以匹配当前账号的可播放内容。") : _matchStatus;
+    public string PlaybackHint => FirstTarget is not null || Deleted ? "" : LibraryBadge.Length == 0 ? _matchStatus : PlaybackStatus;
     [ObservableProperty]
     public partial int FilterIndex { get; set; }
-    public string FilterNotice => _episodes.Count > 0 && Episodes.Count == 0
-        ? FilterIndex == 1 ? UiText.Translate("当前范围内暂无已入库的集。") : UiText.Translate("当前范围内没有缺集或未入库的集。") : "";
+    public string FilterNotice => _episodes.Count > 0 && Episodes.Count == 0 ? UiText.Translate(FilterIndex switch
+    {
+        1 => "当前范围内暂无已入库的集。",
+        3 => "当前范围内没有待入库的集。",
+        4 => "当前范围内没有缺集。",
+        _ => "当前范围内没有缺集或未入库的集。"
+    }) : "";
     public MoviePilotSubscriptionIdentity? SelectedIdentity => Selected is { } selected
         ? MoviePilotSubscriptionIdentity.Of(selected.Subscription) : null;
 
@@ -344,17 +402,50 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         RefreshCommands();
     }
     partial void OnWorkingChanged(bool value) => RefreshCommands();
-    partial void OnDeletedChanged(bool value) => RefreshCommands();
+    partial void OnDeletedChanged(bool value)
+    {
+        // 取消只撤下逐集入口。资料区仍保留原订阅最后一次读到的入库情况和更新时间。
+        _lastLibraryBadge = value ? LibraryBadge : "";
+        if (value) ClearFileResults();
+        UpdateDetailMetrics();
+        RefreshCommands();
+    }
 
-    /// <summary>忙碌、忙碌解除、订阅被取消之后，把两处按命令可用性渲染的行各问一遍（集列表与剧集组卡片）。</summary>
+    private void ClearFileResults()
+    {
+        foreach (var row in _episodes) row.Retire();
+        _episodes = [];
+        Episodes.Clear();
+        _playbackOwner = null;
+        _matchStatus = "";
+        LibraryBadge = "";
+        AnnounceLayout(nameof(FilterNotice), nameof(FileRemainder));
+    }
+
+    /// <summary>忙碌、忙碌解除、订阅被取消之后，同步刷新集列表与页首的播放命令。</summary>
     private void RefreshCommands()
     {
         foreach (var row in _episodes) row.Refresh();
         OnPropertyChanged(nameof(PlayFirstVisibility));
+        OnPropertyChanged(nameof(PlayFirstLabel));
+        OnPropertyChanged(nameof(PlayFirstCompactLabel));
+        OnPropertyChanged(nameof(PlayFirstName));
+        OnPropertyChanged(nameof(PlaybackStatus));
+        OnPropertyChanged(nameof(PlaybackHint));
         PlayFirstCommand.NotifyCanExecuteChanged();
     }
 
-    public Visibility PlayFirstVisibility => Show(_episodes.Any(row => row.HasPlayableTarget));
+    private MoviePilotSubscriptionEpisodeRow? FirstTarget => _episodes.FirstOrDefault(row => row.HasPlayableTarget);
+    public Visibility PlayFirstVisibility => Show(FirstTarget is not null);
+    public string PlayFirstLabel => FirstTarget is { } row
+        ? Selected?.Subscription.IsSeries == true && row.Episode.Number > 0
+            ? UiText.Format(row.Target?.Item.HasResumePosition == true ? "继续第 {0} 集" : "播放第 {0} 集", row.Episode.Number)
+            : row.PlayLabel
+        : "";
+    public string PlayFirstCompactLabel => FirstTarget is { Episode.Number: > 0 } row && Selected?.Subscription.IsSeries == true
+        ? $"E{row.Episode.Number}" : "";
+    public string PlayFirstName => FirstTarget is { } row && !string.IsNullOrWhiteSpace(row.Title)
+        ? $"{PlayFirstLabel} · {row.Title}" : PlayFirstLabel;
     private bool CanPlayFirst => _episodes.Any(row => row.CanPlay);
     [RelayCommand(CanExecute = nameof(CanPlayFirst))]
     private Task PlayFirstAsync() => _episodes.FirstOrDefault(row => row.CanPlay) is { } row ? PlayEpisodeAsync(row) : Task.CompletedTask;
@@ -412,6 +503,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         if (Working || _service is null || _lifetime is not { IsCancellationRequested: false }) return;
         if (!_service.Enabled) { ClearCards(); OnPropertyChanged(nameof(CanManage)); return; }
         var token = BeginLoad();
+        var readingFiles = false;
         using var pending = CancellationTokenSource.CreateLinkedTokenSource(token, _lifetime.Token);
         try
         {
@@ -426,12 +518,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
             if (_detail && Selected is { } selected)
             {
                 // 首次读取订阅本身也可能失败；先撤销上一轮入库/播放结论，不能在失败后恢复旧目标。
-                foreach (var row in _episodes) row.Retire();
-                _episodes = [];
-                Episodes.Clear();
-                OnPropertyChanged(nameof(FilterNotice));
-                PlaybackStatus = "";
-                LibraryBadge = "";
+                ClearFileResults();
                 FileSummary = UiText.Translate("正在读取文件统计…");
                 RefreshCommands();
                 var current = await _service.SubscriptionAsync(selected.Subscription, pending.Token);
@@ -450,21 +537,28 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
                     OnPropertyChanged(nameof(SelectedIdentity));
                 _ = selected.LoadPosterAsync(_service);
                 _ = selected.LoadBackdropAsync(_service);
+                readingFiles = true;
                 var files = await _service.SubscriptionFilesAsync(current, pending.Token);
+                readingFiles = false;
                 if (!IsCurrent(token) || !Live) return;
                 var airDates = await AirDatesAsync(current, pending.Token);
                 if (!IsCurrent(token) || !Live) return;
                 _episodes = files.Episodes.Select(episode => new MoviePilotSubscriptionEpisodeRow(
                     episode with { AirDate = airDates.TryGetValue(episode.Number, out var aired) ? aired : null },
-                    () => Live && _service.Available && !Deleted && _playbackScope?.IsCurrent == true && _play is not null,
+                    () => Live && _service.Available && !Deleted && SamePlaybackOwner,
                     () => CanManage, PlayEpisodeAsync,
                     () => CanManage && _search is not null, SearchEpisode)).ToArray();
                 foreach (var row in _episodes) row.BindImages(_fetchImage!);
-                FileSummary = current.IsSeries ? files.Summary
-                    : files.Episodes.Count == 0 ? files.Summary : files.LibraryCount > 0 ? UiText.Translate("电影已入库") : UiText.Translate("电影尚未入库");
+                // 电影没有季标题承载空统计。只有成功读取且缺少零号记录时才给出未知提示。
+                if (!current.IsSeries && files.Episodes.Count == 0) _matchStatus = UiText.Translate("入库状态未知");
+                FileSummary = files.Episodes.Count == 0 ? (current.IsSeries ? UiText.Translate(files.Summary) : _matchStatus)
+                    : current.IsSeries ? UiText.Format("已入库 {0} / {1}", files.LibraryCount, files.Episodes.Count)
+                    : files.LibraryCount > 0 ? UiText.Translate("电影已入库") : UiText.Translate("电影尚未入库");
                 // 徽标只在统计真的读到时给结论：空回话与接口错误都不说「未入库」。
                 LibraryBadge = files.Episodes.Count == 0 ? "" : files.LibraryCount == files.Episodes.Count ? UiText.Translate("已入库")
-                    : files.LibraryCount > 0 ? UiText.Translate("部分入库") : UiText.Translate("未入库");
+                    : files.LibraryCount > 0 ? UiText.Translate("部分入库")
+                    : !current.IsSeries && _episodes.Any(row => row.Pending) ? UiText.Translate("已下载 · 待入库")
+                    : UiText.Translate("未入库");
                 ApplyFilter();
                 await LoadPlaybackAsync(current, files, token, pending.Token);
             }
@@ -496,7 +590,9 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
             {
                 if (_detail) { FileSummary = UiText.Translate("文件统计未读取成功，不能据此判断是否入库"); LibraryBadge = ""; }
                 else { _wallListFailed = true; OnPropertyChanged(nameof(WallListErrorVisibility)); }
-                Report(UiText.Translate("读取 MoviePilot 订阅失败"), error);
+                if (readingFiles && Live && !Deleted)
+                    Notify(UiText.Translate("文件统计读取失败"), Failure.Describe(error), InfoBarSeverity.Error, UiText.Translate("重试"));
+                else Report(UiText.Translate("读取 MoviePilot 订阅失败"), error);
             }
         }
         finally { EndLoad(token); OnPropertyChanged(nameof(CanManage)); }
@@ -730,28 +826,52 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     private void ApplyFilter()
     {
         Episodes.Clear();
-        foreach (var episode in _episodes.Where(episode => FilterIndex switch { 1 => episode.InLibrary, 2 => !episode.InLibrary, _ => true })) Episodes.Add(episode);
+        foreach (var episode in _episodes.Where(episode => FilterIndex switch
+        {
+            1 => episode.InLibrary,
+            2 => !episode.InLibrary,
+            3 => episode.Pending,
+            4 => !episode.InLibrary && !episode.Pending,
+            _ => true
+        })) Episodes.Add(episode);
         OnPropertyChanged(nameof(FilterNotice));
     }
 
     private async Task LoadPlaybackAsync(MoviePilotSubscription subscription, MoviePilotSubscriptionFiles files,
         CancellationToken load, CancellationToken cancellationToken)
     {
-        PlaybackStatus = files.LibraryCount == 0 ? "" : UiText.Translate("正在匹配当前 Emby 的播放条目…");
         if (files.LibraryCount == 0) return;
-        if (_playbackScope is not { IsCurrent: true } scope || _play is null)
-        { PlaybackStatus = UiText.Translate("连接对应的 Emby 服务器后即可播放已入库内容。"); return; }
+        if (_playbackScope is not { IsCurrent: true } scope || _play is null) return;
+        _playbackOwner = scope.UserStateOwner;
+        _matchStatus = UiText.Translate("正在匹配可播放内容…");
+        AnnounceLayout(nameof(PlaybackStatus), nameof(PlaybackHint));
         try
         {
+            var readRevision = scope.UserStateRevision;
+            var permissionRevision = scope.PermissionRevision;
             var targets = await scope.ExecuteAsync((client, token) => MoviePilotLibraryPlayback.FindAsync(client, subscription, files, token), cancellationToken);
             if (!IsCurrent(load) || !Live || !scope.IsCurrent) return;
+            // ExecuteAsync 不会展开按集号索引的结果。送播经过异步停歌，不能让播放器再猜默认账号。
+            // 同一原始季的多个目标共用队列，按读取时的版本绑定一次。
+            var bound = new HashSet<IReadOnlyList<EmbyItem>>(ReferenceEqualityComparer.Instance);
+            foreach (var target in targets.Values)
+            {
+                scope.Bind(target.Item, readRevision, permissionRevision);
+                if (target.Parent is { } parent) scope.Bind(parent, readRevision, permissionRevision);
+                if (bound.Add(target.Episodes)) scope.Bind(target.Episodes, readRevision, permissionRevision);
+            }
+            _matchStatus = targets.Count == 0 ? UiText.Translate("当前账号未匹配到可播放的内容。")
+                : subscription.IsSeries ? UiText.Format("本季已入库 {0} 集，当前账号可播 {1} 集", files.LibraryCount, targets.Count) : "";
             foreach (var row in _episodes) row.SetTarget(targets.GetValueOrDefault(row.Episode.Number));
             RefreshCommands();
-            PlaybackStatus = UiText.Format("当前 Emby 可播放 {0} / {1} 项", targets.Count, files.LibraryCount);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || !scope.IsCurrent) { }
         catch (Exception)
-        { if (IsCurrent(load) && Live) PlaybackStatus = UiText.Translate("播放条目匹配失败，请刷新重试；文件统计仍保留。"); }
+        {
+            if (!IsCurrent(load) || !Live) return;
+            _matchStatus = UiText.Translate("播放条目匹配失败，请刷新重试；文件统计仍保留。");
+            AnnounceLayout(nameof(PlaybackStatus), nameof(PlaybackHint));
+        }
     }
 
     /// <summary>
@@ -821,11 +941,13 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         _ownsSearchCard = null;
         _refreshSearchSubscriptions = null;
         _playbackScope = null; _play = null;
-        foreach (var row in _episodes) row.Retire();
-        _episodes = []; Episodes.Clear();
-        OnPropertyChanged(nameof(FilterNotice));
+        ClearFileResults();
         Working = false;
-        LibraryBadge = "";
+        FilterIndex = 0;
+        Selected?.Release();
+        Selected = null;
+        Deleted = false;
+        RefreshCommands();
 
         // 离页/换连接时把上一次的报错一起收掉：那条提示条也在 Visible 的判据里（见它），留着就是「返回主页
         // 又弹出一块已经过时的空板块」。这一句放在 ClearCards 前面，收起卡片那一下按的是同一条新判据。
