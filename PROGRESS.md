@@ -7,9 +7,10 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-25 桌面探针排队与重复请求合并（独立分支待合并）
+# 2026-12-25 桌面探针排队与重复请求合并（已合入本地 master，未推送）
 
-- 独立工作树 `C:/Users/89400/.codex/visualizations/2026/12/25/01a2ab16-9d3f-7a53-9b2c-320bd2277c3f/Momoka`，分支 `codex/probe-queue-2277`，基于 `fc35a30a`，功能提交 `dc30f542`。保留分支和工作树，尚未合入本地 `master`，未推送。
+- 本地 `master` 从 `fc35a30a` 快进至 `54dac435`，包含功能提交 `dc30f542`。来源分支 `codex/probe-queue-2277` 和独立工作树 `C:/Users/89400/.codex/visualizations/2026/12/25/01a2ab16-9d3f-7a53-9b2c-320bd2277c3f/Momoka` 已清理。分支验证产物共 4861 个文件，已逐份核对摘要并保存到主树 `artifacts/probe-queue-2277/branch-artifacts.zip`。下文分支证据路径以该压缩包为原 `artifacts/` 目录，常用日志另存于 `artifacts/probe-queue-2277/branch/`。
+- 合入后在主树重跑 `tools/probe-gate.ps1 -Mode selftest`，56/56 通过。`tools/test-probe-queue.ps1` 双进程测试通过，两个相同的排队请求共用一次启动，不同工作树分别启动。24 份回执中 21 份通过，3 份预设失败均按预期拦截。27 份本轮报告和日志的凭据检查通过。主树证据见 `artifacts/probe-queue-2277/master-selftest.log`、`artifacts/probe-queue-2277/master-queue.log`、`artifacts/probe-queue-2277/master-credentials.log` 和 `artifacts/probe-queue-2277/master-cleanup.log`。
 - 原入口 [probe-gate.ps1](tools/probe-gate.ps1) 遇桌面占用默认等 600 秒。相同工作树和构建中，符合条件且还没启动的重复请求只跑一次，各自判定并保存报告。不同工作树和性能采样独立执行。保留宿主桌面锁及主屏验收，未启用双屏并跑。用法见[开发与验证](docs/开发与验证.md)。
 - 改动前模拟进程 24680 占用时立即退出，退出码 2，见 `artifacts/pre-queue-2277/artifacts/pretest/old-result.txt` 和 `old-exit.txt`。运行 `tools/test-quality-tools.ps1`，探针入口自测 56/56 通过，`tools/test-probe-queue.ps1` 双进程测试通过，覆盖超时、抢锁重试、构建替换、分区隔离、失败传递和归档防覆盖。匿名宿主每次固定等待 400 毫秒，两份相同 shell 请求从解除占用到两份回执完成，禁用合并时启动两次耗时 2278 毫秒，默认合并时启动一次耗时 1523 毫秒。未启动真实应用，计时只代表本次模拟。证据见 `artifacts/queue-quality-verified.log`、`artifacts/queue/985ce76e7c55422a8f29d2501d5038cd/` 和 `artifacts/probe-gate-tests/83a8eb084c66486590bc80a7e8e41174/results.json`。
 - PowerShell 7.7.0 空闲时零等待启动及归档重分析均通过，见 `artifacts/q7/run.log` 和 `artifacts/q7/analyze.log`。脚本、文档命令、变更文件格式、项目指引及 29 份报告凭据检查通过。工具总回归在主树规则检查处中止。全仓 `check-docs.py` 的 4 个旧锚点和 `check-main-tree-policy.py --self-test` 的技能镜像问题与基线一致，均在未改动的 `.agents/skills`。见 `artifacts/probe-checks.log`、`artifacts/base-link-compare.log`、`artifacts/queue-credentials.log`。
