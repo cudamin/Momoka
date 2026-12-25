@@ -514,6 +514,51 @@ internal static class MotionWiringTests
             Assert.NotNull(Check("<ListView.ItemContainerTransitions />"), "属性元素空着、不写集合");
             Assert.Null(Check("<ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>"));
         });
+        Test("前端一致性动效表随页面、货架、轮播、封面和歌词的源码参数更新", () =>
+        {
+            var root = Root();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            var table = Between(guide, "### 7.1 ", "### 7.2 ").Split('\n');
+            void Check(string name, params string[] values)
+            {
+                var row = table.Single(line => line.StartsWith($"| {name} |", StringComparison.Ordinal));
+                foreach (var value in values) Assert.Contains(value, row, $"{name} 缺少 {value}");
+            }
+            string Number(string file, string name)
+            {
+                var text = File.ReadAllText(Path.Combine(views, file));
+                var match = Regex.Match(text, $@"\b{name}\s*=\s*(?:TimeSpan\.FromMilliseconds\()?(\d+(?:\.\d+)?)\)?;");
+                Assert.True(match.Success, $"请核对动效表取值来源 {file} {name}");
+                return match.Groups[1].Value;
+            }
+            Check("首页货架进入", $"前 {Number("HomeMotion.cs", "ShelfLimit")} 排", Number("HomeMotion.cs", "StaggerMs") + "ms");
+            Check("首页轮播切换", Number("HomeBanner.xaml.cs", "CrossFade") + "ms", Number("HomeBanner.xaml.cs", "PageFade") + "ms",
+                Number("HomeBanner.xaml.cs", "Lift") + "ms", Number("HomeBanner.xaml.cs", "Stagger") + "ms");
+            Check("随数据出现的分区", Number("VisibilityReveal.cs", "EnterOpacity") + "→1", "首次上树");
+            Check("登录步骤", Number("VisibilityReveal.cs", "StepMilliseconds") + "ms", "StepOffset");
+            Check("普通页面进入", "115ms", "9 DIP", "关联成功");
+            Check("普通浮层与音乐栏", Number("SurfaceMotion.cs", "EnterMilliseconds") + "ms",
+                Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "反向");
+            Check("分集行入口", "4 DIP", "165ms", "回收");
+            Check("侧栏媒体库预览", "160ms", "命中");
+            foreach (var card in new[] { "卡片按下／悬停／退回", "订阅封面按下／悬停／退回" })
+                Check(card, "不放大", "500ms", "90／185／135ms");
+            Check("续播隐藏或移除", "0.92", "分集行只淡出");
+            Check("歌词换句", Number("LyricMotion.cs", "FadeMilliseconds") + "ms", "关闭动画", "绑定");
+            Assert.DoesNotContain("允许正在播放的 220ms 短过渡结束", guide);
+        });
+        Test("源码结构可定位短反馈、延迟回调和滚动命中的生产入口", () =>
+        {
+            var root = Root();
+            var index = File.ReadAllText(Path.Combine(root, "docs", "源码结构.md"));
+            foreach (var file in new[] { "FeedbackMotion", "ViewDebounce", "PhysicalCursorHit", "CoverHoverSession" })
+            {
+                var path = $"src/Momoka.Shell/Views/{file}.cs";
+                Assert.Contains($"(../{path})", index);
+                Assert.True(File.Exists(Path.Combine(root, path)), path);
+            }
+        });
     }
 
     /// <summary>
