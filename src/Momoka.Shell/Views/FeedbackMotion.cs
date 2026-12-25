@@ -17,6 +17,18 @@ internal sealed class FeedbackMotion
         _preferences = new MotionPreferenceWatch(owner, Finish);
     }
 
+    /// <summary>在停止旧时钟前取可见值。只写最终透明度，离树与关闭动画时直接露出该值。</summary>
+    internal void FadeTo(double opacity, int duration)
+    {
+        var from = _owner.Opacity;
+        Stop();
+        _owner.Opacity = opacity;
+        if (duration <= 0 || (float)from == (float)opacity || !_owner.IsLoaded || !HomeMotion.AnimationsEnabled) return;
+        var board = new Storyboard();
+        board.AddDouble(_owner, "Opacity", from, opacity, duration);
+        Play(board);
+    }
+
     /// <summary>正常完成、离树、关闭动画或启动失败都收尾一次。替换与主动取消使旧收尾作废。</summary>
     internal void Play(Storyboard board, Action? landed = null)
     {

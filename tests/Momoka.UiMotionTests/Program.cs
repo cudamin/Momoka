@@ -11,6 +11,39 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("暗罩折返沿用可见透明度，滚动、关闭动画和离树立即落定", () =>
+        {
+            foreach (var exit in new[] { "scroll", "unload", "app", "system", "complete" })
+            {
+                Reset();
+                var shade = new FrameworkElement { Opacity = 0 };
+                var motion = new FeedbackMotion(shade);
+                motion.FadeTo(.78, 150);
+                var stale = motion.Current!.CapturePostedCompletion();
+                Storyboard.Advance(41);
+                var turning = shade.Opacity;
+                Assert.True(turning is > 0 and < .78);
+                motion.FadeTo(0, 110);
+                stale();
+                Assert.Equal(turning, shade.Opacity);
+                Storyboard.Advance(36);
+                Assert.True(shade.Opacity > 0 && shade.Opacity < turning);
+                if (exit == "scroll") motion.Stop();
+                if (exit == "unload") shade.RaiseUnload();
+                if (exit == "app") HomeMotion.ApplyPreference(false);
+                if (exit == "system") UISettings.SetAnimationsEnabled(false);
+                if (exit == "complete") Storyboard.Advance(120);
+                Assert.Equal(0d, shade.Opacity);
+                Assert.Equal(0, shade.UnloadedSubscriptionCount);
+                Assert.True(motion.Current is null);
+                motion.FadeTo(.78, 0);
+                motion.FadeTo(.78, 150);
+                Assert.Equal(.78, shade.Opacity);
+                Assert.Equal(0, Storyboard.Count);
+            }
+            Reset();
+        });
+
         Test("控件反馈从当前值反向，旧回调、离树、双开关与启动失败不覆盖业务终值", () =>
         {
             Reset();
