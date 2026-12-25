@@ -168,6 +168,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Shown().Count() == 17 && Shown().All(x => shortcutCards.Single(c => c.Title == "字幕").Rows.Contains(x)), "分区未缩小范围");
             await QueryAsync("Alt + [");
             Require(Shown().Single().Id == "subtitle-scale-down", "分类和按键没有取交集");
+            var subtitleRows = Descendants(page).OfType<ItemsControl>().Single(control => control.Name == "SettingsRowsList"
+                && control.Tag is SettingSection { Category: "快捷键", Title: "字幕" });
+            var result = Descendants(subtitleRows).OfType<ShortcutCaptureBox>().Single();
+            Require(!page.HasConditionalTransitions(subtitleRows) && !page.HasConditionalMotion(subtitleRows)
+                && ReferenceEquals(result.DataContext, Shown().Single()) && result.Combo == "Alt + [",
+                "快捷键计数更新后旧行仍在淡出或按键框不是唯一匹配项");
             await SaveShortcutScreenAsync($"settings-shortcut-filter-{width}-screen.png");
             await FilterAsync("播放与进度");
             Require(!Shown().Any() && !AllRows().Contains(originalRows["seek-forward"])

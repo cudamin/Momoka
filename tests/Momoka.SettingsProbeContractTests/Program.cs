@@ -645,6 +645,31 @@ internal static class Program
             Assert.True(ReferenceEquals(container, rows.ContainerFromItem(control)));
             Assert.Equal(actual.Count, collection.Count);
         }));
+        Test("快捷键检索只显示当前匹配行，连续缩小和放宽查询不创建旧行淡出副本", () => WithPage((_, fixture, page) =>
+        {
+            var runtime = ShellRuntime.Current;
+            var sections = ((IEnumerable<object>)runtime.Invoke(fixture.Vm, "ShortcutSections")!).ToArray();
+            foreach (var item in sections) runtime.List(fixture.Vm, "Sections").Add(item);
+            page.SelectedCategory = "快捷键";
+            var section = sections.Single(item => runtime.Get<string>(item, "Title") == "字幕");
+            var rows = page.AddRows(section);
+            var original = runtime.List(section, "Rows").Count;
+            Assert.True(original > 1);
+            var before = Popup.Created.Count;
+            foreach (var query in new[] { "Alt + [", "", "Alt + [" })
+            {
+                runtime.Set(fixture.Vm, "ShortcutSearchQuery", query);
+                rows.UpdateLayout();
+                var visible = runtime.List(section, "Rows");
+                Assert.Equal(query.Length > 0 ? 1 : original, visible.Count);
+                if (visible.Count == 1) Assert.Equal("subtitle-scale-down", runtime.Get<string>(visible[0]!, "Id"));
+                Assert.True(page.IsContentMotionSettled, "计数已变，旧快捷键行仍在等待淡出");
+                rows.DispatcherQueue.Drain();
+                Assert.Equal(before, Popup.Created.Count);
+                Assert.False(page.HasConditionalTransitions(rows));
+                Assert.True(rows.ItemContainerTransitions is { Count: 0 });
+            }
+        }));
         Test("实际删除淡出补位与高度请求同为160ms，Completed直接落定", () => WithScreenshot((_, _, page, section, rows) =>
         {
             var actual = ShellRuntime.Current.Get<IList>(section, "Rows");

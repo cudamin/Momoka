@@ -675,6 +675,7 @@ namespace Momoka.Shell.ViewModels
     public sealed class SettingSection(object inner) : INotifyPropertyChanged
     {
         internal object Inner { get; } = inner;
+        public string Category => ShellRuntime.Current.Get<string>(Inner, "Category");
         public SettingRows Rows { get; } = new(ShellRuntime.Current.Get<IList>(inner, "Rows"));
         public bool IsVisible => ShellRuntime.Current.Get<bool>(Inner, "IsVisible");
         public event PropertyChangedEventHandler? PropertyChanged
