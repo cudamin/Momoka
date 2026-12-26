@@ -76,7 +76,7 @@ internal static class Program
                 page.Apply();
                 Assert.Equal(Visibility.Collapsed, page.LibraryTitle.Visibility);
                 Assert.Equal(0d, page.HeaderLayout.RowSpacing);
-                Assert.Equal(12d, page.LibrarySectionsSurface.Margin.Top);
+                Assert.Equal(32d, page.PageRoot.Margin.Top + page.LibrarySectionsSurface.Margin.Top);
                 Assert.Equal(12d, page.ToolbarSurface.Margin.Top);
                 Assert.Equal(20d, page.EmbyContent.Margin.Top);
                 Assert.Equal(HorizontalAlignment.Center, page.LibrarySectionsSurface.HorizontalAlignment);
@@ -205,8 +205,8 @@ internal static class Program
                 Assert.Equal(page.SearchCategoriesScroll.Margin.Left, page.EmbyContent.Margin.Right + page.SearchCategoriesScroll.Margin.Right);
                 Assert.Equal(4d, page.SearchCategoriesScroll.Margin.Bottom);
                 Assert.Equal(width < 408 ? -24d : 0d, page.SearchCategoriesScroll.Margin.Left);
-                Assert.True(page.SearchCategories.Items.All(item => item.Padding.Left == (width < 408 ? 6 : 12)
-                    && item.Padding.Right == item.Padding.Left));
+                var side = width < 408 ? 6 : 8;
+                Assert.True(page.SearchCategories.Items.All(item => item.Padding == new Thickness(side, 2, side, 2)));
                 Assert.Equal(-page.PageRoot.Margin.Right, page.EmbyContent.Margin.Right);
             }
             page.Apply();

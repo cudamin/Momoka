@@ -142,16 +142,162 @@
         <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style x:Key="EgLibraryTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-        <Setter Property="Height" Value="28" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="Padding" Value="14,0" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgPill28CornerRadius}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+
+    <!-- 文字切页以搜索来源为准。Toolkit、可换行按钮与 SelectorBar 保留各自的选择和键盘行为。 -->
+    <Thickness x:Key="EgLibraryHeaderMargin">20,32,20,0</Thickness>
+    <x:Double x:Key="EgLibraryToolbarGap">12</x:Double>
+    <Thickness x:Key="EgPageTabTrackPadding">4</Thickness>
+    <Thickness x:Key="EgPageTabPadding">8,2</Thickness>
+    <x:Double x:Key="EgPageTabHeight">24</x:Double>
+    <Style x:Key="EgPageTabTrackStyle" TargetType="Border">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="Padding" Value="{StaticResource EgPageTabTrackPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
     </Style>
+    <Style x:Key="EgPageTabItemBaseStyle" TargetType="Control">
+        <Setter Property="Height" Value="{StaticResource EgPageTabHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPageTabHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="{StaticResource EgPageTabPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedItemCornerRadius}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualMargin" Value="-2" />
+    </Style>
+    <Style x:Key="EgPageTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource EgPageTabItemBaseStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgSurfaceBrush}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgTextBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgSurfaceAltBrush}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgTextBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgTextFaintBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedDisabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="TabFill.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="TabLabel.Foreground" Value="{ThemeResource EgTextFaintBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="TabFill" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
+                        <ContentPresenter x:Name="TabLabel" AutomationProperties.AccessibilityView="Raw"
+                            Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 结果分类、订阅编辑和弹幕面板都是纯文字 SelectorBar。系统模板的下划线换成整块圆角选中底。 -->
+    <!-- 保留控件自己的默认模板。SDK 的 DefaultSelectorBarStyle 不对应用资源字典公开。 -->
+    <Style x:Key="EgPageSelectorStyle" TargetType="SelectorBar">
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="Padding" Value="{StaticResource EgPageTabTrackPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
+    </Style>
+    <Style TargetType="SelectorBar" BasedOn="{StaticResource EgPageSelectorStyle}" />
+    <Style x:Key="EgPageSelectorItemStyle" TargetType="SelectorBarItem" BasedOn="{StaticResource EgPageTabItemBaseStyle}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="SelectorBarItem">
+                    <Grid x:Name="PART_ContainerRoot" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CombinedStates">
+                                <VisualState x:Name="UnselectedNormal" />
+                                <VisualState x:Name="UnselectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource EgSurfaceBrush}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgTextBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="UnselectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource EgSurfaceAltBrush}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgTextBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedNormal">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource EgPageTabSelectedBackground}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgPageTabSelectedForeground}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="DisabledStates">
+                                <VisualState x:Name="Enabled" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource EgTextFaintBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <TextBlock x:Name="PART_TextVisual" Text="{TemplateBinding Text}" Foreground="{TemplateBinding Foreground}"
+                            FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                            Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="SelectorBarItem" BasedOn="{StaticResource EgPageSelectorItemStyle}" />
 
     <!--
       媒体库工具栏那五个菜单浮层（排序、飞牛布局、Jellyfin 布局、Jellyfin 更多、收藏账号）共用的外壳。

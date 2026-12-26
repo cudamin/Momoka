@@ -75,6 +75,20 @@ namespace Momoka.Tests
                 Assert.Equal(1, library.ContractPosterWallAttaches);
                 Assert.True(library.ContractPosterWallHeads, "汇总库要铺电影与电视剧两个分区标题");
             });
+            Test("订阅库接线：详情工具栏仅在当前分类有数据时显示，汇总库不重复计数", () =>
+            {
+                var page = new MoviePilotSubscriptionsPage();
+                page.Attach(Request(HomeLayout.MoviePilotMovies));
+                Assert.Equal("电影计数", page.ContractCategoryNote);
+                Assert.Equal(Visibility.Visible, page.ContractDetailToolbar(Visibility.Visible, Visibility.Collapsed));
+                Assert.Equal(Visibility.Collapsed, page.ContractDetailToolbar(Visibility.Collapsed, Visibility.Visible));
+                page.Attach(Request(HomeLayout.MoviePilotSeries));
+                Assert.Equal("电视剧计数", page.ContractCategoryNote);
+                Assert.Equal(Visibility.Visible, page.ContractDetailToolbar(Visibility.Collapsed, Visibility.Visible));
+                Assert.Equal(Visibility.Collapsed, page.ContractDetailToolbar(Visibility.Visible, Visibility.Collapsed));
+                page.Attach(Request(MoviePilotSubscriptionsRequest.LibraryKey));
+                Assert.Equal(Visibility.Collapsed, page.ContractDetailToolbar(Visibility.Visible, Visibility.Visible));
+            });
             Test("订阅库接线：详情与热门标签互斥，热门只在切过来时激活", () =>
             {
                 var page = new MoviePilotSubscriptionsPage();
@@ -111,19 +125,19 @@ namespace Momoka.Tests
                 page.ContractClickTab("detail");
                 Assert.Equal(0, HomeMotion.Reveals.Count, "点已选中的标签也播了换标签淡入");
 
-                foreach (var tab in new[] { "subscriptions", "popular", "detail" })
+                foreach (var tab in new[] { "subscriptions", "popular", "history", "detail" })
                 {
                     page.ContractClickTab(tab);
                     Assert.Equal((page.ContractPanel(tab), 0, 150, 6d), HomeMotion.Reveals.LastOrDefault(),
                         "换到 " + tab + " 没有淡入新露面的那一块");
                 }
-                Assert.Equal(3, HomeMotion.Reveals.Count, "一次换标签只淡入一次");
+                Assert.Equal(4, HomeMotion.Reveals.Count, "一次换标签只淡入一次");
 
                 page.ContractClickTab("subscriptions");
                 var restored = new MoviePilotSubscriptionsPage();
                 restored.Attach(request);
                 Assert.Equal(SubscriptionLibraryTab.Subscriptions, restored.ContractTab);
-                Assert.Equal(4, HomeMotion.Reveals.Count, "返回订阅库恢复标签时又播了换标签淡入");
+                Assert.Equal(5, HomeMotion.Reveals.Count, "返回订阅库恢复标签时又播了换标签淡入");
             });
             Test("订阅库接线：电视剧入口的热门跟着电视剧", () =>
             {
@@ -214,6 +228,7 @@ namespace Momoka.Tests
                     "MoviePilotSubscriptionWallView.xaml",
                     "MoviePilotSubscriptionWallCard.xaml",
                     "MoviePilotSubscriptionPosterWallView.xaml",
+                    "MoviePilotSubscriptionHistoryView.xaml",
                     "MoviePilotSubscriptionPopularView.xaml"
                 })
                 {
@@ -224,18 +239,32 @@ namespace Momoka.Tests
                                 file + " 的 " + property + " 引了 Double 刻度键 " + key + "，运行时会在 InitializeComponent 抛 XamlParseException");
                 }
             });
-            // 2026-11-29 用户令：三颗标签要像媒体库「混合内容」那样居中排一行，海报墙要跟媒体库一样
-            // 把可用宽度摊成列宽 —— 从前标签挂在标题右侧、卡片钉 170＋18 的外边距，窗口一宽右边空一片。
-            Test("订阅库版式：标签在标题下居中，两面海报墙按可用宽度摊格子", () =>
+            Test("订阅库版式：共用分区栏在滚动区上方居中，两面海报墙按可用宽度摊格子", () =>
             {
                 var root = FindRoot();
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
                 var page = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml"));
                 var surface = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "TabSurface");
-                Assert.Equal("1", (string?)surface.Attribute("Grid.Row"));
-                Assert.Equal("Center", (string?)surface.Attribute("HorizontalAlignment"));
-                var title = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "PageTitle");
-                Assert.True((string?)title.Attribute("Grid.Row") is null or "0", "页标题应留在第一行");
+                Assert.False(page.Descendants().Any(node => (string?)node.Attribute(x + "Name") == "PageTitle"), "标题栏已有库名");
+                Assert.True((string?)surface.Attribute("Grid.Row") is null or "0");
+                var styles = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+                var track = styles.Root!.Elements().Single(node => (string?)node.Attribute(x + "Key") == "EgPageTabTrackStyle");
+                Assert.Equal("Center", (string?)track.Elements().Single(node => (string?)node.Attribute("Property") == "HorizontalAlignment").Attribute("Value"));
+                Assert.Null(surface.Attribute("HorizontalAlignment"));
+                Assert.Equal("{StaticResource EgLibraryHeaderMargin}", (string?)surface.Attribute("Margin"));
+                Assert.Equal("{StaticResource EgPageTabTrackStyle}", (string?)surface.Attribute("Style"));
+                var scroller = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "Scroller");
+                Assert.True(ReferenceEquals(surface.Parent, scroller.Parent), "标签不应随着订阅内容滚走");
+                Assert.Equal("1", (string?)scroller.Attribute("Grid.Row"));
+                var row = surface.Elements().Single();
+                Assert.Equal("WrapRow", row.Name.LocalName);
+                Assert.Equal("True", (string?)row.Attribute("CenterRows"));
+                Assert.Equal(4, row.Elements().Count());
+                foreach (var tab in row.Elements())
+                {
+                    Assert.Equal("{StaticResource EgPageTabStyle}", (string?)tab.Attribute("Style"));
+                    Assert.Equal("OnTabClicked", (string?)tab.Attribute("Click"));
+                }
 
                 var wall = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPosterWallView.xaml"));
                 Assert.Contains("Width=\"{x:Bind CardWidth, Mode=OneWay}\"", wall);
@@ -254,7 +283,47 @@ namespace Momoka.Tests
                 var popularCode = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml.cs"));
                 Assert.Contains("LibraryCardMetrics.FitWall(available, 152)", popularCode);
             });
-            // 2026-11-12 用户令：删掉那排药丸，复刻网页端订阅页左上角那三个图标。
+            Test("订阅库版式：分区下方的计数、筛选和操作居中，窄窗换行", () =>
+            {
+                var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XElement Named(XDocument doc, string name) => doc.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
+                void CenteredRow(XElement row, params string[] names)
+                {
+                    Assert.Equal("WrapRow", row.Name.LocalName);
+                    Assert.Equal("True", (string?)row.Attribute("CenterRows"));
+                    Assert.True(row.Elements().Select(node => (string?)node.Attribute(x + "Name")).SequenceEqual(names));
+                }
+                var page = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionsPage.xaml"));
+                var scroller = Named(page, "Scroller");
+                Assert.Equal("{StaticResource EgLibraryToolbarGap}", (string?)scroller.Parent!.Attribute("RowSpacing"));
+                Assert.Equal("20,0,20,28", (string?)scroller.Elements().Single().Attribute("Padding"));
+                var detail = Named(page, "DetailToolbar");
+                CenteredRow(detail, "DetailCount", "DetailRefresh");
+                Assert.True(ReferenceEquals(Named(page, "DetailPanel"), detail.Parent));
+                Assert.Equal("{x:Bind ViewModel.RefreshCommand}", (string?)Named(page, "DetailRefresh").Attribute("Command"));
+                var wall = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionWallView.xaml"));
+                var tools = Named(wall, "WallFilterButton").Parent!;
+                CenteredRow(tools, "WallFilterButton", "WallSortModeButton", "WallBatchButton", "WallRefresh", "WallMaintenanceButton");
+                foreach (var button in tools.Elements().Append(Named(page, "DetailRefresh")))
+                {
+                    Assert.Equal("{StaticResource EgLibraryPillStyle}", (string?)button.Attribute("Style"));
+                    Assert.Equal("32", (string?)button.Attribute("Width"));
+                    Assert.Equal("FontIcon", button.Elements().First().Name.LocalName);
+                }
+                var history = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionHistoryView.xaml"));
+                CenteredRow(Named(history, "TypePicker").Parent!, "TypePicker", "Count", "Refresh");
+                var popular = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionPopularView.xaml"));
+                foreach (var name in new[] { "SortChips", "GenreChips" })
+                {
+                    var chips = Named(popular, name);
+                    CenteredRow(chips);
+                    Assert.Equal("Center", (string?)chips.Parent!.Attribute("HorizontalAlignment"));
+                    Assert.Equal("Auto,*", (string?)chips.Parent.Attribute("ColumnDefinitions"));
+                }
+                Assert.Null(Named(popular, "RatingSlider").Attribute("Width"));
+            });
+            // 网页端订阅页的三个主要图标和本地两个管理操作并排，不显示文字按钮。
             // 网页端 subscribe.vue 的 appendButtons 就是筛选／拖拽排序／批量三颗；排序项并进筛选面板。
             Test("订阅墙工具栏：网页端三个图标键，不再有药丸", () =>
             {

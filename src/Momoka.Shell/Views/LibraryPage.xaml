@@ -303,15 +303,12 @@
             <!-- 搜索区独立占据整行的中心；两侧放不下时，标题和工具栏一起落到下一行。 -->
             <Grid x:Name="HeaderLayout" ColumnSpacing="24" RowSpacing="12"
                 RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto">
-                <!-- 分类胶囊和下面两条搜索容器都是页面上的一层低透明度玻璃：tint 与设置卡片同族，
-                     压在纯色页面上只透出一点模糊和噪点，字和圆角保持原样。 -->
-                <Border x:Name="LibrarySectionsSurface" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgPill36CornerRadius}" Padding="3"
+                <Border x:Name="LibrarySectionsSurface" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource EgPageTabTrackStyle}"
                     Visibility="{x:Bind ViewModel.SectionVisibility, Mode=OneWay}">
                     <Grid>
                         <Canvas IsHitTestVisible="False">
                             <Border x:Name="SectionPill" IsHitTestVisible="False" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
-                                CornerRadius="{StaticResource EgPill28CornerRadius}" />
+                                Background="{ThemeResource EgPageTabSelectedBackground}" CornerRadius="{StaticResource EgSegmentedItemCornerRadius}" />
                         </Canvas>
                         <local:WrapRow x:Name="LibrarySections" Spacing="0" RowSpacing="4" CenterRows="True" />
                     </Grid>
@@ -332,12 +329,7 @@
                          截图里的「歪」就是这一条。 -->
                     <Grid x:Name="SearchForm" RowSpacing="8" RowDefinitions="Auto,Auto,Auto">
                         <Grid.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.MergedDictionaries>
-                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
-                                    <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
-                                </ResourceDictionary.MergedDictionaries>
-                            </ResourceDictionary>
+                            <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
                         </Grid.Resources>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -388,60 +380,12 @@
                             SelectedIndex="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
+                            Style="{StaticResource EgSegmentedTabsStyle}"
+                            ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                             Visibility="Collapsed">
                             <local:SearchSourceTabs.Resources>
-                                <ResourceDictionary>
-                                    <ResourceDictionary.ThemeDictionaries>
-                                        <ResourceDictionary x:Key="Dark">
-                                            <StaticResource x:Key="ButtonItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelected" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelectedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelectedPressed" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemForeground" ResourceKey="EgTextDimBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundPointerOver" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundPressed" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                        </ResourceDictionary>
-                                        <ResourceDictionary x:Key="Light">
-                                            <StaticResource x:Key="ButtonItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelected" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelectedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemBackgroundSelectedPressed" ResourceKey="EgAccentSoftBrush" />
-                                            <StaticResource x:Key="ButtonItemForeground" ResourceKey="EgTextDimBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundPointerOver" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundPressed" ResourceKey="EgTextBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                            <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                                        </ResourceDictionary>
-                                        <ResourceDictionary x:Key="HighContrast" />
-                                    </ResourceDictionary.ThemeDictionaries>
-                                </ResourceDictionary>
+                                <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
                             </local:SearchSourceTabs.Resources>
-                            <local:SearchSourceTabs.Style>
-                                <Style TargetType="local:SearchSourceTabs" BasedOn="{StaticResource ButtonSegmentedStyle}">
-                                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                                    <Setter Property="Padding" Value="4" />
-                                    <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
-                                </Style>
-                            </local:SearchSourceTabs.Style>
-                            <local:SearchSourceTabs.ItemContainerStyle>
-                                <Style TargetType="tkcontrols:SegmentedItem" BasedOn="{StaticResource ButtonSegmentedItemStyle}">
-                                    <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedItemCornerRadius}" />
-                                    <Setter Property="MinWidth" Value="0" />
-                                    <Setter Property="MinHeight" Value="24" />
-                                    <Setter Property="Height" Value="24" />
-                                    <Setter Property="Padding" Value="8,2" />
-                                    <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                </Style>
-                            </local:SearchSourceTabs.ItemContainerStyle>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization1" AutomationProperties.Name="媒体库搜索"><TextBlock x:Uid="LibraryPage_Localization2" Text="媒体库" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization3" AutomationProperties.Name="MoviePilot 订阅搜索"><TextBlock x:Uid="LibraryPage_Localization4" Text="MoviePilot 订阅" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>
                             <tkcontrols:SegmentedItem x:Uid="LibraryPage_Localization5" AutomationProperties.Name="MoviePilot 资源搜索"><TextBlock x:Uid="LibraryPage_Localization6" Text="MoviePilot 资源" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" /></tkcontrols:SegmentedItem>

@@ -19,7 +19,7 @@ internal static class MusicPagingTests
         yield return ("墙分页原生入口独立于曲目 Footer，绑定通知不冻结", WallEntryAsync);
         yield return ("曲目 Footer 分页入口保留并具备自动化名称", TrackEntryAsync);
         yield return ("墙分页按钮随悬浮播放栏避让并能恢复", ClearanceAsync);
-        yield return ("音乐长标题在剩余宽度裁切，读数与刷新独立保留", HeaderAsync);
+        yield return ("音乐分区独占一行，下钻后工具栏顶上，读数、乱序、刷新与搜索居中换行", HeaderAsync);
         yield return ("Ctrl+F聚焦已附加且可用的音乐搜索，离页和隐藏时放行", FindAsync);
         yield return ("音乐搜索框复用共用输入补偿，漏送退格按下删除单字或选区", MusicSearchBackspaceAsync);
         yield return ("音乐搜索框原生退格、组字和修饰键不重复补删，离页解除", MusicSearchBackspaceGuardsAsync);
@@ -46,18 +46,23 @@ internal static class MusicPagingTests
 
     private static Task HeaderAsync()
     {
-        var title = Named(ReadPage(), "MusicTitle");
-        var grid = title.Parent!;
-        Require(grid.Name.LocalName == "Grid" && Definitions(grid, "Column") == "Auto,*,Auto"
-            && (string?)title.Attribute("Grid.Column") == "1",
-            "长标题必须按剩余列宽测量，计数按内容宽度保留");
-        Require((string?)title.Attribute("TextTrimming") == "CharacterEllipsis"
-            && (string?)title.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.Title, Mode=OneWay}"
-            && (string?)title.Attribute("AutomationProperties.HeadingLevel") == "Level1", "标题丢失裁切、全文或一级标题语义");
-        Require((string?)Named(new XDocument(new XElement(grid)), "MusicCount").Attribute("Grid.Column") == "2", "计数没有自己的列");
-        Require(grid.Parent!.Name.LocalName == "Grid" && (string?)title.Attribute("Style") == "{StaticResource EgPageTitleStyle}"
-            && !ReadPage().Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐标题没有统一为其他媒体库的单行库名");
-        var search = Named(ReadPage(), "MusicSearch");
+        var page = ReadPage();
+        var tabs = Named(page, "SectionSurface");
+        var toolbar = Named(page, "Toolbar");
+        Require((string?)tabs.Parent!.Attribute("Margin") == "{StaticResource EgLibraryHeaderMargin}"
+            && tabs.Parent.Elements().SequenceEqual([tabs, toolbar])
+            && (string?)tabs.Parent.Attribute("Spacing") == "{StaticResource EgLibraryToolbarGap}", "分区、工具栏顺序或随分区收起的间隔不符");
+        Require(toolbar.Name.LocalName == "WrapRow" && (string?)toolbar.Attribute("CenterRows") == "True"
+            && toolbar.Elements().Select(element => (string?)element.Attribute(Xaml + "Name"))
+                .SequenceEqual(["MusicCount", "AutoShuffleSwitch", "RefreshButton", "MusicSearch"]), "音乐工具栏未居中换行或有额外占位");
+        var count = Named(page, "MusicCount");
+        Require((string?)count.Attribute("Text") == "{x:Bind ViewModel.CountLabel, Mode=OneWay}"
+            && (string?)count.Attribute("FontSize") == "{StaticResource EgCaptionFontSize}"
+            && (string?)count.Attribute("FontWeight") == "SemiBold", "计数没有和其他媒体库共用字号、字重");
+        var refresh = Named(page, "RefreshButton");
+        Require((string?)refresh.Attribute("Style") == "{StaticResource EgLibraryPillStyle}"
+            && (string?)refresh.Attribute("Width") == "32" && (string?)refresh.Attribute("Click") == "OnRefresh", "刷新控件或入口改变");
+        var search = Named(page, "MusicSearch");
         var accelerator = search.Descendants(Presentation + "KeyboardAccelerator").Single();
         Require((string?)accelerator.Attribute("Key") == "F" && (string?)accelerator.Attribute("Modifiers") == "Control"
             && (string?)accelerator.Attribute("Invoked") == "CtrlF_Invoked", "音乐搜索未接原生Ctrl+F");

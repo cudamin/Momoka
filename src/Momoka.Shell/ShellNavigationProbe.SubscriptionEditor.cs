@@ -64,9 +64,11 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(editor);
             Require(editor.Read().SavePath == "/downloads/anime", "选择目录没有写入真实路径");
             var tabs = Get<SelectorBar>(editor, "EditorTabs");
+            RequireSelectorTab(tabs, Get<SelectorBarItem>(editor, "BasicTab"));
             tabs.SelectedItem = Get<SelectorBarItem>(editor, "AdvancedTab");
             Get<TextBox>(editor, "IncludeInput").Text = "WEB-DL";
             await LayoutAsync(editor);
+            RequireSelectorTab(tabs, Get<SelectorBarItem>(editor, "AdvancedTab"));
             await SaveProbeScreenAsync("mp-editor-advanced-1000.png", PopupContaining(dialog));
             await LayoutAtWindowSizeAsync(editor, 520, 900);
             Require(editor.ActualWidth <= _root.ActualWidth && Get<Grid>(editor, "MatchFields").ColumnDefinitions.Count == 1,

@@ -187,26 +187,37 @@ internal sealed partial class ShellNavigationProbe
                 + $"角色强调字={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)}；"
                 + $"日期底框={((markerFrame?.Background is null) ? "无" : "有")}；圆角={markerFrame?.CornerRadius}\n");
 
-            // 同一页面从宽到最小客户区再恢复，侧栏保持打开，观察真实控件的布局而不是窗口宽度常量。
+            // 600 DIP 时侧栏已是覆盖抽屉，七列仍能显示海报。再缩到 440 DIP 验证纯文字卡，最后恢复宽窗。
             var next = Get<Button>(page, "NextMonth");
             var sources = Get<Segmented>(page, "CalendarSources");
             var filters = Get<Segmented>(page, "MediaType");
             var seriesOption = Get<SegmentedItem>(page, "SeriesMedia");
             var aniBtOption = Get<SegmentedItem>(page, "AniBtCalendarSource");
-            foreach (var width in new[] { 1240, 760, 600, 1240 })
+            foreach (var width in new[] { 1240, 760, 600, 440, 1240 })
             {
-                await LayoutAtClientSizeAsync(page, width, width == 600 ? 560 : 760);
+                var height = width <= 600 ? 560 : 760;
+                await LayoutAtClientSizeAsync(page, width, height);
+                Require(Math.Abs(_root.ActualWidth - width) < 2 && Math.Abs(_root.ActualHeight - height) < 2,
+                    $"日历客户区未到达 {width}×{height} DIP，实际 {_root.ActualWidth:0.#}×{_root.ActualHeight:0.#}");
+                if (width <= 600)
+                    Require(sidebar.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal && Math.Abs(page.ActualWidth - width) < 2,
+                        $"{width} DIP 窗口未进入覆盖抽屉布局，侧栏 {sidebar.PaneDisplayMode}，日历宽 {page.ActualWidth:0.#}");
                 RequireCalendarGrid(grid, scroll, first);
                 RequireCalendarControlFits(page, title);
                 RequireCalendarControlFits(page, next);
                 RequireCalendarControlFits(page, sources);
                 RequireCalendarControlFits(page, filters);
+                RequireSegmentedTabs(sources, 0);
+                RequireSegmentedTabs(filters, 0);
                 Require(Get<TextBlock>(seriesCard, "EventTitle").ActualWidth > 0 &&
                     ReferenceEquals(seriesCard, CalendarCards(crowdedDay).First()), "缩放没有保留实际卡片或标题被挤没");
                 var compact = seriesCard.ActualWidth < MoviePilotCalendarLayout.TextOnlyCardWidth;
                 var expectedVisibility = compact ? Visibility.Collapsed : Visibility.Visible;
                 var posterVisibility = Get<Border>(seriesCard, "PosterFrame").Visibility;
-                Require((width != 600 || compact) && posterVisibility == expectedVisibility && library.Visibility == expectedVisibility
+                if (width is 600 or 440)
+                    Require(compact == (width == 440),
+                        $"{width} DIP 窗口的卡宽 {seriesCard.ActualWidth:0.0} 未落在纯文字阈值 {MoviePilotCalendarLayout.TextOnlyCardWidth} 的预期一侧");
+                Require(posterVisibility == expectedVisibility && library.Visibility == expectedVisibility
                     && AutomationProperties.GetName(seriesCard).Contains("1/1", StringComparison.Ordinal),
                     $"{width} DIP 窗口，卡宽 {seriesCard.ActualWidth:0.0}，海报 {posterVisibility}，入库 {library.Visibility}：极窄布局或完整可访问名称错误");
                 if (width != 1240) await SaveProbeScreenAsync($"calendar-{width}-screen.png");
@@ -218,6 +229,8 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 RequireCalendarGrid(grid, scroll, first);
                 var actualTheme = ThemeHost.Current;
+                RequireSegmentedTabs(sources, 0);
+                RequireSegmentedTabs(filters, 0);
                 if (!new AccessibilitySettings().HighContrast)
                     Require(title.Foreground is SolidColorBrush color && color.Color == ThemeHost.ToColor(actualTheme.Colors.Text),
                         $"日历月份的文字未跟随 {actualTheme.Id} 主题");
@@ -243,12 +256,18 @@ internal sealed partial class ShellNavigationProbe
             SelectCalendarOption(filters, seriesOption);
             await UntilAsync(() => ReferenceEquals(filters.SelectedItem, seriesOption) && CalendarCards(grid).Count() == 1);
             Require(moviePilot.CalendarReads == 1, "电影/剧集筛选重新读取了日历");
+            await LayoutAsync(page);
+            RequireSegmentedTabs(filters, 2);
+            await SaveProbeScreenAsync("calendar-series-screen.png");
             SelectCalendarOption(filters, Get<SegmentedItem>(page, "AllMedia"));
             await UntilAsync(() => CalendarCards(grid).Count() == 6);
             SelectCalendarOption(sources, aniBtOption);
             await UntilAsync(() => ReferenceEquals(sources.SelectedItem, aniBtOption) && !page.ViewModel.Busy && CalendarCards(grid).Count() == 1);
             Require(Get<TextBlock>(CalendarCards(grid).Single(), "EventTitle").Text == "匿名 AniBT 首播" && aniBt.Reads > 0,
                 "切换 AniBT 后未展示真实来源的匿名数据");
+            await LayoutAsync(page);
+            RequireSegmentedTabs(sources, 1);
+            RequireSegmentedTabs(filters, 0);
             await SaveProbeScreenAsync("calendar-anibt-screen.png");
             var mpOption = Get<SegmentedItem>(page, "MoviePilotCalendarSource");
             SelectCalendarOption(sources, mpOption);

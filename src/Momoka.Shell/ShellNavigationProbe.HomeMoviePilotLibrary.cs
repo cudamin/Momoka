@@ -112,9 +112,13 @@ internal sealed partial class ShellNavigationProbe
                         Require(Math.Abs(scroll.ViewportWidth
                             - Math.Min(660, Get<HomeBanner>(home, "Banner").ActualWidth - holder.Margin.Left - holder.Margin.Right)) < 1,
                             "订阅入口所在的轮播媒体库没有收窄到三库宽度");
-                    foreach (var entry in navigation)
+                    // 760 DIP 的轮播视口只能放下一张完整的库卡。逐张聚焦，最后停在即将打开的电影卡。
+                    foreach (var entry in navigation.AsEnumerable().Reverse())
                     {
+                        strip.FocusOn(home.ViewModel.LibraryShelf.Cards.IndexOf(entry));
+                        await LayoutAsync(strip);
                         var poster = Descendants(strip).OfType<PosterCard>().Single(poster => ReferenceEquals(poster.Card, entry));
+                        await UntilAsync(() => Bounds(poster, strip) is { Left: >= -1 } box && box.Right <= strip.ActualWidth + 1);
                         var rect = Bounds(poster, strip);
                         var sample = $"{placement} {width} {entry.Item.Id} initial={initial:F1} offset={scroll.HorizontalOffset:F1}"
                             + $" max={scroll.ScrollableWidth:F1} width={strip.ActualWidth:F1} left={rect.Left:F1} right={rect.Right:F1}";
@@ -135,7 +139,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
             Require(shell.CurrentTag == HomeLayout.MoviePilotMovies
-                && Get<TextBlock>(page, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
+                && Get<TextBlock>(shell, "AppTitleLabel").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
                 "首页电影订阅卡没有落到电影分类页");
             RequireSubscriptionDetail(page);
             var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
@@ -145,6 +149,9 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-library-all-screen.png");
             Call(shell, "GoBack");
             await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+            Require(appTitle.Text == "Momoka" && AutomationProperties.GetHeadingLevel(appTitle) == AutomationHeadingLevel.None,
+                "退出订阅库后标题栏没有恢复应用名或仍标为一级标题");
             home = (HomePage)shell.Pages.Content;
             await UntilAsync(() => home.ViewModel.LibraryShelf?.Cards.Count(card => card.IsNavigation) == 2);
             fixture.Settings.MoviePilot.Enabled = false;

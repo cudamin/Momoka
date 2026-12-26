@@ -17,7 +17,10 @@ internal static class HomeLibraryCoverStaticTests
             var bounds = check.IndexOf("Bounds(poster, strip)", StringComparison.Ordinal);
             Assert.True(focus >= 0 && settled > focus && bounds > settled);
             Assert.Contains("await UntilAsync(", check[focus..settled]);
-            Assert.Contains("foreach (var entry in navigation)", check);
+            Assert.Contains("foreach (var entry in navigation.AsEnumerable().Reverse())", check);
+            var target = check.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf.Cards.IndexOf(entry))", StringComparison.Ordinal);
+            Assert.True(target > settled && bounds > target);
+            Assert.Contains("await UntilAsync(", check[target..bounds]);
             Assert.Contains("ReferenceEquals(poster.Card, entry)", check);
             Assert.Contains("rect.Left >= -1", check);
             Assert.Contains("rect.Right <= strip.ActualWidth + 1", check);

@@ -881,13 +881,13 @@ internal static class AcrylicControlsTests
         Test("卡片亚克力：媒体库分类胶囊、搜索来源栏和飞牛筛选复用设置卡片刷子", () =>
         {
             var page = Read("Views/LibraryPage.xaml");
+            Assert.Equal("{StaticResource EgPageTabTrackStyle}", (string?)Named(page, "LibrarySectionsSurface").Attribute("Style"));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
-                (string?)Named(page, "LibrarySectionsSurface").Attribute("Background"));
+                Setter(Resource(Read("Theme/Styles.xaml").Root!, "EgPageTabTrackStyle"), "Background"));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
                 (string?)Named(page, "FnNasFilterPanel").Attribute("Background"));
-            var style = Named(page, "SourceTabs").Elements()
-                .Single(element => element.Name.LocalName == "SearchSourceTabs.Style")
-                .Elements().Single(element => element.Name.LocalName == "Style");
+            Assert.Equal("{StaticResource EgSegmentedTabsStyle}", (string?)Named(page, "SourceTabs").Attribute("Style"));
+            var style = Resource(Read("Theme/SegmentedTabs.xaml").Root!, "EgSegmentedTabsStyle");
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(style, "Background"));
             Assert.Equal("{StaticResource EgSegmentedTrackCornerRadius}", Setter(style, "CornerRadius"));
         });

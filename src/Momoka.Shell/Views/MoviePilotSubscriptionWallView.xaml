@@ -40,90 +40,87 @@
         </Style>
     </UserControl.Resources>
     <StackPanel Spacing="{StaticResource EgSpaceM}">
-        <!--
-          工具栏：网页端订阅页头部那三个图标（筛选／拖拽排序／批量），从左往右排在原来那排药丸的位置。
-          筛选浮层里放的是网页端同一块面板：名称搜索＋状态列表＋排序列表；选状态收起面板，选排序不收起。
-          维护与刷新是本地独有的管理入口（网页端没有），摆在同一行右端，不混进那三个图标里。
-        -->
-        <Grid ColumnSpacing="{StaticResource EgSpaceS}">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" HorizontalAlignment="Left">
-                <Button x:Uid="MoviePilotSubscriptionWallView_WallFilterButton" x:Name="WallFilterButton" Style="{StaticResource EgIconButtonStyle}"
-                    AutomationProperties.Name="筛选订阅" ToolTipService.ToolTip="筛选订阅">
-                    <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgSubheadFontSize}"
-                        Foreground="{x:Bind FilterTone(ViewModel.WallFilter, ViewModel.WallKeyword), Mode=OneWay}" />
-                    <Button.Flyout>
-                        <Flyout x:Name="WallFilterFlyout" Placement="BottomEdgeAlignedLeft"
-                            FlyoutPresenterStyle="{StaticResource WallMenuSurfaceStyle}" Opening="OnFilterFlyoutOpening">
-                            <StackPanel Width="264">
-                                <!-- 名称：网页端那颗带放大镜、可清空的外框输入框。 -->
-                                <Grid Margin="12,12,12,10">
-                                    <TextBox x:Uid="MoviePilotSubscriptionWallView_WallKeywordBox" x:Name="WallKeywordBox" Style="{StaticResource EgTextBoxStyle}" Height="36"
-                                        Padding="30,0,30,0" PlaceholderText="名称"
-                                        Text="{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgCaptionFontSize}"
-                                        Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                        IsHitTestVisible="False" Foreground="{ThemeResource EgTextDimBrush}" />
-                                    <Button x:Uid="MoviePilotSubscriptionWallView_WallKeywordClear" x:Name="WallKeywordClear" Style="{StaticResource EgIconButtonStyle}"
-                                        Width="24" Height="24" HorizontalAlignment="Right" Margin="0,0,4,0"
-                                        Click="OnClearKeyword" Visibility="{x:Bind KeywordClearVisibility(ViewModel.WallKeyword), Mode=OneWay}"
-                                        AutomationProperties.Name="清除名称筛选" ToolTipService.ToolTip="清除">
-                                        <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}"
-                                            Foreground="{ThemeResource EgTextDimBrush}" />
-                                    </Button>
-                                </Grid>
-                                <Border Style="{StaticResource EgRuleStyle}" />
-                                <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization1" Text="状态" Style="{StaticResource WallMenuHeadingStyle}" />
-                                <StackPanel x:Name="WallFilterOptions" Margin="6,0,6,8" Spacing="2" />
-                                <Border Style="{StaticResource EgRuleStyle}" />
-                                <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization2" Text="排序" Style="{StaticResource WallMenuHeadingStyle}" />
-                                <StackPanel x:Name="WallSortOptions" Margin="6,0,6,10" Spacing="2" />
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button x:Uid="MoviePilotSubscriptionWallView_WallSortModeButton" x:Name="WallSortModeButton" Style="{StaticResource EgIconButtonStyle}" Click="OnToggleSortMode"
-                    Visibility="{x:Bind ViewModel.WallSortModeVisibility, Mode=OneWay}"
-                    AutomationProperties.Name="拖拽排序" ToolTipService.ToolTip="拖拽排序">
-                    <FontIcon Glyph="&#xE8CB;" FontSize="{StaticResource EgSubheadFontSize}"
-                        Foreground="{x:Bind SortModeTone(ViewModel.WallSortMode), Mode=OneWay}" />
-                </Button>
-                <Button x:Uid="MoviePilotSubscriptionWallView_WallBatchButton" x:Name="WallBatchButton" Style="{StaticResource EgIconButtonStyle}" Click="OnToggleBatchMode"
-                    AutomationProperties.Name="批量操作" ToolTipService.ToolTip="批量操作">
-                    <FontIcon Glyph="&#xE762;" FontSize="{StaticResource EgSubheadFontSize}"
-                        Foreground="{x:Bind BatchModeTone(ViewModel.WallBatchMode), Mode=OneWay}" />
-                </Button>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" HorizontalAlignment="Right">
-                <Button x:Uid="MoviePilotSubscriptionWallView_WallRefresh" x:Name="WallRefresh" Style="{StaticResource EgIconButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}"
-                    AutomationProperties.Name="刷新订阅" ToolTipService.ToolTip="刷新订阅">
-                    <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" />
-                </Button>
-                <!-- 维护键用扳手（E90F）而不是「⋯」：卡片右上角那颗「⋯」是订阅管理，同屏两个 ⋯ 会混。 -->
-                <Button x:Uid="MoviePilotSubscriptionWallView_WallMaintenanceButton" x:Name="WallMaintenanceButton" Style="{StaticResource EgIconButtonStyle}"
-                    Visibility="{x:Bind ViewModel.WallMaintainVisibility, Mode=OneWay}"
-                    AutomationProperties.Name="订阅维护" ToolTipService.ToolTip="订阅维护">
-                    <FontIcon Glyph="&#xE90F;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" />
-                    <Button.Flyout>
-                        <MenuFlyout x:Name="WallMaintenanceMenu" MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallSearchAll" x:Name="WallSearchAll" Text="搜索当前媒体类型订阅" Click="OnSearchAll"
-                                IsEnabled="{x:Bind NotBusy(ViewModel.WallSearchBusy), Mode=OneWay}">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshResources" x:Name="WallRefreshResources" Text="刷新订阅资源" Click="OnRefreshResources"
-                                Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
-                                IsEnabled="{x:Bind NotBusy(ViewModel.WallRefreshBusy), Mode=OneWay}">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshMetadata" x:Name="WallRefreshMetadata" Text="更新订阅元数据" Click="OnRefreshMetadata"
-                                Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
-                                IsEnabled="{x:Bind NotBusy(ViewModel.WallMetadataBusy), Mode=OneWay}">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
-                </Button>
-            </StackPanel>
-        </Grid>
+        <!-- 筛选、拖拽排序、批量、刷新和维护共用一排，权限收起部分操作后仍居中。 -->
+        <local:WrapRow Spacing="8" RowSpacing="8" CenterRows="True">
+            <Button x:Uid="MoviePilotSubscriptionWallView_WallFilterButton" x:Name="WallFilterButton"
+                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
+                AutomationProperties.Name="筛选订阅" ToolTipService.ToolTip="筛选订阅">
+                <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgBodyFontSize}"
+                    Foreground="{x:Bind FilterTone(ViewModel.WallFilter, ViewModel.WallKeyword), Mode=OneWay}" />
+                <Button.Flyout>
+                    <Flyout x:Name="WallFilterFlyout" Placement="BottomEdgeAlignedLeft"
+                        FlyoutPresenterStyle="{StaticResource WallMenuSurfaceStyle}" Opening="OnFilterFlyoutOpening">
+                        <StackPanel Width="264">
+                            <!-- 名称：网页端那颗带放大镜、可清空的外框输入框。 -->
+                            <Grid Margin="12,12,12,10">
+                                <TextBox x:Uid="MoviePilotSubscriptionWallView_WallKeywordBox" x:Name="WallKeywordBox" Style="{StaticResource EgTextBoxStyle}" Height="36"
+                                    Padding="30,0,30,0" PlaceholderText="名称"
+                                    Text="{x:Bind ViewModel.WallKeyword, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgCaptionFontSize}"
+                                    Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    IsHitTestVisible="False" Foreground="{ThemeResource EgTextDimBrush}" />
+                                <Button x:Uid="MoviePilotSubscriptionWallView_WallKeywordClear" x:Name="WallKeywordClear" Style="{StaticResource EgIconButtonStyle}"
+                                    Width="24" Height="24" HorizontalAlignment="Right" Margin="0,0,4,0"
+                                    Click="OnClearKeyword" Visibility="{x:Bind KeywordClearVisibility(ViewModel.WallKeyword), Mode=OneWay}"
+                                    AutomationProperties.Name="清除名称筛选" ToolTipService.ToolTip="清除">
+                                    <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}"
+                                        Foreground="{ThemeResource EgTextDimBrush}" />
+                                </Button>
+                            </Grid>
+                            <Border Style="{StaticResource EgRuleStyle}" />
+                            <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization1" Text="状态" Style="{StaticResource WallMenuHeadingStyle}" />
+                            <StackPanel x:Name="WallFilterOptions" Margin="6,0,6,8" Spacing="2" />
+                            <Border Style="{StaticResource EgRuleStyle}" />
+                            <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization2" Text="排序" Style="{StaticResource WallMenuHeadingStyle}" />
+                            <StackPanel x:Name="WallSortOptions" Margin="6,0,6,10" Spacing="2" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button x:Uid="MoviePilotSubscriptionWallView_WallSortModeButton" x:Name="WallSortModeButton"
+                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center" Click="OnToggleSortMode"
+                Visibility="{x:Bind ViewModel.WallSortModeVisibility, Mode=OneWay}"
+                AutomationProperties.Name="拖拽排序" ToolTipService.ToolTip="拖拽排序">
+                <FontIcon Glyph="&#xE8CB;" FontSize="{StaticResource EgBodyFontSize}"
+                    Foreground="{x:Bind SortModeTone(ViewModel.WallSortMode), Mode=OneWay}" />
+            </Button>
+            <Button x:Uid="MoviePilotSubscriptionWallView_WallBatchButton" x:Name="WallBatchButton"
+                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center" Click="OnToggleBatchMode"
+                AutomationProperties.Name="批量操作" ToolTipService.ToolTip="批量操作">
+                <FontIcon Glyph="&#xE762;" FontSize="{StaticResource EgBodyFontSize}"
+                    Foreground="{x:Bind BatchModeTone(ViewModel.WallBatchMode), Mode=OneWay}" />
+            </Button>
+            <Button x:Uid="MoviePilotSubscriptionWallView_WallRefresh" x:Name="WallRefresh"
+                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}"
+                AutomationProperties.Name="刷新订阅" ToolTipService.ToolTip="刷新订阅">
+                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgTextBrush}" />
+            </Button>
+            <!-- 维护键用扳手（E90F）而不是「⋯」：卡片右上角那颗「⋯」是订阅管理，同屏两个 ⋯ 会混。 -->
+            <Button x:Uid="MoviePilotSubscriptionWallView_WallMaintenanceButton" x:Name="WallMaintenanceButton"
+                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
+                Visibility="{x:Bind ViewModel.WallMaintainVisibility, Mode=OneWay}"
+                AutomationProperties.Name="订阅维护" ToolTipService.ToolTip="订阅维护">
+                <FontIcon Glyph="&#xE90F;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgTextBrush}" />
+                <Button.Flyout>
+                    <MenuFlyout x:Name="WallMaintenanceMenu" MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
+                        <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallSearchAll" x:Name="WallSearchAll" Text="搜索当前媒体类型订阅" Click="OnSearchAll"
+                            IsEnabled="{x:Bind NotBusy(ViewModel.WallSearchBusy), Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshResources" x:Name="WallRefreshResources" Text="刷新订阅资源" Click="OnRefreshResources"
+                            Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
+                            IsEnabled="{x:Bind NotBusy(ViewModel.WallRefreshBusy), Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshMetadata" x:Name="WallRefreshMetadata" Text="更新订阅元数据" Click="OnRefreshMetadata"
+                            Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
+                            IsEnabled="{x:Bind NotBusy(ViewModel.WallMetadataBusy), Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </local:WrapRow>
 
         <!-- 批量操作横幅：摘要＋提示＋选择全部／批量启用／暂停／删除＋退出。 -->
         <Border Visibility="{x:Bind ViewModel.WallBatchBannerVisibility, Mode=OneWay}"

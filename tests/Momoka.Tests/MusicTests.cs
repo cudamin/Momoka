@@ -110,13 +110,33 @@ internal static class MusicTests
             Assert.Equal("Left", (string?)Named("SeekSlider").Attribute("HorizontalAlignment"));
             foreach (var name in new[] { "PreviousButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton" })
                 Assert.Equal("PathIcon", Named(name).Elements().Single().Name.LocalName);
-            var musicPage = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml"));
-            Assert.False(musicPage.Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐页不再重复一行眉标");
-            var title = musicPage.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "MusicTitle");
-            Assert.Equal("{StaticResource EgPageTitleStyle}", (string?)title.Attribute("Style"));
-            Assert.Equal("Grid", title.Parent!.Parent!.Name.LocalName);
             var code = File.ReadAllText(Path.ChangeExtension(path, ".xaml.cs"));
             Assert.False(code.Contains("ShuffleButton.Opacity", StringComparison.Ordinal), "随机应使用原生选中状态");
+        });
+        Test("音乐库：分区与搜索共用页签外观，页内不重复标题和图标", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "MusicTitle"
+                || (string?)element.Attribute("Text") is "音乐库" or "{x:Bind ViewModel.Title, Mode=OneWay}"));
+            var surface = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SectionSurface");
+            Assert.Equal("{StaticResource EgPageTabTrackStyle}", (string?)surface.Attribute("Style"));
+            Assert.Equal("{x:Bind ViewModel.TabsVisibility, Mode=OneWay}", (string?)surface.Attribute("Visibility"));
+            Assert.False(surface.Parent!.Descendants().Any(element => element.Name.LocalName == "Path"));
+            var tabs = surface.Elements().Single();
+            Assert.Equal("WrapRow", tabs.Name.LocalName);
+            Assert.Equal("True", (string?)tabs.Attribute("CenterRows"));
+            Assert.Equal("0", (string?)tabs.Attribute("Spacing"));
+            Assert.Equal("4", (string?)tabs.Attribute("RowSpacing"));
+            Assert.Equal(5, tabs.Elements().Count());
+            foreach (var tab in tabs.Elements())
+            {
+                Assert.Equal("ToggleButton", tab.Name.LocalName);
+                Assert.Equal("{StaticResource EgPageTabStyle}", (string?)tab.Attribute("Style"));
+                Assert.Equal("OnSectionClick", (string?)tab.Attribute("Click"));
+            }
+            Assert.False(page.Descendants().Attributes(x + "Key").Any(key => key.Value == "MusicTabStyle"
+                || key.Value.StartsWith("ToggleButton", StringComparison.Ordinal)), "音乐页不应自行覆盖页签状态");
         });
         Test("音乐音量：播放栏与整页共用一行静音、原生音量条和百分比", () =>
         {

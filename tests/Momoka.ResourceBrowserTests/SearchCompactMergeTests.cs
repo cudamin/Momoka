@@ -202,17 +202,16 @@ internal static class SearchCompactMergeTests
         });
 
         Test("搜索胶囊：外卡不绘制也不占内边距", () =>
-            CheckSearchCapsules(Load(sourceRoot, "LibraryPage.xaml")));
+            CheckSearchCapsules(Load(sourceRoot, "LibraryPage.xaml"), LoadSegmentedTabs(sourceRoot)));
 
         Test("搜索胶囊：更紧凑的卡片保留标准字号与原搜索框尺寸", () =>
-            CheckSourceTabSize(Load(sourceRoot, "LibraryPage.xaml")));
+            CheckSourceTabSize(LoadSegmentedTabs(sourceRoot), LoadStyles(sourceRoot)));
 
         Test("搜索胶囊：尺寸契约拒绝恢复旧高度", () =>
         {
-            var xml = Load(sourceRoot, "LibraryPage.xaml");
-            Named(xml, "SourceTabs").Descendants().Single(node => node.Name.LocalName == "Setter"
-                && node.Attribute("Property")?.Value == "Height").SetAttributeValue("Value", "28");
-            Assert.Throws<AssertionException>(() => CheckSourceTabSize(xml));
+            var styles = LoadStyles(sourceRoot);
+            styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabHeight").Value = "28";
+            Assert.Throws<AssertionException>(() => CheckSourceTabSize(LoadSegmentedTabs(sourceRoot), styles));
         });
 
         Test("搜索胶囊：保留原生模板与五个稳定来源入口", () =>
@@ -225,28 +224,34 @@ internal static class SearchCompactMergeTests
                 string.Join('|', items.Select(item => item.Elements().Single().Attribute("Text")?.Value)));
             Assert.True(items.All(item => item.Attribute("AutomationProperties.Name") is not null));
             Assert.True(items.All(item => item.Elements().Single().Attribute("TextWrapping")?.Value == "NoWrap"));
-            Assert.True(tabs.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedStyle}"));
-            Assert.True(tabs.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
-            Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"),
+            Assert.Equal("{StaticResource EgSegmentedTabsStyle}", tabs.Attribute("Style")?.Value);
+            Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", tabs.Attribute("ItemContainerStyle")?.Value);
+            var styles = LoadSegmentedTabs(sourceRoot);
+            Assert.True(styles.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedStyle}"));
+            Assert.True(styles.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
+            Assert.False(tabs.Descendants().Concat(styles.Descendants()).Any(node => node.Name.LocalName == "ControlTemplate"),
                 "来源胶囊不应替换框架的单选、键盘和辅助功能模板");
             // Toolkit 的默认主题字典若与覆盖项同级，运行时会取回实心强调色。
             var dictionaries = Named(xml, "SearchForm").Elements().Single(node => node.Name.LocalName == "Grid.Resources");
-            Assert.Equal(2, dictionaries.Descendants().Count(node =>
+            Assert.Equal("ms-appx:///Theme/SegmentedTabs.xaml", dictionaries.Elements().Single().Attribute("Source")?.Value);
+            Assert.Equal(2, styles.Descendants().Count(node =>
                 node.Attribute("Source")?.Value.Contains("CommunityToolkit.WinUI.Controls.Segmented/", StringComparison.Ordinal) == true));
-            Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
-            var dark = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
-                .Single(node => (string?)node.Attribute(Xaml + "Key") == "Dark");
-            var light = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
-                .Single(node => (string?)node.Attribute(Xaml + "Key") == "Light");
-            foreach (var dict in new[] { dark, light })
+            var resources = tabs.Elements().Single(node => node.Name.LocalName == "SearchSourceTabs.Resources");
+            Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
+            var colors = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/SegmentedTabColors.xaml"));
+            Assert.False(colors.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
+            foreach (var theme in new[] { "Dark", "Light" })
             {
-                Assert.Equal("EgAccentSoftBrush", dict.Elements().Single(node =>
-                    node.Attribute(Xaml + "Key")?.Value == "ButtonItemBackgroundSelected").Attribute("ResourceKey")?.Value);
+                var dict = colors.Descendants().Single(node => (string?)node.Attribute(Xaml + "Key") == theme);
+                string? Role(string key) => dict.Elements().Single(node => node.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value;
+                Assert.Equal("EgTextDimBrush", Role("ButtonItemForeground"));
                 foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed" })
-                    Assert.Equal("AccentTextFillColorPrimaryBrush", dict.Elements().Single(node =>
-                        node.Attribute(Xaml + "Key")?.Value == "ButtonItemForeground" + state).Attribute("ResourceKey")?.Value);
+                {
+                    Assert.Equal("EgPageTabSelectedBackground", Role("ButtonItemBackground" + state));
+                    Assert.Equal("EgPageTabSelectedForeground", Role("ButtonItemForeground" + state));
+                }
             }
-            Assert.NotNull(tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
+            Assert.NotNull(colors.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
         });
 
@@ -276,16 +281,16 @@ internal static class SearchCompactMergeTests
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
             Named(xml, "SearchSurface").SetAttributeValue("Background", "{ThemeResource EgSurfaceBrush}");
-            Assert.Throws<AssertionException>(() => CheckSearchCapsules(xml));
+            Assert.Throws<AssertionException>(() => CheckSearchCapsules(xml, LoadSegmentedTabs(sourceRoot)));
         });
 
         Test("搜索胶囊：契约拒绝方形来源栏", () =>
         {
-            var xml = Load(sourceRoot, "LibraryPage.xaml");
-            Named(xml, "SourceTabs").Descendants().Single(node => node.Name.LocalName == "Setter"
+            var styles = LoadSegmentedTabs(sourceRoot);
+            styles.Descendants().Single(node => node.Name.LocalName == "Setter"
                 && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedTrackCornerRadius}")
                 .SetAttributeValue("Value", "0");
-            Assert.Throws<AssertionException>(() => CheckSearchCapsules(xml));
+            Assert.Throws<AssertionException>(() => CheckSearchCapsules(Load(sourceRoot, "LibraryPage.xaml"), styles));
         });
 
         Test("搜索合并：焦点契约拒绝误恢复强调色", () =>
@@ -416,6 +421,9 @@ internal static class SearchCompactMergeTests
     private static XDocument LoadStyles(string root) =>
         XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Theme/Styles.xaml"));
 
+    private static XDocument LoadSegmentedTabs(string root) =>
+        XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Theme/SegmentedTabs.xaml"));
+
     private static XElement Named(XDocument xml, string name) =>
         xml.Descendants().Single(node => node.Attribute(Xaml + "Name")?.Value == name);
 
@@ -456,7 +464,7 @@ internal static class SearchCompactMergeTests
         Assert.False(style.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"));
     }
 
-    private static void CheckSearchCapsules(XDocument xml)
+    private static void CheckSearchCapsules(XDocument xml, XDocument tabs)
     {
         var surface = Named(xml, "SearchSurface");
         Assert.Equal("0", surface.Attribute("Padding")?.Value);
@@ -465,7 +473,6 @@ internal static class SearchCompactMergeTests
         var input = Named(xml, "SearchInput");
         Assert.Equal("40", input.Attribute("MinHeight")?.Value);
         Assert.Equal("{StaticResource EgSearchCornerRadius}", input.Attribute("CornerRadius")?.Value);
-        var tabs = Named(xml, "SourceTabs");
         Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"
             && node.Attribute("Property")?.Value == "CornerRadius" && node.Attribute("Value")?.Value == "{StaticResource EgSegmentedTrackCornerRadius}"));
         Assert.True(tabs.Descendants().Any(node => node.Name.LocalName == "Setter"
@@ -487,17 +494,18 @@ internal static class SearchCompactMergeTests
         Assert.Null(Named(xml, "SourceTabs").Attribute("Grid.ColumnSpan"));
     }
 
-    private static void CheckSourceTabSize(XDocument xml)
+    private static void CheckSourceTabSize(XDocument tabs, XDocument styles)
     {
-        var style = Named(xml, "SourceTabs").Elements().Single(node =>
-            node.Name.LocalName == "SearchSourceTabs.ItemContainerStyle");
+        var style = tabs.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgSegmentedTabItemStyle");
         string? Setter(string property) => style.Descendants().Single(node => node.Name.LocalName == "Setter"
             && node.Attribute("Property")?.Value == property).Attribute("Value")?.Value;
-        Assert.Equal("24", Setter("MinHeight"));
-        Assert.Equal("24", Setter("Height"));
-        Assert.Equal("8,2", Setter("Padding"));
+        Assert.Equal("{StaticResource EgPageTabHeight}", Setter("MinHeight"));
+        Assert.Equal("{StaticResource EgPageTabHeight}", Setter("Height"));
+        Assert.Equal("{StaticResource EgPageTabPadding}", Setter("Padding"));
         Assert.Equal("{StaticResource EgCaptionFontSize}", Setter("FontSize"));
-        Assert.Equal("40", Named(xml, "SearchInput").Attribute("MinHeight")?.Value);
+        Assert.Equal("SemiBold", Setter("FontWeight"));
+        Assert.Equal("24", styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabHeight").Value);
+        Assert.Equal("8,2", styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == "EgPageTabPadding").Value);
     }
 
     private static void CheckSubscriptionPanel(XDocument xml)

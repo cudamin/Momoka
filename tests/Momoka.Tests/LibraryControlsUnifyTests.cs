@@ -14,6 +14,90 @@ internal static class LibraryControlsUnifyTests
 
     public static void Register()
     {
+        Test("文字切页与搜索来源同款，所有页面共用轨道、选项尺寸和选中颜色", () =>
+        {
+            var styles = Theme("Styles");
+            foreach (var (key, value) in new[] { ("EgPageTabTrackPadding", "4"), ("EgPageTabHeight", "24"),
+                ("EgPageTabPadding", "8,2"), ("EgLibraryHeaderMargin", "20,32,20,0"), ("EgLibraryToolbarGap", "12") })
+                Assert.Equal(value, styles.Root!.Elements().Single(item => item.Attribute(Xaml + "Key")?.Value == key).Value, key);
+
+            foreach (var (file, key) in new[] { (styles, "EgPageTabTrackStyle"), (styles, "EgPageSelectorStyle"),
+                (Theme("SegmentedTabs"), "EgSegmentedTabsStyle") })
+            {
+                var track = Setters(Style(file, key));
+                Assert.Equal("{StaticResource EgPageTabTrackPadding}", track["Padding"], key);
+                Assert.Equal("{StaticResource EgSegmentedTrackCornerRadius}", track["CornerRadius"], key);
+                Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", track["Background"], key);
+            }
+            foreach (var (file, key) in new[] { (styles, "EgPageTabItemBaseStyle"), (Theme("SegmentedTabs"), "EgSegmentedTabItemStyle") })
+            {
+                var tab = Setters(Style(file, key));
+                Assert.Equal("{StaticResource EgPageTabHeight}", tab["Height"], key);
+                Assert.Equal("{StaticResource EgPageTabPadding}", tab["Padding"], key);
+                Assert.Equal("{StaticResource EgSegmentedItemCornerRadius}", tab["CornerRadius"], key);
+                Assert.Equal("{StaticResource EgCaptionFontSize}", tab["FontSize"], key);
+                Assert.Equal("SemiBold", tab["FontWeight"], key);
+            }
+            foreach (var key in new[] { "EgPageTabStyle", "EgPageSelectorItemStyle" })
+            {
+                var style = Style(styles, key);
+                Assert.Equal("{StaticResource EgPageTabItemBaseStyle}", style.Attribute("BasedOn")?.Value);
+                Assert.Contains("{ThemeResource EgPageTabSelectedBackground}", style.ToString());
+                Assert.Contains("{ThemeResource EgPageTabSelectedForeground}", style.ToString());
+            }
+            Assert.Null(Style(styles, "EgPageSelectorStyle").Attribute("BasedOn"), "默认 SelectorBar 模板由系统提供，不能从应用字典读取 SDK 私有键");
+            foreach (var (control, key) in new[] { ("SelectorBar", "EgPageSelectorStyle"), ("SelectorBarItem", "EgPageSelectorItemStyle") })
+            {
+                var implicitStyle = styles.Root!.Elements().Single(item => item.Attribute("TargetType")?.Value == control
+                    && item.Attribute(Xaml + "Key") is null);
+                Assert.Equal("{StaticResource " + key + "}", implicitStyle.Attribute("BasedOn")?.Value, control);
+            }
+            foreach (var mode in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var palette = Theme("Palette").Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == mode);
+                string? Role(string key) => palette.Elements().Single(element => element.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value;
+                Assert.Equal(mode == "HighContrast" ? "EgAccentBrush" : "EgAccentSoftBrush", Role("EgPageTabSelectedBackground"));
+                Assert.Equal(mode == "HighContrast" ? "EgTextOnAccentBrush" : "AccentTextFillColorPrimaryBrush", Role("EgPageTabSelectedForeground"));
+            }
+        });
+
+        Test("页签接线覆盖媒体库、音乐、订阅、管理剧集及全部文字分段栏，禁止页面单独改样式", () =>
+        {
+            foreach (var dialog in new[] { "FnNasManageEpisodesDialog", "FnNasLibraryFilesDialog" })
+                Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", Named(View(dialog), "ConfirmPanel").Attribute("CornerRadius")?.Value, dialog);
+            foreach (var (view, name, count) in new[] { ("LibraryPage", "LibrarySectionsSurface", 0),
+                ("MusicLibraryPage", "SectionSurface", 5), ("MoviePilotSubscriptionsPage", "TabSurface", 4),
+                ("FnNasManageEpisodesDialog", "EpisodeTabs", 4) })
+            {
+                var track = Named(View(view), name);
+                Assert.Equal("{StaticResource EgPageTabTrackStyle}", track.Attribute("Style")?.Value, view);
+                var buttons = track.Descendants().Where(element => element.Name.LocalName == "ToggleButton").ToArray();
+                Assert.Equal(count, buttons.Length, view);
+                foreach (var button in buttons) Assert.Equal("{StaticResource EgPageTabStyle}", button.Attribute("Style")?.Value, view);
+            }
+            var library = File.ReadAllText(Path.Combine(Root(), "src/Momoka.Shell/Views/LibraryPage.xaml.cs"));
+            Assert.Contains("Resources[\"EgPageTabStyle\"]", library);
+            Assert.DoesNotContain("ToggleButtonBackgroundChecked", library);
+            foreach (var path in SourceFiles("*.xaml").Where(path => Path.GetFileName(Path.GetDirectoryName(path)) == "Views"))
+            {
+                foreach (var element in XDocument.Load(path).Descendants())
+                {
+                    var name = element.Attribute(Xaml + "Name")?.Value;
+                    if (element.Name.LocalName is "SearchSourceTabs" or "Segmented" && name != "SeasonModes")
+                    {
+                        Assert.Equal("{StaticResource EgSegmentedTabsStyle}", element.Attribute("Style")?.Value, path);
+                        Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", element.Attribute("ItemContainerStyle")?.Value, path);
+                        Assert.True(element.Descendants().Any(item => item.Attribute("Source")?.Value == "ms-appx:///Theme/SegmentedTabColors.xaml"), path);
+                    }
+                    if (element.Name.LocalName is "SelectorBar" or "SelectorBarItem")
+                        Assert.Null(element.Attribute("Style"), path + " 应使用共享的隐式样式");
+                }
+            }
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md"));
+            foreach (var key in new[] { "EgPageTabStyle", "EgPageSelectorStyle", "EgSegmentedTabsStyle", "EgLibraryHeaderMargin" })
+                Assert.Contains(key, guide);
+        });
+
         Test("媒体库共享角色：菜单外壳、筛选胶囊、面板正文节奏都收在 Styles.xaml", () =>
         {
             var styles = Theme("Styles");

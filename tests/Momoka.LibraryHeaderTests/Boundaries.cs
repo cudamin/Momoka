@@ -63,6 +63,9 @@ namespace Microsoft.UI.Xaml
         public Dictionary<string, object> Resources { get; } = new()
         {
             ["EgPageMargin"] = new Thickness(32, 28, 32, 28),
+            ["EgPageTabPadding"] = new Thickness(8, 2, 8, 2),
+            ["EgLibraryHeaderMargin"] = new Thickness(20, 32, 20, 0),
+            ["EgLibraryToolbarGap"] = 12d,
             ["EgSectionTitleStyle"] = new Style("EgSectionTitleStyle"),
             ["EgPageTitleStyle"] = new Style("EgPageTitleStyle"),
             ["EgSegmentedTrackCornerRadius"] = new CornerRadius(16, 16, 16, 16)

@@ -91,6 +91,24 @@ internal static class StartupArgsTests
             Assert.Contains("-Section settings-scroll -Strict -CopyScreenshots", guide);
             Assert.Contains("performance-settings-scroll.json", guide);
         });
+        Test("统一页签探针：复用各库、日历和弹幕控件，拒绝真实播放和错误分区", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "PAGE-TABS,page-tabs", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([ShellProbeSections.PageTabs]));
+            Assert.False(ShellProbeSections.AllowsPointer(selected));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", "page-tabs,unknown"]));
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var runner = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
+            foreach (var section in new[] { "Library", "Search", "Calendar", "MoviePilot", "AniBt", "FnNasMenu", "Playback" })
+                Assert.Contains("TabSection(ShellProbeSections." + section + ")", runner);
+            Assert.Contains("MusicLibraryShuffleAsync, 60, TabSection(section)", File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.Music.cs")));
+            Assert.Contains("-Section page-tabs -Strict -CopyScreenshots", File.ReadAllText(Path.Combine(root, "docs/开发与验证.md")));
+        });
         Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>
         {
             foreach (var (parent, controls) in new[] { (ShellProbeSections.Library, "library-controls"),

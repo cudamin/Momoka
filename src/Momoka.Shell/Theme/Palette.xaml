@@ -239,6 +239,8 @@
             <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#C46EE7C5" />
             <SolidColorBrush x:Key="AccentFillColorDisabledBrush" Color="#FF2D5450" />
             <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource EgAccentHoverColor}" />
+            <StaticResource x:Key="EgPageTabSelectedBackground" ResourceKey="EgAccentSoftBrush" />
+            <StaticResource x:Key="EgPageTabSelectedForeground" ResourceKey="AccentTextFillColorPrimaryBrush" />
             <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{StaticResource EgAccentHoverColor}" />
             <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{StaticResource EgAccentColor}" />
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource EgTextOnAccentColor}" />
@@ -619,6 +621,8 @@
                  picked to sit on a near-black surface: as accent *text* on white, #FF6EE7C5 lands around
                  2.4:1, which is the unreadable text this dictionary exists to prevent. -->
             <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource EgAccentHoverColor}" />
+            <StaticResource x:Key="EgPageTabSelectedBackground" ResourceKey="EgAccentSoftBrush" />
+            <StaticResource x:Key="EgPageTabSelectedForeground" ResourceKey="AccentTextFillColorPrimaryBrush" />
             <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="{StaticResource EgAccentHoverColor}" />
             <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="{StaticResource EgAccentColor}" />
             <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource EgTextOnAccentColor}" />
@@ -780,6 +784,8 @@
             <SolidColorBrush x:Key="EgAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="EgAccentPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="EgAccentSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <StaticResource x:Key="EgPageTabSelectedBackground" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="EgPageTabSelectedForeground" ResourceKey="EgTextOnAccentBrush" />
             <SolidColorBrush x:Key="EgAccentMutedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <!-- 原生 ContentDialog 正文与底栏共享主题表面，所有来源一致。 -->
             <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="EgSurfaceBrush" />

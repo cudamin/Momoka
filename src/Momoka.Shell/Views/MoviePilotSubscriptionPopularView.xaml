@@ -12,6 +12,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -92,25 +93,23 @@
     <StackPanel x:Name="PopularRoot" SizeChanged="OnRootSizeChanged" Spacing="{StaticResource EgSpaceL}">
         <!-- 筛选条 -->
         <StackPanel Spacing="{StaticResource EgSpaceM}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" HorizontalAlignment="Center">
                 <TextBlock x:Uid="MoviePilotSubscriptionPopularView_SortLabel" Text="排序" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <StackPanel x:Name="SortChips" Orientation="Horizontal" Spacing="8" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
+                <local:WrapRow x:Name="SortChips" Grid.Column="1" Spacing="8" RowSpacing="8" CenterRows="True" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" HorizontalAlignment="Center">
                 <TextBlock x:Uid="MoviePilotSubscriptionPopularView_GenreLabel" Text="风格" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                    HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled" MaxHeight="34">
-                    <StackPanel x:Name="GenreChips" Orientation="Horizontal" Spacing="8" />
-                </ScrollViewer>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
+                <local:WrapRow x:Name="GenreChips" Grid.Column="1" Spacing="8" RowSpacing="8" CenterRows="True" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" MaxWidth="288">
                 <TextBlock x:Uid="MoviePilotSubscriptionPopularView_RatingLabel" Text="评分" Style="{StaticResource EgDataStyle}" VerticalAlignment="Center" />
-                <Slider x:Uid="MoviePilotSubscriptionPopularView_RatingSlider" x:Name="RatingSlider" Width="200" Minimum="0" Maximum="10" StepFrequency="1"
+                <Slider x:Uid="MoviePilotSubscriptionPopularView_RatingSlider" x:Name="RatingSlider" Grid.Column="1" MinWidth="0" MaxWidth="200"
+                    Minimum="0" Maximum="10" StepFrequency="1"
                     AutomationProperties.AutomationId="PopularRating" AutomationProperties.Name="评分下限"
                     ValueChanged="OnRatingChanged" />
-                <TextBlock Text="{x:Bind ViewModel.MinRatingLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                <TextBlock Grid.Column="2" Text="{x:Bind ViewModel.MinRatingLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                     Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" MinWidth="40" />
-            </StackPanel>
+            </Grid>
         </StackPanel>
 
         <!-- 结果 -->

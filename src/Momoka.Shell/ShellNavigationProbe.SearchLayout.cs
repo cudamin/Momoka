@@ -126,22 +126,13 @@ internal sealed partial class ShellNavigationProbe
                 var tabsBox = Bounds(tabs, search);
                 Require(Math.Abs(tabsBox.Left + tabsBox.Width / 2 - search.ActualWidth / 2) <= 1,
                     $"{width} 来源栏没有居中在搜索区");
-                Require(tabs.CornerRadius == new CornerRadius(16) && tabs.BorderThickness == new Thickness(0)
-                    && ReferenceEquals(tabs.Background, Application.Current.Resources["CardBackgroundFillColorDefaultBrush"]),
-                    "来源栏圆角或现有卡片材质不正确");
-                Require(tabs.ActualWidth <= 600 && tabs.ActualHeight == 32,
-                    $"{width} 来源栏没有缩小到 600 DIP 内、32 DIP 高");
-                var selected = (SegmentedItem)tabs.Items[tabs.SelectedIndex];
-                RequirePill(selected, selected: true);
+                Require(tabs.ActualWidth <= 600, $"{width} 来源栏没有缩小到 600 DIP 内");
+                RequireSegmentedTabs(tabs, 0);
                 foreach (var item in tabs.Items.OfType<SegmentedItem>())
                 {
                     var itemBox = Bounds(item, tabs);
-                    Require(item.CornerRadius == new CornerRadius(12) && item.ActualHeight == 24
-                        && itemBox.Left >= 0 && itemBox.Right <= tabs.ActualWidth,
-                        $"{width} 来源胶囊不是圆角或超出切换栏");
+                    Require(itemBox.Left >= 0 && itemBox.Right <= tabs.ActualWidth, $"{width} 来源胶囊超出切换栏");
                     var label = (TextBlock)item.Content;
-                    Require(item.FontSize == (double)Application.Current.Resources["EgCaptionFontSize"],
-                        $"{width} 来源胶囊没有使用紧凑字号");
                     Require(label.TextWrapping == TextWrapping.NoWrap && !label.IsTextTrimmed,
                         $"{width} 来源胶囊标签换行或被截断：{label.Text}"
                         + $"（实际 {label.ActualWidth:F1}，期望 {label.DesiredSize.Width:F1}，"
@@ -166,13 +157,13 @@ internal sealed partial class ShellNavigationProbe
                         selection!.Select();
                         await LayoutAsync(page);
                         Require(tabs.SelectedIndex == index && item.IsSelected, "来源胶囊辅助功能未切换实际来源");
-                        RequirePill(item, selected: true);
+                        RequireSegmentedTabs(tabs, index);
                     }
                     var probeItem = (SegmentedItem)tabs.Items[0];
                     var radius = probeItem.CornerRadius;
                     probeItem.CornerRadius = new CornerRadius(0);
                     var rejected = false;
-                    try { RequirePill(probeItem, selected: true); }
+                    try { RequireSegmentedTabs(tabs, 0); }
                     catch (InvalidOperationException) { rejected = true; }
                     finally { probeItem.CornerRadius = radius; }
                     Require(rejected, "来源胶囊被改成方形的反例未被检测");
@@ -225,7 +216,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(page.ActualTheme == (ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light), "搜索页未跟随当前深浅模式");
                         Require(Colour(focusEdge.BorderBrush) == Role("EgBorderBrush") && focusEdge.BorderThickness == new Thickness(1),
                             $"{file} 搜索框出现强调色边框");
-                        RequirePill((SegmentedItem)tabs.Items[tabs.SelectedIndex], selected: true);
+                        RequireSegmentedTabs(tabs, 0);
                         await SaveProbeScreenAsync(file);
                     }
                 }
@@ -370,17 +361,6 @@ internal sealed partial class ShellNavigationProbe
                 "搜索输入文字内容区域没有垂直居中");
         }
 
-        void RequirePill(SegmentedItem item, bool selected)
-        {
-            var shape = Descendants(item).OfType<Grid>().Single(node => node.Name == "PART_Root");
-            Require(shape.CornerRadius == new CornerRadius(12), "来源项仍是长方形");
-            if (selected)
-            {
-                Require(Colour(shape.Background) == Role("EgAccentSoftBrush"), "来源胶囊选中底色未跟随主题");
-                Require(Colour(((TextBlock)item.Content).Foreground) == Role("EgAccentHoverBrush"), "来源胶囊文字未使用可读的强调色");
-            }
-        }
-
         static Rect Bounds(FrameworkElement element, UIElement relative)
         {
             var origin = element.TransformToVisual(relative).TransformPoint(default);
@@ -395,6 +375,31 @@ internal sealed partial class ShellNavigationProbe
 
         static Windows.UI.Color Colour(Microsoft.UI.Xaml.Media.Brush? brush) =>
             brush is Microsoft.UI.Xaml.Media.SolidColorBrush solid ? solid.Color : default;
+    }
+
+    // 搜索、日历与 AniBT 都要检查实际模板。只读资源键会漏掉 Toolkit 的默认选中色覆盖页面设置。
+    private static void RequireSegmentedTabs(Segmented tabs, int selectedIndex)
+    {
+        var resources = TabPalette(tabs);
+        Require(tabs.SelectedIndex == selectedIndex && tabs.ActualHeight == 32 && tabs.CornerRadius == new CornerRadius(16)
+            && tabs.BorderThickness == new Thickness(0) && ReferenceEquals(tabs.Background, resources["CardBackgroundFillColorDefaultBrush"]),
+            $"{tabs.Name} 的选择、轨道尺寸或卡片材质与搜索来源栏不一致");
+        var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        for (var index = 0; index < tabs.Items.Count; index++)
+        {
+            var item = (SegmentedItem)tabs.Items[index];
+            var shape = Descendants(item).OfType<Grid>().Single(node => node.Name == "PART_Root");
+            Require(item.IsSelected == (index == selectedIndex) && item.ActualHeight == 24 && item.CornerRadius == new CornerRadius(12)
+                && shape.CornerRadius == item.CornerRadius && item.FontSize == (double)Application.Current.Resources["EgCaptionFontSize"],
+                $"{tabs.Name} 第 {index + 1} 项的选择、圆角或字号不正确");
+            if (highContrast) continue;
+            var highlighted = shape.Background is SolidColorBrush fill && fill.Color == ((SolidColorBrush)resources["EgAccentSoftBrush"]).Color;
+            Require(highlighted == item.IsSelected, $"{tabs.Name} 第 {index + 1} 项的柔光底没有随选中项切换");
+            if (!item.IsSelected) continue;
+            var label = item.Content as TextBlock ?? Descendants(shape).OfType<TextBlock>().Single(text => Equals(text.Text, item.Content));
+            Require(label.Foreground is SolidColorBrush foreground && foreground.Color == ((SolidColorBrush)resources["EgAccentHoverBrush"]).Color,
+                $"{tabs.Name} 的选中文字没有使用搜索栏的强调色");
+        }
     }
 
     private async Task SearchInteractionAsync()

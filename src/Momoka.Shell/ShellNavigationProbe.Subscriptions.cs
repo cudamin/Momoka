@@ -1309,6 +1309,12 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
             if (path == "/api/v1/subscribe/popular" && PopularPosterUrl is { } posterUrl)
                 return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
+            if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
+            {
+                var history = Json(Array.Empty<object>());
+                history.Headers.Add("X-Total-Count", "0");
+                return history;
+            }
             // 资源搜索先问进度流：探针不支持 SSE，回 404 让客户端退回普通 GET（与其它资源探针一致）。
             if (path.EndsWith("/stream", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);

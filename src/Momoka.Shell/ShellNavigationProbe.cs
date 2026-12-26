@@ -142,7 +142,7 @@ internal sealed partial class ShellNavigationProbe
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;
             await CaseAsync("动效：媒体库分类、排序、筛选、显示与多选", LibraryMotionAsync, 45,
-                _options.ProbeSections?.Contains(ShellProbeSections.Motion) == true ? ShellProbeSections.Motion : paging);
+                TabSection(_options.ProbeSections?.Contains(ShellProbeSections.Motion) == true ? ShellProbeSections.Motion : paging));
             await CaseAsync("媒体库收起的卡片墙展开后滚动翻页", LibraryDelayedScrollAsync, 30, section: paging);
             await CaseAsync("媒体库封面拖窗：断点往返与连续收窄", LibraryWallResizeAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("Emby 中文首字跳转与计数失败保留原位", LibraryAlphaJumpAsync, 30, section: paging);
@@ -159,7 +159,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90,
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
-            await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: TabSection(ShellProbeSections.Search));
             await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
@@ -178,9 +178,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
-            await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: ShellProbeSections.MoviePilot);
-            await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
-            await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: ShellProbeSections.MoviePilot);
+            await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: TabSection(ShellProbeSections.MoviePilot));
+            await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, TabSection(ShellProbeSections.Calendar));
+            await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: TabSection(ShellProbeSections.MoviePilot));
             await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
             // 长期无信号：预告网页起播在匿名夹具里等不到（台账多轮记为既有超时）。保留分区单跑入口，
             // 默认全量不再用这一条红掩盖真回归。
@@ -224,7 +224,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("弹窗点外面关闭与字幕弹窗右上角关闭钮", DialogDismissAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("字幕无确认回执、只读恢复与关闭（匿名UIA）", SubtitleDownloadReceiptAsync, 45, section: ShellProbeSections.Metadata);
             await CaseAsync("飞牛字幕版本、权限、取消及未知回执（匿名宽窄控件）", FnNasSubtitlesAsync, 120, section: ShellProbeSections.FnNasSubtitles);
-            await CaseAsync("电影与电视剧网页分类、工具栏、作用域及主题", LibraryBrowseAsync, 120, section: ShellProbeSections.Library);
+            await CaseAsync("电影与电视剧网页分类、工具栏、作用域及主题", LibraryBrowseAsync, 120, section: TabSection(ShellProbeSections.Library));
             await CaseAsync("Emby与Jellyfin花絮特典、空态恢复与零起点（匿名UIA）", DetailExtrasAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Emby与Jellyfin合集菜单权限、移除和恢复（匿名UIA）", LibraryCollectionsAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
@@ -241,7 +241,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: ShellProbeSections.FnNasMenu);
+            await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: TabSection(ShellProbeSections.FnNasMenu));
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛剧集卡片右上角的集数角标", FnNasEpisodeCountAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
@@ -257,7 +257,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("新查询失败不混旧页", QueryFailureAsync, section: ShellProbeSections.Search);
             await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.Search);
             await CaseAsync("搜索分类、最近搜索和三种来源分流", SearchInteractionAsync, section: ShellProbeSections.Search);
-            await CaseAsync("AniBT 搜索、资源、取消下载和连接隔离", AniBtSearchAsync, 45, section: ShellProbeSections.AniBt);
+            await CaseAsync("AniBT 搜索、资源、取消下载和连接隔离", AniBtSearchAsync, 45, section: TabSection(ShellProbeSections.AniBt));
             await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, section: ShellProbeSections.AniBt);
             // 多候选恢复加五套真实主题截图已超过原12秒单场景预算；与其他多主题UI用例同为45秒。
             await CaseAsync("AniBT 逐文件识别、候选绑定和取消重新整理", AniBtScrapeAsync, 45, section: ShellProbeSections.AniBt);
@@ -297,7 +297,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 剧资源按 TMDB 筛选、多选与批量预览", MoviePilotSeriesReorganizeAsync, 120, section: ShellProbeSections.MoviePilot, defaultOff: true);
             await CaseAsync("MoviePilot 手动整理自动路径、季集与宽窄窗口", MoviePilotManualOrganizeAsync, 45, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 搜索海报、资源卡片与多选筛选布局", MoviePilotSearchCardsAsync, 60, ShellProbeSections.MoviePilot);
-            await CaseAsync("搜索宽窄布局和媒体库工具栏隔离", SearchHeaderLayoutAsync, 45, section: ShellProbeSections.Search);
+            await CaseAsync("搜索宽窄布局和媒体库工具栏隔离", SearchHeaderLayoutAsync, 45, section: TabSection(ShellProbeSections.Search));
             // 搜索与独立资源分区共用同一组场景，合跑时只执行一次。
             var resources = _options.ProbeSections?.Contains(ShellProbeSections.MoviePilotResources) == true
                 ? ShellProbeSections.MoviePilotResources : ShellProbeSections.Search;
@@ -374,8 +374,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("集成弹幕未匹配提示与关闭快捷键", DanmakuNoticeAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("独占弹幕消息与视频内 Lua 面板归属", DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("弹幕热力正式加载、宽窄实屏与悬停读数", DanmakuHeatAsync, 60, section: ShellProbeSections.Playback);
-            await CaseAsync("播放弹幕面板与过期交互（宽窗）", () => DanmakuPanelAsync(1100), 30, section: ShellProbeSections.Playback);
-            await CaseAsync("播放弹幕面板与过期交互（窄窗）", () => DanmakuPanelAsync(360), 30, section: ShellProbeSections.Playback);
+            await CaseAsync("播放弹幕面板与过期交互（宽窗）", () => DanmakuPanelAsync(1100), 30, section: TabSection(ShellProbeSections.Playback));
+            await CaseAsync("播放弹幕面板与过期交互（窄窗）", () => DanmakuPanelAsync(360), 30, section: TabSection(ShellProbeSections.Playback));
             await CaseAsync("播放控制条宽窄布局与负向溢出", PlayerTransportAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("集成倍速尺、时间轴底色与前后跳章", () => PlayerSpeedAsync(inspect: false), 30, section: ShellProbeSections.Playback);
             await CaseAsync("置顶图钉中空轮廓与跟随影子", PlayerPinInkAsync, 30, section: ShellProbeSections.Playback);
@@ -420,7 +420,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             // 剧集包含异步头像加载和滚动，电影跨八个宽度并打开两次菜单。定向与整组共用同一份检查。
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
-            await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: TabSection(ShellProbeSections.MoviePilot));
             await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync, 45, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 电影取消回执不明时只核对不重发", MoviePilotMovieReviewAsync, 30, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync, 30, section: ShellProbeSections.MoviePilot);
@@ -474,6 +474,10 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
         }
     }
+
+    // 显式选中时复用各页面的真实控件流程，和原分区同时选择时也只执行一次。
+    private string TabSection(string original) => _options.ProbeSections?.Contains(ShellProbeSections.PageTabs) == true
+        ? ShellProbeSections.PageTabs : original;
 
     // defaultOff 留给「默认全量不跑、按分区单跑才执行」的用例：长期必红或本机环境做不到的检查
     // 仍保留代码与分区归属，但不让它每一次全量都用同一条红掩盖真回归（见 ProbeReports.Deferred）。

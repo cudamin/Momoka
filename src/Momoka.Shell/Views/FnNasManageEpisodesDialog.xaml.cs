@@ -56,6 +56,10 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
 
     private void RefreshRows()
     {
+        AllTab.IsChecked = _tab == "all";
+        UnknownTab.IsChecked = _tab == "unknown";
+        VersionsTab.IsChecked = _tab == "versions";
+        MarkedTab.IsChecked = _tab == "marked";
         var tabs = _episodes.ReadTabs();
         FileList.Items.Clear();
         _rowElements.Clear();

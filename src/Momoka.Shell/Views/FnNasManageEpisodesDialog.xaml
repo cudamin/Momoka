@@ -31,12 +31,14 @@
             <TextBlock x:Name="SeasonTips" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                 VerticalAlignment="Center" Text="修改季/集号后会按新编号重新刮削" />
         </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-            <Button x:Name="AllTab" Content="全部文件" Click="OnTabAll" />
-            <Button x:Name="UnknownTab" Content="未知集" Click="OnTabUnknown" Visibility="Collapsed" />
-            <Button x:Name="VersionsTab" Content="多版本" Click="OnTabVersions" Visibility="Collapsed" />
-            <Button x:Name="MarkedTab" Content="待删除" Click="OnTabMarked" />
-        </StackPanel>
+        <Border x:Name="EpisodeTabs" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal">
+                <ToggleButton x:Name="AllTab" Style="{StaticResource EgPageTabStyle}" Content="全部文件" IsChecked="True" Click="OnTabAll" />
+                <ToggleButton x:Name="UnknownTab" Style="{StaticResource EgPageTabStyle}" Content="未知集" Click="OnTabUnknown" Visibility="Collapsed" />
+                <ToggleButton x:Name="VersionsTab" Style="{StaticResource EgPageTabStyle}" Content="多版本" Click="OnTabVersions" Visibility="Collapsed" />
+                <ToggleButton x:Name="MarkedTab" Style="{StaticResource EgPageTabStyle}" Content="待删除" Click="OnTabMarked" />
+            </StackPanel>
+        </Border>
         <StackPanel x:Name="GroupBar" Grid.Row="2" Orientation="Horizontal" Spacing="6" Visibility="Collapsed" />
         <InfoBar x:Name="Problem" Grid.Row="3" IsClosable="False" IsOpen="False" Severity="Error" />
         <ListView x:Name="FileList" Grid.Row="4" MaxHeight="540" SelectionMode="None" Padding="{StaticResource EgScrollBarLane}">
@@ -48,7 +50,7 @@
                 </Style>
             </ListView.ItemContainerStyle>
         </ListView>
-        <Border x:Name="ConfirmPanel" Grid.RowSpan="5" Visibility="Collapsed" Padding="20" CornerRadius="8"
+        <Border x:Name="ConfirmPanel" Grid.RowSpan="5" Visibility="Collapsed" Padding="20" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
             Background="{ThemeResource EgSurfaceBrush}">
             <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="ConfirmTitle" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" />

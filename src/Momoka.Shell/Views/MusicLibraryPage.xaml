@@ -13,30 +13,13 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
-                <!-- 选中的分区与当前曲目共用强调色，高对比度沿用系统原生槽位。 -->
                 <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgSurfaceHoverBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
                     <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
                     <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgSurfaceHoverBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-                    <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
                     <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
@@ -44,17 +27,6 @@
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast" />
             </ResourceDictionary.ThemeDictionaries>
-            <Style x:Key="MusicTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Padding" Value="12,4" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgPill36CornerRadius}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
-            </Style>
 
         <Style x:Key="TrackCreditStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -158,131 +130,98 @@
         </ResourceDictionary>
     </Page.Resources>
 
-    <Grid x:Name="Root" Padding="{StaticResource EgPageMargin}" RowDefinitions="Auto,Auto,Auto,Auto,*">
-
-        <!-- 标题与读数紧邻，保留星号列供长库名截断。 -->
-        <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto">
-            <Grid ColumnSpacing="12" HorizontalAlignment="Left" ColumnDefinitions="Auto,*,Auto">
-                <Border Width="44" Height="44" Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgPickerCornerRadius}">
-                    <Path Data="M0,9h3v8H0z M6,4h3v18H6z M12,0h3v26h-3z M18,6h3v14h-3z M24,10h3v6h-3z"
-                        Fill="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                </Border>
-                <TextBlock
-                    x:Name="MusicTitle"
-                    Grid.Column="1"
-                    AutomationProperties.HeadingLevel="Level1"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource EgPageTitleStyle}"
-                    Text="{x:Bind ViewModel.Title, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.Title, Mode=OneWay}" />
-                <TextBlock
-                    x:Name="MusicCount"
-                    Grid.Column="2"
-                    Style="{StaticResource EgDataStyle}"
-                    Margin="0,0,0,8"
-                    Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
-                    VerticalAlignment="Bottom" />
-            </Grid>
-            <ToggleSwitch x:Uid="MusicLibraryPage_AutoShuffleSwitch"
-                x:Name="AutoShuffleSwitch"
-                Grid.Column="1"
-                MinWidth="0"
-                Margin="0,0,12,0"
-                VerticalAlignment="Center"
-                OnContent="自动乱序" OffContent="自动乱序"
-                AutomationProperties.Name="自动乱序"
-                ToolTipService.ToolTip="每次打开音乐库时打乱歌曲列表"
-                IsOn="{x:Bind ViewModel.AutoShuffle, Mode=OneWay}"
-                Visibility="{x:Bind ViewModel.AutoShuffleVisibility, Mode=OneWay}"
-                Toggled="OnAutoShuffleToggled" />
-            <Button x:Uid="MusicLibraryPage_RefreshButton"
-                x:Name="RefreshButton"
-                Grid.Column="2"
-                Click="OnRefresh"
-                Style="{StaticResource EgIconButtonStyle}"
-                VerticalAlignment="Center"
-                AutomationProperties.Name="刷新音乐"
-                ToolTipService.ToolTip="刷新"><FontIcon Glyph="&#xE72C;" /></Button>
-        </Grid>
-
-        <local:WrapRow x:Name="Toolbar" Grid.Row="1" Margin="0,20,0,0" Spacing="12" RowSpacing="12">
-            <Border
-                x:Name="SectionSurface"
+    <Grid x:Name="Root" RowDefinitions="Auto,Auto,*">
+        <!-- 下钻后库名随内容进入标题栏，分区与其下方间距一起收起。 -->
+        <StackPanel Margin="{StaticResource EgLibraryHeaderMargin}" Spacing="{StaticResource EgLibraryToolbarGap}">
+            <Border x:Name="SectionSurface" Style="{StaticResource EgPageTabTrackStyle}"
                 Visibility="{x:Bind ViewModel.TabsVisibility, Mode=OneWay}">
-                <local:WrapRow x:Name="SectionTabs" Spacing="4" RowSpacing="4" CenterRows="True">
+                <local:WrapRow x:Name="SectionTabs" Spacing="0" RowSpacing="4" CenterRows="True">
                     <ToggleButton x:Uid="MusicLibraryPage_TracksTab"
                         x:Name="TracksTab"
                         AutomationProperties.Name="歌曲"
                         Click="OnSectionClick"
                         Content="歌曲"
                         IsChecked="True"
-                        Style="{StaticResource MusicTabStyle}"
+                        Style="{StaticResource EgPageTabStyle}"
                         Tag="0" />
                     <ToggleButton x:Uid="MusicLibraryPage_AlbumsTab"
                         x:Name="AlbumsTab"
                         AutomationProperties.Name="专辑"
                         Click="OnSectionClick"
                         Content="专辑"
-                        Style="{StaticResource MusicTabStyle}"
+                        Style="{StaticResource EgPageTabStyle}"
                         Tag="1" />
                     <ToggleButton x:Uid="MusicLibraryPage_ArtistsTab"
                         x:Name="ArtistsTab"
                         AutomationProperties.Name="艺术家"
                         Click="OnSectionClick"
                         Content="艺术家"
-                        Style="{StaticResource MusicTabStyle}"
+                        Style="{StaticResource EgPageTabStyle}"
                         Tag="2" />
                     <ToggleButton x:Uid="MusicLibraryPage_PlaylistsTab"
                         x:Name="PlaylistsTab"
                         AutomationProperties.Name="歌单"
                         Click="OnSectionClick"
                         Content="歌单"
-                        Style="{StaticResource MusicTabStyle}"
+                        Style="{StaticResource EgPageTabStyle}"
                         Tag="3" />
                     <ToggleButton x:Uid="MusicLibraryPage_FavoritesTab"
                         x:Name="FavoritesTab"
                         AutomationProperties.Name="收藏"
                         Click="OnSectionClick"
                         Content="收藏"
-                        Style="{StaticResource MusicTabStyle}"
+                        Style="{StaticResource EgPageTabStyle}"
                         Tag="4"
                         Visibility="{x:Bind ViewModel.FavoriteTabVisibility, Mode=OneWay}" />
                 </local:WrapRow>
             </Border>
-            <!-- 宽窗里把搜索框顶到右沿，与页头那颗刷新键对齐；宽度由代码按剩余空间算（见 PlaceSearchBox）。
-                 窄到放不下时它是 0 宽，搜索框由 WrapRow 换到下一行。 -->
-            <Border x:Name="ToolbarSpacer" Width="0" />
-            <AutoSuggestBox x:Uid="MusicLibraryPage_MusicSearch"
-                x:Name="MusicSearch"
-                AutomationProperties.Name="搜索音乐"
-                PlaceholderText="搜索歌曲、专辑、艺术家或歌单"
-                KeyboardAcceleratorPlacementMode="Hidden"
-                QueryIcon="Find"
-                GotFocus="OnMusicSearchGotFocus"
-                QuerySubmitted="OnSearch"
-                Text="{x:Bind ViewModel.Search, Mode=TwoWay}"
-                Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
-                <!-- Gallery MainWindow.xaml at the pinned revision above. -->
-                <AutoSuggestBox.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="F" Invoked="CtrlF_Invoked" Modifiers="Control" />
-                </AutoSuggestBox.KeyboardAccelerators>
-            </AutoSuggestBox>
-        </local:WrapRow>
-
-        <Border Grid.Row="2" Margin="0,16,0,0" Style="{StaticResource EgRuleStyle}" />
+            <local:WrapRow x:Name="Toolbar" Spacing="8" RowSpacing="8" CenterRows="True">
+                <TextBlock x:Name="MusicCount" Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
+                    FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ToggleSwitch x:Uid="MusicLibraryPage_AutoShuffleSwitch"
+                    x:Name="AutoShuffleSwitch"
+                    MinWidth="0"
+                    VerticalAlignment="Center"
+                    OnContent="自动乱序" OffContent="自动乱序"
+                    AutomationProperties.Name="自动乱序"
+                    ToolTipService.ToolTip="每次打开音乐库时打乱歌曲列表"
+                    IsOn="{x:Bind ViewModel.AutoShuffle, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.AutoShuffleVisibility, Mode=OneWay}"
+                    Toggled="OnAutoShuffleToggled" />
+                <Button x:Uid="MusicLibraryPage_RefreshButton" x:Name="RefreshButton" Click="OnRefresh"
+                    Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
+                    AutomationProperties.Name="刷新音乐" ToolTipService.ToolTip="刷新">
+                    <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" />
+                </Button>
+                <AutoSuggestBox x:Uid="MusicLibraryPage_MusicSearch"
+                    x:Name="MusicSearch"
+                    AutomationProperties.Name="搜索音乐"
+                    PlaceholderText="搜索歌曲、专辑、艺术家或歌单"
+                    KeyboardAcceleratorPlacementMode="Hidden"
+                    VerticalAlignment="Center"
+                    QueryIcon="Find"
+                    GotFocus="OnMusicSearchGotFocus"
+                    QuerySubmitted="OnSearch"
+                    Text="{x:Bind ViewModel.Search, Mode=TwoWay}"
+                    Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
+                    <AutoSuggestBox.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="F" Invoked="CtrlF_Invoked" Modifiers="Control" />
+                    </AutoSuggestBox.KeyboardAccelerators>
+                </AutoSuggestBox>
+            </local:WrapRow>
+        </StackPanel>
 
         <InfoBar
             x:Name="Notice"
-            Grid.Row="3"
-            Margin="0,12,0,0"
+            Grid.Row="1"
+            Margin="20,12,20,0"
             IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
 
-        <Grid Grid.Row="4" Margin="0,8,-32,0">
+        <Grid Grid.Row="2" Margin="20,20,0,20">
             <!-- 曲目表。列头固定在表头上方，不跟着列表滚：滚到第 300 首时仍然读得到「曲目／时长」。 -->
             <Grid x:Name="TrackView" Visibility="{x:Bind ViewModel.TrackViewVisibility, Mode=OneWay}" RowDefinitions="Auto,*">
                 <Grid
@@ -332,7 +271,7 @@
 
             <!-- 封面墙的分页入口归墙区域所有，不能藏在曲目表的 Footer 中。
                  列表占剩余高度，分页单独占 Auto 行；键盘和短窗都不用先滚完 80 张才能请求下一页。 -->
-            <Grid x:Name="WallHost" Margin="0,12,0,0" Visibility="{x:Bind ViewModel.WallVisibility, Mode=OneWay}"
+            <Grid x:Name="WallHost" Visibility="{x:Bind ViewModel.WallVisibility, Mode=OneWay}"
                 RowDefinitions="*,Auto">
                 <Grid x:Name="WallScroll">
                     <ItemsView

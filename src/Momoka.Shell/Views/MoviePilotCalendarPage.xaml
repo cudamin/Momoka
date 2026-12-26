@@ -8,45 +8,8 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/SegmentedItem/SegmentedItem.xaml" />
-                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Segmented/Segmented.xaml" />
+                <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ButtonItemBackgroundSelected" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemBackgroundSelectedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemBackgroundSelectedPressed" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ButtonItemBackgroundSelected" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemBackgroundSelectedPointerOver" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemBackgroundSelectedPressed" ResourceKey="EgAccentSoftBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelected" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelectedPointerOver" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                    <StaticResource x:Key="ButtonItemForegroundSelectedPressed" ResourceKey="AccentTextFillColorPrimaryBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast" />
-            </ResourceDictionary.ThemeDictionaries>
-            <!-- 2026-11-27 用户令「参考图一原码修改图二」：日历页的来源与类型两排跟搜索来源栏同一套几何 ——
-                 整条 32 DIP、16 圆角、不描边、用同一块卡片材质；胶囊 24 DIP、12 圆角、12 号半粗字。 -->
-            <Style x:Key="CalendarSegmentedStyle" TargetType="local:SearchSourceTabs" BasedOn="{StaticResource ButtonSegmentedStyle}">
-                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
-                <Setter Property="Padding" Value="4" />
-            </Style>
-            <Style x:Key="CalendarSegmentedItemStyle" TargetType="toolkit:SegmentedItem" BasedOn="{StaticResource ButtonSegmentedItemStyle}">
-                <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedItemCornerRadius}" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="MinHeight" Value="24" />
-                <Setter Property="Height" Value="24" />
-                <Setter Property="Padding" Value="8,2" />
-                <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-            </Style>
             <Style x:Key="CalendarWeekdayStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}" />
             <Style x:Key="CalendarDateStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
                 <Setter Property="HorizontalAlignment" Value="Center" />
@@ -92,14 +55,20 @@
             <TextBlock x:Name="SingleCalendarSource" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center"
                 Margin="0,7" Visibility="Collapsed" />
             <local:SearchSourceTabs x:Uid="MoviePilotCalendarPage_CalendarSources" x:Name="CalendarSources"
-                Style="{StaticResource CalendarSegmentedStyle}" ItemContainerStyle="{StaticResource CalendarSegmentedItemStyle}"
+                Style="{StaticResource EgSegmentedTabsStyle}" ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                 SelectionChanged="OnSourceChanged" AutomationProperties.Name="日历来源" Visibility="Collapsed">
+                <local:SearchSourceTabs.Resources>
+                    <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
+                </local:SearchSourceTabs.Resources>
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_MoviePilotSource" x:Name="MoviePilotCalendarSource" Content="MoviePilot 订阅" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_AniBtSource" x:Name="AniBtCalendarSource" Content="AniBT 番剧" />
             </local:SearchSourceTabs>
             <local:SearchSourceTabs x:Uid="MoviePilotCalendarPage_MediaType" x:Name="MediaType"
-                Style="{StaticResource CalendarSegmentedStyle}" ItemContainerStyle="{StaticResource CalendarSegmentedItemStyle}"
+                Style="{StaticResource EgSegmentedTabsStyle}" ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
                 SelectionChanged="OnMediaTypeChanged" AutomationProperties.Name="媒体类型">
+                <local:SearchSourceTabs.Resources>
+                    <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
+                </local:SearchSourceTabs.Resources>
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_AllMedia" x:Name="AllMedia" Content="全部" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_MovieMedia" x:Name="MovieMedia" Content="电影" />
                 <toolkit:SegmentedItem x:Uid="MoviePilotCalendarPage_SeriesMedia" x:Name="SeriesMedia" Content="电视剧" />

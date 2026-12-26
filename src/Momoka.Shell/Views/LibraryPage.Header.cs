@@ -82,8 +82,11 @@ public sealed partial class LibraryPage
         var compactCategories = width < 408;
         var bleed = compactCategories ? 24 : 0;
         SearchCategoriesScroll.Margin = search ? new Thickness(-bleed, 0, PageRoot.Margin.Right - bleed, 4) : new Thickness(0);
-        LibrarySectionsSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-        ToolbarSurface.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+        // PageRoot 已经留出一部分顶距，分区栏只补齐到各库共用的页头位置。
+        var headerMargin = (Thickness)Application.Current.Resources["EgLibraryHeaderMargin"];
+        var toolbarGap = (double)Application.Current.Resources["EgLibraryToolbarGap"];
+        LibrarySectionsSurface.Margin = headerByMargin ? new Thickness(0, Math.Max(0, headerMargin.Top - PageRoot.Margin.Top), 0, 0) : new Thickness(0);
+        ToolbarSurface.Margin = headerByMargin ? new Thickness(0, toolbarGap, 0, 0) : new Thickness(0);
         LibraryBrowseGroup.Margin = headerByMargin ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         LibraryFilterChips.Margin = headerByMargin ? new Thickness(0, 16, 0, 0) : new Thickness(0);
         // 飞牛与 Plex 的行内筛选面板也在头部那一列里，各有自己的 4 像素下边距；展开时补 16 上边距，
@@ -138,8 +141,9 @@ public sealed partial class LibraryPage
         var sites = SearchSitePicker.Visibility == Visibility.Visible ? SearchSitePicker.MaxWidth + 6 : 0;
         SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource,
             ViewModel.ExtendedSearchCategoriesVisibility == Visibility.Visible, formWidth - sites);
-        var side = compactCategories ? 6 : 12;
-        foreach (var category in SearchCategories.Items) category.Padding = new Thickness(side, 10, side, 7);
+        var padding = (Thickness)Application.Current.Resources["EgPageTabPadding"];
+        var categoryPadding = compactCategories ? new Thickness(6, padding.Top, 6, padding.Bottom) : padding;
+        foreach (var category in SearchCategories.Items) category.Padding = categoryPadding;
         SearchSurface.Margin = new Thickness(0, 8, 0, 0);
         SearchSurface.Width = formWidth;
         SearchSurface.MaxWidth = width;
@@ -154,12 +158,12 @@ public sealed partial class LibraryPage
         var tabWidth = Math.Max(0, (SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length));
         // 英文窄档把 AniBT 富余的宽度分给 Subscribe，保留全部五个命中区。
         var extra = UiText.Language == UiLanguages.English ? Math.Clamp(66 - tabWidth, 0, 12) : 0;
-        var horizontalPadding = formWidth < 600 ? 2 : 8;
+        var horizontalPadding = formWidth < 600 ? 2 : padding.Left;
         foreach (var item in visibleTabs)
         {
             var index = SourceTabs.Items.IndexOf(item);
             item.Width = item.MaxWidth = Math.Max(0, tabWidth + (index == 1 ? extra : index == 4 ? -extra : 0));
-            item.Padding = new Thickness(horizontalPadding, 2, horizontalPadding, 2);
+            item.Padding = new Thickness(horizontalPadding, padding.Top, horizontalPadding, padding.Bottom);
             if (item.Content is TextBlock label)
             {
                 label.MaxWidth = Math.Max(0, item.MaxWidth - horizontalPadding * 2);

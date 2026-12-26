@@ -50,7 +50,7 @@
             <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </Grid>
-        <Border x:Name="ConfirmPanel" Grid.RowSpan="4" Visibility="Collapsed" Padding="20" CornerRadius="8"
+        <Border x:Name="ConfirmPanel" Grid.RowSpan="4" Visibility="Collapsed" Padding="20" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
             Background="{ThemeResource EgSurfaceBrush}">
             <StackPanel Spacing="12" MaxWidth="480" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="ConfirmTitle" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" />

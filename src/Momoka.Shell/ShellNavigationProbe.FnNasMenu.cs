@@ -226,6 +226,18 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => OpenDialogs().OfType<FnNasManageEpisodesDialog>().Any());
             var manageDialog = OpenDialogs().OfType<FnNasManageEpisodesDialog>().Single();
             await LayoutAsync(manageDialog);
+            var allFiles = Get<ToggleButton>(manageDialog, "AllTab");
+            var markedFiles = Get<ToggleButton>(manageDialog, "MarkedTab");
+            RequirePageTab(allFiles);
+            Toggle(markedFiles);
+            await LayoutAsync(manageDialog);
+            RequirePageTab(markedFiles);
+            Require(allFiles.IsChecked == false && !Descendants(manageDialog).OfType<TextBox>().Any(box => Equals(box.Tag, "集")),
+                "待删除页签应清空初始文件列表并取消全选高亮");
+            Toggle(allFiles);
+            await LayoutAsync(manageDialog);
+            RequirePageTab(allFiles);
+            Require(markedFiles.IsChecked == false, "切回全部文件后待删除仍高亮");
             await SaveProbeScreenAsync("fnnas-menu-manage-episodes-screen.png", PopupContaining(manageDialog));
             var episodeBoxes = Descendants(manageDialog).OfType<TextBox>().Where(box => Equals(box.Tag, "集")).ToArray();
             Require(episodeBoxes.Length == 2, $"管理剧集没有为每行给出集号输入框：{episodeBoxes.Length}");

@@ -663,6 +663,7 @@ internal sealed partial class ShellNavigationProbe
             Require(loadingState.ActualHeight > 0, $"转圈那一块没有画出高度：{loadingState.ActualHeight:0.#}");
             Require(Get<StackPanel>(page, "EmptyState").Visibility == Visibility.Collapsed,
                 "订阅还在读，空态就把「暂无电影订阅。」先写上了");
+            Require(Get<WrapRow>(page, "DetailToolbar").Visibility == Visibility.Collapsed, "首次读取期间提前显示了订阅计数");
             await SaveProbeScreenAsync("sidebar-moviepilot-loading-screen.png");
             list.SetResult(server.ListReply());
             server.PendingList = null;
@@ -671,21 +672,32 @@ internal sealed partial class ShellNavigationProbe
             Require(loadingState.Visibility == Visibility.Collapsed && !loadingRing.IsActive,
                 "订阅读回来了，转圈还留在页面上");
             Require(shell.CurrentTag == HomeLayout.MoviePilotMovies, "订阅列表页没有落在侧栏那把钥匙上");
-            Require(Get<TextBlock>(page, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
-                "订阅列表页的标题不对");
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+            Require(appTitle.Visibility == Visibility.Visible && appTitle.ActualWidth > 0
+                && AutomationProperties.GetHeadingLevel(appTitle) == AutomationHeadingLevel.Level1
+                && appTitle.Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies), "标题栏没有显示电影订阅库名");
             Require(Get<NavigationView>(shell, "Sidebar").SelectedItem is NavigationViewItem { Tag: string tag }
                 && tag == HomeLayout.MoviePilotMovies, "订阅列表页没有高亮对应的侧栏项");
             AssertSidebarIconSelection(shell);
             RequireSubscriptionDetail(page);
             var detailTab = Get<ToggleButton>(page, "DetailTabButton");
-            // 2026-11-29 用户令：标签要像媒体库那样在标题下面居中；海报墙要按可用宽度摊格子，
-            // 最右一列贴住内容区右沿（从前卡片钉 170＋18，窗口一宽右边空一片）。
+            RequirePageTab(detailTab);
+            // 订阅与影视库的分区栏都以内容区为中心。切换列表时分区栏保持在滚动视口上方。
             var tabSurface = Get<Border>(page, "TabSurface");
-            var tabParent = (FrameworkElement)tabSurface.Parent;
             var tabBox = Bounds(tabSurface, page);
-            var headerBox = Bounds(tabParent, page);
-            Require(Math.Abs((tabBox.Left + tabBox.Right) / 2 - (headerBox.Left + headerBox.Right) / 2) <= 1.5,
-                $"标签没有在标题行居中：标签中心 {(tabBox.Left + tabBox.Right) / 2:0.#}，标题行中心 {(headerBox.Left + headerBox.Right) / 2:0.#}");
+            var margin = (Thickness)Application.Current.Resources["EgLibraryHeaderMargin"];
+            Require(Math.Abs((tabBox.Left + tabBox.Right - page.ActualWidth) / 2) <= 1.5
+                && Math.Abs(tabBox.Top - margin.Top) <= 1.5
+                && Math.Abs(Bounds(Get<ScrollViewer>(page, "Scroller"), page).Top - tabBox.Bottom - 12) <= 1.5,
+                $"订阅分区栏没有按库页布局居中或与列表间距不对：分区栏 {tabBox}，内容宽 {page.ActualWidth:0.#}");
+            var count = Get<TextBlock>(page, "DetailCount");
+            var refresh = Get<Button>(page, "DetailRefresh");
+            var countBox = Bounds(count, page);
+            var refreshBox = Bounds(refresh, page);
+            Require(count.Text == page.ViewModel.MoviesNote && countBox.Width > 0 && countBox.Right < refreshBox.Left
+                && Math.Abs(countBox.Left + refreshBox.Right - page.ActualWidth) <= 3
+                && Math.Abs(refreshBox.Top - tabBox.Bottom - 12) <= 1.5 && Math.Abs(refreshBox.Width - 32) <= 1,
+                $"电影订阅计数与刷新没有在分区栏正下方居中：{count.Text} {countBox}，刷新 {refreshBox}");
             var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
             await LayoutAsync(posterWall);
             var posters = Descendants(posterWall).OfType<MoviePilotSubscriptionPoster>()
@@ -707,6 +719,11 @@ internal sealed partial class ShellNavigationProbe
                 Require(posterWall.ActualWidth - rightEdge <= 8,
                     $"海报墙最右一列没有贴住右沿：墙宽 {posterWall.ActualWidth:0.#}，最右 {rightEdge:0.#}");
             await SaveProbeScreenAsync("sidebar-moviepilot-detail-screen.png");
+            var reads = server.SubscriptionReads;
+            InvokeSubscriptionButton(refresh);
+            await UntilAsync(() => server.SubscriptionReads > reads && !page.ViewModel.Busy);
+            await LayoutAsync(page);
+            Require(count.Text == page.ViewModel.MoviesNote && page.ViewModel.Movies.Count > 0, "刷新后电影订阅计数未恢复");
             var subscriptionsTab = Get<ToggleButton>(page, "SubscriptionsTabButton");
             var wall = Get<MoviePilotSubscriptionWallView>(page, "Wall");
             await SelectSubscriptionTabAsync(page, subscriptionsTab);
@@ -716,6 +733,48 @@ internal sealed partial class ShellNavigationProbe
             Require(page.ViewModel.Wall.Count > 0 && page.ViewModel.Wall.All(card => !card.Subscription.IsSeries),
                 "电影订阅入口的墙里混进了电视剧");
             await SaveProbeScreenAsync("sidebar-moviepilot-page-screen.png");
+            using var popularPosters = new SearchPosterServer(server.Poster);
+            server.PopularPosterUrl = popularPosters.Url;
+            await SelectSubscriptionTabAsync(page, Get<ToggleButton>(page, "PopularTabButton"));
+            var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
+            await UntilAsync(() => popular.ViewModel.Items is [{ Poster.PixelWidth: > 0 }]);
+            await LayoutAsync(page);
+            foreach (var name in new[] { "SortChips", "GenreChips" })
+            {
+                var chips = Get<WrapRow>(popular, name);
+                var group = Bounds((Grid)chips.Parent, page);
+                Require(Math.Abs(group.Left + group.Right - page.ActualWidth) <= 3
+                    && chips.Children.OfType<ToggleButton>().All(chip => Bounds(chip, page).Right <= group.Right + 1),
+                    $"热门订阅筛选组 {name} 未居中或选项溢出：{group}");
+            }
+            Require(Get<Slider>(popular, "RatingSlider").ActualWidth >= 160, "热门订阅评分滑块未铺开");
+            await SaveProbeScreenAsync("sidebar-moviepilot-popular-screen.png");
+            await SelectSubscriptionTabAsync(page, Get<ToggleButton>(page, "HistoryTabButton"));
+            var history = Get<MoviePilotSubscriptionHistoryView>(page, "History");
+            await UntilAsync(() => history.ViewModel.Empty);
+            await LayoutAsync(page);
+            var pickerBox = Bounds(Get<ComboBox>(history, "TypePicker"), page);
+            var historyCount = Get<TextBlock>(history, "Count");
+            var historyRefresh = Bounds(Get<Button>(history, "Refresh"), page);
+            Require(historyCount.Text == history.ViewModel.CountText && historyCount.ActualWidth > 0
+                && Math.Abs(pickerBox.Left + historyRefresh.Right - page.ActualWidth) <= 3,
+                $"订阅历史工具栏未居中或计数缺失：类型 {pickerBox}，刷新 {historyRefresh}");
+            await SaveProbeScreenAsync("sidebar-moviepilot-history-screen.png");
+            nav.IsPaneOpen = false;
+            await LayoutAtClientSizeAsync(shell, 360, 900);
+            var narrowTabs = Bounds(tabSurface, page);
+            Require(narrowTabs.Left >= 0 && Math.Abs(narrowTabs.Left + narrowTabs.Right - page.ActualWidth) <= 3,
+                $"窄窗订阅分区栏越界或偏离中线：{narrowTabs}");
+            foreach (var control in new FrameworkElement[] { Get<ComboBox>(history, "TypePicker"), historyCount, Get<Button>(history, "Refresh") })
+            {
+                var bounds = Bounds(control, page);
+                Require(bounds.Width > 0 && bounds.Left >= 19 && bounds.Right <= page.ActualWidth - 19,
+                    $"窄窗订阅历史 {control.Name} 越界：{bounds}");
+            }
+            await SaveProbeScreenAsync("sidebar-moviepilot-history-narrow-screen.png");
+            await LayoutAtClientSizeAsync(shell, 1240, 900);
+            nav.IsPaneOpen = true;
+            await LayoutAsync(shell);
             await SelectSubscriptionTabAsync(page, detailTab);
             RequireSubscriptionDetail(page);
             await SelectSubscriptionTabAsync(page, subscriptionsTab);
@@ -729,8 +788,12 @@ internal sealed partial class ShellNavigationProbe
             var wallBatch = Get<Button>(wall, "WallBatchButton");
             Require(wallFilter.ActualWidth > 0 && wallSortMode.ActualWidth > 0 && wallBatch.ActualWidth > 0,
                 $"订阅墙三颗图标键没有尺寸：{wallFilter.ActualWidth:0.#}／{wallSortMode.ActualWidth:0.#}／{wallBatch.ActualWidth:0.#}");
-            Require(Get<Button>(wall, "WallRefresh").ActualWidth > 0 && Get<Button>(wall, "WallMaintenanceButton").ActualWidth > 0,
-                "订阅墙的刷新／维护入口没有画出来");
+            var tools = new[] { wallFilter, wallSortMode, wallBatch, Get<Button>(wall, "WallRefresh"), Get<Button>(wall, "WallMaintenanceButton") }
+                .Select(button => Bounds(button, page)).ToArray();
+            Require(tools.All(box => Math.Abs(box.Width - 32) <= 1 && Math.Abs(box.Top - tabBox.Bottom - 12) <= 1.5)
+                && tools.Zip(tools.Skip(1)).All(pair => pair.First.Right < pair.Second.Left)
+                && Math.Abs(tools[0].Left + tools[^1].Right - page.ActualWidth) <= 3,
+                "订阅墙的五个图标没有在分区栏正下方居中排成一行：" + string.Join("、", tools.Select(box => box.ToString())));
             var pills = Descendants(wall).OfType<Button>()
                 .Select(button => button.Content as string)
                 .Where(text => text is "筛选订阅" or "排序订阅" or "拖拽排序" or "批量操作" or "维护" or "刷新订阅")
@@ -766,9 +829,10 @@ internal sealed partial class ShellNavigationProbe
             var seriesPage = (MoviePilotSubscriptionsPage)shell.Pages.Content;
             await UntilAsync(() => seriesPage.ViewModel.IsReady);
             await LayoutAsync(seriesPage);
-            Require(Get<TextBlock>(seriesPage, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries),
-                "换到电视剧入口后标题没跟着换");
+            Require(appTitle.Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries), "切换订阅入口后标题栏未更新为电视剧订阅");
             RequireSubscriptionDetail(seriesPage);
+            Require(Get<TextBlock>(seriesPage, "DetailCount").Text == seriesPage.ViewModel.SeriesNote
+                && Get<WrapRow>(seriesPage, "DetailToolbar").Visibility == Visibility.Visible, "电视剧订阅没有显示本分类计数");
             var seriesPosters = Descendants(Get<MoviePilotSubscriptionPosterWallView>(seriesPage, "PosterWall"))
                 .OfType<MoviePilotSubscriptionPoster>().Where(poster => poster.ActualWidth > 0).ToArray();
             Require(seriesPosters.Length > 0 && seriesPosters.All(poster => poster.Card?.Subscription.IsSeries == true),
@@ -780,6 +844,15 @@ internal sealed partial class ShellNavigationProbe
                 && seriesPage.ViewModel.Wall.All(card => card.Subscription.IsSeries),
                 "电视剧订阅页没有只画电视剧那一排");
             await CheckSubscriptionWallMenuAnchorAsync(seriesWall, "series");
+
+            nav.IsPaneOpen = false;
+            await LayoutAtClientSizeAsync(shell, 600, 560);
+            Require(appTitle.Visibility == Visibility.Visible && appTitle.ActualWidth > 0 && !appTitle.IsTextTrimmed
+                && appTitle.Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries), "最小浏览窗口下电视剧订阅库名没有完整显示");
+            await SaveProbeScreenAsync("sidebar-moviepilot-series-minimum-screen.png");
+            await LayoutAtClientSizeAsync(shell, 1240, 900);
+            nav.IsPaneOpen = true;
+            await LayoutAsync(shell);
 
             // 断线：两条入口当场收起，这一页也退掉，返回历史里不留。栏里没有「订阅」分区标题要跟着收 ——
             // 它们本来就跟库项同排（2026-11-18 起），收起来只是少两行入口。
@@ -810,8 +883,14 @@ internal sealed partial class ShellNavigationProbe
 
         static async Task SelectSubscriptionTabAsync(MoviePilotSubscriptionsPage target, ToggleButton button)
         {
-            Call(target, "OnTabClicked", button, new RoutedEventArgs());
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)!;
+            ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
+            await UntilAsync(() => button.IsChecked == true);
             await LayoutAsync(target);
+            var tabs = Get<Border>(target, "TabSurface");
+            RequirePageTab(button);
+            Require(Descendants(tabs).OfType<ToggleButton>().Count(tab => tab.IsChecked == true) == 1,
+                "切换订阅分区后应当仅有一项选中");
         }
     }
 

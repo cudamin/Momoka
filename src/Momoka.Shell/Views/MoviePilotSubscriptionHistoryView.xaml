@@ -3,19 +3,19 @@
     x:Class="Momoka.Shell.Views.MoviePilotSubscriptionHistoryView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:automation="using:Microsoft.UI.Xaml.Automation">
+    xmlns:local="using:Momoka.Shell.Views">
     <StackPanel x:Name="Root" Spacing="{StaticResource EgSpaceL}">
-        <StackPanel Orientation="Horizontal" Spacing="12">
+        <local:WrapRow Spacing="8" RowSpacing="8" CenterRows="True">
             <ComboBox x:Name="TypePicker" MinWidth="140"
                 AutomationProperties.AutomationId="SubscriptionHistoryType" SelectionChanged="OnTypeChanged" />
-            <TextBlock x:Name="Count" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Bottom"
-                Foreground="{ThemeResource EgTextDimBrush}" />
-            <Button x:Name="Refresh" Style="{StaticResource EgSecondaryButtonStyle}"
+            <TextBlock x:Name="Count" FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold"
+                VerticalAlignment="Bottom" Margin="0,0,0,8" />
+            <Button x:Name="Refresh" Style="{StaticResource EgLibraryPillStyle}" VerticalAlignment="Bottom"
                 AutomationProperties.AutomationId="SubscriptionHistoryRefresh" Click="OnRefresh" />
-        </StackPanel>
+        </local:WrapRow>
         <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
         <InfoBar x:Name="Notice" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
-        <TextBlock x:Name="Empty" Style="{StaticResource EgBodyStyle}"
+        <TextBlock x:Name="Empty" Style="{StaticResource EgBodyStyle}" TextAlignment="Center" TextWrapping="Wrap"
             Foreground="{ThemeResource EgTextDimBrush}" Visibility="Collapsed" />
         <StackPanel x:Name="Rows" Spacing="8" />
         <Button x:Name="More" Style="{StaticResource EgSecondaryButtonStyle}"

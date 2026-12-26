@@ -88,6 +88,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => view.Section == LibrarySection.Items && !view.Busy && pill.Visibility == Visibility.Collapsed);
             Require(tabs.Single(tab => tab.IsChecked == true) == items && Settled(pill) && !pill.IsHitTestVisible,
                 "反向切换没有回到影片或滑块拦截输入");
+            RequirePageTab(items);
 
             Invoke(Get<Button>(page, "SortButton"));
             await UntilAsync(() => page.SortList.IsLoaded && page.SortList.Items.Count > 0);
