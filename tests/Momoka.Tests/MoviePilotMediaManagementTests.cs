@@ -94,6 +94,16 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("_window!.TopMost = topMost;", runtime);
             Assert.Contains("transport.Writes == 0", runtime);
             Assert.Contains("dialog.DefaultButton == ContentDialogButton.Close", runtime);
+            var start = runtime.IndexOf("async Task InvokeDialogAsync(", StringComparison.Ordinal);
+            Assert.True(start >= 0, "应等待弹窗的按钮就绪，再通过 UIA 调用一次");
+            var invoke = runtime[start..];
+            Assert.Contains("await UntilAsync(", invoke);
+            Assert.Contains("button.IsLoaded && button.IsEnabled", invoke);
+            Assert.Contains("Equals(button.Content, text)", invoke);
+            Assert.Contains("!new ButtonAutomationPeer(button).IsOffscreen()", invoke);
+            Assert.Contains("PatternInterface.Invoke", invoke);
+            Assert.Equal(2, runtime.Split("await InvokeDialogAsync(dialog, \"PrimaryButton\")").Length - 1);
+            Assert.Equal(3, runtime.Split("await InvokeDialogAsync(dialog, \"CloseButton\")").Length - 1);
             Assert.Contains("VerticalAlignment = VerticalAlignment.Top", runtime);
             var sidebar = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"));
             // 2026-11-18 用户令「去掉侧边栏的订阅分区，订阅按照媒体库顺序排序」：原「订阅」分区标题退役，
