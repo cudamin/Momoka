@@ -43,7 +43,8 @@ internal sealed partial class ShellNavigationProbe
             var repeater = Descendants(wall).OfType<ItemsRepeater>().First();
             var viewport = page.TableScroll;
             double AvailableWidth() => viewport.ActualWidth - wall.Padding.Left - wall.Padding.Right;
-            var outsideWall = _root.ActualWidth - AvailableWidth();
+            var initialClient = _root.ActualWidth;
+            var initialWall = AvailableWidth();
             var tolerance = Math.Max(0.65, 0.6 / _root.XamlRoot.RasterizationScale);
             var origin = new Point(0, 0);
 
@@ -72,7 +73,7 @@ internal sealed partial class ShellNavigationProbe
 
             async Task<double> CheckAsync(int width, int expectedColumns)
             {
-                var clientWidth = (int)Math.Round(width + outsideWall);
+                var clientWidth = PerformanceProbeRules.WallClientWidth(width, initialClient, initialWall, StorePageLayout.HorizontalInset);
                 var clientPixels = (int)Math.Round(clientWidth * _root.XamlRoot.RasterizationScale);
                 var committed = Pending<(int Columns, double MinWidth, double MaxWidth, double Right, double Available)>();
                 (int Columns, double MinWidth, double MaxWidth, double Right, double Available)? firstFrame = null;
@@ -138,6 +139,8 @@ internal sealed partial class ShellNavigationProbe
                     readings.Add(detail);
                     if (columns != expectedColumns || minWidth <= 0 || maxWidth - minWidth > 1 || right > available + 1)
                         failures.Add(detail);
+                    if (width == 635 || width is 760 or 739 or 711)
+                        await SaveProbeScreenAsync($"library-wall-{readings.Count:00}-{width}-screen.png");
                     return minWidth;
                 }
                 catch (TimeoutException ex)

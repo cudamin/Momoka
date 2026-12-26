@@ -53,8 +53,9 @@ internal sealed partial class BannerClockFixture
     private void PaintFadeInk() { }
     private void PaintCountdown(double progress) => PaintedProgress = progress;
     // Actual OnTick decides whether to advance; navigation/rendering is inert after that decision.
-    private void Advance(int delta)
+    private void Advance(int delta, bool automatic)
     {
+        if (!automatic) throw new InvalidOperationException("定时翻页误用手动动效");
         Advances++;
         _index = HomeCarousel.Step(_index, delta, _slides.Count);
         SyncTimer();

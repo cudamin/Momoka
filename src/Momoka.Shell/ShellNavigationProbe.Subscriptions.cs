@@ -170,7 +170,30 @@ internal sealed partial class ShellNavigationProbe
             var picture = Get<Grid>(poster, "Picture");
             var stillBounds = Bounds(picture, poster);
             poster.SetHovered(true);
-            // 暗罩与旧版推近同为 240ms；等暗罩落定再量，旧版的 1.045 放大此刻必然已经到达，不能靠采样时机漏掉。
+            if (HomeMotion.AnimationsEnabled)
+            {
+                var saved = HomeMotion.PreferenceEnabled;
+                var feedback = Get<FeedbackMotion>(poster, "_motion");
+                var opening = feedback.Current ?? throw new InvalidOperationException("订阅遮罩未启动");
+                opening.Pause();
+                opening.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(60));
+                await UntilAsync(() => shade.Opacity is > 0 and < 0.78);
+                poster.SetHovered(true);
+                Require(ReferenceEquals(opening, feedback.Current) && Bounds(picture, poster) == stillBounds,
+                    "订阅封面重复进入重启了遮罩或改变尺寸");
+                await SaveProbeScreenAsync("mp-subscription-hover-middle-screen.png");
+                try
+                {
+                    HomeMotion.ApplyPreference(false);
+                    Require(feedback.Current is null && Math.Abs(shade.Opacity - .78) < .001 && poster.Zoom == 1,
+                        "订阅遮罩关动画后仍在变化");
+                    poster.SetHovered(false);
+                    Require(shade.Opacity == 0 && more.Visibility == Visibility.Collapsed, "无动画模式没有撤销遮罩");
+                }
+                finally { HomeMotion.ApplyPreference(saved); }
+                poster.SetHovered(true);
+            }
+            // 另等正常悬停完成再量一次，不能只看刚开始时的封面尺寸。
             await UntilAsync(() => Math.Abs(shade.Opacity - 0.78) < 0.001 && more.Visibility == Visibility.Visible);
             var hoverBounds = Bounds(picture, poster);
             Require(Math.Abs(poster.Zoom - 1) < 0.001, "悬停仍放大了订阅封面");

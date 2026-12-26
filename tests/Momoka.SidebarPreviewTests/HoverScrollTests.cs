@@ -9,6 +9,227 @@ internal static partial class Program
 {
     private static void RegisterHoverScrollTests()
     {
+        static void SetPointer(int x, int y)
+        {
+            Native.PointerAvailable = true;
+            Native.PointerPosition = new NativePoint { X = x, Y = y };
+        }
+
+        Test("容器从横向货架换到另一页，内外滚动监听随新祖先接回且不重复", () =>
+        {
+            var oldPage = new ScrollView();
+            var shelf = new ScrollViewer { TreeParent = oldPage };
+            var anchor = new FrameworkElement { TreeParent = shelf };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(anchor, () => calls++);
+            watch.Watch();
+            var page = new ScrollView();
+            shelf.TreeParent = page;
+            watch.Watch();
+            watch.Watch();
+            Assert.Equal(0, oldPage.Listeners);
+            Assert.Equal(1, shelf.Listeners);
+            Assert.Equal(1, page.Listeners);
+            oldPage.RaiseViewChanged();
+            Assert.Equal(0, calls);
+            shelf.RaiseViewChanged();
+            page.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            anchor.TreeParent = page;
+            watch.Watch();
+            Assert.Equal(0, shelf.Listeners);
+            page.RaiseViewChanged();
+            Assert.Equal(3, calls);
+            anchor.TreeParent = null;
+            watch.Watch();
+            Assert.Equal(0, page.Listeners);
+            anchor.TreeParent = oldPage;
+            watch.Watch();
+            oldPage.RaiseViewChanged();
+            Assert.Equal(4, calls);
+            watch.Stop();
+            Assert.Equal(0, oldPage.Listeners);
+        });
+
+        Test("卡片与指针相交但外层滚动视口已裁剪或离树时结束悬停，重挂后恢复命中", () =>
+        {
+            SetPointer(36, 48);
+            var page = new ScrollView();
+            var strip = new ScrollViewer { TreeParent = page };
+            var anchor = new Grid { TreeParent = strip, XamlRoot = page.XamlRoot };
+            var card = new WinUiCoverHoverHost(anchor, true, scrollGate: new HoverScrollGate()).Session;
+            try
+            {
+                page.RaiseViewChanged();
+                Assert.True(card.Hovered);
+                strip.ActualWidth = 24;
+                page.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                strip.ActualWidth = 100;
+                page.Origin = new(0, 64);
+                strip.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                page.Origin = default;
+                page.RaiseViewChanged();
+                Assert.True(card.Hovered);
+                page.DetachedDuringTransform = true;
+                strip.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                Assert.False(card.IsDwellPending);
+                page.DetachedDuringTransform = false;
+                strip.RaiseViewChanged();
+                Assert.True(card.Hovered);
+            }
+            finally { card.Detach(); }
+            Assert.Equal(0, strip.Listeners);
+            Assert.Equal(0, page.Listeners);
+        });
+
+        Test("整墙滚动共享同一个物理坐标和窗口换算，下一次滚动重取，移到新封面仍不自动预览", () =>
+        {
+            SetPointer(30, 24);
+            var page = new ScrollView { ActualWidth = 540 };
+            var shelf = new ScrollViewer { TreeParent = page, ActualWidth = 340 };
+            var anchors = Enumerable.Range(0, 32).Select(i => new Grid
+            {
+                XamlRoot = page.XamlRoot, TreeParent = shelf,
+                Origin = new(i * 110, 0)
+            }).ToArray();
+            var gate = new HoverScrollGate();
+            var cards = anchors.Select(root => new WinUiCoverHoverHost(root, supportsPreview: true, scrollGate: gate).Session).ToArray();
+            Native.CursorReads = Native.ClientReads = 0;
+            page.RaiseViewChanged();
+            Assert.True(cards[0].Hovered);
+            Assert.Equal(1, cards.Count(card => card.Hovered));
+            Assert.Equal(1, Native.CursorReads);
+            Assert.Equal(1, Native.ClientReads);
+            Assert.Equal(1, page.Listeners);
+            Assert.Equal(1, shelf.Listeners);
+            Native.PointerPosition.X = 256;
+            shelf.RaiseViewChanged();
+            Assert.True(cards[2].Hovered);
+            Assert.Equal(1, cards.Count(card => card.Hovered));
+            Assert.Equal(2, Native.CursorReads);
+            Assert.Equal(2, Native.ClientReads);
+            Native.PointerAvailable = false;
+            try
+            {
+                page.RaiseViewChanged();
+                Assert.Equal(0, cards.Count(card => card.Hovered));
+                Assert.Equal(3, Native.CursorReads);
+                Assert.Equal(2, Native.ClientReads);
+            }
+            finally { Native.PointerAvailable = true; }
+            page.RaiseViewChanged();
+            Assert.True(cards[2].Hovered);
+            cards[2].OnPointerMoved(true, false);
+            Assert.False(cards.Any(card => card.IsDwellPending));
+            Native.PointerPosition.X++;
+            cards[2].OnPointerMoved(true, false);
+            Assert.True(cards[2].IsDwellPending);
+            foreach (var card in cards) card.Detach();
+        });
+
+        Test("客户区外的指针不命中溢出边界的封面，窗口放宽后按新尺寸命中", () =>
+        {
+            SetPointer(160, 90);
+            var page = new ScrollView();
+            var root = new XamlRoot { Size = new(80, 90), RasterizationScale = 2 };
+            var anchor = new Grid { XamlRoot = root, TreeParent = page };
+            var card = new WinUiCoverHoverHost(anchor, true, scrollGate: new HoverScrollGate()).Session;
+            page.RaiseViewChanged();
+            Assert.False(card.Hovered);
+            root.Size = new(81, 90);
+            page.RaiseViewChanged();
+            Assert.True(card.Hovered);
+            anchor.Origin = new(-32, 0);
+            Native.PointerPosition.X = -1;
+            page.RaiseViewChanged();
+            Assert.False(card.Hovered);
+            Native.PointerPosition.X = 0;
+            page.RaiseViewChanged();
+            Assert.True(card.Hovered);
+            Native.PointerPosition.Y = 180;
+            page.RaiseViewChanged();
+            Assert.False(card.Hovered);
+        });
+
+        Test("同一轮滚动的异根卡片按各自缩放判定，离树后不沿用旧坐标", () =>
+        {
+            SetPointer(120, 52);
+            var page = new ScrollView();
+            var one = new Grid { XamlRoot = page.XamlRoot };
+            var two = new Grid { XamlRoot = new XamlRoot { RasterizationScale = 2 } };
+            one.TreeParent = two.TreeParent = page;
+            var first = new WinUiCoverHoverHost(one, true, scrollGate: new HoverScrollGate()).Session;
+            var second = new WinUiCoverHoverHost(two, true, scrollGate: new HoverScrollGate()).Session;
+            Native.CursorReads = Native.ClientReads = 0;
+            page.RaiseViewChanged();
+            Assert.False(first.Hovered);
+            Assert.True(second.Hovered);
+            Assert.Equal(1, Native.CursorReads);
+            Assert.Equal(2, Native.ClientReads);
+            two.XamlRoot = null;
+            page.RaiseViewChanged();
+            Assert.False(second.Hovered);
+        });
+
+        Test("嵌套滚动各取一次光标，返回外层沿用同一次采样，离开回调恢复实时读数", () =>
+        {
+            SetPointer(42, 20);
+            var outer = new ScrollView();
+            var inner = new ScrollViewer();
+            var a = new FrameworkElement { TreeParent = outer };
+            var b = new FrameworkElement { TreeParent = inner };
+            new PreviewScrollWatch(b, () => Assert.False(PhysicalCursorHit.TryReadOver(b, out _))).Watch();
+            new PreviewScrollWatch(a, () =>
+            {
+                Assert.True(PhysicalCursorHit.TryReadOver(a, out _));
+                Native.PointerPosition.X = 241;
+                inner.RaiseViewChanged();
+                Assert.True(PhysicalCursorHit.TryReadOver(a, out _));
+            }).Watch();
+            Native.CursorReads = 0;
+            outer.RaiseViewChanged();
+            Assert.Equal(2, Native.CursorReads);
+            Assert.False(PhysicalCursorHit.TryReadOver(a, out _));
+            Assert.Equal(3, Native.CursorReads);
+        });
+
+        Test("滚动回调内停看、换卡再看不会重复或漏发，最后一个离开即解订两个祖先", () =>
+        {
+            var outer = new ScrollViewer();
+            var shelf = new ScrollView { TreeParent = outer };
+            var anchor = new FrameworkElement { TreeParent = shelf };
+            var calls = new List<int>();
+            var second = new PreviewScrollWatch(anchor, () => calls.Add(2));
+            PreviewScrollWatch? first = null;
+            first = new PreviewScrollWatch(anchor, () =>
+            {
+                calls.Add(1);
+                first!.Stop();
+                second.Stop();
+                second.Watch();
+            });
+            var last = new PreviewScrollWatch(anchor, () => calls.Add(3));
+            first.Watch();
+            second.Watch();
+            last.Watch();
+            shelf.RaiseViewChanged();
+            Assert.Equal("13", string.Concat(calls));
+            outer.RaiseViewChanged();
+            Assert.Equal("1332", string.Concat(calls));
+            Assert.Equal(1, outer.Listeners);
+            last.Stop();
+            second.Stop();
+            second.Stop();
+            Assert.Equal(0, outer.Listeners);
+            Assert.Equal(0, shelf.Listeners);
+            first.Watch();
+            first.Stop();
+            Assert.Equal(0, shelf.Listeners);
+        });
+
         Test("封面物理命中：滚出客户区的卡片不在窗外响应，回到可见部分按当前缩放重新测量", () =>
         {
             var root = new XamlRoot { Size = new(200, 100), RasterizationScale = 1.5 };

@@ -1190,16 +1190,20 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private void OnItemInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
-        if (_selecting) return;
-        if (args.InvokedItem is not CardItem card) return;
-        if (ConsumeActionInvoke(card)) return;
-        var prepared = CardDetailTransition.Prepare(Frame, DescendantsOf(sender).OfType<PosterCard>().FirstOrDefault(poster => ReferenceEquals(poster.Card, card)));
-        NavigationTiming.Click("card");
-        try { ViewModel.Open(card); }
-        finally
+        if (_selecting || args.InvokedItem is not CardItem card || ConsumeActionInvoke(card)) return;
+        var view = DescendantsOf(sender).OfType<UserControl>()
+            .FirstOrDefault(element => ReferenceEquals(ResumeRemoval.Item(element), card));
+        if (view is PosterCard { IsRemoving: true } or EpisodeRow { IsRemoving: true }) return;
+        OpenCard(card, view as PosterCard);
+    }
+
+    private void OpenCard(CardItem card, PosterCard? poster)
+    {
+        CardDetailTransition.Navigate(this, poster, () =>
         {
-            if (prepared && ReferenceEquals(Frame?.Content, this)) CardDetailTransition.Cancel(Frame);
-        }
+            NavigationTiming.Click("card");
+            ViewModel.Open(card);
+        });
     }
 
     /// <summary>
@@ -1238,16 +1242,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void OnShelfCardClicked(object sender, RoutedEventArgs e)
     {
         if (_selecting) return;
-        if (sender is Button { Content: PosterCard { Card: { } card } poster } && !ConsumeActionInvoke(card))
-        {
-            var prepared = CardDetailTransition.Prepare(Frame, poster);
-            NavigationTiming.Click("card");
-            try { ViewModel.Open(card); }
-            finally
-            {
-                if (prepared && ReferenceEquals(Frame?.Content, this)) CardDetailTransition.Cancel(Frame);
-            }
-        }
+        if (sender is Button { Content: PosterCard { Card: { } card, IsRemoving: false } poster } && !ConsumeActionInvoke(card))
+            OpenCard(card, poster);
     }
 
     /// <summary>
@@ -1257,7 +1253,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// </summary>
     private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (_selecting) { args.Handled = true; return; }
+        if (_selecting || sender is PosterCard { IsRemoving: true } or EpisodeRow { IsRemoving: true })
+        {
+            args.Handled = true;
+            return;
+        }
         ViewModel.PrepareCollectionMembers();
         ItemCommands.Handle(_session, _actions, sender, args, ViewModel.Episodes(), Reload, RemovalCallback(), ViewModel.MarkedWatched,
             select: SelectionCallback(), resumeRemoved: CaptureResumeRemoval(), playFromHere: card => ItemCommands.PlayFromHere(ViewModel, card), visible: ViewModel.Cards);

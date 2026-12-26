@@ -30,6 +30,9 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class SignInPage : UserControl
 {
+    private readonly FeedbackMotion _heading;
+    private SignInStep _lastStep;
+
     public SignInPage()
     {
         // Constructed with the page rather than on attach, so x:Bind never has a null root; the same
@@ -38,6 +41,8 @@ public sealed partial class SignInPage : UserControl
         ViewModel = new SignInViewModel();
         InitializeComponent();
 
+        _heading = new FeedbackMotion(FormContent);
+        FormContent.SizeChanged += OnFormSizeChanged;
         ViewModel.FocusRequested += FocusOn;
 
         // Forwarded rather than re-exposed, so the shell keeps subscribing to the page it can see and
@@ -109,7 +114,11 @@ public sealed partial class SignInPage : UserControl
         ViewModel.Prepare(prefer, newAccount, preferredAccount);
 
     /// <summary>Stops whatever this page has in flight; the shell calls it when it hides the page.</summary>
-    internal void Detach() => ViewModel.Detach();
+    internal void Detach()
+    {
+        _heading.Stop();
+        ViewModel.Detach();
+    }
 
     /// <inheritdoc cref="SignInViewModel.ShowRestoring"/>
     internal void ShowRestoring(string serverName) => ViewModel.ShowRestoring(serverName);
@@ -118,8 +127,33 @@ public sealed partial class SignInPage : UserControl
 
     // ScrollView does not forward Control.VerticalContentAlignment to its presenter. Give the form
     // at least one viewport of height: short forms centre, while long forms retain natural scrolling.
-    private void OnFormViewportSizeChanged(object sender, SizeChangedEventArgs e) =>
+    private void OnFormViewportSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _heading?.Stop();
+        _lastStep = ViewModel.Step;
         SignInCard.MinHeight = e.NewSize.Height;
+    }
+
+    private void OnFormSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var changed = _lastStep != ViewModel.Step;
+        _lastStep = ViewModel.Step;
+        if (!changed || !HomeMotion.AnimationsEnabled || !FormContent.IsLoaded || args.PreviousSize.Height <= 0
+            || FormScroll.VerticalOffset > 0 || FormScroll.ActualHeight < 1) return;
+        var viewport = FormScroll.ActualHeight - SignInCard.Padding.Top - SignInCard.Padding.Bottom;
+        var shift = (Math.Max(0, viewport - args.PreviousSize.Height) - Math.Max(0, viewport - args.NewSize.Height)) / 2;
+        if (Math.Abs(shift) < 1) return;
+        // 表单仍按新高度立即排版。向上换页时标题下只余 24 DIP，限制两个层次的起点，不能压住输入框。
+        var brand = HomeMotion.DriftFor(WelcomePanel);
+        var title = HomeMotion.DriftFor(HeadingPanel);
+        var board = new Storyboard();
+        if (brand is not null)
+            board.AddDouble(brand, "Y", Math.Clamp(brand.Y + shift, -88, 40), 0, 230);
+        if (title is not null)
+            board.AddDouble(title, "Y", Math.Clamp(title.Y + shift, -60, 18), 0, 190);
+        board.AddDouble(HeadingPanel, "Opacity", _heading.Current is null ? 0.68 : HeadingPanel.Opacity, 1, 150);
+        _heading.Play(board);
+    }
 
     /// <summary>
     /// Puts the caret where the view model asked. Named for the action rather than called <c>Focus</c>,

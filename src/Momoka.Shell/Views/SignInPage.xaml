@@ -107,7 +107,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Spacing="10">
+                        <StackPanel x:Name="HeadingPanel" Spacing="10">
                             <TextBlock Text="{x:Bind ViewModel.FormTitle, Mode=OneWay}"
                                 Style="{StaticResource EgPageTitleStyle}" TextAlignment="Center" TextWrapping="Wrap" />
                             <TextBlock x:Name="FormCaption" Text="{x:Bind ViewModel.Caption, Mode=OneWay}"
@@ -126,7 +126,9 @@
                             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" />
 
                         <!-- Step one. -->
-                        <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.AddressVisibility, Mode=OneWay}">
+                        <StackPanel Spacing="16"
+                            local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="-12"
+                            Visibility="{x:Bind ViewModel.AddressVisibility, Mode=OneWay}">
                             <!-- Retain the requested centred fields and their visible placeholders. -->
                             <TextBox
                                 x:Name="ServerBox"
@@ -175,6 +177,7 @@
                                 ItemsSource="{x:Bind ViewModel.Discovered, Mode=OneWay}"
                                 Padding="{StaticResource EgScrollBarLane}"
                                 MaxHeight="196"
+                                local:VisibilityReveal.IsEnabled="True"
                                 Visibility="{x:Bind ViewModel.DiscoveredVisibility, Mode=OneWay}">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="emby:EmbyDiscoveredServer">
@@ -202,7 +205,8 @@
                         </StackPanel>
 
                         <!-- Step two. -->
-                        <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.CredentialVisibility, Mode=OneWay}">
+                        <StackPanel Spacing="16" local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="12"
+                            Visibility="{x:Bind ViewModel.CredentialVisibility, Mode=OneWay}">
                             <TextBlock
                                 FontWeight="SemiBold"
                                 Text="{x:Bind ViewModel.ServerLabel, Mode=OneWay}"

@@ -45,7 +45,14 @@ namespace Momoka.Shell.Views
     {
         private readonly CoverHoverSession _hover;
         internal Momoka.Tests.MemoryCoverHoverHost HoverHost { get; } = new();
-        internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
+        private CardItem? _item;
+        internal void ChangeCard(CardItem? item = null)
+        {
+            var old = _item;
+            _item = item;
+            Card = item?.Demand;
+            OnCardChanged(this, new DependencyPropertyChangedEventArgs { OldValue = old, NewValue = item });
+        }
         internal Grid? WideBackground { get; private set; }
         internal Grid? FolderTiles { get; private set; }
         internal Grid? LibraryTiles { get; private set; }
@@ -137,9 +144,8 @@ namespace Momoka.Shell.Views
         internal bool FnNasWide { get; init; }
         internal bool FolderCollage { get; init; }
         internal bool LibraryWall { get; init; }
-        internal PosterCard? Holder { get; private set; }
-        internal void ClaimCard(PosterCard card) => Holder = card;
-        internal void ReleasePoster(PosterCard card, bool keepWaiting) { }
+        internal DemandCard Demand { get; } = new();
+        internal void ReleasePoster(PosterCard card, bool keepWaiting) => Demand.ReleasePoster(card, keepWaiting);
     }
     internal sealed class HomeRowsLayout
     {

@@ -57,6 +57,107 @@ internal static class FocusWatchTests
                 });
             }
 
+        Test("回收时不重复 Loaded 也能更换焦点宿主，不再响应上一格", () =>
+        {
+            var old = new ItemContainer();
+            var next = new Button { FocusState = FocusState.Keyboard };
+            var poster = new PosterCard { TreeParent = old };
+            var changes = new List<bool>();
+            var watch = new FocusWatch(poster, changes.Add);
+            watch.Attach();
+            var posted = old.LateLostFocus();
+            poster.TreeParent = next;
+            watch.Attach();
+            Assert.Equal(0, old.GotHandlers);
+            Assert.Equal(1, next.GotHandlers);
+            Assert.True(watch.Probe() && changes.Last());
+            old.RaiseLostFocus();
+            posted();
+            Assert.True(changes.Last());
+            watch.Detach();
+        });
+
+        Test("移除期间只有当前卡片能恢复命中，原本禁用的容器和键盘焦点保持不变", () =>
+        {
+            var host = new Button { FocusState = FocusState.Keyboard };
+            var row = new EpisodeRow { TreeParent = host };
+            var watch = new FocusWatch(row, _ => { });
+            watch.Attach();
+            var older = watch.HoldForRemoval();
+            var newer = watch.HoldForRemoval();
+            older.Dispose();
+            Assert.False(host.IsHitTestVisible);
+            Assert.True(watch.IsRemoving);
+            Assert.Equal(FocusState.Keyboard, host.FocusState);
+            watch.Detach();
+            Assert.True(host.IsHitTestVisible);
+            Assert.False(watch.IsRemoving);
+            host.IsHitTestVisible = false;
+            watch.Attach();
+            using (watch.HoldForRemoval())
+            {
+                newer.Dispose();
+                Assert.True(watch.IsRemoving);
+                Assert.False(host.IsHitTestVisible);
+            }
+            Assert.False(host.IsHitTestVisible);
+            Assert.False(watch.IsRemoving);
+        });
+
+        Test("续播刷新先取消时，等待删除的旧请求仍持有宿主，重入释放无副作用", () =>
+        {
+            var host = new ItemContainer { FocusState = FocusState.Keyboard };
+            var watch = new FocusWatch(new EpisodeRow { TreeParent = host }, _ => { });
+            watch.Attach();
+            var first = watch.HoldForRemoval();
+            var joining = watch.HoldForRemoval();
+            joining.Dispose();
+            joining.Dispose();
+            Assert.False(host.IsHitTestVisible);
+            Assert.True(watch.IsRemoving);
+            first.Dispose();
+            Assert.True(host.IsHitTestVisible);
+            Assert.False(watch.IsRemoving);
+            Assert.Equal(FocusState.Keyboard, host.FocusState);
+        });
+
+        Test("共享离场一次完成，换卡强制结清，迟到回调和取消不释放下一项", () =>
+        {
+            var host = new Button();
+            var watch = new FocusWatch(new PosterCard { TreeParent = host }, _ => { });
+            watch.Attach();
+            var resets = 0;
+            using var first = watch.HoldForRemoval(() => resets++);
+            using var second = watch.HoldForRemoval(() => throw new InvalidOperationException());
+            Assert.True(first.First && !second.First);
+            Assert.True(ReferenceEquals(first.Completion, second.Completion));
+            first.Dispose();
+            Assert.False(second.Completion.IsCompleted);
+            watch.CancelRemoval();
+            Assert.True(second.Completion.IsCompletedSuccessfully && host.IsHitTestVisible);
+            Assert.Equal(1, resets);
+            using var next = watch.HoldForRemoval(() => resets++);
+            second.Land();
+            second.Dispose();
+            Assert.True(next.First && !next.Completion.IsCompleted && !host.IsHitTestVisible);
+            next.Land();
+            Assert.True(next.Completion.IsCompletedSuccessfully && !host.IsHitTestVisible);
+            next.Dispose();
+            Assert.True(host.IsHitTestVisible);
+            Assert.Equal(2, resets);
+        });
+
+        Test("离场收尾被平台拒绝也要释放等待与命中", () =>
+        {
+            var host = new Button();
+            var watch = new FocusWatch(new PosterCard { TreeParent = host }, _ => { });
+            watch.Attach();
+            var pending = watch.HoldForRemoval(() => throw new InvalidOperationException("关闭中"));
+            try { pending.Dispose(); }
+            catch (InvalidOperationException error) when (error.Message == "关闭中") { }
+            Assert.True(pending.Completion.IsCompletedSuccessfully && host.IsHitTestVisible && !watch.IsRemoving);
+        });
+
         Test("焦点宿主：没有单项容器时不借用列表或滚动器的焦点", () =>
         {
             foreach (var boundary in new Control[] { new ItemsView(), new ScrollView(), new UserControl() })

@@ -12,7 +12,8 @@ internal sealed record HomeHeaderChromeReading(
 
 internal sealed record HomeHeaderChromeLayoutReading(
     double RequestedWidth, bool ClientRectRead, int ClientWidthPixels,
-    uint WindowDpi, double RasterizationScale, double ShellWidth, double? HomeWidth);
+    uint WindowDpi, double RasterizationScale, double ShellWidth, double? HomeWidth,
+    double SidebarWidth = 0, double HomeLeft = 0);
 
 internal sealed record HomeHeaderChromeReturnReading(
     bool CurrentPage, bool ContentReady, bool HomeLoaded, bool ScrollLoaded, bool PresenterLoaded,
@@ -54,9 +55,12 @@ internal static class HomeHeaderChromeProbeReadings
         Check(Math.Abs(actual.ClientWidthPixels / actual.RasterizationScale - actual.RequestedWidth) <= 1.5
             && Math.Abs(actual.ShellWidth - actual.RequestedWidth) <= 1.5
             && (!fullHome || actual.HomeWidth is { } homeWidth && double.IsFinite(homeWidth)
-                && Math.Abs(homeWidth - actual.RequestedWidth) <= 1.5),
+                && Finite(actual.SidebarWidth, actual.HomeLeft) && actual.SidebarWidth >= 0 && homeWidth > 0
+                && Math.Abs(actual.HomeLeft - actual.SidebarWidth) <= 1.5
+                && Math.Abs(homeWidth + actual.SidebarWidth - actual.RequestedWidth) <= 1.5),
             $"主页顶栏未到达目标宽度：target={actual.RequestedWidth} clientPx={actual.ClientWidthPixels} "
-            + $"scale={actual.RasterizationScale} shell={actual.ShellWidth} home={actual.HomeWidth}");
+            + $"scale={actual.RasterizationScale} shell={actual.ShellWidth} sidebar={actual.SidebarWidth} "
+            + $"home={actual.HomeWidth} left={actual.HomeLeft}");
     }
 
     internal static void State(HomeHeaderMode expected, HomeHeaderChromeReading actual)
@@ -93,12 +97,12 @@ internal static class HomeHeaderChromeProbeReadings
         }
     }
 
-    internal static void FocusTransfer(double expectedOffset, double actualOffset, bool focusInHeader)
+    internal static void ScrollWithHeaderFocus(double expectedOffset, double actualOffset, bool retainedFocus)
     {
         Check(Finite(expectedOffset, actualOffset) && expectedOffset > 12
             && Math.Abs(expectedOffset - actualOffset) <= 1,
-            "隐藏顶部焦点时页面被拉回顶部或丢失滚动位置");
-        Check(!focusInHeader, "隐藏后焦点仍留在不可见顶部控件");
+            "标题栏有焦点时页面被拉回顶部或丢失滚动位置");
+        Check(retainedFocus, "滚动时固定标题栏按钮丢失焦点");
     }
 
     private static bool Finite(params double[] values) => values.All(double.IsFinite);

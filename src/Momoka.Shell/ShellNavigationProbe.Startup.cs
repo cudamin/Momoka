@@ -47,8 +47,11 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             var startup = shell.StartAsync();
+            // 宽窗的入口是居中的搜索框。加载期间再切到窄窗，验证两种入口都受启动层保护。
+            var wide = Get<AutoSuggestBox>(shell, "TitleSearchBox");
             var search = Get<Button>(shell, "SearchButton");
-            await UntilAsync(() => search.Visibility == Visibility.Visible && search.ActualWidth > 0);
+            await UntilAsync(() => wide.Visibility == Visibility.Visible && wide.ActualWidth > 0
+                && search.Visibility == Visibility.Collapsed && Math.Abs(shell.ActualWidth - 1120) < 1);
             await LayoutAsync(shell);
             Require(!startup.IsCompleted && shell.Pages.Content is null, "未停在首屏目录读取期间");
             var cover = Get<Grid>(shell, "StartupCover");
@@ -60,17 +63,11 @@ internal sealed partial class ShellNavigationProbe
                 && Math.Abs(firstCenter.X - nextCenter.X) <= 1 && Math.Abs(firstCenter.Y - nextCenter.Y) <= 1,
                 $"加载时未原位保留首帧图标与光幕 {firstCenter} → {nextCenter}");
 
-            // 使用控件实际中心做 XAML 命中检查，只有可操作时才调用正式 UIA 入口。
-            var exposed = CanSearch();
-            if (exposed) InvokeSearch();
+            RequireBlocked(wide);
             await LayoutAsync(shell);
             Require(content.Opacity == 0 && !content.IsHitTestVisible && cover.Opacity == 1,
                 "加载中的外壳会从半透明画布下透出来或接走点击");
             await SaveProbeScreenAsync("startup-static.png");
-            var point = search.TransformToVisual(_root).TransformPoint(new(search.ActualWidth / 2, search.ActualHeight / 2));
-            var hits = VisualTreeHelper.FindElementsInHostCoordinates(point, _root).ToArray();
-            Require(hits.Contains(cover) && !hits.Contains(search) && !search.IsEnabled,
-                "启动画面未接住标题入口处的输入");
             foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
             {
                 // 直接传 system 色板会重读本机的深浅。用应用的固定外观模式覆盖两种有效状态。
@@ -85,32 +82,52 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(cover);
                 Require(cover.ActualTheme == (theme.IsDark ? ElementTheme.Dark : ElementTheme.Light)
                     && HasWelcomeLight(view, theme) && Center(mark) == nextCenter && cover.Opacity == 1
-                    && !CanSearch(), $"切换 {theme.Id} 后登录光幕、图标或输入保护错误");
+                    && !CanSearch(wide), $"切换 {theme.Id} 后登录光幕、图标或输入保护错误");
                 await SaveProbeScreenAsync($"startup-{theme.Id}-{(theme.IsDark ? "dark" : "light")}.png");
             }
             ThemeHost.Apply(savedTheme);
             HomeMotion.ApplyPreference(false);
             await LayoutAsync(cover);
-            Require(Center(mark) == nextCenter && cover.Opacity == 1 && !CanSearch(), "关动画改变了启动画面或输入保护");
+            Require(Center(mark) == nextCenter && cover.Opacity == 1 && !CanSearch(wide), "关动画改变了启动画面或输入保护");
+            ResizeProbeClient(680, 760);
+            await UntilAsync(() => wide.Visibility == Visibility.Collapsed && search.Visibility == Visibility.Visible
+                && search.ActualWidth > 0 && Math.Abs(shell.ActualWidth - 680) < 1);
+            await LayoutAsync(shell);
+            RequireBlocked(search);
+            await SaveProbeScreenAsync("startup-narrow-screen.png");
             HomeMotion.ApplyPreference(true);
             directory.SetResult(Items(0, 0));
             await startup;
             await UntilAsync(() => shell.ActiveContentReady);
-            Require(!exposed && shell.Pages.Content is HomePage && !shell.Pages.CanGoBack,
-                $"启动期间搜索可操作={exposed}，目录返回后页面={shell.Pages.Content?.GetType().Name}，应停留主页");
-            await UntilAsync(CanSearch);
+            Require(shell.Pages.Content is HomePage && !shell.Pages.CanGoBack,
+                $"目录返回后页面={shell.Pages.Content?.GetType().Name}，应停留主页");
+            await UntilAsync(() => CanSearch(search));
             Require(cover.Visibility == Visibility.Collapsed && cover.Children.Count == 0
                 && content.Opacity == 1 && content.IsHitTestVisible, "启动层没有清理或首页尚未恢复");
-            InvokeSearch();
-            await UntilAsync(() => shell.Pages.Content is LibraryPage && shell.Pages.CanGoBack);
+            Invoke(search);
+            await UntilAsync(() => shell.Pages.Content is LibraryPage page && shell.Pages.CanGoBack
+                && page.SearchState.IsSearch && page.SearchState.BoxShown && shell.ActiveContentReady);
+            if (shell.Pages.Content is not LibraryPage results)
+                throw new InvalidOperationException("首屏进入的搜索页在输入前离开");
+            var input = Get<AutoSuggestBox>(results, "SearchInput");
+            await LayoutAsync(input);
+            Require(CanSearch(input), "首屏搜索进入后，内容区搜索框没有恢复输入");
+            await SaveProbeScreenAsync("startup-first-search-screen.png");
 
-            bool CanSearch()
+            IEnumerable<UIElement> AtCenter(Control entry)
             {
-                var center = search.TransformToVisual(_root).TransformPoint(new(search.ActualWidth / 2, search.ActualHeight / 2));
-                return search.IsEnabled && VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(search);
+                var center = entry.TransformToVisual(_root).TransformPoint(new(entry.ActualWidth / 2, entry.ActualHeight / 2));
+                return VisualTreeHelper.FindElementsInHostCoordinates(center, _root);
             }
 
-            void InvokeSearch() => ((IInvokeProvider)new ButtonAutomationPeer(search).GetPattern(PatternInterface.Invoke)).Invoke();
+            bool CanSearch(Control entry) => entry.IsEnabled && AtCenter(entry).Contains(entry);
+
+            void RequireBlocked(Control entry)
+            {
+                var hits = AtCenter(entry).ToArray();
+                Require(hits.Contains(cover) && !hits.Contains(entry) && !entry.IsEnabled,
+                    $"启动画面未接住 {entry.Name} 处的输入");
+            }
         }
         finally
         {

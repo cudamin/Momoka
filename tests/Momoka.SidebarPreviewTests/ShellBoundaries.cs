@@ -31,9 +31,12 @@ namespace Momoka.Shell.Views
         }
     }
 
-    internal static class PreviewClock
+    internal sealed class PreviewClock : TimeProvider
     {
         internal static long Now;
+        internal static PreviewClock Instance { get; } = new();
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Now;
     }
 
     internal static class HomePage { internal const double ChromeHeight = 48; }
@@ -141,7 +144,9 @@ namespace Momoka.Shell.Views
         internal NavigationViewItem? DisplayedAnchor => _previewAnchor;
         internal NavigationViewItem? HoverAnchor => _previewHoverAnchor;
         internal DispatcherQueueTimer OpenTimer => _previewOpenTimer!;
-        internal DispatcherQueueTimer CloseTimer => _previewCloseTimer!;
+        internal DispatcherQueueTimer CloseTimer => DispatcherQueue.LastTimer is { } timer && timer != OpenTimer
+            ? timer : throw new InvalidOperationException("尚未安排关闭");
+        internal bool CloseRunning => DispatcherQueue.LastTimer is { IsRunning: true } timer && timer != OpenTimer;
         internal CancellationTokenSource? CurrentLoad => _previewLoad;
         internal SurfaceMotion? Motion => SurfaceMotion.Created.LastOrDefault(motion => ReferenceEquals(motion.Element, LibraryPreviewPanel));
 

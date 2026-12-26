@@ -7,6 +7,29 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("拖窗首帧：海报墙跨留白断点时按目标宽度计算客户区，保留固定占位", () =>
+        {
+            static double Inset(double width) => width < 720 ? 25 : 35;
+            Assert.Equal(650, PerformanceProbeRules.WallClientWidth(600, 760, 690, Inset));
+            Assert.Equal(760, PerformanceProbeRules.WallClientWidth(690, 650, 600, Inset));
+            foreach (var client in new[] { 650, 760 })
+                foreach (var reserved in new[] { 0, 17 })
+                    foreach (var target in Enumerable.Range(450, 650))
+                    {
+                        var available = client - reserved - 2 * Inset(client);
+                        var requested = PerformanceProbeRules.WallClientWidth(target, client, available, Inset);
+                        Assert.Equal((double)target, requested - reserved - 2 * Inset(requested));
+                    }
+        });
+        Test("拖窗首帧：客户区取整跨档时重新选留白，拒绝未布局和无法落定的尺寸", () =>
+        {
+            static double Inset(double width) => width < 720 ? 25 : 35;
+            Assert.Equal(740, PerformanceProbeRules.WallClientWidth(669, 760, 689.25, Inset));
+            Assert.Equal(719, PerformanceProbeRules.WallClientWidth(669, 760, 689.75, Inset));
+            foreach (var missing in new[] { 0, -1, 761, double.NaN, double.PositiveInfinity })
+                Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.WallClientWidth(600, 760, missing, Inset));
+            Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.WallClientWidth(655, 760, 710, w => w < 720 ? 35 : 25));
+        });
         Test("主页实帧：只统计不同在线来源及实际提供目录的来源，不输出账号或目录身份", () =>
         {
             const string canary = "fixture-private-value-17";

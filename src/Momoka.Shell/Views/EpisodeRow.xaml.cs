@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -71,7 +72,28 @@ public sealed partial class EpisodeRow : UserControl
 
     /// <summary>键盘焦点那一半，见 <see cref="FocusWatch"/>。和卡片一字不差的两个旗子加一个 Paint。</summary>
     private readonly FocusWatch _focus;
+    internal bool IsRemoving => _focus.IsRemoving;
+    private FeedbackMotion? _removalMotion;
 
+    internal FocusWatch.RemovalHold BeginRemoval()
+    {
+        var hold = _focus.HoldForRemoval(() =>
+        {
+            _removalMotion?.Stop();
+            Root.Opacity = 1;
+        });
+        if (!hold.First) return hold;
+        StopPlayMotion();
+        var board = new Storyboard();
+        board.AddDouble(Root, "Opacity", Root.Opacity, 0, 190);
+        Root.Opacity = 0;
+        (_removalMotion ??= new FeedbackMotion(this)).Play(board, hold.Land);
+        return hold;
+    }
+
+    private FeedbackMotion? _playMotion;
+    private PreviewScrollWatch? _playScroll;
+    private long? _playVisibility;
     private bool _hovered;
 
     private bool _focused;
@@ -119,9 +141,9 @@ public sealed partial class EpisodeRow : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var row = (EpisodeRow)sender;
-
-        // 接手新卡，同 PosterCard.OnCardChanged（见 CardItem.ClaimCard）。
-        (args.NewValue as CardItem)?.ClaimCard(row);
+        row._focus.CancelRemoval();
+        row.StopPlayMotion();
+        if (row._hovered) row._watch.Leave();
 
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
         // keepWaiting: false —— 同 PosterCard.OnCardChanged：这一句是「它失去容器了」，但放手的是不是持有者，
@@ -157,6 +179,7 @@ public sealed partial class EpisodeRow : UserControl
         _live = XamlRoot is not null;
         if (_live) return;
 
+        StopPlayMotion();
         Card?.ReleasePoster(this);
 
         // A recycled container must not come back with the button already up: the pointer that revealed
@@ -172,7 +195,42 @@ public sealed partial class EpisodeRow : UserControl
         var keyboardFocused = XamlRoot is { } root
             && FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard } focusedControl
             && (_focused || IsDescendantOf(focusedControl, Root));
-        Hover.Visibility = _hovered || keyboardFocused ? Visibility.Visible : Visibility.Collapsed;
+        // 播放键立即显隐，命中框和 Tab 顺序不动。只在第一次露出时把箭头轻送到中心。
+        var show = _hovered || keyboardFocused;
+        if (!show)
+        {
+            StopPlayMotion();
+            Hover.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (Hover.Visibility == Visibility.Visible) return;
+        Hover.Visibility = Visibility.Visible;
+        if (!_live || IsRemoving || !HomeMotion.AnimationsEnabled || HoverScrollGate.ScrollingRecently()
+            || Card?.PlayVisibility != Visibility.Visible || HoverPlayButton.Visibility != Visibility.Visible
+            || HoverPlayButton.Content is not FontIcon glyph || HomeMotion.DriftFor(glyph) is not { } drift) return;
+
+        var board = new Storyboard();
+        board.AddDouble(drift, "X", -4, 0, 165);
+        // 只在这 165ms 内观察滚动和多选隐藏，虚拟化列表的静止行没有逐帧订阅。
+        _playVisibility = HoverPlayButton.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => StopPlayMotion());
+        (_playScroll ??= new PreviewScrollWatch(this, OnPlayScroll)).Watch();
+        (_playMotion ??= new FeedbackMotion(this)).Play(board, StopPlayMotion);
+    }
+
+    private void OnPlayScroll()
+    {
+        if (PhysicalCursorHit.TryReadCursor(out var cursor))
+            HoverScrollGate.Shared.Scrolled(cursor.X, cursor.Y, Environment.TickCount64);
+        StopPlayMotion();
+    }
+
+    private void StopPlayMotion()
+    {
+        _playMotion?.Stop();
+        _playScroll?.Stop();
+        if (_playVisibility is not { } token) return;
+        _playVisibility = null;
+        HoverPlayButton.UnregisterPropertyChangedCallback(VisibilityProperty, token);
     }
 
     private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
@@ -194,6 +252,7 @@ public sealed partial class EpisodeRow : UserControl
     private void Begin()
     {
         if (XamlRoot is null) return;
+        Card?.ClaimCard(this);
         _ = Card?.EnsurePosterAsync(BrowsePresentation.WaitForImagesAsync(this));
     }
 
@@ -220,7 +279,7 @@ public sealed partial class EpisodeRow : UserControl
 
     private void OnPlayClicked(object sender, RoutedEventArgs e)
     {
-        if (Card is null || Card.IsSelecting || sender is not FrameworkElement anchor) return;
+        if (IsRemoving || Card is null || Card.IsSelecting || sender is not FrameworkElement anchor) return;
 
         ActionRequested?.Invoke(this, new CardActionEventArgs(CardAction.Play, anchor));
     }

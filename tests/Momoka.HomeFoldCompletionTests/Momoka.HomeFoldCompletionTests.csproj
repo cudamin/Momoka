@@ -111,7 +111,7 @@
                 generated += "\n" + probe.Substring(probeStart);
                 var resumeRemoval = File.ReadAllText(ResumeRemovalSource).Replace("\r\n", "\n");
                 generated += "\ninternal static class ResumeRemovalFocusContract\n{\n" +
-                    between(resumeRemoval, "    internal static bool TryCaptureFocusNeighbor(", "\n    private static CardItem? Item(") +
+                    between(resumeRemoval, "    internal static bool TryCaptureFocusNeighbor(", "\n    internal static CardItem? Item(") +
                     "\n}\n";
                 generated = generated.Replace("using Microsoft.UI.Xaml.Controls;\n", "using Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Media.Animation;\nusing Microsoft.UI.Xaml.Media.Imaging;\n");
                 Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
