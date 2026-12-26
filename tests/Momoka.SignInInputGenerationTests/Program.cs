@@ -617,7 +617,12 @@ internal static partial class Program
             Assert.Equal("{x:Bind ViewModel.SignInCommand}", (string?)submit.Attribute("Command"));
             var code = Resource("Production.SignInPage.xaml.cs");
             Assert.Contains("ViewModel.SignInCommand.Execute(null)", code);
-            Assert.Contains("internal void Detach() => ViewModel.Detach();", code);
+            var detach = code.Split("internal void Detach()", StringSplitOptions.None);
+            Assert.Equal(2, detach.Length);
+            var body = detach[1].Split('}')[0];
+            Assert.Contains("_heading.Stop();", body);
+            Assert.Contains("ViewModel.Detach();", body);
+            Assert.True(body.IndexOf("_heading.Stop();", StringComparison.Ordinal) < body.IndexOf("ViewModel.Detach();", StringComparison.Ordinal));
             Assert.Contains("ViewModel.SignedIn += (_, e) => SignedIn?.Invoke(this, e);", code);
             Assert.Contains("ViewModel.FocusRequested += FocusOn;", code);
         });

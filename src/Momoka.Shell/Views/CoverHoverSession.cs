@@ -6,7 +6,6 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal sealed class CoverHoverSession
 {
-    private const long ScrollSnapWindowMs = 180;
     private const int CloseGraceMs = 180;
 
     private readonly ICoverHoverHost _host;
@@ -333,5 +332,5 @@ internal sealed class CoverHoverSession
     private bool ScrollGateAllows() =>
         !_scrollGate.IsBlocked || !_host.TryReadCursor(out var cursor) || _scrollGate.Allows(cursor.X, cursor.Y);
 
-    private bool ScrollingRecently() => _scrollGate.ScrolledWithin(_host.Now, ScrollSnapWindowMs);
+    private bool ScrollingRecently() => _scrollGate.ScrolledWithin(_host.Now, HoverScrollGate.ScrollSnapWindowMs);
 }

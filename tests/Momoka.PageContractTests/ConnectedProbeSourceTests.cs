@@ -7,6 +7,30 @@ internal static class ConnectedProbeSourceTests
 {
     internal static void Register()
     {
+        Test("人物转场探针保留失败回执，早退不能替代实际启动和唯一完成", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Person.cs"));
+            var terminal = probe.IndexOf("await UntilAsync(() => receipts.Any(receipt => receipt.Terminal)", StringComparison.Ordinal);
+            var started = probe.IndexOf("Require(receipts.Any(receipt => receipt.Started && !receipt.Terminal)", StringComparison.Ordinal);
+            var complete = probe.IndexOf("receipts.Count(receipt => receipt.Terminal) == 1 && receipts.Any(receipt => receipt.Completed)", StringComparison.Ordinal);
+            var failure = probe.IndexOf("person-transition-failure.json", StringComparison.Ordinal);
+            var cleanup = probe.LastIndexOf("PersonTransition.Cancel(frame)", StringComparison.Ordinal);
+            Assert.True(terminal >= 0 && started > terminal && complete > started && failure > complete && cleanup > failure);
+            foreach (var field in new[] { "receipts,", "adopted =", "imageLoaded =", "showing =", "throw;" })
+                Assert.Contains(field, probe[failure..cleanup]);
+        });
+        Test("首页返回正对照先结束旧批次再入场，同时检验真时钟与返回后的稳定画面", () =>
+        {
+            foreach (var name in new[] { "PlaybackReturn", "HomeReturn" })
+            {
+                var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", $"ShellNavigationProbe.{name}.cs"));
+                var stop = probe.IndexOf("HomeMotion.StopEnter(repeater);", StringComparison.Ordinal);
+                var enter = probe.IndexOf("HomeMotion.Enter(home, repeater,", StringComparison.Ordinal);
+                var active = probe.IndexOf("HomeMotion.CurrentBoard(target)", StringComparison.Ordinal);
+                var settled = probe.IndexOf("AssertShelvesSettled(repeater)", StringComparison.Ordinal);
+                Assert.True(stop >= 0 && enter > stop && active > enter && settled > active);
+            }
+        });
         Test("Plex 先等实际卡片加载，再独立断言初始状态并点击已看", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlexState.cs"));
@@ -23,8 +47,20 @@ internal static class ConnectedProbeSourceTests
             var performance = probe.IndexOf("PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance", StringComparison.Ordinal);
             Assert.True(motion >= 0 && performance > motion);
             var group = probe[motion..probe.IndexOf("return;", motion, StringComparison.Ordinal)];
-            Assert.Equal(6, group.Split("await CaseAsync(").Length - 1);
+            Assert.Equal(10, group.Split("await CaseAsync(").Length - 1);
+            Assert.Contains("ShelfMotionAsync, 60, ShellProbeSections.Motion", group);
+            Assert.Contains("FormStepMotionAsync, 60, ShellProbeSections.Motion", group);
+            Assert.Contains("HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion", group);
+            Assert.Contains("HomeInteractionMotionAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[^1]);
             Assert.Contains("MotionPageTransitionsAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[1]);
+            var combined = probe[probe.IndexOf("if (SearchPreviewRequested)", motion, StringComparison.Ordinal)..];
+            var firstMicro = combined.IndexOf("SearchMotionAsync, 60,", StringComparison.Ordinal);
+            var entrance = combined.IndexOf("MotionPageTransitionsAsync, 90,", StringComparison.Ordinal);
+            var poster = combined.IndexOf("CardDetailConnectedAnimationAsync, 120,", StringComparison.Ordinal);
+            Assert.True(entrance >= 0 && poster > entrance && firstMicro > poster);
+            foreach (var check in new[] { "MotionPageTransitionsAsync", "CardDetailConnectedAnimationAsync", "ShelfMotionAsync",
+                "FormStepMotionAsync", "HistoryButtonsMotionAsync", "HomeInteractionMotionAsync" })
+                Assert.Equal(1, combined.Split(check + ",").Length - 1);
             Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
             Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
         });
@@ -51,7 +87,9 @@ internal static class ConnectedProbeSourceTests
             Assert.True(hit >= 0 && clear > hit && late > clear && miss > late);
             Assert.Contains("ReferenceEquals(changed.ViewModel.HeroImage, picture) && cache.Bytes == 0", cache);
             var sidebar = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SidebarLibraryNavigation.cs"));
-            Assert.Equal(3, sidebar.Split("Call(poster, \"AnimateCard\");").Length - 1);
+            Assert.Equal(4, sidebar.Split("Call(poster, \"AnimateCard\");").Length - 1);
+            Assert.Contains("ReferenceEquals(first, feedback.Current)", sidebar);
+            Assert.Contains("Math.Abs(hover.Opacity - middle) < .001", sidebar);
             Assert.Contains("main.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }", sidebar);
             Assert.Contains("Math.Abs(shown.Width - main.ActualWidth) < 0.01", sidebar);
             Assert.Contains("Math.Abs(shown.Height - main.ActualHeight) < 0.01", sidebar);
@@ -277,6 +315,10 @@ internal static class ConnectedProbeSourceTests
             // 飞行中途的圆角判读：直边是红、角点不红；任何一帧直角都拒绝，且至少一帧中途帧判读过。
             Assert.Contains("Marker(pixels, left + 1, top + 1) || Marker(pixels, left + 1, bottom - 1)", source);
             Assert.Contains("Require(!markerBounds.Any(bounds => bounds.Square), \"封面飞行中途四角变直", source);
+            Assert.Contains("Direction: \"forward\", Started: true, Terminal: false", source);
+            Assert.Contains("captureFlight = MotionScreenSampler.RunAsync(", source);
+            Assert.Contains("markerBounds.Count >= 17", source);
+            Assert.Contains("framePixels[middle].Frame.SaveAsync", source);
             Assert.Contains("中间帧全部为同一旧帧，BitBlt 无法采到 DWM 合成中间帧", source);
             Assert.Contains("\"BitBlt 未采到可判读圆角的飞行中间帧；飞行由目标封面矩形采样证明，圆角中途保持未验证\"", source);
         });

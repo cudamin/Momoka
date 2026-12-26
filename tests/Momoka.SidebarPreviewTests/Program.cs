@@ -149,8 +149,74 @@ internal static partial class Program
             using var f = new AnonymousFixture(); var s = f.Shell; var a = f.Anchors.Movies;
             await s.Show(a); Native.PointerPosition = new NativePoint { X = 60, Y = 100 }; s.Exit(a);
             Assert.True(s.CloseTimer.IsRunning); s.EnterPanel(); Assert.False(s.CloseTimer.IsRunning);
-            s.ExitPanel(); Assert.True(s.CloseTimer.IsRunning); s.CloseTimer.Fire(); Assert.False(s.Visible);
+            s.ExitPanel(); Assert.True(s.CloseTimer.IsRunning); PreviewClock.Now += 160; s.CloseTimer.Fire(); Assert.False(s.Visible);
         });
+        foreach (var step in new[] { "进面板", "回图标", "切换库", "再次移出" })
+            TestAsync($"预览跨缝隙后{step}，已投递的关闭不能误收新画面", async () =>
+            {
+                using var f = new AnonymousFixture();
+                var s = f.Shell;
+                var anchor = f.Anchors.Movies;
+                await s.Show(anchor);
+                Native.PointerPosition = new NativePoint { X = 60, Y = 100 };
+                s.Exit(anchor);
+                var previous = s.CloseTimer;
+                var posted = previous.CaptureTick();
+                PreviewClock.Now = 150;
+                if (step == "进面板") s.EnterPanel();
+                if (step == "回图标") { s.At(anchor, 150); s.Enter(anchor); }
+                if (step == "切换库") await s.Show(f.Anchors.Series);
+                if (step == "再次移出") s.ExitPanel();
+                var active = s.CurrentLoad;
+                PreviewClock.Now = 160;
+                posted();
+                Assert.True(s.Visible && active is not null && ReferenceEquals(active, s.CurrentLoad), "迟到关闭撤掉了当前预览");
+                if (step == "再次移出")
+                {
+                    Assert.Equal(TimeSpan.FromMilliseconds(150), s.CloseTimer.Interval);
+                    PreviewClock.Now = 310;
+                    s.CloseTimer.Fire();
+                    Assert.False(s.Visible);
+                }
+                Assert.False(previous.IsRunning);
+                Assert.Equal(0, previous.Handlers);
+            });
+        TestAsync("关闭时指针已抵达面板但进入事件仍在排队，保留当前预览", async () =>
+        {
+            using var f = new AnonymousFixture();
+            var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            Native.PointerPosition = new NativePoint { X = 60, Y = 100 };
+            s.Exit(f.Anchors.Movies);
+            var timer = s.CloseTimer;
+            Native.PointerPosition = new NativePoint
+            {
+                X = (int)s.LibraryPreviewPanel.Margin.Left + 20,
+                Y = (int)s.LibraryPreviewPanel.Margin.Top + 20
+            };
+            PreviewClock.Now = 160;
+            timer.Fire();
+            Assert.True(s.Visible);
+            Assert.False(timer.IsRunning);
+            Assert.Equal(0, timer.Handlers);
+        });
+        foreach (var sameRoot in new[] { true, false })
+            TestAsync($"关闭到期时指针已回到图标，进入仍排队，只保留同一根下的预览：{sameRoot}", async () =>
+            {
+                using var f = new AnonymousFixture();
+                var s = f.Shell;
+                var anchor = f.Anchors.Movies;
+                await s.Show(anchor);
+                s.At(anchor, 0, x: 60);
+                s.Exit(anchor);
+                var timer = s.CloseTimer;
+                s.At(anchor, 160);
+                if (!sameRoot) anchor.XamlRoot = new();
+                timer.Fire();
+                Assert.Equal(sameRoot, s.Visible);
+                Assert.False(timer.IsRunning);
+                Assert.Equal(0, timer.Handlers);
+            });
         TestAsync("面板按钮捕获生成的同坐标Exit不启动收起", async () =>
         {
             using var f = new AnonymousFixture(); var s = f.Shell;
@@ -160,7 +226,7 @@ internal static partial class Program
                 X = (int)s.LibraryPreviewPanel.Margin.Left + 20,
                 Y = (int)s.LibraryPreviewPanel.Margin.Top + 20
             };
-            s.ExitPanel(); Assert.False(s.CloseTimer.IsRunning); Assert.True(s.Visible);
+            s.ExitPanel(); Assert.False(s.CloseRunning); Assert.True(s.Visible);
         });
         Test("关闭及库重建后迟到tick不能复活旧预览", () =>
         {
@@ -536,7 +602,7 @@ internal static partial class Program
             Assert.Null(s.DisplayedTag);
             Assert.Null(s.DisplayedAnchor);
             Assert.False(s.OpenTimer.IsRunning);
-            Assert.False(s.CloseTimer.IsRunning);
+            Assert.False(s.CloseRunning);
 
             MotionOf(s).Land();
             Assert.False(s.Visible);
@@ -553,7 +619,7 @@ internal static partial class Program
             s.Hide();
             Native.PointerPosition = new NativePoint { X = 1, Y = 1 };
             s.ExitPanel();
-            Assert.False(s.CloseTimer.IsRunning, "淡出途中又排了一次收起");
+            Assert.False(s.CloseRunning, "淡出途中又排了一次收起");
             Assert.Equal(1, motion.Calls.Count(call => call.Kind == "Exit"));
             Assert.True(motion.IsAnimating);
 

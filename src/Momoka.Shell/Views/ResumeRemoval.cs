@@ -36,7 +36,7 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
         return true;
     }
 
-    private static CardItem? Item(UserControl element) => element switch
+    internal static CardItem? Item(UserControl element) => element switch
     {
         PosterCard poster => poster.Card,
         EpisodeRow row => row.Card,
@@ -72,13 +72,14 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
 
     internal async Task LeaveAsync(CardItem target, CancellationToken token)
     {
+        if (token.IsCancellationRequested) return;
         var element = realized().FirstOrDefault(view => ReferenceEquals(Item(view), target));
         if (element is null || !Visible(element, out _) || Host(element) is not { } host) return;
         _target = target;
         if (HomeMotion.AnimationsEnabled)
         {
-            // 原有海报离场动的是内部根上的 Opacity。列表行没有海报，直接淡出这一行。
-            await FadeAsync(element, host, token).ConfigureAwait(true);
+            // 行和海报都只动各自的内部根，外层命中与键盘焦点归宿主管。
+            await FadeAsync(element, token).ConfigureAwait(true);
             if (token.IsCancellationRequested || !ReferenceEquals(Item(element), target) || !Visible(element, out _)) return;
             if (HomeMotion.AnimationsEnabled)
                 foreach (var view in realized())
@@ -112,46 +113,11 @@ internal sealed class ResumeRemoval(FrameworkElement viewport, IList<CardItem> c
         }
     }
 
-    private static async Task FadeAsync(UserControl element, Control host, CancellationToken token)
+    private static async Task FadeAsync(UserControl element, CancellationToken token)
     {
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var preferences = new MotionPreferenceWatch(element, () => cancelled.TrySetResult());
-        var poster = element as PosterCard;
-        var property = poster is not null ? PosterCard.CardProperty : EpisodeRow.CardProperty;
-        var binding = element.RegisterPropertyChangedCallback(property, (_, _) => cancelled.TrySetResult());
-        var hit = host.IsHitTestVisible;
-        var initial = element.Opacity;
-        Storyboard? board = null;
-        void Detached(object sender, RoutedEventArgs args) => cancelled.TrySetResult();
-        element.Unloaded += Detached;
-        try
-        {
-            preferences.Start();
-            if (!preferences.AnimationsEnabled) return;
-            host.IsHitTestVisible = false;
-            using var registration = token.Register(() => cancelled.TrySetResult());
-            if (poster is not null)
-            {
-                await Task.WhenAny(poster.PlayRemovalAsync(), cancelled.Task);
-            }
-            else
-            {
-                board = new Storyboard();
-                Add(board, element, nameof(UIElement.Opacity), initial);
-                board.Completed += (_, _) => cancelled.TrySetResult();
-                board.Begin();
-                await cancelled.Task;
-            }
-        }
-        finally
-        {
-            preferences.Stop();
-            element.Unloaded -= Detached;
-            element.UnregisterPropertyChangedCallback(property, binding);
-            host.IsHitTestVisible = hit;
-            poster?.ResetRemoval();
-            board?.Stop();
-        }
+        using var hold = element is PosterCard poster ? poster.BeginRemoval() : ((EpisodeRow)element).BeginRemoval();
+        try { await hold.Completion.WaitAsync(token).ConfigureAwait(true); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { /* 只退出这次核对。 */ }
     }
 
     private static void Reposition(UserControl view, double x, double y)

@@ -55,6 +55,10 @@ public sealed partial class MusicPlayerPage : UserControl
             volumeFlyout.Closed += (_, _) => ToolTipService.SetToolTip(VolumeButton, VolumeToolTip);
         }
         // 用户自己拨歌词时先别抢回滚动位；下一次换句时再看这 8 秒有没有过去。
+        LyricsList.ContainerContentChanging += (_, args) =>
+        {
+            if (args.InRecycleQueue) LyricMotion.Stop(LyricTextIn(args.ItemContainer));
+        };
         LyricsList.AddHandler(PointerWheelChangedEvent,
             new PointerEventHandler((_, _) => _lyricsPauseUntil = Environment.TickCount64 + 8000), true);
         Loaded += OnLoaded;
@@ -156,11 +160,14 @@ public sealed partial class MusicPlayerPage : UserControl
         Visibility = Visibility.Visible;
         _motion ??= new SurfaceMotion(this);
         _motion.Enter(landed: covered);
+        // 关闭时已撤销行时钟。原地重开也要从当前句交给下一句，不能只点亮新行。
+        _litLyric = ViewModel.ActiveLyric;
         WatchSurfaceAppearance();
         ApplyLayout();
         UpdateFullscreenChrome();
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!_attached || _motion?.IsShown != true || !IsLoaded) return;
             CollapseButton.Focus(FocusState.Programmatic);
             ScrollToActive(force: true);
         });
@@ -195,6 +202,7 @@ public sealed partial class MusicPlayerPage : UserControl
     private void EndFeedback()
     {
         _contrastWatch?.Stop();
+        EndLyricFeedback();
         ++_favoriteVisit;
         GlyphPulse.Stop(FavoriteIcon);
         _ambientCrossfade?.Cancel();
@@ -268,6 +276,7 @@ public sealed partial class MusicPlayerPage : UserControl
                 DispatcherQueue.TryEnqueue(() => ScrollToActive(force: true));
                 break;
             case nameof(MusicPlaybackViewModel.CurrentKey):
+                EndLyricFeedback();
                 ++_favoriteVisit;
                 GlyphPulse.Stop(FavoriteIcon);
                 _artworkTransition?.Cancel();
@@ -295,14 +304,30 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         var previous = _litLyric;
         _litLyric = ViewModel.ActiveLyric;
-        if (_litLyric is null || Visibility != Visibility.Visible) return;
+        if (_litLyric is null || Visibility != Visibility.Visible || _motion?.IsShown != true)
+        {
+            if (previous is not null) LyricMotion.Stop(LyricText(previous));
+            return;
+        }
         if (previous is not null) LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);
         LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);
     }
 
+    private void EndLyricFeedback()
+    {
+        _litLyric = null;
+        // 切歌和关闭时只访问已实现行；未进入视口的歌词没有时钟。
+        foreach (var item in LyricsList.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [])
+            LyricMotion.Stop(LyricTextIn(item));
+    }
+
     /// <summary>这一句已经实现的那一行文字；不在列表里或还没实现时为空。</summary>
     private UIElement? LyricText(MusicLyricLine line) =>
-        LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text } ? text : null;
+        LyricsList.ContainerFromItem(line) is ListViewItem item ? LyricTextIn(item) : null;
+
+    // ListViewItemPresenter 可以另包一层。只动带 ActiveOpacity 绑定的歌词，不动容器或根面板。
+    private static TextBlock? LyricTextIn(FrameworkElement item) =>
+        (item as ListViewItem)?.ContentTemplateRoot as TextBlock ?? item.FindDescendant<TextBlock>();
 
     /// <summary>
     /// 把正在唱的那一句送进视野。用户刚刚自己滚过就等一会儿再接管，免得每换一句都把人拽回来。
@@ -311,7 +336,7 @@ public sealed partial class MusicPlayerPage : UserControl
     /// </summary>
     private void ScrollToActive(bool force = false)
     {
-        if (Visibility != Visibility.Visible || LyricsHost.Visibility != Visibility.Visible || !_attached) return;
+        if (Visibility != Visibility.Visible || LyricsHost.Visibility != Visibility.Visible || !_attached || _motion?.IsShown != true) return;
         var line = ViewModel.ActiveLyric ?? (ViewModel.Lyrics.Count > 0 ? ViewModel.Lyrics[0] : null);
         if (line is null) return;
         if (!force && Environment.TickCount64 < _lyricsPauseUntil) return;
@@ -323,7 +348,7 @@ public sealed partial class MusicPlayerPage : UserControl
                 // 跳到未实现的行时，先让 ListView 创建容器，下一帧再根据真实行高居中。
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (IsLoaded && Visibility == Visibility.Visible && LyricsHost.Visibility == Visibility.Visible
+                    if (_attached && IsLoaded && _motion?.IsShown == true && Visibility == Visibility.Visible && LyricsHost.Visibility == Visibility.Visible
                         && ReferenceEquals(line, ViewModel.ActiveLyric)
                         && Environment.TickCount64 >= _lyricsPauseUntil)
                         LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, true);

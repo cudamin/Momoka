@@ -282,7 +282,8 @@ internal sealed partial class ShellNavigationProbe
                 new SuppressNavigationTransitionInfo()), "人物页导航失败");
             sourceHost.Visibility = Visibility.Collapsed;
             var page = (PersonPage)frame.Content;
-            await UntilAsync(() => receipts.Any(receipt => receipt.Started) && page.ViewModel.Portrait is not null);
+            await UntilAsync(() => receipts.Any(receipt => receipt.Terminal)
+                || receipts.Any(receipt => receipt.Started) && page.ViewModel.Portrait is not null);
             Require(receipts.Any(receipt => receipt.Started && !receipt.Terminal), "人物页关联动画没有启动");
             Require(page.ViewModel.Portrait is not null, "人物页没有接住关联动画的来源照片");
             await UntilAsync(() => receipts.Any(receipt => receipt.Terminal));
@@ -292,6 +293,25 @@ internal sealed partial class ShellNavigationProbe
             await WritePerformanceEvidenceAsync("person-transition.json", new { receipts, RealNetwork = false, MediaLoaded = false });
             await LayoutAsync(page);
             await SaveProbeScreenAsync("person-transition-screen.png");
+        }
+        catch (Exception error)
+        {
+            var page = frame.Content as PersonPage;
+            var portrait = page is not null ? Get<Image>(page, "PortraitImage") : null;
+            await WritePerformanceEvidenceAsync("person-transition-failure.json", new
+            {
+                receipts,
+                error = error.Message,
+                pageLoaded = page?.IsLoaded,
+                adopted = page?.ViewModel.Portrait is not null,
+                imageLoaded = portrait?.IsLoaded,
+                portrait?.ActualWidth,
+                portrait?.ActualHeight,
+                portrait?.Opacity,
+                visibility = portrait?.Visibility.ToString(),
+                showing = portrait is not null && CardDetailTransition.VisibleImage(portrait)
+            });
+            throw;
         }
         finally
         {

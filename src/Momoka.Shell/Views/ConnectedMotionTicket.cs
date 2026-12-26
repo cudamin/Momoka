@@ -22,6 +22,7 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     private readonly DispatcherTimer _timeout = new();
     private Action? _releaseSource;
     private TypedEventHandler<ConnectedAnimation, object>? _completed;
+    private bool _completedDuringStart;
     private EventHandler<object>? _timedOut;
     private int _preferenceGeneration;
     private Action? _preferenceChanged;
@@ -51,10 +52,20 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     protected TimeProvider Clock { get; }
     protected ConnectedMotionLifecycle Lifecycle { get; set; }
     protected bool IsDisposed { get; private set; }
+    protected bool IsStarting { get; private set; }
     protected int Generation { get; set; }
     internal bool IsResolved { get; private set; }
     internal bool Started { get; private protected set; }
     internal event Action<TReceipt>? Observed;
+
+    // PrepareToAnimate 调用中可能已经切页。待登记的动画只能释放自己的来源，不能取消新页面的票据。
+    internal static void DiscardPreparation(ConnectedAnimation? animation, Action? releaseSource = null)
+    {
+        try { animation?.Cancel(); }
+        catch (Exception) { /* 原生服务已失效，来源仍须解锁。 */ }
+        try { releaseSource?.Invoke(); }
+        catch (Exception) { /* 来源已离树，未挂接任何回调。 */ }
+    }
 
     protected abstract bool SourceAvailable { get; }
     protected abstract void CancelCurrent(ConnectedMotionReason reason);
@@ -82,24 +93,50 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
 
     protected bool TryStart(UIElement target)
     {
+        if (IsDisposed || IsStarting || Animation is not { } animation) return false;
+        IsStarting = true;
+        _completedDuringStart = false;
+        var generation = Generation;
         try
         {
             // 抢跑失败后 Loaded 还会再试一次；同一动画只订阅一次完成事件。
-            if (Animation is { } animation && _completed is null)
+            if (_completed is null)
             {
-                var generation = Generation;
+                var subscribed = false;
                 _completed = (_, _) =>
                 {
-                    if (!IsDisposed && generation == Generation && ReferenceEquals(Animation, animation)) OnCompleted();
+                    if (!subscribed || IsDisposed || generation != Generation || !ReferenceEquals(Animation, animation)) return;
+                    // 先等 TryStart 返回，拒绝启动或切页后不能再报完成。
+                    if (IsStarting) _completedDuringStart = true;
+                    else if (Started) OnCompleted();
                 };
-                animation.Completed += _completed;
+                try
+                {
+                    animation.Completed += _completed;
+                    subscribed = true;
+                }
+                catch (Exception)
+                {
+                    try { animation.Completed -= _completed; }
+                    catch (Exception) { /* 未生效的回调没有结算资格。 */ }
+                    _completed = null;
+                    return false;
+                }
             }
             Lifecycle.StartAttempt();
-            if (Animation?.TryStart(target) != true) return false;
+            if (!animation.TryStart(target) || IsDisposed || generation != Generation || !ReferenceEquals(Animation, animation)) return false;
             Lifecycle.StartSucceeded();
             return true;
         }
         catch (Exception) { return false; } // 无法启动交由调用方重试或回退普通导航。
+        finally { IsStarting = false; }
+    }
+
+    protected void ReportStarted()
+    {
+        var generation = Generation;
+        Report(true, completed: false, ConnectedMotionReason.None, terminal: false);
+        if (_completedDuringStart && !IsDisposed && generation == Generation && Animation is not null) OnCompleted();
     }
 
     protected void Resolve(bool started, ConnectedMotionReason reason)
@@ -111,11 +148,16 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
         StopTimeout();
         if (!started) StopAnimation();
         BrowsePresentation.ResolveConnectedMotion(Frame, started);
-        var generation = Generation;
-        Report(started, completed: false, reason, terminal: !started);
-        if (IsDisposed || generation != Generation) return;
-        if (started) BeginTimeout(1200, OnCompletionTimeout);
-        else CancelCurrent(reason);
+        if (started)
+        {
+            BeginTimeout(1200, OnCompletionTimeout);
+            ReportStarted();
+        }
+        else
+        {
+            Report(false, completed: false, reason, terminal: true);
+            CancelCurrent(reason);
+        }
     }
 
     protected void Report(bool started, bool completed, ConnectedMotionReason reason, bool terminal)

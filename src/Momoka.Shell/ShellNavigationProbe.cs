@@ -106,6 +106,10 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("动效：人物前进与完成回执", PersonTransitionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：主页真实历史、滚动与入场抑制", FoundationHomeDirectoryReturnAsync, 45, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：登录连接、返回和输入焦点", FormStepMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：侧栏选库、返回与前进", HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
                 return;
             }
             // inspect 是留给人手点的那一版检查台：它自己建假身份和假数据，前面的整套用例既拖时间又
@@ -120,6 +124,9 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            // 多分区也先看原生过渡和海报飞行。多轮整窗截图后的回收暂停会吞掉整段中间帧。
+            await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
+            await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：最近搜索移除、焦点与清空", RecentSearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：订阅搜索提交、无结果与失败", SubscriptionMotionAsync, 45, ShellProbeSections.MicroMotion);
@@ -168,7 +175,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
-            await CaseAsync("主页顶部滚动收放、原生三键与标题条", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
+            await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: ShellProbeSections.MoviePilot);
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
@@ -460,8 +467,10 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
             await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
-            await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
-            await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
+            await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：登录连接、返回和输入焦点", FormStepMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：侧栏选库、返回与前进", HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
         }
     }
 

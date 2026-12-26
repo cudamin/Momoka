@@ -15,12 +15,18 @@ namespace Microsoft.UI.Xaml.Controls
     public class Control : FrameworkElement
     {
         public FocusState FocusState { get; set; }
+        public bool IsHitTestVisible { get; set; } = true;
         public event RoutedEventHandler? GotFocus;
         public event RoutedEventHandler? LostFocus;
         internal int GotHandlers => GotFocus?.GetInvocationList().Length ?? 0;
         internal int LostHandlers => LostFocus?.GetInvocationList().Length ?? 0;
         internal void RaiseGotFocus() => GotFocus?.Invoke(this, new());
         internal void RaiseLostFocus() => LostFocus?.Invoke(this, new());
+        internal Action LateLostFocus()
+        {
+            var posted = LostFocus;
+            return () => posted?.Invoke(this, new());
+        }
     }
 
     public class UserControl : Control;

@@ -8,6 +8,21 @@ internal static class MotionScreenSamplerTests
 {
     internal static void Register()
     {
+        Test("动效采样等待实测布局后仍覆盖整段时长，保留冷启动耗时且缺失标记有界退出", () =>
+        {
+            foreach (var mode in new[] { "即刻", "晚布局", "无布局" })
+            {
+                var elapsed = 0d;
+                var samples = new List<MotionCaptureTiming>();
+                MotionScreenSampler.RunAsync(() => elapsed += 600, (_, timing) => samples.Add(timing),
+                    () => elapsed, 1800, 16, CancellationToken.None,
+                    regionReadyAt: () => mode == "即刻" ? 0 : mode == "晚布局" && elapsed >= 2400 ? 2400 : null)
+                    .GetAwaiter().GetResult();
+                Assert.Equal(0d, samples[0].StartMs);
+                Assert.Equal(mode == "即刻" ? 1800d : mode == "晚布局" ? 4200d : 7800d, samples[^1].EndMs);
+                Assert.Equal(samples.Count * 600d, samples[^1].EndMs);
+            }
+        });
         Test("动效后台采样：真实链接循环在专用线程运行，捕获开始结束与间隔独立记录", () =>
         {
             using var stop = new CancellationTokenSource();

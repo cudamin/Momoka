@@ -3,6 +3,19 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    // 先扣除初始两侧留白，保留字母栏等固定占位。取整后的客户区宽度决定实际使用的留白档位。
+    internal static int WallClientWidth(int wall, double initialClient, double initialWall, Func<double, double> inset)
+    {
+        if (wall <= 0 || !double.IsFinite(initialClient) || !double.IsFinite(initialWall) || initialWall <= 0 || initialWall > initialClient)
+            throw new InvalidOperationException("缺少有效的海报墙宽度读数");
+        var reserved = initialClient - initialWall - 2 * inset(initialClient);
+        int WidthAt(double client) => checked((int)Math.Round(wall + reserved + 2 * inset(client)));
+        var tentative = WidthAt(wall);
+        var target = WidthAt(tentative);
+        if (WidthAt(target) != target) throw new InvalidOperationException("目标宽度与页面留白不匹配");
+        return target;
+    }
+
     internal static (int Online, int Contributing) SourceCounts(IEnumerable<string> online, IEnumerable<string?> directory)
     {
         var sources = online.ToHashSet(StringComparer.Ordinal);
