@@ -114,6 +114,51 @@ internal static class StartupArgsTests
             Assert.True(ShellProbeSections.AllowsPointer(null));
             Assert.True(ShellProbeSections.AllowsPointer(new HashSet<string> { "detail-cards" }));
         });
+        Test("副屏人物布局与搜索状态可单选、合选，原分区和全量保留所有用例", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "PERSON-LAYOUT,search-state,person-layout", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            var combined = StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(combined.SetEquals(["person-layout", "search-state"]));
+            Assert.False(ShellProbeSections.AllowsPointer(combined));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
+                ["--probe-shell", "--probe-section", "search-state,search-preview"]));
+            var full = StartupArgs.ShellProbeSectionFilter(["--probe-shell"]);
+            Assert.True(full is null);
+            foreach (var (parent, subset) in new[] { (ShellProbeSections.Person, ShellProbeSections.PersonLayout),
+                (ShellProbeSections.Search, ShellProbeSections.SearchState) })
+            {
+                var single = StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", subset])!;
+                var original = StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", parent])!;
+                var both = StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", $"{parent},{subset}"])!;
+                Assert.Equal(parent, ShellProbeSections.CaseSection(full, subset, false));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(original, subset, false));
+                Assert.Equal(subset, ShellProbeSections.CaseSection(single, subset, false));
+                Assert.Equal(subset, ShellProbeSections.CaseSection(combined, subset, false));
+                Assert.Equal(subset, ShellProbeSections.CaseSection(both, subset, false));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(combined, parent, false));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(combined, subset, true));
+            }
+        });
+        Test("副屏子分区仅标记人物布局和六项搜索状态，不重复注册原用例", () =>
+        {
+            var root = AppContext.BaseDirectory;
+            while (!File.Exists(Path.Combine(root, "Momoka.sln")))
+                root = Directory.GetParent(root)?.FullName ?? throw new InvalidOperationException("找不到当前树");
+            var runner = File.ReadAllLines(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
+            CheckCases(nameof(ShellProbeSections.PersonLayout), "PersonPageAsync");
+            CheckCases(nameof(ShellProbeSections.SearchState), "ResumeQueryAsync", "PagingFailureAsync", "PagingCancelAsync",
+                "QueryFailureAsync", "SearchStateAsync", "JumpCancelAsync");
+
+            void CheckCases(string section, params string[] methods)
+            {
+                var marker = $"section: ShellProbeSections.{section}";
+                Assert.Equal(methods.Length, runner.Count(line => line.Contains(marker, StringComparison.Ordinal)));
+                foreach (var method in methods)
+                    Assert.Contains(marker, runner.Single(line => line.Contains($", {method},", StringComparison.Ordinal)));
+            }
+        });
         Test("媒体库分页探针：定向运行与完整媒体库可区分，拒绝混入真实播放", () =>
         {
             string[] args = ["--probe-shell", "--probe-section", "LIBRARY-PAGING", "--screen=-2"];

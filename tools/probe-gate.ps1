@@ -10,6 +10,7 @@ param(
     [ValidateRange(0, 9)]
     [int]$Screen = 0,
     [switch]$DualScreen,
+    [switch]$SingleScreen,
     [string]$Baseline = '',
     [switch]$UpdateBaseline,
     [switch]$Strict,
@@ -22,10 +23,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$screenSpecified = $PSBoundParameters.ContainsKey('Screen')
+$automaticPair = $false
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'probe-queue.ps1')
 . (Join-Path $PSScriptRoot 'probe-dual-screen.ps1')
+. (Join-Path $PSScriptRoot 'probe-dispatch.ps1')
 
 # 带探针验证件标记（AssemblyMetadata：prolog + 键长/键 + 值长/值 + 命名参数数 0），按字节读，不启动进程。
 function Test-ProbeMarker([byte[]]$AssemblyBytes, [string]$Key, [string]$Value) {
@@ -55,7 +59,7 @@ $allSections = @(
     'search', 'moviepilot', 'moviepilot-subscription-detail', 'moviepilot-resources', 'moviepilot-client-features', 'moviepilot-detail-delete', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'materials', 'plex-state', 'plex-menu', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles', 'fnnas-toolbar', 'fnnas-menu', 'jellyfin-filter',
-    'emby-card-menu', 'jellyfin-card-menu'
+    'emby-card-menu', 'jellyfin-card-menu', 'person-layout', 'search-state'
 )
 
 $profiles = @{
@@ -138,12 +142,21 @@ function Read-Checks([string]$JsonPath) {
     return $checks
 }
 
+function Get-PairMarker([string]$Folder) {
+    foreach ($name in @('probe-secondary.json', 'dual-screen.json')) {
+        $file = Join-Path $Folder $name
+        if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
+    }
+    if ((Split-Path $Folder -Leaf) -in @('primary', 'secondary')) {
+        $file = Join-Path (Split-Path $Folder -Parent) 'dual-screen.json'
+        if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
+    }
+}
+
 function Read-Baseline([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "基线不存在：$Path" }
     $folder = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Path))
-    if ((Test-Path -LiteralPath (Join-Path $folder 'dual-screen.json')) -or
-        ((Split-Path $folder -Leaf) -in @('primary', 'secondary') -and
-         (Test-Path -LiteralPath (Join-Path (Split-Path $folder -Parent) 'dual-screen.json')))) {
+    if (Get-PairMarker $folder) {
         throw '双屏开发检查不可用于单屏基线。'
     }
     try {
@@ -256,6 +269,9 @@ function Get-ArchivedScreenLine([string]$Directory) {
 function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng, [string]$ScreenNote, [string]$ScreenActual) {
     $json = Get-JsonPath $RunDirectory
     Copy-Item -LiteralPath $json -Destination (Join-Path $Archive 'shell-probe.json')
+    # 对原始日志或组合子目录重判时也要保留身份，防止诊断副本成为单屏基线。
+    $marker = Get-PairMarker (Split-Path $json -Parent)
+    if ($marker) { Copy-Item -LiteralPath $marker -Destination $Archive }
     $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
     if (Test-Path -LiteralPath $scope -PathType Leaf) {
         Copy-Item -LiteralPath $scope -Destination (Join-Path $Archive 'shell-probe-scope.txt')
@@ -522,14 +538,25 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
     # 配对信息只属于本轮进程，外部环境不能把普通探针变成双屏或子进程。
     $startInfo.EnvironmentVariables.Remove('MOMOKA_PROBE_PARTNER')
     $startInfo.EnvironmentVariables.Remove('MOMOKA_PROBE_SECONDARY')
+    $startInfo.EnvironmentVariables.Remove('MOMOKA_PROBE_DISPATCH')
+    $plan = New-ProbePlan $Selected $target $build.Hash
     $key = Get-ProbeRequestKey $Selected $target $build.Hash
+    if ($plan.host) {
+        $key = Get-ProbeHash ("dispatch|$key")
+        $startInfo.EnvironmentVariables['MOMOKA_PROBE_DISPATCH'] = '1'
+        $startInfo.RedirectStandardInput = $true
+        $startInfo.RedirectStandardOutput = $true
+        $startInfo.StandardOutputEncoding = $utf8
+    }
     if ($Secondary.Count) {
+        $plan.firstSecondary = $Secondary -join ','
+        $plan.cost = [Math]::Max($plan.cost, (Get-ProbeCost $Secondary))
         $startInfo.EnvironmentVariables['MOMOKA_PROBE_SECONDARY'] = $Secondary -join ','
         $key = Get-ProbeHash ("dual|$key|" + (($Secondary | Sort-Object) -join ','))
         Write-Host "双屏并行，主屏 $($Selected -join ',')，副屏 $($Secondary -join ',')（渲染图）。"
     }
-    $queued = Invoke-ProbeQueue $key {
-        param($SharedCount)
+    $queued = Invoke-ProbeQueue $key -Plan $plan -RunHost {
+        param($SharedCount, $Queue, $RequestId)
         # 每次启动前重新取快照，排队期间已结束的同 PID 进程不属于这次运行。
         $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' |
             ForEach-Object { $_.FullName })
@@ -545,7 +572,11 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
             $processId = $process.Id
             $stderr = [IO.MemoryStream]::new()
             $drain = $process.StandardError.BaseStream.CopyToAsync($stderr)
-            while (-not $process.WaitForExit(200)) { continue }
+            if ($plan.host) {
+                Wait-ProbeDispatch $process $Queue $RequestId $plan $target $build.Hash $logRoot $before
+            } else {
+                while (-not $process.WaitForExit(200)) { continue }
+            }
             if (-not $drain.Wait(3000)) { throw "探针宿主 PID $processId 已退出，但错误流未关闭。" }
             $exitCode = $process.ExitCode
             $timer.Stop()
@@ -577,6 +608,7 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
             if ($stderr) { $stderr.Dispose() }
         }
     }
+    if ($queued.Result.PSObject.Properties['dispatchError']) { throw $queued.Result.dispatchError }
     $runDirectory = Get-FreshProbeDirectory $logRoot @() $queued.Result.processId $queued.Result.exitCode $queued.Result.logNameHash
     Assert-Scope $runDirectory $Selected
     $run = @{
@@ -590,7 +622,10 @@ function Invoke-Run([string[]]$Selected, [string[]]$Secondary = @()) {
         ExecutableSha256 = $build.Exe
         AssemblySha256 = $build.Assembly
     }
-    if ($Secondary.Count) {
+    if ($queued.Result.PSObject.Properties['ticket']) {
+        if (-not $plan.render -or (Get-ProbeBuild $target).Hash -cne $build.Hash) { throw '副屏验证件已改变或分区不支持。' }
+        $run.Side = $queued.Result
+    } elseif ($Secondary.Count) {
         $run.Pair = Read-ProbePair $runDirectory $run.ProcessId
         $run.SecondaryDirectory = Get-FreshProbeDirectory $logRoot @() $run.Pair.secondaryPid $run.Pair.secondaryExit $queued.Result.secondaryHash
         Assert-Scope $run.SecondaryDirectory $Secondary
@@ -928,7 +963,8 @@ if ($Mode -eq 'selftest') {
         Assert-ProbeExecutable $fixtureExe
         $cases.Add([pscustomobject]@{ name = 'dual-screen-build-marker'; passed = $true })
 
-        foreach ($scenario in @('pass', 'same-display', 'wrong-display', 'no-overlap', 'excess-overlap', 'child-exit', 'child-red')) {
+        foreach ($scenario in @('pass', 'same-display', 'wrong-display', 'no-overlap', 'excess-overlap', 'child-exit', 'child-red',
+            'missing-render', 'empty-render', 'real-screen')) {
             $name = "dual-screen-$scenario"
             $ArchiveDirectory = Join-Path $testRoot "archive-$name"
             $pair = @{
@@ -944,6 +980,11 @@ if ($Mode -eq 'selftest') {
             $display = if ($scenario -eq 'wrong-display') { '42' } else { $pair.secondaryDisplay }
             $main = Write-Report "$name/shell-probe-20261224-123456000-1234" @('甲') @($true) "$primaryScreen，显示器 21" $split.Primary
             $side = Write-Report "$name/$($pair.secondaryDirectory)" @('乙') @($scenario -ne 'child-red') "$otherScreen，显示器 $display" $split.Secondary
+            if ($scenario -ne 'missing-render') {
+                $contents = if ($scenario -eq 'empty-render') { '' } else { 'render' }
+                [IO.File]::WriteAllText((Join-Path $side 'logs/fixture-render.png'), $contents)
+            }
+            if ($scenario -eq 'real-screen') { [IO.File]::WriteAllText((Join-Path $side 'logs/fixture-screen.png'), 'screen') }
             [IO.File]::WriteAllText((Join-Path $main 'logs/dual-screen.json'), (ConvertTo-Json -InputObject $pair), $utf8)
             $run = @{
                 Directory = $main; SecondaryDirectory = $side; Pair = Read-ProbePair $main 1234
@@ -972,12 +1013,72 @@ if ($Mode -eq 'selftest') {
             $analysis = Invoke-ProbeCase "dual-screen-no-baseline-$role" @('-Mode','analyze','-ReportDirectory',$source,
                 '-Section',($split[$role] -join ','),'-Baseline',$baselineFile,'-UpdateBaseline') 2
             Check ((Read-Summary $analysis).verdict -eq 'unverified' -and -not (Test-Path -LiteralPath $baselineFile)) "双屏 $role 被误用为单屏基线。"
+            Check ([bool](Get-PairMarker $analysis)) "双屏 $role 重判时丢失了配对信息。"
         }
         $null = Invoke-ProbeCase 'dual-screen-enumerated' @('-DualScreen', '-Screen', '1', '-Exe', $fixtureExe) 2
         $null = Invoke-ProbeCase 'dual-screen-baseline' @('-DualScreen', '-Baseline', $baselineFile, '-Exe', $fixtureExe) 2
         $null = Invoke-ProbeCase 'dual-screen-performance' @('-DualScreen', '-Section', 'performance,shaders', '-Exe', $fixtureExe) 2
+        $null = Invoke-ProbeCase 'conflicting-screens' @('-DualScreen', '-SingleScreen', '-Exe', $fixtureExe) 2
     }
     Test-DualScreenCases
+
+    function Test-DispatchCases {
+        function Get-ProbeDisplayCount { return $displays }
+        $displays = 2
+        $Exe = $fixtureExe
+        $selection = @('fnnas-menu','person-layout','search-state')
+        Check (-not (Test-AutoSplit $selection)) '仅支持固定配对的旧构建不能自动双屏。'
+        $markers = (New-MarkerBytes '1') + (New-MarkerBytes '1' 'Momoka.DualScreen') + (New-MarkerBytes '1' 'Momoka.ProbeDispatch')
+        [IO.File]::WriteAllBytes($fixtureDll, $markers)
+        Check (Test-AutoSplit $selection) '兼容分区未自动拆到双屏。'
+        Check (Test-AutoSplit $profiles.accounts) '完整账号预设应自动拆分。'
+        $split = Split-ProbeSections $selection
+        Check ($split.Primary -eq 'fnnas-menu' -and ($split.Secondary -join ',') -ceq 'person-layout,search-state') '新增分区拆分错误。'
+        $main = New-ProbePlan @('accounts') $Exe 'build'
+        $render = New-ProbePlan @('search-state') $Exe 'build'
+        Check ($main.host -and -not $main.render -and $render.render -and $main.dispatchKey -ceq $render.dispatchKey) '跨窗口派单身份不符。'
+        $DualScreen = $true
+        Check (-not (New-ProbePlan @('accounts') $Exe 'build').host) '手动配对不能接收其他窗口的请求。'
+        $automaticPair = $true
+        foreach ($first in @('accounts', 'plex-state')) {
+            $combined = New-ProbePlan @($first) $Exe 'build'
+            Check ($combined.host -and -not $combined.render -and $combined.dispatchKey -ceq $main.dispatchKey) '自动组合应能继续接单，且不能整体派往副屏。'
+        }
+        $DualScreen = $automaticPair = $false
+        $cases.Add([pscustomobject]@{ name = 'dispatch-after-automatic-pair'; passed = $true })
+        foreach ($scope in @('accounts','shell,accounts','library,shaders','motion,search-state','performance,person-layout')) {
+            Check (-not (Test-AutoSplit ($scope -split ','))) "不应自动拆分 $scope。"
+        }
+        foreach ($flag in @('SingleScreen','Strict','NoCoalesce','screenSpecified','UpdateBaseline','Baseline')) {
+            Set-Variable -Scope Local -Name $flag -Value $true
+            Check (-not (Test-AutoSplit $selection) -and -not (New-ProbePlan @('plex-state') $Exe 'build').host) "$flag 应禁用自动双屏。"
+            Remove-Variable -Scope Local -Name $flag
+        }
+        $displays = 1
+        Check (-not (Test-AutoSplit $selection) -and -not (New-ProbePlan @('accounts') $Exe 'build').host) '单屏不能启用双屏调度。'
+        $cases.Add([pscustomobject]@{ name = 'automatic-dispatch-selection'; passed = $true })
+
+        $side = Write-Report 'raw-side' @('搜索') @($true) $otherScreen @('search-state')
+        [IO.File]::WriteAllText((Join-Path $side 'logs/probe-secondary.json'), '{"isSecondary":true}')
+        Check (Test-SecondaryPictures $side @('search-state')) '纯搜索状态检查无需截图。'
+        $copy = Invoke-ProbeCase 'reanalyze-raw-secondary' @('-Mode','analyze','-ReportDirectory',$side,'-Section','search-state') 1
+        foreach ($source in @($side,$copy)) {
+            $rejected = $false
+            try { $null = Read-Baseline (Get-JsonPath $source) } catch { $rejected = $_.Exception.Message.Contains('不可用于单屏基线') }
+            Check $rejected '副屏原始报告和重判副本均不可作单屏基线。'
+        }
+        $pair = @{ primaryPid = 1234; secondaryPid = 1235; secondaryDirectory = 'shell-probe-20261224-123456000-1235'
+            primaryDisplay = '21'; secondaryDisplay = '33'; secondaryExit = 0; overlapMs = 100; executionMs = 100 }
+        foreach ($duration in @(0, 101, 999999)) {
+            $pair.overlapMs = $duration
+            $rejected = $false
+            try { $null = Read-ProbeSecondaryResult $pair @{ Started = Get-ProbeClockMs } @{ Id = 1234 } $testRoot @() }
+            catch { $rejected = $_.Exception.Message.Contains('时间不匹配') }
+            Check $rejected '副屏无实际重叠或耗时矛盾时不得通过。'
+        }
+        $cases.Add([pscustomobject]@{ name = 'dispatch-secondary-evidence'; passed = $true })
+    }
+    Test-DispatchCases
 
     # 自测只在本地算请求摘要，不排队、不访问桌面。调用者的自定义取证环境始终要求独立运行。
     foreach ($scope in @('performance', 'performance-journey', 'performance-scroll', 'performance-lifetime', 'motion', 'micro-motion', 'settings-scroll', 'all')) {
@@ -998,7 +1099,9 @@ if ($Mode -eq 'selftest') {
     $cases.Add([pscustomobject]@{ name = 'probe-queue-isolation'; passed = $true })
 
     $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
-    foreach ($term in @('-DualScreen', 'tools/test-dual-screen.ps1', 'overlapMs')) {
+    foreach ($term in @('-DualScreen', 'tools/test-dual-screen.ps1', 'overlapMs', 'tools/test-probe-dispatch.ps1',
+        'probe-secondary.json', 'probe-dispatch-secondary', 'tools/test-probe-order.ps1', '两次', '副屏可接收', '已分配副屏',
+        '未发执行许可', '相同副屏请求合并执行', '-Before', '-SplitFirst', '副屏继续接单', 'excludingInitialQueueMs') + $foregroundSections + $renderSections) {
         Check ($guide.Contains($term)) "缺少双屏检查用法或回执说明：$term"
     }
     $verificationRules = [IO.File]::ReadAllText((Join-Path $root 'docs/rules/验证与交付.md'))
@@ -1012,6 +1115,9 @@ if ($Mode -eq 'selftest') {
     Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and
         $examples[0].Groups[2].Value -eq $examples[1].Groups[2].Value) '手册的两次运行须使用独立归档和同一基线文件。'
     $verificationSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-verification/SKILL.md'))
+    foreach ($doc in @($guide, $verificationRules, $verificationSkill)) {
+        Check ($doc.Contains('自动双屏') -and $doc.Contains('-SingleScreen')) '手册、规则和技能须说明自动分配和主屏取证入口。'
+    }
     $danmakuVerification = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-danmaku/references/verification.md'))
     Check ($verificationSkill.Contains('--probe-shell inspect --screen=-2') -and
         $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
@@ -1022,6 +1128,15 @@ if ($Mode -eq 'selftest') {
 }
 
 try {
+    if ($DualScreen -and $SingleScreen) { throw '-DualScreen 和 -SingleScreen 不能一起使用。' }
+    if ($Mode -eq 'run' -and -not $DualScreen) {
+        $autoSections = @(Resolve-Selection)
+        if (Test-AutoSplit $autoSections) {
+            $automaticPair = $true
+            $DualScreen = $true
+            Write-Host '自动选择双屏开发检查。需要逐项主屏实拍时请使用 -SingleScreen。'
+        }
+    }
     if ($DualScreen) {
         if ($Mode -ne 'run' -or $Screen -ne 0 -or $Baseline -or $UpdateBaseline) {
             throw '双屏仅用于默认选屏的独立开发检查，不支持单屏归档重判或基线。'
@@ -1034,6 +1149,7 @@ try {
     if ($Mode -eq 'run') {
         $selected = @(Resolve-Selection)
         $run = Invoke-Run $selected
+        if ($run['Side']) { $code = Write-ProbeSecondary $run $selected; exit $code }
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
         $code = Invoke-RunAnalysis $run $label $selected
         exit $code

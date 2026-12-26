@@ -18,7 +18,9 @@ public static class ShellProbeSections
     public const string DetailCards = "detail-cards";
     public const string DetailLayout = "detail-layout";
     public const string Person = "person";
+    public const string PersonLayout = "person-layout";
     public const string Search = "search";
+    public const string SearchState = "search-state";
     public const string MoviePilot = "moviepilot";
     public const string MoviePilotSubscriptionDetail = "moviepilot-subscription-detail";
     public const string MoviePilotResources = "moviepilot-resources";
@@ -61,12 +63,18 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, Search, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Journey, Scroll, Lifetime, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Journey, Scroll, Lifetime, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>
     public static string? CaseSection(IReadOnlySet<string>? selected, string? section, bool requiresPointer)
     {
+        // 只有显式标记的用例可进入副屏子分区。全量和原分区沿用原归属，父子同选只执行一次。
+        if (section is PersonLayout or SearchState)
+        {
+            if (!requiresPointer && selected?.Contains(section) == true) return section;
+            return section == PersonLayout ? Person : Search;
+        }
         if (selected is null || section is null || requiresPointer || selected.Contains(section)) return section;
         return section switch
         {

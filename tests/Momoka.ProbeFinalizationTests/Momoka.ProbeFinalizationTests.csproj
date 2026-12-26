@@ -14,6 +14,8 @@
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\..\src\Momoka.Shell\ProbeReports.cs" Link="Production\ProbeReports.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ProbePartner.cs" Link="Production\ProbePartner.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\DualScreenProbe.cs" Link="Production\DualScreenProbe.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\DualScreenProbe.Dispatch.cs" Link="Production\DualScreenProbe.Dispatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ShellSelfCheck.Finalization.cs" Link="Production\ShellSelfCheck.Finalization.cs" />
     </ItemGroup>
     <!-- The actual report tail and timer final callback are compiled unchanged, not asserted as strings.

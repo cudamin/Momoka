@@ -164,7 +164,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
             await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
+            await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.PersonLayout);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
             await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: paging);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
@@ -260,15 +260,15 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("电视节目收藏分排、分页、失败恢复与宽窄布局", LibraryFavoritesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("电视节目预告日期分组、加载动画、分页和恢复", LibraryUpcomingAsync, 45, section: ShellProbeSections.Library);
-            await CaseAsync("切回 Emby 恢复查询代次", ResumeQueryAsync, section: ShellProbeSections.Search);
+            await CaseAsync("切回 Emby 恢复查询代次", ResumeQueryAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("当前搜索来源、迟到旧查询与 Frame 返回（匿名UI）", FoundationSearchReturnAsync, 45, section: ShellProbeSections.Search);
             await CaseAsync("空搜索切收藏：最近搜索退场、收藏结果接位（匿名UI）", FoundationFavoritesAfterEmptySearchAsync, 45, section: ShellProbeSections.Search);
             await CaseAsync("剧页换季只换锚点与集带起点", EpisodeSeasonAnchorAsync, section: ShellProbeSections.Library);
             await CaseAsync("旧导航恢复不补新搜索", NavigationRestoreRaceAsync, section: ShellProbeSections.Search);
-            await CaseAsync("分页失败立即停止", PagingFailureAsync, section: ShellProbeSections.Search);
-            await CaseAsync("离页不会复活补页", PagingCancelAsync, section: ShellProbeSections.Search);
-            await CaseAsync("新查询失败不混旧页", QueryFailureAsync, section: ShellProbeSections.Search);
-            await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.Search);
+            await CaseAsync("分页失败立即停止", PagingFailureAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("离页不会复活补页", PagingCancelAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("新查询失败不混旧页", QueryFailureAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("搜索分类、最近搜索和三种来源分流", SearchInteractionAsync, section: ShellProbeSections.Search);
             await CaseAsync("AniBT 搜索、资源、取消下载和连接隔离", AniBtSearchAsync, 45, section: ShellProbeSections.AniBt);
             await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, 30, section: ShellProbeSections.AniBt);
@@ -322,7 +322,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("精确资源的中英文标题、推荐范围和快速返回", ExactResourceAdaptiveAsync, 50, section: resources);
             await CaseAsync("精确资源选择站点、保留结果与换片", ExactResourceSitesAsync, 45, section: resources);
             await CaseAsync("加载中禁止播放全部", PlaybackBusyAsync, section: ShellProbeSections.Playback);
-            await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.Search);
+            await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("离页后写操作不重开详情", DetailWriteAsync, section: ShellProbeSections.Library);
             await CaseAsync("文件选项长名称、断点与隐藏行", DetailPickerLayoutAsync, 45, section: ShellProbeSections.Library);
             // 三行的竖距（用户 2026-11-08「让它们不管有没有选择框间距都一致」）：音轨一条时那一行是文字、
@@ -663,6 +663,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(false);
             _root.Children.Add(page);
             _window = new HostWindow { Content = _root, FreeSizing = true };
+            _window.Closed += DualScreenProbe.WindowClosed;
             _window.Show(false, _options.Screen, new WindowBounds(80, 80, 1420, 980),
                 activate: !DualScreenProbe.IsSecondary, requireScreen: DualScreenProbe.IsPaired);
             await LayoutAsync(page);

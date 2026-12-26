@@ -17,6 +17,7 @@
     <Compile Remove="DanmakuProbeCredentials.cs" />
     <Compile Remove="DetailCustomizationProbeCases.cs" />
     <Compile Remove="DualScreenProbe.cs" />
+    <Compile Remove="DualScreenProbe.Dispatch.cs" />
     <Compile Remove="FoundationProbeReadings.cs" />
     <Compile Remove="GaussianProbeReading.cs" />
     <Compile Remove="HdrPlaybackProbe.cs" />
