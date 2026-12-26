@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 
 namespace Momoka.Shell;
 
@@ -15,7 +17,7 @@ internal sealed partial class ShellNavigationProbe
         var service = await ConnectMoviePilotAsync(fixture);
         var context = new MoviePilotTransferContext("学生会也有洞！", MoviePilotTransferRequest.TypeSeries, "283938", null, "", [])
         { BrowseSeriesHistory = true };
-        var originalTheme = ThemeHost.Current.Id;
+        var originalTheme = ThemeHost.Current;
         var picker = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
         var showing = MoviePilotDialog.ShowAsync(picker, service);
         try
@@ -28,13 +30,24 @@ internal sealed partial class ShellNavigationProbe
             var list = Get<ListView>(picker, "SeriesResources");
             Require(list.SelectionMode == ListViewSelectionMode.None && list.IsItemClickEnabled && !list.IsMultiSelectCheckBoxEnabled,
                 "清单仍有会在重排时丢失的原生选择，或关闭了整行选择入口");
+            await LayoutAtWindowSizeAsync(picker, 760, 960);
             var selectionBox = Descendants(list).OfType<CheckBox>().First(box => box.Name == "SelectSeriesResource");
-            Require(selectionBox.VerticalAlignment == VerticalAlignment.Top &&
-                AutomationProperties.GetName(selectionBox).Contains("学生会也有洞", StringComparison.Ordinal), "资源复选框没有顶部对齐或无法定位");
-            var toggle = (IToggleProvider)new CheckBoxAutomationPeer(selectionBox).GetPattern(PatternInterface.Toggle);
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(selectionBox);
+            Require(peer is CheckBoxAutomationPeer && peer.GetName().Contains("学生会也有洞", StringComparison.Ordinal)
+                && peer.GetAutomationId() == "SelectSeriesResource", "剧集勾选框缺少名称或无法定位");
+            var toggle = (IToggleProvider)peer!.GetPattern(PatternInterface.Toggle);
+            CheckSeriesSelectionLayout(list, "initial");
+            await SaveProbeScreenAsync("mp-series-initial-screen.png", PopupContaining(picker));
             toggle.Toggle();
-            Require(picker.ViewModel.SelectedCount == 1 && picker.ViewModel.Rows[0].Selected && picker.ViewModel.SelectedCount == 1,
+            Require(picker.ViewModel.SelectedCount == 1 && picker.ViewModel.Rows[0].Selected && selectionBox.IsChecked == true,
                 "复选框勾选未同步列表选择或重复切换");
+            await LayoutAsync(picker);
+            CheckSeriesSelectionLayout(list, "checked");
+            await SaveProbeScreenAsync("mp-series-checked-screen.png", PopupContaining(picker));
+            Require(selectionBox.Focus(FocusState.Keyboard), "剧集勾选框无法获得键盘焦点");
+            await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox));
+            CheckSeriesSelectionLayout(list, "keyboard");
+            await SaveProbeScreenAsync("mp-series-keyboard-screen.png", PopupContaining(picker));
             toggle.Toggle();
             Require(picker.ViewModel.SelectedCount == 0 && !picker.ViewModel.Rows[0].Selected, "取消勾选未同步列表选择");
             Require(picker.ViewModel.SelectedCount == 0 && !picker.IsPrimaryButtonEnabled, "清单不能默认授权整理所有文件");
@@ -60,17 +73,20 @@ internal sealed partial class ShellNavigationProbe
                 Require(list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗资源清单被压没");
                 Require(selectionAction.ActualWidth > 30 &&
                     Get<TextBlock>(picker, "SelectedResourcesCount").ActualWidth > 30, "窄窗的选择工具不可见");
+                CheckSeriesSelectionLayout(list, $"width={width}");
                 await SaveProbeScreenAsync($"mp-series-reorganize-{width}-screen.png", PopupContaining(picker));
             }
             ResizeInspect(760, 960);
-            foreach (var theme in Momoka.Theming.UiThemes.All)
+            foreach (var theme in UiThemes.All)
             {
                 ThemeHost.Apply(theme.Id);
+                picker.RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
                 await LayoutAsync(picker);
                 Require(list.SelectionMode == ListViewSelectionMode.None && !list.IsMultiSelectCheckBoxEnabled,
                     "资源选择区仍残留原生方形灰色竖带");
                 Require(Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
-                    .All(box => box.IsChecked == true && box.VerticalAlignment == VerticalAlignment.Top), "主题切换丢失复选框选中或顶部对齐");
+                    .All(box => box.IsChecked == true), "主题切换丢失剧集勾选状态");
+                CheckSeriesSelectionLayout(list, theme.Id);
                 var primary = Descendants(picker).OfType<Button>().Single(button => button.Name == "PrimaryButton");
                 var close = Descendants(picker).OfType<Button>().Single(button => button.Name == "CloseButton");
                 Require(primary.Background is SolidColorBrush actionBrush && close.Background is SolidColorBrush closeBrush &&
@@ -85,12 +101,24 @@ internal sealed partial class ShellNavigationProbe
                 "批量入口没有把实际选择交回下一张表单");
             var chosen = picker.SelectedHistories;
             var optionsBeforeCancel = server.OptionReads;
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = ThemeHost.TransparencyEnabled });
             var canceled = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
             var canceling = MoviePilotDialog.ShowAsync(canceled, service);
             await UntilAsync(() => !canceled.ViewModel.Busy && canceled.ViewModel.Rows.Count == 6);
+            await LayoutAsync(canceled);
+            var lightList = Get<ListView>(canceled, "SeriesResources");
+            var lightBox = Descendants(lightList).OfType<CheckBox>().First(box => box.Name == "SelectSeriesResource");
+            var lightToggle = (IToggleProvider)new CheckBoxAutomationPeer(lightBox).GetPattern(PatternInterface.Toggle);
+            lightToggle.Toggle();
+            Require(canceled.ActualTheme == ElementTheme.Light && canceled.ViewModel.SelectedCount == 1 && lightBox.Focus(FocusState.Keyboard),
+                "浅色剧集清单未能聚焦已勾选项");
+            await LayoutAsync(canceled);
+            CheckSeriesSelectionLayout(lightList, "light");
+            await SaveProbeScreenAsync("mp-series-reorganize-light-screen.png", PopupContaining(canceled));
             InvokeSeriesButton(canceled, "CloseButton");
             Require(await canceling == ContentDialogResult.None && server.OptionReads == optionsBeforeCancel && server.PreviewIds.Length == 0,
                 "取消清单仍读取整理选项或自动发预览");
+            ThemeHost.Apply(originalTheme);
             var episodeContext = new MoviePilotTransferContext(context.Title, MoviePilotTransferRequest.TypeSeries, context.MediaId,
                 1, "1", [new MoviePilotTransferFile("单集", chosen[0].TargetPath)]);
             var episodeForm = new MoviePilotReorganizeDialog(service, episodeContext);
@@ -188,6 +216,44 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             ResizeInspect(1420, 980);
         }
+    }
+
+    // WinUI 的方框在控件内部靠左，焦点范围和实际绘制的方框不能混为一谈。
+    private void CheckSeriesSelectionLayout(ListView list, string step)
+    {
+        var count = 0;
+        foreach (var box in Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource" && box.IsLoaded))
+        {
+            var row = (Grid)VisualTreeHelper.GetParent(box);
+            var bounds = Bounds(row, list);
+            if (bounds.Bottom <= 0 || bounds.Top >= list.ActualHeight) continue;
+            var hit = Bounds(box, row);
+            var mark = Bounds(Descendants(box).OfType<FrameworkElement>().Single(e => e.Name == "NormalRectangle"), row);
+            var art = Bounds(Descendants(row).OfType<Border>().Single(e => e.Name == "SeriesResourceArtwork"), row);
+            var gap = art.Left - mark.Right;
+            var offset = mark.Top + mark.Height / 2 - bounds.Height / 2;
+            var posterOffset = art.Top + art.Height / 2 - bounds.Height / 2;
+            var margin = box.FocusVisualMargin;
+            var left = hit.Left + margin.Left;
+            var right = hit.Right - margin.Right;
+            var top = hit.Top + margin.Top;
+            var bottom = hit.Bottom - margin.Bottom;
+            var sample = $"{step} scale={list.XamlRoot.RasterizationScale} row={bounds} mark={mark} art={art} gap={gap} offset={offset} checked={box.IsChecked}"
+                + $" hit={hit} posterOffset={posterOffset} theme={box.ActualTheme} focus={box.FocusState} ring={left},{top},{right},{bottom}";
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-series-selection.txt"), sample + "\n");
+            Require(mark.Width > 0 && mark.Height > 0 && mark.Left >= 12 && Math.Abs(mark.Left - gap) <= 1
+                && Math.Abs(art.Left - 48) <= 1 && Math.Abs(offset) <= 1 && Math.Abs(posterOffset) <= 1,
+                "剧集勾选框或海报未在预留区域居中：" + sample);
+            Require(hit.Width >= 23 && hit.Height >= 31 && hit.Left >= 0 && hit.Right <= art.Left && hit.Top >= 0 && hit.Bottom <= bounds.Height
+                && mark.Left >= hit.Left - 1 && mark.Right <= hit.Right + 1 && mark.Top >= hit.Top - 1 && mark.Bottom <= hit.Bottom + 1,
+                "剧集勾选框操作区未包住方框或越过边界：" + sample);
+            Require(box.UseSystemFocusVisuals && left >= 4 && art.Left - right >= 4 && top >= 0 && bottom <= bounds.Height
+                && Math.Abs(mark.Left - left - (right - mark.Right)) <= 1 && Math.Abs(mark.Top - top - (bottom - mark.Bottom)) <= 1
+                && left <= hit.Left && right >= hit.Right && top <= hit.Top && bottom >= hit.Bottom,
+                "剧集勾选框焦点环偏心、压住海报或未包含操作区：" + sample);
+            count++;
+        }
+        Require(count > 0, "剧集清单没有可测量的勾选框：" + step);
     }
 
     private static void InvokeSeriesButton(ContentDialog dialog, string name)

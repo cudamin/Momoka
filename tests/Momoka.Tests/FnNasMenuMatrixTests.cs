@@ -131,33 +131,37 @@ internal static class FnNasMenuMatrixTests
                 EmbyItemType.Video, EmbyItemType.Folder, EmbyItemType.CollectionFolder, EmbyItemType.Person
             };
             foreach (var type in types)
-            foreach (var trimmed in new[] { null, "trim-1" })
-            foreach (var permissions in permissionsSet)
-            {
-                var item = Item(type, trimmed);
-                if (type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video) item.Id = "item";
-                var entries = ItemMenu.For(item, fnNas: true, permissions: permissions);
-                var caseName = $"{type}/{trimmed ?? "无trim"}/{permissions}";
-                Assert.False(entries.Count > 0 && entries[0].Command is null, caseName + " 不能以分隔线开头");
-                Assert.False(entries.Count > 0 && entries[^1].Command is null, caseName + " 不能以分隔线结尾");
-                for (var index = 1; index < entries.Count; index++)
-                    Assert.False(entries[index].Command is null && entries[index - 1].Command is null, caseName + " 不能有连续分隔线");
-                foreach (var entry in entries)
-                {
-                    if (entry.Command is not { } command) continue;
-                    Assert.True(ItemMenu.Supports(command, false, true), $"{caseName} 的命令 {command} 应在飞牛支持范围内");
-                    Assert.True(ItemMenu.Allows(command, permissions, MediaServerKind.FnNas, item),
-                        $"{caseName} 的菜单项 {command} 必须通过 Allows（迟到的点击共用同一判据）");
-                }
-            }
+                foreach (var trimmed in new[] { null, "trim-1" })
+                    foreach (var permissions in permissionsSet)
+                    {
+                        var item = Item(type, trimmed);
+                        if (type is EmbyItemType.Movie or EmbyItemType.Episode or EmbyItemType.Video) item.Id = "item";
+                        var entries = ItemMenu.For(item, fnNas: true, permissions: permissions);
+                        var caseName = $"{type}/{trimmed ?? "无trim"}/{permissions}";
+                        Assert.False(entries.Count > 0 && entries[0].Command is null, caseName + " 不能以分隔线开头");
+                        Assert.False(entries.Count > 0 && entries[^1].Command is null, caseName + " 不能以分隔线结尾");
+                        for (var index = 1; index < entries.Count; index++)
+                            Assert.False(entries[index].Command is null && entries[index - 1].Command is null, caseName + " 不能有连续分隔线");
+                        foreach (var entry in entries)
+                        {
+                            if (entry.Command is not { } command) continue;
+                            Assert.True(ItemMenu.Supports(command, false, true), $"{caseName} 的命令 {command} 应在飞牛支持范围内");
+                            Assert.True(ItemMenu.Allows(command, permissions, MediaServerKind.FnNas, item),
+                                $"{caseName} 的菜单项 {command} 必须通过 Allows（迟到的点击共用同一判据）");
+                        }
+                    }
         });
 
         Test("飞牛库卡：普通用户只留打开，管理员才见扫描/刷新/编辑库封面", () =>
         {
             var library = new EmbyItem
             {
-                Id = "library", Name = "电影库", Type = EmbyItemType.CollectionFolder,
-                CollectionType = "movies", IsFolder = true, FnNasLibraryGuid = "library"
+                Id = "library",
+                Name = "电影库",
+                Type = EmbyItemType.CollectionFolder,
+                CollectionType = "movies",
+                IsFolder = true,
+                FnNasLibraryGuid = "library"
             };
             var admin = new ItemMenuPermissions(IsAdministrator: true, CanDeleteContent: true);
             var adminEntries = ItemMenu.For(library, fnNas: true, permissions: admin);
@@ -189,7 +193,9 @@ internal static class FnNasMenuMatrixTests
 
             var single = FnNasLibraryPoster.Read(new JsonObject
             {
-                ["poster_type"] = 1, ["poster"] = "/image/temp/hash.webp", ["posters"] = new JsonArray()
+                ["poster_type"] = 1,
+                ["poster"] = "/image/temp/hash.webp",
+                ["posters"] = new JsonArray()
             });
             Assert.True(single.IsSingle);
             Assert.True(single.Summary.Contains("/image/temp/hash.webp", StringComparison.Ordinal));

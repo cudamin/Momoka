@@ -18,6 +18,7 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\PageViewModel.cs" Link="Production\PageViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\UpcomingDay.cs" Link="Production\UpcomingDay.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\UpcomingListDiff.cs" Link="Production\UpcomingListDiff.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\HomeRowCollection.cs" Link="Production\HomeRowCollection.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.cs" Link="Production\CardItem.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\LibraryRequest.cs" Link="Production\LibraryRequest.cs" />

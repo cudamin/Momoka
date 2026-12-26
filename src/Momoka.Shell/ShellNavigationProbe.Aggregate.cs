@@ -175,6 +175,12 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1280, 760 })
             {
                 await LayoutAtClientSizeAsync(search, width, 900);
+                // 40 条结果到齐时，分页视图可能还没实现首排。两来源必须同时出现在当前可见区域。
+                await UntilAsync(() =>
+                {
+                    var keys = VisibleAggregateCards(search).Select(card => card.Card!.Scope?.Key).ToHashSet();
+                    return keys.Contains(first.Key) && keys.Contains(second.Key);
+                });
                 AssertAggregateLabels(search, first, second);
                 await SaveProbeScreenAsync($"aggregate-search-{width}-screen.png");
             }
@@ -207,12 +213,15 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private static IEnumerable<PosterCard> VisibleAggregateCards(FrameworkElement page) =>
+        Descendants(page).OfType<PosterCard>().Where(card => card.Card is not null && VisibleArea(card, page) > 0);
+
     private static void AssertAggregateLabels(FrameworkElement page, params EmbySessionScope[] sources)
     {
         var showAccount = sources.Length > 1;
         var home = page as HomePage;
         var resume = home?.ViewModel.Shelves.FirstOrDefault(shelf => shelf.HomeKey == HomeLayout.Resume);
-        var cards = Descendants(page).OfType<PosterCard>().Where(card => card.Card is not null && VisibleArea(card, page) > 0).ToArray();
+        var cards = VisibleAggregateCards(page).ToArray();
         foreach (var source in sources)
         {
             var matches = cards.Where(card => card.Card!.Scope?.Key == source.Key).ToArray();

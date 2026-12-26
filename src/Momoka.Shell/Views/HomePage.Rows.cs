@@ -11,7 +11,7 @@ public sealed partial class HomePage
     private ISettingsService? _homeSettings;
     private int _homeLibraryFlowIndex = -1;
     internal MoviePilotHomeSubscriptions Subscriptions { get; } = new();
-    internal ObservableCollection<object> HomeRows { get; } = [];
+    internal ObservableCollection<object> HomeRows { get; } = new HomeRowCollection();
 
     private void RefreshHomeRows()
     {

@@ -81,6 +81,9 @@ internal sealed partial class ShellNavigationProbe
             CardItem MovieCard() => home.ViewModel.LibraryShelf!.Cards
                 .Single(item => item.IsNavigation && item.Item.Id == HomeLayout.MoviePilotMovies);
             await CheckLibraryCoverLoaderAsync(server);
+            // 封面加载可能替换最早的占位卡，刷新和可见性检查使用当前这一对。
+            navigation = home.ViewModel.LibraryShelf.Cards.Where(item => item.IsNavigation).ToArray();
+            Require(navigation.Length == 2 && navigation.Contains(card), "订阅入口在核对封面后丢失");
             var cardRemovals = 0;
             home.ViewModel.LibraryShelf.Cards.CollectionChanged += (_, args) =>
             {
@@ -99,19 +102,29 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(home);
                     var holder = placement == HomeLibraryPlacement.OnCarousel ? (FrameworkElement)Get<Border>(home, "LibraryOverlay") : home;
                     var strip = Descendants(holder).OfType<ShelfStrip>().First(strip => ReferenceEquals(strip.ItemsSource, home.ViewModel.LibraryShelf.Cards));
+                    var scroll = Get<ScrollView>(strip, "Scroller");
                     strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1);
                     await LayoutAsync(strip);
+                    // ScrollTo 禁用动画时也会异步提交。等末卡定位生效，再独立核对每张订阅卡的实际边界。
+                    var initial = scroll.HorizontalOffset;
+                    await UntilAsync(() => scroll.ViewportWidth > 0 && Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1);
                     if (placement == HomeLibraryPlacement.OnCarousel)
-                        Require(Math.Abs(Get<ScrollView>(strip, "Scroller").ViewportWidth
+                        Require(Math.Abs(scroll.ViewportWidth
                             - Math.Min(660, Get<HomeBanner>(home, "Banner").ActualWidth - holder.Margin.Left - holder.Margin.Right)) < 1,
                             "订阅入口所在的轮播媒体库没有收窄到三库宽度");
-                    var poster = Descendants(strip).OfType<PosterCard>().Single(poster => ReferenceEquals(poster.Card, card));
-                    Require(poster.ActualWidth > 0 && Bounds(poster, strip).Left >= -1
-                        && Bounds(poster, strip).Right <= strip.ActualWidth + 1, "MP 库卡被截断");
-                    var caption = Get<Border>(poster, "CaptionSurface");
-                    Require(poster.OnScrim == (placement == HomeLibraryPlacement.OnCarousel)
-                        && caption.Background is SolidColorBrush background
-                        && background.Color.A == 0 && caption.Padding == new Thickness(0), "标题仍有实色底板或额外内边距");
+                    foreach (var entry in navigation)
+                    {
+                        var poster = Descendants(strip).OfType<PosterCard>().Single(poster => ReferenceEquals(poster.Card, entry));
+                        var rect = Bounds(poster, strip);
+                        var sample = $"{placement} {width} {entry.Item.Id} initial={initial:F1} offset={scroll.HorizontalOffset:F1}"
+                            + $" max={scroll.ScrollableWidth:F1} width={strip.ActualWidth:F1} left={rect.Left:F1} right={rect.Right:F1}";
+                        File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "home-library-focus.txt"), [sample]);
+                        Require(poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1, $"MP 库卡被截断：{sample}");
+                        var caption = Get<Border>(poster, "CaptionSurface");
+                        Require(poster.OnScrim == (placement == HomeLibraryPlacement.OnCarousel)
+                            && caption.Background is SolidColorBrush background
+                            && background.Color.A == 0 && caption.Padding == new Thickness(0), "标题仍有实色底板或额外内边距");
+                    }
                     await SaveProbeScreenAsync($"mp-library-{placement}-{width}-screen.png");
                 }
             var overlay = Get<Border>(home, "LibraryOverlay");

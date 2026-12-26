@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 MoviePilot 订阅文件统计合入本地 master（第 316 批）
+
+- 从 `21b3e394` 创建 `codex/subscription-file-stats-763e`，重构提交 `59adacc2`，按用户授权合并为 `e44159b0`。两次提交的 Git 文件树一致。Core 统一按集判断入库、待入库和缺集，未入库包含后两项。详情筛选保留整季统计和首个可播目标，订阅进度取自订阅快照。未推送，已登记[待交付批次](docs/待交付批次.md)。
+- 主树证据在 `artifacts/subscription-file-stats-763e/integration/`。Release 编译 Shell、Core 与相关测试均为 0 警告、0 错误。`Momoka.Tests --group` 选全部 24 个 MoviePilot 组通过 778/778，另选订阅与开发结构两组通过 78/78。订阅、页面状态和剧集组播放夹具分别通过 170/170、53/53、79/79。`tools/run-regressions.ps1 -Suite` 选跑 7 套全部通过，含订阅身份 58/58。详见 `merged-*.log` 和 `regressions/summary.json`，各入口覆盖有重叠。
+- 来源树证据在 `artifacts/subscription-file-stats-763e/branch/`。全方案 Release 编译 0 警告、0 错误，`tools/quality.ps1` 复跑通过 11/12。架构 17/17，重复代码 36 段、0.21%。全仓空白检查在三个飞牛菜单文件报 47 处，与干净基点的文件、行、列逐项一致。本批 7 个 C# 文件格式和全部 9 个文件的差异检查通过。见 `quality/20261226-001412/` 和 `verification/subscription-file-stats/final-format-baseline-comparison.log`。
+- 来源树 Release 探针首次排队超时，重试主屏 `moviepilot-subscription-detail` 通过 6/6。见 `probes/20261225-235756-moviepilot-subscription-detail-4581e69c/`。实屏 `scene-statistics-screen.png` 展示 4 集中 1 集入库、1 集待入库、2 集缺集，季标题为未入库 3，订阅进度为 2/4。已核对 200 份归档文件的摘要。初次清理遇构建进程占用，恢复来源树并等占用解除后，用 `tools/remove-worktree.ps1` 删除临时树和分支，见 `integration/cleanup*.log`。
+- 共享桌面检查锁被其他会话占用，未运行无参主测试。程序运行中，快捷方式仍指向旧版。体验刷新按 30 秒上限跳过，见 `integration/desktop-result.log`。未连接真实服务器，未真实起播或写入。未做统一交付，未销账。
+
 # 2026-12-25 MoviePilot 订阅详情合入本地 master（第 315 批，未销账）
 
 - 按用户要求合并 `codex/mp-subscription-design-27fe` 至本地主树。分支截至 `ca03b277`，整合主线 `efd62bb4`，原 314 与浏览性能重号，改记[待交付批次第 315 条](docs/待交付批次.md)。电影按钮和取消预读共用本次订阅索引，核对来源、编号及洗版模式，订阅刷新、选季防重和季内统计检查均保留。工作树 `27fe` 仍是本会话目录，完整原始现场仍在使用，保留分支及工作树待清理。未推送、未切换发布目录或刷新快捷方式。

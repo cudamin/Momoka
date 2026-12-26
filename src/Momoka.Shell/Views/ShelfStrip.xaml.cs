@@ -1156,6 +1156,9 @@ public sealed partial class ShelfStrip : UserControl
     {
         var strip = (ShelfStrip)sender;
 
+        // 整排换源时，虚拟布局还持有上一批卡位。交还旧容器，让新货架按自己的卡型重新绑定。
+        if (strip.IsHomeShelf && args.OldValue is not null)
+            strip.Repeater.Layout = new HomeShelfLayout { Spacing = strip.ItemSpacing };
         strip.Repeater.ItemsSource = args.NewValue;
 
         // 换了一批卡片，上一批量出来的间距不作数了 —— 主页每条带的卡片形状可以不一样（海报 2:3、剧照

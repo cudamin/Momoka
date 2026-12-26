@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Momoka.MoviePilot;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
@@ -36,19 +37,21 @@ public sealed partial class MoviePilotSearchPanel : UserControl
 
     private MoviePilotService? _service;
     private ISystemLauncher? _launcher;
-    private SurfaceMotion? _contentMotion;
-    private SurfaceMotion? _resourceMotion;
-    private SurfaceMotion? _resultsMotion;
-    private bool _resourceActive;
+    private (Button Button, MoviePilotResult Row, FocusState State)? _returnTarget;
+    internal event Action<bool>? ResourceVisibilityChanged;
     private bool _active;
     private int _visit;
 
     public MoviePilotSearchPanel()
     {
         InitializeComponent();
+        ResourceOverlay.Closed += OnResourceClosed;
     }
 
     internal MoviePilotSearchViewModel ViewModel { get; } = new();
+
+    // 由搜索页承载，跨过共享页头。仍由本面板持有并随本次搜索一起释放。
+    internal MoviePilotResourcePanel ResourceOverlay { get; } = new() { Visibility = Visibility.Collapsed };
 
     internal double ScrollOffset => Results.ScrollView?.VerticalOffset ?? 0;
 
@@ -85,7 +88,6 @@ public sealed partial class MoviePilotSearchPanel : UserControl
     internal Task PrepareSearchAsync()
     {
         if (!_active) return Task.CompletedTask;
-        ResourceOverlay.Release();
         ResetToSearch();
         return ViewModel.SearchAsync("");
     }
@@ -94,7 +96,6 @@ public sealed partial class MoviePilotSearchPanel : UserControl
     internal Task SearchAsync(string term)
     {
         if (!_active) return Task.CompletedTask;
-        ResourceOverlay.Release();
         ResetToSearch();
         return ViewModel.SearchAsync(term);
     }
@@ -104,7 +105,6 @@ public sealed partial class MoviePilotSearchPanel : UserControl
     {
         // 完成的查询令牌也拥有卡片动作；换来源只取消仍在飞的搜索。
         if (ViewModel.Busy) ViewModel.Cancel();
-        ResourceOverlay.Release();
         ResetToSearch();
     }
 
@@ -117,17 +117,27 @@ public sealed partial class MoviePilotSearchPanel : UserControl
         _launcher = null;
         ViewModel.Release();
         if (visit != _visit) return;
-        ResourceOverlay.Release();
         ResetToSearch();
     }
 
-    /// <summary>点某条结果的「搜索资源」：把资源覆盖面板盖上来并开搜。</summary>
+    /// <summary>点「搜索资源」只准备站点与媒体。用户在资源面板提交后才搜索。</summary>
     private Task ShowResourcesAsync(MoviePilotMedia media)
     {
-        if (!_active || _service is null || _launcher is null) return Task.CompletedTask;
+        // 资源层和订阅列表同属页面。换来源后保留的卡片命令不能在别的来源上打开它。
+        if (!_active || Visibility != Visibility.Visible || ResourceOverlay.Visibility == Visibility.Visible
+            || _service is null || _launcher is null) return Task.CompletedTask;
 
+        _returnTarget = XamlRoot is { } root && FocusManager.GetFocusedElement(root) is
+            Button { Name: "SearchResources", Tag: MoviePilotResult row } opener && ReferenceEquals(row.Media, media)
+            ? (opener, row, opener.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic)
+            : null;
         ResourceOverlay.Open(_service, media, _launcher);
-        ShowResourceSurface();
+        ResourceOverlay.IsEnabled = true;
+        ResourceOverlay.Visibility = Visibility.Visible;
+        // 两页都有正文和可聚焦的控件，切换时在同一帧交接显示与键盘范围。
+        SearchContent.Visibility = Visibility.Collapsed;
+        ResourceVisibilityChanged?.Invoke(true);
+        ResourceOverlay.FocusBack(_returnTarget?.State ?? FocusState.Programmatic);
         return Task.CompletedTask;
     }
 
@@ -141,89 +151,29 @@ public sealed partial class MoviePilotSearchPanel : UserControl
     /// <summary>探针：绕开真实指针，直接走「卡片被调用」这一支。</summary>
     internal void OpenResult(MoviePilotResult result) => ViewModel.Open(result);
 
-    /// <summary>资源面板的返回键：收起它，回到片子列表。</summary>
     private void OnResourceClosed(object? sender, EventArgs e)
     {
-        (_resourceMotion ??= new SurfaceMotion(ResourceOverlay)).Exit(120, 8, () =>
-        {
-            ResourceOverlay.Visibility = Visibility.Collapsed;
-            ResourceOverlay.Release();
-            ShowSearchSurface();
-        });
+        if (ResourceOverlay.Visibility != Visibility.Visible || !ResourceOverlay.IsEnabled) return;
+        // 禁用时框架会自动移焦。只在用户还留在资源面板中时归还焦点。
+        var target = ResourceOverlay.OwnsFocus() ? _returnTarget : null;
+        ResetToSearch();
+        if (target is { } t && _active && Visibility == Visibility.Visible && XamlRoot is { } root
+            && ReferenceEquals(t.Button.XamlRoot, root) && t.Button.IsLoaded && t.Button.IsEnabled
+            && ReferenceEquals(t.Button.Tag, t.Row) && t.Row.CanSearchResources && ViewModel.Results.Contains(t.Row))
+            t.Button.Focus(t.State);
     }
 
-    /// <summary>
-    /// 进入资源：面板先可见再淡入上浮，搜索结果同时淡出，落定后收起。
-    /// 落定回调先核对 <see cref="_resourceActive"/>，快速返回时晚到的搜索区收尾不会把已经翻回来的列表再收起。
-    /// </summary>
-    private void ShowResourceSurface()
-    {
-        _resourceActive = true;
-        ResourceOverlay.Visibility = Visibility.Visible;
-        SearchContent.IsHitTestVisible = false;
-        Results.IsHitTestVisible = false;
-        (_resourceMotion ??= new SurfaceMotion(ResourceOverlay)).Enter(200, 12);
-
-        // 这两块由绑定一直停在显示档，没走过 SurfaceMotion 的 Enter；先 Settle 到显示档，
-        // 否则 Exit 会把「本来就没显示」当成真，直接跑落定回调，看不到淡出。
-        var content = _contentMotion ??= new SurfaceMotion(SearchContent);
-        if (SearchContent.Visibility == Visibility.Visible)
-        {
-            content.Settle();
-            content.Exit(120, 0, CollapseSearchContent);
-        }
-        else
-        {
-            content.Collapse();
-            SearchContent.Visibility = Visibility.Collapsed;
-        }
-
-        var results = _resultsMotion ??= new SurfaceMotion(Results);
-        if (Results.Visibility == Visibility.Visible)
-        {
-            results.Settle();
-            results.Exit(120, 0, CollapseResults);
-        }
-        else
-        {
-            results.Collapse();
-            Results.Visibility = Visibility.Collapsed;
-        }
-    }
-
-    /// <summary>返回结果：资源面板淡出落定后再收起并释放，搜索内容与结果重新显示并从下方轻推入场。</summary>
-    private void ShowSearchSurface()
-    {
-        _resourceActive = false;
-        SearchContent.Visibility = Visibility.Visible;
-        Results.Visibility = Visibility.Visible;
-        SearchContent.IsHitTestVisible = true;
-        Results.IsHitTestVisible = true;
-        (_contentMotion ??= new SurfaceMotion(SearchContent)).Enter(160, 8);
-        (_resultsMotion ??= new SurfaceMotion(Results)).Enter(160, 8);
-    }
-
-    /// <summary>离页、换来源与取消：不播退出，立即落定回结果列表；旧动画的落定回调由 SurfaceMotion 作废。</summary>
+    /// <summary>返回、切换来源、重搜和离页都立即停止旧面板的输入与请求。</summary>
     private void ResetToSearch()
     {
-        _resourceActive = false;
-        _resourceMotion?.Collapse();
-        _contentMotion?.Settle();
-        _resultsMotion?.Settle();
+        _returnTarget = null;
+        ResourceOverlay.IsEnabled = false;
         ResourceOverlay.Visibility = Visibility.Collapsed;
-        SearchContent.Visibility = Visibility.Visible;
-        Results.Visibility = Visibility.Visible;
-        SearchContent.IsHitTestVisible = true;
-        Results.IsHitTestVisible = true;
-    }
-
-    private void CollapseSearchContent()
-    {
-        if (_resourceActive) SearchContent.Visibility = Visibility.Collapsed;
-    }
-
-    private void CollapseResults()
-    {
-        if (_resourceActive) Results.Visibility = Visibility.Collapsed;
+        if (SearchContent.Visibility != Visibility.Visible)
+        {
+            SearchContent.Visibility = Visibility.Visible;
+            ResourceVisibilityChanged?.Invoke(false);
+        }
+        ResourceOverlay.Release();
     }
 }

@@ -370,6 +370,14 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("UntilAsync(() => Native.GetForegroundWindow() == handle)", source);
             Assert.Contains("mp-series-menu-activation.txt", source);
             Assert.Contains("UntilAsync(() => menu.IsOpen", source);
+            var close = source[source.IndexOf("async Task CloseAsync(MenuFlyout menu", StringComparison.Ordinal)..];
+            Assert.Contains("var closed = !menu.IsOpen", close);
+            var subscribe = close.IndexOf("menu.Closed += OnClosed", StringComparison.Ordinal);
+            Assert.True(subscribe >= 0 && subscribe < close.IndexOf("request();", StringComparison.Ordinal));
+            Assert.Contains("closed && !menu.IsOpen && !VisualTreeHelper.GetOpenPopupsForXamlRoot", close);
+            Assert.Contains("finally { menu.Closed -= OnClosed; }", close);
+            Assert.Contains("Require(vm.Sort == sort && vm.Descending", source);
+            Assert.DoesNotContain(".ShowAt(", source);
             Assert.Contains("整理清单菜单超出窗口可用边界", source);
             Assert.Contains("菜单缺少运行时UIA句柄或名称", source);
         });
