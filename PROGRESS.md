@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 海报「更多」菜单与四端弹窗表单样式统一（第 322 批）
+
+- 用户令「`codex/poster-dialog-styles-71d7` 把这个分支把未提交的做完，然后合并到主树」。工作树 `C:/Users/89400/.codex/worktrees/71d7-7304/Momoka`，分支 `codex/poster-dialog-styles-71d7`，基线 `3bcb4820`。收尾前有 208 个文件未提交，均属同一批弹窗样式改造。产品提交 `7b719365`，同步本地 master 合并 `35413ff2`，合并后资源卡探针修正 `1a8cf044`，随后快进合入本地 master，未推送。见[待交付批次](docs/待交付批次.md)。
+- 新增 `Theme/DialogControls.xaml` 和 `Views/DialogControls.cs`：输入、日期时间、列表行、就地确认、菜单行与滚动安全带由 XAML 弹窗和代码构造弹窗共用，两处字幕保存目录合并为 `MoviePilotSubtitlePathDialog`。新增 `DialogBounds` 与 `EgPosterDialogStyle`，让 30 个 XAML 弹窗、11 处代码入口和媒体库确认按宿主标题栏留白，短窗限高且保持居中。
+- 调色板与 `InputControlTheme` 补齐弹窗选区、危险链接、信息与危险小字、资源标签和危险按钮字色，深浅与高对比度分别取值。飞牛库封面与剧集管理改用共用筛选项的单选页签，剧集组按卡宽翻页；`LibraryViewFocus` 防止显示设置换模板时旧容器抢焦点。新增[海报更多弹窗盘点](docs/海报更多弹窗盘点.md)。
+- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。同步 master 后重编 0 警告 0 错误，主测试 6385/6385。14 套专项中 `Momoka.ResourceBrowserTests` 因合并两侧换列等待方式不一致出现 1 项源码契约失败（406/407），按主树的先调窗口再在 `CheckCardAsync` 内等排版帧改写探针并同步契约计数后 407/407。收尾代码复跑 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/` 的 `quality-branch/`、`quality-final/`、`regressions-branch/`、`regressions-merged/` 与 `resource-browser-after-fix.log`。
+- 仅合并不触发全量验证、探针与发布。所述弹窗未在实窗、深浅／高对比度、窄窗、真实服务或播放中复验，留待统一交付。分支工作树与快捷方式按[协作与文档](docs/rules/协作与文档.md#git-与协作)在合并后清理。
+
 # 2026-12-26 双屏并行开发探针
 
 - 来源为 `codex/dual-probe-2277`（工作树 `dual2277/Momoka`）。日常双屏检查由 `tools/probe-gate.ps1 -DualScreen` 一次排队，主屏负责系统输入和实拍，父进程核实同构建的副屏进程后才允许开窗，共用一次桌面独占。副屏限匿名渲染，窗口调整和取图时复核不抢前台、不挡主屏。缺少第二块屏幕、分区不支持、跨屏遮挡或无重叠都报失败。保留单屏入口，双屏回执不能用作单屏基线。
