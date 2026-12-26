@@ -42,6 +42,19 @@ internal static class SearchCompactMergeTests
             Assert.Contains("ReferenceEquals(frame.Content, cached)", check);
             Assert.Contains("SearchInputFocused", check);
         });
+        Test("聚合搜索验收在两来源都出现后检查实际卡片与说明文字", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Aggregate.cs"));
+            var start = probe.IndexOf("await LayoutAtClientSizeAsync(search, width, 900)", StringComparison.Ordinal);
+            var end = probe.IndexOf("aggregate-search-{width}-screen.png", start, StringComparison.Ordinal);
+            var check = probe[start..end];
+            Assert.Contains("await UntilAsync(", check);
+            Assert.Contains("VisibleAggregateCards(search)", check);
+            Assert.Contains("keys.Contains(first.Key) && keys.Contains(second.Key)", check);
+            Assert.Contains("AssertAggregateLabels(search, first, second)", check);
+            Assert.Contains("VisibleArea(card, page) > 0", probe);
+            Assert.Contains("Require(matches.Length > 0", probe);
+        });
         Test("搜索返回：工具栏由页面来源统一显隐，绑定不再覆盖", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
