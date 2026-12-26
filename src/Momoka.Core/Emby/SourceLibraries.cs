@@ -36,14 +36,14 @@ public static class SourceLibraries
 
     /// <summary>
     /// Emby 的混合内容库没有 <see cref="EmbyItem.CollectionType"/>，靠库根的 Subviews 识别
-    /// （见 <see cref="LibraryBrowse.IsMixedContent"/>）。这一步只读；失败不把整个来源判成不可用 ——
-    /// 那一库退回文件夹样子，其余目录照常。
+    /// （见 <see cref="LibraryBrowse.IsMixedContent"/>）；所有 Emby 库的 Subviews 也决定签单
+    /// （<see cref="LibraryBrowse.Sections"/> 的电视剧「合集」、混合「播放列表」「合集」）。这一步只读；
+    /// 失败不把整个来源判成不可用 —— 混合库退回文件夹样子，其余目录照常。
     /// </summary>
     private static async Task MarkMixedLibrariesAsync(EmbySessionScope source, IReadOnlyList<EmbyItem> libraries,
         CancellationToken cancellationToken)
     {
         if (source.Connection.ServerKind != MediaServerKind.Emby) return;
-        if (libraries.All(item => item.CollectionType is not null)) return;
         try
         {
             await source.ExecuteAsync((client, token) => client.FetchLibrarySubviewsAsync(libraries, token), cancellationToken)

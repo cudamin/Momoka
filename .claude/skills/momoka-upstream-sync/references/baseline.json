@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17",
+  "updated_at": "2026-12-23",
   "services": {
     "moviepilot": {
       "display_name": "MoviePilot",
@@ -10,14 +10,14 @@
         "jxxghp/MoviePilot-Frontend"
       ],
       "include_prereleases": false,
-      "adapted_version": "v3.2.17",
-      "adapted_ref": "backend 39e6617a975078f17c1ab649cc6afdd6235f9e72 / frontend df34668939d4b65050c7e1ed7dcc24ca0f76afa7",
-      "adapted_date": "2026-12-04",
+      "adapted_version": "v3.3.8",
+      "adapted_ref": "backend b1608bb827a4e359626282795c2aa81ad44e4068 / frontend 961618418ef0f4ad8e217ba402f3c593a01b2029",
+      "adapted_date": "2026-12-23",
       "scope_policy": "existing_features_only",
       "scope_summary": "仅适配 Momoka 当前已有功能及其子功能；当前项目未添加的大型独立功能一律默认不添加。",
       "momoka_skill": ".claude/skills/momoka-moviepilot/SKILL.md",
       "momoka_doc": "docs/MoviePilot订阅.md",
-      "notes": "含搜索/精确搜片/AI推荐/搜索诊断/订阅管理/订阅日历/订阅活动/历史/洗版进度/文件统计/执行日志/下载确认/多存储实例整理/二步验证码/更多菜单搜字幕。"
+      "notes": "含搜索/精确搜片/AI推荐/搜索诊断/订阅管理/订阅日历/订阅活动/历史/洗版进度/文件统计/执行日志/下载确认/多存储实例整理/二步验证码/更多菜单搜字幕。 v3.3.8 按正式版前后端源码补齐分项权限、批量整理回执和分季订阅匹配。以匿名测试与客户端实屏核对，未登录实服或写入。未纳入日历跳转、最近搜索删除、豆瓣评论及独立模块。"
     },
     "emby": {
       "display_name": "Emby Server",
@@ -57,14 +57,14 @@
       "source_type": "fnnas_live",
       "repos": [],
       "include_prereleases": false,
-      "adapted_version": "web 0.9.8 / mediasrv 0.8.45",
-      "adapted_ref": "web 0.9.8 / mediasrv 0.8.45",
-      "adapted_date": "2026-11-10",
+      "adapted_version": "web 0.9.9 / mediasrv 0.8.46",
+      "adapted_ref": "web 0.9.9 / mediasrv 0.8.46",
+      "adapted_date": "2026-12-23",
       "scope_policy": "no_transcoding",
       "scope_summary": "跟进登录/签名/浏览/详情/原画播放/原生设置兼容与现有功能；服务端转码（及网盘直链）暂时不做。",
       "momoka_skill": ".claude/skills/momoka-fnnas-media-api/SKILL.md",
       "momoka_doc": "docs/飞牛影视.md",
-      "notes": "无公开 GitHub Release API；公开渠道缺接口细节时直接走授权后的实机抓包与官方网页 JS 产物比对。"
+      "notes": "无公开 GitHub Release API；公开渠道缺接口细节时直接走授权后的实机抓包与官方网页 JS 产物比对。 本轮核对影视网页 0.9.9 的 65 个脚本及媒体服务 0.8.46 版本。访问限制与失效外挂字幕补选经匿名用例和本地播放器验证，未在该实服登录、播放或写入。未纳入服务端转码与网盘直链。"
     },
     "fnnas-music": {
       "display_name": "飞牛音乐",

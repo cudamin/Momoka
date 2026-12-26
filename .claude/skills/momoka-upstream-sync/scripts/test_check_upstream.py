@@ -146,7 +146,18 @@ class UpstreamSyncUnitTests(unittest.TestCase):
             fixture_path.write_text(json.dumps(fixture, ensure_ascii=False), encoding="utf-8")
             out_dir = tmp_path / "out"
 
-            rc = cu.main(["check", "--offline-fixture", str(fixture_path), "--out", str(out_dir)])
+            # Historical releases must be compared to the same starting versions on every run.
+            baseline_path = tmp_path / "baseline.json"
+            baseline = cu.load_baseline(cu.DEFAULT_BASELINE)
+            for service, version in {
+                "moviepilot": "v3.2.17",
+                "emby": "4.10.1.0",
+                "jellyfin": "12.2.0",
+                "plex": "web 4.163.0",
+            }.items():
+                baseline["services"][service]["adapted_version"] = version
+            cu.save_baseline(baseline_path, baseline)
+            rc = cu.main(["check", "--baseline", str(baseline_path), "--offline-fixture", str(fixture_path), "--out", str(out_dir)])
             self.assertEqual(rc, 0)
 
             report = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
@@ -162,6 +173,8 @@ class UpstreamSyncUnitTests(unittest.TestCase):
             self.assertIn("in_scope", emby_verdicts)
 
             # MoviePilot stopped before baseline v3.2.17
+            self.assertEqual(by_id["moviepilot"]["adapted_version"], "v3.2.17")
+            self.assertEqual([r["tag"] for r in by_id["moviepilot"]["releases"]], ["v3.3.6"])
             mp_verdicts = {c["verdict"] for c in by_id["moviepilot"]["screened_changes"]}
             self.assertEqual(mp_verdicts, {"in_scope", "excluded_no_new_features", "needs_user_decision"})
             self.assertNotIn("旧版本不应再次列出", checklist)
@@ -206,6 +219,27 @@ class UpstreamSyncUnitTests(unittest.TestCase):
             self.assertEqual(updated["services"]["moviepilot"]["adapted_ref"], "tag v3.3.6")
             self.assertEqual(updated["services"]["moviepilot"]["adapted_date"], "2026-12-17")
             self.assertEqual(updated["updated_at"], "2026-12-17")
+
+    def test_update_only_selected_services_and_reject_empty_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "baseline.json"
+            expected = cu.load_baseline(cu.DEFAULT_BASELINE)
+            expected["services"]["moviepilot"]["adapted_version"] = "v3.2.17"
+            expected["services"]["fnnas-media"]["adapted_version"] = "web 0.9.8 / mediasrv 0.8.45"
+            cu.save_baseline(path, expected)
+            for service, version in (("moviepilot", "v3.3.8"), ("fnnas-media", "web 0.9.9 / mediasrv 0.8.46")):
+                with self.subTest(service=service):
+                    args = ["update-baseline", "--baseline", str(path), "--service", service, "--version"]
+                    before = path.read_bytes()
+                    self.assertEqual(cu.main([*args, "  "]), 2)
+                    self.assertEqual(path.read_bytes(), before)
+                    notes = expected["services"][service]["notes"] + " 仅核对已确认的兼容项。"
+                    self.assertEqual(cu.main([*args, version, "--upstream-ref", version,
+                                              "--notes", notes, "--date", "2026-12-23"]), 0)
+                    expected["updated_at"] = "2026-12-23"
+                    expected["services"][service].update(adapted_version=version, adapted_ref=version,
+                                                         adapted_date="2026-12-23", notes=notes)
+                    self.assertEqual(cu.load_baseline(path), expected)
 
     def test_skill_frontmatter_and_index_references(self) -> None:
         skill_text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8-sig")

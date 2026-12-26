@@ -73,7 +73,7 @@ internal sealed class Fixture : IAsyncDisposable
             ParentId = containerId ?? "music",
             MusicRootId = "music",
             MusicContainerType = containerType
-        }, Session, Images);
+        }, Session, Images, Settings);
         return vm;
     }
     public async ValueTask DisposeAsync()

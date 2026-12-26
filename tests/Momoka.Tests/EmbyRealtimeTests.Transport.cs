@@ -111,7 +111,7 @@ internal static partial class EmbyRealtimeTests
     /// <summary>只监听 127.0.0.1 的随机端口；REST 恢复用假传输，不连接任何用户服务器。</summary>
     private sealed class RealtimeFixture : IDisposable
     {
-        private readonly string _root = Path.Combine(AppContext.BaseDirectory, "realtime-fixtures", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "realtime-fixtures"));
         public TcpListener Listener { get; } = new(IPAddress.Loopback, 0);
         public ServerProfile Server { get; }
         public AccountProfile Account { get; } = new() { UserId = "u", Username = "fixture" };
@@ -133,9 +133,8 @@ internal static partial class EmbyRealtimeTests
             Server.Accounts.Add(Account);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             vault.SetAccessToken(Account, token);
-            Directory.CreateDirectory(_root);
             Session = new EmbySession(settings,
-                new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance), vault,
+                new SettingsStore(new AppPaths(_temp.FullName), PassthroughSecretProtector.Instance), vault,
                 DeviceIdentity.Create("synthetic-realtime-device", "1"), new RealtimeRest(kind));
         }
 
@@ -180,7 +179,7 @@ internal static partial class EmbyRealtimeTests
         {
             Session.Dispose();
             Listener.Stop();
-            Directory.Delete(_root, true);
+            _temp.Dispose();
         }
     }
 

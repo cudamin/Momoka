@@ -56,9 +56,12 @@ internal sealed partial class ShellNavigationProbe
                 Require(home.ViewModel.Shelves.Count >= 3, "主页夹具未实现足够货架");
 
                 // 正常进场的正对照，随后在同一拍切出、返回，必须收掉仍在运行的动画。
+                // 上一批的已播标记会阻止回收时重播。正对照另起一批，再验证返回能中断它。
+                HomeMotion.StopEnter(repeater);
                 HomeMotion.Enter(home, repeater, home.ViewModel.Shelves.Count);
                 if (HomeMotion.AnimationsEnabled)
-                    Require(ShelfTargets(repeater).Any(target => target.Opacity < 1), "正常入场正对照没有开始");
+                    Require(ShelfTargets(repeater).Any(target => HomeMotion.CurrentBoard(target) is not null
+                        && target.Opacity < 1), "正常入场正对照没有开始");
                 shell.ShowPlayer(true);
                 shell.ShowPlayer(false);
                 Require(ReferenceEquals(home, frame.Content), "播放返回重建了主页");
@@ -75,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     // 请求仍在途中时跨过真实布局边界，证明补位检查并非一直读取一个没有翻档的页面。
                     Require(home.ViewModel.LibraryOnBanner, "补位夹具未进入媒体库上移档");
-                    // 当前自动档按继续观看文字下沿裁切决定。拉高到足够容纳整排才会回到横排。
+                    // 当前自动档按媒体库整排下沿裁切决定。拉高到足够容纳整排才会回到横排。
                     ResizeProbeClient(width, 980);
                     await UntilAsync(() => !home.ViewModel.LibraryOnBanner);
                     Require(Get<HomeFoldMotion?>(home, "_fold") is null && Get<HomeFoldMotion?>(home, "_foldLate") is null,
@@ -90,7 +93,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(home.ViewModel.Shelves.SelectMany(shelf => shelf.Cards).Any(card => card.Item.Name == items[0].Name),
                     "没有实际收到停止后的数据刷新");
 
-                // 跨过 440ms 动画与最多 325ms 分排延迟，捕获迟到的 ElementPrepared/Loaded 回调。
+                // 跨过 285ms 动画与最多 108ms 分排延迟，捕获迟到的 ElementPrepared/Loaded 回调。
                 for (var sample = 0; sample < 50; sample++)
                 {
                     shell.UpdateLayout();

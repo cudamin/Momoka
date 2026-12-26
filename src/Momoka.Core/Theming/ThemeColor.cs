@@ -33,6 +33,8 @@ public readonly record struct ThemeColor(byte A, byte R, byte G, byte B)
             : new ThemeColor((byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value);
     }
 
+    public string ToRgbHex() => $"#{R:X2}{G:X2}{B:X2}";
+
     /// <summary>始终八位，因为读这个字符串的是自检报告，那里要看得见 alpha。</summary>
     public string ToHex() => $"#{A:X2}{R:X2}{G:X2}{B:X2}";
 

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
+using Momoka.Playback;
 using Momoka.Shell.Localization;
 using static Momoka.Tests.TestHarness;
 
@@ -90,6 +91,38 @@ internal static class UiLanguageTests
                 Assert.Equal("Unknown 7", UiText.Format("Unknown {0}", 7));
                 UiText.Language = UiLanguages.Chinese;
                 Assert.Equal("界面语言", UiText.Translate("界面语言"));
+            }
+            finally { UiText.Language = original; }
+        });
+        Test("快捷键搜索：两种语言下完整显示名和现行按键可查，改绑或清除后旧组合不再命中", () =>
+        {
+            var original = UiText.Language;
+            var strokes = from code in Enumerable.Range(1, 255)
+                          from extended in new[] { false, true }
+                          let token = ShortcutKeyCatalog.Token(code, extended)!
+                          from mask in Enumerable.Range(0, 8)
+                          select ShortcutKeyCatalog.Stroke(token, (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+            try
+            {
+                foreach (var language in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = language;
+                    foreach (var action in ShortcutCatalog.Actions)
+                    {
+                        foreach (var query in new[] { UiText.Translate(action.Label), ShortcutCatalog.Format(action.Default, UiText.Translate) })
+                            Assert.True(ShortcutCatalog.MatchesSearch(query, action.Label, action.Default, UiText.Translate), query);
+                    }
+                    foreach (var stroke in strokes.Distinct())
+                    {
+                        var query = ShortcutCatalog.Format(stroke, UiText.Translate);
+                        bool Matches(KeyStroke current) => ShortcutCatalog.MatchesSearch(query, "播放 / 暂停", current, UiText.Translate);
+                        Assert.True(Matches(stroke), query);
+                        if (!stroke.Ctrl && !stroke.Alt && !stroke.Shift) continue;
+                        // Ctrl + 2 和 Ctrl + F2 等旧组合不能误命中新绑定 Ctrl + F24。
+                        Assert.False(Matches(stroke with { Key = stroke.Key == "F24" ? "F22" : "F24" }), query);
+                        Assert.False(Matches(KeyStroke.None), query);
+                    }
+                }
             }
             finally { UiText.Language = original; }
         });

@@ -27,6 +27,8 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
         GroupTests();
         PreservedTests();
         JellyfinTests();
+        ItemIdFallbackTests();
+        PlayabilityTests();
         BoundaryTests();
     }
 
@@ -387,7 +389,7 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
             var two = Episode("jf-duplicate-b", 2, 1, LibraryPath, second.Id);
             using var fixture = new Fixture(MediaServerKind.Jellyfin, first, second)
                 .Episodes(first, one).Episodes(second, two).Item(one);
-            var targets = fixture.Find(Subscription(), Files(Entry(LibraryPath, one.Id)));
+            var targets = fixture.Find(Subscription(), Files(new MoviePilotSubscriptionLibraryFile(LibraryPath, "jellyfin", one.Id)));
             JellyfinRequests(fixture, true, "Items", EpisodesRoute(first), EpisodesRoute(second));
             Assert.Equal(0, targets.Count);
         });
@@ -433,6 +435,129 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
         });
     }
 
+    private static void ItemIdFallbackTests()
+    {
+        foreach (var series in new[] { true, false })
+        {
+            Test($"R-035 Jellyfin：{(series ? "默认组剧集" : "零号电影")}主身份未命中，凭同服类型的编号和独立入库路径复核", () =>
+            {
+                var subscription = Subscription(group: "", series: series);
+                var item = series ? Episode("jf-episode", 1, 1, LibraryPath)
+                    : new EmbyItem { Id = "jf-movie", Type = EmbyItemType.Movie, Path = LibraryPath };
+                // MoviePilot 先放库文件路径，再按媒体服务器追加详情链接及条目编号。
+                var library = new object[]
+                {
+                    new { file_path = LibraryPath },
+                    new { server_type = "emby", itemid = "other-server", file_path = "https://emby.invalid/detail" },
+                    new { server_type = "Jellyfin", itemid = item.Id, file_path = "https://jellyfin.invalid/detail" }
+                };
+                var files = MoviePilotSubscriptionFiles.Parse(JsonSerializer.SerializeToElement(new
+                {
+                    subscribe = subscription.Data,
+                    episodes = new Dictionary<string, object> { [series ? "1" : "0"] = new { library } }
+                }), subscription);
+                using var fixture = new Fixture(MediaServerKind.Jellyfin).Item(item);
+                var targets = fixture.Find(subscription, files);
+                Target(targets, series ? 1 : 0, item, null);
+                JellyfinRequests(fixture, series, "Items", $"Items/{item.Id}", $"MediaSegments/{item.Id}");
+            });
+        }
+        foreach (var (kind, foreign) in new[] { (MediaServerKind.Jellyfin, "emby"), (MediaServerKind.Emby, "jellyfin") })
+        {
+            Test($"R-035 {kind}：同编号同路径也不查询 {foreign} 的条目", () =>
+            {
+                var item = Episode("shared-id", 1, 1, LibraryPath);
+                using var fixture = new Fixture(kind).Item(item);
+                var targets = fixture.Find(Subscription(group: "", source: "unknown-fixture"),
+                    Files(new MoviePilotSubscriptionLibraryFile(LibraryPath, foreign, item.Id)));
+                Assert.Equal(0, fixture.Transport.Total);
+                Assert.Equal(0, targets.Count);
+            });
+        }
+        foreach (var (reason, series, number, item) in new[]
+        {
+            ("路径不符", true, 1, Episode("jf-path", 1, 1, "/other/01.mkv")),
+            ("季号不符", true, 1, Episode("jf-season", 2, 1, LibraryPath)),
+            ("集号不符", true, 1, Episode("jf-number", 1, 2, LibraryPath)),
+            ("电影收到剧集", false, 0, Episode("jf-type", 1, 1, LibraryPath)),
+            ("电影条目非零号", false, 1, new EmbyItem { Id = "jf-movie", Type = EmbyItemType.Movie, Path = LibraryPath })
+        })
+        {
+            Test($"R-035 Jellyfin：编号有效但{reason}，不给目标", () =>
+            {
+                using var fixture = new Fixture(MediaServerKind.Jellyfin).Item(item);
+                var targets = fixture.Find(Subscription(group: "", series: series),
+                    Files(number, new MoviePilotSubscriptionLibraryFile(LibraryPath, "jellyfin", item.Id)));
+                JellyfinRequests(fixture, series, "Items", $"Items/{item.Id}", $"MediaSegments/{item.Id}");
+                Assert.Equal(0, targets.Count);
+            });
+        }
+    }
+
+    private static void PlayabilityTests()
+    {
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+        {
+            Test($"R-035 {kind}：电影主身份和路径都匹配，明确无播放权时不能改播另一个版本", () =>
+            {
+                var denied = Series("blocked");
+                denied.Type = EmbyItemType.Movie;
+                denied.Path = LibraryPath;
+                denied.PlayAccess = "None";
+                var other = Series("other");
+                other.Type = EmbyItemType.Movie;
+                other.Path = "/other/movie.mkv";
+                using var fixture = new Fixture(kind, denied, other);
+                var targets = fixture.Find(Subscription(series: false), Files(0, Entry(LibraryPath)));
+                Assert.Equal(0, targets.Count);
+                Assert.Equal(1, fixture.Transport.Total);
+            });
+            Test($"R-035 {kind}：电影有视频源且未被拒绝时仍支持无顶层路径的目标", () =>
+            {
+                var movie = Series("movie-source");
+                movie.Type = EmbyItemType.Movie;
+                movie.MediaType = "Video";
+                movie.PlayAccess = "Full";
+                movie.MediaSources = [new MediaSource { Id = "version", Path = LibraryPath }];
+                using var fixture = new Fixture(kind, movie);
+                Target(fixture.Find(Subscription(series: false), Files(0, Entry(LibraryPath))), 0, movie, null);
+            });
+            foreach (var group in new[] { "", "fixture-group" })
+            {
+                Test($"R-035 {kind} {(group.Length == 0 ? "默认组" : "非默认组")}：不可播集不进入目标或同季队列", () =>
+                {
+                    var show = Series();
+                    var ready = Episode("ready", 1, 1, LibraryPath);
+                    var denied = Episode("blocked", 1, 2, "/library/02.mkv");
+                    denied.PlayAccess = "none";
+                    var offline = Episode("offline", 1, 3, "/library/03.mkv");
+                    offline.LocationType = "Offline";
+                    var placeholder = Episode("placeholder", 1, 4, "/library/04.mkv");
+                    placeholder.LocationType = "Virtual";
+                    using var fixture = new Fixture(kind, show).Episodes(show, ready, denied, offline, placeholder);
+                    var files = new MoviePilotSubscriptionFiles(new[] { ready, denied, offline, placeholder }
+                        .Select(item => Files(item.IndexNumber!.Value, Entry(item.Path!)).Episodes.Single()).ToArray());
+                    Target(fixture.Find(Subscription(group), files), 1, ready, show, ready);
+                });
+            }
+            foreach (var series in new[] { true, false })
+            {
+                Test($"R-035 {kind} {(series ? "剧集" : "电影")}：编号回退不能绕过播放权限", () =>
+                {
+                    var item = series ? Episode("denied", 1, 1, LibraryPath)
+                        : new EmbyItem { Id = "denied", Type = EmbyItemType.Movie, Path = LibraryPath };
+                    item.PlayAccess = "None";
+                    using var fixture = new Fixture(kind).Item(item);
+                    var targets = fixture.Find(Subscription(group: "", series: series),
+                        Files(series ? 1 : 0, new MoviePilotSubscriptionLibraryFile(LibraryPath, kind.ToString(), item.Id)));
+                    if (kind == MediaServerKind.Jellyfin) JellyfinRequests(fixture, series, "Items", $"Items/{item.Id}", $"MediaSegments/{item.Id}");
+                    else Requests(fixture, ProviderRoute, ItemRoute(item.Id));
+                    Assert.Equal(0, targets.Count);
+                });
+            }
+        }
+    }
+
     private static EmbyItem[] UnrelatedJellyfinPage() =>
         Enumerable.Range(0, 200).Select(index => Series($"jf-unrelated-{index}", "Douban")).ToArray();
 
@@ -450,10 +575,20 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
             Assert.Equal("", request.Body);
             Assert.Equal("jellyfin.invalid", uri.Host);
             Assert.Equal("/" + paths[index], uri.AbsolutePath, "现有 Jellyfin 12 本地 route，不套 /emby 前缀");
+            if (paths[index].StartsWith("MediaSegments/", StringComparison.Ordinal))
+            {
+                Assert.Equal("", uri.Query);
+                continue;
+            }
+            if (paths[index].StartsWith("Items/", StringComparison.Ordinal))
+            {
+                Assert.Equal("?UserId=fixture-user", uri.Query);
+                continue;
+            }
             var query = uri.Query.TrimStart('?').Split('&').Select(pair => pair.Split('=', 2))
                 .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
             Assert.Equal("fixture-user", query["UserId"]);
-            Assert.Equal(JellyfinQuery.FilterFields(EmbyFields.Detail), query["Fields"]);
+            Assert.Equal(JellyfinQuery.MenuFields(EmbyFields.Detail), query["Fields"]);
             Assert.False(query.ContainsKey("AnyProviderIdEquals"), "Jellyfin 用实际本地 provider 过滤，不能靠服务器忽略的参数");
             if (paths[index] == "Items")
             {
@@ -691,7 +826,9 @@ internal static class MoviePilotEpisodeGroupPlaybackTests
         }
         internal Fixture Item(EmbyItem item)
         {
-            Transport.Answer(ItemRoute(item.Id) + "?", JsonSerializer.Serialize(item));
+            var route = Client.Connection.UsesJellyfin12Routes ? $"Items/{item.Id}" : ItemRoute(item.Id);
+            Transport.Answer(route + "?", JsonSerializer.Serialize(item));
+            if (Client.Connection.SupportsMediaSegments) Transport.Answer($"MediaSegments/{item.Id}", "{\"Items\":[]}");
             return this;
         }
         internal IReadOnlyDictionary<int, MoviePilotPlaybackTarget> Find(MoviePilotSubscription subscription,

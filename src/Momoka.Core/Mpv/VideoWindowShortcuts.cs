@@ -10,11 +10,11 @@ public static class VideoWindowShortcuts
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var action in ShortcutCatalog.Actions)
-            if (Key(action.Default, translate) is { } key) result[key] = "";
+            if (action.Id != ShortcutCatalog.DismissNotice && Key(action.Default, translate) is { } key) result[key] = "";
         var effective = ShortcutCatalog.Resolve(bindings);
         // Two virtual keys can map to the same mpv character. Give explicit bindings priority.
         foreach (var (id, stroke) in effective.OrderBy(pair => bindings.ContainsKey(pair.Key)))
-            if (!ShortcutCatalog.IsSkipPrompt(id) && Key(stroke, translate) is { } key) result[key] = id;
+            if (!ShortcutCatalog.IsPrompt(id) && Key(stroke, translate) is { } key) result[key] = id;
         if (skipOffered)
         {
             // 提示的两颗键允许借用普通快捷键；提示收起后下一份映射立即恢复普通动作。

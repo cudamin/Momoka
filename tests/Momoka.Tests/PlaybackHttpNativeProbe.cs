@@ -11,7 +11,7 @@ namespace Momoka.Tests;
 /// <summary>Optional current-DLL probe. Anonymous random-port loopback only, 404 with zero media bytes.</summary>
 internal static class PlaybackHttpNativeProbe
 {
-    internal static int Run(string dll)
+    internal static void LoadApprovedLibrary(string dll)
     {
         dll = Path.GetFullPath(dll);
         Assert.False(dll.StartsWith("\\\\", StringComparison.Ordinal), "探针DLL必须为本地文件");
@@ -24,10 +24,39 @@ internal static class PlaybackHttpNativeProbe
         Assert.Equal(approved.GetProperty("sha256").GetString()!.ToUpperInvariant(), Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dll))));
         LibMpvNative.UseLibrary(Path.GetFullPath(dll));
         LibMpvNative.EnsureDependencyDirectories(Path.GetDirectoryName(Path.GetFullPath(dll))!, Path.GetFullPath("assets/mpv-runtime"));
+    }
+
+    internal static int Run(string dll)
+    {
+        LoadApprovedLibrary(dll);
         foreach (var name in new[] { "X-Emby-Token", "X-Emby-Authorization", "Authorization", "X-Plex-Token" })
             RunAsync(name).GetAwaiter().GetResult();
         Console.WriteLine("匿名受管+随包原生重定向探针：4/4通过，目标认证头0，无媒体正文，无窗口/音频/真实服务器");
         return 0;
+    }
+
+    internal static void SetIsolatedOptions(IntPtr context)
+    {
+        foreach (var (option, value) in new Dictionary<string, string>
+        {
+            ["config"] = "no",
+            ["load-scripts"] = "no",
+            ["scripts"] = "",
+            ["ytdl"] = "no",
+            ["vo"] = "null",
+            ["ao"] = "null",
+            ["audio"] = "no",
+            ["terminal"] = "no",
+            ["log-file"] = "",
+            ["http-proxy"] = "",
+            ["http-header-fields"] = "",
+            ["input-ipc-server"] = "",
+            ["access-references"] = "no",
+            ["load-unsafe-playlists"] = "no",
+            ["idle"] = "yes",
+            ["save-position-on-quit"] = "no",
+            ["resume-playback"] = "no"
+        }) Assert.True(LibMpvNative.mpv_set_option_string(context, option, value) >= 0, "native option " + option);
     }
 
     private static async Task RunAsync(string name)
@@ -47,26 +76,7 @@ internal static class PlaybackHttpNativeProbe
         Assert.True(context != IntPtr.Zero);
         try
         {
-            foreach (var (option, value) in new Dictionary<string, string>
-            {
-                ["config"] = "no",
-                ["load-scripts"] = "no",
-                ["scripts"] = "",
-                ["ytdl"] = "no",
-                ["vo"] = "null",
-                ["ao"] = "null",
-                ["audio"] = "no",
-                ["terminal"] = "no",
-                ["log-file"] = "",
-                ["http-proxy"] = "",
-                ["http-header-fields"] = "",
-                ["input-ipc-server"] = "",
-                ["access-references"] = "no",
-                ["load-unsafe-playlists"] = "no",
-                ["idle"] = "yes",
-                ["save-position-on-quit"] = "no",
-                ["resume-playback"] = "no"
-            }) Assert.True(LibMpvNative.mpv_set_option_string(context, option, value) >= 0, "native option " + option);
+            SetIsolatedOptions(context);
             Assert.True(LibMpvNative.mpv_initialize(context) >= 0);
             Assert.True(LibMpvBackend.Run(context, "loadfile", nativeRequest.MediaUrl.AbsoluteUri, "replace"));
             var first = await origin.Received.WaitAsync(deadline.Token);

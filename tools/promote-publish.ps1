@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
+Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
 . (Join-Path $PSScriptRoot 'release-ledger-common.ps1')
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -61,9 +62,9 @@ try {
         try {
             # This exact path was created by renaming the preflighted previous output.
             Assert-PlainPath $previous
-            Remove-Item -LiteralPath $previous -Recurse -Force
+            $null = Move-WorktreeToDeleteHolding -Path $previous
         } catch {
-            Write-Warning "已切换正式发布件。旧目录待清理：$previous"
+            Write-Warning "已切换正式发布件。旧目录待清理：$previous。$($_.Exception.Message)"
         }
     }
     Write-Output "候选件已原样切换至 $target"

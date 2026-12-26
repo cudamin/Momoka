@@ -77,27 +77,40 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// every other genre disappears, leaving no way back except 清除.
     /// </para>
     /// </summary>
-    public async Task<List<string>> GetFilterValuesAsync(string key, ItemQuery scope, CancellationToken cancellationToken)
+    public async Task<List<string>> GetFilterValuesAsync(string key, ItemQuery scope, CancellationToken cancellationToken) =>
+        [.. (await GetFilterOptionsAsync(key, scope, cancellationToken).ConfigureAwait(false)).Select(value => value.Name)];
+
+    /// <summary>
+    /// 与 <see cref="GetFilterValuesAsync"/> 同一趟请求，额外带回每个值的服务器 id。Emby 的
+    /// <c>/Genres</c>、<c>/Studios</c>、<c>/Tags</c> 列表返回的条目带 <c>Id</c>（GUID/哈希），
+    /// 4.10.3.0 网页端 filtermenu 用 <c>GenreIds / StudioIds / TagIds = id,id</c> 过滤；列表没有
+    /// id（家长评分、年份、媒体值）或 Jellyfin 时 <see cref="FilterValue.Id"/> 与名称相同，查询退回名称键。
+    /// Jellyfin list 页的 <c>GenreIds</c> 列表则从 <c>/Items/Filters</c> 的 <c>Genres</c> 读
+    /// <c>{ Id, Name }</c>（同时兼容裸字符串），Id 发查询、Name 显示。
+    /// </summary>
+    public async Task<List<FilterValue>> GetFilterOptionsAsync(string key, ItemQuery scope, CancellationToken cancellationToken)
     {
         if (Connection.IsFnNas) throw new NotSupportedException("飞牛影视不支持此筛选列表");
         if (Connection.IsPlex) throw new NotSupportedException("Plex 不支持此筛选列表");
         if (!EmbyFilterBy.Lists.Any(list => list.Key == key))
             throw new ArgumentException("未知的筛选列表", nameof(key));
+        if (!Connection.IsJellyfin && key == EmbyFilterBy.Keys.GenreIds)
+            throw new ArgumentException("未知的筛选列表", nameof(key));
         var mediaList = EmbyFilterBy.MediaListKeys.Contains(key);
         if (Connection.IsJellyfin && mediaList) throw new NotSupportedException("Jellyfin 不支持此筛选列表");
         if (Connection.IsJellyfin)
         {
-            if (key is not (EmbyFilterBy.Keys.Genres or EmbyFilterBy.Keys.Tags or EmbyFilterBy.Keys.Years
-                or EmbyFilterBy.Keys.OfficialRatings))
+            if (key is not (EmbyFilterBy.Keys.Genres or EmbyFilterBy.Keys.GenreIds or EmbyFilterBy.Keys.Tags
+                or EmbyFilterBy.Keys.Years or EmbyFilterBy.Keys.OfficialRatings))
                 throw new ArgumentException("未知的筛选列表", nameof(key));
             var filters = await http.GetJsonAsync<JsonObject>(Url("Items/Filters",
                 ("UserId", Connection.UserId), ("ParentId", scope.ParentId),
                 ("IncludeItemTypes", string.Join(',', scope.IncludeItemTypes)), ("MediaTypes", scope.MediaTypes)),
                 Context, cancellationToken).ConfigureAwait(false);
-            var values = filters.FirstOrDefault(pair => pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value as JsonArray;
-            var names = values?.Select(value => value?.ToString() ?? "").Where(value => value.Length > 0)
-                .Distinct(StringComparer.Ordinal).ToList() ?? [];
-            return key == EmbyFilterBy.Keys.Years ? [.. names.OrderDescending(StringComparer.Ordinal)] : [.. names.Order(StringComparer.Ordinal)];
+            // /Items/Filters 的键一直叫 Genres；list 页只是把它翻译成 GenreIds 发回去。
+            var responseKey = key == EmbyFilterBy.Keys.GenreIds ? EmbyFilterBy.Keys.Genres : key;
+            var values = filters.FirstOrDefault(pair => pair.Key.Equals(responseKey, StringComparison.OrdinalIgnoreCase)).Value as JsonArray;
+            return [.. JellyfinQuery.ParseFilterValues(key, values)];
         }
         var query = new ItemQuery
         {
@@ -134,10 +147,17 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
         Log.Debug(Category, $"{key} 可选值 {result.Items.Count} 个");
 
-        return [.. result.Items
-            .Select(item => item.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.Ordinal)];
+        // 有的列表条目带 Id（/Genres、/Studios、/Tags），有的只有 Name（/OfficialRatings、/Years、
+        // 媒体值列表）：后者把名称当 id，ItemFilters 也据此退回名称键。
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var options = new List<FilterValue>();
+        foreach (var item in result.Items)
+        {
+            var name = item.Name;
+            if (string.IsNullOrWhiteSpace(name) || !seen.Add(name)) continue;
+            options.Add(new FilterValue(string.IsNullOrWhiteSpace(item.Id) ? name : item.Id, name));
+        }
+        return options;
     }
 
     /// <summary>

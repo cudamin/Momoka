@@ -205,10 +205,9 @@ internal static class HttpRedirectTests
             Case($"HTTP 下载跳转：{(truncated ? "长度不匹配" : "取消正文")}不覆盖旧文件、清理 part 与响应", async () =>
             {
                 using var handler = new RedirectTransport();
-                var root = Path.Combine(AppContext.BaseDirectory, "redirect-fixtures", Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(root);
-                try
+                using (var temp = new FixtureDirectory(Path.Combine(AppContext.BaseDirectory, "redirect-fixtures")))
                 {
+                    var root = temp.FullName;
                     var path = Path.Combine(root, "movie.mkv");
                     await File.WriteAllTextAsync(path, "original");
                     var blocked = new BlockedStream();
@@ -234,10 +233,6 @@ internal static class HttpRedirectTests
                     Assert.Equal(0, Directory.GetFiles(root, "*.part").Length);
                     Assert.Equal("", handler.Sent[1].Token);
                     handler.AssertDisposed();
-                }
-                finally
-                {
-                    Directory.Delete(root, true);
                 }
             });
 

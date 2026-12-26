@@ -34,7 +34,8 @@
                 Style="{StaticResource EgDataStyle}"
                 TextWrapping="Wrap" />
 
-            <StackPanel Grid.Column="1"
+            <StackPanel x:Name="Filters"
+                Grid.Column="1"
                 Orientation="Horizontal"
                 Spacing="{StaticResource EgSpaceL}">
                 <!-- 开关自己那两个字（开／关）留空：这两颗是筛选，状态看滑块位置就够，而参考图上也只有标签加一颗

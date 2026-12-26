@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
     <Compile Include="..\..\src\Momoka.Core\Mpv\MpvListValue.cs" Link="Production\MpvListValue.cs" />
     <Compile Include="..\Momoka.Tests\VideoOutputTests.cs" Link="Regression\VideoOutputTests.cs" />
     <Compile Include="..\Momoka.Tests\InlineSwitchTests.cs" Link="Regression\InlineSwitchTests.cs" />

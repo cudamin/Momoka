@@ -190,6 +190,7 @@ namespace Momoka.Shell.ViewModels
     public sealed class SettingsCategoryEntry(object inner)
     {
         public string Label => ShellRuntime.Current.Get<string>(inner, "Label");
+        public string? SourceKey => ShellRuntime.Current.Get<string?>(inner, "SourceKey");
         public string Key => ShellRuntime.Current.Get<string>(inner, "Key");
     }
 
@@ -206,6 +207,8 @@ namespace Momoka.Shell.ViewModels
             remove => ((INotifyPropertyChanged)Inner).PropertyChanged -= value;
         }
         public object CategoryGroups => Runtime.Get<object>(Inner, "CategoryGroups");
+        public IEnumerable<SettingsCategoryEntry> Categories => Runtime.List(Inner, "Categories").Cast<object>()
+            .Select(entry => new SettingsCategoryEntry(entry));
         public IEnumerable<SettingSection> Sections => Runtime.List(Inner, "Sections").Cast<object>().Select(section => new SettingSection(section));
         public bool IsReady => Runtime.Get<bool>(Inner, "IsReady");
         public string SelectedCategory { get => Runtime.Get<string>(Inner, "SelectedCategory"); set => Runtime.Set(Inner, "SelectedCategory", value); }
@@ -353,7 +356,13 @@ namespace Momoka.Shell.Views
     internal sealed class DiagnosticsPage : RejectedPage { }
     internal sealed class NotificationsPage : RejectedPage { }
     internal sealed class FnNasPasswordPage : RejectedPage { }
-    internal sealed class FnNasLibrariesPage : RejectedPage { }
+    // Capture the navigation target without starting a library read or edit.
+    internal sealed class FnNasLibrariesPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        internal FnNasLibrariesRequest? Request { get; private set; }
+        protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) =>
+            Request = (FnNasLibrariesRequest)args.Parameter!;
+    }
     internal sealed class FnNasUsersPage : RejectedPage { }
     internal sealed class FnNasSettingsPage : RejectedPage { }
     internal sealed class FnNasTasksPage : RejectedPage { }
@@ -366,7 +375,10 @@ namespace Momoka.Shell.Views
     internal sealed record DiagnosticsRequest(IServiceProvider Services);
     internal sealed record NotificationsRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasPasswordRequest(IServiceProvider Services, string? SourceKey);
-    internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey);
+    internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey)
+    {
+        public string? LibraryId { get; init; }
+    }
     internal sealed record FnNasUsersRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasSettingsRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasTasksRequest(IServiceProvider Services, string? SourceKey);

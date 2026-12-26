@@ -28,6 +28,7 @@ internal static partial class PlexMediaTests
         RegisterBitrates();
         RegisterWatchedCounts();
         RegisterWatchedWrites();
+        RegisterPlexMenuMatrix();
         RegisterNextUpPaging();
         RegisterLatestPaging();
         RegisterBrowsePeople();
@@ -243,6 +244,11 @@ internal static partial class PlexMediaTests
         public HttpStatusCode? WriteFailure { get; set; }
         public bool ExpireWrite { get; set; }
         public bool BadMetadata { get; set; }
+        public string? MenuFeatures { get; set; }
+        public bool ExpireRefresh { get; set; }
+        public bool ExpireScan { get; set; }
+        public HttpStatusCode? RefreshFailure { get; set; }
+        public HttpStatusCode? ScanFailure { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -253,11 +259,43 @@ internal static partial class PlexMediaTests
 
             if (uri.Host == "plex.tv")
             {
+                if (uri.AbsolutePath == "/api/v2/user")
+                {
+                    Assert.True(request.Headers.TryGetValues("X-Plex-Token", out var profileTokens)
+                        && profileTokens.Single().StartsWith("fixture-token-", StringComparison.Ordinal));
+                    return Raw("{\"id\":7,\"username\":\"fixture\",\"anonymous\":false}");
+                }
                 Assert.Equal("/api/v2/users/signin", uri.AbsolutePath);
                 var body = await request.Content!.ReadAsStringAsync(cancellationToken);
                 Assert.DoesNotContain("fixture-password", uri.AbsoluteUri);
                 Assert.Contains("\"password\":\"fixture-password\"", body);
                 return Raw("{\"id\":7,\"username\":\"fixture\",\"authToken\":\"fixture-token-" + ++Logins + "\"}");
+            }
+
+            if (uri.AbsolutePath == "/media/providers" && MenuFeatures is { } features)
+                return Raw("{\"MediaContainer\":{\"MediaProvider\":[{\"identifier\":\"com.plexapp.plugins.library\","
+                    + "\"protocols\":\"stream,download\",\"Feature\":" + features + "}]}}");
+            if (uri.AbsolutePath == "/library/metadata/10/refresh")
+            {
+                Assert.Equal(HttpMethod.Put, request.Method);
+                if (ExpireRefresh)
+                {
+                    ExpireRefresh = false;
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                }
+                if (RefreshFailure is { } refreshFailure) return new HttpResponseMessage(refreshFailure);
+                return Raw("{\"MediaContainer\":{}}");
+            }
+            if (uri.AbsolutePath == "/library/sections/1/refresh")
+            {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                if (ExpireScan)
+                {
+                    ExpireScan = false;
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                }
+                if (ScanFailure is { } scanFailure) return new HttpResponseMessage(scanFailure);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
             // The other products' probes, and 飞牛's, all land here first and must miss.

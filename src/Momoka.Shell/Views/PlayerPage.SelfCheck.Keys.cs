@@ -23,8 +23,7 @@ public sealed partial class PlayerPage
     /// （<see cref="ShortcutHandlers"/>）里都有一条 —— 少一条就是那颗键按下去没反应，一个静默死键。</item>
     /// <item>每个动作的默认键都按得出来：<see cref="KeyStrokeInterop"/> 能从某个 <see cref="VirtualKey"/> 产出
     /// 这个 token，否则那是个谁也按不出的默认键（方括号那两颗尤其要盯 —— 它们没有 VirtualKey 名字，靠原始码）。</item>
-    /// <item>默认键之间不相撞（<see cref="ShortcutCatalog.DefaultsAreUnique"/>）—— 撞了装机就带着一个
-    /// <see cref="ShortcutCatalog.Rebind"/> 拦不住的冲突。</item>
+    /// <item>默认键在各组内不相撞（<see cref="ShortcutCatalog.DefaultsAreUnique"/>）。</item>
     /// </list>
     /// 全在内存里比，不碰 mpv、不真播：建 <see cref="ShortcutHandlers"/> 只读键、不执行处理器。
     /// </summary>
@@ -59,7 +58,7 @@ public sealed partial class PlayerPage
         if (missing.Count > 0) detail.Append($"；缺处理器：{string.Join('、', missing)}");
         if (extra.Count > 0) detail.Append($"；多出处理器：{string.Join('、', extra)}");
         if (unreachable.Count > 0) detail.Append($"；默认键按不出：{string.Join('、', unreachable)}");
-        detail.Append(unique ? "；默认键互不相同" : "；默认键有相撞");
+        detail.Append(unique ? "；组内默认键互不相同" : "；组内默认键有相撞");
         detail.Append(armed ? "；预览快捷键已注册" : "；预览快捷键未注册");
         detail.Append(fallback ? "；键盘兜底在" : "；键盘兜底缺");
 
@@ -99,7 +98,7 @@ public sealed partial class PlayerPage
             "toggle-pause", "seek-backward", "seek-forward", "seek-backward-long", "seek-forward-long",
             "toggle-fullscreen", "volume-up", "volume-down", "toggle-mute", "seek-backward-fine", "seek-forward-fine",
             "subtitle-seek-previous", "subtitle-seek-next",
-            ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip
+            ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip
         ];
 
         var actions = ShortcutCatalog.Actions;
@@ -131,12 +130,12 @@ public sealed partial class PlayerPage
 
             // 与 ShortcutCommand 里那一份同一句：按下这一刻的修饰键从系统读（KeyRoutedEventArgs 不带）。
             var stroke = new KeyStroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-            var action = ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke);
+            var action = LookupShortcut(stroke);
 
             if (action is null) { skipped.Add($"{key}（此刻没绑动作）"); continue; }
             if (!drivable.Contains(action, StringComparer.Ordinal)) { skipped.Add($"{key}（此刻绑在 {action} 上）"); continue; }
 
-            if (!Dispatch(key, out var wake)) { wrong.Add($"{key} 按下去没人接"); continue; }
+            if (!ShortcutCommand(key, out var wake)) { wrong.Add($"{key} 按下去没人接"); continue; }
             if (wake != WakesChrome(action)) wrong.Add($"{key}（{action}）给宽限={wake}，与表不符");
 
             driven.Add($"{key}→{action}：{(wake ? "叫控件" : "不叫")}");

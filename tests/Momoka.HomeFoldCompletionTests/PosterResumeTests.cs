@@ -8,6 +8,78 @@ internal static class PosterResumeTests
 {
     internal static void Register(Action<string, Action> test)
     {
+        test("poster/rebind-cancels-preview-before-caption-wakeup", () =>
+        {
+            var poster = new PosterCard();
+            var host = poster.HoverHost;
+            var hover = host.Session!;
+            poster.ChangeCard(new CardItem());
+            hover.OnPointerEntered(isMouse: true);
+            host.Clock = 500;
+            host.FireDwellTimer();
+            Require(host.RequestedOpenPreviews == 1, "换卡前应已请求预览");
+            hover.OnPreviewOpened();
+            var notified = false;
+            poster.CaptionGeometryChanged += (_, _) =>
+            {
+                notified = true;
+                Require(!hover.Hovered && !hover.IsPreviewOpen && host.LastCloseImmediate,
+                    "通知主页重算字幕前应已收起上张卡的操作层与预览");
+            };
+            poster.ChangeCard(new CardItem());
+            Require(notified && poster.LayerLoads == 0, "换卡须通知裁切线且不提前创建图层");
+            hover.OnPointerEntered(isMouse: true);
+            Require(host.DwellRunning && host.DwellDelayMs == 500, "新卡应重新开始静止计时");
+        });
+        foreach (var oldLoadsLast in new[] { true, false })
+            foreach (var unload in new[] { false, true })
+                test($"poster/template-handoff/old-last={oldLoadsLast}/unload={unload}", () =>
+                {
+                    var poster = new PosterDemandFixture { XamlRoot = new object() };
+                    var card = poster.Card;
+                    var recycled = new object();
+                    card.ClaimCard(recycled);
+                    _ = card.EnsurePosterAsync();
+                    var visible = card.Poster;
+                    poster.Request();
+                    if (oldLoadsLast)
+                    {
+                        card.ClaimCard(recycled);
+                        _ = card.EnsurePosterAsync();
+                    }
+                    card.ReleasePoster(recycled, keepWaiting: unload);
+                    Require(card.IsHeldBy(poster) && ReferenceEquals(card.Poster, visible),
+                        "旧模板先收到或后收到 Loaded 都不能清空仍在屏上的卡片");
+                    Require(card.DemandState is (true, false, true), "接管后失去解码或换宽需求");
+                    card.ReleasePoster(recycled, keepWaiting: false);
+                    Require(ReferenceEquals(card.Poster, visible), "重复放手误清空");
+                    card.ReleasePoster(poster, keepWaiting: false);
+                    Require(card.Poster is null && card.DemandState is (false, false, false), "所有模板离开后仍在持图");
+                });
+        test("poster/three-containers-reentry-retains-only-live-demands", () =>
+        {
+            var first = new object();
+            var second = new object();
+            var third = new object();
+            var card = new DemandCard();
+            foreach (var owner in new[] { first, second, third, first, first, third })
+            {
+                card.ClaimCard(owner);
+                _ = card.EnsurePosterAsync();
+            }
+            card.ReleasePoster(first, false);
+            card.ReleasePoster(third, false);
+            Require(card.Poster is not null && card.IsHeldBy(second), "剩下的容器未接管");
+            card.ReleasePoster(second, false);
+            Require(card.Poster is null && !card.DemandState.Wanted, "重复认领的容器应仅释放一次");
+            card.ClaimCard(first);
+            _ = card.EnsurePosterAsync();
+            card.ReleasePoster(first);
+            card.ClaimCard(second);
+            _ = card.EnsurePosterAsync();
+            card.ReleasePoster(second, false);
+            Require(card.Poster is null && !card.DemandState.Wanted, "已卸载模板不能在新容器离开时继续保留位图");
+        });
         test("poster/reuse-loads-only-required-layers-and-clears-inactive-images", () =>
         {
             var poster = new PosterCard();
@@ -66,6 +138,33 @@ internal static class PosterResumeTests
             poster.Request();
             Require(poster.Card.IsHeldBy(oldContainer), "离树恢复不能抢走仍显示容器的持有权");
             Require(poster.Card.Requests.Count == 0, "离树恢复不请求封面");
+        });
+        test("home/deferred-shelf-rebinding-leaves-banner-owner-in-place", () =>
+        {
+            var banner = new PosterCard { XamlRoot = new object() };
+            var shared = new CardItem();
+            banner.ChangeCard(shared);
+            var shelf = new PosterCard { XamlRoot = banner.XamlRoot, DeferPoster = true };
+            shelf.ChangeCard(shared);
+            Require(shared.Demand.IsHeldBy(banner) && shared.Demand.Requests.Count == 1,
+                "离屏货架换绑不能夺走轮播正显示的媒体库封面");
+            var unattached = new PosterCard();
+            unattached.ChangeCard(shared);
+            Require(shared.Demand.IsHeldBy(banner), "未进树的模板不能先抢占轮播");
+            shelf.DeferPoster = false;
+            shelf.ResumePoster();
+            Require(shared.Demand.IsHeldBy(shelf) && shared.Demand.Requests.Count == 2, "入屏后没有接管图片");
+            shelf.ChangeCard(null);
+            Require(shared.Demand.IsHeldBy(banner) && shared.Demand.Poster is not null, "货架换卡后轮播图片被清掉");
+        });
+        test("home/offscreen-shelf-defers-image-demand-until-visible", () =>
+        {
+            var poster = new PosterDemandFixture { XamlRoot = new object(), DeferPoster = true };
+            poster.Request();
+            Require(poster.Card.Requests.Count == 0, "离屏货架测首张卡不能占用图片队列");
+            poster.DeferPoster = false;
+            poster.Request();
+            Require(poster.Card.Requests.Count == 1, "货架入屏恢复同一张卡的需求");
         });
         test("home/overlay-return-resumes-only-realized-attached-library-cards", () =>
         {

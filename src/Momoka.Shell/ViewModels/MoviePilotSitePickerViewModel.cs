@@ -76,7 +76,9 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     /// <summary>目录没读出来时不显示「0 个站点」冒充成功。</summary>
     public string CatalogueText => _loaded ? $"{Sites.Count} 个站点" : "";
     public int SelectedCount => Sites.Count(site => site.Selected);
-    public string SelectionText => _loaded ? $"已选择 {SelectedCount}/{Sites.Count}" : Busy ? "正在读取站点" : "尚未读取站点目录";
+    public string SelectionText => _loaded
+        ? UiText.Format("已选择 {0}/{1}", SelectedCount, Sites.Count)
+        : UiText.Translate(Busy ? "正在读取站点" : "尚未读取站点目录");
     // 默认模式不锁住卡片：按任意卡片即明确退出默认模式。
     public bool CanPick => CanComplete && _loaded;
     public bool CanComplete => _editing && !Busy && IsCurrentConnection && DraftIsCurrent;
@@ -124,7 +126,7 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
         }
         catch (Exception error)
         {
-            Report("搜索站点未能保存，请重试或取消", error);
+            Report(UiText.Translate("搜索站点未能保存，请重试或取消"), error);
             return false;
         }
         finally { owner._committing = null; }
@@ -329,7 +331,7 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
                     _loaded = false;
                     CopySites([]);
                 }
-                Report(_draftOwner is null ? "读取搜索站点失败" : "读取搜索站点失败，请关闭弹窗后重新打开", error);
+                Report(_draftOwner is null ? "读取搜索站点失败" : UiText.Translate("读取搜索站点失败，请关闭弹窗后重新打开"), error);
             }
         }
         finally { EndLoad(token); }

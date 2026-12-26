@@ -66,6 +66,9 @@
 # 2026-12-10（字母条照网页端）：Compact 状态与它的两套紧凑样式有意删除 —— 列高不再写死 27 格，改由
 # AlphaBar.Resize 按条目数与可用高度算行高，字号跟着行高走；Full / Hidden 仍在。用户令「emby库的
 # 侧边筛选栏要和网页端一致」，同一批把这一列的字改成服务器给的首字（Emby /Items/Prefixes）。
+# 2026-12-24（飞牛媒体库顶部控件重构）：排序主键拆成字段键与方向键，新增 SortSurface（包裹原 SortButton，
+# 保留其句柄与 Flyout）、FnNasSortDirectionButton / FnNasSortDirectionIcon（独立方向键与 glyph）、SortChevron
+# （字段下拉箭头；SortArrow 留给非飞牛排序）。排查与实机坐标由 fnnas-toolbar 探针与 FnNasLibrary/FnNasMixed 探针盯着。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
@@ -326,6 +329,8 @@ handle  Views/LibraryPage.xaml  FilterButton
 handle  Views/LibraryPage.xaml  FilterOverlay
 handle  Views/LibraryPage.xaml  FilterScrim
 handle  Views/LibraryPage.xaml  FilterText
+handle  Views/LibraryPage.xaml  FnNasSortDirectionButton
+handle  Views/LibraryPage.xaml  FnNasSortDirectionIcon
 handle  Views/LibraryPage.xaml  HeaderGrid
 handle  Views/LibraryPage.xaml  JellyfinLayoutButton
 handle  Views/LibraryPage.xaml  JellyfinLayoutList
@@ -345,8 +350,10 @@ handle  Views/LibraryPage.xaml  SearchInput
 handle  Views/LibraryPage.xaml  SettingsOverlay
 handle  Views/LibraryPage.xaml  SettingsScrim
 handle  Views/LibraryPage.xaml  SortButton
+handle  Views/LibraryPage.xaml  SortChevron
 handle  Views/LibraryPage.xaml  SortList
 handle  Views/LibraryPage.xaml  SortMenu
+handle  Views/LibraryPage.xaml  SortSurface
 handle  Views/LibraryPage.xaml  SortText
 handle  Views/LibraryPage.xaml  SourceTabs
 handle  Views/LibraryPage.xaml  TableHeader
@@ -433,8 +440,8 @@ handle  Views/MoviePilotResourceBrowser.xaml  SiteFilter
 handle  Views/MoviePilotResourceBrowser.xaml  SortOrder
 handle  Views/MoviePilotResourcePanel.xaml  CloseButton
 handle  Views/MoviePilotResourcePanel.xaml  ResourceList
+handle  Views/MoviePilotResourcePanel.xaml  ResourceOverlay
 handle  Views/MoviePilotResourcePanel.xaml  RetrySearch
-handle  Views/MoviePilotSearchPanel.xaml  ResourceOverlay
 handle  Views/MoviePilotSearchPanel.xaml  Results
 handle  Views/MoviePilotVersionsView.xaml  Browser
 handle  Views/MoviePilotVersionsView.xaml  SearchInput

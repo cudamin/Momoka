@@ -90,10 +90,14 @@
 | GET | `/api/v1/play/list` | 继续观看列表 | 两者 |
 | POST | `/api/v1/stream` | 取播放流：`{media_guid, ip, header, level}` | 抓包 |
 | GET | `/api/v1/stream/list/{item_guid}` | 音视频字幕流列表；官方前端传条目 guid | 官方前端 |
+| GET | `/api/v1/subtitle/dl/{subtitle_guid}` | 取已挂载的外挂字幕原文件 | 官方前端 |
+
+网页 0.9.9／媒体服务 0.8.46 的网页播放器错误号不作为服务端协议码。Momoka 只在起播所选外挂的 GET 明确返回 HTTP 404、410 或 415 时，按语言和强制字幕设置从已加载且能唯一对应的主轨候选中补选一次。HEAD、拒绝访问、网络异常和其他文件失败不触发。切换后按实际主轨上报 `subtitle_guid`，无候补或尚未确认时不上报失效轨。匿名原生核对见 [开发与验证](../../../../docs/开发与验证.md)。
 
 `POST /stream` 属历史协议研究，当前用户明确排除全部网盘功能，客户端不实现或调用此接口。下面保留来源说明用于辨认未实现协议：
 
 - `qualities[]`：服务端转码/渐进流（`bitrate`、`resolution`、`progressive`）。
+- 0.9.9 网页错误表中，`-7015` 表示 STRM 链接无播放权限，`-7050` 表示不允许生成进度预览图。收到这些拒绝或 HTTP 403 时使用本地提示，禁止按临时故障跳过或按令牌失效重登。仅处理已接入的请求，不新增直链、截图或转码接口。
 - `direct_link_qualities[].url`：**云盘直链**（外部网盘地址）；`cloud_storage_info.cloud_storage_type == 9001` 表示 strm 文件（网盘串流）。
 - 直链属**外部来源**，播放前按 CLAUDE.md 的来源边界处理。
 

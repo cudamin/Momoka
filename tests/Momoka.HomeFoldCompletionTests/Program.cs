@@ -15,6 +15,7 @@ internal static class Program
         RegisterMotion();
         RegisterPage();
         RegisterCaptionGeometry();
+        BrowseCacheTests.Register(Case);
         HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
         PosterResumeTests.Register(Case);
@@ -111,6 +112,133 @@ internal static class Program
                 .Where(entry => entry.slide.PictureRetained).Select(entry => entry.index);
             Check(decoded.SequenceEqual(new[] { 0, 1, 2, 13, 14 }),
                 "last slide wraps recommendations to the start and releases old middle slides");
+        });
+        Case("banner/interrupted-nearly-opaque-image-never-darkens-through-midpoint-or-reversal", () =>
+        {
+            foreach (var start in new[] { .32, .5, .9, .9999 })
+            {
+                var banner = new BannerReturnFixture();
+                var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                banner.Turn(first, 0, 0);
+                banner.Turn(next, 1, start);
+                Equal(start, banner.Contribution(first), "initial image must keep its current contribution");
+                Equal(0d, banner.Contribution(next), "new image must not flash in");
+                var previous = start;
+                foreach (var progress in new[] { .125, .25, .5 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage >= previous, $"fade at {progress} darkened {previous} to {banner.Coverage}");
+                    previous = banner.Coverage;
+                }
+                var firstPart = banner.Contribution(first);
+                var nextPart = banner.Contribution(next);
+                banner.Turn(first, -1, banner.Top);
+                Check(Math.Abs(banner.Contribution(first) - firstPart) < 1e-6
+                    && Math.Abs(banner.Contribution(next) - nextPart) < 1e-6, "reversal changed the visible mixture");
+                foreach (var progress in new[] { .05, .25, .5, .75, 1 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= previous, "return faded through the backdrop");
+                    previous = banner.Coverage;
+                }
+                banner.Finish();
+                Equal(1d, banner.Contribution(first), "wrong image settled after reversal");
+            }
+        });
+        Case("banner/first-arrival-interrupted-preserves-coverage", () =>
+        {
+            var banner = new BannerReturnFixture();
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            banner.Turn(first, 0, 0);
+            banner.Turn(next, 1, .32);
+            Equal(.32, banner.Contribution(first), "first image cannot jump opaque when interrupted");
+            Equal(0d, banner.Contribution(next), "next image must start transparent while the first is only partial");
+            banner.Finish();
+            Equal(1d, banner.PictureOpacity, "new image is opaque after completion");
+            Check(ReferenceEquals(next, banner.Front), "accepted the wrong image");
+        });
+        Case("banner/missing-artwork-arrival-or-reversal-uses-the-visible-layer", () =>
+        {
+            foreach (var reverse in new[] { true, false })
+            {
+                var banner = new BannerReturnFixture();
+                var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                var next = reverse ? first : new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                banner.Turn(first, 0, 0);
+                banner.Turn(null, 1, .48);
+                Equal(.48, banner.Top, "late picture cannot force previous fade to finish first");
+                Check(banner.ShimmerActive, "missing picture still needs loading feedback");
+                banner.Turn(next, -1, .24);
+                Equal(.24, banner.Contribution(first), "new arrival or reversal must continue from current opacity");
+                Equal(.24, banner.Coverage, "new picture should not flash in");
+                banner.Finish();
+                Equal(1d, banner.PictureOpacity, "arrival settles");
+                Check(!banner.ShimmerActive && ReferenceEquals(next, banner.Front), "old picture or shimmer survived arrival");
+            }
+        });
+        Case("banner/opaque-transfer-reverses-at-current-blend-and-keeps-dominant-layer-on-third-slide", () =>
+        {
+            var banner = new BannerReturnFixture();
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var next = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var third = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            banner.Turn(first, 0, 0);
+            var automatic = banner.Span;
+            banner.Finish();
+            banner.Turn(next, 1, 1);
+            var full = banner.Span;
+            Check(full < automatic, "manual advance should respond faster than timed advance");
+            Equal(1d, banner.Bottom, "lower layer must not fade through the backdrop");
+            Equal(1d, banner.Top, "upper image should initially cover the new lower layer");
+            banner.Turn(first, -1, .65);
+            Equal(.65, banner.Top, "reverse does not snap to endpoint");
+            Check(banner.Span < full && banner.Span > TimeSpan.Zero, "reverse uses the remaining distance");
+            banner.Turn(third, -1, .35);
+            Equal(1d, banner.Bottom, "third slide preserves opacity");
+            Equal(0d, banner.Top, "dominant old image starts on bottom");
+            banner.Finish();
+            Check(ReferenceEquals(third, banner.Front), "latest picture wins");
+            Equal(1d, banner.PictureOpacity, "front settles opaque");
+        });
+        Case("banner/repeated-reverse-and-third-arrival-never-loses-visible-coverage", () =>
+        {
+            var first = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var second = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            var third = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            foreach (var start in new[] { 0d, .12, .72, .999, 1 })
+            {
+                var banner = new BannerReturnFixture();
+                banner.Turn(first, 0, 0);
+                banner.Turn(second, 1, start);
+                var current = second;
+                foreach (var progress in new[] { .1, .25, .5, .01, .9, 0, .35, .04 })
+                {
+                    var before = banner.Coverage;
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= before, "反向中途暗帧");
+                    var a = banner.Contribution(first);
+                    var b = banner.Contribution(second);
+                    current = ReferenceEquals(current, first) ? second : first;
+                    banner.Turn(current, ReferenceEquals(current, first) ? -1 : 1, banner.Top);
+                    Check(Math.Abs(banner.Contribution(first) - a) < 1e-6 && Math.Abs(banner.Contribution(second) - b) < 1e-6,
+                        "反向第一帧没有延续此前的可见比例");
+                }
+                var coverage = banner.Coverage;
+                banner.Turn(third, 1, banner.Top);
+                Check(Math.Abs(banner.Coverage - coverage) < 1e-6 && banner.Contribution(third) == 0,
+                    "连续反向插入第三张时出现暗帧或新图抢先出现");
+                foreach (var progress in new[] { .02, .15, .35, .8, 1 })
+                {
+                    banner.Sample(progress);
+                    Check(banner.Coverage + 1e-6 >= coverage, "第三张图进入过程透出底色");
+                    coverage = banner.Coverage;
+                }
+                banner.Finish();
+                Check(ReferenceEquals(third, banner.Front) && banner.Contribution(third) >= .999,
+                    "第三张图没有成为最终可见层");
+            }
         });
         Cases.Add(("banner/warm-loaded-keeps-cached-art-but-fades-late-art", () =>
         {
@@ -429,6 +557,20 @@ internal static class Program
             card.TestTop = double.NaN;
             Check(card.FoldCaptionBottomIn(space) is null, "non-finite layout remains unmeasurable");
         });
+        Case("page/scrolling-unrelated-shelves-does-not-force-layout", () =>
+        {
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.UpdateFold();
+            scene.Drain();
+            var before = scene.Page.ForcedLayouts;
+            var other = scene.Page.ShelfRepeater.Elements[2].TestChildren.OfType<ShelfStrip>().Single().RealizedCards.Single();
+            other.TitleLine.RaiseLoaded();
+            scene.Drain();
+            other.SubLine.RaiseSizeChanged();
+            scene.Drain();
+            Equal(before, scene.Page.ForcedLayouts, "recycling a different library cannot remeasure the whole page");
+        });
         Case("page/recycled-caption-data-rechecks-without-any-outer-resize", () =>
         {
             HomeMotion.AnimationsEnabled = false;
@@ -590,6 +732,32 @@ internal static class Program
             page.Release();
             Equal(1d, row.Opacity, "cached row must be opaque before Unloaded");
             Equal(0d, drift.Y, "cached row cannot retain entrance offset");
+        });
+        Case("page/first-scroll-reveals-pending-shelves", () =>
+        {
+            var page = new HomePage();
+            var drift = new TranslateTransform();
+            var row = new FrameworkElement { RenderTransform = drift };
+            page.ShelfRepeater.Elements[8] = row;
+            page.RaiseLoaded();
+            row.Opacity = 0;
+            drift.Y = 20;
+            page.ScrollHeader(0);
+            Equal(0d, row.Opacity, "initial layout preserves entrance");
+            page.ScrollHeader(2400);
+            Equal(1d, row.Opacity, "fast scrolling cannot leave a pending row transparent");
+            Equal(0d, drift.Y, "the placeholder must be at its final position");
+            page.ScrollHeader(100);
+            Equal(1d, row.Opacity, "reversing direction keeps the shelf visible");
+        });
+        Case("page/scrolling-stable-header-does-not-refresh-shell", () =>
+        {
+            var page = new HomePage();
+            page.RaiseLoaded();
+            var before = page.HeaderRefreshes;
+            foreach (var offset in new[] { 120, 480, 2400, 600, 240, 0 }) page.ScrollHeader(offset);
+            Equal(HomeHeaderMode.Top, page.HeaderMode, "store header stays visible");
+            Equal(before, page.HeaderRefreshes, "constant header cannot remeasure title bar on every scroll");
         });
         Case("page/store-header-real-events-ignore-appearance-and-release", () =>
         {
@@ -909,6 +1077,31 @@ internal static class Program
             scene.Change(true);
             scene.Page.ViewModel.LibraryShelf = new CardShelf();
             Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a different library must obtain its own flow measurement");
+        });
+        Case("page/mixed-fold-keeps-the-caption-line-only-for-the-same-shelves", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var subscription = new MoviePilotHomeRow { RowHeight = 120 };
+            var scene = new Scene(subscription: subscription);
+            scene.AssertFlowOnly();
+            Check(scene.Page.HomeRows.SequenceEqual([scene.Library, subscription, scene.Filler, scene.Below]),
+                "subscription must precede the measured resume shelf");
+            var before = scene.Page.ReadCoversLine()!.Value;
+            Equal((984d, true), before, "the caption includes the subscription row and its gap");
+            scene.Change(true);
+            scene.Drain();
+            scene.AssertOverlayOnly();
+            Check(scene.Page.HomeRows.SequenceEqual([subscription, scene.Filler, scene.Below]),
+                "only the library moves to the overlay");
+            Equal(before, scene.Page.ReadCoversLine()!.Value, "the two placements must yield the same caption line");
+
+            // A settings reload can give the same key to a new target. The previous measurement no longer applies.
+            scene.Page.HomeRows[1] = new CardShelf { HomeKey = HomeLayout.Resume };
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a replacement target must not reuse the old calibration");
+            scene.Change(false);
+            scene.Drain();
+            scene.AssertFlowOnly();
+            Equal(before, scene.Page.ReadCoversLine()!.Value, "returning to flow measures the mixed layout again");
         });
         Case("page/auto-overlay-strip-height-change-updates-the-default-caption-line", () =>
         {
@@ -1374,8 +1567,8 @@ internal static class Program
             var late = scene.Drain()!;
             scene.Page.UseHomeLibraryCoverPreferences();
             scene.Page.UseEmbyRealtimePreferences();
-            Equal(1, ShellPrefs.EmbyRealtimeSubscribers, "realtime preference notice belongs to this visit");
             Equal(1, ShellPrefs.HomeLibraryCoverSubscribers, "cover preference notice belongs to this visit");
+            Equal(1, ShellPrefs.EmbyRealtimeSubscribers, "realtime preference notice belongs to this visit");
             scene.Page.Release();
             Check(scene.Page.MainMotion is null && scene.Page.LateMotion is null, "release clears current owners");
             Equal(0, Board(motion).HandlerCount, "release detaches main Completed");
@@ -1564,8 +1757,27 @@ internal static class Program
             Check(scene.Page.Retry!.Interval <= TimeSpan.FromMilliseconds(520), "same two-phase settle span");
             Board(motion).Complete();
             scene.Page.ExpireSettle();
-            scene.Page.Retry.Fire();
+            var retry = scene.Page.Retry;
+            retry.Fire();
+            Equal(0, retry.Handlers, "a completed retry releases the page");
+            Check(scene.Page.Retry is null, "a later fold needs a fresh clock");
             Check(!scene.Page.ViewModel.LibraryOnBanner, "retry publishes the retained decision");
+        });
+        Case("page/release-detaches-fold-retry-and-ignores-stale-tick", () =>
+        {
+            var scene = new Scene();
+            scene.Start(true);
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.BelowCarousel;
+            scene.Page.UpdateFold();
+            var retry = scene.Page.DispatcherQueue!.Timers.Single(timer => timer.IsRunning);
+            var late = retry.Capture();
+            Equal(1, retry.Handlers, "one retry for the current visit");
+            scene.Page.Release();
+            Check(!retry.IsRunning, "no detached fold work");
+            Equal(0, retry.Handlers, "stopping the clock must release the page delegate");
+            scene.Page.ExpireSettle();
+            late();
+            Check(scene.Page.ViewModel.LibraryOnBanner, "late tick cannot move a detached row");
         });
         Case("page/rejected-late-dispatch-does-not-retain-completed-main", () =>
         {
@@ -1638,8 +1850,10 @@ internal static class Program
         internal ShelfStrip FillerStrip => FillerRow.TestChildren.OfType<ShelfStrip>().Single();
         internal PosterCard ResumeCard => FillerStrip.RealizedCards.Single();
         internal ShelfStrip OverlayStrip { get; } = new() { ActualHeight = 180 };
-        internal Scene(bool initialOn = false)
+        private readonly MoviePilotHomeRow? _subscription;
+        internal Scene(bool initialOn = false, MoviePilotHomeRow? subscription = null)
         {
+            _subscription = subscription;
             Page.LibraryHost.TestChildren.Add(OverlayStrip);
             Page.ViewModel.LibraryShelf = Library;
             Page.ViewModel.Shelves.AddRange([Library, Filler, Below]);
@@ -1687,10 +1901,17 @@ internal static class Program
                 Page.ShelfRepeater.Elements.Add(0, LibraryRow);
             }
             var index = on ? 0 : 1;
+            var top = on ? 516d : 760d;
+            if (_subscription is not null)
+            {
+                Page.HomeRows.Add(_subscription);
+                Page.ShelfRepeater.Elements.Add(index++, new FrameworkElement { TestTop = top, ActualHeight = _subscription.RowHeight });
+                top += _subscription.RowHeight + 4;
+            }
             Page.HomeRows.Add(Filler);
             Page.HomeRows.Add(Below);
-            FillerRow.TestTop = on ? 516 : 760;
-            BelowRow.TestTop = on ? 776 : 1020;
+            FillerRow.TestTop = top;
+            BelowRow.TestTop = top + 260;
             Page.ShelfRepeater.Elements.Add(index, FillerRow);
             Page.ShelfRepeater.Elements.Add(index + 1, BelowRow);
         }

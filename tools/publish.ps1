@@ -189,6 +189,7 @@ $msixPath = if ($Store) {
 $stageRoot = Join-Path $outputRootResolved "msix-stage\$Runtime"
 
 . (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
+Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
 $publishLock = Enter-PublishLock $repo
 try {
     if (-not $SkipPublish) {
@@ -219,7 +220,7 @@ try {
     foreach ($path in $toClean) {
         if (Test-Path -LiteralPath $path) {
             Assert-PlainPath $path
-            Remove-Item -LiteralPath $path -Recurse -Force
+            $null = Move-WorktreeToDeleteHolding -Path $path
         }
     }
     # 上一次的压缩包一律删掉，-NoArchive 也删：一个跟刚发布的目录对不上的 zip 比没有 zip 更坏。

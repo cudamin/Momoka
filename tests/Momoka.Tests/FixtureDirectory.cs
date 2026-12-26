@@ -1,0 +1,118 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+
+namespace Momoka.Tests;
+
+/// <summary>只拥有自己新建的随机子目录。清理失败时报告位置，绝不在原路径逐项删除。</summary>
+internal sealed class FixtureDirectory : IDisposable
+{
+    private readonly DirectoryId _owner;
+    private bool _disposed;
+
+    internal string FullName { get; }
+
+    internal FixtureDirectory(string? parent = null)
+    {
+        var directory = new DirectoryInfo(parent ?? Path.GetTempPath());
+        if (OperatingSystem.IsWindows() && (directory.Root.FullName.Length != 3
+            || directory.Root.FullName[1] != ':' || new DriveInfo(directory.Root.FullName).DriveType != DriveType.Fixed))
+            throw new IOException("测试目录必须位于本地固定磁盘");
+        CheckPath(directory);
+        directory.Create();
+        CheckPath(directory);
+        FullName = Path.Combine(directory.FullName, Guid.NewGuid().ToString("N"));
+        if (OperatingSystem.IsWindows())
+        {
+            if (!CreateDirectory(FullName, 0)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+        else
+        {
+            if (Path.Exists(FullName)) throw new IOException($"测试目录已存在：{FullName}");
+            Directory.CreateDirectory(FullName);
+        }
+        _owner = GetId(FullName);
+    }
+
+    public void Dispose() => Cleanup(null);
+
+    // 供回归验证实际移走的目录，以及移动成功后、删除前发生 I/O 错误时的恢复。
+    internal void Cleanup(Action<string>? onStaged)
+    {
+        if (_disposed) return;
+        var source = new DirectoryInfo(FullName);
+        CheckPath(source);
+        if (GetId(FullName) != _owner) throw new InvalidOperationException($"测试目录已被替换：{FullName}");
+
+        // 与 tools/remove-worktree.ps1 相同，Windows 上先整目录移动到本卷的用户暂存区。
+        // 不调用 Shell 回收接口，不枚举或清理任何已有的回收站条目。
+        var holding = FullName;
+        if (OperatingSystem.IsWindows())
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var sid = identity.User?.Value ?? throw new InvalidOperationException("不能确认测试用户");
+            var staging = new DirectoryInfo(Path.Combine(source.Root.FullName, "$Recycle.Bin", sid));
+            CheckPath(staging);
+            staging.Create();
+            CheckPath(staging);
+            holding = Path.Combine(staging.FullName, "$RZZFIX_" + Guid.NewGuid().ToString("N"));
+            Directory.Move(FullName, holding);
+        }
+        try
+        {
+            if (holding != FullName)
+            {
+                onStaged?.Invoke(holding);
+                if (GetId(holding) != _owner) throw new IOException($"暂存目录身份不符：{holding}");
+            }
+            Directory.Delete(holding, recursive: true);
+            _disposed = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (holding != FullName && Directory.Exists(holding))
+            {
+                try { Directory.Move(holding, FullName); }
+                catch (Exception restore) when (restore is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException($"测试目录清理失败，剩余文件保留在 {holding}", new AggregateException(error, restore));
+                }
+            }
+            throw new IOException($"测试目录清理失败：{FullName}", error);
+        }
+    }
+
+    // 同名重建的目录可能沿用原来的创建时间。Windows 用卷号和文件 ID 核对归属。
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct DirectoryId(ulong Volume, Guid Index);
+
+    private static DirectoryId GetId(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return new((ulong)Directory.GetCreationTimeUtc(path).Ticks, Guid.Empty);
+        const uint OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
+        const int FileIdInfo = 18;
+        using var handle = CreateFile(path, 0, FileShare.ReadWrite | FileShare.Delete, 0,
+            OpenExisting, BackupSemantics | OpenReparsePoint, 0);
+        if (handle.IsInvalid || !GetFileInformationByHandleEx(handle, FileIdInfo, out var id, Marshal.SizeOf<DirectoryId>()))
+            throw new IOException($"无法确认测试目录身份：{path}", new Win32Exception(Marshal.GetLastPInvokeError()));
+        return id;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateDirectory(string path, nint securityAttributes);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, FileShare share, nint security,
+        uint disposition, uint attributes, nint template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int kind, out DirectoryId id, int size);
+
+    private static void CheckPath(DirectoryInfo directory)
+    {
+        for (var current = directory; current is not null; current = current.Parent)
+            if (current.LinkTarget is not null || current.Exists && current.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidOperationException($"拒绝经过目录链接清理测试文件：{current.FullName}");
+    }
+}

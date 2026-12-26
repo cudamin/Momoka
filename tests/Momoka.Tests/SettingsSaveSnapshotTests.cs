@@ -249,24 +249,18 @@ internal static class SettingsSaveSnapshotTests
 
     private sealed class Fixture : IDisposable
     {
-        internal string Root { get; } = Path.Combine(AppContext.BaseDirectory, "settings-save-snapshot", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "settings-save-snapshot"));
+        internal string Root => _temp.FullName;
         internal AppSettings Settings { get; } = new() { DeviceId = "fixture-device" };
         internal SettingsStore Store { get; }
         internal SettingsService Service { get; }
         internal Fixture()
         {
-            Directory.CreateDirectory(Root);
             Store = new SettingsStore(new AppPaths(Root), new DenySecrets());
             Service = new SettingsService(Store, Settings);
             RecentSearch.Remember(Settings.Ui, Connection, "old-search");
         }
-        public void Dispose()
-        {
-            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "settings-save-snapshot")) + Path.DirectorySeparatorChar;
-            if (!Path.GetFullPath(Root).StartsWith(parent, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("拒绝清理测试输出目录以外的路径");
-            Directory.Delete(Root, recursive: true);
-        }
+        public void Dispose() => _temp.Dispose();
     }
 
     private sealed class DenySecrets : ISecretProtector

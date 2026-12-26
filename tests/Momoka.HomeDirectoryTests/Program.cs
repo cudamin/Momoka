@@ -46,6 +46,38 @@ internal static class Program
             Assert.Equal(0, f.Shell.PlayerStop.PlayerDialogSubscribers);
             return Task.CompletedTask;
         });
+        Test("缓存主页离页时保留货架和两种模板，切账号时由外壳一并释放", () =>
+        {
+            using var f = new Fixture(MediaServerKind.Emby);
+            f.Shell.GoTo("home");
+            var frame = f.Shell.ContentFrame;
+            var home = (HomePage)frame.Content!;
+            home.WireLoaded();
+            home.Visit(NavigationMode.New, restored: false);
+            var library = new DataTemplate();
+            var subscription = new DataTemplate();
+            var templates = new HomeRowTemplates { Library = library, Subscription = subscription };
+            home.ShelfRepeater.ItemTemplate = templates;
+            home.ShelfRepeater.ItemsSource = home.HomeRows;
+            home.RaiseLoaded();
+
+            f.Shell.GoTo(LibraryRequest.FavoritesTag);
+            home.Release();
+            home.RaiseUnloaded();
+            Assert.Equal(1, frame.Watchers);
+            Assert.True(ReferenceEquals(home.HomeRows, home.ShelfRepeater.ItemsSource));
+            Assert.True(ReferenceEquals(templates, home.ShelfRepeater.ItemTemplate));
+            Assert.True(ReferenceEquals(library, templates.Library) && ReferenceEquals(subscription, templates.Subscription));
+
+            f.Shell.ResetContent();
+            Assert.Equal("0,2", string.Join(',', frame.CacheWrites));
+            Assert.Equal(0, frame.Watchers);
+            Assert.Null(home.ShelfRepeater.ItemsSource);
+            Assert.True(home.ShelfRepeater.ItemTemplate is DataTemplate, "卸载后货架仍持有原选择器");
+            Assert.Null(templates.Library);
+            Assert.Null(templates.Subscription);
+            return Task.CompletedTask;
+        });
         Test("浏览账号释放：清掉缓存页再恢复有限容量", () =>
         {
             using var f = new Fixture(MediaServerKind.Emby);
@@ -330,7 +362,13 @@ internal static class Program
         public bool FailSecond { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.Method != HttpMethod.Get || request.RequestUri is not { } url || !(url.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal) || url.AbsolutePath == "/UserViews"))
+            if (request.RequestUri is not { } url) { Writes++; throw new AssertionException("目录夹具拒绝无地址请求"); }
+            // D1 分区签：目录成功后生产会只读补一次库根 Subviews（GET Users/{uid}/Items?Ids=…&IncludeItemTypes=CollectionFolder&Fields=Subviews）。
+            if (request.Method == HttpMethod.Get && url.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal) &&
+                url.Query.Contains("IncludeItemTypes=CollectionFolder", StringComparison.Ordinal) &&
+                url.Query.Contains("Fields=Subviews", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = new StringContent("{\"Items\":[],\"TotalRecordCount\":0}", Encoding.UTF8, "application/json") };
+            if (request.Method != HttpMethod.Get || !(url.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal) || url.AbsolutePath == "/UserViews"))
             {
                 Writes++;
                 throw new AssertionException("目录夹具拒绝其它HTTP／登录／播放");

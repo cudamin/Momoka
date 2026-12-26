@@ -53,6 +53,133 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Remove(shell);
     }
 
+    private async Task TitleSearchNavigationAsync()
+    {
+        var original = HomeMotion.PreferenceEnabled;
+        var checks = new List<object>();
+        try
+        {
+            foreach (var enabled in new[] { true, false })
+            {
+                using var fixture = CreateFixture();
+                fixture.Settings.Ui.AnimationsEnabled = enabled;
+                fixture.Settings.AggregateMode = false;
+                fixture.Settings.Ui.ShowHomeBanner = false;
+                var image = await FixtureImageAsync(400, 600);
+                fixture.Transport.Reply = HomeReplies(_ => image, latest: [], resume: [], views: [ProbeLibrary("focus", "匿名片库")]);
+                var shell = AddSidebarShell(fixture);
+                try
+                {
+                    HomeMotion.ApplyPreference(enabled);
+                    await LayoutAtClientSizeAsync(shell, 1280, 800);
+                    await fixture.SelectAsync();
+                    await EnterSidebarAsync(shell);
+                    var frame = shell.Pages;
+                    var home = Get<NavigationViewItem>(shell, "SidebarHome");
+                    Require(shell.TryOpenLibrary("focus"), "未找到匿名片库");
+                    await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } grid
+                        && !grid.SearchState.IsSearch && grid.ViewModel.Cards.Count > 0 && grid.ViewModel.NavigationReuseEligible);
+                    // 先离开再返回，确认 Frame 里确实有已加载的根页，避免只测到第二个新页。
+                    var cached = (LibraryPage)frame.Content;
+                    SelectSidebarItem(home);
+                    await UntilAsync(() => frame.Content is HomePage { IsReady: true } && !cached.IsLoaded);
+                    await ReturnAsync(shell);
+                    await UntilAsync(() => ReferenceEquals(frame.Content, cached) && cached.IsLoaded && cached.ViewModel.NavigationReuseEligible);
+                    await CheckAsync(shell, enabled, reuse: true);
+                    SelectSidebarItem(home);
+                    await UntilAsync(() => frame.Content is HomePage { IsReady: true });
+                    await CheckAsync(shell, enabled, reuse: false);
+
+                    // 带着结果返回，不应把用户的焦点从常驻标题栏拉到搜索框里。
+                    SelectSidebarItem(home);
+                    await UntilAsync(() => frame.Content is HomePage { IsReady: true });
+                    var toggle = Get<Button>(shell, "NavToggleButton");
+                    Require(toggle.Focus(FocusState.Keyboard), "标题栏不能获得焦点");
+                    await ReturnAsync(shell);
+                    await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } results
+                        && results.SearchState.IsSearch && results.ViewModel.SearchText == "星旅" && results.ViewModel.Cards.Count == 2);
+                    await LayoutAsync(shell);
+                    Require(!((LibraryPage)frame.Content).SearchInputFocused, "返回已有搜索结果时编辑框抢占了焦点");
+                    Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
+                        "标题搜索出现播放或写入");
+                }
+                finally
+                {
+                    Call(shell, "StopMoviePilotMonitoring");
+                    shell.Favorites.Dispose();
+                    RemoveProbeShell(shell);
+                }
+            }
+        }
+        finally
+        {
+            HomeMotion.ApplyPreference(original);
+            ResizeInspect(1420, 980);
+            await WritePerformanceEvidenceAsync("title-search.json", checks);
+        }
+
+        static async Task ReturnAsync(ShellPage shell)
+        {
+            // 侧栏主页按设计收起箭头。核对 Alt+← 仍可用，走它和鼠标侧键共用的返回命令。
+            await UntilAsync(() => shell.CurrentTag == "home" && shell.Pages.CanGoBack);
+            var back = Get<Button>(shell, "BackButton");
+            Require(back.Visibility == Visibility.Collapsed && shell.KeyboardAccelerators.Any(key => key.IsEnabled
+                && key.Key == Windows.System.VirtualKey.Left && key.Modifiers == Windows.System.VirtualKeyModifiers.Menu),
+                "侧栏主页未收起返回箭头或未启用返回快捷键");
+            Call(shell, "GoBack");
+        }
+
+        async Task CheckAsync(ShellPage shell, bool enabled, bool reuse)
+        {
+            var frame = shell.Pages;
+            var title = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            await UntilAsync(() => Get<object?>(Get<BrowsePresentation>(shell, "_browsePresentation"), "_motion") is null
+                && title.Visibility == Visibility.Visible && title.ActualWidth > 0);
+            await LayoutAsync(title);
+            var prior = frame.Content;
+            var completed = false;
+            ConnectedAnimation? animation = null;
+            void Prepared(Frame owner, ConnectedAnimation item)
+            {
+                if (!ReferenceEquals(owner, frame)) return;
+                animation = item;
+                item.Completed += Finished;
+            }
+            void Finished(ConnectedAnimation sender, object args) => completed = true;
+
+            TitleSearchTransition.ResetOutcome();
+            TitleSearchTransition.Prepared += Prepared;
+            try
+            {
+                Call(shell, "ActivateTitleSearch");
+                await UntilAsync(() => frame.Content is LibraryPage { IsLoaded: true, IsReady: true } page
+                    && page.SearchState.IsSearch && title.Visibility == Visibility.Collapsed);
+                var search = (LibraryPage)frame.Content;
+                var input = Get<AutoSuggestBox>(search, "SearchInput");
+                await LayoutAsync(input);
+                await UntilAsync(() => PerformanceProbeRules.SearchSettled(TitleSearchTransition.LastOutcome, completed)
+                    && HomeMotion.CurrentBoard(Get<Border>(search, "SearchSurface")) is null);
+                var editor = Descendants(input).OfType<TextBox>().Single(box => box.Name == "TextBox");
+                var focused = ReferenceEquals(FocusManager.GetFocusedElement(search.XamlRoot), editor);
+                var outcome = TitleSearchTransition.LastOutcome;
+                var reused = ReferenceEquals(prior, search);
+                var motion = HomeMotion.AnimationsEnabled;
+                checks.Add(new { enabled, motion, reuse, reused, outcome, completed, focused });
+                Require(reuse == reused, "没有覆盖预期的搜索页复用路径");
+                Require(focused && (motion ? outcome == "started" && completed : outcome == "idle" && animation is null),
+                    $"复用={reuse}，动画={motion}，回执={outcome}，完成={completed}，编辑框焦点={focused}");
+                if (reuse && enabled) await SaveProbeScreenAsync("title-search-reused-screen.png");
+                editor.Text = "星旅";
+                await UntilAsync(() => search.ViewModel.SearchText == "星旅" && search.ViewModel.Cards.Count == 2);
+            }
+            finally
+            {
+                TitleSearchTransition.Prepared -= Prepared;
+                if (animation is not null) animation.Completed -= Finished;
+            }
+        }
+    }
+
     /// <summary>
     /// 2026-11-28 用户报「主页标题栏切换媒体库/账号会自动进搜索页」：换账号时内容页和账号菜单先被拆掉，
     /// 框架把焦点退给标题搜索框；旧实现把「焦点到了」当成一次点击。这条只钉住那一类焦点不算激活，

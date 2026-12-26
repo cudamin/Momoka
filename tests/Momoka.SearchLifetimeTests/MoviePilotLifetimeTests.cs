@@ -87,6 +87,55 @@ internal static class MoviePilotLifetimeTests
             }
             return Task.CompletedTask;
         });
+        Test("分季搜索只打开对应季订阅，特别篇独立，整剧保留汇总，刷新不重搜", async () =>
+        {
+            using var f = new MoviePilotFixture();
+            await f.ConnectAsync();
+            f.Http.SearchJson = """
+                [{"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":1},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":2},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42","season":0},
+                 {"title":"示例","type":"电视剧","media_source":"themoviedb","media_id":"42"}]
+                """;
+            const string first = """{"id":11,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":1}""";
+            const string special = """{"id":12,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":0}""";
+            const string other = """{"id":13,"type":"电视剧","media_source":"douban","media_id":"42","season":2}""";
+            var subscriptions = $"[{first},{other}]";
+            f.Http.Before = (request, _) => Task.FromResult(request.Path == "subscribe/" ? MoviePilotTransport.Reply(subscriptions) : null);
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher());
+            var vm = panel.ViewModel;
+            var opened = new List<int?>();
+            vm.UseMediaOpener((_, subscription) => opened.Add(subscription?.Id));
+            await panel.SearchAsync("示例");
+            void Verify(int? season, MoviePilotSubscribeState state, int? target)
+            {
+                var row = vm.Results.Single(item => item.Media.Season == season);
+                Check.Equal(state, row.State);
+                var count = opened.Count;
+                vm.Open(row);
+                Check.Equal(count + 1, opened.Count);
+                Check.Equal(target, opened[^1]);
+            }
+            Verify(1, MoviePilotSubscribeState.Done, 11);
+            Verify(2, MoviePilotSubscribeState.Idle, null);
+            Verify(0, MoviePilotSubscribeState.Idle, null);
+            Verify(null, MoviePilotSubscribeState.Done, 11);
+            subscriptions = $"[{special},{first},{other}]";
+            await vm.RefreshSubscriptionStatesAsync();
+            Verify(0, MoviePilotSubscribeState.Done, 12);
+            Verify(1, MoviePilotSubscribeState.Done, 11);
+            Verify(2, MoviePilotSubscribeState.Idle, null);
+            Verify(null, MoviePilotSubscribeState.Done, null);
+            const string group = """{"id":14,"type":"电视剧","media_source":"themoviedb","media_id":"42","season":1,"episode_group":"alt"}""";
+            subscriptions = $"[{first},{group}]";
+            await vm.RefreshSubscriptionStatesAsync();
+            Verify(1, MoviePilotSubscribeState.Done, null);
+            Verify(0, MoviePilotSubscribeState.Idle, null);
+            Check.Equal(1, f.Http.Searches);
+            Check.Equal(0, f.Http.Writes);
+            panel.Release();
+        });
         Test("重新建立订阅搜索面板，恢复上次关键词和媒体，仍核对订阅状态", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();
@@ -254,6 +303,200 @@ internal static class MoviePilotLifetimeTests
             panel.OpenResult(row); await row.SearchResourcesCommand.ExecuteAsync(null);
             Check.Equal(1, opened); Check.Equal(1, panel.ResourceOverlay.Opens); Check.Equal(before, f.Http.Searches);
             panel.Release();
+        });
+        Test("精确搜索进入时聚焦返回，关闭时还给原按钮，复用后的按钮不能抢焦点", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher()); await panel.SearchAsync("原片名");
+            var row = panel.ViewModel.Results.Single();
+            var opener = new Microsoft.UI.Xaml.Controls.Button { Name = "SearchResources", Tag = row, XamlRoot = panel.XamlRoot };
+            var changes = new List<bool>();
+            panel.ResourceVisibilityChanged += changes.Add;
+            var before = f.Http.Searches;
+            foreach (var state in new[] { FocusState.Keyboard, FocusState.Pointer })
+            {
+                Check.True(opener.Focus(state));
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                Check.Same(panel.ResourceOverlay.Back, panel.XamlRoot!.Focused);
+                Check.Equal(FocusState.Unfocused, opener.FocusState);
+                Check.Equal(state == FocusState.Keyboard ? state : FocusState.Programmatic, panel.ResourceOverlay.Back.FocusState);
+                Check.Equal(Visibility.Collapsed, panel.SearchContent.Visibility);
+                Check.Equal(Visibility.Visible, panel.ResourceOverlay.Visibility);
+                panel.PressBack();
+                Check.Same(opener, panel.XamlRoot.Focused);
+                Check.Equal(state == FocusState.Keyboard ? state : FocusState.Programmatic, opener.FocusState);
+                Check.Equal(Visibility.Visible, panel.SearchContent.Visibility);
+                Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            }
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            opener.Tag = null;
+            panel.PressBack();
+            Check.False(ReferenceEquals(opener, panel.XamlRoot!.Focused));
+            Check.True(changes.SequenceEqual([true, false, true, false, true, false]));
+            Check.Equal(before, f.Http.Searches);
+            panel.Release();
+        });
+        Test("精确搜索打开就收起底页，快速返回或切换来源不会留下遮挡和迟到的移焦", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var page = new LibraryPage(); page.AttachFixture(f.Service); page.SwitchFixture(1);
+            var panel = page.MoviePilotPanel;
+            await panel.SearchAsync("原片名");
+            var row = panel.ViewModel.Results.Single();
+            var opener = new Microsoft.UI.Xaml.Controls.Button { Name = "SearchResources", Tag = row, XamlRoot = panel.XamlRoot };
+            var next = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = panel.XamlRoot };
+            var overlay = panel.ResourceOverlay;
+            var changes = new List<bool>();
+            panel.ResourceVisibilityChanged += changes.Add;
+            var before = f.Http.Searches;
+            foreach (var action in new[] { "快退", "直接切走", "返回后切走" })
+            {
+                changes.Clear();
+                Check.True(opener.Focus(FocusState.Keyboard));
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                Check.Same(overlay.Back, panel.XamlRoot!.Focused);
+                Check.Equal(FocusState.Keyboard, overlay.Back.FocusState);
+                Check.Equal(Visibility.Collapsed, panel.SearchContent.Visibility);
+                Check.True(changes.SequenceEqual([true]));
+                if (action != "直接切走") panel.PressBack();
+                if (action != "快退")
+                {
+                    page.SwitchFixture(0);
+                    Check.True(next.Focus(FocusState.Keyboard));
+                }
+                DispatcherQueue.Drain();
+                Check.Same(action == "快退" ? opener : next, panel.XamlRoot.Focused);
+                Check.Equal(Visibility.Collapsed, overlay.Visibility);
+                Check.False(overlay.IsEnabled);
+                Check.Equal(Visibility.Visible, panel.SearchContent.Visibility);
+                Check.True(panel.SearchContent.IsHitTestVisible);
+                Check.True(changes.SequenceEqual([true, false]));
+                if (action != "快退") page.SwitchFixture(1);
+                Check.Same(row, panel.ViewModel.Results.Single());
+            }
+            Check.Equal(3, overlay.Opens);
+            Check.Equal(before, f.Http.Searches);
+            Check.Equal(0, f.Http.Writes);
+            page.Release();
+        });
+        Test("精确搜索重复打开和返回只执行一次，重搜和离页后旧命令失效", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher()); await panel.SearchAsync("原片名");
+            var overlay = panel.ResourceOverlay;
+            var changes = new List<bool>();
+            panel.ResourceVisibilityChanged += changes.Add;
+            foreach (var action in new[] { "返回", "重搜", "离页" })
+            {
+                var row = panel.ViewModel.Results.Single();
+                var opens = overlay.Opens;
+                var releases = overlay.Releases;
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                Check.True(overlay.IsEnabled);
+                Check.Equal(opens + 1, overlay.Opens);
+                if (action == "返回") panel.PressBack();
+                if (action == "重搜") await panel.SearchAsync("新片名");
+                if (action == "离页") panel.Release();
+                panel.PressBack();
+                if (action != "返回") await row.SearchResourcesCommand.ExecuteAsync(null);
+                DispatcherQueue.Drain();
+                Check.Equal(opens + 1, overlay.Opens);
+                Check.Equal(releases + 1, overlay.Releases);
+                Check.Equal(Visibility.Collapsed, overlay.Visibility);
+                Check.False(overlay.IsEnabled);
+                Check.Equal(Visibility.Visible, panel.SearchContent.Visibility);
+                Check.True(panel.SearchContent.IsHitTestVisible);
+            }
+            Check.True(changes.SequenceEqual([true, false, true, false, true, false]));
+            Check.Equal(0, f.Http.Writes);
+        });
+        Test("精确搜索返回前后主动移焦都不抢回，关闭时系统自动移焦仍回原卡", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher()); await panel.SearchAsync("原片名");
+            var row = panel.ViewModel.Results.Single();
+            var opener = new Microsoft.UI.Xaml.Controls.Button { Name = "SearchResources", Tag = row, XamlRoot = panel.XamlRoot };
+            var fallback = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = panel.XamlRoot };
+            var next = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = panel.XamlRoot };
+            // 只有在焦点仍属于资源层时，禁用它才会触发平台的自动移焦。
+            panel.ResourceVisibilityChanged += open =>
+            {
+                if (!open && ReferenceEquals(panel.XamlRoot!.Focused, panel.ResourceOverlay.Back))
+                    Check.True(fallback.Focus(FocusState.Programmatic));
+            };
+            foreach (var state in new[] { FocusState.Unfocused, FocusState.Keyboard, FocusState.Pointer })
+            {
+                Check.True(opener.Focus(FocusState.Keyboard));
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                if (state != FocusState.Unfocused) Check.True(next.Focus(state));
+                panel.PressBack();
+                Check.Same(state == FocusState.Unfocused ? opener : next, panel.XamlRoot!.Focused);
+                Check.True(next.Focus(FocusState.Keyboard));
+                panel.PressBack();
+                DispatcherQueue.Drain();
+                Check.Same(next, panel.XamlRoot.Focused);
+                Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            }
+            panel.Release();
+        });
+        Test("切走订阅来源后迟到的资源命令不能覆盖当前页，切回仍可从原卡进入", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var page = new LibraryPage(); page.AttachFixture(f.Service);
+            page.SwitchFixture(1);
+            var panel = page.MoviePilotPanel;
+            await panel.SearchAsync("原片名");
+            var row = panel.ViewModel.Results.Single();
+            var before = f.Http.Searches;
+            var active = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = panel.XamlRoot };
+            page.SwitchFixture(0);
+            Check.True(active.Focus(FocusState.Keyboard));
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            Check.Equal(0, panel.ResourceOverlay.Opens);
+            Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            Check.Same(active, panel.XamlRoot!.Focused);
+            page.SwitchFixture(1);
+            Check.Same(row, panel.ViewModel.Results.Single());
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            Check.Equal(1, panel.ResourceOverlay.Opens);
+            Check.Same(panel.ResourceOverlay.Back, panel.XamlRoot.Focused);
+            Check.Equal(before, f.Http.Searches);
+            page.Release();
+        });
+        Test("精确搜索切换来源、重搜和离页只复位一次，断线后旧行不能再打开", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel();
+            panel.Attach(f.Service, new Launcher()); await panel.SearchAsync("原片名");
+            var changes = new List<bool>();
+            panel.ResourceVisibilityChanged += changes.Add;
+            var row = panel.ViewModel.Results.Single();
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            panel.CancelSearch(); panel.CancelSearch();
+            Check.Same(row, panel.ViewModel.Results.Single());
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            await panel.SearchAsync("新片名");
+            var fresh = panel.ViewModel.Results.Single();
+            await row.SearchResourcesCommand.ExecuteAsync(null);
+            Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            await fresh.SearchResourcesCommand.ExecuteAsync(null);
+            f.Settings.MoviePilot.Enabled = false;
+            panel.CancelSearch(); DispatcherQueue.Drain();
+            await fresh.SearchResourcesCommand.ExecuteAsync(null);
+            Check.Equal(3, panel.ResourceOverlay.Opens);
+            Check.Equal(Visibility.Visible, panel.SearchContent.Visibility);
+            Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            f.Settings.MoviePilot.Enabled = true; await f.ConnectAsync();
+            await panel.SearchAsync("恢复");
+            await panel.ViewModel.Results.Single().SearchResourcesCommand.ExecuteAsync(null);
+            panel.Release(); panel.Release();
+            Check.Equal(Visibility.Collapsed, panel.ResourceOverlay.Visibility);
+            Check.True(changes.SequenceEqual([true, false, true, false, true, false, true, false]));
+            Check.Equal(0, f.Http.Writes);
         });
         Test("未 Attach/Release 后不读、不打开，连续 Attach 只有一份订阅", async () =>
         {

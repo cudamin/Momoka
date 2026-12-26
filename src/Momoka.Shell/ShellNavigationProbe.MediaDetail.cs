@@ -32,35 +32,43 @@ internal sealed partial class ShellNavigationProbe
             && !Descendants(primary).OfType<SystemBackdropElement>().Any()
             && !Descendants(primary).OfType<Border>().Any(border => border.Name == "HeroSurface"),
             "头部仍垫着卡面或局部材质");
-        // 2026-11-17 用户令「去简介两个字，剧情说明 tmdb、imdb、下方的按钮移动到封面下方，向左对齐」：
-        // 剧情说明与操作排是封面那一行下面的兄弟，左沿与封面同一条。
+        var commands = Get<Grid>(page, "HeroCommands");
+        var metrics = Get<ItemsControl>(page, "SummaryMetrics");
+        var play = Get<Button>(page, "PlayMediaLibraryItem");
+        var hint = Get<TextBlock>(page, "PlaybackHint");
+        var cover = Bounds(poster, grid);
+        var text = Bounds(content, grid);
+        Require(cover.Width is >= 97 and <= 175 && Math.Abs(cover.Height - cover.Width * 1.5) < 1.1
+            && Math.Abs(cover.Top) <= 1 && Math.Abs(cover.Left) <= 1
+            && Math.Abs(text.Left - cover.Right - grid.ColumnSpacing) <= 1 && text.Right <= grid.ActualWidth + 1,
+            $"海报比例、片名位置或宽度不对：{cover}，文字 {text}");
+        var badge = Get<Border>(page, "LibraryBadge");
+        var empty = Get<Border>(page, "EmptyLibraryBadge");
+        if (badge.Visibility == Visibility.Visible)
+            Require(Math.Abs(Bounds(badge, grid).Top - cover.Top) <= 1, "入库徽标没有对齐封面顶边");
+        Require(play.Visibility != Visibility.Visible || empty.Visibility != Visibility.Visible, "播放键与未入库同时显示");
+        if (metrics.Visibility == Visibility.Visible)
+        {
+            var box = Bounds(metrics, grid);
+            var stacked = ReferenceEquals(metrics.Parent, grid);
+            Require(box.Top >= text.Bottom + 10 && (stacked ? box.Top >= cover.Bottom - 1 && box.Left < 1
+                    : Math.Abs(box.Left - text.Left) <= 1)
+                && box.Right <= grid.ActualWidth + 1, $"统计与海报或片名重叠：{box}，{cover}，{text}");
+        }
+        RequireCompactHeading(page);
+        Require(Math.Abs(Top(commands, page) - Top(grid, page) - grid.ActualHeight - primary.Spacing) <= 1
+            && Math.Abs(commands.TransformToVisual(grid).TransformPoint(default).X) <= 1, "操作区没有与封面左边对齐或留出了空行");
         if (overview.Visibility == Visibility.Visible)
         {
-            Require(!content.Children.Contains(overview) && overview.VerticalAlignment == VerticalAlignment.Top
-                && Top(overview, page) >= Top(grid, page) + grid.ActualHeight - 0.5
-                && Math.Abs(overview.TransformToVisual(poster).TransformPoint(default).X) <= 1,
-                "剧情说明没有挪到封面下方并与封面左对齐");
-            Require(Math.Abs(Top(actions, page) - Top(overview, page) - overview.ActualHeight - 20) <= 1,
-                "剧情说明与操作排之间应有 20 DIP 间距");
+            var previous = hint.Visibility == Visibility.Visible ? (FrameworkElement)hint : commands;
+            Require(ReferenceEquals(overview.Parent, primary) && overview.VerticalAlignment == VerticalAlignment.Top
+                && Math.Abs(Top(overview, page) - Top(previous, page) - previous.ActualHeight - primary.Spacing) <= 1
+                && Math.Abs(overview.TransformToVisual(grid).TransformPoint(default).X) <= 1, "简介没有紧随操作排或未左对齐");
         }
-        else
-            Require(Math.Abs(Top(actions, page) - Top(grid, page) - grid.ActualHeight - primary.Spacing) <= 1,
-                "空剧情留下了额外间距");
-        Require(Math.Abs(actions.TransformToVisual(poster).TransformPoint(default).X) <= 1, "操作排没有与封面左对齐");
-        Require(page.MediaViewModel.Plain
-            ? Math.Abs(poster.ActualWidth - 140) < 1 && Math.Abs(poster.ActualHeight - 210) < 1
-            : poster.ActualWidth >= 154 && poster.ActualHeight >= 220
-                && Math.Abs(poster.ActualWidth / poster.ActualHeight - 0.7) < 0.001,
-            "封面比例或当前模式尺寸不对");
-        Require(Grid.GetRow(content) == (grid.ActualWidth < 440 ? 1 : 0), "片名没有根据可用宽度换行");
-        if (grid.ActualWidth >= 580 && !page.MediaViewModel.Plain)
-            Require(poster.ActualWidth > 210 && poster.ActualHeight > 300
-                && content.TransformToVisual(poster).TransformPoint(default).X >= poster.ActualWidth + 18,
-                "宽版封面未放大，或挤住了文字列");
-        // 2026-11-14 用户令「评分卡片放到参考图片 发现更多 的那个位置」：评分与资料卡住正文右列，
-        // 左列是季与三段货架；窄窗资料卡换到正文最上面，左列顺次下移。
-        Require(ReferenceEquals(facts.Parent, body) && ReferenceEquals(flow.Parent, body),
-            "资料卡与正文左列不在同一张网格里");
+        RequireActionBounds(page);
+        var inline = !side && season.Visibility == Visibility.Visible;
+        Require(ReferenceEquals(facts.Parent, inline ? (Panel)flow : body) && ReferenceEquals(flow.Parent, body),
+            "单列剧集的资料应在季区与演员之间，其他版式应在正文网格中");
         Require(Top(body, page) - Top(hero, page) - hero.ActualHeight is >= 6 and <= 10,
             "正文没有紧接完整头部");
         Require(page.MediaViewModel.StoreWide || Get<Border>(page, "StoreTail").ActualHeight < 1,
@@ -78,9 +86,11 @@ internal sealed partial class ShellNavigationProbe
             ? Grid.GetRow(facts) == 0 && Grid.GetColumn(facts) == 1
                 && Math.Abs(facts.ActualWidth - 288) < 1
                 && Math.Abs(Top(facts, page) - Top(flow, page)) <= 1
-            : Grid.GetRow(facts) == 0 && Grid.GetColumn(facts) == 0
-                && Top(facts, page) + facts.ActualHeight <= Top(flow, page) + 1,
-            side ? "资料卡没有并排在正文右列" : "上下堆叠时资料卡没有排在正文最上面");
+            : Grid.GetColumn(facts) == 0 && (season.Visibility == Visibility.Visible
+                ? ReferenceEquals(flow.Children[1], facts)
+                    && Math.Abs(Top(facts, page) - Top(season, page) - season.ActualHeight - flow.Spacing) <= 1
+                : Grid.GetRow(facts) == 0 && Top(facts, page) + facts.ActualHeight <= Top(flow, page) + 1),
+            side ? "资料卡没有并排在正文右列" : "单列时剧集应在资料前，电影资料应在相关货架前");
         Require(double.IsNaN(facts.Height) && !Descendants(facts).OfType<ScrollViewer>().Any(),
             "资料卡仍限制高度或裁掉完整字段");
         Require(side || Math.Abs(facts.ActualWidth - body.ActualWidth) < 1,
@@ -99,11 +109,8 @@ internal sealed partial class ShellNavigationProbe
                 $"{name} 未按实际宽度 {table.ActualWidth} 排成 {columns} 列或末行未填满");
         }
         var more = Get<Button>(page, "MoreActions");
-        var menuBox = Bounds(more, grid);
-        var titleBox = Bounds(content, grid);
-        Require(more.Content is PathIcon && more.IsTabStop && more.ActualWidth >= 40 && more.ActualHeight >= 40
-            && Math.Abs(menuBox.Top) < 1 && Math.Abs(menuBox.Right - grid.ActualWidth) < 1
-            && (titleBox.Right <= menuBox.Left || titleBox.Top >= menuBox.Bottom), "更多按钮没有独立留在头部右上角");
+        Require(more.Content is FontIcon { Glyph: "\uE712" } && more.IsTabStop && more.ActualWidth >= 44 && more.ActualHeight >= 44
+            && ReferenceEquals(actions.Children.Last(), more), "更多按钮未以横三点排在操作末尾");
         var factsPosition = facts.TransformToVisual(page).TransformPoint(default);
         foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible))
         {
@@ -114,6 +121,49 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private static void RequireCompactHeading(MoviePilotSubscriptionPage page)
+    {
+        var header = Get<Grid>(page, "HeroGrid");
+        var cover = Bounds(Get<Border>(page, "DetailPoster"), header);
+        var info = Bounds(Get<StackPanel>(page, "HeroContent"), header);
+        var metrics = Get<ItemsControl>(page, "SummaryMetrics");
+        var height = info.Height;
+        if (metrics.Visibility == Visibility.Visible)
+        {
+            var baseline = ReferenceEquals(metrics.Parent, header)
+                ? cover.Height : Get<Grid>(page, "HeroInfo").RowDefinitions[0].MinHeight;
+            height = Math.Max(baseline, height);
+            height += metrics.Margin.Top + metrics.ActualHeight;
+        }
+        Require(Math.Abs(header.ActualHeight - Math.Max(cover.Height, height)) <= 2,
+            $"海报、片名和订阅统计之间有多余空行或重叠：{header.ActualHeight} / {cover.Height} / {height}");
+    }
+
+    private static void RequireActionBounds(MoviePilotSubscriptionPage page)
+    {
+        var actions = Get<Grid>(page, "HeroCommands");
+        var buttons = Descendants(actions).OfType<Button>().Where(button => button.Visibility == Visibility.Visible);
+        var right = 0d;
+        foreach (var button in buttons)
+        {
+            var box = Bounds(button, actions);
+            Require(box.Left >= right - 1 && box.Right <= actions.ActualWidth + 1 && box.Top < 1
+                && box.Width >= 43 && box.Height >= 43 && button.IsTabStop && button.IsHitTestVisible
+                && !string.IsNullOrWhiteSpace(new ButtonAutomationPeer(button).GetName()),
+                $"{page.ActualWidth} 宽的 {button.Name} 换行、重叠或不可操作：{box}，操作排 {actions.ActualWidth}×{actions.ActualHeight}");
+            foreach (var text in Descendants(button).OfType<TextBlock>().Where(t => t.Visibility == Visibility.Visible && t.ActualWidth > 0))
+            {
+                var label = Bounds(text, button);
+                Require(!text.IsTextTrimmed && label.Left >= -1 && label.Right <= box.Width + 1 && label.Top >= -1 && label.Bottom <= box.Height + 1,
+                    $"{page.ActualWidth} 宽的 {button.Name} 文字截断或越界：{label} / {box}");
+            }
+            right = box.Right;
+        }
+        var bounds = Bounds(actions, page);
+        Require(bounds.Left >= -1 && bounds.Right <= page.ActualWidth + 1 && bounds.Height is >= 43 and <= 45,
+            $"操作排越出页宽或不是单行：{bounds} / {page.ActualWidth}");
+    }
+
     private static void RequireSeasonHeadings(MoviePilotSubscriptionPage page)
     {
         var seasons = Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons");
@@ -121,10 +171,13 @@ internal sealed partial class ShellNavigationProbe
         var groups = Get<TextBlock>(seasons, "EpisodeGroupsHeading");
         Require(groups.Visibility == page.MediaViewModel.GroupsVisibility, "剧集组标题没有跟随组选项隐藏或恢复");
         if (groups.Visibility != Visibility.Visible) return;
-        var position = groups.TransformToVisual(heading).TransformPoint(default);
-        Require(position.X >= heading.ActualWidth + 12
-            && Math.Abs(position.Y + groups.ActualHeight / 2 - heading.ActualHeight / 2) < 1,
-            "季与选择剧集组没有在同一行居中对齐");
+        // 商店版式在卡片标题显示「季」，内部只有「选择剧集组」，不能为隐藏的旧标题保留左边距。
+        var header = Get<Border>(page, "SeasonPanelHeader");
+        var position = groups.TransformToVisual(seasons).TransformPoint(default);
+        Require(heading.Visibility == Visibility.Collapsed && header is { Visibility: Visibility.Visible, ActualHeight: > 0 }
+            && Get<ShelfHead>(page, "SeasonHead").Title == "季与剧集" && Math.Abs(position.X) <= 1
+            && Bounds(groups, page).Top >= Bounds(header, page).Bottom - 1,
+            "季标题缺失、重复或与下方剧集组标题重叠，或剧集组标题未左对齐");
     }
 
     private async Task CheckCompanyWrappingAsync(MoviePilotSubscriptionPage page)
@@ -181,16 +234,30 @@ internal sealed partial class ShellNavigationProbe
                 && Math.Abs(glass.TintOpacity - 0.37) < 0.000001
                 && Math.Abs((glass.TintLuminosityOpacity ?? -1) - 0.61) < 0.000001,
                 "MP 背景亚克力没有即时采用三项外观设置");
-            var buttons = Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().Append(Get<Button>(page, "MoreActions"));
-            foreach (var button in buttons)
+            var buttons = Descendants(Get<Grid>(page, "HeroCommands")).OfType<Button>().ToArray();
+            void CheckButtons()
             {
-                // 按钮固定走半透明叠层（2026-11-28 用户令）：只跟颜色与底色浓度，亚克力三项已退役。
-                Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
-                    && (contrast || fill.FallbackColor.R == 0x34 && fill.FallbackColor.G == 0x56
-                        && fill.FallbackColor.B == 0x78 && Math.Abs(fill.Opacity - 0.27) < 0.000001),
-                    button.Name + " 没有按半透明叠层读取按钮颜色与浓度");
-                Require(button.Foreground is SolidColorBrush, button.Name + " 没有独立的可访问前景画刷");
+                if (!contrast)
+                {
+                    var play = Get<Button>(page, "PlayMediaLibraryItem");
+                    var search = Get<Button>(page, "SearchSubscription");
+                    var primary = buttons.Where(button => button == play || button == search && play.Visibility == Visibility.Collapsed);
+                    var management = buttons.Except(primary);
+                    RequireAccentSurface(primary);
+                    RequireFixedSurface(management, restHidden: true);
+                    Require(management.All(button => button.Background is AcrylicBrush { AlwaysUseFallback: true, Opacity: 0 })
+                        && Get<Border>(page, "ManagementBar").Background is SolidColorBrush { Color.A: > 0 }
+                        && play.Background is AcrylicBrush { AlwaysUseFallback: true, Opacity: 1 },
+                        "管理动作应共用薄底，播放文字和图标应同在强调色按钮内");
+                }
+                foreach (var button in buttons)
+                {
+                    Require(!contrast || button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true, Opacity: 1 },
+                        button.Name + " 高对比度下未回退实色");
+                    Require(button.Foreground is SolidColorBrush, button.Name + " 没有独立的可访问前景画刷");
+                }
             }
+            CheckButtons();
             var buttonFill = Get<Button>(page, "MoreActions").Resources["ButtonBackground"];
             var backdropFill = scrim.Background;
             var scroll = Get<ScrollViewer>(page, "DetailScroll");
@@ -204,10 +271,7 @@ internal sealed partial class ShellNavigationProbe
             ui.ControlBackgroundOpacity = 47;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
-            foreach (var button in buttons)
-                Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
-                    && Math.Abs(fill.Opacity - (contrast ? 1 : 0.47)) < 0.000001,
-                    button.Name + " 没有即时跟随半透明叠层的底色不透明度");
+            CheckButtons();
             Require(contrast || scrim.Background is AcrylicBrush, "调按钮底色改变了背景图亚克力");
         }
         finally
@@ -516,7 +580,7 @@ internal sealed partial class ShellNavigationProbe
             Require(fade.Visibility == Visibility.Collapsed, "商店档图下沿的渐变仍画着");
             await CheckSubscriptionAppearanceAsync(page, settings.Ui);
             Require(hero.MinHeight <= 0.5, "商店档的头部仍按背景图让开第一屏");
-            RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>());
+            RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>(), restHidden: true);
             Require(overview.VerticalAlignment == VerticalAlignment.Top, "简洁模式的简介没有顶对齐");
             Require(strips.Count > 0 && strips[^1] == TitleStrip.PagePainted, "简洁模式的标题栏没有回到页面字色");
             readings.Add($"商店 1240：纸面透明度 {(sheet.Background as SolidColorBrush)?.Color.A}、"
@@ -538,7 +602,7 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"mp-subscription-breakpoint-{width}-screen.png");
             }
 
-            // ---- 商店档收窄成单列：资料卡在正文上方铺满，仍然不铺整页背景 ----
+            // ---- 商店档收窄成单列：资料卡在剧集下方铺满，仍然不铺整页背景 ----
             ResizeProbeClient(760, 1000);
             await UntilAsync(() => !media.WideLayout);
             await LayoutAsync(page);

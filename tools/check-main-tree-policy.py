@@ -86,6 +86,11 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "缺少必需实证标为未验证", "说明阻碍和补验入口", "所有必需测试须在本次代码上通过，并提供对应实证，才算完成交付",
              "未编写、未执行、跳过或失败都阻断交付", "不能免测"),
         ),
+        "规则执行表": (
+            ("测试临时目录", "FixtureDirectory", "check-main-tree-policy.py", "TestHarnessTests"),
+            ("清理工作树只走", "tools/remove-worktree.ps1", "失败即停", "test-remove-worktree.ps1"),
+            ("发布目录", "Move-WorktreeToDeleteHolding", "test-maintenance.ps1", "test-release-maintenance.ps1"),
+        ),
         "按改动内容查阅规则": (
             ("架构与代码规范", "docs/rules/架构与代码规范.md"),
             ("安全与凭据", "docs/rules/安全与凭据.md"),
@@ -131,8 +136,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "界面材质与平台冲突确认": (
             ("微软官方指南", "WinUI Gallery 源码只作参考", "不作标准", "前端一致性"),
             ("平台硬限制", "先只读核对版本与依据", "硬限制不能靠确认解除"),
-            ("五套固定深色配色", "系统浅色配色", "EgDialogSurfaceStyle", "EgDetailMenuPresenterStyle",
-             "半透明叠层", "亚克力档位同时退役", "WinUI 验证矩阵"),
+            ("跟随系统、浅色、深色", "系统浅色配色", "旧色板只用于兼容和诊断", "Windows 高对比度优先"),
+            ("EgDialogSurfaceStyle", "EgDetailMenuPresenterStyle", "商店版式薄表面",
+             "旧半透明叠层和按钮亚克力档位已退役", "WinUI 验证矩阵"),
         ),
         "功能可用性与显隐": (
             ("MoviePilot 字幕", "始终显示", "保留选中项", "阻止请求"),
@@ -232,7 +238,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("只在用户明确要求合并时合入 master", "未合并保留分支"),
             ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
              "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
-            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条"),
+            ("清理工作树只走 `tools/remove-worktree.ps1`", "git clean -ffdx", "Windows 回收站", "120 万条",
+             "git worktree remove", "robocopy", "失败即停"),
             ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
         ),
         "文档查阅与维护": (
@@ -521,16 +528,18 @@ FORBIDDEN = {
 HEADING = re.compile(r"^#{1,6} (.+)$")
 LINK = re.compile(r"\]\(([^)]+)\)")
 # 2026-12-15 的事故命令会逐项投进回收站。检查可复制的命令示例，禁令只在当前分句有效。
-DELETE_COMMAND = re.compile(r"\bgit(?:\.exe)?\s+[^`]*?\bclean\b|\bRemove-Item\b|\brm\b", re.I)
-WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$wt\b", re.I)
+DELETE_COMMAND = re.compile(
+    r"\bgit(?:\.exe)?\s+[^\x60]*?\b(?:clean|worktree\s+remove)\b|\bRemove-Item\b|\brm\b|\brobocopy(?:\.exe)?\b"
+    r"|\[(?:System\.)?IO\.Directory\]::Delete\s*\([^;\n]*?,\s*\$true\s*\)", re.I)
+WORKTREE_CONTEXT = re.compile(r"工作树|worktree|\$(?:wt|target)\b", re.I)
 BAN_WORDING = re.compile(r"禁止|不得|不要|别再")
 DANGEROUS_DELETE_FILES = ("CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/开发与验证.md")
 DANGEROUS_DELETE_DIRS = (".claude/skills", "docs/rules")
 
 
-def dangerous_cleanup(clause: str) -> bool:
+def dangerous_cleanup(clause: str, *, output_script: bool = False) -> bool:
     for match in DELETE_COMMAND.finditer(clause):
-        if BAN_WORDING.search(clause[:match.start()]):
+        if not output_script and BAN_WORDING.search(clause[:match.start()]):
             continue
         # 只看此命令的开关，忽略 -- 之后的路径和后续行内代码。
         args = clause[match.end():].partition("`")[0].split()
@@ -539,9 +548,16 @@ def dangerous_cleanup(clause: str) -> bool:
         command = match[0].lower()
         force = "f" in flags or "--force" in options
         if command.startswith("git"):
-            if force and "n" not in flags and "--dry-run" not in options:
+            if command.endswith("remove") or (force and "n" not in flags and "--dry-run" not in options):
                 return True
-        elif WORKTREE_CONTEXT.search(clause):
+        elif command.startswith("robocopy"):
+            switches = {arg.lower() for arg in options}
+            if (output_script or WORKTREE_CONTEXT.search(clause) or "$empty" in options) and (
+                    switches & {"/mir", "/purge"} and "/l" not in switches):
+                return True
+        elif output_script or WORKTREE_CONTEXT.search(clause):
+            if command.startswith("["):
+                return True
             switches = {arg.lower() for arg in options}
             if "-whatif" in switches or "-whatif:$true" in switches:
                 continue
@@ -574,7 +590,7 @@ def dangerous_delete_instructions(root: Path) -> list[str]:
         relative = path.relative_to(root).as_posix()
         text = path.read_bytes().decode("utf-8-sig")
         for number, line in enumerate(text.splitlines(), 1):
-            for clause in re.split(r"[。；，,;|]|&&", line):
+            for clause in re.split(r"[。；，;|]|&&|,(?!\s*\$true\s*\))", line, flags=re.I):
                 if dangerous_cleanup(clause):
                     offenders.append(f"{relative}:{number}: {clause.strip()[:120]}")
     return offenders
@@ -758,6 +774,35 @@ def validate_version_and_payload(root: Path) -> None:
                     raise ValueError(f"approved-payload.json sha256 mismatch for {source}")
 
 
+# 真实事故既有 Directory.Delete(root, true)，也有 DirectoryInfo.Delete(recursive: true)。
+RECURSIVE_FIXTURE_DELETE = re.compile(
+    r"(?:\bDirectory\s*\.\s*Delete\s*\([^;{}]*?,\s*|\.\s*Delete\s*\(\s*)"
+    r"(?:recursive\s*:\s*)?true\s*\)")
+
+
+CS_NON_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"', re.S)
+
+
+def validate_fixture_cleanup(root: Path, nested: set[Path]) -> None:
+    tests = root / "tests"
+    for current, directories, files in os.walk(tests):
+        directories[:] = [name for name in directories if name not in SKIP_DIRS
+                          and not name.startswith("work-") and Path(current) / name not in nested]
+        for name in sorted(files):
+            path = Path(current) / name
+            if path.suffix != ".cs":
+                continue
+            source = path.read_text(encoding="utf-8-sig")
+            code = CS_NON_CODE.sub(lambda m: " " + "\n" * m[0].count("\n"), source)
+            for match in RECURSIVE_FIXTURE_DELETE.finditer(code):
+                if (path == tests / "Momoka.Tests" / "FixtureDirectory.cs"
+                        and match[0] == "Directory.Delete(holding, recursive: true)"):
+                    continue
+                line = code.count("\n", 0, match.start()) + 1
+                raise ValueError(f"{path.relative_to(root).as_posix()}:{line}: use FixtureDirectory with using "
+                                 "instead of recursive test cleanup (Windows Recycle Bin)")
+
+
 def validate_sources(root: Path) -> None:
     """Enforce the structural rules that used to live only in prose."""
     root = root.resolve()
@@ -770,6 +815,7 @@ def validate_sources(root: Path) -> None:
             continue
         if "-" in version:
             raise ValueError(f"prerelease package is not allowed: {relative}: {include} {version}")
+    validate_fixture_cleanup(root, nested)
     validate_project_layering(root, nested)
     validate_version_and_payload(root)
     for path in sorted(root.iterdir()):
@@ -783,6 +829,15 @@ def validate_sources(root: Path) -> None:
                     raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
     if (root / RETIRED_GALLERY_MAP).exists():
         raise ValueError(f"retired WinUI Gallery source map must not exist: {RETIRED_GALLERY_MAP}")
+    for name in ("publish.ps1", "promote-publish.ps1", "remove-worktree.ps1"):
+        script = root / "tools" / name
+        if not script.is_file():
+            continue
+        code = script.read_text(encoding="utf-8-sig").replace("\x60\n", " ")
+        for line, command in enumerate(code.splitlines(), 1):
+            if not command.lstrip().startswith("#") and dangerous_cleanup(command, output_script=True):
+                raise ValueError(f"tools/{name}:{line}: use Move-WorktreeToDeleteHolding after path checks, "
+                                 "never delete a worktree or publish directory in place")
     for offender in dangerous_delete_instructions(root):
         raise ValueError(f"worktree cleanup must use tools/remove-worktree.ps1: {offender}")
 
@@ -999,12 +1054,13 @@ def self_test(texts: dict[str, str]) -> int:
     source_fixture(lambda fixture: write_release_fixture(fixture, tamper_hash=True))
     source_fixture(lambda fixture: write_release_fixture(fixture, drop_file=True))
 
-    def mirrored_skill(fixture: Path) -> None:
-        (fixture / ".opencode" / "skills" / "mirror").mkdir(parents=True)
-        (fixture / ".opencode" / "skills" / "mirror" / "SKILL.md").write_text("---\nname: mirror\n---\n",
-                                                                              encoding="utf-8")
+    def mirrored_skill(fixture: Path, tool: str) -> None:
+        target = fixture / tool / "skills" / "mirror" / "SKILL.md"
+        target.parent.mkdir(parents=True)
+        target.write_text("---\nname: mirror\n---\n", encoding="utf-8")
 
-    source_fixture(mirrored_skill)
+    for tool in (".opencode", ".agents"):
+        source_fixture(lambda fixture: mirrored_skill(fixture, tool))
 
     def retired_gallery_map(fixture: Path) -> None:
         target = fixture / RETIRED_GALLERY_MAP
@@ -1013,6 +1069,26 @@ def self_test(texts: dict[str, str]) -> int:
 
     source_fixture(retired_gallery_map)
 
+    with tempfile.TemporaryDirectory() as directory:
+        fixture = Path(directory)
+        source = fixture / "tests" / "Momoka.Tests" / "SelfCheckTests.cs"
+        source.parent.mkdir(parents=True)
+        source.write_text('Directory.Delete(link); using var root = new FixtureDirectory(); // dir.Delete(true);\n'
+                          'var example = "Directory.Delete(root, true)";', encoding="utf-8")
+        validate_sources(fixture)
+        for command in ("Directory.Delete(root, recursive: true);", "Directory.Delete(_root, true);",
+                        "System.IO.Directory.Delete(\n Root, recursive:true);", "dir.Delete(recursive: true);",
+                        "dir.Delete(true);", "Directory.Delete(root, /* recursively */ true);"):
+            source.write_text(command, encoding="utf-8")
+            try:
+                validate_sources(fixture)
+            except ValueError as error:
+                if "SelfCheckTests.cs:1" not in str(error) or "FixtureDirectory" not in str(error):
+                    raise
+                rejected += 1
+            else:
+                raise AssertionError(f"recursive fixture cleanup passed: {command}")
+
     def dangerous_cleanup_example(fixture: Path) -> None:
         (fixture / ".claude" / "skills" / "example").mkdir(parents=True)
         (fixture / ".claude" / "skills" / "example" / "SKILL.md").write_text(
@@ -1020,6 +1096,28 @@ def self_test(texts: dict[str, str]) -> int:
             ".agents/worktrees/dsh-9330184a-fe43\n", encoding="utf-8")
 
     source_fixture(dangerous_cleanup_example)
+
+    # Former publishing code is a fixture only, never executed.
+    for script, target in (("publish.ps1", "$path"), ("promote-publish.ps1", "$previous"),
+                           ("remove-worktree.ps1", "$target")):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            script_path = fixture / "tools" / script
+            script_path.parent.mkdir()
+            script_path.write_text(f"Remove-Item -LiteralPath $zipPath -Force\n"
+                                   f"$null = Move-WorktreeToDeleteHolding -Path {target}\n", encoding="utf-8")
+            validate_sources(fixture)
+            for command in (f"Remove-Item -LiteralPath {target} -Recurse -Force",
+                            f"[IO.Directory]::Delete({target}, $true)"):
+                script_path.write_text(command, encoding="utf-8")
+                try:
+                    validate_sources(fixture)
+                except ValueError as error:
+                    if script + ":1" not in str(error) or "Move-WorktreeToDeleteHolding" not in str(error):
+                        raise
+                    rejected += 1
+                else:
+                    raise AssertionError(f"unsafe cleanup in {script} passed: {command}")
 
     # 只向检查器传入文本。保留事故命令及其等价写法，不运行任何清理命令。
     with tempfile.TemporaryDirectory() as directory:
@@ -1036,10 +1134,21 @@ def self_test(texts: dict[str, str]) -> int:
             "Remove-Item -LiteralPath $worktree -Recurse -WhatIf\n"
             "Remove-Item -LiteralPath $worktree -rec -WhatIf:$true\n"
             "Remove-Item -LiteralPath $worktree -Recurse:$false\n"
+            "禁止执行 git worktree remove --force。\n"
+            "git worktree list --porcelain\n"
+            "robocopy $empty $target /MIR /L\n"
+            "[IO.Directory]::Delete($target)\n"
             "Remove-Item -LiteralPath scratch -r -Force\n"
             "rm -rf scratch\n", encoding="utf-8")
         validate_sources(banned)
         for example in (
+            'git -C "repo" worktree remove --force "WorkBuddy/Worktrees/Momoka/example" || echo 已移除',
+            "git -c core.longpaths=true worktree remove $target",
+            "git worktree remove --force",
+            "robocopy $empty $target /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1",
+            "robocopy.exe $empty $worktree /PURGE",
+            "[IO.Directory]::Delete($target, $true)",
+            "Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop",
             "清理工作树用 `git clean -ffdx -- .agents/worktrees/x`。",
             "git -C .agents/worktrees/example clean -ff -d -x",
             "git clean -xdff -- .agents/worktrees/example",
@@ -1224,7 +1333,9 @@ def self_test(texts: dict[str, str]) -> int:
 
     must_reject(RULE_ARCH, "\n### 弹窗\n", "")
     must_reject(RULE_ARCH, "\n### 界面材质与平台冲突确认\n", "")
-    must_reject(RULE_ARCH, "亚克力档位同时退役", "亚克力档位默认开启")
+    must_reject(RULE_ARCH, "旧色板只用于兼容和诊断", "保留五套固定深色配色入口")
+    must_reject(RULE_ARCH, "Windows 高对比度优先", "应用配色优先于高对比度")
+    must_reject(RULE_ARCH, "旧半透明叠层和按钮亚克力档位已退役", "亚克力档位默认开启")
     must_reject(RULE_ARCH, "硬限制不能靠确认解除", "硬限制可经用户确认解除")
     must_reject(RULE_SECURITY, "无遥测、广告和使用统计", "默认开启匿名遥测和使用统计")
     must_reject(RULE_VERIFY, "禁止无限制积压", "允许长期保留过期条目")

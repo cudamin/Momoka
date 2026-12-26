@@ -58,17 +58,8 @@ public static class MpvArgumentBuilder
         // mpv diagnostics may echo HTTP options. Do not create a log or expose its terminal output.
         arguments.Add("--terminal=no");
 
-        if (request.AudioId is { } audioId) arguments.Add($"--aid={audioId}");
-
-        if (request.SubtitlesDisabled || request.SelectedExternalSubtitle is not null) arguments.Add("--sid=no");
-        else if (request.SubtitleId is { } subtitleId) arguments.Add($"--sid={subtitleId}");
-
-        // Language priorities are only consulted when no explicit track was chosen; mpv
-        // matches the list in order, so the first entry is the most preferred.
-        if (!string.IsNullOrWhiteSpace(request.AudioLanguage)) arguments.Add($"--alang={request.AudioLanguage}");
-        if (!string.IsNullOrWhiteSpace(request.SubtitleLanguage)) arguments.Add($"--slang={request.SubtitleLanguage}");
-
-        // External subtitles are also deferred: they may need the same HTTP headers as the video.
+        foreach (var (name, value) in MpvTrackOptions.ForFile(request, resetMissing: false))
+            arguments.Add($"--{name}={value}");
 
         if (!string.IsNullOrWhiteSpace(request.Title))
             arguments.Add($"--force-media-title={request.Title}");
@@ -77,13 +68,12 @@ public static class MpvArgumentBuilder
 
         // Preserve the planner's last-value-wins order for picture/audio/shader options. Transport,
         // logging and preload options may not undo the startup boundary, even in a malformed request.
-        foreach (var (name, value) in request.PlayerOptions)
+        foreach (var (name, value) in MpvTrackOptions.ProtectExternalSelection(request, request.PlayerOptions))
         {
             if (OwnsStartup(name))
                 throw new InvalidOperationException("播放器选项不能覆盖安全起播通道、认证或文件加载设置");
             arguments.Add($"--{name}={value}");
         }
-        if (request.SelectedExternalSubtitle is not null) arguments.Add("--sid=no");
 
         if (request.AudioOnly)
             foreach (var option in LibMpvPipelinePolicy.BuildAudioOnly([])) arguments.Add($"--{option.Name}={option.Value}");

@@ -342,6 +342,34 @@ internal static partial class DetailActionReadinessTests
             Assert.Equal(DetailHero.StorePreviewGap - 2, top);
             Assert.Equal(DetailHero.StorePageInset(1240d) - 10, left);
         });
+        foreach (var version in new[] { "10.10.7", "12.4.0" })
+        {
+            Test($"Jellyfin {version} 剧情：详情返回和刷新保留预览已测得的两行截断状态", () =>
+            {
+                var overview = string.Concat(Enumerable.Repeat("这是一段超过两行的剧情简介。", 20));
+                foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
+                {
+                    using var f = new Fixture(assembly, root, shape, kind: MediaServerKind.Jellyfin, version: version);
+                    f.Seed.Overview = overview;
+                    f.Transport.HoldDetail = true;
+                    var load = f.Load();
+                    f.Transport.WaitForDetail();
+                    Assert.Equal(overview, f.Get("Overview"));
+                    // 模拟预览排版时唯一一次 IsTextTrimmedChanged，详情回填后仍是两行省略。
+                    f.Vm.GetType().GetProperty("OverviewTrimmed")!.SetValue(f.Vm, true);
+                    f.Transport.DetailRelease.TrySetResult(true);
+                    Await(load);
+                    Assert.True((bool)f.Get("IsReady")!);
+                    Assert.True((bool)f.Get("OverviewTrimmed")!, $"{shape} 同文回填丢失全文提示");
+
+                    f.Transport.Catalog[f.Seed.Id].Overview = overview + "更新结尾。";
+                    Await(f.Load());
+                    Assert.Equal(overview + "更新结尾。", f.Get("Overview"));
+                    Assert.True((bool)f.Get("OverviewTrimmed")!, $"{shape} 刷新长文丢失全文提示");
+                }
+            });
+        }
+
         Test("商店剧情与剩余时间：固定两行提示，宽窄一致", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);

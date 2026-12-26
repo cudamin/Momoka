@@ -31,7 +31,8 @@ internal static class JellyfinSubtitleUploadTests
             foreach (var grant in new bool?[] { true, false, null })
                 Test($"Jellyfin {version} 恢复令牌上传权限[{grant}]进入当前Scope", () => Run(async () =>
                 {
-                    var paths = new AppPaths(Path.Combine(AppContext.BaseDirectory, "jellyfin-upload-restore", Guid.NewGuid().ToString("N")));
+                    using var temp = new FixtureDirectory(Path.Combine(AppContext.BaseDirectory, "jellyfin-upload-restore"));
+                    var paths = new AppPaths(temp.FullName);
                     paths.EnsureCreated();
                     var settings = new AppSettings();
                     settings.Servers.Clear();
@@ -42,21 +43,26 @@ internal static class JellyfinSubtitleUploadTests
                     settings.Servers.Add(server);
                     using var transport = new Transport { PolicyGrant = grant, ServerVersion = version };
                     using var session = new EmbySession(settings, store, new CredentialVault(PassthroughSecretProtector.Instance), Connection().Device, transport);
-                    try
-                    {
-                        Assert.True(await session.TryRestoreAsync(server, account, default));
-                        Assert.Equal(grant, session.Connection!.CanUploadSubtitles);
-                        var scope = session.Capture();
-                        Assert.Equal(grant, scope.CanUploadSubtitles);
-                        var capabilities = new ServerCapabilities(session);
-                        Assert.Equal(grant, capabilities.PermissionsFor(scope.Key).CanUploadSubtitles);
-                        var permissions = capabilities.PermissionsFor(scope.Key);
-                        Assert.True(ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
-                        Assert.True(ItemMenu.For(new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie }, moviePilotEnabled: false,
-                            jellyfin: true, permissions: permissions).Any(row => row.Command == ItemCommand.Subtitles));
-                        Assert.Equal(0, transport.Writes);
-                    }
-                    finally { if (Directory.Exists(paths.Root)) Directory.Delete(paths.Root, true); }
+                    Assert.True(await session.TryRestoreAsync(server, account, default));
+                    Assert.Equal(grant, session.Connection!.CanUploadSubtitles);
+                    var scope = session.Capture();
+                    Assert.Equal(grant, scope.CanUploadSubtitles);
+                    var capabilities = new ServerCapabilities(session);
+                    Assert.Equal(grant, capabilities.PermissionsFor(scope.Key).CanUploadSubtitles);
+                    var permissions = capabilities.PermissionsFor(scope.Key);
+                    // 网页端 canEditSubtitles 要求 EnableSubtitleManagement 或管理员：只开字幕下载（EnableSubtitleDownloading）
+                    // 不足以摆出「修改字幕」。grant 为 null 表示还没问到，照旧显示；显式 false 且非管理员则收起。
+                    // 另外还要求条目的 MediaType === 'Video'（见下一条断言里的 Audio 反例）。
+                    var shows = grant != false;
+                    Assert.Equal(shows, ItemMenu.Allows(ItemCommand.Subtitles, permissions, MediaServerKind.Jellyfin));
+                    var video = new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie, MediaType = "Video" };
+                    Assert.Equal(shows, ItemMenu.For(video, moviePilotEnabled: false,
+                        jellyfin: true, permissions: permissions).Any(row => row.Command == ItemCommand.Subtitles));
+                    var audio = new EmbyItem { Id = ItemA, Type = EmbyItemType.Movie, MediaType = "Audio" };
+                    Assert.False(ItemMenu.For(audio, moviePilotEnabled: false,
+                        jellyfin: true, permissions: new ItemMenuPermissions(IsAdministrator: true, CanUploadSubtitles: true))
+                        .Any(row => row.Command == ItemCommand.Subtitles));
+                    Assert.Equal(0, transport.Writes);
                 }));
 
         foreach (var grant in new bool?[] { false, true, null })

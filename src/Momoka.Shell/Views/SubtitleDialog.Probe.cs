@@ -150,19 +150,24 @@ public sealed partial class SubtitleDialog
             recovered = failed && dialog.NoSearchResults.Visibility == Visibility.Visible && dialog.Status.Visibility == Visibility.Collapsed;
 
             reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            dialog.OnSearch(dialog.SearchButton, new RoutedEventArgs());
+            // 关闭会让读取失效，迟到回调不能再改忙态。等待这次搜索的实际收尾。
+            var pendingSearch = dialog.SearchAsync();
+            var inFlight = dialog._busy && !pendingSearch.IsCompleted;
             dialog.Hide();
             await shown;
             reply.SetResult([new RemoteSubtitleInfo { Id = "late" }]);
-            await SettledAsync(dialog);
-            late = dialog._closed && dialog._results.Count == 0 && !dialog.Touched;
+            await pendingSearch.WaitAsync(TimeSpan.FromSeconds(2));
+            late = inFlight && dialog._closed && dialog._results.Count == 0 && !dialog.Touched;
         }
         finally
         {
             reply?.TrySetResult([]);
-            await SettledAsync(dialog);
-            dialog.Hide();
-            await shown;
+            if (!dialog._closed)
+            {
+                await SettledAsync(dialog);
+                dialog.Hide();
+                await shown;
+            }
         }
 
         ServerSubtitleSearch? jellyfinSearch = null;

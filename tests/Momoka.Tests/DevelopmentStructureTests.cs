@@ -157,6 +157,23 @@ internal static class DevelopmentStructureTests
                 $"生产源码切片测试工程有 {productionSlices.Length} 个，超过目标上限 19；"
                 + "被切片的逻辑应提炼为可直引分部或独立无 UI 协作者，转为常规编译引用测试");
         });
+        Test("开发结构：封面悬停直接编译共享会话，不再提取两张卡的事件处理器", () =>
+        {
+            var folder = Path.Combine(Root(), "tests", "Momoka.SidebarPreviewTests");
+            var project = System.Xml.Linq.XDocument.Load(Path.Combine(folder, "Momoka.SidebarPreviewTests.csproj"));
+            var map = File.ReadAllText(Path.Combine(Root(), "docs", "源码结构.md"));
+            var linked = project.Descendants("Compile").Select(node => (string?)node.Attribute("Include")).ToArray();
+            foreach (var file in new[] { "CoverHoverSession.cs", "ICoverHoverHost.cs", "WinUiCoverHoverHost.cs", "PhysicalCursorHit.cs" })
+            {
+                Assert.True(linked.Contains($"../../src/Momoka.Shell/Views/{file}"), $"悬停测试须直接编译 {file}");
+                Assert.Contains(file, map);
+            }
+            var xml = project.ToString();
+            foreach (var source in new[] { "PosterCard.xaml.cs", "MoviePilotSubscriptionPoster.xaml.cs", "ExtractHoverCardSource", "ExtractSubscriptionHoverSource" })
+                Assert.DoesNotContain(source, xml);
+            foreach (var file in new[] { "HoverCardFixture.cs", "SubscriptionHoverFixture.cs" })
+                Assert.False(File.Exists(Path.Combine(folder, file)), $"不应恢复手抄夹具 {file}");
+        });
         Test("开发结构：Shell 页面层的后端产品判断收口到能力视图（不超过 50 行）", () =>
         {
             var shell = Path.Combine(Root(), "src", "Momoka.Shell");
@@ -248,6 +265,70 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-deep-return-fixture $shell $tree", guide);
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
+        });
+        Test("开发结构：Plex 媒体库目录能从架构总览追到术语、会话和刷新规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#plex-媒体库目录", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexBackendPort.cs", overview);
+            Assert.Contains("../src/Momoka.Core/Plex/PlexMediaAdapter.Library.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## Plex 媒体库目录", glossary);
+            Assert.Contains("媒体类型、筛选字段和排序方式", glossary);
+        });
+        Test("开发结构：MoviePilot 作品订阅能从架构总览追到匹配实现、术语和回读规则", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#moviepilot-作品订阅", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotMediaSubscriptions.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## MoviePilot 作品订阅", glossary);
+            Assert.Contains("docs/MoviePilot订阅.md#订阅与详情", glossary);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
+            Assert.Contains("按当前剧集组去重计季", guide);
+            Assert.Contains("原编号消失后只接受唯一替代", guide);
+        });
+        Test("开发结构：MoviePilot 订阅文件统计能追到入库口径与详情筛选行为", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#moviepilot-订阅文件统计", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotSubscription.cs", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/MoviePilotSubscriptionsViewModel.cs", overview);
+            Assert.Contains("保留整季统计和原有的可播目标", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("## MoviePilot 订阅文件统计", glossary);
+            Assert.Contains("待入库与缺集合计为未入库", glossary);
+            Assert.Contains("docs/MoviePilot订阅.md#入库与缺集", glossary);
+        });
+        Test("开发结构：原整理记录复核能从架构总览追到实现、术语和分批提交说明", () =>
+        {
+            var root = Root();
+            var overview = File.ReadAllText(Path.Combine(root, "docs", "架构总览.md"));
+            Assert.Contains("../GLOSSARY.md#原整理记录复核", overview);
+            Assert.Contains("../GLOSSARY.md#moviepilot-软链接引用", overview);
+            Assert.Contains("../src/Momoka.Core/MoviePilot/MoviePilotTransferHistory.cs", overview);
+            var glossary = File.ReadAllText(Path.Combine(root, "GLOSSARY.md"));
+            Assert.Contains("docs/MoviePilot订阅.md#剧资源重新整理", glossary);
+            Assert.Contains("## MoviePilot 软链接引用", glossary);
+            Assert.Contains("同时核对存储和路径", glossary);
+            Assert.Contains("存储按 MoviePilot 存储列表解析到具体实例", glossary);
+            Assert.Contains("不加载完整表单选项", overview);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "MoviePilot订阅.md"));
+            Assert.Contains("原整理记录复核", guide);
+            Assert.Contains("第一项的回执会保留", guide);
+            Assert.Contains("仅删除记录时不查文件引用", guide);
+            Assert.Contains("同一本地目标的重复记录", guide);
+            Assert.Contains("实例编号精确匹配优先", guide);
+            Assert.Contains("不为此请求媒体库目录、媒体来源或全局设置", guide);
+            var receiptGuide = File.ReadAllText(Path.Combine(root, "tests", "Momoka.Tests", "README.md"));
+            Assert.Contains("../../GLOSSARY.md#moviepilot-软链接引用", receiptGuide);
+            Assert.Contains("写入和重扫次数都为零", receiptGuide);
+            Assert.Contains("读取存储选项失败、期间取消或连接改变均整批零写入", receiptGuide);
+            var confirmation = File.ReadAllText(Path.Combine(root, "tests", "Momoka.AniBtConfirmationTests", "README.md"));
+            Assert.Contains("../Momoka.Tests/README.md#anibt-整理回执专项r-038", confirmation);
         });
         Test("开发结构：架构、前端和动效文档入口与当前实现一致", () =>
         {

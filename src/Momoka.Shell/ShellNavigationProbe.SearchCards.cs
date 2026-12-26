@@ -34,19 +34,29 @@ internal sealed partial class ShellNavigationProbe
                 {
                     torrent_info = new
                     {
-                        title = $"Did Anyone Send A Letter This Summer S01 2026 {spec}", site_name = "站点" + "甲乙丙丁"[index],
+                        title = $"Did Anyone Send A Letter This Summer S01 2026 {spec}",
+                        site_name = "站点" + "甲乙丙丁"[index],
                         description = index switch { 0 => null, 1 => description, _ => "站点原始描述" },
                         labels = release == 0 ? new[] { "中字", "4K", "DoVi" } : new[] { "官方", "中字", "完结" },
-                        pubdate = "2026-10-20 12:00", downloadvolumefactor = 0.5, uploadvolumefactor = 1,
+                        pubdate = "2026-10-20 12:00",
+                        downloadvolumefactor = 0.5,
+                        uploadvolumefactor = 1,
                         size = (long)((release switch { 0 => 55.59, 1 => 47.52, _ => 16.16 }) * 1073741824),
-                        seeders = index == 0 ? 62 : 25 - index, peers = index == 0 ? 1 : 0, page_url = "https://site.invalid/details"
+                        seeders = index == 0 ? 62 : 25 - index,
+                        peers = index == 0 ? 1 : 0,
+                        page_url = "https://site.invalid/details"
                     },
                     meta_info = new
                     {
-                        name = title, begin_season = 1, season_episode = "S01", web_source = "Netflix",
+                        name = title,
+                        begin_season = 1,
+                        season_episode = "S01",
+                        web_source = "Netflix",
                         subtitle = index switch { 0 => subtitle, 1 => null, _ => "海边来信 / 全8集 | 剧情 / 喜剧 | 主演：海风 / 小满 / 青禾 / 清晨" },
-                        video_encode = release < 2 ? "H265" : "x264", resource_pix = release < 2 ? "2160p" : "1080p",
-                        edition = release switch { 0 => "WEB-DL DV", 1 => "WEB-DL HDR10", _ => "WEB-DL" }, resource_type = "WEB-DL",
+                        video_encode = release < 2 ? "H265" : "x264",
+                        resource_pix = release < 2 ? "2160p" : "1080p",
+                        edition = release switch { 0 => "WEB-DL DV", 1 => "WEB-DL HDR10", _ => "WEB-DL" },
+                        resource_type = "WEB-DL",
                         resource_team = release switch { 0 => "HHWEB", 1 => "CHDWEB", _ => "ADWeb" },
                         resource_effect = release switch { 0 => "DV", 1 => "HDR10", _ => null }
                     }
@@ -71,15 +81,18 @@ internal sealed partial class ShellNavigationProbe
             Require(rows[1].Description == description && rows[2].Description.StartsWith("海边来信", StringComparison.Ordinal),
                 "站点原始描述丢失，或错误覆盖了识别副标题");
             var log = new StringBuilder();
-            foreach (var width in new[] { 600, 360, 548, 800, 1040 })
+            var descriptions = new Dictionary<int, bool>();
+            foreach (var width in new[] { 600, 360, 548, 800, 1040, 800, 1040 })
             {
                 await LayoutAtClientSizeAsync(page, width, 880);
-                var labels = CheckCard(width, rows[0]);
+                var labels = await CheckCardAsync(width, rows[0]);
                 Require(labels.Any(t => t.Text == title) && labels.Any(t => t.Text == rows[0].Title)
                     && labels.Any(t => t.Text == subtitle), $"{width} 未同时显示识别片名、原发布名和识别副标题");
                 Require(labels.Any(t => t.Text == "WEB-DL DV") && !labels.Any(t => t.Text is "WEB-DL" or "DV"),
                     $"{width} 质量与类型或特效重复显示");
-                await SaveProbeScreenAsync($"search-release-{width}-screen.png");
+                var trimmed = labels.Single(t => t.Text == subtitle).IsTextTrimmed;
+                if (descriptions.TryAdd(width, trimmed)) await SaveProbeScreenAsync($"search-release-{width}-screen.png");
+                else Require(trimmed == descriptions[width], $"{width} 再次缩放后说明的省略状态改变");
             }
             var originalTheme = ThemeHost.Current;
             try
@@ -103,7 +116,7 @@ internal sealed partial class ShellNavigationProbe
                 var current = ThemeHost.Current;
                 frame.Background = new SolidColorBrush(ThemeHost.ToColor(current.Colors.Window));
                 await LayoutAsync(page);
-                var tag = CheckCard(1040, rows[0]).Single(t => t.Text == "WEB-DL DV");
+                var tag = (await CheckCardAsync(1040, rows[0])).Single(t => t.Text == "WEB-DL DV");
                 Require(tag.Foreground is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(current.Colors.AccentHover),
                     $"{id} 切换后资源标签未跟随当前主题文字色");
                 log.AppendLine($"theme={id} dark={current.IsDark} raster={page.XamlRoot.RasterizationScale}");
@@ -116,30 +129,47 @@ internal sealed partial class ShellNavigationProbe
                 {
                     title = $"A Summer Letter Sent To A Distant Place In The Middle Of A Very Long Season S01E{i + 1:00} 2026 NF WEB-DL 2160p DDP5.1 H.265 Atmos HDR10 - ReleaseGroup",
                     description = i == 0 ? subtitle + subtitle : i == 1 ? description : null,
-                    site_name = "站点甲 · 站点名字非常长需要检查省略", page_url = "https://site.invalid/details",
-                    size = 33554432000, pubdate = "2026-10-20 12:00", seeders = 812, peers = 28, downloadvolumefactor = 0, uploadvolumefactor = 2,
+                    site_name = "站点甲 · 站点名字非常长需要检查省略",
+                    page_url = "https://site.invalid/details",
+                    size = 33554432000,
+                    pubdate = "2026-10-20 12:00",
+                    seeders = 812,
+                    peers = 28,
+                    downloadvolumefactor = 0,
+                    uploadvolumefactor = 2,
                     labels = i == 0 ? new[] { "中字", "简繁字幕", "内封双语", "官方", "HDR10", "Dolby Vision" } : null
                 },
                 meta_info = new
                 {
-                    name = i == 2 ? null : "夏天有人来信吗？海边来信与夏日回忆的特别篇", season_episode = $"S01E{i + 1:00}",
-                    edition = "WEB-DL", resource_type = "WEB-DL", resource_effect = "HDR10", resource_team = "发布组", web_source = "Netflix",
-                    video_encode = "H.265", resource_pix = "2160p"
+                    name = i == 2 ? null : "夏天有人来信吗？海边来信与夏日回忆的特别篇",
+                    season_episode = $"S01E{i + 1:00}",
+                    edition = "WEB-DL",
+                    resource_type = "WEB-DL",
+                    resource_effect = "HDR10",
+                    resource_team = "发布组",
+                    web_source = "Netflix",
+                    video_encode = "H.265",
+                    resource_pix = "2160p"
                 }
             }).ToArray();
             await page.SubmitSearchAsync("长片名与长说明");
             foreach (var width in new[] { 800, 1040, 600 })
             {
                 await LayoutAtClientSizeAsync(page, width, 880);
+                var labels = await CheckCardAsync(width, rows[0]);
                 await SaveProbeScreenAsync($"search-stress-{width}-screen.png");
-                var labels = CheckCard(width, rows[0]);
                 Require(labels.Single(t => t.Text == rows[0].Description).IsTextTrimmed,
                     $"{width} 超长描述没有按可见空间省略");
             }
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "search-release.txt"), log.ToString());
 
-            TextBlock[] CheckCard(int width, MoviePilotResourceRow first)
+            async Task<TextBlock[]> CheckCardAsync(int width, MoviePilotResourceRow first)
             {
+                await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 0.5);
+                // WinUI 在排版时设置省略状态，再异步派发通知。按渲染帧取样，不轮询提示是否符合预期。
+                var initial = Descendants(list).OfType<TextBlock>().FirstOrDefault(t => t.Text == first.Description && t.ActualHeight > 0);
+                var before = initial is null ? "missing" : $"{initial.IsTextTrimmed}/{ToolTipService.GetToolTip(initial) is not null}";
+                await WaitForDiagnosticsFrameAsync();
                 var card = FirstResourceCard(list);
                 var labels = ResourceCardLabels(card);
                 var footer = card.Children.OfType<Grid>().Single(child => Grid.GetRow(child) == 1);
@@ -153,9 +183,11 @@ internal sealed partial class ShellNavigationProbe
                     var label = labels.Single(t => t.Text == text);
                     var tip = ToolTipService.GetToolTip(label);
                     Require(label.IsTextTrimmed ? Equals(tip, text) : tip is null,
-                        $"{width} 正文提示与实际省略状态不符，字段 {Array.IndexOf(fields, text)}，省略={label.IsTextTrimmed}");
+                        $"{width} 正文提示与实际省略状态不符，字段 {Array.IndexOf(fields, text)}，省略={label.IsTextTrimmed}，有提示={tip is not null}，初始说明={before}");
                 }
-                log.AppendLine($"{width} card={Bounds(card, list)} footerGap={gap:0.#} trimmed={labels.Count(t => t.IsTextTrimmed)}");
+                var detail = labels.Single(t => t.Text == first.Description);
+                log.AppendLine($"{width} card={Bounds(card, list)} footerGap={gap:0.#} trimmed={labels.Count(t => t.IsTextTrimmed)} "
+                    + $"descriptionTrimmed/hasTip={before}->{detail.IsTextTrimmed}/{ToolTipService.GetToolTip(detail) is not null}");
                 return labels;
             }
         }, restoreWindow: true);
@@ -190,13 +222,23 @@ internal sealed partial class ShellNavigationProbe
                 {
                     torrent_info = new
                     {
-                        title = $"离线资源 S01E{i:00} 1080p WEB-DL", site_name = "站点甲", size = 2147483648, seeders = 12,
-                        downloadvolumefactor = 0, uploadvolumefactor = 2, pubdate = "2026-10-20 12:00", page_url = "https://site.invalid/details"
+                        title = $"离线资源 S01E{i:00} 1080p WEB-DL",
+                        site_name = "站点甲",
+                        size = 2147483648,
+                        seeders = 12,
+                        downloadvolumefactor = 0,
+                        uploadvolumefactor = 2,
+                        pubdate = "2026-10-20 12:00",
+                        page_url = "https://site.invalid/details"
                     },
                     meta_info = new
                     {
-                        season_episode = $"S01E{i:00}", begin_season = 1, begin_episode = i, video_encode = codec,
-                        resource_pix = longTags ? "2160p 4K UHD 10bit HDR" : "1080p", edition = longTags ? null : "WEB-DL",
+                        season_episode = $"S01E{i:00}",
+                        begin_season = 1,
+                        begin_episode = i,
+                        video_encode = codec,
+                        resource_pix = longTags ? "2160p 4K UHD 10bit HDR" : "1080p",
+                        edition = longTags ? null : "WEB-DL",
                         resource_type = longTags ? "WEB-DL Remux Extended" : "WEB-DL"
                     }
                 }).ToArray();
@@ -276,15 +318,29 @@ internal sealed partial class ShellNavigationProbe
             torrent_info = new
             {
                 title = $"离线示例 · 星光旅程 S01E{index:00} 2026 1080p WEB-DL AAC2.0 H.264 中文字幕",
-                site_name = "站点甲", page_url = "https://site.invalid/details", seeders = 12, size = 2147483648,
+                site_name = "站点甲",
+                page_url = "https://site.invalid/details",
+                seeders = 12,
+                size = 2147483648,
                 description = "离线多标签示例，检查长描述和换行。电影、剧集、字幕，全季共十二集，简繁双语，片名较长时仍可查看发布时间和文件大小。",
-                labels = new[] { "中字", "内嵌字幕" }, pubdate = "2026-10-20 12:00", downloadvolumefactor = 0, uploadvolumefactor = 2
+                labels = new[] { "中字", "内嵌字幕" },
+                pubdate = "2026-10-20 12:00",
+                downloadvolumefactor = 0,
+                uploadvolumefactor = 2
             },
             meta_info = new
             {
-                name = "星光旅程很长的片名测试与角标的距离", season_episode = $"S01E{index:00}", begin_season = 1, begin_episode = index,
-                video_encode = "H.264", resource_pix = "1080p", edition = "WEB-DL", resource_type = "WEB-DL",
-                web_source = "离线平台", resource_effect = "HDR10", resource_team = "示例发布组"
+                name = "星光旅程很长的片名测试与角标的距离",
+                season_episode = $"S01E{index:00}",
+                begin_season = 1,
+                begin_episode = index,
+                video_encode = "H.264",
+                resource_pix = "1080p",
+                edition = "WEB-DL",
+                resource_type = "WEB-DL",
+                web_source = "离线平台",
+                resource_effect = "HDR10",
+                resource_team = "示例发布组"
             }
         }).ToArray()
     };
@@ -500,6 +556,14 @@ internal sealed partial class ShellNavigationProbe
     private async Task ExactResourceLayoutAsync()
     {
         var server = FilterServer();
+        server.MediaResults = Enumerable.Range(1, 24).Select(i => (object)new
+        {
+            title = i == 13 ? "测试电影" : $"星光旅程 · 第 {i} 部",
+            type = "电影",
+            media_source = "themoviedb",
+            media_id = $"{100 + i}",
+            tmdb_id = 100 + i
+        }).ToArray();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var log = Path.Combine(_options.Paths.LogDirectory, "search-exact.txt");
@@ -508,32 +572,138 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Register(frame);
             frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
-            await LayoutAtClientSizeAsync(page, 1040, 800);
+            await LayoutAtClientSizeAsync(page, 600, 560);
             var input = Get<AutoSuggestBox>(page, "SearchInput");
-            // 同一控件还承载从订阅结果进入的精确资源搜索。面板上方有独立的站点栏，留给资源的高度更小。
-            Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
+            var tabs = Get<Segmented>(page, "SourceTabs");
+            tabs.SelectedIndex = 1;
             await LayoutAsync(page);
             input.Text = "测试电影";
             Press(Descendants(input).OfType<Button>().Single(b => b.Name == "QueryButton"));
-            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 1);
+            await UntilAsync(() => page.MoviePilotPanel?.ViewModel.Results.Count == 24);
             var subscriptions = page.MoviePilotPanel!;
             await LayoutAsync(subscriptions);
-            Press(Descendants(subscriptions).OfType<Button>().Single(button => button.Name == "SearchResources" && button.ActualWidth > 0));
-            var panel = Get<MoviePilotResourcePanel>(subscriptions, "ResourceOverlay");
-            await UntilAsync(() => panel.Visibility == Visibility.Visible);
-            await LayoutAtClientSizeAsync(page, 600, 560);
-            Press(Get<Button>(panel, "RetrySearch"));
-            var exact = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
-            await UntilAsync(() => exact.ViewModel.Rows.Count == 20);
-            var exactList = Get<ItemsView>(exact, "ResourceList");
-            await LayoutAsync(exact);
-            await File.AppendAllTextAsync(log, $"exact {Bounds(exact, page)} viewport={exactList.ScrollView?.ViewportHeight}\n");
-            await SaveProbeScreenAsync("search-filters-exact-600-560-screen.png");
-            Require(exactList.ScrollView!.ViewportHeight > 0 && Get<Button>(exact, "FilterExpander").IsEnabled,
-                "精确资源面板无法查看结果或打开综合筛选");
-            Press(Get<Button>(panel, "CloseButton"));
-            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+            var movies = Get<ItemsView>(subscriptions, "Results");
+            movies.StartBringItemIntoView(12, new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+            await UntilAsync(() => subscriptions.ScrollOffset > 500);
+            await LayoutAsync(page);
+            var openName = subscriptions.ViewModel.Results[12].SearchResourcesAutomationName;
+            Button? FindOpener() => Descendants(movies).OfType<Button>().FirstOrDefault(b => b.Name == "SearchResources" && b.ActualWidth > 0
+                && AutomationProperties.GetName(b) == openName && Bounds(b, movies).Top >= 0 && Bounds(b, movies).Bottom <= movies.ActualHeight + 1);
+            await UntilAsync(() => FindOpener() is not null);
+            var opener = FindOpener()!;
+            Require(opener.Focus(FocusState.Keyboard), "搜索资源按钮未收到键盘焦点");
+            await LayoutAsync(page);
+            var original = subscriptions.ScrollOffset;
+            var anchor = Bounds(opener, page);
+            var panel = subscriptions.ResourceOverlay;
+            var close = Get<Button>(panel, "CloseButton");
+            var search = Get<Button>(panel, "RetrySearch");
+            var browser = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
+            var header = Get<Grid>(page, "HeaderGrid");
+            var preference = HomeMotion.PreferenceEnabled;
+            var topMost = _window!.TopMost;
+            try
+            {
+                _window.TopMost = true;
+                await SaveProbeScreenAsync("search-exact-start-screen.png");
+                await CaptureExactTransitionAsync("enter", opener);
+                await UntilAsync(() => panel.Visibility == Visibility.Visible);
+                Require(!server.Paths.Any(p => p.Contains("/search/media/", StringComparison.Ordinal)), "打开面板不应自动提交搜索");
+                await SaveProbeScreenAsync("search-exact-ready-screen.png");
+                var entryFocus = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), close);
+                var top = Bounds(close, page).Top;
+                await File.AppendAllTextAsync(log, $"enter motion={HomeMotion.AnimationsEnabled} header={header.Visibility} close={Bounds(close, page)} focus={entryFocus} offset={original} opener={anchor}\n");
+                Press(search);
+                await UntilAsync(() => browser.ViewModel.Rows.Count == 20);
+                await LayoutAsync(browser);
+                var fits = await CheckExactResultsAsync(page, panel, browser, log);
+                Require(close.Focus(FocusState.Keyboard), "返回键无法获得焦点");
+                await CaptureExactTransitionAsync("back", close);
+                await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+                await LayoutAsync(page);
+                await SaveProbeScreenAsync("search-exact-return-screen.png");
+                var restored = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), opener);
+                await File.AppendAllTextAsync(log, $"return header={header.Visibility} focus={restored} offset={subscriptions.ScrollOffset} opener={Bounds(opener, page)} query={input.Text} source={tabs.SelectedIndex}\n");
+                Require(fits && top >= 40 && top <= 56, "精确搜索空出原页头或挤掉结果正文");
+                Require(entryFocus && restored && Math.Abs(subscriptions.ScrollOffset - original) <= 1 && Bounds(opener, page).Equals(anchor),
+                    "进入或返回后键盘焦点和阅读位置未还原");
+                Require(tabs.SelectedIndex == 1 && input.Text == "测试电影" && header.Visibility == Visibility.Visible,
+                    "返回后查询、页头或来源改变");
+            }
+            finally
+            {
+                browser.ClosePopups();
+                HomeMotion.ApplyPreference(preference);
+                _window.TopMost = topMost;
+            }
         }, restoreWindow: true);
+    }
+
+    private async Task<bool> CheckExactResultsAsync(LibraryPage page, MoviePilotResourcePanel panel, MoviePilotResourceBrowser browser, string log)
+    {
+        var list = Get<ItemsView>(browser, "ResourceList");
+        var search = Get<Button>(panel, "RetrySearch");
+        var warning = Descendants(panel).OfType<TextBlock>().Single(t => t.Text == panel.ViewModel.RecommendationScopeWarning);
+        var toolbar = Get<WrapRow>(browser, "FilterToolbar");
+        var fits = true;
+        foreach (var selected in new[] { false, true })
+        {
+            if (selected)
+            {
+                Press(Get<Button>(browser, "FilterExpander"));
+                await UntilAsync(() => browser.AdvancedFilterDialog is { IsLoaded: true });
+                var dialog = browser.AdvancedFilterDialog!;
+                await LayoutAsync(dialog);
+                await SelectAllResourceGroupsAsync(dialog, browser.ViewModel);
+                Press(Descendants(dialog).OfType<Button>().Single(b => b.Name == "CloseButton"));
+                await UntilAsync(() => browser.AdvancedFilterDialog is null);
+            }
+            foreach (var (width, height) in new[] { (1040, 800), (360, 560), (600, 560) })
+            {
+                await LayoutAtClientSizeAsync(page, width, height);
+                var state = selected ? "selected" : "all";
+                var end = Bounds(search, page).Right;
+                var right = Bounds(toolbar, page).Right + ((Border)toolbar.Parent).Padding.Right;
+                var viewport = list.ScrollView!.ViewportHeight;
+                await File.AppendAllTextAsync(log, $"{state} {width}x{height} actionRight={end} edge={right} warning={Bounds(warning, page)} browser={Bounds(browser, page)} viewport={viewport}\n");
+                await SaveProbeScreenAsync($"search-exact-{state}-{width}-{height}-screen.png");
+                Require(warning.ActualHeight > 0 && !warning.IsTextTrimmed && Bounds(warning, page).Right <= page.ActualWidth + 1,
+                    "精确资源的推荐范围提示消失或被裁切");
+                fits &= Math.Abs(end - right) <= 1 && (width < 600 || viewport >= MoviePilotResourceBrowserViewModel.CompactCardHeight)
+                    && CheckFirstResourceHeading(list, browser.ViewModel.Rows[0]);
+            }
+        }
+        return fits;
+    }
+
+    // 短窗放不下整张卡时，首条资源仍应能从片名和集号辨认，不能只露出一条卡片背景。
+    private static bool CheckFirstResourceHeading(ItemsView list, MoviePilotResourceRow row)
+    {
+        var labels = ResourceCardLabels(FirstResourceCard(list));
+        return Visible(row.DisplayTitle) && Visible(row.SeasonEpisode);
+
+        bool Visible(string text)
+        {
+            var label = labels.Single(t => t.Text == text);
+            var box = Bounds(label, list);
+            return !label.IsTextTrimmed && box.Top >= -1 && box.Bottom <= list.ScrollView!.ViewportHeight + 1
+                && box.Left >= -1 && box.Right <= list.ActualWidth + 1;
+        }
+    }
+
+    private async Task CaptureExactTransitionAsync(string name, Button trigger)
+    {
+        var hwnd = _window!.Handle;
+        var frames = new List<CompositionPlaybackProbe.MotionScreenFrame>();
+        await WaitForDiagnosticsFrameAsync();
+        RequireIslandMatchesClient();
+        var start = Environment.TickCount64;
+        Press(trigger);
+        await MotionScreenSampler.RunAsync(() => CompositionPlaybackProbe.CaptureMotionFrame(hwnd, Environment.TickCount64 - start, null),
+            (frame, _) => frames.Add(frame), () => Environment.TickCount64 - start, 480, 20, CancellationToken.None);
+        Require(frames.Count >= 3 && frames.All(frame => frame.Pixels.Stable), "精确搜索切换时窗口移动或有效帧不足");
+        for (var i = 0; i < frames.Count; i++)
+            await frames[i].SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"search-exact-{name}-{i:00}-{frames[i].Pixels.At}ms.png"));
     }
 
     private static ToggleButton[] Choices(FrameworkElement group) => Descendants(group).OfType<ToggleButton>()

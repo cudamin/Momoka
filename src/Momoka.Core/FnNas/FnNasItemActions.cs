@@ -39,6 +39,44 @@ public static class FnNasItemActions
     };
 
     /// <summary>
+    /// 媒体库刷新：库卡上的「刷新」只带 <c>mdb_guid</c>（官方直播库 <c>JT</c>），
+    /// 刷新元数据弹窗另带 <c>refresh_mode</c>（<c>bq</c> 的 Library 分支）。两处字段名不同：
+    /// 条目的 <c>item/refresh</c> 是 <c>item_guid</c>，库是 <c>mdb_guid</c>。
+    /// </summary>
+    public static JsonObject RefreshLibrary(string mdbGuid, int? mode = null)
+    {
+        var body = new JsonObject { ["mdb_guid"] = mdbGuid };
+        if (mode is { } value) body["refresh_mode"] = value;
+        return body;
+    }
+
+    /// <summary>库封面的当前值：官方 <c>R.mdb.getPoster({guid})</c>（POST，正文只有 guid）。</summary>
+    public static JsonObject LibraryPoster(string guid) => new() { ["guid"] = guid };
+
+    /// <summary>封面模式：官方枚举 Multiple=0（posters 拼封面墙）、Single=1（单张 poster）。</summary>
+    public const int PosterMultiple = 0;
+    public const int PosterSingle = 1;
+
+    /// <summary>保存库封面：<paramref name="poster"/> 是现有路径或上传后的 <c>hash_path</c>。</summary>
+    public static JsonObject SetLibraryPoster(string guid, int posterType, string? poster) => new()
+    {
+        ["guid"] = guid,
+        ["poster_type"] = posterType,
+        ["poster"] = poster ?? ""
+    };
+
+    /// <summary>
+    /// 继续观看卡「重新播放」（官方 <c>RestartPlay</c>）：向 <c>POST play/record</c> 交一条
+    /// <c>ts=0</c> 的记录把服务器断点归零，再起播。字段顺序照官方 <c>{media_guid, item_guid, ts:0}</c>。
+    /// </summary>
+    public static JsonObject RestartRecord(string itemGuid, string mediaGuid) => new()
+    {
+        ["media_guid"] = mediaGuid,
+        ["item_guid"] = itemGuid,
+        ["ts"] = 0
+    };
+
+    /// <summary>
     /// 删除条目（或它的某个版本）。官方前端在「管理版本」里删一个文件时仍走同一条
     /// <c>DELETE item/:guid</c>，只是把 <c>media_guids</c> 点名。
     /// </summary>
@@ -54,6 +92,65 @@ public static class FnNasItemActions
             ["media_guids"] = array
         };
     }
+
+    /// <summary>
+    /// 解除匹配：官方 <c>DELETE scrap/:guid</c> 正文只剩 <c>media_guids</c>（<c>guid</c> 是路径参数，SDK 会从正文删掉）。
+    /// 卡片菜单传空数组（整条解除），文件视图点名单个文件。
+    /// </summary>
+    public static JsonObject Unscrap(IEnumerable<string> mediaGuids)
+    {
+        var array = new JsonArray();
+        foreach (var guid in mediaGuids.Where(guid => guid.Length > 0).Distinct(StringComparer.Ordinal))
+            array.Add(guid);
+        return new JsonObject { ["media_guids"] = array };
+    }
+
+    /// <summary>
+    /// 「管理剧集」批量改季/集号（官方 <c>AG</c> → <c>POST scrap/rescrap/batch</c>）：
+    /// <c>{media_items:[{media_guid, season_number, episode_number, source:"trim_id", source_id}]}</c>。
+    /// </summary>
+    public static JsonObject BatchRescrap(string trimId, IEnumerable<FnNasEpisodeChange> items)
+    {
+        var array = new JsonArray();
+        foreach (var item in items)
+        {
+            array.Add(new JsonObject
+            {
+                ["media_guid"] = item.MediaGuid,
+                ["season_number"] = item.SeasonNumber,
+                ["episode_number"] = item.EpisodeNumber,
+                ["source"] = "trim_id",
+                ["source_id"] = trimId
+            });
+        }
+        return new JsonObject { ["media_items"] = array };
+    }
+
+    /// <summary>
+    /// 「管理剧集」批量删除（官方 <c>jG</c> → <c>DELETE item/media/batch</c>）：
+    /// <c>{delete_file, media_guids}</c>；<c>delete_file=1</c> 是「移出并删除文件」，<c>0</c> 是「仅移出」。
+    /// </summary>
+    public static JsonObject BatchDeleteMedia(bool deleteFile, IEnumerable<string> mediaGuids)
+    {
+        var array = new JsonArray();
+        foreach (var guid in mediaGuids.Where(guid => guid.Length > 0).Distinct(StringComparer.Ordinal))
+            array.Add(guid);
+        return new JsonObject
+        {
+            ["delete_file"] = deleteFile ? 1 : 0,
+            ["media_guids"] = array
+        };
+    }
+
+    /// <summary>人物刷新元数据（官方 <c>bq</c> 的 Person 分支 → <c>POST person/refresh</c>）。</summary>
+    public static JsonObject PersonRefresh(string guid, int mode) => new()
+    {
+        ["guid"] = guid,
+        ["refresh_mode"] = mode
+    };
+
+    /// <summary>人物编辑表单的读取正文（官方 <c>ZW</c> → <c>POST person/getEditDetail {guid}</c>）。</summary>
+    public static JsonObject PersonEditDetail(string guid) => new() { ["guid"] = guid };
 
     /// <summary>
     /// 手动匹配提交的那一份。剧／季是「一叠文件」，官方前端给它 <c>media_guids: []</c>；
@@ -92,6 +189,41 @@ public static class FnNasItemActions
         EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode => "TV",
         _ => "Movie"
     };
+
+    /// <summary>
+    /// 文件视图单文件手动匹配（官方 0.9.8 <c>mW</c>）：正文点名这一个文件的 <c>media_guids</c>；
+    /// 剧集类型才附季/集号与 <c>scrap_tv_type</c>（<c>kG</c> 的取值规则）。
+    /// </summary>
+    public static JsonObject FileRescrap(string itemGuid, FnNasScrapResult result, string mediaGuid,
+        int? seasonNumber = null, int? episodeNumber = null)
+    {
+        var array = new JsonArray();
+        if (mediaGuid.Length > 0) array.Add(mediaGuid);
+        var body = new JsonObject
+        {
+            ["item_guid"] = itemGuid,
+            ["source"] = result.Source,
+            ["source_id"] = result.SourceId,
+            ["type"] = result.Type,
+            ["media_guids"] = array
+        };
+        if (result.Type == "TV")
+        {
+            // 官方 DG/OG：集号空或非正 → -1；季号空且集号已知 → 归第 1 季。
+            var episode = episodeNumber is > 0 ? episodeNumber.Value : -1;
+            var season = seasonNumber is > 0 ? seasonNumber.Value : (episode != -1 ? 1 : -1);
+            body["season_number"] = season;
+            body["episode_number"] = episode;
+            body["scrap_tv_type"] = ScrapTvType(season, episode);
+        }
+        return body;
+    }
+
+    /// <summary>官方 <c>kG(e,t)</c>：季未知（-1）与集未知（-1）的四种组合。</summary>
+    public static string ScrapTvType(int seasonNumber, int episodeNumber) =>
+        seasonNumber == -1
+            ? (episodeNumber == -1 ? "MultiSeasonMultiEpisode" : "MultiEpisode")
+            : (episodeNumber == -1 ? "MultiEpisode" : "SingleEpisode");
 
     private static JsonArray MediaGuids(EmbyItem item, IReadOnlyList<FnNasVersion> files)
     {

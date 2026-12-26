@@ -1,6 +1,8 @@
 # 侧边栏媒体库预览回归测试
 
-构建时读取当前工作树完整的 `ShellPage.LibraryPreview.cs`，只将单调时钟读取替换为可控时间；`PosterHoverDwell.cs` 直接源码链接。预览的事件处理、计时器接线、候选/显示归属、查询与图片返回检查、原生按钮创建、点击处理和释放均执行生产代码。
+媒体卡和订阅卡悬停直接编译生产 `CoverHoverSession`、`PosterHoverDwell` 和 `HoverScrollGate`。`HoverScrollTests` 用内存宿主控制时钟、坐标与资料返回顺序，验证四颗按钮、滚动、按压、其他浮层和换卡对打开请求的影响。滚动祖先、离窗观察和可见按钮命中另由生产 `WinUiCoverHoverHost`、`PreviewScrollWatch`、`HoverWatch` 与模拟的 WinUI 控件和物理光标读数共同验证。卡片本身的接线由 `Momoka.PageContractTests` 检查。
+
+侧栏预览仍在构建时读取当前工作树完整的 `ShellPage.LibraryPreview.cs`，只将单调时钟读取替换为可控时间；`PosterHoverDwell.cs` 直接源码链接。预览的事件处理、计时器接线、候选/显示归属、查询与图片返回检查、原生按钮创建、点击处理和释放均执行生产代码。
 
 同时按唯一的首尾标记原样提取 `ShellNavigationProbe.Sidebar.cs` 中新增的封面按钮语义检查段，标记缺失或歧义立即让构建失败。检查正向路径及按钮数量、名称、定位句柄、条目身份和 Invoke 模式反例；惰性的按钮自动化边界不证明实际 UIA 模式存在。
 

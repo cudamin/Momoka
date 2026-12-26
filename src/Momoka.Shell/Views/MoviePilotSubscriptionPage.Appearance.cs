@@ -24,7 +24,7 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void PrepareActionAppearance()
     {
-        foreach (var button in DetailActions.Children.OfType<Button>().Append(MoreActions))
+        foreach (var button in DetailActions.Children.OfType<Button>().Prepend(SearchSubscription).Prepend(PlayMediaLibraryItem))
             _actionBackgrounds.Add(ControlBackgroundBrushes.ForDetail(button, lightSurface: true));
         ApplyMaterialAppearance();
     }
@@ -87,17 +87,55 @@ public sealed partial class MoviePilotSubscriptionPage
             DetailBackdropScrim.Background = _backdropFill;
         }
 
-        var controlTint = contrast ? tint : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ui));
-        // 2026-12-21 沉浸模式退役：按钮与闭合选择框常规走商店固定面色（与详情页同一条规矩），高对比度仍走系统实色。
-        var simple = !contrast;
+        ApplyActionAppearance();
+    }
+
+    private bool PrimaryAction(Control button) => button == PlayMediaLibraryItem
+        || button == SearchSubscription && PlayMediaLibraryItem.Visibility != Visibility.Visible;
+
+    private MenuFlyout? _activeActionMenu;
+    private Button? _activeMenuButton;
+
+    private void WatchActionMenu(Button anchor, MenuFlyout menu)
+    {
+        menu.Opening += (_, _) =>
+        {
+            _activeActionMenu = menu;
+            _activeMenuButton = anchor;
+            ApplyActionAppearance();
+        };
+        menu.Closed += (_, _) =>
+        {
+            // 另一颗按钮可能已展开，旧菜单的退场不能清除新入口的反馈。
+            if (!ReferenceEquals(menu, _activeActionMenu)) return;
+            _activeActionMenu = null;
+            _activeMenuButton = null;
+            ApplyActionAppearance();
+        };
+    }
+
+    private void ApplyActionAppearance()
+    {
+        // 同一颗搜索键和弹层留在原树里，播放匹配结果只改变主次关系。
+        var play = PlayMediaLibraryItem.Visibility == Visibility.Visible;
+        Grid.SetColumn(ManagementBar, play ? 1 : 2);
+        Grid.SetColumnSpan(ManagementBar, play ? 2 : 1);
+        SearchSubscription.Margin = play ? default : PlayMediaLibraryItem.Margin;
+        SearchSubscription.CornerRadius = play ? MoreActions.CornerRadius : PlayMediaLibraryItem.CornerRadius;
+        var contrast = _accessibility.HighContrast;
+        var controlTint = contrast ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
+            : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, _appearanceSettings));
         foreach (var brushes in _actionBackgrounds)
         {
-            if (simple)
+            if (contrast) brushes.Apply(100, tint: controlTint);
+            else if (PrimaryAction(brushes.Control)) brushes.ApplyAccentSurface();
+            else
             {
+                // 整组一层固定面，菜单展开期间保持对应按钮的悬停反馈。
                 brushes.ApplyFixedSurface();
-                continue;
+                if (brushes.Control.Background is AcrylicBrush rest)
+                    rest.Opacity = brushes.Control == _activeMenuButton ? ControlBackgroundBrushes.FixedHover : 0;
             }
-            brushes.Apply(100, tint: controlTint);
         }
         RefreshActionInk();
     }
@@ -114,10 +152,8 @@ public sealed partial class MoviePilotSubscriptionPage
         var foreground = _accessibility.HighContrast
             ? _systemAppearance.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground) : (Color?)null;
         foreach (var brushes in _actionBackgrounds)
-        {
-            var reading = ThemeHost.Current.Colors.Window;
-            brushes.ApplyForeground(reading, !_systemAppearance.AdvancedEffectsEnabled, foreground);
-        }
+            brushes.ApplyDefaultForeground(foreground ?? BrushColor(PrimaryAction(brushes.Control)
+                ? "EgTextOnAccentBrush" : "EgTextBrush"));
     }
 
     private readonly SolidColorBrush _sheetBrush = new();
@@ -158,6 +194,7 @@ public sealed partial class MoviePilotSubscriptionPage
         PaintBackdropFade();
         _sheetBrush.Color = Microsoft.UI.Colors.Transparent;
         ApplyMaterialAppearance();
+        SubscribeHeart.Foreground = SubscribeBrush(MediaViewModel.IsFullySubscribed, MediaViewModel.SeasonsVisibility);
         ApplyPlainMica();
     }
 
@@ -168,12 +205,16 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void OnShowcaseChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MoviePilotMediaViewModel.BackdropPending)) UpdateOverviewWidth();
         if (args.PropertyName is nameof(MoviePilotMediaViewModel.Backdrop)
             or nameof(MoviePilotMediaViewModel.PageWidth) or nameof(MoviePilotMediaViewModel.BackdropRatio)
             or nameof(MoviePilotMediaViewModel.HeroBandHeight) or nameof(MoviePilotMediaViewModel.BackdropPixels))
             PaintStoreBackdrop();
         if (args.PropertyName is nameof(MoviePilotMediaViewModel.TrailerSubject))
+        {
+            CloseTrailerMenu();
             UpdateStoreTrailer();
+        }
     }
 
     private void ApplyPlainMica()

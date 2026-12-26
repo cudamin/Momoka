@@ -43,9 +43,9 @@ internal static partial class SettingsTests
         {
             Test($"迁移：schema{schema}空播放节保留其他设置与主文件", () =>
             {
-                var directory = Directory.CreateTempSubdirectory("momoka-review-null-playback").FullName;
-                try
+                using (var temp = new FixtureDirectory())
                 {
+                    var directory = temp.FullName;
                     var paths = new AppPaths(directory);
                     var json = "{\"SchemaVersion\":" + schema
                         + ",\"Playback\":null,\"DeviceId\":\"review-device\",\"Ui\":{\"Theme\":\"midnight\"}}";
@@ -57,7 +57,6 @@ internal static partial class SettingsTests
                     Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
                     Assert.Equal(0, Directory.GetFiles(directory, "*corrupt*").Length);
                 }
-                finally { Directory.Delete(directory, recursive: true); }
             });
         }
     }

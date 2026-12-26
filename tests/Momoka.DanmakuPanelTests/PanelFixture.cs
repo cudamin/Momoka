@@ -16,8 +16,7 @@ namespace Momoka.Tests;
 /// </summary>
 internal sealed class PanelFixture : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(),
-        "momoka-danmaku-panel-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly FixtureDirectory _temp = new();
 
     public DateTimeOffset Now { get; set; } = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
     public AppSettings Settings { get; } = new();
@@ -77,7 +76,7 @@ internal sealed class PanelFixture : IDisposable
             ActiveFileGeneration = 1,
             Revision = 1
         };
-        Client = new DandanPlayClient(Settings, Path.Combine(_root, "cache"), Transport, () => Now, Credentials);
+        Client = new DandanPlayClient(Settings, Path.Combine(_temp.FullName, "cache"), Transport, () => Now, Credentials);
         Transport.Handler = (request, _) => Task.FromResult(DefaultResponse(request));
         Session = new DanmakuSession(Client, Settings, Host);
         Host.Attach(Session);
@@ -181,12 +180,7 @@ internal sealed class PanelFixture : IDisposable
     {
         Session.Dispose();
         Client.Dispose();
-        try
-        {
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        _temp.Dispose();
     }
 }
 

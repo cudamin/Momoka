@@ -3,11 +3,10 @@ param([string]$OutputDirectory)
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root ('artifacts/regression-runner-tests/' + [guid]::NewGuid().ToString('N')) }
-$output = [IO.Path]::GetFullPath($OutputDirectory)
-if (-not $output.StartsWith((Join-Path $root 'artifacts') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-    (Test-Path -LiteralPath $output)) { throw '测试输出只能使用本树 artifacts 下的新目录。' }
-$fixture = Join-Path $output 'anonymous repository'
+. (Join-Path $PSScriptRoot 'regression-output.ps1')
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root ('artifacts/regression-runner-tests/' + [IO.Path]::GetRandomFileName()) }
+$output = New-RegressionOutput $root $OutputDirectory
+$fixture = Join-Path $output 'test repo'
 [IO.Directory]::CreateDirectory((Join-Path $fixture 'tools')) | Out-Null
 [IO.Directory]::CreateDirectory((Join-Path $fixture 'packages')) | Out-Null
 $utf8 = [Text.UTF8Encoding]::new($false)
@@ -18,6 +17,8 @@ function Write-Fixture([string]$Relative, [string]$Text) {
     [IO.File]::WriteAllText($path, $Text, $encoding)
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'run-regressions.ps1') -Destination (Join-Path $fixture 'tools/run-regressions.ps1')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'regression-output.ps1') -Destination (Join-Path $fixture 'tools')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Destination (Join-Path $fixture 'tools')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Destination (Join-Path $fixture 'tools/regression-suites.json')
 Copy-Item -LiteralPath (Join-Path $root 'global.json') -Destination (Join-Path $fixture 'global.json')
 # External suites run their own wrapper; this anonymous stand-in proves the runner forwards the
@@ -58,6 +59,32 @@ if ($command -eq 'build') {
     Write-Output '0 个错误'
 }
 if ($command -eq 'run') {
+    if ($mode -like 'fixtures-*') {
+        $batch = [IO.Path]::GetFullPath($args[-1])
+        if ($mode -eq 'fixtures-blocked') {
+            [IO.File]::WriteAllText($batch, 'keep')
+            Write-Output 'TOTAL 2; PASS 2; FAIL 0; SKIP 0'
+            exit 0
+        }
+        $names = @('0029e22e0d2f4e4ead8ccd525428adfc')
+        if ($args[2] -like '*AtomicFileWriteTests.csproj') {
+            if ($args[-2] -ne '--evidence-directory') { throw '原子写入必须显式指定本轮证据目录。' }
+            [IO.Directory]::CreateDirectory($batch) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $batch 'result.json'), '{}')
+            $names = @('anonymous-fixtures', 'd', 'n')
+        } elseif ($args[2] -like '*DanmakuPerformanceTests.csproj') {
+            [IO.Directory]::CreateDirectory($batch) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $batch 'cache-measurements.json'), '{}')
+            $names += @(('cache-' + $names[0]), 'handoff-success', 'motion-probe-success')
+        }
+        foreach ($name in $names) {
+            $target = Join-Path $batch $name
+            [IO.Directory]::CreateDirectory($target) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $target 'sample.bin'), 'anonymous')
+        }
+        if ($mode -eq 'fixtures-failed') { exit 17 }
+        if ($mode -eq 'fixtures-skip') { Write-Output 'TOTAL 2; PASS 1; FAIL 0; SKIP 1'; exit 0 }
+    }
     if ($mode -in @('stderr-ok', 'stderr-fail')) { [Console]::Error.WriteLine('synthetic expected native stderr') }
     if ($mode -eq 'stderr-fail') { exit 17 }
     if ($mode -eq 'skip') { Write-Output '共 2 项，通过 1，失败 0，跳过 1'; exit 0 }
@@ -145,10 +172,48 @@ function Invoke-Case([string]$Name, [string]$Mode, [string[]]$Selection, [int]$E
                 $report.suites[0].error.Contains('退出码 17')) 'stderr 失败未取得真实退出码17。'
         }
     }
+    if ($Mode -eq 'fixtures-blocked') {
+        Check ($report.suites[0].status -eq 'incomplete' -and $report.suites[0].phase -eq 'cleanup' -and
+            $report.suites[0].error.Contains('普通目录')) '清理受阻必须记录原因并退出非零。'
+        Check ([IO.File]::ReadAllText((Join-Path $evidence "$settings/fixtures")) -eq 'keep') '不应删除同名文件。'
+        Check (Test-Path -LiteralPath (Join-Path $evidence "$settings/run.log")) '清理受阻时丢失运行日志。'
+    } elseif ($Mode -like 'fixtures-*') {
+        Assert-FixtureResults $evidence $report ($ExpectedExit -eq 0)
+    }
     $cases.Add([pscustomobject]@{ name = $Name; exit = $exitCode; commands = $commands; passed = $true })
     Write-Output "通过 $Name"
 }
 
+$atomic = 'Momoka.AtomicFileWriteTests'
+$settings = 'Momoka.SettingsPersistenceTests'
+$danmaku = 'Momoka.DanmakuPerformanceTests'
+function Assert-FixtureResults($Run, $Report, [bool]$Passed) {
+    $atomicRun = $Report.suites[0].atomicOutput
+    $dynamic = Join-Path $Run "$danmaku/dynamic"
+    $id = '0029e22e0d2f4e4ead8ccd525428adfc'
+    foreach ($path in @("$atomicRun/anonymous-fixtures", "$atomicRun/d", "$atomicRun/n", "$Run/$settings/fixtures", "$dynamic/$id", "$dynamic/cache-$id")) {
+        if ($Passed) { Check (-not (Test-Path -LiteralPath $path)) "通过后仍残留临时目录 $path，请检查 Clear-PassedFixtures。" }
+        else {
+            $sample = if ($path -like '*/fixtures') { "$path/$id/sample.bin" } else { "$path/sample.bin" }
+            Check (Test-Path -LiteralPath $sample) "失败或跳过时丢失现场 $path"
+        }
+    }
+    foreach ($file in @("$atomicRun/result.json", "$dynamic/cache-measurements.json", "$dynamic/handoff-success/sample.bin",
+        "$dynamic/motion-probe-success/sample.bin", "$Run/$settings/run.log", "$fixture/tests/$atomic/outputs/previous/anonymous-fixtures/keep.bin")) {
+        Check (Test-Path -LiteralPath $file) "丢失报告或旧批次 $file"
+    }
+}
+Write-Fixture "tests/$atomic/outputs/previous/anonymous-fixtures/keep.bin" 'previous'
+foreach ($mode in 'fixtures-failed', 'fixtures-skip', 'fixtures-ok') {
+    $code = if ($mode -eq 'fixtures-ok') { 0 } else { 1 }
+    Invoke-Case $mode $mode @('-Suite', "$atomic,$settings,$danmaku") $code (@('--version') + @('restore','build','run') * 3)
+}
+foreach ($mode in 'fixtures-failed', 'fixtures-skip') {
+    $run = Join-Path $fixture "artifacts/$mode"
+    Assert-FixtureResults $run (Get-Content -LiteralPath "$run/summary.json" -Raw -Encoding UTF8 | ConvertFrom-Json) $false
+}
+Invoke-Case 'fixtures-blocked' 'fixtures-blocked' @('-Suite', $settings) 1 @('--version', 'restore', 'build', 'run')
+Invoke-Case 'same-suite' 'ok' @('-Suite', "$suite,$($suite.ToLowerInvariant())") 0 @('--version', 'restore', 'build', 'run')
 Invoke-Case 'list' 'ok' @('-List') 0 @()
 Invoke-Case 'default-list' 'ok' @() 0 @()
 Invoke-Case 'success' 'ok' @('-Suite', $suite) 0 @('--version', 'restore', 'build', 'run')
@@ -288,5 +353,13 @@ Invoke-Case 'manifest-incomplete' 'ok' @('-Suite', $suite) 1 @()
 & $hostExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-regressions.ps1') -List *> (Join-Path $output 'actual-manifest.log')
 Check ($LASTEXITCODE -eq 0) '实际仓库的顶层测试项目必须全部登记。'
 $cases.Add([pscustomobject]@{ name = 'actual-manifest-complete'; exit = 0; passed = $true })
+foreach ($file in 'CLAUDE.md', 'tools/README.Regressions.md', 'docs/开发与验证.md') {
+    Check ([bool](Select-String -LiteralPath (Join-Path $root $file) -Encoding UTF8 -Pattern '匿名目录.*test-run-regressions\.ps1')) "请在 $file 标明匿名目录清理的验证入口 test-run-regressions.ps1。"
+}
+Check ([bool](Select-String -LiteralPath (Join-Path $root '.github/workflows/windows-ci.yml') -Pattern '^\s+run: \.\\tools\\test-run-regressions\.ps1\s*$')) 'Windows CI 须运行 tools/test-run-regressions.ps1。'
+$cases.Add([pscustomobject]@{ name = 'runner-policy-entrypoints'; passed = $true })
+Remove-RegressionFixture $output $fixture
+Check (-not (Test-Path -LiteralPath $fixture)) '入口自测成功后仍残留匿名仓库。'
+$cases.Add([pscustomobject]@{ name = 'runner-fixture-cleanup'; passed = $true })
 [IO.File]::WriteAllText((Join-Path $output 'results.json'), ($cases.ToArray() | ConvertTo-Json -Depth 5) + "`n", $utf8)
 Write-Output "共 $($cases.Count) 项，通过 $($cases.Count)，失败 0，跳过 0。匿名脚本边界，不执行 .NET 或生产测试；证据 $output"

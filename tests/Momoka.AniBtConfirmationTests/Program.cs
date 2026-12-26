@@ -148,24 +148,34 @@ internal static class Program
             Assert.True(await CaptureAsync(() => f.SubmitActualAsync(prepared!)) is MoviePilotOperationBlockedException);
             Assert.Equal(1, f.Handler.ApplyCount);
         });
-        AsyncCase("R039 实际 Core history准备0write，确认使用同一sealed preview", async _ =>
+        foreach (var changedTarget in new[] { false, true })
         {
-            using var f = new AnonymousFixture(1);
-            var prepared = await f.PrepareActualAsync();
-            f.AssertZeroWrites();
-            Assert.Equal(1, f.Handler.Previews);
-            Assert.True(prepared is not null);
-            f.Handler.PreviewSuffix = "server-later";
-            var result = await f.SubmitActualAsync(prepared!);
-            Assert.Equal(1, f.Handler.TransferWrites);
-            Assert.Equal(1, f.Handler.Previews, "正式提交不可重新预览替换已确认目标");
-            var previews = f.Handler.Requests.Where(request => request.Path.Contains("transfer/manual?", StringComparison.Ordinal)).ToArray();
-            using var preview = JsonDocument.Parse(previews[0].Body);
-            using var write = JsonDocument.Parse(previews[1].Body);
-            foreach (var property in preview.RootElement.EnumerateObject().Where(property => property.Name != "preview"))
-                Assert.True(JsonElement.DeepEquals(property.Value, write.RootElement.GetProperty(property.Name)), "实际write必须沿用preview的请求：" + property.Name);
-            Assert.True(result.Single().Success);
-        });
+            var expected = changedTarget ? "回执目标变化时提示核对，不重试或重扫" : "回执目标一致时确认成功";
+            AsyncCase("R039 AniBT 只提交已确认的预览，" + expected, async _ =>
+            {
+                using var f = new AnonymousFixture(1);
+                var prepared = await f.PrepareActualAsync();
+                f.AssertZeroWrites();
+                Assert.Equal(1, f.Handler.Previews);
+                Assert.NotNull(prepared);
+                if (changedTarget) f.Handler.PreviewSuffix = "server-later";
+
+                var result = (await f.SubmitActualAsync(prepared!)).Single();
+
+                Assert.Equal(1, f.Handler.TransferWrites);
+                Assert.Equal(1, f.Handler.Previews, "正式提交不可重新预览替换已确认目标");
+                var calls = f.Handler.Requests.Where(request => request.Path.Contains("transfer/manual?", StringComparison.Ordinal)).ToArray();
+                using var preview = JsonDocument.Parse(calls[0].Body);
+                using var write = JsonDocument.Parse(calls[1].Body);
+                foreach (var property in preview.RootElement.EnumerateObject().Where(property => property.Name != "preview"))
+                    Assert.True(JsonElement.DeepEquals(property.Value, write.RootElement.GetProperty(property.Name)), property.Name);
+                Assert.Equal(!changedTarget, result.Success);
+                if (!changedTarget) return;
+                Assert.Contains("待核对", result.DisplayMessage);
+                Assert.Contains("勿重复提交", result.Message);
+                Assert.False(f.Handler.Requests.Any(request => request.Path.Contains("Library/Refresh", StringComparison.Ordinal)));
+            });
+        }
         AsyncCase("R039 实际 Core failed预览整批0write", async _ =>
         {
             using var f = new AnonymousFixture(2);
@@ -309,10 +319,30 @@ internal static class Program
             f.Handler.ChangedHistoryIndex = 1;
             var error = await CaptureAsync(() => f.SubmitActualAsync(prepared!));
             Assert.True(error is MoviePilotTransferBlockedException);
+            Assert.Equal("原整理记录已经改变，请重新查找记录和预览；本批次没有提交", error!.Message);
             f.AssertZeroWrites();
             f.Handler.ChangedHistoryIndex = -1;
             Assert.True(await CaptureAsync(() => f.SubmitActualAsync(prepared!)) is MoviePilotOperationBlockedException);
             f.AssertZeroWrites();
+        });
+        AsyncCase("AniBT 原整理记录复核：首项写入后第二项才变化，保留首项回执并停止第二项", async _ =>
+        {
+            using var f = new AnonymousFixture(2);
+            var prepared = await f.PrepareActualAsync();
+            f.AssertZeroWrites();
+            f.Handler.OnRequest = request =>
+            {
+                if (request.Write && request.Path.Contains("transfer/manual?", StringComparison.Ordinal))
+                    f.Handler.ChangedHistoryIndex = 1;
+            };
+
+            var results = await f.SubmitActualAsync(prepared!);
+
+            Assert.True(results[0].Success);
+            Assert.False(results[1].Success);
+            Assert.Equal("原整理记录已经改变，请重新查找记录和预览", results[1].Message);
+            Assert.Equal(1, f.Handler.TransferWrites);
+            Assert.Equal(0, f.Handler.Unexpected);
         });
         AsyncCase("R039 mixed确认核验读取失败阻止全部write", async _ =>
         {

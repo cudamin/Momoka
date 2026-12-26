@@ -37,6 +37,12 @@
 
 同一专项输出多份可识别汇总时逐份校验。`counts` 记录首份有问题的汇总或最后一份正常汇总，保留各份原始日志以供核对。
 
+每个专项退出成功且用例汇总全部通过后，统一入口只清理本批指定的匿名目录。用 `tools/test-run-regressions.ps1` 验证清理范围和失败保护。
+
+- 原子写入的 `summary.json` 在对应专项的 `atomicOutput` 字段记录本次 `outputs/run-*` 路径。清理 `anonymous-fixtures` 和设备路径样本 `d`、`n`，保留结果、检查点和运行记录。
+- 设置持久化清理 `fixtures`。弹幕性能仅清理 `dynamic` 下以随机标识命名的测试数据和缓存，保留测量结果、交接和运动探针回执。
+- 失败、跳过或计数不完整的专项保留现场。清理受阻时对应专项记为 `cleanup` 阶段的 `incomplete`，脚本退出非零。独立运行测试项目和历史批次不受影响。
+
 脚本自身的匿名端点测试：
 
 ```powershell
@@ -44,4 +50,4 @@
 & ./tools/check-scripts.ps1 -Path @('./tools/run-regressions.ps1', './tools/test-run-regressions.ps1')
 ```
 
-自测复制真实 runner/manifest 到本树 artifacts 下的匿名 Git 目录，使用假 SDK 端点，不编译或运行产品。覆盖默认/List 零调用、成功、restore/build/run 失败停止次序、跳过、零项、缺少汇总、计数不符、现有文本和 JSON 汇总格式、包装器独立证据、外部 deferred 与 -IncludeExternal 实跑、SDK rollForward 接受/拒绝、wrapper 成败、混合未知选择零构建、多套 Shell 依赖只编一次、`-ExcludeSuite` 的跳过/未知/全排除拒绝，以及遗漏新项目即拒绝。NaturalContinuationCaller 的目录回归原样执行其真实 wrapper 预检前缀，只替换后续构建端点；核对默认证据实际位于 `artifacts/r046-caller`，不放宽原守卫。日志和匿名目录保留，不递归清理用户文件。
+自测复制真实 runner/manifest 到本树 artifacts 下的匿名 Git 目录，使用假 SDK 端点，不编译或运行产品。覆盖默认/List 零调用、成功、restore/build/run 失败停止次序、跳过、零项、缺少汇总、计数不符、现有文本和 JSON 汇总格式、包装器独立证据、外部 deferred 与 -IncludeExternal 实跑、SDK rollForward 接受/拒绝、wrapper 成败、混合未知选择零构建、多套 Shell 依赖只编一次、`-ExcludeSuite` 的跳过/未知/全排除拒绝，以及遗漏新项目即拒绝。NaturalContinuationCaller 的目录回归原样执行其真实 wrapper 预检前缀，只替换后续构建端点；核对默认证据实际位于 `artifacts/r046-caller`，不放宽原守卫。自测全部通过后清理本轮匿名 Git 仓库，保留每项日志和 results.json。自测失败时保留现场。

@@ -106,14 +106,15 @@ internal static class PlayerInteractionTests
             Assert.DoesNotContain("foreach (var view in Enum.GetValues<LibraryView>())", text);
             Assert.Equal(7, Momoka.Emby.LibraryDisplayCatalog.EmbyViews.Count);
         });
-        TestHarness.Test("跳过键位：退出和提示走可重绑目录，预览接线先于焦点控件", () =>
+        TestHarness.Test("播放器键位：退出和两类提示走可重绑目录，预览接线先于焦点控件", () =>
         {
             var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
             var code = File.ReadAllText(Path.Combine(views, "PlayerPage.Input.cs"))
                 + "\n" + File.ReadAllText(Path.Combine(views, "PlayerPage.InputRecovery.cs"));
 
-            Assert.Contains("ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered)", code);
+            Assert.Contains("ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered, NoticeShown)", code);
             Assert.Contains("[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop", code);
+            Assert.Contains("[ShortcutCatalog.DismissNotice] = () => _shell?.DismissNotice()", code);
             Assert.Contains("[ShortcutCatalog.DismissSkip] = () => ViewModel.DismissSkip()", code);
             Assert.Contains("[ShortcutCatalog.TakeSkip] = () => ViewModel.TakeSkip()", code);
             Assert.DoesNotContain("fixedFallback", code);
@@ -125,6 +126,9 @@ internal static class PlayerInteractionTests
             Assert.Contains("PreviewKeyDown += OnPreviewShortcut;", page);
             Assert.Contains("PreviewKeyUp += OnPreviewShortcutKeyUp;", page);
             Assert.DoesNotContain("AddHandler(KeyDownEvent", page);
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.xaml.cs"));
+            Assert.Contains("Toast.PreviewKeyDown += Player.OnPreviewShortcut;", shell);
+            Assert.Contains("Toast.PreviewKeyUp += Player.OnPreviewShortcutKeyUp;", shell);
 
             // 焦点掉出 XAML 岛时，钩子需转发按下和松开。未绑定的按键也要能取消待定修饰键。
             var host = File.ReadAllText(Path.Combine(
@@ -263,14 +267,16 @@ internal static class PlayerInteractionTests
         TestHarness.Test("独占快捷键：默认动作完整且清除旧键与新增键同时下发", () =>
         {
             var defaults = VideoWindowShortcuts.Bindings(new Dictionary<string, string>());
-            Assert.Equal(ShortcutCatalog.Actions.Count, defaults.Count);
-            Assert.True(ShortcutCatalog.Actions.Where(action => !ShortcutCatalog.IsSkipPrompt(action.Id))
+            var nativeActions = ShortcutCatalog.Actions.Where(action => action.Id != ShortcutCatalog.DismissNotice).ToArray();
+            Assert.Equal(nativeActions.Length, defaults.Count);
+            Assert.True(nativeActions.Where(action => !ShortcutCatalog.IsSkipPrompt(action.Id))
                 .All(action => defaults.Values.Contains(action.Id)));
             Assert.Equal("", defaults["ENTER"]);
             Assert.Equal("", defaults["DEL"]);
             Assert.Equal(ShortcutCatalog.ExitPlayback, defaults["ESC"]);
             var offered = VideoWindowShortcuts.Bindings(new Dictionary<string, string>(), skipOffered: true);
-            Assert.True(ShortcutCatalog.Actions.All(action => offered.Values.Contains(action.Id)));
+            Assert.True(nativeActions.All(action => offered.Values.Contains(action.Id)));
+            Assert.False(offered.Values.Contains(ShortcutCatalog.DismissNotice));
             Assert.Equal(ShortcutCatalog.TakeSkip, offered["KP_ENTER"]);
             var changed = VideoWindowShortcuts.Bindings(new Dictionary<string, string>
             {

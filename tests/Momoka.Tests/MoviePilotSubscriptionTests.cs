@@ -51,6 +51,36 @@ internal static class MoviePilotSubscriptionTests
             Assert.Equal("DELETE", transport.Only("subscribe/history/12").Method);
         });
 
+        Test("MoviePilot 写入防重：同号历史、订阅墙和当前订阅分别处理，核对不重发", () =>
+        {
+            const string history = "subscribe/history/12";
+            const string wall = "subscribe/refresh?type=";
+            const string status = "subscribe/status/12";
+            using var transport = Transport()
+                .Answer(history, """{"success":true,"data":{"status":"deleted"}}""")
+                .Answer(wall, """{"success":true}""")
+                .Sequence(status, (HttpStatusCode.OK, """{"success":false}"""), (HttpStatusCode.OK, """{"success":true}"""));
+            using var service = Service(transport);
+            var item = Read(service);
+            void Pause() => service.ManageSubscriptionAsync(item, MoviePilotSubscriptionAction.Pause, default).GetAwaiter().GetResult();
+            Assert.Throws<MoviePilotOperationUncertainException>(Pause);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                service.DeleteSubscriptionHistoryAsync(item, default).GetAwaiter().GetResult();
+                service.RefreshSubscriptionsAsync(true, default).GetAwaiter().GetResult();
+                Assert.Throws<MoviePilotOperationBlockedException>(Pause);
+            }
+            Assert.Equal(2, transport.Count(history));
+            Assert.Equal(2, transport.Count(wall));
+            Assert.Equal(1, transport.Count(status));
+            var before = transport.Total;
+            service.ConfirmSubscriptionReviewed(item);
+            Assert.Equal(before, transport.Total);
+            Pause();
+            Assert.Equal(2, transport.Count(status));
+            Assert.False(service.SubscriptionNeedsReview(item));
+        });
+
         Test("MoviePilot 订阅封面：更新相对时间与缺失值", () =>
         {
             var now = DateTimeOffset.Parse("2026-11-09T12:00:00+08:00");
@@ -148,6 +178,56 @@ internal static class MoviePilotSubscriptionTests
             Assert.Equal("已下载 · 待入库", files.Episodes[1].Status); Assert.Equal("缺集", files.Episodes[3].Status);
             Assert.Equal("https://art.invalid/episode-1.jpg", files.Episodes[0].ArtworkUrl);
             Assert.Contains("item-3", files.Episodes[2].Files);
+        });
+        Test("MoviePilot 文件统计：按集计数，入库优先，未入库含待入库和补齐的缺集", () =>
+        {
+            var response = "{\"subscribe\":" + Series + """
+                ,"episodes":{
+                "1":{"library":"/library/01.mkv","download":"/downloads/01.mkv"},
+                "2":{"download":[{"file_path":"/downloads/02.mkv"},{"file_path":"/downloads/02-alt.mkv"}]},
+                "3":{"library":[{"server":"测试库","itemid":"item-3"}]},
+                "5":{"library":"/library/outside.mkv"}}}
+                """;
+            using var transport = Transport().Answer("subscribe/files/12", response);
+            using var service = Service(transport);
+            var files = service.SubscriptionFilesAsync(Read(service), CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.Equal("GET", transport.Only("subscribe/files/12").Method);
+            Assert.Equal("1:已入库|2:已下载 · 待入库|3:已入库|4:缺集",
+                string.Join("|", files.Episodes.Select(episode => $"{episode.Number}:{episode.Status}")));
+            var counts = files.GetCounts();
+            Assert.Equal(2, counts.InLibrary);
+            Assert.Equal(1, counts.Pending);
+            Assert.Equal(1, counts.Missing);
+            Assert.Equal("部分入库", counts.Badge(isSeries: true));
+            Assert.Equal(2, files.LibraryCount);
+            Assert.Equal(2, files.MissingCount);
+            Assert.Equal("已入库 2 / 4 项 · 未入库 2 项", files.Summary);
+
+            var subset = files with { Episodes = [files.Episodes[1]] };
+            Assert.Equal("已入库 0 / 1 项 · 未入库 1 项", subset.Summary);
+            Assert.Equal(1, subset.GetCounts().Pending);
+            Assert.Equal(0, subset.GetCounts().Missing);
+        });
+        Test("MoviePilot 文件统计：仅有下载时电影显示待入库，整季显示未入库，缺少零号记录时电影状态未知", () =>
+        {
+            var movie = MoviePilotSubscription.Parse(Json(Series.Replace("电视剧", "电影")))!;
+            static MoviePilotSubscriptionFiles ParseFiles(MoviePilotSubscription subscription, string episodes) =>
+                MoviePilotSubscriptionFiles.Parse(Json("{\"subscribe\":" + subscription.Data.GetRawText()
+                    + ",\"episodes\":" + episodes + "}"), subscription);
+            var film = ParseFiles(movie, """{"0":{"download":"pending.mkv"},"1":{"library":"unrelated.mkv"}}""");
+            Assert.Equal("已下载 · 待入库", film.GetCounts().Badge(movie.IsSeries));
+            Assert.Equal(1, film.MissingCount);
+            Assert.Equal(0, film.GetCounts().Missing);
+
+            var season = ParseFiles(Subscription, """{"1":{"download":"pending.mkv"}}""");
+            Assert.Equal("未入库", season.GetCounts().Badge(Subscription.IsSeries));
+            Assert.Equal(4, season.MissingCount);
+            Assert.Equal(3, season.GetCounts().Missing);
+
+            var unknown = ParseFiles(movie, """{"1":{"library":"unrelated.mkv"}}""");
+            Assert.Equal("", unknown.GetCounts().Badge(movie.IsSeries));
+            Assert.Contains("无法判断", unknown.Summary);
         });
         Test("MoviePilot 文件统计：按订阅目标过滤季范围，拒绝错订阅与无统计", () =>
         {

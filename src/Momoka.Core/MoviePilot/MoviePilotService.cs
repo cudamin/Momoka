@@ -33,6 +33,7 @@ public sealed partial class MoviePilotService : IDisposable
         _settings = settings;
         _saveSettings = saveSettings;
         _calendarCache = calendarCache;
+        _writes = new WriteGuard(this);
         _configuration = ReadConfiguration();
         settings.MoviePilot.ConnectionChanged += OnConnectionChanged;
         settings.MoviePilot.AniBtChanged += OnAniBtChanged;
@@ -173,7 +174,7 @@ public sealed partial class MoviePilotService : IDisposable
 
         var identity = RequireResultConnection(media.ConnectionStamp);
         var body = MoviePilotMediaParser.SubscribeBody(media);
-        await WriteAsync(identity, [SubscribeKey(media)], (apiBase, token, client) =>
+        await _writes.SubmitAsync(identity, [SubscribeKey(media)], (apiBase, token, client) =>
             client.PostAsync(apiBase, token, "subscribe/", body, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
 
@@ -339,9 +340,10 @@ public sealed partial class MoviePilotService : IDisposable
                     if (streamed is { } result) return result;
                 }
                 catch (MoviePilotException error) when (!continuation && (subtitle || fallbackOnStreamFailure)
+                    && error.Status != HttpStatusCode.Forbidden
                     && error is not (MoviePilotSearchRejectedException or MoviePilotTokenExpiredException))
                 {
-                    // The resource cookie can be unavailable even when the ordinary API accepts the Bearer session.
+                    // 旧版流连接或解析失败才尝试普通接口。分项权限拒绝不能换接口重试。
                     CheckIdentity(identity, cancellationToken);
                 }
                 guarded.Report(new(null, subtitle ? "正在所选站点搜索字幕…" : "正在所选站点搜索资源…"));
@@ -372,7 +374,7 @@ public sealed partial class MoviePilotService : IDisposable
         CheckAniBtResource(resource);
         var body = MoviePilotMediaParser.DownloadBody(resource, options);
         var path = body.ContainsKey("media_in") ? "download/" : "download/add";
-        await WriteAsync(identity, [DownloadKey(resource)], (apiBase, token, client) =>
+        await _writes.SubmitAsync(identity, [DownloadKey(resource)], (apiBase, token, client) =>
             client.PostDownloadAsync(apiBase, token, path, body, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
 

@@ -24,7 +24,21 @@ namespace Microsoft.UI.Xaml
         public Thickness(double value) : this(value, value, value, value) { }
     }
     public sealed class XamlRoot;
-    public sealed class Style;
+    public sealed class Setter
+    {
+        public Setter() { }
+        public Setter(object? property, object? value) { Property = property; Value = value; }
+        public object? Property { get; set; }
+        public object? Value { get; set; }
+    }
+    public sealed class Style
+    {
+        public Style() { }
+        public Style(Type targetType) { TargetType = targetType; }
+        public Type? TargetType { get; set; }
+        public Style? BasedOn { get; set; }
+        public List<Setter> Setters { get; } = [];
+    }
     public sealed class ResourceDictionary : Dictionary<string, object>
     {
         public Dictionary<string, object> ThemeDictionaries { get; } = [];
@@ -35,7 +49,9 @@ namespace Microsoft.UI.Xaml
         public Dictionary<string, object> Resources { get; } = new()
         {
             ["EgDetailMenuPresenterStyle"] = new Style(),
-            ["EgDialogSurfaceStyle"] = new Style()
+            ["EgDialogSurfaceStyle"] = new Style(),
+            ["EgDialogSecondaryButtonStyle"] = new Style(),
+            ["EgDangerBrush"] = new object()
         };
     }
     public class FrameworkElement
@@ -82,7 +98,11 @@ namespace Microsoft.UI.Xaml.Controls
     public enum ContentDialogResult { None, Primary, Secondary }
     public enum ContentDialogButton { None, Primary, Secondary, Close }
     public sealed class ContentDialogClosedEventArgs : EventArgs;
-    public class ContentControl : FrameworkElement
+    public class Control : FrameworkElement
+    {
+        public static readonly object ForegroundProperty = new();
+    }
+    public class ContentControl : Control
     {
         public object? Content { get; set; }
     }
@@ -104,7 +124,10 @@ namespace Microsoft.UI.Xaml.Controls
         public ElementTheme RequestedTheme { get; set; }
         public object? Title { get; set; }
         public string PrimaryButtonText { get; set; } = "";
+        public string SecondaryButtonText { get; set; } = "";
         public string CloseButtonText { get; set; } = "";
+        public Style? PrimaryButtonStyle { get; set; }
+        public Style? SecondaryButtonStyle { get; set; }
         public ContentDialogButton DefaultButton { get; set; }
         public Task<ContentDialogResult> ShowAsync() => Momoka.Tests.DialogPlan.Current.Show(this);
     }
@@ -179,14 +202,23 @@ namespace Momoka.Shell.Views
     internal static partial class ItemCommands
     {
         internal static ItemCommand NextCommand { get; set; } = ItemCommand.Delete;
+        private static Task FnNasRestartAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
+        private static Task FnNasScanLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw new InvalidOperationException("Fixture rejects unrelated command");
+        private static Task FnNasLibraryPosterAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw new InvalidOperationException("Fixture rejects unrelated command");
         internal static MenuFlyout Show(EmbySession session, IShellActions shell, FrameworkElement owner, CardItem card,
             Windows.Foundation.Point? position, IReadOnlyList<EmbyItem>? siblings = null, Action? changed = null,
             Action<CardItem>? removed = null, Action<CardItem>? watched = null, Style? presenterStyle = null,
-            Action? restart = null, Action? trailer = null)
+            Func<CardItem, Action?>? select = null, bool self = false,
+            Action? restart = null, Action? trailer = null,
+            Action<CardItem>? resumeRemoved = null, Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null)
         {
             Invoke(NextCommand, shell, owner, card, siblings, changed, removed, watched);
             return new MenuFlyout();
         }
+        internal static IReadOnlyList<EmbyItem>? PlayFromHere(Momoka.Tests.DetailVmBridge viewModel, CardItem card) => null;
+        // Plex 分支的菜单执行层不在删除命令夹具里；返回 false 走通用的删除／合集分支。
+        private static bool PlexInvoke(ItemCommand command, IShellActions shell, FrameworkElement owner, CardItem card,
+            EmbySessionScope scope, Action? changed, Action<CardItem>? watched) => false;
     }
     // Only forwards view-model calls to the real VM from the supplied fresh Shell DLL.
     internal sealed partial class DetailPage

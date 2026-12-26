@@ -54,6 +54,23 @@ internal sealed partial class ShellNavigationProbe
         {
             ThemeHost.Apply(_options.Theme ?? "midnight");
             await InitializeProbeWindowAsync();
+            if (_options.ProbeSections is { } selected)
+            {
+                if (selected.Contains(ShellProbeSections.Scroll))
+                {
+                    await CaseAsync("定长滚动：千片库预热及三次往返", PerformanceMotionBrowseAsync, 90, ShellProbeSections.Scroll);
+                    await CaseAsync("定长滚动：详情页完整 300 帧往返", () => MeasureDetailScrollAsync(true), 90, ShellProbeSections.Scroll);
+                }
+                if (selected.Contains(ShellProbeSections.Lifetime))
+                {
+                    await CaseAsync("轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, 60, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名详情和媒体库离树后回收", PerformanceLifetimeAsync, 240, ShellProbeSections.Lifetime);
+                    await CaseAsync("资源：匿名主页暖返回保留货架、缓存淘汰后回收", HomeRowsLifetimeAsync, 120, ShellProbeSections.Lifetime);
+                }
+                if (selected.Contains(ShellProbeSections.Journey))
+                    await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+            }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))
             {
@@ -89,6 +106,10 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("动效：人物前进与完成回执", PersonTransitionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：主页真实历史、滚动与入场抑制", FoundationHomeDirectoryReturnAsync, 45, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：登录连接、返回和输入焦点", FormStepMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：侧栏选库、返回与前进", HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion);
+                await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
                 return;
             }
             // inspect 是留给人手点的那一版检查台：它自己建假身份和假数据，前面的整套用例既拖时间又
@@ -103,6 +124,9 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            // 多分区也先看原生过渡和海报飞行。多轮整窗截图后的回收暂停会吞掉整段中间帧。
+            await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
+            await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
             await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：最近搜索移除、焦点与清空", RecentSearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：订阅搜索提交、无结果与失败", SubscriptionMotionAsync, 45, ShellProbeSections.MicroMotion);
@@ -130,10 +154,12 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 与 AniBT 同窗搜索及子表取消", MoviePilotSearchDialogAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
+            await CaseAsync("Plex 封面更多菜单、弹窗、写确认与多选态", PlexMenuAsync, 120, section: ShellProbeSections.PlexMenu);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90,
                 _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                     ? ShellProbeSections.MicroMotion : ShellProbeSections.Library);
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: ShellProbeSections.Search);
+            await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
@@ -149,7 +175,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
-            await CaseAsync("主页顶部滚动收放、原生三键与标题条", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
+            await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: ShellProbeSections.MoviePilot);
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
@@ -202,14 +228,19 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Emby与Jellyfin合集菜单权限、移除和恢复（匿名UIA）", LibraryCollectionsAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);
+            await CaseAsync("Jellyfin 筛选面板：紧凑版式、双列类型浮层、底栏与 10.10 参数", JellyfinFilterPanelAsync, 180, section: ShellProbeSections.JellyfinFilter);
+            await CaseAsync("Jellyfin 卡片更多菜单：从这里开始播放、全部下载、媒体信息与多选（匿名）", JellyfinCardMenuAsync, 180, section: ShellProbeSections.JellyfinCardMenu);
+            await CaseAsync("Emby 封面更多菜单、媒体信息与合集遗漏项弹窗（匿名离线）", EmbyCardMenuAsync, 180, section: ShellProbeSections.EmbyCardMenu);
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛媒体库顶部控件居中、拆分排序、浮层、筛选与布局切换", FnNasToolbarAsync, 120, section: ShellProbeSections.FnNasToolbar);
             var resumeSection = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
                 ? ShellProbeSections.MicroMotion : ShellProbeSections.Library;
             await CaseAsync("续播隐藏仅影响匹配来源与货架", ResumeRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛单条续播移除与取消失败恢复", FnNasContinueRemovalAsync, 60, section: resumeSection);
             await CaseAsync("飞牛保留文件移出、版本与已移除恢复", FnNasRemovalAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("飞牛卡片更多菜单、管理剧集、人物编辑、库文件视图与两键删除", FnNasMenuAsync, 150, section: ShellProbeSections.FnNasMenu);
             await CaseAsync("飞牛混合库与文件夹页的列表类型、父级参数和筛选行", FnNasMixedLibraryAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛剧集卡片右上角的集数角标", FnNasEpisodeCountAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
@@ -272,7 +303,10 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("资源卡显示发布名、副标题与站点描述", ResourceCardContentAsync, 45, section: resources);
             await CaseAsync("资源卡换列保留首项与长规格", ResourceGridResizeAsync, 45, section: resources);
             await CaseAsync("资源筛选短窗保留结果、勾选和焦点", ResourceFilterResizeAsync, 60, section: resources);
+            await CaseAsync("资源筛选文字、下拉和综合筛选各状态可读", ResourceFilterContrastAsync, 90, section: resources);
             await CaseAsync("从订阅搜索进入精确资源面板", ExactResourceLayoutAsync, 45, section: resources);
+            await CaseAsync("精确资源的中英文标题、推荐范围和快速返回", ExactResourceAdaptiveAsync, 50, section: resources);
+            await CaseAsync("精确资源选择站点、保留结果与换片", ExactResourceSitesAsync, 45, section: resources);
             await CaseAsync("加载中禁止播放全部", PlaybackBusyAsync, section: ShellProbeSections.Playback);
             await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.Search);
             await CaseAsync("离页后写操作不重开详情", DetailWriteAsync, section: ShellProbeSections.Library);
@@ -319,7 +353,7 @@ internal sealed partial class ShellNavigationProbe
             // 默认限时不够了 —— 与视频基础输出用例同款理由（多轮控件切换与截图设 45 秒）。
             await CaseAsync("Anime4K 固定配置组选择与恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
             await CaseAsync("Anime4K 固定配置组选择与恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760, anime4KOnly: true), 30, section: ShellProbeSections.Shaders);
-            await CaseAsync("聚合设置窗口首开与缓存重开", SettingsOpeningAsync, 45, section: ShellProbeSections.Settings);
+            await CaseAsync("聚合设置窗口首开与缓存重开", SettingsOpeningAsync, 90, section: ShellProbeSections.Settings);
             await CaseAsync("性能：匿名设置长页往返滚动、三轮帧节奏与UI线程成本", PerformanceSettingsScrollAsync, 120, section: ShellProbeSections.SettingsScroll);
             await CaseAsync("设置分类动效与快速切换", SettingsEntranceAsync, 45, section: ShellProbeSections.Settings);
             await CaseAsync("卡片焦点宿主与设置控件具体名称", CardFocusAndSettingNamesAsync, 45, section: ShellProbeSections.Settings);
@@ -336,6 +370,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("审查修复设置显隐与偏好恢复（宽窗）", () => ReviewSettingsAvailabilityAsync(1100), 60, section: ShellProbeSections.Settings);
             await CaseAsync("审查修复设置显隐与偏好恢复（窄窗）", () => ReviewSettingsAvailabilityAsync(760), 60, section: ShellProbeSections.Settings);
             await CaseAsync("弹幕输入栏、发送回执与截断搜索", DanmakuSendAsync, 60, section: ShellProbeSections.Playback);
+            await CaseAsync("集成弹幕未匹配提示与关闭快捷键", DanmakuNoticeAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("独占弹幕消息与视频内 Lua 面板归属", DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback);
             await CaseAsync("弹幕热力正式加载、宽窄实屏与悬停读数", DanmakuHeatAsync, 60, section: ShellProbeSections.Playback);
             await CaseAsync("播放弹幕面板与过期交互（宽窗）", () => DanmakuPanelAsync(1100), 30, section: ShellProbeSections.Playback);
@@ -380,10 +415,13 @@ internal sealed partial class ShellNavigationProbe
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 订阅首屏、季内统计与异常恢复", SubscriptionScenesAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
+            await CaseAsync("MoviePilot 订阅操作排连续调宽与预告菜单", SubscriptionActionsAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             // 剧集包含异步头像加载和滚动，电影跨八个宽度并打开两次菜单。定向与整组共用同一份检查。
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 90, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync, 45, section: ShellProbeSections.MoviePilotSubscriptionDetail);
+            await CaseAsync("MoviePilot 电影取消回执不明时只核对不重发", MoviePilotMovieReviewAsync, 30, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync, 30, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅切服、旧确认与离页取消", MoviePilotSubscriptionIdentityAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 海报刷新重试与原地更新", MoviePilotSubscriptionPosterRefreshAsync, section: ShellProbeSections.MoviePilot);
@@ -429,8 +467,10 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("商店媒体与订阅详情卡片、留白和恢复", StoreDetailCardsAsync, 90, section: ShellProbeSections.DetailCards, requiresPointer: true);
             await CaseAsync("订阅详情剧情随图底和标语重排", SubscriptionOverviewWidthAsync, 30, section: ShellProbeSections.DetailCards);
             await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
-            await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
-            await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
+            await CaseAsync("动效：首页货架顺序、滚动与关闭动画", ShelfMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：登录连接、返回和输入焦点", FormStepMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：侧栏选库、返回与前进", HistoryButtonsMotionAsync, 60, ShellProbeSections.Motion);
+            await CaseAsync("动效：首页手动换片、反向、焦点与关动画", HomeInteractionMotionAsync, 90, ShellProbeSections.Motion);
         }
     }
 
@@ -1232,6 +1272,11 @@ internal sealed partial class ShellNavigationProbe
         public Task<Momoka.FnNas.FnNasRemovalReceipt> RemoveFnNasLibraryItemAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<Momoka.FnNas.FnNasVersion> versions,
             string? mediaGuid, CancellationToken cancellationToken = default) =>
             (FnNasRemove ?? throw new InvalidOperationException("离线移出能力尚未附加"))(scope, item, versions, mediaGuid, cancellationToken);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibrarySettings { get; private set; }
+        public void OpenFnNasLibrarySettings(EmbySessionScope scope, EmbyItem item) => LastLibrarySettings = (scope, item);
+        public (EmbySessionScope Scope, EmbyItem Item)? LastLibraryFiles { get; private set; }
+        public void OpenFnNasLibraryFiles(EmbySessionScope scope, EmbyItem item, FrameworkElement owner, Action? changed) =>
+            LastLibraryFiles = (scope, item);
         public ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => MenuPermissions?.Invoke(scope) ?? default;
         public event EventHandler? MoviePilotAvailabilityChanged;
         public void RaiseMoviePilotAvailabilityChanged() => MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);

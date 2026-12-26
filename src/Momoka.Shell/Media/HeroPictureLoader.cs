@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -65,10 +66,10 @@ internal static class HeroPictureLoader
         var height = decoded.PixelHeight;
         timing?.Mark("hero-decode-end", checked(width * height));
         timing?.Mark("hero-pixels-begin");
-        var buffer = new Windows.Storage.Streams.Buffer(checked((uint)(width * height * 4)));
-        decoded.CopyToBuffer(buffer);
-        var pixels = new byte[buffer.Length];
-        using (var reader = DataReader.FromBuffer(buffer)) reader.ReadBytes(pixels);
+        // 让 WinRT 直接写进最终的 BGRA 数组，仍从解码后的实际尺寸取长度（含 EXIF 旋转）。
+        var pixels = new byte[checked(width * height * 4)];
+        decoded.CopyToBuffer(pixels.AsBuffer());
+        token.ThrowIfCancellationRequested();
         timing?.Mark("hero-pixels-end", pixels.Length);
 
         return new HeroPixels(pixels, width, height);
@@ -87,18 +88,21 @@ internal static class HeroPictureLoader
         token.ThrowIfCancellationRequested();
 
         timing?.Mark("hero-copy-begin");
-        var pixels = new byte[source.Pixels.Length];
-        Array.Copy(source.Pixels, pixels, pixels.Length);
-        timing?.Mark("hero-copy-end", pixels.Length);
-        await Task.Run(() =>
+        // 编码器只读取像素。清晰图直接借用原料，只有写像素的滤镜才需要独占副本。
+        var pixels = blurRadius > 0 ? source.Pixels.ToArray() : source.Pixels;
+        timing?.Mark("hero-copy-end", blurRadius > 0 ? pixels.Length : 0);
+        if (blurRadius > 0) await Task.Run(Filter, token);
+        else Filter(); // 两个滤镜在零半径下只做尺寸和长度校验。
+        token.ThrowIfCancellationRequested();
+
+        void Filter()
         {
             timing?.Mark("hero-blur-begin", blurRadius);
             if (gaussian) GaussianBackdrop.Apply(pixels, source.Width, source.Height, blurRadius, token);
             else BackdropBlur.BoxBlur(pixels, source.Width, source.Height, blurRadius);
             // 这里只处理全图效果；正文上沿的渐变由页面绘制，不改图片像素。
             timing?.Mark("hero-blur-end", blurRadius);
-        }, token);
-        token.ThrowIfCancellationRequested();
+        }
 
         // BMP 是内存中的无损交接，不写缓存、不做有损二次压缩。保持 BitmapImage，现有画刷和尺寸自检可复用。
         timing?.Mark("hero-encode-begin");

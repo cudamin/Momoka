@@ -99,7 +99,7 @@ namespace Momoka.Shell.Media
 namespace Momoka.Shell.ViewModels
 {
     // The media VM stores this existing detail-page host type but picker mode never uses it.
-    public sealed class MoviePilotSubscriptionsViewModel;
+    public sealed class MoviePilotSubscriptionsViewModel { public string FileRemainder { get; set; } = ""; }
     public sealed class MoviePilotSubscriptionEpisodeRow;
 }
 

@@ -366,16 +366,20 @@ public static class DetailHero
     /// 商店宽版式右侧剧照／预告视口与<em>窗口右边缘</em>之间的空隙 —— 2026-11-17 用户令「加大背景图和
     /// 右边窗口边缘之间的间距，跟随窗口不断变宽」，随后「全屏应再向左移动 200」「全屏挡再加 50」「再加 25」；
     /// 2026-11-24 再令「背景图与边框的最大间距增加150（最大化时／窗口宽度占满屏幕两边时候与窗口右侧的间距
-    /// 增加150，2k屏幕下）」。
+    /// 增加150，2k屏幕下）」；2026-12-24 又令中等窗口不要始终贴靠窗口右侧、随窗口宽度增加平滑向右靠拢，
+    /// 同时最大化时位置不变、各窗口尺寸过渡无跳变。
     /// <para>
-    /// 窄档保持原来的 16；宽版式先按窗口宽的 3.5% 增长，再从 1920 到 2560 再让出
-    /// <see cref="StorePreviewEdgeGapRampExtra"/> —— 全屏（2560／3840 一类窗口）比只按比例那一版再往左让出
-    /// 这一截；封顶 <see cref="StorePreviewEdgeGapLimit"/>。视口自身的大小不参与：它仍按内容列的 60% 走，
-    /// 变的只有画面与窗口边之间的距离。
+    /// 窄档（<see cref="StoreWideFloor"/> 以下或非法输入）保持 16。宽版式从断点的 32.256（斜率 3.5%）到
+    /// <see cref="StorePreviewEdgeGapConverge"/>（2240，对应 290.9 与旧坡道斜率）用三次 Hermite 基底保证两端
+    /// 一阶连续（顺带消除旧曲线在 1920 处的斜率折角），中段再叠一个两端零斜率的 smoothstep 单峰抬升，
+    /// 在 <see cref="StorePreviewEdgeGapMediumPeak"/>（1740）附近比基底多让出
+    /// <see cref="StorePreviewEdgeGapMediumExtra"/>（120）：视口因此在中等宽度离开右窗框、向左内容靠拢，
+    /// 并随窗宽一路单调向右推进到最大化锚点，右隙本身仍随窗宽单调加大。
     /// </para>
     /// <para>
-    /// 2026-11-24 之前全屏那一段额外让 275、封顶 395（2560 上是 364.6）；这一次两处一起加 150，2K 最大化
-    /// 正好 514.6、再宽封在 545。
+    /// 页宽达到 <see cref="StorePreviewEdgeGapConverge"/> 后直接走 <see cref="StorePreviewBaseEdgeGap"/>，
+    /// 与旧公式逐像素一致（覆盖 2K 最大化紧凑侧栏 2504、展开侧栏 2304、无侧栏 2560 及 3840 后 545 封顶）。
+    /// 视口自身尺寸仍走 <see cref="StoreBackdropWidth"/>，预告视口、控制键边距与淡墨几何共用本右隙同步联动。
     /// </para>
     /// </summary>
     /// <param name="windowWidth">这一页看得见的宽（窗口内容区，<c>Body.ActualWidth</c>）。</param>
@@ -383,12 +387,36 @@ public static class DetailHero
     {
         if (!(windowWidth > 0) || !double.IsFinite(windowWidth)) return StorePreviewGap;
         if (windowWidth < StoreWideFloor) return StorePreviewGap;
+        if (windowWidth >= StorePreviewEdgeGapConverge) return StorePreviewBaseEdgeGap(windowWidth);
 
+        var span = StorePreviewEdgeGapConverge - StoreWideFloor;
+        var endGap = StorePreviewBaseEdgeGap(StorePreviewEdgeGapConverge);
+        var endSlope = StorePreviewEdgeGapShare
+            + (StorePreviewEdgeGapRampExtra / (StorePreviewEdgeGapRampTo - StorePreviewEdgeGapRampFrom));
+        var t = (windowWidth - StoreWideFloor) / span;
+        var t2 = t * t;
+        var t3 = t2 * t;
+        var hermite = ((2 * t3 - (3 * t2)) + 1) * (StoreWideFloor * StorePreviewEdgeGapShare)
+            + ((t3 - (2 * t2) + t) * span * StorePreviewEdgeGapShare)
+            + (((-2 * t3) + (3 * t2)) * endGap)
+            + ((t3 - t2) * span * endSlope);
+        var bump = windowWidth <= StorePreviewEdgeGapMediumPeak
+            ? SmoothStep((windowWidth - StoreWideFloor) / (StorePreviewEdgeGapMediumPeak - StoreWideFloor))
+            : 1 - SmoothStep((windowWidth - StorePreviewEdgeGapMediumPeak) / (StorePreviewEdgeGapConverge - StorePreviewEdgeGapMediumPeak));
+        return hermite + (StorePreviewEdgeGapMediumExtra * bump);
+    }
+
+    /// <summary>2026-11-24 定下的原最大化右隙曲线（3.5% 比例 + 1920→2560 坡道、545 封顶），2240 起原样沿用。</summary>
+    private static double StorePreviewBaseEdgeGap(double windowWidth)
+    {
         var ramp = Math.Clamp(
             (windowWidth - StorePreviewEdgeGapRampFrom) / (StorePreviewEdgeGapRampTo - StorePreviewEdgeGapRampFrom),
             0, 1) * StorePreviewEdgeGapRampExtra;
         return Math.Min(StorePreviewEdgeGapLimit, (windowWidth * StorePreviewEdgeGapShare) + ramp);
     }
+
+    /// <summary>端点取值与一阶导数都平滑衔接的 smoothstep（入参已由两端区间限制在 0..1）。</summary>
+    private static double SmoothStep(double t) => t * t * (3 - (2 * t));
 
     /// <inheritdoc cref="StorePreviewEdgeGap"/>
     public const double StorePreviewEdgeGapShare = 0.035;
@@ -404,6 +432,15 @@ public static class DetailHero
 
     /// <inheritdoc cref="StorePreviewEdgeGap"/>
     public const double StorePreviewEdgeGapLimit = 545;
+
+    /// <summary>宽版式右隙回到原最大化曲线的收敛页宽；高于它的 2K 最大化（紧凑侧栏 2504、展开侧栏 2304）位置不变。</summary>
+    public const double StorePreviewEdgeGapConverge = 2240;
+
+    /// <summary>中宽段额外抬升的单峰顶点页宽（视口离右沿最远、最靠向左侧内容的甜点区）。</summary>
+    public const double StorePreviewEdgeGapMediumPeak = 1740;
+
+    /// <inheritdoc cref="StorePreviewEdgeGapMediumPeak"/>
+    public const double StorePreviewEdgeGapMediumExtra = 120;
 
     /// <summary>
     /// 商店视口这回的右边距（<c>Margin.Right</c>，相对内容列的右沿）。内容列 2026-11-17 起铺满窗口，

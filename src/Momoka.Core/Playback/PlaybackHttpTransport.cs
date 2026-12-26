@@ -6,6 +6,21 @@ using Momoka.Emby;
 
 namespace Momoka.Playback;
 
+/// <summary>一次起播只接受所选飞牛外挂文件的明确失败。轨道可能早于或晚于响应到达。</summary>
+internal sealed class FnNasSubtitleLoad(Uri target)
+{
+    private int _unavailable;
+    internal bool IsUnavailable => Volatile.Read(ref _unavailable) != 0;
+    internal event Action? Unavailable;
+
+    internal void Observe(Uri resource, HttpStatusCode status)
+    {
+        if (status is not (HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.UnsupportedMediaType)
+            || resource != target || Interlocked.Exchange(ref _unavailable, 1) != 0) return;
+        Unavailable?.Invoke();
+    }
+}
+
 /// <summary>
 /// One file's HTTP capability endpoints. Native players never receive server credentials: every
 /// read, seek and reconnect passes through the same managed redirect boundary. Only explicitly
@@ -20,6 +35,7 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
     private readonly Uri _origin;
     private readonly IReadOnlyList<KeyValuePair<string, string>> _headers;
     private readonly Momoka.FnNas.FnNasSubtitleAuthorization? _fnNasSubtitles;
+    private readonly FnNasSubtitleLoad? _subtitleLoad;
     private readonly HttpClient _http;
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource _lifetime = new();
@@ -50,6 +66,7 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
         _origin = request.MediaUrl;
         _headers = request.HttpHeaders.ToArray();
         _fnNasSubtitles = request.FnNasSubtitleAuthorization;
+        _subtitleLoad = request.SubtitleLoad;
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         _listener.Start();
         _base = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -66,7 +83,8 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
         ExternalSubtitles = request.ExternalSubtitles.Select(resource => new Uri(Map(resource))).ToArray(),
         SelectedExternalSubtitle = request.SelectedExternalSubtitle is { } selected ? new Uri(Map(selected)) : null,
         HttpHeaders = [],
-        FnNasSubtitleAuthorization = null
+        FnNasSubtitleAuthorization = null,
+        SubtitleLoad = null
     };
 
     public string Map(Uri resource)
@@ -163,6 +181,7 @@ public sealed class PlaybackHttpTransport : IAsyncDisposable
                 }
                 disconnected = CancelOnDisconnectAsync(stream, requestLifetime);
                 using var response = await SendAsync(resource, new HttpMethod(start[0]), range, ifRange, requestLifetime.Token).ConfigureAwait(false);
+                if (start[0] == "GET") _subtitleLoad?.Observe(resource, response.StatusCode);
                 if (IsNestedContent(response.Content.Headers.ContentType?.MediaType))
                     throw new InvalidOperationException("认证播放不支持嵌套清单");
                 await using var body = await response.Content.ReadAsStreamAsync(requestLifetime.Token).ConfigureAwait(false);

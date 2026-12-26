@@ -401,7 +401,7 @@ internal static class RestoreIdentityR003Tests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _root = Path.Combine(WorkspaceRoot(), "artifacts", "staged-repair", "batch07", "r003", "fixtures", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(WorkspaceRoot(), "artifacts", "staged-repair", "batch07", "r003", "fixtures"));
         private string _serverCheckpoint = "";
         private string _accountCheckpoint = "";
         private string _tokenCheckpoint = "";
@@ -433,7 +433,6 @@ internal static class RestoreIdentityR003Tests
             _originalUrl = address;
             InitialKind = initialKind ?? savedKind;
             PostLoginKind = InitialKind;
-            Directory.CreateDirectory(_root);
             Server = new ServerProfile
             {
                 Id = "r003-profile",
@@ -458,7 +457,7 @@ internal static class RestoreIdentityR003Tests
             Settings.Servers.Clear();
             Settings.Servers.Add(Server);
             Settings.Remember(Server, Account);
-            Store = new SettingsStore(new AppPaths(_root), Protector);
+            Store = new SettingsStore(new AppPaths(_temp.FullName), Protector);
             SaveCheckpoint();
             Protector.ResetWrites();
             Session = new EmbySession(Settings, Store, Vault, DeviceIdentity.Create("r003-anonymous-device", "1"), Transport);
@@ -584,11 +583,7 @@ internal static class RestoreIdentityR003Tests
         public void Dispose()
         {
             Session.Dispose();
-            var full = Path.GetFullPath(_root);
-            var boundary = Path.GetFullPath(Path.Combine(WorkspaceRoot(), "artifacts", "staged-repair", "batch07", "r003", "fixtures")) + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(boundary, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("R003 fixture cleanup escaped its workspace boundary");
-            Directory.Delete(full, true);
+            _temp.Dispose();
         }
     }
 

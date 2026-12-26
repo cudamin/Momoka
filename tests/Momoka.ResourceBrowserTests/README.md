@@ -16,9 +16,11 @@
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.ResourceBrowserTests/Momoka.ResourceBrowserTests.csproj -c Release --no-build --no-restore -- (Get-Location).Path
 ```
 
+详情页的资源和字幕搜索收到 HTTP 403 或流内明确拒绝时，只调用一次流接口，显示错误并保持结果为空。连接或解析失败仍验证回退普通接口后的完整结果。
+
 仅执行站点持久化专项时，在本树根目录参数后加 `search-sites`；这是完整套件的子集，不与全套数量相加。源码与状态测试不代替实际 WinUI 弹层、焦点、输入和截图验收。
 
-默认与 `search-sites` 均登记站点网格既有十二项，包括模板、草稿确认、取消、失败和过期宿主。当前编译完成后直接运行所编译的 DLL（x64 为 `tests/Momoka.ResourceBrowserTests/bin/x64/Release/net10.0/Momoka.ResourceBrowserTests.dll`），将输出保存为当轮日志，再执行 `pwsh -NoProfile -File tools/test-resource-site-registration.ps1 -Log <日志>`，要求十二个完整名字各通过一次及完整零失败零跳过汇总。`-SelfTest` 验证漏项、重复、失败、跳过、不完整与汇总不符的日志被拒绝；校验既有日志不证明当前代码已编译或执行。
+默认与 `search-sites` 都运行站点网格测试。日志检查覆盖其中十二项，包括模板、草稿确认、取消、读取失败后关闭重开和过期宿主。当前编译完成后直接运行所编译的 DLL（x64 为 `tests/Momoka.ResourceBrowserTests/bin/x64/Release/net10.0/Momoka.ResourceBrowserTests.dll`），将输出保存为当轮日志，再执行 `pwsh -NoProfile -File tools/test-resource-site-registration.ps1 -Log <日志>`，要求十二个完整名字各通过一次及完整零失败零跳过汇总。`-SelfTest` 验证旧用例名、漏项、重复、失败、跳过、不完整与汇总不符的日志均被拒绝。校验既有日志不证明当前代码已编译或执行。
 
 不会启动 App、native、浏览器或下载器，不读真实配置／凭据／DPAPI、不联网／播放／提交下载。实际 WinUI 模板布局、宽窄窗口、键盘／鼠标输入、UIA 和截图仍需适用的运行验收，不拿本项目属性与源码断言冒充。
 

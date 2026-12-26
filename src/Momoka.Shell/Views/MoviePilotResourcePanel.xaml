@@ -1,41 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <UserControl
     x:Class="Momoka.Shell.Views.MoviePilotResourcePanel"
+    AutomationProperties.AutomationId="ResourceOverlay"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     xmlns:local="using:Momoka.Shell.Views"
     Background="{ThemeResource EgWindowBrush}">
-    <Grid x:Name="PanelLayout" Background="{ThemeResource EgWindowBrush}" RowSpacing="12"
+    <Grid x:Name="PanelLayout" Background="{ThemeResource EgWindowBrush}"
         Loaded="OnPanelLoaded" SizeChanged="OnPanelSizeChanged"
-        RowDefinitions="Auto,Auto,Auto,*">
+        RowDefinitions="Auto,Auto,*">
         <!-- 面板盖住整页时，页面顶上那 48 像素还露着底下那页的剧照，和面板这张纸割成两种颜色
              （用户令 2026-11-22「修复沉浸模式下标题和下方颜色不一致」）。把面板的底色往上铺到窗口顶，
              标题栏与结果就接成同一种纸色；高度和位置由 code-behind 按面板在窗口里的实际落位算，
              商店模式那一档仍由外壳那条实色标题栏盖住。不接指针，标题栏拖动与按钮照旧。 -->
         <Border x:Name="TitleBleed" VerticalAlignment="Top" HorizontalAlignment="Stretch"
             Background="{ThemeResource EgWindowBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Button x:Uid="MoviePilotResourcePanel_CloseButton" x:Name="CloseButton" Click="OnClose" Content="返回" Style="{StaticResource EgSecondaryButtonStyle}" />
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource EgSubheadStyle}"
+        <Grid x:Name="ResourceHeader" ColumnSpacing="12" Margin="0,0,20,12" ColumnDefinitions="Auto,*,Auto"
+            RowDefinitions="Auto,Auto" SizeChanged="OnHeaderSizeChanged">
+            <Button x:Uid="MoviePilotResourcePanel_CloseButton" x:Name="CloseButton" SizeChanged="OnHeaderSizeChanged" Click="OnClose" Content="返回" Style="{StaticResource EgSecondaryButtonStyle}" />
+            <TextBlock x:Name="MediaHeading" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource EgSubheadStyle}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.Heading, Mode=OneWay}"
                 Text="{x:Bind ViewModel.Heading, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-            <Button x:Uid="MoviePilotResourcePanel_RetrySearch" x:Name="RetrySearch" Grid.Column="2" Content="搜索资源" Click="OnRetry" Style="{StaticResource EgSecondaryButtonStyle}" />
+            <Grid x:Name="ResourceActions" Grid.Column="2" ColumnDefinitions="Auto,Auto" ColumnSpacing="12"
+                HorizontalAlignment="Right" SizeChanged="OnHeaderSizeChanged">
+                <local:MoviePilotSitePicker x:Name="SearchSitePicker" VerticalAlignment="Center" />
+                <Button x:Uid="MoviePilotResourcePanel_RetrySearch" x:Name="RetrySearch" Grid.Column="1" Content="搜索资源" Click="OnRetry" Style="{StaticResource EgSecondaryButtonStyle}" />
+            </Grid>
         </Grid>
-        <local:MoviePilotSitePicker x:Name="SearchSitePicker" Grid.Row="1" />
-        <InfoBar Grid.Row="2" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
+        <InfoBar Grid.Row="1" Margin="0,0,20,12" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="2">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <local:MoviePilotSearchProgressView x:Name="SearchProgress" Margin="0,0,0,12"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <Button x:Name="SearchDiagnosticsButton" Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource EgSecondaryButtonStyle}"
                 Content="{x:Bind SearchDiagnostics.ActionText, Mode=OneWay}"
                 Visibility="{x:Bind SearchDiagnostics.Visibility, Mode=OneWay}" Click="OnSearchDiagnostics" />
-            <StackPanel Grid.Row="2" Margin="0,0,0,8" Spacing="6"
+            <Grid Grid.Row="2" Margin="0,0,20,12" RowDefinitions="Auto,Auto"
                 Visibility="{x:Bind ViewModel.RecommendationVisibility, Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <local:WrapRow Spacing="8" RowSpacing="4">
                     <Button x:Name="RequestRecommendation" Content="{x:Bind ViewModel.RecommendationActionText, Mode=OneWay}"
                         Style="{StaticResource EgSecondaryButtonStyle}" IsEnabled="{x:Bind ViewModel.CanRequestRecommendation, Mode=OneWay}"
                         AutomationProperties.AutomationId="MoviePilotAiRecommend" Click="OnRecommend" />
@@ -43,17 +48,17 @@
                         Style="{StaticResource EgSecondaryButtonStyle}" Visibility="{x:Bind ViewModel.RecommendationToggleVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanToggleRecommendation, Mode=OneWay}"
                         AutomationProperties.AutomationId="MoviePilotAiRecommendedOnly" Click="OnToggleRecommended" />
-                    <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.RecommendationIsBusy, Mode=OneWay}"
+                    <ProgressRing Width="18" Height="18" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.RecommendationIsBusy, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.RecommendationBusyVisibility, Mode=OneWay}" />
-                </StackPanel>
-                <TextBlock Text="{x:Bind ViewModel.RecommendationScopeWarning, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                    Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap"
-                    Visibility="{x:Bind ViewModel.RecommendationScopeWarningVisibility, Mode=OneWay}" />
-                <TextBlock Text="{x:Bind ViewModel.RecommendationMessage, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.RecommendationScopeWarning, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                        Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap"
+                        Visibility="{x:Bind ViewModel.RecommendationScopeWarningVisibility, Mode=OneWay}" />
+                </local:WrapRow>
+                <TextBlock Grid.Row="1" Margin="0,6,0,0" Text="{x:Bind ViewModel.RecommendationMessage, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                     Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap"
                     Visibility="{x:Bind ViewModel.RecommendationMessageVisibility, Mode=OneWay}"
                     AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
+            </Grid>
             <local:MoviePilotResourceBrowser x:Name="ResourceList" Grid.Row="3" Visibility="{x:Bind ViewModel.TorrentsVisibility, Mode=OneWay}" />
             <ListView x:Name="SubtitleResults" Grid.Row="3" ItemsSource="{x:Bind ViewModel.Subtitles, Mode=OneWay}" SelectionMode="None"
                 Padding="{StaticResource EgScrollBarLane}"

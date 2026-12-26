@@ -658,14 +658,11 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="HtmlColorPicker_HLabel.Text" xml:space="preserve">
     <value>H</value>
   </data>
-  <data name="HtmlColorPicker_HashLabel.Text" xml:space="preserve">
-    <value>#</value>
-  </data>
   <data name="HtmlColorPicker_HexBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>HTML color code</value>
   </data>
   <data name="HtmlColorPicker_HexBox.PlaceholderText" xml:space="preserve">
-    <value>RRGGBB</value>
+    <value>#RRGGBB</value>
   </data>
   <data name="HtmlColorPicker_HueBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Hue</value>
@@ -1464,6 +1461,12 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="FilterPanel_Localization1.Text" xml:space="preserve">
     <value>Filter</value>
+  </data>
+  <data name="FilterPanel_FilterFooterClear.Content" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="FilterPanel_FilterFooterDone.Content" xml:space="preserve">
+    <value>Done</value>
   </data>
   <data name="FnNasLibrariesPage_Localization1.Text" xml:space="preserve">
     <value>Libraries</value>
@@ -2336,10 +2339,10 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Choose episode group</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization1.Text" xml:space="preserve">
-    <value>Counts are based on the library linked to MoviePilot. Downloaded episodes not yet imported and unaired episodes also count as not imported.</value>
+    <value>MoviePilot counts episodes pending import and missing episodes as outside the library. This can include unaired episodes.</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.Header" xml:space="preserve">
-    <value>Show</value>
+  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Show episodes</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization2.Content" xml:space="preserve">
     <value>All</value>
@@ -2348,7 +2351,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>In library</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization4.Content" xml:space="preserve">
-    <value>Missing / not imported</value>
+    <value>Not in library (all)</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_SearchMediaEpisode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search releases for this episode</value>
@@ -3073,11 +3076,11 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionPage_SearchAniBt.Content" xml:space="preserve">
     <value>Search in AniBT</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Content" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Text" xml:space="preserve">
     <value>Search subtitles</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_PlayMediaLibraryItem.Content" xml:space="preserve">
-    <value>Play from library</value>
+  <data name="MoviePilotSubscriptionPage_About.Text" xml:space="preserve">
+    <value>About this title</value>
   </data>
   <data name="MoviePilotSubscriptionPage_PlaySubscriptionTrailer.Content" xml:space="preserve">
     <value>Trailer</value>
@@ -3089,7 +3092,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>More</value>
   </data>
   <data name="MoviePilotSubscriptionPage_SeasonHead.Title" xml:space="preserve">
-    <value>Season</value>
+    <value>Seasons and episodes</value>
   </data>
   <data name="MoviePilotSubscriptionPage_Localization1.Title" xml:space="preserve">
     <value>Cast</value>
@@ -3270,6 +3273,18 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="MoviePilotVersionsView_SearchInput.PlaceholderText" xml:space="preserve">
     <value>Enter keywords (e.g. Show S01 E01)</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OffContent" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OnContent" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Auto-shuffle</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Shuffle the song list each time you open the music library</value>
   </data>
   <data name="MusicLibraryPage_RefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Refresh music</value>
@@ -3781,14 +3796,32 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>No matching settings</value>
   </data>
+  <data name="SettingsPage_AppearanceTitle.Text" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsPage_AppearanceGuide.Text" xml:space="preserve">
+    <value>Customize colors and text. Colors adapt for contrast. Windows contrast themes take priority.</value>
+  </data>
+  <data name="SettingsPage_ResetSize.Content" xml:space="preserve">
+    <value>Reset size</value>
+  </data>
+  <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
+    <value>Keyboard shortcuts</value>
+  </data>
+  <data name="SettingsPage_ShortcutGuide.Text" xml:space="preserve">
+    <value>Select a key box and press a new shortcut. You can combine keys with Ctrl, Alt, or Shift.</value>
+  </data>
+  <data name="SettingsPage_ShortcutFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Shortcut categories</value>
+  </data>
   <data name="SettingsPage_ShortcutSearchBox.PlaceholderText" xml:space="preserve">
-    <value>Search shortcut names or keys, e.g. subtitles, Ctrl + ↑</value>
+    <value>Search by action or current key</value>
   </data>
   <data name="SettingsPage_ShortcutSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search shortcuts</value>
   </data>
   <data name="SettingsPage_ClearShortcutSearchButton.Content" xml:space="preserve">
-    <value>Clear search</value>
+    <value>Clear filters</value>
   </data>
   <data name="ShellPage_Localization1.Text" xml:space="preserve">
     <value>Aggregate mode</value>
@@ -4067,4 +4100,13 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSearchDialog_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.PlaceholderText" xml:space="preserve"><value>Enter a title</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search MoviePilot subtitles</value></data>
+  <data name="MoviePilotMediaSeasonsView_Pending.Content" xml:space="preserve">
+    <value>Pending import</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_RefreshSeasonFiles.Content" xml:space="preserve">
+    <value>Refresh file statistics</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_Missing.Content" xml:space="preserve">
+    <value>Missing</value>
+  </data>
 </root>

@@ -109,7 +109,8 @@ internal static class LegacyLocalMediaArchiveTests
 
     private sealed class Fixture : IDisposable
     {
-        internal string Root { get; } = Directory.CreateTempSubdirectory("momoka-local-archive-").FullName;
+        private readonly FixtureDirectory _temp = new();
+        internal string Root => _temp.FullName;
         internal string SourceDirectory => Path.Combine(Root, "anonymous-source-media");
         internal AppPaths Paths { get; }
         internal SettingsStore Store { get; }
@@ -164,7 +165,7 @@ internal static class LegacyLocalMediaArchiveTests
         public void Dispose()
         {
             Log.UseSink(NullLogSink.Instance);
-            Directory.Delete(Root, recursive: true);
+            _temp.Dispose();
         }
     }
 

@@ -14,7 +14,7 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>供真实鼠标／键盘操作的完整 Shell。业务页面和返回栈照常运行，网络与播放停在匿名边界。</summary>
-    private async Task<MoviePilotJourneySession> InspectMoviePilotJourneyAsync(Frame host)
+    private async Task<MoviePilotJourneySession> InspectMoviePilotJourneyAsync(Frame host, bool openDetail = false)
     {
         var transport = new MoviePilotJourneyServer { Poster = await FixtureImageAsync(400, 600) };
         var fixture = CreateFixture(transport);
@@ -22,6 +22,7 @@ internal sealed partial class ShellNavigationProbe
         var session = new MoviePilotJourneySession(host, shell, fixture, transport, _options.Paths.LogDirectory);
         try
         {
+            if (openDetail) await SetSubscriptionArtworkAsync(transport.Subscriptions);
             await fixture.SelectAsync();
             fixture.Settings.MoviePilot.AniBtEnabled = false;
             fixture.Transport.Reply = (request, _) =>
@@ -34,17 +35,28 @@ internal sealed partial class ShellNavigationProbe
                     : path.EndsWith("/Items", StringComparison.Ordinal) || path.EndsWith("/Episodes", StringComparison.Ordinal)
                         ? Json(new { Items = Array.Empty<EmbyItem>(), TotalRecordCount = 0 }) : FakeTransport.Standard(request));
             };
-            await ConnectMoviePilotAsync(fixture);
-            shell.Attach(new MoviePilotJourneyServices(fixture.Services, new MoviePilotJourneyActions(shell)));
+            var service = await ConnectMoviePilotAsync(fixture);
+            var actions = new MoviePilotJourneyActions(shell);
+            shell.Attach(new MoviePilotJourneyServices(fixture.Services, actions));
             session.Attached = true;
             Field(shell, "_window", _window);
             if (host.Content is IShellContent previous) previous.Release();
             host.Content = shell;
             await LayoutAsync(shell);
             await (Task)Call(shell, "EnterShellAsync")!;
-            shell.OpenSearch();
+            if (openDetail)
+            {
+                var subscriptions = await service.SubscriptionsAsync(CancellationToken.None);
+                var series = subscriptions.Single(item => item.IsSeries && item.Media.Season == 1);
+                actions.OpenMoviePilotMedia(series.Media, series);
+                await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionPage
+                { ViewModel.IsReady: true, MediaViewModel.CanInteract: true });
+            }
+            else shell.OpenSearch();
             await LayoutAsync(shell);
             session.Capture();
+            if (openDetail && shell.Pages.Content is MoviePilotSubscriptionPage detail)
+                session.WatchDetailResize(detail, this);
             return session;
         }
         catch
@@ -79,8 +91,68 @@ internal sealed partial class ShellNavigationProbe
             _timer.Start();
         }
 
+        // 仅在「MP 订阅详情」匿名检查台记录手动拖窗。窗口、弹层和图像尺寸检查沿用实屏探针。
+        private MoviePilotSubscriptionPage? _resizing;
+        private ShellNavigationProbe? _owner;
+        private int _frameCount;
+        private bool _savingFrame;
+        private long _lastSample;
+
+        internal void WatchDetailResize(MoviePilotSubscriptionPage page, ShellNavigationProbe owner)
+        {
+            _resizing = page;
+            _owner = owner;
+            page.SizeChanged += OnDetailResized;
+        }
+
+        private void StopDetailResize()
+        {
+            if (_resizing is not null) _resizing.SizeChanged -= OnDetailResized;
+            CompositionTarget.Rendering -= OnResizeFrame;
+            _resizing = null;
+            _owner = null;
+        }
+
+        private void OnDetailResized(object sender, SizeChangedEventArgs args)
+        {
+            if (_frameCount >= 36 || args.NewSize.Width == args.PreviousSize.Width) return;
+            CompositionTarget.Rendering -= OnResizeFrame;
+            CompositionTarget.Rendering += OnResizeFrame;
+        }
+
+        private async void OnResizeFrame(object? sender, object args)
+        {
+            CompositionTarget.Rendering -= OnResizeFrame;
+            if (_disposed || _resizing is not { IsLoaded: true } page || _owner is not { } owner
+                || !ReferenceEquals(_shell.Pages.Content, page)) return;
+            var at = Environment.TickCount64;
+            if (_savingFrame || at - _lastSample < 40) return;
+            _lastSample = at;
+            _savingFrame = true;
+            try
+            {
+                owner.RequireIslandMatchesClient();
+                ProbeCaptureGuard.RequireOnlyPopups(owner.OpenProbePopups(), new HashSet<object>());
+                var frame = CompositionPlaybackProbe.CaptureResizeFrame(owner._window!.Handle, at);
+                if (!frame.Stable) throw new InvalidOperationException("取样期间窗口尺寸发生变化");
+                var name = $"detail-drag-{++_frameCount:00}-{frame.Width}.png";
+                var commands = Bounds(Get<Grid>(page, "HeroCommands"), page);
+                var body = Bounds(Get<Grid>(page, "BodyRow"), page);
+                var reading = $"{at} {name} page={page.ActualWidth}x{page.ActualHeight} commands={commands} body={body}";
+                RequireActionBounds(page);
+                RequireCompactHeading(page);
+                Require(Math.Abs(commands.Left - body.Left) <= 1 && commands.Right <= body.Right + 1
+                    && commands.Bottom < page.ActualHeight, "拖窗时主操作越界：" + reading);
+                await frame.SaveAsync(Path.Combine(_directory, name));
+                File.AppendAllText(Path.Combine(_directory, "detail-drag.txt"), reading + Environment.NewLine);
+            }
+            catch (Exception error) { Diagnostics.Log.Warn("probe", "订阅拖窗帧未通过：" + at, error); }
+            finally { _savingFrame = false; }
+        }
+
         private void OnNavigated(object sender, NavigationEventArgs args)
         {
+            StopDetailResize();
             // Shell 给订阅详情的原播放回调绕过 IShellActions 服务；导航完成的同一拍撤掉它，
             // 不让手工检查误触播放，也不靠捕获真正起播后的异常保护真实记录。
             if (args.Content is MoviePilotSubscriptionPage detail)
@@ -135,6 +207,7 @@ internal sealed partial class ShellNavigationProbe
         public void Dispose()
         {
             if (_disposed) return;
+            StopDetailResize();
             _timer.Stop();
             _timer.Tick -= OnTick;
             try { Capture(); }

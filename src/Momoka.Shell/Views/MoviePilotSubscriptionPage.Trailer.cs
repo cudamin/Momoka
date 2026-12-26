@@ -3,18 +3,20 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// 订阅详情的预告片：商店宽版式在右上角自动静音循环，沉浸档由「预告片」键列出条目。
+/// 订阅详情的预告片：宽版式可在右上角静音预览，手动选择不依赖自动预览开关。
 /// 数据只从当前登录身份能看到的媒体库里取（<see cref="ViewModels.MoviePilotMediaViewModel.TrailerSubject"/>），
 /// MoviePilot 的媒体详情接口本身不带预告片。
 /// </summary>
 public sealed partial class MoviePilotSubscriptionPage
 {
     private MenuFlyout? _trailerMenu;
+    private CancellationTokenSource? _trailerRead;
     /// <summary>上回摆控制排时量到的高；为 0 表示还没排过（当时用的是兜底值）。</summary>
     private double _trailerControlsHeight;
 
@@ -140,68 +142,106 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void OnMediaNoticeActionClick(object sender, RoutedEventArgs e) => MediaViewModel.InvokeNoticeAction();
 
-    private void OnTrailerButtonClick(object sender, RoutedEventArgs args)
+    private void CloseTrailerMenu()
     {
-        if (sender is Button anchor && MediaViewModel.TrailerSubject is { } subject)
-            _ = ShowTrailerMenuAsync(anchor, subject);
+        var current = _trailerMenu;
+        _trailerMenu = null;
+        _trailerRead?.Cancel();
+        current?.Hide();
     }
 
-    /// <summary>
-    /// 沉浸档的「预告片」：先列服务器上的本地预告（在 Momoka 里播），再列远程链接（交系统浏览器）。
-    /// 商店宽版式不显示这颗键 —— 那一档预告片已经铺在右上角自动播放。
-    /// </summary>
-    private async Task ShowTrailerMenuAsync(Button anchor, EmbyItem subject)
+    private async void OnTrailerButtonClick(object sender, RoutedEventArgs args)
     {
-        _trailerMenu?.Hide();
+        if (sender is not Button anchor || _request is not { PlaybackScope: { IsCurrent: true } playback } request
+            || _pageLifetime is not { IsCancellationRequested: false } lifetime
+            || MediaViewModel.TrailerSubject is not { Source: { IsAvailable: true } scope } subject
+            || MediaViewModel.TrailerButtonVisibility != Visibility.Visible || scope.Key != playback.Key) return;
+        try { await ShowTrailerMenuAsync(anchor, subject, scope, request, lifetime.Token); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested || !scope.IsAvailable) { }
+        catch (Exception error)
+        {
+            if (!ReferenceEquals(_request, request) || !ReferenceEquals(MediaViewModel.TrailerSubject, subject)) return;
+            CloseTrailerMenu();
+            MediaViewModel.OperationFailed(error);
+        }
+    }
+
+    private async Task ShowTrailerMenuAsync(Button anchor, EmbyItem subject, EmbySessionScope scope,
+        MoviePilotSubscriptionRequest request, CancellationToken lifetime)
+    {
+        CloseTrailerMenu();
         var menu = MoviePilotMenuBrand.CreateDetailMenu();
         _trailerMenu = menu;
-        menu.Items.Add(new MenuFlyoutItem { Text = "正在读取预告片…", IsEnabled = false });
+        bool CurrentSubject() => IsLoaded && !lifetime.IsCancellationRequested && ReferenceEquals(request, _request)
+            && ReferenceEquals(subject, MediaViewModel.TrailerSubject) && scope.IsAvailable
+            && MediaViewModel.TrailerButtonVisibility == Visibility.Visible;
+        bool CurrentMenu() => ReferenceEquals(menu, _trailerMenu) && CurrentSubject();
+
+        menu.Items.Add(new MenuFlyoutItem { Text = UiText.Translate("正在读取预告片…"), IsEnabled = false });
         menu.Closed += (_, _) =>
         {
-            if (ReferenceEquals(_trailerMenu, menu)) _trailerMenu = null;
+            if (!ReferenceEquals(_trailerMenu, menu)) return;
+            _trailerMenu = null;
+            _trailerRead?.Cancel();
         };
+        WatchActionMenu(anchor, menu);
         menu.ShowAt(anchor);
 
         var options = new List<(string Label, EmbyItem? Item, string? Url)>();
         string? error = null;
-        if (subject.LocalTrailerCount > 0 && subject.Source is { IsAvailable: true } scope
-            && _pageLifetime is { } lifetime)
+        if (subject.LocalTrailerCount > 0 && (request.PlayTrailer is not null || request.Play is not null))
         {
+            using var pending = CancellationTokenSource.CreateLinkedTokenSource(lifetime, scope.Lifetime);
+            _trailerRead = pending;
             try
             {
-                var local = await scope.ExecuteAsync((client, token) => client.GetLocalTrailersAsync(subject.Id, token),
-                    lifetime.Token);
+                var local = await scope.ExecuteAsync((client, token) => client.GetLocalTrailersAsync(subject.Id, token), pending.Token);
+                if (pending.IsCancellationRequested || !CurrentMenu()) return;
                 foreach (var item in local)
-                    if (item.IsPlayable && item.Id != subject.Id && item.Source?.Key == scope.Key
-                        && !string.IsNullOrWhiteSpace(item.Id))
-                        options.Add((string.IsNullOrWhiteSpace(item.Name) ? "预告片" : item.Name, item, null));
+                    if (ItemExtras.IsPlayable(item) && item.Id != subject.Id && item.Source?.Key == scope.Key)
+                        options.Add((string.IsNullOrWhiteSpace(item.Name) ? (string)PlaySubscriptionTrailer.Content : item.Name, item, null));
             }
+            catch (OperationCanceledException) when (pending.IsCancellationRequested) { return; }
             catch (Exception failure)
             {
-                var current = !lifetime.IsCancellationRequested && scope.IsAvailable && ReferenceEquals(_trailerMenu, menu);
-                if (current || failure is EmbyTokenExpiredException)
+                if (CurrentMenu() || failure is EmbyTokenExpiredException)
                     TrailerDiagnostics.Failed("订阅详情读取预告列表", failure, scope.Connection);
-                if (!current) return;
-                error = "读取服务器预告片失败：" + Failure.Describe(failure);
+                if (!CurrentMenu()) return;
+                error = UiText.Format("读取服务器预告片失败：{0}", Failure.Describe(failure));
+            }
+            finally
+            {
+                if (ReferenceEquals(_trailerRead, pending)) _trailerRead = null;
             }
         }
-        foreach (var link in ItemTrailers.Remote(subject))
-            options.Add((link.Name ?? "预告片", null, link.Url));
+        if (request.Launcher is not null)
+            foreach (var link in ItemTrailers.Remote(subject))
+                options.Add((link.Name ?? (string)PlaySubscriptionTrailer.Content, null, link.Url));
 
-        if (!ReferenceEquals(_trailerMenu, menu)) return;
+        if (!CurrentMenu()) return;
         menu.Items.Clear();
         foreach (var option in options)
         {
             var trailer = option.Item;
             var entry = new MenuFlyoutItem
             {
-                Text = option.Label + (trailer is null ? " · 在浏览器打开" : " · 在 Momoka 播放")
+                Text = option.Label + " · " + UiText.Translate(trailer is null ? "在浏览器打开" : "在 Momoka 播放")
             };
             AutomationProperties.SetAutomationId(entry, "SubscriptionTrailerOption" + menu.Items.Count);
-            entry.Click += (_, _) =>
+            entry.Click += async (_, _) =>
             {
-                if (trailer is not null) _ = PlaySubscriptionTrailerAsync(trailer);
-                else if (option.Url is { } url) _request?.Launcher?.OpenUrl(url);
+                if (!CurrentMenu()) return;
+                try
+                {
+                    if (trailer is null && option.Url is { } url) request.Launcher?.OpenUrl(url);
+                    else if (trailer?.Source is { IsAvailable: true } source && source.Key == scope.Key)
+                    {
+                        if (request.PlayTrailer is { } play) await play(trailer);
+                        else if (request.Play is { } fallback) await fallback(new MoviePilotPlaybackTarget(trailer, null, []));
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception failure) { if (CurrentSubject()) MediaViewModel.OperationFailed(failure); }
             };
             menu.Items.Add(entry);
         }
@@ -213,18 +253,7 @@ public sealed partial class MoviePilotSubscriptionPage
         else if (menu.Items.Count == 0)
         {
             Log.Info(TrailerDiagnostics.Category, "订阅详情的预告列表为空：服务器未返回可用预告");
-            menu.Items.Add(new MenuFlyoutItem { Text = "服务器未返回可用的预告片", IsEnabled = false });
+            menu.Items.Add(new MenuFlyoutItem { Text = UiText.Translate("服务器未返回可用的预告片"), IsEnabled = false });
         }
-    }
-
-    private async Task PlaySubscriptionTrailerAsync(EmbyItem trailer)
-    {
-        try
-        {
-            if (_request?.PlayTrailer is { } play) await play(trailer);
-            else if (_request?.Play is { } playSubscribed)
-                await playSubscribed(new MoviePilotPlaybackTarget(trailer, null, []));
-        }
-        catch (Exception error) { MediaViewModel.OperationFailed(error); }
     }
 }

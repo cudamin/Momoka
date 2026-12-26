@@ -46,31 +46,37 @@ public sealed class FnNasHttp : IDisposable
             return data;
         }, cancellationToken, retainAcknowledgedAction: true, dispatched: dispatched);
 
-    internal Task<JsonNode?> UploadAsync(Uri uri, byte[] bytes, string filename, string? accessToken, CancellationToken cancellationToken) =>
-        SendAndReadAsync(HttpMethod.Post, uri, null, accessToken, ReadEnvelopeAsync, cancellationToken, () =>
-        {
-            var form = new MultipartFormDataContent();
-            var file = new ByteArrayContent(bytes);
-            file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            form.Add(file, "file", filename);
-            return form;
-        }, sign: false, timeout: TransferTimeout);
+    internal Task<JsonNode?> UploadAsync(Uri uri, byte[] bytes, string filename, string? accessToken, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? fields = null) =>
+        SendAndReadAsync(HttpMethod.Post, uri, null, accessToken, ReadEnvelopeAsync, cancellationToken,
+            () => UploadForm(bytes, filename, fields), sign: false, timeout: TransferTimeout);
 
     internal Task<JsonNode?> UploadConfirmedAsync(Uri uri, byte[] bytes, string filename, string accessToken,
-        Action confirmed, CancellationToken cancellationToken, Action? dispatched = null) =>
+        Action confirmed, CancellationToken cancellationToken, Action? dispatched = null,
+        IReadOnlyDictionary<string, string>? fields = null) =>
         SendAndReadAsync(HttpMethod.Post, uri, null, accessToken, async (response, token) =>
         {
             var data = await ReadEnvelopeAsync(response, token).ConfigureAwait(false);
             confirmed();
             return data;
-        }, cancellationToken, () =>
-        {
-            var form = new MultipartFormDataContent();
-            var file = new ByteArrayContent(bytes);
-            file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            form.Add(file, "file", filename);
-            return form;
-        }, sign: false, timeout: TransferTimeout, retainAcknowledgedAction: true, dispatched: dispatched);
+        }, cancellationToken, () => UploadForm(bytes, filename, fields),
+            sign: false, timeout: TransferTimeout, retainAcknowledgedAction: true, dispatched: dispatched);
+
+    /// <summary>
+    /// 官方上传表单：文件字段恒为 <c>file</c>，另带少量文本字段（图片上传带 <c>image_type</c>：poster/backdrop/logo/thumb）。
+    /// multipart 不走 authx 签名，只带 Authorization 头。
+    /// </summary>
+    private static MultipartFormDataContent UploadForm(byte[] bytes, string filename, IReadOnlyDictionary<string, string>? fields)
+    {
+        var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "file", filename);
+        if (fields is not null)
+            foreach (var pair in fields)
+                form.Add(new StringContent(pair.Value), pair.Key);
+        return form;
+    }
 
     public Task<byte[]> GetBytesAsync(Uri uri, string? accessToken, CancellationToken cancellationToken = default) =>
         SendAndReadAsync(HttpMethod.Get, uri, null, accessToken,
@@ -118,6 +124,8 @@ public sealed class FnNasHttp : IDisposable
                     uri = next;
                     continue;
                 }
+                if (response.StatusCode == HttpStatusCode.Forbidden)
+                    throw new FnNasApiException("飞牛影视拒绝访问（HTTP 403），请检查当前账号的访问权限", statusCode: response.StatusCode);
                 if (!response.IsSuccessStatusCode)
                     throw new FnNasApiException($"飞牛影视服务器返回 HTTP {(int)response.StatusCode}", statusCode: response.StatusCode);
                 var result = await read(response, deadline.Token).ConfigureAwait(false);

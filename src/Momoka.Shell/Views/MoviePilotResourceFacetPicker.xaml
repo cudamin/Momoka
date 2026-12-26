@@ -4,24 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
     xmlns:vm="using:Momoka.Shell.ViewModels">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <DataTemplate x:Key="ResourceFilterOptionTemplate" x:DataType="vm:MoviePilotResourceChoice">
-                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}" Padding="2,6"
-                    IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
-                    <Grid>
-                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
-                            Visibility="{x:Bind CheckVisibility, Mode=OneWay}" />
-                        <!-- 字色继承原生 ContentPresenter，选中态不被固定字色盖住。 -->
-                        <TextBlock Margin="14,0" Text="{x:Bind Label}" TextWrapping="Wrap" />
-                    </Grid>
-                </ToggleButton>
-            </DataTemplate>
-        </ResourceDictionary>
-    </UserControl.Resources>
     <DropDownButton x:Name="OpenFacet" CornerRadius="{StaticResource EgSearchCornerRadius}" Padding="10,4" MinHeight="30"
         Background="{ThemeResource EgAccentSoftBrush}" Foreground="{ThemeResource EgAccentBrush}"
         BorderThickness="0" AutomationProperties.Name="{x:Bind Facet.Summary, Mode=OneWay}"
@@ -56,13 +38,32 @@
         <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="{x:Bind Facet.Glyph, Mode=OneWay}"
                 Foreground="{ThemeResource EgAccentBrush}" />
-            <TextBlock x:Name="FacetSummary" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}"
+            <TextBlock x:Name="FacetSummary" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                 Text="{x:Bind Facet.Summary, Mode=OneWay}" />
         </StackPanel>
         <DropDownButton.Flyout>
             <!-- 网页端筛选项是在按钮下方展开的；Flyout 默认 Placement=Top，这里钉成下边缘左对齐。 -->
             <Flyout x:Name="ChoicesFlyout" Placement="BottomEdgeAlignedLeft">
                 <StackPanel Width="280" MaxWidth="280" Spacing="12">
+                    <!-- Flyout 有独立的弹出树，内容模板和原生 ToggleButton 的状态资源在这里一起解析。 -->
+                    <StackPanel.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.MergedDictionaries>
+                                <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
+                            </ResourceDictionary.MergedDictionaries>
+                            <DataTemplate x:Key="ResourceFilterOptionTemplate" x:DataType="vm:MoviePilotResourceChoice">
+                                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}" Padding="2,6"
+                                    IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
+                                    <Grid>
+                                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
+                                            Visibility="{x:Bind CheckVisibility, Mode=OneWay}" />
+                                        <!-- 字色继承原生 ContentPresenter，选中态不被固定字色盖住。 -->
+                                        <TextBlock Margin="14,0" Text="{x:Bind Label}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </ToggleButton>
+                            </DataTemplate>
+                        </ResourceDictionary>
+                    </StackPanel.Resources>
                     <TextBlock Style="{StaticResource EgSubheadStyle}" Text="{x:Bind Facet.Label, Mode=OneWay}" />
                     <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                         HorizontalScrollMode="Disabled" Padding="4">

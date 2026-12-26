@@ -108,6 +108,77 @@ internal static class Program
             f.Stable();
         });
         Test("HomeOrder 原case断言、截图和轮播阈值全部保留（源码契约，非像素）", () => CoverageContract(root));
+        Test("HomeOrder 在同批货架量两条线，另验两档设置重载和混排行序", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeOrder.cs"));
+            var first = source.IndexOf("Call(home, \"MeasureCoversLine\")", StringComparison.Ordinal);
+            var second = source.LastIndexOf("Call(home, \"MeasureCoversLine\")", StringComparison.Ordinal);
+            Assert.True(first >= 0 && second > first, "保留下方和轮播内的两次真实量测");
+            var transition = source[first..second];
+            Assert.False(transition.Contains("ShellPrefs.Apply", StringComparison.Ordinal), "应用偏好会重建货架，旧基准失效");
+            Assert.Contains("Call(home, \"UpdateLibraryOverlay\")", transition);
+            Assert.Contains("ReferenceEquals(flowLibrary, home.ViewModel.LibraryShelf)", transition);
+            Assert.Contains("home.HomeRows.SequenceEqual(flowRows, ReferenceEqualityComparer.Instance)", transition);
+            Assert.Contains("ShellPrefs.Apply(fixture.Settings.Ui)", source[..first]);
+            var reload = source[second..source.IndexOf("await HomeSubscriptionIdleAsync(home, server)", StringComparison.Ordinal)];
+            Assert.Contains("ShellPrefs.Apply(fixture.Settings.Ui)", reload);
+            Assert.Contains("await CheckPlacementAsync(true)", reload);
+            Assert.Contains("ReferenceEquals(host.Content, home.ViewModel.LibraryShelf)", source);
+            Assert.Contains("home.HomeRows.Select(RowKey).SequenceEqual(expected)", source);
+        });
+        Test("HomeOrder 换位和重载核对可见模板、横排与点击对象，保留虚拟化", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeOrder.cs"));
+            var begin = source.IndexOf("private void CheckMixedHomeRows(", StringComparison.Ordinal);
+            var end = source.IndexOf("private SettingsPage CreateHomeSettings(", StringComparison.Ordinal);
+            Assert.True(begin > 0 && end > begin);
+            var check = source[begin..end];
+            Assert.Contains("repeater.TryGetElement(index)", check);
+            Assert.Contains("repeater.GetElementIndex(element) == index", check);
+            Assert.Contains("ReferenceEquals(view?.Row, subscription)", check);
+            Assert.Contains("ReferenceEquals(head?.Tag, shelf)", check);
+            Assert.Contains("CheckShelf(host, library", check);
+            Assert.Contains("ReferenceEquals(strip.ItemsSource, source)", check);
+            Assert.Contains("cards.TryGetElement(slot)", check);
+            Assert.Contains("ReferenceEquals(poster.Card, card)", check);
+            Assert.Contains("ReferenceEquals(poster.Card, item)", check);
+            Assert.Contains("poster.PosterHeight == card.PosterHeight", check);
+            Assert.DoesNotContain("GetOrCreateElement", check);
+            foreach (var stage in new[] { "below", "overlay", "overlay-reload", "refresh", "below-restored" })
+                Assert.Contains($"CheckMixedHomeRows(home, \"{stage}\")", source);
+        });
+        Test("聚合主页缩窗先等滚动视口落位，触底时核对当前滚动范围", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeRowsScroll.cs"));
+            var ready = source.IndexOf("await UntilAsync(() => Math.Abs(scroller.ViewportWidth - widthDip) < 1", StringComparison.Ordinal);
+            var measure = source.IndexOf("var height = scroller.ScrollableHeight;", StringComparison.Ordinal);
+            var listen = source.IndexOf("fixture.Actions.HomeHeaderChanged =", StringComparison.Ordinal);
+            Assert.True(ready > 0 && ready < measure && ready < listen);
+            Assert.Contains("ResizeProbeClient(widthDip, heightDip);", source[..ready]);
+            Assert.Contains("Math.Abs(scroller.ViewportHeight - heightDip) < 1", source[ready..measure]);
+            Assert.Contains("Math.Abs(scroller.VerticalOffset - scroller.ScrollableHeight) < 1", source[measure..]);
+            Assert.Contains("Require(headerUpdates == 0", source[listen..]);
+        });
+        Test("聚合主页关轮播时继续观看先于媒体库，回顶按实际行核对两排卡片", () =>
+        {
+            var regular = HomeLayout.Plan(null, null, librariesFirst: false);
+            Assert.Equal(HomeLayout.Resume, regular[0].Key);
+            Assert.Equal(HomeLayout.Libraries, regular[1].Key);
+            var pinned = HomeLayout.Plan(null, null, librariesFirst: true);
+            Assert.Equal(HomeLayout.Libraries, pinned[0].Key);
+            Assert.Equal(HomeLayout.Resume, pinned[1].Key);
+
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeRowsScroll.cs"));
+            Assert.DoesNotContain("var top = strips[0]", source);
+            Assert.Contains("CheckReturnedShelf(HomeLayout.Resume, 3)", source);
+            Assert.Contains("visible.Add(item.Item.IdentityKey)", source);
+            Assert.Contains("visible.Count >= minimum", source);
+            Assert.Contains("CheckReturnedShelf(HomeLayout.Libraries, 4)", source);
+            Assert.Contains("strips[home.HomeRows.IndexOf(shelf)]", source);
+            Assert.Contains("ReferenceEquals(strip.ItemsSource, shelf.Cards)", source);
+            Assert.Contains("VisibleArea(card, home) > 0", source);
+            Assert.Contains("aggregate-home-rows-return-screen.png", source);
+        });
         Test("HomeOrder 实际CategoryGroups通知在活动期换绑定源，主页表与选择保持", async () =>
         {
             using var f = new HomeOrderFixture();
@@ -627,18 +698,23 @@ internal static class Program
             Assert.False(f.Service.Available);
             f.Stable();
         });
-        Test("HomeOrder 非主页分类不误等隐藏表；回主页才同步当前可用性", async () =>
-        {
-            using var f = new HomeOrderFixture();
-            await f.Open();
-            HomeOrderFixture.Runtime.Set(f.Vm, "SelectedCategory", "关于");
-            Assert.True(await f.Connect());
-            f.Drain();
-            Assert.Equal(4, f.Rows.Count);
-            HomeOrderFixture.Runtime.Set(f.Vm, "SelectedCategory", "主页");
-            await f.WaitRows(6);
-            f.Stable();
-        });
+        foreach (var category in new[] { "关于", "界面", "快捷键" })
+            Test($"HomeOrder 停在{category}时保持当前分类，回主页才同步当前可用性", async () =>
+            {
+                using var f = new HomeOrderFixture();
+                await f.Open();
+                var runtime = HomeOrderFixture.Runtime;
+                runtime.Set(f.Vm, "SelectedCategory", category);
+                Assert.True(await f.Connect());
+                f.Drain();
+                Assert.Equal(4, f.Rows.Count);
+                Assert.Equal(category, runtime.Get<string>(f.Vm, "SelectedCategory"));
+                Assert.Equal(category == "界面" ? "Visible" : "Collapsed", runtime.Get<object>(f.Vm, "AppearanceHeaderVisibility").ToString());
+                Assert.Equal(category == "快捷键" ? "Visible" : "Collapsed", runtime.Get<object>(f.Vm, "ShortcutSearchVisibility").ToString());
+                runtime.Set(f.Vm, "SelectedCategory", "主页");
+                await f.WaitRows(6);
+                f.Stable();
+            });
         Test("HomeOrder 原样缓存重入调用先开共享活动期，保留投影后的5项与真实表身份", async () =>
         {
             using var f = new HomeOrderFixture();

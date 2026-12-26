@@ -331,6 +331,22 @@ internal sealed partial class ShellNavigationProbe
         Add("InspectNarrow", "窄窗口", () => { ResizeInspect(1000, 880); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectWide", "宽窗口", () => { ResizeInspect(1420, 900); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectMoviePilotJourney", "MP 订阅操作", async () => moviePilotJourney = await InspectMoviePilotJourneyAsync(frame));
+        Add("InspectMoviePilotDetail", "MP 订阅详情", async () =>
+        {
+            // 窄窗下按钮可能挤掉正文的全部高度，必须在等待 Shell 布局之前腾出空间。
+            var hidden = controls.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible
+                && AutomationProperties.GetAutomationId(button) != "InspectDone").ToArray();
+            foreach (var button in hidden) button.Visibility = Visibility.Collapsed;
+            try
+            {
+                moviePilotJourney = await InspectMoviePilotJourneyAsync(frame, openDetail: true);
+            }
+            catch (Exception error)
+            {
+                foreach (var button in hidden) button.Visibility = Visibility.Visible;
+                Diagnostics.Log.Error("probe", "MP 订阅详情检查台启动失败：" + error);
+            }
+        });
         Add("InspectMoviePilotSnapshot", "记录 MP 状态", () => { moviePilotJourney?.Capture(); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectMoviePilotMediaManagement", "MP 媒体管理", InspectMediaManagementAsync);
         AddCheck("InspectHomeFold", "首页季集文字裁切上移", HomeFoldThresholdAsync);
@@ -339,6 +355,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHomeMoviePilotLibrary", "首页 MP 订阅库验证", HomeMoviePilotLibraryAsync);
         AddCheck("InspectMoviePilotSidebar", "MP 分类订阅导航验证", MoviePilotSidebarAsync);
         AddCheck("InspectHomeClock", "轮播静止与读秒验证", HomeBannerClockAsync);
+        AddCheck("InspectHomeBannerLifetime", "轮播卸载停表、重挂翻页与回收", HomeBannerLifetimeAsync, ShellProbeSections.Lifetime, 60);
         AddCheck("InspectHomeGlow", "轮播鼠标柔光验证", HomeBannerGlowAsync);
         AddCheck("InspectHomeStoreCarousel", "商店版式轮播四档验证", () => HomeStoreCarouselAsync());
         AddCheck("InspectHomeStoreCarouselFailure", "商店版式轮播翻页键失败反例", () => HomeStoreCarouselAsync(misplaceArrows: true));
@@ -353,6 +370,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
         AddCheck("InspectHomeHeaderChrome", "主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
         AddCheck("InspectJellyfinPolish", "Jellyfin列表验证", JellyfinLibraryAsync);
+        AddCheck("InspectJellyfinCardMenu", "Jellyfin 卡片菜单、媒体信息与多选", JellyfinCardMenuAsync, ShellProbeSections.JellyfinCardMenu);
         AddCheck("InspectFnNasPolish", "飞牛列表验证", FnNasLibrarySpacingAsync);
         AddCheck("InspectFnNasContinueRemoval", "飞牛续播移除验证", FnNasContinueRemovalAsync);
         AddCheck("InspectFnNasRemoval", "飞牛移出恢复验证", FnNasRemovalAsync);

@@ -14,7 +14,19 @@ namespace Momoka.Infrastructure;
 /// </summary>
 public static class HtmlColor
 {
-    /// <summary>Strictly <c>#RRGGBB</c> (or the same without the hash): six hex digits, nothing else.</summary>
+    /// <summary>应用配色只接受六个十六进制字符和一个可选的前导井号。</summary>
+    public static bool TryParseExact(string? text, out int rgb)
+    {
+        rgb = 0;
+        var value = text.AsSpan().Trim();
+        if (value.StartsWith('#')) value = value[1..];
+        if (value.Length != 6) return false;
+        foreach (var digit in value)
+            if (!char.IsAsciiHexDigit(digit)) return false;
+        return int.TryParse(value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out rgb);
+    }
+
+    /// <summary>字幕、详情等旧颜色字段沿用原有的宽松读法。</summary>
     public static bool TryParse(string? text, out int rgb)
     {
         rgb = 0;

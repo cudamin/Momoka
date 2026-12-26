@@ -10,9 +10,9 @@ internal static partial class SettingsTests
     {
         Test("数据迁移：首个主文件被锁时继续可读候选，不带入失败来源的备份", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var first = Path.Combine(root, "first");
                 var second = Path.Combine(root, "second");
                 Directory.CreateDirectory(first);
@@ -38,14 +38,13 @@ internal static partial class SettingsTests
                 }
                 Assert.Equal("{\"DeviceId\":\"first\"}", File.ReadAllText(lockedFile));
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据迁移：主文件失败不留下目标，解锁后仍可重试同一来源", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Path.Combine(root, "prior");
                 Directory.CreateDirectory(prior);
                 var source = Path.Combine(prior, "settings.json");
@@ -62,14 +61,13 @@ internal static partial class SettingsTests
                 Assert.Equal(contents, File.ReadAllText(paths.SettingsFile));
                 Assert.Equal(contents, File.ReadAllText(source));
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据迁移：主文件成功后附属目录冲突不撤销迁移结果", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Path.Combine(root, "prior");
                 Directory.CreateDirectory(Path.Combine(prior, "cache"));
                 const string contents = "{\"DeviceId\":\"complete\"}";
@@ -87,14 +85,13 @@ internal static partial class SettingsTests
                 Assert.Equal("existing-file", File.ReadAllText(Path.Combine(paths.Root, "cache")));
                 Assert.Equal(0, Directory.GetFiles(paths.Root, "*.tmp").Length);
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据迁移：跳过源目录的联接，正常附属文件继续复制", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
                 var ordinary = Directory.CreateDirectory(Path.Combine(prior, "ordinary")).FullName;
                 var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
@@ -112,15 +109,14 @@ internal static partial class SettingsTests
                     Assert.Equal("outside", File.ReadAllText(Path.Combine(outside, "outside.txt")));
                 });
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         foreach (var nested in new[] { false, true })
             Test($"数据迁移：拒绝源{(nested ? "祖先" : "根目录")}联接，继续后续普通候选", () =>
             {
-                var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-                try
+                using (var temp = new FixtureDirectory())
                 {
+                    var root = temp.FullName;
                     var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
                     var ordinary = Directory.CreateDirectory(Path.Combine(root, "ordinary")).FullName;
                     var linkedSource = nested ? Directory.CreateDirectory(Path.Combine(outside, "nested")).FullName : outside;
@@ -135,14 +131,13 @@ internal static partial class SettingsTests
                         Assert.Equal("{\"DeviceId\":\"ordinary\"}", File.ReadAllText(paths.SettingsFile));
                     });
                 }
-                finally { Directory.Delete(root, recursive: true); }
             });
 
         Test("数据迁移：跳过目标目录中已有的联接", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
                 var cache = Directory.CreateDirectory(Path.Combine(prior, "cache")).FullName;
                 var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
@@ -157,14 +152,13 @@ internal static partial class SettingsTests
                     Assert.False(File.Exists(Path.Combine(outside, "new.txt")));
                 });
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据迁移：目标祖先为联接时不写入主设置", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
                 var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
                 File.WriteAllText(Path.Combine(prior, "settings.json"), "{}");
@@ -176,14 +170,13 @@ internal static partial class SettingsTests
                     Assert.False(Directory.Exists(Path.Combine(outside, "current")));
                 });
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
 
         Test("数据迁移：主文件目标是目录时不误报成功或复制附属文件", () =>
         {
-            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var prior = Path.Combine(root, "prior");
                 Directory.CreateDirectory(prior);
                 File.WriteAllText(Path.Combine(prior, "settings.json"), "{}");
@@ -195,7 +188,6 @@ internal static partial class SettingsTests
                 Assert.False(File.Exists(Path.Combine(paths.Root, "side.txt")));
                 Assert.Equal(0, Directory.GetFiles(paths.Root, "*.tmp").Length);
             }
-            finally { Directory.Delete(root, recursive: true); }
         });
     }
 }

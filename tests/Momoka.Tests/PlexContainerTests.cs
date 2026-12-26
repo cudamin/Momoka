@@ -79,6 +79,19 @@ internal static class PlexContainerTests
             fixture.Playlists[0].Remove("smart");
             Assert.False(fixture.Container().CanEdit);
         });
+        Test("Plex 合集：显式只读或智能合集不可编辑，缺失readOnly的普通合集仍可编辑", () =>
+        {
+            using var fixture = new Fixture();
+            Assert.True(fixture.Client.GetContainerAsync(Connection, PlexContainerKind.Collection, "90").GetAwaiter().GetResult().CanEdit);
+            fixture.Collections[0]["readOnly"] = true;
+            Assert.False(fixture.Client.GetContainerAsync(Connection, PlexContainerKind.Collection, "90").GetAwaiter().GetResult().CanEdit);
+            fixture.Collections[0]["readOnly"] = "unproven";
+            Assert.False(fixture.Client.GetContainerAsync(Connection, PlexContainerKind.Collection, "90").GetAwaiter().GetResult().CanEdit);
+            fixture.Collections[0]["readOnly"] = false;
+            Assert.True(fixture.Client.GetContainerAsync(Connection, PlexContainerKind.Collection, "90").GetAwaiter().GetResult().CanEdit);
+            fixture.Collections[0]["smart"] = 1;
+            Assert.False(fixture.Client.GetContainerAsync(Connection, PlexContainerKind.Collection, "90").GetAwaiter().GetResult().CanEdit);
+        });
         Test("Plex 清单：缺总数按满页继续，成员后页仍能按entryId定位", () =>
         {
             using var fixture = new Fixture();
@@ -343,6 +356,7 @@ internal static class PlexContainerTests
         public List<Request> Requests { get; } = [];
         public List<Request> Writes => Requests.Where(item => item.Method != "GET").ToList();
         public List<JsonObject> Playlists { get; } = [Playlist("80")];
+        public List<JsonObject> Collections { get; } = [Collection()];
         public JsonObject Provider { get; set; } = Providers();
         public Func<HttpResponseMessage>? WriteResponse { get; set; }
         public bool OmitTotals { get; set; }
@@ -371,7 +385,7 @@ internal static class PlexContainerTests
                 return Task.FromResult(WriteResponse?.Invoke() ?? Reply(new JsonObject
                 {
                     ["Metadata"] = new JsonArray(
-                    (request.Path == "/proxy/library/collections" ? Collection() : Playlists[0]).DeepClone())
+                    (request.Path == "/proxy/library/collections" ? Collections[0] : Playlists[0]).DeepClone())
                 }));
             var path = request.Path["/proxy".Length..];
             if (path == "/media/providers") return Task.FromResult(Reply(Provider));
@@ -397,7 +411,11 @@ internal static class PlexContainerTests
                 { ["Metadata"] = new JsonArray(raw.Skip(start).Take(size).Select(item => (JsonNode)item).ToArray()), ["totalSize"] = OmitTotals ? null : "3" }));
             }
             if (path.EndsWith("/collections", StringComparison.Ordinal) || path == "/library/collections/90")
-                return Task.FromResult(Reply(new JsonObject { ["Metadata"] = new JsonArray(Collection()), ["totalSize"] = 1 }));
+                return Task.FromResult(Reply(new JsonObject
+                {
+                    ["Metadata"] = new JsonArray(Collections.Select(item => item.DeepClone()).ToArray()),
+                    ["totalSize"] = Collections.Count
+                }));
             if (path == "/library/collections/90/children") return Task.FromResult(Reply(new JsonObject { ["Metadata"] = new JsonArray(Media("10", "901")), ["totalSize"] = 1 }));
             if (path.StartsWith("/library/metadata/", StringComparison.Ordinal))
                 return Task.FromResult(Reply(new JsonObject { ["Metadata"] = new JsonArray(Media(path["/library/metadata/".Length..])) }));

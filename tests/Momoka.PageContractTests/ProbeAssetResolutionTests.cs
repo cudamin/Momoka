@@ -105,7 +105,8 @@ internal static class ProbeAssetResolutionTests
 
     private sealed class TempScope : IDisposable
     {
-        internal string Root { get; } = Directory.CreateTempSubdirectory("momoka-probe-assets").FullName;
+        private readonly FixtureDirectory _temp = new();
+        internal string Root => _temp.FullName;
 
         internal string Folder(string relative)
         {
@@ -120,11 +121,6 @@ internal static class ProbeAssetResolutionTests
             File.WriteAllText(path, content);
         }
 
-        public void Dispose()
-        {
-            try { System.IO.Directory.Delete(Root, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
+        public void Dispose() => _temp.Dispose();
     }
 }

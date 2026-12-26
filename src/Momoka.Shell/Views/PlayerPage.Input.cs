@@ -693,7 +693,7 @@ public sealed partial class PlayerPage : IWin32KeySink
             or "seek-backward-fine" or "seek-forward-fine" or "subtitle-seek-previous" or "subtitle-seek-next" => false,
         "toggle-pause" => false,
         "toggle-fullscreen" or "volume-up" or "volume-down" or "toggle-mute" => false,
-        ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissSkip or ShortcutCatalog.TakeSkip => false,
+        ShortcutCatalog.ExitPlayback or ShortcutCatalog.DismissNotice or ShortcutCatalog.DismissSkip or ShortcutCatalog.TakeSkip => false,
         _ => true
     };
 
@@ -710,6 +710,7 @@ public sealed partial class PlayerPage : IWin32KeySink
     private Dictionary<string, Action> ShortcutHandlers => _shortcutHandlers ??= new(StringComparer.Ordinal)
     {
         [ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop,
+        [ShortcutCatalog.DismissNotice] = () => _shell?.DismissNotice(),
         [ShortcutCatalog.DismissSkip] = () => ViewModel.DismissSkip(),
         [ShortcutCatalog.TakeSkip] = () => ViewModel.TakeSkip(),
         ["toggle-pause"] = () => ViewModel.TogglePause(),

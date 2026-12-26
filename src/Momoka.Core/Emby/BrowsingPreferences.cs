@@ -14,6 +14,11 @@ public static class BrowsingPreferences
 
     public static string LibraryKey(EmbyConnection connection, string libraryId) => IdentityKey(connection) + ":" + libraryId;
 
+    /// <summary>分区（收藏、预告片、类型…）的记忆键是「本库键 + /section/分区名」；取回本库「内容」那一格，
+    /// 供分区还没写过自己的显示设置时继承（审计 D8）。本库键本身返回 null。</summary>
+    public static string? DisplayOwnerKey(string memoryKey) =>
+        memoryKey.LastIndexOf("/section/", StringComparison.Ordinal) is var cut && cut > 0 ? memoryKey[..cut] : null;
+
     public static void SelectIdentity(UiSettings ui, EmbyConnection connection)
     {
         var key = IdentityKey(connection);

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Services;
 
 // Only platform/page-model boundaries are simulated. The extracted page visits and shell
 // navigation methods execute unchanged, without a HWND, saved account or media request.
@@ -122,7 +123,12 @@ namespace Momoka.Shell.ViewModels
         public int Releases { get; private set; }
         public bool Busy { get; set; }
         public bool IsReady { get; set; }
-        internal void Attach(Presentation.LibraryRequest request, EmbySession session, EmbyImageStore images) => Attaches++;
+        public ISettingsService? Preferences { get; private set; }
+        internal void Attach(Presentation.LibraryRequest request, EmbySession session, EmbyImageStore images, ISettingsService settings)
+        {
+            Attaches++;
+            Preferences = settings;
+        }
         internal void MarkPlaying(string key) { }
         internal Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
         internal void Release() => Releases++;

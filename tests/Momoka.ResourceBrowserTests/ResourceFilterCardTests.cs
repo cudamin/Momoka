@@ -412,6 +412,103 @@ internal static class ResourceFilterCardTests
                     Assert.True(names.Contains(line[prefix.Length..]), "旧句柄消失：" + line);
             }
         });
+        Test("资源筛选：快捷下拉和综合筛选的选项在各自弹出树内共用选中、悬停、按下配色", () =>
+        {
+            const string styles = "MoviePilotResourceFilterStyles.xaml";
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            Assert.False(browser.Descendants().Any(node => node.Attribute("Source")?.Value == styles),
+                "选项字典不应在两个弹出树以外覆盖浏览器内其他 ToggleButton 的原生配色");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var (xml, host, target) in new[]
+            {
+                (picker, Named(picker, "ChoicesFlyout"), Named(picker, "FacetChoices")),
+                (dialog, dialog.Root!, Named(dialog, "DialogFacetGroups"))
+            })
+            {
+                var sources = xml.Descendants().Where(node => node.Attribute("Source")?.Value == styles).ToArray();
+                Assert.Equal(1, sources.Length, $"{host.Name.LocalName} 的选项只应加载一份共享样式字典");
+                var scope = Keyed(xml, "ResourceFilterOptionTemplate").Ancestors()
+                    .First(node => node.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal));
+                Assert.True(scope.Descendants().Contains(sources[0]) && scope.Ancestors().Contains(host)
+                    && target.Ancestors().Contains(scope.Parent),
+                    $"{host.Name.LocalName} 的选项会退回平台原色，按下已选项时文字过淡");
+            }
+        });
+        Test("资源筛选：快捷摘要、已选条件和全选沿用资源卡强调文字色，保留分组原生禁用态", () =>
+        {
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            const string accent = "{ThemeResource AccentTextFillColorPrimaryBrush}";
+            var summary = Named(browser, "FilterExpander").Descendants()
+                .Single(node => node.Attribute("Text")?.Value == "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}");
+            var label = Named(browser, "ActiveFilterTag").Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind FilterLabel}");
+            var selectAll = Named(dialog, "SelectAllGroup");
+            foreach (var element in new[] { Named(picker, "FacetSummary"), summary, label, selectAll })
+                Assert.Equal(accent, element.Attribute("Foreground")?.Value, element.Attribute(X + "Name")?.Value ?? element.Attribute("Text")!.Value);
+            CheckNativeFilterButton(selectAll);
+        });
+        Test("综合筛选：分组清除和清除全部的危险文字对比度，原生禁用态和高对比度保留", () =>
+        {
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var name in new[] { "ClearGroup", "ResetAdvancedFilters" })
+            {
+                var button = Named(dialog, name);
+                Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value, name);
+                var foreground = button.Attribute("Foreground")?.Value;
+                foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+                {
+                    // WinUI 2.7.0 generic.xaml 的 SystemFillColorCritical。高对比度由系统接管，不按固定 RGB 计算。
+                    var ink = foreground == "{ThemeResource EgDangerBrush}" ? theme.Colors.Danger
+                        : ThemeColor.Parse(theme.IsDark ? "#FF99A4" : "#C42B1C");
+                    foreach (var background in new[] { theme.Colors.Surface, theme.Colors.SurfaceAlt })
+                    {
+                        var ratio = ThemeColor.Contrast(ink, background);
+                        Assert.True(ratio >= 4.5, $"{name} {theme.Id} {ink} 在 {background} 上仅 {ratio:F2}:1");
+                    }
+                }
+                Assert.Equal("{ThemeResource SystemFillColorCriticalBrush}", foreground, name);
+                CheckNativeFilterButton(button);
+            }
+        });
+        Test("资源筛选：各色板的文字与图标在原底色和实际合成的悬停色上保持可读", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var summary = Named(picker, "FacetSummary").Attribute("Foreground")?.Value;
+            foreach (var theme in UiThemes.All.Prepend(UiThemes.System(false)))
+            {
+                var c = theme.Colors;
+                var foreground = summary switch
+                {
+                    "{ThemeResource AccentTextFillColorPrimaryBrush}" => c.AccentHover,
+                    "{ThemeResource EgAccentBrush}" => c.Accent,
+                    _ => throw new InvalidOperationException($"无法计算快捷筛选文字色 {summary} 的对比度")
+                };
+                // 工具栏和分组用的是不同面色，不能把半透明强调刷当作不透明背景直接计算。
+                ThemeColor Hover(ThemeColor surface) => surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
+                foreach (var background in new[] { c.AccentSoft, Hover(c.Surface) })
+                {
+                    var ratio = ThemeColor.Contrast(foreground, background);
+                    Assert.True(ratio >= 4.5, $"{theme.Id} 快捷筛选文字 {foreground} 在 {background} 上仅 {ratio:F2}:1");
+                    Assert.True(ThemeColor.Contrast(c.Accent, background) >= 3, $"{theme.Id} 快捷筛选图标过淡");
+                }
+                Assert.True(ThemeColor.Contrast(c.AccentHover, c.SurfaceAlt) >= 4.5, $"{theme.Id} 全选文字过淡");
+                Assert.True(ThemeColor.Contrast(c.Text, Hover(c.SurfaceAlt)) >= 4.5, $"{theme.Id} 分组悬停文字过淡");
+                // 原生按钮按下态，WinUI 2.7.0 generic.xaml 的 ControlFillColorTertiary 和 TextFillColorSecondary。
+                // 此处只校验固定模板配色，实际运行画刷由 ResourceFilterContrastAsync 读取。
+                var fill = ThemeColor.Parse(theme.IsDark ? "#08FFFFFF" : "#4DF9F9F9");
+                var text = ThemeColor.Parse(theme.IsDark ? "#C5FFFFFF" : "#9E000000");
+                foreach (var surface in new[] { c.SurfaceAlt, c.Surface })
+                {
+                    var pressed = surface.Mix(fill, fill.A / 255d);
+                    var ink = pressed.Mix(text, text.A / 255d);
+                    Assert.True(ThemeColor.Contrast(ink, pressed) >= 4.5, $"{theme.Id} 全选、清除或清除全部按下文字过淡");
+                }
+                foreach (var background in new[] { c.Accent, c.AccentHover, c.AccentPressed })
+                    Assert.True(ThemeColor.Contrast(c.TextOnAccent, background) >= 4.5, $"{theme.Id} 已选项文字过淡");
+            }
+        });
         Test("资源筛选卡片：Light/Dark主题槽对齐实际SDK，HighContrast交由原生", () =>
         {
             var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
@@ -421,15 +518,25 @@ internal static class ResourceFilterCardTests
             var light = dictionaries[0].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
             var dark = dictionaries[1].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
             Assert.Equal(18, light.Count);
+            Assert.Equal(light.Count, dark.Count);
             foreach (var (key, role) in light)
             {
                 Assert.Equal(role, dark[key]);
-                Assert.True(role.StartsWith("Eg", StringComparison.Ordinal));
+                Assert.True(role.StartsWith("Eg", StringComparison.Ordinal) || role == "AccentTextFillColorPrimaryBrush");
             }
             Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackground"]);
+            Assert.Equal("EgAccentMutedBrush", light["ToggleButtonBackgroundPointerOver"]);
+            Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackgroundPressed"]);
+            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForeground"]);
+            Assert.Equal("EgTextBrush", light["ToggleButtonForegroundPointerOver"]);
+            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForegroundPressed"]);
             Assert.Equal("EgBorderBrush", light["ToggleButtonBorderBrush"]);
             Assert.Equal("EgAccentBrush", light["ToggleButtonBackgroundChecked"]);
-            Assert.Equal("EgTextOnAccentBrush", light["ToggleButtonForegroundChecked"]);
+            Assert.Equal("EgAccentHoverBrush", light["ToggleButtonBackgroundCheckedPointerOver"]);
+            Assert.Equal("EgAccentPressedBrush", light["ToggleButtonBackgroundCheckedPressed"]);
+            foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+                Assert.Equal("EgTextOnAccentBrush", light["ToggleButtonForeground" + state]);
+            Assert.False(light.Keys.Any(key => key.EndsWith("Disabled", StringComparison.Ordinal)));
             Assert.False(styles.Descendants().Any(node => node.Name.LocalName == "SolidColorBrush"));
             Assert.False(styles.Descendants().Attributes().Any(attribute => attribute.Name.LocalName == "HighContrastAdjustment"));
         });
@@ -655,16 +762,27 @@ internal static class ResourceFilterCardTests
         Test("资源卡按可见规格预留换行，常见三项和重复版本不额外空出一整行", () =>
         {
             var vm = new MoviePilotResourceBrowserViewModel();
-            var item = new MoviePilotResource { Title = "离线资源 S01E01", Resolution = "1080p", SeasonEpisode = "S01E01",
-                VideoCodec = "H.264", ResourceType = "WEB-DL", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            var item = new MoviePilotResource
+            {
+                Title = "离线资源 S01E01",
+                Resolution = "1080p",
+                SeasonEpisode = "S01E01",
+                VideoCodec = "H.264",
+                ResourceType = "WEB-DL",
+                TorrentInfo = JsonSerializer.SerializeToElement(new { })
+            };
             vm.SetResults([Row(item)]);
             var normal = RowHeight(vm);
             vm.SetResults([Row(item with { Edition = "WEB-DL" })]);
             Assert.Equal(normal, RowHeight(vm));
             vm.AppendResults([Row(item with { WebSource = "平台", ReleaseGroup = "发布组", ResourceEffect = "HDR10" })]);
             Assert.True(RowHeight(vm) > normal, "三项常用规格不应与六项规格占用同样行高");
-            var wide = item with { ResourceType = "WEB-DL Remux Extended", Resolution = "2160p 4K UHD 10bit HDR",
-                VideoCodec = "Dolby Vision HEVC Main 10" };
+            var wide = item with
+            {
+                ResourceType = "WEB-DL Remux Extended",
+                Resolution = "2160p 4K UHD 10bit HDR",
+                VideoCodec = "Dolby Vision HEVC Main 10"
+            };
             vm.SetResults([Row(wide)]);
             Assert.True(RowHeight(vm) >= normal + 24, "三条长规格在窄卡各占一行，末行不能压入底栏");
             var threeRows = RowHeight(vm);
@@ -731,6 +849,68 @@ internal static class ResourceFilterCardTests
             vm.ResetCommand.Execute(null);
             Assert.Equal(withExtraTags, RowHeight(vm));
         });
+        Test("资源筛选：实屏用例直接读按钮内容的标签，核对真实状态和取证入口", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
+            const string file = "ShellNavigationProbe.ResourceContrast.cs";
+            var probe = Read("src/Momoka.Shell/" + file);
+            Assert.Contains("button.Content is Panel panel", probe);
+            Assert.Contains("panel.Children.OfType<TextBlock>().Single().Foreground", probe);
+            Assert.DoesNotContain("Descendants(button).OfType<TextBlock>().Single()", probe);
+            Assert.DoesNotContain("Descendants(expander).OfType<TextBlock>().Single()", probe);
+            Assert.Contains("VisualStateManager.GetVisualStateGroups(root)", probe);
+            Assert.Contains("group.Name == \"CommonStates\"", probe);
+            Assert.Contains("CurrentState?.Name", probe);
+            Assert.Contains("Require(actual == expected", probe);
+            Assert.Contains("\"checked\" or \"flyout-checked\" ? CheckedState(state) : state", probe);
+            Assert.Contains("Screen(\"flyout\", state)", probe);
+            Assert.Contains("Screen(\"toolbar\", state)", probe);
+            Assert.Contains("ratio < 4.5", probe);
+            Assert.Contains(file, Read("src/Momoka.Shell/Probes.Exclude.props"));
+            Assert.Contains("ResourceFilterContrastAsync", Read("src/Momoka.Shell/ShellNavigationProbe.cs"));
+            Assert.Contains("SystemFillColorCriticalBrush", Read("docs/前端一致性.md"));
+            var guide = Read("docs/开发与验证.md");
+            foreach (var marker in new[] { "search-contrast.txt", "search-contrast-", "PointerOver", "Pressed" })
+            {
+                Assert.Contains(marker, probe);
+                Assert.Contains(marker, guide);
+            }
+        });
+        Test("资源筛选：色板取证按主题和状态逐项核销，不能混入系统高对比度或重复取色", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.ResourceContrast.cs"));
+            Assert.Contains("UiThemes.All.Select(theme => theme.Id).Append(\"light\")", probe);
+            Assert.Contains("[\"PointerOver\", \"Pressed\", \"Normal\"]", probe);
+            foreach (var name in new[] { "flyout", "flyout-checked", "quick", "advanced", "choice", "checked", "all", "clear", "reset" })
+                Assert.Contains($"Measure(\"{name}\", state,", probe);
+            Assert.Contains("MeasureColor(\"active\",", probe);
+            Assert.Contains("Require(!accessibility.HighContrast", probe);
+            Assert.Contains("Require(pending.Remove((id, name))", probe);
+            Assert.Contains("Require(pending.Count == 0", probe);
+        });
+        Test("资源筛选：实屏取色的各个内容面板只有一个直接标签，图标和移除按钮不参与", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var (button, binding) in new[]
+            {
+                (Named(picker, "OpenFacet"), "{x:Bind Facet.Summary, Mode=OneWay}"),
+                (Named(browser, "FilterExpander"), "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}"),
+                (Named(picker, "SelectChoice"), "{x:Bind Label}"),
+                (Named(dialog, "SelectChoice"), "{x:Bind Label}"),
+                (Named(browser, "ActiveFilterTag"), "{x:Bind FilterLabel}")
+            })
+            {
+                var content = button.Elements().Single(node => node.Name.LocalName is "StackPanel" or "Grid");
+                var label = content.Elements().Single(node => node.Name.LocalName == "TextBlock");
+                Assert.Equal(binding, label.Attribute("Text")?.Value);
+                Assert.True(content.Descendants().Any(node => node.Name.LocalName == "FontIcon"));
+            }
+            foreach (var name in new[] { "SelectAllGroup", "ClearGroup", "ResetAdvancedFilters" })
+                Assert.True(!string.IsNullOrWhiteSpace(Named(dialog, name).Attribute("Content")?.Value));
+        });
+
         Test("资源卡说明和定向实跑入口保持一致", () =>
         {
             string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
@@ -802,6 +982,14 @@ internal static class ResourceFilterCardTests
     }
 
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static void CheckNativeFilterButton(XElement button)
+    {
+        Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", button.Attribute("Style")?.Value);
+        Assert.False(button.Descendants().Any(node => node.Name.LocalName == "Button.Resources"),
+            "全选、清除和清除全部使用原生按钮状态，避免局部别名在按下时解析为无效画笔");
+        Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value);
+    }
+
     private static XDocument Load(string sourceRoot, string file) => XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views", file));
     private static XElement Named(XContainer xml, string name) => xml.Descendants().Single(node => node.Attribute(X + "Name")?.Value == name);
     private static XElement Keyed(XDocument xml, string key) => xml.Descendants().Single(node => node.Attribute(X + "Key")?.Value == key);

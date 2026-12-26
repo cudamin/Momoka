@@ -7,6 +7,67 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("拖窗首帧：海报墙跨留白断点时按目标宽度计算客户区，保留固定占位", () =>
+        {
+            static double Inset(double width) => width < 720 ? 25 : 35;
+            Assert.Equal(650, PerformanceProbeRules.WallClientWidth(600, 760, 690, Inset));
+            Assert.Equal(760, PerformanceProbeRules.WallClientWidth(690, 650, 600, Inset));
+            foreach (var client in new[] { 650, 760 })
+                foreach (var reserved in new[] { 0, 17 })
+                    foreach (var target in Enumerable.Range(450, 650))
+                    {
+                        var available = client - reserved - 2 * Inset(client);
+                        var requested = PerformanceProbeRules.WallClientWidth(target, client, available, Inset);
+                        Assert.Equal((double)target, requested - reserved - 2 * Inset(requested));
+                    }
+        });
+        Test("拖窗首帧：客户区取整跨档时重新选留白，拒绝未布局和无法落定的尺寸", () =>
+        {
+            static double Inset(double width) => width < 720 ? 25 : 35;
+            Assert.Equal(740, PerformanceProbeRules.WallClientWidth(669, 760, 689.25, Inset));
+            Assert.Equal(719, PerformanceProbeRules.WallClientWidth(669, 760, 689.75, Inset));
+            foreach (var missing in new[] { 0, -1, 761, double.NaN, double.PositiveInfinity })
+                Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.WallClientWidth(600, 760, missing, Inset));
+            Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.WallClientWidth(655, 760, 710, w => w < 720 ? 35 : 25));
+        });
+        Test("主页实帧：只统计不同在线来源及实际提供目录的来源，不输出账号或目录身份", () =>
+        {
+            const string canary = "fixture-private-value-17";
+            var totals = PerformanceProbeRules.SourceCounts([canary, "two", "three", "two"],
+                [null, "other", "two", "two", canary]);
+            Assert.Equal(3, totals.Online);
+            Assert.Equal(2, totals.Contributing);
+            Assert.DoesNotContain(canary, totals.ToString());
+            Assert.True(PerformanceProbeRules.SourceCounts([], [null, canary]) == (0, 0));
+            Assert.True(PerformanceProbeRules.SourceCounts(["one"], []) == (1, 0));
+        });
+        Test("定长滚动：完整往返计入每一步，拒绝缺帧、未移动、未回顶和无效位置", () =>
+        {
+            foreach (var height in new[] { 710d, 4500d })
+            {
+                var offsets = Enumerable.Range(0, 301).Select(i => PerformanceProbeRules.DetailOffset(i, height)).ToArray();
+                Assert.Equal(Math.Min(2700, height), offsets[150]);
+                Assert.True(Math.Abs(PerformanceProbeRules.Travel(offsets, 300, offsets[150], 0) - offsets[150] * 2) < 0.01);
+            }
+            double[] observed = [0, 100, 5];
+            Assert.Equal(200d, PerformanceProbeRules.Travel(observed, 2, 100, 0));
+            Assert.Equal(5d, observed[^1]);
+            foreach (var end in new[] { 5d, -1d, double.NaN })
+                Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.Travel(observed, 2, 100, end));
+            foreach (double[] positions in new double[][] { [], [0, 100], [0, 0, 0], [5, 100, 0], [0, double.NaN, 0], [0, -1, 0] })
+                Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.Travel(positions, 2, 100, 0));
+        });
+        Test("标题搜索：只备好动画或未收到原生完成事件不可计作落定，关闭与回退保留页面检查", () =>
+        {
+            foreach (bool completed in new[] { true, false })
+            {
+                Assert.False(PerformanceProbeRules.SearchSettled("prepared", completed));
+                Assert.False(PerformanceProbeRules.SearchSettled("unknown", completed));
+                Assert.True(PerformanceProbeRules.SearchSettled("idle", completed));
+                Assert.True(PerformanceProbeRules.SearchSettled("skipped", completed));
+                Assert.Equal(completed, PerformanceProbeRules.SearchSettled("started", completed));
+            }
+        });
         Test("深返回用窗口内的行首核对锚点，不把七列第三格当成第一格", () =>
         {
             Assert.Equal(1498, PerformanceProbeRules.RowStart([(1500, 358, -17), (1498, 0, -17), (1505, 0, 310)], -17));

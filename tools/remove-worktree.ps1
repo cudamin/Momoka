@@ -79,18 +79,8 @@ $status = @(& git -C $target status --porcelain --untracked-files=all)
 if ($LASTEXITCODE -ne 0) { throw '无法读取工作树状态。' }
 if ($status.Count -gt 0) { throw "工作树有未提交或未跟踪内容，先归档或清理：$($status.Count) 项" }
 
-$sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$volumeRoot = [IO.Path]::GetPathRoot($target)
-$recycle = Join-Path $volumeRoot ("`$Recycle.Bin\$sid")
 Import-Module (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Force
-try {
-    Assert-WorktreeRecycleDirectory -Path $recycle
-} catch {
-    throw "无法准备当前卷的回收站暂存目录，已停止以避免逐文件删除：$recycle。$($_.Exception.Message)"
-}
-
-$holding = Join-Path $recycle ('$RZZDEL_' + [guid]::NewGuid().ToString('N'))
-$deleteResult = Move-WorktreeToDeleteHolding -Path $target -HoldingPath $holding
+$deleteResult = Move-WorktreeToDeleteHolding -Path $target
 if ($deleteResult.UsedReadOnlyFallback) { Write-Output '检测到只读文件，清除只读属性后完成删除。' }
 
 & git -C $Repo worktree prune

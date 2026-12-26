@@ -103,6 +103,16 @@ public static class EmbyFields
     public const string Files = "MediaSources,Path";
 
     /// <summary>
+    /// 卡片菜单「媒体信息」弹窗按需补读的那一趟：只要媒体信息表要的几样。
+    /// <para>
+    /// 比 <see cref="Detail"/> 少了章节表、演职员和图片比例，实测单项约 1.7KB；列表 DTO 不带
+    /// <c>MediaSources</c>/<c>Path</c>，硬塞进列表会让首屏多出约 200KB（见差距矩阵 §5.2），所以只在
+    /// 用户真的点开弹窗时问这一趟。带上 <c>Tags</c> 是因为表里最后一行「标签」要它。
+    /// </para>
+    /// </summary>
+    public const string MediaInfo = "MediaSources,Path,Tags";
+
+    /// <summary>
     /// 人物详情：出生/逝世、出生地、简介和刮削源标识。出生日期在 Emby 上也叫 <c>PremiereDate</c>，
     /// 出生地是 <c>ProductionLocations</c>（Jellyfin 的 TMDB 人物提供器把 PlaceOfBirth 放在这里）。
     /// 不点名的请求拿回来的 Person 没有这几项，屏上就只剩一个名字。
@@ -192,8 +202,30 @@ public sealed class ItemQuery
 
     public string? Genre { get; init; }
 
+    /// <summary>
+    /// 类型下钻的固定 id（<c>GenreIds</c>）。网页端点进一个 Genre 条目发的是 <c>GenreIds=item.Id</c>
+    /// （<c>listcontroller.js</c> 的 <c>getBaseQuery</c>：<c>fields.GenreIds=item.Id</c>），不是名称。
+    /// 有它就不发 <see cref="Genre"/>；没有 id 的旧入口（跨库题材页、旧存档）仍退回名称键。
+    /// </summary>
+    public string? GenreId { get; init; }
+
     /// <summary>Fixed studio identity of a drill-down, not a removable toolbar filter.</summary>
     public string? Studio { get; init; }
+
+    /// <summary>工作室下钻的固定 id（<c>StudioIds</c>）；无 id 时退回 <see cref="Studio"/> 名称键。</summary>
+    public string? StudioId { get; init; }
+
+    /// <summary>
+    /// <c>ExcludeLocationTypes</c>：Emby 集页（itemType Episode）固定发 <c>Virtual</c>
+    /// （<c>modules/tabbedview/videostab.js</c> 的 <c>getBaseQuery</c>），把虚拟条目排除在集列表之外。
+    /// </summary>
+    public string? ExcludeLocationTypes { get; init; }
+
+    /// <summary>
+    /// <c>MinPremiereDate</c>：预告片签（<c>videos/trailers.js</c> 的 <c>TrailersTab.getBaseQuery</c>）
+    /// 只问近 180 天首映的预告片，值是 ISO 8601 时间戳。
+    /// </summary>
+    public string? MinPremiereDate { get; init; }
 
     /// <summary>
     /// One credited person, for 「这个人还演过什么」. Sent as Emby's <c>PersonIds</c>.
@@ -244,6 +276,12 @@ public sealed class ItemQuery
     /// </summary>
     public bool FnNasDirectChildren { get; init; }
 
+    /// <summary>
+    /// 飞牛当前查询属于「其他」库（<c>homevideos</c>）：适配器据此给结果条目打上官方菜单所需的
+    /// 库分类上下文（<see cref="EmbyItem.FnNasOtherLibrary"/> 与 <see cref="EmbyItem.FnNasDeleteBlocked"/>）。
+    /// </summary>
+    public bool FnNasOtherLibrary { get; init; }
+
     /// <summary>"Video" restricts a recursive search to things that can actually be played.</summary>
     public string? MediaTypes { get; init; }
 
@@ -277,6 +315,13 @@ public sealed class ItemQuery
     /// <see cref="NamePrefix"/> 二选一，不单独出现在别的查询里。
     /// </summary>
     public string? NameBefore { get; set; }
+
+    /// <summary>
+    /// Jellyfin 10.x 剧集筛选的默认口径：没勾「未播出的剧集」时显式发 <c>IsVirtualUnaired=false</c>
+    /// （10.10 filterdialog.js）；12.x 的参数表已删除它，<see cref="EmbyClient"/> 在 12 路由上移除。
+    /// null = 不发，其他服务器始终为 null。
+    /// </summary>
+    public bool? IsVirtualUnaired { get; set; }
 
     public static ItemQuery Children(string parentId, int startIndex, int limit, string sortBy, bool descending) => new()
     {
@@ -425,9 +470,13 @@ public sealed class ItemQuery
         if (ArtistIds.Count > 0) parameters.Add(("ArtistIds", string.Join(',', ArtistIds)));
         if (IncludeItemTypes.Count > 0) parameters.Add(("IncludeItemTypes", string.Join(',', IncludeItemTypes)));
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
+        if (!string.IsNullOrWhiteSpace(ExcludeLocationTypes)) parameters.Add(("ExcludeLocationTypes", ExcludeLocationTypes));
+        if (!string.IsNullOrWhiteSpace(MinPremiereDate)) parameters.Add(("MinPremiereDate", MinPremiereDate));
         if (!string.IsNullOrWhiteSpace(from)) parameters.Add(("NameStartsWithOrGreater", from.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
         if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
+        if (IsVirtualUnaired is { } virtualUnaired)
+            parameters.Add((EmbyFilterBy.Keys.IsVirtualUnaired, virtualUnaired ? "true" : "false"));
 
         foreach (var filter in Filtering()) parameters.Add(filter);
 
@@ -455,8 +504,10 @@ public sealed class ItemQuery
         if (IsPlayed is { } played) pairs.Add((EmbyFilterBy.Keys.Filters, played ? "IsPlayed" : "IsUnplayed"));
         if (IsResumable) pairs.Add((EmbyFilterBy.Keys.Filters, "IsResumable"));
         if (IsFavorite) pairs.Add((EmbyFilterBy.Keys.Filters, "IsFavorite"));
-        if (!string.IsNullOrWhiteSpace(Genre)) pairs.Add((EmbyFilterBy.Keys.Genres, Genre!.Trim()));
-        if (!string.IsNullOrWhiteSpace(Studio)) pairs.Add(("Studios", Studio.Trim()));
+        if (!string.IsNullOrWhiteSpace(GenreId)) pairs.Add((EmbyFilterBy.Keys.GenreIds, GenreId!.Trim()));
+        else if (!string.IsNullOrWhiteSpace(Genre)) pairs.Add((EmbyFilterBy.Keys.Genres, Genre!.Trim()));
+        if (!string.IsNullOrWhiteSpace(StudioId)) pairs.Add((EmbyFilterBy.Keys.StudioIds, StudioId!.Trim()));
+        else if (!string.IsNullOrWhiteSpace(Studio)) pairs.Add((EmbyFilterBy.Keys.Studios, Studio.Trim()));
         if (Filters is not null) pairs.AddRange(Filters.Contributions());
 
         // GroupBy yields groups in the order their keys were first seen, so the query string stays the

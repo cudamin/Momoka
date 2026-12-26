@@ -228,7 +228,9 @@ public sealed partial class SubtitleDialog : ContentDialog
         if (!_tracksStale) Say("");
     }
 
-    private async void OnSearch(object sender, RoutedEventArgs e)
+    private async void OnSearch(object sender, RoutedEventArgs e) => await SearchAsync();
+
+    private async Task SearchAsync()
     {
         if (_busy || !ContextAvailable || ReadOnlyRecovery || LanguageBox.SelectedItem is not ComboBoxItem { Tag: string code }) return;
         var generation = ++_readGeneration;

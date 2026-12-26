@@ -2,13 +2,6 @@ namespace Momoka.MoviePilot;
 
 public enum MoviePilotSubscribeMode { Normal, Episodes, FullSeason }
 public enum MoviePilotSubscribeChangeKind { Add, Update, Delete }
-/// <summary>订阅身份必须包含来源、类型、编号、季及剧集组；标题和跨库编号不是取消依据。</summary>
-public readonly record struct MoviePilotSubscriptionIdentity(string Source, string Type, string Id, int? Season, string EpisodeGroup)
-{
-    public static MoviePilotSubscriptionIdentity Of(MoviePilotMedia media, string group) =>
-        new((media.MediaSource ?? "").ToLowerInvariant(), media.Type ?? "", media.MediaId ?? "", media.Season, group);
-    public static MoviePilotSubscriptionIdentity Of(MoviePilotSubscription subscription) => Of(subscription.Media, subscription.EpisodeGroup);
-}
 
 public sealed record MoviePilotSeasonChoice(int? Season, bool Selected, MoviePilotSubscribeMode Mode);
 public sealed record MoviePilotSubscribeChange(MoviePilotSubscribeChangeKind Kind, MoviePilotMedia Media,
@@ -22,18 +15,12 @@ public sealed record MoviePilotSubscribeChange(MoviePilotSubscribeChangeKind Kin
 /// <summary>季选择只生成当前组的差量；同季的其他剧集组与未显示季不受影响。</summary>
 public static class MoviePilotSubscriptionPlan
 {
-    public static bool SameMedia(MoviePilotMedia left, MoviePilotMedia right) =>
-        left.CanSubscribe && right.CanSubscribe && string.Equals(left.MediaSource, right.MediaSource, StringComparison.OrdinalIgnoreCase)
-        && left.MediaId == right.MediaId && left.Type == right.Type;
+    public static bool SameMedia(MoviePilotMedia left, MoviePilotMedia right) => MoviePilotSubscriptionIdentity.SameMedia(left, right);
     public static bool Matches(MoviePilotMedia media, string group, MoviePilotSubscription subscription) =>
-        SameMedia(media, subscription.Media) && MoviePilotSubscriptionIdentity.Of(media, group) == MoviePilotSubscriptionIdentity.Of(subscription);
+        MoviePilotSubscriptionIdentity.Matches(media, group, subscription);
 
-    public static MoviePilotSubscription? Find(MoviePilotMedia media, string group, IReadOnlyList<MoviePilotSubscription> subscriptions)
-    {
-        var matches = subscriptions.Where(item => Matches(media, group, item)).ToArray();
-        if (matches.Length > 1) throw new MoviePilotException("同一来源、类型、季和剧集组存在多条订阅，请先在 MoviePilot 核对");
-        return matches.SingleOrDefault();
-    }
+    public static MoviePilotSubscription? Find(MoviePilotMedia media, string group, IReadOnlyList<MoviePilotSubscription> subscriptions) =>
+        new MoviePilotMediaSubscriptions(media, subscriptions).Find(media.Season, group);
 
     public static MoviePilotSubscribeMode Mode(MoviePilotSubscription item) => !item.BestVersion ? MoviePilotSubscribeMode.Normal
         : MoviePilotSubscription.Number(item.Data, "best_version_full") == 1 ? MoviePilotSubscribeMode.FullSeason : MoviePilotSubscribeMode.Episodes;
@@ -70,8 +57,13 @@ public static class MoviePilotSubscriptionPlan
         };
 
     public static IReadOnlyList<MoviePilotSubscribeChange> Build(MoviePilotMedia media, string group,
-        IReadOnlyList<MoviePilotSeasonChoice> choices, IReadOnlyList<MoviePilotSubscription> existing)
+        IReadOnlyList<MoviePilotSeasonChoice> choices, IReadOnlyList<MoviePilotSubscription> existing) =>
+        Build(new MoviePilotMediaSubscriptions(media, existing), group, choices);
+
+    internal static IReadOnlyList<MoviePilotSubscribeChange> Build(MoviePilotMediaSubscriptions existing, string group,
+        IReadOnlyList<MoviePilotSeasonChoice> choices)
     {
+        var media = existing.Media;
         ValidateMedia(media, group);
         if (media.Type == "电影" && choices.Count != 1) throw new MoviePilotException("电影订阅只能包含一个目标");
         if (choices.GroupBy(choice => choice.Season).Any(items => items.Count() > 1)) throw new MoviePilotException("季选择重复");
@@ -81,7 +73,7 @@ public static class MoviePilotSubscriptionPlan
             if (!Enum.IsDefined(choice.Mode) || (media.Type == "电视剧" ? choice.Season is null or < 0 : choice.Season is not null))
                 throw new MoviePilotException("订阅季号或模式不正确");
             var target = media with { Season = choice.Season };
-            var current = Find(target, group, existing);
+            var current = existing.Find(choice.Season, group);
             if (choice.Selected && current is null) plan.Add(new(MoviePilotSubscribeChangeKind.Add, target, group, choice.Mode, null));
             else if (!choice.Selected && current is not null) plan.Add(new(MoviePilotSubscribeChangeKind.Delete, target, current.EpisodeGroup, Mode(current), current));
             else if (choice.Selected && current is not null && Mode(current) != choice.Mode)

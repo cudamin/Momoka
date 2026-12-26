@@ -130,8 +130,8 @@ public sealed record MoviePilotTransferRequest
                 return "原整理记录和文件清单对不上，请重新查找记录";
             if (FromHistory && Histories.Count == 0) return "请先找到原整理记录，再复用历史识别信息";
             if (FromHistory && (MediaId.Length > 0 || Season.Length > 0 || Episode.Length > 0 ||
-                EpisodeFormat.Length > 0 || EpisodeOffset.Length > 0 || EpisodeGroup.Length > 0))
-                return "复用历史识别会覆盖手填的媒体编号和季集号；修改季集时请关闭它";
+                EpisodeFormat.Length > 0 || EpisodeOffset.Length > 0 || EpisodeGroup.Length > 0 || Part.Length > 0))
+                return "复用历史识别时不能手填媒体编号、季集或分段，请先关闭复用历史识别";
             return null;
         }
     }
@@ -380,7 +380,11 @@ public static class MoviePilotTransfer
         {
             foreach (var item in items.EnumerateArray())
             {
-                if (item.ValueKind != JsonValueKind.Object) continue;
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    success = false;
+                    continue;
+                }
                 var itemSuccess = Bool(item, "success");
                 var sourceStorage = Text(item, "source_storage");
                 var embeddedStorage = item.TryGetProperty("source_item", out var file) ? Text(file, "storage") : "";
@@ -408,11 +412,15 @@ public static class MoviePilotTransfer
     {
         var lines = result.Items.ToList();
         var legacyAccepted = result.Success && lines.Count == 0;
-        foreach (var expected in preview.Result.Items)
+        var planned = preview.Result.Items;
+        foreach (var expected in planned)
         {
-            var matches = lines.Where(line => SamePath(line.Source, expected.Source) ||
-                line.Source.Length == 0 && line.Target.Length > 0 && SamePath(line.Target, expected.Target)).ToList();
-            if (matches.Count == 1) continue;
+            // 只匹配原始回执，补出的待复核行不能再用来认领另一集。旧版可只返回目标文件。
+            var matches = result.Items.Where(line => SamePath(line.Source, expected.Source) ||
+                line.Source.Length == 0 && line.Target.Length > 0 && SamePath(line.Target, expected.Target)).Take(2).ToArray();
+            if (matches is [var match] && !match.SourceStorageConflict && match.SourceStorage is "" or "local" &&
+                (match.Target.Length == 0 || SamePath(match.Target, expected.Target)) &&
+                (match.Source.Length > 0 || planned.Count(item => SamePath(item.Target, match.Target)) == 1)) continue;
             lines.Add(new MoviePilotTransferLine
             {
                 Source = expected.Source,
@@ -422,7 +430,8 @@ public static class MoviePilotTransfer
                 Message = legacyAccepted ? "服务器已接收，完成状态待确认" : "此文件没有唯一的明确回执，请在 MoviePilot 核对，勿重复提交"
             });
         }
-        var confirmed = result.Success && lines.All(line => line.Success && line.State is "completed" or "accepted" or "skipped");
+        var confirmed = result.Success && lines.Count == planned.Count &&
+            lines.All(line => line.Success && line.State is "completed" or "accepted" or "skipped");
         return result with
         {
             Success = confirmed,

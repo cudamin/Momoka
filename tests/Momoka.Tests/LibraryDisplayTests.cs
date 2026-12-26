@@ -412,6 +412,33 @@ internal static class LibraryDisplayTests
             Assert.True(LibraryTableColumns.WidthOf(LibraryField.SeriesName) > 0);
             Assert.True(LibraryTableColumns.WidthOf(LibraryField.EpisodeNumber) > 0);
         });
+        Test("媒体库设置：表格列头可排序列与 Emby baseitemcontroller.js 的 column.sortBy 一致（审计 D10）", () =>
+        {
+            // 集表 23 列里 18 列可点（集号 EpisodeNumber 在网页端 sortBy: null，不可点）。
+            var sortable = Enum.GetValues<LibraryField>()
+                .Where(field => LibrarySortCatalog.ColumnSortBy(field) is not null).ToArray();
+            Assert.Equal(
+                "Title,CommunityRating,CriticRating,OfficialRating,ProductionYear,Runtime,Director,PremiereDate,"
+                + "DateCreated,Filename,Container,Resolution,Bitrate,FileSize,VideoCodec,Framerate,AudioCodec,SeriesName",
+                string.Join(',', sortable));
+            Assert.Equal("IsFolder,Filename", LibrarySortCatalog.ColumnSortBy(LibraryField.Filename));
+            Assert.Equal(LibrarySortCatalog.EpisodeOrder, LibrarySortCatalog.ColumnSortBy(LibraryField.SeriesName));
+            Assert.Equal(EmbySortBy.ReleaseDate, LibrarySortCatalog.ColumnSortBy(LibraryField.PremiereDate));
+            Assert.Equal(EmbySortBy.DateAdded, LibrarySortCatalog.ColumnSortBy(LibraryField.DateCreated));
+            Assert.Equal("Size,SortName", LibrarySortCatalog.ColumnSortBy(LibraryField.FileSize));
+            Assert.Equal("TotalBitrate,SortName", LibrarySortCatalog.ColumnSortBy(LibraryField.Bitrate));
+            Assert.Equal("AudioCodec,SortName", LibrarySortCatalog.ColumnSortBy(LibraryField.AudioCodec));
+            foreach (var field in new[] { LibraryField.Genres, LibraryField.Tags, LibraryField.Studios,
+                LibraryField.Tagline, LibraryField.Overview, LibraryField.EpisodeNumber })
+                Assert.Null(LibrarySortCatalog.ColumnSortBy(field));
+
+            // 除音频编解码器（网页端排序菜单也不收它，只在列头有）外，每个列头排序键都能在集页的排序菜单里
+            // 找到同一项 —— 这样列头点的排序与菜单是同一套标签、默认方向。
+            var episode = LibrarySortCatalog.For("tvshows", LibrarySection.Episodes, new Version(4, 10, 3, 0))
+                .Select(option => option.Value).ToHashSet();
+            foreach (var field in sortable.Where(field => field != LibraryField.AudioCodec))
+                Assert.True(episode.Contains(LibrarySortCatalog.ColumnSortBy(field)!), field.ToString());
+        });
     }
 
     private static EmbyItem Item(string type, int year, int minutes = 0, int? endYear = null, string? status = null,

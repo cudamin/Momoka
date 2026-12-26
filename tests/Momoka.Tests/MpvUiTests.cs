@@ -890,6 +890,21 @@ internal static class MpvUiTests
             Assert.Equal(ShortcutCatalog.ExitPlayback, restored["ESC"]);
         });
 
+        TestHarness.Test("独占快捷键：集成关闭提示不占用 Esc 或自定义键，显示跳过提示时也不下发", () =>
+        {
+            foreach (var offered in new[] { false, true })
+            {
+                var bindings = new Dictionary<string, string>();
+                var original = VideoWindowShortcuts.Bindings(bindings, offered);
+                Assert.Equal(ShortcutCatalog.ExitPlayback, original["ESC"]);
+                Assert.False(original.Values.Contains(ShortcutCatalog.DismissNotice));
+                bindings[ShortcutCatalog.DismissNotice] = "Space";
+                var changed = VideoWindowShortcuts.Bindings(bindings, offered);
+                Assert.Equal("toggle-pause", changed["SPACE"]);
+                Assert.False(changed.Values.Contains(ShortcutCatalog.DismissNotice));
+            }
+        });
+
         TestHarness.Test("独占快捷键：默认小键盘回车兼容，自定义和解绑后不残留", () =>
         {
             var defaults = VideoWindowShortcuts.Bindings(new Dictionary<string, string>(), skipOffered: true);

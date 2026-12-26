@@ -177,7 +177,7 @@ public abstract partial class SettingRow(string label, string? note) : Observabl
         return true;
     }
 
-    internal void RefreshControlColumnWidth() => OnPropertyChanged(nameof(ControlColumnWidth));
+    internal virtual void RefreshControlColumnWidth() => OnPropertyChanged(nameof(ControlColumnWidth));
 
     /// <summary>
     /// 自检：精简模式收得下、放得出。就地造一行假开关行拨一遍 —— 单元测试进不到外壳这个程序集，这一条非有
@@ -468,6 +468,11 @@ public sealed partial class SettingNumberRow : SettingRow
     private readonly Action _save;
     private readonly Action? _after;
 
+    internal Action? ResetSize { get; init; }
+    public double NumberWidth => ResetSize is null ? 160 : 84;
+    public Visibility SizeResetVisibility => ResetSize is null ? Visibility.Collapsed : Visibility.Visible;
+    public void RestoreSize() => ResetSize?.Invoke();
+
     internal SettingNumberRow(string label, string? note, double minimum, double maximum, double value, Action<double> write, Func<double> reread, Action save, Action? after = null)
         : base(label, note)
     {
@@ -660,6 +665,16 @@ public sealed partial class SettingColorRow : SettingRow
     private string? _originalColor;
     private bool _restoring;
 
+    private bool _useDefault;
+    internal Action? RefreshColor { get; set; }
+    internal event Action? EditInvalidated;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveLabel))]
+    public partial string EffectiveHex { get; internal set; } = "";
+
+    public string EffectiveLabel => EffectiveHex.Length == 0 ? "" : UiText.Format("对比度调整后 {0}", EffectiveHex);
+
     public bool RequiresConfirmation { get; private set; }
     public string DefaultColor { get; private set; } = "";
     public bool IsEditing => _originalColor is not null;
@@ -676,18 +691,27 @@ public sealed partial class SettingColorRow : SettingRow
     {
         if (!RequiresConfirmation || IsEditing) return;
         _originalColor = Color;
+        _useDefault = false;
+    }
+
+    internal void PreviewDefault()
+    {
+        if (!IsEditing) return;
+        _useDefault = true;
+        SetDisplayColor(DefaultColor);
+        _preview?.Invoke(null);
     }
 
     public bool CommitEdit()
     {
-        if (!IsEditing || !HtmlColor.TryParse(Color, out var rgb)) return false;
+        if (!IsEditing || !HtmlColor.TryParseExact(Color, out var rgb)) return false;
         var original = _originalColor;
         _originalColor = null;
         var value = HtmlColor.Format(rgb);
         SetDisplayColor(value);
-        if (!string.Equals(original, value, StringComparison.OrdinalIgnoreCase))
+        if (_useDefault || !string.Equals(original, value, StringComparison.OrdinalIgnoreCase))
         {
-            _write(value);
+            _write(_useDefault ? "" : value);
             _save();
         }
         _finish?.Invoke();
@@ -700,6 +724,18 @@ public sealed partial class SettingColorRow : SettingRow
         _originalColor = null;
         SetDisplayColor(original);
         _finish?.Invoke();
+    }
+
+    // 切换深浅或恢复默认仅重填控件，不触发预览或保存。
+    internal void Reseed(string value, string defaultColor)
+    {
+        if (IsEditing)
+        {
+            _originalColor = null;
+            EditInvalidated?.Invoke();
+        }
+        DefaultColor = defaultColor;
+        SetDisplayColor(value);
     }
 
     private void SetDisplayColor(string value)
@@ -749,7 +785,11 @@ public sealed partial class SettingColorRow : SettingRow
         if (_restoring) return;
         if (RequiresConfirmation)
         {
-            if (IsEditing && HtmlColor.TryParse(value, out _)) _preview?.Invoke(value);
+            if (IsEditing && HtmlColor.TryParseExact(value, out _))
+            {
+                _useDefault = false;
+                _preview?.Invoke(value);
+            }
             return;
         }
         _write(value);
@@ -884,7 +924,7 @@ public sealed partial class SettingFactRow : SettingRow
 
     public string ActionAutomationName => ActionLabel.Length == 0
         ? DisplayLabel
-        : DisplayLabel + "，" + DisplayActionLabel;
+        : UiText.Format("{0}，{1}", DisplayLabel, DisplayActionLabel);
 
     /// <summary>没有按钮的那几行不给它留位置，同 <see cref="SettingRow.NoteVisibility"/>。</summary>
     public Visibility ActionVisibility =>

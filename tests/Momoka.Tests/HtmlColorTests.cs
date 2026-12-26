@@ -37,6 +37,19 @@ internal static class HtmlColorTests
 
     private static void RegisterParseAndFormat()
     {
+        Test("应用配色：HEX 允许两端空白和不带井号，拒绝内嵌空白、重复前缀、空字符与溢出位", () =>
+        {
+            foreach (var text in new[] { "#ABCDEF", "  aBcDeF ", "\t#abcdef\n" })
+            {
+                Assert.True(HtmlColor.TryParseExact(text, out var value));
+                Assert.Equal(0xABCDEF, value);
+            }
+            foreach (var text in new string?[] { null, "", "#", "##123456", "# 12345", "#12345\0", "#1234567", "＃123456", "#12３456" })
+            {
+                Assert.False(HtmlColor.TryParseExact(text, out var value));
+                Assert.Equal(0, value);
+            }
+        });
         Test("HTML颜色：#RRGGBB 读得进来，大小写和带不带井号都行", () =>
         {
             Assert.True(HtmlColor.TryParse("#AC5D5D", out var rgb));

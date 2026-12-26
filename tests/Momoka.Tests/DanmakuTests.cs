@@ -1451,9 +1451,9 @@ internal static class DanmakuTests
 
         Test("弹幕：脚本并入启动 scripts（与 uosc 合并），不再走异步 load-script", () =>
         {
-            var root = Path.Combine(Path.GetTempPath(), $"momoka-danmaku-scripts-{Guid.NewGuid():N}");
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var script = Path.Combine(root, "mpv-ui", "scripts", "momoka_danmaku.lua");
                 Directory.CreateDirectory(Path.GetDirectoryName(script)!);
                 File.WriteAllText(script, "");
@@ -1507,10 +1507,6 @@ internal static class DanmakuTests
                 Assert.Contains("MpvDanmaku.WindowForm,", coreDanmakuWire);
                 Assert.Contains("integrated ? _monitorHeight : 0", coreDanmakuSession);
                 Assert.Contains("integrated ? _windowRevision : 0", coreDanmakuSession);
-            }
-            finally
-            {
-                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
             }
         });
 
@@ -2337,9 +2333,9 @@ internal static class DanmakuTests
 
         Test("手动弹幕匹配缓存：跨实例读回、同媒体覆盖、来源身份不符不复用", () =>
         {
-            var root = Path.Combine(Path.GetTempPath(), "momoka-danmaku-match-" + Guid.NewGuid().ToString("N"));
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var path = Path.Combine(root, "cache", "danmaku", "manual-matches.json");
                 const string key = "server|episode|series:9|s1e2";
                 var store = new DanmakuMatchStore(path);
@@ -2368,27 +2364,19 @@ internal static class DanmakuTests
                     new DandanPlayEpisode(44, "作品", "第2话"), DateTimeOffset.UtcNow));
                 Assert.Equal(44, new DanmakuMatchStore(path).Find(key)!.Episode.EpisodeId);
             }
-            finally
-            {
-                if (Directory.Exists(root)) Directory.Delete(root, true);
-            }
         });
 
         Test("手动弹幕匹配缓存：目录不存在时首次保存自动创建", () =>
         {
-            var root = Path.Combine(Path.GetTempPath(), "momoka-danmaku-match-dir-" + Guid.NewGuid().ToString("N"));
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var root = temp.FullName;
                 var path = Path.Combine(root, "cache", "danmaku", "manual-matches.json");
                 const string key = "server|movie|tmdb:209867";
                 new DanmakuMatchStore(path).Save(new(key, DanmakuSource.DandanPlay, "dandanplay",
                     new DandanPlayEpisode(45, "作品", "正片"), DateTimeOffset.UtcNow));
                 Assert.True(File.Exists(path));
                 Assert.Equal(45, new DanmakuMatchStore(path).Find(key)!.Episode.EpisodeId);
-            }
-            finally
-            {
-                if (Directory.Exists(root)) Directory.Delete(root, true);
             }
         });
 
@@ -2472,11 +2460,11 @@ internal static class DanmakuTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "momoka-danmaku-tests-" + Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new();
         public DateTimeOffset Now { get; set; } = new(2026, 10, 23, 0, 0, 0, TimeSpan.Zero);
         public AppSettings Settings { get; } = new();
         public Transport Transport { get; } = new();
-        public string Cache => Path.Combine(_root, "cache");
+        public string Cache => Path.Combine(_temp.FullName, "cache");
         public FixedCredentialSource Credentials { get; } = new("fixture-app", "fixture-secret");
         public PrefixProtector Protector { get; } = new();
         public DandanPlayBuiltInCredentialSource? BuiltIn { get; }
@@ -2488,7 +2476,7 @@ internal static class DanmakuTests
         {
             Settings.Danmaku.Enabled = true;
             if (builtIn)
-                BuiltIn = new(Protector, Path.Combine(_root, "builtin-credential.bin"),
+                BuiltIn = new(Protector, Path.Combine(_temp.FullName, "builtin-credential.bin"),
                     "https://credential.test/credential", BuiltInKey, Transport, () => Now);
             IDandanPlayCredentialSource? source = null;
             if (!withoutCredentials) source = BuiltIn is null ? Credentials : BuiltIn;
@@ -2499,7 +2487,7 @@ internal static class DanmakuTests
         {
             Client.Dispose();
             BuiltIn?.Dispose();
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+            _temp.Dispose();
         }
     }
 

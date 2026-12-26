@@ -14,8 +14,6 @@ using Momoka.Shell.Media;
 
 namespace Momoka.Shell.ViewModels;
 
-public sealed record MoviePilotRatingStar(double Fill);
-
 public sealed partial class MoviePilotMediaEpisodeRow(MoviePilotMediaEpisode episode, bool? exists, Action search) : ObservableObject
 {
     public MoviePilotMediaEpisode Episode { get; } = episode;
@@ -80,10 +78,10 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilesHostVisibility), nameof(MediaEpisodesVisibility),
-        nameof(MediaEpisodeNoticeVisibility), nameof(HeaderStatus))]
+        nameof(MediaEpisodeNoticeVisibility), nameof(HeaderStatus), nameof(HeaderRemainder))]
     public partial MoviePilotSubscriptionsViewModel? Files { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeaderStatus))]
+    [NotifyPropertyChangedFor(nameof(HeaderStatus), nameof(HeaderRemainder))]
     public partial string FilesSummary { get; set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FilesPlaybackStatusVisibility))]
@@ -95,11 +93,20 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public Visibility FilesEmptyNoticeVisibility => FilesEmptyNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty] public partial int FilesFilterIndex { get; set; }
     [ObservableProperty] public partial ObservableCollection<MoviePilotSubscriptionEpisodeRow>? FilesEpisodes { get; set; }
-    public Visibility FilesHostVisibility => Files is not null ? Visibility.Visible : Visibility.Collapsed;
+    // 空筛选结果也要能切回「全部」。只有整份统计没有集范围时才用刷新入口替换筛选器。
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilesHostVisibility))]
+    public partial bool HasFileRange { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilesRetryVisibility))]
+    public partial IAsyncRelayCommand? FilesRetryCommand { get; set; }
+    public Visibility FilesRetryVisibility => FilesRetryCommand is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FilesHostVisibility => Files is not null && HasFileRange ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MediaEpisodesVisibility => Files is null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MediaEpisodeNoticeVisibility => Files is null && EpisodeNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     // 订阅按自己的目标范围统计；只在季标题显示一次，加载和失败提示也沿用同一来源。
     public string HeaderStatus => Files is null ? Status : FilesSummary;
+    public string HeaderRemainder => Files?.FileRemainder ?? "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EpisodeNoticeVisibility), nameof(MediaEpisodeNoticeVisibility))]
@@ -149,13 +156,14 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private CancellationTokenSource? _detailImages;
     private CancellationTokenSource? _seasonImages;
     private readonly HashSet<MoviePilotMediaSeasonRow> _loadingEpisodes = [];
-    private IReadOnlyList<MoviePilotSubscription> _subscriptions = [];
+    // null 表示尚未成功读取。已读到空清单才可以按「未订阅」生成新增计划。
+    private MoviePilotMediaSubscriptions? _subscriptions;
 
     /// <summary>
-    /// 这部作品在当前连接上已订阅的季数（电影是 0 或 1）—— 订阅资料卡「订阅季数」那一行读它。
+    /// 资料卡「订阅季数」沿用整部作品的记录数，按钮另按当前剧集组去重计季。
     /// 订阅状态还没读到时给 0：那一行由「有没有值」决定画不画，不拿上一部作品的旧计数冒充。
     /// </summary>
-    internal int SubscriptionSeasonCount => _subscriptionStateKnown ? _subscriptions.Count : 0;
+    internal int SubscriptionSeasonCount => _subscriptions?.RecordCount ?? 0;
     private IReadOnlyDictionary<int, IReadOnlySet<int>>? _existing;
     private Action<int?, int?>? _search;
     private Action<int?>? _subscribe;
@@ -163,7 +171,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private int? _preselect;
     private bool _initialSelection;
     private bool _libraryStatesKnown;
-    private bool _subscriptionStateKnown;
     private MoviePilotSubscribeMode _defaultSubscribeMode = MoviePilotSubscribeMode.Normal;
     private readonly Dictionary<(string Group, int Season), (MoviePilotSeasonChoice Choice, bool Touched)> _seasonDrafts = [];
     private bool Live => _service is { Available: true } && _media is not null && _lifetime is { IsCancellationRequested: false }
@@ -172,8 +179,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public ObservableCollection<MoviePilotEpisodeGroupRow> Groups { get; } = [];
     public ObservableCollection<MoviePilotMediaSeasonRow> Seasons { get; } = [];
     public ObservableCollection<MoviePilotMediaFact> Facts { get; } = [];
-    public ObservableCollection<MoviePilotRatingStar> Stars { get; } = [];
-    [ObservableProperty] public partial Visibility StarsVisibility { get; set; } = Visibility.Collapsed;
     public ObservableCollection<MoviePilotMediaLink> Links { get; } = [];
     public MoviePilotMediaDetail? Detail { get; private set; }
 
@@ -239,6 +244,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
     public partial BitmapImage? Backdrop { get; set; }
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
+    internal partial bool BackdropPending { get; private set; }
     private bool _posterLoading;
     public bool PosterPending => Poster is null && (InitialLoading || _posterLoading);
     public Visibility PosterEmptyVisibility => Show(Poster is null && !PosterPending);
@@ -343,11 +351,29 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </summary>
     public double StorePageWidth => Math.Min(DetailHero.StoreCardMaxWidth, PageWidth);
 
-    /// <summary>右侧剧照盒的宽 —— 同媒体详情页 <c>DetailViewModel.StoreBackdropWidth</c>。</summary>
-    public double StoreBackdropWidth => DetailHero.StoreBackdropWidth(StorePageWidth);
+    // 从完整窄窗背景逐渐收至右上角的 16:9 画框。宽窗的画框和预告沿用相同尺寸和边距。
+    private const double BackdropTransitionStart = 760;
+    private const double OverviewTransitionStart = 840;
+    internal double BackdropTransition => Ramp(PageWidth, BackdropTransitionStart, DetailHero.StoreWideFloor);
+    internal double OverviewTransition => Ramp(PageWidth, OverviewTransitionStart, DetailHero.StoreWideFloor);
 
-    /// <summary>右侧剧照盒的高 —— 同媒体详情页 <see cref="DetailHero.StoreBackdropHeight"/>。</summary>
-    public double StoreBackdropHeight => DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);
+    private double BlendBackdrop(double narrow, double wide) => narrow + (wide - narrow) * BackdropTransition;
+
+    public double StoreBackdropWidth => StoreWide ? DetailHero.StoreBackdropWidth(StorePageWidth)
+        : BlendBackdrop(StorePageWidth, TrailerPreview.BackgroundWidth(StorePageWidth));
+
+    public double StoreBackdropHeight
+    {
+        get
+        {
+            if (StoreWide) return DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);
+            // 先解除图高对正文的依赖，随后才允许简介根据图底放宽，避免行数与图高反复影响对方。
+            var cover = DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);
+            var minimum = DetailHero.StoreBackdropHeight(StorePageWidth, 0);
+            var height = cover + (minimum - cover) * Ramp(PageWidth, BackdropTransitionStart, OverviewTransitionStart);
+            return BlendBackdrop(height, TrailerPreview.BackgroundHeight(StorePageWidth));
+        }
+    }
 
     /// <summary>
     /// 环境底跟剧照盒同高，在画面下沿收口 —— 同媒体详情页 <see cref="DetailViewModel.StoreAmbientHeight"/>。
@@ -365,7 +391,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// <see cref="DetailHero.StorePreviewEdgeGap"/> 按窗口宽给。内容列与窗口同宽（2026-11-17 起不再收进
     /// 1840 居中），所以这一份就是相对窗口右沿的距离。
     /// </summary>
-    public Thickness StorePreviewMargin => new(0, 0, DetailHero.StorePreviewRightMargin(PageWidth, PageWidth), 0);
+    public Thickness StorePreviewMargin => new(0, 0, StoreWide ? DetailHero.StorePreviewRightMargin(PageWidth, PageWidth)
+        : BlendBackdrop(DetailHero.StorePreviewGap, DetailHero.StorePreviewEdgeGap(DetailHero.StoreWideFloor)), 0);
 
     /// <summary>商店宽版式：页面宽过 <see cref="DetailHero.StoreWideFloor"/> 才在右上角摆剧照／预告视口。</summary>
     public bool StoreWide => PageWidth >= DetailHero.StoreWideFloor;
@@ -375,12 +402,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 同媒体详情页 <c>DetailViewModel.TailMinHeight</c>：内容已经高过画面时返回 0；
     /// 预告那排控制键 2026-11-18 起在画框里面，不再让位。
     /// </summary>
-    public double StoreTailHeight => StoreWide && (Backdrop is not null || TrailerSubject is not null)
+    public double StoreTailHeight => StoreWide && (BackdropPending || Backdrop is not null || TrailerSubject is not null)
         ? DetailHero.StoreTailHeight(StoreBackdropHeight, HeroBandHeight, DetailHero.StorePreviewGap)
         : 0;
 
-    /// <summary>沉浸模式退役（2026-12-21），原沉浸档那颗预告片键不再出现。</summary>
-    public Visibility TrailerButtonVisibility => Visibility.Collapsed;
+    /// <summary>只给当前媒体库已核对的预告片提供手动选择，不依赖右侧静音预览的开关。</summary>
+    public Visibility TrailerButtonVisibility => Show(Live && TrailerSubject?.Source?.IsAvailable == true && _playbackScope?.IsCurrent == true);
 
     /// <summary>
     /// 订阅媒体在当前 Emby／Jellyfin 里找到的那一条（电影是电影条目、电视剧是剧条目），
@@ -403,7 +430,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public bool Plain => true;
 
     /// <summary>
-    /// 这一页这一刻是不是资料卡并排在右端的宽版式，由页面的 <c>ApplyHeroLayout</c> 按内容区宽度写进来。
+    /// 作品资料是否与季区并排，由页面的 <c>ApplyBodyLayout</c> 按正文实际宽度决定。
     /// </summary>
     [ObservableProperty]
     public partial bool WideLayout { get; set; }
@@ -415,46 +442,29 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// <summary>沉浸模式退役后不再有纸面版式的图下沿渐变，恒收起。</summary>
     public Visibility BackdropFadeVisibility => Visibility.Collapsed;
 
-    /// <summary>
-    /// 这一页整列内容（头部与正文卡片）还要再向左右各收窄多少 —— 2026-11-17 用户令「订阅详情页的卡片和
-    /// 媒体详情页的卡片：窗口宽度大于 1500 时卡片和窗口的间距自动切换为 170，窗口大于 2250 时拉宽窗口不直接
-    /// 切换间距，而是跟随窗口大小调整」，2026-11-18 再补「窗口最宽时卡片和侧边栏的间距为 300」。目标间距由
-    /// <see cref="DetailHero.CardWindowGap"/> 给（2K 屏最大化 2560 宽时 300），减掉卡片原来的页边留白
-    /// （商店 96、沉浸 32）就是这一份；头部与正文共用，列内对齐不变。窗口宽取整扇（含侧栏）。
-    /// <para>
-    /// 2026-11-24 用户令「媒体详情页和订阅详情页的卡片最大宽度，要和主页轮播图的最大宽度一致」：商店档再叠
-    /// <see cref="DetailHero.StoreCardCapGutter"/>，自然宽超过 <see cref="DetailHero.StoreCardMaxWidth"/>（1860）
-    /// 时两侧平分多出来的那一截，卡片与主页轮播同宽、同行；没超过的窗口这一笔是 0。
-    /// </para>
-    /// </summary>
-    public double ContentGutterWidth => DetailHero.CardWindowGutter(
-        FullWindowWidth > 0 ? FullWindowWidth : PageWidth,
-        DetailHero.StorePageInset(PageWidth))
-        + DetailHero.StoreCardCapGutter(PageWidth, DetailHero.StorePageInset(PageWidth),
-            FullWindowWidth > 0 ? FullWindowWidth : PageWidth);
+    // 360 / 760 / 宽版保持既有 32 / 56 / 96 边距，中间连续过渡。
+    // 921.6 以下顶边和左边保持一致，切换右侧剧照后顶边停在 72。
+    private double PageInset => 32 + 24 * Ramp(PageWidth, 520, 720)
+        + (DetailHero.StoreHeroTop - 56) * Ramp(PageWidth, 800, DetailHero.StoreWideFloor)
+        + (96 - DetailHero.StoreHeroTop) * Ramp(PageWidth, DetailHero.StoreWideFloor, 1040);
 
-    /// <summary>商店版式统一留白；2026-11-17 起左右再叠加 <see cref="ContentGutterWidth"/>。</summary>
-    public Thickness BodySheetPadding
+    private static double Ramp(double value, double start, double end) => Math.Clamp((value - start) / (end - start), 0, 1);
+
+    // 以整窗（含侧栏）计算宽窗留白，在 1500 之前逐渐收至 170，保持原有大窗间距与卡片上限。
+    public double ContentGutterWidth
     {
         get
         {
-            var gutter = ContentGutterWidth;
-            return new(DetailHero.StorePageInset(PageWidth) + gutter, 8,
-                DetailHero.StorePageInset(PageWidth) + gutter, 8);
+            var window = FullWindowWidth > 0 ? FullWindowWidth : PageWidth;
+            var gap = Math.Max(DetailHero.CardWindowGap(window),
+                DetailHero.CardWindowGapValue * Ramp(window, 1100, DetailHero.CardWindowGapFrom));
+            return Math.Max(0, Math.Max(gap, (PageWidth - DetailHero.StoreCardMaxWidth) / 2) - PageInset);
         }
     }
 
-    /// <summary>商店档顶部读 <see cref="DetailHero.StoreHeroInsetTop"/>，和媒体详情页同一条顶线。</summary>
-    public Thickness HeaderPadding
-    {
-        get
-        {
-            var gutter = ContentGutterWidth;
-            return new(DetailHero.StorePageInset(PageWidth) + gutter,
-                DetailHero.StoreHeroInsetTop(PageWidth),
-                DetailHero.StorePageInset(PageWidth) + gutter, 0);
-        }
-    }
+    private double SideInset => PageInset + ContentGutterWidth;
+    public Thickness BodySheetPadding => new(SideInset, 8, SideInset, 8);
+    public Thickness HeaderPadding => new(SideInset, Math.Min(PageInset, DetailHero.StoreHeroTop), SideInset, 0);
     public double BodySheetSpacing => 10;
     public Thickness BodyPanelPadding => new(12);
 
@@ -487,7 +497,44 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         // 图的来去能翻大窗模式（没有图就没有可透的东西），版面上的派生值跟着一起喊。
         AnnouncePresentation();
     }
-    [ObservableProperty] public partial string SubscribeLabel { get; set; } = "选择订阅季";
+    [ObservableProperty] public partial string SubscribeLabel { get; private set; } = UiText.Translate("订阅");
+    [ObservableProperty] public partial string SubscribeGlyph { get; private set; } = "\uEB51";
+    [ObservableProperty] public partial bool IsFullySubscribed { get; private set; }
+
+    // 取消操作沿用生成按钮文案的那次订阅快照。预读只校验，不能把新建的同片订阅当成旧目标。
+    internal MoviePilotSubscription? MovieSubscription => Detail is { SupportsSeasons: false }
+        ? _subscriptions?.Find(null, "") : null;
+
+    // MoviePilot-Frontend 0779088 MediaDetailView.vue 按季号计数。这里还要隔离当前剧集组，
+    // 只有实际读到季表并且每行均匹配订阅时，才把部分订阅升级为全部订阅。
+    private void UpdateSubscribeButton()
+    {
+        if (_subscriptions is null || Detail is null)
+        {
+            IsFullySubscribed = false;
+            SubscribeGlyph = "\uEB51";
+            SubscribeLabel = UiText.Translate(Detail is null ? "订阅" : "订阅状态未知");
+            return;
+        }
+        if (!Detail.SupportsSeasons)
+        {
+            IsFullySubscribed = MovieSubscription is not null;
+            SubscribeGlyph = IsFullySubscribed ? "\uEB52" : "\uEB51";
+            SubscribeLabel = UiText.Translate(IsFullySubscribed ? "取消订阅" : "订阅");
+            return;
+        }
+        var count = _subscriptions.SeasonCount(GroupId);
+        IsFullySubscribed = Seasons.Count > 0 && Seasons.All(row => row.CurrentSubscription is not null);
+        SubscribeGlyph = count > 0 ? "\uEB52" : "\uEB51";
+        SubscribeLabel = count switch
+        {
+            0 => UiText.Translate("订阅"),
+            _ when IsFullySubscribed => UiText.Translate("已全部订阅"),
+            1 => UiText.Translate("已订阅 1 季"),
+            _ => UiText.Format("已订阅 {0} 季", count)
+        };
+    }
+
     [ObservableProperty] public partial string GroupId { get; set; } = "";
     [ObservableProperty] public partial string GroupSummary { get; set; } = "";
     [ObservableProperty]
@@ -498,7 +545,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [ObservableProperty] public partial bool Submitted { get; set; }
     [ObservableProperty] public partial bool ReviewConfirmed { get; set; }
     [ObservableProperty] public partial string SubmitSummary { get; set; } = "选择季和订阅模式，提交后 MoviePilot 将按配置处理订阅。取消订阅会保留已入库文件。";
-    public bool CanInteract => Live && _subscriptionStateKnown && !Busy && _groupLoad is null && !Submitting && !Submitted;
+    public bool CanInteract => Live && _subscriptions is not null && !Busy && _groupLoad is null && !Submitting && !Submitted;
     public bool CanSubmit
     {
         get
@@ -566,6 +613,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         _seasonDrafts.Clear();
         OverviewExpanded = false;
         Title = media.Display; Overview = media.Overview ?? ""; Meta = media.SourceLabel + " · " + media.MediaId + " · " + media.Type;
+        SetHeading(media, "");
         Submitted = false;
         AniBtSearch = false;
     }
@@ -605,11 +653,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         TrailerSubject = null;
         _firstDetailLoad = Detail is null;
         Detail = null;
+        BackdropPending = false;
         SetPosterLoading(false);
         AnnounceInitialLoading();
         Seasons.Clear();
         _libraryStatesKnown = false;
-        _subscriptionStateKnown = false;
+        _subscriptions = null;
         _defaultSubscribeMode = MoviePilotSubscribeMode.Normal;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(load, lifetime.Token);
         _detailImages?.Cancel(); _detailImages?.Dispose();
@@ -633,11 +682,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             _ = LoadRelatedAsync(imageToken);
             // 剧集组同样只依赖详情：与订阅列表并行发出，不再等订阅读完才去问。
             var groupChoices = LoadGroupChoicesAsync(detail, linked.Token);
-            IReadOnlyList<MoviePilotSubscription> subscriptions = [];
             try
             {
-                subscriptions = await _service.SubscriptionsAsync(linked.Token);
-                if (IsCurrent(load) && !linked.IsCancellationRequested) _subscriptionStateKnown = true;
+                var subscriptions = await _service.SubscriptionsAsync(linked.Token);
+                if (!IsCurrent(load) || linked.IsCancellationRequested) return;
+                _subscriptions = new(detail.Media, subscriptions);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception error)
@@ -645,7 +694,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 if (IsCurrent(load)) Report("读取订阅状态失败", error);
             }
             if (!IsCurrent(load) || linked.IsCancellationRequested) return;
-            _subscriptions = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(item.Media, _media)).ToArray();
             if (_picker && detail.Media.Type == "电视剧")
             {
                 try { _defaultSubscribeMode = await _service.DefaultTvSubscribeModeAsync(detail.Media, linked.Token); }
@@ -656,15 +704,18 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             OnPropertyChanged(nameof(AniBtVisibility)); OnPropertyChanged(nameof(CanSearchAniBt));
             Title = detail.Media.Display; Overview = detail.Media.Overview ?? ""; Tagline = detail.Tagline;
             Meta = string.Join(" · ", new[] { detail.Media.Type, detail.Genres, detail.Media.SourceLabel + " " + detail.Media.MediaId }.Where(value => !string.IsNullOrEmpty(value)));
-            Rating = detail.Vote is > 0 ? $"★ {detail.Vote:0.0} / 10" : "暂无评分";
-            Stars.Clear();
-            if (detail.Vote is > 0 and <= 10 and var vote)
-                foreach (var index in Enumerable.Range(0, 10)) Stars.Add(new(Math.Clamp(Math.Floor(vote * 2) / 2 - index, 0, 1)));
-            StarsVisibility = Stars.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Facts.Clear(); foreach (var fact in detail.Facts) Facts.Add(fact);
+            SetHeading(detail.Media, detail.Genres);
+            Rating = detail.Vote is > 0 and <= 10 ? $"★ {detail.Vote:0.0} / 10" : "";
+            Facts.Clear();
+            foreach (var fact in detail.Facts)
+            {
+                // 主编号已与来源放在资料标题旁。保留不同来源的辅助编号。
+                if (fact.Value == detail.Media.MediaId && (detail.Media.MediaSource, fact.Label) is
+                    ("themoviedb", "ID") or ("douban", "豆瓣 ID")) continue;
+                Facts.Add(fact);
+            }
             Links.Clear(); foreach (var link in detail.Links) Links.Add(link);
-            SubscribeLabel = !_subscriptionStateKnown ? "订阅状态未知" : detail.Media.Type == "电视剧" ? (_subscriptions.Count > 0 ? $"已订阅 {_subscriptions.Count} 季" : "选择订阅季")
-                : MoviePilotSubscriptionPlan.Find(detail.Media with { Season = null }, "", _subscriptions) is not null ? "取消订阅" : "订阅";
+            if (_subscriptions is null || !detail.SupportsSeasons) UpdateSubscribeButton();
             if (!Live) return;
             if (!IsCurrent(load)) return;
             FillGroups(await groupChoices);
@@ -708,9 +759,23 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         return groups;
     }
 
+    // 选季与确认继续使用带年份的 Title。详情把年份放到评分旁，资料区保留原始来源和编号。
+    [ObservableProperty] public partial string Heading { get; private set; } = "";
+    [ObservableProperty] public partial string HeadingMeta { get; private set; } = "";
+    [ObservableProperty] public partial string SourceIdentity { get; private set; } = "";
+
+    private void SetHeading(MoviePilotMedia media, string genres)
+    {
+        Heading = media.Title;
+        HeadingMeta = string.Join("  ·  ", new[] { media.Year?.ToString(), UiText.Translate(media.Type ?? ""), genres }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
+        SourceIdentity = $"{media.SourceLabel} {media.MediaId}".Trim();
+    }
+
     private async Task LoadHeroImagesAsync(MoviePilotMediaDetail detail, CancellationToken token)
     {
         if (_service is null) return;
+        BackdropPending = _fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.BackdropUrl);
         SetPosterLoading(_fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.PosterUrl));
         async Task LoadAsync(string? url, bool backdrop)
         {
@@ -731,9 +796,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             }
             finally
             {
-                // 旧页面、旧详情的迟到图片不得停掉当前封面的加载态。
-                if (!backdrop && !token.IsCancellationRequested && ReferenceEquals(detail, Detail))
-                    SetPosterLoading(false);
+                // 旧请求不得撤销当前剧照的留位或封面的加载态。
+                if (!token.IsCancellationRequested && ReferenceEquals(detail, Detail))
+                {
+                    if (backdrop) BackdropPending = false;
+                    else SetPosterLoading(false);
+                }
             }
         }
         await Task.WhenAll(LoadAsync(detail.Media.PosterUrl, false), LoadAsync(detail.Media.BackdropUrl, true));
@@ -829,7 +897,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             if (!Live || pending.IsCancellationRequested || !ReferenceEquals(_groupLoad, pending)) return;
             foreach (var season in seasons)
             {
-                var subscription = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = Detail.Media.Type == "电视剧" ? season.Number : null }, group, _subscriptions);
+                var subscription = _subscriptions?.Find(Detail.SupportsSeasons ? season.Number : null, group);
                 var row = new MoviePilotMediaSeasonRow(season, subscription, row => _ = LoadEpisodesAsync(row), row =>
                 { if (CanInteract && Seasons.Contains(row)) _subscribe?.Invoke(row.Season.Number); }, _defaultSubscribeMode)
                 { IsMovie = Detail.Media.Type == "电影", Editable = CanInteract };
@@ -844,6 +912,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 row.PropertyChanged += (_, args) => { if (_picker && args.PropertyName is nameof(row.Selected) or nameof(row.ModeIndex) or nameof(row.ModeTouched)) UpdatePlanSummary(); };
                 _ = LoadSeasonImageAsync(row, imageToken);
             }
+            if (Detail.SupportsSeasons) UpdateSubscribeButton();
             _preselect = null; _initialSelection = false;
             if (_picker) UpdatePlanSummary();
             SeasonNotice = seasons.Count > 0 ? "" : "此剧集组没有可用的季信息。";
@@ -853,7 +922,16 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             if (_picker) UpdatePlanSummary();
         }
         catch (OperationCanceledException) { }
-        catch (Exception error) { if (Live && ReferenceEquals(_groupLoad, pending)) { Seasons.Clear(); SeasonNotice = "季列表读取失败，请重新选择或刷新。"; Report("季列表读取失败", error); } }
+        catch (Exception error)
+        {
+            if (Live && ReferenceEquals(_groupLoad, pending))
+            {
+                Seasons.Clear();
+                if (Detail?.SupportsSeasons == true) UpdateSubscribeButton();
+                SeasonNotice = "季列表读取失败，请重新选择或刷新。";
+                Report("季列表读取失败", error);
+            }
+        }
         finally { if (ReferenceEquals(_groupLoad, pending)) _groupLoad = null; NotifyState(); }
     }
 
@@ -969,8 +1047,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         catch (Exception) { }
     }
 
-    internal IReadOnlyList<MoviePilotSubscribeChange> Plan() => Detail is null ? [] : MoviePilotSubscriptionPlan.Build(Detail.Media, GroupId,
-        Seasons.Select(row => new MoviePilotSeasonChoice(Detail.Media.Type == "电视剧" ? row.Season.Number : null, row.Selected, (MoviePilotSubscribeMode)row.ModeIndex)).ToArray(), _subscriptions);
+    internal IReadOnlyList<MoviePilotSubscribeChange> Plan() => _subscriptions is null ? [] : MoviePilotSubscriptionPlan.Build(_subscriptions, GroupId,
+        Seasons.Select(row => new MoviePilotSeasonChoice(row.IsMovie ? null : row.Season.Number, row.Selected, (MoviePilotSubscribeMode)row.ModeIndex)).ToArray());
 
     private void UpdatePlanSummary()
     {
@@ -1057,11 +1135,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         {
             var subscriptions = await _service.SubscriptionsAsync(token);
             if (!ReferenceEquals(lifetime, _lifetime) || !Live || group != GroupId) return;
-            _subscriptions = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(Detail.Media, item.Media)).ToArray();
+            _subscriptions = new(Detail.Media, subscriptions);
             _seasonDrafts.Clear();
             foreach (var row in Seasons)
             {
-                var current = MoviePilotSubscriptionPlan.Find(Detail.Media with { Season = row.IsMovie ? null : row.Season.Number }, group, _subscriptions);
+                var current = _subscriptions.Find(row.IsMovie ? null : row.Season.Number, group);
                 row.CurrentSubscription = current;
                 row.Selected = current is not null;
                 row.ModeIndex = (int)(current is null
@@ -1070,6 +1148,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                         : _defaultSubscribeMode
                     : MoviePilotSubscriptionPlan.Mode(current));
             }
+            UpdateSubscribeButton();
             var uncertain = Seasons.Any(row => _service.SeasonSubscribeState(Detail.Media with { Season = row.IsMovie ? null : row.Season.Number }, group)
                 == MoviePilotOperationState.Uncertain || row.CurrentSubscription is { } current && _service.SubscriptionNeedsReview(current));
             Submitted = uncertain;
@@ -1119,10 +1198,13 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
         _fetchImage = null;
         _groupLoad?.Cancel(); _groupLoad = null;
-        Seasons.Clear(); Groups.Clear(); Facts.Clear(); Stars.Clear(); StarsVisibility = Visibility.Collapsed; Links.Clear(); Detail = null;
+        Seasons.Clear(); Groups.Clear(); Facts.Clear(); Links.Clear(); Detail = null;
         DetailError = "";
-        _subscriptionStateKnown = false;
+        Tagline = Rating = Heading = HeadingMeta = SourceIdentity = "";
+        _subscriptions = null;
+        UpdateSubscribeButton();
         _firstDetailLoad = false;
+        BackdropPending = false;
         SetPosterLoading(false);
         AnnounceInitialLoading();
         BackdropPixels = null;

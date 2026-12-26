@@ -34,7 +34,8 @@ internal static class LibraryEpisodeFolderTests
                 string.Join(',', LibrarySortCatalog.For(null, LibrarySection.Folders, new Version(4, 10, 1)).Select(option => option.Label)));
         });
         Test("电视集：筛选行与分组逐项匹配参考图", () => Assert.Equal(
-            "播放状态,收藏,重制,类型,工作室,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
+            // 4.10.3.0 字段表：Episode 的 getAvailableFields 含 家长评分 / 标签，筛选行随之出现（审计 1.20）。
+            "播放状态,收藏,重制,类型,家长评分,工作室,标签,年份,媒体容器,视频编解码器,视频类型,分辨率,3D,音频编解码器,音频布局,音频语言,字幕,字幕编解码器,字幕语言,预告片,附加篇,主题曲,主题视频,已锁定,概要,IMDb Id,Tvdb Id,MovieDb Id",
             string.Join(',', EmbyFilterBy.For(EmbySortPreset.Episode, new Version(4, 10, 1)).Select(field => field.Label))));
         Test("电视分类：默认海报且字段和分组互不混用", () =>
         {
@@ -85,6 +86,7 @@ internal static class LibraryEpisodeFolderTests
             Assert.True(filters.IsBlank);
         });
         Test("电视集：动态媒体选项只读限定本库且语言分流", () => RequestsAsync().GetAwaiter().GetResult());
+        Test("电视集：筛选可选值带回服务器 id，Jellyfin 仍按名称当 id（审计 D4）", () => OptionsAsync().GetAwaiter().GetResult());
     }
 
     private static string Labels(LibrarySection section) => string.Join(',',
@@ -107,6 +109,50 @@ internal static class LibraryEpisodeFolderTests
             var languages = key is EmbyFilterBy.Keys.AudioLanguages or EmbyFilterBy.Keys.SubtitleLanguages;
             Assert.Equal("/emby/" + (languages ? "StreamLanguages" : key), uri.AbsolutePath);
             if (languages) Assert.Contains("StreamType=" + (key == EmbyFilterBy.Keys.AudioLanguages ? "Audio" : "Subtitle"), uri.Query);
+        }
+    }
+
+    private static async Task OptionsAsync()
+    {
+        using var handler = new OptionsTransport(
+            "{\"Items\":[{\"Name\":\"动画\",\"Id\":\"g-1\"},{\"Name\":\"科幻\",\"Id\":\"g-2\"},{\"Name\":\"动画\",\"Id\":\"g-3\"}],\"TotalRecordCount\":3}");
+        var http = new EmbyHttp(handler);
+        var emby = new EmbyClient(http, new EmbyConnection(new Uri("https://fixture.invalid/emby/"), "fixture-token", "user", "User",
+            "Fixture", DeviceIdentity.Create("filter-fixture", "1")));
+        // 混合「类型」索引的查询范围没有 IncludeItemTypes（实服 32 vs 带类型 20），可选值要照这个范围去问。
+        var options = await emby.GetFilterOptionsAsync(EmbyFilterBy.Keys.Genres,
+            new ItemQuery { ParentId = "library-a", Recursive = true, IncludeItemTypes = [], SortBy = EmbySortBy.Name }, default);
+        Assert.Equal("g-1:动画,g-2:科幻", string.Join(',', options.Select(value => value.Id + ":" + value.Name)));
+        Assert.Equal("/emby/Genres", handler.Last!.AbsolutePath);
+        Assert.Contains("ParentId=library-a", handler.Last.Query);
+        Assert.DoesNotContain("IncludeItemTypes", handler.Last.Query);
+
+        using var yearsHandler = new OptionsTransport("{\"Items\":[{\"Name\":\"2024\"}],\"TotalRecordCount\":1}");
+        var years = await new EmbyClient(new EmbyHttp(yearsHandler), new EmbyConnection(new Uri("https://fixture.invalid/emby/"), "fixture-token",
+            "user", "User", "Fixture", DeviceIdentity.Create("filter-fixture", "1")))
+            .GetFilterValuesAsync(EmbyFilterBy.Keys.Years, new ItemQuery { ParentId = "library-a", Recursive = true }, default);
+        Assert.Equal("2024", years.Single());
+
+        using var jellyfinHandler = new OptionsTransport("{\"Genres\":[\"动画\",\"科幻\"]}");
+        var jellyfin = new EmbyClient(new EmbyHttp(jellyfinHandler), new EmbyConnection(new Uri("https://fixture.invalid/jf/"), "fixture-token",
+            "user", "User", "Fixture", DeviceIdentity.Create("filter-fixture", "1"))
+        { ServerKind = MediaServerKind.Jellyfin });
+        var named = await jellyfin.GetFilterOptionsAsync(EmbyFilterBy.Keys.Genres,
+            new ItemQuery { ParentId = "library-a", IncludeItemTypes = [EmbyItemType.Series] }, default);
+        Assert.Equal("动画,科幻", string.Join(',', named.Select(value => value.Name)));
+        Assert.True(named.All(value => value.Id == value.Name), "Jellyfin 的可选值没有按名称当 id");
+        Assert.Equal("/jf/Items/Filters", jellyfinHandler.Last!.AbsolutePath);
+    }
+
+    private sealed class OptionsTransport(string json) : HttpMessageHandler
+    {
+        public Uri? Last { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Last = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }
     }
 

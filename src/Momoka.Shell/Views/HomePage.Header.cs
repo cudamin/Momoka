@@ -38,12 +38,19 @@ public sealed partial class HomePage
     private void OnHeaderViewChanged(ScrollView sender, object args)
     {
         if (_released) return;
+        // 首次离开页顶就交由滚动控制可见性，后到的货架也不能再从透明开始。
+        if (sender.VerticalOffset > 0 && !_entranceSuppressed && !_shelfEntranceSuppressed)
+        {
+            _shelfEntranceSuppressed = true;
+            HomeMotion.StopEnter(ShelfRepeater);
+        }
         if (_restoringHeaderScroll) RestoreHeaderScroll();
+        var previous = HeaderMode;
         if (_restoringHeaderScroll || _restoredScroll is not null)
             _headerScroll.Reset(BannerImmersive, sender.VerticalOffset);
         else
             _headerScroll.Update(BannerImmersive, sender.VerticalOffset);
-        PaintInk();
+        if (HeaderMode != previous) PaintInk();
     }
 
     private void OnHeaderScrollCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args)

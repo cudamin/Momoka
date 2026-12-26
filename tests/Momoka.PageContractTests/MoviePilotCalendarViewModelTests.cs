@@ -113,9 +113,9 @@ internal static class MoviePilotCalendarViewModelTests
 
         Test("MP 日历视图模型：先显示本地缓存，再用网络结果替换", () => Run(async () =>
         {
-            var directory = Directory.CreateTempSubdirectory("momoka-calendar-vm-cache").FullName;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var directory = temp.FullName;
                 using var model = new MoviePilotCalendarViewModel();
                 var (start, end) = MoviePilotCalendarLayout.Window(model.Month);
                 var cache = new MoviePilotCalendarCache(Path.Combine(directory, "calendar.json"));
@@ -132,7 +132,6 @@ internal static class MoviePilotCalendarViewModelTests
                 Assert.True(SpinWait.SpinUntil(() => !model.Busy, TimeSpan.FromSeconds(15)), "最新安排未落屏");
                 Assert.Equal("匿名电影", model.Entries.Single().Subscription!.Title);
             }
-            finally { Directory.Delete(directory, recursive: true); }
         }));
 
         Test("MP 日历视图模型：冷加载先显示完整播出安排，再补全十二项入库状态", () => Run(async () =>

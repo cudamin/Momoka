@@ -24,30 +24,53 @@ public static class EmbyClientPlexExtensions
         : throw new NotSupportedException("当前连接不是 Plex");
 
     private static PlexConnection ConnectionOf(EmbyClient client) => client.Connection.IsPlex
-        ? new(client.Connection.ApiBase, client.Connection.AccessToken, client.Connection.UserId, client.Connection.UserName,
-            client.Connection.Device.DeviceId, client.Connection.Device.Version)
+        ? client.Connection.PlexConnection()
         : throw new NotSupportedException("当前连接不是 Plex");
 
-    private static PlexMediaAdapter Media(EmbyClient client) => new(PlexOf(client), ConnectionOf(client));
+    private static PlexMediaAdapter Media(EmbyClient client)
+    {
+        if (!client.Connection.IsPlex) throw new NotSupportedException("当前连接不是 Plex");
+        return client.BackendSession is PlexBackendSession session
+            ? session.Media : throw new NotSupportedException("当前会话不支持 Plex 媒体库目录");
+    }
 
     public static Task<PlexLibraryCatalog> GetPlexLibraryCatalogAsync(this EmbyClient client, string section, CancellationToken ct, bool refresh = false) =>
-        client.Connection.IsPlex ? Media(client).GetLibraryCatalogAsync(section, ct, refresh) : throw new NotSupportedException("当前连接不是 Plex");
+        Media(client).GetLibraryCatalogAsync(section, ct, refresh);
 
     public static Task<IReadOnlyList<PlexFilterOption>> GetPlexLibraryFilterOptionsAsync(this EmbyClient client, string section, string type, string field,
-        PlexFilterSelection selection, CancellationToken ct) => client.Connection.IsPlex
-        ? Media(client).GetLibraryFilterOptionsAsync(section, type, field, selection, ct) : throw new NotSupportedException("当前连接不是 Plex");
+        PlexFilterSelection selection, CancellationToken ct) =>
+        Media(client).GetLibraryFilterOptionsAsync(section, type, field, selection, ct);
 
     public static Task<IReadOnlyList<PlexFirstCharacter>> GetPlexLibraryFirstCharactersAsync(this EmbyClient client, string section,
-        PlexFilterSelection selection, CancellationToken ct) => client.Connection.IsPlex
-        ? Media(client).GetLibraryFirstCharactersAsync(section, selection, ct) : throw new NotSupportedException("当前连接不是 Plex");
+        PlexFilterSelection selection, CancellationToken ct) =>
+        Media(client).GetLibraryFirstCharactersAsync(section, selection, ct);
 
     /// <summary>Plex 已看写入确认后的独立补读；认证重试只重读，不重新提交已确认操作。</summary>
     public static Task<EmbyUserData?> GetPlexUserDataAsync(this EmbyClient client, string itemId, CancellationToken cancellationToken) =>
-        client.Connection.IsPlex ? Media(client).GetUserDataAsync(itemId, cancellationToken)
+        client.Connection.IsPlex && client.BackendSession is { } session ? session.Detail.GetUserDataAsync(itemId, cancellationToken)
             : throw new NotSupportedException("当前服务器不是 Plex");
 
     public static Task<PlexListCapabilities> GetPlexListCapabilitiesAsync(this EmbyClient client, CancellationToken cancellationToken) =>
         PlexOf(client).GetListCapabilitiesAsync(ConnectionOf(client), cancellationToken);
+
+    public static Task<PlexMenuCapabilities> GetPlexMenuCapabilitiesAsync(this EmbyClient client, CancellationToken cancellationToken) =>
+        PlexOf(client).GetMenuCapabilitiesAsync(ConnectionOf(client), cancellationToken);
+
+    public static Task RefreshPlexMetadataAsync(this EmbyClient client, string itemId, CancellationToken cancellationToken,
+        Action? confirmed = null, Action? beforeWrite = null) =>
+        PlexOf(client).RefreshMetadataAsync(ConnectionOf(client), itemId, cancellationToken, confirmed, beforeWrite);
+
+    public static Task ScanPlexLibraryAsync(this EmbyClient client, string sectionId, CancellationToken cancellationToken,
+        Action? confirmed = null, Action? beforeWrite = null) =>
+        PlexOf(client).ScanLibraryAsync(ConnectionOf(client), sectionId, cancellationToken, confirmed, beforeWrite);
+
+    public static Task<PlexMediaInfo> GetPlexMediaInfoAsync(this EmbyClient client, string itemId,
+        CancellationToken cancellationToken) =>
+        PlexOf(client).GetMediaInfoAsync(ConnectionOf(client), itemId, cancellationToken);
+
+    public static Task<IReadOnlyList<EmbyItem>> CollectPlexPlayQueueAsync(this EmbyClient client, EmbyItem container,
+        CancellationToken cancellationToken) =>
+        PlexPlayQueue.CollectAsync(PlexOf(client), ConnectionOf(client), container, cancellationToken);
 
     public static Task<PlexContainerPage> GetPlexVideoPlaylistsAsync(this EmbyClient client, int start, int limit, CancellationToken cancellationToken) =>
         PlexOf(client).GetVideoPlaylistsAsync(ConnectionOf(client), start, limit, cancellationToken);

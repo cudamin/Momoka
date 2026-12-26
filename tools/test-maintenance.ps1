@@ -75,6 +75,7 @@ $fixture = Join-Path $root 'publish fixture'
 foreach ($directory in @('tools', 'src\Momoka.Shell', 'assets\shaders', 'assets\mpv-runtime')) {
     $null = New-Item -ItemType Directory -Path (Join-Path $fixture $directory) -Force
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Destination (Join-Path $fixture 'tools')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'publish.ps1') -Destination (Join-Path $fixture 'tools\publish.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $fixture 'tools\mpv-payload-common.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $fixture 'tools\release-ledger-common.ps1')
@@ -178,12 +179,22 @@ foreach ($level in @('output', 'publish', 'msix-stage', 'target', 'nested')) {
 }
 
 $ordinary = Join-Path $root 'ordinary-output'
-$oldPublish = Join-Path $ordinary 'publish\win-x64\stale.txt'
-$oldStage = Join-Path $ordinary 'msix-stage\win-x64\stale.txt'
+$oldPublish = Join-Path $ordinary 'publish\win-x64\nested\stale.txt'
+$oldStage = Join-Path $ordinary 'msix-stage\win-x64\nested\stale.txt'
 foreach ($file in @($oldPublish, $oldStage)) {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
     [IO.File]::WriteAllText($file, 'stale bytes')
 }
+# An in-place recursive deletion can destroy earlier siblings before reaching a locked file.
+$lockedFile = Join-Path $ordinary 'msix-stage\win-x64\z-locked.txt'
+[IO.File]::WriteAllText($lockedFile, 'locked')
+$blocked = [IO.File]::Open($lockedFile, 'Open', 'Read', 'Read')
+try {
+    $result = Run-Script $publish @('-NoArchive', '-DotnetPath', $fakeDotnet, '-OutputRoot', $ordinary)
+    Check ($result.ExitCode -ne 0 -and [IO.File]::Exists($oldStage) -and [IO.File]::Exists($oldPublish) -and
+        [IO.File]::ReadAllText($oldStage) -eq 'stale bytes' -and [IO.File]::ReadAllText($oldPublish) -eq 'stale bytes') '暂存目录被占用时保留同级文件并停止发布'
+} finally { $blocked.Dispose() }
+
 $result = Run-Script $publish @('-NoArchive', '-DotnetPath', $fakeDotnet, '-OutputRoot', $ordinary)
 Check ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $oldPublish) -and -not (Test-Path -LiteralPath $oldStage)) '普通输出正确清理旧发布与打包目录'
 

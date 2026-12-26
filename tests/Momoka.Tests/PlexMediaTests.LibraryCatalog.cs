@@ -13,6 +13,103 @@ internal static partial class PlexMediaTests
 {
     private static void RegisterLibraryCatalog()
     {
+        Test("Plex 目录会话：打开媒体库、读取选项、字母分组和列表只取一次目录", () =>
+        {
+            var transport = new CatalogTransport();
+            using var http = new EmbyHttp(transport);
+            var client = CatalogClient(http);
+            var selection = new PlexFilterSelection { Type = "1" };
+            var catalog = client.GetPlexLibraryCatalogAsync("1", default, refresh: true).GetAwaiter().GetResult();
+            Assert.Equal("1", catalog.Types.Single().Id);
+            var options = client.GetPlexLibraryFilterOptionsAsync("1", "1", "genre", selection, default).GetAwaiter().GetResult();
+            Assert.Equal("动画", options[0].Title);
+            var letters = client.GetPlexLibraryFirstCharactersAsync("1", selection, default).GetAwaiter().GetResult();
+            Assert.Equal(3, letters.Single(letter => letter.Key == "B").Index);
+            client.GetItemsAsync(new ItemQuery { ParentId = "1", PlexFilters = selection }, default).GetAwaiter().GetResult();
+            Assert.Contains("type=1", transport.Requests.Last().Query);
+            var paths = transport.Requests.Select(uri => uri.AbsolutePath).ToList();
+            Console.WriteLine($"  Plex 浏览实测 {paths.Count} 次 HTTP 请求，路径 {string.Join(", ", paths)}");
+            Assert.Equal(1, paths.Count(path => path == "/library/sections"));
+            Assert.Equal(1, paths.Count(path => path == "/library/sections/1"));
+            Assert.Equal("/library/sections/1/all", paths.Last());
+        });
+        Test("Plex 目录会话：刷新为空后拒绝沿用列表的旧类型，同一传输的其他账号仍可浏览", () =>
+        {
+            var transport = new CatalogTransport();
+            using var http = new EmbyHttp(transport);
+            var first = CatalogClient(http);
+            var second = CatalogClient(http, "second");
+            var query = new ItemQuery { ParentId = "1", PlexFilters = new() { Type = "1", TypeIsExplicit = true } };
+            first.GetItemsAsync(query, default).GetAwaiter().GetResult();
+            second.GetItemsAsync(query, default).GetAwaiter().GetResult();
+            Assert.Equal("2", first.GetPlexLibraryCatalogAsync("2", default).GetAwaiter().GetResult().Types.Single().Id);
+            transport.Empty = true;
+            Assert.Equal(0, first.GetPlexLibraryCatalogAsync("1", default, refresh: true).GetAwaiter().GetResult().Types.Count);
+            var reads = transport.Requests.Count;
+            Assert.Throws<InvalidOperationException>(() => first.GetItemsAsync(query, default).GetAwaiter().GetResult());
+            Assert.Equal("2", first.GetPlexLibraryCatalogAsync("2", default).GetAwaiter().GetResult().Types.Single().Id);
+            Assert.Equal(reads, transport.Requests.Count);
+            second.GetItemsAsync(query, default).GetAwaiter().GetResult();
+            Assert.Equal(reads + 1, transport.Requests.Count);
+            Assert.Equal("/library/sections/1/all", transport.Requests.Last().AbsolutePath);
+        });
+        Test("Plex 目录会话：先发的列表迟到不能覆盖刷新后的空目录", () =>
+        {
+            var transport = new CatalogTransport { DelayFirstDetails = true };
+            using var http = new EmbyHttp(transport);
+            var client = CatalogClient(http);
+            var query = new ItemQuery { ParentId = "1", PlexFilters = new() { Type = "1" } };
+            var pending = client.GetItemsAsync(query, default);
+            try
+            {
+                transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                transport.Empty = true;
+                Assert.Equal(0, client.GetPlexLibraryCatalogAsync("1", default, refresh: true).GetAwaiter().GetResult().Types.Count);
+            }
+            finally { transport.Release.TrySetResult(); }
+            pending.GetAwaiter().GetResult();
+            var reads = transport.Requests.Count;
+            Assert.Throws<InvalidOperationException>(() => client.GetItemsAsync(query, default).GetAwaiter().GetResult());
+            Assert.Equal(reads, transport.Requests.Count);
+        });
+        Test("Plex 目录会话：刷新失败后列表重新读取目录，已取消的请求不命中缓存", () =>
+        {
+            var transport = new CatalogTransport();
+            using var http = new EmbyHttp(transport);
+            var client = CatalogClient(http);
+            var query = new ItemQuery { ParentId = "1", PlexFilters = new() { Type = "1" } };
+            client.GetItemsAsync(query, default).GetAwaiter().GetResult();
+            var reads = transport.Requests.Count;
+            Assert.Throws<OperationCanceledException>(() => client.GetPlexLibraryCatalogAsync("1", new CancellationToken(true)).GetAwaiter().GetResult());
+            Assert.Equal(reads, transport.Requests.Count);
+            transport.Fail = true;
+            Assert.Throws<PlexApiException>(() => client.GetPlexLibraryCatalogAsync("1", default, refresh: true).GetAwaiter().GetResult());
+            transport.Fail = false;
+            transport.Empty = true;
+            Assert.Throws<InvalidOperationException>(() => client.GetItemsAsync(query, default).GetAwaiter().GetResult());
+            Assert.Equal("/library/sections/1", transport.Requests.Last().AbsolutePath);
+        });
+        Test("Plex 目录会话：取消正在刷新的目录后，列表重新读取而不使用旧值或迟到结果", () =>
+        {
+            var transport = new CatalogTransport();
+            using var http = new EmbyHttp(transport);
+            var client = CatalogClient(http);
+            var query = new ItemQuery { ParentId = "1", PlexFilters = new() { Type = "1" } };
+            client.GetItemsAsync(query, default).GetAwaiter().GetResult();
+            transport.DelayFirstDetails = true;
+            using var cancellation = new CancellationTokenSource();
+            var refresh = client.GetPlexLibraryCatalogAsync("1", cancellation.Token, refresh: true);
+            try
+            {
+                transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                cancellation.Cancel();
+            }
+            finally { transport.Release.TrySetResult(); }
+            Assert.Throws<OperationCanceledException>(() => refresh.GetAwaiter().GetResult());
+            transport.Empty = true;
+            Assert.Throws<InvalidOperationException>(() => client.GetItemsAsync(query, default).GetAwaiter().GetResult());
+            Assert.Equal("/library/sections/1", transport.Requests.Last().AbsolutePath);
+        });
         Test("Plex 关联与库筛选：两类查询不能互相覆盖并扩大范围", () =>
         {
             using var fixture = new CatalogFixture();
@@ -162,6 +259,11 @@ internal static partial class PlexMediaTests
             Assert.Equal(0, f.Alphabet("1", Selection("""{"Type":"1","Values":{}}""")).Count);
         });
     }
+
+    private static EmbyClient CatalogClient(EmbyHttp http, string user = "first") => new(http,
+        new EmbyConnection(new Uri("https://catalog.invalid/"), "placeholder-only", user, user, "fixture",
+            DeviceIdentity.Create("catalog-fixture", "1"))
+        { ServerKind = MediaServerKind.Plex });
 
     private static object Selection(string json)
     {

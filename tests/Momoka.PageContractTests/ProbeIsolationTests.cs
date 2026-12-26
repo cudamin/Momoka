@@ -63,6 +63,8 @@ internal static class ProbeIsolationTests
                 .OrderBy(value => value, StringComparer.Ordinal)
                 .ToArray();
             Assert.Equal(listed.Length, listed.Distinct(StringComparer.Ordinal).Count(), "排除清单存在重复项");
+            var missing = expected.Except(listed, StringComparer.Ordinal).ToArray();
+            Assert.True(missing.Length == 0, $"精简构建遗漏了探针排除项：{string.Join("、", missing)}");
             Assert.Equal(string.Join('\n', expected), string.Join('\n', listed));
             foreach (var relative in listed)
                 Assert.True(File.Exists(Path.Combine(shell, relative.Replace('/', Path.DirectorySeparatorChar))), $"排除清单列出了不存在的文件：{relative}");
@@ -124,6 +126,14 @@ internal static class ProbeIsolationTests
             var excluded = Regex.Matches(props, "<Compile Remove=\"([^\"]+)\" />")
                 .Select(match => match.Groups[1].Value.Replace('\\', '/'))
                 .ToHashSet(StringComparer.Ordinal);
+            var navigation = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            foreach (var menu in new[] { "EmbyCardMenu", "FnNasMenu", "JellyfinCardMenu", "PlexMenu" })
+            {
+                var source = $"ShellNavigationProbe.{menu}.cs";
+                Assert.Contains($"{menu}Async,", navigation);
+                Assert.Contains($"Task {menu}Async(", Read($"src/Momoka.Shell/{source}"));
+                Assert.True(excluded.Contains(source), $"精简构建仍包含已注册的服务菜单探针：{source}");
+            }
             var offenders = new List<string>();
             foreach (var path in Directory.EnumerateFiles(shell, "*.cs", SearchOption.AllDirectories))
             {

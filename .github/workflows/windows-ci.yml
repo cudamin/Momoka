@@ -58,6 +58,18 @@ jobs:
         shell: pwsh
         run: .\tools\test-remove-worktree.ps1
 
+      - name: Check publish directory cleanup and candidate promotion
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-maintenance.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-release-maintenance.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check regression runner and fixture cleanup
+        shell: pwsh
+        run: .\tools\test-run-regressions.ps1
+
       - name: Run repository checks
         shell: pwsh
         run: |

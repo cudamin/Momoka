@@ -1,6 +1,8 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Media;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 namespace Momoka.Shell.Presentation;
@@ -125,10 +127,22 @@ internal interface IShellActions
     /// </summary>
     ItemMenuPermissions MenuPermissionsFor(EmbySessionScope scope) => default;
 
+    /// <summary>
+    /// 某个 Plex 来源已确认的 provider 特性位快照；未探测、失败或非 Plex 返回 null，
+    /// 菜单退回旧基线而不是凭空放开新入口。
+    /// </summary>
+    PlexMenuCapabilities? PlexMenuFor(EmbySessionScope scope) => null;
+
     /// <summary>飞牛保留文件移出能力；未附加外壳时隐藏入口。</summary>
     bool FnNasRemovalAvailable => false;
     Task<Momoka.FnNas.FnNasRemovalReceipt> RemoveFnNasLibraryItemAsync(EmbySessionScope scope, EmbyItem item, IReadOnlyList<Momoka.FnNas.FnNasVersion> versions,
         string? mediaGuid, CancellationToken cancellationToken = default) => throw new NotSupportedException("飞牛移出能力尚未附加");
+
+    /// <summary>打开飞牛媒体库的「库文件视图」表（管理员）；未附加外壳时不打开。</summary>
+    void OpenFnNasLibraryFiles(EmbySessionScope scope, EmbyItem item, FrameworkElement owner, Action? changed) { }
+
+    /// <summary>跳到设置里这台飞牛服务器的「媒体库」并定位到该库的编辑表单。</summary>
+    void OpenFnNasLibrarySettings(EmbySessionScope scope, EmbyItem item) { }
 
     /// <summary>
     /// 打开一部 MoviePilot 媒体的订阅页（搜索结果、相关推荐）。给了订阅就开那条订阅的详情，

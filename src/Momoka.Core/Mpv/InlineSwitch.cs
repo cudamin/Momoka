@@ -147,16 +147,12 @@ public static class InlineSwitch
     /// </summary>
     public static IReadOnlyList<KeyValuePair<string, string>> PerFile(PlaybackRequest next)
     {
-        var plan = new List<KeyValuePair<string, string>>(8)
-        {
+        // 截图模板是启动常量，片名由 mpv 截图时从当前 media-title 展开。
+        return
+        [
             new("start", Math.Max(0, next.StartSeconds).ToString("0.###", CultureInfo.InvariantCulture)),
             new("vid", "auto"),
-            new("aid", next.AudioId?.ToString(CultureInfo.InvariantCulture) ?? "auto"),
-            new("sid", next.SubtitlesDisabled || next.SelectedExternalSubtitle is not null
-                ? "no"
-                : next.SubtitleId?.ToString(CultureInfo.InvariantCulture) ?? "auto"),
-            new("alang", next.AudioLanguage ?? ""),
-            new("slang", next.SubtitleLanguage ?? ""),
+            .. MpvTrackOptions.ForFile(next, resetMissing: true),
             new("sub-files", next.ExternalSubtitles.Count == 0
                 ? ""
                 // sub-files 是 file-list（分号分隔、反斜杠转义），与 glsl-shaders 同类，不是逗号列表 —— 对随包
@@ -169,12 +165,7 @@ public static class InlineSwitch
             new("http-proxy", ""),
             new("force-media-title", next.Title),
             new("pause", "no"),
-        };
-
-        // 截图模板不在这里（2026-10-11 起）：模板是常量（MpvBaseline.ScreenshotTemplate），片名由 mpv 在
-        // 截图那一刻从 %{media-title} 自己展开，而 force-media-title 上面已经按新票写过 —— 换集后下一张
-        // 截图自动落在新的集名上，模板本身没有东西可重写，进启动基线也不会挡快路。
-        return plan;
+        ];
     }
 
     /// <summary>同一个名字在选项表里的最后一次出现 —— mpv 对重复选项就是这么解析的。</summary>

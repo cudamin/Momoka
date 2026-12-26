@@ -279,6 +279,10 @@ public class PlexActionsProxy : DispatchProxy
         switch (targetMethod?.Name)
         {
             case "MenuPermissionsFor": return new ItemMenuPermissions();
+            // 菜单入口的能力查询：Plex 夹具不提供 Plex 专属清单（走通用分支），也不排队列。
+            case "PlexMenuFor": return null;
+            case "CanQueueVideo": return false;
+            case "get_FnNasRemovalAvailable": return false;
             case "Notify": Messages.Add((string)args![0]!); Severities.Add(args[1]!.ToString()!); return null;
             case "RefreshFavorites": FavoriteRefreshes.Add((EmbyItem)args![0]!); return null;
             case "ReportMarkedWatched": WatchedReports.Add((EmbyItem)args![0]!); return null;

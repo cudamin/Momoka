@@ -35,6 +35,36 @@ public sealed partial class SettingsPage
         args.Handled = true;
     }
 
+    private void OnShortcutSearchLoaded(object sender, RoutedEventArgs args)
+    {
+        ViewModel.EditedShortcutLeaving -= OnEditedShortcutLeaving;
+        ViewModel.EditedShortcutLeaving += OnEditedShortcutLeaving;
+    }
+
+    private void OnShortcutSearchUnloaded(object sender, RoutedEventArgs args) =>
+        ViewModel.EditedShortcutLeaving -= OnEditedShortcutLeaving;
+
+    private void OnEditedShortcutLeaving(SettingRow row)
+    {
+        if (!_activity.IsCurrent(_activityToken) || ViewModel.SelectedCategory != "快捷键"
+            || ShortcutSearchBox is not { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible, XamlRoot: { } root }) return;
+        // 录制框或其清除按钮才需交回焦点。冲突确认期间用户可能已经离开原行。
+        for (var node = FocusManager.GetFocusedElement(root) as DependencyObject;
+             node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is not ShortcutCaptureBox capture) continue;
+            if (ReferenceEquals(capture.DataContext, row)) ShortcutSearchBox.Focus(FocusState.Keyboard);
+            return;
+        }
+    }
+
+    private void OnClearShortcutFilters(object sender, RoutedEventArgs args)
+    {
+        // 按钮清空后会折叠，先把键盘焦点还给输入框，避免跳回侧栏。
+        ShortcutSearchBox.Focus(FocusState.Programmatic);
+        ViewModel.ClearShortcutSearchCommand.Execute(null);
+    }
+
     private void OnSettingsSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         => SubmitSettingsSearch(sender, args.ChosenSuggestion as SettingsSearchResult);
 
@@ -133,7 +163,8 @@ public sealed partial class SettingsPage
 
     private static Control? FirstFocusable(DependencyObject root)
     {
-        if (root is Control { IsTabStop: true, Visibility: Visibility.Visible } control) return control;
+        if (root is FrameworkElement { Visibility: Visibility.Collapsed } or Control { IsEnabled: false }) return null;
+        if (root is Control { IsTabStop: true } control) return control;
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
             if (FirstFocusable(VisualTreeHelper.GetChild(root, index)) is { } child) return child;
         return null;

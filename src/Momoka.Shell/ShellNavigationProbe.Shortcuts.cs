@@ -22,6 +22,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Shortcuts.Bindings["toggle-pause"] = "Ctrl+F9";
         fixture.Settings.Shortcuts.Bindings["video-pan-left"] = "";
+        fixture.Settings.Shortcuts.Bindings["toggle-danmaku"] = "NumPadAdd";
         fixture.Settings.Danmaku.Enabled = true;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"shortcut-search-{width}"));
@@ -98,6 +99,8 @@ internal sealed partial class ShellNavigationProbe
             Require(allRows.Count == originalRows.Count + 7, "可改动作之外应只有六行附注和恢复入口");
             Require(shortcutCards.Count == 13, $"快捷键页应当分十三张卡，实际 {shortcutCards.Count} 张");
             Require(originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Esc", "退出全屏／退出播放的可改行缺失或默认键不对");
+            var notice = originalRows[ShortcutCatalog.DismissNotice];
+            Require(notice.ComboText == "Esc" && notice.Label == "关闭提示", "关闭提示的可改行缺失或默认键不对");
             Require(originalRows[ShortcutCatalog.DismissSkip].ComboText == "Del", "关闭跳过提示的可改行缺失或默认键不对");
             Require(originalRows[ShortcutCatalog.TakeSkip].ComboText == "回车", "确认跳过的可改行缺失或默认键不对");
             // 四颗方向键的步长紧跟各自的快捷键行，且缩进一档（从属行）；数值仍是 PlaybackSettings 的那四个。
@@ -139,12 +142,102 @@ internal sealed partial class ShellNavigationProbe
             }
             await SaveShortcutScreenAsync($"settings-shortcut-search-all-{width}-screen.png");
 
+            var filters = Get<ItemsControl>(page, "ShortcutFilters");
+            var editor = Descendants(search).OfType<TextBox>().Single();
+            RadioButton[] Chips() => Descendants(filters).OfType<RadioButton>().ToArray();
+            async Task CheckTabOrderAsync(ShortcutCaptureBox first, bool filtered)
+            {
+                var selected = Chips().Single(option => option.IsChecked == true);
+                Control[] stops = filtered ? [editor, selected, clear, first] : [editor, selected, first];
+                var navigation = new FindNextElementOptions { SearchRoot = windowRoot };
+                Require(first.Focus(FocusState.Keyboard), "首个快捷键按键框无法接收焦点");
+                foreach (var direction in new[] { FocusNavigationDirection.Previous, FocusNavigationDirection.Next })
+                {
+                    var path = direction == FocusNavigationDirection.Previous ? stops.Reverse() : stops;
+                    foreach (var expected in path.Skip(1))
+                    {
+                        var moved = FocusManager.TryMoveFocus(direction, navigation);
+                        await LayoutAsync(page);
+                        var actual = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
+                        static string Describe(FrameworkElement? control) => control is null ? "无焦点"
+                            : $"{control.GetType().Name}({control.Name}, {AutomationProperties.GetName(control)})";
+                        var reading = $"筛选={filtered} {direction} 移动={moved} 期望={Describe(expected)} 实际={Describe(actual)}";
+                        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, $"settings-shortcut-tab-{width}-evidence.txt"), reading + "\n");
+                        Require(moved && ReferenceEquals(actual, expected), reading);
+                    }
+                }
+            }
+            async Task FilterAsync(string title)
+            {
+                var chip = Chips().Single(option => AutomationProperties.GetName(option) == title);
+                Require(chip.Focus(FocusState.Keyboard), $"不能聚焦快捷键分区 {title}");
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(chip);
+                var item = peer?.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
+                    ?? throw new InvalidOperationException($"快捷键分区 {title} 没有单选语义");
+                item.Select();
+                await UntilAsync(() => item.IsSelected && page.ViewModel.ShortcutFilters.Single(x => x.IsSelected).Label == title);
+                await LayoutAsync(page);
+                Require(Chips().Count(x => x.IsChecked == true) == 1 && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), chip),
+                    $"切换 {title} 未保持焦点或单选状态");
+            }
+            Require(Chips().Length == shortcutCards.Count + 1 && Chips().First().IsChecked == true, "分区或默认选择缺失");
+            foreach (var chip in Chips())
+            {
+                var at = chip.TransformToVisual(filters).TransformPoint(new());
+                Require(at.X >= -1 && at.X + chip.ActualWidth <= filters.ActualWidth + 1 && chip.ActualHeight >= 32,
+                    $"标签被裁切 {chip.Content}，尺寸 {chip.ActualWidth}×{chip.ActualHeight}");
+            }
+            await CheckTabOrderAsync(Descendants(page).OfType<ShortcutCaptureBox>()
+                .Single(box => ReferenceEquals(box.DataContext, originalRows["toggle-pause"])), filtered: false);
+            await FilterAsync("字幕");
+            Require(Shown().Count() == 17 && Shown().All(x => shortcutCards.Single(c => c.Title == "字幕").Rows.Contains(x)), "分区未缩小范围");
+            await QueryAsync("Alt + [");
+            Require(Shown().Single().Id == "subtitle-scale-down", "分类和按键没有取交集");
+            var subtitleRows = Descendants(page).OfType<ItemsControl>().Single(control => control.Name == "SettingsRowsList"
+                && control.Tag is SettingSection { Category: "快捷键", Title: "字幕" });
+            var result = Descendants(subtitleRows).OfType<ShortcutCaptureBox>().Single();
+            Require(!page.HasConditionalTransitions(subtitleRows) && !page.HasConditionalMotion(subtitleRows)
+                && ReferenceEquals(result.DataContext, Shown().Single()) && result.Combo == "Alt + [",
+                "快捷键计数更新后旧行仍在淡出或按键框不是唯一匹配项");
+            await SaveShortcutScreenAsync($"settings-shortcut-filter-{width}-screen.png");
+            await CheckTabOrderAsync(result, filtered: true);
+            await FilterAsync("播放与进度");
+            Require(!Shown().Any() && !AllRows().Contains(originalRows["seek-forward"])
+                && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 0 项", StringComparison.Ordinal), "空交集仍保留动作");
+            Require(editor.Focus(FocusState.Keyboard), "快捷键搜索框无法获取键盘焦点");
+            await LayoutAsync(page);
+            var clearText = Descendants(editor).OfType<Button>().Single(b => b.Name == "DeleteButton");
+            Require(clearText.Visibility == Visibility.Visible && clearText.ActualWidth > 0, "输入后未提供清空文本按钮");
+            ((IInvokeProvider)new ButtonAutomationPeer(clearText).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => search.Text.Length == 0 && page.ViewModel.ShortcutSearchQuery.Length == 0);
+            Require(Shown().Count() == 12 && AllRows().Count == 19, "清空文字应保留分类及全部从属参数");
+            await QueryAsync("长按快进倍速");
+            Require(Shown().Count() == 1 && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 1 项", StringComparison.Ordinal),
+                $"附属设置不应计入可改动作数，实测 {page.ViewModel.ShortcutSearchSummary}");
+            Require(AllRows() is [SettingShortcutRow { Id: "seek-forward" }, SettingNumberRow, SettingNumberRow, SettingFactRow],
+                "按附属参数查找没有一起显示动作、跨度和倍率");
+            ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => Shown().Count() == originalRows.Count && search.Text.Length == 0);
+            Require(Chips().First().IsChecked == true && Descendants(search).Any(x => ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), x)),
+                "清空筛选没有恢复全部或焦点未回到输入框");
             await QueryAsync("字幕");
             Require(Shown().Any() && Shown().All(row => row.Label.Contains("字幕", StringComparison.Ordinal)), "操作名过滤不准确");
             Require(sources.All(source => ReferenceEquals(source.Rows, source.Section.Rows))
                 && Shown().All(row => ReferenceEquals(row, originalRows[row.Id])), "搜索重建了行或 ItemsSource");
             Require(clear.Visibility == Visibility.Visible && page.ViewModel.ShortcutSearchSummary.StartsWith("找到 ", StringComparison.Ordinal), "查询回执或清空入口缺失");
             await SaveShortcutScreenAsync($"settings-shortcut-search-subtitle-{width}-screen.png");
+
+            var summary = Get<TextBlock>(page, "ShortcutSearchSummary");
+            var withPlus = allRows.OfType<SettingShortcutRow>().Where(row => row.ComboText.Contains('+')).ToArray();
+            Require(withPlus.Length < originalRows.Count && withPlus.Contains(originalRows["toggle-danmaku"]),
+                "加号对照组缺少无加号的按键或小键盘加号");
+            foreach (var plus in new[] { "+", "＋" })
+            {
+                await QueryAsync(plus);
+                Require(Shown().SequenceEqual(withPlus) && summary.Text == $"找到 {withPlus.Length} 项 · 共 {originalRows.Count} 个可改快捷键",
+                    $"单独搜索 {plus} 应只显示当前组合键和小键盘加号，实测 {summary.Text}");
+            }
+            await SaveShortcutScreenAsync($"settings-shortcut-search-plus-{width}-screen.png");
 
             await QueryAsync("ctrl + f9");
             Require(Shown().Select(row => row.Id).SequenceEqual(new[] { "toggle-pause" }), "没有按当前自定义组合键过滤");
@@ -167,9 +260,22 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), scroll),
                 "点空白处把焦点交给了快捷键搜索框");
-            originalRows["toggle-pause"].OnCommitted(capture, "Ctrl+F8");
+            Require(capture.Focus(FocusState.Keyboard), "改绑前无法用键盘聚焦按键框");
+            var notifications = 0;
+            void Bound() => notifications++;
+            ShellPrefs.ShortcutsChanged += Bound;
+            try { originalRows["toggle-pause"].OnCommitted(capture, "Ctrl+F8"); }
+            finally { ShellPrefs.ShortcutsChanged -= Bound; }
+            Require(notifications == 1 && ShortcutCatalog.TryParse("Ctrl+F8", out var next)
+                && ShortcutCatalog.Lookup(fixture.Settings.Shortcuts.Bindings, next) == "toggle-pause"
+                && ShortcutCatalog.TryParse("Ctrl+F9", out var old)
+                && ShortcutCatalog.Lookup(fixture.Settings.Shortcuts.Bindings, old) != "toggle-pause",
+                "改绑后没有更新播放器映射或通知");
             await LayoutAsync(page);
             Require(!Shown().Any(), "改绑后旧键仍留在搜索结果");
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), editor),
+                $"改绑移除当前结果后未回到快捷键搜索框，焦点在 {FocusManager.GetFocusedElement(page.XamlRoot)}");
+            Require(shortcutCards.Last().HeadingVisibility == Visibility.Collapsed, "仅剩重置按钮时仍有退出标题");
             await QueryAsync("ctrl+f8");
             Require(Shown().Single().ComboText == "Ctrl + F8", "改绑后新键没有立即可搜索");
             await QueryAsync("空格");
@@ -178,6 +284,7 @@ internal sealed partial class ShellNavigationProbe
             await QueryAsync("Alt + [");
             Require(Shown().Single().Id == "subtitle-scale-down", "方括号组合键搜索失败");
             await QueryAsync("Del");
+            Require(shortcutCards.Last().HeadingVisibility == Visibility.Visible, "退出和跳过动作出现后未恢复标题");
             Require(Shown().Single().Id == ShortcutCatalog.DismissSkip && AllRows().Count == 2,
                 "Del 搜索应命中关闭跳过提示的可改行与恢复入口");
             await QueryAsync("回车");
@@ -186,11 +293,27 @@ internal sealed partial class ShellNavigationProbe
             await QueryAsync("未设置");
             Require(Shown().Single().Id == "video-pan-left", "未设置搜索未显示解绑动作");
             await QueryAsync("Esc");
-            Require(Shown().Single().Id == ShortcutCatalog.ExitPlayback && AllRows().Count == 2,
-                "Esc 搜索应命中退出全屏／退出播放的可改行与恢复入口");
+            Require(Shown().Select(row => row.Id).SequenceEqual(new[] { ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice })
+                && AllRows().Count == 3, "Esc 搜索应命中退出、关闭提示与恢复入口");
+            await SaveShortcutScreenAsync($"settings-shortcut-search-esc-{width}-screen.png");
             originalRows[ShortcutCatalog.ExitPlayback].OnCommitted(capture, "Ctrl+F10");
             await LayoutAsync(page);
-            Require(!Shown().Any(), "退出动作改绑后仍能用旧 Esc 找到");
+            Require(Shown().Single() == notice, "改绑退出动作应保留关闭提示的 Esc");
+            await QueryAsync("关闭提示");
+            var noticeCapture = Descendants(page).OfType<ShortcutCaptureBox>().Single(box => AutomationProperties.GetName(box) == "关闭提示");
+            Require(noticeCapture.Combo == "Esc" && AutomationProperties.GetHelpText(noticeCapture) == "此键仅在集成播放器生效。",
+                "关闭提示未显示默认键或集成播放器说明");
+            var clearNotice = Get<Button>(noticeCapture, "ClearButton");
+            var clearNoticePeer = new ButtonAutomationPeer(clearNotice);
+            Require(clearNoticePeer.GetName() == $"清除快捷键 · {notice.DisplayLabel}", "关闭提示的清除按钮缺少具体动作名");
+            ((IInvokeProvider)clearNoticePeer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => noticeCapture.Combo == "未设置");
+            Require(clearNoticePeer.GetName() == $"清除快捷键 · {notice.DisplayLabel}", "清除后按钮的动作名改变或重复");
+            Require(fixture.Settings.Shortcuts.Bindings[notice.Id] == "" && originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Ctrl + F10",
+                "清除关闭提示失败或影响了退出动作");
+            notice.OnCommitted(noticeCapture, "Ctrl+F8");
+            await LayoutAsync(page);
+            Require(noticeCapture.Combo == "Ctrl + F8", "关闭提示未能与播放／暂停共用按键");
             await QueryAsync("Ctrl+F10");
             Require(Shown().Single().Id == ShortcutCatalog.ExitPlayback, "退出动作没有按新键参与搜索");
 
@@ -205,12 +328,55 @@ internal sealed partial class ShellNavigationProbe
                 "跳过提示键与普通键重叠后没有即时刷新，或改变了普通动作");
             await QueryAsync("Ctrl+F8");
             Require(Shown().Select(row => row.Id).ToHashSet(StringComparer.Ordinal)
-                .SetEquals(new[] { "toggle-pause", ShortcutCatalog.DismissSkip }),
-                "共用按键搜索没有同时显示提示动作和普通动作");
+                .SetEquals(new[] { "toggle-pause", ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip }),
+                "共用按键搜索没有同时显示关闭提示、关闭跳过提示和普通动作");
             await QueryAsync("Del");
             Require(!Shown().Any(), "提示动作改绑后仍能用旧 Del 找到");
             await QueryAsync("回车");
             Require(!Shown().Any(), "提示动作改绑后仍能用旧回车找到");
+
+            await QueryAsync("→");
+            var forward = originalRows["seek-forward"];
+            var right = new KeyStroke("Right", false, false, false);
+            var rebound = new KeyStroke("F24", true, false, false);
+            ShortcutCaptureBox ForwardBox() => Descendants(page).OfType<ShortcutCaptureBox>()
+                .Single(box => AutomationProperties.GetName(box) == forward.DisplayLabel);
+            void CheckMapping(string? rightAction, string? reboundAction)
+            {
+                var bindings = fixture.Settings.Shortcuts.Bindings;
+                var video = VideoWindowShortcuts.Bindings(bindings);
+                Require(ShortcutCatalog.Lookup(bindings, right) == rightAction && ShortcutCatalog.Lookup(bindings, rebound) == reboundAction
+                    && video["RIGHT"] == (rightAction ?? "") && video.GetValueOrDefault("Ctrl+F24") == reboundAction,
+                    "集成与独立播放器的快进按键映射没有同步更新");
+            }
+            CheckMapping(forward.Id, null);
+            Require(Shown().Contains(forward) && ForwardBox().Combo == "→", "未找到默认右方向键和对应按键框");
+            // 这里从录制完成事件的接收端提交组合键，清除走控件。物理按键录制由外部键盘流程单独验证。
+            forward.OnCommitted(ForwardBox(), "Ctrl+F24");
+            await LayoutAsync(page);
+            CheckMapping(null, forward.Id);
+            Require(!Shown().Contains(forward) && Shown().Any(row => row.Id == "seek-forward-fine"),
+                "改绑后旧箭头仍命中快进说明，或误删了仍绑定 Shift + → 的精细快进");
+            await QueryAsync("Ctrl + F24");
+            Require(AllRows() is [SettingShortcutRow { Id: "seek-forward" }, SettingNumberRow, SettingNumberRow, SettingFactRow]
+                && ForwardBox().Combo == "Ctrl + F24" && summary.Text == $"找到 1 项 · 共 {originalRows.Count} 个可改快捷键",
+                "快进改绑后新键未立即显示，或从属参数被漏掉、重复计数");
+            await SaveShortcutScreenAsync($"settings-shortcut-search-rebound-{width}-screen.png");
+            var clearForward = Get<Button>(ForwardBox(), "ClearButton");
+            var clearForwardPeer = new ButtonAutomationPeer(clearForward);
+            Require(clearForwardPeer.GetName() == $"清除快捷键 · {forward.DisplayLabel}", "反复筛选后快进清除按钮没有准确的动作名");
+            Require(clearForward.Focus(FocusState.Keyboard), "无法用键盘聚焦清除按钮");
+            ((IInvokeProvider)clearForwardPeer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => forward.ComboText == "未设置" && !Shown().Any());
+            await LayoutAsync(page);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), editor), "清除按键移除当前结果后未回到快捷键搜索框");
+            CheckMapping(null, null);
+            await QueryAsync("→");
+            Require(!Shown().Contains(forward), "清除快进后仍按默认方向键命中");
+            await QueryAsync("默认 →");
+            Require(Shown().Single() == forward && ForwardBox().Combo == "未设置" && AllRows().OfType<SettingNumberRow>().Count() == 2,
+                "明确查询默认按键说明时，未一起显示未绑定的快进及两个从属参数");
+
             await QueryAsync("zzzz-not-a-shortcut");
             Require(!Shown().Any() && AllRows().Any(row => row.Label == "没有找到匹配的快捷键"), "空结果提示缺失");
             Require(AllRows().Any(row => row.Label == "恢复默认快捷键"), "搜索结果为空时丢了恢复默认入口");
@@ -233,16 +399,30 @@ internal sealed partial class ShellNavigationProbe
             }
             finally { emptyText.Opacity = 1; }
 
+            await FilterAsync("弹幕");
             await QueryAsync("弹幕");
             Require(Shown().Count() == 4, "新增弹幕归零动作缺失");
-            fixture.Settings.Danmaku.Enabled = false;
-            page.ViewModel.OnDanmakuPreferencesChanged();
-            await LayoutAsync(page);
-            Require(!Shown().Any() && search.Text == "弹幕", "隐藏无效弹幕动作时丢失搜索词");
-            fixture.Settings.Danmaku.Enabled = true;
-            page.ViewModel.OnDanmakuPreferencesChanged();
-            await LayoutAsync(page);
-            Require(Shown().Count() == 4 && fixture.Settings.Shortcuts.Bindings["toggle-pause"] == "Ctrl+F8", "恢复可用性丢了动作或改绑偏好");
+            async Task ToggleDanmakuAsync(bool expected)
+            {
+                await LayoutSettingsAsync(page, "弹幕");
+                var toggle = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "启用弹幕");
+                Require(toggle.IsOn != expected && toggle.Focus(FocusState.Keyboard), "弹幕开关初值错误或无法取得键盘焦点");
+                ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                await UntilAsync(() => fixture.Settings.Danmaku.Enabled == expected && page.ViewModel.DanmakuReady == expected);
+                await LayoutSettingsAsync(page, "快捷键");
+                Require(fixture.Settings.Shortcuts.Bindings["toggle-danmaku"] == "NumPadAdd", "切换弹幕可用性丢失了弹幕自定义按键");
+            }
+            await ToggleDanmakuAsync(false);
+            Require(Chips().All(x => !Equals(x.Content, "弹幕")) && Chips().First().IsChecked == true, "失效分类未收起");
+            Require(!Shown().Any() && search.Text == "弹幕" && summary.Text == $"找到 0 项 · 共 {originalRows.Count - 4} 个可改快捷键",
+                "隐藏弹幕动作时搜索词或可改动作总数错误");
+            await SaveShortcutScreenAsync($"settings-shortcut-search-unavailable-{width}-screen.png");
+            await ToggleDanmakuAsync(true);
+            Require(Chips().Single(x => x.IsChecked == true).Content as string == "弹幕", "恢复能力后未回到选中的分区");
+            Require(Shown().Count() == 4 && fixture.Settings.Shortcuts.Bindings["toggle-pause"] == "Ctrl+F8"
+                && Shown().Single(row => row.Id == "toggle-danmaku").ComboText == "小键盘 +"
+                && summary.Text == $"找到 4 项 · 共 {originalRows.Count} 个可改快捷键", "恢复可用性丢了动作或改绑偏好");
+            await SaveShortcutScreenAsync($"settings-shortcut-search-available-{width}-screen.png");
             page.SelectedCategory = "播放行为";
             await LayoutAsync(page);
             Require(page.ViewModel.ShortcutSearchVisibility == Visibility.Collapsed, "快捷键搜索漏到其他分类");
@@ -251,19 +431,23 @@ internal sealed partial class ShellNavigationProbe
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
             var reset = AllRows().OfType<SettingFactRow>().Single(row => row.Label == "恢复默认快捷键");
-            reset.RunCommand.Execute(null);
+            var resetButton = Descendants(page).OfType<Button>().Single(b => ReferenceEquals(b.Command, reset.RunCommand));
+            ((IInvokeProvider)new ButtonAutomationPeer(resetButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => fixture.Settings.Shortcuts.Bindings.Count == 0);
             await LayoutAsync(page);
             Require(fixture.Settings.Shortcuts.Bindings.Count == 0, "搜索中恢复默认只清了可见动作");
+            CheckMapping(forward.Id, null);
             ((IInvokeProvider)new ButtonAutomationPeer(clear).GetPattern(PatternInterface.Invoke)).Invoke();
             await LayoutAsync(page);
             Require(search.Text.Length == 0 && Shown().Count() == ShortcutCatalog.Actions.Count, "清空搜索没有恢复完整列表");
             Require(AllRows().Count == ShortcutCatalog.Actions.Count + 7
                 && originalRows[ShortcutCatalog.ExitPlayback].ComboText == "Esc"
+                && notice.ComboText == "Esc"
                 && originalRows[ShortcutCatalog.DismissSkip].ComboText == "Del"
                 && originalRows[ShortcutCatalog.TakeSkip].ComboText == "回车",
                 "搜索中恢复默认后退出、关闭提示和确认跳过没有恢复默认键，或行数不正确");
             Require(sources.All(source => ReferenceEquals(source.Rows, source.Section.Rows)), "恢复默认替换了稳定集合");
-            // 退出与跳过三条可改行在列表末尾，滚到底才看得到它们的实际换行与裁切；清空搜索后的
+            // 退出与提示动作在列表末尾，滚到底才看得到它们的实际换行与裁切；清空搜索后的
             // 新行表要等一拍布局，否则 ScrollableHeight 还是上一段短结果的高度。
             await LayoutAsync(page);
             await Task.Delay(200);
@@ -272,7 +456,9 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(250);
             await SaveShortcutScreenAsync($"settings-shortcut-search-restored-{width}-screen.png");
             File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, $"settings-shortcut-search-{width}-evidence.txt"),
-                $"逻辑：名称／当前键／改绑／解绑／空态／退出与提示键自定义／提示键重叠／能力隐藏恢复／分类保留／全部恢复／清空均通过。\n"
+                $"逻辑：可见分类／交集／焦点／动作计数／名称／当前键／改绑／解绑／空态／退出与提示键自定义／提示键重叠／能力隐藏恢复／分类保留／全部恢复／清空均通过。\n"
+                + $"半角与全角加号均命中 {withPlus.Length}/{originalRows.Count} 项，含小键盘加号。弹幕开关关闭、再开启后保留筛选分区与自定义按键。\n"
+                + "快进从录制完成事件接收端提交 Ctrl+F24，经按钮解绑再全部恢复。旧箭头、新组合键、两个从属参数及两种播放器的映射表均已核对，未启动播放。\n"
                 + $"实屏空结果文字：显示 {shownEmptyPixels} 亮像素，隐藏 {hiddenEmptyPixels} 亮像素。\n");
             Require(shownEmptyPixels > 20, "空结果文字没有实际画到屏幕，不能把旧卡片截图当成快捷键页；控件逻辑已全部检查，视觉闸门仍未通过");
             Require(hiddenEmptyPixels == 0, "屏幕检查无法识别故意隐藏的空结果文字");
@@ -453,7 +639,11 @@ internal sealed partial class ShellNavigationProbe
             Require(vm.RunAdditionalShortcut("audio-delay-reset"), "音频归零没有处理器");
             await UntilAsync(() => handle.Commands.Contains("set|audio-delay|0"));
 
-            await CheckDynamicMenusAsync();
+            // 展开菜单取证需要临时置顶，不能影响随后复用主窗口的播放用例。
+            var wasTopMost = _window!.TopMost;
+            try { await CheckDynamicMenusAsync(); }
+            finally { _window.TopMost = wasTopMost; }
+            Require(_window.TopMost == wasTopMost, "快捷键菜单取证后没有恢复原窗口置顶状态");
             await CheckNativeSeekInputAsync();
             await CheckNativeShortcutQueueAsync();
 

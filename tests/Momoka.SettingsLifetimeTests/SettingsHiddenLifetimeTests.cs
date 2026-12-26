@@ -1,5 +1,8 @@
+using System.Reflection;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
+using Momoka.Theming;
 
 namespace Momoka.Tests;
 
@@ -15,18 +18,43 @@ internal static class SettingsHiddenLifetimeTests
             TestHarness.Test($"R-026 {hide}中真实偏好读取await取消后不读第二接口", () => NativeAwaitThenHidden(hide));
             TestHarness.Test($"R-026 {hide}→重开恢复订阅和B读取并保草稿集合", () => Reopen(hide));
             TestHarness.Test($"R-026 {hide}前旧队列不能穿过重开活动期", () => QueuedThenReopened(hide));
+            TestHarness.Test($"界面{hide}取消配色草稿，重开保留高级分组和深浅偏好并跟随系统切换", () => ReopenAppearance(hide));
         }
         TestHarness.Test("R-026 显式内嵌设置页离页后来源通知无GET", ExplicitPageLeave);
         TestHarness.Test("R-026 注销Release结束订阅与在飞回调", SignOutRelease);
         TestHarness.Test("R-026 同服A/B切换在可见期正常重建真实偏好页", VisibleSwitch);
+        TestHarness.Test("飞牛媒体库设置按指定服务器直达，切走再返回不重复打开该库", OpenLibraryBySource);
         TestHarness.Test("R-026 隐藏后SelectedCategory通知不启动内嵌页", HiddenSelection);
         TestHarness.Test("R-026 Hide与X重复收起只发送一次Hidden", HideParity);
         TestHarness.Test("R-026 真Close也先释放订阅与目录活动期", RealClose);
         TestHarness.Test("设置窗显现前清理旧关闭悬停而不移动光标", CaptionPointerReset);
         TestHarness.Test("设置窗口每次显现都提到主窗口前面", ShowRaisesAboveMainWindow);
         TestHarness.Test("收起后排队的那一拍不再激活设置窗口", HideCancelsQueuedRaise);
+        TestHarness.Test("快捷键切换至界面再重开，保留分类、搜索和快进从属行", ReopenShortcutFilter);
         foreach (var path in new[] { "Hide", "标题栏X", "离页", "Release", "Close" })
             TestHarness.Test($"设置颜色草稿在{path}时跨卡取消且不保存", () => CancelAppearance(path));
+    }
+
+    private static void OpenLibraryBySource()
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture(MediaServerKind.FnNas);
+        var second = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+        var page = fixture.NewCachedPage("主页");
+        var window = new SettingsWindow(page);
+        window.Show(new SettingsRequest(fixture.Services, "媒体库") { SourceKey = second.Key, FnNasLibraryId = "library-b" });
+        context.Await(page.RefreshForFixture());
+        Assert.Equal(1, page.HostedFrame.Navigations);
+        Assert.True(page.HostedFrame.Content is FnNasLibrariesPage { Request: { LibraryId: "library-b" } });
+        Assert.Equal(second.Key, ((FnNasLibrariesPage)page.HostedFrame.Content!).Request!.SourceKey);
+
+        var category = page.ViewModel.SelectedCategory;
+        page.ViewModel.SelectedCategory = "主页";
+        page.ViewModel.SelectedCategory = category;
+        Assert.Equal(2, page.HostedFrame.Navigations);
+        Assert.True(page.HostedFrame.Content is FnNasLibrariesPage { Request: { LibraryId: null } });
+        Assert.Equal(second.Key, ((FnNasLibrariesPage)page.HostedFrame.Content!).Request!.SourceKey);
+        page.Release();
     }
 
     private static void CancelAppearance(string path)
@@ -52,6 +80,106 @@ internal static class SettingsHiddenLifetimeTests
         page.Release();
         colors.AssertCancelled();
         Assert.Equal("尚未输完", ShellRuntime.Current.Get<string>(text, "Text"), "取消颜色不清除文字草稿");
+        Assert.Equal(0, fixture.Settings.Writes);
+    }
+
+    private static void ReopenAppearance(string path)
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture();
+        var runtime = ShellRuntime.Current;
+        var page = fixture.NewCachedPage("界面");
+        var window = new SettingsWindow(page);
+        var ui = fixture.Settings.Settings.Ui;
+        ui.AppearanceMode = UiThemes.ModeSystem;
+        var saved = ui.Appearance = new UiAppearance
+        {
+            SeparateModes = true,
+            Light = new() { Accent = "#124578", FontSize = 13, FontFamily = "Segoe UI" },
+            Dark = new() { Accent = "#ABCDEF", FontSize = 18, FontFamily = "Arial" }
+        };
+        // 不初始化 ThemeHost，只有系统深浅读数和向窗口应用的回调在边界替换。
+        var dark = false;
+        var appearance = runtime.New("AppearanceSettings", ui, (Action)fixture.Settings.Save,
+            (Action<UiSettings>)(_ => throw new AssertionException("重开不应再次应用主题")), (Func<bool>)(() => dark));
+        fixture.Vm.GetType().GetField("_appearance", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(fixture.Vm, appearance);
+        var colors = runtime.List(appearance, "Colors");
+        var accent = colors.Cast<object>().Single(row => runtime.Get<string>(row, "Label") == "强调色");
+        var advanced = runtime.Get<object>(appearance, "Advanced");
+        var sections = runtime.List(fixture.Vm, "Sections");
+        sections.Add(runtime.New("SettingSection", "界面", "界面", "", colors));
+        sections.Add(advanced);
+        object Row(string name) => runtime.List(advanced, "Rows").Cast<object>().Single(row => runtime.Get<string>(row, "Label") == name);
+        var size = Row("界面基础字号");
+        var font = Row("界面字体");
+
+        window.Show(new SettingsRequest(fixture.Services, "界面"));
+        context.Await(page.RefreshForFixture());
+        Assert.Equal("高级", runtime.Get<string>(advanced, "Title"));
+        Assert.Equal("Visible", runtime.Get<object>(advanced, "HeadingVisibility").ToString());
+        Assert.True(runtime.Get<bool>(advanced, "IsVisible"));
+        Assert.Equal(13d, runtime.Get<double>(size, "Value"));
+        Assert.Equal("Segoe UI", runtime.Get<string>(font, "BoxText"));
+        runtime.Invoke(accent, "BeginEdit");
+        runtime.Set(accent, "Color", "#112233");
+        Assert.True(runtime.Get<bool>(accent, "IsEditing"));
+        Hide(window, path);
+        Assert.False(runtime.Get<bool>(accent, "IsEditing"));
+        Assert.Equal(saved.Light!.Accent, runtime.Get<string>(accent, "Color"));
+
+        dark = true;
+        window.Show(new SettingsRequest(fixture.Services));
+        context.Await(page.RefreshForFixture());
+        Assert.Equal("界面", page.ViewModel.SelectedCategory);
+        Assert.True(ReferenceEquals(advanced, runtime.List(fixture.Vm, "Sections")[^1]));
+        Assert.Equal("Visible", runtime.Get<object>(advanced, "HeadingVisibility").ToString());
+        Assert.True(ReferenceEquals(size, Row("界面基础字号")) && ReferenceEquals(font, Row("界面字体")));
+        Assert.True(runtime.Get<bool>(advanced, "IsVisible"));
+        Assert.Equal(18d, runtime.Get<double>(size, "Value"));
+        Assert.Equal("Arial", runtime.Get<string>(font, "BoxText"));
+        Assert.Equal(saved.Dark!.Accent, runtime.Get<string>(accent, "Color"));
+        Assert.False((bool)runtime.Invoke(accent, "CommitEdit")!, "迟到的完成不能把浅色草稿写入深色");
+        window.Close();
+        Assert.Equal(UiThemes.ModeSystem, ui.AppearanceMode);
+        Assert.Equal(saved, ui.Appearance);
+        Assert.Equal(0, fixture.Settings.Writes);
+    }
+
+    private static void ReopenShortcutFilter()
+    {
+        using var context = new FixtureContext();
+        using var fixture = new LifetimeFixture();
+        var runtime = ShellRuntime.Current;
+        var page = fixture.NewCachedPage("快捷键");
+        var window = new SettingsWindow(page);
+        var sections = (IEnumerable<object>)runtime.Invoke(fixture.Vm, "ShortcutSections")!;
+        foreach (var section in sections) runtime.List(fixture.Vm, "Sections").Add(section);
+        window.Show(new SettingsRequest(fixture.Services, "快捷键"));
+        context.Await(page.RefreshForFixture());
+        const string group = "播放与进度";
+        const string query = "长按快进倍速";
+        object Filter() => runtime.List(fixture.Vm, "ShortcutFilters").Cast<object>().Single(item => runtime.Get<string>(item, "Key") == group);
+        runtime.Set(Filter(), "Checked", true);
+        runtime.Set(fixture.Vm, "ShortcutSearchQuery", query);
+        var progress = sections.Single(section => runtime.Get<string>(section, "Title") == group);
+        var results = runtime.List(progress, "Rows");
+        Assert.Equal(3, results.Count);
+        var action = results[0]!;
+        Assert.Equal("seek-forward", runtime.Get<string>(action, "Id"));
+        page.ViewModel.SelectedCategory = "界面";
+        Assert.False(runtime.Get<bool>(progress, "IsVisible"));
+        window.Hide();
+        window.Show(new SettingsRequest(fixture.Services, "快捷键"));
+        context.Await(page.RefreshForFixture());
+        Assert.True(runtime.Get<bool>(progress, "IsVisible"));
+        Assert.True(runtime.Get<bool>(Filter(), "IsSelected"));
+        Assert.Equal(query, runtime.Get<string>(fixture.Vm, "ShortcutSearchQuery"));
+        Assert.True(ReferenceEquals(results, runtime.List(progress, "Rows")));
+        Assert.Equal(3, results.Count);
+        Assert.True(ReferenceEquals(action, results[0]));
+        Assert.Equal("快进跨度（秒）", runtime.Get<string>(results[1]!, "Label"));
+        Assert.Equal(query, runtime.Get<string>(results[2]!, "Label"));
+        window.Close();
         Assert.Equal(0, fixture.Settings.Writes);
     }
 

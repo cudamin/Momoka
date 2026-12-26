@@ -24,14 +24,15 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     /// two openings of the same row share one round trip. A failed task is dropped, so closing the
     /// panel and opening it again retries instead of remembering the failure.
     /// </summary>
-    private readonly Dictionary<string, Task<IReadOnlyList<string>>> _requests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Task<IReadOnlyList<FilterValue>>> _requests = new(StringComparer.Ordinal);
 
     private ItemFilters _selection = new();
     private string? _preset;
     private Version? _serverVersion;
     private MediaServerKind _serverKind;
+    private bool _compact;
     private IReadOnlyList<EmbyFilterField>? _fields;
-    private Func<string, CancellationToken, Task<IReadOnlyList<string>>>? _lookup;
+    private Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>>? _lookup;
     private CancellationTokenSource? _cancel;
 
     /// <summary>
@@ -48,6 +49,13 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string Summary { get; set; } = "全部内容";
+
+    /// <summary>Jellyfin 10.10 紧凑布局（560 宽上限、胶囊多选、双列值浮层、固定底栏）；Emby 保持原样。</summary>
+    public bool Compact => _compact;
+
+    /// <summary>Jellyfin 底栏左侧的已选计数。</summary>
+    [ObservableProperty]
+    public partial string SelectedCountText { get; set; } = "已选 0 项";
 
     /// <summary>Every choice this panel is offering, for the self-check to report on.</summary>
     internal IReadOnlyList<string> Labels => [.. Rows.SelectMany(row => row.Labels)];
@@ -70,7 +78,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         ItemFilters selection,
         string? preset,
         Version? serverVersion,
-        Func<string, CancellationToken, Task<IReadOnlyList<string>>> lookup,
+Func<string, CancellationToken, Task<IReadOnlyList<FilterValue>>> lookup,
         MediaServerKind serverKind = MediaServerKind.Emby,
         IReadOnlyList<EmbyFilterField>? fields = null)
     {
@@ -79,6 +87,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         _preset = preset;
         _serverVersion = serverVersion;
         _serverKind = serverKind;
+        _compact = ServerCapabilitiesProfile.For(serverKind).UsesCompactFilterPanel;
         _fields = fields;
         _lookup = lookup;
 
@@ -109,7 +118,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
 
     /// <inheritdoc cref="_requests"/>
     /// <returns>Null when there is nothing to ask yet, which is a panel built before its page attached.</returns>
-    internal Task<IReadOnlyList<string>>? Lookup(string key)
+    internal Task<IReadOnlyList<FilterValue>>? Lookup(string key)
     {
         if (_lookup is null || _cancel is null) return null;
         if (_requests.TryGetValue(key, out var cached)) return cached;
@@ -149,25 +158,27 @@ public sealed partial class FilterPanelViewModel : ObservableObject
         var fields = _fields ?? EmbyFilterBy.For(_preset, _serverVersion, _serverKind);
         string? previousGroup = null;
 
-        foreach (var field in fields)
+        for (var index = 0; index < fields.Count; index++)
         {
+            var field = fields[index];
+
             // The heading goes in front of the first row of its group, not above the panel: 播放状态 has
             // no group at all, and 功能 starts a heading mid-list.
             var heading = field.Group is { } group && group != previousGroup ? group : null;
             previousGroup = field.Group;
 
-            Rows.Add(Row(field, heading));
+            Rows.Add(Row(field, heading, index > 0));
         }
 
         ShowSummary();
     }
 
-    private FilterRow Row(EmbyFilterField field, string? heading) => field.Kind switch
+    private FilterRow Row(EmbyFilterField field, string? heading, bool divider) => field.Kind switch
     {
-        FilterKind.Select => new FilterSelectRow(field, heading, _preset, _selection, Notify),
-        FilterKind.Switch => new FilterSwitchRow(field, heading, _selection, Notify),
-        FilterKind.Checks => new FilterChecksRow(field, heading, _selection, Notify),
-        _ => new FilterValuesRow(field, List(field.ListKey), _selection, this, heading)
+        FilterKind.Select => new FilterSelectRow(field, heading, _preset, _selection, Notify, _compact, divider),
+        FilterKind.Switch => new FilterSwitchRow(field, heading, _selection, Notify, _compact, divider),
+        FilterKind.Checks => new FilterChecksRow(field, heading, _selection, Notify, _compact, divider),
+        _ => new FilterValuesRow(field, List(field.ListKey), _selection, this, heading, _compact, divider)
     };
 
     private static EmbyFilterList List(string? key) =>
@@ -176,6 +187,7 @@ public sealed partial class FilterPanelViewModel : ObservableObject
     private void ShowSummary()
     {
         Summary = _selection.IsEmpty ? "全部内容" : _selection.Describe(_fields);
+        SelectedCountText = $"已选 {_selection.Count} 项";
         ClearCommand.NotifyCanExecuteChanged();
     }
 }

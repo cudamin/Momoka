@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 
@@ -22,19 +23,30 @@ internal static class GlyphPulse
     internal static Storyboard? CurrentBoard(FrameworkElement target) =>
         Active.TryGetValue(target, out var motion) ? motion.Board : null;
 
+    // Click 包含指针、键盘与辅助技术操作。初次装载或外部回填 IsChecked 只更新字形。
+    internal static void OnIconClick(object sender, RoutedEventArgs args)
+    {
+        if (sender is ContentControl { Content: FontIcon icon }) Play(icon);
+    }
+
     internal static bool Play(FrameworkElement? target)
     {
         if (target is null) return false;
-        Stop(target);
         if (target.XamlRoot is null || !HomeMotion.AnimationsEnabled || target.ActualWidth <= 0 || target.ActualHeight <= 0)
+        {
+            Stop(target);
             return false;
+        }
+
+        if (Active.TryGetValue(target, out var current))
+        {
+            if (current.OwnsScale) return current.Rebound();
+            Stop(target);
+        }
 
         var scale = ScaleFor(target);
         if (scale is null) return false;
 
-        // 连续点击时从头再弹；先复位，AutoReverse 才会准确地回到 1。
-        scale.ScaleX = 1;
-        scale.ScaleY = 1;
         scale.CenterX = target.ActualWidth / 2;
         scale.CenterY = target.ActualHeight / 2;
 
@@ -73,8 +85,11 @@ internal static class GlyphPulse
 
     private static ScaleTransform? ScaleFor(FrameworkElement target)
     {
-        if (target.RenderTransform is ScaleTransform existing) return existing;
-        if (target.RenderTransform is not null) return null;
+        if (target.RenderTransform is ScaleTransform existing)
+            return existing.ScaleX == 1 && existing.ScaleY == 1 ? existing : null;
+        if (target.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true })) return null;
+        var local = target.ReadLocalValue(UIElement.RenderTransformProperty);
+        if (local is not null && local != DependencyProperty.UnsetValue) return null;
 
         var scale = new ScaleTransform();
         target.RenderTransform = scale;
@@ -87,6 +102,7 @@ internal static class GlyphPulse
         private readonly ScaleTransform _scale;
         private readonly Storyboard _board;
         internal Storyboard Board => _board;
+        internal bool OwnsScale => ReferenceEquals(_target.RenderTransform, _scale);
         private readonly MotionPreferenceWatch _preferences;
         private readonly EventHandler<object> _completed;
         private bool _stopped;
@@ -117,6 +133,32 @@ internal static class GlyphPulse
             }
             catch (Exception)
             {
+                Finish();
+                return false;
+            }
+        }
+
+        // AutoReverse 的下落与上升互为镜像。连点时沿用上升段，回落时在同一尺寸折返，
+        // 省去两条新轨道和一轮系统订阅，也不会在两个确认之间闪回原尺寸。
+        internal bool Rebound()
+        {
+            try
+            {
+                var elapsed = _board.GetCurrentTime();
+                var half = TimeSpan.FromMilliseconds(HalfMilliseconds);
+                // 最后一帧已经提交、Completed 仍排在输入之后时，旧时钟无法再带出一次确认。
+                if (elapsed >= half + half || _board.GetCurrentState() != ClockState.Active)
+                {
+                    Finish();
+                    return Play(_target);
+                }
+                if (elapsed > half)
+                    _board.SeekAlignedToLastTick(half + half - elapsed);
+                return true;
+            }
+            catch (Exception)
+            {
+                // 已经换好的字形仍然可用，平台拒绝调时就立即停在单位尺寸。
                 Finish();
                 return false;
             }

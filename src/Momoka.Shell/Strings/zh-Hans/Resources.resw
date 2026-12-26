@@ -674,14 +674,11 @@
   <data name="HtmlColorPicker_HLabel.Text" xml:space="preserve">
     <value>H</value>
   </data>
-  <data name="HtmlColorPicker_HashLabel.Text" xml:space="preserve">
-    <value>#</value>
-  </data>
   <data name="HtmlColorPicker_HexBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>HTML 颜色代码</value>
   </data>
   <data name="HtmlColorPicker_HexBox.PlaceholderText" xml:space="preserve">
-    <value>RRGGBB</value>
+    <value>#RRGGBB</value>
   </data>
   <data name="HtmlColorPicker_HueBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>色相</value>
@@ -1485,6 +1482,12 @@
   </data>
   <data name="FilterPanel_Localization1.Text" xml:space="preserve">
     <value>筛选</value>
+  </data>
+  <data name="FilterPanel_FilterFooterClear.Content" xml:space="preserve">
+    <value>清除全部</value>
+  </data>
+  <data name="FilterPanel_FilterFooterDone.Content" xml:space="preserve">
+    <value>完成</value>
   </data>
   <data name="FnNasLibrariesPage_Localization1.Text" xml:space="preserve">
     <value>媒体库</value>
@@ -2357,9 +2360,9 @@
     <value>选择剧集组</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization1.Text" xml:space="preserve">
-    <value>按 MoviePilot 关联的媒体库统计；已下载但未入库、尚未播出的集也会计入未入库。</value>
+    <value>按 MoviePilot 关联的媒体库统计。未入库包括待入库和缺集，也可能包含未播出的集。</value>
   </data>
-  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.Header" xml:space="preserve">
+  <data name="MoviePilotMediaSeasonsView_EpisodeFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>显示范围</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization2.Content" xml:space="preserve">
@@ -2369,7 +2372,7 @@
     <value>已入库</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_Localization4.Content" xml:space="preserve">
-    <value>缺集 / 未入库</value>
+    <value>未入库（含待入库）</value>
   </data>
   <data name="MoviePilotMediaSeasonsView_SearchMediaEpisode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>搜索这一集的资源</value>
@@ -3094,11 +3097,11 @@
   <data name="MoviePilotSubscriptionPage_SearchAniBt.Content" xml:space="preserve">
     <value>搜索AniBT</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Content" xml:space="preserve">
+  <data name="MoviePilotSubscriptionPage_SearchMediaSubtitles.Text" xml:space="preserve">
     <value>搜索字幕</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_PlayMediaLibraryItem.Content" xml:space="preserve">
-    <value>播放已入库</value>
+  <data name="MoviePilotSubscriptionPage_About.Text" xml:space="preserve">
+    <value>作品资料</value>
   </data>
   <data name="MoviePilotSubscriptionPage_PlaySubscriptionTrailer.Content" xml:space="preserve">
     <value>预告片</value>
@@ -3110,7 +3113,7 @@
     <value>更多</value>
   </data>
   <data name="MoviePilotSubscriptionPage_SeasonHead.Title" xml:space="preserve">
-    <value>季</value>
+    <value>季与剧集</value>
   </data>
   <data name="MoviePilotSubscriptionPage_Localization1.Title" xml:space="preserve">
     <value>演员阵容</value>
@@ -3291,6 +3294,18 @@
   </data>
   <data name="MoviePilotVersionsView_SearchInput.PlaceholderText" xml:space="preserve">
     <value>输入关键字（如：剧名 S01 E01）</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OffContent" xml:space="preserve">
+    <value>自动乱序</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.OnContent" xml:space="preserve">
+    <value>自动乱序</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自动乱序</value>
+  </data>
+  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>每次打开音乐库时打乱歌曲列表</value>
   </data>
   <data name="MusicLibraryPage_RefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>刷新音乐</value>
@@ -3802,14 +3817,32 @@
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>未找到匹配的设置项</value>
   </data>
+  <data name="SettingsPage_AppearanceTitle.Text" xml:space="preserve">
+    <value>界面外观</value>
+  </data>
+  <data name="SettingsPage_AppearanceGuide.Text" xml:space="preserve">
+    <value>自定义 Momoka 的颜色和文字。颜色会按对比度调整，Windows 高对比度优先。</value>
+  </data>
+  <data name="SettingsPage_ResetSize.Content" xml:space="preserve">
+    <value>恢复字号</value>
+  </data>
+  <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
+    <value>快捷键</value>
+  </data>
+  <data name="SettingsPage_ShortcutGuide.Text" xml:space="preserve">
+    <value>选中按键框，按下新的快捷键。支持 Ctrl、Alt 和 Shift 组合。</value>
+  </data>
+  <data name="SettingsPage_ShortcutFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>快捷键分类</value>
+  </data>
   <data name="SettingsPage_ShortcutSearchBox.PlaceholderText" xml:space="preserve">
-    <value>搜索快捷键名称或按键，如：字幕、Ctrl + ↑</value>
+    <value>搜索功能名称或当前按键</value>
   </data>
   <data name="SettingsPage_ShortcutSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>搜索快捷键</value>
   </data>
   <data name="SettingsPage_ClearShortcutSearchButton.Content" xml:space="preserve">
-    <value>清空搜索</value>
+    <value>清空筛选</value>
   </data>
   <data name="ShellPage_Localization1.Text" xml:space="preserve">
     <value>聚合模式</value>
@@ -4088,4 +4121,13 @@
   <data name="MoviePilotSearchDialog_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>关闭搜索</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.PlaceholderText" xml:space="preserve"><value>输入片名</value></data>
   <data name="MoviePilotSearchDialog_SubtitleInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>搜索 MoviePilot 字幕</value></data>
+  <data name="MoviePilotMediaSeasonsView_Pending.Content" xml:space="preserve">
+    <value>待入库</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_RefreshSeasonFiles.Content" xml:space="preserve">
+    <value>刷新文件统计</value>
+  </data>
+  <data name="MoviePilotMediaSeasonsView_Missing.Content" xml:space="preserve">
+    <value>缺集</value>
+  </data>
 </root>

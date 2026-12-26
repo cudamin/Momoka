@@ -94,6 +94,16 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("_window!.TopMost = topMost;", runtime);
             Assert.Contains("transport.Writes == 0", runtime);
             Assert.Contains("dialog.DefaultButton == ContentDialogButton.Close", runtime);
+            var start = runtime.IndexOf("async Task InvokeDialogAsync(", StringComparison.Ordinal);
+            Assert.True(start >= 0, "应等待弹窗的按钮就绪，再通过 UIA 调用一次");
+            var invoke = runtime[start..];
+            Assert.Contains("await UntilAsync(", invoke);
+            Assert.Contains("button.IsLoaded && button.IsEnabled", invoke);
+            Assert.Contains("Equals(button.Content, text)", invoke);
+            Assert.Contains("!new ButtonAutomationPeer(button).IsOffscreen()", invoke);
+            Assert.Contains("PatternInterface.Invoke", invoke);
+            Assert.Equal(2, runtime.Split("await InvokeDialogAsync(dialog, \"PrimaryButton\")").Length - 1);
+            Assert.Equal(3, runtime.Split("await InvokeDialogAsync(dialog, \"CloseButton\")").Length - 1);
             Assert.Contains("VerticalAlignment = VerticalAlignment.Top", runtime);
             var sidebar = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"));
             // 2026-11-18 用户令「去掉侧边栏的订阅分区，订阅按照媒体库顺序排序」：原「订阅」分区标题退役，
@@ -314,6 +324,72 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             }
         });
+        Test("MP 写入防重：批次中第二条已提交，整批不重发也不占用第一条", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            var both = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            var first = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([1]);
+            var second = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true).SelectRecords([2]);
+
+            Assert.False(f.Submit(second).NeedsReview);
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(both));
+            Assert.Equal("{\"id\":2}", f.Transport.Writes.Single().Body);
+            Assert.False(f.Submit(first).NeedsReview);
+            Assert.Equal("{\"id\":2}|{\"id\":1}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+        });
+        Test("MP 原整理记录复核：同名乱序按确认顺序只删记录，远程源无需本地文件核验", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Fault = "remote-storage";
+            f.Transport.Count = 2;
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            Assert.Equal("Fixture|Fixture", string.Join("|", f.Transport.HistoryQueries), "初查和确认前复核各一轮");
+            f.Transport.HistoryQueries.Clear();
+            f.Transport.ReverseHistory = true;
+
+            var result = f.Submit(plan);
+
+            Assert.False(result.NeedsReview);
+            Assert.Equal("Fixture", f.Transport.HistoryQueries.Single());
+            Assert.Equal("{\"id\":1}|{\"id\":2}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+            Assert.True(f.Transport.Writes.All(write => write.Query == "?deletesrc=false&deletedest=false"));
+        });
+        Test("MP 原整理记录复核：间隔出现的同名记录合并读取，大小写不同的标题分别查", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 3;
+            f.Transport.Fault = "title-case";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteRecord, batch: true);
+            f.Transport.HistoryQueries.Clear();
+
+            f.Submit(plan);
+
+            Assert.Equal("Fixture|fixture", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal("{\"id\":1}|{\"id\":2}|{\"id\":3}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
+        });
+        foreach (var action in new[] { MoviePilotHistoryAction.DeleteAll, MoviePilotHistoryAction.SmartReorganize })
+        {
+            Test("MP 原整理记录复核：第二条移除时整批停止，重新确认可恢复 " + action, () =>
+            {
+                using var f = new HistoryFixture();
+                f.Transport.Count = 2;
+                var plan = f.Prepare(action, batch: true);
+                f.Transport.HistoryQueries.Clear();
+                f.Transport.Count = 1;
+
+                var error = Assert.Catch<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+
+                Assert.Equal("原整理记录已经改变，请重新查询并确认；本次没有提交", error.Message);
+                Assert.True(plan.Claimed);
+                f.Transport.Count = 2;
+                Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+                Assert.Equal("Fixture", f.Transport.HistoryQueries.Single());
+                Assert.Equal(0, f.Transport.Writes.Count);
+                f.Submit(f.Prepare(action, batch: true));
+                Assert.Equal(plan.Smart ? 1 : 2, f.Transport.Writes.Count);
+            });
+        }
         Test("MP 智能整理：电影单记录 POST 无聊天正文，回执只说已提交", () =>
         {
             using var f = new HistoryFixture();
@@ -350,6 +426,40 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal(0, f.Transport.Writes.Count);
             });
         }
+        Test("MP 软链接引用：同批第二条以第一条的库文件为源，删除提交前拦截，智能整理在准备时拦截", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            f.Transport.Fault = "selected-dependency";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteDestination, batch: true);
+            Assert.Equal("Fixture|Fixture", string.Join("|", f.Transport.HistoryQueries));
+            f.Transport.HistoryQueries.Clear();
+
+            var deletion = Assert.Catch<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+            Assert.Contains("仍被其他软链接整理记录引用", deletion.Message);
+            Assert.Equal("Fixture|/library/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.True(plan.Claimed);
+            f.Transport.HistoryQueries.Clear();
+
+            var smart = Assert.Catch<MoviePilotOperationBlockedException>(() =>
+                f.Prepare(MoviePilotHistoryAction.SmartReorganize, batch: true));
+            Assert.Equal(deletion.Message, smart.Message);
+            Assert.Equal("Fixture|Fixture|/downloads/one.mkv|/library/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
+        Test("MP 软链接引用：仅删所选源文件时不核对保留的库文件，也不查未选记录", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.Count = 2;
+            f.Transport.Fault = "selected-dependency";
+            var plan = f.Prepare(MoviePilotHistoryAction.DeleteSource, batch: true).SelectRecords([1]);
+            f.Transport.HistoryQueries.Clear();
+
+            Assert.False(f.Submit(plan).NeedsReview);
+            Assert.Equal("Fixture|/downloads/one.mkv", string.Join("|", f.Transport.HistoryQueries));
+            Assert.Equal("{\"id\":1}", f.Transport.Writes.Single().Body);
+            Assert.Equal("?deletesrc=true&deletedest=false", f.Transport.Writes.Single().Query);
+        });
         Test("MP 媒体管理准备：媒体编号冲突仍拒绝自动删除", () =>
         {
             using var f = new HistoryFixture();
@@ -368,7 +478,12 @@ internal static class MoviePilotMediaManagementTests
                 Assert.Equal("99|1", string.Join("|", original.Histories.Select(history => history.Id)));
                 Assert.Equal(0, f.Transport.Writes.Count);
                 var selected = original.SelectRecords([1, 99]);
+                f.Transport.HistoryQueries.Clear();
                 var result = f.Submit(selected);
+                var queries = new List<string> { "Fixture" };
+                if (selected.DeleteSource) queries.Add("/downloads/one.mkv");
+                if (selected.DeleteDestination) queries.Add("/library/one.mkv");
+                Assert.Equal(string.Join("|", queries), string.Join("|", f.Transport.HistoryQueries), "相同路径只查一轮");
                 Assert.Equal("{\"id\":99}|{\"id\":1}", string.Join("|", f.Transport.Writes.Select(write => write.Body)));
                 Assert.False(result.NeedsReview);
                 Assert.Equal(2, result.Receipts.Count);
@@ -860,6 +975,54 @@ internal static class MoviePilotMediaManagementTests
             Assert.True(result.Receipts.Single().Removed);
             Assert.False(result.Receipts.Single().Complete);
         });
+        Test("MP 历史分项权限：计划准备后被单独禁用，旧计划不能写入，其他管理权限不受影响", () =>
+        {
+            using var f = new HistoryFixture();
+            f.Transport.CurrentUser = new { is_active = true, permissions = new { manage = true } };
+            var plan = f.Prepare(MoviePilotHistoryAction.SmartReorganize);
+            Assert.True(f.Service.CanSmartReorganize);
+            f.Transport.CurrentUser = new
+            {
+                is_active = true,
+                permissions = new
+                {
+                    manage = true,
+                    features = new Dictionary<string, bool> { ["manage.history"] = false, ["manage.filemanager"] = true }
+                }
+            };
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Submit(plan));
+            Assert.False(f.Service.CanManageHistory);
+            Assert.False(f.Service.CanSmartReorganize);
+            Assert.True(f.Service.Available);
+            Assert.Throws<MoviePilotOperationBlockedException>(() => f.Prepare(MoviePilotHistoryAction.DeleteRecord));
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
+        Test("MP 历史分项权限：分类关闭不能单独授权，其他开关互不影响，管理员仍须已启用", () =>
+        {
+            using var f = new HistoryFixture();
+            void Check(bool active, bool admin, bool manage, bool history, bool allowed)
+            {
+                f.Transport.CurrentUser = new
+                {
+                    is_active = active,
+                    is_superuser = admin,
+                    permissions = new
+                    {
+                        manage,
+                        features = new Dictionary<string, bool> { ["manage.history"] = history, ["manage.filemanager"] = false }
+                    }
+                };
+                f.Service.HistoryCapabilitiesAsync(default).GetAwaiter().GetResult();
+                Assert.Equal(allowed, f.Service.CanManageHistory);
+                Assert.Equal(allowed, f.Service.CanSmartReorganize);
+            }
+            Check(true, false, false, true, false);
+            Check(true, false, true, false, false);
+            Check(true, false, true, true, true);
+            Check(true, true, false, false, true);
+            Check(false, true, true, true, false);
+            Assert.Equal(0, f.Transport.Writes.Count);
+        });
         Test("MP 媒体管理能力：助手关闭、权限丢失和恢复当场更新，不清偏好", () =>
         {
             using var f = new HistoryFixture();
@@ -1035,9 +1198,11 @@ internal sealed class HistoryTransport : HttpMessageHandler
 {
     public string Fault { get; set; } = "";
     public int Count { get; set; } = 1;
+    public bool ReverseHistory { get; set; }
     public bool SimulateRemovedHistory { get; set; }
     public bool KeepRemovedHistory { get; set; }
     private readonly HashSet<int> _removedHistories = [];
+    public object? CurrentUser { get; set; }
     public List<(HttpMethod Method, string Path, string Query, string Body)> Writes { get; } = [];
     public List<string> HistoryQueries { get; } = [];
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -1046,7 +1211,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
         var url = request.RequestUri!;
         Assert.Equal("192.0.2.10", url.Host);
         if (url.AbsolutePath.EndsWith("user/current", StringComparison.Ordinal))
-            return Json(new { is_active = true, is_superuser = Fault != "permission", permissions = new { manage = false } });
+            return Json(CurrentUser ?? new { is_active = true, is_superuser = Fault != "permission", permissions = new { manage = false } });
         if (url.AbsolutePath.EndsWith("system/global/user", StringComparison.Ordinal)) return Json(new { AI_AGENT_ENABLE = Fault != "ai-disabled" });
         if (url.AbsolutePath == "/api/v1/history/transfer" && request.Method == HttpMethod.Get)
         {
@@ -1067,6 +1232,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
                 records = [History(4, dest: "/library/episode-four.mkv", source: "/library/one.mkv"),
                     History(6, dest: "/library/episode-six.mkv", source: "/library/one.mkv")];
             if (Fault == "dependency" && dependency) records.Add(History(99, source: "/library/one.mkv"));
+            if (ReverseHistory) records.Reverse();
             return Json(new { list = records, total = records.Count });
         }
         if (url.AbsolutePath.StartsWith("/api/v1/history/transfer", StringComparison.Ordinal) && request.Method != HttpMethod.Get)
@@ -1115,7 +1281,7 @@ internal sealed class HistoryTransport : HttpMessageHandler
     private object History(int id, string? dest = null, string? source = null) => new
     {
         id,
-        title = Fault == "renamed" ? "DifferentTitle" : "Fixture",
+        title = Fault == "renamed" ? "DifferentTitle" : Fault == "title-case" && id == 2 ? "fixture" : "Fixture",
         type = Fault is "mixed-status-target" or "only-downstream-sources" ? "电视剧" : "电影",
         seasons = Fault == "only-downstream-sources" ? "S01" : "",
         episodes = Fault == "only-downstream-sources" ? "E0" + id : "",

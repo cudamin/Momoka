@@ -106,6 +106,7 @@ $packageRoot = Join-Path $run 'package-source'
 foreach ($directory in @('tools', 'docs', 'src/Momoka.Shell', 'assets/shaders', 'assets/mpv-runtime', 'artifacts/publish/win-x64')) {
     [IO.Directory]::CreateDirectory((Join-Path $packageRoot $directory)) | Out-Null
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'worktree-directory-delete.psm1') -Destination (Join-Path $packageRoot 'tools')
 Save (Join-Path $packageRoot 'tools/publish.ps1') ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish.ps1')))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Destination (Join-Path $packageRoot 'tools/mpv-payload-common.ps1')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'release-ledger-common.ps1') -Destination (Join-Path $packageRoot 'tools/release-ledger-common.ps1')
@@ -143,12 +144,17 @@ if ($Shortcut) { $options.Shortcut = $true }
 if ($ShortcutName) { $options.ShortcutName = $ShortcutName }
 & (Join-Path $PSScriptRoot 'tools/publish.ps1') @options
 '@
+$oldStage = Join-Path $packageRoot 'artifacts/msix-stage/win-x64/nested/stale.txt'
+Save $oldStage 'discard stale staging'
+$preserved = Join-Path $packageRoot 'artifacts/publish/win-x64/nested/keep.txt'
+Save $preserved 'preserve verified output'
 foreach ($explicit in @($false, $true)) {
     $flags = if ($explicit) { @('-WithSign') } else { @() }
     $code = Invoke-Fixture ("certificate-explicit-$explicit") $packageDriver $flags
     $captured = Get-Content -LiteralPath (Join-Path $packageRoot 'captured.json') -Raw | ConvertFrom-Json
     Check ($code -eq 0 -and ($captured -contains '--cert') -and ($captured -contains (Join-Path $packageRoot 'requested.pfx'))) "certificate delivered with explicit Sign=$explicit (exit=$code)"
 }
+Check (-not [IO.File]::Exists($oldStage) -and [IO.File]::ReadAllText($preserved) -ceq 'preserve verified output') 'SkipPublish rebuilds only the staging directory and preserves nested published files'
 $code = Invoke-Fixture 'store-certificate-rejected' $packageDriver @('-Store')
 Check ($code -ne 0) 'Store rejects certificate before packaging'
 $code = Invoke-Fixture 'shortcut-name-delivered' $packageDriver @('-Shortcut','-ShortcutName','通知接管')
@@ -191,7 +197,7 @@ Check-PublishProcessGuard 'unreadable thread inventory still blocks publishing' 
 $publishFixture = New-MpvPayloadFixture $repo (Join-Path $run 'promotion')
 $fixtureTools = Join-Path $publishFixture.repository 'tools'
 [IO.Directory]::CreateDirectory($fixtureTools) | Out-Null
-foreach ($file in @('promote-publish.ps1', 'verify-publish.ps1', 'verify-mpv-payload.ps1',
+foreach ($file in @('promote-publish.ps1', 'worktree-directory-delete.psm1', 'verify-publish.ps1', 'verify-mpv-payload.ps1',
         'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1',
         'release-ledger-common.ps1', 'check-release-ledger.py')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $fixtureTools
@@ -206,7 +212,7 @@ $official = Join-Path $publishFixture.repository 'artifacts/publish/win-x64'
 [IO.Directory]::CreateDirectory((Split-Path -Parent $candidate)) | Out-Null
 [IO.Directory]::Move($publishFixture.publish, $candidate)
 $mainExe = Join-Path $candidate 'Momoka.exe'
-$oldMarker = Join-Path $official 'old-publish.txt'
+$oldMarker = Join-Path $official 'nested/old-publish.txt'
 Save $oldMarker 'old publish bytes'
 $promoteScript = Join-Path $fixtureTools 'promote-publish.ps1'
 

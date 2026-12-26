@@ -274,9 +274,10 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(Get<Border>(page, "SearchSurface").Visibility == Visibility.Collapsed
                 && Get<Grid>(page, "ToolbarSurface").Visibility == Visibility.Visible, "普通媒体库工具栏被移除");
-            Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Visible
+            Require(page.ViewModel.IsLibraryDetailPage
+                && Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Collapsed
                 && Get<TextBlock>(page, "LibraryTitle").Text == page.ViewModel.Heading,
-                "普通媒体库标题没有恢复");
+                "普通媒体库详情页仍重复显示页内标题（新规则交给标题栏）或搜索状态没有恢复");
         }, restoreWindow: true);
 
         async Task RequireSearchGroupsAsync(LibraryPage page)
@@ -662,6 +663,8 @@ internal sealed partial class ShellNavigationProbe
         internal object[]? Subscriptions { get; set; }
         internal List<string> Paths { get; } = [];
         internal TaskCompletionSource<HttpResponseMessage>? PendingResource { get; set; }
+        internal TaskCompletionSource<HttpResponseMessage>? PendingRecommendation { get; set; }
+        internal TaskCompletionSource<CancellationToken> RecommendationStarted { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal static HttpResponseMessage Sources() => Json(new[]
         {
             new { name = "TMDB", media_source = "themoviedb", media_types = new[] { "电影", "电视剧" } },
@@ -677,6 +680,15 @@ internal sealed partial class ShellNavigationProbe
             if (Offline) throw new HttpRequestException("offline fixture");
             if (path.EndsWith("login/access-token", StringComparison.Ordinal)) return Task.FromResult(Json(new { access_token = "fixture-token" }));
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Task.FromResult(Json(new { version = "fixture" }));
+            if (PendingRecommendation is { } recommendation && request.Method == HttpMethod.Post
+                && request.RequestUri.AbsolutePath.EndsWith("/search/recommend", StringComparison.Ordinal))
+            {
+                // 仅精确资源匿名夹具允许此请求。每轮先查空闲，再挂起生成，直至完成或离页。
+                if (Paths.Count(p => p == path) % 2 == 1)
+                    return Task.FromResult(Json(new { success = true, data = new { status = "idle" } }));
+                RecommendationStarted.TrySetResult(cancellationToken);
+                return recommendation.Task;
+            }
             Require(request.Method == HttpMethod.Get, "搜索不应提交写请求");
             if (path.Contains("download/clients", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
             {

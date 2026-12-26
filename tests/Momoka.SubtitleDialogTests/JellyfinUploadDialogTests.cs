@@ -101,6 +101,28 @@ internal static class JellyfinUploadDialogTests
             await f.CloseAsync();
         });
 
+        foreach (var fail in new[] { false, true })
+            Case("关闭搜索后迟到的" + (fail ? "失败" : "结果") + "不改对话框也不触发写入", async ui =>
+            {
+                using var f = Fixture();
+                await f.OpenAsync();
+                f.Transport.SearchGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                f.Dialog.FixtureSearch();
+                await f.Transport.SearchEntered.Task;
+                Assert.True(f.Dialog.FixtureBusy);
+                await f.CloseAsync();
+                Assert.True(f.Dialog.FixtureClosed);
+                var status = f.Dialog.Status.Text;
+                if (fail) f.Transport.SearchGate.SetException(new IOException("离线搜索中断"));
+                else f.Transport.SearchGate.SetResult([new() { Id = "late", Name = "late-candidate" }]);
+                await ui.IdleAsync();
+                Assert.Equal(0, f.Dialog.FixtureCandidates.Count);
+                Assert.Equal(status, f.Dialog.Status.Text);
+                Assert.False(f.Dialog.Touched);
+                Assert.Equal(0, f.Changed);
+                Assert.Equal(0, f.Transport.Writes);
+            });
+
         Case("旧版本搜索迟到不填新版本或解除新写忙态", async ui =>
         {
             using var f = Fixture(multi: true);

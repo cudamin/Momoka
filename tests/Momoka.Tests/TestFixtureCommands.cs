@@ -16,6 +16,8 @@ internal static class TestFixtureCommands
             return FnNasLibraryDisplayViewTests.Run(layoutShell, layoutRoot);
         if (args is ["playback-http-native-probe", var probeDll])
             return PlaybackHttpNativeProbe.Run(probeDll);
+        if (args is ["fnnas-subtitle-native-fixture", var subtitleDll])
+            return FnNasMediaTests.RunNativeSubtitle(subtitleDll);
         if (args is ["moviepilot-subscription-history-fixture", var historyShell, var historyRoot])
             return MoviePilotSubscriptionHistoryViewTests.Run(historyShell, historyRoot);
         if (args is ["fnnas-detail-vm-fixture", var fnNasShell, var fnNasRoot])
@@ -53,6 +55,10 @@ internal static class TestFixtureCommands
             return LibraryResumePagingTests.Run(resumeShell, resumeRoot);
         if (args is ["library-deep-return-fixture", var deepShell, var deepRoot])
             return LibraryDeepReturnTests.Run(deepShell, deepRoot);
+        if (args is ["compare-carousel", var beforeCore, var afterCore])
+            return CarouselComparison.Run(beforeCore, afterCore);
+        if (args is ["compare-carousel", var firstCore, var secondCore, "first"])
+            return CarouselComparison.Run(firstCore, secondCore, firstOnly: true);
         if (args is ["home-performance-fixture", var homeShell, var homeRoot])
             return HomePerformanceTests.Run(homeShell, homeRoot);
         if (args is ["home-library-cover-fixture", var coverShell, var coverRoot])

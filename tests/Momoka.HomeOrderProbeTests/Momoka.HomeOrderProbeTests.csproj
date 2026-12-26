@@ -53,7 +53,8 @@
             "using Microsoft.UI.Xaml.Navigation;\nusing Microsoft.Extensions.DependencyInjection;\nusing Momoka.Shell.Media;\nnamespace Momoka.Shell.Views\n{\n" +
             between(page, "internal sealed record SettingsRequest", "\n/// <summary>\n/// 设置页。") +
             "\npublic sealed partial class SettingsPage : Page, IShellContent\n{\n" +
-            between(page, "    private const string Category = \"设置\";", "    internal bool IsReady =>") +
+            between(page, "    private const string Category = \"设置\";", "    private string? _pendingLibraryId;") +
+            between(page, "    private EmbySession? _session;", "    internal bool IsReady =>") +
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Counts realised") +
             between(colors, "    private void CancelAppearanceColors()", "\n}") +

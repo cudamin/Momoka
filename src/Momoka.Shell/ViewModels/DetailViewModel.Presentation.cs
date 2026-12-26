@@ -534,9 +534,7 @@ public sealed partial class DetailViewModel : PageViewModel
     public partial bool Expanded { get; set; }
 
     /// <summary>
-    /// Set by the page from <c>TextBlock.IsTextTrimmed</c>, which only the laid-out element knows. The
-    /// one fact on this view model that has to come back from the view: whether four lines were enough
-    /// depends on the width the text was given, and nothing here knows that.
+    /// 页面按 <c>TextBlock.IsTextTrimmed</c> 回写两行简介是否省略，用于决定悬停时是否显示全文。
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]

@@ -1,14 +1,27 @@
 Set-StrictMode -Version Latest
 
+# Check each parent before creating a child. Checking just the leaf may already
+# have created directories through an ancestor junction.
+function Assert-PlainDirectoryChain {
+    param([string]$Path, [switch]$Create)
+
+    $parent = [IO.Path]::GetDirectoryName($Path)
+    if ($parent) { Assert-PlainDirectoryChain -Path $parent -Create:$Create }
+    if ($Create -and -not [IO.Directory]::Exists($Path)) {
+        $null = [IO.Directory]::CreateDirectory($Path)
+    }
+    $attributes = [IO.File]::GetAttributes($Path)
+    if (($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Directory is a reparse point: $Path"
+    }
+    if (($attributes -band [IO.FileAttributes]::Directory) -eq 0) { throw "Not a directory: $Path" }
+}
+
 function Assert-WorktreeRecycleDirectory {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$Path)
 
-    $null = [IO.Directory]::CreateDirectory($Path)
-    $attributes = [IO.File]::GetAttributes($Path)
-    if (($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-        throw "Recycle staging directory is a reparse point: $Path"
-    }
+    Assert-PlainDirectoryChain -Path ([IO.Path]::GetFullPath($Path)) -Create
 }
 
 function Invoke-WorktreeRecursiveDelete {
@@ -21,12 +34,31 @@ function Move-WorktreeToDeleteHolding {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$Path,
-        [Parameter(Mandatory = $true)][string]$HoldingPath,
+        [string]$HoldingPath,
         [scriptblock]$Delete
     )
 
+    # Callers own the worktree / publication preflight. Only move a local, plain
+    # directory into this user's holding area on the same drive. Never delete in place.
+    $ErrorActionPreference = 'Stop'
+    if ($Path -notmatch '^[a-z]:[\\/]') { throw "Expected an absolute local directory: $Path" }
+    $Path = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    if ($Path.Length -le 3 -or $Path -match '^[a-z]:\\\$Recycle\.Bin(?:\\|$)') {
+        throw "Invalid source directory: $Path"
+    }
+    Assert-PlainDirectoryChain -Path $Path
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $recycle = [IO.Path]::Combine([IO.Path]::GetPathRoot($Path), '$Recycle.Bin', $sid)
+    if (-not $HoldingPath) {
+        $HoldingPath = [IO.Path]::Combine($recycle, '$RZZDEL_' + [guid]::NewGuid().ToString('N'))
+    } elseif ([IO.Path]::GetDirectoryName($HoldingPath) -ine $recycle -or
+        [IO.Path]::GetFileName($HoldingPath) -cnotmatch '^\$RZZ(DEL|FIX|TEST)_[0-9a-f]{32}$') {
+        throw "Invalid staging path: $HoldingPath"
+    }
+    Assert-WorktreeRecycleDirectory -Path $recycle
     [IO.Directory]::Move($Path, $HoldingPath)
     try {
+        Assert-PlainDirectoryChain -Path $HoldingPath
         if ($null -eq $Delete) {
             $result = Remove-WorktreeDirectory -Path $HoldingPath
         } else {

@@ -64,6 +64,34 @@ internal static class Program
                     using var response = await fixture.SendAsync(HttpMethod.Get, "system/cache/image?url=https%3A%2F%2Fposter.invalid%2F4.png");
                     Check((await response.Content.ReadAsByteArrayAsync()).SequenceEqual(new byte[] { 2, 4, 6 }));
                 }),
+                ("详情的本地海报、宽图和三集剧照来源独立，统计错误可以恢复", async () =>
+                {
+                    using var fixture = new Fixture(type);
+                    var server = fixture.Get<object>("Subscriptions");
+                    var setup = type.DeclaringType!.GetMethod("SetSubscriptionArtworkAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+                    await (Task)setup.Invoke(null, [server])!;
+                    foreach (var (url, file) in new[] { ("4", "poster"), ("backdrop-4", "journey"), ("1", "orbit-poster"),
+                        ("backdrop-1", "orbit"), ("episode-1", "still-1"), ("episode-2", "still-2"), ("episode-3", "still-3") })
+                    {
+                        var bytes = File.ReadAllBytes(Path.Combine(root, "tests", "fixtures", $"mp-{file}.jpg"));
+                        using var response = await fixture.SendAsync(HttpMethod.Get, $"system/cache/image?url=https%3A%2F%2Fposter.invalid%2F{url}.png");
+                        var actual = await response.Content.ReadAsByteArrayAsync();
+                        Check(bytes is [0xff, 0xd8, .., 0xff, 0xd9] && bytes.SequenceEqual(actual));
+                    }
+                    var failure = server.GetType().GetProperty("FailStatistics", Members)!;
+                    failure.SetValue(server, true);
+                    using var failed = await fixture.JsonAsync(HttpMethod.Get, "subscribe/files/4");
+                    Equal(JsonValueKind.Null, failed.RootElement.GetProperty("subscribe").ValueKind);
+                    failure.SetValue(server, false);
+                    using var restored = await fixture.JsonAsync(HttpMethod.Get, "subscribe/files/4");
+                    var data = restored.RootElement.GetProperty("data");
+                    var subscription = MoviePilotSubscription.Parse(data.GetProperty("subscribe"))!;
+                    var files = MoviePilotSubscriptionFiles.Parse(data, subscription);
+                    Equal(2, subscription.DownloadedEpisodes);
+                    Equal(1, files.LibraryCount);
+                    Equal(3, files.MissingCount);
+                    Equal(0, fixture.WriteCount);
+                }),
                 ("匿名登录与状态读取可以驱动正式连接服务", async () =>
                 {
                     using var fixture = new Fixture(type);
@@ -132,6 +160,14 @@ internal static class Program
                     using var client = new MoviePilotClient(fixture.Handler);
                     using var service = new MoviePilotService(client, credentials, settings);
                     Check(await service.RefreshAvailabilityAsync());
+                    var series = (await service.SubscriptionsAsync(CancellationToken.None))
+                        .Single(item => item.IsSeries && item.Media.Season == 1);
+                    Check(service.IsCurrentSubscription(series));
+                    Equal("4", series.Media.MediaId);
+                    var files = await service.SubscriptionFilesAsync(series, CancellationToken.None);
+                    Equal(1, files.LibraryCount);
+                    Check(files.Episodes.Count > files.LibraryCount);
+                    Equal(0, fixture.WriteCount);
                     var found = await service.SearchAsync("漫长的旅途", CancellationToken.None);
                     var media = found.First(item => item.Type == "电视剧");
                     var detail = await service.MediaDetailAsync(media, CancellationToken.None);
@@ -181,12 +217,45 @@ internal static class Program
             {
                 var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.MoviePilotJourney.cs"));
                 var inspect = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));
-                Check(source.Contains("shell.Attach(new MoviePilotJourneyServices", StringComparison.Ordinal));
+                Check(source.Contains("shell.Attach(new MoviePilotJourneyServices(fixture.Services, actions))", StringComparison.Ordinal));
+                Check(source.Contains("actions.OpenMoviePilotMedia(series.Media, series)", StringComparison.Ordinal));
+                Check(source.Contains("else shell.OpenSearch();", StringComparison.Ordinal));
                 Check(source.Contains("Navigation.OpenMoviePilotMedia(media, subscription)", StringComparison.Ordinal));
                 Check(source.Contains("detail.ViewModel.AttachPlayback(null", StringComparison.Ordinal));
                 Check(!source.Contains("AttachWindow(", StringComparison.Ordinal));
                 Check(inspect.Contains("await InspectMoviePilotJourneyAsync(frame)", StringComparison.Ordinal));
+                Check(inspect.Contains("await InspectMoviePilotJourneyAsync(frame, openDetail: true)", StringComparison.Ordinal));
+                Check(inspect.Contains("GetAutomationId(button) != \"InspectDone\"", StringComparison.Ordinal));
                 Check(inspect.Contains("moviePilotJourney?.Dispose()", StringComparison.Ordinal));
+                return Task.CompletedTask;
+            }
+            ));
+            tests.Add(("仅匿名详情采集拖窗帧，保留遮挡、客户区、布局与离页守卫", () =>
+            {
+                var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.MoviePilotJourney.cs"));
+                Check(source.Contains("if (openDetail && shell.Pages.Content is MoviePilotSubscriptionPage detail)", StringComparison.Ordinal));
+                Check(source.Contains("page.SizeChanged += OnDetailResized", StringComparison.Ordinal));
+                Check(source.Contains("_resizing.SizeChanged -= OnDetailResized", StringComparison.Ordinal));
+                Check(source.Split("StopDetailResize();", StringSplitOptions.None).Length == 3);
+                var save = source.IndexOf("await frame.SaveAsync", StringComparison.Ordinal);
+                foreach (var guard in new[] { "ReferenceEquals(_shell.Pages.Content, page)", "RequireIslandMatchesClient()",
+                    "RequireOnlyPopups(", "if (!frame.Stable)", "RequireActionBounds(page)", "RequireCompactHeading(page)" })
+                {
+                    var index = source.IndexOf(guard, StringComparison.Ordinal);
+                    Check(index >= 0 && index < save);
+                }
+                return Task.CompletedTask;
+            }
+            ));
+            tests.Add(("窄窗口先给订阅详情腾出空间，启动失败恢复检查台", () =>
+            {
+                var inspect = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));
+                var start = inspect.IndexOf("Add(\"InspectMoviePilotDetail\"", StringComparison.Ordinal);
+                var entry = inspect[start..inspect.IndexOf("Add(\"InspectMoviePilotSnapshot\"", start, StringComparison.Ordinal)];
+                var hide = entry.IndexOf("button.Visibility = Visibility.Collapsed", StringComparison.Ordinal);
+                var open = entry.IndexOf("await InspectMoviePilotJourneyAsync", StringComparison.Ordinal);
+                var restore = entry.IndexOf("button.Visibility = Visibility.Visible", StringComparison.Ordinal);
+                Check(hide >= 0 && hide < open && open < restore);
                 return Task.CompletedTask;
             }
             ));

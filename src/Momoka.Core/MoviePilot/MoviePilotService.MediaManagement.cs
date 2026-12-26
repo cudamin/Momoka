@@ -38,8 +38,13 @@ public sealed partial class MoviePilotService
         {
             var user = await GetAsync(identity, "user/current", cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            var manage = MoviePilotTransfer.Bool(user, "is_active") && (MoviePilotTransfer.Bool(user, "is_superuser") ||
-                MoviePilotTransfer.Bool(MoviePilotTransferHistory.Member(user, "permissions"), "manage"));
+            var permissions = MoviePilotJson.Member(user, "permissions");
+            var features = MoviePilotJson.Member(permissions, "features");
+            // v3.3.8 的历史管理开关独立于文件管理。旧版没有分项时继承管理分类。
+            var historyAllowed = MoviePilotTransfer.Bool(permissions, "manage") &&
+                MoviePilotJson.Member(features, "manage.history").ValueKind != JsonValueKind.False;
+            var manage = MoviePilotTransfer.Bool(user, "is_active") &&
+                (MoviePilotTransfer.Bool(user, "is_superuser") || historyAllowed);
             var smart = false;
             if (manage)
             {
@@ -67,7 +72,7 @@ public sealed partial class MoviePilotService
             // MP 删除历史可能先于媒体服务器刷新；本进程明确移除的同条目版本不再要求重复匹配、提交。
             if (action is MoviePilotHistoryAction.DeleteDestination or MoviePilotHistoryAction.DeleteAll)
             {
-                lock (_operationGate)
+                lock (_removedItemLibraryPaths)
                     if (_removedItemLibraryPaths.TryGetValue((scope.UserStateOwner, connectionStamp, item.Id), out var removed))
                         context = context with
                         {
@@ -124,12 +129,10 @@ public sealed partial class MoviePilotService
         }
         var plan = new MoviePilotHistoryPlan(context.Title, action, batch, connectionStamp, histories,
             context.Files.Select(file => file.Path).ToArray());
-        // 删除候选尚未选择：先封存精确文件和快照，引用保护在最终选择提交前核对。
-        await ValidateHistoryPlanAsync(plan, identity, cancellationToken, validateReferences: plan.Smart).ConfigureAwait(false);
+        await ValidateHistoryPlanAsync(plan, identity, cancellationToken, submitting: false).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
-        lock (_operationGate)
-            if (HistoryOperationKeys(plan).Any(_operations.ContainsKey))
-                throw new MoviePilotOperationBlockedException("这些记录正在处理、已提交或结果待核对，请先到 MoviePilot 核对；不会再次弹出可提交确认");
+        if (_writes.IsBlocked(HistoryOperationKeys(plan)))
+            throw new MoviePilotOperationBlockedException("这些记录正在处理、已提交或结果待核对，请先到 MoviePilot 核对；不会再次弹出可提交确认");
         return plan;
     }
 
@@ -146,7 +149,7 @@ public sealed partial class MoviePilotService
                     .Where(path => plan.LibraryPaths.Any(file => MoviePilotTransfer.SamePath(path, file))).ToArray();
                 if (paths.Length > 0)
                 {
-                    lock (_operationGate)
+                    lock (_removedItemLibraryPaths)
                     {
                         var key = (plan.ItemOwner, plan.ConnectionStamp, plan.ItemId);
                         if (!_removedItemLibraryPaths.TryGetValue(key, out var removed))
@@ -164,12 +167,12 @@ public sealed partial class MoviePilotService
         var identity = RequireResultConnection(plan.ConnectionStamp);
         plan.Claim();
         RequireHistoryCapability(await HistoryCapabilitiesAsync(cancellationToken).ConfigureAwait(false), plan.Action);
-        await ValidateHistoryPlanAsync(plan, identity, cancellationToken).ConfigureAwait(false);
+        await ValidateHistoryPlanAsync(plan, identity, cancellationToken, submitting: true).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
         if (!Available) throw new MoviePilotOperationBlockedException("MoviePilot 连接不可用，本次没有提交");
         // 与手动整理共用历史与文件键；重开菜单或改选另一档删除不能绕过已发请求的账本。
         var keys = HistoryOperationKeys(plan);
-        return await WriteAsync(identity, keys, async (address, token, client) =>
+        return await _writes.SubmitAsync(identity, keys, async (address, token, client) =>
         {
             if (plan.Smart)
             {
@@ -233,7 +236,7 @@ public sealed partial class MoviePilotService
     }
 
     private async Task ValidateHistoryPlanAsync(MoviePilotHistoryPlan plan, SessionIdentity identity,
-        CancellationToken cancellationToken, bool validateReferences = true)
+        CancellationToken cancellationToken, bool submitting)
     {
         foreach (var history in plan.Histories)
         {
@@ -248,38 +251,15 @@ public sealed partial class MoviePilotService
                 MoviePilotTransfer.RequireFile(history.TargetFile, history.TargetPath);
             if (plan.Smart) MoviePilotTransfer.RequireFile(history.TransferFile, history.TransferPath);
         }
-        foreach (var group in plan.Histories.GroupBy(history => history.Title, StringComparer.Ordinal))
+
+        async Task<IReadOnlyList<MoviePilotTransferHistory>> ReadHistoriesAsync(string query)
         {
-            var current = await FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
+            var current = await FindTransferHistoriesAsync(query, cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            foreach (var history in group)
-            {
-                var fresh = current.SingleOrDefault(item => item.Id == history.Id);
-                if (fresh is null || !JsonElement.DeepEquals(fresh.Snapshot, history.Snapshot))
-                    throw new MoviePilotOperationBlockedException("原整理记录已经改变，请重新查询并确认；本次没有提交");
-            }
+            return current;
         }
-        if (plan.Action == MoviePilotHistoryAction.DeleteRecord || !validateReferences) return;
-        // 源和目标都可能被其它软链接复用；不自动级联删除或让助手接管未确认的作品。
-        var paths = plan.Histories.SelectMany(history => new[]
-            {
-                (Path: plan.DeleteSource || plan.Smart ? history.SourcePath : "", History: history, IsSource: true),
-                (Path: plan.DeleteDestination || plan.Smart ? history.TargetPath : "", History: history, IsSource: false)
-            }.Where(value => value.Path.Length > 0)).ToArray();
-        foreach (var group in paths.GroupBy(value => value.Path, StringComparer.Ordinal))
-        {
-            var related = await FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
-            CheckIdentity(identity, cancellationToken);
-            if (related.Any(history => history.Success && history.Mode == "softlink" &&
-                MoviePilotTransfer.SamePath(history.SourcePath, group.Key) && group.Any(value => value.History.Id != history.Id &&
-                    MoviePilotTransferHistoryMatch.SameStorage(MoviePilotTransferHistoryMatch.Storage(history, source: true),
-                        MoviePilotTransferHistoryMatch.Storage(value.History, value.IsSource)) &&
-                    // 同一目标重复记录只描述同一份链接；不同目标共用源与库文件作为下游源仍须保护。
-                    (plan.Smart || !value.IsSource || history.TargetStorage is not ("" or "local") ||
-                        value.History.TargetStorage is not ("" or "local") ||
-                        !MoviePilotTransfer.SamePath(history.TargetPath, value.History.TargetPath)))))
-                throw new MoviePilotOperationBlockedException("要处理的文件仍被其他软链接整理记录引用（包括本批次内引用），请先在 MoviePilot 处理引用关系；本次没有提交");
-        }
+
+        await MoviePilotTransferHistoryMatch.RecheckPlanAsync(plan, submitting, ReadHistoriesAsync).ConfigureAwait(false);
     }
 
     private static long[] ParseAcceptedIds(JsonElement ids, MoviePilotHistoryPlan plan)

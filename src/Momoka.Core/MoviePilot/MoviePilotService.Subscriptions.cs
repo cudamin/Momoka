@@ -41,15 +41,13 @@ public sealed partial class MoviePilotService
     public bool IsCurrentSubscription(MoviePilotSubscription subscription) => IsCurrentConnection(subscription.ConnectionStamp);
 
     public bool SubscriptionNeedsReview(MoviePilotSubscription subscription) =>
-        OperationState(SubscriptionOperationKey(subscription)) == MoviePilotOperationState.Uncertain;
+        _writes.State(SubscriptionOperationKey(subscription)) == MoviePilotOperationState.Uncertain;
 
     /// <summary>调用方必须先由用户核对服务器状态并确认；只解除客户端限制，不发送远程请求。</summary>
     public void ConfirmSubscriptionReviewed(MoviePilotSubscription subscription)
     {
         RequireResultConnection(subscription.ConnectionStamp);
-        var key = SubscriptionOperationKey(subscription);
-        lock (_operationGate)
-            if (_operations.GetValueOrDefault(key) == MoviePilotOperationState.Uncertain) _operations.Remove(key);
+        _writes.ConfirmReviewed(SubscriptionOperationKey(subscription));
     }
 
     private static string SubscriptionOperationKey(MoviePilotSubscription subscription) => OperationKey(
@@ -160,19 +158,16 @@ public sealed partial class MoviePilotService
         // 单条删除沿用成功信封，批量删除还须核对逐条状态后才允许再次订阅。
         if (requireDeleted && MoviePilotSubscription.Text(data, "status") != "deleted")
             throw new MoviePilotException("MoviePilot 未确认删除这条订阅，请核对后重试");
-        lock (_operationGate) _operations.Remove(SubscribeKey(subscription.Media, subscription.EpisodeGroup));
+        _writes.SubscriptionDeleted(subscription);
     }
 
-    private async Task<JsonElement> MutateSubscriptionAsync(MoviePilotSubscription subscription, HttpMethod method, string path,
+    private Task<JsonElement> MutateSubscriptionAsync(MoviePilotSubscription subscription, HttpMethod method, string path,
         object? body, CancellationToken cancellationToken, bool allowLegacyGet = false)
     {
         var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var key = SubscriptionOperationKey(subscription);
-        var data = await WriteAsync(identity, [key], (address, token, client) =>
+        // 单条操作须确认成功才放开；与订阅墙不同，业务拒绝仍需人工核对。
+        return _writes.CommandAsync(identity, SubscriptionOperationKey(subscription), (address, token, client) =>
             client.MutateAsync(address, token, method, path, body, cancellationToken, allowLegacyGet),
-            cancellationToken).ConfigureAwait(false);
-        // 明确成功后可继续暂停/恢复/编辑；结果不明仍由 WriteAsync 锁住，禁止自动重放。
-        lock (_operationGate) _operations.Remove(key);
-        return data;
+            cancellationToken);
     }
 }

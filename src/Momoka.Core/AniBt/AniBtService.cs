@@ -540,29 +540,25 @@ public sealed class AniBtService(AniBtClient client, MoviePilotService moviePilo
     private async Task RecheckPreparedHistoriesAsync(AniBtPreparedScrapePlan prepared, Func<bool>? canContinue,
         CancellationToken cancellationToken)
     {
+        async Task<IReadOnlyList<MoviePilotTransferHistory>> ReadHistoriesAsync(string query)
+        {
+            CheckContinuation(canContinue, cancellationToken);
+            var current = await moviePilot.FindTransferHistoriesAsync(query, cancellationToken).ConfigureAwait(false);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            return current;
+        }
+
+        async Task<MoviePilotTransferOptions> ReadOptionsAsync()
+        {
+            CheckContinuation(canContinue, cancellationToken);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            var options = await moviePilot.TransferStorageOptionsAsync(cancellationToken).ConfigureAwait(false);
+            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
+            return options;
+        }
+
         var histories = prepared.Transfers.SelectMany(item => item.Preview.Request.Histories).ToArray();
-        foreach (var group in histories.GroupBy(history => history.Title))
-        {
-            CheckContinuation(canContinue, cancellationToken);
-            var current = await moviePilot.FindTransferHistoriesAsync(group.Key, cancellationToken).ConfigureAwait(false);
-            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
-            foreach (var history in group)
-            {
-                var fresh = current.FirstOrDefault(item => item.Id == history.Id);
-                if (fresh is null || history.Snapshot.ValueKind != JsonValueKind.Object ||
-                    !JsonElement.DeepEquals(fresh.Snapshot, history.Snapshot))
-                    throw new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览；本批次没有提交");
-                MoviePilotTransfer.RequireFile(fresh.TransferFile, history.TransferPath);
-            }
-        }
-        foreach (var path in histories.Select(history => history.TargetPath).Where(path => path.Length > 0).Distinct(StringComparer.Ordinal))
-        {
-            CheckContinuation(canContinue, cancellationToken);
-            var current = await moviePilot.FindTransferHistoriesAsync(path, cancellationToken).ConfigureAwait(false);
-            moviePilot.CheckAniBtConnection(prepared.Plan.Connection, cancellationToken);
-            if (MoviePilotTransferHistoryMatch.Dependents(histories, current).Count > 0)
-                throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用，请先在 MoviePilot 处理；本批次没有提交");
-        }
+        await MoviePilotTransferHistoryMatch.RecheckAniBtBatchAsync(histories, ReadHistoriesAsync, ReadOptionsAsync).ConfigureAwait(false);
     }
 
     private static void CheckContinuation(Func<bool>? canContinue, CancellationToken cancellationToken)

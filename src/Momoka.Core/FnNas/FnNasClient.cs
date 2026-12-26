@@ -140,18 +140,70 @@ public sealed partial class FnNasClient(FnNasHttp http)
     public Task RefreshItemAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
         ActionAsync(c, HttpMethod.Post, "api/v1/item/refresh", body, ct);
 
+    /// <summary>媒体库刷新元数据：官方 mdb/refresh；库卡只带 mdb_guid，弹窗另带 refresh_mode。</summary>
+    public Task RefreshLibraryAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/mdb/refresh", body, ct);
+
+    /// <summary>库封面的当前值（POST mdb/getPoster，官方 0.9.8 SDK 端点表）。</summary>
+    public Task<JsonObject> GetLibraryPosterAsync(FnNasConnection c, string guid, CancellationToken ct = default) =>
+        ObjectAsync(c, HttpMethod.Post, "api/v1/mdb/getPoster", FnNasItemActions.LibraryPoster(guid), ct);
+
+    public Task SetLibraryPosterAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/mdb/setPoster", body, ct);
+
+    /// <summary>
+    /// 上传库封面图片（官方 <c>POST image/temp/upload</c>，multipart 字段 <c>file</c> + <c>image_type=poster</c>），
+    /// 返回响应里的 <c>hash_path</c>，随后交给 <c>mdb/setPoster</c>。
+    /// </summary>
+    public async Task<string> UploadLibraryPosterAsync(FnNasConnection c, byte[] bytes, string filename, CancellationToken ct = default)
+    {
+        FnNasPosterUpload.Validate(bytes, filename);
+        c.ThrowIfNotCurrent();
+        ct.ThrowIfCancellationRequested();
+        var data = await http.UploadAsync(FnNasEndpoint.Api(c.ApiBase, "api/v1/image/temp/upload"), bytes, filename, c.AccessToken, ct,
+            new Dictionary<string, string> { ["image_type"] = "poster" }).ConfigureAwait(false);
+        if (data?["hash_path"] is not JsonValue hash || !hash.TryGetValue<string>(out var value) || string.IsNullOrWhiteSpace(value))
+            throw new FnNasApiException("飞牛影视上传响应缺少图片标识");
+        return value;
+    }
+
+
     public Task<IReadOnlyList<JsonObject>> SearchScrapAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
         ListAsync(c, HttpMethod.Post, "api/v1/scrap/search", body, ct);
 
     public Task RescrapAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
         ActionAsync(c, HttpMethod.Post, "api/v1/scrap/rescrap", body, ct);
 
+    /// <summary>「管理剧集」批量改季/集号（官方 0.9.8 <c>scrap/rescrap/batch</c>）。</summary>
+    public Task BatchRescrapAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/scrap/rescrap/batch", body, ct);
+
+    /// <summary>解除匹配：<paramref name="mediaGuids"/> 为空表示整条解除，非空点名文件（文件视图）。</summary>
     public Task UnscrapAsync(FnNasConnection c, string guid, CancellationToken ct = default) =>
-        ActionAsync(c, HttpMethod.Delete, "api/v1/scrap/" + FnNasEndpoint.Segment(guid), null, ct);
+        ActionAsync(c, HttpMethod.Delete, "api/v1/scrap/" + FnNasEndpoint.Segment(guid), FnNasItemActions.Unscrap([]), ct);
+
+    public Task UnscrapAsync(FnNasConnection c, string guid, IEnumerable<string> mediaGuids, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Delete, "api/v1/scrap/" + FnNasEndpoint.Segment(guid), FnNasItemActions.Unscrap(mediaGuids), ct);
 
     /// <summary>删除条目或它的某个版本；<paramref name="body"/> 由 <see cref="FnNasItemActions.Delete"/> 拼。</summary>
     public Task DeleteItemAsync(FnNasConnection c, string guid, JsonObject body, CancellationToken ct = default) =>
         ActionAsync(c, HttpMethod.Delete, "api/v1/item/" + FnNasEndpoint.Segment(guid), body, ct);
+
+    /// <summary>「管理剧集」批量删除（官方 0.9.8 <c>DELETE item/media/batch</c>）。</summary>
+    public Task BatchDeleteMediaAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Delete, "api/v1/item/media/batch", body, ct);
+
+    /// <summary>人物刷新元数据（官方 0.9.8 <c>POST person/refresh</c>）。</summary>
+    public Task RefreshPersonAsync(FnNasConnection c, JsonObject body, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/person/refresh", body, ct);
+
+    /// <summary>人物编辑元数据表单的当前值（官方 0.9.8 <c>POST person/getEditDetail</c>）。</summary>
+    public Task<JsonObject> GetPersonEditDetailAsync(FnNasConnection c, string guid, CancellationToken ct = default) =>
+        ObjectAsync(c, HttpMethod.Post, "api/v1/person/getEditDetail", FnNasItemActions.PersonEditDetail(guid), ct);
+
+    /// <summary>保存人物编辑表单：整份交回，未改字段原样带回（官方 <c>POST person/saveEditDetail</c>）。</summary>
+    public Task SavePersonEditDetailAsync(FnNasConnection c, JsonObject detail, CancellationToken ct = default) =>
+        ActionAsync(c, HttpMethod.Post, "api/v1/person/saveEditDetail", detail, ct);
 
     public Task<IReadOnlyList<JsonObject>> GetSeasonsAsync(FnNasConnection c, string tvGuid, CancellationToken ct = default) =>
         ListAsync(c, HttpMethod.Get, "api/v1/season/list/" + FnNasEndpoint.Segment(tvGuid), null, ct);

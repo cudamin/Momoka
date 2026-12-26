@@ -129,7 +129,7 @@ public static class ThemeHost
         ("EgDangerBrush", theme => theme.Colors.Danger),
         ("EgWarningBrush", theme => theme.Colors.Warning),
         ("EgInfoBrush", theme => theme.Colors.Info),
-        // 信息色/警告色兑进窗口底色的浅底键（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」。
+        // 信息色与警告色兑进窗口底色，用于浅底操作按钮。
         ("EgInfoSoftBrush", theme => theme.Colors.InfoSoft),
         ("EgWarningSoftBrush", theme => theme.Colors.WarningSoft),
         ("EgScrimBrush", theme => theme.Colors.Scrim),
@@ -331,7 +331,7 @@ public static class ThemeHost
         }
 
         TransparencyEnabled = ui.TransparencyEffects;
-        ApplyCore(UiThemes.Compose(ui.Theme, mode, systemDark), watchSystem);
+        ApplyCore(AppearancePalette.Resolve(ui, systemDark), watchSystem);
     }
 
     private static void ApplyCore(UiTheme theme, bool watchSystem)
@@ -340,7 +340,7 @@ public static class ThemeHost
         {
             _systemTheme ??= new SystemThemeWatcher(UpdateSystemTheme);
             // 目录里的「跟随系统」只是一份深色预览；真正要画的深浅在观察器里读。
-            if (theme.FollowsSystem)
+            if (_appearance is null && theme.FollowsSystem)
                 theme = UiThemes.System(_systemTheme.IsDark);
         }
         else
@@ -392,17 +392,25 @@ public static class ThemeHost
         root.Resources.ThemeDictionaries["Dark"] = entries;
     }
 
+    // 桌面应用可能无法订阅 ColorValuesChanged。窗口在 UI 线程收到系统广播时再核对一次。
+    internal static void RefreshSystemTheme()
+    {
+        if (_systemTheme is { } watcher) UpdateSystemTheme(watcher.IsDark);
+    }
+
     private static void UpdateSystemTheme(bool dark)
     {
+        // 同一次切换可能同时收到窗口广播和系统观察器通知。
+        if (Current.IsDark == dark) return;
         if (_appearance is { } ui)
         {
             // 按设置文件应用时，只有「选择模式」是跟随系统才重算；固定深浅不理会 Windows 的变化。
             if (string.Equals(UiThemes.NormalizeMode(ui.AppearanceMode), UiThemes.ModeSystem, StringComparison.Ordinal))
-                ApplyResolved(UiThemes.Compose(ui.Theme, UiThemes.ModeSystem, dark));
+                ApplyResolved(AppearancePalette.Resolve(ui, dark));
             return;
         }
 
-        if (Current.FollowsSystem && Current.IsDark != dark)
+        if (Current.FollowsSystem)
             ApplyResolved(UiThemes.System(dark));
     }
 
@@ -457,6 +465,7 @@ public static class ThemeHost
                 Roots.RemoveAt(index);   // 页面早关了，弱引用是为了不把它们钉在内存里
         }
 
+        InterfaceTypography.Apply(_appearance?.Appearance.For(theme.IsDark) ?? new());
         Changed?.Invoke(theme);
     }
 

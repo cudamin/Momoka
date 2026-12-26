@@ -93,7 +93,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             await Task.Delay(350);
             await SaveProbeScreenAsync("mp-media-delete-confirm.png", PopupContaining(dialog));
-            InvokeDialog(dialog, "CloseButton");
+            await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
             Require(transport.Writes == 0, "取消确认仍发出删除");
             Require(!dialog.LibraryFilesRemovalSubmitted, "取消确认仍标记了删除媒体库文件");
@@ -101,12 +101,12 @@ internal sealed partial class ShellNavigationProbe
             dialog = new MoviePilotMediaManagementDialog(service, fixture.Session.Capture(), Subject(EmbyItemType.Movie), MoviePilotHistoryAction.DeleteAll) { XamlRoot = _root.XamlRoot };
             showing = dialog.ShowAsync().AsTask();
             await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
-            InvokeDialog(dialog, "PrimaryButton");
+            await InvokeDialogAsync(dialog, "PrimaryButton");
             await UntilAsync(() => transport.Writes == 1 && dialog.PrimaryButtonText.Length == 0);
             Require(dialog.LibraryFilesRemovalSubmitted, "删除媒体库文件后没有通知外壳刷新页面");
             Require(transport.LastMethod == HttpMethod.Delete && transport.LastPath.EndsWith("deletesrc=true&deletedest=true", StringComparison.Ordinal), "确认未走四档 DELETE 协议");
             await SaveProbeScreenAsync("mp-media-delete-receipt.png", PopupContaining(dialog));
-            InvokeDialog(dialog, "CloseButton");
+            await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
 
             transport.Type = "电视剧";
@@ -115,13 +115,13 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
             Require(Equals(dialog.Title, "智能批量整理") && transport.Writes == 1, "剧集确认前就提交或措辞不正确");
             await SaveProbeScreenAsync("mp-smart-series-confirm.png", PopupContaining(dialog));
-            InvokeDialog(dialog, "PrimaryButton");
+            await InvokeDialogAsync(dialog, "PrimaryButton");
             await UntilAsync(() => transport.Writes == 2 && dialog.PrimaryButtonText.Length == 0);
             Require(transport.LastMethod == HttpMethod.Post && transport.LastPath == "/api/v1/history/transfer/ai-redo" &&
                 transport.LastBody == "{\"history_ids\":[2]}", "剧集未使用 batch ai-redo");
             Require(Get<TextBlock>(dialog, "CountText").Text.Contains("不代表文件已整理完成", StringComparison.Ordinal), "任务接收冒充完成");
             await SaveProbeScreenAsync("mp-smart-series-receipt.png", PopupContaining(dialog));
-            InvokeDialog(dialog, "CloseButton");
+            await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
 
             transport.AiEnabled = false;
@@ -167,12 +167,15 @@ internal sealed partial class ShellNavigationProbe
             Require(AutomationProperties.GetAutomationId(item).Length > 0, "菜单控件没有自动化句柄");
         }
 
-        static void InvokeDialog(ContentDialog target, string name)
+        static async Task InvokeDialogAsync(ContentDialog target, string name)
         {
+            // 匿名读取可能在弹窗入场前就返回。只在原生按钮已经可见且可操作时调用一次。
             var text = name == "PrimaryButton" ? target.PrimaryButtonText : target.CloseButtonText;
-            var button = Descendants(target).OfType<Button>().Single(button => button.Name == name &&
-                Equals(button.Content, text) && !new ButtonAutomationPeer(button).IsOffscreen());
-            ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+            Button? ready = null;
+            await UntilAsync(() => (ready = Descendants(target).OfType<Button>().SingleOrDefault(button =>
+                button.Name == name && button.IsLoaded && button.IsEnabled && Equals(button.Content, text)
+                && !new ButtonAutomationPeer(button).IsOffscreen())) is not null);
+            ((IInvokeProvider)new ButtonAutomationPeer(ready!).GetPattern(PatternInterface.Invoke)).Invoke();
         }
     }
 

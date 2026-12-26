@@ -9,6 +9,25 @@ internal static class AppearanceColorSettingsTests
 {
     public static void Register()
     {
+        TestHarness.Test("应用配色：只接受可选单个井号和六位十六进制，旧颜色输入规则保持不变", () =>
+        {
+            foreach (var invalid in new[] { "##123456", "# 12345", "#12345G", "#ABCDEF0", "#12345", "#12345\0" })
+            {
+                var profile = new UiAppearanceProfile { Accent = invalid, Foreground = invalid, Background = invalid };
+                Assert.Equal(new UiAppearanceProfile(), profile.Normalize(), invalid);
+            }
+            Assert.True(HtmlColor.TryParse("##123456", out var rgb));
+            Assert.Equal(0x123456, rgb);
+            var settings = SettingsMigration.FromJson("""
+                {"SchemaVersion":30,"Ui":{"Appearance":{"Shared":{"Accent":" ##123456 ","Foreground":" #aBCdEF ","Background":"01abc0"}}}}
+                """, PassthroughSecretProtector.Instance);
+            Assert.Equal(new UiAppearanceProfile { Foreground = "#ABCDEF", Background = "#01ABC0" }, settings.Ui.Appearance.Shared);
+            using var fixture = new FixtureDirectory();
+            var store = new SettingsStore(new AppPaths(fixture.FullName), PassthroughSecretProtector.Instance);
+            settings.Ui.Appearance = settings.Ui.Appearance.WithProfile(false, settings.Ui.Appearance.Shared with { Accent = "# 12345" });
+            store.Save(settings);
+            Assert.Equal(new UiAppearanceProfile { Foreground = "#ABCDEF", Background = "#01ABC0" }, store.LoadStrict().Ui.Appearance.Shared);
+        });
         TestHarness.Test("外观颜色：缺键和损坏颜色回各自默认，旧透明度原样保留", () =>
         {
             foreach (var raw in new[] { "null", "\"\"", "\"#FFF\"", "\"#FF808080\"", "\"无颜色\"" })

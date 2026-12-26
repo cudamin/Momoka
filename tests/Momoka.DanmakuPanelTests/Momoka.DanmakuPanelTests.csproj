@@ -9,5 +9,6 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+        <Compile Include="..\Momoka.Tests\FixtureDirectory.cs" Link="FixtureDirectory.cs" />
     </ItemGroup>
 </Project>

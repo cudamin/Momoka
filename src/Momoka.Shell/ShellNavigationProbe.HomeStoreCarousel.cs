@@ -313,7 +313,7 @@ internal sealed partial class ShellNavigationProbe
     /// 五张剧照五种色调：左右两端各一种底色、中右一团亮光和右半几道斜纹，截图里分得出哪张在哪一格，
     /// 也看得出主卡和大推荐左侧的文字托底压没压住亮部。
     /// </summary>
-    private static async Task<byte[]> StoreCarouselPictureAsync(int index)
+    private static async Task<byte[]> StoreCarouselPictureAsync(int index, int width = 1280, int height = 720)
     {
         int[][] palette = index switch
         {
@@ -323,7 +323,6 @@ internal sealed partial class ShellNavigationProbe
             3 => [[178, 22, 60], [244, 238, 244], [232, 64, 142]],
             _ => [[20, 50, 26], [62, 140, 62], [204, 240, 124]]
         };
-        const int width = 1280, height = 720;
         var pixels = new byte[width * height * 4];
         for (var y = 0; y < height; y++)
         {

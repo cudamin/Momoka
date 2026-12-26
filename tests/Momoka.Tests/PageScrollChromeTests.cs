@@ -76,10 +76,10 @@ internal static class PageScrollChromeTests
             var panel = Page("LibrarySettingsPanel.xaml");
             Tracks(Named(panel, "GroupSwitch").Parent!, columns: "*,Auto");
             foreach (var (view, prefix) in new[] { (filter, "Filter"), (panel, "Settings") })
-            {
                 Tracks(Named(view, prefix + "CloseButton").Parent!, columns: "Auto,*");
-                Tracks(Named(view, prefix + "Scroll").Parent!, rows: "Auto,*");
-            }
+            // 筛选面板多了固定底栏（第 3 行），滚动区仍占中间那行星号高度；设置面板保持两行。
+            Tracks(Named(filter, "FilterScroll").Parent!, rows: "Auto,*,Auto");
+            Tracks(Named(panel, "SettingsScroll").Parent!, rows: "Auto,*");
 
             Tracks(Named(Page("ServersPage.xaml"), "AccountList").Parent!, columns: "Auto,*");
             var settings = Page("SettingsPage.xaml");
@@ -164,10 +164,10 @@ internal static class PageScrollChromeTests
             Assert.Contains("UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right", source);
             Assert.Contains("FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right", source);
             Assert.Contains("SearchGroupsScroll.ActualWidth - ((StackPanel)SearchGroupsScroll.Content).Padding.Right", source);
-            // 字母条照网页端浮在右缘（2026-12-10 用户令「不要压在封面上，给它留空位」）：栏离窗口 16，
-            // 加上栏杆自带的 2 右边距才是栏到滚动器右沿的那 18；让位落在卡片墙的右内边距上
-            // （LibraryPage.AlphaReserve），滚动条仍在最右边。
-            Assert.Equal(16d, Right(Named(library, "Alpha").Attribute("Margin")?.Value));
+            // 字母条照网页端浮在右缘（2026-12-10 用户令「不要压在封面上，给它留空位」；2026-12-24 用户令「选择栏
+            // 两边空档收窄对齐」）：右空档 10 = 栏外边距 8 + 栏杆自带的 2，不再跟随页面右边距；栏显示时让位
+            // 落在卡片墙右内边距 48（LibraryPage.AlphaReserve = 左空档 10 + 栏宽 28 + 右空档 10），滚动条仍在最右边。
+            Assert.Equal(8d, Right(Named(library, "Alpha").Attribute("Margin")?.Value));
             Assert.Equal(20d, Right(Named(library, "CardWall").Attribute("Padding")?.Value));
             Assert.Contains("TableScroll.HorizontalScrollMode = table ? ScrollMode.Enabled : ScrollMode.Disabled", source);
             Assert.Equal("Hidden", Named(Page("ShelfStrip.xaml"), "Scroller").Attribute("VerticalScrollBarVisibility")?.Value);

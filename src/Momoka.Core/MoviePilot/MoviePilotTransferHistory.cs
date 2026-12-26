@@ -78,6 +78,74 @@ public sealed record MoviePilotTransferHistoryPage(IReadOnlyList<MoviePilotTrans
 
 public static class MoviePilotTransferHistoryMatch
 {
+    private enum HistoryCheck { ManualTransfer, AniBtBatch, MediaManagement }
+
+    internal static async Task RecheckTransferAsync(IReadOnlyList<MoviePilotTransferHistory> selected,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories,
+        Func<Task<MoviePilotTransferOptions>> readOptions)
+    {
+        await RecheckAsync(selected, HistoryCheck.ManualTransfer, readHistories).ConfigureAwait(false);
+        var links = await FindTargetLinksAsync(selected, readHistories, readOptions).ConfigureAwait(false);
+        if (links.Count > 0)
+            throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用（" +
+                string.Join("、", links.Select(history => $"#{history.Id}")) +
+                "）。重新整理可能让它们失效，请先在 MoviePilot 处理引用关系；本次没有提交。");
+    }
+
+    /// <summary>整批写入前复核原记录与旧目标引用；存储选项按需读取，避免后项存储别名引用被漏检。</summary>
+    internal static async Task RecheckAniBtBatchAsync(IReadOnlyList<MoviePilotTransferHistory> selected,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories,
+        Func<Task<MoviePilotTransferOptions>> readOptions)
+    {
+        await RecheckAsync(selected, HistoryCheck.AniBtBatch, readHistories).ConfigureAwait(false);
+        var links = await FindTargetLinksAsync(selected, readHistories, readOptions).ConfigureAwait(false);
+        if (links.Count > 0)
+            throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用，请先在 MoviePilot 处理；本批次没有提交");
+    }
+
+    internal static async Task RecheckPlanAsync(MoviePilotHistoryPlan plan, bool submitting,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories)
+    {
+        await RecheckAsync(plan.Histories, HistoryCheck.MediaManagement, readHistories).ConfigureAwait(false);
+        // 删除要等用户选定记录，智能整理在准备和提交时都查两端。仅删除记录不涉及文件。
+        if (plan.Action == MoviePilotHistoryAction.DeleteRecord || !submitting && !plan.Smart) return;
+        foreach (var group in PlanFiles(plan).GroupBy(file => file.Path, StringComparer.Ordinal))
+        {
+            var related = await readHistories(group.Key).ConfigureAwait(false);
+            if (References(group, related, options: null, deleting: !plan.Smart).Any())
+                throw new MoviePilotOperationBlockedException("要处理的文件仍被其他软链接整理记录引用（包括本批次内引用），请先在 MoviePilot 处理引用关系；本次没有提交");
+        }
+    }
+
+    /// <summary>
+    /// 按标题各读一轮完整历史，只核对已选编号的原始快照。读取方负责连接和取消检查。
+    /// 重新整理还要核对实际用作源的文件。媒体管理按操作范围自行核对文件。
+    /// </summary>
+    private static async Task RecheckAsync(IReadOnlyList<MoviePilotTransferHistory> selected, HistoryCheck check,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories)
+    {
+        foreach (var group in selected.GroupBy(history => history.Title, StringComparer.Ordinal))
+        {
+            var current = await readHistories(group.Key).ConfigureAwait(false);
+            // FindTransferHistoriesAsync 已拒绝单页和跨页重复编号。返回顺序不影响用户确认的范围。
+            var byId = current.ToDictionary(history => history.Id);
+            foreach (var original in group)
+            {
+                if (!byId.TryGetValue(original.Id, out var fresh) || original.Snapshot.ValueKind != JsonValueKind.Object ||
+                    !JsonElement.DeepEquals(fresh.Snapshot, original.Snapshot))
+                    throw check switch
+                    {
+                        HistoryCheck.ManualTransfer => new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览"),
+                        HistoryCheck.AniBtBatch => new MoviePilotTransferBlockedException("原整理记录已经改变，请重新查找记录和预览；本批次没有提交"),
+                        HistoryCheck.MediaManagement => new MoviePilotOperationBlockedException("原整理记录已经改变，请重新查询并确认；本次没有提交"),
+                        _ => new ArgumentOutOfRangeException(nameof(check))
+                    };
+                if (check != HistoryCheck.MediaManagement)
+                    MoviePilotTransfer.RequireFile(fresh.TransferFile, original.TransferPath);
+            }
+        }
+    }
+
     /// <summary>Storage belongs to file identity; contradictory snapshots cannot authorize file operations.</summary>
     internal static string Storage(MoviePilotTransferHistory history, bool source, MoviePilotTransferOptions? options = null)
     {
@@ -95,19 +163,71 @@ public static class MoviePilotTransferHistoryMatch
             : file.ValueKind == JsonValueKind.Object ? "local" : "";
     }
 
-    internal static bool SameStorage(string left, string right) =>
-        left.Length == 0 || right.Length == 0 || left == right;
+    private static bool IsSoftLink(MoviePilotTransferHistory history) => history.Success && history.Mode == "softlink";
+
+    private readonly record struct HistoryFile(MoviePilotTransferHistory History, bool IsSource)
+    {
+        public string Path => IsSource ? History.SourcePath : History.TargetPath;
+
+        public bool MatchesSource(MoviePilotTransferHistory link) =>
+            History.Id != link.Id && MoviePilotTransfer.SamePath(link.SourcePath, Path);
+
+        public bool IsReferencedBy(MoviePilotTransferHistory link, MoviePilotTransferOptions? options)
+        {
+            if (!MatchesSource(link)) return false;
+            var source = Storage(link, source: true, options);
+            var file = Storage(History, IsSource, options);
+            // 只有明确属于不同存储才能排除引用。
+            return source.Length == 0 || file.Length == 0 || source == file;
+        }
+
+        // 仅在删除源文件时，同一本地目标的重复历史才描述同一份链接。
+        public bool IsDuplicateLink(MoviePilotTransferHistory link) => IsSource &&
+            link.TargetStorage is "" or "local" && History.TargetStorage is "" or "local" &&
+            MoviePilotTransfer.SamePath(link.TargetPath, History.TargetPath);
+    }
+
+    private static IEnumerable<HistoryFile> PlanFiles(MoviePilotHistoryPlan plan)
+    {
+        foreach (var history in plan.Histories)
+        {
+            if ((plan.DeleteSource || plan.Smart) && history.SourcePath.Length > 0) yield return new(history, true);
+            if ((plan.DeleteDestination || plan.Smart) && history.TargetPath.Length > 0) yield return new(history, false);
+        }
+    }
+
+    private static HistoryFile[] Targets(IEnumerable<MoviePilotTransferHistory> selected) =>
+        selected.Where(history => history.TargetPath.Length > 0).Select(history => new HistoryFile(history, false)).ToArray();
+
+    private static async Task<IReadOnlyList<MoviePilotTransferHistory>> FindTargetLinksAsync(
+        IReadOnlyList<MoviePilotTransferHistory> selected,
+        Func<string, Task<IReadOnlyList<MoviePilotTransferHistory>>> readHistories,
+        Func<Task<MoviePilotTransferOptions>>? readOptions)
+    {
+        var targets = Targets(selected);
+        foreach (var path in targets.Select(file => file.Path).Distinct(StringComparer.Ordinal))
+        {
+            // 按路径搜索可能带回其他文件的记录。任一回包都要核对整批旧目标。
+            var current = await readHistories(path).ConfigureAwait(false);
+            MoviePilotTransferOptions? options = null;
+            if (readOptions is not null && targets.Any(file => file.History.TargetStorage is not ("" or "local") &&
+                current.Any(link => IsSoftLink(link) && file.MatchesSource(link))))
+                options = await readOptions().ConfigureAwait(false);
+            var links = References(targets, current, options).ToList();
+            if (links.Count > 0) return links;
+        }
+        return [];
+    }
 
     public static IReadOnlyList<MoviePilotTransferHistory> Dependents(
         IEnumerable<MoviePilotTransferHistory> selected, IEnumerable<MoviePilotTransferHistory> all,
-        MoviePilotTransferOptions? options = null)
-    {
-        var chosen = selected.ToList();
-        return all.Where(history => history.Success && history.Mode == "softlink" &&
-            chosen.Any(original => original.Id != history.Id && original.TargetPath.Length > 0 &&
-                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath) &&
-                SameStorage(Storage(history, source: true, options), Storage(original, source: false, options)))).ToList();
-    }
+        MoviePilotTransferOptions? options = null) => References(Targets(selected), all, options).ToList();
+
+    // 媒体管理命中一项即停。整理和对话框需按响应顺序列出全部引用编号。
+    private static IEnumerable<MoviePilotTransferHistory> References(IEnumerable<HistoryFile> files,
+        IEnumerable<MoviePilotTransferHistory> histories, MoviePilotTransferOptions? options, bool deleting = false) =>
+        histories.Where(link => IsSoftLink(link) && files.Any(file => file.IsReferencedBy(link, options) &&
+            (!deleting || !file.IsDuplicateLink(link))));
 
     /// <summary>Emby 指向整理后的文件；目标路径匹配优先，不能误选把软链接再次当源的后续记录。</summary>
     public static IReadOnlyList<MoviePilotTransferHistory> Candidates(IEnumerable<MoviePilotTransferHistory> histories, string path)

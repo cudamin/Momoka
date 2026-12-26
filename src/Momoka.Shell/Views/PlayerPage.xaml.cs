@@ -688,11 +688,7 @@ public sealed partial class PlayerPage : UserControl
         IReadOnlyList<EmbyItem>? episodes = null) =>
         Attached ? ViewModel.PlayAsync(item, parent, choice, episodes) : Task.CompletedTask;
 
-    // ---- the seven things only the page can do ------------------------------------
-
-    private void OnNoticed(string message, InfoBarSeverity severity) => _shell?.Notify(message, severity);
-
-    private void OnRefreshRequested() => _shell?.RefreshActive();
+    private bool NoticeShown => ViewModel.PictureInHostWindow && _shell?.NoticeShown == true;
 
     /// <summary>
     /// 独立播放说明牌的唯一写手：画面不在本窗口（独立管线/外部 mpv.exe 后端）时替黑舞台说一句话，

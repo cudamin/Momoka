@@ -11,6 +11,34 @@ internal static class SmallTableLayoutTests
 {
     internal static void Register()
     {
+        Test("聚合主页纵滚不回收已显示的横排，离屏空视口保留原位置，横翻仅实现一屏及相邻卡", () =>
+        {
+            var cards = Enumerable.Range(0, 100).Select(_ => new UIElement { DesiredSize = new(170, 280) }).ToArray();
+            var context = new VirtualizingLayoutContext(cards);
+            var layout = new HomeShelfLayout { Spacing = 18 };
+            Assert.Equal(new Size(18782, 280), layout.Layout(context));
+            Assert.True(context.Realized.SetEquals([0]), "未到过的货架只量首卡");
+            context.VisibleRect = new(0, 0, 940, 280);
+            layout.Layout(context);
+            Assert.True(context.Realized.SetEquals(Enumerable.Range(0, 6)));
+            context.VisibleRect = new(0, -3000, 940, 800);
+            layout.Layout(context);
+            Assert.True(context.Realized.SetEquals(Enumerable.Range(0, 6)));
+            context.VisibleRect = new(9400, 0, 940, 280);
+            context.RecommendedAnchorIndex = 2;
+            layout.Layout(context);
+            Assert.True(context.Realized.SetEquals(Enumerable.Range(49, 7).Append(2)));
+            Assert.Equal(new Rect(9400, 0, 170, 280), cards[50].ArrangedBounds!.Value);
+            context.VisibleRect = default;
+            context.RecommendedAnchorIndex = -1;
+            layout.Layout(context);
+            Assert.True(context.Realized.SetEquals(Enumerable.Range(49, 7)));
+            context.VisibleRect = new(17842, 0, 940, 280);
+            layout.Layout(context);
+            Assert.True(context.Realized.Contains(99) && context.Realized.Count <= 7);
+            Assert.Equal(18782d, cards[^1].ArrangedBounds!.Value.Right);
+            Assert.Equal(new Size(0, 0), layout.Layout(new([])));
+        });
         Test("订阅详情资料表按可用宽度换列，长值只撑高所在行，末行用满余宽", () =>
         {
             var layout = new SubscriptionFactsLayout();

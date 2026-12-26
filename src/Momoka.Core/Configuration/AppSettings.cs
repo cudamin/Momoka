@@ -1534,22 +1534,13 @@ public sealed class UiSettings
 {
     public Dictionary<string, List<RecentSearchEntry>> RecentSearches { get; set; } = new(StringComparer.Ordinal);
 
-    /// <summary>
-    /// 选中那套主题的 id，见 <see cref="Theming.UiThemes"/>。
-    /// <para>
-    /// 存 id 而不是存一堆色值：主题的定义在代码里，这里只记「用户选了哪一套」。认不出来的 id 由
-    /// <c>SettingsMigration.Normalize</c> 拨回默认那套 —— 手改过的文件、装回旧版本都会落到这条路上。
-    /// </para>
-    /// </summary>
+    /// <summary>旧版主题标识，只用于兼容存档与迁移。界面配色由 Appearance 保存。</summary>
     public string Theme { get; set; } = Theming.UiThemes.DefaultId;
 
-    /// <summary>
-    /// 选择模式：<c>dark</c> / <c>light</c> / <c>system</c>，见 <see cref="Theming.UiThemes"/>。
-    /// <para>
-    /// 与 <see cref="Theme"/> 分开存：色板回答「深色长什么样」，这一格回答「这一次要深色还是浅色」。
-    /// 默认深色不是新发明 —— 它等于缺键旧设置文件一直以来的样子；浅色使用系统浅色配色（2026-11-16 用户选择）。
-    /// </para>
-    /// </summary>
+    /// <summary>应用界面配色和排版。详情页背景、按钮、字幕和弹幕始终独立。</summary>
+    public UiAppearance Appearance { get; set; } = new();
+
+    /// <summary>颜色模式为 dark、light 或 system。缺省沿用深色。</summary>
     public string AppearanceMode { get; set; } = Theming.UiThemes.ModeDark;
 
     /// <summary>界面语言：默认跟随 Windows 显示语言，另可固定简体中文或英语；下次启动生效。</summary>
@@ -1875,6 +1866,9 @@ public sealed class UiSettings
     /// </para>
     /// </summary>
     public bool HomeDragPaging { get; set; } = true;
+
+    /// <summary>打开音乐库时自动打乱歌曲列表，独立于播放器的随机播放模式。</summary>
+    public bool MusicLibraryAutoShuffle { get; set; } = true;
 
     /// <summary>
     /// 是否建立 Emby 的实时库通知连接，并在其 WebSocket 握手 URL 中携带 <c>api_key</c> 查询参数

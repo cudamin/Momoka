@@ -76,6 +76,53 @@ internal static class UpcomingPaginationTests
             Console.WriteLine($"    实际 UpcomingListDiff.Apply：10000 + 100，引用比较 {comparer.Comparisons} 次");
         });
 
+        Test("主页混排切换只移除和插入换位的行，轮播上移后不留重复的媒体库", () =>
+        {
+            object series = new(), library = new(), movies = new(), resume = new();
+            var rows = new HomeRowCollection { series, library, movies, resume };
+            var realized = rows.ToList();
+            var changes = new List<NotifyCollectionChangedAction>();
+            rows.CollectionChanged += (_, e) =>
+            {
+                changes.Add(e.Action);
+                if (e.Action == NotifyCollectionChangedAction.Remove) realized.RemoveAt(e.OldStartingIndex);
+                if (e.Action == NotifyCollectionChangedAction.Add) realized.Insert(e.NewStartingIndex, e.NewItems![0]!);
+            };
+
+            void Apply(params object[] order)
+            {
+                UpcomingListDiff.Apply(rows, order);
+                Assert.True(rows.SequenceEqual(order, ReferenceEqualityComparer.Instance));
+                Assert.True(realized.SequenceEqual(order, ReferenceEqualityComparer.Instance), "实际索引必须和媒体库、订阅、继续观看的顺序一致");
+            }
+
+            Apply(library, series, resume, movies);
+            Apply(series, resume, movies);
+            Apply(series, resume, movies);
+            Apply(library, series, resume, movies);
+            Assert.True(changes.SequenceEqual([
+                NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Add,
+                NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Add,
+                NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Add]));
+        });
+
+        Test("主页换位向后移动保留实例，无效位置不删除行，同位不通知", () =>
+        {
+            object a = new(), b = new(), c = new();
+            var rows = new HomeRowCollection { a, b, c };
+            var snapshots = new List<object[]>();
+            rows.CollectionChanged += (_, _) => snapshots.Add([.. rows]);
+            rows.Move(0, 2);
+            Assert.Equal(2, snapshots.Count);
+            Assert.True(snapshots[0].SequenceEqual([b, c]));
+            Assert.True(snapshots[1].SequenceEqual([b, c, a]));
+            rows.Move(2, 2);
+            Assert.Throws<ArgumentOutOfRangeException>(() => rows.Move(1, rows.Count));
+            Assert.Throws<ArgumentOutOfRangeException>(() => rows.Move(-1, -1));
+            Assert.True(rows.SequenceEqual([b, c, a]));
+            Assert.Equal(2, snapshots.Count);
+        });
+
         Test("列表混排按原索引倒序删除，再移动和插入，重复发布没有通知", () =>
         {
             var rows = new ObservableCollection<object> { new(), new(), new(), new() };

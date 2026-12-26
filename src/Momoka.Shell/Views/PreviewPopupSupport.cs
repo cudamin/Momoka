@@ -1,4 +1,3 @@
-using Microsoft.UI.Dispatching;
 using Momoka.Infrastructure;
 using Windows.Foundation;
 
@@ -76,40 +75,6 @@ internal static class PreviewPopup
             popup.IsOpen = false;
             preview.Reset();
         }
-    }
-}
-
-/// <summary>
-/// 悬停预览收起前那点宽限：指针离开封面后先等一小会儿，好让它跨到面板上；期间回到任一处就不收。
-/// 媒体卡与订阅卡共用，计时器只在第一次排程时建。
-/// </summary>
-internal sealed class PreviewCloseDelay(Action close, Func<bool> keep)
-{
-    /// <summary>面板与卡片之间那点空隙的宽限，和原先两张卡各自写死的那一份相同。</summary>
-    internal const int GraceMilliseconds = 180;
-    private DispatcherQueueTimer? _timer;
-
-    internal void Schedule()
-    {
-        if (_timer is null)
-        {
-            _timer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
-            if (_timer is null) return;
-            _timer.Interval = TimeSpan.FromMilliseconds(GraceMilliseconds);
-            _timer.IsRepeating = false;
-            _timer.Tick += OnTick;
-        }
-        _timer.Stop();
-        _timer.Start();
-    }
-
-    internal void Cancel() => _timer?.Stop();
-
-    private void OnTick(DispatcherQueueTimer sender, object args)
-    {
-        sender.Stop();
-        if (keep()) return;
-        close();
     }
 }
 

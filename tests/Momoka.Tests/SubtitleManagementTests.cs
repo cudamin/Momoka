@@ -250,7 +250,7 @@ internal static class SubtitleManagementTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "momoka-subtitle-" + Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new();
         private readonly CredentialVault _vault = new(PassthroughSecretProtector.Instance);
         internal readonly Transport Transport = new();
         internal readonly AppSettings Settings = new();
@@ -261,10 +261,9 @@ internal static class SubtitleManagementTests
 
         internal Fixture()
         {
-            Directory.CreateDirectory(_root);
             Source = new MediaSource { Id = "source", Name = "synthetic.mkv", MediaStreams = [Track] };
             Item = new EmbyItem { Id = "fixture", MediaSources = [Source] };
-            Session = new EmbySession(Settings, new SettingsStore(new AppPaths(_root), PassthroughSecretProtector.Instance),
+            Session = new EmbySession(Settings, new SettingsStore(new AppPaths(_temp.FullName), PassthroughSecretProtector.Instance),
                 _vault, DeviceIdentity.Create("subtitle-fixture", "1"), Transport);
         }
 
@@ -289,7 +288,7 @@ internal static class SubtitleManagementTests
         public void Dispose()
         {
             Session.Dispose();
-            Directory.Delete(_root, true);
+            _temp.Dispose();
         }
     }
 

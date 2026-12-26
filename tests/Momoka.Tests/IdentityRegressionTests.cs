@@ -1365,7 +1365,8 @@ internal static class IdentityRegressionTests
 
     private sealed class SessionFixture : IDisposable
     {
-        public string Root { get; } = Path.Combine(AppContext.BaseDirectory, "identity-fixtures", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = new(Path.Combine(AppContext.BaseDirectory, "identity-fixtures"));
+        public string Root => _temp.FullName;
         public Transport Transport { get; } = new();
         public AppSettings Settings { get; } = new();
         public CredentialVault Vault { get; } = new(PassthroughSecretProtector.Instance);
@@ -1376,7 +1377,6 @@ internal static class IdentityRegressionTests
 
         public SessionFixture(bool sameServer = false, bool aggregateMode = true)
         {
-            Directory.CreateDirectory(Root);
             Settings.AggregateMode = aggregateMode;
             A = Add("a", "https://a.invalid");
             B = Add("b", sameServer ? A.Server.Url : "https://b.invalid", sameServer ? A.Server : null);
@@ -1405,7 +1405,7 @@ internal static class IdentityRegressionTests
         public void Dispose()
         {
             Session.Dispose();
-            if (Directory.Exists(Root)) Directory.Delete(Root, true);
+            _temp.Dispose();
         }
     }
 

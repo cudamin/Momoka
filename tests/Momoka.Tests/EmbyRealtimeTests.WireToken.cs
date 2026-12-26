@@ -114,9 +114,9 @@ internal static partial class EmbyRealtimeTests
     private static void VerifyEmbyRealtimeSettingRoundTrip()
     {
         Assert.False(new AppSettings().Ui.EmbyRealtimeNotifications, "装机默认必须关闭");
-        var directory = Directory.CreateTempSubdirectory("momoka-emby-realtime-switch").FullName;
-        try
+        using (var temp = new FixtureDirectory())
         {
+            var directory = temp.FullName;
             var paths = new AppPaths(directory);
             var protector = PassthroughSecretProtector.Instance;
             var store = new SettingsStore(paths, protector);
@@ -139,7 +139,6 @@ internal static partial class EmbyRealtimeTests
             SettingsPreferences.Apply(restored, backup);
             Assert.True(restored.Ui.EmbyRealtimeNotifications, "恢复配置必须能读回开启");
         }
-        finally { Directory.Delete(directory, recursive: true); }
     }
 
     private static void AssertNoCanary(string text, string canary, string message = "")

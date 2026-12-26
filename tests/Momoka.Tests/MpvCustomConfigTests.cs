@@ -12,10 +12,9 @@ internal static class MpvCustomConfigTests
         foreach (var name in new[] { "a.txt", "中文.conf", "part#one.conf" })
             Test($"自定义配置：固定UTF8长度include保留路径{name}", () =>
             {
-                var folder = Path.Combine(Path.GetTempPath(), "momoka-fixed-include-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(folder);
-                try
+                using (var temp = new FixtureDirectory())
                 {
+                    var folder = temp.FullName;
                     File.WriteAllText(Path.Combine(folder, name), "osd-duration=1234\n");
                     var source = Path.Combine(folder, "mpv.conf");
                     File.WriteAllText(source, $"include=%{System.Text.Encoding.UTF8.GetByteCount(name)}%{name} # comment\n");
@@ -23,21 +22,18 @@ internal static class MpvCustomConfigTests
                     var include = File.ReadAllLines(prepared.FilePath).Single(line => line.StartsWith("include=", StringComparison.Ordinal))[8..];
                     Assert.Equal("osd-duration=1234", File.ReadAllText(include).TrimEnd());
                 }
-                finally { Directory.Delete(folder, recursive: true); }
             });
         foreach (var value in new[] { "%99%a.txt", "%x%a.txt", "%2%中", "%5%a.txt garbage" })
             Test($"自定义配置：拒绝非法固定长度include{value}", () =>
             {
-                var folder = Path.Combine(Path.GetTempPath(), "momoka-bad-include-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(folder);
-                try
+                using (var temp = new FixtureDirectory())
                 {
+                    var folder = temp.FullName;
                     File.WriteAllText(Path.Combine(folder, "a.txt"), "osd-duration=1234\n");
                     var source = Path.Combine(folder, "mpv.conf");
                     File.WriteAllText(source, "include=" + value + "\n");
                     Assert.Throws<InvalidOperationException>(() => MpvCustomConfig.Prepare(source));
                 }
-                finally { Directory.Delete(folder, recursive: true); }
             });
         Test("自定义配置：只在启用的内置独占模式解析路径", () =>
         {
@@ -68,17 +64,16 @@ internal static class MpvCustomConfigTests
         });
         Test("自定义配置：展开资源及嵌套引用，保留配置组并隔离宿主选项", () =>
         {
-            var folder = Path.Combine(Path.GetTempPath(), "momoka-config-test-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(folder);
-            var source = Path.Combine(folder, "mpv.conf");
-            var include = Path.Combine(folder, "画质.conf");
-            var content = "gpu-api=d3d11\ninclude='画质.conf'\n[电影]\nprofile-cond=width > 720\nlog-file=secret.log\ninput-ipc-server=pipe\nnative-keyrepeat=yes\n";
-            File.WriteAllText(source, content);
-            File.WriteAllText(include, "glsl-shaders=~~/shaders/test.glsl\nosd-duration=2000\nno-native-keyrepeat=no\n");
-            string prepared;
-            string nested;
-            try
+            using (var temp = new FixtureDirectory())
             {
+                var folder = temp.FullName;
+                var source = Path.Combine(folder, "mpv.conf");
+                var include = Path.Combine(folder, "画质.conf");
+                var content = "gpu-api=d3d11\ninclude='画质.conf'\n[电影]\nprofile-cond=width > 720\nlog-file=secret.log\ninput-ipc-server=pipe\nnative-keyrepeat=yes\n";
+                File.WriteAllText(source, content);
+                File.WriteAllText(include, "glsl-shaders=~~/shaders/test.glsl\nosd-duration=2000\nno-native-keyrepeat=no\n");
+                string prepared;
+                string nested;
                 using (var config = MpvCustomConfig.Prepare(source))
                 {
                     prepared = config.FilePath;
@@ -98,7 +93,6 @@ internal static class MpvCustomConfigTests
                 Assert.Throws<InvalidOperationException>(() => MpvCustomConfig.Prepare(source));
                 Assert.Throws<InvalidOperationException>(() => MpvCustomConfig.Prepare(Path.Combine(folder, "missing.conf")));
             }
-            finally { Directory.Delete(folder, recursive: true); }
         });
         Test("自定义配置：条件配置组不能开启日志和覆盖起播边界", () =>
         {

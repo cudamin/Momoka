@@ -65,9 +65,15 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAtClientSizeAsync(page, width, 800);
                 await UntilAsync(() => Descendants(page.UpcomingGroups).OfType<PosterCard>().Any());
                 var title = Get<TextBlock>(page, "LibraryTitle");
-                Require(title.Text == "电视节目" && title.Visibility == Visibility.Visible, "预告页左上角没有库名");
+                Require(page.ViewModel.IsLibraryDetailPage && title.Text == "电视节目"
+                    && title.Visibility == Visibility.Collapsed, "预告页仍重复显示页内库名");
                 var surface = Get<Border>(page, "LibrarySectionsSurface");
                 var header = surface.TransformToVisual(page).TransformBounds(new(0, 0, surface.ActualWidth, surface.ActualHeight));
+                var pageRoot = Get<Grid>(page, "PageRoot");
+                var rootTop = pageRoot.TransformToVisual(page)
+                    .TransformBounds(new(0, 0, pageRoot.ActualWidth, pageRoot.ActualHeight)).Top;
+                Require(Math.Abs(header.Top - rootTop - 12) <= 1.5,
+                    $"预告页仍给已收起的库名行与右侧空位留空（分类栏顶距 {header.Top - rootTop:0.#} DIP）");
                 Require(header.Left >= -1 && header.Right <= page.ActualWidth + 1
                     && Math.Abs(header.Left + header.Width / 2 - page.ActualWidth / 2) <= 2, "预告分类栏不居中或被裁切");
                 await SaveProbeScreenAsync($"library-tvshows-upcoming-{width}-screen.png");

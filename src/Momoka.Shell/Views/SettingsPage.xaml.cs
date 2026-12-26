@@ -16,6 +16,7 @@ using Momoka.Services;
 using Momoka.Shell;
 using Momoka.Shell.ViewModels;
 using Momoka.Updates;
+using Windows.System;
 
 namespace Momoka.Shell.Views;
 
@@ -32,6 +33,8 @@ namespace Momoka.Shell.Views;
 internal sealed record SettingsRequest(IServiceProvider Services, string Category = "")
 {
     internal Func<IReadOnlyList<EmbyItem>>? ReadLibraryDirectory { get; init; }
+    internal string? SourceKey { get; init; }
+    internal string? FnNasLibraryId { get; init; }
 }
 
 /// <summary>
@@ -61,6 +64,15 @@ public sealed partial class SettingsPage : Page, IShellContent
         if (sender is TextBox { DataContext: SettingTextRow row }) row.IsEditing = false;
     }
 
+    private void OnFontPickerLostFocus(object sender, RoutedEventArgs args)
+    {
+        if (sender is not StackPanel { Tag: SettingFontRow row } picker || row.ListVisibility != Visibility.Visible) return;
+        var focus = picker.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        for (var current = focus; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, picker)) return;
+        row.CloseList();
+    }
+
     private const string Category = "设置";
 
     // DefaultListViewItemStyle 的 ListViewItemMinHeight（generic.xaml）。展开的条目用默认行高；
@@ -69,6 +81,7 @@ public sealed partial class SettingsPage : Page, IShellContent
 
     private readonly HashSet<SettingsCategoryGroup> _observedGroups = [];
     private SettingsRequest? _request;
+    private string? _pendingLibraryId;
     private EmbySession? _session;
     private readonly LoadGeneration _activity = new();
     private CancellationToken _activityToken;
@@ -186,6 +199,41 @@ public sealed partial class SettingsPage : Page, IShellContent
     }
 
     private void OnSettingsSearchClick(object sender, RoutedEventArgs args) => SubmitSettingsSearch(SettingsSearchBox, null);
+
+    private RadioButton? ShortcutFilterAt(int index) =>
+        index >= 0 && ShortcutFilters.ContainerFromIndex(index) is { } container
+            ? FirstFocusable(container) as RadioButton : null;
+
+    // 一整组只停一次。反向进入也回到已选标签，不让 Tab 遍历全部分区。
+    private void OnShortcutFilterGettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.Direction is not (FocusNavigationDirection.Next or FocusNavigationDirection.Previous)
+            || args.NewFocusedElement is RadioButton { IsChecked: true }) return;
+        var options = ViewModel.ShortcutFilters;
+        if (options.FirstOrDefault(option => option.IsSelected) is { } selected
+            && ShortcutFilterAt(options.IndexOf(selected)) is { } target)
+            args.TrySetNewFocusedElement(target);
+    }
+
+    private void OnShortcutFilterKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.OriginalSource is not RadioButton { DataContext: ShortcutFilterOption option }) return;
+        var options = ViewModel.ShortcutFilters;
+        var index = options.IndexOf(option);
+        if (index < 0) return;
+        var next = args.Key switch
+        {
+            VirtualKey.Left or VirtualKey.Up => Math.Max(0, index - 1),
+            VirtualKey.Right or VirtualKey.Down => Math.Min(options.Count - 1, index + 1),
+            VirtualKey.Home => 0,
+            VirtualKey.End => options.Count - 1,
+            VirtualKey.Enter => index,
+            _ => -1
+        };
+        if (ShortcutFilterAt(next) is not { } target || !target.Focus(FocusState.Keyboard)) return;
+        target.IsChecked = true;
+        args.Handled = true;
+    }
 
     private void SyncControlColumnWidth() => SyncControlColumnWidth(SettingsScroll.ViewportWidth);
 
@@ -551,7 +599,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         // OnNavigatedFrom 掉。第一次打开「服务器」「诊断」「通知」「网页控制台」正是选择会动的那一次，也就是说
         // 这几页每一次头回打开都白建一个，网页控制台那一页还白起一次 WebView2。
         // 同服换账号的同步刷新可能已经重建原生页；这一趟不能紧接着再重建、再起一次 GET。
-        if (!Select(request.Category) && ReferenceEquals(hostedBeforeRefresh, HostedFrame.Content)) ShowHosted();
+        _pendingLibraryId = request.FnNasLibraryId;
+        if (!Select(request.Category, request.SourceKey) && ReferenceEquals(hostedBeforeRefresh, HostedFrame.Content)) ShowHosted();
         QueueSettingsEntrance();
     }
 
@@ -658,7 +707,7 @@ public sealed partial class SettingsPage : Page, IShellContent
     /// True when the selection really moved, which means <see cref="ShowHosted"/> has already run off the
     /// property notification and must not be run again. See the call site.
     /// </returns>
-    private bool Select(string category)
+    private bool Select(string category, string? sourceKey = null)
     {
         if (string.IsNullOrEmpty(category)) return false;
         if (category == "着色器") category = "视频输出";
@@ -667,6 +716,14 @@ public sealed partial class SettingsPage : Page, IShellContent
             category = console;
 
         var entry = ViewModel.EntryFor(category);
+        // 多服务器分组里同名分类（如「媒体库」）先按来源键定位，定位不到再退回按名字找。
+        if (sourceKey is { Length: > 0 })
+        {
+            var scoped = ViewModel.Categories.FirstOrDefault(candidate =>
+                string.Equals(candidate.Label, category, StringComparison.Ordinal)
+                && string.Equals(candidate.SourceKey, sourceKey, StringComparison.Ordinal));
+            if (scoped is not null) entry = scoped;
+        }
         var target = entry?.Key ?? SettingsViewModel.FirstCardCategory;
 
         if (string.Equals(target, ViewModel.SelectedCategory, StringComparison.Ordinal)) return false;
@@ -746,7 +803,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         else if (fnNas && category == SettingsViewModel.FnNasLibrariesCategory)
         {
             page = typeof(FnNasLibrariesPage);
-            parameter = new FnNasLibrariesRequest(services, sourceKey);
+            parameter = new FnNasLibrariesRequest(services, sourceKey) { LibraryId = _pendingLibraryId };
+            _pendingLibraryId = null;
         }
         else if (fnNas && category == SettingsViewModel.FnNasUsersCategory)
         {

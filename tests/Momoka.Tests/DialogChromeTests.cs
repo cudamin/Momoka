@@ -67,7 +67,7 @@ internal static class DialogChromeTests
             Column(Control("ShortcutCaptureBox", "ClearButton"), 1, "*,Auto");
             Column(Control("HtmlColorPicker", "HueBar"), 1, "Auto,Auto,Auto");
             var value = Control("HtmlColorPicker", "ValueBox");
-            Column(value, 3, "Auto,72,Auto,72");
+            Column(value, 3, "Auto,84,Auto,84");
             Row(value, 2, "Auto,Auto,Auto");
         });
 
@@ -82,7 +82,15 @@ internal static class DialogChromeTests
             Row(Control("MoviePilotSeriesReorganizeDialog", "SeriesResources").Parent!, 2, "Auto,Auto,*,Auto");
             Row(Control("MoviePilotResourceBrowser", "ResourceList").Parent!, 2, "Auto,Auto,*");
             Row(Control("MoviePilotVersionsView", "Browser").Parent!, 2, "Auto,Auto,*");
-            Row(Control("MoviePilotResourcePanel", "ResourceList").Parent!, 3, "Auto,Auto,Auto,*");
+            Row(Control("MoviePilotResourcePanel", "ResourceList").Parent!, 2, "Auto,Auto,*");
+            Column(Control("MoviePilotResourcePanel", "MediaHeading"), 1, "Auto,*,Auto");
+            var resourceActions = Control("MoviePilotResourcePanel", "SearchSitePicker").Parent!;
+            Column(resourceActions, 2, "Auto,*,Auto");
+            Row(resourceActions, 0, "Auto,Auto");
+            Column(Control("MoviePilotResourcePanel", "RetrySearch"), 1, "Auto,Auto");
+            var recommendations = Control("MoviePilotResourcePanel", "RequestRecommendation").Parent!;
+            Assert.Equal("WrapRow", recommendations.Name.LocalName);
+            Assert.True(recommendations.Elements().Any(element => element.Attribute("Text")?.Value.Contains(".RecommendationScopeWarning", StringComparison.Ordinal) == true));
             Row(Control("MoviePilotSubtitlePanel", "SubtitleMediaResults").Parent!, 3, "Auto,Auto,Auto,*");
             Column(Control("MoviePilotMoreSourcesDialog", "OpenSourcePage").Parent!, 2, "Auto,*,Auto");
             Column(Control("MoviePilotResourceFilterDialog", "ClearGroup"), 3, "Auto,*,Auto,Auto");
