@@ -76,6 +76,13 @@ internal static class CompositionProbePixelsTests
             var bytes = Bars();
             ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 80);
             ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 79);
+            // 非透明设置窗的右侧和底部本身就是窗口色。内容完整时用根尺寸与中心像素区分空白。
+            const uint window = 0x16110C;
+            for (var y = 0; y < 80; y++)
+                for (var x = 0; x < 120; x++)
+                    if (x >= 100 || y >= 68) SetColor(bytes, 120, x, y, window);
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireFreshEdges(bytes, 120, 80, window));
+            ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 79);
             foreach (var (width, height) in new[] { (119, 80), (120, 78), (120, 81) })
                 Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, width, height));
             Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(new byte[bytes.Length], 120, 80, 120, 79));
@@ -137,6 +144,17 @@ internal static class CompositionProbePixelsTests
             // 默认仍拒绝其他顶层窗口，Shell截图的WinUI弹窗例外由真实守卫反例覆盖。
             Assert.Contains("Native.GetAncestor(under, Native.GaRoot) != handle", pixels);
             Assert.Contains("bool allowOwnedPopups = false", pixels);
+            var settings = pixels[pixels.IndexOf("Task SaveSettingsScreenAsync(", StringComparison.Ordinal)..];
+            settings = settings[..settings.IndexOf("await EncodeAsync(", StringComparison.Ordinal)];
+            Assert.Contains("bool allowOwnedPopups = false", settings);
+            Assert.Contains("ProbeCaptureGuard.RequireSettingsFrame(", settings);
+            Assert.Contains("validateEdges: false, allowOwnedPopups", settings);
+            foreach (var view in new[] { "SettingsOpening", "SettingsAppearance" })
+            {
+                var route = File.ReadAllText(Path.Combine(root.FullName, $"src/Momoka.Shell/ShellNavigationProbe.{view}.cs"));
+                Assert.Contains("CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle,", route);
+                Assert.DoesNotContain("CompositionPlaybackProbe.SaveScreenAsync(window.Handle,", route);
+            }
             Assert.Contains("像素探针窗口被遮挡或移到屏外", pixels);
         });
     }

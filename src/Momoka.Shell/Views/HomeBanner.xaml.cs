@@ -1323,7 +1323,7 @@ public sealed partial class HomeBanner : UserControl
         // 商店版式的大图窄一截：片名走设置子页标题那一档（26，可折两行），播放键收到 36 高（2026-12-01
         // 按参考图）；整宽版式仍按原来的高度线走。翻页箭头同理：商店版式换成参考图那两颗小圆键，圆角卡上
         // 骑在卡沿，整宽版式保留 44DIP 的方键。
-        TitleText.Style = (Style)Resources[store ? "EgBannerStoreTitleStyle" : "EgBannerDisplayTitleStyle"];
+        InterfaceTypography.ChangeStyle(TitleText, (Style)Resources[store ? "EgBannerStoreTitleStyle" : "EgBannerDisplayTitleStyle"]);
         TitleText.MaxLines = store || height >= 440 ? 2 : 1;
         var playStyle = (Style)Resources[store ? "EgBannerStorePlayStyle" : "EgBannerPlayStyle"];
         if (!ReferenceEquals(PlayButton.Style, playStyle)) PlayButton.Style = playStyle;

@@ -49,7 +49,7 @@
                 HorizontalAlignment="Center"
                 Style="{StaticResource EgBodyStyle}"
                 TextAlignment="Center"
-                TextTrimming="CharacterEllipsis" />
+                TextWrapping="Wrap" />
         </Border>
 
         <Button

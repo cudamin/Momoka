@@ -60,6 +60,14 @@ internal static class InputFocusThemeTests
             Assert.Equal("True", view.Root.Attribute("UseSystemFocusVisuals")?.Value);
             Assert.Equal("{ThemeResource EgTextBrush}", view.Root.Attribute("FocusVisualPrimaryBrush")?.Value);
             Assert.Equal("{ThemeResource EgWindowBrush}", view.Root.Attribute("FocusVisualSecondaryBrush")?.Value);
+            var combo = view.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "ComboLabel");
+            Assert.Equal("Wrap", combo.Attribute("TextWrapping")?.Value);
+            Assert.False(combo.Attribute("TextTrimming")?.Value is "CharacterEllipsis" or "WordEllipsis");
+            Assert.Null(combo.Attribute("MaxLines"));
+            var clear = view.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "ClearButton");
+            Assert.Equal("Button", clear.Name.LocalName);
+            Assert.Equal("ShortcutCaptureBox_Clear", clear.Attribute(Xaml + "Uid")?.Value);
+            Assert.False(clear.Attribute("IsTabStop")?.Value == "False");
         });
 
         Test("输入底色：文本密码搜索与数字框四态都跟页面背景一致", () =>

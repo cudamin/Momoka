@@ -31,7 +31,7 @@ internal sealed partial class ShellNavigationProbe
             new ServerSettingsSource(scope, MediaServerKind.Emby, true)).ToArray();
         var paths = CreateProbePaths("settings-opening");
         var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
+        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty.Including("Segoe UI").Including(UiAppearanceProfile.DefaultFamily)));
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         using var moviePilotService = new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings);
         using var updates = new UpdateClient(new RejectNetwork());
@@ -61,6 +61,7 @@ internal sealed partial class ShellNavigationProbe
         var wasTopMost = false;
         try
         {
+            ThemeHost.Apply(fixture.Settings.Ui);
             window.Show(new SettingsRequest(services, "界面"));
             timing.Add($"首次导航和显示 {watch.ElapsedMilliseconds} ms");
             var page = window.Page ?? throw new InvalidOperationException("正式设置页未导航");
@@ -102,11 +103,12 @@ internal sealed partial class ShellNavigationProbe
             presenter.IsAlwaysOnTop = true;
             var groups = page.ViewModel.CategoryGroups;
             var sections = page.ViewModel.Sections;
+            var windowRoot = (FrameworkElement)Get<Window>(window, "_window").Content;
             for (var visit = 0; visit < 4; visit++)
             {
                 await ResizeSettingsProbeWindowAsync(Get<Window>(window, "_window"), visit % 2 == 0 ? 1100 : 760, 760);
                 await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, windowRoot,
                     Path.Combine(_options.Paths.LogDirectory, $"settings-opening-{visit}-screen.png"));
                 if (visit % 2 == 0) Native.SendMessage(window.Handle, Native.WmClose, IntPtr.Zero, IntPtr.Zero);
                 else window.Hide();
@@ -116,12 +118,13 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutSettingsAsync(page);
                 await WaitForDiagnosticsFrameAsync();
                 timing.Add($"重开 {visit + 1}：{watch.ElapsedMilliseconds} ms；行={page.Realised}");
-                await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, windowRoot,
                     Path.Combine(_options.Paths.LogDirectory, $"settings-reopened-{visit}-screen.png"));
                 Require(ReferenceEquals(page, window.Page) && ReferenceEquals(sections, page.ViewModel.Sections),
                     "重开丢失缓存页面或草稿集合");
                 Require(ReferenceEquals(groups, page.ViewModel.CategoryGroups), "插件不变仍重新构建聚合目录");
             }
+            if (!inspect) await SettingsAppearanceAsync(page, window, fixture.Settings);
             foreach (var current in Momoka.Theming.UiThemes.All)
             {
                 ThemeHost.Apply(current.Id);
@@ -131,9 +134,11 @@ internal sealed partial class ShellNavigationProbe
                             (SettingsWindow.SettingsSystemAppearance)Call(window, "ReadSystemAppearance")!,
                             ThemeHost.ToColor(current.Colors.Window), window.BackdropState.Mica));
                 await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, windowRoot,
                     Path.Combine(_options.Paths.LogDirectory, $"settings-opening-{current.Id}-screen.png"));
             }
+
+            ThemeHost.Apply(fixture.Settings.Ui);
 
             // 2026-12-12 用户令「右键菜单里点播放设置中的选项唤出设置页面时，设置页面要显示在画面最前方」。
             // 放在所有拍照之后：这一段要在设置窗正中盖一扇置顶替身窗，会把焦前台与 z 序搅一遍 ——
@@ -250,7 +255,7 @@ internal sealed partial class ShellNavigationProbe
             // 与 topmost 样式读数为准，这张图只留当时的设置页与替身位置。
             await SettleAsync();
             Require(SettingsWindowIsInFront(window), "设置窗口翻到画面之上后又被压了回去");
-            await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,
+            await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, (FrameworkElement)Get<Window>(window, "_window").Content,
                 Path.Combine(_options.Paths.LogDirectory, "settings-above-pinned-player-screen.png"));
             Read("above-after-capture");
 

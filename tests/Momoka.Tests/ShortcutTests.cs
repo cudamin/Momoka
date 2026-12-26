@@ -476,6 +476,56 @@ internal static partial class ShortcutTests
             Assert.True(ShortcutCatalog.MatchesSearch("Alt + [", "字幕缩小", Key("BracketLeft", alt: true)));
         });
 
+        Test("快捷键搜索：显式组合按整组匹配，修饰键和英文动作名不能冒充主键", () =>
+        {
+            static string English(string value) => value == "章节" ? "Chapter controls" : value;
+            foreach (var query in new[] { "Ctrl+C", " Ctrl + C ", "ctrl＋c", "CTRL\t＋ C" })
+            {
+                Assert.True(ShortcutCatalog.MatchesSearch(query, "章节", Key("C", ctrl: true), English), query);
+                Assert.False(ShortcutCatalog.MatchesSearch(query, "章节", Key("V", ctrl: true), English), query);
+                Assert.False(ShortcutCatalog.MatchesSearch(query, "章节", Key("C", ctrl: true, shift: true), English), query);
+                Assert.False(ShortcutCatalog.MatchesSearch(query, "章节", Key("C", alt: true), English), query);
+                Assert.False(ShortcutCatalog.MatchesSearch(query, "章节", KeyStroke.None, English), query);
+            }
+            Assert.False(ShortcutCatalog.MatchesSearch("Ctrl + A", "章节", Key("V", ctrl: true, alt: true)));
+            Assert.False(ShortcutCatalog.MatchesSearch("Alt + F1", "切换", Key("F10", alt: true)));
+            Assert.True(ShortcutCatalog.MatchesSearch("Alt + Ctrl + V", "章节", Key("V", ctrl: true, alt: true)));
+            Assert.True(ShortcutCatalog.MatchesSearch("chapter ctrl", "章节", Key("V", ctrl: true), English));
+            Assert.True(ShortcutCatalog.MatchesSearch("Ctrl +", "章节", Key("V", ctrl: true)));
+        });
+
+        Test("快捷键搜索：显式组合保留中英文键名、别名、符号和小键盘加号", () =>
+        {
+            static string English(string value) => value switch
+            {
+                "小键盘 +" => "NumPad +",
+                "小键盘回车" => "NumPad Enter",
+                _ => value
+            };
+            foreach (var (query, token) in new[]
+            {
+                ("Ctrl+Spacebar", "Space"), ("Ctrl + 空格", "Space"), ("Ctrl+退格", "Back"),
+                ("Ctrl + Delete", "Delete"), ("Ctrl+Del", "Delete"), ("Ctrl + 左方向键", "Left"),
+                ("Ctrl+←", "Left"), ("Ctrl + [", "BracketLeft"), ("Ctrl + NumPad Enter", "NumPadEnter"),
+                ("Ctrl + 小键盘 +", "NumPadAdd"), ("ctrl＋numpad＋", "NumPadAdd"), ("Ctrl+NumPadAdd", "NumPadAdd")
+            })
+                Assert.True(ShortcutCatalog.MatchesSearch(query, "动作", Key(token, ctrl: true), English), query);
+            Assert.False(ShortcutCatalog.MatchesSearch("Ctrl + NumPad +", "动作", Key("NumPadEnter", ctrl: true), English));
+        });
+
+        Test("快捷键搜索：改绑或清除后按原显示串查找立即失效", () =>
+        {
+            const string id = "toggle-pause";
+            var bindings = new Dictionary<string, string> { [id] = "Ctrl+C" };
+            var oldKey = ShortcutCatalog.Format(ShortcutCatalog.Resolve(bindings)[id]);
+            var next = ShortcutCatalog.Rebind(bindings, id, Key("F24", ctrl: true)).Bindings;
+            var rebound = ShortcutCatalog.Resolve(next)[id];
+            Assert.False(ShortcutCatalog.MatchesSearch(oldKey, "播放 / 暂停", rebound));
+            Assert.True(ShortcutCatalog.MatchesSearch("Ctrl + F24", "播放 / 暂停", rebound));
+            var cleared = ShortcutCatalog.Resolve(ShortcutCatalog.Clear(next, id))[id];
+            Assert.False(ShortcutCatalog.MatchesSearch("Ctrl + F24", "播放 / 暂停", cleared));
+        });
+
         Test("快捷键搜索：不含按键的文字按同一套词匹配（快捷键页的步长行）", () =>
         {
             Assert.True(ShortcutCatalog.MatchesText(null, "快进跨度（秒） ← 键跳这么多秒"));

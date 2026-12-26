@@ -219,6 +219,7 @@
     <Compile Remove="ShellNavigationProbe.SeriesResourceBrowser.cs" />
     <Compile Remove="ShellNavigationProbe.Settings.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsMotion.cs" />
+    <Compile Remove="ShellNavigationProbe.SettingsAppearance.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsOpening.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsRecovery.cs" />
     <Compile Remove="ShellNavigationProbe.SettingsScrollPerformance.cs" />

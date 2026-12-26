@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Momoka.Configuration;
@@ -17,12 +18,15 @@ public sealed partial class SettingsViewModel
     private static readonly string[] ShortcutTailIds =
         [ShortcutCatalog.ExitPlayback, ShortcutCatalog.DismissNotice, ShortcutCatalog.DismissSkip, ShortcutCatalog.TakeSkip];
     private SettingFactRow? _shortcutResetRow;
-    private readonly SettingFactRow _shortcutEmptyRow = Fact("没有找到匹配的快捷键", "试试操作名称或按键，如「字幕」「Ctrl + ↑」；清空搜索可查看全部。", "");
+    private readonly SettingFactRow _shortcutEmptyRow = Fact("没有找到匹配的快捷键", "试试其他名称或按键，或清空筛选查看全部。", "");
 
     /// <summary>快捷键页建出来的每一张分区卡与它负责的动作 Id；搜索时逐张重算行表。</summary>
     private readonly List<ShortcutSectionPlan> _shortcutSectionPlans = [];
 
-    private sealed record ShortcutSectionPlan(SettingSection Section, IReadOnlyList<string> Ids, bool Tail);
+    private sealed record ShortcutSectionPlan(SettingSection Section, IReadOnlyList<string> Ids, bool Tail)
+    {
+        public IReadOnlyList<SettingRow> Available { get; set; } = [];
+    }
 
     /// <summary>
     /// 快捷键页的分区：标题、一句说明、这一区从上到下的动作 Id。
@@ -163,12 +167,46 @@ public sealed partial class SettingsViewModel
     public partial string ShortcutSearchSummary { get; set; } = "";
 
     public Visibility ShortcutSearchVisibility => Show(SelectedCategory == "快捷键");
-    public Visibility ClearShortcutSearchVisibility => Show(ShortcutSearchQuery.Length > 0);
+    public ObservableCollection<ShortcutFilterOption> ShortcutFilters { get; } = [];
+    private string _preferredShortcutGroup = "";
+    private string ActiveShortcutGroup => ShortcutFilters.FirstOrDefault(option => option.IsSelected)?.Key ?? "";
+    public Visibility ClearShortcutSearchVisibility => Show(ShortcutSearchQuery.Length > 0 || ActiveShortcutGroup.Length > 0);
+
+    // 仅按可用动作建标签，不按当前关键字缩减目录。暂时不可用时显示全部，记住所选分区。
+    private void SyncShortcutFilters()
+    {
+        var keys = _shortcutSectionPlans.Where(plan => plan.Available.Any(row => row is SettingShortcutRow))
+            .Select(plan => plan.Section.Title).Prepend("").ToArray();
+        var current = keys.Contains(_preferredShortcutGroup) ? _preferredShortcutGroup : "";
+        for (var index = ShortcutFilters.Count - 1; index >= 0; index--)
+            if (!keys.Contains(ShortcutFilters[index].Key)) ShortcutFilters.RemoveAt(index);
+        for (var index = 0; index < keys.Length; index++)
+        {
+            if (index == ShortcutFilters.Count || ShortcutFilters[index].Key != keys[index])
+                ShortcutFilters.Insert(index, new ShortcutFilterOption(keys[index], SelectShortcutGroup));
+            ShortcutFilters[index].IsSelected = keys[index] == current;
+        }
+        OnPropertyChanged(nameof(ClearShortcutSearchVisibility));
+    }
+
+    private void SelectShortcutGroup(string key)
+    {
+        if (!ShortcutFilters.Any(filter => filter.Key == key)) return;
+        _preferredShortcutGroup = key;
+        SyncShortcutFilters();
+        RefreshShortcutFilter();
+    }
 
     partial void OnShortcutSearchQueryChanged(string value) => RefreshShortcutFilter();
 
     [RelayCommand]
-    private void ClearShortcutSearch() => ShortcutSearchQuery = "";
+    private void ClearShortcutSearch()
+    {
+        _preferredShortcutGroup = "";
+        SyncShortcutFilters();
+        if (ShortcutSearchQuery.Length == 0) RefreshShortcutFilter();
+        else ShortcutSearchQuery = "";
+    }
 
     // 弹幕那四条的显隐判据在 Core（自检也读同一份），别在这里另写一遍 —— 两处各写一份时，
     // 自检那条「应当几行」就会和卡片各说各话。
@@ -176,7 +214,7 @@ public sealed partial class SettingsViewModel
 
     private SettingShortcutRow ShortcutRow(ShortcutAction action, KeyStroke stroke)
     {
-        var row = new SettingShortcutRow(action.Label, action.Id, "", token => ApplyShortcut(action.Id, token));
+        var row = new SettingShortcutRow(action.Label, action.Id, "", token => _ = ApplyShortcutAsync(action.Id, token));
         RefreshShortcutRow(row, stroke);
         return row;
     }
@@ -207,7 +245,7 @@ public sealed partial class SettingsViewModel
         foreach (var group in ShortcutGroups)
         {
             covered.UnionWith(group.Ids);
-            var section = new SettingSection("快捷键", group.Title, group.Description, ShortcutRowsFor(group.Ids, effective));
+            var section = new SettingSection("快捷键", group.Title, group.Description, []);
             _shortcutSectionPlans.Add(new ShortcutSectionPlan(section, group.Ids, Tail: false));
             sections.Add(section);
         }
@@ -217,17 +255,17 @@ public sealed partial class SettingsViewModel
         if (ungrouped.Length > 0)
         {
             var section = new SettingSection("快捷键", "其他", "还没有归入上面各分区的动作；新加进来的键先落在这里。",
-                ShortcutRowsFor(ungrouped, effective));
+                []);
             _shortcutSectionPlans.Add(new ShortcutSectionPlan(section, ungrouped, Tail: false));
             sections.Add(section);
         }
 
-        var tailActions = ShortcutRowsFor(ShortcutTailIds, effective);
         var tail = new SettingSection("快捷键", "退出、跳过与恢复默认",
             "退出键在全屏时退出全屏，非全屏时停止播放。提示按键可与其他快捷键共用。按键相同时，优先关闭顶部提示，其次处理跳过提示，最后执行普通操作。取消和确认跳过需用不同按键。",
-            ShortcutTailRows(sections.Sum(section => section.Rows.Count) + tailActions.Count, tailActions));
+            []);
         _shortcutSectionPlans.Add(new ShortcutSectionPlan(tail, ShortcutTailIds, Tail: true));
         sections.Add(tail);
+        RefreshShortcutDirectory();
         RefreshShortcutFilter();
         return sections;
     }
@@ -267,24 +305,54 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    // 只有能力变化才重建全局索引。关键字与当前分区仅影响页面展示。
+    private void RefreshShortcutDirectory()
+    {
+        var available = _shortcutRows.ToDictionary(row => row.Id, StringComparer.Ordinal);
+        foreach (var plan in _shortcutSectionPlans)
+        {
+            var rows = new List<SettingRow>();
+            foreach (var id in plan.Ids)
+                if (available.TryGetValue(id, out var action))
+                {
+                    rows.Add(action);
+                    if (_shortcutSeekRows.TryGetValue(id, out var spans)) rows.AddRange(spans);
+                }
+            if (plan.Tail && _shortcutResetRow is not null) rows.Add(_shortcutResetRow);
+            plan.Available = rows;
+        }
+        SyncShortcutFilters();
+        RefreshSettingsSearch();
+    }
+
+    private IEnumerable<SettingRow> SearchableRows(SettingSection section) =>
+        section.Category == "快捷键" && _shortcutSectionPlans.FirstOrDefault(plan => plan.Section == section) is { } plan
+            ? plan.Available : section.Rows;
+
     /// <summary>
     /// 一组的行。搜索时空查询不过滤；命中这一行的动作或它下面任一附注都算命中 —— 附注藏在快捷键行底下，
     /// 只显示附注而没有上面那颗键就等于没说「这是谁在跳」。
     /// </summary>
-    private IReadOnlyList<SettingRow> ShortcutRowsFor(IReadOnlyList<string> ids, IReadOnlyDictionary<string, KeyStroke> effective)
+    private IReadOnlyList<SettingRow> ShortcutRowsFor(ShortcutSectionPlan plan, IReadOnlyDictionary<string, KeyStroke> effective)
     {
-        var searching = !string.IsNullOrWhiteSpace(ShortcutSearchQuery);
-        var rows = new List<SettingRow>(ids.Count);
-        foreach (var id in ids)
+        var query = ShortcutSearchQuery.Trim();
+        // 步长说明会保留装机时的方向键。只有明确查「默认 →」才让说明里的箭头参与匹配。
+        var searchSpans = query.IndexOfAny(['←', '→', '↑', '↓']) < 0 || query.Contains("默认", StringComparison.Ordinal)
+            || query.Contains(UiText.Translate("默认"), StringComparison.OrdinalIgnoreCase);
+        var rows = new List<SettingRow>(plan.Available.Count);
+        foreach (var row in plan.Available.OfType<SettingShortcutRow>())
         {
-            var row = _shortcutRows.FirstOrDefault(candidate => candidate.Id == id);
-            if (row is null) continue;
-
+            var id = row.Id;
             var spans = _shortcutSeekRows.GetValueOrDefault(id);
-            var matches = !searching
-                || ShortcutCatalog.MatchesSearch(ShortcutSearchQuery, row.Label, effective[id], UiText.Translate)
-                || (spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(ShortcutSearchQuery,
-                    $"{span.Label} {span.DisplayLabel} {span.Note} {span.DisplayNote}")));
+            var matches = query switch
+            {
+                "" => true,
+                // 通常加号作为组合键分隔符被忽略，单独查它时按实际按键显示串匹配。
+                "+" or "＋" => row.ComboText.Contains('+'),
+                _ => ShortcutCatalog.MatchesSearch(query, row.Label, effective[id], UiText.Translate)
+                    || (searchSpans && spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(query,
+                        $"{span.Label} {span.DisplayLabel} {span.Note} {span.DisplayNote}")))
+            };
             if (!matches) continue;
 
             rows.Add(row);
@@ -303,28 +371,29 @@ public sealed partial class SettingsViewModel
         return rows;
     }
 
-    private void RefreshShortcutFilter()
+    // 先通知页面，原行移除后 WinUI 已把焦点移到容器，无法再分辨用户正在操作哪一行。
+    internal event Action<SettingRow>? EditedShortcutLeaving;
+
+    private void RefreshShortcutFilter(string? editedId = null)
     {
         if (_settings is null || _shortcutSectionPlans.Count == 0) return;
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
+        var group = ActiveShortcutGroup;
         var matched = 0;
         foreach (var plan in _shortcutSectionPlans)
         {
-            if (plan.Tail) continue;
-            var rows = ShortcutRowsFor(plan.Ids, effective);
-            plan.Section.UpdateRows(rows);
-            matched += rows.Count;
+            var rows = group.Length == 0 || plan.Section.Title == group ? ShortcutRowsFor(plan, effective) : [];
+            matched += rows.OfType<SettingShortcutRow>().Count();
+            if (editedId is not null && plan.Section.Rows.OfType<SettingShortcutRow>().FirstOrDefault(row => row.Id == editedId) is { } edited
+                && !rows.Contains(edited)) EditedShortcutLeaving?.Invoke(edited);
+            if (plan.Tail) plan.Section.HeadingVisibility = Show(rows.Count > 0);
+            plan.Section.UpdateRows(plan.Tail ? ShortcutTailRows(matched, rows) : rows);
         }
 
-        var searching = !string.IsNullOrWhiteSpace(ShortcutSearchQuery);
-        var tail = _shortcutSectionPlans.First(plan => plan.Tail);
-        var tailActions = ShortcutRowsFor(tail.Ids, effective);
-        matched += tailActions.Count;
-        tail.Section.UpdateRows(ShortcutTailRows(matched, tailActions));
-
+        var searching = group.Length > 0 || !string.IsNullOrWhiteSpace(ShortcutSearchQuery);
         ShortcutSearchSummary = searching
             ? UiText.Format("找到 {0} 项 · 共 {1} 个可改快捷键", matched, _shortcutRows.Count)
-            : UiText.Format("{0} 个可改快捷键 · 支持按名称或当前按键搜索", _shortcutRows.Count);
+            : UiText.Format("{0} 个可改快捷键", _shortcutRows.Count);
     }
 
     /// <summary>服务开关变化时保留仍可用的行实例和搜索词；被隐藏的弹幕绑定仍保存在偏好中。</summary>
@@ -337,6 +406,7 @@ public sealed partial class SettingsViewModel
         foreach (var action in AvailableShortcutActions())
             _shortcutRows.Add(previous.GetValueOrDefault(action.Id) ?? ShortcutRow(action, effective[action.Id]));
         _shortcutResetRow.Value = UiText.Format("{0} 个可改快捷键", _shortcutRows.Count);
+        RefreshShortcutDirectory();
         RefreshShortcutRows();
     }
 
@@ -345,10 +415,9 @@ public sealed partial class SettingsViewModel
     /// 一个绑定都不改（那一行方框还显示着原来的，因为 <c>ComboText</c> 没动）；否则写回、落盘、逐行刷新显示。
     /// 写回一份新字典即可，播放器那头每次按键现读同一个单例设置，所以已经开着的播放器也当场跟上。
     /// </summary>
-    private void ApplyShortcut(string id, string token) => _ = ApplyShortcutAsync(id, token);
-
     private async Task ApplyShortcutAsync(string id, string token)
     {
+        if (!_active || _disposed || !AvailableShortcutActions().Any(action => action.Id == id)) return;
         var bindings = Settings.Shortcuts.Bindings;
 
         if (token.Length == 0)
@@ -365,6 +434,10 @@ public sealed partial class SettingsViewModel
                 var beforeConfirmation = ShortcutCatalog.Resolve(bindings);
                 var previous = beforeConfirmation[id];
                 var occupied = beforeConfirmation[occupant];
+                // 离页或下一次确认会撤销本次请求。失效再恢复的动作会重新建行，旧确认也不能替它改键。
+                var confirmation = BeginBackgroundLoad();
+                var requestedRow = _shortcutRows.Find(row => row.Id == id);
+                var occupiedRow = _shortcutRows.Find(row => row.Id == occupant);
                 var replacement = await ConfirmAsync(UiText.Translate("替换快捷键"),
                     UiText.Format("「{0}」已绑定到「{1}」。确认后，新动作会使用这个键；",
                         ShortcutCatalog.Format(stroke, UiText.Translate), UiText.Translate(ShortcutCatalog.Label(occupant)))
@@ -372,7 +445,9 @@ public sealed partial class SettingsViewModel
                         ? UiText.Format("「{0}」将解绑。", UiText.Translate(ShortcutCatalog.Label(occupant)))
                         : UiText.Format("「{0}」将改用「{1}」。", UiText.Translate(ShortcutCatalog.Label(occupant)), ShortcutCatalog.Format(previous, UiText.Translate))),
                     UiText.Translate("替换"));
-                if (!replacement) return;
+                if (!replacement || !IsCurrent(confirmation) || !AvailableShortcutActions().Any(action => action.Id == id)
+                    || requestedRow is null || !_shortcutRows.Contains(requestedRow)
+                    || occupiedRow != _shortcutRows.Find(row => row.Id == occupant)) return;
 
                 // 等待确认期间设置可能已改变；若冲突对象变了，保留当前绑定并让用户重新录制确认。
                 var currentBindings = Settings.Shortcuts.Bindings;
@@ -393,7 +468,7 @@ public sealed partial class SettingsViewModel
         }
 
         Save();
-        RefreshShortcutRows();
+        RefreshShortcutRows(id);
     }
 
     /// <summary>「恢复默认快捷键」：改动全清掉（Bindings 变回空＝全默认），落盘、刷新、说一声。</summary>
@@ -407,12 +482,12 @@ public sealed partial class SettingsViewModel
     }
 
     /// <summary>照当前绑定把每一行的显示串重算一遍（重绑、清一个、清全部之后都走它）。</summary>
-    private void RefreshShortcutRows()
+    private void RefreshShortcutRows(string? editedId = null)
     {
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
         foreach (var row in _shortcutRows)
             RefreshShortcutRow(row, effective[row.Id]);
-        RefreshShortcutFilter();
+        RefreshShortcutFilter(editedId);
         ShellPrefs.ApplyShortcuts();
     }
 

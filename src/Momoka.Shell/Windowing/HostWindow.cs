@@ -3171,6 +3171,7 @@ internal sealed partial class HostWindow : IDisposable
 
             case Native.WmSettingChange:
             case Native.WmThemeChanged:
+                ThemeHost.RefreshSystemTheme();
                 ApplyWindowsChrome();
                 if (_appWindow?.TitleBar is { } changedBar) PaintCaption(changedBar);
                 _backdrop?.ApplyTheme();

@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-分类卡片（界面、播放、通知、关于等）、主题与外观、材质（Mica/亚克力）档位、播放行为、通知接管、网络与代理、开机自启、工具入口。
+界面外观与高级选项、快捷键搜索与分类、播放行为、通知接管、网络与代理、开机自启、工具入口。
 
 ## How to get to it (user POV)
 
@@ -20,5 +20,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario se
 
 - **设置窗口的原生标题是空的**，所以 `tools/shot.ps1 -WindowTitle 设置` 找不到它。本工具不按标题找，按「同进程、非主窗、面积最大」找。
 - 打开时默认落在「界面」；拍的是哪一页看截图，别按场景名想当然。
-- 这次只读：不拨开关、不写设置。要证明某颗开关真的落盘，按[momoka-verification](../../momoka-verification/SKILL.md) 用隔离探针，或让用户自己拨。
-- 主题截图只代表当前主题。颜色类改动要覆盖在用主题与浅色状态，用探针的多主题用例，不是多跑几次本场景。
+- 本场景只读。按[设置操作流程](../../momoka-verification/features/settings-search.md)在匿名窗口验证常驻分组的搜索定位、配色、字体和改绑。持久化另查隔离保存与重读结果。
+- 主题截图只代表画面中实际生效的状态。按[验证矩阵](../../momoka-verification/references/winui-validation.md#materials)区分深色、浅色、跟随系统和高对比度证据。

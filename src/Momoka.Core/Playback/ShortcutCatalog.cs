@@ -383,15 +383,44 @@ public static class ShortcutCatalog
     }
 
     /// <summary>
-    /// 搜索操作名称和当前生效的按键。空格分隔的词都要匹配；加号、英文大小写与按键别名不影响结果。
+    /// 完整组合键按当前绑定匹配。其他输入按空格分词搜索动作名、按键和别名。
     /// 只传当前键而不是默认键，改绑或解绑后搜索结果才不会把旧键说成仍有效。
     /// </summary>
     public static bool MatchesSearch(string? query, string label, KeyStroke stroke, Func<string, string>? translate = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
         var aliases = ShortcutKeyCatalog.SearchAliases(stroke.Key);
+        if (MatchesChord(query, stroke, aliases, translate) is { } match) return match;
         var text = $"{label} {translate?.Invoke(label)} {Format(stroke)} {Format(stroke, translate)} {Serialize(stroke)} {aliases}";
         return MatchesText(query, text);
+    }
+
+    // 只拆开修饰键前缀，保留「小键盘 +」里的加号。未输完的组合和普通关键词继续做模糊搜索。
+    private static bool? MatchesChord(string query, KeyStroke stroke, string aliases, Func<string, string>? translate)
+    {
+        var rest = query.AsSpan().Trim();
+        bool ctrl = false, alt = false, shift = false;
+        while (!rest.IsEmpty)
+        {
+            var separator = rest.IndexOfAny('+', '＋');
+            if (separator <= 0) break;
+            var modifier = rest[..separator].TrimEnd();
+            if (modifier.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)) ctrl = true;
+            else if (modifier.Equals("Alt", StringComparison.OrdinalIgnoreCase)) alt = true;
+            else if (modifier.Equals("Shift", StringComparison.OrdinalIgnoreCase)) shift = true;
+            else break;
+            rest = rest[(separator + 1)..].TrimStart();
+        }
+        if (!(ctrl || alt || shift) || rest.IsEmpty || rest.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)
+            || rest.Equals("Alt", StringComparison.OrdinalIgnoreCase) || rest.Equals("Shift", StringComparison.OrdinalIgnoreCase)) return null;
+        if (stroke.IsEmpty || ctrl != stroke.Ctrl || alt != stroke.Alt || shift != stroke.Shift) return false;
+
+        static string Compact(string key) => new(key.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var key = Compact(rest.ToString().Replace('＋', '+'));
+        bool Matches(string value) => key.Equals(Compact(value), StringComparison.OrdinalIgnoreCase);
+        return Matches(stroke.Key) || Matches(ShortcutKeyCatalog.Display(stroke.Key, null))
+            || (translate is not null && Matches(ShortcutKeyCatalog.Display(stroke.Key, translate)))
+            || (aliases.Length > 0 && aliases.Split(' ').Any(Matches));
     }
 
     /// <summary>

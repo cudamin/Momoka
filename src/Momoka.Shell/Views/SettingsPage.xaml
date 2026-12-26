@@ -19,6 +19,7 @@
     xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent"
+    ActualThemeChanged="OnAppearanceThemeChanged"
     PointerPressed="OnSettingsPointerPressed">
 
     <Page.Resources>
@@ -105,8 +106,7 @@
         </Style>
 
         <!--
-          设置行共用整组卡片的底色，留白区分选项。顶上那条线只在「隐藏功能下方说明」开着时画（行的
-          DividerThickness，见 SettingRow）—— 说明还在时留白就是分隔，多一条线只是噪音。
+          所有分组只在「隐藏功能下方说明」时显示行间分隔线，首行不画。
           BorderBrush 写在这里而不是每个模板各写一遍：线色是整页一条规则，模板只管画不画。
         -->
         <Style x:Key="EgSettingRowStyle" TargetType="Grid">
@@ -117,7 +117,7 @@
             <Setter Property="ColumnSpacing" Value="24" />
         </Style>
 
-        <!-- 主题色板、语言和规则列表等较高的行也使用同一张无分隔线的卡片。 -->
+        <!-- 颜色模式、语言和规则列表等较高的行也使用同一张无分隔线的卡片。 -->
         <Style x:Key="EgSettingBlockStyle" TargetType="StackPanel">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
@@ -125,96 +125,41 @@
             <Setter Property="Spacing" Value="8" />
         </Style>
 
-        <!--
-          色板那一块。整块的底色、强调条和字都是那一套主题自己的颜色（在 ThemeSwatch 里做成固定画刷），
-          所以按钮自己在四个状态下都必须是透明的 —— 视觉状态里的画刷会盖过本地值，指针一压上去就把那套
-          主题的底色刷成框架的悬停灰。状态改这一圈线：胶片格的规矩，指针或焦点上来整圈变强调色。
-          封面改圆角之后这六块留方（EgBleedCornerRadius）：里面那块底色是按钮的内容，按钮的圆角剪不动它，
-          圆角一上就是底色的直角戳在框线外面。
-        -->
-        <Style x:Key="EgSwatchStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
-            <Setter Property="BorderThickness" Value="{StaticResource EgHairline}" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgBleedCornerRadius}" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,12,12" />
-            <!-- 定死的一块，而不是按内容撑开：色板是拿来比颜色的，六块一样大才好比；名字长一个字宽一截的话，
-                 那点差别看着就像是颜色以外还差了别的什么。同样的道理，一格 224×100 也就写在这里一处。 -->
-            <Setter Property="Width" Value="224" />
-            <Setter Property="Height" Value="100" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
-        </Style>
-
-        <!--
-          主题那一排的格子（2026-11-16 晚用户令「右下角的主题色改为跟随当前系统设置，不要自己自选」）：
-          五套固定色板，最后一格是「跟随系统」，不再有自选主题色那一格。
-          每一块色板都是那一套主题的一个缩影：顶上一面色好比标题栏，底下一整片窗色，左边一道强调色，
-          名字和深浅两行字用它自己的墨。
-        -->
+        <!-- 使用原生单选的键盘与读屏语义。外框跟随界面主题，内部示意图使用各模式自己的实际颜色。 -->
         <DataTemplate x:Key="EgThemeTile" x:DataType="vm:ThemeSwatch">
-            <Button
-                automation:AutomationProperties.Name="{x:Bind DisplayName}"
-                Command="{x:Bind PickCommand}"
-                Style="{StaticResource EgSwatchStyle}"
-                ToolTipService.ToolTip="{x:Bind DisplayNote}">
-                <Button.Resources>
-                    <ResourceDictionary>
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Dark">
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
-                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="EgAccentBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
-                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="EgAccentBrush" />
-                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="EgAccentBrush" />
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast" />
-                        </ResourceDictionary.ThemeDictionaries>
-                    </ResourceDictionary>
-                </Button.Resources>
-                <Grid Background="{x:Bind Window}" RowDefinitions="28,*">
-                    <!-- 上面一条是这套主题的「面」色，下面一大片是它的「窗」色：跟这套
-                         主题真画出来的窗口一个关系 —— 标题栏一条，底下一整片。 -->
-                    <Border Background="{x:Bind Surface}" />
-                    <StackPanel
-                        Grid.Row="1"
-                        Margin="16,0,12,0"
-                        VerticalAlignment="Center">
-                        <TextBlock
-                            FontFamily="{StaticResource EgUiFontFamily}"
-                            FontSize="{StaticResource EgSubheadFontSize}"
-                            FontWeight="SemiBold"
-                            Foreground="{x:Bind Ink}"
-                            Text="{x:Bind DisplayName}"
-                            TextTrimming="CharacterEllipsis" />
-                        <TextBlock
-                            FontFamily="{StaticResource EgDataFontFamily}"
-                            FontSize="{StaticResource EgEyebrowFontSize}"
-                            Foreground="{x:Bind InkDim}"
-                            Text="{x:Bind DisplayKind}" />
-                    </StackPanel>
-                    <Border
-                        Background="{x:Bind Accent}"
-                        Grid.RowSpan="2"
-                        HorizontalAlignment="Left"
-                        Width="6" />
-                    <Border
-                        Grid.RowSpan="2"
-                        Style="{StaticResource EgCornerBadgeStyle}"
-                        Visibility="{x:Bind CheckVisibility, Mode=OneWay}">
-                        <FontIcon
-                            FontSize="12"
-                            Foreground="{ThemeResource EgTextOnAccentBrush}"
-                            Glyph="&#xE73E;" />
+            <RadioButton GroupName="AppearanceMode" Style="{StaticResource EgFilterChoiceStyle}"
+                MinWidth="90" MinHeight="74" Height="Auto" Padding="4" Margin="1,2"
+                CornerRadius="{StaticResource EgSearchCornerRadius}" HorizontalContentAlignment="Stretch"
+                AutomationProperties.Name="{x:Bind DisplayName}" IsChecked="{x:Bind Checked, Mode=TwoWay}">
+                <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
+                    <Grid ColumnDefinitions="*,*" Height="40" CornerRadius="{StaticResource EgSmallActionCornerRadius}"
+                        AutomationProperties.AccessibilityView="Raw">
+                        <Grid Background="{x:Bind Left.Window, Mode=OneWay}" ColumnDefinitions="12,*" Padding="4,5,0,5">
+                            <Border Background="{x:Bind Left.Surface, Mode=OneWay}" CornerRadius="{StaticResource EgLibraryCoverTileCornerRadius}">
+                                <Border Background="{x:Bind Left.Accent, Mode=OneWay}" Height="3" Margin="2,5,2,0" VerticalAlignment="Top" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="4,3,0,0" Spacing="5">
+                                <Border Background="{x:Bind Left.Ink, Mode=OneWay}" Height="2" />
+                                <Border Background="{x:Bind Left.Surface, Mode=OneWay}" Height="17" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Column="1" Background="{x:Bind Right.Window, Mode=OneWay}" Padding="0,8,5,5">
+                            <StackPanel Spacing="5">
+                                <Border Background="{x:Bind Right.Ink, Mode=OneWay}" Height="2" Margin="0,0,12,0" />
+                                <Border Background="{x:Bind Right.Surface, Mode=OneWay}" Height="17">
+                                    <Border Background="{x:Bind Right.Accent, Mode=OneWay}" Height="5" Width="14"
+                                        CornerRadius="{StaticResource EgLibraryCoverTileCornerRadius}" HorizontalAlignment="Right" Margin="0,0,4,0" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                    <Border Style="{StaticResource EgCornerBadgeStyle}" Visibility="{x:Bind CheckVisibility, Mode=OneWay}">
+                        <FontIcon FontSize="12" Foreground="{ThemeResource EgTextOnAccentBrush}" Glyph="&#xE73E;" />
                     </Border>
+                    <TextBlock Grid.Row="1" Text="{x:Bind DisplayName}" TextAlignment="Center" TextWrapping="Wrap"
+                        FontSize="{StaticResource EgCaptionFontSize}" />
                 </Grid>
-            </Button>
+            </RadioButton>
         </DataTemplate>
 
         <!--
@@ -431,10 +376,10 @@
                     <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                    <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                     <TextBlock
                         Style="{StaticResource EgSettingNote}"
-                        Text="{x:Bind DisplayNote}"
+                        Text="{x:Bind DisplayNote, Mode=OneWay}"
                         Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
                 </StackPanel>
                 <ToggleSwitch x:Uid="SettingsPage_ToggleSwitch2"
@@ -456,7 +401,7 @@
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                             <!--
                               OneWay 而不是默认的 OneTime：视频同步那一行的说明写的是「此刻真正生效的值」，
                               而它会随两行之下的「启用插值」变。别的下拉行的说明构造完就再也不动，OneWay 对它们
@@ -502,38 +447,32 @@
                 </DataTemplate>
             </local:SettingRowTemplates.ToggleGroup>
 
-            <!--
-              主题那一行：几块色板，点哪块是哪块 —— 一套配色该让人看见它的颜色，而不是读它的名字。
-              每一块都是那一套主题的一个缩影：顶上一条它的「面」色好比标题栏，底下一整片它的「窗」色，
-              左边一道它的强调色，名字和深浅两行字用它自己的墨。看到的是「选了它整个界面会是什么样」，
-              而不是六个方块。
-              右上角那颗角标沿用胶片格那一颗（和海报上「全看完」同一颗）。它跟着当前主题走，而这里正好对得上：
-              带角标的永远只有正在用的那一套，那一套的强调色就是角标的底色。
-            -->
             <local:SettingRowTemplates.Theme>
                 <DataTemplate x:DataType="vm:SettingThemeRow">
-                    <StackPanel BorderThickness="{x:Bind DividerThickness, Mode=OneWay}" Style="{StaticResource EgSettingBlockStyle}">
-                        <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
-                        <TextBlock
-                            Style="{StaticResource EgSettingNote}"
-                            Text="{x:Bind DisplayNote}"
-                            Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
-                        <ItemsControl
-                            ItemTemplate="{StaticResource EgThemeTile}"
-                            ItemsSource="{x:Bind Swatches}">
+                    <Grid BorderThickness="{x:Bind DividerThickness, Mode=OneWay}" Style="{StaticResource EgSettingRowStyle}"
+                        RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center" Grid.ColumnSpan="{x:Bind PreviewSpan, Mode=OneWay}">
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource EgSettingNote}" Text="{x:Bind DisplayNote}"
+                                Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
+                        </StackPanel>
+                        <ItemsControl Grid.Column="{x:Bind PreviewColumn, Mode=OneWay}" Grid.Row="{x:Bind PreviewRow, Mode=OneWay}"
+                            Grid.ColumnSpan="{x:Bind PreviewSpan, Mode=OneWay}" ItemsSource="{x:Bind Swatches}"
+                            AutomationProperties.Name="{x:Bind DisplayLabel}" ItemTemplate="{StaticResource EgThemeTile}">
+                            <ItemsControl.Resources>
+                                <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+                            </ItemsControl.Resources>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <!-- 一格 236×112，块本身 224×100（见 EgSwatchStyle），差出来的就是块与块之间
-                                         那道缝。卡片里放得下三块，所以五套色板加一格跟随系统正好是整齐的两行三列；
-                                         窗口窄了就折成两块一行，因为它到底还是个折行的网格。 -->
-                                    <VariableSizedWrapGrid
-                                        ItemHeight="112"
-                                        ItemWidth="236"
-                                        Orientation="Horizontal" />
+                                    <local:WrapRow Spacing="6" RowSpacing="6" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
-                    </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </local:SettingRowTemplates.Theme>
 
@@ -547,10 +486,10 @@
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                             <TextBlock
                                 Style="{StaticResource EgSettingNote}"
-                                Text="{x:Bind DisplayNote}"
+                                Text="{x:Bind DisplayNote, Mode=OneWay}"
                                 Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
                         </StackPanel>
                         <!--
@@ -559,18 +498,21 @@
                           PlaceholderText：清空输入框时灰字里仍显示当前生效的值 —— 清空不等于归零，设置还留着
                           （SettingNumberRow.Placeholder）。
                         -->
-                        <NumberBox
-                            CornerRadius="{StaticResource EgSearchCornerRadius}"
-                            Grid.Column="1"
-                            AutomationProperties.Name="{x:Bind DisplayLabel}"
-                            HorizontalAlignment="Left"
-                            Maximum="{x:Bind Maximum}"
-                            Minimum="{x:Bind Minimum}"
-                            PlaceholderText="{x:Bind Placeholder, Mode=OneWay}"
-                            SpinButtonPlacementMode="Hidden"
-                            Value="{x:Bind Value, Mode=TwoWay}"
-                            VerticalAlignment="Center"
-                            Width="160" />
+                        <local:WrapRow Grid.Column="1" Spacing="6" RowSpacing="6" VerticalAlignment="Center">
+                            <NumberBox
+                                CornerRadius="{StaticResource EgSearchCornerRadius}"
+                                AutomationProperties.Name="{x:Bind DisplayLabel}"
+                                HorizontalAlignment="Left"
+                                Maximum="{x:Bind Maximum}"
+                                Minimum="{x:Bind Minimum}"
+                                PlaceholderText="{x:Bind Placeholder, Mode=OneWay}"
+                                SpinButtonPlacementMode="Hidden"
+                                Value="{x:Bind Value, Mode=TwoWay}"
+                                VerticalAlignment="Center"
+                                Width="{x:Bind NumberWidth, Mode=OneWay}" MinWidth="0" />
+                            <Button x:Uid="SettingsPage_ResetSize" Content="恢复字号"
+                                Visibility="{x:Bind SizeResetVisibility}" Click="{x:Bind RestoreSize}" VerticalAlignment="Center" />
+                        </local:WrapRow>
                     </Grid>
                 </DataTemplate>
             </local:SettingRowTemplates.Number>
@@ -860,8 +802,7 @@
 
               「默认收起来不要展开」「输入栏要显示当前正在使用的字体」（2026-09-06）：静止时列表收着、
               输入栏里是当前字体；点进框里清空成搜索（整张名单都在），选中一个就收起并把新字体放回
-              输入栏，走开没挑也收回（LostFocus → CloseList，它自己会看焦点是不是落进了名单 ——
-              点名单那一行是先夺焦点后选中，收早了那一行就再也点不中了）。
+              输入栏；离开整组才收起，避免在名单接收焦点时提前关闭。
             -->
             <local:SettingRowTemplates.Font>
                 <DataTemplate x:DataType="vm:SettingFontRow">
@@ -871,21 +812,20 @@
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2" VerticalAlignment="Top">
-                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                             <TextBlock
                                 Style="{StaticResource EgSettingNote}"
-                                Text="{x:Bind DisplayNote}"
+                                Text="{x:Bind DisplayNote, Mode=OneWay}"
                                 Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="6">
+                        <StackPanel Grid.Column="1" Spacing="6" LostFocus="OnFontPickerLostFocus" Tag="{x:Bind}">
                             <TextBox
-                                x:Uid="SettingsPage_TextBox3"
+                                x:Uid="SettingsPage_TextBox3" AutomationProperties.Name="{x:Bind DisplayLabel}"
                                 GotFocus="{x:Bind OpenList}"
                                 HorizontalAlignment="Stretch"
-                                LostFocus="{x:Bind CloseList}"
                                 Text="{x:Bind BoxText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <ListView
-                                Height="252"
+                                MaxHeight="252" AutomationProperties.Name="{x:Bind DisplayLabel}"
                                 ItemsSource="{x:Bind Matches}"
                                 SelectedItem="{x:Bind Selected, Mode=TwoWay}"
                                 SelectionMode="Single"
@@ -932,7 +872,7 @@
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                             <TextBlock
                                 Style="{StaticResource EgSettingNote}"
                                 Text="{x:Bind DisplayNote, Mode=OneWay}"
@@ -962,6 +902,8 @@
                                              呈现层把边距和滚动条去掉，不然四周一大圈白。 -->
                                         <Flyout.FlyoutPresenterStyle>
                                             <Style TargetType="FlyoutPresenter">
+                                                <!-- 窄窗中弹层可贴顶，整个表面需避开设置窗口的关闭按钮。 -->
+                                                <Setter Property="Margin" Value="0,32,0,0" />
                                                 <Setter Property="Padding" Value="0" />
                                                 <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
                                                 <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
@@ -1433,7 +1375,7 @@
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" />
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
                             <TextBlock
                                 IsTextSelectionEnabled="True"
                                 Style="{StaticResource EgDataStyle}"
@@ -1442,7 +1384,7 @@
                                 Visibility="{x:Bind ValueVisibility, Mode=OneWay}" />
                             <TextBlock
                                 Style="{StaticResource EgSettingNote}"
-                                Text="{x:Bind DisplayNote}"
+                                Text="{x:Bind DisplayNote, Mode=OneWay}"
                                 Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
                         </StackPanel>
                         <Button
@@ -1637,7 +1579,7 @@
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="vm:SettingsCategoryGroup">
                                 <Grid Margin="4,12,4,4">
-                                    <TextBlock Text="{x:Bind DisplayName}" Margin="12,4,0,4"
+                                    <TextBlock Text="{x:Bind DisplayName}" Margin="12,4,0,4" TextWrapping="Wrap"
                                         Style="{StaticResource EgSettingsGroupHeader}"
                                         AutomationProperties.HeadingLevel="Level2"
                                         Visibility="{x:Bind CollapsedHeaderVisibility}" />
@@ -1648,14 +1590,14 @@
                                         Style="{StaticResource SettingsGroupToggle}"
                                         Visibility="{x:Bind CollapsibleHeaderVisibility}"
                                         AutomationProperties.Name="{x:Bind DisplayName}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                             <TextBlock Text="{x:Bind DisplayName}" Style="{StaticResource EgSettingsGroupHeader}" TextWrapping="Wrap" />
-                                            <FontIcon
+                                            <FontIcon Grid.Column="1"
                                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                                 FontSize="{StaticResource EgCaptionFontSize}"
                                                 Glyph="{x:Bind ChevronGlyph, Mode=OneWay}"
                                                 Foreground="{ThemeResource EgTextDimBrush}" />
-                                        </StackPanel>
+                                        </Grid>
                                     </Button>
                                 </Grid>
                             </DataTemplate>
@@ -1677,14 +1619,14 @@
                             -->
                             <TextBlock
                                 VerticalAlignment="Center"
-                                AutomationProperties.HeadingLevel="Level3"
+                                AutomationProperties.HeadingLevel="Level3" TextWrapping="Wrap"
                                 Foreground="{ThemeResource EgTextDimBrush}"
                                 Style="{StaticResource EgSettingsGroupHeader}"
                                 Text="{x:Bind DisplayLabel}"
                                 Visibility="{x:Bind SectionVisibility}" />
-                            <StackPanel
-                                Orientation="Horizontal"
-                                Spacing="12"
+                            <Grid
+                                ColumnDefinitions="Auto,*"
+                                ColumnSpacing="12"
                                 Visibility="{x:Bind EntryVisibility}">
                                 <!--
                                   图标槽二选一：MoviePilot 这一行走官方图标的白色重绘版（2026-09-18 从 v3 仓库根的
@@ -1707,8 +1649,9 @@
                                         <ContentPresenter Content="MoviePilot" ContentTemplate="{StaticResource EgMoviePilotMarkTemplate}" />
                                     </Viewbox>
                                 </Grid>
-                                <TextBlock Text="{x:Bind DisplayLabel}" VerticalAlignment="Center" Style="{StaticResource EgSettingsNavLabel}" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{x:Bind DisplayLabel}" VerticalAlignment="Center"
+                                    Style="{StaticResource EgSettingsNavLabel}" TextWrapping="Wrap" />
+                            </Grid>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -1793,21 +1736,67 @@
                     </ScrollViewer.Resources>
                     <!-- 右侧 20 DIP 是滚动条的独立槽位；卡片不伸进滚动指示器区域，上下与宿主二级页统一留白 12 DIP。 -->
                     <StackPanel x:Name="SettingsCardsContent" Margin="0,12,20,12">
-                        <StackPanel Spacing="8" Margin="0,0,0,20"
+                        <StackPanel Spacing="4" Margin="4,0,4,18" Visibility="{x:Bind ViewModel.AppearanceHeaderVisibility, Mode=OneWay}">
+                            <TextBlock x:Uid="SettingsPage_AppearanceTitle" x:Name="AppearanceTitle" Text="界面外观"
+                                Style="{StaticResource EgSubpageTitleStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                            <TextBlock x:Uid="SettingsPage_AppearanceGuide" Style="{StaticResource EgSettingNote}"
+                                Text="自定义 Momoka 的颜色和文字。颜色会按对比度调整，Windows 高对比度优先。" />
+                        </StackPanel>
+                        <StackPanel Spacing="10" Margin="0,0,0,16"
                             Visibility="{x:Bind ViewModel.ShortcutSearchVisibility, Mode=OneWay}">
-                            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto">
-                                <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox" PlaceholderText="搜索快捷键名称或按键，如：字幕、Ctrl + ↑"
-                                    AutomationProperties.Name="搜索快捷键" QueryIcon="Find"
+                            <StackPanel Spacing="4" Margin="4,0,4,2">
+                                <TextBlock x:Uid="SettingsPage_ShortcutTitle" Text="快捷键"
+                                    Style="{StaticResource EgSubpageTitleStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                                <TextBlock x:Uid="SettingsPage_ShortcutGuide" Style="{StaticResource EgSettingNote}"
+                                    Text="选中按键框，按下新的快捷键。支持 Ctrl、Alt 和 Shift 组合。" />
+                            </StackPanel>
+                            <Grid>
+                                <AutoSuggestBox x:Uid="SettingsPage_ShortcutSearchBox" x:Name="ShortcutSearchBox"
+                                    Loaded="OnShortcutSearchLoaded" Unloaded="OnShortcutSearchUnloaded"
+                                    PlaceholderText="搜索功能名称或当前按键" MinHeight="36" MinWidth="0"
+                                    CornerRadius="{StaticResource EgSearchCornerRadius}" TextBoxStyle="{StaticResource SettingsSearchTextBox}"
+                                    AutomationProperties.Name="搜索快捷键"
                                     Text="{x:Bind ViewModel.ShortcutSearchQuery, Mode=TwoWay}" />
-                                <Button x:Uid="SettingsPage_ClearShortcutSearchButton" x:Name="ClearShortcutSearchButton" Grid.Column="1" Content="清空搜索"
-                                    Command="{x:Bind ViewModel.ClearShortcutSearchCommand}"
+                                <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgBodyFontSize}" Width="32"
+                                    HorizontalAlignment="Left" Foreground="{ThemeResource EgTextDimBrush}" IsHitTestVisible="False"
+                                    AutomationProperties.AccessibilityView="Raw" />
+                            </Grid>
+                            <ItemsControl x:Name="ShortcutFilters" x:Uid="SettingsPage_ShortcutFilters"
+                                IsTabStop="False" TabFocusNavigation="Once" GettingFocus="OnShortcutFilterGettingFocus"
+                                PreviewKeyDown="OnShortcutFilterKeyDown"
+                                AutomationProperties.Name="快捷键分类" ItemsSource="{x:Bind ViewModel.ShortcutFilters, Mode=OneWay}">
+                                <ItemsControl.Resources>
+                                    <ResourceDictionary Source="ms-appx:///Theme/OptionSelection.xaml" />
+                                </ItemsControl.Resources>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <local:WrapRow Spacing="6" RowSpacing="6" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ShortcutFilterOption">
+                                        <RadioButton GroupName="ShortcutFilter" Style="{StaticResource EgFilterChoiceStyle}"
+                                            Height="Auto" MinHeight="32" Padding="12,4" Content="{x:Bind Label}"
+                                            AutomationProperties.Name="{x:Bind Label}" IsChecked="{x:Bind Checked, Mode=TwoWay}">
+                                            <RadioButton.ContentTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </RadioButton.ContentTemplate>
+                                        </RadioButton>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto" MinHeight="32" Margin="4,0,0,0">
+                                <TextBlock x:Name="ShortcutSearchSummary" Style="{StaticResource EgSettingNote}" VerticalAlignment="Center"
+                                    automation:AutomationProperties.LiveSetting="Polite" Text="{x:Bind ViewModel.ShortcutSearchSummary, Mode=OneWay}" />
+                                <Button x:Uid="SettingsPage_ClearShortcutSearchButton" x:Name="ClearShortcutSearchButton" Grid.Column="1" Content="清空筛选"
+                                    Click="OnClearShortcutFilters" CornerRadius="{StaticResource EgSearchCornerRadius}"
                                     Visibility="{x:Bind ViewModel.ClearShortcutSearchVisibility, Mode=OneWay}" />
                             </Grid>
-                            <TextBlock x:Name="ShortcutSearchSummary" Style="{StaticResource EgSettingNote}"
-                                Text="{x:Bind ViewModel.ShortcutSearchSummary, Mode=OneWay}" />
                         </StackPanel>
                         <ItemsControl x:Name="SettingsSections" ItemsSource="{x:Bind ViewModel.Sections, Mode=OneWay}"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            IsTabStop="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <!--
@@ -1830,18 +1819,18 @@
                                         <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
                                              分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
                                              给设置搜索当索引用。 -->
-                                        <StackPanel Margin="8,0,0,12">
+                                        <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
                                             <TextBlock x:Name="SettingsSectionTitle"
                                                 Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
-                                                AutomationProperties.HeadingLevel="Level2" />
+                                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
                                         </StackPanel>
-                                        <Border
+                                        <Border x:Name="SettingsSectionCard"
                                             Background="{ThemeResource EgSettingsCardBrush}"
                                             BorderBrush="{ThemeResource EgCardStrokeBrush}"
                                             BorderThickness="{StaticResource EgCardBorderThickness}"
                                             CornerRadius="{StaticResource EgCardCornerRadius}"
                                             Padding="6">
-                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}"
+                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
                                                 Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
                                                 ItemTemplateSelector="{StaticResource EgSettingRows}"
                                                 ItemsSource="{x:Bind Rows}">

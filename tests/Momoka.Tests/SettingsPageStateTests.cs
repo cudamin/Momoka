@@ -298,20 +298,18 @@ internal static class SettingsPageStateTests
                 fixture.List(fixture.Invoke(vm, "TrailerCard")!, "Rows").Cast<object>()
                     .Select(item => fixture.Get<string>(item, "Label")));
         });
-        TestHarness.Test("界面卡：选择模式／透明效果在列，色板末格是跟随系统，开机自启已搬进关于「启动」卡（源码接线）", () =>
+        TestHarness.Test("界面卡：颜色、透明、高级和原有偏好保留分区，开机自启仍在关于", () =>
         {
-            // 2026-11-16 用户令「参考上图修改新增设置中的相关功能」「设置中的开机自启移动到关于中」；
-            // 当晚又令「右下角的主题色改为跟随当前系统设置，不要自己自选」，自选主题色那一格撤掉。
-            // 界面卡会创建主题画刷，测试不执行它；这里钉住建卡源码里的行与门控归属，屏上的行由 settings 探针量。
             var source = fixture.ViewModelSource;
             var cardStart = source.IndexOf("private SettingSection InterfaceCard()", StringComparison.Ordinal);
-            var cardEnd = source.IndexOf("private SettingChoiceRow AppearanceModeRow(", cardStart, StringComparison.Ordinal);
+            var cardEnd = source.IndexOf("private SettingToggleRow TransparencyRow(", cardStart, StringComparison.Ordinal);
             Assert.True(cardStart >= 0 && cardEnd > cardStart, "找不到界面卡建卡入口");
             var card = source[cardStart..cardEnd];
-
-            Assert.Contains("AppearanceModeRow(ui)", card);
-            Assert.Contains("TransparencyRow(ui)", card);
-            Assert.Contains("ThemeSwatches(ui)", card);
+            Assert.Contains("_appearance.Mode, TransparencyRow(ui), .. _appearance.Colors", card);
+            Assert.Contains("vm.Sections.Add(vm._appearance!.Advanced)", source);
+            Assert.Contains("vm.Sections.Add(vm.InterfacePreferencesCard())", source);
+            Assert.Contains("Toggle(\"UI 动画\"", card);
+            Assert.DoesNotContain("减少动态效果", card);
             // 2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」：界面卡里这一行只换卡片的排法，
             // 写回设置后当场喊 CardCaption.Apply，不走 ShellPrefs.Apply 那根会让主页重读货架的线。
             Assert.Contains("Choice(\"封面文字对齐\", CardCaptionAlignments,", card);
@@ -323,11 +321,8 @@ internal static class SettingsPageStateTests
             Assert.DoesNotContain("AccentColorRow(ui)", card);
             Assert.DoesNotContain("StartupRow()", card);
 
-            Assert.Contains("(\"深色\", UiThemes.ModeDark)", source);
-            Assert.Contains("(\"浅色\", UiThemes.ModeLight)", source);
-            Assert.Contains("(\"跟随系统\", UiThemes.ModeSystem)", source);
-            Assert.Contains("after: () => ThemeHost.Apply(ui)", source);
-            Assert.Contains("UiThemes.All,", source);
+            Assert.DoesNotContain("ThemeSwatches(ui)", source);
+            Assert.DoesNotContain("UiThemes.All,", source);
             Assert.DoesNotContain("ui.AccentColor", source);
             Assert.Contains("ui.TransparencyEffects = value", source);
 
@@ -398,26 +393,154 @@ internal static class SettingsPageStateTests
             }
             Assert.Equal(0, saves);
         });
-        TestHarness.Test("外观颜色建行：预览不改变活设置及保存文档，完成才写入并清除预览", () =>
+        TestHarness.Test("外观颜色：实际色预览不写配置，取消、默认和完成互斥，旧详情和字幕字段独立", () =>
         {
-            var vm = fixture.NewViewModel();
-            var settings = new FakeSettings();
-            fixture.Attach(vm, settings, fixture.NewLauncher());
-            var row = fixture.Invoke(vm, "AppearanceColorRow", "背景亚克力色调", true, settings.Settings.Ui, null)!;
+            var settings = new AppSettings();
+            var ui = settings.Ui;
+            var saves = 0;
+            var applied = 0;
+            var appearance = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                (Action<UiSettings>)(_ => applied++), (Func<bool>)(() => true));
+            var rows = fixture.List(appearance, "Colors").Cast<object>().ToArray();
+            Assert.True(rows.Select(row => fixture.Get<string>(row, "Label")).SequenceEqual(["强调色", "应用背景色", "主要文字颜色"]));
+            var original = System.Text.Json.JsonSerializer.Serialize(settings);
+            foreach (var row in rows)
+            {
+                var initial = fixture.Get<string>(row, "Color");
+                fixture.Invoke(row, "BeginEdit");
+                fixture.Set(row, "Color", "#123456");
+                Assert.Equal(original, System.Text.Json.JsonSerializer.Serialize(settings));
+                Assert.Equal(0, saves);
+                Assert.Equal(0, applied);
+                Assert.Equal(7, fixture.Get<string>(row, "EffectiveHex").Length);
+                fixture.Invoke(row, "CancelEdit");
+                Assert.Equal(initial, fixture.Get<string>(row, "Color"));
+            }
+            var background = rows[1];
+            fixture.Invoke(background, "BeginEdit");
+            fixture.Set(background, "Color", "#FfFfff");
+            Assert.True(fixture.Get<string>(background, "EffectiveHex") != "#FFFFFF", "深色模式的白底须调整为可读实色");
+            Assert.True((bool)fixture.Invoke(background, "CommitEdit")!);
+            Assert.Equal("#FFFFFF", ui.Appearance.Shared.Background);
+            Assert.Equal(1, saves);
+            Assert.Equal(1, applied);
+            fixture.Invoke(background, "BeginEdit");
+            fixture.Invoke(background, "PreviewDefault");
+            fixture.Invoke(background, "CancelEdit");
+            Assert.Equal("#FFFFFF", ui.Appearance.Shared.Background);
+            Assert.Equal(1, saves);
+            fixture.Invoke(background, "BeginEdit");
+            fixture.Invoke(background, "PreviewDefault");
+            Assert.True((bool)fixture.Invoke(background, "CommitEdit")!);
+            Assert.Equal("", ui.Appearance.Shared.Background);
+            Assert.Equal(2, applied);
+            Assert.Equal(2, saves);
+            Assert.Equal(original, System.Text.Json.JsonSerializer.Serialize(settings));
+        });
+        TestHarness.Test("外观刷新：同档保留拾色草稿，系统换档废弃旧草稿且不能提交到另一档", () =>
+        {
+            var dark = true;
+            var ui = new UiSettings { AppearanceMode = "system", Appearance = new UiAppearance().WithSeparateModes(true) };
+            var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => throw new AssertionException("刷新不能保存")),
+                (Action<UiSettings>)(_ => throw new AssertionException("刷新不能应用")), (Func<bool>)(() => dark));
+            var row = fixture.List(state, "Colors")[0]!;
             fixture.Invoke(row, "BeginEdit");
             fixture.Set(row, "Color", "#123456");
-            Assert.Equal(UiSettings.DefaultBackdropColor, settings.Settings.Ui.BackdropColor);
-            Assert.Equal(0, settings.TrySaveCalls);
-            Assert.False(System.Text.Json.JsonSerializer.Serialize(settings.Settings).Contains("#123456", StringComparison.Ordinal));
-            fixture.Invoke(row, "CommitEdit");
-            Assert.Equal("#123456", settings.Settings.Ui.BackdropColor);
-            Assert.Equal(1, settings.TrySaveCalls);
-            fixture.Invoke(row, "BeginEdit");
-            fixture.Set(row, "Color", "#A1B2C3");
-            fixture.Invoke(row, "CancelEdit");
-            Assert.Equal("#123456", settings.Settings.Ui.BackdropColor);
-            Assert.Equal(1, settings.TrySaveCalls);
+            var actual = fixture.Get<string>(row, "EffectiveHex");
+            fixture.Invoke(state, "Refresh");
+            Assert.True(fixture.Get<bool>(row, "IsEditing"));
+            Assert.Equal("#123456", fixture.Get<string>(row, "Color"));
+            Assert.Equal(actual, fixture.Get<string>(row, "EffectiveHex"));
+            dark = false;
+            fixture.Invoke(state, "Refresh");
+            Assert.False(fixture.Get<bool>(row, "IsEditing"));
+            Assert.False((bool)fixture.Invoke(row, "CommitEdit")!);
+            Assert.Equal(Momoka.Theming.UiThemes.System(false).Colors.Accent.ToRgbHex(), fixture.Get<string>(row, "Color"));
+            Assert.Equal("", ui.Appearance.Light!.Accent);
+            Assert.Equal("", ui.Appearance.Dark!.Accent);
         });
+        TestHarness.Test("外观模式和高级设置：切换档案、字号复位、字体选择、系统切换和恢复当前档", () =>
+        {
+            var settings = new AppSettings();
+            var ui = settings.Ui;
+            var subtitle = settings.Playback.SubtitleFontFamily;
+            var danmaku = settings.Danmaku.FontFamily;
+            var saves = 0;
+            var dark = false;
+            var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => saves++),
+                (Action<UiSettings>)(_ => { }), (Func<bool>)(() => dark));
+            var options = fixture.List(fixture.Get<object>(state, "Mode"), "Swatches").Cast<object>().ToArray();
+            Assert.True(options.Select(option => fixture.Get<string>(option, "Id")).SequenceEqual(["system", "light", "dark"]));
+            var section = fixture.Get<object>(state, "Advanced");
+            Assert.Equal("高级", fixture.Get<string>(section, "DisplayTitle"));
+            Assert.Equal("Visible", fixture.Get<object>(section, "HeadingVisibility").ToString());
+            var rows = fixture.List(section, "Rows").Cast<object>().ToArray();
+            Assert.True(rows.Select(row => fixture.Get<string>(row, "Label")).SequenceEqual(
+                ["分别设置浅色和深色模式", "界面基础字号", "界面字体", "界面字重", "恢复当前外观"]));
+            foreach (var row in rows)
+                Assert.Equal(0d, fixture.Get<double>(fixture.Get<object>(row, "DividerThickness"), "Top"));
+            var size = rows[1];
+            var font = rows[2];
+            var weight = rows[3];
+            fixture.Invoke(state, "FillFonts", FontCatalogue.Empty.Including("Segoe UI").Including(UiAppearanceProfile.DefaultFamily));
+            fixture.Set(options[2], "Checked", true);
+            fixture.Set(options[0], "Checked", false);
+            Assert.Equal(0, saves);
+            fixture.Set(size, "Value", 18d);
+            fixture.Set(font, "Selected", fixture.Invoke(font, "Resolve", "Segoe UI")!);
+            fixture.Set(weight, "Selected", fixture.List(weight, "Choices")[2]!);
+            Assert.Equal(new UiAppearanceProfile { FontSize = 18, FontFamily = "Segoe UI", FontWeight = "semibold" }, ui.Appearance.Shared);
+            Assert.Equal(3, saves);
+            fixture.Set(rows[0], "IsOn", true);
+            fixture.Set(options[1], "Checked", true);
+            Assert.Equal("light", ui.AppearanceMode);
+            Assert.Equal(1, options.Count(option => fixture.Get<bool>(option, "IsCurrent")));
+            fixture.Invoke(size, "RestoreSize");
+            Assert.Equal(14, ui.Appearance.Light!.FontSize);
+            Assert.Equal(18, ui.Appearance.Dark!.FontSize);
+            fixture.Set(size, "Value", double.NaN);
+            fixture.Invoke(size, "RestoreSize");
+            Assert.Equal(14d, fixture.Get<double>(size, "Value"));
+            fixture.Set(rows[0], "IsOn", false);
+            Assert.Equal(18d, fixture.Get<double>(size, "Value"));
+            fixture.Set(rows[0], "IsOn", true);
+            Assert.Equal(14d, fixture.Get<double>(size, "Value"));
+            fixture.Set(options[0], "Checked", true);
+            Assert.Equal("system", ui.AppearanceMode);
+            dark = true;
+            var beforeRefresh = saves;
+            fixture.Invoke(state, "Refresh");
+            Assert.Equal(beforeRefresh, saves);
+            Assert.Equal(18d, fixture.Get<double>(size, "Value"));
+            fixture.Command(rows[4], "RunCommand").Execute(null);
+            Assert.Equal(new UiAppearanceProfile(), ui.Appearance.Dark);
+            Assert.Equal("Segoe UI", ui.Appearance.Light.FontFamily);
+            Assert.Equal("system", ui.AppearanceMode);
+            Assert.Equal(subtitle, settings.Playback.SubtitleFontFamily);
+            Assert.Equal(danmaku, settings.Danmaku.FontFamily);
+            Assert.Equal(18, ui.Appearance.Shared.FontSize);
+        });
+        TestHarness.Test("界面字体：缺失保留名称和回退提示，恢复后重扫不写入，英文显示调色及字体提示", () =>
+            fixture.WithUiLanguage(UiLanguages.English, () =>
+            {
+                var ui = new UiSettings { Appearance = new() { Shared = new() { FontFamily = "Missing UI" } } };
+                var state = fixture.NewRow("AppearanceSettings", ui, (Action)(() => throw new AssertionException("重扫不应保存")),
+                    (Action<UiSettings>)(_ => { }), (Func<bool>)(() => false));
+                var catalogue = FontCatalogue.Empty.Including("Segoe UI");
+                fixture.Invoke(state, "FillFonts", catalogue);
+                var advanced = fixture.Get<object>(state, "Advanced");
+                var rows = fixture.List(advanced, "Rows");
+                Assert.Equal("Advanced", fixture.Get<string>(advanced, "DisplayTitle"));
+                Assert.Contains("fallback", fixture.Get<string>(rows[2]!, "DisplayNote"));
+                Assert.Equal("Missing UI", fixture.Get<string>(rows[2]!, "BoxText"));
+                Assert.Equal("Missing UI", ui.Appearance.Shared.FontFamily);
+                fixture.Invoke(state, "FillFonts", catalogue.Including("Missing UI"));
+                Assert.Contains("Subtitles", fixture.Get<string>(rows[2]!, "DisplayNote"));
+                Assert.Equal("Accent color", fixture.Get<string>(fixture.List(state, "Colors")[0]!, "DisplayLabel"));
+                Assert.Contains("After contrast adjustment: #", fixture.Get<string>(fixture.List(state, "Colors")[1]!, "EffectiveLabel"));
+                Assert.Equal("Base text size", fixture.Get<string>(rows[1]!, "DisplayLabel"));
+                Assert.Equal("Semibold", fixture.Get<string>(fixture.List(rows[3]!, "Choices")[2]!, "DisplayLabel"));
+            }));
         TestHarness.Test("字幕颜色行：旧路径选色与清空仍各提交一次", () =>
         {
             var writes = new List<string>();
@@ -450,8 +573,8 @@ internal static class SettingsPageStateTests
         TestHarness.Test("R-073 缓存 built 分支接上轻量同步，不重读整页（源码接线）", () =>
         {
             Assert.True(fixture.CachedCalls.Contains(SaveStateMethod, StringComparer.Ordinal), "缓存分支必须同步共享保存状态");
-            Assert.True(fixture.CachedCalls.All(name => name is SaveStateMethod or "RefreshAudioDevicesAsync"),
-                "缓存分支只读保存 flag 和既有设备列表，不允许 Reload 或 Save");
+            Assert.True(fixture.CachedCalls.SequenceEqual([SaveStateMethod, "RefreshAudioDevicesAsync", "RefreshWindowsHdrAsync"]),
+                "缓存分支只读保存状态、音频设备和 Windows HDR 状态，不允许 Reload 或 Save");
         });
         TestHarness.Test("R-073 外部 TrySave 失败后重入，真实 VM 提示与重试一起开启", () =>
             CachedSaveTransition(fixture, nextSaveSucceeds: false));
@@ -541,7 +664,10 @@ internal static class SettingsPageStateTests
             var restore = fixture.GetStatic<double>("SettingRow", "CurrentControlColumnWidth");
             var row = fixture.NewRow("SettingFactRow", "行宽", "说明", "值", null, null);
             var vm = fixture.NewViewModel();
-            fixture.List(vm, "Sections").Add(fixture.NewSection(row));
+            var mode = fixture.NewRow("SettingThemeRow", new UiSettings(), (Action)(() => { }));
+            fixture.List(vm, "Sections").Add(fixture.NewSection(row, mode));
+            var modeChanges = new List<string>();
+            ((INotifyPropertyChanged)mode).PropertyChanged += (_, args) => modeChanges.Add(args.PropertyName ?? "");
             var changes = new List<string>();
             ((INotifyPropertyChanged)row).PropertyChanged += (_, args) => changes.Add(args.PropertyName ?? "");
             try
@@ -566,6 +692,17 @@ internal static class SettingsPageStateTests
                 fixture.Invoke(vm, "RefreshControlColumnWidth");
                 Assert.Equal(320d, ColumnWidth(row));
                 Assert.Equal(2, changes.Count(name => name == "ControlColumnWidth"));
+                Assert.Equal(2, modeChanges.Count(name => name == "PreviewColumn"));
+                Assert.False(changes.Contains("PreviewColumn"));
+                foreach (var width in new[] { 579d, 580d, 581d })
+                {
+                    var columnWidth = fixture.InvokeStatic("SettingRow", "ComputeControlColumnWidth", width)!;
+                    fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", columnWidth);
+                    fixture.Invoke(vm, "RefreshControlColumnWidth");
+                    Assert.Equal(width < 580 ? 0 : 1, fixture.Get<int>(mode, "PreviewColumn"));
+                    Assert.Equal(width < 580 ? 1 : 0, fixture.Get<int>(mode, "PreviewRow"));
+                    Assert.Equal(width < 580 ? 2 : 1, fixture.Get<int>(mode, "PreviewSpan"));
+                }
             }
             finally
             {
@@ -1149,7 +1286,7 @@ internal static class SettingsPageStateTests
         {
             foreach (var name in CachedCalls)
             {
-                Assert.True(name is SaveStateMethod or "RefreshAudioDevicesAsync", "不执行其他页面操作");
+                Assert.True(name is SaveStateMethod or "RefreshAudioDevicesAsync" or "RefreshWindowsHdrAsync", "不执行其他页面操作");
                 if (Invoke(vm, name) is Task task) task.GetAwaiter().GetResult();
             }
         }

@@ -107,6 +107,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         ("界面", static vm =>
         {
             vm.Sections.Add(vm.InterfaceCard());
+            vm.Sections.Add(vm._appearance!.Advanced);
+            vm.Sections.Add(vm.InterfacePreferencesCard());
             vm.Sections.Add(vm.DetailAppearanceCard());
             // 2026-11-17 用户令：预告片紧跟详情页外观，说明详情页与封面悬停的播放方式。
             vm.Sections.Add(vm.TrailerCard());
@@ -228,7 +230,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsHosted), nameof(CardsVisibility), nameof(HostedVisibility),
-        nameof(ShortcutSearchVisibility))]
+        nameof(ShortcutSearchVisibility), nameof(AppearanceHeaderVisibility))]
     public partial string SelectedCategory { get; set; } = FirstCardCategory;
 
     /// <summary>左栏与紧凑下拉共用的那一项；<see cref="SelectedCategory"/> 是它的键。</summary>
@@ -362,13 +364,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         CardCategories.Any(card => string.Equals(card.Label, category, StringComparison.Ordinal))
         || string.Equals(category, FnNasAppearanceCategory, StringComparison.Ordinal);
 
-    /// <summary>主题那一行的色板，同样是为了让自检不必去树上找它。</summary>
-    internal SettingThemeRow? Themes { get; private set; }
-
-    /// <summary>
-    /// 「选择模式」那一行。点色板时要把模式跟着拨到深色或跟随系统，下拉本身不重建也得当场换到新选项。
-    /// </summary>
-    private SettingChoiceRow? _appearanceMode;
+    internal SettingThemeRow? Themes => _appearance?.Mode;
+    private AppearanceSettings? _appearance;
+    public Visibility AppearanceHeaderVisibility => Show(SectionForCategory(SelectedEntry?.Label ?? SelectedCategory) == "界面");
+    internal void RefreshAppearance() => _appearance?.Refresh();
 
     /// <summary>
     /// How many row containers the cards would put on the visual tree between them; the self-check
@@ -497,6 +496,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (_disposed) return;
         _administrationLoads.Cancel();
         _active = true;
+        RefreshAppearance();
     }
 
     public override void Cancel()

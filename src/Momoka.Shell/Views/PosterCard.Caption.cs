@@ -13,7 +13,7 @@ public sealed partial class PosterCard
     internal void ApplyCaptionStyles()
     {
         TitleLine.Style = Ink(OnScrim ? "EgOnScrimBodyStyle" : "EgBodyStyle");
-        SubLine.Style = Ink(OnScrim ? "EgOnScrimDataStyle" : Card?.IsUpcoming == true ? "EgCaptionStyle" : "EgDataStyle");
+        InterfaceTypography.ChangeStyle(SubLine, Ink(OnScrim ? "EgOnScrimDataStyle" : Card?.IsUpcoming == true ? "EgCaptionStyle" : "EgDataStyle"));
         VisualStateManager.GoToState(this, CaptionState(OnScrim, Card?.Item.Type), false);
 
         static Style Ink(string key) => (Style)Application.Current.Resources[key];

@@ -422,9 +422,16 @@ internal static class InputControlThemeTests
             Assert.Equal("{ThemeResource EgWindowBrush}", (string?)search.Attribute("Background"));
             Assert.Equal("{x:Bind ViewModel.SettingsSearchQuery, Mode=TwoWay}", (string?)search.Attribute("Text"));
             var shortcuts = Named(page, "ShortcutSearchBox");
-            Assert.Equal("Find", (string?)shortcuts.Attribute("QueryIcon"));
+            Assert.Equal(SearchRadius, (string?)shortcuts.Attribute("CornerRadius"));
+            Assert.Equal("{StaticResource SettingsSearchTextBox}", (string?)shortcuts.Attribute("TextBoxStyle"));
+            Assert.Equal("False", (string?)shortcuts.Parent!.Element(Xaml + "FontIcon")?.Attribute("IsHitTestVisible"));
+            Assert.Equal("OnClearShortcutFilters", (string?)Named(page, "ClearShortcutSearchButton").Attribute("Click"));
             Assert.Equal("{x:Bind ViewModel.ShortcutSearchQuery, Mode=TwoWay}", (string?)shortcuts.Attribute("Text"));
-            Assert.True(shortcuts.Attribute("TextBoxStyle") is null, "快捷键搜索不替换平台文本样式");
+            var filters = Named(page, "ShortcutFilters");
+            Assert.True(filters.Descendants().Any(element => element.Name.LocalName == "WrapRow"));
+            var chip = filters.Descendants(Xaml + "RadioButton").Single();
+            Assert.Equal("{StaticResource EgFilterChoiceStyle}", (string?)chip.Attribute("Style"));
+            Assert.Equal("{x:Bind Checked, Mode=TwoWay}", (string?)chip.Attribute("IsChecked"));
             Assert.True(shortcuts.Attribute("Background") is null, "快捷键搜索不覆盖卡片区背景规则");
         });
         Test("设置圆角：语言下拉与普通输入同档，媒体库选项和设置选项同档", () =>
