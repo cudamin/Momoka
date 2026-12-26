@@ -38,8 +38,8 @@ internal static class FilterValuesTests
             Assert.True(hide >= 0 && hide < apply && apply < open);
             Assert.Contains("!flyout.IsOpen && !row.IsOpen", themes[hide..apply]);
             Assert.Contains("Invoke(button);", probe);
-            foreach (var role in new[] { "AccentSoft", "AccentMuted", "Accent", "Text" })
-                Assert.Contains($"ThemeHost.ToColor(theme.Colors.{role})", themes);
+            Assert.Contains("RequirePanelCheck(options[0], NativePanelContrast);", themes);
+            Assert.DoesNotContain("ThemeHost.ToColor(theme.Colors.AccentSoft)", themes);
             var disabled = themes.IndexOf("transparencyEnabled: false", StringComparison.Ordinal);
             var reopen = themes.IndexOf("await OpenValuesAsync();", disabled, StringComparison.Ordinal);
             Assert.True(disabled > 0 && reopen > disabled && themes.IndexOf("presenter.Background", reopen, StringComparison.Ordinal) > reopen);

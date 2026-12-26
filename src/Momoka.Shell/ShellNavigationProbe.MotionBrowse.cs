@@ -397,10 +397,7 @@ internal sealed partial class ShellNavigationProbe
             var hits = VisualTreeHelper.FindElementsInHostCoordinates(local, _root).ToArray();
             trace.Add(new
             {
-                screenX = target.X,
-                screenY = target.Y,
-                localX = local.X,
-                localY = local.Y,
+                screenX = target.X, screenY = target.Y, localX = local.X, localY = local.Y,
                 scale,
                 bounds = Bounds(wall, _root).ToString(),
                 hits = hits.Select(h => h.GetType().Name).ToArray()
