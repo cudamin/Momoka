@@ -25,6 +25,32 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("OnMediaNoticeActionClick", (string?)media.Attribute("Click"));
             Assert.Equal("{x:Bind MediaViewModel.NoticeActionVisibility, Mode=OneWay}", (string?)media.Attribute("Visibility"));
         });
+        Test("无图季列表：两张资料表按当前字段完成排版后才检查列数和拍屏", () =>
+        {
+            var probe = Source("ShellNavigationProbe.CompactSeasons.cs");
+            var layout = probe.IndexOf("Trace(\"first layout\")", StringComparison.Ordinal);
+            var wait = probe.IndexOf("await UntilAsync(() =>", layout, StringComparison.Ordinal);
+            var check = probe.IndexOf("RequireSubscriptionBodyLayout(page,", layout, StringComparison.Ordinal);
+            var photo = probe.IndexOf("mp-subscription-empty-library-screen.png", StringComparison.Ordinal);
+            var scroll = probe.IndexOf("seasons.StartBringIntoView()", StringComparison.Ordinal);
+            Assert.True(layout > 0 && wait > layout && check > wait && photo > check && scroll > photo);
+            var ready = probe[wait..check];
+            Assert.Contains("FactsArranged(mediaFacts, page.MediaViewModel.Facts)", ready);
+            Assert.Contains("FactsArranged(subscriptionFacts, vm.DetailSummaryFacts)", ready);
+            Assert.Contains("!FactsArranged(subscriptionFacts, outdated)", ready);
+            Assert.DoesNotContain("GetOrCreateElement", probe[layout..photo]);
+            var start = probe.IndexOf("static bool FactsArranged", StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            var helper = probe[start..probe.IndexOf("private static void ValidateCompactEpisode", start, StringComparison.Ordinal)];
+            Assert.Contains("Visibility.Visible", helper);
+            Assert.Contains("expected.Count == 0", helper);
+            Assert.Contains("view.Count != expected.Count", helper);
+            Assert.Contains("Equals(view.GetAt(i), expected[i])", helper);
+            Assert.Contains("table.TryGetElement(i)", helper);
+            Assert.Contains("ActualWidth: > 0, ActualHeight: > 0", helper);
+            Assert.DoesNotContain("GetOrCreateElement", helper);
+            Assert.DoesNotContain("RequireSubscriptionBodyLayout", helper);
+        });
         Test("订阅长货架探针等待末尾滚动和实际回收，再以窄窗新尺寸检查目标", () =>
         {
             var probe = Source("ShellNavigationProbe.MediaDetail.cs");

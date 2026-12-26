@@ -15,6 +15,10 @@ internal static partial class Program
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["probe-partner-fixture", "plex-state" or "jellyfin-latest" or "shaders"])
+            return await RunPartnerFixtureAsync(args[1]);
+        if (args is ["--probe-shell", "--probe-section", var section, "--screen=-2"])
+            return await RunPartnerChildAsync(section);
         if (args.Length > 0) return AnonymousSelfCheckHost.Run(args);
         var root = Path.GetFullPath(Environment.CurrentDirectory);
         Ensure(File.Exists(Path.Combine(root, "Momoka.sln")), "Run from the current worktree root");
@@ -43,6 +47,7 @@ internal static partial class Program
         RegisterInspectOwnership();
         RegisterVerificationReads();
         RegisterPlacementRead();
+        RegisterProbePartner();
         RegisterCommandReads();
         RegisterProbeLifetimes();
         RegisterCompositionFinalizer();

@@ -7,6 +7,38 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 双屏并行开发探针
+
+- 来源为 `codex/dual-probe-2277`（工作树 `dual2277/Momoka`）。日常双屏检查由 `tools/probe-gate.ps1 -DualScreen` 一次排队，主屏负责系统输入和实拍，父进程核实同构建的副屏进程后才允许开窗，共用一次桌面独占。副屏限匿名渲染，窗口调整和取图时复核不抢前台、不挡主屏。缺少第二块屏幕、分区不支持、跨屏遮挡或无重叠都报失败。保留单屏入口，双屏回执不能用作单屏基线。
+- 在 `879210c0` 加本次改动的 Release x64 验证件上，主屏 2560×1440，右侧竖屏 1080×1920。实际运行 `tools/test-dual-screen.ps1 -Exe <本树验证件>`，Plex 和 Jellyfin 共 2/2，首帧就绪后重叠 4460 ms，主屏实拍 20 张、副屏渲染 4 张。加 `-Profile accounts` 后五个分区共 28/28，重叠 29872 ms，主屏实拍 75 张、副屏渲染 24 张。`tools/probe-gate.ps1 -DualScreen -Section plex-state,shaders -CopyScreenshots -Exe <本树验证件>` 共 3/3，重叠 11074 ms。三次均为独立 PID、两块不同显示器，双方退出码 0。核对画面及分区、报告摘要，`tools/check-report-credentials.py --file` 检查 12 份 JSON 无可疑值。实测不覆盖播放、性能或其他分区。
+- `dotnet build` 的带探针和精简构建均为 0 警告、0 错误。四种无效配对实跑均非零退出且未创建新目录。双进程回归先复现副屏退出阻塞与重复释放异常，调整管道缓冲和回收后通过。修正 PowerShell 控制台与无窗口程序的错误流编码不一致后，Windows PowerShell 5.1 和 PowerShell 7 的 `tools/test-probe-isolation.ps1 -SkipBuild` 各通过 14 项。`tools/probe-gate.ps1 -Mode selftest` 通过 89 个路径，`tools/test-probe-queue.ps1` 通过。分区结果仅用于开发验证，未发布产品。
+- 同步本地主线 `44daf3a4` 后重编，0 警告、0 错误。运行受影响的 `Momoka.Tests` 七组 124/124，`Momoka.PageContractTests` 598/598，`Momoka.ProbeFinalizationTests` 147/147（874 个断言），`Momoka.ArchitectureTests` 17/17。改动文件的 `dotnet format whitespace --verify-no-changes` 通过。
+- 主树本地证据在 `artifacts/dual2277/`，`default/`、`accounts/`、`shaders/` 各保留 `summary.json`、两份检查清单和原图，`logs/` 保留构建与回归记录。早期桌面等待超时及会话中断的尝试未计入结果。
+
+# 2026-12-26 MoviePilot 综合筛选（第 321 批）
+
+- 来源树 `ee78/Momoka`，分支 `codex/moviepilot-resource-facets-ee78`，基线 `879210c0`，代码 `e78ed2e7`。分支末次提交 `256b0655` 经 `44daf3a4` 合入本地 master，未推送，未销账。分支和两棵临时工作树均已清理。
+- 合并时保留主线 `294c8776` 的五处验收文件改动。在检出 `44daf3a4` 的隔离工作树构建 Release x64 Shell、Core 和四个测试项目，零警告零错误。按下列三组入口复跑资源浏览 398/398、相关主测试 322/322、架构 17/17，另跑 `Momoka.PageContractTests` 598/598，均无失败或跳过。命令和结果见主树 `artifacts/architecture-ee78/merge/`。合并后未重跑实窗或重新发布。
+- 以下为合并前的分支验证。日志和对照数据归档在主树 `artifacts/architecture-ee78/branch/architecture-ee78/`，实窗报告另列。
+- 资源浏览页原先自行判断每条资源能补充哪些候选，Core 另算结果。现在 `MoviePilotResourceFilter` 统一维护九组匹配、候选和选择比较。只差一组就只补该组，差两组及以上不补，已选项仍可撤销。界面保留选项对象、分组和通知。未改 XAML、站点请求、下载或播放流程。
+- 重构前先补续页保留单集、旧回包回退和跨组联动两例，资源浏览 397/397。重构后补候选大小写去重、排序与原始资源身份一例。Release x64 Shell、Core 和三个测试项目均零警告零错误。用 `dotnet run --project tests/<项目名> -c Release --no-build --no-restore --` 执行下列检查，均无失败、跳过。
+  - `Momoka.ResourceBrowserTests` 传本树根目录，397/397，见 `before-browser.log` 和 `final-browser.log`。
+  - `Momoka.Tests` 传 `--group MoviePilotResourceOptionsTests MoviePilotEpisodePatternTests MoviePilotAuditTests MoviePilotVersionQueryTests MoviePilotTests MoviePilotSearchSitesTests MoviePilotAiRecommendTests DevelopmentStructureTests`，322/322，见 `final-groups.log`。排序用例随 MoviePilotAuditTests 注册。
+  - `Momoka.ArchitectureTests` 传本树 `tools/regression-suites.json` 指定的 Release x64 Shell 程序集，17/17，见 `architecture.log`。
+- 用 `pwsh -NoProfile -File ./artifacts/architecture-ee78/comparison/Check.ps1` 对照重构前后的资源浏览状态。固定种子 61048，2048 组匿名输入，含 90 组空列表和 128 组九项均多选。逐组核对初始、恢复、续页、撤销和清空后的结果、候选、选中值与计数。10240 份快照差异为 0，见 `comparison/before.log`、`comparison/after.log` 和同名 JSONL。
+- 用 `pwsh -NoProfile -File ./artifacts/architecture-ee78/legacy/Run.ps1` 对照公开的 `Matches` 和 `Apply`。64 条匿名资源、7200 组条件，含旧单选与多选并用、季号与季集原文回退、五种排序的两个方向。新旧匹配结果与顺序相同，均返回原资源对象，见 `legacy/comparison.log`。
+- `tools/probe-gate.ps1 -Section moviepilot-resources -Exe <本树带探针的 Release x64 Momoka.exe> -CopyScreenshots -WaitSeconds 900 -Strict` 在主屏通过 8/8。核对 360、600、1040 宽的综合筛选截图，S01E20 和 S01E01 同时勾选，焦点在 S01E01。分区、回执和截图见主树 `artifacts/architecture-ee78/branch/probes/20261226-124401-moviepilot-resources-f5a49f6c/`。首次排队 600 秒超时，第二次排队会话中断，两次均无运行回执。依次见 `probe.log`、`probe-retry.log`、`probe-final.log`。
+- 四个 C# 文件格式复查通过，重复检查为 36 段、0.21%。`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 资源综合筛选` 生成独立桌面快捷方式，回读目标为来源树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录。体验版独立校验通过，见 `verify-preview.log` 和 `shortcut.json`。合并后已移除分支快捷方式。未带 libmpv，未连接真实服务器、下载或起播。
+
+# 2026-12-26 快捷键冲突确认（第 320 批）
+
+- 来源树 `de21/Momoka`，分支 `codex/shortcut-conflict-de21`，基线 `5282e0eb`，代码 `cbf1f42c`。同步动效和资源搜索批次后，`c3c0b3b0` 已合入本地 master（`9deadcca`），未推送，未销账。临时分支和来源工作树已清理。
+- 快捷键目录按弹窗中双方的生效键复核，在最新绑定上交换。设置页负责弹窗、页面与行有效性、提示、保存和刷新。移除直接替换开关，按键分组、默认键和存档格式不变。
+- 证据归档于主树 `artifacts/shortcut-conflict-de21/branch/`，以下路径相对于该目录。重构前设置适用性 48/48，含确认期间占用者换人和无关改键两例。增加解绑提示核对后，设置适用性 49/49、搜索 24/24、快捷键 61/61、其他相关主测 420/420。合并前 Release x64 Shell 与主测试零警告零错误。合并后核对 Git 树一致，在相同代码的隔离工作树复跑上述四组均通过，见 `shortcut-conflict/premerge/`、`shortcut-conflict/aftermerge/`。架构 17/17、设置生命周期 66/66、搜索导航 29/29，见 `regressions/20261226-032112361-9367205a908442faaade76707e5df52c/summary.json`。
+- 用基线版快捷键目录和原设置页复核条件对照本次代码。155 个动作的 24,025 个默认键组合中有 23,105 次冲突。对每次冲突再模拟 4 次确认期间改键，共 92,420 次，拒绝 46,513 次、允许 45,907 次。另用固定种子 20261226 对照 30,000 份自定义映射，含空键、重复键、跨组共键以及无效键值，出现 25,862 次冲突。新旧结果 0 差异，见 `shortcut-conflict/comparison.log` 和 `shortcut-conflict/comparison-custom.log`。
+- 四个 C# 文件格式、脚本、文档和规则自测通过。重复检查首次未找到 jscpd，缩短本进程 PATH 后按原版本复跑通过，36 段、0.21%。分支「快捷键冲突确认」独立桌面快捷方式回读目标为来源树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录。体验版独立校验通过，省略 libmpv，未起播或连接真实服务器。合并后已移除分支临时快捷方式，未改主树快捷方式。
+- 冲突确认以设置页夹具和快捷键目录对照验证。附加的 `shortcuts` 实窗检查分别等待 180、600、1800 秒，均因前序探针占用而排队超时，未启动宿主，无实窗报告或截图。见 `shortcut-conflict/` 下的 `probe.log`、`probe-retry.log`、`probe-final.log`。宽窄窗搜索、改绑和命令探针留待统一验收。
+
 # 2026-12-26 MoviePilot 资源搜索、剧集勾选与主页换序（第 319 批）
 
 - 2f63 工作树分支 `codex/ui-polish-2f63` 的已验部分经 `e2487754` 合入本地 master，保留主线订阅统计。原提交 `6641ee03` 和 `4becd221` 的等价内容分别保留在 `6f396765` 和 `0de5c2e7`。后续 `ab3dcfad` 修复主页换序后的重复行和错绑，验收调整到 `dacfe103`。匿名同条件对照中，760 宽剧集整理首行的勾选框从上偏 41.5 像素变为下偏 0.5 像素。详见[待交付批次](docs/待交付批次.md)。

@@ -235,8 +235,38 @@ public static class ShortcutCatalog
         return null;
     }
 
-    /// <summary>一次重绑的结果：要么成功（<see cref="Bindings"/> 是新的一份），要么被占用（<see cref="Conflict"/> 是占用者的 Id、绑定原封不动）。</summary>
-    public readonly record struct RebindResult(IReadOnlyDictionary<string, string> Bindings, string? Conflict, bool Replaced = false);
+    /// <summary>冲突时保留原绑定，只有确认弹窗中展示的那一对按键才能交换。</summary>
+    public readonly record struct RebindResult(IReadOnlyDictionary<string, string> Bindings, ShortcutConflict? Conflict);
+
+    public sealed class ShortcutConflict
+    {
+        private readonly ShortcutAction _action;
+        public ShortcutAction Occupant { get; }
+        public KeyStroke Requested { get; }
+        public KeyStroke Previous { get; }
+
+        internal ShortcutConflict(ShortcutAction action, ShortcutAction occupant, KeyStroke requested, KeyStroke previous)
+        {
+            _action = action;
+            Occupant = occupant;
+            Requested = requested;
+            Previous = previous;
+        }
+
+        /// <summary>任一方的有效键已变就返回 null。交换基于最新绑定，保留等待期间的其他改动。</summary>
+        public Dictionary<string, string>? Confirm(IReadOnlyDictionary<string, string> current)
+        {
+            var effective = Resolve(current);
+            // Resolve 保证同组内一个键只有一个占用者，跨组共键不影响本次确认。
+            if (effective[_action.Id] != Previous || effective[Occupant.Id] != Requested) return null;
+
+            var next = new Dictionary<string, string>(current, StringComparer.Ordinal);
+            SetBinding(next, _action, Requested);
+            if (Previous.IsEmpty) next[Occupant.Id] = "";
+            else SetBinding(next, Occupant, Previous);
+            return next;
+        }
+    }
 
     /// <summary>
     /// 把 <paramref name="id"/> 这个动作绑到 <paramref name="stroke"/> 上。
@@ -247,36 +277,22 @@ public static class ShortcutCatalog
     /// </para>
     /// <para>空键或未知动作原样返回；全部按键（包含 Esc、回车和 Delete）均可绑定。</para>
     /// </summary>
-    public static RebindResult Rebind(IReadOnlyDictionary<string, string> bindings, string id, KeyStroke stroke,
-        bool replaceConflict = false)
+    public static RebindResult Rebind(IReadOnlyDictionary<string, string> bindings, string id, KeyStroke stroke)
     {
         var action = Actions.FirstOrDefault(a => a.Id == id);
         if (action is null || stroke.IsEmpty) return new(bindings, null);
 
         var effective = Resolve(bindings);
-        ShortcutAction? occupant = null;
         foreach (var other in Actions)
         {
             if (other.Id == id || ScopeOf(other.Id) != ScopeOf(id)) continue;
             if (effective[other.Id] == stroke)
-            {
-                occupant = other;
-                break;
-            }
+                return new(bindings, new ShortcutConflict(action, other, stroke, effective[id]));
         }
-
-        if (occupant is not null && !replaceConflict) return new(bindings, occupant.Id);
 
         var next = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
         SetBinding(next, action, stroke);
-        if (occupant is not null)
-        {
-            var previous = effective[action.Id];
-            if (previous.IsEmpty) next[occupant.Id] = "";
-            else SetBinding(next, occupant, previous);
-        }
-
-        return new(next, null, occupant is not null);
+        return new(next, null);
     }
 
     private static void SetBinding(Dictionary<string, string> bindings, ShortcutAction action, KeyStroke stroke)

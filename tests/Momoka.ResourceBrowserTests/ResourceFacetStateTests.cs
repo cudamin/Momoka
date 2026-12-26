@@ -67,6 +67,56 @@ internal static class ResourceFacetStateTests
             Choice(browser.SiteFacet, "Z").Selected = true;
             Assert.Equal("S01,S01E02", Values(browser.SeasonFacet));
         });
+        Test("资源筛选联动：续页保留单集选择，仅缺少季集原文时按季号匹配", () =>
+        {
+            var browser = new MoviePilotResourceBrowserViewModel();
+            var episode = Resource("episode", "A", "Netflix", "FREE", "S01E05", []) with { Seasons = [1] };
+            browser.SetResults([Row(episode)]);
+            var selected = Choice(browser.SeasonFacet, "S01E05");
+            selected.Selected = true;
+
+            browser.AppendResults([
+                Row(episode with { Title = "legacy", SiteName = "B", SeasonEpisode = null }),
+                Row(episode with { Title = "whole", SiteName = "C", SeasonEpisode = "S01" }),
+                Row(episode with { Title = "other", SiteName = "D", SeasonEpisode = "S02", Seasons = [2] })
+            ]);
+
+            Assert.True(ReferenceEquals(selected, Choice(browser.SeasonFacet, "S01E05")) && selected.Selected);
+            Assert.Equal("S02,S01,S01E05", Values(browser.SeasonFacet));
+            Assert.Equal("A,B", Values(browser.SiteFacet));
+            Assert.Equal("episode,legacy", string.Join(',', browser.Rows.Select(row => row.Title)));
+            Choice(browser.SeasonFacet, "S01").Selected = true;
+            selected.Selected = false;
+            Assert.Equal("B,C", Values(browser.SiteFacet));
+            Assert.Equal("legacy,whole", string.Join(',', browser.Rows.Select(row => row.Title)));
+        });
+        Test("资源筛选联动：只差一项的资源补充该项候选，差两项的资源不补充候选", () =>
+        {
+            var browser = new MoviePilotResourceBrowserViewModel();
+            var match = Resource("match", "A", "Netflix", "FREE", "S01", []) with
+            {
+                VideoCodec = "H265",
+                Edition = "WEB-DL",
+                Resolution = "1080p",
+                ReleaseGroup = "G1"
+            };
+            browser.SetResults([
+                Row(match),
+                Row(match with { Title = "one", Resolution = "2160p" }),
+                Row(match with { Title = "two", VideoCodec = "H264", ReleaseGroup = "G2", WebSource = "Disney+" })
+            ]);
+            Choice(browser.SiteFacet, "A").Selected = true;
+            Choice(browser.VideoFacet, "H265").Selected = true;
+            Choice(browser.EditionFacet, "WEB-DL").Selected = true;
+            Choice(browser.ResolutionFacet, "1080p").Selected = true;
+            Choice(browser.GroupFacet, "G1").Selected = true;
+
+            Assert.Equal("match", browser.Rows.Single().Title);
+            Assert.Equal("1080p,2160p", Values(browser.ResolutionFacet));
+            Assert.Equal("H265", Values(browser.VideoFacet));
+            Assert.Equal("G1", Values(browser.GroupFacet));
+            Assert.Equal("Netflix", Values(browser.WebSourceFacet));
+        });
         Test("资源筛选联动：本地关键词和做种等附加条件不改网页九维候选", () =>
         {
             var browser = Browser();
@@ -168,9 +218,11 @@ internal static class ResourceFacetStateTests
             Resource("second", "A", "Disney+", "NORMAL", "S02E03", []),
             Resource("third", "B", "Amazon", "FREE", "S02", ["特效"]),
             Resource("fourth", "Z", "Netflix", "NORMAL", "S01E02", ["中字"])
-        }.Select(resource => new MoviePilotResourceRow(resource, _ => Task.CompletedTask)));
+        }.Select(Row));
         return browser;
     }
+
+    private static MoviePilotResourceRow Row(MoviePilotResource resource) => new(resource, _ => Task.CompletedTask);
 
     private static MoviePilotResource Resource(string title, string site, string source, string promotion,
         string season, string[] labels) => new()

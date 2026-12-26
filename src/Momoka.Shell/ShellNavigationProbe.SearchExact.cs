@@ -61,25 +61,41 @@ internal sealed partial class ShellNavigationProbe
                         var point = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
                         return VisualTreeHelper.FindElementsInHostCoordinates(point, _root).Contains(button);
                     }
+                    async Task ResizeForInspectionAsync(int width)
+                    {
+                        ResizeProbeClient(width, 560);
+                        await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 0.5);
+                        // 子项换行可能晚于页宽变化。排版时等待两帧，不按遮挡、命中或省略结果轮询。
+                        var frameWait = WaitForDiagnosticsFrameAsync();
+                        await Task.WhenAll(frameWait, LayoutAsync(page));
+                        RequireIslandMatchesClient();
+                    }
+
                     async Task InspectAsync(string state, int width)
                     {
-                        await LayoutAtClientSizeAsync(page, width, 560);
+                        await ResizeForInspectionAsync(width);
                         var id = $"{locale}-{state}-{width}";
                         var warning = Descendants(panel).OfType<TextBlock>().Single(t => t.Text == panel.ViewModel.RecommendationScopeWarning);
                         var text = Bounds(warning, page);
+                        var results = Bounds(browser, page);
+                        var viewport = list.ScrollView!.ViewportHeight;
                         var buttons = new[] { close, choose, search, request, toggle }.Where(b => b.Visibility == Visibility.Visible).ToList();
                         var visible = buttons.All(b => Bounds(b, page).Left >= 0 && Bounds(b, page).Right <= page.ActualWidth + 1
                             && b.ActualHeight > 0 && (!b.IsEnabled || Hits(b)));
-                        var viewport = list.ScrollView!.ViewportHeight;
                         var fits = visible && heading.ActualWidth >= heading.FontSize * 3 && heading.Text == panel.ViewModel.Heading
                             && ToolTipService.GetToolTip(heading) as string == heading.Text && warning.Visibility == Visibility.Visible
                             && text.Width > 0 && text.Height > 0 && text.Right <= page.ActualWidth + 1 && !warning.IsTextTrimmed
-                            && text.Bottom <= Bounds(browser, page).Top + 1 && (width < 600 || viewport >= MoviePilotResourceBrowserViewModel.CompactCardHeight)
+                            && text.Bottom <= results.Top + 1 && (width < 600 || viewport >= MoviePilotResourceBrowserViewModel.CompactCardHeight)
                             && CheckFirstResourceHeading(list, browser.ViewModel.Rows[0]);
                         var details = string.Join(" ", buttons.Select(b => $"{b.Name}={Bounds(b, page)}"));
-                        await File.AppendAllTextAsync(log, $"{id} fits={fits} hits={visible} heading={Bounds(heading, page)} warning={text} viewport={viewport} {details}\n");
+                        var sample = $"{id} fits={fits} hits={visible} heading={Bounds(heading, page)} warning={text} viewport={viewport} {details} results={results}";
                         await SaveProbeScreenAsync($"search-exact-{id}-screen.png");
-                        if (!fits) failures.Add(id);
+                        var afterText = Bounds(warning, page);
+                        var afterResults = Bounds(browser, page);
+                        var afterViewport = list.ScrollView!.ViewportHeight;
+                        var stable = text.Equals(afterText) && results.Equals(afterResults) && viewport == afterViewport;
+                        await File.AppendAllTextAsync(log, $"{sample} stable={stable} after={afterText}/{afterResults}/{afterViewport}\n");
+                        if (!fits || !stable) failures.Add(id);
                     }
 
                     async Task CheckWrapAsync()
@@ -91,9 +107,7 @@ internal sealed partial class ShellNavigationProbe
                         var index = 0;
                         foreach (var width in new[] { threshold + 1, threshold, threshold - 1, threshold, threshold + 1 })
                         {
-                            await LayoutAtClientSizeAsync(page, width, 560);
-                            await UntilAsync(() => Math.Abs(page.ActualWidth - width) <= 0.5);
-                            await WaitForDiagnosticsFrameAsync();
+                            await ResizeForInspectionAsync(width);
                             var row = Grid.GetRow(actions);
                             var title = Bounds(heading, page);
                             var group = Bounds(actions, page);
