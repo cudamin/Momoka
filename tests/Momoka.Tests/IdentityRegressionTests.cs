@@ -714,11 +714,51 @@ internal static class IdentityRegressionTests
                 "Subviews 请求没有按库根类型查询");
         });
 
-        Case("混合内容：所有库都有类型时目录不额外问 Subviews", async () =>
+        Case("媒体库目录：Emby 有类型的库只补查缺少的 Subviews，并按结果显示合集", async () =>
         {
             using var fixture = new SessionFixture();
             fixture.Transport.Reply = (sent, _) => Task.FromResult(sent.IsViews
-                ? Json("{\"Items\":[{\"Id\":\"movies\",\"Name\":\"电影\",\"Type\":\"CollectionFolder\",\"CollectionType\":\"movies\"}]}")
+                ? Json("""
+                    {"Items":[
+                        {"Id":"movies","Type":"CollectionFolder","CollectionType":"movies","Subviews":["movies"]},
+                        {"Id":"tv","Type":"CollectionFolder","CollectionType":"tvshows"}
+                    ]}
+                    """)
+                : sent.Url.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal)
+                    ? Json("""{"Items":[{"Id":"tv","Type":"CollectionFolder","Subviews":["series","collections"]}]}""")
+                    : Standard(sent));
+            await fixture.Session.RestoreAllAsync(None);
+            fixture.Transport.Sent.Clear();
+
+            var result = await SourceLibraries.LoadAsync(fixture.Session, None);
+
+            Assert.Equal(4, result.Items.Count);
+            Assert.Equal(2, fixture.Transport.Sent.Count);
+            foreach (var source in fixture.Session.Sources)
+            {
+                var request = fixture.Transport.Sent.Single(sent => sent.Url.Host == source.Connection.ApiBase.Host);
+                Assert.Equal("GET", request.Method);
+                Assert.Equal($"/emby/Users/{source.Connection.UserId}/Items", request.Url.AbsolutePath);
+                var query = System.Web.HttpUtility.ParseQueryString(request.Url.Query);
+                Assert.Equal(3, query.Count);
+                Assert.Equal("tv", query["Ids"]);
+                Assert.Equal("CollectionFolder", query["IncludeItemTypes"]);
+                Assert.Equal("Subviews", query["Fields"]);
+
+                var libraries = result.Items.Where(item => item.Source?.Key == source.Key);
+                Assert.True(libraries.Single(item => item.Id == "movies").Subviews is ["movies"]);
+                var tv = libraries.Single(item => item.Id == "tv");
+                Assert.Equal("tvshows", tv.CollectionType);
+                Assert.True(LibraryBrowse.Sections(tv.CollectionType, MediaServerKind.Emby, tv.Subviews)
+                    .Any(entry => entry.Section == LibrarySection.Collections));
+            }
+        });
+
+        Case("媒体库目录：所有库已有 Subviews 时不重复查询", async () =>
+        {
+            using var fixture = new SessionFixture();
+            fixture.Transport.Reply = (sent, _) => Task.FromResult(sent.IsViews
+                ? Json("""{"Items":[{"Id":"movies","Name":"电影","Type":"CollectionFolder","CollectionType":"movies","Subviews":["movies"]}]}""")
                 : Standard(sent));
             await fixture.Session.RestoreAllAsync(None);
             foreach (var source in fixture.Session.Sources) fixture.Session.TakeRestoredViews(source);
@@ -728,7 +768,64 @@ internal static class IdentityRegressionTests
 
             Assert.Equal(2, result.Items.Count);
             Assert.Equal(2, fixture.Transport.Sent.Count(sent => sent.IsViews));
-            Assert.True(fixture.Transport.Sent.All(sent => sent.IsViews), "有类型的库不该额外请求 Subviews");
+            Assert.True(fixture.Transport.Sent.All(sent => sent.IsViews), "已有 Subviews 的库不该重复查询");
+        });
+
+        Case("聚合媒体库：已知类型的 Emby 库按来源一次补齐缺失的 Subviews，已有分区不重读", async () =>
+        {
+            using var fixture = new SessionFixture();
+            await fixture.Session.RestoreAllAsync(None);
+            foreach (var source in fixture.Session.Sources) fixture.Session.TakeRestoredViews(source);
+            fixture.Transport.Sent.Clear();
+            fixture.Transport.Reply = (sent, _) =>
+            {
+                if (sent.IsViews)
+                    return Task.FromResult(sent.Url.Host == "a.invalid" ? Json("""
+                        {"Items":[
+                            {"Id":"movies","Type":"CollectionFolder","CollectionType":"movies"},
+                            {"Id":"tv","Type":"CollectionFolder","CollectionType":"tvshows"},
+                            {"Id":"ready","Type":"CollectionFolder","CollectionType":"movies","Subviews":["movies"]}
+                        ]}
+                        """) : Json("""
+                        {"Items":[{"Id":"tv","Type":"CollectionFolder","CollectionType":"tvshows","Subviews":["series"]}]}
+                        """));
+                if (sent.Url.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
+                    return Task.FromResult(Json("""
+                        {"Items":[
+                            {"Id":"tv","Subviews":["series","collections"]},
+                            {"Id":"movies","Subviews":["movies","series"]}
+                        ]}
+                        """));
+                return Task.FromResult(Standard(sent));
+            };
+
+            var result = await SourceLibraries.LoadAsync(fixture.Session, None);
+
+            Assert.Equal(0, result.FailedSources.Count);
+            Assert.Equal(4, result.Items.Count);
+            Assert.Equal(2, fixture.Transport.Sent.Count(sent => sent.IsViews));
+            var request = fixture.Transport.Sent.Single(sent => !sent.IsViews);
+            Assert.Equal("GET", request.Method);
+            Assert.Equal("a.invalid", request.Url.Host);
+            Assert.True(request.Url.AbsolutePath.EndsWith("/Users/a/Items", StringComparison.Ordinal));
+            var query = Uri.UnescapeDataString(request.Url.Query.TrimStart('?')).Split('&');
+            Assert.True(query.Contains("IncludeItemTypes=CollectionFolder") && query.Contains("Fields=Subviews"));
+            var ids = query.Single(pair => pair.StartsWith("Ids=", StringComparison.Ordinal))[4..].Split(',');
+            Assert.True(ids.Order(StringComparer.Ordinal).SequenceEqual(["movies", "tv"]));
+
+            var movies = result.Items.Single(item => item.Id == "movies");
+            Assert.Equal("movies", movies.CollectionType, "补齐分区不能把已有类型的库重判成混合内容");
+            Assert.True(movies.Subviews?.SequenceEqual(["movies", "series"]) == true);
+            Assert.True(result.Items.Single(item => item.Id == "ready").Subviews?.SequenceEqual(["movies"]) == true);
+            foreach (var profile in new[] { fixture.A, fixture.B })
+            {
+                var tv = result.Items.Single(item => item.Id == "tv" && item.Source?.AccountProfileId == profile.Account.Id);
+                Assert.Equal("tvshows", tv.CollectionType);
+                Assert.True(tv.Subviews?.Contains("series") == true);
+                var sections = LibraryBrowse.Sections(tv.CollectionType, MediaServerKind.Emby, tv.Subviews);
+                Assert.Equal(profile == fixture.A, sections.Any(entry => entry.Section == LibrarySection.Collections),
+                    "相同库编号的合集分区必须按各自来源的 Subviews 显示");
+            }
         });
 
         Case("聚合媒体库：退出来源后不再查询该账号", async () =>

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
@@ -147,17 +146,19 @@ internal static class AniBtResourceLayoutTests
                 Assert.NotNull(button.Attribute("AutomationProperties.Name"));
                 Assert.NotNull(button.Attribute("ToolTipService.ToolTip"));
                 Assert.Equal("FontIcon", button.Elements().Single().Name.LocalName);
-                Assert.Equal("{StaticResource ReleaseActionButtonStyle}", button.Attribute("Style")?.Value);
+                Assert.Equal("{StaticResource EgPanelIconButtonStyle}", button.Attribute("Style")?.Value);
             }
             Assert.Equal("{x:Bind DownloadGlyph, Mode=OneWay}", download.Elements().Single().Attribute("Glyph")?.Value);
             Assert.Equal("{x:Bind DownloadLabel, Mode=OneWay}", download.Attribute("ToolTipService.ToolTip")?.Value);
             Assert.Equal("{x:Bind DownloadAutomationName, Mode=OneWay}", download.Attribute("AutomationProperties.Name")?.Value);
-            var style = xml.Descendants().Single(node => node.Attribute(x + "Key")?.Value == "ReleaseActionButtonStyle");
+            var shared = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Styles.xaml"));
+            var style = shared.Descendants().Single(node => node.Attribute(x + "Key")?.Value == "EgPanelIconButtonStyle");
             string SetterValue(string name) => style.Elements().Single(node => node.Attribute("Property")?.Value == name)
                 .Attribute("Value")!.Value;
-            double Value(string name) => double.Parse(SetterValue(name), CultureInfo.InvariantCulture);
-            Assert.Equal(Value("Width"), Value("Height"));
-            Assert.Equal("{StaticResource EgListRowCornerRadius}", SetterValue("CornerRadius"));
+            Assert.Equal("{StaticResource EgSpace2XL}", SetterValue("Width"));
+            Assert.Equal("{StaticResource EgPickerRowHeight}", SetterValue("Height"));
+            Assert.Equal("0", SetterValue("Padding"));
+            Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", SetterValue("CornerRadius"));
         });
 
         Test("AniBT 删除 RSS、二次文本筛选及四项资源筛选，保留分组列表", () =>
@@ -180,20 +181,26 @@ internal static class AniBtResourceLayoutTests
             var styles = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Styles.xaml"));
             var facet = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotResourceFacetPicker.xaml"))
                 .Descendants().Single(node => node.Attribute(x + "Name")?.Value == "OpenFacet");
-            foreach (var key in new[] { "EgResourceButtonStyle" })
+            Assert.Equal("{StaticResource EgPanelFacetButtonStyle}", (string?)facet.Attribute("Style"));
+            XElement Role(string key) => styles.Descendants().Single(node => node.Attribute(x + "Key")?.Value == key);
+            Assert.Equal("{StaticResource EgPanelToolbarButtonStyle}", (string?)Role("EgResourceButtonStyle").Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgPanelComboBoxStyle}", (string?)Role("EgResourceFilterStyle").Attribute("BasedOn"));
+            foreach (var property in new[] { "BorderThickness", "Background", "BorderBrush" })
             {
-                var style = styles.Descendants().Single(node => node.Attribute(x + "Key")?.Value == key);
-                foreach (var property in new[] { "MinHeight", "Padding", "CornerRadius", "BorderThickness", "Background", "Foreground" })
-                    Assert.Equal(facet.Attribute(property)?.Value, style.Elements().Single(node => node.Attribute("Property")?.Value == property).Attribute("Value")?.Value);
+                string? Setting(string key) => (string?)Role(key).Elements().Single(node => (string?)node.Attribute("Property") == property).Attribute("Value");
+                Assert.Equal(Setting("EgPanelComboBoxStyle"), Setting("EgPanelFacetButtonStyle"));
             }
             var browser = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/AniBtResourceBrowser.xaml"));
-            var action = browser.Descendants().Single(node => node.Attribute(x + "Key")?.Value == "ReleaseActionButtonStyle");
-            Assert.Equal("{StaticResource EgResourceButtonStyle}", action.Attribute("BasedOn")?.Value);
-            var resolution = browser.Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind ResolutionText}");
-            Assert.Equal("{ThemeResource EgInfoBrush}", resolution.Attribute("Foreground")?.Value);
-            Assert.Equal("{ThemeResource EgSurfaceAltBrush}", resolution.Parent!.Attribute("Background")?.Value);
+            foreach (var (field, role) in new[] { ("ResolutionText", "EgPanelResolutionTextStyle"), ("LanguageText", "EgPanelResourceTagTextStyle") })
+            {
+                var value = browser.Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind " + field + "}");
+                Assert.Equal("{StaticResource " + role + "}", value.Attribute("Style")?.Value);
+                Assert.True(value.Attribute("Foreground") is null);
+                Assert.Equal("{StaticResource EgPanelResourceTagStyle}", value.Parent!.Attribute("Style")?.Value);
+                foreach (var property in new[] { "Padding", "CornerRadius", "Background" }) Assert.True(value.Parent.Attribute(property) is null);
+            }
             var size = browser.Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind SizeText}");
-            Assert.Equal("{ThemeResource EgAccentBrush}", size.Attribute("Foreground")?.Value);
+            Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", size.Attribute("Foreground")?.Value);
         });
 
         Test("AniBT 页签沿用搜索来源的分段样式并保留双向切换", () =>

@@ -22,6 +22,16 @@ namespace Microsoft.UI.Xaml
         public Thickness(double value) : this(value, value, value, value) { }
     }
     public sealed class Style;
+    public sealed class Application
+    {
+        public static Application Current { get; } = new();
+        public Dictionary<string, Style> Resources { get; } = new()
+        {
+            ["EgPanelMenuPresenterStyle"] = new(),
+            ["EgPanelMenuItemStyle"] = new(),
+            ["EgPanelSubMenuItemStyle"] = new()
+        };
+    }
     public sealed class XamlRoot;
     public class FrameworkElement
     {
@@ -107,6 +117,7 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public class MenuFlyoutItemBase
     {
+        public Style? Style { get; set; }
         public bool IsEnabled { get; set; } = true;
         // WinUI metadata is null-oblivious here; mirror that signature for verbatim MenuRead.
         [System.Diagnostics.CodeAnalysis.AllowNull]

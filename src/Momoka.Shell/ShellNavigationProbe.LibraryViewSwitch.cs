@@ -48,6 +48,8 @@ internal sealed partial class ShellNavigationProbe
         var failures = new List<string>();
         var readings = new List<object>();
         var scrollTrace = new List<object>();
+        var panelFocus = new List<object>();
+        object? keyboardEntry = null;
         ScrollView? tracedScroll = null;
         ItemsView? tracedWall = null;
         var phase = "首次进入";
@@ -111,28 +113,30 @@ internal sealed partial class ShellNavigationProbe
             phase = "海报转列表";
             await OpenSettingsAsync();
             var panel = page.SettingsPane;
-            panel.SetView(LibraryView.List);
+            SwitchFromCombo(LibraryView.List);
             if (HomeMotion.AnimationsEnabled)
                 await SampleLibraryMotionAsync("整墙切换", wall, () => wall.Opacity);
             await CloseSettingsAsync();
             CheckReading(phase, LibraryView.List);
             await SaveProbeScreenAsync("library-switch-list-screen.png");
+            CheckReading(phase + "拍屏后", LibraryView.List);
 
             phase = "列表快速往返";
             await OpenSettingsAsync();
-            panel.SetView(LibraryView.Poster);
-            panel.SetView(LibraryView.List);
-            panel.SetView(LibraryView.Poster);
+            SwitchFromCombo(LibraryView.Poster);
+            SwitchFromCombo(LibraryView.List);
+            SwitchFromCombo(LibraryView.Poster);
             await CloseSettingsAsync();
             CheckReading(phase, LibraryView.Poster);
             await SaveProbeScreenAsync("library-switch-poster-screen.png");
+            CheckReading(phase + "拍屏后", LibraryView.Poster);
 
             phase = "禁动画往返";
             HomeMotion.ApplyPreference(false);
             foreach (var next in new[] { LibraryView.List, LibraryView.Poster, LibraryView.List, LibraryView.Poster })
             {
                 await OpenSettingsAsync();
-                panel.SetView(next);
+                SwitchFromCombo(next);
                 Require(HomeMotion.CurrentBoard(wall) is null && wall.Opacity == 1 && wall.IsHitTestVisible,
                     "关闭动画后仍启动整墙入场或遮挡输入");
                 await CloseSettingsAsync();
@@ -145,7 +149,7 @@ internal sealed partial class ShellNavigationProbe
 
             phase = "主动移焦";
             await OpenSettingsAsync();
-            panel.SetView(LibraryView.List);
+            SwitchFromCombo(LibraryView.List);
             Invoke(page.SettingsScrim);
             await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
             var other = Get<Button>(page, "SortButton");
@@ -153,9 +157,40 @@ internal sealed partial class ShellNavigationProbe
             await ReadyAsync(page, wall);
             Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), other), "换视图结束后抢走用户已转移的焦点");
             readings.Add(new { phase, focus = other.Name });
+            var fromToolbar = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), other) && other.FocusState == FocusState.Keyboard;
+            Require(fromToolbar, "进入设置前键盘焦点没有留在排序按钮");
             await OpenSettingsAsync();
-            panel.SetView(LibraryView.Poster);
+            // 从工具栏经下拉项返回海报。ItemsView 首次接收焦点会定位当前项，分两步检查进入和移焦。
+            var combo = panel.ViewCombo;
+            combo.IsDropDownOpen = true;
+            var option = combo.Items.OfType<ComboBoxItem>().Single(item => item.Tag is LibraryView.Poster);
+            await UntilAsync(() => combo.IsDropDownOpen && option.IsLoaded && option.ActualHeight > 0);
+            var peer = new ComboBoxItemDataAutomationPeer(option, new ComboBoxAutomationPeer(combo));
+            ((Microsoft.UI.Xaml.Automation.Provider.ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)).Select();
+            combo.IsDropDownOpen = false;
+            await UntilAsync(() => !combo.IsDropDownOpen && view.View == LibraryView.Poster);
             await CloseSettingsAsync();
+            var targetIndex = target + 1;
+            await UntilAsync(() => Visible(target) && Visible(targetIndex));
+            var entry = (ItemContainer)repeater.TryGetElement(target);
+            Require(entry.Focus(FocusState.Keyboard), "设置关闭后不能从工具栏进入首行");
+            await LayoutAsync(wall);
+            await ReadyAsync(page, wall);
+            var entryIndex = repeater.GetElementIndex(entry);
+            Require(entryIndex == target && ReferenceEquals(entry, FocusManager.GetFocusedElement(page.XamlRoot))
+                && entry.FocusState == FocusState.Keyboard && Visible(target) && Visible(targetIndex)
+                && view.Cards[entryIndex].Item.IdentityKey == focused, "从工具栏进入时首行焦点、可见性或卡片身份不符");
+            var active = (ItemContainer)repeater.TryGetElement(targetIndex);
+            Require(active.Focus(FocusState.Keyboard), "设置关闭后不能主动聚焦第二张卡片");
+            await LayoutAsync(wall);
+            await ReadyAsync(page, wall);
+            var currentIndex = repeater.GetElementIndex(active);
+            var focusIndex = FocusManager.GetFocusedElement(page.XamlRoot) is ItemContainer row ? repeater.GetElementIndex(row) : -1;
+            var visible = Visible(targetIndex);
+            keyboardEntry = new { entryIndex, targetIndex, currentIndex, focusIndex, visible, selected = active.IsSelected, fromToolbar };
+            Require(visible && ReferenceEquals(repeater.TryGetElement(targetIndex), active) && targetIndex == currentIndex
+                && currentIndex == focusIndex && active.FocusState == FocusState.Keyboard && active.IsSelected
+                && view.Cards[currentIndex].Item.IdentityKey == selected, "主动进入已选卡片后移焦、错行或选择丢失");
             HomeMotion.ApplyPreference(true);
 
             phase = "显示字段";
@@ -214,6 +249,23 @@ internal sealed partial class ShellNavigationProbe
             bool Visible(int index) => index >= 0 && repeater.TryGetElement(index) is FrameworkElement { IsLoaded: true, ActualHeight: > 0 } row
                 && Y(index) < scroll.ViewportHeight && Y(index) + row.ActualHeight > 0;
 
+            void SwitchFromCombo(LibraryView next)
+            {
+                var clearedWithFocus = 0;
+                void OnClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+                {
+                    if (args.Element is ItemContainer { FocusState: not FocusState.Unfocused }) clearedWithFocus++;
+                }
+                repeater.ElementClearing += OnClearing;
+                try { panel.SetView(next); }
+                finally { repeater.ElementClearing -= OnClearing; }
+                var keptFocus = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), panel.ViewCombo);
+                scrollTrace.Add(new { phase, next = next.ToString(), clearedWithFocus, keptFocus });
+                Require(keptFocus && clearedWithFocus == 0,
+                    $"{phase}切到{next}时选择框失焦或焦点跳到回收行，带焦回收 {clearedWithFocus} 次");
+                CheckPanelFocus("切换后", next);
+            }
+
             async Task OpenSettingsAsync()
             {
                 Invoke(Get<Button>(page, "LibrarySettingsButton"));
@@ -222,9 +274,19 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), page.SettingsPane.ViewCombo));
             }
 
+            void CheckPanelFocus(string point, LibraryView expected)
+            {
+                var current = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
+                var inPanel = ReferenceEquals(current, panel.ViewCombo);
+                panelFocus.Add(new { phase, point, view = view.View.ToString(), current = current?.Name, inPanel });
+                if (!inPanel || view.View != expected)
+                    failures.Add($"{phase}{point}视图或焦点错误，预期 {expected}，实际为 {view.View} {current?.GetType().Name}/{current?.Name}");
+            }
+
             async Task CloseSettingsAsync()
             {
                 await UntilAsync(() => !view.Busy && view.Cards.Count > 0 && HomeMotion.CurrentBoard(wall) is null);
+                if (phase is "海报转列表" or "列表快速往返" or "禁动画往返") CheckPanelFocus("关闭前", view.View);
                 Invoke(page.SettingsScrim);
                 await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
                 await ReadyAsync(page, wall);
@@ -281,7 +343,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(frame);
             HomeMotion.ApplyPreference(preference);
             ResizeInspect(1420, 980);
-            await WritePerformanceEvidenceAsync("library-view-switch.json", new { phase, total, readings, reads, scrollTrace, extraReveals, failures });
+            await WritePerformanceEvidenceAsync("library-view-switch.json", new { phase, total, readings, reads, scrollTrace, panelFocus, keyboardEntry, extraReveals, failures });
         }
 
         void OnWallFocus(object sender, RoutedEventArgs args)

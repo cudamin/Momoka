@@ -14,10 +14,9 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    /// <summary>真实播放页、底栏及队列控件联动；自然结束只由匿名后端发出。</summary>
-    private async Task MusicModesAsync()
+    private async Task<(EmbyItem[] Tracks, MusicVolumeBackend Backend, PlaybackService Playback, MusicPlaybackViewModel Model)>
+        CreateMusicModesAsync(Fixture fixture)
     {
-        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Playback.ReportProgressToServer = false;
         var scope = fixture.Session.Capture();
         var cover = await MusicCoverAsync(3);
@@ -54,8 +53,16 @@ internal sealed partial class ShellNavigationProbe
             () => throw new InvalidOperationException("播放模式探针禁止视频或原生播放"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)),
             audioBackendFactory: () => backend);
-        using var vm = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images,
-            new UiDispatcher(DispatcherQueue.GetForCurrentThread()), fixture.SettingsService);
+        return (tracks, backend, playback, new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images,
+            new UiDispatcher(DispatcherQueue.GetForCurrentThread()), fixture.SettingsService));
+    }
+
+    /// <summary>真实播放页、底栏及队列控件联动；自然结束只由匿名后端发出。</summary>
+    private async Task MusicModesAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var (tracks, backend, playback, model) = await CreateMusicModesAsync(fixture);
+        using var vm = model;
         var bar = new MusicPlayerBar { VerticalAlignment = VerticalAlignment.Bottom };
         bar.Attach(vm);
         var page = new MusicPlayerPage { Visibility = Visibility.Collapsed };
@@ -245,9 +252,7 @@ internal sealed partial class ShellNavigationProbe
                     while (presenter is not FlyoutPresenter && VisualTreeHelper.GetParent(presenter) is FrameworkElement parent)
                         presenter = parent;
                     Require(presenter is FlyoutPresenter, "音量条未挂在原生浮层中");
-                    // 弹窗宿主本身不一定能被 RenderTargetBitmap 捕获，记录其实际呈现的内容。
-                    var content = (FrameworkElement)VisualTreeHelper.GetParent(panel);
-                    await SaveSettledFrameAsync(content, $"music-volume-{name}-render.png");
+                    await CapturePanelAsync(muted: false);
                     RequireSettledGlyph(volumeGlyph, false, name + " 音量端点静音前");
                     RequireSettledGlyph(muteGlyph, false, name + " 面板静音端点前");
                     var label = AutomationProperties.GetName(mute);
@@ -260,7 +265,7 @@ internal sealed partial class ShellNavigationProbe
                         "静音键未同步图形或朗读名称");
                     RequireSettledGlyph(volumeGlyph, true, name + " 音量端点静音后");
                     RequireSettledGlyph(muteGlyph, true, name + " 面板静音端点后");
-                    await SaveSettledFrameAsync(content, $"music-volume-{name}-muted-render.png");
+                    await CapturePanelAsync(muted: true);
                     Invoke(mute);
                     await UntilAsync(() => !vm.Muted && !volumeGlyph.IsAlternate && !muteGlyph.IsAlternate);
                     await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
@@ -268,6 +273,21 @@ internal sealed partial class ShellNavigationProbe
                     RequireSettledGlyph(volumeGlyph, false, name + " 音量端点取消静音后");
                     RequireSettledGlyph(muteGlyph, false, name + " 面板静音端点取消静音后");
                     trace.Add(new { volume = level, surface = name, muteRoundTrip = true });
+
+                    async Task CapturePanelAsync(bool muted)
+                    {
+                        // 原生浮层可拥有独立窗口，普通 RenderTargetBitmap 不能稳定读取其模板父项。
+                        await WaitForDiagnosticsFrameAsync();
+                        var popup = PopupContaining(panel);
+                        bool Current() => popup.Length == 1 && popup[0].IsOpen && button.Flyout.IsOpen && panel.IsLoaded
+                            && panel.ActualWidth > 0 && panel.ActualHeight > 0 && vm.Muted == muted
+                            && muteGlyph.IsAlternate == muted && volumeGlyph.IsAlternate == muted;
+                        Require(Current(), "音量弹层已关闭或静音状态不匹配");
+                        var step = muted ? "-muted" : "";
+                        await SaveProbeScreenAsync($"music-volume-{name}{step}-screen.png", popup);
+                        Require(Current() && ReferenceEquals(PopupContaining(panel).Single(), popup[0]),
+                            "采屏过程中音量弹层已更换或静音状态改变");
+                    }
                 }
                 finally { button.Flyout.Hide(); }
                 await UntilAsync(() => !button.Flyout.IsOpen);

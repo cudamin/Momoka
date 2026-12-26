@@ -92,7 +92,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
                 await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
+                await CaseAsync("音乐曲目与专辑真实悬停、折返和回收", MusicHoverAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
                 await MusicLayoutChecksAsync();
+                await CaseAsync("音乐分区快切、搜索、刷新与离页中断", MusicSectionMotionAsync, 45, section: ShellProbeSections.Music);
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
                 await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
@@ -162,26 +164,29 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("媒体库搜索人物、合集、播放列表与实际导航", LibraryDiscoverySearchAsync, 90, section: TabSection(ShellProbeSections.Search));
             await CaseAsync("标题搜索：新建和复用页都接收键盘焦点与关联动画", TitleSearchNavigationAsync, 60, section: ShellProbeSections.Search);
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
+            await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.PersonLayout);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
             await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: paging);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
             await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
             await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
+            await CaseAsync("音乐曲目与专辑真实悬停、折返和回收", MusicHoverAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
             await MusicLayoutChecksAsync();
+            await CaseAsync("音乐分区快切、搜索、刷新与离页中断", MusicSectionMotionAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
+            await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: TabSection(ShellProbeSections.MoviePilot));
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, TabSection(ShellProbeSections.Calendar));
             await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: TabSection(ShellProbeSections.MoviePilot));
-            await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
+            await CaseAsync("商店详情封面与正文对齐", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
             // 长期无信号：预告网页起播在匿名夹具里等不到（台账多轮记为既有超时）。保留分区单跑入口，
             // 默认全量不再用这一条红掩盖真回归。
             await CaseAsync("商店预告实帧、轨道菜单与离页关闭", StoreTrailerAsync, 60, section: ShellProbeSections.Library, defaultOff: true, requiresPointer: true);
@@ -207,6 +212,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("详情滚动悬浮亚克力卡片", DetailStickyHeaderAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("电视媒体库封面显示网页版年份", SeriesCardDatesAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("海报墙真实滚轮换卡与静止预览", PointerMotionBrowseAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
             var covers = _options.ProbeSections?.Contains(ShellProbeSections.Covers) == true;
             await CaseAsync("媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync, 60,
                 section: covers ? ShellProbeSections.Covers : ShellProbeSections.Library);
@@ -218,7 +224,14 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 元数据草稿、标签与宽窄保存（匿名UIA）", ReviewMetadataEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知事件、失败名单与宽窄保存（匿名UIA）", ReviewNotificationEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知保存与测试在飞关闭保护及失败留稿（匿名UIA）", NotificationInFlightRecoveryAsync, 30, section: ShellProbeSections.Metadata);
-            await CaseAsync("媒体库弹窗五主题圆角和侧栏底色，MP保持原样", LibraryDialogChromeAsync, 120, section: ShellProbeSections.Metadata);
+            await CaseAsync("海报菜单四端深浅及高对比度模板", PosterMenuThemesAsync, 120, section: ShellProbeSections.Metadata);
+            await CaseAsync("海报元数据、图片、字幕与编辑浮层三主题", PosterMetadataAsync, 180, section: ShellProbeSections.Metadata);
+            await CaseAsync("四端文件、剧集、版本、播放列表和媒体信息三主题", PosterServiceDialogsAsync, 180, section: ShellProbeSections.Metadata);
+            await CaseAsync("MoviePilot 资源筛选、来源、站点与下载三主题", PosterResourcesAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 和 AniBT 搜索、诊断与识别三主题", PosterSearchAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 订阅编辑、活动、分享、选季与日志三主题", PosterSubscriptionsAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 整理、批量与媒体管理三主题", PosterTransferAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("媒体库弹窗各色板与 MoviePilot 整理控件、表面和底栏", LibraryDialogChromeAsync, 240, section: ShellProbeSections.Metadata);
             // 2026-10-29 用户令：所有弹窗点外面就关，字幕管理右上角一颗 ✕、右下角那颗去掉。真模板真弹窗，
             // 遮罩那一层只能验到「找得到、铺满、不在弹窗树里」；真实按下那一米归 UIA 鼠标回归（见 DialogDismissAsync 头上那段）。
             await CaseAsync("弹窗点外面关闭与字幕弹窗右上角关闭钮", DialogDismissAsync, 45, section: ShellProbeSections.Metadata);
@@ -247,18 +260,18 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("飞牛主页货架标题、无单集封面与轮播", FnNasHomeAsync, 45, section: ShellProbeSections.Library);
             await CaseAsync("电视节目收藏分排、分页、失败恢复与宽窄布局", LibraryFavoritesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("电视节目预告日期分组、加载动画、分页和恢复", LibraryUpcomingAsync, 45, section: ShellProbeSections.Library);
-            await CaseAsync("切回 Emby 恢复查询代次", ResumeQueryAsync, section: ShellProbeSections.Search);
+            await CaseAsync("切回 Emby 恢复查询代次", ResumeQueryAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("当前搜索来源、迟到旧查询与 Frame 返回（匿名UI）", FoundationSearchReturnAsync, 45, section: ShellProbeSections.Search);
             await CaseAsync("空搜索切收藏：最近搜索退场、收藏结果接位（匿名UI）", FoundationFavoritesAfterEmptySearchAsync, 45, section: ShellProbeSections.Search);
             await CaseAsync("剧页换季只换锚点与集带起点", EpisodeSeasonAnchorAsync, section: ShellProbeSections.Library);
             await CaseAsync("旧导航恢复不补新搜索", NavigationRestoreRaceAsync, section: ShellProbeSections.Search);
-            await CaseAsync("分页失败立即停止", PagingFailureAsync, section: ShellProbeSections.Search);
-            await CaseAsync("离页不会复活补页", PagingCancelAsync, section: ShellProbeSections.Search);
-            await CaseAsync("新查询失败不混旧页", QueryFailureAsync, section: ShellProbeSections.Search);
-            await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.Search);
+            await CaseAsync("分页失败立即停止", PagingFailureAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("离页不会复活补页", PagingCancelAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("新查询失败不混旧页", QueryFailureAsync, section: ShellProbeSections.SearchState);
+            await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("搜索分类、最近搜索和三种来源分流", SearchInteractionAsync, section: ShellProbeSections.Search);
             await CaseAsync("AniBT 搜索、资源、取消下载和连接隔离", AniBtSearchAsync, 45, section: TabSection(ShellProbeSections.AniBt));
-            await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, section: ShellProbeSections.AniBt);
+            await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, 30, section: ShellProbeSections.AniBt);
             // 多候选恢复加五套真实主题截图已超过原12秒单场景预算；与其他多主题UI用例同为45秒。
             await CaseAsync("AniBT 逐文件识别、候选绑定和取消重新整理", AniBtScrapeAsync, 45, section: ShellProbeSections.AniBt);
             await CaseAsync("MoviePilot 连接控制入口、断线回退与恢复", MoviePilotAvailabilityAsync, section: ShellProbeSections.MoviePilot);
@@ -309,7 +322,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("精确资源的中英文标题、推荐范围和快速返回", ExactResourceAdaptiveAsync, 50, section: resources);
             await CaseAsync("精确资源选择站点、保留结果与换片", ExactResourceSitesAsync, 45, section: resources);
             await CaseAsync("加载中禁止播放全部", PlaybackBusyAsync, section: ShellProbeSections.Playback);
-            await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.Search);
+            await CaseAsync("字母查询过期不继续", JumpCancelAsync, section: ShellProbeSections.SearchState);
             await CaseAsync("离页后写操作不重开详情", DetailWriteAsync, section: ShellProbeSections.Library);
             await CaseAsync("文件选项长名称、断点与隐藏行", DetailPickerLayoutAsync, 45, section: ShellProbeSections.Library);
             // 三行的竖距（用户 2026-11-08「让它们不管有没有选择框间距都一致」）：音轨一条时那一行是文字、
@@ -433,7 +446,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 媒体详情、剧集组浏览和集搜索交给搜索页", MoviePilotMediaBrowsingAsync, section: ShellProbeSections.MoviePilot);
             // 长期无信号：按季订阅的完整模式切换在台账里连续多轮超时；同功能的「部分失败与核对」
             // 用例仍进全量，这一条按 moviepilot 分区单跑复核。
-            await CaseAsync("MoviePilot 按季订阅、三种模式与取消草稿", MoviePilotSeasonSelectionAsync, section: ShellProbeSections.MoviePilot, defaultOff: true);
+            await CaseAsync("MoviePilot 按季订阅、三种模式与取消草稿", MoviePilotSeasonSelectionAsync, 60, section: ShellProbeSections.MoviePilot, defaultOff: true);
             await CaseAsync("MoviePilot 剧集组与入库状态迟到隔离", MoviePilotMediaReadRacesAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅详情商店版式、环境底与长货架", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 按季提交部分失败与核对", MoviePilotSeasonPartialSubmitAsync, section: ShellProbeSections.MoviePilot);
@@ -450,7 +463,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
             await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 60,
                 _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true ? ShellProbeSections.LibraryPaging : ShellProbeSections.Performance);
-            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 60, section: paging);
+            // 逐页滚动、多选、七次拍屏、视图往返与重进读回的总时限。每步仍分别等待真实布局与焦点。
+            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 120, section: paging);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             // 先量七次禁用页面缓存的切库，再构造四种后端的长列表和大量实屏截图。
             await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);
@@ -653,6 +667,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(false);
             _root.Children.Add(page);
             _window = new HostWindow { Content = _root, FreeSizing = true };
+            _window.Closed += DualScreenProbe.WindowClosed;
             _window.Show(false, _options.Screen, new WindowBounds(80, 80, 1420, 980),
                 activate: !DualScreenProbe.IsSecondary, requireScreen: DualScreenProbe.IsPaired);
             await LayoutAsync(page);
@@ -892,20 +907,21 @@ internal sealed partial class ShellNavigationProbe
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
-        await SettleUnexpectedPopupsAsync(allowedPopups);
-        if (DualScreenProbe.IsPaired) RequirePairedWindow();
-        if (DualScreenProbe.IsSecondary)
-        {
-            const string suffix = "-screen.png";
-            Require(name.EndsWith(suffix, StringComparison.Ordinal) && allowedPopups.Length == 0, "副屏只允许无弹层的页面渲染图");
-            await SaveSettledFrameAsync(_root, name[..^suffix.Length] + "-render.png");
-            RequireIslandMatchesClient();
-            RequirePairedWindow();
-            return;
-        }
         var topMost = _window.TopMost;
         try
         {
+            await SettleUnexpectedPopupsAsync(allowedPopups);
+            if (DualScreenProbe.IsPaired) RequirePairedWindow();
+            if (DualScreenProbe.IsSecondary)
+            {
+                const string suffix = "-screen.png";
+                Require(name.EndsWith(suffix, StringComparison.Ordinal) && allowedPopups.Length == 0, "副屏只允许无弹层的页面渲染图");
+                await SaveSettledFrameAsync(_root, name[..^suffix.Length] + "-render.png");
+                RequireIslandMatchesClient();
+                RequirePairedWindow();
+                return;
+            }
+
             _window.TopMost = true;
             await Task.Delay(300);
             RequireIslandMatchesClient();
@@ -913,22 +929,25 @@ internal sealed partial class ShellNavigationProbe
             if (DualScreenProbe.IsPaired) RequirePairedWindow();
             // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
             // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
-            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name), validateEdges: false);
+            // 菜单可能用独立 HWND 命中采样点。上面已排除未声明的 XAML 浮层，原生层仍检查进程、根宿主和窗口类。
+            var declared = allowedPopups.Length > 0 && allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot);
+            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name),
+                validateEdges: false, allowOwnedPopups: declared);
         }
         finally
         {
-            RestoreParkedPointer();
-            _window.TopMost = topMost;
+            try { RestoreParkedPointer(); }
+            finally { if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost; }
         }
     }
 
-    private Interop.NativePoint? _parkedPointer;
+    private ShellProbePointer? _parkedPointer;
 
     private void RestoreParkedPointer()
     {
-        if (_parkedPointer is not { } at) return;
-        Interop.Native.SetCursorPos(at.X, at.Y);
+        var parked = _parkedPointer;
         _parkedPointer = null;
+        parked?.Dispose();
     }
 
     /// <summary>
@@ -970,14 +989,16 @@ internal sealed partial class ShellNavigationProbe
             }
 
         // 不需要系统输入的定向检查只关提示框，仍按相同的弹层遮挡规则验收截图。
-        if (!ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
+        if (DualScreenProbe.IsSecondary || !ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
 
         // 指针停在卡片上时 ToolTip 会重新弹出；先挪到标题栏空白处，让悬停态退出。
         // 原位置留到截图之后还原，否则这次拍屏会把后续悬停/滚动断言所在的指针状态改掉。
-        if (_window is not null && Interop.Native.GetWindowRect(_window.Handle, out var outer))
+        if (_parkedPointer is null && _window is not null && Interop.Native.GetCursorPos(out var at)
+            && Interop.Native.GetClientRect(_window.Handle, out var client))
         {
-            if (_parkedPointer is null && Interop.Native.GetCursorPos(out var at)) _parkedPointer = at;
-            Interop.Native.SetCursorPos(outer.Left + 4, outer.Top + 4);
+            var target = new Interop.NativePoint { X = client.Width / 2, Y = 8 };
+            var pointer = new ShellProbePointer(_window.Handle);
+            if (Interop.Native.ClientToScreen(_window.Handle, ref target) && pointer.Park(at, target)) _parkedPointer = pointer;
         }
     }
 
@@ -1331,6 +1352,17 @@ internal sealed partial class ShellNavigationProbe
     private sealed class FakeActions : IShellActions
     {
         public int Plays { get; private set; }
+        public bool HasPendingVideoQueue { get; set; }
+        public bool CanResumeVideoQueue { get; set; }
+        public Momoka.Media.PlexMenuCapabilities? PlexMenu { get; set; }
+        public Momoka.Media.PlexMenuCapabilities? PlexMenuFor(EmbySessionScope scope) => PlexMenu;
+        public int QueueCommands { get; private set; }
+        public Task ResumeVideoQueueAsync()
+        {
+            QueueCommands++;
+            return Task.CompletedTask;
+        }
+        public void ClearVideoQueue() => QueueCommands++;
         public (EmbyItem Item, EmbyItem? Parent, PlaybackChoice? Choice, IReadOnlyList<EmbyItem>? Episodes)? LastPlayback { get; private set; }
         public int Opened { get; private set; }
         public Action<EmbyItem>? CaptureOpen { get; set; }

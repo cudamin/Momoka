@@ -1262,10 +1262,32 @@ internal static class SubscribeSettingsTests
             var names = xaml.Descendants().Select(item => (string?)item.Attribute(x + "Name")).ToHashSet();
             foreach (var name in new[] { "SubscribeSeasons", "PickerEpisodeGroups", "SelectSubscribeSeason", "NormalSubscribeMode", "EpisodeUpgradeMode", "FullSeasonUpgradeMode", "RetrySeasonStates" }) Check.True(names.Contains(name), name);
             Check.True(names.Contains("DismissSeasonPicker"));
-            // 2026-12-05 弹窗表面统一后主键走 EgDialogPrimaryButtonStyle 自己的强调模板，
-            // 弹窗不再局部覆盖 AccentButtonBackground；剩下的主题角色只有季开关的强调色。
-            foreach (var key in new[] { "ToggleSwitchFillOn" })
-                Check.True(xaml.Descendants().Any(item => (string?)item.Attribute(x + "Key") == key && (string?)item.Attribute("ResourceKey") == "EgAccentBrush"));
+            // 季卡和开关共享弹窗主题。系统高对比度下保留原生开关，整张卡不能与开关轨道同色。
+            Check.True(xaml.Descendants().Any(item => (string?)item.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
+            Check.False(xaml.Descendants().Any(item => (string?)item.Attribute(x + "Key") == "AccentButtonBackground"));
+            var controls = XDocument.Parse(Resource("Production.DialogControls.xaml"));
+            var palette = XDocument.Parse(Resource("Production.Palette.xaml"));
+            XElement Theme(XDocument document, string name) => document.Descendants().Single(item => (string?)item.Attribute(x + "Key") == name);
+            var toggle = xaml.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "SelectSubscribeSeason");
+            Check.Equal("ToggleSwitch", toggle.Name.LocalName);
+            Check.True(toggle.Attribute("Style") is null);
+            Check.Equal("{x:Bind Selected, Mode=TwoWay}", (string?)toggle.Attribute("IsOn"));
+            Check.Equal("{x:Bind Editable, Mode=OneWay}", (string?)toggle.Attribute("IsEnabled"));
+            var implicitSwitch = controls.Descendants().Single(item => (string?)item.Attribute("TargetType") == "ToggleSwitch" && item.Attribute(x + "Key") is null);
+            Check.Equal("{StaticResource EgPanelSwitchStyle}", (string?)implicitSwitch.Attribute("BasedOn"));
+            foreach (var layer in new[] { xaml.Root!, controls.Root!, Theme(palette, "HighContrast") })
+                Check.False(layer.Descendants().Any(item => ((string?)item.Attribute(x + "Key"))?.StartsWith("ToggleSwitchFillOn", StringComparison.Ordinal) == true),
+                    "选季开关不得覆盖主调色板或平台高对比度的轨道");
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                var track = Theme(palette, theme).Elements().Single(item => (string?)item.Attribute(x + "Key") == "ToggleSwitchFillOn");
+                Check.Equal("AccentFillColorDefaultBrush", (string?)track.Attribute("ResourceKey"));
+                var card = Theme(controls, theme).Elements().Single(item => (string?)item.Attribute(x + "Key") == "EgPanelAccentSurfaceBrush");
+                Check.Equal("EgAccentMutedBrush", (string?)card.Attribute("ResourceKey"));
+            }
+            var contrast = Theme(controls, "HighContrast");
+            Check.True(contrast.Elements().Any(item => (string?)item.Attribute(x + "Key") == "EgPanelAccentSurfaceBrush"
+                && (string?)item.Attribute("Color") == "{ThemeResource SystemColorWindowColor}"));
             Check.True(xaml.Descendants().Any(item => ((string?)item.Attribute("Text"))?.Contains("AirDateText", StringComparison.Ordinal) == true
                 && (string?)item.Attribute("TextWrapping") == "Wrap"));
             var groups = xaml.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "PickerEpisodeGroups");

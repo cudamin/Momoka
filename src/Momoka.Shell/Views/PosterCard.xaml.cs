@@ -385,6 +385,12 @@ public sealed partial class PosterCard : UserControl
 
         // ItemsRepeater 也会在仍然加载着的容器里换内容；新条目不能继承上一张的悬停、按压或淡入。
         // 预览面板写的是上一张的片名和概要，更不能跟着容器搬过去。
+        if (!card._live && PreviewScrollWatch.IsConnected(card))
+        {
+            // 原容器重新出现在树上时，换卡可能先于 Loaded。
+            card._live = true;
+            card._focus.Attach();
+        }
         card._hover.ResetForCardChange();
         card.ResetMotion();
 
@@ -434,14 +440,13 @@ public sealed partial class PosterCard : UserControl
         // **这一声信不过。** 回收池会对一个仍然画在屏上的容器喊 Unloaded，而 Loaded 从此不再来
         // （2026-09-05 那四张灰卡是它的上半场：在途的那趟靠「继续等着」救回；2026-09-12 这一批是下半场：
         // _live 从此永远 false，之后绑上来的每张卡都发不出请求，屏上是几张标题正常、封面永远灰着的卡）。
-        // 所以「真离树没有」不听它的，按 XamlRoot 现问一遍：还在树上就是幻影，这一声整个不理 —— 对着一张
-        // 看得到的卡放掉图、摘掉监听，它就永远停在灰占位上。真离了树（XamlRoot 没了）才走原来那一套；
-        // 「容器真的换卡了」另有权威的一句，在 OnCardChanged。
-        _live = XamlRoot is not null;
+        // 已经离开视觉树但仍有 XamlRoot 的容器不应再响应滚动。海报所有权则保留到
+        // XamlRoot 消失或 OnCardChanged 确认换卡，避免回收过程中闪回灰色占位。
+        _live = PreviewScrollWatch.IsConnected(this);
         if (_live) return;
 
         EndStateFeedback();
-        Card?.ReleasePoster(this);
+        if (XamlRoot is null) Card?.ReleasePoster(this);
 
         _hover.Detach();
         _focus.Detach();
@@ -562,6 +567,8 @@ public sealed partial class PosterCard : UserControl
     private void ResetMotion()
     {
         _focus.CancelRemoval();
+        // 离场可能在绑定清空时结束。复用同一容器不会再触发 Loaded。
+        _hover.ResumeAfterRemoval();
         ClearHoverVisual();
         Paint();
         // 续播重读可能复用仍有键盘焦点的宿主。换卡不会再触发 GotFocus，按当前焦点恢复操作层。
@@ -625,7 +632,7 @@ public sealed partial class PosterCard : UserControl
         Root.Opacity = 1;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
         CardMotion.TranslateY = 0;
-        if (_live && !_hover.IsAttached && Card is not null) _hover.Attach();
+        _hover.ResumeAfterRemoval();
         ApplyCardMotion(snapOverlay: true);
     }
 
@@ -931,7 +938,11 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private void ClosePreview(bool immediately = false)
     {
-        if (!_previewOpen) return;
+        if (!_previewOpen)
+        {
+            if (immediately) _hover.FinishPreviewExit();
+            return;
+        }
 
         Log.Debug("封面预览", $"收起「{Card?.Title}」：immediate={immediately}");
         _previewOpen = false;
@@ -943,7 +954,7 @@ public sealed partial class PosterCard : UserControl
         ApplyCardMotion(snapOverlay: immediately);
 
         if (_preview is null || _previewHost is null) return;
-        PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
+        PreviewPopup.Close(_previewHost, _preview, immediately, _hover);
     }
 
     /// <summary>

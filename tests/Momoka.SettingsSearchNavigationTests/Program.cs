@@ -49,6 +49,7 @@ internal static class Program
             ("长组合键、录制提示和取消后的按键对辅助技术完整可读", ShortcutStatusAsync),
             ("长按回车或空格只提交一次并退出录键，重新点按才继续录键", ShortcutCaptureRepeatAsync),
             ("英文录键提示和未设置文案随界面语言展示", ShortcutCaptureLanguageAsync),
+            ("录键仅在进入和返回时更新文字动效，焦点失败、重复触发、离树及回填不误报", ShortcutMotionAsync),
             ("Ctrl+F撤销旧搜索位置焦点，保留已选分类", FindPendingAsync),
             ("完成超时退订并记录失败、不聚焦", CompletionTimeoutAsync),
             ("焦点自动滚动不能覆盖搜索位置，完成后解除专属守卫", FocusBringIntoViewAsync),
@@ -263,6 +264,53 @@ internal static class Program
             Check(capture.RaiseKeyDown(key) && capture.IsCapturing);
             Check(capture.RaiseKeyDown(VirtualKey.J) && !capture.IsCapturing && submissions.SequenceEqual([token, "J"]));
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutMotionAsync()
+    {
+        var focused = new ShortcutCaptureBox { Combo = "K" };
+        Check(focused.Focus(FocusState.Keyboard));
+        focused.AcceptFocus = false;
+        Check(focused.RaiseKeyDown(VirtualKey.Enter) && focused.IsCapturing && focused.FocusCalls == 1);
+        Check(focused.Reveals.Count == 1 && focused.Reveals[0].Text == focused.ItemStatus);
+        Check(!focused.RaiseKeyDown(VirtualKey.Space, source: focused.ClearSource));
+        focused.Committed += (_, token) => focused.Combo = token;
+        focused.PressClearButton();
+        Check(!focused.IsCapturing && focused.Reveals.Count == 2 && focused.Combo == "");
+        Check(focused.Reveals[^1].Text == focused.ItemStatus && focused.ItemStatus == focused.DisplayedCombo);
+
+        var capture = new ShortcutCaptureBox { Combo = "K", AcceptFocus = false };
+        capture.PressCaptureBox();
+        Check(!capture.IsCapturing && capture.Reveals.Count == 0);
+        capture.AcceptFocus = true;
+        Check(capture.RaiseKeyDown(VirtualKey.Enter) && capture.FocusState == FocusState.Keyboard);
+        Check(capture.Reveals.Count == 1 && capture.Reveals[0].Text == capture.DisplayedCombo);
+        capture.PressCaptureBox();
+        Check(capture.RaiseKeyDown(VirtualKey.Enter, repeat: true));
+        capture.Combo = "L";
+        Check(capture.Reveals.Count == 1 && capture.DisplayedCombo != "L");
+        capture.RaiseLostFocus();
+        Check(!capture.IsCapturing && capture.DisplayedCombo == "L" && capture.Reveals.Count == 2);
+        capture.PressCaptureBox();
+        Check(capture.FocusState == FocusState.Pointer);
+        Check(capture.RaiseKeyDown(VirtualKey.J)); // 未回填，模拟冲突尚未得到确认。
+        Check(capture.Reveals.Count == 4 && capture.Reveals[^1].Text == "L");
+        capture.Combo = "J";
+        Check(capture.Reveals.Count == 4);
+        capture.Committed += (_, token) => capture.Combo = token;
+        capture.PressCaptureBox();
+        Check(capture.RaiseKeyDown(VirtualKey.Shift));
+        capture.RaiseKeyUp(VirtualKey.Shift);
+        Check(capture.Reveals.Count == 6 && capture.Reveals[^1].Text == capture.Combo && capture.Combo != "J");
+        capture.PressClearButton();
+        Check(capture.Combo == "" && capture.Reveals.Count == 7);
+        capture.PressClearButton();
+        Check(capture.Reveals.Count == 7);
+        capture.PressCaptureBox();
+        capture.RaiseUnload();
+        Check(!capture.IsCapturing && capture.Reveals.Count == 8);
+        Check(capture.Reveals.All(entry => entry.Duration is > 0 and <= 160 && Math.Abs(entry.Distance) <= 5));
         return Task.CompletedTask;
     }
 

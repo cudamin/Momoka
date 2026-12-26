@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 媒体库筛选面板与设置面板里「一个可选项被选中」的统一画法：柔光底 + 强调描边 + 强调色字/勾。
-
-     2026-12-24 用户拍板：四后端筛选选项一律柔光底 + 强调描边，不再有「实心强调色 + 反白字」那一档。
-     同一份字典合进三处作用域（FilterPanel 自身、值浮层的 popup 根、飞牛行内面板），三处的 ToggleButton
-     与 CheckBox 选中态就只能是同一套 —— 以前两处各写一份，一处实心、一处柔光，同一页里两种选中态。
-
-     只接交互态与选中态：静止态由 EgFilterChoiceStyle（胶囊）和平台 CheckBox 模板自己给，字典不重复定义。
-     别名按主题分别解析，避免静态别名把深色亚克力留在高对比度里。 -->
+<!-- 媒体库面板、海报弹窗和资源筛选浮层共用选中态。控件保留原生模板，静止外观由各自角色给出。
+     Popup 有独立的资源作用域，须在内容根合入本字典。高对比度单独解析系统高亮与文字色。 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
+            <StaticResource x:Key="EgPanelAccentTextBrush" ResourceKey="EgAccentBrush" />
             <!-- 胶囊 ToggleButton：悬停/按下抬一档面，选中走柔光底 + 强调边线 + 强调字。 -->
             <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
             <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
@@ -25,9 +20,9 @@
             <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
             <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgPanelAccentTextBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgPanelAccentTextBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
             <!-- 复选框：勾选格也是柔光底 + 强调描边，勾本身用强调色。 -->
             <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="EgAccentSoftBrush" />
             <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
@@ -40,6 +35,8 @@
             <StaticResource x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
+            <!-- 浅色柔光底上的普通强调字只有 3.97 比 1。加深文字，不改变描边、图标与勾选格。 -->
+            <StaticResource x:Key="EgPanelAccentTextBrush" ResourceKey="EgAccentHoverBrush" />
             <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="EgSurfaceHoverBrush" />
             <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="EgSurfaceHoverBrush" />
             <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgAccentSoftBrush" />
@@ -52,9 +49,9 @@
             <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="EgAccentBrush" />
             <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgAccentBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgAccentBrush" />
-            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgAccentBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgPanelAccentTextBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgPanelAccentTextBrush" />
+            <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="EgAccentSoftBrush" />
             <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="EgAccentSoftBrush" />
             <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="EgAccentMutedBrush" />
@@ -68,6 +65,7 @@
         <!-- 高对比度：选中态显式回退到系统 Highlight / HighlightText，不让柔光底映射成窗口底色。
              未选中的各键与复选框继续用平台高对比度默认值。 -->
         <ResourceDictionary x:Key="HighContrast">
+            <StaticResource x:Key="EgPanelAccentTextBrush" ResourceKey="EgTextBrush" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="{ThemeResource SystemColorHighlightColor}" />

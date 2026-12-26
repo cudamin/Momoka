@@ -233,7 +233,7 @@ public sealed partial class LibraryPage
         var commands = ProbeBatchCommands();
         if (commands.Contains(ItemCommand.Play))
         {
-            var play = new MenuFlyoutSubItem { Text = "播放", Icon = new FontIcon { Glyph = "\uE768" } };
+            var play = DialogControls.SubMenu("播放", "\uE768");
             AutomationProperties.SetAutomationId(play, "LibraryBatchPlayback");
             play.Items.Add(Entry(ItemCommand.Play));
             if (commands.Contains(ItemCommand.PlayFromBeginning)) play.Items.Add(Entry(ItemCommand.PlayFromBeginning));
@@ -244,7 +244,8 @@ public sealed partial class LibraryPage
 
         MenuFlyoutItem Entry(ItemCommand command)
         {
-            var item = new MenuFlyoutItem { Text = LibraryBatchMenuText.Label(command), Tag = command, Icon = new FontIcon { Glyph = LibraryBatchMenuText.Glyph(command) } };
+            var item = DialogControls.MenuItem(LibraryBatchMenuText.Label(command), glyph: LibraryBatchMenuText.Glyph(command));
+            item.Tag = command;
             AutomationProperties.SetAutomationId(item, "LibraryBatch" + command);
             item.Click += OnBatchCommand;
             return item;

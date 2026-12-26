@@ -6,6 +6,7 @@
 -->
 <ContentDialog x:Class="Momoka.Shell.Views.FnNasManageEpisodesDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:views="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="管理剧集"
     PrimaryButtonText="确认"
@@ -15,54 +16,53 @@
     Closing="OnClosing">
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">920</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
-    <Grid MinWidth="560" MaxHeight="726" RowSpacing="10">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock x:Name="SeasonTitle" Style="{StaticResource EgSectionTitleStyle}" VerticalAlignment="Center" />
-            <TextBlock x:Name="SeasonTips" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}"
-                VerticalAlignment="Center" Text="修改季/集号后会按新编号重新刮削" />
-        </StackPanel>
-        <Border x:Name="EpisodeTabs" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
-            <StackPanel Orientation="Horizontal">
-                <ToggleButton x:Name="AllTab" Style="{StaticResource EgPageTabStyle}" Content="全部文件" IsChecked="True" Click="OnTabAll" />
-                <ToggleButton x:Name="UnknownTab" Style="{StaticResource EgPageTabStyle}" Content="未知集" Click="OnTabUnknown" Visibility="Collapsed" />
-                <ToggleButton x:Name="VersionsTab" Style="{StaticResource EgPageTabStyle}" Content="多版本" Click="OnTabVersions" Visibility="Collapsed" />
-                <ToggleButton x:Name="MarkedTab" Style="{StaticResource EgPageTabStyle}" Content="待删除" Click="OnTabMarked" />
-            </StackPanel>
-        </Border>
-        <StackPanel x:Name="GroupBar" Grid.Row="2" Orientation="Horizontal" Spacing="6" Visibility="Collapsed" />
-        <InfoBar x:Name="Problem" Grid.Row="3" IsClosable="False" IsOpen="False" Severity="Error" />
-        <ListView x:Name="FileList" Grid.Row="4" MaxHeight="540" SelectionMode="None" Padding="{StaticResource EgScrollBarLane}">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="MinHeight" Value="90" />
-                    <Setter Property="Padding" Value="10,6" />
-                </Style>
-            </ListView.ItemContainerStyle>
-        </ListView>
-        <Border x:Name="ConfirmPanel" Grid.RowSpan="5" Visibility="Collapsed" Padding="20" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
+    <Grid MinWidth="420" MaxHeight="726">
+        <ContentControl x:Name="EditorArea" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False">
+            <Grid RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="SeasonTips" Style="{StaticResource EgPanelHintStyle}" Text="修改季/集号后会按新编号重新刮削" />
+                <Border x:Name="EpisodeTabs" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
+                    <views:WrapRow Spacing="0" RowSpacing="4">
+                        <ToggleButton x:Name="AllTab" Content="全部文件" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="UnknownTab" Content="未知集" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="VersionsTab" Content="多版本" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="MarkedTab" Content="待删除" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                    </views:WrapRow>
+                </Border>
+                <ScrollViewer x:Name="GroupScroll" Grid.Row="2" Visibility="Collapsed" Padding="{StaticResource EgScrollBarLane}">
+                    <views:WrapRow x:Name="GroupBar" Spacing="6" RowSpacing="6" />
+                </ScrollViewer>
+                <InfoBar x:Name="Problem" Grid.Row="3" IsClosable="False" IsOpen="False" Severity="Error" />
+                <ListView x:Name="FileList" Grid.Row="4" MaxHeight="540" SelectionMode="None" Padding="{StaticResource EgScrollBarLane}" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
+                </ListView>
+            </Grid>
+        </ContentControl>
+        <Border x:Name="ConfirmPanel" Visibility="Collapsed"
             Background="{ThemeResource EgSurfaceBrush}">
-            <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="ConfirmTitle" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" />
-                <TextBlock x:Name="ConfirmMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"
-                    Text="「仅移出媒体库」保留服务器磁盘上的文件；「移出并删除文件」会同时删除磁盘文件，此操作无法撤销。" />
-                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                    <Button x:Name="ConfirmCancel" Content="取消" Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnConfirmCancel" />
-                    <Button x:Name="ConfirmRemoveOnly" Content="仅移出媒体库" Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnConfirmRemoveOnly" />
-                    <Button x:Name="ConfirmDelete" Content="移出并删除文件" Style="{StaticResource EgDialogSecondaryButtonStyle}"
-                        Foreground="{ThemeResource EgDangerBrush}" Click="OnConfirmDelete" />
+            <Border Style="{StaticResource EgPanelSurfaceStyle}" Padding="{StaticResource EgPanelPadding}">
+                <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="ConfirmTitle" Style="{StaticResource EgPanelRowHeadingStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ConfirmMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"
+                        Text="「仅移出媒体库」保留服务器磁盘上的文件；「移出并删除文件」会同时删除磁盘文件，此操作无法撤销。" />
+                    <views:WrapRow Spacing="8" RowSpacing="6" HorizontalAlignment="Right">
+                        <Button x:Name="ConfirmCancel" Content="取消" Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnConfirmCancel" />
+                        <Button x:Name="ConfirmRemoveOnly" Content="仅移出媒体库" Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnConfirmRemoveOnly" />
+                        <Button x:Name="ConfirmDelete" Content="移出并删除文件" Style="{StaticResource EgDialogDangerButtonStyle}" Click="OnConfirmDelete" />
+                    </views:WrapRow>
                 </StackPanel>
-            </StackPanel>
+            </Border>
         </Border>
     </Grid>
 </ContentDialog>

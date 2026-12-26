@@ -250,7 +250,7 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private static async Task RequireSelectionCornersAsync(ComboBox combo)
+    private static async Task RequireSelectionCornersAsync(ComboBox combo, Func<Popup, Border, Task>? inspect = null)
     {
         var label = AutomationProperties.GetName(combo);
         combo.ApplyTemplate();
@@ -276,6 +276,7 @@ internal sealed partial class ShellNavigationProbe
             var rowSurface = Descendants(row).OfType<Grid>().First(grid => grid.Name == "LayoutRoot");
             Require(row.CornerRadius == (CornerRadius)resources["ControlCornerRadius"] && rowSurface.CornerRadius == row.CornerRadius,
                 $"{label} 下拉选项未接入小控件圆角");
+            if (inspect is not null) await inspect(popup, surface);
         }
         finally { combo.IsDropDownOpen = false; }
     }

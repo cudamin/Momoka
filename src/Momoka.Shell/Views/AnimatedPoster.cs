@@ -1,12 +1,10 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Shell.Media;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -19,7 +17,6 @@ internal sealed class AnimatedPoster
     private static readonly AnimationSurfaceBudget PreviewSurfaces = new(128L * 1024 * 1024);
     private static readonly SemaphoreSlim DecodeSlots = new(2);
     private static readonly TimeSpan MinimumFrameDelay = TimeSpan.FromMilliseconds(33);
-    private static readonly UISettings SystemSettings = new();
     private readonly Image _image;
     private readonly bool _preview;
     private IDisposable? _heldSurface;
@@ -29,7 +26,7 @@ internal sealed class AnimatedPoster
     private CancellationTokenSource? _playback;
     private bool _inViewport;
     private bool _writing;
-    private bool _watching;
+    private MotionPreferenceWatch? _preferences;
 
     internal AnimatedPoster(Image image, ImageArrivalFade? arrival = null, bool preview = false)
     {
@@ -87,23 +84,17 @@ internal sealed class AnimatedPoster
             if (_root is not null) _root.Changed += OnRootChanged;
         }
 
-        bool visible = root is not null && IsVisible();
-        if (_watching != visible)
+        if (root is null || !IsVisible())
         {
-            _watching = visible;
-            if (visible)
-            {
-                HomeMotion.PreferenceChanged += Refresh;
-                SystemSettings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
-            }
-            else
-            {
-                HomeMotion.PreferenceChanged -= Refresh;
-                SystemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged;
-            }
+            _preferences?.Stop();
+            Stop();
+            return;
         }
 
-        if (!visible || !HomeMotion.AnimationsEnabled)
+        // 只有视口内的动态图需要观察开关，普通静图不分配监听器。
+        var preferences = _preferences ??= new MotionPreferenceWatch(_image, Refresh);
+        preferences.Start();
+        if (!preferences.AnimationsEnabled)
         {
             Stop();
             return;
@@ -124,12 +115,6 @@ internal sealed class AnimatedPoster
             if (element is UIElement { Visibility: Visibility.Collapsed }) return false;
         }
         return true;
-    }
-
-    private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-    {
-        if (_image.DispatcherQueue.HasThreadAccess) Refresh();
-        else _image.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, Refresh);
     }
 
     private async Task PlayAsync(BitmapImage original, CancellationTokenSource playback)
@@ -213,7 +198,7 @@ internal sealed class AnimatedPoster
 
     private bool IsCurrent(CancellationTokenSource playback, ImageSource expected) =>
         ReferenceEquals(_playback, playback) && ReferenceEquals(_image.Source, expected)
-        && _inViewport && HomeMotion.AnimationsEnabled && IsVisible();
+        && _inViewport && _preferences?.AnimationsEnabled == true && IsVisible();
 
     private static void Paint(WriteableBitmap bitmap, AnimatedPngFrame frame)
     {

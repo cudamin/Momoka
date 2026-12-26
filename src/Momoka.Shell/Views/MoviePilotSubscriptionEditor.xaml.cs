@@ -16,9 +16,15 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
     private bool _saved;
     private bool _narrow;
     private bool _syncingPath;
+    private readonly FeedbackMotion _siteChevron;
+    private readonly FeedbackMotion _filterChevron;
+    private int _siteChange;
+    private int _filterChange;
     public MoviePilotSubscriptionEditor()
     {
         InitializeComponent();
+        _siteChevron = new FeedbackMotion(SubscriptionSitesInput);
+        _filterChevron = new FeedbackMotion(FilterGroupsInput);
         // 就地展开的列表没有浮层的轻关闭，点字段和面板之外时收起。
         // 用 handledEventsToo 是因为按钮一类的子控件会先把 PointerPressed 标掉。
         EditorRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnEditorPointerPressed), true);
@@ -54,11 +60,12 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         title.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         title.Children.Add(new FontIcon { Glyph = "\uE9D5" });
         var heading = new StackPanel { Spacing = 4 };
-        heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgSectionTitleStyle"] });
+        heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgDialogTitleStyle"] });
         heading.Children.Add(new TextBlock { Text = subscription.Title, Style = (Style)Application.Current.Resources["EgCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(heading, 1); title.Children.Add(heading);
         var dialog = new ContentDialog
         {
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             XamlRoot = owner.XamlRoot,
             RequestedTheme = owner.ActualTheme,
             Title = title,
@@ -69,16 +76,8 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
             DefaultButton = ContentDialogButton.None
         };
         dialog.Resources["ContentDialogMaxWidth"] = 740d;
-        foreach (var prefix in new[] { "ToggleSwitchFillOn" })
-        {
-            dialog.Resources[prefix] = Application.Current.Resources["EgAccentBrush"];
-            dialog.Resources[prefix + "PointerOver"] = Application.Current.Resources["EgAccentHoverBrush"];
-            dialog.Resources[prefix + "Pressed"] = Application.Current.Resources["EgAccentPressedBrush"];
-        }
-        var removeStyle = new Style(typeof(Button)) { BasedOn = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"] };
-        removeStyle.Setters.Add(new Setter(Control.ForegroundProperty, Application.Current.Resources["EgDangerBrush"]));
-        dialog.SecondaryButtonStyle = removeStyle;
-        var close = new Button { Content = new FontIcon { Glyph = "\uE8BB" }, Style = (Style)Application.Current.Resources["EgIconButtonStyle"] };
+        dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"];
+        var close = new Button { Content = new FontIcon { Glyph = "\uE8BB" }, Style = (Style)Application.Current.Resources["EgPanelCloseButtonStyle"] };
         AutomationProperties.SetAutomationId(close, "DismissSubscriptionEditor"); AutomationProperties.SetName(close, "关闭编辑订阅");
         close.Click += (_, _) => { if (!editor.ViewModel.Working) dialog.Hide(); };
         Grid.SetColumn(close, 2); title.Children.Add(close);
@@ -100,7 +99,18 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
             catch (Exception error) { editor.ViewModel.ReportSave(error); }
             finally { editor.ViewModel.Working = false; deferral.Complete(); }
         };
-        dialog.SecondaryButtonClick += (_, args) => { args.Cancel = true; if (!editor.ViewModel.Working) editor.RemoveConfirmation.Visibility = Visibility.Visible; };
+        dialog.SecondaryButtonClick += (_, args) =>
+        {
+            args.Cancel = true;
+            if (editor.ViewModel.Working) return;
+            editor.RemoveConfirmation.Visibility = Visibility.Visible;
+            // 等确认行排好后，让键盘默认落在保留键上。收起或关闭后不再抢焦点。
+            editor.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (editor.RemoveConfirmation.Visibility == Visibility.Visible && editor.KeepSubscription.IsLoaded && editor.KeepSubscription.IsEnabled)
+                    editor.KeepSubscription.Focus(FocusState.Programmatic);
+            });
+        };
         dialog.Closing += (_, args) => { if (editor.ViewModel.Working) args.Cancel = true; };
         editor.ViewModel.PropertyChanged += (_, args) =>
         {
@@ -152,12 +162,29 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
     }
     private void SyncChoicePanel(bool expanded, RotateTransform rotation, FrameworkElement panel)
     {
+        var sites = panel == SubscriptionSitesPanel;
+        var motion = sites ? _siteChevron : _filterChevron;
+        var from = rotation.Angle;
+        motion.Stop();
         rotation.Angle = expanded ? 180 : 0;
+        var to = rotation.Angle;
+        if (from != to && IsLoaded && HomeMotion.AnimationsEnabled)
+        {
+            // 先写终值，反向只走余下的角度，点得再快也不会等一整段旋转。
+            var board = new Storyboard();
+            var duration = Math.Max(65, (int)(Math.Abs(to - from) / 180 * (expanded ? 160 : 125)));
+            board.AddDouble(rotation, "Angle", from, to, duration);
+            motion.Play(board);
+        }
+
+        var version = sites ? ++_siteChange : ++_filterChange;
         if (!expanded) return;
-        // 等可见性绑定更新后再滚入视野；排队期间已经收起就不滚动。
+        // 等绑定更新后再把列表滚进视野。是否还展开只看当前步骤，不能等装饰箭头转完。
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (rotation.Angle == 180 && panel.IsLoaded)
+            var current = sites ? version == _siteChange && ViewModel.SitesExpanded
+                : version == _filterChange && ViewModel.FilterGroupsExpanded;
+            if (current && panel.IsLoaded && panel.Visibility == Visibility.Visible)
                 panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
         });
     }
@@ -195,7 +222,14 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         }
         finally { _syncingPath = false; }
     }
-    private void OnKeepSubscription(object sender, RoutedEventArgs args) => RemoveConfirmation.Visibility = Visibility.Collapsed;
+    private void OnKeepSubscription(object sender, RoutedEventArgs args)
+    {
+        if (_dialog is not null && DialogControls.TemplatePart(_dialog, "CommandSpace") is Grid footer
+            && DialogControls.TemplatePart(footer, "SecondaryButton") is Button remove)
+            remove.Focus(FocusState.Programmatic);
+        RemoveConfirmation.Visibility = Visibility.Collapsed;
+    }
+
     private async void OnConfirmRemove(object sender, RoutedEventArgs args)
     {
         if (_remove is null || ViewModel.Working) return;

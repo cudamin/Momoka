@@ -234,18 +234,24 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     // 最窄卡内宽 236 - 2×14。与模板的 WrapRow 使用同一换行容差。
     internal const double TagLineWidth = 236 - 2 * 14;
 
-    // 只测规格，不在滚动或换列时逐张测量资源卡。
-    internal static double GridRowHeight(IReadOnlyList<MoviePilotResourceRow> rows, Func<string, bool, double> measure)
+    // 默认行高作下限。大字只增加文字占用，固定内距、行距与站点图标保持原尺寸。
+    internal static double GridRowHeight(IReadOnlyList<MoviePilotResourceRow> rows, Func<string, bool, double> measure,
+        double titleLine = 21, double bodyLine = 18, double captionLine = 16)
     {
-        var height = CompactCardHeight;
+        titleLine = Math.Max(21, titleLine);
+        bodyLine = Math.Max(18, bodyLine);
+        captionLine = Math.Max(16, captionLine);
+        var tagLine = captionLine + 4 + 4;
+        var compact = CompactCardHeight + 2 * (titleLine - 21) + 2 * (captionLine - 16) + Math.Max(0, captionLine - 20);
+        var height = compact;
         foreach (var row in rows)
         {
             // 基础高度含两行标题、一行规格、站点、日期和带操作按钮的底栏。
-            var card = CompactCardHeight;
-            if (row.SeasonEpisodeVisibility == Visibility.Visible) card += 24;
-            if (row.ReleaseTitleVisibility == Visibility.Visible) card += 78;
-            else if (row.TitleMaxLines > 2) card += 42;
-            if (row.DescriptionVisibility == Visibility.Visible) card += 42;
+            var card = compact;
+            if (row.SeasonEpisodeVisibility == Visibility.Visible) card += tagLine;
+            if (row.ReleaseTitleVisibility == Visibility.Visible) card += 6 + 4 * bodyLine;
+            else if (row.TitleMaxLines > 2) card += 2 * titleLine;
+            if (row.DescriptionVisibility == Visibility.Visible) card += 6 + 2 * bodyLine;
             ReadOnlySpan<string> tags = [row.WebSource, row.Edition,
                 row.ResourceTypeVisibility == Visibility.Visible ? row.ResourceType : "", row.Resolution, row.VideoCodec,
                 row.ReleaseGroup, row.EffectVisibility == Visibility.Visible ? row.ResourceEffect : "",
@@ -258,7 +264,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
                 var width = measure(tags[i], plain) + (plain ? 0 : 10);
                 if (used > 0 && used + width > TagLineWidth + WrapLayout.Slack)
                 {
-                    card += 24; // 20 DIP 标签和 4 DIP 行距
+                    card += tagLine;
                     used = 0;
                 }
                 used += width + 4;

@@ -161,9 +161,10 @@ internal sealed partial class ShellNavigationProbe
                 var primary = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
                 // 2026-12-05 弹窗表面统一：主键改由 EgDialogSurfaceStyle 的 EgDialogPrimaryButtonStyle 统一供色
                 // （底色走系统的 AccentButtonBackground*，不再由弹窗局部写 EgAccentBrush）；文字字段仍随主题强调色。
-                Require(title.Foreground is SolidColorBrush titleBrush && titleBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
-                    && episodeText.Foreground is SolidColorBrush episodeBrush && episodeBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
-                    && fileText.Foreground is SolidColorBrush fileBrush && fileBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
+                var previewText = BrushColor(PanelAccentText(PanelThemeTag, selected: false));
+                Require(title.Foreground is SolidColorBrush titleBrush && titleBrush.Color == previewText
+                    && episodeText.Foreground is SolidColorBrush episodeBrush && episodeBrush.Color == previewText
+                    && fileText.Foreground is SolidColorBrush fileBrush && fileBrush.Color == BrushColor(PanelToken<Brush>("EgAccentBrush"))
                     && methodText.Text == row.TransferMethod
                     && ReferenceEquals(primary.Style, Application.Current.Resources["EgDialogPrimaryButtonStyle"]),
                     "AniBT 关键字段没有随当前主题更新或主键没有接统一弹窗按键样式");
@@ -401,14 +402,7 @@ internal sealed partial class ShellNavigationProbe
             var poster = new BitmapImage();
             await poster.SetSourceAsync(imageStream);
             Field(firstAnime, "_artwork", poster);
-            panel.ViewModel.SelectedFormat = "剧场版";
-            Require(panel.ViewModel.VisibleResults.Count == 1 && panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE",
-                "番剧格式筛选没有更新海报网格");
-            panel.ViewModel.SelectedYear = "2026";
-            Require(panel.ViewModel.VisibleResults.Count == 0 && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible,
-                "组合筛选的无结果提示没有显示");
-            panel.ViewModel.SelectedFormat = "全部格式";
-            panel.ViewModel.SelectedYear = "全部年份";
+            await CheckAnimeFiltersAsync(panel);
             Require(panel.ViewModel.VisibleResults.Count == 2 && panel.ViewModel.VisibleResults.SequenceEqual(results)
                 && firstAnime.Description.Contains("7.5", StringComparison.Ordinal),
                 "清除筛选没有恢复海报或评分没有转为十分制");
@@ -561,8 +555,7 @@ internal sealed partial class ShellNavigationProbe
                         && stateButton.Content is FontIcon icon && icon.Glyph == row.DownloadGlyph
                         && AutomationProperties.GetName(stateButton) == row.DownloadAutomationName,
                         "AniBT 下载图标、悬停说明或辅助名称没有跟随状态更新");
-                    Require(stateButton.ActualWidth == 36 && stateButton.ActualHeight == 36,
-                        "AniBT 下载状态变化改变了方钮尺寸");
+                    RequirePanelIcon(stateButton);
                 }
                 await SaveSettledFrameAsync(page, $"anibt-resources-{width}-render.png");
                 await SaveProbeScreenAsync($"anibt-resources-{width}-screen.png");
@@ -574,11 +567,13 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(panel);
                         RequireSegmentedTabs(tabsElement, 1);
                         foreach (var action in releaseRows.SelectMany(release => Descendants(release).OfType<Button>()))
-                            Require(action.Background is SolidColorBrush background
-                                && background.Color == ThemeHost.ToColor(theme.Colors.AccentSoft)
-                                && action.Foreground is SolidColorBrush foreground
-                                && foreground.Color == ThemeHost.ToColor(theme.Colors.Accent),
-                                "AniBT 行尾方钮没有采用当前主题的 MP 资源角色色");
+                        {
+                            RequirePanelIcon(action);
+                            Require(BrushColor(action.Background) == BrushColor(PanelSdkBrush(action, "ButtonBackground"))
+                                && BrushColor(action.Foreground) == BrushColor(PanelSdkBrush(action, "ButtonForeground"))
+                                && BrushColor(action.Background) != BrushColor(action.Foreground),
+                                $"{theme.Id}/{action.Name} 行尾按钮未继承当前主题的次级按钮画刷");
+                        }
                         await SaveProbeScreenAsync($"anibt-resources-{theme.Id}-1040-screen.png");
                     }
                     ThemeHost.Apply(originalTheme);
@@ -729,6 +724,60 @@ internal sealed partial class ShellNavigationProbe
             _window?.Activate();
         }
 
+        async Task CheckAnimeFiltersAsync(AniBtSearchPanel panel)
+        {
+            var format = Get<EgPicker>(panel, "AnimeFormatFilter");
+            var year = Get<EgPicker>(panel, "AnimeYearFilter");
+            var empty = Get<TextBlock>(panel, "NoFilteredResults");
+            var original = HomeMotion.PreferenceEnabled;
+            try
+            {
+                await PickFilterAsync(format, "剧场版");
+                await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 1);
+                Require(panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE", "番剧格式筛选没有更新海报网格");
+                foreach (var enabled in new[] { true, false })
+                {
+                    HomeMotion.ApplyPreference(enabled);
+                    await PickFilterAsync(year, "2026");
+                    await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 0 && empty.Visibility == Visibility.Visible);
+                    if (HomeMotion.AnimationsEnabled)
+                        await SampleLibraryMotionAsync("番剧组合筛选空态", empty, () => empty.Opacity);
+                    else Require(VisibilityReveal.CurrentBoard(empty) is null, "关动画后番剧空态仍在动");
+                    await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
+                    Require(empty.Opacity == 1 && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible
+                        && year.FocusState != FocusState.Unfocused, "番剧筛选空态没有落定或抢走筛选焦点");
+                    if (enabled) await SaveProbeScreenAsync("anibt-filter-empty-screen.png");
+                    await PickFilterAsync(year, "全部年份");
+                    await UntilAsync(() => empty.Visibility == Visibility.Collapsed && panel.ViewModel.VisibleResults.Count == 1);
+                }
+                await PickFilterAsync(format, "全部格式");
+                await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
+                await LayoutAsync(panel);
+                await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
+            }
+            finally { HomeMotion.ApplyPreference(original); }
+        }
+
+        static async Task PickFilterAsync(EgPicker picker, string option)
+        {
+            Require(picker.IsEnabled && picker.ActualWidth > 0 && picker.Focus(FocusState.Keyboard), "筛选器不可用：" + option);
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(picker);
+            var dropdown = peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
+                ?? throw new InvalidOperationException("筛选器没有展开入口：" + option);
+            dropdown.Expand();
+            try
+            {
+                await UntilAsync(() => picker.PopupPart?.IsOpen == true && picker.ContainerFromItem(option) is ComboBoxItem { IsLoaded: true });
+                var item = peer!.GetChildren()?.SingleOrDefault(child => child.GetName() == option)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement((ComboBoxItem)picker.ContainerFromItem(option));
+                var select = item?.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
+                    ?? throw new InvalidOperationException("没有筛选选项：" + option);
+                select.Select();
+                await UntilAsync(() => Equals(picker.SelectedItem, option));
+            }
+            finally { if (picker.IsDropDownOpen) dropdown.Collapse(); }
+        }
+
         async Task InvokeOpenAniBtAsync(Button button, bool releases)
         {
             var before = launcher.Urls.Count;
@@ -779,9 +828,8 @@ internal sealed partial class ShellNavigationProbe
                 "AniBT 发布页和下载按钮顺序或局部句柄不正确");
             foreach (var button in buttons)
             {
-                Require(button.ActualWidth == 36 && button.ActualHeight == 36
-                    && button.CornerRadius.TopLeft > 0 && button.CornerRadius.TopLeft < 18,
-                    "AniBT 行尾按钮不是圆角正方形");
+                Require(button.Style == PanelToken<Style>("EgPanelIconButtonStyle"), $"{button.Name} 没有使用行内操作样式");
+                RequirePanelIcon(button);
                 var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
                 Require(peer is not null && peer.GetName().Length > 0 && peer.GetAutomationId() == button.Name,
                     "AniBT 图标按钮没有可定位的 UIA 句柄或辅助名称");
@@ -838,6 +886,13 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/media/source", StringComparison.Ordinal)) return Task.FromResult(EnableBangumi
                 ? Json(new[] { new { name = "Bangumi", media_source = "bangumi", media_types = new[] { "电视剧" } } })
                 : Json(Array.Empty<object>()));
+            // 声明 Bangumi 可用后，加载发布组会先向 MoviePilot 读取同一番剧的媒体身份。
+            if (EnableBangumi && path.EndsWith("/media/123", StringComparison.Ordinal))
+            {
+                Require(Query(request, "media_source") == "bangumi" && Query(request, "type_name") == "电视剧",
+                    "AniBT 离线详情请求的来源或类型错误");
+                return Task.FromResult(Json(new { media_source = "bangumi", media_id = "123", type = "电视剧", title = "离线示例动画 · 星光下的旅程" }));
+            }
             if (path.EndsWith("/history/transfer", StringComparison.Ordinal)) return Task.FromResult(Json(new { list = Array.Empty<object>(), total = 0 }));
             // 壳层的 MoviePilot 定时能力检查在探针超过 30 秒时也会走这里；只答只读身份，不授予管理能力。
             if (path.EndsWith("/user/current", StringComparison.Ordinal))

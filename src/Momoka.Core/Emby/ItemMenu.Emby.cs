@@ -13,13 +13,8 @@ public static partial class ItemMenu
 {
     private static IReadOnlyList<ItemMenuEntry> EmbyFor(
         EmbyItem item,
-        bool moviePilotEnabled,
-        bool animeGenre,
-        bool aniBtScrapeAvailable,
-        bool moviePilotManagementAvailable,
-        bool moviePilotSmartAvailable,
+        IReadOnlyList<ItemMenuEntry> moviePilot,
         ItemMenuPermissions permissions,
-        bool aniBtEnabled,
         CollectionMembership? collectionMembership,
         bool self,
         bool listContext,
@@ -35,8 +30,7 @@ public static partial class ItemMenu
             EmbyUserState(item),
             Selection(canSelect),
             EmbyOrganising(item, permissions, collectionMembership, version),
-            MoviePilotBlock(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable,
-                moviePilotSmartAvailable, aniBtEnabled: aniBtEnabled),
+            moviePilot,
             EmbyMetadata(item, permissions, version),
             EmbyNavigation(item),
             EmbyDestructive(item, permissions));

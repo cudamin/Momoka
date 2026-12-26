@@ -6,18 +6,24 @@
     xmlns:local="using:Momoka.Shell.Views"
     Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
     TabFocusNavigation="Cycle" KeyDown="OnDialogKeyDown" Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid x:Name="DialogRoot" Background="{ThemeResource EgScrimBrush}" PointerPressed="OnScrimPressed"
         SizeChanged="OnDialogSizeChanged">
-        <Border x:Name="SearchDialogSurface" Margin="24" MaxWidth="1000" MaxHeight="760"
+        <Border x:Name="SearchDialogSurface" Margin="{StaticResource EgPanelPadding}" MaxWidth="1000" MaxHeight="760"
             HorizontalAlignment="Center" VerticalAlignment="Center"
-            Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
-            BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}"
+            Style="{StaticResource EgPanelSurfaceStyle}"
             PointerPressed="OnSurfacePressed">
             <Grid RowDefinitions="Auto,*,Auto">
-                <TextBlock x:Uid="MoviePilotSearchDialog_Title" x:Name="SearchDialogTitle" Margin="24,24,24,12"
+                <TextBlock x:Uid="MoviePilotSearchDialog_Title" x:Name="SearchDialogTitle" Margin="{StaticResource EgDialogTitleInset}"
                     Text="在 MoviePilot 搜索版本" Style="{StaticResource EgDialogTitleStyle}"
                     TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
-                <Grid x:Name="SearchDialogContent" Grid.Row="1" Margin="24,0,24,24">
+                <Grid x:Name="SearchDialogContent" Grid.Row="1" Margin="{StaticResource EgDialogContentInset}">
                     <local:MoviePilotVersionsView x:Name="VersionsView" Visibility="Collapsed" />
                     <local:AniBtSearchPanel x:Name="AnimeView" Visibility="Collapsed" />
                     <Grid x:Name="SubtitleHost" Visibility="Collapsed" RowSpacing="12">
@@ -37,7 +43,7 @@
                     </Grid>
                 </Grid>
                 <Border x:Name="SearchDialogCommands" Grid.Row="2" Background="{ThemeResource EgSurfaceBrush}"
-                    BorderBrush="{ThemeResource ContentDialogSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="24">
+                    BorderBrush="{ThemeResource ContentDialogSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="{StaticResource ContentDialogPadding}">
                     <Button x:Uid="MoviePilotSearchDialog_Close" x:Name="SearchDialogClose" Content="关闭"
                         AutomationProperties.Name="关闭搜索" HorizontalAlignment="Right" MinWidth="100"
                         Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnClose" />

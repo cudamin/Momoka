@@ -114,7 +114,7 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         };
     }
 
-    internal async Task SelectAsync(MusicSection section)
+    internal Task<bool> SelectAsync(MusicSection section)
     {
         Section = section;
         if (_scope?.Connection.Capabilities.UsesMusicCatalog == true)
@@ -129,13 +129,14 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
                 ? Visibility.Collapsed : Visibility.Visible;
             if (section == MusicSection.Playlists) Search = "";
         }
-        await ReloadAsync();
+        return LoadAsync(reset: true, Search);
     }
 
-    private async Task LoadAsync(bool reset, string search)
+    // 只有本次请求真正交付的初始内容才能触发分区入场。切回同名分区时，前一次请求也已经过期。
+    private async Task<bool> LoadAsync(bool reset, string search)
     {
-        if (!_active || _scope is not { IsAvailable: true } scope || _request is not { } request || _images is null) return;
-        if (!reset && Busy) return;
+        if (!_active || _scope is not { IsAvailable: true } scope || _request is not { } request || _images is null) return false;
+        if (!reset && Busy) return false;
         var token = _loads.Begin();
         Busy = true;
         IsReady = false;
@@ -157,7 +158,7 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         try
         {
             var result = await scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
-            if (!Live()) return;
+            if (!Live()) return false;
             _loadedSearch = query.SearchTerm ?? "";
             _loadedSection = section;
             _offset += result.Items.Count;
@@ -177,15 +178,18 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
             ColumnHeaderVisibility = Show(!wall && Rows.Count > 0);
             EmptyVisibility = Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested || !scope.IsAvailable) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested || !scope.IsAvailable) { return false; }
         catch (Exception error)
         {
             if (Live()) Report(UiText.Translate("读取音乐失败"), error);
+            return false;
         }
         finally
         {
             if (Live()) { Busy = false; IsReady = true; }
         }
+
+        return Live();
 
         bool Live() => _active && _loads.IsCurrent(token) && ReferenceEquals(_scope, scope) && scope.IsAvailable;
     }

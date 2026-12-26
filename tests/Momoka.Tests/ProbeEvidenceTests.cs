@@ -14,6 +14,7 @@ internal static class ProbeEvidenceTests
         foreach (var (path, hash) in ProbeEvidenceInputs.Hashes)
             Assert.Equal(hash, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(root!.FullName, path)))),
                 "建后源码发生变化，拒绝旧探针回归产物：" + path);
+        ShellNavigationProbe.RegisterDeleteReturnTests();
         Test("采屏归属：仅显式允许本窗的同进程WinUI弹窗", () =>
         {
             var state = NewState();
@@ -21,6 +22,55 @@ internal static class ProbeEvidenceTests
             Assert.Throws<InvalidOperationException>(() => CompositionPlaybackProbe.GuardVisibleForFixture(ProbeEvidenceState.Own, false));
             CompositionPlaybackProbe.GuardVisibleForFixture(ProbeEvidenceState.Own, true);
         });
+        Test("外壳仅为实拍前仍打开的已声明弹层启用同窗采样", () =>
+        {
+            var shell = File.ReadAllText(Path.Combine(root!.FullName, "src", "Momoka.Shell", "ShellNavigationProbe.cs"));
+            var capture = shell.Split("private async Task SaveProbeScreenAsync(")[1].Split("finally")[0];
+            Assert.Equal(2, capture.Split("await SettleUnexpectedPopupsAsync(allowedPopups);").Length - 1);
+            var last = capture.LastIndexOf("await SettleUnexpectedPopupsAsync(allowedPopups);", StringComparison.Ordinal);
+            var handoff = capture[(last + 1)..];
+            Assert.Contains("allowedPopups.Length > 0", handoff);
+            Assert.Contains("popup.IsOpen && popup.XamlRoot == _root.XamlRoot", handoff);
+            Assert.Contains("allowOwnedPopups: declared", handoff);
+        });
+        Test("整窗实拍默认拒绝自有浮层，采样点被覆盖不得编码", () => Run(async () =>
+        {
+            var state = NewState();
+            state.Owner = ProbeEvidenceState.Popup;
+            state.Frames.Enqueue(Bars());
+            var error = await Failure(() => CompositionPlaybackProbe.SaveScreenAsync(state.Window, "anonymous.png", validateEdges: false));
+            Assert.True(error is InvalidOperationException);
+            Assert.Equal(0, state.ScreenCopies.Count);
+            Assert.True(state.EncodedBytes is null);
+        }));
+        Test("整窗实拍只接纳声明的同属主 WinUI 弹层，四个采样点中一处遮挡也拒绝编码", () => Run(async () =>
+        {
+            foreach (var sample in new[] { "allowed", "foreign", "other-owner", "other-process", "other-class", "missing" })
+            {
+                var state = NewState();
+                state.ClientWidth = state.ClientHeight = 100;
+                var source = Bars();
+                state.Frames.Enqueue(source);
+                var target = sample switch { "foreign" => ProbeEvidenceState.Foreign, "missing" => IntPtr.Zero, _ => ProbeEvidenceState.Popup };
+                state.OwnerAt = point => point.X < state.CurrentOriginX + 50 && point.Y > state.CurrentOriginY + 50 ? target : ProbeEvidenceState.Own;
+                if (sample == "other-owner") state.PopupOwner = ProbeEvidenceState.Foreign;
+                if (sample == "other-process") state.PopupProcess++;
+                if (sample == "other-class") state.PopupClass = "FixtureWindow";
+                var error = await Failure(() => CompositionPlaybackProbe.SaveScreenAsync(state.Window, "anonymous.png",
+                    validateEdges: false, allowOwnedPopups: true));
+                if (sample == "allowed")
+                {
+                    Assert.True(error is null && ReferenceEquals(source.Bytes, state.EncodedBytes));
+                    Assert.Equal(4, state.OwnerQueries.Count);
+                    Assert.Equal(1, state.ScreenCopies.Count);
+                }
+                else
+                {
+                    Assert.True(error is InvalidOperationException && state.EncodedBytes is null, sample);
+                    Assert.Equal(0, state.ScreenCopies.Count);
+                }
+            }
+        }));
         Test("采屏归属：外部遮挡、同进程其他窗口与非WinUI弹窗仍拒绝", () =>
         {
             foreach (var invalid in new[] { "foreign", "other-owner", "other-process", "other-class", "missing" })

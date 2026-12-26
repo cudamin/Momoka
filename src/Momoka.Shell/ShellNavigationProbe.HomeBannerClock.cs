@@ -238,6 +238,21 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("home-banner-many-to-single-screen.png");
             readings.Add("单张→两张启钟并自动翻页；两张→单张停钟且保留当前图");
 
+            banner.ApplyDwell(10);
+            banner.Apply([neighbour, retained]);
+            await WaitAsync(() => timer.IsRunning && scale.ScaleX > 0, 3000);
+            _root.Children.Remove(banner);
+            await WaitAsync(() => !banner.IsLoaded && !timer.IsRunning, 3000);
+            Require(!Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_colorSystemTimer").IsRunning,
+                "轮播离树后仍在轮询系统外观");
+            _root.Children.Add(banner);
+            await LayoutAsync(banner);
+            var reloaded = scale.ScaleX;
+            await WaitAsync(() => timer.IsRunning && scale.ScaleX > reloaded, 3000);
+            Require(Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(banner, "_colorSystemTimer").IsRunning,
+                "轮播重挂后没有恢复外观观察");
+            File.AppendAllText(sampleLog, $"reload={reloaded:R}->{scale.ScaleX:R}\n");
+
             // 一个能站住的都没有时整条带收起来，不是留一块黑底加几行字。
             banner.Apply([new BannerSlide(broken, fixture.Images)]);
             await WaitAsync(() => banner.Visibility == Visibility.Collapsed, 6000);

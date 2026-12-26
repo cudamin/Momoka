@@ -422,6 +422,7 @@
                     </local:WrapRow>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                        local:VisibilityReveal.IsEnabled="True"
                         Visibility="{x:Bind ViewModel.AggregateOptionsVisibility, Mode=OneWay}">
                         <FontIcon
                             FontSize="{StaticResource EgSubheadFontSize}"
@@ -448,7 +449,7 @@
             </Grid>
         </Border>
 
-        <ProgressBar
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}"
             Grid.Row="2"
             IsIndeterminate="True"
             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
@@ -472,7 +473,7 @@
             Margin="0,4,-32,0"
             Padding="{StaticResource EgScrollBarLane}"
             MaxHeight="184"
-            Visibility="{x:Bind ViewModel.DiscoveredVisibility, Mode=OneWay}">
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.DiscoveredVisibility, Mode=OneWay}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="emby:EmbyDiscoveredServer">
                     <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="Auto,*">
@@ -497,7 +498,7 @@
         <ScrollView Grid.Row="4" Margin="0,0,-32,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="{StaticResource EgScrollBarLane}">
                 <Border x:Name="ServersEmptyCard" Style="{StaticResource EgSettingsSubpageCardStyle}" Padding="32"
-                    Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+                    local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                     <StackPanel HorizontalAlignment="Center" Spacing="16" MaxWidth="400">
                         <FontIcon Glyph="&#xE774;" FontSize="{StaticResource EgEmptyIconFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
                         <TextBlock x:Uid="ServersPage_EmptyHeading" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />

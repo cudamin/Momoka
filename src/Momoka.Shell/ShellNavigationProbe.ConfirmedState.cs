@@ -43,6 +43,23 @@ internal sealed partial class ShellNavigationProbe
             var state = new EmbyUserData();
             var episode = surface == "NarrowEpisode";
             var subject = new EmbyItem { Id = "confirmed", Name = "匿名影片", Type = episode ? EmbyItemType.Episode : EmbyItemType.Movie, UserData = state };
+            if (episode)
+            {
+                // 单集简介只占两行。给真实的集列表、文件选项和演职人员填数据，才能滚过播放入口。
+                subject.SeriesId = "show";
+                subject.SeasonId = "a";
+                subject.IndexNumber = 1;
+                subject.ParentIndexNumber = 1;
+                subject.Overview = "单集滚动验证，悬浮按钮应接替可见播放入口。";
+                subject.MediaSources = [ResponsiveSource()];
+                subject.People = Enumerable.Range(1, 10).Select(i => new EmbyPerson
+                {
+                    Id = $"actor-{i}",
+                    Name = $"演员 {i}",
+                    Role = $"角色 {i}",
+                    Type = "Actor"
+                }).ToList();
+            }
             var other = new EmbyItem { Id = "other", Name = "另一部影片", Type = EmbyItemType.Movie, UserData = new() };
             var writes = new List<string>();
             var notices = new List<string>();
@@ -57,6 +74,8 @@ internal sealed partial class ShellNavigationProbe
                     return gate.Task;
                 }
                 if (path.EndsWith("/Items/confirmed", StringComparison.Ordinal)) return Task.FromResult(Json(subject));
+                if (episode && path.EndsWith("/Episodes", StringComparison.Ordinal))
+                    return Task.FromResult(Json(new { Items = new[] { subject }, TotalRecordCount = 1 }));
                 if (path.EndsWith("/Items", StringComparison.Ordinal))
                     return Task.FromResult(Json(new { Items = new[] { subject, other }, TotalRecordCount = 2 }));
                 return Task.FromResult(FakeTransport.Standard(request));
@@ -65,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
             var frame = new Frame();
             _root.Children.Add(frame);
             var width = surface is "NarrowMovie" or "NarrowEpisode" ? 760 : 1320;
-            ResizeProbeClient(width, 900);
+            ResizeProbeClient(width, episode ? 600 : 900);
             PosterCard? poster = null;
             DetailPage? detail = null;
             try
@@ -100,6 +119,26 @@ internal sealed partial class ShellNavigationProbe
                     Require(Get<FrameworkElement>(detail, "ColumnActions").Visibility == Visibility.Visible
                         && Get<FrameworkElement>(detail, "CompactBlock").Visibility == Visibility.Collapsed,
                         surface + " 状态按钮未随现行详情布局显示");
+                    if (episode)
+                    {
+                        var scroll = Get<ScrollView>(detail, "Body");
+                        var anchor = Get<Button>(detail, "ColumnPlayButton");
+                        var header = Get<Border>(detail, "StickyHeader");
+                        var play = Get<Button>(detail, "StickyPlayButton");
+                        await UntilAsync(() => anchor.ActualWidth > 0 && scroll.ScrollableHeight > 0
+                            && detail.ViewModel.CastVisibility == Visibility.Visible);
+                        await LayoutAsync(detail);
+                        var threshold = anchor.TransformToVisual(scroll).TransformPoint(new Windows.Foundation.Point(0, anchor.ActualHeight / 3)).Y;
+                        Require(threshold > 0 && threshold + 8 < scroll.ScrollableHeight, $"窄版单集无法滚过播放入口 {threshold:F1}/{scroll.ScrollableHeight:F1}");
+                        await ScrollProbeAsync(scroll, threshold + 8);
+                        await UntilAsync(() => header.Visibility == Visibility.Visible && header.IsHitTestVisible && anchor.Opacity == 0);
+                        Require(play.Focus(FocusState.Keyboard), "窄版悬浮播放键无法聚焦");
+                        await SaveProbeScreenAsync("confirmed-episode-sticky-screen.png");
+                        await ScrollProbeAsync(scroll, 0);
+                        await UntilAsync(() => header.Visibility == Visibility.Collapsed && !header.IsHitTestVisible && anchor.Opacity == 1);
+                        Require(ReferenceEquals(FocusManager.GetFocusedElement(detail.XamlRoot), anchor), "窄版收起后焦点未回到可见播放键");
+                        await SaveProbeScreenAsync("confirmed-episode-focus-return-screen.png");
+                    }
                 }
 
                 Button DetailButton(string field)
@@ -179,7 +218,7 @@ internal sealed partial class ShellNavigationProbe
                         }
                         await UntilAsync(Idle);
                         Require(writes.Count == count + 1 && Value() == target && notices.Count == messages + (outcome is "denied" or "timeout" ? 1 : 0),
-                            stem + " 确认状态、请求次数或错误提示异常：" + outcome);
+                            $"{surface} {stem} {outcome} 确认状态 {Value()}/{target}，写入 {writes.Count - count} 次，新增提示 {string.Join("、", notices.Skip(messages))}");
                         Require(outcome != "timeout" || notices[^1] == UiText.Translate("未能确认保存结果，请刷新后核对"), stem + " 超时缺少核对提示");
                         Require(changed && HomeMotion.AnimationsEnabled || GlyphPulse.CurrentBoard(glyphs) is null, stem + " 拒绝、值未变或动画关闭时仍回弹");
                         await UntilAsync(() => GlyphPulse.CurrentBoard(glyphs) is null);

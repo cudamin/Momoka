@@ -63,8 +63,9 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     public string ResourceTitle => _resource?.Title ?? "";
     public string Description => _resource?.Description ?? "";
     public string SizeText => _resource?.SizeText ?? "";
-    public string SeedersText => $"↑ {_resource?.Seeders ?? 0}";
-    public string PeersText => $"↓ {_resource?.Peers ?? 0}";
+    // 标题允许换行，箭头和对应人数在窄窗里也要作为一个整体。
+    public string SeedersText => $"↑\u00A0{_resource?.Seeders ?? 0}";
+    public string PeersText => $"↓\u00A0{_resource?.Peers ?? 0}";
     public string SiteText => _resource?.SiteName ?? "";
     public string PromotionText => _resource?.PromotionBadge ?? "";
     public string RuleText => _resource?.HitAndRun == true ? UiText.Translate("此资源有 HR 考核，请先核对站点做种要求。") : "";

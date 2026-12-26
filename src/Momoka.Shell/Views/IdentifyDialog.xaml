@@ -27,6 +27,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <!-- 宽度上限放到 1000（2026-12-05 用户令「识别页面不够宽」）；实际宽度由 IdentifyDialog.ApplyBodyWidth
                  按窗口宽度给正文下限：窗口 1100 时约 960、窗口 760 时约 680，再窄也不低于 560。 -->
             <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
@@ -37,8 +40,8 @@
         x:Name="Body"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
-        VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="0,0,20,0" Spacing="{StaticResource EgSpaceL}">
+        VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
+        <StackPanel Spacing="{StaticResource EgSpaceL}">
 
             <!-- 只在真出错时才占位置，平时收着。 -->
             <InfoBar
@@ -65,7 +68,7 @@
                         TextWrapping="Wrap" />
                 </StackPanel>
 
-                <TextBox x:Uid="IdentifyDialog_NameBox" x:Name="NameBox" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="标题" />
+                <TextBox x:Uid="IdentifyDialog_NameBox" x:Name="NameBox" Header="标题" />
                 <TextBox x:Uid="IdentifyDialog_YearBox" x:Name="YearBox" Header="年份" InputScope="Number" />
 
                 <!-- 各家刮削源的标识符：服务器按条目类型答哪几家，所以这一块是代码填的。 -->
@@ -73,8 +76,9 @@
             </StackPanel>
 
             <!-- ② 搜索结果 -->
-            <StackPanel x:Name="ResultsArea" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
-                <TextBlock x:Uid="IdentifyDialog_Localization3" Style="{StaticResource EgSectionTitleStyle}" Text="搜索结果" />
+            <StackPanel x:Name="ResultsArea" Spacing="{StaticResource EgSpaceM}" views:VisibilityReveal.IsEnabled="True"
+                Visibility="Collapsed">
+                <TextBlock x:Uid="IdentifyDialog_Localization3" Style="{StaticResource EgPanelGroupHeadingStyle}" Text="搜索结果" />
                 <TextBlock x:Uid="IdentifyDialog_NoResults"
                     x:Name="NoResults"
                     Style="{StaticResource EgBodyStyle}"
@@ -103,7 +107,7 @@
                                     Visibility="{x:Bind PreviewVisibility}"
                                     ToolTipService.ToolTip="选这一条">
                                     <Grid>
-                                        <Image
+                                        <Image views:ArtworkArrival.IsEnabled="True"
                                             Source="{x:Bind Picture, Mode=OneWay}"
                                             Stretch="UniformToFill"
                                             Visibility="{x:Bind HasPicture, Mode=OneWay}" />
@@ -120,7 +124,7 @@
                                     Content="选择此项"
                                     HorizontalAlignment="Stretch"
                                     Tag="{x:Bind}"
-                                    Visibility="{x:Bind TextChoiceVisibility}" />
+                                    Visibility="{x:Bind TextChoiceVisibility}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Style="{StaticResource EgDataStrongStyle}"
@@ -138,10 +142,11 @@
             </StackPanel>
 
             <!-- ③ 落哪一条 -->
-            <StackPanel x:Name="ApplyArea" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
+            <StackPanel x:Name="ApplyArea" Spacing="{StaticResource EgSpaceM}" views:VisibilityReveal.IsEnabled="True"
+                Visibility="Collapsed">
                 <TextBlock
                     x:Name="ChosenName"
-                    Style="{StaticResource EgSubheadStyle}"
+                    Style="{StaticResource EgPanelRowHeadingStyle}"
                     TextWrapping="Wrap" />
                 <TextBlock
                     x:Name="ChosenDetail"

@@ -20,6 +20,29 @@ internal static class DownloadSubmissionTests
 
     public static void Register(string sourceRoot)
     {
+        Test("下载确认保留原片名，做种和下载数各自与箭头同排", () =>
+        {
+            using var fixture = new ResourceFixture(allowDownload: true);
+            var vm = fixture.Create(null);
+            ResourceFixture.Complete(vm.SearchAsync());
+            foreach (var (seeders, peers) in new[] { (12, 5), (0, int.MaxValue), (int.MaxValue, 0) })
+            {
+                var resource = vm.Resources[0].Resource with { Seeders = seeders, Peers = peers };
+                var dialog = new MoviePilotDownloadViewModel();
+                dialog.Attach(fixture.Service, resource);
+                Assert.Equal(resource.Title, dialog.ResourceTitle);
+                Assert.Equal($"↑\u00A0{seeders}", dialog.SeedersText);
+                Assert.Equal($"↓\u00A0{peers}", dialog.PeersText);
+            }
+            Assert.Equal(0, fixture.Transport.Downloads.Count);
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.ResourceOptions.cs"));
+            Assert.Contains("RequireDownloadCounts(dialog)", probe);
+            Assert.Contains("ContentStart.GetCharacterRect", probe);
+            Assert.Contains("ContentEnd.GetCharacterRect", probe);
+            Assert.Contains("RequireDownloadCounts(download)", File.ReadAllText(Path.Combine(sourceRoot,
+                "src/Momoka.Shell/ShellNavigationProbe.PosterMoviePilot.cs")));
+        });
+
         Test("下载确认栏：提交期间 Submitting 亮起并禁用编辑，成功后转出并释放", () =>
         {
             using var fixture = new ResourceFixture(allowDownload: true);

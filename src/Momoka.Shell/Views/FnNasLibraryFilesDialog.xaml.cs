@@ -15,7 +15,9 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
 {
     private readonly Func<FnNasRemovedFile, Task> _match;
     private FnNasRemovedFile? _pendingDelete;
+    private Button? _deleteAnchor;
     private bool _released;
+    private readonly DialogControls.Confirmation _confirmation;
 
     internal FnNasLibraryFilesViewModel ViewModel { get; } = new();
 
@@ -23,6 +25,7 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
         EmbyItem item, Func<FnNasRemovedFile, Task> match)
     {
         InitializeComponent();
+        _confirmation = new DialogControls.Confirmation(this, EditorArea, ConfirmPanel, ConfirmCancel);
         RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         Title = "库文件视图 · " + item.Name;
         AutomationProperties.SetAutomationId(this, "FnNasLibraryFilesDialog");
@@ -60,13 +63,13 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
         text.Children.Add(new TextBlock
         {
             Text = entry.Name,
-            Style = (Style)Application.Current.Resources["EgBodyStyle"],
+            Style = (Style)Resources["EgPanelListTitleStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         text.Children.Add(new TextBlock
         {
             Text = entry.Status + (entry.Path.Length > 0 ? " · " + entry.Path : ""),
-            Style = (Style)Application.Current.Resources["EgCaptionStyle"],
+            Style = (Style)Resources["EgPanelListCaptionStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         grid.Children.Add(text);
@@ -76,11 +79,12 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
             var more = new Button
             {
                 Name = "FnNasFileMore",
+                Style = (Style)Application.Current.Resources["EgPanelIconButtonStyle"],
                 Tag = entry,
                 VerticalAlignment = VerticalAlignment.Center,
                 Content = new FontIcon { Glyph = "\uE712" }
             };
-            ToolTipService.SetToolTip(more, "更多");
+            DialogControls.LabelIcon(more, "更多");
             more.Click += (_, _) => ShowRowMenu(more, entry);
             Grid.SetColumn(more, 1);
             grid.Children.Add(more);
@@ -94,7 +98,7 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
 
     private void ShowRowMenu(Button anchor, FnNasRemovedFile entry)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"] };
         if (ViewModel.CanRestoreRow(entry))
         {
             AddItem(menu, "重新加入媒体库", async () =>
@@ -131,7 +135,8 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
                 {
                     _pendingDelete = entry;
                     ConfirmTitle.Text = $"删除「{entry.Name}」？";
-                    ConfirmPanel.Visibility = Visibility.Visible;
+                    _deleteAnchor = anchor;
+                    _confirmation.Show();
                     return Task.CompletedTask;
                 });
             }
@@ -142,7 +147,7 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
 
     private static void AddItem(MenuFlyout menu, string text, Func<Task> action)
     {
-        var item = new MenuFlyoutItem { Text = text };
+        var item = DialogControls.MenuItem(text);
         item.Click += async (_, _) => await action();
         menu.Items.Add(item);
     }
@@ -171,14 +176,19 @@ public sealed partial class FnNasLibraryFilesDialog : ContentDialog
     private void OnConfirmCancel(object sender, RoutedEventArgs e)
     {
         _pendingDelete = null;
-        ConfirmPanel.Visibility = Visibility.Collapsed;
+        _confirmation.Hide();
+        // 权限变化会重建行。旧入口已经卸载时，回到仍可用的列表，保留原来的权限绑定。
+        if (!(_deleteAnchor is { IsLoaded: true, IsEnabled: true } anchor && anchor.Focus(FocusState.Programmatic)) && Files.IsEnabled)
+            Files.Focus(FocusState.Programmatic);
+        _deleteAnchor = null;
     }
 
     private async void OnConfirmDelete(object sender, RoutedEventArgs e)
     {
         var entry = _pendingDelete;
         _pendingDelete = null;
-        ConfirmPanel.Visibility = Visibility.Collapsed;
+        _deleteAnchor = null;
+        _confirmation.Hide();
         if (entry is null) return;
         await ViewModel.DeleteAsync(entry, confirmed: true);
         RefreshRows();

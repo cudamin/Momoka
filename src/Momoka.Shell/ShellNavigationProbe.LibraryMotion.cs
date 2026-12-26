@@ -56,7 +56,7 @@ internal sealed partial class ShellNavigationProbe
         var capabilities = new ServerCapabilities(fixture.Session);
         await capabilities.ProbeAsync();
         fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
-        var frame = new Frame();
+        var frame = new Frame { CacheSize = 2 };
         var preference = HomeMotion.PreferenceEnabled;
         _root.Children.Add(frame);
         try
@@ -70,6 +70,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady && !view.Busy && view.Cards.Count == 3);
             await LayoutAsync(page);
             var animated = HomeMotion.AnimationsEnabled;
+            await VerifyFilterCacheReturnAsync(frame, page, closing: false);
+            if (animated) await VerifyFilterCacheReturnAsync(frame, page, closing: true);
             var tabs = Get<WrapRow>(page, "LibrarySections").Children.OfType<ToggleButton>().ToArray();
             var pill = Get<Border>(page, "SectionPill");
             var items = tabs.Single(tab => Equals(tab.Tag, LibrarySection.Items));
@@ -138,6 +140,8 @@ internal sealed partial class ShellNavigationProbe
             var row = panel.FieldRows.Children.OfType<Grid>().First();
             var toggle = row.Children.OfType<ToggleSwitch>().Single();
             var label = row.Children.OfType<TextBlock>().Single();
+            Require(toggle.Style == PanelToken<Style>("EgPanelSwitchStyle") && toggle.MinHeight == PanelRowHeight
+                && PanelVisible(PanelPart<Grid>(toggle, "SwitchAreaGrid")), "动态字段开关没有使用媒体库面板样式");
             var wasOn = toggle.IsOn;
             Toggle(toggle);
             if (animated) await SampleLibraryMotionAsync("显示字段", label, () => Transform(label)?.TranslateX ?? 0);
@@ -212,5 +216,40 @@ internal sealed partial class ShellNavigationProbe
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(target).GetPattern(PatternInterface.Invoke)).Invoke();
         static void Toggle(FrameworkElement target) =>
             ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(target).GetPattern(PatternInterface.Toggle)).Toggle();
+    }
+
+    private async Task VerifyFilterCacheReturnAsync(Frame frame, LibraryPage page, bool closing)
+    {
+        var filter = Get<Button>(page, "FilterButton");
+        var stage = closing ? "closing" : "open";
+        new ButtonAutomationPeer(filter).Invoke();
+        await UntilAsync(() => page.FilterOverlay.Visibility == Visibility.Visible && page.OverlayMotionSettled);
+        var motion = Get<SurfaceMotion>(page, "_filterMotion");
+        if (closing)
+        {
+            new ButtonAutomationPeer(page.FilterScrim).Invoke();
+            await UntilAsync(() => !motion.IsShown && motion.IsAnimating);
+            var board = motion.CurrentBoard!;
+            board.Pause();
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(70));
+        }
+        await SaveReturnFrameAsync(frame, $"motion25filter-{stage}-before.png");
+        Require(page.ViewModel.NavigationReuseEligible && page.FilterOverlay.Visibility == Visibility.Visible
+            && motion.IsAnimating == closing, "筛选离页前没有进入指定状态 " + stage);
+
+        Require(frame.Navigate(typeof(Page), null, new SuppressNavigationTransitionInfo()), "筛选离页失败");
+        Require(page.FilterOverlay.Visibility == Visibility.Collapsed && page.OverlayMotionSettled,
+            "离页未同步收起筛选遮罩或撤销动画 " + stage);
+        await LayoutAsync((Page)frame.Content);
+        await UntilAsync(() => !page.IsLoaded);
+        frame.GoBack(new SuppressNavigationTransitionInfo());
+        Require(ReferenceEquals(frame.Content, page), "返回未复用缓存根库，无法验证筛选残留");
+        await LayoutAsync(page);
+        await UntilAsync(() => page.IsLoaded && page.IsReady && !page.ViewModel.Busy && filter.ActualWidth > 0);
+        var point = filter.TransformToVisual(_root).TransformPoint(new(filter.ActualWidth / 2, filter.ActualHeight / 2));
+        var hits = VisualTreeHelper.FindElementsInHostCoordinates(point, _root).ToArray();
+        Require(page.FilterOverlay.Visibility == Visibility.Collapsed && page.OverlayMotionSettled
+            && hits.Contains(filter) && !hits.Contains(page.FilterScrim), "缓存根库返回后筛选遮罩仍拦截输入 " + stage);
+        await SaveReturnFrameAsync(frame, $"motion25filter-{stage}-return.png");
     }
 }

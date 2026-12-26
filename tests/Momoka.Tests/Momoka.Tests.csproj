@@ -25,6 +25,8 @@
     <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerDocument.cs" Link="Shell\StoreTrailerDocument.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\SettingsCategoryGlyphConverter.cs" Link="Shell\SettingsCategoryGlyphConverter.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MusicVolumeWheel.cs" Link="Shell\MusicVolumeWheel.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\EpisodeGroupPaging.cs" Link="Shell\EpisodeGroupPaging.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\RadioChoiceState.cs" Link="Shell\RadioChoiceState.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Services\FnNasLibraryRemovalService.cs" Link="Shell\FnNasLibraryRemovalService.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Services\PlayerDanmakuHost.cs" Link="Shell\PlayerDanmakuHost.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\DanmakuRevisionTracker.cs" Link="Shell\DanmakuRevisionTracker.cs" />
@@ -40,12 +42,14 @@
     <Compile Include="..\..\src\Momoka.Shell\CompositionProbePixels.cs" Link="Shell\CompositionProbePixels.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ProbeDisplay.cs" Link="Shell\ProbeDisplay.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ProbeCaptureGuard.cs" Link="Shell\ProbeCaptureGuard.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\ConnectedMotionReceipt.cs" Link="Shell\ConnectedMotionReceipt.cs" />
     <Compile Include="..\..\src\Momoka.Shell\MotionProbeEvidence.cs" Link="Shell\MotionProbeEvidence.cs" />
     <Compile Include="..\..\src\Momoka.Shell\MotionScreenSampler.cs" Link="Shell\MotionScreenSampler.cs" />
     <!-- Execute the actual heat renderer; only XAML dimensions, brushes and child collections are substitutes. -->
     <Compile Include="..\..\src\Momoka.Shell\Views\PlayerPage.DanmakuHeat.cs" Link="Shell\PlayerPage.DanmakuHeat.cs" />
     <Compile Include="..\..\src\Momoka.Shell\DanmakuHeatProbeEvidence.cs" Link="Shell\DanmakuHeatProbeEvidence.cs" />
     <Compile Include="..\..\src\Momoka.Shell\StoreDetailTailProbeEvidence.cs" Link="Shell\StoreDetailTailProbeEvidence.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\SubscriptionShelfProbeEvidence.cs" Link="Shell\SubscriptionShelfProbeEvidence.cs" />
     <!-- Actual Shell color policy, without a WinUI dependency or a copied test model. -->
     <Compile Include="..\..\src\Momoka.Shell\Theme\InputControlTheme.cs" Link="Shell\InputControlTheme.cs" />
     <!-- Single-thread context the FnNas error-classification cases pump to completion; the same file other suites link. -->
@@ -183,7 +187,7 @@
             throw new InvalidOperationException("Motion caller lost same-frame evidence");
         var input = between(cursor, "    // Diagnostic input preparation and movement;", "    // End diagnostic input preparation and movement.");
         var evidence = between(pixels, "    // Retained-frame edge evidence;", "\n    /// <summary>");
-        var save = between(pixels, "    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true)", "    // Retained-frame edge evidence;");
+        var save = between(pixels, "    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false)", "    // Retained-frame edge evidence;");
         var frame = between(pixels, "    private sealed record ScreenPixels(", "\n    [StructLayout(");
         var resizeFrame = between(pixels, "    internal sealed record ResizeScreenFrame(", "\n    // Motion screen ROI capture;");
         var motionRegion = between(pixels, "    // Motion screen ROI capture;", "\n    // End motion screen ROI capture.");
@@ -202,6 +206,7 @@
         var assertion = between(motion, "            var recognized = fixedRead.Count(", "            // 红/绿对照：");
         var require = between(motion, "        void Require(bool condition, string message)", "        async Task Until(");
         var generated = "// Verbatim current probe methods; native/capture/encoder endpoints are test-only.\n#nullable enable\n" +
+            "using Momoka.Diagnostics;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.Views;\n" +
             "using System.Diagnostics;\nusing Momoka.Tests;\nusing Native = Momoka.Tests.ProbeEvidenceNative;\n" +
             "using NativePoint = Momoka.Tests.ProbeEvidencePoint;\nusing HostWindow = Momoka.Tests.ProbeEvidenceWindow;\n" +
             "using NativeRect = Momoka.Tests.ProbeEvidenceRect;\n" +
@@ -217,8 +222,29 @@
             "    private static Task EncodeAsync(ScreenPixels frame, string file) => ProbeEvidenceNative.State.Encode(frame.Bytes, file);\n}\n" +
             "internal static class RetainedEvidenceCaller\n{\n    internal static void Validate(string fixedRead, Action<string> Write)\n    {\n" +
             assertion + require + "    }\n}\n";
+        var deletePath = "src/Momoka.Shell/ShellNavigationProbe.MoviePilotDetailDeleteReturn.cs";
+        var browsePath = "src/Momoka.Shell/ShellNavigationProbe.BrowsePresentation.cs";
+        var delete = read(deletePath);
+        if (delete.IndexOf("\"mp-delete-motion.txt\"), observations)", StringComparison.Ordinal) < 0)
+            throw new InvalidOperationException("Missing MoviePilot return receipt file");
+        generated += "internal sealed partial class ShellNavigationProbe\n{\n" +
+            between(read(browsePath), "    private sealed class BrowseTimingSink : INavigationTimingSink", "\n}") +
+            "\n    private static void ReplayReturn(DeleteFrame frame, List<string> observations, MoviePilotHistoryAction action)\n    {\n" +
+            between(delete, "            var receipts = new List<CardDetailTransitionReceipt>();", "            var suffix = action switch") +
+            "            try\n            {\n                var source = frame.Poster;\n" +
+            between(delete, "                clicked = new(source!);", "                await source!") +
+            "                frame.OpenDetail();\n" +
+            between(delete, "                if (action != MoviePilotHistoryAction.DeleteRecord && !NavigationTiming.Enabled)", "                var operation =") +
+            between(delete, "                var destinationDeleted = action is ", "                Require(server.LastQuery ==") +
+            "                var landed = frame.Back();\n                {\n" +
+            between(delete, "                    var terminals = receipts.Where(", "\n                }\n                Require(Get<bool>(landed,") + "\n" +
+            between(delete, "                Require(landed.RemovalMotions == (destinationDeleted", "                if (destinationDeleted)") +
+            "                }\n" +
+            between(delete, "            }\n            finally\n            {\n                if (ownTiming)", "                dialog?.Hide();") +
+            "            }\n    }\n}\n";
         var paths = new[] { "src/Momoka.Shell/CursorVisibilityProbe.cs", "src/Momoka.Shell/CompositionPlaybackProbe.Pixels.cs",
-            "src/Momoka.Shell/CompositionPlaybackProbe.cs", "src/Momoka.Shell/PlayerMotionProbe.cs" };
+            "src/Momoka.Shell/CompositionPlaybackProbe.cs", "src/Momoka.Shell/PlayerMotionProbe.cs", deletePath, browsePath,
+            "src/Momoka.Shell/ShellNavigationProbe.cs", "src/Momoka.Shell/Views/ConnectedMotionReceipt.cs" };
         var hashes = new StringBuilder();
         foreach (var path in paths)
         {

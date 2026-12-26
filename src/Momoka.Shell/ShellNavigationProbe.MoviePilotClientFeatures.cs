@@ -293,21 +293,25 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Pages.Content is DetailPage { IsReady: true });
             var detail = (DetailPage)shell.Pages.Content;
             await LayoutAsync(detail);
-            var column = Get<Button>(detail, "ColumnMoreButton");
-            var more = new ButtonAutomationPeer(column).IsOffscreen()
-                ? Descendants(detail).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == "CompactMoreButton")
-                : column;
-            ((IInvokeProvider)new ButtonAutomationPeer(more).GetPattern(PatternInterface.Invoke)).Invoke();
-            MenuFlyoutItem? entry = null;
-            await UntilAsync(() => (entry = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>()
-                .SelectMany(presenter => presenter.Items).OfType<MenuFlyoutItem>()
-                .FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotSubtitles)) is not null);
-            new MenuFlyoutItemAutomationPeer(entry!).Invoke();
-            if (typeof(DetailPage).GetField("_moreMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(detail) is MenuFlyout detailMenu)
-                detailMenu.Hide();
-            await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                .Any(popup => Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Any()));
+            var more = Get<Button>(detail, "ColumnMoreButton");
+            var peer = new ButtonAutomationPeer(more);
+            more.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            await UntilAsync(() => PanelVisible(more) && more.IsEnabled && !peer.IsOffscreen());
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => Get<MenuFlyout?>(detail, "_moreMenu") is { IsOpen: true });
+            // 等待真实菜单行完成加载再调用 UIA。展开动画未结束就 Hide，WinUI 可能会留下独立的菜单弹层。
+            var active = menu = Get<MenuFlyout>(detail, "_moreMenu");
+            try
+            {
+                await UntilAsync(() => active.Items.OfType<MenuFlyoutItem>().Any(row => row.Tag is ItemCommand.MoviePilotSubtitles && PanelVisible(row)));
+                var entry = active.Items.OfType<MenuFlyoutItem>().Single(row => row.Tag is ItemCommand.MoviePilotSubtitles);
+                await LayoutAsync(entry);
+                Require(active.IsOpen && PanelVisible(entry), "字幕入口尚未呈现或已经失效");
+                RequirePosterMenu();
+                new MenuFlyoutItemAutomationPeer(entry).Invoke();
+            }
+            finally { active.Hide(); }
+            await UntilAsync(() => !active.IsOpen && OpenMenuPopups().Length == 0);
             return detail;
         }
     }
@@ -322,6 +326,9 @@ internal sealed partial class ShellNavigationProbe
         public bool NeedsCode { get; set; }
         public int Logins { get; private set; }
         public int SubtitleReads { get; private set; }
+        public int SubtitleResultCount { get; init; } = 1;
+        public int PathReads { get; private set; }
+        public int MutationAttempts { get; private set; }
         public int Downloads { get; private set; }
         public string SubtitlePath { get; private set; } = "";
         public TaskCompletionSource<CancellationToken> EarlierDetailEntered { get; } = Pending<CancellationToken>();
@@ -347,8 +354,16 @@ internal sealed partial class ShellNavigationProbe
             }
             if (request.Method != HttpMethod.Get)
             {
+                MutationAttempts++;
                 if (path.Contains("/download/", StringComparison.Ordinal)) Downloads++;
                 throw new InvalidOperationException("本轮匿名服务器禁止未声明写入");
+            }
+            if (SubtitleResultCount > 1 && path == "/api/v1/site/")
+                return Json(new[] { new { id = 1, name = "匿名站", is_active = true }, new { id = 2, name = "备用站", is_active = true } });
+            if (SubtitleResultCount > 1 && path.EndsWith("/download/paths", StringComparison.Ordinal))
+            {
+                PathReads++;
+                return Json(new[] { new { save_path = "/offline/subtitles" }, new { save_path = "/offline/other" } });
             }
             if (path.Contains("/search/subtitle/", StringComparison.Ordinal))
             {
@@ -356,6 +371,16 @@ internal sealed partial class ShellNavigationProbe
                 SubtitleReads++;
                 SubtitlePath = uri.PathAndQuery;
                 var id = path[(path.LastIndexOf('/') + 1)..];
+                if (SubtitleResultCount > 1)
+                    return Json(Enumerable.Range(1, SubtitleResultCount).Select(index => new
+                    {
+                        title = $"同名作品 · 简体中文 {index:00}.srt",
+                        site_name = "匿名站",
+                        language = "简体中文",
+                        description = $"字幕版本 {index:00} · 已校对时间轴",
+                        site = "1",
+                        enclosure = $"fixture-{id}-{index}"
+                    }).ToArray());
                 var title = id == "123" ? "字幕示例.zh.srt" : $"subtitle-{id}.zh.srt";
                 return Json(new[] { new { title, site_name = "匿名站", language = "中文", site = "1", enclosure = "fixture-subtitle" } });
             }

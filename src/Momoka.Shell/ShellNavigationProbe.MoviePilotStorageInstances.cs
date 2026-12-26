@@ -39,9 +39,9 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(anchor);
         MoviePilotReorganizeDialog? dialog = null;
         MenuFlyout? menu = null;
-        ResizeInspect(1040, 920);
         try
         {
+            await LayoutAtClientSizeAsync(_root, 1024, 912);
             await OpenFromItemMenuAsync();
             var path = Get<ComboBox>(dialog!, "TargetPathBox");
             var storage = Get<ComboBox>(dialog!, "TargetStorageBox");

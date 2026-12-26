@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
@@ -12,16 +13,19 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task LibraryDialogChromeAsync()
     {
-        var savedTheme = ThemeHost.Current.Id;
+        var restoreTheme = ThemeHost.Capture();
+        var requested = _root.RequestedTheme;
         try
         {
             ResizeProbeClient(1100, 900);
             var bytes = await FixtureImageAsync();
             var picture = (await PosterLoader.DecodeAsync(bytes, 320))!;
             var item = new EmbyItem { Id = "library-chrome", Name = "离线示例 · 媒体库窗口", Type = EmbyItemType.Movie };
-            foreach (var theme in UiThemes.All)
+            foreach (var palette in UiThemes.All)
             {
-                ThemeHost.Apply(theme.Id);
+                ThemeHost.Apply(palette.Id);
+                var theme = ThemeHost.Current;
+                _root.RequestedTheme = theme.IsDark ? ElementTheme.Dark : ElementTheme.Light;
                 await LayoutAsync(_root);
                 var cover = Cover(item, () => Task.FromResult<EmbyItem?>(item));
                 var dialogs = new ContentDialog[]
@@ -48,11 +52,11 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var dialog in dialogs)
                 {
                     dialog.XamlRoot = _root.XamlRoot;
-                    dialog.RequestedTheme = ElementTheme.Dark;
                     var shown = dialog.ShowAsync().AsTask();
                     try
                     {
                         await LayoutAsync(dialog);
+                        RequirePosterControls(dialog, $"{theme.Id}/{dialog.GetType().Name}");
                         if (dialog is IdentifyDialog identify)
                         {
                             RequireSearchRadius(Get<TextBox>(dialog, "NameBox"));
@@ -66,8 +70,8 @@ internal sealed partial class ShellNavigationProbe
                         {
                             RequireDialogActionRadius(MetadataButton(dialog, "PrimaryButton"));
                             RequireDialogActionRadius(MetadataButton(dialog, "CloseButton"));
-                            RequireDialogActionRadius(Get<ToggleButton>(dialog, "NameLock"));
-                            RequireDialogActionRadius(Get<Button>(dialog, "PickCreatedDateButton"));
+                            RequireDialogActionRadius(Get<ToggleButton>(dialog, "NameLock"), "EgSmallSurfaceCornerRadius");
+                            RequireDialogActionRadius(Get<Button>(dialog, "PickCreatedDateButton"), "EgSmallSurfaceCornerRadius");
                             var datePicker = Get<CalendarDatePicker>(editor, "PremiereDatePicker");
                             datePicker.ApplyTemplate();
                             var dateBorder = Descendants(datePicker).OfType<Border>().Single(border => border.Name == "Background");
@@ -82,7 +86,7 @@ internal sealed partial class ShellNavigationProbe
                             $"{theme.Id}/{dialog.GetType().Name} 未使用统一圆角");
                         Require(dialog.BorderThickness == (Thickness)Application.Current.Resources["EgCardBorderThickness"],
                             $"{dialog.GetType().Name} 未沿用统一的对话框描边宽度");
-                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Surface),
+                        Require(BrushColor(dialog.Background) == BrushColor(PanelToken<Brush>("EgSurfaceBrush")),
                             $"{theme.Id}/{dialog.GetType().Name} 没有使用统一表面");
                         var surface = Descendants(dialog).OfType<Border>().First(border => border.Name == "BackgroundElement");
                         Require(surface.CornerRadius == dialog.CornerRadius && surface.BorderThickness == dialog.BorderThickness
@@ -109,7 +113,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         await LayoutAsync(panel);
                         var border = (Border)panel.FindName("LibraryDialogSurface");
-                        Require(BrushColor(border.Background) == ThemeHost.ToColor(theme.Colors.Surface)
+                        Require(BrushColor(border.Background) == BrushColor(PanelToken<Brush>("EgSurfaceBrush"))
                             && border.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             $"{theme.Id}/{name} 没有统一圆角或底色");
                         // 两块面板共用正文节奏：正文内边距与关闭键热区是同一套共享角色（EgPanelBodyPadding / EgPanelCloseButtonStyle）。
@@ -117,8 +121,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(body.Padding == (Thickness)Application.Current.Resources["EgPanelBodyPadding"],
                             $"{theme.Id}/{name} 正文内边距没有走共享角色 EgPanelBodyPadding（{body.Padding}）");
                         var closeButton = (Button)panel.FindName(name == "FilterPanel" ? "FilterCloseButton" : "SettingsCloseButton");
-                        Require(closeButton.Width == 36 && closeButton.Height == 36 && closeButton.Padding == new Thickness(0),
-                            $"{theme.Id}/{name} 关闭键热区没有走共享角色 EgPanelCloseButtonStyle");
+                        RequirePanelClose(closeButton);
                         if (panel is LibrarySettingsPanel settings)
                         {
                             await RequireSelectionCornersAsync(settings.ViewCombo);
@@ -134,7 +137,8 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     await LayoutAsync(ordinary);
-                    Require(BrushColor(ordinary.Background) == ThemeHost.ToColor(theme.Colors.Surface),
+                    RequirePosterControls(ordinary, $"{theme.Id}/dynamic");
+                    Require(BrushColor(ordinary.Background) == BrushColor(PanelToken<Brush>("EgSurfaceBrush")),
                         "动态确认弹窗没有使用统一表面");
                 }
                 finally { ordinary.Hide(); await ordinaryShown; }
@@ -143,7 +147,8 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     await LayoutAsync(mp);
-                    Require(BrushColor(mp.Background) == ThemeHost.ToColor(theme.Colors.Surface), "MP弹窗没有使用统一表面");
+                    RequirePosterControls(mp, $"{theme.Id}/season");
+                    Require(BrushColor(mp.Background) == BrushColor(PanelToken<Brush>("EgSurfaceBrush")), "MP弹窗没有使用统一表面");
                     await SaveProbeScreenAsync($"library-dialog-mp-unified-{theme.Id}-screen.png", PopupContaining(mp));
                 }
                 finally { mp.Hide(); await mpShown; }
@@ -154,7 +159,8 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(dialog);
-                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Surface)
+                        RequirePosterControls(dialog, $"{theme.Id}/confirmation");
+                        Require(BrushColor(dialog.Background) == BrushColor(PanelToken<Brush>("EgSurfaceBrush"))
                             && dialog.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             "媒体库删除确认未使用统一弹窗样式");
                         await SaveProbeScreenAsync($"library-dialog-confirmation-{theme.Id}-screen.png", PopupContaining(dialog));
@@ -167,8 +173,128 @@ internal sealed partial class ShellNavigationProbe
                 await RequireUnifiedMetadataAndTransferAsync(theme, item);
             }
             await CoverLoadingShimmerAsync();
+            await CheckPosterAppearanceAsync();
         }
-        finally { ThemeHost.Apply(savedTheme); }
+        finally
+        {
+            restoreTheme();
+            _root.RequestedTheme = requested;
+        }
+    }
+
+    // 对已打开的真实表单换档。只向应用的系统通知入口送一次另一档示例，不修改 Windows 或用户设置。
+    private async Task CheckPosterAppearanceAsync()
+    {
+        if (NativePanelContrast) return; // 系统高对比度优先，单独由 hc-system 验证。
+        var restoreTheme = ThemeHost.Capture();
+        var requested = _root.RequestedTheme;
+        var log = Path.Combine(_options.Paths.LogDirectory, "poster-appearance.txt");
+        var profiles = new UiAppearance
+        {
+            SeparateModes = true,
+            Dark = new()
+            {
+                Accent = "#492648",
+                Background = "#23182C",
+                Foreground = "#808080",
+                FontSize = 20,
+                FontFamily = "Segoe UI",
+                FontWeight = UiAppearanceProfile.SemiBold
+            },
+            Light = new() { Accent = "#CDE2FF", Background = "#F4F8E9", Foreground = "#9E9489", FontSize = 12 }
+        };
+        using var fixture = await CreateFixture(new MoviePilotStorageProbeServer()).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
+        using var system = new SystemThemeWatcher(_ => { });
+        try
+        {
+            await LayoutAtClientSizeAsync(_root, 1100, 900);
+            foreach (var panel in new[] { "refresh", "transfer" })
+            {
+                ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeDark });
+                ContentDialog dialog = panel == "refresh" ? new RefreshMetadataDialog()
+                    : new MoviePilotReorganizeDialog(service, StorageTransferContext());
+                dialog.XamlRoot = _root.XamlRoot;
+                var shown = dialog.ShowAsync().AsTask();
+                try
+                {
+                    await LayoutAsync(dialog);
+                    ToggleSwitch? toggle = null;
+                    if (dialog is MoviePilotReorganizeDialog transfer)
+                        await UntilAsync(() => StoragePickerReady(transfer), attempts: 200);
+                    else
+                    {
+                        toggle = Get<ToggleSwitch>(dialog, "ImagesSwitch");
+                        ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                        Require(toggle.IsOn, "替换现有图像没有切到开启状态");
+                    }
+                    var systemDark = system.IsDark;
+                    foreach (var (name, mode, dark, custom) in new[]
+                    {
+                        ("default-dark", UiThemes.ModeDark, true, false), ("default-light", UiThemes.ModeLight, false, false),
+                        ("system-live", UiThemes.ModeSystem, systemDark, true), ("system-simulated", UiThemes.ModeSystem, !systemDark, true),
+                        ("custom-light", UiThemes.ModeLight, false, true), ("custom-dark", UiThemes.ModeDark, true, true),
+                        ("restored", UiThemes.ModeDark, true, false)
+                    })
+                    {
+                        // 只由模板持有的字段在回收后仍须接收后续字号和字体更新。
+                        if (name == "system-live") await Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); });
+                        var ui = new UiSettings { AppearanceMode = mode, Appearance = custom ? profiles : new() };
+                        if (name == "system-simulated") ThemeHost.UpdateSystemTheme(dark);
+                        else ThemeHost.Apply(ui);
+                        var id = $"{panel}-{name}";
+                        var selected = ui.Appearance.For(dark);
+                        var expected = AppearancePalette.Resolve(ui, dark);
+                        var colors = expected.Colors;
+                        await LayoutAsync(dialog);
+                        Require(ThemeHost.Current.Colors == colors && ThemeHost.CurrentProfile == selected
+                            && dialog.ActualTheme == (dark ? ElementTheme.Dark : ElementTheme.Light), $"{id} 外观或档案不符");
+                        if (toggle is not null)
+                        {
+                            foreach (var state in new[] { "PointerOver", "Pressed", "Normal" })
+                            {
+                                Require(VisualStateManager.GoToState(toggle, state, false), $"{id} 开关缺少 {state}");
+                                await LayoutAsync(toggle);
+                                RequirePanelSwitch(toggle, false);
+                            }
+                        }
+                        RequirePosterControls(dialog, $"appearance-{id}");
+                        var field = Descendants(dialog).OfType<TextBlock>().First(text => PanelVisible(text)
+                            && text.Style == PanelToken<Style>("EgPanelFieldLabelStyle"));
+                        var surface = BrushColor(PanelPart<Border>(dialog, "BackgroundElement").Background);
+                        Require(surface == ThemeHost.ToColor(colors.Surface) && !field.IsTextTrimmed
+                            && (selected.FontFamily.Length == 0
+                                ? field.FontFamily.Source == UiAppearanceProfile.DefaultFamily && field.FontWeight.Weight == 400
+                                : field.FontFamily.Source.StartsWith(selected.FontFamily, StringComparison.Ordinal) && field.FontWeight.Weight >= 600), $"{id} 面板或字段文字异常");
+                        var contrast = ThemeColor.Contrast(colors.TextDim, colors.Surface);
+                        Require(contrast >= 4.5, $"{id} 辅助文字对比度仅 {contrast:0.00}");
+                        await SaveProbeScreenAsync($"appearance-poster-{id}.png", PopupContaining(dialog));
+                        File.AppendAllText(log, $"{id} dark={dark} osDark={systemDark} dpi={dialog.XamlRoot.RasterizationScale} "
+                            + $"selected={selected.Accent}/{selected.Background}/{selected.Foreground} "
+                            + $"effective={colors.Accent.ToRgbHex()}/{colors.Window.ToRgbHex()}/{colors.Text.ToRgbHex()} "
+                            + $"surface={surface} field={BrushColor(field.Foreground)} contrast={contrast:0.00} "
+                            + $"size={selected.FontSize} label={field.FontSize:0.##} weight={field.FontWeight.Weight} family={field.FontFamily.Source}"
+                            + Environment.NewLine);
+                    }
+                }
+                finally { dialog.Hide(); await shown; }
+            }
+        }
+        finally
+        {
+            restoreTheme();
+            _root.RequestedTheme = requested;
+        }
+    }
+
+    // 表单恢复可用和组合框模板退出 Disabled 可能不在同一帧，等到真正可操作再检查边线。
+    private static bool StoragePickerReady(MoviePilotReorganizeDialog transfer)
+    {
+        var picker = Get<ComboBox>(transfer, "TargetStorageBox");
+        if (!Get<ContentControl>(transfer, "FormPanel").IsEnabled || !picker.IsEnabled || picker.Items.Count == 0 || !PanelVisible(picker)) return false;
+        var root = PanelPart<Grid>(picker, "LayoutRoot");
+        return VisualStateManager.GetVisualStateGroups(root).Any(group => group.Name == "CommonStates"
+            && group.CurrentState?.Name is "Normal" or "PointerOver" or "Pressed");
     }
 
     private async Task RequireUnifiedMetadataAndTransferAsync(UiTheme theme, EmbyItem item)
@@ -176,8 +302,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = await CreateFixture(new MoviePilotStorageProbeServer()).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var metadata = MetadataDialog(MetadataSample());
-        var transfer = new MoviePilotReorganizeDialog(service,
-            new(item.Name, MoviePilotTransferRequest.TypeMovie, "123", null, "", []));
+        var transfer = new MoviePilotReorganizeDialog(service, StorageTransferContext());
         var seriesTransfer = new MoviePilotSeriesReorganizeDialog(service,
             new(item.Name, MoviePilotTransferRequest.TypeSeries, "123", null, "", []));
         Windows.UI.Color? bodyColor = null;
@@ -194,7 +319,7 @@ internal sealed partial class ShellNavigationProbe
                 var footer = Descendants(dialog).OfType<Grid>().Single(grid => grid.Name == "CommandSpace");
                 var actualBody = BrushColor(body.Background);
                 var actualFooter = BrushColor(footer.Background);
-                Require(actualBody == ThemeHost.ToColor(theme.Colors.Surface)
+                Require(actualBody == BrushColor(PanelToken<Brush>("EgSurfaceBrush"))
                     && actualFooter == actualBody,
                     $"{theme.Id}/{dialog.GetType().Name} 正文与底栏表面不一致");
                 if (bodyColor is { } expectedBody && footerColor is { } expectedFooter)
@@ -210,8 +335,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     // 这张表打开后自己异步取整理选项，取完会重算匹配面板和「使用匹配路径」的显隐（两者都可能被收起）。
                     // 先等它落定，再把两者摆出来量几何 —— 这里量的是按钮的样式，匹配逻辑本身在 moviepilot 分区验。
-                    await UntilAsync(() => Get<ContentControl>(transfer, "FormPanel").IsEnabled
-                        && Get<ComboBox>(transfer, "TargetStorageBox").Items.Count > 0, attempts: 200);
+                    await UntilAsync(() => StoragePickerReady(transfer), attempts: 200);
                     var matchedPanel = Get<Border>(transfer, "MatchedPathPanel");
                     var useMatched = Get<Button>(transfer, "UseMatchedPathButton");
                     matchedPanel.Visibility = Visibility.Visible;
@@ -220,9 +344,11 @@ internal sealed partial class ShellNavigationProbe
                     Require(matchedPanel.Visibility == Visibility.Visible && useMatched.Visibility == Visibility.Visible,
                         "单项整理弹窗的匹配面板被它自己的异步加载收起，按钮几何没法量");
                     RequireDialogActionRadius(useMatched);
-                    Require(useMatched.ActualHeight >= 32 && useMatched.ActualWidth > 0,
+                    Require(useMatched.ActualHeight >= PanelRowHeight && useMatched.ActualWidth > 0,
                         "单项整理弹窗的「使用匹配路径」按钮未正常解析或无有效尺寸");
                 }
+                // 整理选项加载中会禁用 FormPanel。等恢复并完成一次布局，再取组合框的正常态边线。
+                RequirePosterControls(dialog, $"{theme.Id}/{dialog.GetType().Name}");
                 var actions = dialog switch
                 {
                     _ when dialog == metadata => new[] { FooterButton(metadata, "PrimaryButton"), FooterButton(metadata, "CloseButton") },
@@ -232,7 +358,7 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var action in actions)
                 {
                     RequireDialogActionRadius(action);
-                    Require(action.MinHeight == 32 && action.Padding == new Thickness(11, 5, 11, 6),
+                    Require(action.MinHeight == PanelRowHeight && action.Padding == PanelToken<Thickness>("EgDialogButtonPadding"),
                         "MP整理与元数据底部按钮尺寸未统一");
                     Require(action.ActualHeight >= action.MinHeight && action.ActualWidth > 0,
                         "统一弹窗按钮没有可用的实际尺寸");
@@ -307,12 +433,12 @@ internal sealed partial class ShellNavigationProbe
             .Single(button => button.Name == name && Equals(button.Content?.ToString(), text));
     }
 
-    private static void RequireDialogActionRadius(ButtonBase button)
+    private static void RequireDialogActionRadius(ButtonBase button, string radiusKey = "ControlCornerRadius")
     {
         button.ApplyTemplate();
         var presenter = Descendants(button).OfType<ContentPresenter>().Single(element => element.Name == "ContentPresenter");
-        Require(button.CornerRadius == (CornerRadius)Application.Current.Resources["ControlCornerRadius"]
-            && presenter.CornerRadius == button.CornerRadius, $"{button.Name} 的按钮模板没有使用紧凑圆角");
+        Require(button.CornerRadius == (CornerRadius)Application.Current.Resources[radiusKey]
+            && presenter.CornerRadius == button.CornerRadius, $"{button.Name} 的按钮模板没有使用 {radiusKey}");
     }
 
     /// <summary>

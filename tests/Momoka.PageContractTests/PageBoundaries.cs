@@ -119,7 +119,7 @@ namespace Momoka.Shell.Views
 
     internal static class ConfirmDialog
     {
-        public static ViewModels.ConfirmRequest For(Microsoft.UI.Xaml.FrameworkElement owner, Func<Microsoft.UI.Xaml.Controls.ContentDialog, Task<Microsoft.UI.Xaml.Controls.ContentDialogResult>> show)
+        public static ViewModels.ConfirmRequest ForLibrary(Microsoft.UI.Xaml.FrameworkElement owner, Func<Microsoft.UI.Xaml.Controls.ContentDialog, Task<Microsoft.UI.Xaml.Controls.ContentDialogResult>> show)
             => (_, _, _) => Task.FromResult(false);
     }
 
@@ -211,6 +211,8 @@ namespace Momoka.Shell.Views
     {
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public MoviePilotPopularViewModel ViewModel { get; } = new();
+        public void Deactivate() => ViewModel.Deactivate();
+        public void Release() => ViewModel.Release();
         public int Refreshes { get; private set; }
         public void Refresh() => Refreshes++;
     }

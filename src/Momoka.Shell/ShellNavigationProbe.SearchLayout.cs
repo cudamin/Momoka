@@ -193,7 +193,7 @@ internal sealed partial class ShellNavigationProbe
                     $"{width} 搜索框聚焦仍有主题色外圈或加粗底边");
                 if (width == 1040)
                 {
-                    var themeBefore = ThemeHost.Current;
+                    var restoreTheme = ThemeHost.Capture();
                     var background = frame.Background;
                     try
                     {
@@ -207,7 +207,7 @@ internal sealed partial class ShellNavigationProbe
                         await CheckThemeAsync("search-focus-neutral-light-screen.png");
                         Require(page.ActualTheme == ElementTheme.Light, "没有切到浅色主题");
                     }
-                    finally { frame.Background = background; ThemeHost.Apply(themeBefore); }
+                    finally { frame.Background = background; restoreTheme(); }
 
                     async Task CheckThemeAsync(string file)
                     {

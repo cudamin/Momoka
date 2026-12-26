@@ -48,6 +48,7 @@ namespace Microsoft.UI.Xaml.Controls
         protected event KeyEventHandler? KeyDown;
         protected event KeyEventHandler? KeyUp;
         protected event EventHandler? LostFocus;
+        protected event EventHandler? Unloaded;
 
         public bool RaiseKeyDown(VirtualKey key, bool repeat = false, object? source = null)
         {
@@ -62,6 +63,7 @@ namespace Microsoft.UI.Xaml.Controls
             FocusState = FocusState.Unfocused;
             LostFocus?.Invoke(this, EventArgs.Empty);
         }
+        public void RaiseUnload() { IsLoaded = false; Unloaded?.Invoke(this, EventArgs.Empty); }
     }
 }
 
@@ -87,6 +89,7 @@ namespace Momoka.Shell.Views
         private CapturePart ClearButton => _clearButton;
 
         public string DisplayedCombo => ComboLabel.Text;
+        public IReadOnlyList<(int Duration, double Distance, string Text)> Reveals => ComboLabel.Reveals;
         public DependencyObject ClearSource => ClearButton;
         public void PressClearButton() => ClearButton.PressButton();
         public void PressCaptureBox() => ComboBorder.PressPointer();
@@ -97,10 +100,18 @@ namespace Momoka.Shell.Views
 
     internal sealed class CapturePart : DependencyObject
     {
+        public List<(int Duration, double Distance, string Text)> Reveals { get; } = [];
         public string Text { get; set; } = "";
         public event EventHandler? Click;
         public event EventHandler? PointerPressed;
         public void PressPointer() => PointerPressed?.Invoke(this, EventArgs.Empty);
         public void PressButton() => Click?.Invoke(this, EventArgs.Empty);
+    }
+
+    // 这里只记录文字层收到的动画请求，真实时钟和中断行为由 UiMotionTests 及桌面夹具验证。
+    internal static class HomeMotion
+    {
+        public static void RevealSection(CapturePart label, int duration, double distance) =>
+            label.Reveals.Add((duration, distance, label.Text));
     }
 }

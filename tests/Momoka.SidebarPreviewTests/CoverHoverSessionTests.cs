@@ -336,6 +336,56 @@ internal static partial class Program
             Assert.False(outsideSession.Hovered);
         });
 
+        Test("悬停预览收起重开后旧回调不关闭新预览，也不抢下一轮收尾", () =>
+        {
+            var (_, session) = NewHoverSession();
+            var finishes = 0;
+            session.OnPreviewOpened();
+            session.OnPreviewClosedExternally();
+            var previous = session.DeferPreviewExit(() => finishes++);
+            session.OnPreviewOpened();
+            previous();
+            Assert.True(session.IsPreviewOpen);
+            session.OnPreviewClosedExternally();
+            var latest = session.DeferPreviewExit(() => finishes += 10);
+            previous();
+            Assert.Equal(0, finishes);
+            latest();
+            latest();
+            session.Detach();
+            Assert.Equal(10, finishes);
+        });
+
+        foreach (var action in new[] { "滚动", "换卡", "离树", "操作" })
+        {
+            Test($"悬停预览退场时{action}，同一帧收走旧面板，重复通知不二次关闭", () =>
+            {
+                var (host, session) = NewHoverSession();
+                session.OnPointerEntered(true);
+                session.OnPreviewOpened();
+                session.OnPointerExited(false);
+                host.FireCloseGraceTimer();
+                Assert.False(session.IsPreviewOpen || host.RequestedClosePreviews.Single());
+                var finishes = 0;
+                var late = session.DeferPreviewExit(() => finishes++);
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    switch (action)
+                    {
+                        case "滚动": session.OnSurfaceScrolled(); break;
+                        case "换卡": session.ResetForCardChange(); break;
+                        case "离树": session.Detach(); break;
+                        case "操作": session.SuppressAndClosePreview(); break;
+                    }
+                    Assert.Equal(1, finishes, "旧弹层仍盖住下一张卡片，或同一退场被重复完成");
+                    late();
+                    Assert.Equal(1, finishes);
+                    Assert.False(host.RequestedClosePreviews.Single());
+                }
+                session.Detach();
+            });
+        }
+
         Test("悬停会话：预览打开后离开进入180ms宽限，进面板取消，再离开重新宽限，到点收起", () =>
         {
             var (host, session) = NewHoverSession();
@@ -766,6 +816,33 @@ internal static partial class Program
             Assert.Equal(scrollStops, host.ScrollStops);
             Assert.False(session.Hovered);
             Assert.False(session.IsAttached);
+        });
+
+        Test("悬停会话：离场清空时不重挂，绑定下一张只恢复一次监听", () =>
+        {
+            var (host, session) = NewHoverSession();
+            session.OnPointerEntered(isMouse: true);
+            session.Detach();
+            host.Live = false;
+            var watches = host.ScrollWatches;
+            session.ResumeAfterRemoval();
+            session.ResetForCardChange();
+            session.OnWatchEnter();
+            Assert.False(session.IsAttached || session.Hovered || host.DwellRunning);
+            Assert.Equal(watches, host.ScrollWatches);
+
+            host.Live = true;
+            Assert.False(session.IsAttached);
+            session.ResetForCardChange();
+            session.ResumeAfterRemoval();
+            session.ResumeAfterRemoval();
+            Assert.True(session.IsAttached && !session.Hovered);
+            Assert.Equal(watches + 1, host.ScrollWatches);
+            session.OnWatchEnter();
+            Assert.True(session.Hovered && host.LastVisualHovered);
+            session.OnWatchLeave();
+            Assert.False(session.Hovered || host.LastVisualHovered);
+            session.Detach();
         });
 
         Test("悬停会话：仅遮罩模式不启动静止计时、不请求预览，但保留滚动同步", () =>

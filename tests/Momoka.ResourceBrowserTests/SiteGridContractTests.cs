@@ -101,7 +101,7 @@ internal static class SiteGridContractTests
             Assert.Equal("选择站点", Named(dialog, "SiteDialogHeader").Descendants()
                 .Single(node => node.Name.LocalName == "TextBlock").Attribute("Text")?.Value);
             var styles = Load(sourceRoot, "Theme/Styles.xaml");
-            Assert.Equal("{StaticResource EgDialogSurfaceStyle}", styles.Descendants().Single(node =>
+            Assert.Equal("{StaticResource EgPosterDialogStyle}", styles.Descendants().Single(node =>
                 node.Name.LocalName == "Style" && node.Attribute("TargetType")?.Value == "local:MoviePilotSiteDialog")
                 .Attribute("BasedOn")?.Value);
         });
@@ -130,13 +130,19 @@ internal static class SiteGridContractTests
             Assert.Throws<AssertionException>(() => CheckGrid(dialog));
         });
 
-        Test("站点网格：局部主题保留原生模板和三种字典，无截图固定色", () =>
+        Test("站点网格：从弹窗继承三主题选中态和原生模板，卡片保留最小高度", () =>
         {
             var controls = Load(sourceRoot, "Theme/MoviePilotSiteControls.xaml");
-            var dictionaries = controls.Descendants().Where(node => node.Name.LocalName == "ResourceDictionary"
+            var scope = Load(sourceRoot, "Theme/DialogControls.xaml");
+            Assert.True(Load(sourceRoot, "Views/MoviePilotSiteDialog.xaml").Descendants().Any(node =>
+                (string?)node.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
+            Assert.True(scope.Descendants().Any(node => (string?)node.Attribute("Source") == "ms-appx:///Theme/OptionSelection.xaml"));
+            Assert.False(controls.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.ThemeDictionaries"));
+            var dictionaries = Load(sourceRoot, "Theme/OptionSelection.xaml").Descendants().Where(node => node.Name.LocalName == "ResourceDictionary"
                 && node.Attribute(Xaml + "Key") is not null).ToArray();
             Assert.Equal("Dark|Light|HighContrast", string.Join('|', dictionaries.Select(node => node.Attribute(Xaml + "Key")!.Value)));
-            Assert.Equal("{StaticResource DefaultToggleButtonStyle}", controls.Descendants().Single(node =>
+            Assert.Equal("44", controls.Descendants().Single(node => (string?)node.Attribute("Property") == "MinHeight").Attribute("Value")?.Value);
+            Assert.Equal("{StaticResource EgFilterChoiceStyle}", controls.Descendants().Single(node =>
                 node.Attribute(Xaml + "Key")?.Value == "SiteCardToggleStyle").Attribute("BasedOn")?.Value);
             Assert.False(controls.Descendants().Any(node => node.Name.LocalName is "ControlTemplate" or "Color" or "SolidColorBrush"));
             foreach (var dictionary in dictionaries.Where(node => node.Attribute(Xaml + "Key")!.Value != "HighContrast"))

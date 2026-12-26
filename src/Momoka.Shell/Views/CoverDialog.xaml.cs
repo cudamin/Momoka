@@ -454,8 +454,9 @@ public sealed partial class CoverDialog : ContentDialog
         void FitSearchToWindow(object sender, SizeChangedEventArgs args)
         {
             if (surface is null) return;
-            surface.Width = Math.Min(originalSize.X, args.NewSize.Width);
-            surface.Height = Math.Min(originalSize.Y, args.NewSize.Height);
+            var margin = surface.Margin;
+            surface.Width = Math.Clamp(args.NewSize.Width - margin.Left - margin.Right, 0, originalSize.X);
+            surface.Height = Math.Clamp(args.NewSize.Height - margin.Top - margin.Bottom, 0, originalSize.Y);
         }
         if (surface is not null)
         {

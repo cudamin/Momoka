@@ -166,6 +166,7 @@ internal sealed partial class ShellNavigationProbe
                 && menuCommands.Contains(ItemCommand.FnNasUnmatch) && menuCommands.Contains(ItemCommand.RefreshMetadata)
                 && menuCommands.Contains(ItemCommand.EditMetadata) && menuCommands.Contains(ItemCommand.Delete),
                 "飞牛电影卡片更多菜单缺少官方管理项：" + string.Join(",", menuCommands));
+            RequirePosterMenu();
             await SaveProbeScreenAsync("fnnas-menu-movie-1280-screen.png", OpenMenuPopups());
             CloseMenus();
             await UntilAsync(() => OpenMenuPopups().Length == 0);
@@ -177,6 +178,7 @@ internal sealed partial class ShellNavigationProbe
             var libraryCommands = MenuItems().Select(row => row.Tag).OfType<ItemCommand>().ToArray();
             Require(libraryCommands.Contains(ItemCommand.FnNasLibraryFiles) && libraryCommands.Contains(ItemCommand.FnNasLibrarySettings),
                 "飞牛库卡更多菜单缺库文件视图/库设置：" + string.Join(",", libraryCommands));
+            RequirePosterMenu();
             await SaveProbeScreenAsync("fnnas-menu-library-1280-screen.png", OpenMenuPopups());
             var settingsItem = MenuItems().Single(row => row.Tag is ItemCommand command && command == ItemCommand.FnNasLibrarySettings);
             new MenuFlyoutItemAutomationPeer(settingsItem).Invoke();
@@ -195,6 +197,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(deleteDialog);
             Require(deleteDialog.DefaultButton == ContentDialogButton.Close && deleteDialog.PrimaryButtonText == "移出并删除文件",
                 "飞牛删除确认默认未取消或主键不是移出并删除文件");
+            RequirePosterControls(deleteDialog, "fnnas-menu-delete-two-key-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-delete-two-key-screen.png", PopupContaining(deleteDialog));
             var secondary = (Button)DialogDismiss.TemplatePart(deleteDialog, "SecondaryButton")!;
             ((IInvokeProvider)new ButtonAutomationPeer(secondary).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -211,6 +214,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => OpenDialogs().OfType<FnNasPersonEditDialog>().Any());
             var personDialog = OpenDialogs().OfType<FnNasPersonEditDialog>().Single();
             await LayoutAsync(personDialog);
+            RequirePosterControls(personDialog, "fnnas-menu-person-edit-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-person-edit-screen.png", PopupContaining(personDialog));
             Get<TextBox>(personDialog, "NameBox").Text = "离线演员";
             ClickDialogPrimary(personDialog);
@@ -238,6 +242,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(manageDialog);
             RequirePageTab(allFiles);
             Require(markedFiles.IsChecked == false, "切回全部文件后待删除仍高亮");
+            RequirePosterControls(manageDialog, "fnnas-menu-manage-episodes-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-manage-episodes-screen.png", PopupContaining(manageDialog));
             var episodeBoxes = Descendants(manageDialog).OfType<TextBox>().Where(box => Equals(box.Tag, "集")).ToArray();
             Require(episodeBoxes.Length == 2, $"管理剧集没有为每行给出集号输入框：{episodeBoxes.Length}");
@@ -250,6 +255,7 @@ internal sealed partial class ShellNavigationProbe
             var confirmButton = Descendants(manageDialog).OfType<Button>().Single(button => Equals(button.Content, "移出并删除文件"));
             Require(confirmButton.IsHitTestVisible, "管理剧集确认面板未显示");
             await LayoutAsync(manageDialog);
+            RequirePosterControls(manageDialog, "fnnas-menu-manage-episodes-confirm-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-manage-episodes-confirm-screen.png", PopupContaining(manageDialog));
             ((IInvokeProvider)new ButtonAutomationPeer(confirmButton).GetPattern(PatternInterface.Invoke)).Invoke();
             await manageTask;
@@ -257,6 +263,10 @@ internal sealed partial class ShellNavigationProbe
                 && writes[^1] == "{\"media_items\":[{\"media_guid\":\"m1\",\"season_number\":1,\"episode_number\":5,\"source\":\"trim_id\",\"source_id\":\"trim-s\"}]}",
                 "管理剧集批量删除或批量改号正文不符：" + string.Join(" | ", writes));
             await UntilAsync(() => !OpenDialogs().Any());
+
+            Require(manageDialog.Summary.Contains("移出并删除", StringComparison.Ordinal)
+                && manageDialog.Summary.Contains("季/集号", StringComparison.Ordinal), "合并操作摘要没有保留两个结果");
+            await CheckEpisodeRetryAsync();
 
             // 库文件视图：根目录深度 1 不给删除；进入文件夹后给删除，行菜单按 Fq 排列。
             var service = fixture.Services.GetRequiredService<FnNasLibraryRemovalService>();
@@ -267,14 +277,19 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => filesDialog.ViewModel.CanUse && filesDialog.ViewModel.Entries.Count == 1);
             await LayoutAsync(filesDialog);
             Require(!filesDialog.ViewModel.CanDeleteRows && filesDialog.ViewModel.Depth == 1, "库文件视图根目录深度不为 1 或误给删除");
+            RequirePosterControls(filesDialog, "fnnas-menu-library-files-root-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-library-files-root-screen.png", PopupContaining(filesDialog));
             await filesDialog.ViewModel.OpenAsync(filesDialog.ViewModel.Entries.Single());
             await UntilAsync(() => filesDialog.ViewModel.Entries.Count == 1 && filesDialog.ViewModel.Depth == 2 && filesDialog.ViewModel.CanDeleteRows);
             await LayoutAsync(filesDialog);
+            RequirePosterControls(filesDialog, "fnnas-menu-library-files-folder-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-library-files-folder-screen.png", PopupContaining(filesDialog));
             var fileRow = filesDialog.ViewModel.Entries.Single();
             Require(filesDialog.ViewModel.CanRescrapRow(fileRow) && filesDialog.ViewModel.CanUnscrapRow(fileRow) && filesDialog.ViewModel.CanDeleteRow(fileRow),
                 "库文件视图文件夹内电影行菜单不完整");
+            var beforeCancel = writes.Count;
+            await CheckFileMenuAsync("fnnas-folder", filesDialog, confirmDelete: true);
+            Require(writes.Count == beforeCancel, "取消删除后意外修改了文件");
             await filesDialog.ViewModel.UnscrapAsync(fileRow);
             Require(writes.LastOrDefault() == "{\"media_guids\":[\"media-a\"]}", "库文件视图解除匹配没有点名 media_guids");
             await filesDialog.ViewModel.DeleteAsync(fileRow, confirmed: true);
@@ -347,5 +362,74 @@ internal sealed partial class ShellNavigationProbe
         }
         IEnumerable<ContentDialog> OpenDialogs() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>();
+    }
+
+    // 模拟移出成功后改号失败。仅服务回调是替身，编辑、标记、确认和重试都经过真实控件。
+    private async Task CheckEpisodeRetryAsync()
+    {
+        var state = Momoka.FnNas.FnNasManageEpisodes.Create("第一季", "trim-s",
+        [
+            new JsonObject { ["media_guid"] = "m1", ["filename"] = "S01E01.mkv", ["season_number"] = 1, ["episode_number"] = 1 },
+            new JsonObject { ["media_guid"] = "m2", ["filename"] = "S01E02.mkv", ["season_number"] = 1, ["episode_number"] = 2 }
+        ]);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bodies = new List<string>();
+        var removals = new List<string>();
+        var dialog = new FnNasManageEpisodesDialog(state, async body =>
+        {
+            bodies.Add(body.ToJsonString());
+            if (bodies.Count == 1)
+            {
+                await release.Task;
+                throw new InvalidOperationException("离线改号失败");
+            }
+        }, (delete, ids) =>
+        {
+            removals.Add($"{delete}/{string.Join(',', ids)}");
+            return Task.CompletedTask;
+        })
+        { XamlRoot = _root.XamlRoot };
+        var shown = dialog.ShowAsync().AsTask();
+        try
+        {
+            await LayoutAsync(dialog);
+            var list = Get<ListView>(dialog, "FileList");
+            var marked = Get<RadioButton>(dialog, "MarkedTab");
+            var confirm = Get<Button>(dialog, "ConfirmRemoveOnly");
+            var problem = Get<InfoBar>(dialog, "Problem");
+            var first = (Grid)list.Items[0];
+            Descendants(first).OfType<TextBox>().Single(box => box.Tag is "集").Text = "5";
+            await UntilAsync(() => state.Find("m1")?.DraftEpisode == "5");
+            MetadataInvoke(Descendants(dialog).OfType<Button>().Single(button => button.Tag is "m2"));
+            await UntilAsync(() => marked.Content as string == "待删除 (1)");
+            ClickDialogPrimary(dialog);
+            await UntilAsync(() => confirm.ActualHeight > 0 && confirm.IsEnabled);
+            MetadataInvoke(confirm);
+            await UntilAsync(() => bodies.Count == 1);
+            var frozen = !marked.IsEnabled && !list.IsEnabled && !dialog.IsPrimaryButtonEnabled;
+            release.SetResult();
+            await UntilAsync(() => problem.IsOpen && dialog.IsPrimaryButtonEnabled);
+            await LayoutAsync(dialog);
+            RequirePosterControls(dialog, "fnnas-menu-episode-retry-screen.png");
+            await SaveProbeScreenAsync("fnnas-menu-episode-retry-screen.png", PopupContaining(dialog));
+            Require(frozen && marked.IsEnabled && list.IsEnabled && marked.Content as string == "待删除"
+                && state.Find("m2") is null && state.PendingDeletion().Count == 0 && list.Items.Count == 1
+                && Descendants(list).OfType<TextBox>().Single(b => b.Tag is "集").Text == "5"
+                && dialog.Changed && dialog.Summary.Contains("移出", StringComparison.Ordinal)
+                && problem.Message.Contains("移出", StringComparison.Ordinal) && problem.Message.Contains("失败", StringComparison.Ordinal),
+                $"改号失败恢复错误，编辑已冻结={frozen}，{marked.Content}，剩余 {state.Rows.Count} 行，提示 {problem.Message}");
+            ClickDialogPrimary(dialog);
+            await shown.WaitAsync(TimeSpan.FromSeconds(4));
+            Require(removals.SequenceEqual(["False/m2"]) && bodies.Count == 2 && bodies[0] == bodies[1]
+                && bodies[1] == "{\"media_items\":[{\"media_guid\":\"m1\",\"season_number\":1,\"episode_number\":5,\"source\":\"trim_id\",\"source_id\":\"trim-s\"}]}"
+                && dialog.Summary.Contains("移出", StringComparison.Ordinal) && dialog.Summary.Contains("季/集号", StringComparison.Ordinal),
+                "重试重复移出、提交错误的编号或遗漏操作摘要");
+        }
+        finally
+        {
+            release.TrySetResult();
+            if (!shown.IsCompleted) dialog.Release();
+            await shown;
+        }
     }
 }

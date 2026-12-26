@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(anchor);
         MenuFlyout? menu = null;
         MoviePilotMediaManagementDialog? dialog = null;
-        var originalTheme = ThemeHost.Current;
+        var restoreTheme = ThemeHost.Capture();
         var topMost = _window!.TopMost;
         try
         {
@@ -54,6 +54,7 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var row in menu.Items.Where(row => row.Tag is ItemCommand cmd && ItemMenu.IsMoviePilot(cmd)))
                         AssertNoBrand((FrameworkElement)row);
                     await Task.Delay(350);
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"mp-media-menu-{theme.Id}-{width}.png", OpenMenuPopup());
                     ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(reorganize).GetPattern(PatternInterface.ExpandCollapse)).Expand();
                     await LayoutAsync(anchor);
@@ -61,6 +62,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(reorganize.Items.OfType<MenuFlyoutItem>().Select(row => row.Text).SequenceEqual(new[]
                     { "手动整理…", "智能整理" }), "重新整理子菜单缺手动整理或智能整理");
                     await Task.Delay(350);
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"mp-media-reorganize-submenu-{theme.Id}-{width}.png", OpenMenuPopups());
                     ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(reorganize).GetPattern(PatternInterface.ExpandCollapse)).Collapse();
                     ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(management).GetPattern(PatternInterface.ExpandCollapse)).Expand();
@@ -69,6 +71,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(management.Items.OfType<MenuFlyoutItem>().Select(row => row.Text).SequenceEqual(new[]
                     { "仅删除记录", "删记录和源文件", "删记录和库文件", "删除记录及两端" }), "删除范围文案不一致");
                     await Task.Delay(350);
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"mp-media-submenu-{theme.Id}-{width}.png", OpenMenuPopups());
                     ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(management).GetPattern(PatternInterface.ExpandCollapse)).Collapse();
                     menu.Hide();
@@ -88,10 +91,12 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(dialog);
                 Require(BrushColor(dialog.Background).A > 0 &&
                     Get<TextBlock>(dialog, "SummaryText").Foreground is SolidColorBrush { Color.A: > 0 }, "确认窗口缺主题底色或文字色");
+                RequirePosterControls(dialog, $"mp-media-delete-confirm-{theme.Id}.png");
                 await SaveProbeScreenAsync($"mp-media-delete-confirm-{theme.Id}.png", PopupContaining(dialog));
             }
-            ThemeHost.Apply(originalTheme);
+            restoreTheme();
             await Task.Delay(350);
+            RequirePosterControls(dialog, "mp-media-delete-confirm.png");
             await SaveProbeScreenAsync("mp-media-delete-confirm.png", PopupContaining(dialog));
             await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
@@ -105,6 +110,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => transport.Writes == 1 && dialog.PrimaryButtonText.Length == 0);
             Require(dialog.LibraryFilesRemovalSubmitted, "删除媒体库文件后没有通知外壳刷新页面");
             Require(transport.LastMethod == HttpMethod.Delete && transport.LastPath.EndsWith("deletesrc=true&deletedest=true", StringComparison.Ordinal), "确认未走四档 DELETE 协议");
+            RequirePosterControls(dialog, "mp-media-delete-receipt.png");
             await SaveProbeScreenAsync("mp-media-delete-receipt.png", PopupContaining(dialog));
             await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
@@ -114,12 +120,14 @@ internal sealed partial class ShellNavigationProbe
             showing = dialog.ShowAsync().AsTask();
             await UntilAsync(() => dialog.IsPrimaryButtonEnabled);
             Require(Equals(dialog.Title, "智能批量整理") && transport.Writes == 1, "剧集确认前就提交或措辞不正确");
+            RequirePosterControls(dialog, "mp-smart-series-confirm.png");
             await SaveProbeScreenAsync("mp-smart-series-confirm.png", PopupContaining(dialog));
             await InvokeDialogAsync(dialog, "PrimaryButton");
             await UntilAsync(() => transport.Writes == 2 && dialog.PrimaryButtonText.Length == 0);
             Require(transport.LastMethod == HttpMethod.Post && transport.LastPath == "/api/v1/history/transfer/ai-redo" &&
                 transport.LastBody == "{\"history_ids\":[2]}", "剧集未使用 batch ai-redo");
             Require(Get<TextBlock>(dialog, "CountText").Text.Contains("不代表文件已整理完成", StringComparison.Ordinal), "任务接收冒充完成");
+            RequirePosterControls(dialog, "mp-smart-series-receipt.png");
             await SaveProbeScreenAsync("mp-smart-series-receipt.png", PopupContaining(dialog));
             await InvokeDialogAsync(dialog, "CloseButton");
             await showing;
@@ -145,7 +153,7 @@ internal sealed partial class ShellNavigationProbe
         {
             menu?.Hide();
             dialog?.Hide();
-            ThemeHost.Apply(originalTheme);
+            restoreTheme();
             _window!.TopMost = topMost;
             Call(shell, "StopMoviePilotMonitoring");
             Call(shell, "ReleaseContent");

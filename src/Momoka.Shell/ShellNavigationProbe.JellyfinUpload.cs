@@ -59,14 +59,18 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => Get<StackPanel>(dialog, "UploadSection").Visibility == Visibility.Collapsed);
                     await (Task)Call(dialog, "UploadSelectedAsync")!;
                     Require(server.Writes == 0, "权限收回后仍上传");
+                    await LayoutAsync(dialog);
                     await SaveJellyfinUploadScreenAsync($"jellyfin-upload-denied-{width}-screen.png");
+                    RequireUploadControls(false, "denied");
                     Grant(true);
                     await UntilAsync(() => Get<StackPanel>(dialog, "UploadSection").Visibility == Visibility.Visible);
                     Require(Get<StackPanel>(dialog, "UploadDraft").Visibility == Visibility.Visible
                         && Get<ComboBox>(dialog, "UploadLanguageBox").SelectedIndex == 1
                         && Get<ToggleSwitch>(dialog, "UploadForced").IsOn
                         && Get<ToggleSwitch>(dialog, "UploadHearingImpaired").IsOn, "权限恢复没有保留草稿和标记");
+                    await LayoutAsync(dialog);
                     await SaveJellyfinUploadScreenAsync($"jellyfin-upload-restored-{width}-screen.png");
+                    RequireUploadControls(true, "restored");
 
                     version.IsDropDownOpen = true;
                     await LayoutAsync(dialog);
@@ -141,6 +145,17 @@ internal sealed partial class ShellNavigationProbe
                         service.AvailabilityChanged -= OnAvailability;
                     }
                     ResizeProbeClient(1280, 800);
+                }
+
+                void RequireUploadControls(bool allowed, string phase)
+                {
+                    Require(!shown.IsCompleted && server.Writes == 0 && PanelVisible(Get<ComboBox>(dialog, "VersionBox")),
+                        $"{width}/{phase} 字幕窗口在权限切换后关闭、写入或丢失版本选择");
+                    foreach (var control in new Control[] { Get<Button>(dialog, "PickSubtitleButton"), Get<Button>(dialog, "UploadSubtitleButton"),
+                        Get<ComboBox>(dialog, "UploadLanguageBox"), Get<ToggleSwitch>(dialog, "UploadForced"), Get<ToggleSwitch>(dialog, "UploadHearingImpaired") })
+                        Require(PanelVisible(control) == allowed && control.IsEnabled == allowed,
+                            $"{width}/{phase} {control.Name} 的布局或可用性未跟随上传权限");
+                    RequirePosterControls(dialog, $"jellyfin-upload-{phase}-{width}");
                 }
 
                 void Grant(bool allowed)

@@ -108,6 +108,13 @@ namespace Microsoft.UI.Xaml
     }
     public class FrameworkElement : UIElement
     {
+        public event Action<object, RoutedEventArgs>? Unloaded;
+        internal void RaiseUnloaded()
+        {
+            IsLoaded = false;
+            Unloaded?.Invoke(this, new RoutedEventArgs());
+        }
+        public bool IsLoaded { get; set; } = true;
         public object? Tag { get; set; }
         public double Width { get; set; } = 100;
         public double Height { get; set; } = 150;
@@ -205,7 +212,13 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class Image : FrameworkElement
     {
-        public object? Source { get; set; }
+        internal bool WatchingArrival { get; set; }
+        internal bool WatchedOnSet { get; private set; }
+        public object? Source
+        {
+            get;
+            set { if (value is not null) WatchedOnSet = WatchingArrival; field = value; }
+        }
         public Media.Stretch Stretch { get; set; }
     }
     public sealed class FontIcon : FrameworkElement

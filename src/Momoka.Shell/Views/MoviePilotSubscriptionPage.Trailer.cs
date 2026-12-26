@@ -177,7 +177,7 @@ public sealed partial class MoviePilotSubscriptionPage
             && MediaViewModel.TrailerButtonVisibility == Visibility.Visible;
         bool CurrentMenu() => ReferenceEquals(menu, _trailerMenu) && CurrentSubject();
 
-        menu.Items.Add(new MenuFlyoutItem { Text = UiText.Translate("正在读取预告片…"), IsEnabled = false });
+        menu.Items.Add(DialogControls.MenuItem(UiText.Translate("正在读取预告片…"), enabled: false));
         menu.Closed += (_, _) =>
         {
             if (!ReferenceEquals(_trailerMenu, menu)) return;
@@ -185,7 +185,7 @@ public sealed partial class MoviePilotSubscriptionPage
             _trailerRead?.Cancel();
         };
         WatchActionMenu(anchor, menu);
-        menu.ShowAt(anchor);
+        menu.ShowAtMenuAnchor(anchor);
 
         var options = new List<(string Label, EmbyItem? Item, string? Url)>();
         string? error = null;
@@ -223,10 +223,7 @@ public sealed partial class MoviePilotSubscriptionPage
         foreach (var option in options)
         {
             var trailer = option.Item;
-            var entry = new MenuFlyoutItem
-            {
-                Text = option.Label + " · " + UiText.Translate(trailer is null ? "在浏览器打开" : "在 Momoka 播放")
-            };
+            var entry = DialogControls.MenuItem(option.Label + " · " + UiText.Translate(trailer is null ? "在浏览器打开" : "在 Momoka 播放"));
             AutomationProperties.SetAutomationId(entry, "SubscriptionTrailerOption" + menu.Items.Count);
             entry.Click += async (_, _) =>
             {
@@ -248,12 +245,12 @@ public sealed partial class MoviePilotSubscriptionPage
         if (error is not null)
         {
             if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(new MenuFlyoutItem { Text = error, IsEnabled = false });
+            menu.Items.Add(DialogControls.MenuItem(error, enabled: false));
         }
         else if (menu.Items.Count == 0)
         {
             Log.Info(TrailerDiagnostics.Category, "订阅详情的预告列表为空：服务器未返回可用预告");
-            menu.Items.Add(new MenuFlyoutItem { Text = UiText.Translate("服务器未返回可用的预告片"), IsEnabled = false });
+            menu.Items.Add(DialogControls.MenuItem(UiText.Translate("服务器未返回可用的预告片"), enabled: false));
         }
     }
 }

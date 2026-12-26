@@ -614,6 +614,7 @@ internal sealed partial class ShellNavigationProbe
                 InvokeSubscriptionButton(searchButton);
                 await ReadyAsync(() => menu.IsOpen && subtitleItem is { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 },
                     "搜索资源菜单中的字幕入口");
+                RequirePosterMenu(NativePanelContrast, inFrame: true, expectDetail: true);
                 await SaveProbeScreenAsync("mp-subscription-search-menu-screen.png", PopupContaining(subtitleItem));
                 Require(menu.IsOpen && subtitleItem.IsEnabled && subtitleItem.Visibility == Visibility.Visible, "搜索字幕菜单项不可用");
                 new MenuFlyoutItemAutomationPeer(subtitleItem).Invoke();

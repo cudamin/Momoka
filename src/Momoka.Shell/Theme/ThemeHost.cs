@@ -171,7 +171,7 @@ public static class ThemeHost
         // ControlStrokeColor* 那一族 —— 半透明的控件表面，压在 Mica 上跟卡片一样会透。
         // 数值就是框架主题字典里那几档：深色 6%/8%/3%/4% 白、7%/9% 白描边；浅色 70%/50%/30% 白、
         // 6%/16% 黑（次级那两档的底色是 #F9F9F9，不是纯白）。
-        ("EgControlFillBrush", theme => theme.IsDark ? White.WithAlpha(0x0F) : White.WithAlpha(0xB3)),
+        ("EgControlFillBrush", theme => InputControlTheme.ControlFill(theme)),
         ("EgControlFillSecondaryBrush", theme => theme.IsDark ? White.WithAlpha(0x15) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x80)),
         ("EgControlFillTertiaryBrush", theme => theme.IsDark ? White.WithAlpha(0x08) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x4D)),
         ("EgControlFillDisabledBrush", theme => theme.IsDark ? White.WithAlpha(0x0B) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x4D)),
@@ -289,6 +289,17 @@ public static class ThemeHost
     /// </summary>
     public static event Action<UiTheme>? Changed;
 
+    // 临时轮换配色后回到原先的设置来源。系统模式重新读取深浅，保留各档的字体和透明度。
+    internal static Action Capture()
+    {
+        var settings = _appearance;
+        var theme = Current;
+        var transparency = TransparencyEnabled;
+        return settings is null ? () => Apply(theme, transparency) : () => Apply(settings);
+    }
+
+    internal static UiAppearanceProfile CurrentProfile => _appearance?.Appearance.For(Current.IsDark) ?? new();
+
     /// <summary>
     /// 设置文件里存的 id → 生效。认不出来的 id 由 <see cref="UiThemes.Resolve"/> 拨回默认那套。
     /// </summary>
@@ -388,6 +399,10 @@ public static class ThemeHost
         }
         foreach (var (key, pick) in Colors)
             entries[key] = ToColor(pick(theme));
+        // 模板的正文直接查询 ContentDialogTopOverlay。应用字典里的别名已指向全局表面，
+        // 只换局部 EgSurfaceBrush 会令浅色模式下的播放信息正文仍然是白色。
+        entries["ContentDialogTopOverlay"] = entries["EgSurfaceBrush"];
+        entries["ContentDialogSeparatorBorderBrush"] = entries["EgCardStrokeBrush"];
         // Only Dark is locally overridden; Windows HighContrast continues to resolve system resources.
         root.Resources.ThemeDictionaries["Dark"] = entries;
     }
@@ -398,7 +413,7 @@ public static class ThemeHost
         if (_systemTheme is { } watcher) UpdateSystemTheme(watcher.IsDark);
     }
 
-    private static void UpdateSystemTheme(bool dark)
+    internal static void UpdateSystemTheme(bool dark)
     {
         // 同一次切换可能同时收到窗口广播和系统观察器通知。
         if (Current.IsDark == dark) return;
@@ -465,7 +480,7 @@ public static class ThemeHost
                 Roots.RemoveAt(index);   // 页面早关了，弱引用是为了不把它们钉在内存里
         }
 
-        InterfaceTypography.Apply(_appearance?.Appearance.For(theme.IsDark) ?? new());
+        InterfaceTypography.Apply(CurrentProfile);
         Changed?.Invoke(theme);
     }
 

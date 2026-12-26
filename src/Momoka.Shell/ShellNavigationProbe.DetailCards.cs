@@ -78,16 +78,24 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
             var titleTipChecked = false;
-            foreach (var width in new[] { 1240, 1024, 922, 921, 760, 360, 1240 })
+            var more = Get<Button>(page, "ColumnMoreButton");
+            var keepFocus = false;
+            foreach (var width in new[] { 1240, 1024, 922, 921, 760, 385, 360, 320, 548, 1240 })
             {
                 ResizeProbeClient(width, 900);
                 await WaitDetailPageSizeAsync(page, width, "媒体卡片缩放");
+                await ScrollProbeAsync(Get<ScrollView>(page, "Body"), 0);
                 await LayoutAsync(page);
+                if (keepFocus)
+                    Require(ReferenceEquals(more, FocusManager.GetFocusedElement(page.XamlRoot)),
+                        $"{width} 调整详情区宽度时丢失了更多按钮的焦点");
                 RequireStoreDetailCards(page, names);
                 var cover = Get<Border>(page, "PosterStill");
                 var panels = names.Select(name => Get<StackPanel>(page, name)).ToArray();
                 CheckEdges(cover, panels, Get<Grid>(page, "StoreScrollContent"));
                 RequireStoreHeroAlignment(page);
+                if (width <= 548) CheckStoreHeaderHits(page, reads);
+                await SaveProbeScreenAsync($"store-cover-actions-{width}-screen.png");
                 // 悬停提示只量一次：这一条验的是「停用的片名按钮外面那一层真的收得到指针」，
                 // 与宽度无关；同一次跑里在第二遍 1240 上再量一次只会让指针状态多背一笔。
                 if (!titleTipChecked && width == 1240 && page.ViewModel.StoreMode)
@@ -101,7 +109,8 @@ internal sealed partial class ShellNavigationProbe
                 panels.First(panel => panel.Visibility == Visibility.Visible).StartBringIntoView();
                 await LayoutAsync(page);
                 await SaveProbeScreenAsync($"store-detail-cards-media-{width}.png");
-                await SaveProbeScreenAsync($"store-cover-actions-{width}-screen.png");
+                keepFocus = width is 760 or 385 or 360 or 320;
+                if (keepFocus) Require(more.Focus(FocusState.Keyboard), "无法聚焦详情更多按钮");
                 reads.Add($"媒体 {width}: 左沿 {panels[0].TransformToVisual(page).TransformPoint(default).X:0.##}, 卡头48、内容24、两侧对称");
             }
             var info = Get<StackPanel>(page, "InfoPanel");
@@ -213,33 +222,56 @@ internal sealed partial class ShellNavigationProbe
     private async Task CheckTitleTipAsync(DetailPage page)
     {
         var title = Get<TextBlock>(page, "TitleText");
-        var at = title.TransformToVisual(_root).TransformPoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2));
-        var origin = new NativePoint();
-        Require(Native.ClientToScreen(_window!.Handle, ref origin), "片名提示：无法定位窗口");
-        var scale = _root.XamlRoot.RasterizationScale;
-        var point = new NativePoint
-        {
-            X = origin.X + (int)Math.Round(at.X * scale),
-            Y = origin.Y + (int)Math.Round(at.Y * scale)
-        };
-        // 先把指针挪开再回来：指针本来就停在片名上时不会有 PointerEntered，提示框也就不会弹。
-        Require(Native.MovePointerTo(point.X, Math.Max(0, point.Y - 240)), "片名提示：指针移开失败");
-        await Task.Delay(120);
-        Require(Native.MovePointerTo(point.X, point.Y), "片名提示：指针未送达");
+        var host = Get<Grid>(page, "TitleTipHost");
+        var away = Get<TextBlock>(page, "ScoreText");
+        var window = _window!;
+        var top = window.TopMost;
+        var pointer = new ShellProbePointer(window.Handle);
+        var moves = 0;
+        var delivered = new Point();
+        PointerEventHandler moved = (_, args) => { moves++; delivered = args.GetCurrentPoint(_root).Position; };
+        _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
         try
         {
-            var shown = false;
-            for (var attempt = 0; attempt < 30 && !shown; attempt++)
-            {
-                await Task.Delay(100);
-                shown = VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).Any(popup =>
-                    popup.Child is ToolTip { IsOpen: true } tip && Equals(tip.Content, page.ViewModel.Title));
-            }
-            Require(shown, $"片名提示：悬停后没有弹出完整片名「{page.ViewModel.Title}」");
+            window.TopMost = true;
+            await FocusPointerWindowAsync(pointer, away);
+            await MoveAsync(away, away);
+            await UntilAsync(() => !TitleTips().Any());
+            var target = await MoveAsync(title, host);
+            await UntilAsync(() => TitleTips().Any());
+            var popup = TitleTips().Single();
+            Require(pointer.Holds(target), "片名提示：取样前窗口或指针已切换");
+            await SaveProbeScreenAsync("store-title-tip-screen.png", popup);
+            Require(pointer.Holds(target) && TitleTips().Contains(popup), "片名提示：实屏未保持片名全文");
+            File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, "store-title-tip.txt"),
+                $"host={window.Handle}, moves={moves}, target={target.X},{target.Y}, delivered={delivered}, fullTitle=true\n");
+            await MoveAsync(away, away);
+            await UntilAsync(() => !TitleTips().Any());
         }
         finally
         {
-            CloseToolTipsAndParkPointer();
+            _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
+            try { pointer.Dispose(); }
+            finally { window.TopMost = top; }
+        }
+
+        IEnumerable<Popup> TitleTips() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+            .Where(popup => popup.Child is ToolTip { IsOpen: true } tip && Equals(tip.Content, page.ViewModel.Title));
+
+        async Task<NativePoint> MoveAsync(FrameworkElement element, FrameworkElement expected)
+        {
+            var local = element.TransformToVisual(_root).TransformPoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+            var scale = _root.XamlRoot.RasterizationScale;
+            if (ShellProbePointer.At(ProbeScreenPoint(local))) local.X += 3 / scale;
+            var target = ProbeScreenPoint(local);
+            var count = moves;
+            Require(VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(expected)
+                && pointer.TryMove(target), $"片名提示：无法命中 {expected.Name}");
+            await UntilAsync(() => moves > count && Math.Abs(delivered.X - local.X) * scale <= 1
+                && Math.Abs(delivered.Y - local.Y) * scale <= 1);
+            Require(pointer.Holds(target) && VisualTreeHelper.FindElementsInHostCoordinates(delivered, _root).Contains(expected),
+                $"片名提示：实收指针不在 {expected.Name}");
+            return target;
         }
     }
 
@@ -312,6 +344,26 @@ internal sealed partial class ShellNavigationProbe
                 white++;
         }
         return (hits, white, pixels.Length / 4);
+    }
+
+    private void CheckStoreHeaderHits(DetailPage page, List<string> reads)
+    {
+        var title = Get<TextBlock>(page, "TitleText");
+        // 匿名片名只有六个汉字。不能用提示框内容或未裁切的 ActualWidth 代替实屏命中。
+        Require(!title.IsTextTrimmed && title.MaxLines == 1 && title.Text == page.ViewModel.Title,
+            $"{page.ActualWidth} 片名截断，实际 {Bounds(title, _root)}");
+        foreach (var element in new FrameworkElement[] { Get<Grid>(page, "TitleTipHost"), Get<Button>(page, "ColumnWatchedButton"),
+            Get<Button>(page, "ColumnFavoriteButton"), Get<Button>(page, "ColumnMoreButton"), Get<Button>(page, "ColumnPlayButton") })
+        {
+            var box = Bounds(element, _root);
+            foreach (var x in new[] { box.Left + 5, box.Left + box.Width / 2, box.Right - 5 })
+            {
+                var point = new Point(x, box.Top + box.Height / 2);
+                var hits = VisualTreeHelper.FindElementsInHostCoordinates(point, _root).ToList();
+                Require(hits.Contains(element), $"{page.ActualWidth} {element.Name} 在 {point} 无法命中，{HitChain(hits)}");
+            }
+            reads.Add($"{page.ActualWidth} {element.Name} {box} 左中右均可命中");
+        }
     }
 
     private static void RequireStoreHeroAlignment(DetailPage page)
@@ -399,10 +451,19 @@ internal sealed partial class ShellNavigationProbe
             // 2026-11-17 用户令「把商店模式下媒体详情页左上角的封面放大一点，让它上方和徽标上方平行，
             // 下方和播放按钮下方平行」：封面盖住右栏从徽标上沿到主播放键下沿这一段。这一页的封面是 400×600
             // 的 2:3 海报，只在「高由实测给、没有被 260 的宽上限收短」的那几档才把下沿对齐写死；
-            // 360 这类压力尺寸上正文折行把右栏撑得很高，宽上限先到，封面就不追那一段了。
             var coverRoom = page.ViewModel.StoreCoverRoom;
             var coverFit = DetailHero.StoreStillBox(400, 600, coverRoom);
-            if (cover.Visibility == Visibility.Visible && play.Visibility == Visibility.Visible
+            var stack = Bounds(Get<StackPanel>(page, "HeroStack"), canvas);
+            if (page.ViewModel.StoreHeaderStacked)
+            {
+                var coverBox = Bounds(cover, canvas);
+                Require(Math.Abs(stack.Top - coverBox.Bottom - DetailHero.StorePreviewGap) < 1.5
+                    && Math.Abs(stack.Left - coverBox.Left) < 1.5 && Math.Abs(stack.Width - page.ViewModel.StoreHeroWidth) < 1.5
+                    && Math.Abs(coverBox.Height - coverFit.Height) < 1.5
+                    && Math.Abs(Bounds(play, canvas).Bottom - stack.Top - coverRoom) < 1.5,
+                    $"极窄档封面、片名或操作重叠，封面 {coverBox}、片名栏 {stack}、测高 {coverRoom}");
+            }
+            else if (cover.Visibility == Visibility.Visible && play.Visibility == Visibility.Visible
                 && playSlot.ActualHeight > 0 && coverRoom >= DetailHero.StoreStillHeight
                 && Math.Abs(coverFit.Height - coverRoom) < 1.5)
             {
@@ -420,6 +481,9 @@ internal sealed partial class ShellNavigationProbe
             var buttons = new[] { watched, favorite, more };
             var boxes = buttons.Select(button => Bounds(button, canvas)).ToArray();
             var playBox = Bounds(play, canvas);
+            Require(row.Left >= stack.Left - 1 && row.Right <= stack.Right + 1
+                && playBox.Left >= stack.Left - 1 && playBox.Right <= stack.Right + 1,
+                $"操作热区被详情片名栏裁掉，片名栏 {stack}、图标 {row}、播放 {playBox}");
             StoreDetailProbeEvidence.RequireActionStack(facts.Bottom, row.Left, row.Right, row.Top,
                 boxes.Select(box => box.Top).ToArray(),
                 buttons.Select(button => button.ActualWidth).ToArray(), buttons.Select(button => button.ActualHeight).ToArray(),

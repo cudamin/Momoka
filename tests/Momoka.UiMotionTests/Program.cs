@@ -754,6 +754,8 @@ internal static class Program
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();
         MotionPreferenceWatchTests.Register();
+        ProgressMotionTests.Register();
+        PlayerPoseTests.Register();
         ToastPresenceTests.Register();
         LyricMotionTests.Register();
         StoreTrailerPresenceTests.Register();

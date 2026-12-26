@@ -88,7 +88,7 @@
         </Grid>
 
         <StackPanel Grid.Row="1" Spacing="8">
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <!-- TwoWay on IsOpen, so dismissing the bar is recorded rather than only drawn. -->
             <InfoBar
                 IsClosable="True"
@@ -166,7 +166,7 @@
                 </Border>
 
                 <Border Style="{StaticResource EgSettingsSubpageCardStyle}" Padding="32"
-                    Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+                    local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                     <StackPanel HorizontalAlignment="Center" Spacing="16" MaxWidth="420">
                         <FontIcon Glyph="&#xE7E7;" FontSize="{StaticResource EgEmptyIconFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
                         <TextBlock x:Uid="NotificationsPage_EmptyHeading" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />

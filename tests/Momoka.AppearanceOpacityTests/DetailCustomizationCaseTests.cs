@@ -1,5 +1,6 @@
 using Momoka.Emby;
 using Momoka.Shell;
+using Momoka.Theming;
 
 internal static class DetailCustomizationCaseTests
 {
@@ -25,6 +26,24 @@ internal static class DetailCustomizationCaseTests
             Reject(() => DetailCustomizationProbeCases.Select(
                 [new EmbyItem { Type = EmbyItemType.Movie }, new EmbyItem { Type = EmbyItemType.Movie }], EmbyItemType.Movie));
         });
+        check("详情自定义按实测页宽区分单集紧凑布局与电影、剧、季的常驻双栏，拒绝相反的卡面状态", () =>
+        {
+            foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
+                foreach (var width in new[] { 760d, 819d, 819.2d, 820d, 921.5d, 1100d })
+                    foreach (var compact in new[] { true, false })
+                        foreach (var card in new[] { true, false })
+                        {
+                            var narrowEpisode = type == EmbyItemType.Episode && width is 760d or 819d;
+                            var accepted = DetailCustomizationProbeCases.MatchesStoreLayout(type, width, compact, card);
+                            if (accepted != (compact == narrowEpisode && card != narrowEpisode))
+                                throw new InvalidOperationException($"{type}/{width} 紧凑 {compact} 与卡面布局 {card} 的判断错误");
+                        }
+            foreach (var width in new[] { 0d, -1d, double.NaN, double.PositiveInfinity })
+                if (DetailCustomizationProbeCases.MatchesStoreLayout(EmbyItemType.Movie, width, false, true))
+                    throw new InvalidOperationException("缺失实测宽度却被接受");
+            if (DetailCustomizationProbeCases.MatchesStoreLayout(EmbyItemType.Video, 1100, false, true))
+                throw new InvalidOperationException("普通视频被当成四类商店详情");
+        });
         check("阅读前景就绪需要队列排空、实际颜色及至少一个可见读数", () =>
         {
             if (!DetailCustomizationProbeCases.Ready(false, true, true, [true, true])) throw new InvalidOperationException("真实就绪被拒绝");
@@ -37,6 +56,20 @@ internal static class DetailCustomizationCaseTests
                 DetailCustomizationProbeCases.Ready(false, true, true, [])
             })
                 if (state) throw new InvalidOperationException("旧队列、旧图、空控件或错色被当作就绪");
+        });
+        check("详情自定义按实际系统深浅校色，普通浅色区分题材与正文，高对比度交回平台", () =>
+        {
+            var light = UiThemes.System(false);
+            var dark = UiThemes.System(true);
+            foreach (var field in new[] { "ScoreText", "CriticScoreText", "HeroFacts", "Overview", "DetailVideoText", "GenreLine" })
+            {
+                var expected = field == "GenreLine" ? ThemeColor.Parse("#34373B") : ThemeColor.Parse("#15181D");
+                if (DetailCustomizationProbeCases.LightReading(light, false, field) != expected
+                    || DetailCustomizationProbeCases.LightReading(dark, false, field) is not null
+                    || DetailCustomizationProbeCases.LightReading(light, true, field) is not null
+                    || DetailCustomizationProbeCases.LightReading(dark, true, field) is not null)
+                    throw new InvalidOperationException($"{field} 阅读色角色错误，或覆盖了平台高对比度");
+            }
         });
     }
 

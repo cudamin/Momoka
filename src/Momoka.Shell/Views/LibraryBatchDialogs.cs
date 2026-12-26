@@ -18,8 +18,9 @@ internal static class LibraryBatchDialogs
         };
         var name = new TextBox { Name = "BatchPlaylistName", Header = "新建播放列表", PlaceholderText = "输入名称以新建" };
         var duplicates = new CheckBox { Name = "BatchPlaylistSkipDuplicates", Content = "跳过重复条目", IsChecked = true };
-        var panel = new StackPanel { Spacing = 16 };
-        panel.Children.Add(new TextBlock { Text = $"将所选 {count} 项添加到已有播放列表，或新建播放列表。", TextWrapping = TextWrapping.Wrap });
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["EgSpaceM"] };
+        DialogControls.Apply(panel);
+        panel.Children.Add(new TextBlock { Text = $"将所选 {count} 项添加到已有播放列表，或新建播放列表。", Style = (Style)Application.Current.Resources["EgPanelHintStyle"] });
         if (playlists.Count > 0) panel.Children.Add(list);
         panel.Children.Add(name);
         panel.Children.Add(duplicates);
@@ -65,9 +66,10 @@ internal static class LibraryBatchDialogs
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             Content = new ScrollViewer
             {
+                Padding = DialogControls.ScrollBarLane,
                 Content = content,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,

@@ -134,6 +134,30 @@ internal static class FnNasManageEpisodesTests
             Assert.Null(unscraped.RescrapBody());
         });
 
+        Test("飞牛管理剧集：只移除成功确认的快照，保留其他文件的草稿、标记与重试正文", () =>
+        {
+            var state = FnNasManageEpisodes.Create("第一季", "trim-s",
+                [File("a", 1, 1, "A.mkv"), File("b", 1, 1, "B.mkv"), File("c", 1, 3, "C.mkv")]);
+            state.SetEpisodeDraft("a", "4");
+            state.SetEpisodeDraft("b", "5");
+            state.ToggleMarkedForDeletion("a");
+            state.ToggleMarkedForDeletion("c");
+            var original = state.RescrapBody()!.ToJsonString();
+            state.ApplyRemoval(["a", "a", "missing"]);
+            Assert.Null(state.Find("a"));
+            Assert.False(state.ToggleMarkedForDeletion("a"));
+            Assert.False(state.SetEpisodeDraft("a", "8"));
+            Assert.False(state.ReadTabs().ShowMultipleVersionsTab);
+            Assert.Equal("b", state.ReadGrouping().SortedFiles.Single().MediaGuid);
+            Assert.Equal("c", state.PendingDeletion().Single().MediaGuid);
+            Assert.Equal("5", state.Find("b")!.DraftEpisode);
+            Assert.Equal(original, state.RescrapBody()!.ToJsonString());
+            state.ApplyRemoval(["c"]);
+            Assert.Equal(0, state.ReadTabs().MarkedCount);
+            Assert.Equal(1, state.Rows.Count);
+            Assert.Equal(original, state.RescrapBody()!.ToJsonString());
+        });
+
         Test("飞牛管理剧集：标签页可见性与多版本分组按原文件集号判定", () =>
         {
             var state = FnNasManageEpisodes.Create("第一季", "trim-1",

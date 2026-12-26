@@ -7,16 +7,9 @@
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
                 <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="ReleaseActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgResourceButtonStyle}">
-                <Setter Property="Width" Value="36" />
-                <Setter Property="Height" Value="36" />
-                <Setter Property="MinWidth" Value="36" />
-                <Setter Property="MinHeight" Value="36" />
-                <Setter Property="Padding" Value="0" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
-            </Style>
             <DataTemplate x:Key="ReleaseTemplate" x:DataType="vm:AniBtResourceRow">
                 <Grid x:Name="ReleaseRow" Padding="0,6" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -25,24 +18,24 @@
                             TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
                         <local:WrapRow Spacing="8" RowSpacing="6">
                             <TextBlock Text="{x:Bind EpisodeText}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
-                            <Border Padding="5,2" CornerRadius="{StaticResource EgResourceTagCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind ResolutionVisibility}">
-                                <TextBlock Text="{x:Bind ResolutionText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgInfoBrush}" />
+                            <Border Style="{StaticResource EgPanelResourceTagStyle}" Visibility="{x:Bind ResolutionVisibility}">
+                                <TextBlock Text="{x:Bind ResolutionText}" Style="{StaticResource EgPanelResolutionTextStyle}" />
                             </Border>
-                            <Border Padding="5,2" CornerRadius="{StaticResource EgResourceTagCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind LanguageVisibility}">
-                                <TextBlock Text="{x:Bind LanguageText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" />
+                            <Border Style="{StaticResource EgPanelResourceTagStyle}" Visibility="{x:Bind LanguageVisibility}">
+                                <TextBlock Text="{x:Bind LanguageText}" Style="{StaticResource EgPanelResourceTagTextStyle}" />
                             </Border>
                             <TextBlock Text="{x:Bind TechnicalText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgPanelAccentTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Bind PublishedText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextFaintBrush}" VerticalAlignment="Center" />
                         </local:WrapRow>
                     </StackPanel>
                     <StackPanel x:Name="ReleaseActions" Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Uid="AniBtResourceBrowser_OpenTorrentPage" x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Style="{StaticResource ReleaseActionButtonStyle}"
+                        <Button x:Uid="AniBtResourceBrowser_OpenTorrentPage" x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Style="{StaticResource EgPanelIconButtonStyle}"
                             ToolTipService.ToolTip="打开发布页" AutomationProperties.Name="{x:Bind DetailsAutomationName}">
                             <FontIcon Glyph="&#xE71B;" FontSize="{StaticResource EgBodyFontSize}" />
                         </Button>
-                        <Button x:Name="DownloadResource" Command="{x:Bind DownloadCommand}" Style="{StaticResource ReleaseActionButtonStyle}"
+                        <Button x:Name="DownloadResource" Command="{x:Bind DownloadCommand}" Style="{StaticResource EgPanelIconButtonStyle}"
                             ToolTipService.ToolTip="{x:Bind DownloadLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind DownloadAutomationName, Mode=OneWay}"
                             Visibility="{x:Bind DownloadVisibility}">
                             <FontIcon Glyph="{x:Bind DownloadGlyph, Mode=OneWay}" FontSize="{StaticResource EgBodyFontSize}" />
@@ -63,7 +56,8 @@
             <toolkit:SegmentedItem x:Name="ProgressTab" Content="{x:Bind ViewModel.ProgressTabText, Mode=OneWay}" />
             <toolkit:SegmentedItem x:Name="ResourcesTab" Content="{x:Bind ViewModel.ResourcesTabText, Mode=OneWay}" />
         </toolkit:Segmented>
-        <ItemsRepeater x:Name="ProgressList" ItemsSource="{x:Bind ViewModel.ProgressGroups, Mode=OneWay}" Visibility="{x:Bind ViewModel.ProgressVisibility, Mode=OneWay}">
+        <ItemsRepeater x:Name="ProgressList" ItemsSource="{x:Bind ViewModel.ProgressGroups, Mode=OneWay}"
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ProgressVisibility, Mode=OneWay}">
             <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="vm:AniBtResourceGroup">
@@ -97,13 +91,13 @@
                 </DataTemplate>
             </ItemsRepeater.ItemTemplate>
         </ItemsRepeater>
-        <StackPanel x:Name="ResourcesContent" Spacing="8" Visibility="{x:Bind ViewModel.ResourcesVisibility, Mode=OneWay}">
+        <StackPanel x:Name="ResourcesContent" Spacing="8"
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ResourcesVisibility, Mode=OneWay}">
             <ItemsRepeater x:Name="ReleaseList" ItemsSource="{x:Bind ViewModel.ResourceGroups, Mode=OneWay}">
                 <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="vm:AniBtResourceGroup">
-                        <Expander x:Name="ReleaseGroup" IsExpanded="{x:Bind IsOpen, Mode=TwoWay}" HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Stretch" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource EgBorderBrush}"
+                        <Expander x:Name="ReleaseGroup" IsExpanded="{x:Bind IsOpen, Mode=TwoWay}"
                             AutomationProperties.Name="{x:Bind Name}">
                             <Expander.Header>
                                 <local:WrapRow Spacing="10" RowSpacing="8">
@@ -129,7 +123,8 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
             <TextBlock x:Name="NoReleases" Text="{x:Bind ViewModel.EmptyMessage, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" Margin="16,24"
-                TextWrapping="Wrap" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                TextWrapping="Wrap"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </StackPanel>
     </StackPanel>
 </UserControl>

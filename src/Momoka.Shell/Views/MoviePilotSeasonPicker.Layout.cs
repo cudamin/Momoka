@@ -1,4 +1,5 @@
 using CommunityToolkit.WinUI.Controls;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Windows.System;
 
@@ -43,17 +44,46 @@ public sealed partial class MoviePilotSeasonPicker
             && sender is Segmented { Tag: MoviePilotMediaSeasonRow { Editable: true } row }) row.MarkModePicked();
     }
 
-    private void OnGroupRailChanged(object sender, ScrollViewerViewChangedEventArgs args) => RefreshGroupArrows();
-    private void OnGroupRailSizeChanged(object sender, SizeChangedEventArgs args) => RefreshGroupArrows();
+    private void OnGroupRailChanged(object sender, ScrollViewerViewChangedEventArgs args)
+    {
+        if (!args.IsIntermediate) RefreshGroupArrows();
+    }
+
+    // 首次布局和异步装入剧集组都会改变量程。让 ScrollViewer 先完成这一轮布局。
+    private void OnGroupRailSizeChanged(object sender, SizeChangedEventArgs args) =>
+        DispatcherQueue.TryEnqueue(RefreshGroupArrows);
+
     private void RefreshGroupArrows()
     {
-        if (PreviousEpisodeGroups is null || NextEpisodeGroups is null) return;
-        PreviousEpisodeGroups.Visibility = EpisodeGroupRail.HorizontalOffset > 4 ? Visibility.Visible : Visibility.Collapsed;
-        NextEpisodeGroups.Visibility = EpisodeGroupRail.ScrollableWidth - EpisodeGroupRail.HorizontalOffset > 4 ? Visibility.Visible : Visibility.Collapsed;
+        var rail = EpisodeGroupRail;
+        if (!rail.IsLoaded) return;
+        var previous = PreviousEpisodeGroups;
+        var next = NextEpisodeGroups;
+        var canGoBack = rail.HorizontalOffset > EpisodeGroupPaging.Tolerance;
+        var canGoForward = rail.ScrollableWidth - rail.HorizontalOffset > EpisodeGroupPaging.Tolerance;
+        var show = canGoBack || canGoForward;
+        // 两键成对占位，翻到首尾不挤动轨道。先转交焦点，再停用刚按过的键，
+        // 避免框架自动聚焦列表中的第一张卡，把刚翻到的末组滚回去。
+        if (show) previous.Visibility = next.Visibility = Visibility.Visible;
+        if (canGoBack) previous.IsEnabled = true;
+        if (canGoForward) next.IsEnabled = true;
+        if (!canGoBack && previous.FocusState != FocusState.Unfocused)
+            (canGoForward ? next : DismissSeasonPicker).Focus(previous.FocusState);
+        if (!canGoForward && next.FocusState != FocusState.Unfocused)
+            (canGoBack ? previous : DismissSeasonPicker).Focus(next.FocusState);
+        if (!canGoBack) previous.IsEnabled = false;
+        if (!canGoForward) next.IsEnabled = false;
+        if (!show) previous.Visibility = next.Visibility = Visibility.Collapsed;
     }
-    private void OnPreviousGroups(object sender, RoutedEventArgs args) => ScrollGroups(-1);
-    private void OnNextGroups(object sender, RoutedEventArgs args) => ScrollGroups(1);
-    private void ScrollGroups(int direction) => EpisodeGroupRail.ChangeView(
-        Math.Clamp(EpisodeGroupRail.HorizontalOffset + direction * Math.Max(EpisodeGroupRail.ViewportWidth * 0.72, 240), 0, EpisodeGroupRail.ScrollableWidth), null, null,
-        disableAnimation: !HomeMotion.AnimationsEnabled);
+
+    private void OnPreviousGroups(object sender, RoutedEventArgs args) => ScrollGroups(forward: false);
+    private void OnNextGroups(object sender, RoutedEventArgs args) => ScrollGroups(forward: true);
+
+    private void ScrollGroups(bool forward)
+    {
+        var rail = EpisodeGroupRail;
+        var pitch = (double)Resources["EpisodeGroupCardWidth"] + ((StackLayout)PickerEpisodeGroups.Layout).Spacing;
+        var target = EpisodeGroupPaging.Target(rail.HorizontalOffset, rail.ScrollableWidth, pitch, forward);
+        rail.ChangeView(target, null, null, disableAnimation: !HomeMotion.AnimationsEnabled);
+    }
 }

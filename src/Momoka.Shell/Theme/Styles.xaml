@@ -307,8 +307,9 @@
       浮层保留系统实心底与它自己的圆角，只统一内边距 6、最大宽度 280（窄窗不横向滚动）；行是 36 高、
       左右 10 内边距、8 圆角并保留系统焦点框；勾一律强调色；分组标题走弱化小字；分组之间一根发丝线。
     -->
+    <Thickness x:Key="EgMenuPadding">6</Thickness>
     <Style x:Key="EgMenuFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
-        <Setter Property="Padding" Value="6" />
+        <Setter Property="Padding" Value="{StaticResource EgMenuPadding}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MaxWidth" Value="280" />
         <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
@@ -342,6 +343,8 @@
       所以同一个选项在模态面板和行内面板里是同一种选中态。
     -->
     <Style x:Key="EgFilterChoiceStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="local:DialogControls.RadioChoice" Value="True" />
+        <Setter Property="IsThreeState" Value="False" />
         <Setter Property="Height" Value="36" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="MinWidth" Value="0" />
@@ -378,6 +381,29 @@
     <CornerRadius x:Key="EgResourceTagCornerRadius">3</CornerRadius>
     <CornerRadius x:Key="EgResourcePromotionCornerRadius">0,8,0,5</CornerRadius>
     <CornerRadius x:Key="EgStatusIconCornerRadius">24</CornerRadius>
+
+    <!-- 等待时间未知时不显示虚假的百分比。恢复动画或收到实际进度后交还原生模板。 -->
+    <ControlTemplate x:Key="EgStillProgressRingTemplate" TargetType="ProgressRing">
+        <Grid x:Name="LayoutRoot">
+            <Ellipse Margin="2" Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeDashArray="2,2" />
+        </Grid>
+    </ControlTemplate>
+    <ControlTemplate x:Key="EgStillProgressBarTemplate" TargetType="ProgressBar">
+        <Grid x:Name="ProgressBarRoot" MaxHeight="4" VerticalAlignment="Center">
+            <Border Height="2" Background="{TemplateBinding Background}" CornerRadius="{StaticResource EgHairlineCornerRadius}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" MaxHeight="4">
+                <Border Width="4" CornerRadius="{StaticResource EgProgressCornerRadius}" Background="{TemplateBinding Foreground}" />
+                <Border Width="4" CornerRadius="{StaticResource EgProgressCornerRadius}" Background="{TemplateBinding Foreground}" />
+                <Border Width="4" CornerRadius="{StaticResource EgProgressCornerRadius}" Background="{TemplateBinding Foreground}" />
+            </StackPanel>
+        </Grid>
+    </ControlTemplate>
+    <Style x:Key="EgActivityRingStyle" TargetType="ProgressRing">
+        <Setter Property="local:ProgressMotion.StillTemplate" Value="{StaticResource EgStillProgressRingTemplate}" />
+    </Style>
+    <Style x:Key="EgActivityBarStyle" TargetType="ProgressBar">
+        <Setter Property="local:ProgressMotion.StillTemplate" Value="{StaticResource EgStillProgressBarTemplate}" />
+    </Style>
 
     <!-- 详情文件选项的行高，纯文字与选择框共用。DetailPage 同步选择框内边距及箭头的
          ComboBoxMinHeight；保留 MinHeight 让长文字仍能换行。探针核对实际控件高度与两种音轨状态的间距。
@@ -421,27 +447,6 @@
       摆在这个文件而不是 App.xaml —— 这里管形状、Palette 管颜色，一颗下拉穿什么衣服属于前者。
     -->
     <Style TargetType="local:EgPicker" BasedOn="{StaticResource EgComboBoxStyle}" />
-
-    <!-- 与 MP 资源分面相同的紧凑圆角与角色色，保留框架的焦点和下拉模板。 -->
-    <Style x:Key="EgResourceFilterStyle" TargetType="local:EgPicker" BasedOn="{StaticResource EgComboBoxStyle}">
-        <Setter Property="MinHeight" Value="30" />
-        <Setter Property="Padding" Value="10,4" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Background" Value="{ThemeResource EgAccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
-        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style x:Key="EgResourceButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="MinHeight" Value="30" />
-        <Setter Property="Padding" Value="10,4" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Background" Value="{ThemeResource EgAccentSoftBrush}" />
-        <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
-        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-    </Style>
 
     <!-- 发丝线的粗细。结构靠它，不靠色块 —— 所以只有一档，加粗只发生在框线变强调色的时候。 -->
     <Thickness x:Key="EgHairline">1</Thickness>
@@ -939,10 +944,11 @@
       自定义弹层的操作区也可显式复用。不写隐式 Button 样式：隐式样式会连
       标签页、浮出层和小图标键一起改。
     -->
+    <Thickness x:Key="EgDialogButtonPadding">11,5,11,6</Thickness>
     <Style x:Key="EgDialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
         <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-        <Setter Property="Padding" Value="11,5,11,6" />
+        <Setter Property="Padding" Value="{StaticResource EgDialogButtonPadding}" />
     </Style>
 
     <Style x:Key="EgSubpagePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
@@ -952,10 +958,13 @@
     </Style>
 
     <Style x:Key="EgDialogSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
         <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
-        <Setter Property="Padding" Value="11,5,11,6" />
+        <Setter Property="Padding" Value="{StaticResource EgDialogButtonPadding}" />
     </Style>
+
+    <!-- 默认操作在其他槽位时主键呈中性色。独立键让 DialogFooter 仅撤销它自己写入的样式。 -->
+    <Style x:Key="EgDialogAlternatePrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogSecondaryButtonStyle}" />
 
     <!--
       媒体库筛选与库设置两块面板共用的正文节奏（2026-12-24 统一）：正文内边距、关闭键热区、行标签与分组标题。
@@ -965,8 +974,8 @@
     -->
     <Thickness x:Key="EgPanelBodyPadding">24,20,24,20</Thickness>
     <Style x:Key="EgPanelCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Width" Value="36" />
-        <Setter Property="Height" Value="36" />
+        <Setter Property="Width" Value="{StaticResource EgSpace2XL}" />
+        <Setter Property="Height" Value="{StaticResource EgSpace2XL}" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="Transparent" />
@@ -974,14 +983,321 @@
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style x:Key="EgPanelFieldLabelStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+    <Style x:Key="EgPanelFieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
         <Setter Property="Margin" Value="2,0,0,6" />
     </Style>
     <Style x:Key="EgPanelGroupHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubheadStyle}">
         <Setter Property="Margin" Value="2,16,0,2" />
     </Style>
+
+    <!-- 媒体库「更多」与嵌套的排序、来源菜单。原生行两侧已有 4 DIP 外距，
+         继续使用系统宽度、滚动、子菜单展开、焦点和无障碍行为。 -->
+    <Style x:Key="EgPanelMenuPresenterStyle" TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource EgMenuPadding}" />
+    </Style>
+    <!-- 默认行的内距由三种行样式共用。笔、鼠标和键盘触发 NarrowPadding 时由原生模板选取紧凑档。 -->
+    <Thickness x:Key="EgPanelMenuRowPadding">9,3,9,4</Thickness>
+    <Style x:Key="EgPanelMenuItemStyle" TargetType="MenuFlyoutItem" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
+        <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+    <Style x:Key="EgPanelSubMenuItemStyle" TargetType="MenuFlyoutSubItem" BasedOn="{StaticResource DefaultMenuFlyoutSubItemStyle}">
+        <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+    <Style x:Key="EgPanelRadioMenuItemStyle" TargetType="RadioMenuFlyoutItem" BasedOn="{StaticResource DefaultRadioMenuFlyoutItemStyle}">
+        <Setter Property="Padding" Value="{StaticResource EgPanelMenuRowPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+
+    <!-- 保留控件 Header 及其自动化关系。字符串标题由局部字典套模板，已有 TextBlock 的富标题直接接标签样式。 -->
+    <DataTemplate x:Key="EgPanelFieldHeaderTemplate">
+        <TextBlock Text="{Binding}" Style="{StaticResource EgPanelFieldLabelStyle}" TextWrapping="Wrap" />
+    </DataTemplate>
+    <Style x:Key="EgPanelInlineLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource EgPanelFieldLabelStyle}">
+        <Setter Property="Margin" Value="2,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- 日期模板有不可覆盖的 8 DIP 底边距，避免重复叠加普通标签的留白。 -->
+    <DataTemplate x:Key="EgPanelDateHeaderTemplate">
+        <TextBlock Text="{Binding}" Style="{StaticResource EgPanelInlineLabelStyle}" TextWrapping="Wrap" />
+    </DataTemplate>
+    <Style x:Key="EgPanelRowHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource EgPanelGroupHeadingStyle}">
+        <Setter Property="Margin" Value="2,0,0,2" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="EgPanelHintStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="2,2,0,0" />
+    </Style>
+    <Style x:Key="EgPanelTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource EgTextBoxStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+    <Style x:Key="EgPanelComboBoxStyle" TargetType="ComboBox" BasedOn="{StaticResource EgComboBoxStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource EgSelectionItemStyle}" />
+    </Style>
+    <Style x:Key="EgPanelCalendarDatePickerStyle" TargetType="CalendarDatePicker" BasedOn="{StaticResource DefaultCalendarDatePicker}">
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- 时间、展开组、提示条和下拉按钮沿用平台类型模板，保留原生焦点及交互状态。 -->
+    <Style x:Key="EgPanelTimePickerStyle" TargetType="TimePicker">
+        <Setter Property="local:DialogControls.AlignTimeButton" Value="True" />
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <!-- 有说明的独立开关行沿用媒体库设置的正文层级，筛选字段仍用行内字段标签。 -->
+    <Style x:Key="EgPanelSwitchLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
+        <Setter Property="Margin" Value="2,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="EgPanelSwitchBaseStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+    </Style>
+    <!-- 独立标签保留读屏名称。行内开关不为开关状态文字预留额外宽度。 -->
+    <Style x:Key="EgPanelSwitchStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource EgPanelSwitchBaseStyle}">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="OffContent" Value="" />
+        <Setter Property="OnContent" Value="" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- 设置 HeaderTemplate 就会生成标题行，只应用于有标题的开关。 -->
+    <Style x:Key="EgPanelLabeledSwitchStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource EgPanelSwitchBaseStyle}">
+        <Setter Property="HeaderTemplate" Value="{StaticResource EgPanelFieldHeaderTemplate}" />
+    </Style>
+    <Style x:Key="EgPanelCompactLabeledSwitchStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource EgPanelSwitchStyle}">
+        <Setter Property="HeaderTemplate" Value="{StaticResource EgPanelFieldHeaderTemplate}" />
+    </Style>
+    <Style x:Key="EgPanelExpanderStyle" TargetType="Expander">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+    </Style>
+    <Style x:Key="EgPanelInfoBarStyle" TargetType="InfoBar">
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+    </Style>
+
+    <!-- 列表保留原生选中、虚拟化和重排。行内容已包含留白时用无内距的容器。 -->
+    <Style x:Key="EgPanelListItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+    </Style>
+    <Style x:Key="EgPanelCardItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource EgPanelListItemStyle}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style x:Key="EgPanelGridItemStyle" TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+    </Style>
+
+    <!-- 无文字的行内操作和字段锁。关闭按钮与图像预览各自保留原有热区。 -->
+    <Style x:Key="EgPanelIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Width" Value="{StaticResource EgSpace2XL}" />
+        <Setter Property="Height" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EgPanelIconLinkStyle" TargetType="HyperlinkButton" BasedOn="{StaticResource DefaultHyperlinkButtonStyle}">
+        <Setter Property="Width" Value="{StaticResource EgSpace2XL}" />
+        <Setter Property="Height" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+    <Style x:Key="EgPanelLockStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="Width" Value="{StaticResource EgSpace2XL}" />
+        <Setter Property="Height" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+    </Style>
+    <Style x:Key="EgPanelLinkButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogSecondaryButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+    </Style>
+    <Style x:Key="EgPanelDropDownButtonStyle" TargetType="DropDownButton">
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource EgDialogButtonPadding}" />
+    </Style>
+    <Style x:Key="EgDialogDangerButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogSecondaryButtonStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgPanelDangerActionTextBrush}" />
+    </Style>
+
+    <Style x:Key="EgPanelSuggestTextBoxStyle" TargetType="TextBox" BasedOn="{StaticResource AutoSuggestBoxTextBoxStyle}">
+        <Setter Property="HeaderTemplate" Value="{StaticResource EgPanelFieldHeaderTemplate}" />
+    </Style>
+
+    <Style x:Key="EgPanelInfoLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource EgPanelFieldLabelStyle}">
+        <Setter Property="Margin" Value="0,0,12,0" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <!-- 选中卡片、评分和筛选标签叠着淡强调色，文字沿用正文色，避免浅色主题的同色叠印。 -->
+    <Style x:Key="EgPanelCardCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+    </Style>
+    <Style x:Key="EgPanelInfoValueStyle" TargetType="TextBlock" BasedOn="{StaticResource EgPanelCardCaptionStyle}">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <Style x:Key="EgPanelSpacedCardItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource EgPanelCardItemStyle}">
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style x:Key="EgPanelToolbarButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogSecondaryButtonStyle}">
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+    </Style>
+    <Style x:Key="EgPanelToolbarIconStyle" TargetType="Button" BasedOn="{StaticResource EgPanelIconButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+    </Style>
+    <!-- AniBT 资源页沿用搜索工具栏的高度、边线和圆角，保留原生 EgPicker 的选择与焦点行为。 -->
+    <Style x:Key="EgResourceFilterStyle" TargetType="local:EgPicker" BasedOn="{StaticResource EgPanelComboBoxStyle}">
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EgResourceButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPanelToolbarButtonStyle}">
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+    </Style>
+    <Style x:Key="EgPanelDangerLinkStyle" TargetType="Button" BasedOn="{StaticResource EgPanelLinkButtonStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource EgPanelDangerTextBrush}" />
+    </Style>
+    <Style x:Key="EgPanelPickerButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPanelToolbarButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+    </Style>
+    <!-- 站点与规则组共用组合框的尺寸。原生 ToggleButton 保留键盘、焦点和 TogglePattern；
+         展开状态用箭头旋转表示，跟随系统关闭动画时也能辨认。 -->
+    <Style x:Key="EgPanelTogglePickerStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource ComboBoxForeground}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="Padding" Value="12,5,0,7" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- 两个内联列表共用 32 高的选项行，面板随字段宽度拉伸。 -->
+    <Style x:Key="EgPanelOptionStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
+        <Setter Property="Padding" Value="11,5,11,5" />
+        <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style x:Key="EgPanelOptionsSurfaceStyle" TargetType="Border">
+        <Setter Property="Margin" Value="0,2,0,0" />
+        <Setter Property="Padding" Value="0,4" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+    </Style>
+    <Style x:Key="EgPanelFacetButtonStyle" TargetType="DropDownButton" BasedOn="{StaticResource EgPanelDropDownButtonStyle}">
+        <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="Background" Value="{ThemeResource EgInputGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+    </Style>
+    <Style x:Key="EgPanelCardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
+    </Style>
+    <Style x:Key="EgPanelRemoveFilterStyle" TargetType="Button" BasedOn="{StaticResource EgPanelLinkButtonStyle}">
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgPill28CornerRadius}" />
+        <Setter Property="Padding" Value="6" />
+    </Style>
+    <!-- 弹窗里的记录底板和筛选分组沿用同一底色。批量行把底板铺在选择框下方，内距由上层内容管理。 -->
+    <Thickness x:Key="EgPanelGroupPadding">16</Thickness>
+    <Style x:Key="EgPanelRecordSurfaceStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+    </Style>
+    <Style x:Key="EgPanelGroupCardStyle" TargetType="Border" BasedOn="{StaticResource EgPanelRecordSurfaceStyle}">
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="Padding" Value="{StaticResource EgPanelGroupPadding}" />
+    </Style>
+    <!-- 已在弹窗正文中的就地确认区，和覆盖整个正文的模态面分开。 -->
+    <Style x:Key="EgPanelConfirmationStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource EgPanelGroupPadding}" />
+    </Style>
+    <!-- 正文下方常驻的确认行与操作键共用内距，给上方可滚动的表单保留空间。 -->
+    <Style x:Key="EgPanelCompactConfirmationStyle" TargetType="Border" BasedOn="{StaticResource EgPanelConfirmationStyle}">
+        <Setter Property="Padding" Value="{StaticResource EgDialogButtonPadding}" />
+    </Style>
+    <!-- 同一 XamlRoot 内保留内层确认框的页内模态宿主。 -->
+    <Style x:Key="EgPanelSurfaceStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+    </Style>
+    <Style x:Key="EgLibraryPanelSurfaceStyle" TargetType="Border" BasedOn="{StaticResource EgPanelSurfaceStyle}">
+        <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+    </Style>
+    <Thickness x:Key="EgDialogTitleInset">24,24,24,12</Thickness>
+    <Thickness x:Key="EgDialogContentInset">24,0,24,24</Thickness>
 
     <!--
       所有 ContentDialog 共用原生 DefaultContentDialogStyle（WindowsAppSDK.WinUI 2.7.0）。
@@ -992,7 +1308,7 @@
       底栏三颗键的几何由 DialogFooter 钉住：框架在 DefaultButton 不是 None 时会把那一颗的 Style 换成
       内置 AccentButtonStyle（没有 MinHeight、也没有半粗字），只靠上面那两条样式，默认键会矮 1 DIP。
     -->
-    <Thickness x:Key="ContentDialogPadding">24</Thickness>
+    <StaticResource x:Key="ContentDialogPadding" ResourceKey="EgPanelPadding" />
     <Thickness x:Key="ContentDialogTitleMargin">0,0,0,12</Thickness>
     <Thickness x:Key="ContentDialogCommandSpaceMargin">0,24,0,0</Thickness>
     <Style x:Key="EgDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
@@ -1009,6 +1325,11 @@
         <Setter Property="theme:ThemeHost.FollowChanges" Value="True" />
     </Style>
 
+    <!-- 海报弹窗只额外避让主窗口标题栏，仍共用原生模板与同一套表面。 -->
+    <Style x:Key="EgPosterDialogStyle" TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}">
+        <Setter Property="local:DialogBounds.TitleBarGap" Value="{StaticResource EgSpaceM}" />
+    </Style>
+
     <!-- 兼容旧调用者，所有对话框使用同一套表面。 -->
     <Style x:Key="EgLibraryDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style x:Key="EgLibraryFlyoutSurfaceStyle" TargetType="FlyoutPresenter">
@@ -1023,39 +1344,39 @@
     <Style TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
 
     <!-- 隐式样式按精确类型匹配，每个派生 ContentDialog 都登记到共同基础样式。 -->
-    <Style TargetType="local:AniBtScrapeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:ArtworkViewer" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:CollectionDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:CoverDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:CoverPickerDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasPersonEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasManageEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasLibraryFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasLibraryPosterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:ItemMediaInfoDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotResourceFilterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSeriesReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSeasonPicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSubscriptionLogsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSiteDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:AniBtScrapeDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:ArtworkViewer" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:CollectionDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:CoverDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:CoverPickerDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasPersonEditDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasManageEpisodesDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasLibraryFilesDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasLibraryPosterDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:ItemMediaInfoDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotResourceFilterDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotSeriesReorganizeDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotSeasonPicker" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotSubscriptionLogsDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:MoviePilotSiteDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
     <Style TargetType="local:NotificationEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:NotificationServicePicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:RefreshMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:SubtitleDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasSubtitleDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:RefreshMetadataDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:SubtitleDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
+    <Style TargetType="local:FnNasSubtitleDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
 
-    <Style TargetType="local:MoviePilotDownloadDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotDownloadDialog" BasedOn="{StaticResource EgPosterDialogStyle}" />
 
     <Style x:Key="EgIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Width" Value="40" />
@@ -1064,6 +1385,16 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- 海报遮罩上可同时显示三项操作，保留右端来源标签的位置。 -->
+    <x:Double x:Key="EgPanelPosterActionSize">30</x:Double>
+    <Style x:Key="EgPanelPosterActionStyle" TargetType="Button" BasedOn="{StaticResource EgIconButtonStyle}">
+        <Setter Property="Width" Value="{StaticResource EgPanelPosterActionSize}" />
+        <Setter Property="Height" Value="{StaticResource EgPanelPosterActionSize}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Foreground" Value="{ThemeResource EgOnScrimBrush}" />
     </Style>
 
     <!--

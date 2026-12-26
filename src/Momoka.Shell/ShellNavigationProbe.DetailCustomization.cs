@@ -272,7 +272,7 @@ internal sealed partial class ShellNavigationProbe
                             .Where(node => node.Visibility == Visibility.Visible && node.ActualWidth > 0 && node.ActualHeight > 0)
                             .Select(node =>
                             {
-                                var expected = DefaultDetailForeground();
+                                var expected = CustomizationForeground(node);
                                 return node.Foreground is SolidColorBrush brush && brush.Color == expected;
                             })));
                 }
@@ -291,7 +291,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var node = Get<TextBlock>(page, name);
                     if (node.Visibility != Visibility.Visible || node.ActualWidth <= 0 || node.ActualHeight <= 0) continue;
-                    var expectedInk = DefaultDetailForeground();
+                    var expectedInk = CustomizationForeground(node);
                     Require(node.Foreground is SolidColorBrush text && text.Color == expectedInk,
                         name + $" 没有恢复默认文字颜色：实际{(node.Foreground as SolidColorBrush)?.Color}，预期{expectedInk}");
                 }
@@ -390,7 +390,8 @@ internal sealed partial class ShellNavigationProbe
                 fixture.Settings.Ui.BackdropTintLuminosityOpacity = 45;
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(page);
-                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown && !page.ViewModel.HeroCardShown,
+                RequireCustomizationLayout(page, item);
+                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown && page.ViewModel.HeroCardShown,
                     "宽窗详情没有停留在商店版式");
                 RequireDetailPanelMaterials(page, "背景染色前");
                 var masked = page.ViewModel.BackdropShown;
@@ -430,21 +431,35 @@ internal sealed partial class ShellNavigationProbe
                 {
                     ThemeHost.Apply(theme);
                     await LayoutAsync(page);
-                    Require(readingNames.Select(name => Get<TextBlock>(page, name))
-                        .Where(node => node.Visibility == Visibility.Visible)
-                        .All(node => node.Foreground is SolidColorBrush ink && ink.Color == DefaultDetailForeground()),
-                        $"{item.Type}/{theme.Id} 切主题后文字没有保持默认角色颜色");
+                    RequireCustomizationLayout(page, item);
+                    // 目录里的 system 只是深色预览，操作系统可能实际要求浅色。逐项精确校色，并拒绝空读数。
+                    var fields = readingNames.Select(name => Get<TextBlock>(page, name))
+                        .Where(node => node.Visibility == Visibility.Visible).ToArray();
+                    Require(fields.Any(PanelVisible), $"{item.Type}/{theme.Id} 切换主题后没有可见的阅读字段");
+                    foreach (var node in fields)
+                    {
+                        var expectedInk = CustomizationForeground(node);
+                        Require(node.Foreground is SolidColorBrush ink && ink.Color == expectedInk,
+                            $"{item.Type}/{theme.Id}/{node.Name} 实际 {(node.Foreground as SolidColorBrush)?.Color}，预期 {expectedInk}");
+                    }
+                    readings.Add($"{item.Type}/{theme.Id}/{PanelThemeTag} " + string.Join(' ', fields.Where(PanelVisible)
+                        .Select(node => $"{node.Name}={((SolidColorBrush)node.Foreground).Color}")));
                     await SaveProbeScreenAsync($"detail-customization-{item.Type}-{theme.Id}-screen.png");
                     if (item.Type == EmbyItemType.Movie)
                         await CheckDetailMenuAcrylicAsync(page, fixture, theme.Id);
                 }
                 await ResizeResponsiveAsync(page, 760, 820);
                 await WaitDetailPageSizeAsync(page, 760, "窄窗自定义检查");
-                Require(page.ViewModel.IsCompact && !page.ViewModel.BackdropShown,
-                    "窄窗没有进入紧凑排版，或仍显示整页背景图");
+                await LayoutAsync(page);
+                RequireCustomizationLayout(page, item);
+                var compact = item.Type == EmbyItemType.Episode;
+                Require(page.ViewModel.StoreMode && page.ViewModel.IsCompact == compact
+                    && page.ViewModel.HeroCardShown == !compact && !page.ViewModel.BackdropShown,
+                    "商店窄窗仅单集应切到紧凑排版，且不能出现整页背景图");
+                RequireDetailActionMode(page);
                 Require(Get<Border>(page, "BackdropFade").Visibility == Visibility.Collapsed,
                     "无整页背景图的窄窗仍画着背景图层");
-                readings.Add($"{item.Type}：{string.Join(',', expected.Select(card => card.Key))}，隐藏恢复同实例，背景染色0/45/100，窄窗紧凑布局无整页背景");
+                readings.Add($"{item.Type}：{string.Join(',', expected.Select(card => card.Key))}，隐藏恢复同实例，背景染色0/45/100，窄窗紧凑={compact} 无整页背景");
             }
             if (DetailCustomizationProbeCases.IncludesShared(itemType))
             {
@@ -458,8 +473,7 @@ internal sealed partial class ShellNavigationProbe
                 RequireCardOrder(seasonPage, new[] { "episodes", "info", "seasons", "cast", "similar" });
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(seasonPage);
-                Require(seasonPage.ViewModel.StoreMode && !seasonPage.ViewModel.BackdropShown,
-                    "季页没有停留在商店版式");
+                RequireCustomizationLayout(seasonPage, seasons[0]);
                 // 恢复默认与导入同样走通用通知，页面应当场重排，不需要再次导航。
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, series)), "重入剧页导航失败");
                 var reopened = (DetailPage)frame.Content;
@@ -490,6 +504,26 @@ internal sealed partial class ShellNavigationProbe
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, $"detail-customization-pages-{itemType}.txt"), readings);
         }
+    }
+
+    private static Windows.UI.Color CustomizationForeground(TextBlock node) =>
+        DetailCustomizationProbeCases.LightReading(ThemeHost.Current, NativePanelContrast, node.Name) is { } light
+            ? ThemeHost.ToColor(light) : DefaultDetailForeground();
+
+    private static void RequireCustomizationLayout(DetailPage page, EmbyItem expected)
+    {
+        var view = page.ViewModel;
+        var stage = $"{expected.Type}/{page.ActualWidth:0.##}";
+        Require(view.CurrentItem is { } current && current.Id == expected.Id && current.Type == expected.Type
+            && view.StoreMode && !view.BackdropShown && view.HeroCardVisibility == Visibility.Collapsed
+            && DetailCustomizationProbeCases.MatchesStoreLayout(expected.Type, page.ActualWidth, view.IsCompact, view.HeroCardShown),
+            $"{stage} 详情主体或商店版式异常，页面 {view.ItemType}，紧凑 {view.IsCompact}，卡面布局 {view.HeroCardShown}");
+        RequireSharedDetailContentLayer(page);
+        RequireDetailBackdropFade(page);
+        var more = Get<Button>(page, "ColumnMoreButton");
+        Require(ReferenceEquals(more.Parent, Get<Grid>(page, "StoreCoverActions")) && PanelVisible(more)
+            && more.IsEnabled && more.IsHitTestVisible && Get<StackPanel>(page, "CompactBlock").Visibility == Visibility.Collapsed,
+            $"{stage} 封面旁的更多按钮不可用或重复显示了紧凑操作区");
     }
 
     // 2026-12-21 沉浸模式退役：详情正文面板只剩商店这一种表面（官方卡片层、随主题换色）。
@@ -759,7 +793,7 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private async Task CheckDetailMenuAcrylicAsync(DetailPage page, Fixture fixture, string theme)
+    private async Task CheckDetailMenuAcrylicAsync(DetailPage page, Fixture fixture, string theme, bool poster = false)
     {
         var originalTopMost = _window!.TopMost;
         var enabled = fixture.Actions.MoviePilotEnabled;
@@ -769,6 +803,8 @@ internal sealed partial class ShellNavigationProbe
             _window.Activate();
             fixture.Actions.MoviePilotEnabled = true;
             var anchor = Get<Button>(page, "ColumnMoreButton");
+            anchor.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            await UntilAsync(() => PanelVisible(anchor) && anchor.IsEnabled && !new ButtonAutomationPeer(anchor).IsOffscreen());
             // 菜单是 Flyout：前台被别的窗口抢走、或能力重排把它收起时，浮层会连同模板实例一起消失，
             // 这时再找子菜单只会等到超时（2026-11-17 实测五套主题里第三套被收起）。最多重开三次，
             // 真缺子菜单仍然报红，不把「没长出来」和「没有这一项」混成同一句。
@@ -778,7 +814,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 if (Presenters().Length == 0)
                 {
-                    Call(page, "OnMoreClicked", anchor, new RoutedEventArgs());
+                    MetadataInvoke(anchor);
                     await LayoutAsync(page);
                 }
                 presenters = Presenters();
@@ -790,33 +826,58 @@ internal sealed partial class ShellNavigationProbe
             }
             presenters = Presenters();
             Require(presenters.Length == 1 && submenu is not null, "详情更多菜单被收起或没有子菜单");
-            Check(presenters[0]);
-            var material = (DetailMenuBackdrop)presenters[0].SystemBackdrop;
-            // 自动走查可能在用户操作其他窗口时运行。记录实际状态，并核对回退仍为卡片色；
-            // Active 透底由独立检查入口和前台屏幕证据验证，不能把 Fallback 当作透明成功。
-            Require(material.UsesCardColor, "菜单染色或回退色没有跟随当前卡片色：" + material.MaterialState);
-            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "detail-menu-material.txt"),
-                $"{theme}: {material.MaterialState}\n");
-            await SaveProbeScreenAsync($"detail-menu-acrylic-{theme}-screen.png", OpenMenuPopup());
+            var active = Get<MenuFlyout>(page, "_moreMenu");
+            await CaptureAsync(poster ? $"poster-{theme}-detail-menu.png" : $"detail-menu-acrylic-{theme}-screen.png", 1);
             // 菜单项是模板实例化出来的，弹层对象先到、子菜单项晚一拍；上面已经等到它真的进树。
             ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(submenu)
                 .GetPattern(PatternInterface.ExpandCollapse)).Expand();
-            await UntilAsync(() => Presenters().Length == 2);
-            foreach (var presenter in Presenters()) Check(presenter);
-            await SaveProbeScreenAsync($"detail-submenu-acrylic-{theme}-screen.png", OpenMenuPopups());
+            await UntilAsync(() => submenu!.Items.OfType<MenuFlyoutItem>().Any(item =>
+                item.Tag is ItemCommand.MoviePilotReorganize && PanelVisible(item)));
+            await CaptureAsync(poster ? $"poster-{theme}-detail-submenu.png" : $"detail-submenu-acrylic-{theme}-screen.png", 2);
+
+            async Task CaptureAsync(string name, int layers)
+            {
+                await UntilAsync(() => Presenters().Count(PanelVisible) == layers);
+                await LayoutAsync(page);
+                var opened = Presenters();
+                CheckOpen();
+                await SaveProbeScreenAsync(name, OpenMenuPopups());
+                CheckOpen();
+
+                // 记录实际连接或回退状态。透明的 XAML 层本身不能证明系统亚克力已生效。
+                foreach (var presenter in opened)
+                {
+                    var material = (DetailMenuBackdrop)presenter.SystemBackdrop;
+                    var bounds = presenter.TransformToVisual(_root).TransformBounds(new(0, 0, presenter.ActualWidth, presenter.ActualHeight));
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "detail-menu-material.txt"),
+                        $"{name} bounds={bounds} {material.MaterialState}\n");
+                }
+
+                void CheckOpen()
+                {
+                    var current = Presenters();
+                    Require(active.IsOpen && ReferenceEquals(active, Get<MenuFlyout?>(page, "_moreMenu"))
+                        && current.Length == layers && opened.Length == layers && current.Contains(presenters[0])
+                        && opened.All(menu => current.Contains(menu) && PanelVisible(menu)), $"{name} 拍屏期间详情菜单被收起或替换");
+                    RequirePosterMenu(theme.StartsWith("hc-", StringComparison.Ordinal), inFrame: poster, expectDetail: true);
+                }
+            }
         }
         finally
         {
+            Get<MenuFlyout?>(page, "_moreMenu")?.Hide();
             foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray()) popup.IsOpen = false;
             fixture.Actions.MoviePilotEnabled = enabled;
             _window.TopMost = originalTopMost;
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
         }
 
         async Task<MenuFlyoutSubItem?> WaitSubmenuAsync(MenuFlyoutPresenter presenter)
         {
             for (var attempt = 0; attempt < 160; attempt++)
             {
-                var found = Descendants(presenter).OfType<MenuFlyoutSubItem>().FirstOrDefault();
+                var found = Descendants(presenter).OfType<MenuFlyoutSubItem>().FirstOrDefault(item =>
+                    item.Tag is ItemCommand.MoviePilotReorganizeMenu && PanelVisible(item));
                 if (found is not null) return found;
                 await Task.Delay(25);
             }
@@ -825,14 +886,22 @@ internal sealed partial class ShellNavigationProbe
 
         MenuFlyoutPresenter[] Presenters() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
             .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>().ToArray();
-        static void Check(MenuFlyoutPresenter presenter)
-        {
-            Require(ReferenceEquals(presenter.Style, Application.Current.Resources["EgDetailMenuPresenterStyle"]),
-                "详情菜单或子菜单丢失局部材质样式");
-            Require(presenter.Background is SolidColorBrush { Color.A: 0 }, "详情菜单实色背景遮住了系统亚克力");
-            Require(presenter.SystemBackdrop is DetailMenuBackdrop,
-                "详情菜单未使用轻透系统亚克力背景");
-        }
+    }
+
+    private static void RequireDetailMenuMaterial(MenuFlyoutPresenter presenter)
+    {
+        Require(ReferenceEquals(presenter.Style, Application.Current.Resources["EgDetailMenuPresenterStyle"]),
+            "详情菜单或子菜单丢失局部材质样式");
+        var material = presenter.SystemBackdrop as DetailMenuBackdrop
+            ?? throw new InvalidOperationException("详情菜单未使用轻透系统亚克力背景");
+        Require(material.UsesCardColor, "菜单染色或回退色没有跟随当前卡片色：" + material.MaterialState);
+        var solidColor = NativePanelContrast
+            ? new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
+            : ThemeHost.ToColor(ThemeHost.Current.Colors.SurfaceAlt.WithAlpha(0xFF));
+        bool CorrectSurface(bool solid) => presenter.Background is SolidColorBrush brush
+            && (solid ? brush.Color == solidColor : brush.Color.A == 0);
+        Require(CorrectSurface(material.NeedsSolidSurface), "详情菜单透明层或实色回退与材质目标不符：" + material.MaterialState);
+        Require(!CorrectSurface(!material.NeedsSolidSurface), "详情菜单误接受了相反的材质状态");
     }
 
     private async Task CheckHomeAppearanceIsolationAsync(Fixture fixture, EmbyItem item, Func<int> requestCount)

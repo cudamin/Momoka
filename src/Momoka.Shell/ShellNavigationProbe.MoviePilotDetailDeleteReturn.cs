@@ -1,4 +1,5 @@
 using System.Net;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -17,6 +18,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotDetailDeleteReturnAsync()
     {
         var motion = HomeMotion.PreferenceEnabled;
+        var observations = new List<string>();
+        Exception? failure = null;
         try
         {
             foreach (var action in new[] { MoviePilotHistoryAction.DeleteSource,
@@ -30,7 +33,20 @@ internal sealed partial class ShellNavigationProbe
             await CheckEpisode(episodes: 2, MoviePilotHistoryAction.DeleteSource, hidePrevious: true);
             await CheckEpisode(episodes: 1, MoviePilotHistoryAction.DeleteSource);
         }
-        finally { HomeMotion.ApplyPreference(motion); }
+        catch (Exception error)
+        {
+            failure = error;
+            throw;
+        }
+        finally
+        {
+            HomeMotion.ApplyPreference(motion);
+            try { await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "mp-delete-motion.txt"), observations); }
+            catch (Exception logError) when (failure is not null)
+            {
+                throw new AggregateException("删除返回和回执写入均失败", failure, logError);
+            }
+        }
 
         async Task CheckMovie(MoviePilotHistoryAction action)
         {
@@ -47,10 +63,43 @@ internal sealed partial class ShellNavigationProbe
             MoviePilotMediaManagementDialog? dialog = null;
             var receipts = new List<CardDetailTransitionReceipt>();
             Action? detach = null;
+            bool? returnPrepared = null;
+            bool? detailVisible = null;
+            bool? homeLoadedAtEnd = null;
+            bool? cardLoadedAtEnd = null;
+            bool? imageAtEnd = null;
+            bool? artworkAtEnd = null;
+            int? removalAtEnd = null;
+            WeakReference<PosterCard>? clicked = null;
+            var timings = new BrowseTimingSink();
+            var ownTiming = false;
+            NavigationTimingRun? deletion = null;
+            void Observe(CardDetailTransitionReceipt receipt)
+            {
+                receipts.Add(receipt);
+                if (receipt.Direction != "return" || !receipt.Terminal) return;
+                if (frame.Content is HomePage page)
+                {
+                    homeLoadedAtEnd = page.IsLoaded;
+                    removalAtEnd = page.RemovalMotions;
+                }
+                if (clicked?.TryGetTarget(out var poster) == true)
+                {
+                    cardLoadedAtEnd = poster.IsLoaded;
+                    imageAtEnd = poster.ConnectedPoster.Source is not null;
+                    artworkAtEnd = poster.Card?.LoadedPosterArtwork is not null;
+                }
+            }
             void Navigating(object sender, NavigatingCancelEventArgs args)
             {
                 if (detach is null && args.NavigationMode == NavigationMode.New && args.Parameter is DetailRequest)
-                    detach = CardDetailTransition.Observe(frame, receipts.Add);
+                    detach = CardDetailTransition.Observe(frame, Observe);
+                if (args.NavigationMode == NavigationMode.Back)
+                {
+                    returnPrepared = CardDetailTransition.Returning(frame);
+                    if (frame.Content is DetailPage departing)
+                        detailVisible = CardDetailTransition.VisibleImage(departing.ConnectedPoster);
+                }
             }
             frame.Navigating += Navigating;
             var suffix = action switch
@@ -78,6 +127,7 @@ internal sealed partial class ShellNavigationProbe
                     return source is not null;
                 });
                 Require(source is not null, "前置条件不成立：主页没有已呈现的电影海报");
+                clicked = new(source!);
                 await source!.Card!.EnsurePosterAsync();
                 await UntilAsync(() => !source.PosterArrivalRunning);
                 Button? button = null;
@@ -97,6 +147,14 @@ internal sealed partial class ShellNavigationProbe
                 var scope = fixture.Session.Capture();
                 var item = scope.Bind(server.Movie());
                 var latestBefore = server.LatestReads;
+                // 在 ShowAsync 前建立异步上下文，关闭后外壳自动 GoBack 没有新的返回按钮点击。
+                // 仅在探针自己拥有记录器时启动和释放，不覆盖宿主的诊断。
+                if (action != MoviePilotHistoryAction.DeleteRecord && !NavigationTiming.Enabled)
+                {
+                    NavigationTiming.Start(new NavigationTimingRecorder(timings));
+                    ownTiming = true;
+                    deletion = NavigationTiming.Click("detail-delete");
+                }
                 var operation = (Task)Call(shell, "ShowMoviePilotHistoryActionAsync", scope, item, action)!;
                 await UntilAsync(() => (dialog = Get<MoviePilotMediaManagementDialog?>(shell, "_moviePilotDialog"))
                     is { IsPrimaryButtonEnabled: true });
@@ -132,8 +190,19 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(landed);
                 if (HomeMotion.AnimationsEnabled)
                 {
-                    Require(receipts.Any(receipt => receipt.Direction == "return" && receipt.Started && receipt.Completed),
-                        $"删除（{action}）回首页没有完成封面返回转场");
+                    var terminals = receipts.Where(receipt => receipt.Direction == "return" && receipt.Terminal).ToArray();
+                    var stages = timings.Snapshot().Where(entry => entry.RunId == deletion?.RunId &&
+                        (entry.Stage.StartsWith("card-return-", StringComparison.Ordinal) || entry.Stage is "page-loaded" or "first-layout"))
+                        .Select(entry => $"{entry.Stage}@{entry.ElapsedMs:F0}ms");
+                    observations.Add($"{action} prepared={returnPrepared} visible={detailVisible} loaded={homeLoadedAtEnd}/{cardLoadedAtEnd} "
+                        + $"image={imageAtEnd}/{artworkAtEnd} removals={removalAtEnd}/{landed.RemovalMotions} "
+                        + $"ownClock={ownTiming} stages={string.Join(",", stages)} receipts={string.Join(" | ", receipts)}");
+                    Require(returnPrepared == true && removalAtEnd == 0 &&
+                        terminals is [{ Started: true, Completed: true, TimedOut: false, Reason: ConnectedMotionReason.None }],
+                        $"删除（{action}）回首页没有完成封面返回转场。返回准备={returnPrepared}，详情图可见={detailVisible}，"
+                        + $"终态时首页/卡片已加载={homeLoadedAtEnd}/{cardLoadedAtEnd}，位图/实际图标识存在={imageAtEnd}/{artworkAtEnd}，"
+                        + $"终态时/当前摘卡次数={removalAtEnd}/{landed.RemovalMotions}，仍在返回={CardDetailTransition.Returning(frame)}，"
+                        + $"自有计时={ownTiming}，阶段={string.Join(" | ", stages)}，回执={string.Join(" | ", receipts)}");
                     Require(!CardDetailTransition.Returning(frame), "删除回首页后返回转场没有落定");
                 }
                 Require(Get<bool>(landed, "_shelfEntranceSuppressed"), "删除回首页仍播放了货架入场动画");
@@ -141,9 +210,11 @@ internal sealed partial class ShellNavigationProbe
                     && frame.BackStack.Count == 0 && frame.ForwardStack.Count == 0,
                     "已删详情仍留在返回或前进历史里");
                 var removed = (RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!;
+                Require(landed.RemovalMotions == (destinationDeleted ? 1 : 0), destinationDeleted
+                    ? $"删除（{action}）回首页没有走主页离场摘卡或重复摘卡"
+                    : "删记录和源文件保留了库文件，却把主页卡片摘掉了");
                 if (destinationDeleted)
                 {
-                    Require(landed.RemovalMotions == 1, $"删除（{action}）回首页没有走主页离场摘卡");
                     Require(Cards(landed).All(card => card.Item.Id != DetailDeleteReturnServer.MovieId),
                         $"删除（{action}）后主页仍显示已删条目");
                     Require(Cards(landed).Any(card => card.Item.Id == DetailDeleteReturnServer.OtherId),
@@ -158,7 +229,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 else
                 {
-                    Require(landed.RemovalMotions == 0 && Cards(landed).Any(card => card.Item.Id == DetailDeleteReturnServer.MovieId),
+                    Require(Cards(landed).Any(card => card.Item.Id == DetailDeleteReturnServer.MovieId),
                         "删记录和源文件保留了库文件，却把主页卡片摘掉了");
                     Require(!removed.Hides(item), "仅删源文件误记成媒体库已删除");
                 }
@@ -166,6 +237,7 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
+                if (ownTiming) NavigationTiming.Stop();
                 detach?.Invoke();
                 frame.Navigating -= Navigating;
                 dialog?.Hide();

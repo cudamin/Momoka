@@ -50,15 +50,22 @@ internal static class MoviePilotSubscriptionActions
         using var vm = new MoviePilotSubscriptionActionsViewModel();
         vm.Attach(service, subscription, owns);
         MoviePilotSubscriptionActivityView? activityView = null;
-        var panel = new StackPanel { Spacing = 12 };
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["EgSpaceM"] };
+        DialogControls.Apply(panel);
         panel.Children.Add(Text(subscription.Media.Display));
-        var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+        var progress = new ProgressBar
+        {
+            IsIndeterminate = true,
+            Visibility = Visibility.Collapsed,
+            Style = (Style)Application.Current.Resources["EgActivityBarStyle"]
+        };
         var notice = new InfoBar { IsClosable = true };
         panel.Children.Add(progress);
         panel.Children.Add(notice);
-        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Padding = DialogControls.ScrollBarLane, Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var dialog = new ContentDialog
         {
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             XamlRoot = root,
             RequestedTheme = owner.ActualTheme,
             Title = UiText.Translate(title),
@@ -183,7 +190,7 @@ internal static class MoviePilotSubscriptionActions
     }
     private static Button Button(string text, string id)
     {
-        var button = new Button { Content = text, Style = (Style)Application.Current.Resources["EgSecondaryButtonStyle"] };
+        var button = new Button { Content = text, Style = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"] };
         Id(button, id);
         return button;
     }

@@ -51,10 +51,15 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             // 第一张卡的「更多」落在页面最左，长菜单会盖住像素守卫的左下/左上取样点（同 collections 分片注释）。
             // 取最右一张真实卡片打开菜单：菜单落在中间偏右，不压 5%/95% 两侧取样点，保留严格宿主遮挡守卫。
-            var card = Descendants(page).OfType<PosterCard>()
-                .Where(value => value.IsLoaded && value.Card is not null && value.Card.Item.Id is "menu-movie" or "menu-second")
-                .OrderByDescending(value => value.TransformToVisual(_root).TransformPoint(new Point(0, 0)).X)
-                .FirstOrDefault() ?? throw new InvalidOperationException("媒体库页上没有电影海报卡");
+            // Cards 已有数据时 ItemsView 仍可能正在生成容器，两张实际布局后再按横坐标取右侧。
+            PosterCard[] visible = [];
+            await UntilAsync(() =>
+            {
+                visible = Descendants(page).OfType<PosterCard>()
+                    .Where(value => value.IsLoaded && PanelVisible(value) && value.Card?.Item.Id is "menu-movie" or "menu-second").ToArray();
+                return visible.Length == 2 && visible[0].Card!.Item.Id != visible[1].Card!.Item.Id;
+            });
+            var card = visible.OrderByDescending(value => value.TransformToVisual(_root).TransformPoint(new Point(0, 0)).X).First();
             card.EnsureActionLayer();
             new ButtonAutomationPeer(Get<Button>(card, "MoreButton")).Invoke();
             await UntilAsync(() => MenuItems().Length > 0);
@@ -62,6 +67,7 @@ internal sealed partial class ShellNavigationProbe
             Require(labels.Contains("媒体信息") && labels.Contains("从头播放") && labels.Contains("从这里播放"),
                 "Emby 封面更多菜单缺少新增命令：" + string.Join("、", labels));
             Require(labels.Contains("多选"), "媒体库封面更多菜单缺少多选入口");
+            RequirePosterMenu();
             await SaveMenuScreenAsync("emby-card-menu-screen.png", OpenMenuPopup());
 
             var info = MenuItems().Single(row => row.Tag is ItemCommand.MediaInfo);
@@ -76,6 +82,7 @@ internal sealed partial class ShellNavigationProbe
                 && infoText.Contains("离线示例.1080p", StringComparison.Ordinal)
                 && infoText.Contains("科幻", StringComparison.Ordinal),
                 "媒体信息弹窗没有显示按需读到的媒体源、分辨率与标签");
+            RequirePosterControls(infoDialog, "emby-media-info-dialog-screen.png");
             await SaveMenuScreenAsync("emby-media-info-dialog-screen.png", PopupContaining(infoDialog));
             infoDialog.Hide();
             await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(infoDialog));
@@ -118,6 +125,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => MenuItems().Length > 0);
             Require(MenuItems().Any(row => row.Tag is ItemCommand.ViewMissingItems && row.Text == "查看遗漏项"),
                 "合集菜单缺少查看遗漏项");
+            RequirePosterMenu();
             await SaveMenuScreenAsync("emby-boxset-menu-screen.png", OpenMenuPopup());
             var missingRow = MenuItems().Single(row => row.Tag is ItemCommand.ViewMissingItems);
             new MenuFlyoutItemAutomationPeer(missingRow).Invoke();
@@ -126,6 +134,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(missingDialog);
             Require(Equals(missingDialog.Title, "查看遗漏项"), "合集遗漏项表标题不是查看遗漏项");
             await Task.Delay(300);
+            RequirePosterControls(missingDialog, "emby-boxset-missing-dialog-screen.png");
             await SaveMenuScreenAsync("emby-boxset-missing-dialog-screen.png", PopupContaining(missingDialog));
             missingDialog.Hide();
             await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(missingDialog));

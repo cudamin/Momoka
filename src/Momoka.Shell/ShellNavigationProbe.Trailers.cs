@@ -43,30 +43,45 @@ internal sealed partial class ShellNavigationProbe
         var frame = new Frame();
         host.Children.Add(frame);
         _root.Children.Add(host);
+        var topMost = _window!.TopMost;
         try
         {
+            // 先抬高宿主再开菜单，避免取证时才置顶把原生弹层压在页面后面。
+            _window.TopMost = true;
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
             var page = (DetailPage)frame.Content;
             page.AttachWindow(_window!);
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null);
 
-            // 2026-11-19 用户令「把沉浸模式中的预告片按钮收进更多按钮中」：两套版式的操作排里都不该再留那一颗，
-            // 入口只剩「更多」菜单里的一行。旧键删没删、新行在不在、按下去开不开得出来，三件一起钉住。
+            // 商店版式的电影只在背景处提供预告，不能让它在「更多」里重复出现。
+            var column = Get<Button>(page, "ColumnMoreButton");
+            await LayoutAsync(column);
+            Require(page.ViewModel.StoreMode && page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed
+                && !(await MoreRowsAsync(page, column)).Any(row => row.Text == "预告片"), "商店版式的预告入口在更多菜单重复出现");
+            page.Release();
+            // 普通视频也有服务器预告资源，实际可见的列操作排在两档宽度均走同一入口。
+            movie.Type = EmbyItemType.Video;
+            frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
+            page = (DetailPage)frame.Content;
+            page.AttachWindow(_window!);
+            await UntilAsync(() => page.IsReady && !page.ViewModel.StoreMode && page.ViewModel.TrailerVisibility == Visibility.Visible);
             Require(page.FindName("ColumnTrailerButton") is null && page.FindName("CompactTrailerButton") is null,
                 "操作排里还留着预告片那颗键");
             foreach (var width in new[] { 1280, 760 })
             {
                 await ResizeResponsiveAsync(page, width, 900);
                 await LayoutAsync(page);
-                var compact = width < 820;
-                var more = compact ? CompactMore(page) : Get<Button>(page, "ColumnMoreButton");
+                var more = Get<Button>(page, "ColumnMoreButton");
+                Require(PanelVisible(more) && more.IsEnabled, $"{width}：页面没有可操作的更多入口");
                 Require(page.ViewModel.TrailerButtonVisibility == Visibility.Visible,
                     $"{width}：有资源时入口没有跟着菜单显示");
                 await SaveProbeScreenAsync($"detail-trailers-{width}-screen.png");
 
-                Call(page, "OnMoreClicked", more, new RoutedEventArgs());
+                ((IInvokeProvider)new ButtonAutomationPeer(more).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
                 var moreMenu = Get<MenuFlyout>(page, "_moreMenu");
+                await LayoutAsync(more);
+                RequirePosterMenu(inFrame: true);
                 var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片");
                 Require(entry is not null, $"{width}：更多菜单里没有预告片这一行");
                 Require(AutomationProperties.GetAutomationId(entry) == "DetailTrailerMenuItem",
@@ -80,19 +95,17 @@ internal sealed partial class ShellNavigationProbe
                 Require(menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在 Momoka 播放", StringComparison.Ordinal))
                     && menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在浏览器打开", StringComparison.Ordinal)),
                     "预告目的地未标明");
-                await SettleAsync();
-                await SaveProbeScreenAsync($"detail-trailers-menu-{width}-screen.png", OpenMenuPopup());
-                menu.Hide();
+                await SaveTrailerMenuAsync(menu, $"detail-trailers-menu-{width}-screen.png");
+                await HideTrailerMenuAsync(menu);
             }
-            var narrow = CompactMore(page);
+            var narrow = Get<Button>(page, "ColumnMoreButton");
             fail = true;
             await page.ShowTrailersAsync(narrow);
             var failed = Get<MenuFlyout>(page, "_trailerMenu");
             Require(failed.Items.OfType<MenuFlyoutItem>().Any(row => row.Text == "重新加载")
                 && failed.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在浏览器打开", StringComparison.Ordinal)),
                 "读取失败未保留远程链接和重试");
-            await SettleAsync();
-            await SaveProbeScreenAsync("detail-trailers-failed-screen.png", OpenMenuPopup());
+            await SaveTrailerMenuAsync(failed, "detail-trailers-failed-screen.png");
             fail = false;
             var retry = failed.Items.OfType<MenuFlyoutItem>().Single(row => row.Text == "重新加载");
             new MenuFlyoutItemAutomationPeer(retry).Invoke();
@@ -101,12 +114,15 @@ internal sealed partial class ShellNavigationProbe
             var recovered = Get<MenuFlyout>(page, "_trailerMenu");
             Require(recovered.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在 Momoka 播放", StringComparison.Ordinal)),
                 "重试没有重新读取本地预告");
-            recovered.Hide();
+            await UntilAsync(() => TrailerMenuVisible(recovered));
+            RequireTrailerMenu(recovered);
+            await HideTrailerMenuAsync(recovered);
             movie.LocalTrailerCount = 0;
             movie.RemoteTrailers = [];
             await page.ViewModel.ReloadAsync();
             await LayoutAsync(page);
-            Require(page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed, "没有资源时入口未隐藏");
+            Require(page.ViewModel.TrailerVisibility == Visibility.Collapsed && page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed,
+                "没有资源时入口未隐藏");
             Require(!(await MoreRowsAsync(page, narrow)).Any(row => row.Text == "预告片"), "没有资源时更多菜单仍列着预告片");
             movie.RemoteTrailers = [new() { Url = "https://trailers.invalid/returned" }];
             await page.ViewModel.ReloadAsync();
@@ -115,35 +131,57 @@ internal sealed partial class ShellNavigationProbe
             Require((await MoreRowsAsync(page, narrow)).Any(row => row.Text == "预告片"), "服务器重新提供资源后更多菜单里没有入口");
             await page.ShowTrailersAsync(narrow);
             var stale = Get<MenuFlyout>(page, "_trailerMenu");
+            await UntilAsync(() => TrailerMenuVisible(stale));
             page.Release();
             Require(!stale.IsOpen && page.ViewModel.TrailerVisibility == Visibility.Collapsed, "离页未关闭预告菜单");
-            // A deliberately wrong expectation must fail through the same assertion helper.
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
             var rejected = false;
-            try { Require(page.ViewModel.TrailerVisibility == Visibility.Visible, "负向对照：取消后不可显示"); }
+            try { RequireTrailerMenu(stale); }
             catch (InvalidOperationException) { rejected = true; }
-            Require(rejected, "预告显隐断言没有拒绝反例");
+            Require(rejected, "取证不应接受离页后已经消失的预告菜单");
         }
         finally
         {
+            _window.TopMost = topMost;
             if (frame.Content is IShellContent content) content.Release();
             _root.Children.Remove(host);
         }
-
-        // 紧凑版式那颗「更多」只有 AutomationId（XAML 里没有 x:Name，见 Agreements 的句柄基线），
-        // 照 UIA 那一个句柄找它 —— 与读屏、自动走查认的是同一把钥匙。
-        static Button CompactMore(DetailPage page) => Descendants(page).OfType<Button>()
-            .Single(button => AutomationProperties.GetAutomationId(button) == "CompactMoreButton");
     }
 
-    /// <summary>按一次紧凑版式的「更多」，把那张菜单里摊着的几行读回来；读完收起来，下一段断言仍能重开。</summary>
-    private static async Task<MenuFlyoutItem[]> MoreRowsAsync(DetailPage page, Button anchor)
+    private bool TrailerMenuVisible(MenuFlyout menu) =>
+        menu.IsOpen && OpenMenuPopups().Length == 1 && menu.Items.OfType<MenuFlyoutItem>().Any()
+        && menu.Items.OfType<MenuFlyoutItem>().All(PanelVisible);
+
+    private async Task SaveTrailerMenuAsync(MenuFlyout menu, string name)
     {
-        Call(page, "OnMoreClicked", anchor, new RoutedEventArgs());
+        await UntilAsync(() => TrailerMenuVisible(menu));
+        await LayoutAsync(menu.Items[0]);
+        RequireTrailerMenu(menu);
+        await SaveProbeScreenAsync(name, OpenMenuPopup());
+        RequireTrailerMenu(menu);
+    }
+
+    private void RequireTrailerMenu(MenuFlyout menu)
+    {
+        Require(TrailerMenuVisible(menu), "预告菜单在取证前后关闭或条目没有实际呈现");
+        RequirePosterMenu(inFrame: true);
+    }
+
+    private async Task HideTrailerMenuAsync(MenuFlyout menu)
+    {
+        menu.Hide();
+        await UntilAsync(() => !menu.IsOpen && OpenMenuPopups().Length == 0);
+    }
+
+    /// <summary>实际展开更多菜单并读取条目，等待轻关闭完成后再测下一种状态。</summary>
+    private async Task<MenuFlyoutItem[]> MoreRowsAsync(DetailPage page, Button anchor)
+    {
+        ((IInvokeProvider)new ButtonAutomationPeer(anchor).GetPattern(PatternInterface.Invoke)).Invoke();
         await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
         var menu = Get<MenuFlyout>(page, "_moreMenu");
+        await LayoutAsync(anchor);
         var rows = menu.Items.OfType<MenuFlyoutItem>().ToArray();
-        menu.Hide();
-        await SettleAsync();
+        await HideTrailerMenuAsync(menu);
         return rows;
     }
 }

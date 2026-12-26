@@ -15,6 +15,7 @@ internal sealed class FnNasAdminDialogs(string automationId, Func<string>? close
         if (Current is not null || owner.XamlRoot is not { } root) return false;
         var dialog = new ContentDialog
         {
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             XamlRoot = root,
             Title = title,
             Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },

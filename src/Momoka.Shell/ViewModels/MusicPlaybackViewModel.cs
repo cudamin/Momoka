@@ -45,7 +45,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     private Task _stopping = Task.CompletedTask;
     private bool _disposed;
     private bool _favoriteBusy;
-    private bool _scrubbing;
+    private Scrub? _scrub;
     private bool _loadingQueue;
     private MusicLyrics? _lyrics;
     private long _lyricsTrack = -1;
@@ -154,17 +154,28 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public Visibility LyricsNoteVisibility => HasLyrics && !LyricsSynced ? Visibility.Visible : Visibility.Collapsed;
     public string PlayLabel => Paused ? UiText.Translate("播放") : UiText.Translate("暂停");
     public bool HasIntent => _intent is not null;
-    internal (long Intent, long Track, long Generation) BeginScrub()
+
+    // 同一首的底栏与整页也可能交接。每次按下只承认自己的结束事件，换曲和播放意图失效时立即撤销。
+    internal sealed class Scrub(long generation)
     {
-        _scrubbing = true;
-        return (_intentVersion, _trackVersion, _playback.Generation);
+        internal long Generation { get; } = generation;
     }
-    internal async Task EndScrubAsync((long Intent, long Track, long Generation) owner, double value)
+
+    internal Scrub BeginScrub() => _scrub = new Scrub(_playback.Generation);
+    internal bool OwnsScrub(Scrub owner) => ReferenceEquals(_scrub, owner)
+        && owner.Generation >= _minimumGeneration && owner.Generation == _playback.Generation;
+
+    internal Task EndScrubAsync(Scrub owner, double value)
     {
-        _scrubbing = false;
-        if (owner == (_intentVersion, _trackVersion, _playback.Generation)) await SeekAsync(value);
+        if (!OwnsScrub(owner)) return Task.CompletedTask;
+        _scrub = null;
+        return SeekAsync(value);
     }
-    internal void CancelScrub() => _scrubbing = false;
+
+    internal void CancelScrub(Scrub owner)
+    {
+        if (ReferenceEquals(_scrub, owner)) _scrub = null;
+    }
 
     internal async Task PlayAsync(EmbyItem item, IReadOnlyList<EmbyItem>? items = null,
         Func<CancellationToken, Task<IReadOnlyList<EmbyItem>>>? loadQueue = null)
@@ -220,6 +231,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
             {
                 var item = _queue.Items[_queue.Index];
                 ++_trackVersion;
+                _scrub = null;
                 _minimumGeneration = _playback.Generation + 1;
                 var scope = item.Source ?? _session.Capture(item);
                 scope.ThrowIfUnavailable();
@@ -398,7 +410,8 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
             var status = update.Value;
             Preparing = !status.Loaded || status.Buffering;
             Paused = status.Paused;
-            if (!_scrubbing) Position = Math.Max(0, status.Position);
+            // 准备期间按下时播放内核可能还没切代。新一代的第一帧必须能回填进度。
+            if (_scrub?.Generation != update.Generation) Position = Math.Max(0, status.Position);
             Duration = Math.Max(1, status.Duration);
             PositionClock = status.PositionClock;
             DurationClock = status.DurationClock;
@@ -581,13 +594,14 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     private void CancelIntent()
     {
         ++_intentVersion;
+        _scrub = null;
         var old = _intent;
         _intent = null;
         old?.Cancel();
     }
     private void Hide()
     {
-        _scrubbing = false;
+        _scrub = null;
         Visible = false;
         Preparing = false;
         CurrentKey = "";

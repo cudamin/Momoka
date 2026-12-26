@@ -13,6 +13,7 @@ internal sealed class CoverHoverSession
     private bool _detached;
     private CancellationTokenSource? _previewRead;
     private bool _scrollMaskShown;
+    private Action? _finishExit;
 
     /// <summary>
     /// 构造会话并接入滚动监听。<paramref name="scrollGate"/> 省略时复用窗口级共享闸门；
@@ -44,6 +45,12 @@ internal sealed class CoverHoverSession
     {
         _detached = false;
         _host.WatchScroll();
+    }
+
+    /// <summary>离场收尾与换卡都可能先到。只给已挂树、有内容的卡恢复一次监听。</summary>
+    internal void ResumeAfterRemoval()
+    {
+        if (_detached && _host.IsLive) Attach();
     }
 
     /// <summary>外部直接驱动离窗观察器时只展示遮罩，不模拟鼠标静止。</summary>
@@ -181,6 +188,7 @@ internal sealed class CoverHoverSession
     {
         if (!IsAttached || !SupportsPreview) return;
         _host.StopCloseGraceTimer();
+        _finishExit = null;
         IsPreviewOpen = true;
         IsPreviewHovered = false;
         CancelPreviewRead();
@@ -320,9 +328,27 @@ internal sealed class CoverHoverSession
         CancelPreviewRead();
     }
 
+    // 仅在实际退场时登记。快速重开撤销上一次收尾，滚动或回收则同帧完成。
+    internal Action DeferPreviewExit(Action finish)
+    {
+        _finishExit = finish;
+        return () => { if (ReferenceEquals(_finishExit, finish)) FinishPreviewExit(); };
+    }
+
+    internal void FinishPreviewExit()
+    {
+        var finish = _finishExit;
+        _finishExit = null;
+        finish?.Invoke();
+    }
+
     private void ClosePreview(bool immediately)
     {
-        if (!IsPreviewOpen) return;
+        if (!IsPreviewOpen)
+        {
+            if (immediately && _finishExit is not null) FinishPreviewExit();
+            return;
+        }
         _host.StopCloseGraceTimer();
         IsPreviewOpen = false;
         IsPreviewHovered = false;

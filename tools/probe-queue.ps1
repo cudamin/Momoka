@@ -1,4 +1,6 @@
 ﻿# 同一登录会话共用队列。互斥量只保护排队与交接，真正占用桌面的仍是宿主自己的 SelfCheckRun 锁。
+. (Join-Path $PSScriptRoot 'probe-order.ps1')
+
 function Get-ProbeHash([string]$Text) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text))).Replace('-', '') }
@@ -63,7 +65,7 @@ function Update-ProbeQueue($Queue, $Request, $Completed) {
         $new = -not $mine
         if ($new) {
             $mine = $Request
-            $items += $mine
+            $items = @(Add-ProbeRequest $items $mine)
             Write-ProbeQueue $Queue.View $items
             Write-Host "queued 已加入探针队列，最多等待 $WaitSeconds 秒（Ctrl+C 取消）。"
         }
@@ -86,14 +88,20 @@ function Update-ProbeQueue($Queue, $Request, $Completed) {
                 BusyRetries = $mine.busyRetries; FirstBusyPid = $mine.firstBusyPid }
         }
         if ($mine.leader) {
-            if ($items.id -notcontains $mine.leader) { throw '共享运行的发起方已退出，无法确认本次探针结果。' }
+            if ($mine.carrier) {
+                $carrier = $items | Where-Object { $_.id -eq $mine.carrier }
+                if (-not $carrier -or $carrier.result -or $carrier.leader -ne $carrier.id) {
+                    throw '主屏宿主已退出，未收到副屏运行结果。'
+                }
+                return @{ Running = $true; Secondary = $true }
+            } elseif ($items.id -notcontains $mine.leader) { throw '共享运行的发起方已退出，无法确认本次探针结果。' }
             return @{ Running = $true }
         }
         $now = Get-ProbeClockMs
         $active = @($items | Where-Object { -not $_.result -and ($_.leader -or $_.deadline -ge $now -or $_.id -eq $mine.id) })
-        if ($active[0].id -ne $mine.id) { return @{ Wait = '前面的探针尚未结束' } }
+        if ($active[0].id -ne $mine.id) { return @{ Wait = Get-ProbeWaitMessage $active $mine $now } }
         $blocker = Get-ProbeBlocker $Queue.UserHash
-        if ($blocker) { return @{ Wait = $blocker } }
+        if ($blocker) { return @{ Wait = Get-ProbeWaitMessage $active $mine $now $blocker } }
         if (-not $new -and $now -gt $mine.deadline) { return @{ Wait = '等待桌面空闲已超时' } }
 
         # 此处固定本轮名单，已经启动的检查绝不用于后来排队的请求。
@@ -107,7 +115,7 @@ function Update-ProbeQueue($Queue, $Request, $Completed) {
     } finally { $Queue.Mutex.ReleaseMutex() }
 }
 
-function Invoke-ProbeQueue([string]$Key, [scriptblock]$RunHost) {
+function Invoke-ProbeQueue([string]$Key, [scriptblock]$RunHost, [hashtable]$Plan = @{}) {
     $userHash = (Get-ProbeHash ("{0}\{1}" -f $env:USERDOMAIN, $env:USERNAME)).Substring(0, 24)
     $name = 'Local\Momoka.ProbeQueue.v1.' + $userHash + '.'
     $id = [guid]::NewGuid().ToString('N')
@@ -119,7 +127,8 @@ function Invoke-ProbeQueue([string]$Key, [scriptblock]$RunHost) {
         $view = $memory.CreateViewAccessor()
         $queue = @{ Mutex = $mutex; Name = $name; View = $view; UserHash = $userHash }
         $arrival = Get-ProbeClockMs
-        $request = [pscustomobject]@{ id = $id; key = $Key; arrival = $arrival; deadline = $arrival + 1000L * $WaitSeconds
+        $details = if ($Plan.Count) { [pscustomobject]$Plan }
+        $request = [pscustomobject]@{ plan = $details; passedBy = 0; carrier = ''; id = $id; key = $Key; arrival = $arrival; deadline = $arrival + 1000L * $WaitSeconds
             leader = ''; started = 0; result = $null; busyRetries = 0; firstBusyPid = 0 }
         $completed = $null
         $running = $false
@@ -128,11 +137,17 @@ function Invoke-ProbeQueue([string]$Key, [scriptblock]$RunHost) {
             $step = Update-ProbeQueue $queue $request $completed
             if ($step['Result']) { return $step }
             if ($step['Start']) {
-                $completed = & $RunHost $step.Start
+                $completed = & $RunHost $step.Start $queue $request.id
                 continue
             }
             # 等待共享宿主或发布其结果时，短暂的队列锁竞争不应消耗排队期限。
-            if (-not $step['Pending']) { $running = $step['Running'] }
+            if (-not $step['Pending']) {
+                if (-not $running -and $step['Secondary']) {
+                    Write-Host "已分配副屏 $($Plan.sections)，仅收渲染证据，完成后独立返回。"
+                    $reason = ''
+                }
+                $running = $step['Running']
+            }
             if ($running -or ($completed -and $step['Pending'])) {
                 Start-Sleep -Milliseconds 100
                 continue

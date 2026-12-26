@@ -13,17 +13,18 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
+                <!-- ItemContainer 将状态层绘在内容上方。悬停交给封面暗罩，按下时保留半透明反馈和可读标题。 -->
                 <ResourceDictionary x:Key="Dark">
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                    <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
-                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
+                    <SolidColorBrush x:Key="ItemContainerPointerOverBackground" Color="Transparent" />
+                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgOverlayPressedBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-                    <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
-                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
+                    <SolidColorBrush x:Key="ItemContainerPointerOverBackground" Color="Transparent" />
+                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgOverlayPressedBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast" />
             </ResourceDictionary.ThemeDictionaries>

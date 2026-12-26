@@ -23,6 +23,9 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
     private readonly Func<bool>? _isPointerOverActionButton;
     private DispatcherQueueTimer? _dwellTimer;
     private DispatcherQueueTimer? _closeGraceTimer;
+    private PendingTick? _dwellTick;
+    private PendingTick? _closeGraceTick;
+    private WeakReference<CoverHoverSession>? _weakSession;
     private bool _leavingWatch;
 
     internal WinUiCoverHoverHost(
@@ -48,7 +51,7 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
         _isAnotherPopupOpen = isAnotherPopupOpen;
         _isPointerOverActionButton = isPointerOverActionButton;
         _scrollWatch = new PreviewScrollWatch(scrollAnchor ?? root, OnSurfaceScrolled);
-        Watch = new HoverWatch(root, OnWatchRevealed);
+        Watch = new HoverWatch(root, OnWatchRevealed, _scrollWatch);
         Session = new CoverHoverSession(this, supportsPreview, scrollGate);
     }
 
@@ -86,12 +89,17 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
 
     public bool IsPointerOverActionButton() => _isPointerOverActionButton?.Invoke() ?? false;
 
-    public void StartDwellTimer(long delayMs) =>
-        Restart(_dwellTimer ??= CreateTimer(static session => session.OnDwellTimerElapsed()), delayMs);
-    public void StopDwellTimer() => _dwellTimer?.Stop();
+    public void StartDwellTimer(long delayMs)
+    {
+        // 连续移动只更新 Dwell 的最后坐标与时刻。第一次到点会按最新时刻补足余量。
+        if (_dwellTick is null)
+            Start(ref _dwellTimer, ref _dwellTick, delayMs, static session => session.OnDwellTimerElapsed());
+    }
+
+    public void StopDwellTimer() => Stop(_dwellTimer, ref _dwellTick);
     public void StartCloseGraceTimer(long delayMs) =>
-        Restart(_closeGraceTimer ??= CreateTimer(static session => session.OnCloseGraceTimerElapsed()), delayMs);
-    public void StopCloseGraceTimer() => _closeGraceTimer?.Stop();
+        Start(ref _closeGraceTimer, ref _closeGraceTick, delayMs, static session => session.OnCloseGraceTimerElapsed());
+    public void StopCloseGraceTimer() => Stop(_closeGraceTimer, ref _closeGraceTick);
 
     public void EnterWatch() => Watch.Enter();
 
@@ -120,14 +128,40 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
         else if (!_leavingWatch) Session.OnWatchLeave();
     }
 
-    private static void Restart(DispatcherQueueTimer? timer, long delayMs)
+    private void Start(ref DispatcherQueueTimer? timer, ref PendingTick? current, long delayMs, Action<CoverHoverSession> elapsed)
     {
+        Stop(timer, ref current);
+        timer ??= DispatcherQueue.GetForCurrentThread()?.CreateTimer();
         if (timer is null) return;
-        timer.Stop();
+        timer.IsRepeating = false;
         timer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs));
-        timer.Start();
+        current = new PendingTick(_weakSession ??= new(Session), elapsed);
+        timer.Tick += current.Invoke;
+        try { timer.Start(); }
+        catch
+        {
+            Stop(timer, ref current);
+            throw;
+        }
     }
 
-    private DispatcherQueueTimer? CreateTimer(Action<CoverHoverSession> tick) =>
-        DispatcherQueue.GetForCurrentThread() is { } queue ? WeakDispatcherTimer.Create(queue, Session, tick) : null;
+    private static void Stop(DispatcherQueueTimer? timer, ref PendingTick? current)
+    {
+        if (current is not { } tick || timer is null) return;
+        current = null;
+        tick.Cancelled = true;
+        timer.Tick -= tick.Invoke;
+        timer.Stop();
+    }
+
+    // 原生单次表可以复用，但 Stop 前已经投递的回调不能借用下一轮静止或关闭宽限。
+    private sealed class PendingTick(WeakReference<CoverHoverSession> owner, Action<CoverHoverSession> elapsed)
+    {
+        internal bool Cancelled { get; set; }
+
+        internal void Invoke(DispatcherQueueTimer sender, object args)
+        {
+            if (!Cancelled && owner.TryGetTarget(out var session)) elapsed(session);
+        }
+    }
 }

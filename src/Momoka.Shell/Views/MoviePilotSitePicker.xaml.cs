@@ -72,7 +72,8 @@ public sealed partial class MoviePilotSitePicker : UserControl
         var searchOnConfirm = SearchOnConfirm;
         var searchNow = SearchNow;
         owner.RefreshSelection();
-        var dialog = new MoviePilotSiteDialog(owner, searchOnConfirm, searchNow) { XamlRoot = XamlRoot, RequestedTheme = RequestedTheme };
+        // 选择器通常从搜索浮层继承主题。独立弹窗离开原树后要显式传入已生效的值。
+        var dialog = new MoviePilotSiteDialog(owner, searchOnConfirm, searchNow) { XamlRoot = XamlRoot, RequestedTheme = ActualTheme };
         CurrentDialog = dialog;
         try
         {

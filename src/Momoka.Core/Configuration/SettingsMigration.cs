@@ -13,37 +13,52 @@ namespace Momoka.Configuration;
 /// </summary>
 public static class SettingsMigration
 {
-    public static AppSettings FromJson(string json, ISecretProtector protector) =>
-        FromJson(json, protector, rejectInvalidShortcuts: false);
-
-    internal static AppSettings FromJson(string json, ISecretProtector protector, bool rejectInvalidShortcuts)
+    public static AppSettings FromJson(string json, ISecretProtector protector)
     {
         if (string.IsNullOrWhiteSpace(json)) return NewDefaults();
-
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
-
+        using var document = ParseDocument(json);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) return NewDefaults();
+        return FromStartupDocument(root, ReadSchemaVersion(root), protector);
+    }
 
-        var version = ReadSchemaVersion(root) ?? 1;
+    internal static JsonDocument ParseDocument(string json) => JsonDocument.Parse(json, new JsonDocumentOptions
+    {
+        AllowTrailingCommas = SettingsSerializer.ReadOptions.AllowTrailingCommas,
+        CommentHandling = SettingsSerializer.ReadOptions.ReadCommentHandling
+    });
 
+    internal static AppSettings FromStartupDocument(JsonElement root, int? storedVersion, ISecretProtector protector)
+    {
+        var version = storedVersion ?? 1;
+        var settings = version >= 2 ? ReadForStartup(root) : ReadLegacy(root, protector);
+        Repair(settings);
+        return Migrate(root, version, settings);
+    }
+
+    /// <summary>自检和偏好导入只接受支持的已保存格式，不尝试迁移旧明文或修复错型字段。</summary>
+    internal static AppSettings FromStrictJson(string json, string invalidFormatMessage)
+    {
+        using var document = ParseDocument(json);
+        var root = document.RootElement;
+        if (ReadSchemaVersion(root) is not int version || version is < 2 or > AppSettings.CurrentSchemaVersion)
+            throw new InvalidDataException(invalidFormatMessage);
+
+        var settings = DeserializeCurrent(root);
+        // Repair 会清除值为 null 的快捷键，并为缺失的 Ui 节补默认值。
+        if (settings.Shortcuts?.Bindings is { } bindings) ShortcutCatalog.ValidateStoredBindings(bindings);
+        Repair(settings);
+        UiAppearance.ValidateStored(settings.Ui);
+        return Migrate(root, version, settings);
+    }
+
+    private static AppSettings Migrate(JsonElement root, int version, AppSettings settings)
+    {
         // v25 退役服务器的独占／聚合模式：ServerAccess 属性已删除，反序列化会丢掉整段旧键。
         // v26 把它作为用户可拨的「聚合模式」布尔键接回来，缺键读成关闭（装机默认）—— 升级后只恢复上次那一个来源，
         // 其余账号保留凭据与自动连接，用户打开开关或在服务器页登录时再上线。
 
-        // Repair before anything reads the result: every step below — the version upgrades and
-        // Normalize — walks into settings.Playback, settings.Video and the lists, and a document
-        // holding a JSON null for one of them deserializes to a real null there.
         // 本机整理已从主线退役；旧 LocalMedia 段仅存档往返，不解释配置、解密令牌或操作媒体目录。
-        var settings = version >= 2 ? ReadCurrent(json, rejectInvalidShortcuts) : ReadLegacy(root, protector);
-        if (rejectInvalidShortcuts && settings.Shortcuts?.Bindings is { } bindings)
-            ShortcutCatalog.ValidateStoredBindings(bindings);
-        settings = Repair(settings);
-        if (rejectInvalidShortcuts) UiAppearance.ValidateStored(settings.Ui);
 
         // 与 ReadOptions 一致，字段名忽略大小写。只在尚无新字段的存档中迁移，重置后不能复活旧色板。
         if (root.EnumerateObject().LastOrDefault(p => p.Name.Equals("Ui", StringComparison.OrdinalIgnoreCase)).Value is
@@ -313,7 +328,7 @@ public static class SettingsMigration
     /// callers; other unrepairable fields land in <see cref="SettingsStore"/>'s corrupt-file path as before.
     /// </para>
     /// </summary>
-    private static AppSettings Repair(AppSettings settings)
+    private static void Repair(AppSettings settings)
     {
         if (settings.Mpv is null) settings.Mpv = new MpvSettings();
         if (settings.Playback is null) settings.Playback = new PlaybackSettings();
@@ -415,8 +430,6 @@ public static class SettingsMigration
         // 解析不了的写法，留给 Normalize 里的 ShortcutCatalog.Clean 收。
         if (settings.Shortcuts.Bindings is null) settings.Shortcuts.Bindings = new(StringComparer.Ordinal);
         DropNullValues(settings.Shortcuts.Bindings);
-
-        return settings;
     }
 
     /// <summary>
@@ -696,26 +709,27 @@ public static class SettingsMigration
             ? Math.Clamp(value, 0, 100) : fallback;
     }
 
-    private static AppSettings ReadCurrent(string json, bool strict)
+    private static AppSettings DeserializeCurrent(JsonElement root) =>
+        root.Deserialize<AppSettings>(SettingsSerializer.ReadOptions) ?? throw new JsonException();
+
+    private static AppSettings ReadForStartup(JsonElement root)
     {
         JsonObject? repaired = null;
         while (true)
         {
             try
             {
-                var settings = repaired is null
-                    ? JsonSerializer.Deserialize<AppSettings>(json, SettingsSerializer.ReadOptions)
-                    : repaired.Deserialize<AppSettings>(SettingsSerializer.ReadOptions);
-                return settings ?? NewDefaults();
+                return repaired is null
+                    ? DeserializeCurrent(root)
+                    : repaired.Deserialize<AppSettings>(SettingsSerializer.ReadOptions) ?? NewDefaults();
             }
-            catch (JsonException error) when (!strict && error.Path?.Split('.') is ["$", var ui, var appearance, ..] path
+            catch (JsonException error) when (error.Path?.Split('.') is ["$", var ui, var appearance, ..] path
                 && ui.Equals(nameof(AppSettings.Ui), StringComparison.OrdinalIgnoreCase)
                 && (appearance.Equals(nameof(UiSettings.Appearance), StringComparison.OrdinalIgnoreCase)
                     || appearance.Equals(nameof(UiSettings.AppearanceMode), StringComparison.OrdinalIgnoreCase)))
             {
                 // 只在普通启动遇到错型时重读。每次移除一个报错字段，同档其他偏好和另一档都保留。
-                repaired ??= JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
-                { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
+                repaired ??= JsonObject.Create(root)!;
                 JsonNode? parent = repaired;
                 for (var i = 1; i < path.Length - 1; i++) parent = parent?[path[i]];
                 if (parent is not JsonObject fields || !fields.Remove(path[^1])) throw;

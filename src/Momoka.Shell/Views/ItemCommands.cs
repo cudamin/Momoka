@@ -358,7 +358,11 @@ internal static partial class ItemCommands
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
         IReadOnlyList<CardItem>? visible = null)
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var menu = new MenuFlyout
+        {
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            MenuFlyoutPresenterStyle = (Style)Application.Current.Resources["EgPanelMenuPresenterStyle"]
+        };
         Apply(menu, Rows(shell, owner, card, siblings, changed, removed, watched, canContinue, select, self, restart, trailer, resumeRemoved, playFromHere, visible));
         return menu;
     }
@@ -405,7 +409,12 @@ internal static partial class ItemCommands
             if (row.Command == ItemCommand.PlayFromBeginning && restart is not null) continue;
             if (row.IsMultiSelect)
             {
-                var selection = new MenuFlyoutItem { Text = row.Label, Icon = new FontIcon { Glyph = "\uE762" } };
+                var selection = new MenuFlyoutItem
+                {
+                    Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
+                    Text = row.Label,
+                    Icon = new FontIcon { Glyph = "\uE762" }
+                };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(selection, "LibrarySelectItem");
                 selection.Click += (_, _) =>
                 {
@@ -445,6 +454,7 @@ internal static partial class ItemCommands
             {
                 var entry = new MenuFlyoutItem
                 {
+                    Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
                     Text = "从头开始",
                     Icon = new FontIcon { Glyph = "\uE892" }
                 };
@@ -460,6 +470,7 @@ internal static partial class ItemCommands
             {
                 var entry = new MenuFlyoutItem
                 {
+                    Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
                     Text = "预告片",
                     Icon = new FontIcon { Glyph = "\uE786" }
                 };
@@ -512,7 +523,13 @@ internal static partial class ItemCommands
     {
         if (row.Children is not { } children)
             return Entry(row.Label, row.Command!.Value, () => invoke(row.Command.Value));
-        var submenu = new MenuFlyoutSubItem { Text = row.Label, Tag = row.Command, Icon = new FontIcon { Glyph = Glyph.Of(row.Command!.Value) } };
+        var submenu = new MenuFlyoutSubItem
+        {
+            Style = (Style)Application.Current.Resources["EgPanelSubMenuItemStyle"],
+            Text = row.Label,
+            Tag = row.Command,
+            Icon = new FontIcon { Glyph = Glyph.Of(row.Command!.Value) }
+        };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(submenu, row.Command switch
         {
             ItemCommand.MoviePilotMediaManagement => "MoviePilotMediaManagement",
@@ -944,6 +961,7 @@ internal static partial class ItemCommands
     {
         var entry = new MenuFlyoutItem
         {
+            Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"],
             Text = text,
             Icon = new FontIcon { Glyph = Glyph.Of(command) },
             Tag = command

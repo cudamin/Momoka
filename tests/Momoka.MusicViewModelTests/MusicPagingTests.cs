@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.Views;
@@ -39,6 +40,15 @@ internal static class MusicPagingTests
         yield return ("读取第二页时重复点击不会并发或取消当前页", DuplicateMoreAsync);
         yield return ("第二页失败保留列表与分页入口，重试复用当前偏移", RetryMoreAsync);
         yield return ("墙模式切换拒绝前一分区迟到第二页", SectionSwitchAsync);
+        yield return ("快速切回专辑，过期的首轮请求不能重播入场或重置滚动位置", SectionEntranceAsync);
+        yield return ("分区首次失败清除旧计数，不滚动不入场，重试后恢复内容", SectionRetryAsync);
+        yield return ("空分区只展示空态，不给空墙或空曲目表额外入场", EmptySectionAsync);
+        yield return ("搜索失败时停掉当前入场，重试成功不重播", SectionSearchRetryAsync);
+        yield return ("原生回车只中断分区入场一次，组字确认不打断", () => SectionSearchAsync(native: true));
+        yield return ("补送回车搜索也中断分区入场", () => SectionSearchAsync(native: false));
+        yield return ("搜索抢先完成后旧分区响应不覆盖内容或滚位", () => SectionCancelledAsync(leave: false));
+        yield return ("离页取消分区请求，迟到响应不再入场", () => SectionCancelledAsync(leave: true));
+        yield return ("音乐离页后的迟到查询和重试不会打断已释放内容", SectionReleasedInputAsync);
         yield return ("页面释放与重新附加身份拒绝旧第二页", IdentitySwitchAsync);
         yield return ("服务器空第二页结束分页且不清空已有列表", EmptyMoreAsync);
         foreach (var test in MusicPagingProbeTests.Cases()) yield return test;
@@ -475,6 +485,183 @@ internal static class MusicPagingTests
         await UntilAsync(() => !library.Busy);
         Require(library.Rows.Count == 100 && !library.MoreAvailable && !library.NoticeOpen && attempts == 2,
             "失败重试没有复用偏移或没有恢复");
+    }
+
+    private static async Task SectionEntranceAsync()
+    {
+        await using var fixture = new Fixture();
+        var entered = Signal();
+        var release = Signal();
+        fixture.Transport.Reply = async (request, _) =>
+        {
+            if (entered.TrySetResult())
+            {
+                await release.Task;
+            }
+            return Paged(fixture.Transport, request, 100);
+        };
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        var first = page.ClickSectionAsync(MusicSection.Albums);
+        await entered.Task;
+        await page.ClickSectionAsync(MusicSection.Artists);
+        await page.ClickSectionAsync(MusicSection.Albums);
+        page.MusicWall.ScrollView.Offset = 420;
+        release.TrySetResult();
+        await first;
+        Require(library.Section == MusicSection.Albums && page.WallHost.Entrances == 2
+            && page.MusicWall.ScrollView.Offset == 420, "第一个专辑回包又播入场，或重置了当前滚位");
+        var requests = fixture.Transport.Requests.Count;
+        await page.ClickSectionAsync(MusicSection.Albums);
+        Require(fixture.Transport.Requests.Count == requests && page.WallHost.Entrances == 2 && page.WallHost.Running
+            && page.MusicWall.ScrollView.Offset == 420
+            && page.SectionTabs.Children.OfType<ToggleButton>().Single(tab => tab.IsChecked == true).Tag is "1",
+            "重复点击当前分区重载、重播、取消选中或重置了滚位");
+        await page.ClickSectionAsync(MusicSection.Tracks);
+        Require(!page.WallHost.Running && page.TrackView.Entrances == 1, "分区隐藏后仍在播放入场");
+        Require(page.WallHost.SectionMotion is ( > 0 and <= 150, >= 0 and <= 6)
+            && page.TrackView.SectionMotion == page.WallHost.SectionMotion, "曲目和封面墙应使用相同的短入场，首帧保留内容");
+    }
+
+    private static async Task SectionRetryAsync()
+    {
+        await using var fixture = new Fixture();
+        var attempts = 0;
+        fixture.Transport.Reply = (request, _) => Task.FromResult(++attempts == 2
+            ? new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("anonymous failure") }
+            : Paged(fixture.Transport, request, 8));
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        await page.ClickSectionAsync(MusicSection.Albums);
+        page.MusicWall.ScrollView.Offset = 71;
+        await page.ClickSectionAsync(MusicSection.Artists);
+        Require(library.NoticeOpen && library.Rows.Count == 0 && !library.MoreAvailable && library.CountLabel.Length == 0
+            && page.WallHost.Entrances == 1 && !page.WallHost.Running && page.MusicWall.ScrollView.Offset == 71,
+            "失败后残留上个分区的计数、入场或错误滚动");
+        page.InvokeRetry();
+        await UntilAsync(() => !library.Busy);
+        Require(library.Rows.Count == 8 && !library.NoticeOpen && library.CountLabel == "8 位"
+            && page.WallHost.Entrances == 1 && !page.WallHost.Running, "重试没有恢复列表，或重播了分区入场");
+    }
+
+    private static async Task EmptySectionAsync()
+    {
+        await using var fixture = new Fixture();
+        fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 0));
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        page.MusicWall.ScrollView.Offset = 103;
+        foreach (var section in new[] { MusicSection.Playlists, MusicSection.Favorites })
+        {
+            await page.ClickSectionAsync(section);
+            Require(library.EmptyVisibility == Visibility.Visible && library.CountLabel == MusicCatalog.CountLabel(section, 0)
+                && page.WallHost.Entrances == 0 && page.TrackView.Entrances == 0 && page.MusicWall.ScrollView.Offset == 103,
+                "空分区还在给没有条目的列表入场或滚动");
+        }
+    }
+
+    private static async Task SectionSearchRetryAsync()
+    {
+        await using var fixture = new Fixture();
+        var attempts = 0;
+        fixture.Transport.Reply = (request, _) => Task.FromResult(++attempts == 2
+            ? new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("anonymous failure") }
+            : Paged(fixture.Transport, request, 4));
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        await page.ClickSectionAsync(MusicSection.Favorites);
+        Require(page.TrackView.Running, "收藏没有入场");
+        page.SubmitSearch();
+        await UntilAsync(() => !library.Busy);
+        Require(library.NoticeOpen && !page.TrackView.Running, "搜索失败后曲目表仍在入场");
+        page.InvokeRetry();
+        await UntilAsync(() => !library.Busy);
+        Require(!library.NoticeOpen && library.Rows.Count == 4 && page.TrackView.Entrances == 1,
+            "搜索重试没有恢复曲目表，或又播了一次入场");
+    }
+
+    private static async Task SectionSearchAsync(bool native)
+    {
+        await using var fixture = new Fixture();
+        fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 4));
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        await page.ClickSectionAsync(MusicSection.Artists);
+        var field = new TextBox { Text = "test" };
+        library.Search = field.Text;
+        page.FocusSearch(field);
+        field.BeginComposition();
+        page.SubmitSearch();
+        field.EndComposition();
+        Require(page.WallHost.Running && fixture.Transport.Requests.Count == 1, "组字确认打断入场或重新请求");
+        if (native)
+        {
+            InputKeyboardSource.KeysDown.Add(VirtualKey.Enter);
+            try { field.Press(VirtualKey.Enter); page.SubmitSearch(); }
+            finally { InputKeyboardSource.KeysDown.Remove(VirtualKey.Enter); }
+        }
+        Require(field.Release(VirtualKey.Enter) == !native, "回车被重复消费或没有补送");
+        await UntilAsync(() => !library.Busy);
+        Require(!page.WallHost.Running && page.WallHost.Entrances == 1 && fixture.Transport.Requests.Count == 2
+            && fixture.Transport.Requests.Last().Query.Contains("SearchTerm=test", StringComparison.Ordinal),
+            "搜索未停止墙入场、重复请求或丢失关键词");
+    }
+
+    private static async Task SectionReleasedInputAsync()
+    {
+        await using var fixture = new Fixture();
+        fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 4));
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        await page.ClickSectionAsync(MusicSection.Albums);
+        var field = new TextBox { Text = "test" };
+        page.FocusSearch(field);
+        page.ReleaseSearch();
+        page.ReleaseSearchInput();
+        page.SubmitSearch();
+        page.InvokeRetry();
+        await page.ClickSectionAsync(MusicSection.Playlists);
+        Require(!field.Release(VirtualKey.Enter) && fixture.Transport.Requests.Count == 1
+            && library.Section == MusicSection.Albums, "已离页的控件仍拦截回车、重试或切换分区");
+    }
+
+    private static async Task SectionCancelledAsync(bool leave)
+    {
+        await using var fixture = new Fixture();
+        var entered = Signal();
+        var release = Signal();
+        CancellationToken old = default;
+        fixture.Transport.Reply = async (request, token) =>
+        {
+            if (!request.Query.Contains("SearchTerm=test", StringComparison.Ordinal))
+            {
+                old = token;
+                entered.TrySetResult();
+                await release.Task;
+                return Paged(fixture.Transport, request, 10);
+            }
+            return Paged(fixture.Transport, request, 3);
+        };
+        using var library = fixture.Library();
+        var page = new MusicLibraryPage(library);
+        var first = page.ClickSectionAsync(MusicSection.Albums);
+        await entered.Task;
+        if (leave)
+        {
+            page.ReleaseSearch();
+            library.Release();
+        }
+        else
+        {
+            library.Search = "test";
+            page.SubmitSearch();
+            await UntilAsync(() => !library.Busy);
+        }
+        page.MusicWall.ScrollView.Offset = 157;
+        release.TrySetResult();
+        await first;
+        Require(old.IsCancellationRequested && page.WallHost.Entrances == 0 && page.MusicWall.ScrollView.Offset == 157
+            && library.Rows.Count == (leave ? 0 : 3), "旧回包覆盖新列表，或在离开后重播和滚动");
     }
 
     private static async Task SectionSwitchAsync()

@@ -149,7 +149,11 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
             _providerBoxes[info.Key] = box;
             row.Children.Add(box);
             // Framework navigation rather than process creation in the view; only a validated URI is supplied.
-            var link = new HyperlinkButton { Content = new FontIcon { Glyph = "\uE8A7" }, VerticalAlignment = VerticalAlignment.Bottom };
+            var link = new HyperlinkButton
+            {
+                Style = (Style)Application.Current.Resources["EgPanelIconLinkStyle"],
+                Content = new FontIcon { Glyph = "\uE8A7" }
+            };
             AutomationProperties.SetAutomationId(link, $"ProviderLink_{info.Key}");
             AutomationProperties.SetName(link, $"打开 {Label(info.Name, info.Key)} 页面");
             ToolTipService.SetToolTip(link, "在浏览器中打开");
@@ -228,7 +232,10 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
         Problem.Message = problem ?? "";
         Problem.IsOpen = problem is not null;
         IsPrimaryButtonEnabled = problem is null;
-        ClearPremiereDate.Visibility = PremiereDatePicker.Date is null ? Visibility.Collapsed : Visibility.Visible;
+        // Auto 列折叠后 Grid 仍保留 ColumnSpacing。无日期时让输入框占满两列。
+        var hasDate = PremiereDatePicker.Date is not null;
+        ClearPremiereDate.Visibility = hasDate ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumnSpan(PremiereDatePicker, hasDate ? 1 : 2);
     }
 
     private async void OnSave(ContentDialog sender, ContentDialogButtonClickEventArgs args)

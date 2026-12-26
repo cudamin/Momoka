@@ -14,11 +14,14 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="{StaticResource EgSpaceM}">
         <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error" />
         <TextBox x:Name="NameBox" Header="名称" />
         <TextBox x:Name="BiographyBox" Header="简介" AcceptsReturn="True" Height="160" TextWrapping="Wrap" />

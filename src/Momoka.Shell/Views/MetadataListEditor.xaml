@@ -3,27 +3,41 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views">
-    <StackPanel Spacing="8">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel Spacing="{StaticResource EgSpaceS}">
         <StackPanel.Resources>
         <Flyout x:Name="DraftFlyout" x:Key="DraftFlyoutResource" Closed="OnDraftClosed" FlyoutPresenterStyle="{StaticResource EgLibraryFlyoutSurfaceStyle}">
-            <StackPanel Width="300" Spacing="12">
-                <TextBlock x:Name="DraftTitle" Style="{StaticResource EgSubheadStyle}" />
+            <StackPanel Width="300" Spacing="{StaticResource EgSpaceM}">
+                <StackPanel.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.MergedDictionaries>
+                            <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+                        </ResourceDictionary.MergedDictionaries>
+                    </ResourceDictionary>
+                </StackPanel.Resources>
+                <TextBlock x:Name="DraftTitle" Style="{StaticResource EgPanelRowHeadingStyle}" />
                 <TextBox x:Uid="MetadataListEditor_EntryNameBox" x:Name="EntryNameBox" Header="名称" TextChanged="OnDraftEdited" KeyDown="OnDraftKeyDown" />
                 <TextBox x:Uid="MetadataListEditor_EntryRoleBox" x:Name="EntryRoleBox" Header="角色" KeyDown="OnDraftKeyDown" />
-                <ComboBox x:Uid="MetadataListEditor_EntryTypeBox" x:Name="EntryTypeBox" Header="人物类型" HorizontalAlignment="Stretch" />
+                <ComboBox x:Uid="MetadataListEditor_EntryTypeBox" x:Name="EntryTypeBox" Header="人物类型" />
                 <InfoBar x:Name="DraftProblem" IsClosable="False" IsOpen="False" Severity="Error" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Uid="MetadataListEditor_ApplyEntryButton" x:Name="ApplyEntryButton" Content="确定" Click="OnApplyEntry" CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgPrimaryButtonStyle}" />
-                    <Button x:Uid="MetadataListEditor_CancelEntryButton" x:Name="CancelEntryButton" Content="取消" Click="OnCancelEntry" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceS}">
+                    <Button x:Uid="MetadataListEditor_ApplyEntryButton" x:Name="ApplyEntryButton" Content="确定" Click="OnApplyEntry" Style="{StaticResource EgDialogPrimaryButtonStyle}" />
+                    <Button x:Uid="MetadataListEditor_CancelEntryButton" x:Name="CancelEntryButton" Content="取消" Click="OnCancelEntry" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                 </StackPanel>
             </StackPanel>
         </Flyout>
         </StackPanel.Resources>
-        <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto,Auto">
-            <TextBlock x:Name="HeaderText" VerticalAlignment="Center" Style="{StaticResource EgSectionTitleStyle}" />
-            <Button x:Uid="MetadataListEditor_AddButton" x:Name="AddButton" Grid.Column="1" Content="添加" Click="OnAdd" />
-            <ToggleButton x:Uid="MetadataListEditor_LockToggle" x:Name="LockToggle" Grid.Column="2" Width="36" Height="32" Padding="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                Checked="OnLockChanged" Unchecked="OnLockChanged" AutomationProperties.Name="锁定此组元数据">
+        <Grid ColumnSpacing="{StaticResource EgSpaceS}" ColumnDefinitions="*,Auto,Auto">
+            <TextBlock x:Name="HeaderText" VerticalAlignment="Center" Style="{StaticResource EgPanelRowHeadingStyle}" />
+            <Button x:Uid="MetadataListEditor_AddButton" x:Name="AddButton" Grid.Column="1" Content="添加" Click="OnAdd" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
+            <ToggleButton x:Uid="MetadataListEditor_LockToggle" x:Name="LockToggle" Grid.Column="2"
+                Checked="OnLockChanged" Unchecked="OnLockChanged" AutomationProperties.Name="锁定此组元数据" Style="{StaticResource EgPanelLockStyle}">
                 <FontIcon x:Name="LockIcon" Glyph="&#xE785;" />
             </ToggleButton>
         </Grid>
@@ -32,38 +46,30 @@
         <ListView x:Name="Entries" ItemsSource="{x:Bind Rows}" SelectionMode="Single"
             CanDragItems="True" CanReorderItems="True" AllowDrop="True" ReorderMode="Enabled"
             SelectionChanged="OnSelectionChanged" KeyDown="OnListKeyDown"
-            ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource EgPanelCardItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MetadataEntry">
-                    <Grid Padding="8" ColumnSpacing="8" ColumnDefinitions="*,Auto,Auto,Auto">
+                    <Grid Padding="8" ColumnSpacing="{StaticResource EgSpaceS}" ColumnDefinitions="*,Auto,Auto,Auto">
                         <StackPanel VerticalAlignment="Center" Spacing="2">
-                            <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
-                            <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}"
+                            <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" Style="{StaticResource EgPanelListTitleStyle}" />
+                            <TextBlock Text="{x:Bind Description}" TextWrapping="Wrap" Style="{StaticResource EgPanelListCaptionStyle}"
                                 Visibility="{x:Bind DescriptionVisibility}" />
                         </StackPanel>
-                        <Button x:Uid="MetadataListEditor_EditEntry" x:Name="EditEntry" Grid.Column="1" Tag="{x:Bind}" Click="OnEdit"
-                            CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgIconButtonStyle}" AutomationProperties.Name="编辑此项" ToolTipService.ToolTip="编辑">
+                        <Button x:Uid="MetadataListEditor_EditEntry" x:Name="EditEntry" Grid.Column="1" Tag="{x:Bind}" Click="OnEdit" Style="{StaticResource EgPanelIconButtonStyle}" AutomationProperties.Name="编辑此项" ToolTipService.ToolTip="编辑">
                             <FontIcon Glyph="&#xE70F;" />
                         </Button>
-                        <Button x:Uid="MetadataListEditor_RemoveEntry" x:Name="RemoveEntry" Grid.Column="2" Tag="{x:Bind}" Click="OnRemove"
-                            CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgIconButtonStyle}" AutomationProperties.Name="移除此项" ToolTipService.ToolTip="移除">
+                        <Button x:Uid="MetadataListEditor_RemoveEntry" x:Name="RemoveEntry" Grid.Column="2" Tag="{x:Bind}" Click="OnRemove" Style="{StaticResource EgPanelIconButtonStyle}" AutomationProperties.Name="移除此项" ToolTipService.ToolTip="移除">
                             <FontIcon Glyph="&#xE738;" />
                         </Button>
                         <FontIcon x:Uid="MetadataListEditor_Localization1" Grid.Column="3" Glyph="&#xE700;" VerticalAlignment="Center"
-                            Foreground="{ThemeResource EgTextDimBrush}" AutomationProperties.Name="拖动调整顺序" />
+                            Opacity="{ThemeResource EgPanelRowCaptionOpacity}" AutomationProperties.Name="拖动调整顺序" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button x:Uid="MetadataListEditor_MoveUpButton" x:Name="MoveUpButton" Content="上移" Click="OnMoveUp" Visibility="Collapsed" />
-            <Button x:Uid="MetadataListEditor_MoveDownButton" x:Name="MoveDownButton" Content="下移" Click="OnMoveDown" Visibility="Collapsed" />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceS}">
+            <Button x:Uid="MetadataListEditor_MoveUpButton" x:Name="MoveUpButton" Content="上移" Click="OnMoveUp" Visibility="Collapsed" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
+            <Button x:Uid="MetadataListEditor_MoveDownButton" x:Name="MoveDownButton" Content="下移" Click="OnMoveDown" Visibility="Collapsed" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
         </StackPanel>
 
     </StackPanel>

@@ -12,6 +12,7 @@ public sealed partial class SettingsPage
 {
     private readonly List<FrameworkElement> _enteringSections = [];
     private int _entranceGeneration;
+    private MotionPreferenceWatch? _pendingEntrance;
     private string? _entranceCategory;
     internal const int PageTransitionDurationMs = 180;
     internal const double PageTransitionDistance = 12;
@@ -30,11 +31,18 @@ public sealed partial class SettingsPage
         var resetScroll = _entranceCategory != ViewModel.SelectedCategory;
         var category = ViewModel.SelectedCategory;
         var generation = _entranceGeneration;
-        if (HomeMotion.AnimationsEnabled) SettingsContent.Opacity = 0;
+        // 绑定与布局排队期间保留可读内容，交给分组时再撤销这一档。不要把输入控件藏在透明父层下。
+        if (HomeMotion.AnimationsEnabled)
+        {
+            // 分组的 HomeMotion 尚未接管。排队期间收到任一偏好变化，直接显示并作废本次动画。
+            _pendingEntrance ??= new MotionPreferenceWatch(this, SettleSettingsEntrance);
+            _pendingEntrance.Start();
+            if (_pendingEntrance.AnimationsEnabled) SettingsContent.Opacity = 0.68;
+        }
 
         // SelectedCategory 的连带显隐通知尚未发完；合并这一轮绑定和快速连续选择，
         // 在新分类布局完成后只给视口内的分组入场，滚动不会补播屏外卡片。
-        if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
         {
             if (generation != _entranceGeneration) return;
             if (!IsLoaded || ViewModel.ShowsHosted)
@@ -47,11 +55,16 @@ public sealed partial class SettingsPage
             {
                 // 先提交新分类的测量，再复位；旧 extent 下的 ScrollTo 可能被下一轮锚定抵消。
                 SettingsContent.UpdateLayout();
+                // 布局和滚动都可能同步触发切页或隐藏。旧回调不得接管新分类的动画或位置。
+                if (generation != _entranceGeneration) return;
                 if (resetScroll && !HasPendingSearchNavigation)
+                {
                     SettingsScroll.ChangeView(0, 0, null, disableAnimation: true);
+                    if (generation != _entranceGeneration) return;
+                }
                 // 只有有效队列真正处理了滚动才记录分类，重复 Loaded / 快速选择不能取消唯一的复位。
                 _entranceCategory = category;
-                if (!HomeMotion.AnimationsEnabled) return;
+                if (_pendingEntrance?.AnimationsEnabled != true) return;
                 foreach (var section in SectionRoots(SettingsSections))
                 {
                     if (section.Visibility != Visibility.Visible || section.ActualHeight <= 0) continue;
@@ -60,21 +73,35 @@ public sealed partial class SettingsPage
                     if (bounds.Bottom <= 0 || bounds.Top >= SettingsContent.ActualHeight) continue;
 
                     _enteringSections.Add(section);
-                    HomeMotion.Reveal(section, 0, PageTransitionDurationMs, PageTransitionDistance);
+                    HomeMotion.RevealSection(section, PageTransitionDurationMs, PageTransitionDistance);
                 }
             }
             catch (Exception error)
             {
-                StopSettingsEntrance();
+                if (generation == _entranceGeneration) StopSettingsEntrance();
                 Log.Warn(Category, "设置入场动画失败，直接显示内容", error);
             }
-            finally { SettingsContent.Opacity = 1; }
+            finally
+            {
+                if (generation == _entranceGeneration)
+                {
+                    _pendingEntrance?.Stop();
+                    SettingsContent.Opacity = 1;
+                }
+            }
         })) StopSettingsEntrance();
     }
 
     private void StopSettingsEntrance()
     {
         _entranceGeneration++;
+        SettleSettingsEntrance();
+    }
+
+    // 关闭动画只清除视觉状态。分类的滚动复位仍须执行，重新开启动画也不补播本次切换。
+    private void SettleSettingsEntrance()
+    {
+        _pendingEntrance?.Stop();
         foreach (var section in _enteringSections) HomeMotion.Stop(section);
         _enteringSections.Clear();
         SettingsContent.Opacity = 1;
@@ -138,7 +165,7 @@ public sealed partial class SettingsPage
         foreach (var motion in _rowMotions.Values) motion.ApplyPreference();
         if (!HomeMotion.AnimationsEnabled)
         {
-            StopSettingsEntrance();
+            SettleSettingsEntrance();
             foreach (var motion in _priorityMotions.Values) motion.Stop();
         }
     }

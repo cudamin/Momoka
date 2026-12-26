@@ -57,17 +57,30 @@ internal sealed partial class ShellNavigationProbe
 
                     if (round == 2)
                     {
-                        // 可控次序反例：只合成回收事件先后，不替换图片服务或生产方法。旧池容器先接手，
-                        // 当前真实控件重新 Loaded，旧池随后换卡；其迟到释放不能清掉已重入的真实封面。
+                        // 只控制两只真实容器的交接顺序。未挂树的卡不会认领图片，必须验证每次换主。
+                        var beforeHandoff = ImageGets();
                         foreach (var poster in OverlayPosters(home))
                         {
-                            var stale = new PosterCard { Card = poster.Card };
-                            try { Call(poster, "OnLoaded", poster, new RoutedEventArgs()); }
-                            finally { stale.Card = null; }
-                            Require(CoverReady(poster, covered),
-                                "旧池容器迟到释放清掉了当前媒体库封面：" + poster.Card!.Item.Id);
+                            var card = poster.Card!;
+                            var stale = new PosterCard { Card = card, IsHitTestVisible = false, Opacity = 0 };
+                            _root.Children.Add(stale);
+                            try
+                            {
+                                await LayoutAsync(stale);
+                                Require(Owns(card, stale), "旧池容器未实际接手封面：" + card.Item.Id);
+                                poster.ResumePoster();
+                                Require(Owns(card, poster), "当前容器未接回封面：" + card.Item.Id);
+                            }
+                            finally
+                            {
+                                stale.Card = null;
+                                _root.Children.Remove(stale);
+                            }
+                            Require(Owns(card, poster) && CoverReady(poster, covered),
+                                "旧池容器迟到释放清掉了当前媒体库封面：" + card.Item.Id);
                         }
                         await WaitForCoversAsync(home, covered);
+                        Require(ImageGets() == beforeHandoff, "同卡交接触发了重复封面请求");
                     }
 
                     var posters = OverlayPosters(home);
@@ -96,7 +109,7 @@ internal sealed partial class ShellNavigationProbe
                 highContrast,
                 realNetwork = false,
                 mediaLoaded = false,
-                controlledSequence = "旧池控件接手 → 当前真实控件 Loaded → 旧池控件换卡释放"
+                controlledSequence = "旧池控件接手 → 当前真实控件恢复 → 旧池控件换卡释放"
             });
         }
         finally
@@ -104,6 +117,10 @@ internal sealed partial class ShellNavigationProbe
             RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
+
+        static bool Owns(CardItem card, PosterCard poster) =>
+            Get<WeakReference<object>?>(card, "_holder") is { } holder
+                && holder.TryGetTarget(out var owner) && ReferenceEquals(owner, poster);
 
         int ImageGets() => fixture.Transport.Requests.Count(value => value.StartsWith("GET ", StringComparison.Ordinal)
             && value.Contains("/Images/", StringComparison.Ordinal));

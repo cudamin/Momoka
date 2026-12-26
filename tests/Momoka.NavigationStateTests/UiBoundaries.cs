@@ -171,6 +171,14 @@ namespace Momoka.Shell.Views
 
     internal interface IShellActions { void SetTitleStrip(TitleStrip strip); }
     internal readonly record struct TitleStrip { internal static TitleStrip Plain => new(); }
+    internal sealed class SectionBoundary : FrameworkElement
+    {
+        internal int Stops { get; set; }
+    }
+    internal static class HomeMotion
+    {
+        internal static void Stop(SectionBoundary target) => target.Stops++;
+    }
     public sealed partial class MusicLibraryPage
     {
         private IShellActions? _actions;
@@ -182,6 +190,8 @@ namespace Momoka.Shell.Views
         internal bool ReleasedForTest => _released;
         internal int ArtworkDetachesForTest { get; private set; }
         internal int TrackArtworkStopsForTest { get; private set; }
+        internal SectionBoundary WallHost { get; } = new();
+        internal SectionBoundary TrackView { get; } = new();
         private FrameworkElement MusicRows { get; } = new();
         private void DetachWallArtwork() => ArtworkDetachesForTest++;
         private void DetachSearchInput() { }

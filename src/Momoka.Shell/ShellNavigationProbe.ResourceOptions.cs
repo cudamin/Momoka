@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.UI.Xaml.Documents;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
@@ -167,22 +168,26 @@ internal sealed partial class ShellNavigationProbe
                 await Task.Delay(250);
                 Require(Get<ComboBox>(dialog, "DownloadClient").ActualWidth > 100 && Get<ComboBox>(dialog, "DownloadPath").ActualWidth > 100,
                     "窄窗压扁下载器或保存目录");
+                RequireDownloadCounts(dialog);
                 await SaveProbeScreenAsync($"mp-download-{width}-screen.png", PopupContaining(dialog));
             }
             ResizeInspect(720, 980);
-            var originalTheme = ThemeHost.Current.Id;
-            foreach (var theme in Momoka.Theming.UiThemes.All)
+            var restoreTheme = ThemeHost.Capture();
+            try
             {
-                ThemeHost.Apply(theme.Id);
-                await LayoutAsync(dialog);
-                var primary = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
-                var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton");
-                Require(primary.Background is SolidColorBrush primaryBrush && close.Background is SolidColorBrush closeBrush &&
-                    primaryBrush.Color != closeBrush.Color, "开始下载与取消使用了相同的强调底色");
-                await Task.Delay(160);
-                await SaveProbeScreenAsync($"mp-download-{theme.Id}-screen.png", PopupContaining(dialog));
+                foreach (var theme in Momoka.Theming.UiThemes.All)
+                {
+                    ThemeHost.Apply(theme.Id);
+                    await LayoutAsync(dialog);
+                    var primary = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
+                    var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton");
+                    Require(primary.Background is SolidColorBrush primaryBrush && close.Background is SolidColorBrush closeBrush &&
+                        primaryBrush.Color != closeBrush.Color, "开始下载与取消使用了相同的强调底色");
+                    await Task.Delay(160);
+                    await SaveProbeScreenAsync($"mp-download-{theme.Id}-screen.png", PopupContaining(dialog));
+                }
             }
-            ThemeHost.Apply(originalTheme);
+            finally { restoreTheme(); }
             // 点「开始下载」后弹窗留住并转「正在添加下载」，等提交结果回来才关；转圈期间不许再提交、也关不掉。
             var sawSubmitting = false;
             dialog.ViewModel.PropertyChanged += (_, args) =>
@@ -270,6 +275,22 @@ internal sealed partial class ShellNavigationProbe
         {
             var button = Descendants(dialog).OfType<Button>().Single(button => button.Name == name);
             ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        }
+    }
+
+    private static void RequireDownloadCounts(MoviePilotDownloadDialog dialog)
+    {
+        var heading = Get<TextBlock>(dialog, "TorrentHeading");
+        Require(PanelVisible(heading) && heading.TextWrapping == TextWrapping.Wrap && heading.IsTextSelectionEnabled,
+            "资源标题未呈现，或不能换行和选择");
+        var runs = heading.Inlines.OfType<Run>().ToArray();
+        foreach (var metric in new[] { dialog.ViewModel.SeedersText, dialog.ViewModel.PeersText })
+        {
+            var run = runs.Single(item => item.Text == metric);
+            var first = run.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            var last = run.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            Require(first.Height > 0 && last.Height > 0 && first.Top < last.Bottom && last.Top < first.Bottom,
+                $"宽 {heading.ActualWidth} 时计数 {metric} 的箭头与数字分行或尚未排版 {first}/{last}");
         }
     }
 

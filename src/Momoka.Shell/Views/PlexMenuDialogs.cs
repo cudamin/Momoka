@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
@@ -32,11 +31,12 @@ internal static class PlexMenuDialogs
             Header = "新建播放列表",
             PlaceholderText = "输入名称以新建"
         };
-        var panel = new StackPanel { Spacing = 16 };
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["EgSpaceM"] };
+        DialogControls.Apply(panel);
         panel.Children.Add(new TextBlock
         {
             Text = "把这一项加入已有视频播放列表，或新建一个视频播放列表。",
-            TextWrapping = TextWrapping.Wrap
+            Style = (Style)Application.Current.Resources["EgPanelHintStyle"]
         });
         if (playlists.Count > 0) panel.Children.Add(list);
         panel.Children.Add(name);
@@ -71,13 +71,12 @@ internal static class PlexMenuDialogs
     internal static async Task MediaInfoAsync(FrameworkElement owner, string itemName, PlexMediaInfo info,
         CancellationToken cancellationToken)
     {
-        var panel = new StackPanel { Spacing = 12 };
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["EgSpaceM"] };
         panel.Children.Add(new TextBlock
         {
             Name = "PlexMediaInfoTitle",
             Text = itemName,
-            FontSize = 18,
-            FontWeight = FontWeights.SemiBold,
+            Style = (Style)Application.Current.Resources["EgPanelRowHeadingStyle"],
             TextWrapping = TextWrapping.Wrap
         });
         panel.Children.Add(new TextBlock
@@ -86,7 +85,7 @@ internal static class PlexMenuDialogs
             Text = info.Versions.Count == 0
                 ? "服务器没有返回可显示的媒体版本"
                 : $"共 {info.Versions.Count} 个版本 · {info.PartCount} 个文件分段",
-            Opacity = 0.72
+            Style = (Style)Application.Current.Resources["EgPanelHintStyle"]
         });
 
         for (var index = 0; index < info.Versions.Count; index++)
@@ -97,12 +96,12 @@ internal static class PlexMenuDialogs
             {
                 Name = "PlexMediaInfoVersion",
                 Text = $"版本 {index + 1} · {VersionLine(version)}",
-                FontWeight = FontWeights.SemiBold,
+                Style = (Style)Application.Current.Resources["EgPanelGroupHeadingStyle"],
                 TextWrapping = TextWrapping.Wrap
             });
             if (version.Parts.Count == 0)
             {
-                block.Children.Add(new TextBlock { Text = "该版本没有返回分段文件", Opacity = 0.72, TextWrapping = TextWrapping.Wrap });
+                block.Children.Add(new TextBlock { Text = "该版本没有返回分段文件", Style = (Style)Application.Current.Resources["EgPanelHintStyle"] });
             }
             for (var partIndex = 0; partIndex < version.Parts.Count; partIndex++)
             {
@@ -112,6 +111,7 @@ internal static class PlexMenuDialogs
                     Name = "PlexMediaInfoPart",
                     Text = $"分段 {partIndex + 1}/{version.Parts.Count}：{PartLine(part)}",
                     TextWrapping = TextWrapping.Wrap,
+                    Style = (Style)Application.Current.Resources["EgBodyStyle"],
                     IsTextSelectionEnabled = true
                 });
                 foreach (var track in part.Streams)
@@ -120,7 +120,7 @@ internal static class PlexMenuDialogs
                     {
                         Name = "PlexMediaInfoTrack",
                         Text = $"{track.Kind}：{track.Title}",
-                        Opacity = 0.72,
+                        Style = (Style)Application.Current.Resources["EgCaptionStyle"],
                         Margin = new Thickness(16, 0, 0, 0),
                         TextWrapping = TextWrapping.Wrap
                     });
@@ -136,9 +136,10 @@ internal static class PlexMenuDialogs
             CloseButtonText = "关闭",
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             Content = new ScrollViewer
             {
+                Padding = DialogControls.ScrollBarLane,
                 Content = panel,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -161,9 +162,10 @@ internal static class PlexMenuDialogs
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             Content = new ScrollViewer
             {
+                Padding = DialogControls.ScrollBarLane,
                 Content = content,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,

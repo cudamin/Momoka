@@ -209,7 +209,7 @@ internal static class DeleteCommandTests
                 var inspected = 0;
                 var library = await Momoka.Shell.Views.ConfirmDialog.ForLibrary(owner, dialog =>
                 {
-                    Assert.True(ReferenceEquals(dialog.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgDialogSurfaceStyle"]));
+                    Assert.True(ReferenceEquals(dialog.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgPosterDialogStyle"]));
                     Assert.False(dialog.Resources.ContainsKey("ContentDialogTopOverlay"));
                     Assert.Equal(ContentDialogButton.Close, dialog.DefaultButton);
                     inspected++;

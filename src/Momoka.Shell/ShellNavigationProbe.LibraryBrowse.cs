@@ -1086,15 +1086,22 @@ internal sealed partial class ShellNavigationProbe
                     Id = $"alpha-{prefix}-{index}",
                     Name = prefix + "作品" + index,
                     SortName = prefix + "作品" + index,
-                    Type = EmbyItemType.Movie
+                    Type = EmbyItemType.Movie,
+                    ImageTags = new() { ["Primary"] = "fixture" }
                 }))
                 .ToList();
-            fixture.Transport.Reply = WithImages(_ => poster, (request, path) =>
+            var requests = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+            fixture.Transport.Reply = WithImages(path =>
+            {
+                var parts = Uri.UnescapeDataString(path).Split('/');
+                if (parts is [.., "Items", var id, "Images", "Primary"])
+                    requests.AddOrUpdate(id, 1, (_, count) => count + 1);
+                return poster;
+            }, (request, path) =>
             {
                 if (path.EndsWith("/Items/Prefixes", StringComparison.Ordinal))
                     return Json(alphaPrefixes.Select(prefix => new { Name = prefix, Id = prefix }).ToArray());
                 if (Query(request, "ParentId") != "library-alpha") return null;
-                foreach (var item in alphaItems) item.ImageTags["Primary"] = "fixture";
                 // Emby 网页端点一格是跳转（modules/tabbedview/listcontroller.js 的 trySelectValue）：
                 // 先问「从这里往后还有多少条」—— NameStartsWithOrGreater + Limit=0，再算落点。假服务器
                 // 必须照这个口径答，否则跳转永远落在 0。这里把 alphaPrefixes 的顺序当成服务器的排序口径
@@ -1131,30 +1138,119 @@ internal sealed partial class ShellNavigationProbe
                 $"字母条没有照服务器给的首字画（实际 {held}）");
             Require(alphaViewModel.AlphaLetters.Count == alphaPrefixes.Length,
                 "视图模型没有把首字交给页面（仍是 A–Z）");
+            var wall = Get<ItemsView>(page, "CardWall");
+            var repeater = Descendants(wall).OfType<ItemsRepeater>().First();
+            var scroll = Get<ScrollView>(page, "_scroll");
+            var readings = new List<object>();
+            var unresolved = new List<string>();
+
+            // 仅旁观当前已实现的容器。记录截图当刻的状态，发现空图才复查，区分在途和持续灰格。
+            async Task CheckPostersAsync(string stage)
+            {
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    var missing = new List<string>();
+                    var visible = 0;
+                    for (var index = 0; index < alphaViewModel.Cards.Count; index++)
+                    {
+                        if (repeater.TryGetElement(index) is not ItemContainer container
+                            || repeater.GetElementIndex(container) != index) continue;
+                        var tile = Descendants(container).OfType<PosterCard>().SingleOrDefault();
+                        if (tile is null) continue;
+                        var box = Bounds(tile.ConnectedPosterSurface, scroll);
+                        if (box.Bottom <= 0 || box.Top >= scroll.ViewportHeight || box.Right <= 0 || box.Left >= scroll.ViewportWidth) continue;
+                        visible++;
+                        var card = alphaViewModel.Cards[index];
+                        var id = card.Item.Id;
+                        var image = tile.ConnectedPoster;
+                        var sameCard = ReferenceEquals(card, tile.Card);
+                        var sameImage = card.Poster is { PixelWidth: > 0 } && ReferenceEquals(card.Poster, image.Source);
+                        if (!sameCard || !sameImage || image.Opacity <= 0) missing.Add(id);
+                        readings.Add(new
+                        {
+                            stage,
+                            attempt,
+                            index,
+                            id,
+                            requests = requests.GetValueOrDefault(id),
+                            tile = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(tile),
+                            tile.IsLoaded,
+                            attached = tile.XamlRoot is not null,
+                            sameCard,
+                            held = Call(card, "HeldBy", tile),
+                            wanted = Get<bool>(card, "_wanted"),
+                            resize = Get<bool>(card, "_resizeWanted"),
+                            deferred = Get<bool>(card, "_deferImageRefresh"),
+                            card.ImagePending,
+                            missing = Get<bool>(card, "_missing"),
+                            failed = Get<DateTime>(card, "_failedAt") != default,
+                            modelWidth = card.Poster?.PixelWidth,
+                            sameImage,
+                            image.Opacity,
+                            tile.PosterArrivalRunning
+                        });
+                    }
+                    await WritePerformanceEvidenceAsync("library-alpha-posters.json", readings);
+                    Require(visible > 0, $"{stage} 首字栏没有可核对的可见海报");
+                    if (missing.Count == 0) return;
+                    if (attempt == 0) await Task.Delay(500);
+                    else unresolved.Add($"{stage} {string.Join(',', missing)}");
+                }
+            }
+
             await SaveProbeScreenAsync("library-alpha-prefixes-1100-screen.png");
+            await CheckPostersAsync("1100");
             await LayoutAtClientSizeAsync(page, 760, 900);
             alphaBar.UpdateLayout();
             Require(alphaBar.LettersHeld.Count == alphaPrefixes.Length, "窄窗下字母条的字表变了");
             await SaveProbeScreenAsync("library-alpha-prefixes-760-screen.png");
+            await CheckPostersAsync("760");
 
             // 2026-12-11：Emby 网页端点一格是**跳转**，不是筛选（listcontroller.js 的 trySelectValue：
             // NameStartsWithOrGreater 数行后 scrollToIndex）。点「八」应只发 OrGreater 的计数、整库仍是
             // 四十项，并真的滚到「八」那一组；如果哪天又把它改成 NameStartsWith 筛选，这里会红。
-            void ClickLetter(string letter)
-            {
-                var button = Descendants(alphaBar).OfType<Button>().Single(button => Equals(button.Content, letter));
-                ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button)
-                    .GetPattern(PatternInterface.Invoke)).Invoke();
-            }
+            Button Letter(string letter) => Descendants(alphaBar).OfType<Button>().Single(button => Equals(button.Content, letter));
+            void ClickLetter(string letter) => ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(Letter(letter))
+                .GetPattern(PatternInterface.Invoke)).Invoke();
 
+            var button = Letter("八");
+            // WinUI 拒绝直接聚焦 IsTabStop=false 的按钮。先从栏外调用「八」，再从该停靠点进入；
+            // 调用「阿」回到第一行，保留焦点，随后再测从头跳到「八」的完整请求和回弹。
+            var sort = Get<Button>(page, "SortButton");
+            Require(sort.Focus(FocusState.Keyboard), "首字栏外排序按钮无法聚焦");
+            ClickLetter("八");
+            await UntilAsync(() => alphaBar.CurrentLetter == "八" && button.IsTabStop);
+            Require(button.Focus(FocusState.Keyboard), "选中首字成为停靠点后仍不能通过键盘聚焦");
+            ClickLetter("阿");
+            await UntilAsync(() => alphaBar.CurrentLetter == "阿" && scroll.VerticalOffset < 1 && !alphaViewModel.Busy);
+            await LayoutAsync(page);
             var beforeClick = fixture.Transport.Requests.Count;
+            var beforeBounds = Bounds(button, _root);
+            var beforeFocus = FocusManager.GetFocusedElement(button.XamlRoot);
+            var label = Descendants(button).OfType<TextBlock>().First();
             ClickLetter("八");
             if (HomeMotion.AnimationsEnabled)
             {
-                var button = Descendants(alphaBar).OfType<Button>().Single(value => Equals(value.Content, "八"));
-                var label = Descendants(button).OfType<ContentPresenter>().First();
                 await SampleLibraryMotionAsync("首字定位", label, () => label.RenderTransform
-                    is Microsoft.UI.Xaml.Media.ScaleTransform scale ? scale.ScaleX - 1 : 0);
+                    is ScaleTransform scale ? scale.ScaleX - 1 : 0);
+                var pulse = GlyphPulse.CurrentBoard(label) ?? throw new InvalidOperationException("首字反馈提前结束");
+                pulse.Pause();
+                try
+                {
+                    pulse.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(GlyphPulse.HalfMilliseconds));
+                    await WaitForDiagnosticsFrameAsync();
+                    var peak = ((ScaleTransform)label.RenderTransform).ScaleX;
+                    var after = Bounds(button, _root);
+                    var focused = ReferenceEquals(beforeFocus, FocusManager.GetFocusedElement(button.XamlRoot));
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                        $"首字峰值 {peak:F4}  热区 {beforeBounds} → {after}  焦点不变={focused}\n");
+                    Require(Math.Abs(peak - GlyphPulse.Peak) < .002 && ReferenceEquals(beforeFocus, button) && focused
+                        && after.Equals(beforeBounds) && button.IsTabStop && alphaBar.CurrentLetter == "八", "首字反馈改变了命中区、焦点或选中状态");
+                    await SaveProbeScreenAsync("library-alpha-peak-screen.png");
+                }
+                finally { pulse.Resume(); }
+                await UntilAsync(() => GlyphPulse.CurrentBoard(label) is null);
+                Require(((ScaleTransform)label.RenderTransform).ScaleX == 1, "首字文字没有落定");
             }
             await UntilAsync(() => fixture.Transport.Requests.Skip(beforeClick).Any(value =>
                     Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=八", StringComparison.Ordinal))
@@ -1172,10 +1268,10 @@ internal sealed partial class ShellNavigationProbe
                         || query.Contains("&NameStartsWith=", StringComparison.Ordinal);
                 }),
                 "Emby 字母条发了精准筛选的 NameStartsWith；网页端那一格只做 OrGreater 跳转");
-            var scroll = Get<ScrollView>(page, "_scroll");
             Require(scroll.VerticalOffset > 0, "Emby 点一格后没有滚动到目标行");
             Require(alphaBar.CurrentLetter == "八", $"Emby 点过的字母没有亮（{alphaBar.CurrentLetter}）");
             await SaveProbeScreenAsync("library-alpha-jump-760-screen.png");
+            await CheckPostersAsync("八");
 
             // 允许上一组的末行露在顶部，但目标卡片必须完整落进实际视口。
             bool FirstRedVisible() => Descendants(Get<ItemsView>(page, "CardWall")).OfType<PosterCard>().Any(card =>
@@ -1208,6 +1304,81 @@ internal sealed partial class ShellNavigationProbe
                 "重试后没有保留整库");
             Require(FirstRedVisible(), "重试后首张「红作品0」没有完整进入视口");
             await SaveProbeScreenAsync("library-alpha-retry-760-screen.png");
+            await CheckPostersAsync("红");
+
+            // 用同一排实际按钮改选，再在回弹中关闭动画。取消旧字后，焦点仍属于用户最后聚焦的按钮。
+            var preference = HomeMotion.PreferenceEnabled;
+            try
+            {
+                ClickLetter("八");
+                await UntilAsync(() => alphaBar.CurrentLetter == "八");
+                var old = GlyphPulse.CurrentBoard(label);
+                if (HomeMotion.AnimationsEnabled) Require(old is not null, "再次选中未产生首字反馈");
+                old?.Pause();
+                try
+                {
+                    ClickLetter("红");
+                    await UntilAsync(() => alphaBar.CurrentLetter == "红");
+                    Require(GlyphPulse.CurrentBoard(label) is null && label.RenderTransform is not ScaleTransform { ScaleX: not 1 },
+                        "快速改选后前一格仍在回弹");
+                }
+                finally { if (GlyphPulse.CurrentBoard(label) is not null) old?.Resume(); }
+                HomeMotion.ApplyPreference(false);
+                ClickLetter("八");
+                await UntilAsync(() => alphaBar.CurrentLetter == "八");
+                Require(!Descendants(alphaBar).OfType<TextBlock>().Any(text => GlyphPulse.CurrentBoard(text) is not null)
+                    && ReferenceEquals(button, FocusManager.GetFocusedElement(button.XamlRoot)) && button.IsTabStop,
+                    "关闭动效后首字改选仍启动动画或失去键盘停靠点");
+
+                // 用实际客户区高度裁到四格（4 × 18 + 栏杆边距 18，另留 8 DIP 给整像素舍入）。
+                var shortHeight = (int)Math.Round(_root.ActualHeight - alphaBar.ActualHeight + 98);
+                var edge = Letter("痴");
+                void CheckAlphaFocus(int count, Button focused, Button tab, string selected)
+                {
+                    var buttons = Descendants(alphaBar).OfType<Button>().ToArray();
+                    var active = FocusManager.GetFocusedElement(alphaBar.XamlRoot);
+                    Require(alphaBar.Drawn && buttons.Select(item => item.Content).SequenceEqual(alphaPrefixes.Take(count))
+                        && buttons.Count(item => item.IsTabStop) == 1 && buttons.Contains(tab) && tab.IsTabStop
+                        && ReferenceEquals(active, focused) && alphaBar.CurrentLetter == selected
+                        && buttons.All(item => ReferenceEquals(item.Style, alphaBar.Resources[
+                            Equals(item.Content, selected) ? "EgAlphaCurrentStyle" : "EgAlphaButtonStyle"]))
+                        && !Descendants(alphaBar).OfType<TextBlock>().Any(text => GlyphPulse.CurrentBoard(text) is not null),
+                        $"首字栏缩放后停靠、焦点或选择错误，栏高 {alphaBar.ActualHeight:0.#}，实际 {buttons.Length}/{count} 格，"
+                        + $"停靠 {string.Join(',', buttons.Where(item => item.IsTabStop).Select(item => item.Content))}，"
+                        + $"焦点 {(active as Button)?.Content}，选中 {alphaBar.CurrentLetter}");
+                }
+
+                await LayoutAtClientSizeAsync(page, 760, shortHeight);
+                CheckAlphaFocus(4, button, button, "八");
+                await LayoutAtClientSizeAsync(page, 760, 900);
+                CheckAlphaFocus(alphaPrefixes.Length, button, button, "八");
+
+                Require(sort.Focus(FocusState.Keyboard), "首字栏外排序按钮无法聚焦");
+                ClickLetter("红");
+                await UntilAsync(() => alphaBar.CurrentLetter == "红" && !alphaViewModel.Busy);
+                await LayoutAsync(page);
+                var red = Letter("红");
+                CheckAlphaFocus(alphaPrefixes.Length, sort, red, "红");
+                Require(red.Focus(FocusState.Keyboard), "待裁掉的首字按钮无法聚焦");
+                var beforeTrim = fixture.Transport.Requests.Count;
+                await LayoutAtClientSizeAsync(page, 760, shortHeight);
+                CheckAlphaFocus(4, edge, edge, "红");
+                await SaveProbeScreenAsync("library-alpha-trim-screen.png");
+                await LayoutAtClientSizeAsync(page, 760, 900);
+                CheckAlphaFocus(alphaPrefixes.Length, edge, edge, "红");
+                await SaveProbeScreenAsync("library-alpha-restored-screen.png");
+
+                Require(sort.Focus(FocusState.Keyboard), "首字栏恢复后无法离开");
+                await LayoutAtClientSizeAsync(page, 760, shortHeight);
+                CheckAlphaFocus(4, sort, edge, "红");
+                await LayoutAtClientSizeAsync(page, 760, 900);
+                CheckAlphaFocus(alphaPrefixes.Length, sort, edge, "红");
+                Require(!fixture.Transport.Requests.Skip(beforeTrim).Any(value =>
+                    Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=", StringComparison.Ordinal)),
+                    "缩放窗口误触首字跳转");
+            }
+            finally { HomeMotion.ApplyPreference(preference); }
+            Require(unresolved.Count == 0, $"首字栏可见海报持续缺图或错绑：{string.Join('；', unresolved)}");
         }
         finally
         {

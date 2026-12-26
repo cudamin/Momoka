@@ -1,7 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
@@ -13,14 +12,13 @@ public sealed partial class PlayerPage
 {
     private bool _onStage;
     private bool _inputSuspended;
-    private bool _enterAnimating;
     private bool _startupHandoverPending;
     private VideoFrameOverlay? _startupCover;
     private bool _startupCoverSettled;
     private int _presentationGeneration;
-    private PlayerMotion.Transition? _pageTransition;
-    private DispatcherQueueTimer? _poseDriver;
-    private const int PoseTickMilliseconds = 16;
+    private readonly PlayerPoseDriver _poseDriver;
+    private readonly MotionPreferenceWatch _playerPreferences;
+    private const int PoseTickMilliseconds = PlayerPoseDriver.TickMilliseconds;
 
     /// <summary>
     /// 变换由同一颗钟逐拍写入，反向时从当前姿势续接。不能用 Storyboard 驱动 RenderTransform：
@@ -32,47 +30,12 @@ public sealed partial class PlayerPage
     /// </summary>
     private void TransitionPage(bool entering, Action landed, Action<double>? progress = null)
     {
-        var now = Now;
-        var from = _pageTransition?.At(now)
-            ?? (entering ? PlayerMotion.Pose.Entering : PlayerMotion.Pose.Visible);
-        CancelPageTransition();
-
-        if (!HomeMotion.AnimationsEnabled || XamlRoot is null)
-        {
-            ApplyPagePose(PlayerMotion.Pose.Visible);
-            progress?.Invoke(1);
-            landed();
-            return;
-        }
-
-        var transition = PlayerMotion.Page(entering, from, now);
-        _pageTransition = transition;
-        ApplyPagePose(transition.From);
-        _enterAnimating = entering;
-
-        var driver = DispatcherQueue.CreateTimer();
-        driver.IsRepeating = true;
-        driver.Interval = TimeSpan.FromMilliseconds(PoseTickMilliseconds);
-        _poseDriver = driver;
-        driver.Tick += (_, _) =>
-        {
-            if (!ReferenceEquals(_poseDriver, driver)) { driver.Stop(); return; }
-
-            var elapsed = Now - transition.StartedAt;
-            if (elapsed < transition.Duration)
-            {
-                progress?.Invoke(Math.Clamp(elapsed / (double)transition.Duration, 0, 1));
-                ApplyPagePose(transition.At(Now));
-                return;
-            }
-
-            CancelPageTransition();
-            ApplyPagePose(PlayerMotion.Pose.Visible);
-            progress?.Invoke(1);
-            landed();
-        };
-        driver.Start();
-        Log.Debug(Category, $"播放页{(entering ? "进场" : "退场")}：{transition.Duration}ms");
+        var from = entering && !_poseDriver.Running && _browseWait is null
+            ? PlayerMotion.Pose.Entering
+            : new PlayerMotion.Pose(Opacity, PageTransform.ScaleX, PageTransform.TranslateY);
+        EndBrowseWait();
+        _poseDriver.Start(entering, from, landed, progress);
+        if (_poseDriver.Running) Log.Debug(Category, $"播放页{(entering ? "进场" : "退场")}：{PlayerMotion.EnterMilliseconds}ms");
     }
 
     /// <summary>先提交不透明加载层，再改窗口；首帧淡入必须等这一交接完成，不能靠两个计时器碰运气。</summary>
@@ -302,36 +265,22 @@ public sealed partial class PlayerPage
         PageTransform.TranslateY = pose.OffsetY;
     }
 
-    private void CancelPageTransition()
+    private void ApplyPlayerMotionPreference()
     {
-        var driver = _poseDriver;
-        _poseDriver = null;
-        _pageTransition = null;
-        _enterAnimating = false;
-        EndBrowseWait();
-        driver?.Stop();
+        var enabled = _playerPreferences.AnimationsEnabled;
+        ApplyChromeDuration(enabled);
+        if (enabled) return;
+        SettlePulse();
+        // 仅结算已经获准揭开的遮罩。首帧和窗口交接的等待照常保留。
+        if (_coverFade is not null && !ViewModel.CoverUp) CompleteCoverExit();
+        if (_browseWait is not null && !_onStage && _restoreBrowseOnExit) CompletePlayerExit();
+        else _poseDriver.Finish();
     }
 
-    /// <summary>
-    /// 给 <paramref name="target"/> 的 <paramref name="property"/> 挂一条 DoubleAnimation。只许喂
-    /// <b>Opacity 这类它真跑得动</b>的属性——换集遮罩的淡出（<see cref="PlayerPage.Cover.cs"/>）用它；
-    /// <b>RenderTransform 别走这条路</b>，整页进退的 pose 由 <see cref="TransitionPage"/> 的 16ms 计时器
-    /// 逐拍驱动，理由写在那里（2026-09-18/19 两次实机翻车：SetTarget 变换对象冻在起点、属性路径指向
-    /// 元素也到不了终点）。
-    /// </summary>
-    private static void Animate(Storyboard board, DependencyObject target, string property,
-        double from, double to, int milliseconds)
+    private void CancelPageTransition()
     {
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        board.Children.Add(animation);
+        _poseDriver.Stop();
+        EndBrowseWait();
     }
 
     /// <summary>
@@ -408,6 +357,7 @@ public sealed partial class PlayerPage
         var deadline = Now + ExitReadyWaitMilliseconds;
         wait.Tick += (_, _) =>
         {
+            if (!ReferenceEquals(_browseWait, wait)) { wait.Stop(); return; }
             // 退场等待期间页面已离台且输入已暂停；重新进场或收摊才取消等待。
             if (_onStage || !_inputSuspended || !_restoreBrowseOnExit)
             {
@@ -452,7 +402,8 @@ public sealed partial class PlayerPage
 
     private void CompletePlayerExit()
     {
-        EndBrowseWait();
+        _playerPreferences.Stop();
+        CancelPageTransition();
         Visibility = Visibility.Collapsed;
         Stage.Visibility = Visibility.Collapsed;
         EndPlayerExit();
@@ -500,6 +451,8 @@ public sealed partial class PlayerPage
 
     private void StopPlayerMotion()
     {
+        _playerPreferences.Stop();
+        HidePulse();
         _inputSuspended = true;
         // 收摊这条路绕过 CompletePlayerExit，播放层这一位要在这里还 —— 一笔没人还的账就是「主页从此不再翻档」。
         _window?.SetPlayerLayer(false);

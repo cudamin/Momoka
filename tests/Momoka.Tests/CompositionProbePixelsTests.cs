@@ -7,6 +7,60 @@ internal static class CompositionProbePixelsTests
 {
     public static void Register()
     {
+        Test("标题失焦后不能把仍是编辑底色的帧存作静止样本", () =>
+        {
+            foreach (var (editor, glass) in new[] { (0x16110Cu, 0x332B24u), (0xF6F3F1u, 0xECEAE8u) })
+            {
+                Assert.True(ProbeCaptureGuard.TitleFillMatches(editor, glass, true));
+                Assert.False(ProbeCaptureGuard.TitleFillMatches(editor, glass, false));
+                Assert.True(ProbeCaptureGuard.TitleFillMatches(glass + 0x020001u, glass, false));
+                Assert.False(ProbeCaptureGuard.TitleFillMatches(glass, glass, true));
+                foreach (var transition in new[] { 3u, 0x0300u, 0x040000u })
+                    foreach (var focused in new[] { false, true })
+                        Assert.False(ProbeCaptureGuard.TitleFillMatches(glass + transition, glass, focused));
+            }
+        });
+
+        Test("预告表面以完整客户区居中，底栏和遮罩不随局部最大宽度偏移", () =>
+        {
+            ProbeCaptureGuard.RequireDialogWidth(1312, 145, 1022, 146, 1166, 1312);
+            ProbeCaptureGuard.RequireDialogWidth(600, 0.5, 600, 1, 599, 600);
+            // 1312 的主屏实测中，若设根层最大宽度 1080，表面会从 29 开始，左偏 116。
+            foreach (var (left, width, start, end, mask) in new[]
+            {
+                (29d, 1022d, 30d, 1050d, 1312d), (145, 1022, 146, 1166, 1080), (145, 1022, 146, 1180, 1312),
+                (145, 1022, 140, 1166, 1312), (-2, 1316, 10, 1302, 1312), (656, 0, 656, 656, 1312),
+                (145, 1022, 300, 300, 1312), (double.NaN, 1022, 146, 1166, 1312)
+            })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireDialogWidth(1312, left, width, start, end, mask));
+        });
+
+        Test("海报主屏边界只接收完整遮罩且居中或让出标题栏的弹窗", () =>
+        {
+            ProbeCaptureGuard.RequireDialogHeight(980, 48, 12, 112, 756, 786, 867, 980);
+            ProbeCaptureGuard.RequireDialogHeight(680, 48, 12, 60, 608, 580, 667, 680);
+            ProbeCaptureGuard.RequireDialogHeight(560, 48, 12, 60, 480, 460, 539, 560);
+            // 改前预告和编辑窗的顶边分别落在 21 和 0。还要拒绝底栏被裁、零高度、缺遮罩或放大后仍贴顶。
+            foreach (var (window, top, height, start, end, mask) in new[]
+            {
+                (560d, 21d, 518d, 450d, 538d, 560d), (680, 0, 680, 598, 679, 680),
+                (680, 60, 608, 580, 675, 680), (680, 60, 608, 580, 580, 680),
+                (680, 60, 608, 580, 667, 608), (980, 60, 756, 730, 815, 980),
+                (560, 60, 500, 470, 559, 560), (680, 60, double.NaN, 580, 667, 680)
+            })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireDialogHeight(window, 48, 12, top, height, start, end, mask));
+        });
+
+        Test("菜单截图不接收窗口以外、空或无效的菜单边界", () =>
+        {
+            ProbeCaptureGuard.RequireMenuBounds(0, 0, 1120, 900, 1120, 900);
+            ProbeCaptureGuard.RequireMenuBounds(485.25, 43, 634.5, 440, 1120, 900);
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireMenuBounds(1001, 189, 124, 78, 1100, 900));
+            foreach (var (x, y, w, h) in new[] { (485d, -290d, 130d, 348d), (-2, 0, 130, 348), (300, 800, 130, 348),
+                (1000, 100, 130, 348), (10, 10, 0, 348), (10, 20, 180, 0), (double.NaN, 0, 10, 10) })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireMenuBounds(x, y, w, h, 1120, 900));
+        });
+
         Test("缩放连续帧：完整彩条通过，右边和底边一帧露底必须失败", () =>
         {
             var bytes = Bars();

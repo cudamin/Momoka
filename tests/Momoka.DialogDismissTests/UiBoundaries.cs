@@ -10,6 +10,8 @@ namespace Windows.Foundation
 
 namespace Microsoft.UI.Xaml
 {
+    public readonly record struct Thickness(double Left, double Top, double Right, double Bottom);
+    public sealed class SizeChangedEventArgs : EventArgs;
     public sealed class RoutedEvent;
     public class RoutedEventArgs : EventArgs;
     public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
@@ -59,6 +61,11 @@ namespace Microsoft.UI.Xaml
         public string Name { get; set; } = "";
         public double ActualWidth { get; set; }
         public double ActualHeight { get; set; }
+        public Thickness Margin { get; set; }
+        public FrameworkElement? Parent { get; set; }
+        public event Action<object, SizeChangedEventArgs>? SizeChanged;
+        public int SizeListeners => SizeChanged?.GetInvocationList().Length ?? 0;
+        public void Resize(double height) { ActualHeight = height; SizeChanged?.Invoke(this, new()); }
         public double X { get; set; }
         public double Y { get; set; }
         public bool IsLoaded { get; set; }
@@ -72,6 +79,7 @@ namespace Microsoft.UI.Xaml
     }
     public sealed class XamlRoot
     {
+        public double CaptionHeight { get; set; } = 48;
         public List<Controls.Primitives.Popup> Popups { get; } = [];
     }
 }
@@ -137,5 +145,13 @@ namespace Microsoft.UI.Xaml.Media
         public static int GetChildrenCount(DependencyObject root) => root.Children.Count;
         public static DependencyObject GetChild(DependencyObject root, int index) => root.Children[index];
         public static IReadOnlyList<Controls.Primitives.Popup> GetOpenPopupsForXamlRoot(XamlRoot root) => root.Popups;
+    }
+}
+
+namespace Momoka.Shell.Windowing
+{
+    internal static class HostWindow
+    {
+        internal static double BrowseTitleBarHeight(Microsoft.UI.Xaml.XamlRoot? root) => root?.CaptionHeight ?? 0;
     }
 }

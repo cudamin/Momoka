@@ -272,8 +272,9 @@ internal sealed partial class ShellNavigationProbe
 
             async Task<double> PhotographAsync(string state)
             {
-                await Task.Delay(250);
-                await UntilAsync(() => !menu.IsOpen);
+                // 数据就绪可能早于主页完成重建。待导航交还命中再点开，避免焦点还在转交。
+                await UntilAsync(() => shell.Pages.IsHitTestVisible && shell.Pages.Opacity == 1 && !menu.IsOpen);
+                await LayoutAsync(shell);
                 menu.ShowAt(Get<Button>(shell, "AccountButton"));
                 await LayoutAsync(shell);
                 var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot)
@@ -306,14 +307,15 @@ internal sealed partial class ShellNavigationProbe
                 Log.Info("外壳探针", $"账号开关：{state} width={_root.ActualWidth:0} isOn={toggle.IsOn} "
                     + $"offset={knobOffset:0.0} waited={waited.ElapsedMilliseconds}ms "
                     + $"base={((TranslateTransform)knob.RenderTransform).GetAnimationBaseValue(TranslateTransform.XProperty)}");
-                await SaveProbeScreenAsync($"account-menu-{state}-{_root.ActualWidth:F0}-screen.png", OpenMenuPopup());
-                knobOffset = ((TranslateTransform)knob.RenderTransform).X;
-                Require(stable == 3 && toggle.IsOn == expected && (expected ? knobOffset > 10 : Math.Abs(knobOffset) < 1),
+                Require(stable == 3 && menu.IsOpen && toggle.IsLoaded && knob.IsLoaded && toggle.IsOn == expected && (expected ? knobOffset > 10 : Math.Abs(knobOffset) < 1),
                     $"滑动开关文字与滑块位置不一致：{toggle.IsOn}/{knobOffset:F1} loaded={toggle.IsLoaded}/{knob.IsLoaded} "
                         + $"base={((TranslateTransform)knob.RenderTransform).GetAnimationBaseValue(TranslateTransform.XProperty)} "
                         + $"knobs={Descendants(toggle).OfType<Grid>().Count(element => element.Name == "SwitchKnob")} "
                         + $"{ProbeHostState(toggle)} waited={waited.ElapsedMilliseconds}ms samples={string.Join(",", readings)}");
-                Require(VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).Count > 0, "截图时账号菜单已意外关闭");
+                await SaveProbeScreenAsync($"account-menu-{state}-{_root.ActualWidth:F0}-screen.png", PopupContaining(toggle));
+                knobOffset = ((TranslateTransform)knob.RenderTransform).X;
+                Require(menu.IsOpen && toggle.IsLoaded && toggle.IsOn == expected && (expected ? knobOffset > 10 : Math.Abs(knobOffset) < 1)
+                    && VisualTreeHelper.GetOpenPopupsForXamlRoot(shell.XamlRoot).Count > 0, "截图时账号菜单关闭或开关变位");
                 await HideMenuAsync();
                 return actual;
             }

@@ -6,15 +6,20 @@
     CloseButtonText="关闭" DefaultButton="None"
     HorizontalContentAlignment="Stretch">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">860</x:Double>
-        <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <x:Double x:Key="ContentDialogMaxWidth">860</x:Double>
+            <x:Double x:Key="ContentDialogMaxHeight">760</x:Double>
+        </ResourceDictionary>
     </ContentDialog.Resources>
     <StackPanel Spacing="10">
         <TextBlock x:Name="LogSubscriptionTitle"
             Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
         <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <ProgressBar x:Name="LogProgress" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="LogProgress" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
             <Button x:Name="RefreshSubscriptionLog" Grid.Column="1" Content="刷新日志"
                 Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnRefresh"
                 AutomationProperties.AutomationId="SubscriptionLogRefresh" />
@@ -23,7 +28,7 @@
                 AutomationProperties.AutomationId="SubscriptionLogSaveArchive" />
         </Grid>
         <InfoBar x:Name="LogNotice" IsClosable="True" />
-        <TextBox x:Name="SubscriptionLogText"
+        <TextBox x:Name="SubscriptionLogText" Style="{StaticResource EgPanelTextBoxStyle}"
             IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
             VerticalAlignment="Stretch" MinHeight="360" MaxHeight="620"
             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"

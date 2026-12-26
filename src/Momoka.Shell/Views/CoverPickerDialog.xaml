@@ -18,6 +18,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <!-- 默认的 548 只放得下两列封面。 -->
             <x:Double x:Key="ContentDialogMaxWidth">860</x:Double>
         </ResourceDictionary>
@@ -30,26 +33,25 @@
             <ComboBox x:Uid="CoverPickerDialog_SourcePicker" x:Name="SourcePicker" Header="来源" MinWidth="160" MaxWidth="240"
                 Margin="0,0,16,8" SelectionChanged="OnSourceChanged"
                 AutomationProperties.AutomationId="ArtworkSourcePicker" AutomationProperties.Name="图片来源" />
-            <ToggleSwitch x:Uid="CoverPickerDialog_AllLanguagesToggle" x:Name="AllLanguagesToggle" Header="所有语言" IsOn="True"
+            <ToggleSwitch Style="{StaticResource EgPanelLabeledSwitchStyle}" x:Uid="CoverPickerDialog_AllLanguagesToggle" x:Name="AllLanguagesToggle" Header="所有语言" IsOn="True"
                 Margin="0,0,0,8" Toggled="OnLanguagesChanged"
                 AutomationProperties.AutomationId="ArtworkAllLanguages" AutomationProperties.Name="所有语言" />
         </VariableSizedWrapGrid>
-        <ProgressBar x:Name="SearchProgress" IsIndeterminate="True" Visibility="Collapsed"
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SearchProgress" IsIndeterminate="True" Visibility="Collapsed"
             AutomationProperties.AutomationId="ArtworkSearchProgress" />
         <TextBlock
             x:Name="Notice"
             Style="{StaticResource EgDataStyle}"
             TextWrapping="Wrap"
-            Visibility="Collapsed" />
-        <Button x:Uid="CoverPickerDialog_RetryArtworkSearch" x:Name="RetryArtworkSearch" Content="重新搜索" Click="OnRetrySearch" Visibility="Collapsed"
-            CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}" AutomationProperties.AutomationId="RetryArtworkSearch" />
+            views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
+        <Button x:Uid="CoverPickerDialog_RetryArtworkSearch" x:Name="RetryArtworkSearch" Content="重新搜索" Click="OnRetrySearch" Visibility="Collapsed" Style="{StaticResource EgDialogSecondaryButtonStyle}" AutomationProperties.AutomationId="RetryArtworkSearch" />
 
         <GridView
             x:Name="Grid"
             Height="380"
             Padding="{StaticResource EgScrollBarLane}"
             SelectionChanged="OnPicked"
-            SelectionMode="Single">
+            SelectionMode="Single" ItemContainerStyle="{StaticResource EgPanelGridItemStyle}">
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="views:CoverChoice">
                     <StackPanel Margin="0,0,0,8" Width="150" Height="{x:Bind CellHeight}">
@@ -66,7 +68,7 @@
                                     CornerRadius="{StaticResource EgPosterCornerRadius}"
                                     IsActive="{x:Bind IsLoading, Mode=OneWay}"
                                     Visibility="{x:Bind PreviewVisibility}" />
-                                <Image Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform" />
+                                <Image views:ArtworkArrival.IsEnabled="True" Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform" />
                                 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Style="{StaticResource EgDataStyle}" Text="{x:Bind PreviewStatus, Mode=OneWay}"
                                     TextWrapping="Wrap" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" />
@@ -82,8 +84,7 @@
                             TextWrapping="Wrap" />
                         <Grid Height="40" Visibility="{x:Bind PreviewVisibility}">
                             <Button x:Uid="CoverPickerDialog_Localization1" Click="OnRetry" Content="重试预览" Tag="{x:Bind}"
-                                AutomationProperties.AutomationId="RetryArtworkPreview"
-                                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}"
+                                AutomationProperties.AutomationId="RetryArtworkPreview" Style="{StaticResource EgDialogSecondaryButtonStyle}"
                                 Visibility="{x:Bind RetryVisibility, Mode=OneWay}" />
                         </Grid>
                     </StackPanel>
@@ -92,15 +93,14 @@
         </GridView>
 
         <TextBlock x:Name="PreviewNotice" Style="{StaticResource EgDataStyle}"
-            TextWrapping="Wrap" Visibility="Collapsed" />
-        <Button x:Uid="CoverPickerDialog_RetryArtworkPreviews" x:Name="RetryArtworkPreviews" Click="OnRetry" Content="重试预览"
-            CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}" Visibility="Collapsed" />
+            TextWrapping="Wrap"
+            views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
+        <Button x:Uid="CoverPickerDialog_RetryArtworkPreviews" x:Name="RetryArtworkPreviews" Click="OnRetry" Content="重试预览" Style="{StaticResource EgDialogSecondaryButtonStyle}" Visibility="Collapsed" />
 
         <!-- 这一条路和上面那些候选是同一件事的两个答案，所以摆在同一张表里。 -->
         <Button
             x:Name="UploadArtworkButton"
-            Click="OnUpload"
-            CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}">
+            Click="OnUpload" Style="{StaticResource EgDialogSecondaryButtonStyle}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceS}">
                 <FontIcon FontSize="14" Glyph="&#xE710;" />
                 <TextBlock x:Uid="CoverPickerDialog_Localization2" Style="{StaticResource EgBodyStyle}" Text="从本机传一张…" />

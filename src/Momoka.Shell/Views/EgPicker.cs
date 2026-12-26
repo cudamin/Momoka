@@ -102,6 +102,18 @@ public sealed class EgPicker : ComboBox
         set => SetValue(SelectionTextMemberPathProperty, value);
     }
 
+    /// <summary>可选的闭合正文模板。只作用于取出的文字，列表仍使用原生 ItemTemplate。</summary>
+    internal DataTemplate? SelectionTextTemplate
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            QueueApplySelectionText();
+        }
+    }
+
     private static void OnSelectionTextMemberPathChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var picker = (EgPicker)sender;
@@ -281,9 +293,9 @@ public sealed class EgPicker : ComboBox
     {
         if (_selectionPresenter is not { } presenter || string.IsNullOrEmpty(SelectionTextMemberPath)) return;
 
-        presenter.Content = SelectedItem is { } item ? MemberText(item, SelectionTextMemberPath!) : null;
-        presenter.ContentTemplate = null;
         presenter.ContentTemplateSelector = null;
+        presenter.ContentTemplate = SelectionTextTemplate;
+        presenter.Content = SelectedItem is { } item ? MemberText(item, SelectionTextMemberPath!) : null;
     }
 
     /// <summary>

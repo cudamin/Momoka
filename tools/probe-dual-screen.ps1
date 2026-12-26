@@ -1,7 +1,10 @@
 ﻿# 与 DualScreenProbe.ValidateSections 双层核对。主屏保留系统输入，副屏只做不需激活的匿名检查。
+$renderSections = @('plex-state', 'jellyfin-latest', 'shaders', 'person-layout', 'search-state')
+$foregroundSections = @('shell', 'accounts', 'jellyfin-upload', 'calendar', 'fnnas-menu', 'jellyfin-card-menu', 'plex-menu', 'svp')
+
 function Split-ProbeSections([string[]]$Selected) {
-    $render = @('plex-state', 'jellyfin-latest', 'shaders')
-    $foreground = @('shell', 'accounts', 'jellyfin-upload')
+    $render = $renderSections
+    $foreground = $foregroundSections
     $unsupported = @($Selected | Where-Object { $_ -notin $render -and $_ -notin $foreground })
     if ($unsupported.Count) { throw "以下分区需要独占桌面，请单屏运行：$($unsupported -join ',')" }
     $primary = @($Selected | Where-Object { $_ -in $foreground })
@@ -25,6 +28,13 @@ function Read-ProbePair([string]$Directory, [int]$ProcessId) {
     return $pair
 }
 
+function Test-SecondaryPictures([string]$Directory, [string[]]$Selected) {
+    $pictures = @(Get-ChildItem -LiteralPath (Join-Path $Directory 'logs') -File -Filter '*.png' -Recurse)
+    if ($pictures | Where-Object { $_.Name -like '*-screen.png' -or -not $_.Length }) { return $false }
+    if ($Selected -ne 'search-state') { return [bool]($pictures | Where-Object { $_.Name -like '*-render.png' }) }
+    return $pictures.Count -eq 0
+}
+
 function Write-DualScreenResult($Run, $Split) {
     $pair = $Run.Pair
     $archive = New-Archive 'dual-screen'
@@ -33,6 +43,7 @@ function Write-DualScreenResult($Run, $Split) {
     $failed = 0
     $issues = @()
     if ($Run.ExitCode -ne 0 -or $pair.primaryExit -ne 0 -or $pair.secondaryExit -ne 0) { $issues += '宿主退出异常' }
+    if (-not (Test-SecondaryPictures $Run.SecondaryDirectory $Split.Secondary)) { $issues += '副屏截图类型或数量不符' }
     if ($pair.primaryDisplay -eq $pair.secondaryDisplay -or $pair.overlapMs -le 0 -or
         $pair.overlapMs -gt $Run.Queue.Result.executionMs) { $issues += '缺少两块不同屏幕同时运行的证据' }
     $reports = [ordered]@{}

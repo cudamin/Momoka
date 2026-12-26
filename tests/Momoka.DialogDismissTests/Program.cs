@@ -139,6 +139,76 @@ internal static class Program
             noRoot.Hide();
             Assert.Equal(0, noRoot.HandlerCount);
         });
+        Test("海报弹窗：宽窄往返保留正文与底栏，短窗居中，临界高度不振荡", () =>
+        {
+            var f = new Fixture();
+            DialogBounds.SetTitleBarGap(f.Dialog, 12);
+            foreach (var height in new[] { 980d, 860, 828, 810, 560, 680, 980 })
+            {
+                f.Layout.Resize(height);
+                for (var pass = 0; pass < 3; pass++)
+                {
+                    var m = f.Surface.Margin;
+                    f.Surface.Resize(Math.Min(756, height - m.Top - m.Bottom));
+                }
+                var margin = f.Surface.Margin;
+                var top = (height - f.Surface.ActualHeight + margin.Top - margin.Bottom) / 2;
+                Assert.True(top >= 60, $"{height} DIP 窗口压到标题栏，实际顶部 {top}");
+                Assert.True(height - top - f.Surface.ActualHeight >= 12);
+                Assert.Equal(Math.Min(756, height - 72), f.Surface.ActualHeight);
+                Assert.Equal(Math.Max(60, (height - f.Surface.ActualHeight) / 2), top);
+                Assert.Equal(0d, margin.Left + margin.Right);
+            }
+        });
+        Test("海报弹窗：移入 Popup 不提前解绑，关闭解绑，重开只接一次，普通窗口不避让", () =>
+        {
+            var f = new Fixture();
+            DialogBounds.SetTitleBarGap(f.Dialog, 12);
+            f.Dialog.Unload();
+            Assert.Equal(1, f.Layout.SizeListeners);
+            f.Dialog.Load();
+            Assert.Equal(1, f.Surface.SizeListeners);
+            f.Dialog.Hide();
+            Assert.Equal(0, f.Layout.SizeListeners);
+            Assert.Equal(0, f.Surface.SizeListeners);
+            Assert.Equal(default(Thickness), f.Surface.Margin);
+            f.Dialog.Open();
+            Assert.Equal(1, f.Layout.SizeListeners);
+            f.Dialog.Hide();
+            f.Dialog.XamlRoot!.CaptionHeight = 0;
+            f.Dialog.Open();
+            Assert.Equal(default(Thickness), f.Surface.Margin);
+            Assert.Equal(0, f.Layout.SizeListeners);
+        });
+        Test("海报弹窗：关闭与停用还原模板留白，同实例换模板后旧表面不再接收更新", () =>
+        {
+            var f = new Fixture();
+            var original = new Thickness(3, 7, 4, 5);
+            f.Surface.Margin = original;
+            DialogBounds.SetTitleBarGap(f.Dialog, 12);
+            Assert.Equal(new Thickness(0, 36, 0, 36), f.Surface.Margin);
+            DialogBounds.SetTitleBarGap(f.Dialog, 8);
+            Assert.Equal(new Thickness(0, 32, 0, 32), f.Surface.Margin);
+            Assert.Equal(1, f.Surface.SizeListeners);
+            DialogBounds.SetTitleBarGap(f.Dialog, -1);
+            Assert.Equal(original, f.Surface.Margin);
+            Assert.Equal(0, f.Layout.SizeListeners);
+            DialogBounds.SetTitleBarGap(f.Dialog, 12);
+            f.Dialog.Hide();
+            Assert.Equal(original, f.Surface.Margin);
+            var replacement = new Border { Parent = f.Layout, Name = "BackgroundElement", ActualHeight = 560 };
+            f.Layout.Children.Clear();
+            f.Layout.Children.Add(replacement);
+            f.Dialog.Open();
+            Assert.Equal(0, f.Surface.SizeListeners);
+            Assert.Equal(1, replacement.SizeListeners);
+            Assert.Equal(new Thickness(0, 60, 0, 12), replacement.Margin);
+            f.Dialog.XamlRoot!.CaptionHeight = 0;
+            f.Layout.Resize(800);
+            Assert.Equal(default(Thickness), replacement.Margin);
+            f.Dialog.Hide();
+            Assert.Equal(0, replacement.SizeListeners);
+        });
         return Run();
     }
 
@@ -150,6 +220,7 @@ internal static class Program
         public FrameworkElement Overlay { get; private set; } = null!;
         public Fixture(bool enabled = true)
         {
+            Surface.Parent = Layout;
             Layout.Children.Add(Surface);
             Dialog.Children.Add(Layout);
             ReplaceOverlay();

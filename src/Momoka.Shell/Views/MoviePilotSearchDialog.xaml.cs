@@ -213,8 +213,15 @@ public sealed partial class MoviePilotSearchDialog : UserControl
 
     private void FitSurface()
     {
-        SearchDialogSurface.Width = Math.Max(0, Math.Min(1000, DialogRoot.ActualWidth - 48));
-        SearchDialogSurface.Height = Math.Max(0, Math.Min(760, DialogRoot.ActualHeight - 48));
+        var padding = (Thickness)Application.Current.Resources["EgPanelPadding"];
+        var caption = Windowing.HostWindow.BrowseTitleBarHeight(XamlRoot);
+        var gap = (double)Application.Current.Resources["EgSpaceM"];
+        var reserved = caption > 0 ? caption + 2 * gap : padding.Top + padding.Bottom;
+        var height = Math.Clamp(DialogRoot.ActualHeight - reserved, 0, SearchDialogSurface.MaxHeight);
+        var inset = caption > 0 ? DialogBounds.Insets(DialogRoot.ActualHeight, height, caption, gap) : padding;
+        SearchDialogSurface.Margin = new Thickness(padding.Left, inset.Top, padding.Right, inset.Bottom);
+        SearchDialogSurface.Width = Math.Clamp(DialogRoot.ActualWidth - padding.Left - padding.Right, 0, SearchDialogSurface.MaxWidth);
+        SearchDialogSurface.Height = height;
         SubtitleSitePicker.SetCompact(SearchDialogSurface.Width < 560 ? 108 : 180);
     }
 

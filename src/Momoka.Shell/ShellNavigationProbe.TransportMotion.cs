@@ -53,6 +53,8 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(true);
+            // 该夹具只摆控制层，不进入视频窗口。按进场相同的生命周期监听两处动画开关。
+            Get<MotionPreferenceWatch>(page, "_playerPreferences").Start();
             // 宽窗隐藏了重复的播放键。窄窗同时露出原生播放键和音量条。
             ResizeProbeClient(560, 680);
             Call(vm, "ApplyStatus", handle.Status);
@@ -69,6 +71,10 @@ internal sealed partial class ShellNavigationProbe
             await SaveRenderAsync(page, "transport-paused-muted.png");
             await PressAsync(play, false, disableDuring: true);
             await PressAsync(mute, false);
+            HomeMotion.ApplyPreference(true);
+            var expected = HomeMotion.AnimationsEnabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero;
+            Require(new[] { "TitleStrip", "TransportRow", "Rail" }.All(name =>
+                Get<FrameworkElement>(page, name).OpacityTransition?.Duration == expected), "重新开启动画未恢复三条边的偏好");
             Require(fixture.Actions.Plays == 0 && handle.Presses == 4, "播放/静音命令次数不正确");
             completed = true;
 
@@ -102,7 +108,23 @@ internal sealed partial class ShellNavigationProbe
                     else Require(glyph.Glyphs.All(icon => icon.Opacity is > 0 and < 1), "有声和静音没有交接");
                     readings.Add(new { button.Name, alternate, glyph.Progress, disableDuring });
                 }
-                if (disableDuring) HomeMotion.ApplyPreference(false);
+                if (disableDuring)
+                {
+                    var badge = Get<Border>(page, "PulseBadge");
+                    var scale = Get<ScaleTransform>(page, "PulseScale");
+                    Require(badge.Visibility == Visibility.Visible, "恢复播放未给出图标回执");
+                    var strips = new[] { "TitleStrip", "TransportRow", "Rail" }
+                        .Select(name => Get<FrameworkElement>(page, name)).ToArray();
+                    var targets = strips.Select(strip => strip.Opacity).ToArray();
+                    HomeMotion.ApplyPreference(false);
+                    Require(strips.All(strip => strip.OpacityTransition?.Duration == TimeSpan.Zero)
+                        && strips.Select(strip => strip.Opacity).SequenceEqual(targets), "关动画改变控制层目标或遗留过渡");
+                    await Task.Delay(20);
+                    Require(badge.Visibility == Visibility.Visible && badge.Opacity == 1
+                        && scale.ScaleX == 1 && scale.ScaleY == 1, "中断后应继续显示完整的静态回执");
+                    await SaveProbeScreenAsync("transport-disabled-screen.png");
+                    await UntilAsync(() => badge.Visibility == Visibility.Collapsed);
+                }
                 if (enabled && !disableDuring) await UntilAsync(() => !glyph.IsAnimating);
                 End(glyph, alternate, glyph.IsTransport ? alternate ? "\uE768" : "\uE769" : alternate ? "\uE74F" : "\uE767");
             }

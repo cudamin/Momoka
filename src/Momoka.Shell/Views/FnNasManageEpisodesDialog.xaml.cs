@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.FnNas;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Views;
 
@@ -15,13 +16,11 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
     private readonly FnNasManageEpisodes _episodes;
     private readonly Func<JsonObject, Task> _rescrap;
     private readonly Func<bool, IReadOnlyList<string>, Task> _delete;
-    private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FrameworkElement> _rowElements = new(StringComparer.Ordinal);
-    private string _tab = "all";
     private bool _submitting;
     private bool _released;
-    private bool _confirmingDelete;
-    private bool _closeApproved;
+    private readonly DialogControls.Confirmation _confirmation;
+    private string[] _pendingDelete = [];
 
     public bool Changed { get; private set; }
     public string Summary { get; private set; } = "";
@@ -30,15 +29,16 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         Func<bool, IReadOnlyList<string>, Task> delete)
     {
         InitializeComponent();
+        _confirmation = new DialogControls.Confirmation(this, EditorArea, ConfirmPanel, ConfirmCancel);
         RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
         Title = episodes.SeasonName.Length > 0 ? "管理剧集 · " + episodes.SeasonName : "管理剧集";
         AutomationProperties.SetAutomationId(this, "FnNasManageEpisodesDialog");
         _episodes = episodes;
         _rescrap = rescrap;
         _delete = delete;
-        SeasonTitle.Text = episodes.SeasonName.Length > 0 ? episodes.SeasonName : "管理剧集";
         SeasonTips.Visibility = episodes.HasTrimId ? Visibility.Visible : Visibility.Collapsed;
-        Closing += (_, args) => { if (_submitting && !_released && !_closeApproved) args.Cancel = true; };
+        // 只显示三整行，长剧集留出正文滚动区域。
+        GroupScroll.MaxHeight = 3 * (double)Application.Current.Resources["EgPickerRowHeight"] + 2 * GroupBar.RowSpacing;
         Opened += (_, _) => RefreshAll();
     }
 
@@ -48,34 +48,30 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         UnknownTab.Visibility = tabs.ShowUnknownTab ? Visibility.Visible : Visibility.Collapsed;
         VersionsTab.Visibility = tabs.ShowMultipleVersionsTab ? Visibility.Visible : Visibility.Collapsed;
         MarkedTab.Content = tabs.MarkedCount > 0 ? $"待删除 ({tabs.MarkedCount})" : "待删除";
-        if (_tab == "unknown" && !tabs.ShowUnknownTab) _tab = "all";
-        if (_tab == "versions" && !tabs.ShowMultipleVersionsTab) _tab = "all";
-        if (_tab == "marked" && tabs.MarkedCount == 0) _tab = "all";
-        RefreshRows();
+        if (UnknownTab.IsChecked == true && tabs.ShowUnknownTab || VersionsTab.IsChecked == true && tabs.ShowMultipleVersionsTab
+            || MarkedTab.IsChecked == true && tabs.MarkedCount > 0 || AllTab.IsChecked == true)
+            RefreshRows(tabs);
+        else
+            SelectTab(AllTab, tabs);
     }
 
-    private void RefreshRows()
+    private void RefreshRows(FnNasManageEpisodes.Tabs tabs)
     {
-        AllTab.IsChecked = _tab == "all";
-        UnknownTab.IsChecked = _tab == "unknown";
-        VersionsTab.IsChecked = _tab == "versions";
-        MarkedTab.IsChecked = _tab == "marked";
-        var tabs = _episodes.ReadTabs();
         FileList.Items.Clear();
         _rowElements.Clear();
         GroupBar.Children.Clear();
-        GroupBar.Visibility = Visibility.Collapsed;
+        GroupScroll.Visibility = Visibility.Collapsed;
 
         IReadOnlyList<FnNasManageEpisodes.Row> rows;
-        if (_tab == "unknown")
+        if (UnknownTab.IsChecked == true)
         {
             rows = tabs.UnknownEpisodeFiles;
         }
-        else if (_tab == "versions")
+        else if (VersionsTab.IsChecked == true)
         {
             rows = tabs.MultipleVersionsFiles;
         }
-        else if (_tab == "marked")
+        else if (MarkedTab.IsChecked == true)
         {
             rows = tabs.MarkedForDeletionFiles;
         }
@@ -88,18 +84,18 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
 
         foreach (var row in rows) AddRow(row);
         if (rows.Count == 0)
-            FileList.Items.Add(new TextBlock { Text = "没有符合条件的文件。", Style = (Style)Application.Current.Resources["EgBodyStyle"] });
+            FileList.Items.Add(new TextBlock { Text = "没有符合条件的文件。", Style = (Style)Resources["EgPanelListTitleStyle"] });
     }
 
     private void BuildGroupBar(FnNasManageEpisodes.Grouping grouping)
     {
-        GroupBar.Visibility = Visibility.Visible;
+        GroupScroll.Visibility = Visibility.Visible;
         for (var position = 0; position < grouping.Groups.Count; position++)
         {
             if (grouping.HiddenGroupIndices.Contains(position)) continue;
             var group = grouping.Groups[position];
             if (group.Files.Count == 0) continue;
-            var button = new Button { Content = group.Label, Tag = group };
+            var button = new Button { Content = group.Label, Tag = group, Style = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"] };
             button.Click += (_, _) =>
             {
                 var first = group.Files.FirstOrDefault();
@@ -121,14 +117,14 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         text.Children.Add(new TextBlock
         {
             Text = row.DisplayName,
-            Style = (Style)Application.Current.Resources["EgBodyStyle"],
+            Style = (Style)Resources["EgPanelListTitleStyle"],
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         if (row.FilePath.Length > 0 && row.FilePath != row.DisplayName)
             text.Children.Add(new TextBlock
             {
                 Text = row.FilePath,
-                Style = (Style)Application.Current.Resources["EgCaptionStyle"],
+                Style = (Style)Resources["EgPanelListCaptionStyle"],
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
         grid.Children.Add(text);
@@ -146,7 +142,7 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
             var label = new TextBlock
             {
                 Text = row.SeasonEpisodeText.Length > 0 ? row.SeasonEpisodeText : "—",
-                Style = (Style)Application.Current.Resources["EgBodyStyle"],
+                Style = (Style)Resources["EgPanelListTitleStyle"],
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(label, 1);
@@ -156,10 +152,11 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         var toggle = new Button
         {
             Tag = row.MediaGuid,
-            VerticalAlignment = VerticalAlignment.Center,
+            Style = (Style)Application.Current.Resources["EgPanelIconButtonStyle"],
+            VerticalAlignment = row.Editable(_episodes.HasTrimId) ? VerticalAlignment.Bottom : VerticalAlignment.Center,
             Content = new FontIcon { Glyph = row.MarkedForDeletion ? "\uE7A7" : "\uE74D" }
         };
-        ToolTipService.SetToolTip(toggle, row.MarkedForDeletion ? "撤销删除标记" : "标记删除");
+        DialogControls.LabelIcon(toggle, row.MarkedForDeletion ? "撤销删除标记" : "标记删除");
         toggle.Click += OnToggleMark;
         Grid.SetColumn(toggle, 2);
         grid.Children.Add(toggle);
@@ -168,31 +165,40 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         FileList.Items.Add(grid);
     }
 
-    private static StackPanel NumberInput(string label, string? value, EventHandler<string> changed)
+    private static TextBox NumberInput(string label, string? value, EventHandler<string> changed)
     {
-        var panel = new StackPanel { Spacing = 2 };
-        panel.Children.Add(new TextBlock { Text = label, Style = (Style)Application.Current.Resources["EgCaptionStyle"] });
-        var box = new TextBox { Width = 70, MaxLength = 6, Tag = label, Text = value ?? "", PlaceholderText = "未知" };
+        var caption = UiText.Translate(label);
+        var box = new TextBox
+        {
+            Header = caption,
+            Width = 70,
+            MaxLength = 6,
+            Tag = label,
+            Text = value ?? "",
+            PlaceholderText = UiText.Translate("未知")
+        };
+        AutomationProperties.SetName(box, caption);
         box.TextChanged += (_, _) => changed(box, box.Text);
-        panel.Children.Add(box);
-        return panel;
+        return box;
     }
 
-    private void OnTabAll(object sender, RoutedEventArgs e) => SwitchTab("all");
-    private void OnTabUnknown(object sender, RoutedEventArgs e) => SwitchTab("unknown");
-    private void OnTabVersions(object sender, RoutedEventArgs e) => SwitchTab("versions");
-    private void OnTabMarked(object sender, RoutedEventArgs e) => SwitchTab("marked");
-
-    private void SwitchTab(string tab)
+    private void OnTabChanged(object sender, RoutedEventArgs e)
     {
-        _tab = tab;
         Problem.IsOpen = false;
-        RefreshRows();
+        SelectTab((ToggleButton)sender, _episodes.ReadTabs());
+    }
+
+    private void SelectTab(ToggleButton selected, FnNasManageEpisodes.Tabs tabs)
+    {
+        foreach (var tab in new[] { AllTab, UnknownTab, VersionsTab, MarkedTab })
+            tab.IsChecked = ReferenceEquals(tab, selected);
+        RefreshRows(tabs);
     }
 
     private void OnToggleMark(object sender, RoutedEventArgs e)
     {
-        if (_submitting || sender is not Button { Tag: string guid }) return;
+        if (_submitting || _pendingDelete.Length > 0 || sender is not Button { Tag: string guid }) return;
+        Problem.IsOpen = false;
         _episodes.ToggleMarkedForDeletion(guid);
         RefreshAll();
     }
@@ -200,118 +206,105 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
     private async void OnSubmit(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true;
-        if (_submitting || _confirmingDelete) return;
-        var pendingDelete = _episodes.PendingDeletion().Where(row => !_deleted.Contains(row.MediaGuid)).ToArray();
-        var pendingRescrap = _episodes.PendingRescrap();
-        if (pendingDelete.Length == 0 && pendingRescrap.Count == 0)
+        if (_submitting || _pendingDelete.Length > 0) return;
+        _pendingDelete = _episodes.PendingDeletion().Select(row => row.MediaGuid).ToArray();
+        if (_pendingDelete.Length > 0)
         {
-            _episodes.ClearDrafts();
-            CloseDialog();
+            ConfirmTitle.Text = UiText.Format("移出 {0} 个文件？", _pendingDelete.Length);
+            IsPrimaryButtonEnabled = false;
+            Problem.IsOpen = false;
+            _confirmation.Show();
             return;
         }
-        if (pendingDelete.Length > 0)
-        {
-            ShowConfirm(pendingDelete.Length);
-            return;
-        }
-        await RunAsync(() => SubmitRescrapAsync(pendingRescrap));
-    }
-
-    private void ShowConfirm(int count)
-    {
-        _confirmingDelete = true;
-        ConfirmTitle.Text = $"移出 {count} 个文件？";
-        ConfirmPanel.IsHitTestVisible = true;
-        ConfirmPanel.Visibility = Visibility.Visible;
-        Problem.IsOpen = false;
+        await SubmitAsync();
     }
 
     private void OnConfirmCancel(object sender, RoutedEventArgs e)
     {
         if (_submitting) return;
-        _confirmingDelete = false;
-        ConfirmPanel.Visibility = Visibility.Collapsed;
+        _pendingDelete = [];
+        _confirmation.Hide();
+        IsPrimaryButtonEnabled = true;
+        FocusCurrentTab();
     }
 
-    private async void OnConfirmRemoveOnly(object sender, RoutedEventArgs e) => await ConfirmDeleteAsync(deleteFile: false);
-    private async void OnConfirmDelete(object sender, RoutedEventArgs e) => await ConfirmDeleteAsync(deleteFile: true);
-
-    private async Task ConfirmDeleteAsync(bool deleteFile)
+    private void FocusCurrentTab()
     {
-        if (_submitting || !_confirmingDelete) return;
-        var pendingDelete = _episodes.PendingDeletion().Where(row => !_deleted.Contains(row.MediaGuid))
-            .Select(row => row.MediaGuid).ToArray();
-        if (pendingDelete.Length == 0)
-        {
-            _confirmingDelete = false;
-            ConfirmPanel.Visibility = Visibility.Collapsed;
-            return;
-        }
-        await RunAsync(async () =>
-        {
-            await _delete(deleteFile, pendingDelete).ConfigureAwait(true);
-            _confirmingDelete = false;
-            foreach (var guid in pendingDelete) _deleted.Add(guid);
-            Changed = true;
-            Summary = deleteFile ? $"已移出并删除 {pendingDelete.Length} 个文件" : $"已移出 {pendingDelete.Length} 个文件";
-            ConfirmPanel.Visibility = Visibility.Collapsed;
-            var pendingRescrap = _episodes.PendingRescrap();
-            if (pendingRescrap.Count > 0)
-            {
-                await SubmitRescrapAsync(pendingRescrap).ConfigureAwait(true);
-                Summary += "，并更新了季/集号";
-            }
-            _episodes.ClearDrafts();
-            CloseDialog();
-        });
+        var current = new[] { AllTab, UnknownTab, VersionsTab, MarkedTab }
+            .FirstOrDefault(tab => tab.IsChecked == true && tab.Visibility == Visibility.Visible);
+        current?.Focus(FocusState.Programmatic);
     }
 
-    private async Task SubmitRescrapAsync(IReadOnlyList<FnNasManageEpisodes.Row> pendingRescrap)
-    {
-        if (_episodes.RescrapBody() is not { } body)
-        {
-            // 没有 trim_id 的条目改不了号：官方也不发空请求。
-            if (pendingRescrap.Count > 0) throw new InvalidOperationException("这一季没有刮削标识，无法提交季/集号修改");
-            return;
-        }
-        await _rescrap(body).ConfigureAwait(true);
-        Changed = true;
-        Summary = $"已更新 {pendingRescrap.Count} 个文件的季/集号";
-        _episodes.ClearDrafts();
-        CloseDialog();
-    }
+    private async void OnConfirmRemoveOnly(object sender, RoutedEventArgs e) => await SubmitAsync(deleteFile: false);
+    private async void OnConfirmDelete(object sender, RoutedEventArgs e) => await SubmitAsync(deleteFile: true);
 
-    private void CloseDialog()
+    private async Task SubmitAsync(bool? deleteFile = null)
     {
-        _closeApproved = true;
-        Hide();
-    }
-
-    private async Task RunAsync(Func<Task> work)
-    {
+        if (_submitting || _released || deleteFile.HasValue != (_pendingDelete.Length > 0)) return;
         _submitting = true;
-        IsPrimaryButtonEnabled = false;
+        EditorArea.IsEnabled = IsPrimaryButtonEnabled = false;
+        ConfirmCancel.IsEnabled = ConfirmRemoveOnly.IsEnabled = ConfirmDelete.IsEnabled = false;
         Problem.IsOpen = false;
         try
         {
-            await work().ConfigureAwait(true);
+            // 确认标题、请求和本地回执使用同一批文件。改号失败也不能撤销已完成的移出。
+            if (deleteFile is bool removeFromDisk)
+            {
+                await _delete(removeFromDisk, _pendingDelete);
+                if (_released) return;
+                _episodes.ApplyRemoval(_pendingDelete);
+                Record(UiText.Format(removeFromDisk ? "已移出并删除 {0} 个文件" : "已移出 {0} 个文件", _pendingDelete.Length));
+                RefreshAll();
+            }
+            var count = _episodes.PendingRescrap().Count;
+            if (count > 0)
+            {
+                var body = _episodes.RescrapBody() ?? throw new InvalidOperationException(UiText.Translate("这一季没有刮削标识，无法提交季/集号修改"));
+                await _rescrap(body);
+                if (_released) return;
+                Record(UiText.Format("已更新 {0} 个文件的季/集号", count));
+            }
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            Problem.Message = $"操作失败：{Failure.Describe(error)}";
+            // 离页或账号切换主动取消，保留未提交的草稿。
+            return;
+        }
+        catch (Exception error)
+        {
+            if (_released) return;
+            // 失败时直接展示能撤销标记的文件，避免最后一行移出失败后界面仍显示空列表。
+            if (_pendingDelete.Length > 0 && _episodes.PendingDeletion().Count > 0) SelectTab(MarkedTab, _episodes.ReadTabs());
+            var detail = Failure.Describe(error);
+            Problem.Message = Changed ? UiText.Format("{0}。操作失败：{1}", Summary, detail) : UiText.Format("操作失败：{0}", detail);
             Problem.IsOpen = true;
+            return;
         }
         finally
         {
             _submitting = false;
-            IsPrimaryButtonEnabled = true;
-            ConfirmPanel.IsHitTestVisible = true;
+            if (!_released)
+            {
+                _confirmation.Hide();
+                EditorArea.IsEnabled = IsPrimaryButtonEnabled = true;
+                ConfirmCancel.IsEnabled = ConfirmRemoveOnly.IsEnabled = ConfirmDelete.IsEnabled = true;
+                if (_pendingDelete.Length > 0) FocusCurrentTab();
+            }
+            _pendingDelete = [];
         }
+        _episodes.ClearDrafts();
+        Hide();
+    }
+
+    private void Record(string result)
+    {
+        Summary = Changed ? UiText.Format("{0}，{1}", Summary, result) : result;
+        Changed = true;
     }
 
     private void OnClosing(ContentDialog sender, ContentDialogClosingEventArgs args)
     {
-        args.Cancel = _submitting && !_released && !_closeApproved;
+        if (_submitting && !_released) args.Cancel = true;
     }
 
     internal void Release()

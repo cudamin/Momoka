@@ -19,6 +19,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <!-- 网页端那张表是窄的：一档下拉加两颗开关，撑到默认那 548 只会让说明那一行拉得太长。 -->
             <x:Double x:Key="ContentDialogMaxWidth">480</x:Double>
         </ResourceDictionary>
@@ -32,7 +35,6 @@
                 x:Name="ModeBox"
                 AutomationProperties.Name="刷新模式"
                 Header="刷新模式"
-                HorizontalAlignment="Stretch"
                 SelectedIndex="1">
                 <ComboBoxItem x:Uid="RefreshMetadataDialog_Localization2" Content="搜索缺少的元数据" />
                 <ComboBoxItem x:Uid="RefreshMetadataDialog_Localization3" Content="替换所有元数据" />
@@ -48,18 +50,12 @@
         <StackPanel x:Name="ImagesRow" Spacing="{StaticResource EgSpaceXS}">
             <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,Auto">
                 <TextBlock x:Uid="RefreshMetadataDialog_Localization5"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource EgBodyStyle}"
+                    Style="{StaticResource EgPanelSwitchLabelStyle}"
                     Text="替换现有图像" />
-                <!-- 开关自己那两个字（开／关）留空，并且 MinWidth=0：ToggleSwitch 默认给 On/Off 那两个字留了
-                     一块宽度，留着的话滑块会离右边缘差着那一块，而参考图上它是贴边的。名字给全是为了读屏。 -->
                 <ToggleSwitch x:Uid="RefreshMetadataDialog_ImagesSwitch"
                     x:Name="ImagesSwitch"
                     AutomationProperties.Name="替换现有图像"
-                    Grid.Column="1"
-                    MinWidth="0"
-                    OffContent=""
-                    OnContent="" />
+                    Grid.Column="1" />
             </Grid>
             <TextBlock x:Uid="RefreshMetadataDialog_Localization6"
                 Style="{StaticResource EgCaptionStyle}"
@@ -70,16 +66,12 @@
         <StackPanel x:Name="ThumbnailsRow" Spacing="{StaticResource EgSpaceXS}">
             <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,Auto">
                 <TextBlock x:Uid="RefreshMetadataDialog_Localization7"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource EgBodyStyle}"
+                    Style="{StaticResource EgPanelSwitchLabelStyle}"
                     Text="替换现有视频预览缩略图" />
                 <ToggleSwitch x:Uid="RefreshMetadataDialog_ThumbnailsSwitch"
                     x:Name="ThumbnailsSwitch"
                     AutomationProperties.Name="替换现有视频预览缩略图"
-                    Grid.Column="1"
-                    MinWidth="0"
-                    OffContent=""
-                    OnContent="" />
+                    Grid.Column="1" />
             </Grid>
             <TextBlock x:Uid="RefreshMetadataDialog_Localization8"
                 Style="{StaticResource EgCaptionStyle}"

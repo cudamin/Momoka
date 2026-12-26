@@ -371,17 +371,18 @@ internal static class ManualDialogTests
             XElement Named(string name) => document.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
             foreach (var (name, fieldType, sharedStyle) in new[]
             {
-                ("TargetStorageBox", "ComboBox", "EgComboBoxStyle"), ("TransferTypeBox", "ComboBox", "EgComboBoxStyle"),
-                ("TargetPathBox", "ComboBox", "EgComboBoxStyle"), ("TypeBox", "ComboBox", "EgComboBoxStyle"),
-                ("SourceBox", "ComboBox", "EgComboBoxStyle"), ("PartBox", "TextBox", "EgTextBoxStyle"),
-                ("MinSizeBox", "TextBox", "EgTextBoxStyle")
+                ("TargetStorageBox", "ComboBox", "EgPanelComboBoxStyle"), ("TransferTypeBox", "ComboBox", "EgPanelComboBoxStyle"),
+                ("TargetPathBox", "ComboBox", "EgPanelComboBoxStyle"), ("TypeBox", "ComboBox", "EgPanelComboBoxStyle"),
+                ("SourceBox", "ComboBox", "EgPanelComboBoxStyle"), ("PartBox", "TextBox", "EgPanelTextBoxStyle"),
+                ("MinSizeBox", "TextBox", "EgPanelTextBoxStyle")
             })
             {
                 var field = Named(name);
                 Assert.Equal("{StaticResource " + sharedStyle + "}", (string?)field.Attribute("Style"), name);
                 Assert.Equal("StackPanel", field.Parent!.Name.LocalName, name);
                 Assert.True(field.Elements().Any(element => element.Name.LocalName == fieldType + ".Header"
-                    && element.Elements().Single().Name.LocalName == "TextBlock"), name + " 没有接入原生字段标题");
+                    && element.Elements().Single().Name.LocalName == "TextBlock"
+                    && (string?)element.Elements().Single().Attribute("Style") == "{StaticResource EgPanelFieldLabelStyle}"), name + " 没有接入原生字段标题");
                 foreach (var property in new[] { "MinHeight", "Padding", "Background", "BorderBrush", "CornerRadius" })
                     Assert.Null(field.Attribute(property));
             }

@@ -257,6 +257,14 @@ public sealed class FnNasManageEpisodes
         return true;
     }
 
+    /// <summary>仅在移出成功后应用当次确认的文件。后续改号即使失败，重试也只能操作剩余行。</summary>
+    public void ApplyRemoval(IEnumerable<string> mediaGuids)
+    {
+        var removed = mediaGuids.ToHashSet(StringComparer.Ordinal);
+        _rows.RemoveAll(row => removed.Contains(row.MediaGuid));
+        foreach (var guid in removed) _byGuid.Remove(guid);
+    }
+
     public void ClearDrafts()
     {
         foreach (var row in _rows)

@@ -623,7 +623,7 @@
                 <Grid Grid.Row="1" MinHeight="120">
                     <Grid x:Name="LibraryPreviewCovers" ColumnSpacing="10" HorizontalAlignment="Left"
                         ColumnDefinitions="Auto,Auto,Auto" />
-                    <ProgressRing
+                    <ProgressRing Style="{StaticResource EgActivityRingStyle}"
                         x:Name="LibraryPreviewLoading"
                         Width="28"
                         Height="28"

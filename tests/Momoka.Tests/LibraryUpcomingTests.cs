@@ -123,7 +123,9 @@ internal static class LibraryUpcomingTests
             Assert.Equal(180d, LibraryUpcoming.RowHeight(248));
         });
         Test("电视预告：Emby 请求使用独立接口和播出升序", () => RequestsAsync(MediaServerKind.Emby).GetAwaiter().GetResult());
-        Test("电视预告：Jellyfin 请求只带此接口声明的参数", () => RequestsAsync(MediaServerKind.Jellyfin).GetAwaiter().GetResult());
+        foreach (var version in new[] { "10.10.7", "12.2.0" })
+            Test($"电视预告：Jellyfin {version} 仅用接口声明的参数并按每集权限显示下载和删除", () =>
+                RequestsAsync(MediaServerKind.Jellyfin, version).GetAwaiter().GetResult());
     }
 
     private static EmbyItem Item(string id, string? date) => new()
@@ -134,13 +136,13 @@ internal static class LibraryUpcomingTests
         PremiereDate = date is null ? null : DateTimeOffset.Parse(date, System.Globalization.CultureInfo.InvariantCulture)
     };
 
-    private static async Task RequestsAsync(MediaServerKind kind)
+    private static async Task RequestsAsync(MediaServerKind kind, string version = "12.2.0")
     {
         using var handler = new Transport();
         using var http = new EmbyHttp(handler);
         var client = new EmbyClient(http, new EmbyConnection(new Uri("https://fixture.invalid/media/"), "fixture-token", "user", "User", "Fixture",
             DeviceIdentity.Create("upcoming-fixture", "1"))
-        { ServerKind = kind, ServerVersion = "12.2.0" });
+        { ServerKind = kind, ServerVersion = version });
         var query = new ItemQuery
         {
             ParentId = "library-a",
@@ -152,7 +154,7 @@ internal static class LibraryUpcomingTests
             Filters = new ItemFilters { Genres = ["动画"] },
             GroupItemsIntoCollections = true
         };
-        await client.GetLibraryItemsAsync("tvshows", LibrarySection.Upcoming, null, query, default);
+        var result = await client.GetLibraryItemsAsync("tvshows", LibrarySection.Upcoming, null, query, default);
         var uri = handler.Request!;
         Assert.Equal("/media/Shows/Upcoming", uri.AbsolutePath);
         var parameters = uri.Query.TrimStart('?').Split('&').Select(pair => pair.Split('=', 2))
@@ -161,21 +163,40 @@ internal static class LibraryUpcomingTests
         Assert.Equal("user", parameters["UserId"]);
         Assert.Equal("100", parameters["StartIndex"]);
         Assert.Equal("20", parameters["Limit"]);
+        Assert.Equal("1", parameters["ImageTypeLimit"]);
+        Assert.Equal("Primary,Thumb,Backdrop", parameters["EnableImageTypes"]);
+        Assert.Equal("true", parameters["EnableUserData"]);
         Assert.DoesNotContain("fixture-token", uri.AbsoluteUri);
         foreach (var key in new[] { "Recursive", "IncludeItemTypes", "GroupItemsIntoCollections", "Filters", "Genres", "IsUnaired", "MinPremiereDate" })
             Assert.False(parameters.ContainsKey(key));
         if (kind == MediaServerKind.Emby)
         {
+            Assert.Equal(10, parameters.Count);
             Assert.Equal("PremiereDate,SortName", parameters["SortBy"]);
             Assert.Equal("Ascending", parameters["SortOrder"]);
-            Assert.Contains("PremiereDate", parameters["Fields"]);
+            Assert.Equal("PrimaryImageAspectRatio,PremiereDate,Overview", parameters["Fields"]);
         }
         else
         {
             Assert.Equal(8, parameters.Count);
-            Assert.Equal("PrimaryImageAspectRatio,Overview", parameters["Fields"]);
+            Assert.Equal("PrimaryImageAspectRatio,Overview,CanDelete,CanDownload", parameters["Fields"]);
             Assert.False(parameters.ContainsKey("SortBy"));
             Assert.False(parameters.ContainsKey("SortOrder"));
+
+            var capabilities = client.Connection.Capabilities;
+            foreach (var (id, allowed, denied) in new[]
+            {
+                ("one", ItemCommand.Download, ItemCommand.Delete),
+                ("two", ItemCommand.Delete, ItemCommand.Download)
+            })
+            {
+                var episode = result.Items.Single(item => item.Id == id);
+                var menu = ItemMenu.For(episode, capabilities);
+                Assert.True(menu.Any(row => row.Command == allowed));
+                Assert.False(menu.Any(row => row.Command == denied));
+                Assert.True(ItemMenu.Allows(allowed, default, capabilities, episode));
+                Assert.False(ItemMenu.Allows(denied, default, capabilities, episode));
+            }
         }
     }
 
@@ -187,8 +208,14 @@ internal static class LibraryUpcomingTests
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Null(request.Content);
             Request = request.RequestUri;
+            const string response = """
+                {"Items":[
+                    {"Id":"one","Type":"Episode","MediaType":"Video","CanDelete":false,"CanDownload":true},
+                    {"Id":"two","Type":"Episode","MediaType":"Video","CanDelete":true,"CanDownload":false}
+                ],"TotalRecordCount":2}
+                """;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            { Content = new StringContent("{\"Items\":[],\"TotalRecordCount\":0}", Encoding.UTF8, "application/json") });
+            { Content = new StringContent(response, Encoding.UTF8, "application/json") });
         }
     }
 }

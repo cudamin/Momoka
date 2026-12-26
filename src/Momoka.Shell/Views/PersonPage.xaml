@@ -136,7 +136,7 @@
                         Style="{StaticResource EgFrameStyle}">
                         <Grid>
                             <Image
-                                x:Name="PortraitImage"
+                                x:Name="PortraitImage" local:ArtworkArrival.IsEnabled="True"
                                 Source="{x:Bind ViewModel.Portrait, Mode=OneWay}"
                                 Stretch="UniformToFill"
                                 Visibility="{x:Bind ViewModel.PortraitVisibility, Mode=OneWay}" />
@@ -286,14 +286,14 @@
                 <StackPanel
                     Style="{StaticResource EgBodyPanelStyle}"
                     Spacing="{StaticResource EgSpaceS}"
-                    Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+                    local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                     <TextBlock x:Uid="PersonPage_Localization7" Style="{StaticResource EgBodyStyle}" Text="没有找到这个人的参演作品。" />
                     <TextBlock x:Uid="PersonPage_Localization8" Style="{StaticResource EgCaptionStyle}" Text="作品可能还在服务器上整理，也可能这个人物只有照片和简介。" TextWrapping="Wrap" />
                 </StackPanel>
             </StackPanel>
         </ScrollView>
 
-        <ProgressBar
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}"
             VerticalAlignment="Top"
             IsIndeterminate="True"
             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />

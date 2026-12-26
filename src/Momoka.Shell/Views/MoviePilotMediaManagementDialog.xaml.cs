@@ -297,7 +297,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
         review ? "EgWarningBrush" : complete ? "EgAccentBrush" : "EgTextDimBrush"];
     public static Brush StatusBrush(string status) => (Brush)Application.Current.Resources[status switch
     {
-        "将删除" or "删除失败" => "EgDangerBrush",
+        "将删除" or "删除失败" => "EgPanelDangerTextBrush",
         "待核对" or "保留待核对" or "未执行" => "EgWarningBrush",
         "已删除" or "已不存在" => "EgAccentBrush",
         _ => "EgTextDimBrush"

@@ -201,11 +201,12 @@ public sealed partial class FnNasLibraryFilesViewModel : FnNasAdminViewModel
         }
     }
 
+    protected override void ReadyChanged() => OnPropertyChanged(nameof(EmptyVisibility));
+
     protected override void BusyChanged()
     {
         base.BusyChanged();
         OnPropertyChanged(nameof(CanGoBack));
-        OnPropertyChanged(nameof(EmptyVisibility));
         OnPropertyChanged(nameof(Depth));
         OnPropertyChanged(nameof(CanDeleteRows));
     }

@@ -15,6 +15,7 @@ internal static partial class Program
 
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["probe-dispatch-fixture"]) return await DualScreenProbe.RunDispatchFixtureAsync();
         if (args is ["probe-partner-fixture", "plex-state" or "jellyfin-latest" or "shaders"])
             return await RunPartnerFixtureAsync(args[1]);
         if (args is ["--probe-shell", "--probe-section", var section, "--screen=-2"])

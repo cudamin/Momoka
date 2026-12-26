@@ -332,8 +332,11 @@ internal sealed partial class ShellNavigationProbe
 
     private static void MetadataIconButtonsFit(EmbyMetadataDialog dialog)
     {
+        foreach (ButtonBase required in new ButtonBase[] { Get<ToggleButton>(dialog, "NameLock"), Get<Button>(dialog, "PickCreatedDateButton") })
+            Require(required.ActualWidth == PanelToken<double>("EgSpace2XL") && required.ActualHeight == PanelRowHeight
+                && IconOf(required) is not null, $"{required.Name} 未按行内图标尺寸显示");
         foreach (var control in Descendants(dialog).OfType<Control>().Where(control =>
-            control is Button or ToggleButton && IconOf(control) is not null && control.Width == 36))
+            control is Button or ToggleButton && IconOf(control) is not null && control.Width == PanelToken<double>("EgSpace2XL")))
         {
             var icon = IconOf(control)!;
             var reference = new FontIcon { Glyph = icon.Glyph, FontFamily = icon.FontFamily, FontSize = icon.FontSize };

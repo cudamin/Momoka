@@ -15,6 +15,7 @@
 <Page
     x:Class="Momoka.Shell.Views.DashboardPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Background="Transparent">
 
@@ -62,13 +63,14 @@
                 -->
                 <Grid x:Name="LoadingOverlay" Background="Transparent" Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-                        <ProgressRing x:Name="LoadingRing" Width="36" Height="36" IsActive="False"
+                        <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Name="LoadingRing" Width="36" Height="36" IsActive="False"
                             Foreground="{ThemeResource EgAccentBrush}" />
                         <TextBlock x:Uid="DashboardPage_Loading" Style="{StaticResource EgCaptionStyle}" />
                     </StackPanel>
                 </Grid>
                 <StackPanel x:Name="NoticePanel" Margin="32" MaxWidth="520" HorizontalAlignment="Center"
-                    VerticalAlignment="Center" Spacing="20" Visibility="Collapsed">
+                    VerticalAlignment="Center" Spacing="20"
+                    local:VisibilityReveal.IsEnabled="True" Visibility="Collapsed">
                     <Border Width="72" Height="72" CornerRadius="{StaticResource EgStatusIconCornerRadius}" Background="{ThemeResource EgAccentSoftBrush}">
                         <FontIcon Glyph="&#xE774;" FontSize="32" Foreground="{ThemeResource EgAccentBrush}" />
                     </Border>

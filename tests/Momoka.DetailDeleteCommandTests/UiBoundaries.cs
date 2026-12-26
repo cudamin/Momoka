@@ -50,7 +50,9 @@ namespace Microsoft.UI.Xaml
         {
             ["EgDetailMenuPresenterStyle"] = new Style(),
             ["EgDialogSurfaceStyle"] = new Style(),
+            ["EgPosterDialogStyle"] = new Style(),
             ["EgDialogSecondaryButtonStyle"] = new Style(),
+            ["EgDialogDangerButtonStyle"] = new Style(),
             ["EgDangerBrush"] = new object()
         };
     }

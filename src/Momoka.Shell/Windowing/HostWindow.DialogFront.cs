@@ -7,6 +7,17 @@ namespace Momoka.Shell.Windowing;
 
 internal sealed partial class HostWindow
 {
+    // Popup 与页面共用 XamlRoot，独立设置窗口不在本宿主表中。
+    internal static double BrowseTitleBarHeight(XamlRoot? root)
+    {
+        if (root is null) return 0;
+        foreach (var host in Windows.Values)
+            if (host.UsesCustomTitleBar && !host.BrowseTitleBarHidden && !host.PlaybackTitleBar && !host.PlayerLayer
+                && !host.Fullscreen && ReferenceEquals(host.Content?.XamlRoot, root))
+                return TitleBarHeight;
+        return 0;
+    }
+
     private int _dialogFrontHolds;
     private (bool NativeTopMost, bool TopMost, bool Fullscreen, bool Band, bool Aside) _dialogFrontBefore;
 

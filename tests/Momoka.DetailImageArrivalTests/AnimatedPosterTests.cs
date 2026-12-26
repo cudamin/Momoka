@@ -272,6 +272,25 @@ internal static class AnimatedPosterTests
             Assert.False(ReferenceEquals(first, fixture.Surface()));
             Assert.Equal(1, Storyboard.Created.Count);
         });
+        Test("动态海报观察系统失败时保留原图，离屏撤销订阅且回到视口后可播放", () =>
+        {
+            using var fixture = new Fixture(withArrival: false);
+            var original = fixture.Original();
+            fixture.Image.Source = original;
+            UISettings.RejectSubscriptions = true;
+            try { fixture.InView(); }
+            finally { UISettings.RejectSubscriptions = false; }
+            fixture.Ui.Pump();
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            Assert.Equal(0, UISettings.Created.Sum(system => system.Subscriptions));
+            fixture.OutOfView();
+            Assert.Equal(0, HomeMotion.Subscriptions);
+            fixture.InView();
+            _ = fixture.Surface();
+            fixture.OutOfView();
+            Assert.True(ReferenceEquals(original, fixture.Image.Source));
+            Assert.Equal(0, UISettings.Created.Sum(system => system.Subscriptions));
+        });
         Test("系统和应用关闭动画时原地退回静图，再开启可恢复", () =>
         {
             using var fixture = new Fixture();

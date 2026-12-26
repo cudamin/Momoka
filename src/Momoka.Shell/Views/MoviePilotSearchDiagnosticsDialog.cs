@@ -15,7 +15,7 @@ internal static class MoviePilotSearchDiagnosticsDialog
 
         if (snapshot.Sites.Count > 0)
         {
-            AddText("搜索站点", "EgSubheadStyle");
+            AddText("搜索站点", "EgPanelGroupHeadingStyle");
             foreach (var site in snapshot.Sites)
             {
                 var outcome = UiText.Translate(site.Outcome switch
@@ -34,7 +34,7 @@ internal static class MoviePilotSearchDiagnosticsDialog
         }
         if (snapshot.Rejections.Count > 0)
         {
-            AddText("资源排除原因", "EgSubheadStyle");
+            AddText("资源排除原因", "EgPanelGroupHeadingStyle");
             foreach (var rejection in snapshot.Rejections)
             {
                 var reason = UiText.Translate(rejection.Code switch
@@ -55,7 +55,7 @@ internal static class MoviePilotSearchDiagnosticsDialog
         }
         if (snapshot.Warnings.Count > 0)
         {
-            AddText("搜索提醒", "EgSubheadStyle");
+            AddText("搜索提醒", "EgPanelGroupHeadingStyle");
             foreach (var warning in snapshot.Warnings)
             {
                 var message = UiText.Translate(warning.Code switch
@@ -75,9 +75,10 @@ internal static class MoviePilotSearchDiagnosticsDialog
             }
         }
 
-        var scroll = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Padding = DialogControls.ScrollBarLane, Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var dialog = new ContentDialog
         {
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             XamlRoot = root,
             RequestedTheme = owner.ActualTheme,
             Title = UiText.Translate("搜索诊断"),

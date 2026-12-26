@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
         var window = _window ?? throw new InvalidOperationException("搜索试用窗口尚未创建");
         var app = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(window.Handle));
         var previousTitle = app.Title;
-        var previousTheme = ThemeHost.Current;
+        var restoreTheme = ThemeHost.Capture();
         var previousTopMost = window.TopMost;
         window.Closed += Finish;
         app.Title = "Momoka · 搜索离线试用";
@@ -155,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
                 app.Title = previousTitle;
                 window.TopMost = previousTopMost;
             }
-            ThemeHost.Apply(previousTheme);
+            restoreTheme();
         }
     }
 

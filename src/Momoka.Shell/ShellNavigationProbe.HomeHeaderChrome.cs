@@ -54,10 +54,29 @@ internal sealed partial class ShellNavigationProbe
             Require(window.UsesCustomTitleBar, "主页标题栏检查缺少真实自定义非客户区");
             foreach (var width in new[] { 1240, 760 })
             {
-                await LayoutAtClientSizeAsync(shell, width, 760);
                 var home = (HomePage)shell.Pages.Content;
-                await LayoutAsync(home);
+                using (BeginProbeResize())
+                {
+                    ResizeProbeClient(width == 1240 ? 690 : 960, 760);
+                    await LayoutAsync(home);
+                    ResizeProbeClient(width, 760);
+                    await LayoutAsync(home);
+                    Require(Get<bool>(window, "_titleBarRegionsPending"), "拖边中重复提交了标题栏区域");
+                }
                 ReadLayout(width, "home-layout", true);
+                Require(!Get<bool>(window, "_titleBarRegionsPending"), "松手后标题栏区域仍未生效");
+                var buttons = ShellSelfCheck.SystemButtons(window);
+                Require(buttons.Ok, buttons.Detail);
+                var search = shell.ProbeSearchHole();
+                if (width == 1240) Require(search is not null, "宽窗恢复后标题搜索框未出现");
+                if (search is { } box)
+                {
+                    var y = box.Y + box.Height / 2;
+                    Require(ShellSelfCheck.HitAt(window, box.X + box.Width / 2, y) == Interop.Native.HitClient
+                        && ShellSelfCheck.HitAt(window, box.X - 12, y) == Interop.Native.HitCaption,
+                        "松手后搜索框和左侧拖动区未随最新布局对齐");
+                }
+                snapshots.Add(new { width, stage = "resize-release", buttons.Detail, searchVisible = search is not null });
                 var scroll = Get<ScrollView>(home, "Scroller");
                 await UntilAsync(() => scroll.ScrollableHeight > 400 && home.BannerShown);
                 await ScrollProbeAsync(scroll, 0);

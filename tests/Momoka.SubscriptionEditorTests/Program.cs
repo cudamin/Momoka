@@ -131,6 +131,57 @@ internal static class Program
             await ThrowsAsync<MoviePilotOperationBlockedException>(() => fixture.Service.UpdateSubscriptionAsync(original, vm.Read(), default));
             Equal(1, fixture.Http.Requests.Count(request => request.Method == "PUT"));
         });
+        Add("洗版与自定义周期分别显隐，来回切换保留草稿且电影始终隐藏全集", () =>
+        {
+            var vm = Create(Subscription());
+            vm.IntervalMode = 0;
+            Equal(Visibility.Collapsed, vm.IntervalVisibility);
+            Equal(Visibility.Visible, vm.FullUpgradeVisibility);
+            vm.BestVersion = false;
+            vm.IntervalMode = 1;
+            Equal(Visibility.Collapsed, vm.FullUpgradeVisibility);
+            Equal(Visibility.Visible, vm.IntervalVisibility);
+            Equal(36d, vm.SearchInterval);
+            vm.BestVersion = true;
+            True(vm.BestVersionFull && vm.SearchImdbId);
+            Equal(Visibility.Visible, vm.FullUpgradeVisibility);
+            Equal(Visibility.Visible, vm.IntervalVisibility);
+            var movie = Create(MoviePilotSubscription.Parse(Json(Snapshot.Replace("电视剧", "电影")))!);
+            movie.BestVersion = true;
+            Equal(Visibility.Collapsed, movie.FullUpgradeVisibility);
+            return Task.CompletedTask;
+        });
+        Add("洗版、全集和 IMDb 标题只占剩余宽度，拒绝横排无限测量或挤入开关列", () =>
+        {
+            var document = XDocument.Parse(Resource("Editor.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var name in new[] { "BestVersionInput", "BestVersionFullInput", "SearchImdbInput" })
+            {
+                var toggle = document.Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+                var row = toggle.Parent!;
+                True(BoundedLabel(row), name);
+                var horizontal = new XElement(row) { Name = row.Name.Namespace + "StackPanel" };
+                horizontal.SetAttributeValue("Orientation", "Horizontal");
+                horizontal.SetAttributeValue("ColumnDefinitions", null);
+                True(!BoundedLabel(horizontal), name);
+                var overlap = new XElement(row);
+                overlap.Element(row.Name.Namespace + "TextBlock")!.SetAttributeValue("Grid.Column", "0");
+                True(!BoundedLabel(overlap), name);
+            }
+            return Task.CompletedTask;
+
+            static bool BoundedLabel(XElement row)
+            {
+                var ns = row.Name.Namespace;
+                var label = row.Element(ns + "TextBlock");
+                return row.Name.LocalName == "Grid" && (string?)row.Attribute("ColumnDefinitions") == "Auto,*"
+                    && (string?)row.Attribute("ColumnSpacing") == "{StaticResource EgSpaceS}"
+                    && row.Element(ns + "ToggleSwitch") is { } toggle && toggle.Attribute("Grid.Column") is null
+                    && (string?)label?.Attribute("Grid.Column") == "1"
+                    && (string?)label?.Attribute("Style") == "{StaticResource EgPanelSwitchLabelStyle}"
+                    && label?.Attribute("Width") is null && label?.Attribute("TextWrapping") is null;
+            }
+        });
         Add("XAML 基础进阶与全字段接线完整且保存中关闭受保护", () =>
         {
             var document = XDocument.Parse(Resource("Editor.xaml")); XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -140,7 +191,9 @@ internal static class Program
             True(source.Contains("title.Width = editor.Width", StringComparison.Ordinal));
             True(source.Contains("root.Changed -= OnRootChanged", StringComparison.Ordinal));
             True(source.Contains("editor.SavePathInput.Text = editor.ViewModel.SavePath", StringComparison.Ordinal));
-            True(source.Contains("ToggleSwitchFillOn", StringComparison.Ordinal));
+            True(!source.Contains("ToggleSwitchFillOn", StringComparison.Ordinal));
+            True(document.Descendants().Any(e => (string?)e.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
+            True(document.Descendants().Where(e => e.Name.LocalName == "ToggleSwitch").All(e => e.Attribute("Style") is null));
             True(source.IndexOf("await save(draft)", StringComparison.Ordinal) < source.IndexOf("editor._saved = true", StringComparison.Ordinal)); return Task.CompletedTask;
         });
         var failed = 0;

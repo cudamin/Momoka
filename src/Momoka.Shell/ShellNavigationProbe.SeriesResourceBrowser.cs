@@ -86,30 +86,68 @@ internal sealed partial class ShellNavigationProbe
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewGrouped");
             Require(vm.Grouped && vm.Groups.Count == 1 && vm.Groups[0].Members.Count == 6, "分组模式不是实际标题分组");
             await LayoutAsync(picker);
-            var groupToggle = Descendants(list).OfType<Button>().Single(button => button.Name == "ToggleSeriesResourceGroup");
-            Require(FrameworkElementAutomationPeer.CreatePeerForElement(groupToggle)?.GetAutomationId() == "ToggleSeriesResourceGroup",
-                "模板中的分组按钮没有运行时UIA句柄");
-            InvokeGroup(groupToggle);
-            await LayoutAsync(picker);
-            Require(vm.Groups[0].Count == 0 && vm.SelectedCount == 1 && picker.IsPrimaryButtonEnabled,
+            var group = vm.Groups[0];
+            Require(group.Expanded && group.Members.SequenceEqual(original, ReferenceEqualityComparer.Instance),
+                "分组重建了资源或打乱了原顺序");
+            await InvokeGroupAsync("ToggleSeriesResourceGroup");
+            Require(!group.Expanded && group.Count == 0 && vm.SelectedCount == 1 && original[1].Selected && picker.IsPrimaryButtonEnabled,
                 "折叠分组丢失原勾选，或折叠时不能继续已明确选择的范围");
             InvokeSeriesButton(picker, "ToggleResourceSelection");
+            Require(vm.SelectedCount == 6 && original.All(row => row.Selected), "折叠时全选遗漏了隐藏的成员");
             InvokeSeriesButton(picker, "ToggleResourceSelection");
             Require(vm.SelectedCount == 0 && !picker.IsPrimaryButtonEnabled, "折叠分组后清空没有撤销选择");
-            var groupSelect = Descendants(list).OfType<Button>().Single(button => button.Name == "SelectSeriesResourceGroup");
-            InvokeGroup(groupSelect);
-            Require(vm.SelectedCount == 6 && vm.Rows.All(row => row.Selected), "折叠状态的全选本组没有选择实际成员");
+            await InvokeGroupAsync("SelectSeriesResourceGroup");
+            Require(!group.Expanded && group.Count == 0 && vm.SelectedCount == 6 && original.All(row => row.Selected)
+                && picker.IsPrimaryButtonEnabled, "折叠状态的全选本组没有选择实际成员");
             await SaveProbeScreenAsync("mp-series-group-collapsed-screen.png", PopupContaining(picker));
-            InvokeGroup(groupToggle);
-            await LayoutAsync(picker);
-            Require(vm.SelectedCount == 6 && Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
-                .All(box => box.IsChecked == true), "展开分组没有恢复原生行选择或复选框状态");
-            CheckSeriesSelectionLayout(list, "grouped");
+           await InvokeGroupAsync("ToggleSeriesResourceGroup");
+            Require(group.Expanded && group.SequenceEqual(original, ReferenceEqualityComparer.Instance)
+                && vm.Rows.SequenceEqual(original, ReferenceEqualityComparer.Instance) && vm.SelectedCount == 6
+                && original.All(row => row.Selected) && picker.IsPrimaryButtonEnabled, "展开分组没有还原勾选的六条原始资源");
+            foreach (var member in original)
+            {
+                if (VisibleBox() is null) list.ScrollIntoView(member);
+                try { await UntilAsync(() => VisibleBox()?.IsChecked == true); }
+                catch (TimeoutException error)
+                {
+                    var box = VisibleBox();
+                    throw new InvalidOperationException($"展开分组后第 {member.History.Id} 行勾选框未就绪，"
+                        + $"当前行可见={box is not null}，勾选={box?.IsChecked}，资源={member.Selected}，已选={vm.SelectedCount}", error);
+                }
+                CheckSeriesSelectionLayout(list, [member], "expanded");
+
+                CheckBox? VisibleBox() => SeriesRowBox(list, member) is { } box && InView(box) ? box : null;
+            }
+            var scroll = Descendants(list).OfType<ScrollViewer>().First();
+            await ScrollProbeAsync(scroll, 0);
+            Require(vm.SelectedCount == 6 && original.All(row => row.Selected) && picker.IsPrimaryButtonEnabled,
+                "滚动展开的分组后选择发生变化");
+            CheckSeriesSelectionLayout(list, original, "grouped");
+
             await SaveProbeScreenAsync("mp-series-group-expanded-screen.png", PopupContaining(picker));
+
+            bool InView(FrameworkElement element)
+            {
+                var bounds = Bounds(element, list);
+                return bounds.Left >= -1 && bounds.Right <= list.ActualWidth + 1
+                    && bounds.Top >= -1 && bounds.Bottom <= list.ActualHeight + 1;
+            }
+
+            // 折叠时组头也可能换模板。每次从当前可见的本组按钮取 UIA，动作只发一次。
+            async Task InvokeGroupAsync(string name)
+            {
+                var button = Descendants(list).OfType<Button>().Single(button => button.Name == name && button.IsLoaded
+                    && button.IsEnabled && ReferenceEquals(button.Tag, group) && PanelVisible(button) && InView(button));
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+                Require(peer?.GetAutomationId() == name, $"分组按钮 {name} 缺少运行时 UIA 句柄");
+                ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
+                await LayoutAsync(picker);
+            }
+
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewList");
             Require(!vm.Grouped && vm.SelectedCount == 6 && ReferenceEquals(list.ItemsSource, vm.Rows), "返回列表模式丢失当前选择或仍显示分组头");
             InvokeSeriesButton(picker, "ToggleResourceSelection");
-            var originalTheme = ThemeHost.Current.Id;
+            var restoreTheme = ThemeHost.Capture();
             try
             {
                 foreach (var theme in Momoka.Theming.UiThemes.All)
@@ -117,12 +155,11 @@ internal sealed partial class ShellNavigationProbe
                     ThemeHost.Apply(theme.Id);
                     await LayoutAsync(picker);
                     await OpenAsync("ResourceSortButton", "ResourceSortMenu");
-                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png",
-                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
+                    await CaptureMenuAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), $"mp-series-menu-{theme.Id}-screen.png");
                     await CloseAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), () => Get<MenuFlyout>(picker, "ResourceSortMenu").Hide());
                 }
             }
-            finally { ThemeHost.Apply(originalTheme); }
+            finally { restoreTheme(); }
             Require(server.Queries.Count == historyReads && server.Writes == 0 && server.PreviewIds.Length == 0,
                 "搜索、筛选、排序、分组或选择发起了额外历史读取或整理预览/写入");
             foreach (var (width, height) in new[] { (1120, 960), (760, 820), (420, 640) })
@@ -133,7 +170,7 @@ internal sealed partial class ShellNavigationProbe
                 var bounds = search.TransformToVisual(panel).TransformBounds(new Windows.Foundation.Rect(0, 0, search.ActualWidth, search.ActualHeight));
                 Require(Math.Abs(bounds.X) < 1 && Math.Abs(bounds.Right - panel.ActualWidth) < 1, "搜索栏未铺满工具栏宽度");
                 var searchFrame = Descendants(input).OfType<Border>().Single(border => border.Name == "BorderElement");
-                Require(searchFrame.BorderThickness != default && Math.Abs(searchFrame.ActualHeight - 32) < 1,
+                Require(searchFrame.BorderThickness != default && Math.Abs(searchFrame.ActualHeight - PanelRowHeight) < 1,
                     $"搜索栏描边或高度不正确：{searchFrame.ActualHeight} DIP");
                 var selection = Get<Button>(picker, "ToggleResourceSelection");
                 var toolbarTop = selection.TransformToVisual(panel).TransformPoint(default).Y;
@@ -160,8 +197,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(selected.Focus(FocusState.Keyboard), $"{menu} 的已选项不可用键盘聚焦");
                     await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected));
                     Require(flyout.IsOpen, $"{menu} 聚焦时意外收起");
-                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png",
-                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
+                    await CaptureMenuAsync(flyout, $"mp-series-{menu}-{width}-screen.png", selected);
                     await CloseAsync(flyout, () => flyout.Hide());
                 }
             }
@@ -173,7 +209,6 @@ internal sealed partial class ShellNavigationProbe
             ResizeInspect(1120, 960);
         }
 
-        static void InvokeGroup(Button button) => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
         async Task ChooseAsync(string buttonName, string menuName, string itemName)
         {
             await OpenAsync(buttonName, menuName);
@@ -182,24 +217,43 @@ internal sealed partial class ShellNavigationProbe
         }
         async Task OpenAsync(string buttonName, string menuName)
         {
-            _window!.Activate();
-            var handle = _window.Handle;
+            var handle = _window!.Handle;
             Require(handle != nint.Zero, "整理清单探针窗口没有有效句柄");
-            // SetForegroundWindow受当前前台输入限制（HostWindow.Activate与官方API合同）。
-            // 本项使用UIA调用且不注入键盘；记录激活结果，实际菜单打开、边界、UIA及像素才是验收对象。
-            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-series-menu-activation.txt"),
-                $"{buttonName}: requested={handle}, foreground={Native.GetForegroundWindow()}\n");
+            // 连续 UIA 调用期间反复抢前台会触发轻关闭，尤其在页面刚切主题时。只读激活结果。
+            var activation = Path.Combine(_options.Paths.LogDirectory, "mp-series-menu-activation.txt");
+            File.AppendAllText(activation, $"{buttonName}: requested={handle}, foreground={Native.GetForegroundWindow()}\n");
             var button = Get<Button>(picker, buttonName);
             Require(button.IsLoaded && button.ActualWidth > 0 && button.ActualHeight > 0, "菜单按钮未完成布局");
-            InvokeSeriesButton(picker, buttonName);
             var menu = Get<MenuFlyout>(picker, menuName);
-            // 菜单由 UIA 调用后异步展开：刚拍过整页截图的机器上，两秒的上限会把「还没展开」判成超时。
-            // 仍以实际展开为验收，等不到照样报红，只把上限放宽到 6 秒。
-            await UntilAsync(() => menu.IsOpen, attempts: 240);
+            Require(!menu.IsOpen && button.IsEnabled && PanelVisible(button), $"{menuName} 不是从可用的关闭状态打开");
+            // 刚切换前台时第一次展开可能被系统轻关闭。仅可重试展开，点击选项和执行命令均只有一次。
+            // 菜单由 UIA 调用后异步展开：刚拍过整页截图的机器上，两秒的上限会把「还没展开」判成超时，放宽到 6 秒。
+            for (var attempt = 1; ; attempt++)
+            {
+                InvokeSeriesButton(picker, buttonName);
+                try
+                {
+                    await UntilAsync(() => menu.IsOpen && menu.Items.OfType<RadioMenuFlyoutItem>().All(PanelVisible), attempts: 240);
+                    break;
+                }
+                catch (TimeoutException) when (attempt == 1 && !menu.IsOpen && OpenMenuPopups().Length == 0)
+                {
+                    File.AppendAllText(activation, $"{buttonName}: 第一次没有展开，重新聚焦同一按钮\n");
+                    Require(button.Focus(FocusState.Keyboard), $"无法重新聚焦 {buttonName}");
+                    await LayoutAsync(button);
+                }
+                catch (TimeoutException)
+                {
+                    File.AppendAllText(activation, $"{menuName}: timeout, foreground={Native.GetForegroundWindow()}, enabled={button.IsEnabled}, focus={button.FocusState}\n");
+                    throw;
+                }
+            }
             var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>().Single();
             await LayoutAsync(presenter);
-            Require(presenter.CornerRadius == button.CornerRadius, $"整理清单的菜单圆角未对齐：{menuName}");
+            RequirePosterMenu();
+            Require(button.CornerRadius == PanelToken<CornerRadius>("EgSearchCornerRadius")
+                && presenter.CornerRadius == PanelToken<CornerRadius>("EgSmallSurfaceCornerRadius"), $"整理清单的菜单或工具栏圆角未对齐：{menuName}");
             Require(BrushColor(presenter.Background).A == 255,
                 "整理清单菜单仍为透明背景，长路径会与选项文字重叠");
             var bounds = presenter.TransformToVisual(_root).TransformBounds(new Windows.Foundation.Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
@@ -223,9 +277,25 @@ internal sealed partial class ShellNavigationProbe
                 Require(peer is not null && peer.GetAutomationId() == item.Name && peer.GetName() == item.Text,
                     "菜单缺少运行时UIA句柄或名称：" + item.Name);
                 var row = Descendants(item).OfType<Grid>().Single(element => element.Name == "LayoutRoot");
-                Require(item.ActualHeight <= 32 && item.UseSystemFocusVisuals &&
+                Require(item.ActualHeight <= PanelRowHeight && item.UseSystemFocusVisuals &&
                     row.CornerRadius == (CornerRadius)Application.Current.Resources["EgListRowCornerRadius"] && item.CornerRadius == row.CornerRadius,
                     $"{menuName} 的 {item.Name} 未使用紧凑行和共享焦点圆角：{item.ActualHeight} DIP");
+            }
+        }
+        async Task CaptureMenuAsync(MenuFlyout menu, string name, MenuFlyoutItem? selected = null)
+        {
+            var popup = OpenMenuPopup();
+            var presenter = Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Single();
+            VerifyMenu();
+            await SaveProbeScreenAsync(name, [popup, .. PopupContaining(picker)]);
+            VerifyMenu();
+
+            void VerifyMenu()
+            {
+                Require(menu.IsOpen && popup.IsOpen && ReferenceEquals(OpenMenuPopup(), popup)
+                    && presenter.IsLoaded && Descendants(popup.Child).Contains(presenter), $"{name} 截图时菜单已关闭或替换");
+                if (selected is not null)
+                    Require(ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected), $"{name} 菜单焦点已移动");
             }
         }
         async Task CloseAsync(MenuFlyout menu, Action request)

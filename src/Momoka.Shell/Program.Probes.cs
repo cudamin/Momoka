@@ -3,6 +3,7 @@
 [assembly: System.Reflection.AssemblyMetadata("Momoka.Probes", "1")]
 [assembly: System.Reflection.AssemblyMetadata("Momoka.SelfCheckIsolation", "1")]
 [assembly: System.Reflection.AssemblyMetadata("Momoka.DualScreen", "1")]
+[assembly: System.Reflection.AssemblyMetadata("Momoka.ProbeDispatch", "1")]
 
 namespace Momoka.Shell;
 

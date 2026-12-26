@@ -18,35 +18,22 @@
             <DataTemplate x:Key="MediaInfoRowTemplate" x:DataType="emby:InfoRow">
                 <Grid Margin="0,0,0,2" ColumnDefinitions="72,*,*">
                     <TextBlock
-                        FontSize="{StaticResource EgCaptionFontSize}"
-                        Foreground="{ThemeResource EgTextFaintBrush}"
-                        HorizontalAlignment="Right"
-                        LineHeight="20"
-                        Margin="0,0,12,0"
-                        Text="{x:Bind Label}" />
+                        Text="{x:Bind Label}" Style="{StaticResource EgPanelInfoLabelStyle}" />
                     <TextBlock
                         Grid.Column="1"
                         Grid.ColumnSpan="{x:Bind Span}"
-                        FontSize="{StaticResource EgCaptionFontSize}"
-                        Foreground="{ThemeResource EgTextDimBrush}"
                         IsTextSelectionEnabled="True"
-                        LineHeight="20"
-                        Text="{x:Bind Value}"
-                        TextWrapping="Wrap" />
+                        Text="{x:Bind Value}" Style="{StaticResource EgPanelInfoValueStyle}" />
                     <TextBlock
                         Grid.Column="2"
-                        FontSize="{StaticResource EgCaptionFontSize}"
-                        Foreground="{ThemeResource EgTextDimBrush}"
                         IsTextSelectionEnabled="True"
-                        LineHeight="20"
-                        Text="{x:Bind Second}"
-                        TextWrapping="Wrap" />
+                        Text="{x:Bind Second}" Style="{StaticResource EgPanelInfoValueStyle}" />
                 </Grid>
             </DataTemplate>
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <ScrollViewer MaxHeight="460" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer MaxHeight="460" HorizontalScrollBarVisibility="Disabled" Padding="{StaticResource EgScrollBarLane}">
         <StackPanel Spacing="{StaticResource EgSpaceM}">
             <TextBlock x:Name="ItemTitle"
                 Style="{StaticResource EgDataStrongStyle}"

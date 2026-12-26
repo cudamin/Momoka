@@ -3,6 +3,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 
@@ -10,6 +11,66 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static readonly TimeSpan MoviePilotDialogTimeout = TimeSpan.FromSeconds(5);
+
+    private async Task InspectMoviePilotDialogsAsync(Func<Task> inspect, Func<Task> close)
+    {
+        var restoreTheme = ThemeHost.Capture();
+        var requested = _root.RequestedTheme;
+        try { await WithMoviePilotDialogCleanupAsync(inspect, close); }
+        finally
+        {
+            restoreTheme();
+            _root.RequestedTheme = requested;
+            ResizeInspect(1420, 980);
+        }
+    }
+
+    // 三种表单都在创建时固定了 RequestedTheme。切换色板时按系统实际深浅同步已打开的弹窗。
+    private async Task ApplyMoviePilotPaletteAsync(ContentDialog dialog, UiTheme palette)
+    {
+        ThemeHost.Apply(palette);
+        var expected = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
+        _root.RequestedTheme = dialog.RequestedTheme = expected;
+        await LayoutAsync(dialog);
+        Require(_root.ActualTheme == expected && dialog.ActualTheme == expected,
+            $"{palette.Id}/{dialog.GetType().Name} 主题未切换到 {expected}");
+    }
+
+    // 同一 XamlRoot 只允许一张 ContentDialog。检查失败和关窗失败同时保留，方便区分后续弹窗被占用的原因。
+    private static async Task WithMoviePilotDialogCleanupAsync(Func<Task> inspect, Func<Task> close)
+    {
+        Exception? failure = null;
+        try { await inspect(); }
+        catch (Exception error) { failure = error; throw; }
+        finally
+        {
+            try { await close(); }
+            catch (Exception error) when (failure is not null && !ReferenceEquals(failure, error))
+            {
+                throw new AggregateException("MoviePilot 检查与关闭弹窗均失败", failure, error);
+            }
+        }
+    }
+
+    private async Task CloseMoviePilotDialogAsync(ContentDialog? dialog, Task? showing)
+    {
+        if (showing is null) return;
+        if (!showing.IsCompleted && dialog is not null)
+        {
+            // 提交中 Closing 会拒绝 Hide，等待匿名服务完成，不能绕过写保护。
+            await UntilAsync(() => showing.IsCompleted || (dialog switch
+            {
+                MoviePilotReorganizeDialog form => !Get<bool>(form, "_submitting"),
+                { Content: MoviePilotSubscriptionEditor editor } => !editor.ViewModel.Working,
+                _ => true
+            }));
+            if (!showing.IsCompleted) dialog.Hide();
+        }
+        await showing.WaitAsync(MoviePilotDialogTimeout);
+        if (dialog is not null) await UntilAsync(() => !DialogsFor(_root.XamlRoot).Contains(dialog));
+    }
+
     private async Task MoviePilotSeriesReorganizeAsync()
     {
         var server = new SeriesReorganizeServer(await FixtureImageAsync());
@@ -17,11 +78,30 @@ internal sealed partial class ShellNavigationProbe
         var service = await ConnectMoviePilotAsync(fixture);
         var context = new MoviePilotTransferContext("学生会也有洞！", MoviePilotTransferRequest.TypeSeries, "283938", null, "", [])
         { BrowseSeriesHistory = true };
-        var originalTheme = ThemeHost.Current;
-        var picker = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-        var showing = MoviePilotDialog.ShowAsync(picker, service);
-        try
+        var restoreTheme = ThemeHost.Capture();
+        var originalRequested = _root.RequestedTheme;
+        ContentDialog? active = null;
+        Task<ContentDialogResult>? operation = null;
+        await InspectMoviePilotDialogsAsync(InspectAsync, CloseAsync);
+
+        Task<ContentDialogResult> OpenAsync(ContentDialog dialog)
         {
+            Require(operation is null || operation.IsCompletedSuccessfully, "上一张剧整理弹窗尚未关闭");
+            active = dialog;
+            operation = MoviePilotDialog.ShowAsync(dialog, service);
+            return operation;
+        }
+
+        Task CloseAsync()
+        {
+            server.PendingHistory?.TrySetResult(true);
+            return CloseMoviePilotDialogAsync(active, operation);
+        }
+
+        async Task InspectAsync()
+        {
+            var picker = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
+            var showing = OpenAsync(picker);
             await UntilAsync(() => picker.ViewModel.IsReady && !picker.ViewModel.Busy);
             Require(picker.ViewModel.Rows.Count == 6 && server.Queries.All(query => query.Contains("title=tmdbid=283938", StringComparison.Ordinal)),
                 "剧整理清单未按当前剧 TMDB 编号读取资源");
@@ -31,22 +111,23 @@ internal sealed partial class ShellNavigationProbe
             Require(list.SelectionMode == ListViewSelectionMode.None && list.IsItemClickEnabled && !list.IsMultiSelectCheckBoxEnabled,
                 "清单仍有会在重排时丢失的原生选择，或关闭了整行选择入口");
             await LayoutAtWindowSizeAsync(picker, 760, 960);
-            var selectionBox = Descendants(list).OfType<CheckBox>().First(box => box.Name == "SelectSeriesResource");
+            var selectionBox = SeriesRowBox(list, picker.ViewModel.Rows[0])
+                ?? throw new InvalidOperationException("剧集清单首行勾选框未呈现");
             var peer = FrameworkElementAutomationPeer.CreatePeerForElement(selectionBox);
             Require(peer is CheckBoxAutomationPeer && peer.GetName().Contains("学生会也有洞", StringComparison.Ordinal)
                 && peer.GetAutomationId() == "SelectSeriesResource", "剧集勾选框缺少名称或无法定位");
             var toggle = (IToggleProvider)peer!.GetPattern(PatternInterface.Toggle);
-            CheckSeriesSelectionLayout(list, "initial");
+            CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "initial");
             await SaveProbeScreenAsync("mp-series-initial-screen.png", PopupContaining(picker));
             toggle.Toggle();
             Require(picker.ViewModel.SelectedCount == 1 && picker.ViewModel.Rows[0].Selected && selectionBox.IsChecked == true,
                 "复选框勾选未同步列表选择或重复切换");
             await LayoutAsync(picker);
-            CheckSeriesSelectionLayout(list, "checked");
+            CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "checked");
             await SaveProbeScreenAsync("mp-series-checked-screen.png", PopupContaining(picker));
             Require(selectionBox.Focus(FocusState.Keyboard), "剧集勾选框无法获得键盘焦点");
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(picker.XamlRoot), selectionBox));
-            CheckSeriesSelectionLayout(list, "keyboard");
+            CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, "keyboard");
             await SaveProbeScreenAsync("mp-series-keyboard-screen.png", PopupContaining(picker));
             toggle.Toggle();
             Require(picker.ViewModel.SelectedCount == 0 && !picker.ViewModel.Rows[0].Selected, "取消勾选未同步列表选择");
@@ -73,52 +154,55 @@ internal sealed partial class ShellNavigationProbe
                 Require(list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗资源清单被压没");
                 Require(selectionAction.ActualWidth > 30 &&
                     Get<TextBlock>(picker, "SelectedResourcesCount").ActualWidth > 30, "窄窗的选择工具不可见");
-                CheckSeriesSelectionLayout(list, $"width={width}");
+                RequirePosterControls(picker, $"mp-series-reorganize-{width}-screen.png");
+                CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, $"width={width}");
                 await SaveProbeScreenAsync($"mp-series-reorganize-{width}-screen.png", PopupContaining(picker));
             }
             ResizeInspect(760, 960);
             foreach (var theme in UiThemes.All)
             {
-                ThemeHost.Apply(theme.Id);
-                picker.RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light;
-                await LayoutAsync(picker);
+                await ApplyMoviePilotPaletteAsync(picker, theme);
                 Require(list.SelectionMode == ListViewSelectionMode.None && !list.IsMultiSelectCheckBoxEnabled,
                     "资源选择区仍残留原生方形灰色竖带");
-                Require(Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
-                    .All(box => box.IsChecked == true), "主题切换丢失剧集勾选状态");
-                CheckSeriesSelectionLayout(list, theme.Id);
+                Require(picker.ViewModel.SelectedCount == 6 && picker.ViewModel.Rows.All(row => row.Selected),
+                    "主题切换丢失剧集勾选状态");
+                CheckSeriesSelectionLayout(list, picker.ViewModel.Rows, theme.Id);
                 var primary = Descendants(picker).OfType<Button>().Single(button => button.Name == "PrimaryButton");
                 var close = Descendants(picker).OfType<Button>().Single(button => button.Name == "CloseButton");
                 Require(primary.Background is SolidColorBrush actionBrush && close.Background is SolidColorBrush closeBrush &&
                     actionBrush.Color != closeBrush.Color, "批量整理与取消使用相同背景，主要操作不清晰");
+                RequirePosterControls(picker, $"mp-series-reorganize-{theme.Id}-screen.png");
                 await SaveProbeScreenAsync($"mp-series-reorganize-{theme.Id}-screen.png", PopupContaining(picker));
             }
             picker.ViewModel.ClearSelection();
             picker.ViewModel.SetSelected([picker.ViewModel.Rows[0]], true);
             picker.ViewModel.SetSelected([picker.ViewModel.Rows[1]], true);
             InvokeSeriesButton(picker, "PrimaryButton");
-            Require(await showing == ContentDialogResult.Primary && picker.SelectedHistories.Count == 2,
+            Require(await showing.WaitAsync(MoviePilotDialogTimeout) == ContentDialogResult.Primary && picker.SelectedHistories.Count == 2,
                 "批量入口没有把实际选择交回下一张表单");
             var chosen = picker.SelectedHistories;
             var optionsBeforeCancel = server.OptionReads;
             ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = ThemeHost.TransparencyEnabled });
+            _root.RequestedTheme = ElementTheme.Light;
             var canceled = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var canceling = MoviePilotDialog.ShowAsync(canceled, service);
+            var canceling = OpenAsync(canceled);
             await UntilAsync(() => !canceled.ViewModel.Busy && canceled.ViewModel.Rows.Count == 6);
             await LayoutAsync(canceled);
             var lightList = Get<ListView>(canceled, "SeriesResources");
-            var lightBox = Descendants(lightList).OfType<CheckBox>().First(box => box.Name == "SelectSeriesResource");
+            var lightBox = SeriesRowBox(lightList, canceled.ViewModel.Rows[0])
+                ?? throw new InvalidOperationException("浅色剧集清单首行勾选框未呈现");
             var lightToggle = (IToggleProvider)new CheckBoxAutomationPeer(lightBox).GetPattern(PatternInterface.Toggle);
             lightToggle.Toggle();
             Require(canceled.ActualTheme == ElementTheme.Light && canceled.ViewModel.SelectedCount == 1 && lightBox.Focus(FocusState.Keyboard),
                 "浅色剧集清单未能聚焦已勾选项");
             await LayoutAsync(canceled);
-            CheckSeriesSelectionLayout(lightList, "light");
+            CheckSeriesSelectionLayout(lightList, canceled.ViewModel.Rows, "light");
             await SaveProbeScreenAsync("mp-series-reorganize-light-screen.png", PopupContaining(canceled));
             InvokeSeriesButton(canceled, "CloseButton");
-            Require(await canceling == ContentDialogResult.None && server.OptionReads == optionsBeforeCancel && server.PreviewIds.Length == 0,
+            Require(await canceling.WaitAsync(MoviePilotDialogTimeout) == ContentDialogResult.None && server.OptionReads == optionsBeforeCancel && server.PreviewIds.Length == 0,
                 "取消清单仍读取整理选项或自动发预览");
-            ThemeHost.Apply(originalTheme);
+            restoreTheme();
+            _root.RequestedTheme = originalRequested;
             var episodeContext = new MoviePilotTransferContext(context.Title, MoviePilotTransferRequest.TypeSeries, context.MediaId,
                 1, "1", [new MoviePilotTransferFile("单集", chosen[0].TargetPath)]);
             var episodeForm = new MoviePilotReorganizeDialog(service, episodeContext);
@@ -128,7 +212,7 @@ internal sealed partial class ShellNavigationProbe
                 "单集没有直接展示自动整理表单");
             var selectedContext = MoviePilotSeriesTransfer.CreateContext(context, chosen);
             var form = new MoviePilotReorganizeDialog(service, selectedContext, chosen) { XamlRoot = _root.XamlRoot };
-            var editing = MoviePilotDialog.ShowAsync(form, service);
+            var editing = OpenAsync(form);
             try
             {
                 await UntilAsync(() => !Get<ProgressRing>(form, "PreviewRing").IsActive &&
@@ -155,78 +239,98 @@ internal sealed partial class ShellNavigationProbe
             Require(server.PreviewIds.SequenceEqual(chosen.Select(history => history.Id)), "预览没有仅带选中的 logids");
             Require(form.Lines.Count == 2 && !Get<Button>(form, "ReorganizeButton").IsEnabled,
                 "批量预览不完整或未经确认直接可提交");
+            RequirePosterControls(form, "mp-series-reorganize-preview-screen.png");
             await SaveProbeScreenAsync("mp-series-reorganize-preview-screen.png", PopupContaining(form));
-            form.Hide();
-            await editing;
+            // 复现预览取证时中断。只接受本次注入的异常，并在同一 XamlRoot 上继续打开重试清单。
+            var interrupted = new InvalidOperationException("匿名剧整理预览检查中断");
+            try
+            {
+                await WithMoviePilotDialogCleanupAsync(() => Task.FromException(interrupted), CloseAsync);
+                throw new InvalidOperationException("预览检查中断被错误地当成成功");
+            }
+            catch (InvalidOperationException error) when (ReferenceEquals(error, interrupted))
+            {
+                Require(editing.IsCompletedSuccessfully && await editing == ContentDialogResult.None && DialogsFor(_root.XamlRoot).Length == 0,
+                    "预览检查中断后未取消当前表单或仍有弹窗残留");
+            }
             Require(server.Writes == 0 && fixture.Actions.Plays == 0, "选择、预览和取消不应写文件或播放");
 
             server.FailHistory = true;
             var retry = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var retrying = MoviePilotDialog.ShowAsync(retry, service);
+            var retrying = OpenAsync(retry);
             await UntilAsync(() => retry.ViewModel.IsReady && !retry.ViewModel.Busy);
             Require(retry.ViewModel.NoticeOpen && retry.ViewModel.Rows.Count == 0 && !retry.IsPrimaryButtonEnabled,
                 "读取失败仍留可执行旧资源");
             Require(retry.ViewModel.NoticeTitle?.Contains("重新打开", StringComparison.Ordinal) == true, "读取失败缺少重新加载指引");
             await LayoutAsync(retry);
+            RequirePosterControls(retry, "mp-series-reorganize-failed-screen.png");
             await SaveProbeScreenAsync("mp-series-reorganize-failed-screen.png", PopupContaining(retry));
             retry.Hide();
-            await retrying;
+            await retrying.WaitAsync(MoviePilotDialogTimeout);
 
             server.FailHistory = false;
             var reopened = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var reopening = MoviePilotDialog.ShowAsync(reopened, service);
+            var reopening = OpenAsync(reopened);
             await UntilAsync(() => !reopened.ViewModel.Busy && reopened.ViewModel.Rows.Count == 6);
             Require(!reopened.ViewModel.NoticeOpen && reopened.ViewModel.SelectedCount == 0, "重新打开未恢复资源或保留了旧授权");
             reopened.Hide();
-            await reopening;
+            await reopening.WaitAsync(MoviePilotDialogTimeout);
 
             server.EmptyHistory = true;
             var empty = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var showingEmpty = MoviePilotDialog.ShowAsync(empty, service);
+            var showingEmpty = OpenAsync(empty);
             await UntilAsync(() => empty.ViewModel.IsReady && !empty.ViewModel.Busy);
             Require(empty.ViewModel.EmptyVisibility == Visibility.Visible && !empty.IsPrimaryButtonEnabled,
                 "空清单没有明确空态或仍允许整理");
             Require(empty.ViewModel.EmptyMessage.Contains("重新打开", StringComparison.Ordinal), "空清单缺少重新加载指引");
             await LayoutAsync(empty);
+            RequirePosterControls(empty, "mp-series-reorganize-empty-screen.png");
             await SaveProbeScreenAsync("mp-series-reorganize-empty-screen.png", PopupContaining(empty));
             empty.Hide();
-            await showingEmpty;
+            await showingEmpty.WaitAsync(MoviePilotDialogTimeout);
             server.EmptyHistory = false;
             server.PendingHistory = Pending<bool>();
             var late = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var cancelLate = MoviePilotDialog.ShowAsync(late, service);
+            var cancelLate = OpenAsync(late);
             await UntilAsync(() => late.ViewModel.Busy);
             late.Hide();
-            await cancelLate;
+            await cancelLate.WaitAsync(MoviePilotDialogTimeout);
             server.PendingHistory.TrySetResult(true);
             server.PendingHistory = null;
             await UntilAsync(() => server.LateHistoryReturned);
             await Task.Delay(150);
             Require(late.ViewModel.Rows.Count == 0 && !late.ViewModel.CanContinue, "取消后迟到的资源重新回填清单");
             var unavailable = new MoviePilotSeriesReorganizeDialog(service, context) { XamlRoot = _root.XamlRoot };
-            var closing = MoviePilotDialog.ShowAsync(unavailable, service);
+            var closing = OpenAsync(unavailable);
             await UntilAsync(() => !unavailable.ViewModel.Busy && unavailable.ViewModel.Rows.Count == 6);
             fixture.Settings.MoviePilot.Enabled = false;
-            Require(await closing == ContentDialogResult.None, "连接失效没有关闭剧整理清单");
+            Require(await closing.WaitAsync(MoviePilotDialogTimeout) == ContentDialogResult.None, "连接失效没有关闭剧整理清单");
             Require(server.Writes == 0 && fixture.Actions.Plays == 0, "恢复与显隐不应发生真实副作用");
-        }
-        finally
-        {
-            picker.Hide();
-            ThemeHost.Apply(originalTheme);
-            ResizeInspect(1420, 980);
         }
     }
 
+    // 分组重排时上一批模板可暂留在可视化树中。只读取仍属于这条记录的当前容器。
+    private static CheckBox? SeriesRowBox(ListView list, MoviePilotSeriesTransferRow member)
+    {
+        if (list.ContainerFromItem(member) is not ListViewItem { IsLoaded: true, ContentTemplateRoot: Grid row } container
+            || !ReferenceEquals(container.Content, member) || !ReferenceEquals(row.DataContext, member) || !PanelVisible(row))
+            return null;
+        var bounds = Bounds(row, list);
+        if (bounds.Bottom <= 0 || bounds.Top >= list.ActualHeight) return null;
+        return row.FindName("SelectSeriesResource") is CheckBox { IsLoaded: true } box && PanelVisible(box)
+            && ReferenceEquals(box.DataContext, member) ? box : null;
+    }
+
     // WinUI 的方框在控件内部靠左，焦点范围和实际绘制的方框不能混为一谈。
-    private void CheckSeriesSelectionLayout(ListView list, string step)
+    private void CheckSeriesSelectionLayout(ListView list, IEnumerable<MoviePilotSeriesTransferRow> members, string step)
     {
         var count = 0;
-        foreach (var box in Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource" && box.IsLoaded))
+        foreach (var member in members)
         {
+            if (SeriesRowBox(list, member) is not { } box) continue;
+            Require(box.IsChecked == member.Selected, $"{step} 剧集第 {member.History.Id} 行勾选状态与资源不一致");
             var row = (Grid)VisualTreeHelper.GetParent(box);
             var bounds = Bounds(row, list);
-            if (bounds.Bottom <= 0 || bounds.Top >= list.ActualHeight) continue;
             var hit = Bounds(box, row);
             var mark = Bounds(Descendants(box).OfType<FrameworkElement>().Single(e => e.Name == "NormalRectangle"), row);
             var art = Bounds(Descendants(row).OfType<Border>().Single(e => e.Name == "SeriesResourceArtwork"), row);
@@ -240,6 +344,7 @@ internal sealed partial class ShellNavigationProbe
             var bottom = hit.Bottom - margin.Bottom;
             var sample = $"{step} scale={list.XamlRoot.RasterizationScale} row={bounds} mark={mark} art={art} gap={gap} offset={offset} checked={box.IsChecked}"
                 + $" hit={hit} posterOffset={posterOffset} theme={box.ActualTheme} focus={box.FocusState} ring={left},{top},{right},{bottom}";
+            if (step == "expanded") sample += $" member={member.History.Id}";
             File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-series-selection.txt"), sample + "\n");
             Require(mark.Width > 0 && mark.Height > 0 && mark.Left >= 12 && Math.Abs(mark.Left - gap) <= 1
                 && Math.Abs(art.Left - 48) <= 1 && Math.Abs(offset) <= 1 && Math.Abs(posterOffset) <= 1,
@@ -261,7 +366,10 @@ internal sealed partial class ShellNavigationProbe
         var button = Descendants(dialog).OfType<Button>().Single(button => button.Name == name);
         Require(AutomationProperties.GetAutomationId(button).Length > 0 || button.Name.Length > 0,
             $"剧整理按钮 {name} 没有自动化句柄");
-        ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        Require(button.IsLoaded && button.IsEnabled && peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+            $"剧整理按钮 {name} 当前不可调用");
+        ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
     }
 
     private sealed class SeriesReorganizeServer(byte[] image) : HttpMessageHandler

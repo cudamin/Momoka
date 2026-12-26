@@ -32,6 +32,18 @@ internal sealed class PreviewScrollWatch(FrameworkElement anchor, Action scrolle
         return true;
     }
 
+    // 回收池偶尔给仍在屏上的模板发 Unloaded，也会让已移走的模板暂时保留 XamlRoot。
+    // 只在生命周期交界处核实，不能让旧卡继续收到滚动并启动悬停计时。
+    internal static bool IsConnected(FrameworkElement element)
+    {
+        if (element.XamlRoot is not { } root) return false;
+        if (element.IsLoaded) return true;
+        var content = root.Content;
+        for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, content)) return true;
+        return false;
+    }
+
     internal void Watch()
     {
         // 重用时内层货架可能没换，外层整页却已经换了。仅在挂接时核对，不在滚动回调里爬树。

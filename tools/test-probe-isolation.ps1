@@ -50,10 +50,12 @@ Assert-True (Test-Marker $trimmedBytes 'Momoka.Probes' '0') '精简件缺少 Mom
 Assert-True (-not (Test-Marker $trimmedBytes 'Momoka.Probes' '1')) '精简件不得含 Momoka.Probes=1 标记。'
 Assert-True (-not (Test-Marker $trimmedBytes 'Momoka.SelfCheckIsolation' '1')) '精简件不得含 Momoka.SelfCheckIsolation=1 标记。'
 Assert-True (-not (Test-Marker $trimmedBytes 'Momoka.DualScreen' '1')) '精简件不得含 Momoka.DualScreen=1 标记。'
+Assert-True (-not (Test-Marker $trimmedBytes 'Momoka.ProbeDispatch' '1')) '精简件不得提供副屏调度。'
 if (Test-Path -LiteralPath $probeDll -PathType Leaf) {
     $probeBytes = [IO.File]::ReadAllBytes($probeDll)
     Assert-True (Test-Marker $probeBytes 'Momoka.Probes' '1') '默认构建缺少 Momoka.Probes=1 标记。'
     Assert-True (Test-Marker $probeBytes 'Momoka.DualScreen' '1') '默认构建缺少 Momoka.DualScreen=1 标记。'
+    Assert-True (Test-Marker $probeBytes 'Momoka.ProbeDispatch' '1') '默认构建缺少副屏调度标记。'
     Assert-True (Test-Marker $probeBytes 'Momoka.SelfCheckIsolation' '1') '默认构建缺少 Momoka.SelfCheckIsolation=1 标记。'
 }
 
@@ -71,6 +73,7 @@ function Invoke-Rejection([string]$Name, [string[]]$Arguments) {
     $start = [Diagnostics.ProcessStartInfo]::new($trimmedExe)
     $start.UseShellExecute = $false
     if ($Name -eq 'dual-screen') { $start.EnvironmentVariables['MOMOKA_PROBE_SECONDARY'] = 'jellyfin-latest' }
+    if ($Name -eq 'dispatch') { $start.EnvironmentVariables['MOMOKA_PROBE_DISPATCH'] = '1' }
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     # 无控制台的 WinExe 按系统代码页写入重定向的错误流，可能与当前 PowerShell 的 UTF-8 不同。
@@ -101,6 +104,7 @@ function Invoke-Rejection([string]$Name, [string[]]$Arguments) {
 try {
     Invoke-Rejection 'probe-shell' @('--probe-shell')
     Invoke-Rejection 'dual-screen' @('--probe-shell', '--probe-section', 'plex-state', '--screen=-2')
+    Invoke-Rejection 'dispatch' @('--probe-shell', '--probe-section', 'accounts', '--screen=-2')
     Invoke-Rejection 'probe-shell-inspect-equals' @('--probe-shell=inspect')
     Invoke-Rejection 'self-check' @('--self-check')
     Invoke-Rejection 'self-check-data' @('--self-check', '--self-check-data', $settingsProbeDir)

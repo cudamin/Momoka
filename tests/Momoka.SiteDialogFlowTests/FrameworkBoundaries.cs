@@ -32,6 +32,7 @@ namespace Microsoft.UI.Xaml
     {
         public XamlRoot? XamlRoot { get; set; }
         public ElementTheme RequestedTheme { get; set; }
+        public ElementTheme ActualTheme { get; set; }
         public double Width { get; set; }
         public double MaxWidth { get; set; }
         public double MaxHeight { get; set; }

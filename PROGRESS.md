@@ -7,6 +7,42 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 多窗口探针自动使用扩展桌面（已合入本地 master）
+
+- 来源树 `dual26/Momoka`，分支 `codex/dual-dispatch-26`。起点 `99975d97`，快进至 `e9ac8ae3` 后提交 `4fdb992b`。按用户要求将分支截至 `931d9a4d` 的两项提交合入本地 `master`（合入前为 `b9c8377e`），未推送。仅改开发探针和配套验证，不发布产品、不改快捷方式，未跑真实登录、播放、服务器写入或全量探针。
+- [门禁用法](docs/开发与验证.md#探针门禁按改动面交付前)覆盖自动拆分和连续接单。主屏持有桌面锁，同树、同程序路径和构建、同日志根的副屏请求可单独返回。自动组合的副屏先退出也能再接单。显式 `-DualScreen` 固定配对，逐项主屏实拍用 `-SingleScreen`。不同工作树、不同构建及独占检查仍排队，一次实测首窗等了 242066 ms。副屏不激活、不用系统指针，只提供渲染或状态证据。
+- 分支树 SDK 10.0.400 执行 `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 和四项测试项目的 Release 构建均为 0 警告、0 错误。逐个 `dotnet run --project tests/Momoka.<项目名> -c Release --no-build`，ProbeFinalizationTests 149/149（含主窗在许可前后关闭），PageContractTests 671/671，Tests 附 `-- --group StartupArgsTests ProbeEvidenceTests` 52/52，ArchitectureTests 传分支树 Shell DLL 17/17。证据在 `artifacts/dual-dispatch-26/dispatch26/newbuild6.log`、四份 `*Tests6.log`。
+- 两版 PowerShell（5.1、7）运行 `tools/probe-gate.ps1 -Mode selftest` 各 97 条路径及 `tools/test-probe-queue.ps1` 通过，含最多让行两次、同批共享、取消、拒接退回、回执丢失不重跑、跨树隔离和两端提示。精简件 `tools/test-probe-isolation.ps1` 及 `-SkipBuild` 复核均 15/15。日志见 `artifacts/dual-dispatch-26/dispatch26/` 的 `gate*-8.log`、`queue*-8.log`、`isolation6.log`。全方案格式工具加载未构建的专项提取器时有诊断，改按受影响的四项目核验 Release 空白，10 份 C# 文件通过，见 `format-verified.log`。文档、规则、命令、差异和 215 份证据的凭据模式检查见 `quality-8.log`、`evidence-check.log`。
+- 扩展桌面主屏 2560×1392、副屏 1080×1872，分支树 `src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe` 作 `-Exe`，均加 `-WaitSeconds 1800`。用 `tools/test-probe-dispatch.ps1` 的 `-Before` 和默认模式分别提交 accounts、plex-state、jellyfin-latest。构建摘要前缀 `A373A1E1`，两组成功对照各 8/8，总耗时含排队，单屏 97980、111515 ms，双屏 57931、61491 ms。均值缩短 43.0%。主屏保留 33 张实拍，副屏 20+4 张渲染图。另加 `-SplitFirst` 两轮均 8/8，Jellyfin 在主屏退出前返回。同用 `-Before` 与 `-SplitFirst` 已验证拒绝。原始回执、排队耗时及失败记录索引见 `artifacts/dual-dispatch-26/dispatch26/comparison.md`。
+- `tools/test-dual-screen.ps1` 固定配对 2/2，重叠 4276 ms。`tools/probe-gate.ps1 -CopyScreenshots` 加 `-Section fnnas-menu,person-layout,search-state,shaders` 自动拆分 1+9 项，加 `-Section calendar,plex-menu,jellyfin-card-menu,svp,jellyfin-latest` 自动拆分 5+1 项，均通过。见 `artifacts/dual-dispatch-26/dispatch26/fixed6-repeat.log`、`split6.log`、`menus6.log`。
+- 原基线页面契约 3 项失败，快进后全部通过。早期账号菜单卸载、滚动页眉刷新、Plex 菜单尺寸、实拍被遮挡，以及最终构建固定配对 Plex 和三窗口账号各一次主窗位置偏移均留存。按原条件复测通过，未降低断言，失败轮不计入提速。最后两处失败分别在 `artifacts/dual-dispatch-26/probes/dual-test-977bffc3c5144cc38fd5a53802b7ed84`、`artifacts/dual-dispatch-26/probes/dispatch-after-57e607fce7e44c12bca1ffc6a85905c6`，重跑对应 `dual-test-2b9e9e6fa19446f7b22f5ee08b00beb4`、`dispatch-after-327f2c3fa9b743c690ecf83b907e1e92`。
+
+# 2026-12-26 设置、媒体卡菜单与 MoviePilot 搜索重构（第 324 批）
+
+- 来源树 `748d/Momoka`，分支 `codex/strict-settings-748d`，起点 `c75bbb25`。合并提交 `97f254bf` 以本地 `master` 的 `e9ac8ae3` 为第一父提交。按用户要求直接合入本地，未生成桌面预览、未刷新快捷方式、未推送、未销账。
+- `17de4cb4` 承接设置草稿，自检和偏好导入共用一次解析和严格校验，坏档不写盘，普通启动保留恢复路径。`bd00ec0a` 在四端菜单分派前统一计算 MoviePilot 与 AniBT 分组，保留来源优先级和权限限制。`71a2c5d1` 统一关键词、精确资源、详情和字幕的请求构造，首轮按场景回退，续页、拒绝、过期和取消不改走普通接口。
+- 在 `482cbae4` 用匿名夹具复现原有三项失败（`merge/base-tests.log`）。独立提交 `971c601b` 验证 Emby 按来源批量补读缺失分区并隔离同编号库，`3e63ac3d` 验证 Jellyfin 10.10.7 和 12.2.0 的预告字段，`35196a6c` 消除飞牛两处固定圆角。合并时保留第 323 批逐集权限断言及整面遮罩，内层确认卡沿用 `EgPanelSurfaceStyle`。库文件操作从行菜单检查文件名，取消后保持零写入。
+- 本轮证据归档主树 `artifacts/architecture-748d/`。分支定向结果在 `branch/`。最终整合树 `748d/Momoka-integrate` 的测试、Shell Release x64 编译均为 0 警告 0 错误。等共享自检锁释放后，`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore` 通过 6405/6405，零跳过（`final/full-main.log`）。`tools/run-regressions.ps1 -Suite` 的 10 套专项全部通过，清单见 `final/suites/summary.json`。改动文件的格式通过，按本机缓存的 jscpd 5.4.2 扫描并由仓库脚本核对重复率 0.20%（35 段）。
+- `tools/probe-gate.ps1 -Section` 使用本树同一份 Release x64 带探针程序在主屏实跑。合跑遇到焦点、窗口遮挡、悬停与窄窗状态干扰，原始记录见 `final/probe/`、`final/probe-serial/` 和 `final/plex-alone/`。分区串行复验通过，`final/cards-idle/` 3/3、`final/plex-idle/` 1/1、`final/resources-alone/` 8/8。已核对 `cards-idle/screens/logs/` 下 `poster-fnnas-folder-file-confirm.png` 和 `fnnas-menu-manage-episodes-confirm-screen.png`。全程使用匿名数据，未连接真实服务。
+- 旧候选 `748d/Momoka-check`（`52095ad5`）和 `748d/Momoka-contract`（`450ede5b`）有未合入的独有提交，按规则保留待清理。第 323 批已修正滚轮坐标格式并移除孤立的音乐检查。本次未纳入旧候选的滚轮测试改写和未完成的音乐探针草稿。旧探针因指针保护中止，记录及草稿在 `obsolete/`，不计入本轮验证。
+
+# 2026-12-26 模板晚到图片与各页动效收尾（第 322 批）
+
+- 来源树 `99ad/Momoka`，分支 `codex/momoka-motion-polish`，基线 `ced2bb62`，代码 `55495a70`，同步主线 `89b3763a`，合并 `299e5733`。完成第 318 批留在开发树的未合入部分，未推送、未销账。
+- 模板晚到图片由 `ArtworkArrival` 附加到图片或独立画刷层，`ArtworkScroll` 按各级滚动面收尾正在淡入的图；上树已有图、近期滚动、父级入场和关闭动画时直接显示，卸载或取消附加属性时释放订阅。订阅日历只对视口内异步返回的海报启用。
+- 音乐整页退场先交还命中、焦点和进度拖动再退场；播放器窗口进退与最后一帧共用 `PlayerPoseDriver` 时钟；进度与热门评分停下 350ms 才应用；详情音轨字幕并排按本次测量分配宽度；媒体库视图切换与分页按 `ViewSwitchAnchor` 定位首项并保留焦点。
+- 分支验证：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，3 项为 master 既有红（飞牛两个确认面板固定圆角、媒体库 Subviews、Jellyfin 预告字段）；`tools/run-regressions.ps1 -All` 80 套中 79 套通过，外部 DOM 按离线规则记 deferred；架构 17/17；空白格式经 `dotnet format` 修正后 `--verify-no-changes` 通过；`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check` 通过。分支证据归档主树 `artifacts/motion-99ad/branch/`。
+- 合并后主树复验：Release x64 全方案构建 0 警告 0 错误；主测试在无并发探针和自检占用时重跑，6275 项 6272 通过，失败仍为上述 3 项既有红。中途两次重跑分别遇到其他会话的自检锁与循环端口占用，按规则等待后复跑，冲突结果不计。合并树除 `PROGRESS.md` 外与已验代码一致，专项与格式结论沿用分支结果，日志在 `artifacts/motion-99ad/merge/`。来源工作树与临时分支已按 `tools/remove-worktree.ps1` 清理，分支快捷方式原本不存在。
+
+# 2026-12-26 海报「更多」菜单与四端弹窗表单样式统一（第 323 批）
+
+- 用户令「`codex/poster-dialog-styles-71d7` 把这个分支把未提交的做完，然后合并到主树」。工作树 `C:/Users/89400/.codex/worktrees/71d7-7304/Momoka`，分支 `codex/poster-dialog-styles-71d7`，基线 `3bcb4820`。收尾前有 208 个文件未提交，均属同一批弹窗样式改造。产品提交 `7b719365`，先后同步本地 master 合并 `35413ff2`、`fe329493`，合并后资源卡探针修正 `1a8cf044`，合并冲突修正 `d3af7f59`，未推送。原登记的 322 与主树第 322 批重号，改为 323。见[待交付批次](docs/待交付批次.md)。
+- 新增 `Theme/DialogControls.xaml` 和 `Views/DialogControls.cs`：输入、日期时间、列表行、就地确认、菜单行与滚动安全带由 XAML 弹窗和代码构造弹窗共用，两处字幕保存目录合并为 `MoviePilotSubtitlePathDialog`。新增 `DialogBounds` 与 `EgPosterDialogStyle`，让 30 个 XAML 弹窗、11 处代码入口和媒体库确认按宿主标题栏留白，短窗限高且保持居中。
+- 调色板与 `InputControlTheme` 补齐弹窗选区、危险链接、信息与危险小字、资源标签和危险按钮字色，深浅与高对比度分别取值。飞牛库封面与剧集管理改用共用筛选项的单选页签，剧集组按卡宽翻页；`LibraryViewFocus` 防止显示设置换模板时旧容器抢焦点。新增[海报更多弹窗盘点](docs/海报更多弹窗盘点.md)。
+- 第二次同步主树时保留第 322 批的入场动效与详情布局：4 个就地确认面补回 `VisibilityReveal`，飞牛库文件进度条接共享进度样式，订阅货架内宽检查迁入 `SubscriptionShelfProbeEvidence` 后由页面契约改指新位置。第 322 批遗漏的 `ShellNavigationProbe.MusicSeek.cs` 源文件在主树不存在，其孤立专项与排除项一并移除，待来源批次补回文件时恢复。
+- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。第一次同步后主测试 6385/6385，资源卡专项修正后 407/407。第二次同步后主测试除 `SelfCheckTests`、`SelfCheckOutputIsolationTests` 两组外 6369/6369，自检两组在其他会话探针空闲后单独 21/21（探针占用自检互斥锁时曾整组失败，未改代码即恢复）；`Momoka.PageContractTests` 修正后 671/671，其余 13 套受影响专项全过；收尾代码 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/`，补跑日志另见 `regressions-final/`。
+- 仅合并不触发全量验证、探针与发布。所述弹窗未在实窗、深浅／高对比度、窄窗、真实服务或播放中复验，留待统一交付。分支工作树没有桌面快捷方式；快进合入 master 后已按[协作与文档](docs/rules/协作与文档.md#git-与协作)用 `tools/remove-worktree.ps1` 删除工作树与本地分支，证据已归档主树 `artifacts/poster-dialog-71d7/`。
+
 # 2026-12-26 双屏并行开发探针
 
 - 来源为 `codex/dual-probe-2277`（工作树 `dual2277/Momoka`）。日常双屏检查由 `tools/probe-gate.ps1 -DualScreen` 一次排队，主屏负责系统输入和实拍，父进程核实同构建的副屏进程后才允许开窗，共用一次桌面独占。副屏限匿名渲染，窗口调整和取图时复核不抢前台、不挡主屏。缺少第二块屏幕、分区不支持、跨屏遮挡或无重叠都报失败。保留单屏入口，双屏回执不能用作单屏基线。

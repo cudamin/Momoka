@@ -28,6 +28,7 @@ public sealed partial class DetailPage
     private bool _headerActive;
     private bool _headerShown;
     private bool _headerQueued;
+    private bool _headerDirty;
     private bool _headerCompact;
     private bool _headerMotionPrimed;
     private int _headerLifetime;
@@ -91,22 +92,27 @@ public sealed partial class DetailPage
 
     private void QueueStickyHeader()
     {
-        if (!_headerActive || _headerQueued) return;
+        if (!_headerActive) return;
+        _headerDirty = true;
+        if (_headerQueued) return;
         _headerQueued = true;
         var lifetime = _headerLifetime;
         if (!DispatcherQueue.TryEnqueue(() =>
         {
             if (!_headerActive || lifetime != _headerLifetime) return;
             _headerQueued = false;
-            UpdateStickyHeader();
+            // 滚动可能已同步算过这一轮的布局。之后若又有布局或命令变化，仍要重新测量。
+            if (_headerDirty) UpdateStickyHeader();
         })) _headerQueued = false;
     }
 
-    private Button HeaderAnchor => ViewModel.IsCompact ? CompactPlayButton : ColumnPlayButton;
+    // 布局紧凑只改变排版，现行商店和单集详情的播放入口都是同一个可见按钮。
+    private Button HeaderAnchor => ColumnPlayButton;
 
     private void UpdateStickyHeader()
     {
         if (!_headerActive) return;
+        _headerDirty = false;
         if (HeaderPlayLayoutChanged()) SettleHeaderPlayPosition();
         UpdateHeaderSize();
         var anchor = HeaderAnchor;
@@ -164,7 +170,8 @@ public sealed partial class DetailPage
         var margin = new Thickness(inset, 12, inset, 0);
         if (StickyHeader.Margin != margin) StickyHeader.Margin = margin;
         // 属性通知与x:Bind的回填顺序不固定；每次最终布局后重算，窄窗不会被晚到的封面挤掉片名。
-        StickyPoster.Visibility = compact ? Visibility.Collapsed : HeaderPosterVisibility(ViewModel.StillImage);
+        var visibility = compact ? Visibility.Collapsed : HeaderPosterVisibility(ViewModel.StillImage);
+        if (StickyPoster.Visibility != visibility) StickyPoster.Visibility = visibility;
     }
 
     private void ShowStickyHeader()

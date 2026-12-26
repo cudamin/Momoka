@@ -42,6 +42,37 @@ internal static class DetailTrailerMenuTests
             var trailers = Source("Views/DetailPage.Trailers.cs");
             Assert.DoesNotContain("OnTrailersClick", trailers);
             Assert.Contains("internal async Task ShowTrailersAsync(Button anchor)", trailers);
+            Assert.Contains("EgPanelMenuPresenterStyle", trailers);
+            Assert.Contains("DialogControls.MenuItem(", trailers);
+            foreach (var code in new[] { trailers, Source("Views/MoviePilotSubscriptionPage.Trailer.cs") })
+            {
+                Assert.Contains("menu.ShowAtMenuAnchor(anchor);", code);
+                Assert.DoesNotContain("menu.ShowAt(anchor);", code);
+            }
+            var probe = Source("ShellNavigationProbe.Trailers.cs");
+            Assert.Contains("page.ViewModel.StoreMode && page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed", probe);
+            Assert.Contains("movie.Type = EmbyItemType.Video", probe);
+            Assert.Contains("new ButtonAutomationPeer(more)", probe);
+            Assert.Contains("RequirePosterMenu(inFrame: true);", probe);
+            Assert.Contains("new[] { 1280, 760 }", probe);
+        });
+
+        Test("预告菜单拍屏前后都核对同一个已展开浮层，关闭后必须拒绝取证", () =>
+        {
+            var probe = Source("ShellNavigationProbe.Trailers.cs");
+            Assert.True(probe.IndexOf("_window.TopMost = true;", StringComparison.Ordinal) < probe.IndexOf("await MoreRowsAsync", StringComparison.Ordinal));
+            Assert.Contains("_window.TopMost = topMost;", probe.Split("finally")[1]);
+            Assert.Contains("await SaveTrailerMenuAsync(menu,", probe);
+            Assert.Contains("await SaveTrailerMenuAsync(failed,", probe);
+            var capture = probe.Split("private async Task SaveTrailerMenuAsync")[1].Split("private void RequireTrailerMenu")[0];
+            var pair = capture.Split("await SaveProbeScreenAsync(name, OpenMenuPopup());");
+            Assert.Equal(2, pair.Length);
+            foreach (var side in pair) Assert.Contains("RequireTrailerMenu(menu);", side);
+            Assert.Contains("menu.IsOpen && OpenMenuPopups().Length == 1", probe);
+            Assert.Contains("menu.Items.OfType<MenuFlyoutItem>().All(PanelVisible)", probe);
+            Assert.Contains("try { RequireTrailerMenu(stale); }", probe);
+            Assert.Contains("!menu.IsOpen && OpenMenuPopups().Length == 0", probe);
+            Assert.Contains("await HideTrailerMenuAsync(recovered);", probe);
         });
     }
 

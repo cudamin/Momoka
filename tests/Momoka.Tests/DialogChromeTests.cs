@@ -9,6 +9,7 @@ internal static class DialogChromeTests
 {
     private const string SurfaceStyle = "EgDialogSurfaceStyle";
     private const string LibraryStyle = "EgLibraryDialogSurfaceStyle";
+    private const string PosterStyle = "EgPosterDialogStyle";
     private const string OutsideClickProperty = "local:DialogDismiss.ClosesOnOutsideClick";
     private const string FooterGeometryProperty = "local:DialogFooter.KeepsSharedGeometry";
     private static readonly Dictionary<string, string> SurfaceSetters = new(StringComparer.Ordinal)
@@ -118,7 +119,7 @@ internal static class DialogChromeTests
 
             foreach (var (key, expected) in new[]
             {
-                ("ContentDialogPadding", "24"), ("ContentDialogTitleMargin", "0,0,0,12"),
+                ("EgPanelPadding", "24"), ("ContentDialogTitleMargin", "0,0,0,12"),
                 ("ContentDialogCommandSpaceMargin", "0,24,0,0")
             })
             {
@@ -127,6 +128,9 @@ internal static class DialogChromeTests
                 Assert.Equal(expected, resource.Value, key);
             }
             var order = style.Document!.Root!.Elements().ToArray();
+            var padding = order.Single(element => element.Attribute(Xaml + "Key")?.Value == "ContentDialogPadding");
+            Assert.Equal("StaticResource", padding.Name.LocalName);
+            Assert.Equal("EgPanelPadding", (string?)padding.Attribute("ResourceKey"));
             foreach (var key in new[] { "EgDialogPrimaryButtonStyle", "EgDialogSecondaryButtonStyle", "EgCardBorderThickness", "EgCardCornerRadius" })
                 Assert.True(Array.IndexOf(order, order.Single(element => element.Attribute(Xaml + "Key")?.Value == key))
                     < Array.IndexOf(order, style), key + " 必须在引用它的共享表面之前声明");
@@ -156,7 +160,21 @@ internal static class DialogChromeTests
                 var view = XDocument.Load(Path.Combine(views, file));
                 var button = view.Descendants().Single(element => element.Name.LocalName == "Button"
                     && element.Attribute(Xaml + "Name")?.Value == buttonName);
-                Assert.Equal("{ThemeResource ControlCornerRadius}", button.Attribute("CornerRadius")?.Value, file + "/" + buttonName);
+                var role = buttonName switch
+                {
+                    "DismissReorganize" or "HeaderCloseButton" => "EgPanelCloseButtonStyle",
+                    "SearchButton" or "ApplyEntryButton" => "EgDialogPrimaryButtonStyle",
+                    _ => "EgDialogSecondaryButtonStyle"
+                };
+                Assert.Equal("{StaticResource " + role + "}", (string?)button.Attribute("Style"), file + "/" + buttonName);
+                Assert.True(button.Attribute("CornerRadius") is null);
+                var setters = Setters(styles.Descendants().Single(e => (string?)e.Attribute(Xaml + "Key") == role));
+                if (role == "EgPanelCloseButtonStyle")
+                {
+                    Assert.Equal("{StaticResource EgSpace2XL}", setters["Height"]);
+                    Assert.Equal(setters["Height"], setters["Width"]);
+                }
+                else Assert.Equal("{ThemeResource ControlCornerRadius}", setters["CornerRadius"]);
             }
 
             var cover = XDocument.Load(Path.Combine(views, "CoverDialog.xaml"));
@@ -169,7 +187,12 @@ internal static class DialogChromeTests
             var dateInputs = editor.Descendants().Where(element => element.Name.LocalName is "CalendarDatePicker" or "TimePicker").ToArray();
             Assert.Equal(3, dateInputs.Length);
             foreach (var input in dateInputs)
-                Assert.Equal("{StaticResource EgSearchCornerRadius}", input.Attribute("CornerRadius")?.Value);
+            {
+                Assert.True(input.Attribute("CornerRadius") is null);
+                var key = "EgPanel" + input.Name.LocalName + "Style";
+                var shared = styles.Descendants().Single(e => (string?)e.Attribute(Xaml + "Key") == key);
+                Assert.Equal("{StaticResource EgSearchCornerRadius}", Setters(shared)["CornerRadius"]);
+            }
         });
 
         Test("菜单与浮出层：深浅字典都是实心面色和主题边线，弹窗不再上亚克力", () =>
@@ -194,7 +217,7 @@ internal static class DialogChromeTests
                 "高对比度里还留着一张弹窗玻璃");
         });
 
-        Test("弹窗表面：库样式保留兼容键，所有派生类型沿完整继承链接入共同表面", () =>
+        Test("弹窗表面：海报菜单子窗避让标题栏，所有派生类型沿完整继承链接入共同表面", () =>
         {
             var styles = Styles();
             var byKey = styles.Where(element => element.Attribute(Xaml + "Key") is not null)
@@ -202,6 +225,11 @@ internal static class DialogChromeTests
             var library = byKey[LibraryStyle];
             Assert.Equal("{StaticResource " + SurfaceStyle + "}", library.Attribute("BasedOn")?.Value);
             Assert.Equal(0, Setters(library).Count, "兼容键不得留下独立表面覆盖");
+            var poster = byKey[PosterStyle];
+            Assert.Equal("{StaticResource " + SurfaceStyle + "}", poster.Attribute("BasedOn")?.Value);
+            Assert.Equal(1, Setters(poster).Count, "海报弹窗只增加标题栏避让，禁止独立表面覆盖");
+            Assert.Equal("{StaticResource EgSpaceM}", Setters(poster)["local:DialogBounds.TitleBarGap"]);
+            Assert.False(Setters(byKey[SurfaceStyle]).ContainsKey("local:DialogBounds.TitleBarGap"));
             var rooted = styles.Where(element => element.Attribute(Xaml + "Key") is null)
                 .ToDictionary(element => element.Attribute("TargetType")?.Value ?? "", element => element);
             Assert.True(CarriesSurface(rooted["ContentDialog"], byKey), "普通动态弹窗没有完整继承共同表面");
@@ -211,7 +239,35 @@ internal static class DialogChromeTests
             {
                 Assert.True(rooted.TryGetValue("local:" + type, out var style), type + " 缺少精确类型的隐式样式");
                 Assert.True(CarriesSurface(style!, byKey), type + " 的表面或按钮样式偏离共享继承链");
+                var target = type is "NotificationEditDialog" or "NotificationServicePicker" ? SurfaceStyle : PosterStyle;
+                Assert.Equal("{StaticResource " + target + "}", style!.Attribute("BasedOn")?.Value, type);
             }
+        });
+
+        Test("海报弹窗：动态入口按范围避让标题栏，播放与账户确认不随同改动", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            string Read(string file) => File.ReadAllText(Path.Combine(views, file + ".cs"));
+            foreach (var file in new[] { "FnNasAdminDialogs", "ItemCommands.FnNas", "JellyfinMediaInfoDialog", "LibraryBatchDialogs",
+                "MoviePilotSearchDiagnosticsDialog", "MoviePilotSubscriptionActions", "MoviePilotSubscriptionEditor.xaml",
+                "MoviePilotSubtitlePathDialog", "PlexMenuDialogs", "YouTubePlayerDialog" })
+            {
+                var source = Read(file);
+                Assert.Equal(file == "PlexMenuDialogs" ? 2 : 1, Regex.Matches(source, PosterStyle).Count, file);
+            }
+            foreach (var file in new[] { "MediaInfoDialog", "PlayerPage.Queue", "PlayerPage.QueueManagement", "ShellPage.PlayerDialogs", "YouTubeLoginDialog" })
+                Assert.DoesNotContain(PosterStyle, Read(file));
+            foreach (var file in new[] { "LibraryPage", "MoviePilotSubscriptionPage", "MoviePilotSubscriptionPosterWallView",
+                "MoviePilotSubscriptionsPage", "MoviePilotSubscriptionsView", "MoviePilotSubscriptionWallView" })
+                Assert.Contains("ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(", Read(file + ".xaml"));
+            Assert.Contains(PosterStyle, Read("ConfirmDialog"));
+            var host = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Windowing", "HostWindow.DialogFront.cs"));
+            foreach (var selector in new[] { "host.UsesCustomTitleBar", "!host.BrowseTitleBarHidden", "!host.PlaybackTitleBar",
+                "!host.PlayerLayer", "!host.Fullscreen", "ReferenceEquals(host.Content?.XamlRoot, root)", "return TitleBarHeight;" })
+                Assert.Contains(selector, host);
+            Assert.Contains("DialogBounds.Insets(", Read("MoviePilotSearchDialog.xaml"));
+            Assert.Contains("margin.Top - margin.Bottom", Read("CoverDialog.xaml"));
+            foreach (var token in new[] { "EgSpaceL", "EgSpaceS" }) Assert.Contains(token, Read("YouTubePlayerDialog"));
         });
 
         Test("弹窗表面：深浅和高对比正文、底栏、文字与边线采用共同主题角色", () =>
@@ -260,35 +316,93 @@ internal static class DialogChromeTests
 
         Test("媒体库弹窗：筛选和库设置使用共同正文与圆角刻度", () =>
         {
+            var panel = Styles().Single(style => style.Attribute(Xaml + "Key")?.Value == "EgLibraryPanelSurfaceStyle");
+            Assert.Equal("{StaticResource EgPanelSurfaceStyle}", panel.Attribute("BasedOn")?.Value);
+            Assert.Equal("{ThemeResource EgBorderBrush}", Setters(panel)["BorderBrush"]);
+            var frame = Setters(Styles().Single(style => style.Attribute(Xaml + "Key")?.Value == "EgPanelSurfaceStyle"));
+            Assert.Equal("{ThemeResource EgSurfaceBrush}", frame["Background"]);
+            Assert.Equal("{StaticResource EgCardBorderThickness}", frame["BorderThickness"]);
+            Assert.Equal("{StaticResource EgCardCornerRadius}", frame["CornerRadius"]);
             foreach (var file in new[] { "FilterPanel.xaml", "LibrarySettingsPanel.xaml" })
             {
                 var surface = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", file)).Descendants()
                     .Single(element => element.Attribute(Xaml + "Name")?.Value == "LibraryDialogSurface");
-                Assert.Equal("{ThemeResource EgSurfaceBrush}", surface.Attribute("Background")?.Value);
-                Assert.Equal("{StaticResource EgCardCornerRadius}", surface.Attribute("CornerRadius")?.Value);
+                Assert.Equal("{StaticResource EgLibraryPanelSurfaceStyle}", surface.Attribute("Style")?.Value);
+                Assert.False(surface.Attributes().Any(a => a.Name.LocalName is "Background" or "CornerRadius" or "BorderThickness" or "BorderBrush"));
             }
+        });
+
+        Test("元数据链接与图标同高同宽，飞牛和 Emby 字幕删除面复用确认卡片，时间选择器只画一层底", () =>
+        {
+            var styles = Styles().Where(style => style.Attribute(Xaml + "Key") is not null)
+                .ToDictionary(style => style.Attribute(Xaml + "Key")!.Value, Setters);
+            var folder = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            foreach (var key in new[] { "Width", "Height", "Padding", "CornerRadius", "HorizontalContentAlignment", "VerticalContentAlignment" })
+                Assert.Equal(styles["EgPanelIconButtonStyle"][key], styles["EgPanelIconLinkStyle"][key]);
+            Assert.Contains("EgPanelIconLinkStyle", File.ReadAllText(Path.Combine(folder, "EmbyMetadataDialog.xaml.cs")));
+            foreach (var (name, part) in new[] { ("FnNasSubtitleDialog.xaml", "DeleteConfirmation"),
+                ("SubtitleDialog.xaml", "DeleteConfirmation"), ("MoviePilotReorganizeDialog.xaml", "ConfirmationPanel") })
+            {
+                var card = XDocument.Load(Path.Combine(folder, name)).Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == part);
+                Assert.Equal("{StaticResource EgPanelConfirmationStyle}", (string?)card.Attribute("Style"));
+                foreach (var key in new[] { "BorderBrush", "BorderThickness", "Background", "CornerRadius", "Padding" })
+                    Assert.True(styles["EgPanelConfirmationStyle"].ContainsKey(key) && card.Attribute(key) is null, name + key);
+            }
+            var controls = File.ReadAllText(Path.Combine(folder, "DialogControls.cs"));
+            Assert.Contains("VisualTreeHelper.GetParent(face)", controls);
+            Assert.Contains(".Background = null", controls);
+            var probe = File.ReadAllText(Path.Combine(folder, "..", "ShellNavigationProbe.DialogControls.cs"));
+            Assert.Contains("VisualTreeHelper.GetParent(presenter)", probe);
+            Assert.Contains("EgPanelConfirmationStyle", probe);
         });
 
         Test("Emby元数据图标按钮：锁定和日期小格不继承文字按钮内边距", () =>
         {
             var folder = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
-            var count = 0;
+            var roles = new List<string>();
             foreach (var file in new[] { "EmbyMetadataDialog.xaml", "MetadataListEditor.xaml" })
             {
                 var buttons = XDocument.Load(Path.Combine(folder, file)).Descendants()
                     .Where(element => element.Name.LocalName is "ToggleButton" or "Button"
-                        && element.Attribute("Width")?.Value == "36").ToArray();
+                        && element.Attribute("Style")?.Value is "{StaticResource EgPanelLockStyle}" or "{StaticResource EgPanelIconButtonStyle}").ToArray();
                 foreach (var button in buttons)
                 {
-                    Assert.Equal("0", button.Attribute("Padding")?.Value, "小图标按钮不能用文字按钮的11 DIP内边距");
-                    Assert.Equal("32", button.Attribute("Height")?.Value, "去掉文字内边距后仍须保持正常按钮高度");
-                    Assert.Equal("Center", button.Attribute("HorizontalContentAlignment")?.Value);
-                    Assert.Equal("Center", button.Attribute("VerticalContentAlignment")?.Value);
+                    var role = button.Name.LocalName == "Button" ? "EgPanelIconButtonStyle" : "EgPanelLockStyle";
+                    Assert.Equal("{StaticResource " + role + "}", (string?)button.Attribute("Style"));
+                    foreach (var key in new[] { "Padding", "Width", "Height", "CornerRadius" })
+                        Assert.True(button.Attribute(key) is null, file + "/" + key);
+                    var props = Setters(Styles().Single(style => (string?)style.Attribute(Xaml + "Key") == role));
+                    Assert.Equal("0", props["Padding"]);
+                    Assert.Equal("{StaticResource EgSpace2XL}", props["Width"]);
+                    Assert.Equal("{StaticResource EgPickerRowHeight}", props["Height"]);
+                    Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", props["CornerRadius"]);
+                    Assert.Equal("Center", props["HorizontalContentAlignment"]);
+                    Assert.Equal("Center", props["VerticalContentAlignment"]);
                     Assert.True(button.Elements().Any(element => element.Name.LocalName == "FontIcon"));
-                    count++;
+                    roles.Add(button.Attribute(Xaml + "Name")!.Value);
                 }
             }
-            Assert.Equal(9, count, "七个字段锁、列表锁和加入日期按钮应全部覆盖");
+            var expected = new[] { "NameLock", "SortNameLock", "CommunityRatingLock", "OverviewLock", "OfficialRatingLock",
+                "OriginalTitleLock", "CriticRatingLock", "LockToggle", "PickCreatedDateButton", "EditEntry", "RemoveEntry" };
+            Assert.True(expected.Order().SequenceEqual(roles.Order()), "七个字段锁、列表锁、加入日期、编辑和移除按钮均须覆盖");
+        });
+
+        Test("元数据仅在用户操作字段或列表锁时回弹，最后一条移除后显示空态", () =>
+        {
+            var folder = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var editor = XDocument.Load(Path.Combine(folder, "EmbyMetadataDialog.xaml"));
+            var locks = editor.Descendants().Where(e => e.Name.LocalName == "ToggleButton").ToArray();
+            Assert.Equal(7, locks.Length);
+            Assert.Equal(4, editor.Descendants().Count(e => e.Name.LocalName == "MetadataListEditor"));
+            var lists = XDocument.Load(Path.Combine(folder, "MetadataListEditor.xaml"));
+            var empty = lists.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "EmptyText");
+            Assert.Equal("True", empty.Attribute(XName.Get("VisibilityReveal.IsEnabled", "using:Momoka.Shell.Views"))?.Value);
+            foreach (var (file, button) in new[] { ("EmbyMetadataDialog", "toggle"), ("MetadataListEditor", "LockToggle") })
+            {
+                var code = File.ReadAllText(Path.Combine(folder, file + ".xaml.cs"));
+                Assert.Contains(button + ".Click += GlyphPulse.OnIconClick;", code);
+                Assert.False(code.Contains("GlyphPulse.Play(", StringComparison.Ordinal));
+            }
         });
 
         Test("媒体库弹窗：编辑子浮层使用共同正文面色与圆角", () =>
@@ -337,18 +451,68 @@ internal static class DialogChromeTests
             var setters = Setters(secondary);
             Assert.Equal("{ThemeResource ControlCornerRadius}", setters.GetValueOrDefault("CornerRadius"));
 
-            // 同高同内边距：两条样式各写一次 32 高与常规内边距（EgPrimaryButtonStyle 的 44 胶囊尺寸被盖掉），
-            // 以后谁单独调一处，三颗又会长短不一。
-            Assert.Equal("32", setters.GetValueOrDefault("MinHeight"), "次键不是系统弹窗的 32 高");
-            Assert.Equal("32", primarySetters.GetValueOrDefault("MinHeight"), "主键不是系统弹窗的 32 高");
-            Assert.Equal("11,5,11,6", setters.GetValueOrDefault("Padding"), "次键内边距不是常规值");
+            var resources = primary.Document!.Root!.Elements();
+            Assert.Equal("32", resources.Single(e => (string?)e.Attribute(Xaml + "Key") == "EgPickerRowHeight").Value);
+            Assert.Equal("11,5,11,6", resources.Single(e => (string?)e.Attribute(Xaml + "Key") == "EgDialogButtonPadding").Value);
+            Assert.Equal("{StaticResource EgPickerRowHeight}", setters["MinHeight"]);
+            Assert.Equal(setters["MinHeight"], primarySetters["MinHeight"]);
+            Assert.Equal("{StaticResource EgDialogButtonPadding}", setters["Padding"]);
             Assert.Equal(primarySetters.GetValueOrDefault("Padding"), setters.GetValueOrDefault("Padding"), "主次键内边距不一致");
 
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionEditor.xaml.cs"));
-            Assert.Contains("""["EgDialogSecondaryButtonStyle"]""", source);
-            Assert.Contains("""BasedOn = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"]""", source,
-                "取消订阅没有和关闭共用同一份几何");
+            Assert.Contains("""dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"]""", source);
             Assert.False(source.Contains("\"EgPrimaryButtonStyle\"", StringComparison.Ordinal), "编辑订阅的主键又接回胶囊");
+        });
+
+        foreach (var (key, parent, brush) in new[] { ("EgDialogDangerButtonStyle", "EgDialogSecondaryButtonStyle", "EgPanelDangerActionTextBrush"),
+            ("EgPanelDangerLinkStyle", "EgPanelLinkButtonStyle", "EgPanelDangerTextBrush") })
+            Test($"{key} 只改前景，危险色写入背景或描边时拒绝", () =>
+            {
+                var style = Styles().Single(e => (string?)e.Attribute(Xaml + "Key") == key);
+                CheckDanger(style);
+                foreach (var property in new[] { "Background", "BorderBrush" })
+                {
+                    var broken = new XElement(style);
+                    broken.Elements().Single().SetAttributeValue("Property", property);
+                    Assert.Throws<AssertionException>(() => CheckDanger(broken), property);
+                }
+
+                var old = new XElement(style);
+                old.Elements().Single().SetAttributeValue("Value", "{ThemeResource EgDangerBrush}");
+                Assert.Throws<AssertionException>(() => CheckDanger(old), key);
+
+                void CheckDanger(XElement danger)
+                {
+                    Assert.Equal("Button", (string?)danger.Attribute("TargetType"));
+                    Assert.Equal("{StaticResource " + parent + "}", (string?)danger.Attribute("BasedOn"));
+                    var setters = Setters(danger);
+                    Assert.Equal(1, setters.Count, key);
+                    Assert.Equal("{ThemeResource " + brush + "}", setters.GetValueOrDefault("Foreground"), key);
+                }
+            });
+
+        Test("移除确认、字幕删除与清除筛选使用对应的危险操作样式，不覆盖前景", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            foreach (var (view, handler) in new[] { ("FnNasLibraryFilesDialog", "OnConfirmDelete"),
+                ("FnNasManageEpisodesDialog", "OnConfirmDelete"), ("FnNasSubtitleDialog", "OnConfirmDelete"),
+                ("SubtitleDialog", "OnConfirmDelete"), ("MoviePilotSubscriptionEditor", "OnConfirmRemove") })
+            {
+                var dialog = XElement.Load(Path.Combine(views, view + ".xaml"));
+                CheckButton(dialog.Descendants().Single(e => (string?)e.Attribute("Click") == handler), "EgDialogDangerButtonStyle");
+            }
+            var filter = XElement.Load(Path.Combine(views, "MoviePilotResourceFilterDialog.xaml"));
+            foreach (var name in new[] { "ClearGroup", "ResetAdvancedFilters" })
+                CheckButton(filter.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == name), "EgPanelDangerLinkStyle");
+            Assert.Contains("""PrimaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"]""",
+                File.ReadAllText(Path.Combine(views, "ItemCommands.FnNas.cs")));
+
+            static void CheckButton(XElement button, string key)
+            {
+                Assert.Equal("Button", button.Name.LocalName);
+                Assert.Equal("{StaticResource " + key + "}", (string?)button.Attribute("Style"));
+                Assert.Null(button.Attribute("Foreground"));
+            }
         });
 
         Test("识别弹窗：底栏只有系统那几颗、填条件那一段只有「搜索」和「关闭」，表里不再有移除识别", () =>
@@ -454,6 +618,19 @@ internal static class DialogChromeTests
             Assert.Contains("dialog.Hide()", dismiss);
         });
 
+        Test("取消或返回作为默认键时，非默认主键不能再重复强调，危险样式与切回主键不受影响", () =>
+        {
+            var footer = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DialogFooter.cs"));
+            Assert.Contains("ContentDialogButton.Close or ContentDialogButton.Secondary", footer);
+            Assert.Contains("ContentDialog.DefaultButtonProperty", footer);
+            Assert.Contains("ContentDialog.PrimaryButtonStyleProperty", footer);
+            Assert.Contains("dialog.PrimaryButtonStyle ==", footer);
+            Assert.Contains("EgDialogSecondaryButtonStyle", footer);
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.DialogControls.cs"));
+            Assert.Contains("RequireSingleDefaultAction(", probe);
+            Assert.Contains("EgDialogDangerButtonStyle", probe);
+        });
+
         Test("弹窗底栏：默认键被框架换掉样式后仍与另两颗同高、同内边距、主键仍半粗", () =>
         {
             var styles = Styles();
@@ -465,8 +642,8 @@ internal static class DialogChromeTests
             // 框架那条 PrimaryAsDefaultButton / SecondaryAsDefaultButton / CloseAsDefaultButton 走动画值，
             // 本地 Style 压不住；只能把共享样式声明过的几何按本地值写回模板部件。渲染结果由 metadata 探针量。
             var footer = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DialogFooter.cs"));
-            Assert.Contains("button.MinHeight = ButtonMinHeight;", footer);
-            Assert.Contains("button.Padding = ButtonPadding;", footer);
+            Assert.Contains("button.MinHeight = height;", footer);
+            Assert.Contains("button.Padding = padding;", footer);
             Assert.Contains("if (primary) button.FontWeight = FontWeights.SemiBold;", footer);
             Assert.Contains("\"CommandSpace\"", footer, "只许动模板底栏里的那三颗，表自己正文里的同名按钮不碰");
             Assert.Contains("dialog.Opened += OnOpened;", footer);
@@ -477,10 +654,12 @@ internal static class DialogChromeTests
             // 钉住的数必须与那两条样式一致，只改一处会在这里红。
             var primary = Setters(byKey["EgDialogPrimaryButtonStyle"]);
             var secondary = Setters(byKey["EgDialogSecondaryButtonStyle"]);
-            Assert.Contains($"ButtonMinHeight = {secondary["MinHeight"]};", footer, "钉住的高度与次键样式不一致");
-            Assert.Equal(primary["MinHeight"], secondary["MinHeight"], "主次键样式高度不一致");
-            Assert.Contains($"ButtonPadding = new({string.Join(", ", secondary["Padding"]!.Split(','))});", footer,
-                "钉住的内边距与次键样式不一致");
+            Assert.Contains("""var height = (double)Application.Current.Resources["EgPickerRowHeight"];""", footer);
+            Assert.Contains("""var padding = (Thickness)Application.Current.Resources["EgDialogButtonPadding"];""", footer);
+            Assert.Equal("{StaticResource EgPickerRowHeight}", secondary["MinHeight"]);
+            Assert.Equal("{StaticResource EgDialogButtonPadding}", secondary["Padding"]);
+            Assert.Equal(primary["MinHeight"], secondary["MinHeight"]);
+            Assert.Equal(primary["Padding"], secondary["Padding"]);
 
             var folder = Path.Combine(Root(), "src", "Momoka.Shell");
             foreach (var file in Directory.GetFiles(folder, "*.xaml", SearchOption.AllDirectories).Where(file => !Generated(file)))

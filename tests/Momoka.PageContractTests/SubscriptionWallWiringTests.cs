@@ -402,7 +402,8 @@ namespace Momoka.Tests
                 var card = File.ReadAllText(Path.Combine(root, "MoviePilotSubscriptionWallCard.xaml.cs"));
                 var wall = File.ReadAllText(Path.Combine(root, "MoviePilotSubscriptionWallView.xaml.cs"));
                 Assert.Contains("internal FrameworkElement MenuAnchor => CardMore;", card);
-                Assert.Contains("MoviePilotSubscriptionMenu.Create(this, ViewModel, card, () => Open(card), _service).ShowAt(control.MenuAnchor);", wall);
+                Assert.Contains("MoviePilotSubscriptionMenu.Create(this, ViewModel, card, () => Open(card), _service).ShowAtMenuAnchor(control.MenuAnchor);", wall);
+                Assert.False(wall.Contains(".ShowAtMenuAnchor(control);"), "不能退回整张宽卡定位");
                 Assert.False(wall.Contains(".ShowAt(control);"), "不能退回整张宽卡定位");
                 Assert.Contains("MenuRequested?.Invoke(this, EventArgs.Empty)", card);
             });
@@ -418,9 +419,9 @@ namespace Momoka.Tests
 
                 var code = File.ReadAllText(Path.Combine(root, "LibraryPage.xaml.cs"));
                 Assert.Contains("GetMatchingSubscriptionManager(card,", code);
-                Assert.Contains("ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service))", code);
+                Assert.Contains("ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service))", code);
                 Assert.Contains("MoviePilotSubscriptionMenu.Create(this, manager, card, () => ViewModel.OpenMatchingSubscription(card), service)", code);
-                Assert.Contains(".ShowAt(poster.MenuAnchor);", code);
+                Assert.Contains(".ShowAtMenuAnchor(poster.MenuAnchor);", code);
             });
             Test("订阅墙菜单：电影和电视剧都运行真实点击及几何探针", () =>
             {

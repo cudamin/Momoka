@@ -1,4 +1,5 @@
 using Momoka.Emby;
+using Momoka.Theming;
 
 namespace Momoka.Shell;
 
@@ -6,6 +7,13 @@ namespace Momoka.Shell;
 internal static class DetailCustomizationProbeCases
 {
     internal static readonly string[] Types = [EmbyItemType.Series, EmbyItemType.Episode, EmbyItemType.Movie];
+
+    // 仅这组六项阅读字段。深色沿用压图文字色，高对比度由平台给色，两者均交回原探针。
+    internal static ThemeColor? LightReading(UiTheme theme, bool highContrast, string field)
+    {
+        if (highContrast || theme.IsDark) return null;
+        return field == "GenreLine" ? theme.Colors.Text.Mix(theme.Colors.Window, 0.14) : theme.Colors.Text;
+    }
 
     internal static EmbyItem[] Select(IEnumerable<EmbyItem> items, string type)
     {
@@ -16,6 +24,15 @@ internal static class DetailCustomizationProbeCases
     }
 
     internal static bool IncludesShared(string type) => type == EmbyItemType.Movie;
+
+    // 商店窄窗的操作按钮仍在封面旁。只有单集的布局标记会越过紧凑断点，旧框另验实际控件。
+    internal static bool MatchesStoreLayout(string type, double width, bool compact, bool heroCardShown)
+    {
+        if (!double.IsFinite(width) || width <= 0 || type is not (EmbyItemType.Movie or EmbyItemType.Series
+            or EmbyItemType.Season or EmbyItemType.Episode)) return false;
+        var expectedCompact = type == EmbyItemType.Episode && width < DetailHero.CompactFloor;
+        return compact == expectedCompact && heroCardShown == !expectedCompact;
+    }
 
     internal static bool Ready(bool readingQueued, bool appearanceObserved, bool imageReady, IEnumerable<bool> matchingVisibleReadings)
     {

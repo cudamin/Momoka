@@ -32,6 +32,7 @@ internal sealed partial class ProbePartner : IDisposable
     internal PipeStream Pipe { get; }
     internal int ProcessId { get; }
     internal bool IsSecondary => _child is null;
+    internal bool ChildExited => _child?.HasExited == true;
     internal string RunDirectory(int pid) => FormattableString.Invariant($"shell-probe-{_started:yyyyMMdd-HHmmssfff}-{pid}");
 
     internal static ProbePartner Start(string section)
@@ -44,6 +45,7 @@ internal sealed partial class ProbePartner : IDisposable
             ArgumentList = { "--probe-shell", "--probe-section", section, "--screen=-2" }
         };
         start.Environment.Remove("MOMOKA_PROBE_SECONDARY");
+        start.Environment.Remove("MOMOKA_PROBE_DISPATCH");
         start.Environment[PartnerVariable] = FormattableString.Invariant($"{Environment.ProcessId}:{id:N}");
         // 两端会同时写入首帧信息，副屏也可能先完成。保证小消息无需等待另一端先发起读取。
         var pipe = new NamedPipeServerStream(PipeName(id), PipeDirection.InOut, 1, PipeTransmissionMode.Byte,

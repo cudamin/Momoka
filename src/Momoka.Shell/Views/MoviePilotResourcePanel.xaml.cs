@@ -44,24 +44,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
         ResourceList.Attach(ViewModel.Browser);
         SearchSitePicker.Attach(ViewModel.SearchSites);
         ViewModel.UseDownloadPicker((resource, token) => MoviePilotDownloadDialog.ShowAsync(this, service, resource, token));
-        ViewModel.ChooseSubtitlePath = async (subtitle, paths, token) =>
-        {
-            var path = new ComboBox { Header = "服务器保存路径", IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "留空使用 MoviePilot 默认路径" };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(path, "SubtitleSavePath");
-            foreach (var value in paths) path.Items.Add(value);
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = "下载字幕",
-                PrimaryButtonText = "下载",
-                CloseButtonText = "取消",
-                DefaultButton = ContentDialogButton.Close,
-                Content = path,
-                RequestedTheme = ActualTheme
-            };
-            using var cancelled = token.Register(() => DispatcherQueue.TryEnqueue(() => dialog.Hide()));
-            return await MoviePilotDialog.ShowAsync(dialog, service) == ContentDialogResult.Primary && !token.IsCancellationRequested ? path.Text : null;
-        };
+        ViewModel.ChooseSubtitlePath = (_, paths, token) => MoviePilotSubtitlePathDialog.ShowAsync(this, service, paths, token);
         ViewModel.PrepareSearch();
         // 调用方通常先 Open 再把面板显示出来；等这一拍同步代码走完再量标题栏那一格。
         DispatcherQueue.TryEnqueue(UpdateTitleBleed);

@@ -66,7 +66,8 @@ internal static class MoviePilotSubscriptionMenu
 
         void Add(string title, string glyph, Action action, bool write = true, string? color = null)
         {
-            var item = new MenuFlyoutItem { Text = UiText.Translate(title), Icon = new FontIcon { Glyph = glyph }, IsEnabled = vm.Owns(card) && !vm.Working && (!write || vm.CanManage && !needsReview) };
+            var item = DialogControls.MenuItem(UiText.Translate(title), vm.Owns(card) && !vm.Working && (!write || vm.CanManage && !needsReview));
+            item.Icon = new FontIcon { Glyph = glyph };
             AutomationProperties.SetAutomationId(item, "Subscription" + title);
             if (color is not null) item.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[color];
             item.Click += (_, _) => action();

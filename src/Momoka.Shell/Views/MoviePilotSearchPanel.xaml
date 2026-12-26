@@ -7,10 +7,17 @@
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
     xmlns:local="using:Momoka.Shell.Views"
     xmlns:vm="using:Momoka.Shell.ViewModels">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid>
         <!-- 资源层打开时整块收起，包括搜索结果和空态，避免键盘落进被遮住的内容。 -->
         <Grid x:Name="SearchContent" RowDefinitions="Auto,Auto,Auto,*">
-            <ProgressBar Height="2" Margin="0,0,0,8" IsIndeterminate="True"
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" Height="2" Margin="0,0,0,8" IsIndeterminate="True"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar Grid.Row="1" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
                 Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
@@ -34,7 +41,7 @@
                 </ItemsView.Layout>
                 <ItemsView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MoviePilotResult">
-                        <ItemContainer Width="152" Height="228" IsTabStop="False" automation:AutomationProperties.Name="{x:Bind Title}">
+                        <ItemContainer Width="152" Height="228" IsTabStop="False" CornerRadius="{StaticResource EgPosterCornerRadius}" automation:AutomationProperties.Name="{x:Bind Title}">
                             <Grid x:Name="MediaPoster" Background="{ThemeResource EgSurfaceAltBrush}"
                                 CornerRadius="{StaticResource EgPosterCornerRadius}" ToolTipService.ToolTip="{x:Bind Title}">
                                 <Button x:Name="OpenMedia" Click="OnOpenResult" Tag="{x:Bind}"
@@ -68,7 +75,7 @@
                                     <Border Grid.Column="1" Padding="7,3" CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}"
                                         Background="{ThemeResource EgScrimBrush}" Visibility="{x:Bind RatingVisibility}">
                                         <TextBlock Text="{x:Bind RatingText}" Style="{StaticResource EgCaptionStyle}"
-                                            FontWeight="SemiBold" Foreground="{ThemeResource EgOnScrimBrush}" />
+                                            FontWeight="SemiBold" Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                                     </Border>
                                 </Grid>
                                 <StackPanel VerticalAlignment="Bottom" Margin="8,0,8,7" Spacing="4">
@@ -79,29 +86,27 @@
                                         Visibility="{x:Bind SubscribeStatusVisibility, Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <FontIcon Glyph="{x:Bind SubscribeGlyph, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}"
-                                                Foreground="{ThemeResource EgOnScrimBrush}" />
+                                                Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                                             <TextBlock Text="{x:Bind SubscribeLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                                Foreground="{ThemeResource EgOnScrimBrush}" />
+                                                Foreground="{ThemeResource EgMediaCaptionForegroundBrush}" />
                                         </StackPanel>
                                     </Border>
                                     <Grid ColumnSpacing="4" ColumnDefinitions="Auto,Auto,Auto,*">
-                                        <Button x:Name="SearchResources" Tag="{x:Bind}" Width="30" Height="30" MinWidth="0" MinHeight="0"
-                                            Command="{x:Bind SearchResourcesCommand}" Style="{StaticResource EgIconButtonStyle}"
-                                            Foreground="{ThemeResource EgOnScrimBrush}" Visibility="{x:Bind ActionsVisibility}"
+                                        <Button x:Name="SearchResources" Tag="{x:Bind}" Style="{StaticResource EgPanelPosterActionStyle}"
+                                            Command="{x:Bind SearchResourcesCommand}" Visibility="{x:Bind ActionsVisibility}"
                                             automation:AutomationProperties.Name="{x:Bind SearchResourcesAutomationName}"
                                             ToolTipService.ToolTip="{x:Bind SearchResourcesAutomationName}">
                                             <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgBodyFontSize}" />
                                         </Button>
-                                        <Button x:Name="Subscribe" Grid.Column="1" Width="30" Height="30" MinWidth="0" MinHeight="0"
-                                            Command="{x:Bind SubscribeCommand}" Style="{StaticResource EgIconButtonStyle}"
-                                            Foreground="{ThemeResource EgOnScrimBrush}" Visibility="{x:Bind SubscribeActionVisibility, Mode=OneWay}"
+                                        <Button x:Name="Subscribe" Grid.Column="1" Style="{StaticResource EgPanelPosterActionStyle}"
+                                            Command="{x:Bind SubscribeCommand}" Visibility="{x:Bind SubscribeActionVisibility, Mode=OneWay}"
                                             automation:AutomationProperties.Name="{x:Bind SubscribeAutomationName}"
                                             ToolTipService.ToolTip="{x:Bind SubscribeLabel, Mode=OneWay}">
                                             <FontIcon Glyph="{x:Bind SubscribeGlyph, Mode=OneWay}" FontSize="{StaticResource EgBodyFontSize}" />
                                         </Button>
-                                        <Button x:Uid="MoviePilotSearchPanel_ReviewMovieSubscription" x:Name="ReviewMovieSubscription" Grid.Column="2" Width="30" Height="30" MinWidth="0" MinHeight="0"
-                                            Command="{x:Bind ReviewCommand}" Style="{StaticResource EgIconButtonStyle}"
-                                            Foreground="{ThemeResource EgOnScrimBrush}" Visibility="{x:Bind ReviewVisibility, Mode=OneWay}"
+                                        <Button x:Uid="MoviePilotSearchPanel_ReviewMovieSubscription" x:Name="ReviewMovieSubscription" Grid.Column="2"
+                                            Command="{x:Bind ReviewCommand}" Style="{StaticResource EgPanelPosterActionStyle}"
+                                            Visibility="{x:Bind ReviewVisibility, Mode=OneWay}"
                                             automation:AutomationProperties.Name="我已在 MoviePilot 核对订阅和下载任务，确认不会重复操作，重新读取状态"
                                             ToolTipService.ToolTip="已在 MoviePilot 核对 · 重新读取">
                                             <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" />
@@ -110,7 +115,7 @@
                                             Padding="5,2" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource EgScrimBrush}"
                                             Visibility="{x:Bind SourceVisibility}">
                                             <TextBlock Text="{x:Bind SourceLabel}" Style="{StaticResource EgCaptionStyle}"
-                                                TextTrimming="CharacterEllipsis" Foreground="{ThemeResource EgOnScrimDimBrush}" />
+                                                TextTrimming="CharacterEllipsis" Foreground="{ThemeResource EgMediaCaptionSecondaryBrush}" />
                                         </Border>
                                     </Grid>
                                 </StackPanel>
@@ -120,6 +125,7 @@
                 </ItemsView.ItemTemplate>
             </ItemsView>
             <StackPanel Grid.Row="3" Margin="24,72,24,0" HorizontalAlignment="Center"
+                local:VisibilityReveal.IsEnabled="True"
                 VerticalAlignment="Top" Spacing="20" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                 <Border Width="72" Height="72" Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgStatusIconCornerRadius}">
                     <FontIcon FontSize="28" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xE721;" />

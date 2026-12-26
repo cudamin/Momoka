@@ -187,13 +187,14 @@ internal sealed partial class ShellNavigationProbe
             RequireIslandMatchesClient();
             var hwnd = window.Handle;
             var step = distance * pending.XamlRoot.RasterizationScale;
-            // 仅抓弹窗所在区域。全窗口位图回读可能耗尽整段补位时间。
-            var client = CompositionPlaybackProbe.CaptureMotionFrame(hwnd, 0, null).Bounds;
-            var region = new MotionCaptureRegion(new MotionMarkerRegion(client.ClientWidth / 4, client.ClientHeight / 4,
-                client.ClientWidth * 3 / 4, client.ClientHeight * 3 / 4), 0);
-            var initial = Read(CompositionPlaybackProbe.CaptureMotionFrame(hwnd, 0, region));
+            // 首帧确定实际标记，只连续读回这一行的完整移动范围。读数仍是客户区绝对像素。
+            var first = CompositionPlaybackProbe.CaptureMotionFrame(hwnd, 0, null);
+            var client = first.Bounds;
+            var initial = Read(first);
             Require(initial.Visible && initial.Stable, "待播行未取得稳定的起始实屏标记");
+            var region = new MotionCaptureRegion(MotionProbeEvidence.RepositionArea(initial, step, client.ClientWidth, client.ClientHeight), 0);
             var samples = new List<MotionMarkerFrame>();
+            var timings = new List<MotionCaptureTiming>();
             CompositionPlaybackProbe.MotionScreenFrame? middle = null;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var ready = Pending<bool>();
@@ -202,19 +203,22 @@ internal sealed partial class ShellNavigationProbe
                 {
                     var sample = Read(frame);
                     samples.Add(sample);
+                    timings.Add(timing);
                     if (timing.Index > 0 && timing.CaptureMs < 60 && sample.Visible && sample.Stable) ready.TrySetResult(true);
                     var travel = initial.Top - sample.Top;
                     if (middle is null && sample.Stable && sample.Visible && travel > step * .1 && travel < step * .9)
                         middle = frame;
                 }, () => clock.Elapsed.TotalMilliseconds, 1400, 16, CancellationToken.None);
+            double invokedAt;
             try
             {
                 await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(900));
+                invokedAt = clock.Elapsed.TotalMilliseconds;
                 new ButtonAutomationPeer(remove).Invoke();
             }
             finally { await sampler; }
             var final = Read(CompositionPlaybackProbe.CaptureMotionFrame(hwnd, clock.ElapsedMilliseconds, region));
-            await WritePerformanceEvidenceAsync("video-queue-remove-frames.json", new { initial, samples, final, step });
+            await WritePerformanceEvidenceAsync("video-queue-remove-frames.json", new { initial, samples, final, step, region, timings, invokedAt });
             if (middle is null) throw new InvalidOperationException("未观察到待播相邻行的原生补位中帧");
             await middle.SaveAsync(Path.Combine(_options.Paths.LogDirectory, "video-queue-remove-middle-screen.png"));
             Require(final.Stable && final.Visible && Math.Abs(initial.Top - final.Top - step) <= 2,
@@ -234,7 +238,7 @@ internal sealed partial class ShellNavigationProbe
         static MotionMarkerFrame Read(CompositionPlaybackProbe.MotionScreenFrame frame)
         {
             var pixels = frame.Pixels;
-            return MotionProbeEvidence.Read(pixels.Bytes, pixels.Width, pixels.Height, pixels.Stable, pixels.At, false, null);
+            return MotionProbeEvidence.ReadCrop(pixels.Bytes, pixels.Width, pixels.Height, pixels.Stable, pixels.At, false, frame.Bounds);
         }
     }
 

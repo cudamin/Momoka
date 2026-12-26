@@ -71,11 +71,14 @@ internal static class MicaMaterialTests
                 Assert.Equal(LastSix(window.Value), LastSix(color),
                     $"{key}：画布不是窗口色，壁纸透上来会带一层别的色相");
 
-                // 十几张弹窗、筛选面板与 ContentDialogTopOverlay 都靠这一支当实心表面。
-                Assert.Equal(0xFF, Alpha(Entry(dictionary, "LayerFillColorDefaultBrush").Attribute("Color")?.Value ?? string.Empty),
+                // 先核对资源指向，再查实际颜色。首帧和 ThemeHost 重绘都要求浮层完全不透明。
+                Assert.Equal("{StaticResource EgWindowColor}", Entry(dictionary, "LayerFillColorDefaultBrush").Attribute("Color")?.Value);
+                Assert.Equal(0xFF, Alpha(window.Value),
                     $"{key}：浮层表面被做成了半透明，弹窗会跟着变成玻璃");
             }
 
+            var host = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "ThemeHost.cs"));
+            Assert.Contains("(\"LayerFillColorDefaultBrush\", theme => theme.Colors.Window)", host);
             var contrast = Dictionaries(palette)["HighContrast"];
             Assert.NotNull(Entry(contrast, "EgCanvasBrush"), "高对比度字典里没有画布角色，会一直停在别的字典的字面值上");
         });

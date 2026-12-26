@@ -103,22 +103,33 @@ internal sealed partial class ShellNavigationProbe
                     var holder = placement == HomeLibraryPlacement.OnCarousel ? (FrameworkElement)Get<Border>(home, "LibraryOverlay") : home;
                     var strip = Descendants(holder).OfType<ShelfStrip>().First(strip => ReferenceEquals(strip.ItemsSource, home.ViewModel.LibraryShelf.Cards));
                     var scroll = Get<ScrollView>(strip, "Scroller");
+                    var initial = scroll.HorizontalOffset;
                     strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1);
                     await LayoutAsync(strip);
-                    // ScrollTo 禁用动画时也会异步提交。等末卡定位生效，再独立核对每张订阅卡的实际边界。
-                    var initial = scroll.HorizontalOffset;
-                    await UntilAsync(() => scroll.ViewportWidth > 0 && Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1);
+                    await UntilAsync(() => scroll.ViewportWidth > 0 && scroll.State == ScrollingInteractionState.Idle
+                        && Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1);
                     if (placement == HomeLibraryPlacement.OnCarousel)
                         Require(Math.Abs(scroll.ViewportWidth
                             - Math.Min(660, Get<HomeBanner>(home, "Banner").ActualWidth - holder.Margin.Left - holder.Margin.Right)) < 1,
                             "订阅入口所在的轮播媒体库没有收窄到三库宽度");
-                    // 760 DIP 的轮播视口只能放下一张完整的库卡。逐张聚焦，最后停在即将打开的电影卡。
-                    foreach (var entry in navigation.AsEnumerable().Reverse())
+                    var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card);
+                    Require(movieIndex >= 0, "刷新后找不到待打开的电影订阅卡");
+                    // 窄窗不足以并排放下两卡时，先验末卡，再滚到电影卡。能同时容纳时仍查同一帧的两卡。
+                    var fitsPair = scroll.ViewportWidth + 1 >= navigation.Sum(item => item.CardWidth) + strip.ItemSpacing;
+                    foreach (var entry in navigation)
                     {
-                        strip.FocusOn(home.ViewModel.LibraryShelf.Cards.IndexOf(entry));
-                        await LayoutAsync(strip);
+                        if (!fitsPair && ReferenceEquals(entry, card)) continue;
+                        CheckEntry(entry);
+                    }
+                    strip.FocusOn(movieIndex);
+                    await LayoutAsync(strip);
+                    await UntilAsync(() => scroll.State == ScrollingInteractionState.Idle
+                        && (scroll.ScrollableWidth == 0 || Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1));
+                    CheckEntry(card);
+
+                    void CheckEntry(CardItem entry)
+                    {
                         var poster = Descendants(strip).OfType<PosterCard>().Single(poster => ReferenceEquals(poster.Card, entry));
-                        await UntilAsync(() => Bounds(poster, strip) is { Left: >= -1 } box && box.Right <= strip.ActualWidth + 1);
                         var rect = Bounds(poster, strip);
                         var sample = $"{placement} {width} {entry.Item.Id} initial={initial:F1} offset={scroll.HorizontalOffset:F1}"
                             + $" max={scroll.ScrollableWidth:F1} width={strip.ActualWidth:F1} left={rect.Left:F1} right={rect.Right:F1}";

@@ -304,6 +304,68 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(1, opened); Check.Equal(1, panel.ResourceOverlay.Opens); Check.Equal(before, f.Http.Searches);
             panel.Release();
         });
+        Test("精确搜索同名的外部按钮不成为返回目标，退场后复用也不接管焦点", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel(); panel.Attach(f.Service, new Launcher());
+            try
+            {
+                await panel.SearchAsync("焦点检查");
+                var row = panel.ViewModel.Results.Single();
+                var unrelated = new Microsoft.UI.Xaml.Controls.Button { Name = "SearchResources", XamlRoot = panel.XamlRoot };
+                Check.True(unrelated.Focus(FocusState.Keyboard));
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                Check.Same(panel.ResourceOverlay.Back, panel.XamlRoot!.Focused);
+                Check.Equal(FocusState.Programmatic, panel.ResourceOverlay.Back.FocusState);
+                unrelated.Tag = row;
+                panel.PressBack();
+                DispatcherQueue.Drain();
+                Check.False(ReferenceEquals(unrelated, panel.XamlRoot.Focused));
+                Check.Equal(0, f.Http.Writes);
+            }
+            finally { panel.Release(); }
+        });
+        Test("资源面板按返回立即恢复原列表，反向重开后保留焦点与读数且不重播列表", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var panel = new MoviePilotSearchPanel(); panel.Attach(f.Service, new Launcher());
+            try
+            {
+                await panel.SearchAsync("匿名节目");
+                var row = panel.ViewModel.Results.Single();
+                var opener = new Microsoft.UI.Xaml.Controls.Button { Name = "SearchResources", Tag = row, XamlRoot = panel.XamlRoot };
+                var overlay = panel.ResourceOverlay;
+                panel.Results.ScrollView!.VerticalOffset = 96;
+                var motions = panel.Results.MotionRequests;
+                var before = f.Http.Searches;
+                Check.True(opener.Focus(FocusState.Keyboard));
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                var opens = overlay.Opens;
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                Check.Equal(opens, overlay.Opens);
+                panel.PressBack();
+                Check.Same(opener, panel.XamlRoot!.Focused);
+                Check.True(panel.SearchContent.IsHitTestVisible && panel.SearchContent.Visibility == Visibility.Visible);
+                Check.True(!overlay.IsEnabled && overlay.Visibility == Visibility.Collapsed);
+                Check.Equal(96d, panel.ScrollOffset);
+                await row.SearchResourcesCommand.ExecuteAsync(null);
+                DispatcherQueue.Drain();
+                Check.Equal(opens + 1, overlay.Opens);
+                Check.Same(overlay.Back, panel.XamlRoot.Focused);
+                Check.True(overlay.IsEnabled && overlay.Visibility == Visibility.Visible);
+                Check.Equal(Visibility.Collapsed, panel.SearchContent.Visibility);
+                panel.CancelSearch();
+                DispatcherQueue.Drain();
+                Check.True(!overlay.IsEnabled && overlay.Visibility == Visibility.Collapsed);
+                Check.True(panel.SearchContent.IsHitTestVisible && panel.SearchContent.Visibility == Visibility.Visible);
+                Check.Same(row, panel.ViewModel.Results.Single());
+                Check.Equal(96d, panel.ScrollOffset);
+                Check.Equal(motions, panel.Results.MotionRequests);
+                Check.Equal(before, f.Http.Searches);
+                Check.Equal(0, f.Http.Writes);
+            }
+            finally { panel.Release(); }
+        });
         Test("精确搜索进入时聚焦返回，关闭时还给原按钮，复用后的按钮不能抢焦点", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();
@@ -654,6 +716,25 @@ internal static class MoviePilotLifetimeTests
                 else Check.Equal("旧词", page.SavedMoviePilotSearch?.Term);
             }
         });
+        foreach (var closing in new[] { false, true })
+        {
+            Test($"缓存根库在筛选{(closing ? "退场中" : "展开时")}离页，遮罩同步消失且旧回调不影响重开", () =>
+            {
+                var page = new LibraryPage();
+                page.OpenRootFilterFixture(closing);
+                Check.Equal(Visibility.Visible, page.FilterOverlay.Visibility);
+                page.NavigateFromFixture();
+                Check.Equal(Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled, page.NavigationCacheMode);
+                Check.Equal(1, page.FilterPane.Closes);
+                Check.Equal(Visibility.Collapsed, page.FilterOverlay.Visibility);
+                page.Release();
+                Check.Equal(1, page.FilterPane.Closes);
+                page.FilterOverlay.Visibility = Visibility.Visible;
+                page.FilterPane.Finish?.Invoke();
+                Check.Equal(Visibility.Visible, page.FilterOverlay.Visibility);
+                return Task.CompletedTask;
+            });
+        }
         Test("实际 LibraryPage 离页/来源切换原样方法：单例退订、取消、重入与滚动快照", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();
@@ -670,10 +751,12 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(1, page.Navigation); Check.Equal(1, page.Departures); Check.Equal(1, page.ViewModel.PosterReleases);
             Check.Equal(73d, page.SavedOffset); Check.Equal(3, page.SavedCount);
             page.Release(); Check.Equal(1, page.Navigation);
+            Check.Equal(1, page._gridResize.Stops);
             Check.Equal(Microsoft.UI.Xaml.Visibility.Collapsed, page.SettingsOverlay.Visibility);
             before = f.Http.Searches; page.AttachFixture(f.Service); Check.Equal(2, f.Subscribers); Check.Equal(before, f.Http.Searches);
             await page.MoviePilotPanel.SearchAsync("返回后显式提交"); Check.Equal(before + 1, f.Http.Searches);
             page.NavigateFromFixture(); Check.Equal(0, f.Subscribers);
+            Check.Equal(2, page._gridResize.Stops);
         });
         Test("实际 LibraryPage 离页：等导航首帧时保留已保存滚动，清等待后刷新占位并退订外观", () =>
         {

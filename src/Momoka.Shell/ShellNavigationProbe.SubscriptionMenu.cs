@@ -36,6 +36,7 @@ internal sealed partial class ShellNavigationProbe
             });
             Require(presenter is not null, "更多菜单没有打开");
             await LayoutAsync(presenter!);
+            RequirePosterMenu(NativePanelContrast, inFrame: true, expectDetail: true);
             var anchor = Bounds(button, _root);
             var menu = Bounds(presenter!, _root);
             if (button.Name == "MoreActions")
@@ -54,6 +55,8 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(300);
             Require(menuPopup.IsOpen, "取屏前更多菜单已收起");
             await SaveProbeScreenAsync(screenshot, menuPopup);
+            Require(menuPopup.IsOpen, "取屏期间订阅菜单已收起");
+            RequirePosterMenu(NativePanelContrast, inFrame: true, expectDetail: true);
         }
         finally
         {

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
 using Momoka.Shell.ViewModels;
@@ -132,6 +133,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(fallback is not null, "宽图未到时没有海报");
                     var before = new Size(preview.ActualWidth, preview.ActualHeight);
                     var mediaBefore = new Size(media.ActualWidth, media.ActualHeight);
+                    Require(Math.Abs(mediaBefore.Height - CardPreviewPlacement.MediaHeight(mediaBefore.Width)) < 1,
+                        $"{width}/{scenario} 海报占位阶段已偏离 2:1，实际 {mediaBefore}");
                     old.TrySetResult(Picture(landscape));
                     await Task.Delay(100);
                     Require(ReferenceEquals(image.Source, fallback), "旧请求覆盖重新打开的预览");
@@ -145,6 +148,10 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(preview);
                     Require(Math.Abs(preview.ActualHeight - before.Height) < 1
                         && Math.Abs(media.ActualHeight - mediaBefore.Height) < 1, "宽图到达后浮层跳高");
+                    RequireCurrentPreview(poster, card, preview, scenario + " 图片到达后");
+                    var expectedHeight = CardPreviewPlacement.MediaHeight(media.ActualWidth);
+                    Require(Math.Abs(media.ActualHeight - expectedHeight) < 1,
+                        $"宽图视口比例变化：{width}/{scenario}，实际 {media.ActualWidth}×{media.ActualHeight}，目标高度 {expectedHeight}");
                     Require(Math.Abs(image.Width - media.ActualWidth) < 1
                         && Math.Abs(image.Height - media.ActualHeight) < 1,
                         $"图片未匹配媒体视口，图={image.Width}×{image.Height}，视口={media.ActualWidth}×{media.ActualHeight}，打开={popup.IsOpen}");
@@ -152,6 +159,10 @@ internal sealed partial class ShellNavigationProbe
                     Require(play.Visibility == card.PlayVisibility, "播放入口未沿用卡片能力");
                     var bounds = Bounds(preview, _root);
                     var artBounds = Bounds(Get<FrameworkElement>(poster, "Art"), _root);
+                    var caption = Get<Border>(poster, "CaptionSurface");
+                    var captionBounds = Bounds(caption, _root);
+                    Require(caption.Opacity == 0 || captionBounds.Top >= bounds.Bottom || captionBounds.Bottom <= bounds.Bottom,
+                        $"原卡标题被预览切成半行：{width}/{scenario}，{captionBounds} / {bounds}");
                     Require(Math.Abs(bounds.Left + bounds.Width / 2 - artBounds.Left - artBounds.Width / 2) < 1
                         && Math.Abs(bounds.Top + bounds.Height / 2 - artBounds.Top - artBounds.Height / 2) < 1,
                         $"预览没有以封面中心对齐：panel={bounds}; art={artBounds}");
@@ -207,6 +218,18 @@ internal sealed partial class ShellNavigationProbe
                             if (HomeMotion.AnimationsEnabled)
                             {
                                 await HoverArtworkFadeAsync(preview, readings);
+                                // 只驱动预告宿主的淡入，验证开关收尾；不连接媒体或调用播放器。
+                                Call(preview, "RevealTrailer");
+                                var trailer = Get<FrameworkElement>(preview, "TrailerHost");
+                                var fade = Get<Storyboard>(preview, "_trailerFade");
+                                fade.Pause();
+                                fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(80));
+                                await UntilAsync(() => trailer.Opacity is > 0 and < 1);
+                                HomeMotion.ApplyPreference(false);
+                                Require(Get<Storyboard?>(preview, "_trailerFade") is null && trailer.Opacity == 1
+                                    && trailer.Visibility == Visibility.Visible, "关动画后预告层仍半透明");
+                                preview.StopTrailer();
+                                HomeMotion.ApplyPreference(true);
                                 var completed = 0;
                                 preview.PlayEnter();
                                 preview.PlayExit(() => completed++);
@@ -228,8 +251,9 @@ internal sealed partial class ShellNavigationProbe
                                 Call(poster, "ClosePreview", true);
                                 poster.Margin = new Thickness(0, top, 0, 0);
                                 await LayoutAsync(poster);
-                                ShowPreview();
+                                Require(ShowPreview() == card.Title, "边界样本无法打开预览");
                                 await LayoutAsync(preview);
+                                RequireCurrentPreview(poster, card, preview, $"边界取样 {top}");
                                 var edge = Bounds(preview, _root);
                                 Require(top == 0 ? Math.Abs(edge.Top - 12) < 1 : Math.Abs(edge.Bottom - _root.ActualHeight + 12) < 1,
                                     $"顶底边界未正确夹取：{top}/{edge}");
@@ -261,9 +285,11 @@ internal sealed partial class ShellNavigationProbe
                     readings.Add($"{width}/{scenario}: panel={before}; media={mediaBefore}; Closed后重开通过");
                     Call(poster, "ClosePreview", true);
                     await UntilAsync(() => Get<CancellationTokenSource?>(poster, "_previewArtwork") is null);
+                    Require(caption.Opacity == 1, "面板收起后原卡标题仍隐藏");
                     card.AbandonPoster();
                 }
             }
+            await CheckAlbumAsync();
             // 沿用最后一组已稳定的窄窗，独立订阅卡不受影视货架的滚动影响。
             scroll.Visibility = Visibility.Collapsed;
             await CheckSubscriptionAsync();
@@ -282,6 +308,57 @@ internal sealed partial class ShellNavigationProbe
             ResizeInspect(1420, 980);
         }
 
+        async Task CheckAlbumAsync()
+        {
+            var square = await FixtureImageAsync(400, 400);
+            var album = new EmbyItem { Id = "album-" + runId, Name = "匿名专辑", Type = EmbyItemType.MusicAlbum };
+            var card = new CardItem(fixture.Session.Capture().Bind(album), fixture.Images, 170,
+                fetchPoster: _ => Task.FromResult(square));
+            var preview = Get<CardPreview>(poster, "_preview");
+            try
+            {
+                HomeMotion.ApplyPreference(false);
+                poster.PosterHeight = 170;
+                poster.Card = card;
+                await card.EnsurePosterAsync();
+                await LayoutAsync(poster);
+                Require(ShowPreview() == card.Title && ReferenceEquals(preview, Get<CardPreview>(poster, "_preview")),
+                    "窄窗影视预览未能复用于专辑");
+                await LayoutAsync(preview);
+                var media = Get<Border>(preview, "Media");
+                var image = Get<Image>(preview, "PreviewImage");
+                Require(image.Source is BitmapSource { PixelWidth: > 0 } bitmap && bitmap.PixelWidth == bitmap.PixelHeight
+                    && media.ActualWidth > 0 && Math.Abs(media.ActualHeight - media.ActualWidth) < 1
+                    && Math.Abs(image.ActualHeight - media.ActualWidth) < 1 && !Get<bool>(preview, "_running"),
+                    "关闭动画后专辑仍用旧影视框或图片被裁切");
+                await SaveProbeScreenAsync("hover-preview-album-disabled-screen.png", PopupContaining(preview));
+                CheckPicture(preview, Get<Popup>(poster, "_previewHost"), 360, "album");
+                Call(poster, "ClosePreview", true);
+                Require(image.Source is null && image.Stretch == Stretch.UniformToFill && Get<Border>(poster, "CaptionSurface").Opacity == 1,
+                    "复用专辑退出后残留旧裁剪或原片名未恢复");
+
+                HomeMotion.ApplyPreference(true);
+                var popup = Get<Popup>(poster, "_previewHost");
+                Require(ShowPreview() == card.Title, "专辑未能再次打开");
+                await UntilAsync(() => image.Source is not null && !Get<bool>(preview, "_running"));
+                Call(poster, "ClosePreview", false);
+                Require(!preview.IsHitTestVisible && (!HomeMotion.AnimationsEnabled || popup.IsOpen), "专辑退场首帧未停止命中或提前消失");
+                Get<CoverHoverSession>(poster, "_hover").OnSurfaceScrolled();
+                Require(!popup.IsOpen && image.Source is null && !Get<bool>(preview, "_running"), "滚动未同步回收正在收起的专辑预览");
+                Require(ShowPreview() == card.Title, "滚动中断后无法重开专辑");
+                await UntilAsync(() => !Get<bool>(preview, "_running"));
+                Require(popup.IsOpen && image.Source is not null && ReferenceEquals(Get<CardItem?>(preview, "_card"), card),
+                    "旧退场回调清空了重开后的专辑");
+                readings.Add($"专辑预览滚动中断后同帧清图，重开保持当前封面，动画={HomeMotion.AnimationsEnabled}");
+            }
+            finally
+            {
+                Call(poster, "ClosePreview", true);
+                card.AbandonPoster();
+                HomeMotion.ApplyPreference(originalMotion);
+            }
+        }
+
         async Task CheckSubscriptionAsync()
         {
             var card = new MoviePilotSubscriptionCard(new MoviePilotSubscription
@@ -293,6 +370,8 @@ internal sealed partial class ShellNavigationProbe
             var subscription = new MoviePilotSubscriptionPoster { Card = card, Width = 170, Height = 255, IsHitTestVisible = false };
             var backdrop = await PosterLoader.DecodeAsync(landscape, 400) ?? throw new InvalidOperationException("未能解码匿名订阅背景图");
             var requests = 0;
+            var posters = 0;
+            subscription.PosterRequested += (_, _) => posters++;
             var clicks = new List<string>();
             subscription.PreviewRequested += (_, _) => requests++;
             subscription.DetailsRequested += (_, _) => Record("DetailsButton");
@@ -327,6 +406,27 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => !popup.IsOpen && clicks.LastOrDefault() == name);
                 }
                 Require(clicks.Count == 2, "订阅预览重复触发操作");
+                Call(subscription, "OpenPreview");
+                var host = Get<Popup>(subscription, "_previewHost");
+                var panel = Get<CardPreview>(subscription, "_preview");
+                await UntilAsync(() => host.IsOpen && !Get<bool>(panel, "_running"));
+                Call(subscription, "ClosePreview", false);
+                subscription.Card = null;
+                Require(!host.IsOpen && Get<Image>(panel, "PreviewImage").Source is null,
+                    "订阅换卡后旧弹层或图片残留");
+                subscription.Card = card;
+                Require(posters == 2, $"订阅清空后重绑同一张卡片未恢复海报请求，次数={posters}");
+                shellRoot.Children.Remove(subscription);
+                await UntilAsync(() => !subscription.IsLoaded);
+                subscription.Card = null;
+                subscription.Card = card;
+                Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null,
+                    "订阅离树后仍接收图片更新");
+                shellRoot.Children.Add(subscription);
+                await UntilAsync(() => subscription.IsLoaded);
+                Require(posters == 3 && Get<CoverHoverSession>(subscription, "_hover").IsAttached,
+                    "订阅重挂未恢复一次图片请求和悬停");
+                readings.Add("订阅预览退场换卡同步清图，清空重绑、离树换卡、重挂的请求次数依次为 2、2、3");
                 readings.Add("订阅预览：背景请求一次，详情和编辑各一次，均先关闭再通知");
             }
             finally
@@ -395,9 +495,26 @@ internal sealed partial class ShellNavigationProbe
         finally { CompositionTarget.Rendering -= Frame; }
         readings.Add($"撑开动画：frames={frames}，controller={string.Join(',', samples)}，整卡不透明且标题宽度不变");
         Require(frames >= 2, "没有收到撑开期间的呈现事件");
-        // 独立冻结中点留像素证据；明确不是动画帧速率测量。
-        state.InsertScalar("Progress", 0.5f);
-        await SaveProbeScreenAsync("hover-preview-morph-midpoint-screen.png", PopupContaining(preview));
+        // 冻结同一张竖图，量实际投影后的比例，外框变宽时图片本身不能跟着被拉扁。
+        var image = Get<Image>(preview, "PreviewImage");
+        var picture = image.Source as BitmapSource ?? throw new InvalidOperationException("缺少形变图片");
+        var cover = Get<Border>(preview, "TransitionCover");
+        foreach (var (progress, label) in new[] { (0f, "start"), (1f, "end"), (0.5f, "midpoint") })
+        {
+            state.InsertScalar("Progress", progress);
+            await SaveProbeScreenAsync($"hover-preview-morph-{label}-screen.png", PopupContaining(preview));
+            var viewport = Bounds(cover, preview);
+            var photo = Bounds(image, preview);
+            var ratio = (double)picture.PixelWidth / picture.PixelHeight;
+            Require(photo.Width + 1 >= viewport.Width && photo.Height + 1 >= viewport.Height
+                && Math.Abs(photo.Width - ratio * photo.Height) < 1.5
+                && Math.Abs(photo.Left + photo.Width / 2 - viewport.Left - viewport.Width / 2) < 1.5
+                && Math.Abs(photo.Top + photo.Height / 2 - viewport.Top - viewport.Height / 2) < 1.5,
+                $"{label} 海报变形、偏心或露底，原比例 {ratio}，画面 {photo}，视口 {viewport}");
+            Require(Math.Abs(title.ActualWidth - titleWidth) < 1 && Get<Grid>(preview, "ContentRoot").Opacity == 1,
+                $"{label} 标题改变尺寸或透明度");
+            readings.Add($"{label}: 图={photo}，视口={viewport}，标题宽={title.ActualWidth}");
+        }
         var surface = Get<Border>(preview, "Surface");
         var corners = surface.CornerRadius;
         var clip = Get<RectangleClip>(preview, "_clip");
@@ -440,6 +557,7 @@ internal sealed partial class ShellNavigationProbe
         Require(Get<Grid>(preview, "Panel").Opacity == 1 && Get<Grid>(preview, "ContentRoot").Opacity == 1,
             "图片切换连带淡化了整卡和文字");
         var middleOpacity = incoming.Opacity;
+        var popup = PopupContaining(preview).Single(p => ReferenceEquals(p.Child, preview));
         var middle = await PixelAsync(cover);
         await SaveProbeScreenAsync("hover-preview-image-midpoint-screen.png", PopupContaining(preview));
         fade.SeekAlignedToLastTick(TimeSpan.Zero);
@@ -484,8 +602,10 @@ internal sealed partial class ShellNavigationProbe
             "仍在活动树的迟到Unloaded清空了重开预览");
         readings.Add("图片同源/空图、连续到达、关闭动画、收回反转、Reset迟到完成检查通过");
 
-        static async Task<byte[]> PixelAsync(FrameworkElement target)
+        async Task<byte[]> PixelAsync(FrameworkElement target)
         {
+            Require(popup.IsOpen && ReferenceEquals(popup.Child, preview) && target.IsLoaded
+                && target.ActualWidth > 0 && target.ActualHeight > 0, "预览已关闭或媒体表面离树，停止取样");
             var bitmap = new RenderTargetBitmap();
             await bitmap.RenderAsync(target);
             var bytes = (await bitmap.GetPixelsAsync()).ToArray();
