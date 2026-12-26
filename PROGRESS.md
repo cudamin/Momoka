@@ -44,6 +44,8 @@
 - 2f63 工作树分支 `codex/ui-polish-2f63` 的已验部分经 `e2487754` 合入本地 master，保留主线订阅统计。原提交 `6641ee03` 和 `4becd221` 的等价内容分别保留在 `6f396765` 和 `0de5c2e7`。后续 `ab3dcfad` 修复主页换序后的重复行和错绑，验收调整到 `dacfe103`。匿名同条件对照中，760 宽剧集整理首行的勾选框从上偏 41.5 像素变为下偏 0.5 像素。详见[待交付批次](docs/待交付批次.md)。
 - `dacfe103` 主树 `artifacts/ui-2f63/master-2f63-dacfe103-*` 记录质量检查 12/12，两种 x64 Release 构建均零警告、零错误，主测试选跑 25 组 678/678，12 套专项全过。相同代码树在隔离候选 9 主屏五分区通过 77/77。主树首轮 `artifacts/probes/master-2f63-dacfe103/` 为 74/77，资源卡等帧超时，精确搜索缩回 600 时警告区与结果区读数不符，无图季列表首个订阅字段当时还取不到。
 - 三处验收修订暂存于独立工作树 `2f63/Momoka-join` 的 `d4e752b4`、`c72a07b2`、`38d44da1`。资源浏览专项 396 项、页面契约 571 项通过，待实屏复验再合入。未访问真实服务器、播放、发布或推送。
+- 按用户令「把这个分支未提交的做完，然后合并到主树」收尾。工作树 `2f63/Momoka`（`codex/ui-polish-2f63`）当时停在未提交的 master 同步合并，无冲突，提交为 `35dd3527`；合并结果与 master `ced2bb62` 树逐文件一致，分支两个独有提交的内容早已在主线（等价 `6f396765`、`0de5c2e7`）。主线 `MoviePilotResourceFilter` 的九维候选已由 `e78ed2e7` 收敛进 `ApplyWithChoices`，分支内联旧实现不再保留，行为等价。主树以 `--no-ff` 合入，合并提交 `d8932c79`，树与合入前一致，无内容变更；仅合并不触发全量验证、探针与发布，未推送。
+- 上述三处修订 `d4e752b4`、`c72a07b2`、`38d44da1` 已随 `294c8776` 进入主线，「待实屏复验再合入」由该合并了结。合并后主树 Shell x64 Release 与 `Momoka.Tests` 构建 0 警告 0 错误；主测 `MoviePilotResourceOptionsTests`、`MoviePilotSearchSitesTests`、`ShortcutTests`、`SettingsTests` 共 334/334；专项 `Momoka.ResourceBrowserTests` 398/398、`Momoka.ProbeFinalizationTests` 147/147、`Momoka.PageContractTests` 598/598，报告在 `artifacts/regressions/20261226-0644*/summary.json`。
 
 # 2026-12-26 浏览、封面和控件动效阶段整合（第 318 批）
 
