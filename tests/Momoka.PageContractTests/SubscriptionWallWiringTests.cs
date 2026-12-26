@@ -18,6 +18,20 @@ namespace Momoka.Tests
     {
         internal static void Register()
         {
+            Test("热门订阅：筛选行及空白、错误反馈共用已声明的视图命名空间", () =>
+            {
+                var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml"));
+                XNamespace views = "using:Momoka.Shell.Views";
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                foreach (var name in new[] { "SortChips", "GenreChips" })
+                    Assert.Equal(views + "WrapRow", page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name).Name);
+                foreach (var state in new[] { "Empty", "Error" })
+                {
+                    var panel = page.Descendants().Single(element =>
+                        (string?)element.Attribute("Visibility") == "{x:Bind ViewModel." + state + "Visibility, Mode=OneWay}");
+                    Assert.Equal("True", (string?)panel.Attribute(views + "VisibilityReveal.IsEnabled"));
+                }
+            });
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries, MoviePilotSubscriptionsRequest.LibraryKey })
             {
                 Test("订阅库接线：默认显示详情海报墙 " + key, () =>
