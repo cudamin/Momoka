@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 快捷键冲突确认（第 318 批）
+
+- 工作树 `de21/Momoka`，分支 `codex/shortcut-conflict-de21`，基线 `5282e0eb`，代码 `cbf1f42c`。待合入 master，未推送。
+- 快捷键目录记录弹窗展示的双方生效键，在最新绑定中复核并交换。设置页保留弹窗、页面与行有效性检查、变化提示、保存和刷新。移除直接替换开关，调用方和测试都走同一确认路径。按键分组、默认键和存档格式不变。
+- 证据在本树 `artifacts/shortcut-conflict/`。重构前设置适用性夹具 48/48，含确认期间占用者换人和无关改键两例。重构后增加解绑提示核对，设置适用性 49/49、搜索 24/24、快捷键 61/61、其他相关主测 420/420。Release x64 Shell 与主测试零警告零错误。架构 17/17、设置生命周期 66/66、搜索导航 29/29，见 `artifacts/regressions/20261226-022308652-70ebd568100146da97936d14ef9fbf45/summary.json`。
+- 用基线版快捷键目录和原设置页复核条件对照本次代码。155 个动作的 24,025 个默认键组合中有 23,105 次冲突。对每次冲突再模拟 4 次确认期间改键，共 92,420 次，拒绝 46,513 次、允许 45,907 次。新旧结果 0 差异，见 `artifacts/shortcut-conflict/comparison.log`。另用固定种子 20261226 对照 30,000 份自定义映射，含空键、重复键、跨组共键以及无效键值，25,862 次冲突的新旧结果均一致，见 `comparison-custom.log`。
+- 四个 C# 文件格式、脚本、文档和规则自测通过。重复检查首次未找到 jscpd，缩短本进程 PATH 后按原版本复跑通过，36 段、0.21%。本树「快捷键冲突确认」独立桌面快捷方式已回读，目标 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录。体验版独立校验通过，省略 libmpv，未起播或连接真实服务器。
+- 冲突确认以设置页夹具和快捷键目录对照验证。附加的 `shortcuts` 实窗检查分别等待 180、600、1800 秒，均因前序探针占用而排队超时，未启动宿主，无实窗报告或截图。见 `artifacts/shortcut-conflict/probe.log`、`probe-retry.log`、`probe-final.log`。宽窄窗搜索、改绑和命令探针留待统一验收。
+
 # 2026-12-26 Momoka 设置「界面外观」「高级外观」「快捷键」（第 317 批）
 
 - 从基线 76d468cc 开发，分支 codex/settings-appearance-fb6c。2afe71eb 已合入本地主线的探针排队功能 dc30f542，保留桌面互斥和主屏验收。排队入口自测通过 69 条路径，Windows PowerShell 双进程验证通过。be18c37d 同步主树 dacfe103 后已合入本地 master（efe7d85e），未推送，未销账。
