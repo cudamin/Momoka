@@ -62,6 +62,15 @@ internal static class InputControlThemeTests
             Assert.True(offenders.Length == 0, string.Join(Environment.NewLine, offenders));
         });
 
+        Test("圆角分组：飞牛库文件和管理剧集的删除确认层共用浮层圆角", () =>
+        {
+            foreach (var dialog in new[] { "FnNasLibraryFilesDialog.xaml", "FnNasManageEpisodesDialog.xaml" })
+            {
+                var panel = Named(Read("src/Momoka.Shell/Views/" + dialog), "ConfirmPanel");
+                Assert.Equal("{ThemeResource " + OverlayRadiusKey + "}", (string?)panel.Attribute("CornerRadius"), dialog);
+            }
+        });
+
         Test("圆角分组：拒绝控件、样式和页面资源重新定义圆角", () =>
         {
             var page = XDocument.Parse("""

@@ -48,8 +48,8 @@
                 </Style>
             </ListView.ItemContainerStyle>
         </ListView>
-        <Border x:Name="ConfirmPanel" Grid.RowSpan="5" Visibility="Collapsed" Padding="20" CornerRadius="8"
-            Background="{ThemeResource EgSurfaceBrush}">
+        <Border x:Name="ConfirmPanel" Grid.RowSpan="5" Visibility="Collapsed" Padding="20"
+            CornerRadius="{ThemeResource OverlayCornerRadius}" Background="{ThemeResource EgSurfaceBrush}">
             <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock x:Name="ConfirmTitle" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" />
                 <TextBlock x:Name="ConfirmMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"

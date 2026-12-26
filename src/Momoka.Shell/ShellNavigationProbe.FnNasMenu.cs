@@ -238,6 +238,8 @@ internal sealed partial class ShellNavigationProbe
             var confirmButton = Descendants(manageDialog).OfType<Button>().Single(button => Equals(button.Content, "移出并删除文件"));
             Require(confirmButton.IsHitTestVisible, "管理剧集确认面板未显示");
             await LayoutAsync(manageDialog);
+            var overlayRadius = (CornerRadius)Application.Current.Resources["OverlayCornerRadius"];
+            Require(Get<Border>(manageDialog, "ConfirmPanel").CornerRadius.Equals(overlayRadius), "管理剧集确认层没有应用浮层圆角");
             await SaveProbeScreenAsync("fnnas-menu-manage-episodes-confirm-screen.png", PopupContaining(manageDialog));
             ((IInvokeProvider)new ButtonAutomationPeer(confirmButton).GetPattern(PatternInterface.Invoke)).Invoke();
             await manageTask;
@@ -263,6 +265,21 @@ internal sealed partial class ShellNavigationProbe
             var fileRow = filesDialog.ViewModel.Entries.Single();
             Require(filesDialog.ViewModel.CanRescrapRow(fileRow) && filesDialog.ViewModel.CanUnscrapRow(fileRow) && filesDialog.ViewModel.CanDeleteRow(fileRow),
                 "库文件视图文件夹内电影行菜单不完整");
+            var beforeCancel = writes.Count;
+            var fileConfirm = Get<Border>(filesDialog, "ConfirmPanel");
+            Require(fileConfirm.Visibility == Visibility.Collapsed, "库文件删除确认层提前显示");
+            var more = Descendants(filesDialog).OfType<Button>().Single(button => button.Name == "FnNasFileMore");
+            new ButtonAutomationPeer(more).Invoke();
+            await UntilAsync(() => MenuItems().Any(row => row.Text == "删除文件"));
+            new MenuFlyoutItemAutomationPeer(MenuItems().Single(row => row.Text == "删除文件")).Invoke();
+            await UntilAsync(() => fileConfirm.Visibility == Visibility.Visible && OpenMenuPopups().Length == 0);
+            await LayoutAsync(filesDialog);
+            Require(Get<TextBlock>(filesDialog, "ConfirmTitle").Text.Contains(fileRow.Name, StringComparison.Ordinal), "确认层没有显示待删除的文件名");
+            Require(fileConfirm.CornerRadius.Equals(overlayRadius), "库文件确认层没有应用浮层圆角");
+            await SaveProbeScreenAsync("fnnas-menu-library-files-confirm-screen.png", PopupContaining(filesDialog));
+            new ButtonAutomationPeer(Descendants(fileConfirm).OfType<Button>().Single(button => Equals(button.Content, "取消"))).Invoke();
+            await UntilAsync(() => fileConfirm.Visibility == Visibility.Collapsed);
+            Require(writes.Count == beforeCancel, "打开或取消库文件删除确认时发生了写入");
             await filesDialog.ViewModel.UnscrapAsync(fileRow);
             Require(writes.LastOrDefault() == "{\"media_guids\":[\"media-a\"]}", "库文件视图解除匹配没有点名 media_guids");
             await filesDialog.ViewModel.DeleteAsync(fileRow, confirmed: true);
