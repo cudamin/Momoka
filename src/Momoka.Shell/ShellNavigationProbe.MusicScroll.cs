@@ -8,7 +8,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task FocusMusicHeaderAsync(MusicLibraryPage page)
     {
         await LayoutAsync(page);
-        var header = Get<Button>(page, "RefreshButton");
+        var header = Get<WrapRow>(page, "SectionTabs").Children.OfType<ToggleButton>().Single(tab => tab.IsChecked == true);
         await LayoutAsync(header);
         var focused = false;
         var attempts = 0;

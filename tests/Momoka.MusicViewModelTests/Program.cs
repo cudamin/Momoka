@@ -26,8 +26,8 @@ internal static class Program
             ("音量命令拒绝、异常和读回失败不保存，恢复后继续", VolumeStepRecoveryAsync),
             ("停止后迟到音量读回不污染新歌曲", StoppedVolumeStepAsync),
             ("队列载入收齐 80 加 20 页，离页后仍归音乐拥有", CompleteQueueAsync),
-            ("队列第二页 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(false)),
-            ("乱序队列 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(true)),
+            ("专辑队列第二页 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(false)),
+            ("整库歌曲队列 HTTP 挂起时停止拒绝迟到余页", () => StopQueueLoadAsync(true)),
             ("旧音频事件排队不覆盖新歌曲准备", QueuedAudioAsync),
             ("上一首拖动结束不能 seek 新歌曲", OldScrubAsync),
             ("音乐整页退场先撤命中与弹层，迟到按键不操作播放，重开恢复", MusicPlayerInputTests.ExitAsync),
@@ -126,10 +126,12 @@ internal static class Program
         using var library = fixture.Library();
         await library.ReloadAsync();
         library.Search = "尚未提交";
+        var queue = library.CaptureQueueLoader();
         await library.LoadMoreAsync();
-        _ = await library.CaptureQueueLoader()(default);
-        Require(fixture.Transport.Requests.All(request => !request.Query.Contains("SearchTerm", StringComparison.Ordinal)),
-            "旧列表采用了未提交的搜索词");
+        var loaded = await queue(default);
+        Require(loaded.Count == 100 && fixture.Transport.Requests.Count == 3
+            && fixture.Transport.Requests.All(request => !request.Query.Contains("SearchTerm", StringComparison.Ordinal)),
+            "旧列表或点歌队列没有按已提交的搜索条件继续分页");
     }
 
     private static async Task StopLoaderAsync()
@@ -494,7 +496,7 @@ internal static class Program
         Require(next.Rows.Count == 80 && next.IsReady, "新页面未正常恢复");
     }
 
-    private static async Task StopQueueLoadAsync(bool shuffled)
+    private static async Task StopQueueLoadAsync(bool libraryRoot)
     {
         await using var fixture = new Fixture();
         var entered = Signal();
@@ -506,9 +508,9 @@ internal static class Program
             if (preparing && request.Query.Contains("StartIndex=", StringComparison.Ordinal) && !request.Query.Contains("StartIndex=0", StringComparison.Ordinal))
             { received = token; entered.TrySetResult(); await release.Task; }
             return request.Path.EndsWith("/Items", StringComparison.Ordinal)
-                ? MusicPagingTests.Paged(fixture.Transport, request, shuffled ? 240 : 100) : fixture.Transport.Default(request);
+                ? MusicPagingTests.Paged(fixture.Transport, request, libraryRoot ? 240 : 100) : fixture.Transport.Default(request);
         };
-        using var library = shuffled ? fixture.Library() : fixture.Library(EmbyItemType.MusicAlbum, "album");
+        using var library = libraryRoot ? fixture.Library() : fixture.Library(EmbyItemType.MusicAlbum, "album");
         await library.ReloadAsync();
         preparing = true;
         var play = fixture.Music.PlayAsync(library.Rows[0].Item, library.Tracks, library.CaptureQueueLoader());

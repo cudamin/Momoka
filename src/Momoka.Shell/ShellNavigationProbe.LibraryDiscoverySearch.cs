@@ -8,6 +8,17 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static void RequireSelectorTab(SelectorBar tabs, SelectorBarItem selected)
+    {
+        var root = Descendants(selected).OfType<Grid>().Single(node => node.Name == "PART_ContainerRoot");
+        var label = Descendants(selected).OfType<TextBlock>().Single(node => node.Name == "PART_TextVisual");
+        var palette = TabPalette(selected);
+        Require(tabs.SelectedItem == selected && tabs.ActualHeight == 32 && selected.ActualHeight == 24 && label.Text == selected.Text
+            && ReferenceEquals(root.Background, palette["EgPageTabSelectedBackground"])
+            && ReferenceEquals(label.Foreground, palette["EgPageTabSelectedForeground"]),
+            $"{tabs.Name} 尺寸 {tabs.ActualHeight}/{selected.ActualHeight}、文字 {label.Text} 或选中颜色与搜索来源不一致");
+    }
+
     /// <summary>Actual search controls and navigation with anonymous read-only HTTP.</summary>
     private async Task LibraryDiscoverySearchAsync()
     {
@@ -49,6 +60,7 @@ internal sealed partial class ShellNavigationProbe
                         await UntilAsync(() => (page.NavigationRequest as LibraryRequest)?.SearchCategory.ToString() == category
                             && !page.ViewModel.Busy && page.ViewModel.Cards.Count > 0);
                         await LayoutAsync(page);
+                        RequireSelectorTab(tabs, selected);
                         var expected = category switch
                         {
                             "People" => EmbyItemType.Person,

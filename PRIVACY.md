@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-22
+最后更新：2026-12-26
 
 ## 一句话
 
@@ -29,6 +29,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 内置弹弹play 凭据 | `cache\danmaku\builtin-credential.bin` | 从 Momoka 凭据端点取回后用 DPAPI 加密，到期前自动换新；不是你的账号凭据 |
 | 本机设置恢复副本 | `settings.backup.json` | 可恢复原账号，内含的密码和令牌沿用 Windows DPAPI 保护 |
 | 手动导出的偏好备份 | 用户选择的位置 | 只含偏好，不含服务器、账号和凭据 |
+
+切换音乐播放器的「随机播放」时，Momoka 只在本机 `settings.json` 记住开关状态。此项默认关闭，随时可以在播放控件中关闭。导出的偏好备份不携带本机的选择。
 
 支持明文访问令牌的旧版设置在首次保存时会转换为受 Windows DPAPI 保护的格式。若主文件和恢复备份都含需保留的设置，应用还会用 `settings.legacy-recovery.json` 留存额外的一份加密副本。加密失败时保留原件，应用提示本次暂停保存，以便检查当前 Windows 用户环境后重启恢复。
 | 日志 | `logs\` | 请求地址只记到「协议 + 主机 + 路径」，查询参数被去掉；密码与令牌不写日志 |
@@ -119,13 +121,15 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-22
+Last updated: 2026-12-26
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
 **The developer collects no telemetry, analytics, or account data.** The app sends the information required for each feature to the destinations listed below, including automatic Bangumi ratings lookups for eligible library titles. The app contains no telemetry, analytics, advertising, or crash reporting. Apart from the built-in DandanPlay credential endpoint described below — which only returns an application credential — it does not contact any service operated by the developer.
 
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. The local font list is only displayed locally.
+
+When you toggle shuffle in the music player, Momoka saves the on/off state locally in `settings.json`. Shuffle is off by default. You can turn it off in the playback controls at any time. Exported preferences exclude your local shuffle choice.
 
 The local recovery copy (`settings.backup.json`) can restore accounts and retains Windows DPAPI protection for passwords and tokens. Manually exported preference backups go to a location you choose and exclude servers, accounts, and credentials. Momoka converts old settings containing plain-text access tokens to the Windows DPAPI format on the first save. If both the main file and recovery backup contain settings that need to be kept, Momoka saves a separate encrypted copy as `settings.legacy-recovery.json`. If encryption fails, Momoka keeps the original file and tells you that saving is paused for the session. Check your Windows user environment and restart the app to recover.
 

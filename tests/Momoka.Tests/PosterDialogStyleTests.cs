@@ -1295,7 +1295,7 @@ internal static class PosterDialogStyleTests
                 Assert.Contains(name, view);
                 Assert.Contains(name, tabs);
             }
-            Assert.Contains("SelectPanelRadio(tab);", tabs);
+            Assert.Contains("Toggle(tab);", tabs);
             Assert.Contains("await RequireConfirmationFocus(dialog, list)", tabs);
             Assert.Contains("writes == 0 && !problem.IsOpen", tabs);
             Assert.Contains("_ => RejectWrite(), (_, _) => RejectWrite()", tabs);
@@ -1336,8 +1336,8 @@ internal static class PosterDialogStyleTests
             foreach (var part in new[] { "RequireRadioGroup(poster, tag, 2, enabled: false, selected: null)",
                 "RequireRadioGroup(dialog, tag, 2, enabled: true, selected: single)",
                 "RequireRadioGroup(dialog, tag, 2, enabled: true, selected: multiple)",
-                "RequireRadioGroup(dialog, tag, 4, enabled: false, selected: tab)",
-                "RequireRadioGroup(dialog, tag, 4, enabled: true, selected: tab)",
+                "RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab)",
+                "RequireEpisodeTabs(dialog, tag, enabled: true, selected: tab)",
                 "radio.IsEnabled == enabled && radio.IsChecked == (radio == selected)", "RequirePanelRadio(radio, tag.StartsWith(",
                 "fn-poster-loading-", "fn-tab-confirm-", "fn-tab-restored-", "fn-tab-states.txt" }) Assert.Contains(part, flow);
             var template = Probe("DialogControls");
@@ -1361,7 +1361,7 @@ internal static class PosterDialogStyleTests
             Assert.Contains("marked.IsChecked == true && all.IsChecked == false", flow);
         });
 
-        Test("飞牛剧集页签沿用筛选单选外观，移出失败直接显示待删除项和撤销入口", () =>
+        Test("飞牛剧集页签沿用统一页签外观，移出失败直接显示待删除项和撤销入口", () =>
         {
             var page = XElement.Load(Shell("Views", "FnNasManageEpisodesDialog.xaml"));
             var tabs = page.Descendants().Where(e => ((string?)e.Attribute(X + "Name"))?.EndsWith("Tab", StringComparison.Ordinal) == true).ToArray();
@@ -1373,14 +1373,13 @@ internal static class PosterDialogStyleTests
             var probe = File.ReadAllText(Shell("ShellNavigationProbe.PosterDialogs.cs"));
             Assert.Contains("marked.IsChecked == true", probe);
             Assert.Contains("撤销删除标记", probe);
-            Assert.Contains("RequirePanelChoice(marked, tag)", probe);
+            Assert.Contains("RequireEpisodeTab(marked, tag)", probe);
 
             static void CheckTab(XElement tab)
             {
-                Assert.Equal("RadioButton", tab.Name.LocalName);
-                Assert.Equal("EpisodeFiles", (string?)tab.Attribute("GroupName"));
-                Assert.Equal("{StaticResource EgFilterChoiceStyle}", (string?)tab.Attribute("Style"));
-                Assert.Equal("OnTabChanged", (string?)tab.Attribute("Checked"));
+                Assert.Equal("ToggleButton", tab.Name.LocalName);
+                Assert.Equal("{StaticResource EgPageTabStyle}", (string?)tab.Attribute("Style"));
+                Assert.Equal("OnTabChanged", (string?)tab.Attribute("Click"));
             }
         });
 

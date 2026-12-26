@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 统一文字页签、媒体库页头与音乐随机播放记忆（已合入本地 master）
+
+- 工作树 `f641/Momoka`，分支 `codex/unify-library-tabs-f641`。按搜索页共享页签样式，订阅库和音乐库按电视节目库布局（`5b7fc60f`）。移除库列表常驻刷新入口，保留读取失败重试（`1be5566f`、`265f590e`）。音乐列表按服务器顺序浏览，底栏和播放页共用本机随机播放偏好，默认关闭。两轮同步保留主分支的弹窗、音乐分区、日历与收藏标题。按用户要求直接合入，未追加验证、推送或发布，保留分支工作树与实拍待归档。
+- 同步前在分支运行 `tools/probe-gate.ps1 -Section page-tabs,music-controls -Strict -CopyScreenshots`，匿名页面与控件 19/19，见 `artifacts/probes/20261226-201753-page-tabs-music-controls-26e4ab00/summary.json`。600×560 标题完整，360 极窄窗口标题会截断。底栏和播放页切换随机后重建播放器可恢复，分页重试 18 组，见 `artifacts/tabs/music-playback-modes.json` 与 `music-paging-receipt.json`。未连接真实服务器或实播。
+- 分支主测试 486/486、设置 247/247、历史补齐夹具后 10/10，日志见 `artifacts/tabs/` 下 `tests-7.log`、`settings-7.log`、`history-7.log`。扩展 `library-controls` 42/52，十项在原基线同样失败。`moviepilot-client-features,micro-motion` 18/19，订阅提交标记动效未捕获，已调整取样时机，未复测。以上结果均不覆盖合并版本。
+
 # 2026-12-26 多窗口探针自动使用扩展桌面（已合入本地 master）
 
 - 来源树 `dual26/Momoka`，分支 `codex/dual-dispatch-26`。起点 `99975d97`，快进至 `e9ac8ae3` 后提交 `4fdb992b`。按用户要求将分支截至 `931d9a4d` 的两项提交合入本地 `master`（合入前为 `b9c8377e`），未推送。仅改开发探针和配套验证，不发布产品、不改快捷方式，未跑真实登录、播放、服务器写入或全量探针。

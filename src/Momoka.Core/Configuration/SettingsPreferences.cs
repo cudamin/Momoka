@@ -119,6 +119,7 @@ public static class SettingsPreferences
         var (left, top, width, height, maximized) =
             (ui.WindowLeft, ui.WindowTop, ui.WindowWidth, ui.WindowHeight, ui.WindowMaximized);
         var lastLibraryId = ui.LastLibraryId;
+        var musicPlaybackShuffle = ui.MusicPlaybackShuffle;
         var (sort, filters, views, display) = (ui.Sort, ui.Filters, ui.Views, ui.Display);
         var plexFilters = ui.PlexFilters;
         var (homeIdentity, homeHistory) = (ui.HomeRowsIdentity, ui.HomeRowsByIdentity);
@@ -132,6 +133,7 @@ public static class SettingsPreferences
         ui.WindowHeight = height;
         ui.WindowMaximized = maximized;
         ui.LastLibraryId = lastLibraryId;
+        ui.MusicPlaybackShuffle = musicPlaybackShuffle;
         ui.Sort = sort;
         ui.Filters = filters;
         ui.PlexFilters = plexFilters;

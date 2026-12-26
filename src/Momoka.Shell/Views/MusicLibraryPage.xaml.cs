@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
-using Momoka.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Presentation;
 
@@ -25,15 +24,7 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     public MusicLibraryPage()
     {
         InitializeComponent();
-        Root.SizeChanged += (_, _) =>
-        {
-            // 窄窗把开关放到标题下方，给库名、计数和刷新键留出完整一行。
-            var compact = Root.ActualWidth < 480;
-            Grid.SetRow(AutoShuffleSwitch, compact ? 1 : 0);
-            Grid.SetColumn(AutoShuffleSwitch, compact ? 0 : 1);
-            PlaceSearchBox();
-        };
-        SectionSurface.SizeChanged += (_, _) => PlaceSearchBox();
+        Toolbar.SizeChanged += (_, _) => PlaceSearchBox();
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs args)
@@ -48,7 +39,7 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         _actions = request.Services.GetRequiredService<IShellActions>();
         _actions.SetTitleStrip(TitleStrip.Plain);
         ViewModel.Attach(request, request.Services.GetRequiredService<EmbySession>(),
-            request.Services.GetRequiredService<EmbyImageStore>(), request.Services.GetRequiredService<ISettingsService>());
+            request.Services.GetRequiredService<EmbyImageStore>());
 
         // 底部播放栏的视图模型只在应用容器里注册；离线检查台没有它。没有就只是不标「正在放的是哪一首」，
         // 页面其余部分照常 —— 这一行装饰不该让整页解析失败。
@@ -92,22 +83,12 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 搜索框的宽度按「药丸占完之后还剩多少」算：宽窗 340 封顶，窄到一行放不下时让它换到下一行、独占整行
-    /// （180 的输入框连占位提示都读不全）。写死一个宽度的话，360 宽的窗口里它会被右沿切掉半截。
-    /// 中间那颗占位跟着剩余空间走 —— 宽窗里它把搜索框顶到右沿（与页头那颗刷新键对齐）。
+    /// 搜索框的宽度最多 340 DIP。放不下整排时由工具栏换行，窄窗只占可用宽度。
     /// </summary>
     private void PlaceSearchBox()
     {
-        var available = Root.ActualWidth - Root.Padding.Left - Root.Padding.Right;
-        // 页面还没量过（导航那一刻 ActualWidth 是 0）就没有「剩余空间」可言，等第一次 SizeChanged 再说；
-        // 给它一个负宽度会当场抛 ArgumentException。
-        if (available <= 0) return;
-        var room = available - SectionSurface.ActualWidth - Toolbar.Spacing * 2;
-        var width = room >= 180 ? Math.Clamp(room, 180, 340) : Math.Clamp(available, 180, 340);
-        // Width 没设过是 NaN，而 NaN 参与的比较一律为假 —— 少了 IsFinite 这一句，宽度永远写不进去。
-        if (!double.IsFinite(MusicSearch.Width) || Math.Abs(MusicSearch.Width - width) > 0.5) MusicSearch.Width = width;
-        var spacer = MusicSearch.Visibility == Visibility.Visible ? Math.Max(0, room - width) : 0;
-        if (Math.Abs(ToolbarSpacer.Width - spacer) > 0.5) ToolbarSpacer.Width = spacer;
+        var width = Math.Min(Toolbar.ActualWidth, 340);
+        if (width > 0 && MusicSearch.Width != width) MusicSearch.Width = width;
     }
 
     // 表头与已实现的行共用文字区断点。窄窗的副标题已经按容器去掉了重复的专辑名。
@@ -121,12 +102,6 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         columns.Children[1].Visibility = Show(wide);
         columns.Children[2].Visibility = Show(album);
         if (columns.FindName("CompactCredits") is Grid credits) credits.Visibility = Show(!wide);
-    }
-
-    private async void OnAutoShuffleToggled(object sender, RoutedEventArgs args)
-    {
-        try { await ViewModel.SetAutoShuffleAsync(((ToggleSwitch)sender).IsOn); }
-        catch (Exception error) { Log.Warn("音乐库", "切换自动乱序失败", error); }
     }
 
     private async void OnItemClick(object sender, ItemClickEventArgs args) =>

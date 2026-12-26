@@ -150,7 +150,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
             Require(shell.CurrentTag == HomeLayout.MoviePilotMovies
-                && Get<TextBlock>(page, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
+                && Get<TextBlock>(shell, "AppTitleLabel").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
                 "首页电影订阅卡没有落到电影分类页");
             RequireSubscriptionDetail(page);
             var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
@@ -160,6 +160,9 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-library-all-screen.png");
             Call(shell, "GoBack");
             await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+            Require(appTitle.Text == "Momoka" && AutomationProperties.GetHeadingLevel(appTitle) == AutomationHeadingLevel.None,
+                "退出订阅库后标题栏没有恢复应用名或仍标为一级标题");
             home = (HomePage)shell.Pages.Content;
             await UntilAsync(() => home.ViewModel.LibraryShelf?.Cards.Count(card => card.IsNavigation) == 2);
             fixture.Settings.MoviePilot.Enabled = false;
@@ -181,8 +184,9 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             RequireSubscriptionDetail(page, empty: true);
             Require(Get<TextBlock>(page, "EmptyText").Text == UiText.Translate("暂无电影订阅")
-                && Get<Button>(page, "RefreshSubscriptions").ActualWidth > 0,
-                "没有电影订阅时，「详情」未显示空态文案与刷新按钮");
+                && Get<TextBlock>(page, "EmptyText").ActualWidth > 0 && Get<StackPanel>(page, "EmptyState").Children.Count == 1
+                && Get<StackPanel>(page, "DetailError").Visibility == Visibility.Collapsed,
+                "没有电影订阅时，「详情」应只显示空态文案");
             await SaveProbeScreenAsync("mp-library-empty-screen.png");
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => shell.Pages.Content is HomePage ready && ready.IsReady);

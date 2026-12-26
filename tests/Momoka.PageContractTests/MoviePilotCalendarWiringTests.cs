@@ -125,10 +125,18 @@ internal static class MoviePilotCalendarWiringTests
             var filters = Named(page, "MediaType");
             Assert.Equal("SearchSourceTabs", filters.Name.LocalName);
             Assert.Equal("OnMediaTypeChanged", filters.Attribute("SelectionChanged")?.Value);
-            var choices = filters.Elements().ToArray();
+            var choices = filters.Elements().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
             Assert.Equal(3, choices.Length);
             Assert.True(choices.Select(element => element.Attribute("Content")?.Value).SequenceEqual(new[] { "全部", "电影", "电视剧" }));
-            Assert.True(choices.All(element => element.Name.LocalName == "SegmentedItem"));
+            Assert.True(page.Descendants().Any(element => element.Attribute("Source")?.Value == "ms-appx:///Theme/SegmentedTabs.xaml"));
+            foreach (var tabs in new[] { filters, Named(page, "CalendarSources") })
+            {
+                Assert.Equal("{StaticResource EgSegmentedTabsStyle}", tabs.Attribute("Style")?.Value);
+                Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", tabs.Attribute("ItemContainerStyle")?.Value);
+                var resources = tabs.Elements().Single(node => node.Name.LocalName == "SearchSourceTabs.Resources");
+                Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
+                Assert.True(tabs.Elements().Except([resources]).All(element => element.Name.LocalName == "SegmentedItem" && element.Attribute("Style") is null));
+            }
             foreach (var (name, handler) in new[] { ("PreviousMonth", "OnPreviousMonth"), ("NextMonth", "OnNextMonth"), ("CurrentMonth", "OnToday"), ("RefreshCalendar", "OnRefresh"), ("RetryCalendar", "OnRetry") })
                 Assert.Equal(handler, Named(page, name).Attribute("Click")?.Value);
             var actions = Named(page, "MonthActions");
@@ -341,7 +349,7 @@ internal static class MoviePilotCalendarWiringTests
         {
             var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml"));
             var sources = Named(xaml, "CalendarSources");
-            var choices = sources.Elements().ToArray();
+            var choices = sources.Elements().Where(element => element.Name.LocalName == "SegmentedItem").ToArray();
             Assert.True(choices.Select(element => element.Attribute("Content")?.Value).SequenceEqual(new[] { "MoviePilot 订阅", "AniBT 番剧" }));
             Assert.Equal("OnSourceChanged", sources.Attribute("SelectionChanged")?.Value);
             var page = Read("MoviePilotCalendarPage.xaml.cs");

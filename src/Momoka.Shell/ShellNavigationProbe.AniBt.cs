@@ -507,7 +507,8 @@ internal sealed partial class ShellNavigationProbe
                     && Equals(openAniBt.Content, "打开 AniBT"), "打开 AniBT 没有放在返回番剧之前");
                 browser.ViewIndex = 0;
                 await LayoutAsync(panel);
-                CheckReleaseTabs(resourceBrowser, 0);
+                var tabsElement = Get<Segmented>(resourceBrowser, "ReleaseTabs");
+                RequireSegmentedTabs(tabsElement, 0);
                 await InvokeOpenAniBtAsync(openAniBt, false);
                 SetProbeGroupLogos(resourceBrowser, logoBitmap);
                 await SaveSettledFrameAsync(page, $"anibt-detail-{width}-render.png");
@@ -516,10 +517,10 @@ internal sealed partial class ShellNavigationProbe
                     .TransformPoint(new Windows.Foundation.Point()).Y : 0, null, true);
                 await LayoutAsync(panel);
                 await SaveSettledFrameAsync(page, $"anibt-progress-{width}-render.png");
-                Get<Segmented>(resourceBrowser, "ReleaseTabs").SelectedIndex = 1;
+                tabsElement.SelectedIndex = 1;
                 await LayoutAsync(panel);
                 Require(browser.ViewIndex == 1, "资源页签选择没有回写视图模型");
-                CheckReleaseTabs(resourceBrowser, 1);
+                RequireSegmentedTabs(tabsElement, 1);
                 await InvokeOpenAniBtAsync(openAniBt, true);
                 detailScroll.ChangeView(null, resourceBrowser.TransformToVisual(Get<StackPanel>(panel, "AnimeResourcesView"))
                     .TransformPoint(new Windows.Foundation.Point()).Y, null, true);
@@ -531,7 +532,6 @@ internal sealed partial class ShellNavigationProbe
                 Require(releaseRows.Length == 3, "AniBT 行尾按钮检查没有取得全部发布行");
                 foreach (var releaseRow in releaseRows) CheckReleaseRow(releaseRow);
                 var listY = releaseList.TransformToVisual(resourceBrowser).TransformPoint(default).Y;
-                var tabsElement = Get<Segmented>(resourceBrowser, "ReleaseTabs");
                 var tabsBottom = tabsElement.TransformToVisual(resourceBrowser).TransformPoint(default).Y + tabsElement.ActualHeight;
                 Require(listY - tabsBottom is >= 0 and <= 9, "删除筛选后页签和资源列表之间仍有空槽");
                 if (width == 1040)
@@ -565,7 +565,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         ThemeHost.Apply(theme);
                         await LayoutAsync(panel);
-                        CheckReleaseTabs(resourceBrowser, 1);
+                        RequireSegmentedTabs(tabsElement, 1);
                         foreach (var action in releaseRows.SelectMany(release => Descendants(release).OfType<Button>()))
                         {
                             RequirePanelIcon(action);
@@ -776,28 +776,6 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => Equals(picker.SelectedItem, option));
             }
             finally { if (picker.IsDropDownOpen) dropdown.Collapse(); }
-        }
-
-        static void CheckReleaseTabs(AniBtResourceBrowser resourceBrowser, int selectedIndex)
-        {
-            var releaseTabs = Get<Segmented>(resourceBrowser, "ReleaseTabs");
-            Require(releaseTabs.SelectedIndex == selectedIndex && releaseTabs.BorderThickness == new Thickness(0)
-                && (releaseTabs.Background is null || releaseTabs.Background is SolidColorBrush { Color.A: 0 }),
-                "发布进度和资源页签仍有外框或背景");
-            foreach (var item in releaseTabs.Items.OfType<SegmentedItem>())
-            {
-                // Pivot item 继承的边框属性不参与绘制，检查实际模板的 Grid。
-                var templateRoot = Descendants(item).OfType<Grid>().Single(grid => grid.Name == "PART_Root");
-                Require(templateRoot.BorderThickness == new Thickness(0)
-                    && (templateRoot.Background is null || templateRoot.Background is SolidColorBrush { Color.A: 0 }),
-                    "页签实际模板仍有外框或背景");
-            }
-            var selectedItem = (SegmentedItem)releaseTabs.Items[selectedIndex];
-            var underline = Descendants(selectedItem).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>()
-                .Single(shape => shape.Name == "PART_Pill");
-            Require(underline.ActualHeight > 0 && underline.Fill is SolidColorBrush brush
-                && brush.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Accent),
-                "无框页签没有当前主题的下划线");
         }
 
         async Task InvokeOpenAniBtAsync(Button button, bool releases)

@@ -3145,9 +3145,6 @@
   <data name="MoviePilotSubscriptionsPage_Localization1.Text" xml:space="preserve">
     <value>正在读取订阅…</value>
   </data>
-  <data name="MoviePilotSubscriptionsPage_RefreshSubscriptions.Content" xml:space="preserve">
-    <value>刷新订阅</value>
-  </data>
   <data name="MoviePilotSubscriptionsPage_DetailTabButton.Content" xml:space="preserve">
     <value>详情</value>
   </data>
@@ -3235,12 +3232,6 @@
   <data name="MoviePilotSubscriptionWallView_WallBatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>批量操作</value>
   </data>
-  <data name="MoviePilotSubscriptionWallView_WallRefresh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>刷新订阅</value>
-  </data>
-  <data name="MoviePilotSubscriptionWallView_WallRefresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>刷新订阅</value>
-  </data>
   <data name="MoviePilotSubscriptionWallView_WallMaintenanceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>订阅维护</value>
   </data>
@@ -3292,23 +3283,8 @@
   <data name="MoviePilotVersionsView_SearchInput.PlaceholderText" xml:space="preserve">
     <value>输入关键字（如：剧名 S01 E01）</value>
   </data>
-  <data name="MusicLibraryPage_AutoShuffleSwitch.OffContent" xml:space="preserve">
-    <value>自动乱序</value>
-  </data>
-  <data name="MusicLibraryPage_AutoShuffleSwitch.OnContent" xml:space="preserve">
-    <value>自动乱序</value>
-  </data>
-  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>自动乱序</value>
-  </data>
-  <data name="MusicLibraryPage_AutoShuffleSwitch.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>每次打开音乐库时打乱歌曲列表</value>
-  </data>
-  <data name="MusicLibraryPage_RefreshButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>刷新音乐</value>
-  </data>
-  <data name="MusicLibraryPage_RefreshButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>刷新</value>
+  <data name="MusicLibraryPage_MusicRetryButton.Content" xml:space="preserve">
+    <value>重试</value>
   </data>
   <data name="MusicLibraryPage_TracksTab.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>歌曲</value>
@@ -3362,7 +3338,7 @@
     <value>这里还没有音乐</value>
   </data>
   <data name="MusicLibraryPage_Localization4.Text" xml:space="preserve">
-    <value>换个关键词，或者刷新一下这个库</value>
+    <value>试试其他关键词或分区</value>
   </data>
   <data name="MusicPlayerBar_PreviousButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>上一曲</value>

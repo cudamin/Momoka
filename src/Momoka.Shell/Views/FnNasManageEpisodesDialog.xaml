@@ -33,12 +33,14 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="SeasonTips" Style="{StaticResource EgPanelHintStyle}" Text="修改季/集号后会按新编号重新刮削" />
-                <views:WrapRow Grid.Row="1" Spacing="8" RowSpacing="6">
-                    <RadioButton x:Name="AllTab" Content="全部文件" GroupName="EpisodeFiles" Checked="OnTabChanged" Style="{StaticResource EgFilterChoiceStyle}" />
-                    <RadioButton x:Name="UnknownTab" Content="未知集" Visibility="Collapsed" GroupName="EpisodeFiles" Checked="OnTabChanged" Style="{StaticResource EgFilterChoiceStyle}" />
-                    <RadioButton x:Name="VersionsTab" Content="多版本" Visibility="Collapsed" GroupName="EpisodeFiles" Checked="OnTabChanged" Style="{StaticResource EgFilterChoiceStyle}" />
-                    <RadioButton x:Name="MarkedTab" Content="待删除" GroupName="EpisodeFiles" Checked="OnTabChanged" Style="{StaticResource EgFilterChoiceStyle}" />
-                </views:WrapRow>
+                <Border x:Name="EpisodeTabs" Grid.Row="1" Style="{StaticResource EgPageTabTrackStyle}" HorizontalAlignment="Left">
+                    <views:WrapRow Spacing="0" RowSpacing="4">
+                        <ToggleButton x:Name="AllTab" Content="全部文件" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="UnknownTab" Content="未知集" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="VersionsTab" Content="多版本" Visibility="Collapsed" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                        <ToggleButton x:Name="MarkedTab" Content="待删除" Click="OnTabChanged" Style="{StaticResource EgPageTabStyle}" />
+                    </views:WrapRow>
+                </Border>
                 <ScrollViewer x:Name="GroupScroll" Grid.Row="2" Visibility="Collapsed" Padding="{StaticResource EgScrollBarLane}">
                     <views:WrapRow x:Name="GroupBar" Spacing="6" RowSpacing="6" />
                 </ScrollViewer>

@@ -1,14 +1,11 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
-using Momoka.Theming;
 using Momoka.Shell.Presentation;
 
 namespace Momoka.Shell.Views;
@@ -51,41 +48,12 @@ internal sealed record MoviePilotSubscriptionsRequest(
 public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 {
     private readonly MoviePilotHomeSubscriptions _standby = new();
-    // 与媒体库分类胶囊同一套：选中态是「正文墨与窗口底混出的一档中灰」，主题变了要重算。
-    private readonly SolidColorBrush _tabSelected = new();
-    private readonly SolidColorBrush _tabForeground = new();
     private MoviePilotSubscriptionsRequest? _request;
     private MoviePilotHomeSubscriptions? _owner;
     private MoviePilotSubscriptionsViewModel? _observed;
     private SubscriptionLibraryTab _tab = SubscriptionLibraryTab.Detail;
 
-    public MoviePilotSubscriptionsPage()
-    {
-        InitializeComponent();
-
-        UpdateTabColors(ThemeHost.Current);
-        foreach (var tab in new[] { DetailTabButton, SubscriptionsTabButton, PopularTabButton, HistoryTabButton })
-        {
-            foreach (var key in new[] { "ToggleButtonBackgroundChecked", "ToggleButtonBackgroundCheckedPointerOver",
-                "ToggleButtonBackgroundCheckedPressed" }) tab.Resources[key] = _tabSelected;
-            foreach (var key in new[] { "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver",
-                "ToggleButtonForegroundCheckedPressed" }) tab.Resources[key] = _tabForeground;
-        }
-
-        Loaded += (_, _) =>
-        {
-            ThemeHost.Changed -= UpdateTabColors;
-            ThemeHost.Changed += UpdateTabColors;
-            UpdateTabColors(ThemeHost.Current);
-        };
-        Unloaded += (_, _) => ThemeHost.Changed -= UpdateTabColors;
-    }
-
-    private void UpdateTabColors(UiTheme theme)
-    {
-        _tabSelected.Color = ThemeHost.ToColor(theme.Colors.Text.Mix(theme.Colors.Window, 0.6));
-        _tabForeground.Color = ThemeHost.ToColor(theme.Colors.Text);
-    }
+    public MoviePilotSubscriptionsPage() => InitializeComponent();
 
     /// <inheritdoc />
     public object? NavigationRequest => _request;
@@ -122,7 +90,6 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 
         var series = request.Key == HomeLayout.MoviePilotSeries;
         var all = request.Key == MoviePilotSubscriptionsRequest.LibraryKey;
-        PageTitle.Text = request.Title;
         EmptyText.Text = all ? UiText.Translate("暂无订阅")
             : series ? UiText.Translate("暂无电视剧订阅") : UiText.Translate("暂无电影订阅");
 
@@ -159,6 +126,16 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
     /// <summary>「详情」的空态由页面兜底；「订阅」交给墙自带的空态，「热门订阅」交给自己那一块。</summary>
     private Visibility TabEmptyVisibility()
         => _tab == SubscriptionLibraryTab.Detail ? ViewModel.EmptyStateVisibility : Visibility.Collapsed;
+
+    private Visibility DetailToolbarVisibility(Visibility movies, Visibility series) => _request?.Key switch
+    {
+        HomeLayout.MoviePilotMovies => movies,
+        HomeLayout.MoviePilotSeries => series,
+        _ => Visibility.Collapsed,
+    };
+
+    private string CategoryNote(string movies, string series)
+        => _request?.Key == HomeLayout.MoviePilotSeries ? series : movies;
 
     private void OnTabClicked(object sender, RoutedEventArgs e)
     {
@@ -220,6 +197,4 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
             or nameof(MoviePilotSubscriptionsViewModel.EmptyStateVisibility))
             Bindings.Update();
     }
-
-    private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 }

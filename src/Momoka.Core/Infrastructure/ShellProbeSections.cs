@@ -14,6 +14,7 @@ public static class ShellProbeSections
     public const string Svp = "svp";
     public const string Library = "library";
     public const string LibraryControls = "library-controls";
+    public const string PageTabs = "page-tabs";
     public const string LibraryPaging = "library-paging";
     public const string DetailCards = "detail-cards";
     public const string DetailLayout = "detail-layout";
@@ -63,7 +64,7 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Journey, Scroll, Lifetime, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
+        Shell, Settings, SettingsScroll, Shortcuts, Shaders, Svp, Library, LibraryControls, PageTabs, LibraryPaging, DetailCards, DetailLayout, Person, PersonLayout, Search, SearchState, MoviePilot, MoviePilotSubscriptionDetail, MoviePilotResources, MoviePilotClientFeatures, MoviePilotDetailDelete, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Journey, Scroll, Lifetime, Materials, PlexState, PlexMenu, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, MicroMotion, FnNasSubtitles, FnNasToolbar, FnNasMenu, JellyfinFilter, EmbyCardMenu, JellyfinCardMenu,
     ];
 
     /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>

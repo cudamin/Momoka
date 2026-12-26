@@ -336,6 +336,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(panel);
             var tabs = Get<SelectorBar>(panel, "PanelTabs");
             var libraries = Get<SelectorBar>(panel, "SearchTabs");
+            RequireSelectorTab(tabs, Get<SelectorBarItem>(panel, "DisplayTab"));
             Require(tabs.SelectedItem == Get<SelectorBarItem>(panel, "DisplayTab")
                 && Get<StackPanel>(panel, "Matching").Visibility == Visibility.Collapsed
                 && Get<StackPanel>(panel, "Filters").Visibility == Visibility.Collapsed,
@@ -345,6 +346,8 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(libraries);
             libraries.SelectedItem = Get<SelectorBarItem>(panel, "CustomSectionLabel");
             await LayoutAsync(panel);
+            RequireSelectorTab(tabs, Get<SelectorBarItem>(panel, "MatchTab"));
+            RequireSelectorTab(libraries, Get<SelectorBarItem>(panel, "CustomSectionLabel"));
             Require(Get<StackPanel>(panel, "Appearance").Visibility == Visibility.Collapsed && autoFill.ActualHeight > 0,
                 $"匹配页没有切到自部署搜索：{tabs.SelectedItem?.Text}/{libraries.SelectedItem?.Text}，自部署区={Get<StackPanel>(panel, "CustomSearchSection").Visibility}，日期按钮高={autoFill.ActualHeight}");
             InvokeAutoFill();

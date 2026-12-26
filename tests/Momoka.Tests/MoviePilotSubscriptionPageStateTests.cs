@@ -116,19 +116,25 @@ internal static class MoviePilotSubscriptionPageStateTests
                         Assert.True(notifications.Contains("Loading"));
                         Assert.Equal(0, f.Transport.Writes, "仅模拟确认写后服务器读取列表，不执行真实删除");
                     });
-                    Test("R-036 本类错误保留提示且可刷新恢复 " + key, () =>
+                    Test("R-036 本类读取错误保留重试，恢复后只显示空态 " + key, () =>
                     {
                         using var f = new Fixture(type, key, series ? "movie" : "series");
                         f.Read();
                         f.Transport.Fail = true;
                         f.Read();
                         Assert.True((bool)f.Get("NoticeOpen"));
-                        Assert.Equal("Collapsed", f.Get("EmptyStateVisibility").ToString(), "业务错误由既有提示/刷新排显示，不与成功空态混同");
+                        Assert.Equal("Collapsed", f.Get("EmptyStateVisibility").ToString());
+                        Assert.Equal("Visible", f.Get("WallListErrorVisibility").ToString());
                         Assert.Equal("Visible", f.Get("Visible").ToString());
+                        var notifications = new List<string>();
+                        ((System.ComponentModel.INotifyPropertyChanged)f.Vm).PropertyChanged += (_, e) => notifications.Add(e.PropertyName ?? "");
                         f.Transport.Fail = false;
                         f.Read();
                         Assert.False((bool)f.Get("NoticeOpen"));
+                        Assert.True(notifications.Contains("WallListErrorVisibility"));
+                        Assert.Equal("Collapsed", f.Get("WallListErrorVisibility").ToString());
                         Assert.Equal("Visible", f.Get("EmptyStateVisibility").ToString());
+                        Assert.Equal("Visible", f.Get("WallEmptyVisibility").ToString());
                     });
                 }
                 Test("R-036 同VM分类切换仅改页面投影且立即通知", () =>
@@ -162,7 +168,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                     f.Transport.Release();
                     read.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
                 });
-                Test("R-036 订阅库先选分类再读取，详情标签的空态可刷新", () =>
+                Test("R-036 订阅库先选分类再读取，详情标签仅在读取失败时可重试", () =>
                 {
                     var page = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml.cs"));
                     var owner = page.IndexOf("_owner = new MoviePilotHomeSubscriptions()", StringComparison.Ordinal);
@@ -174,13 +180,14 @@ internal static class MoviePilotSubscriptionPageStateTests
                     var changeHandler = page[page.IndexOf("private void OnViewModelChanged(", StringComparison.Ordinal)..];
                     Assert.Contains("nameof(MoviePilotSubscriptionsViewModel.EmptyStateVisibility)", changeHandler);
                     Assert.Contains("Bindings.Update();", changeHandler);
-                    Assert.Contains("private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();", page);
                     var xaml = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml"));
                     XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
                     var empty = xaml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "EmptyState");
                     Assert.Equal("{x:Bind TabEmptyVisibility(), Mode=OneTime}", (string?)empty.Attribute("Visibility"));
-                    var refresh = empty.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "RefreshSubscriptions");
-                    Assert.Equal("OnRefresh", (string?)refresh.Attribute("Click"));
+                    Assert.Equal("EmptyText", (string?)empty.Elements().Single().Attribute(x + "Name"));
+                    var retry = xaml.Descendants().Single(element => (string?)element.Attribute("Command") == "{x:Bind ViewModel.RefreshCommand}");
+                    Assert.Equal("重试", (string?)retry.Attribute("Content"));
+                    Assert.Equal("{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}", (string?)retry.Parent!.Attribute("Visibility"));
                 });
                 RegisterEpisodeRows(assembly, root);
                 RegisterDetailLayout(root);

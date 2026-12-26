@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -21,7 +20,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MusicLayoutChecksAsync()
     {
         var section = RenderMusicLayout ? ShellProbeSections.MusicLayout : ShellProbeSections.Music;
-        await CaseAsync("从侧栏重新打开音乐库自动打乱歌曲", MusicLibraryShuffleAsync, 60, section);
+        await CaseAsync("音乐库原序、搜索、失败重试和专辑往返", MusicLibraryOrderAsync, 60, TabSection(section));
         await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section);
         await CaseAsync("音乐播放详情页标题栏隐藏导航开关并将返回换为主页", MusicPlayerTitleBarAsync, 60, section);
         await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section);
@@ -31,83 +30,111 @@ internal sealed partial class ShellNavigationProbe
         ? SaveSettledFrameAsync(_root, name + "-render.png")
         : SaveProbeScreenAsync(name + "-screen.png");
 
-    private async Task MusicLibraryShuffleAsync()
+    private async Task MusicLibraryOrderAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var (tracks, _) = await MusicSamplesAsync(fixture);
-        var shell = AddSidebarShell(fixture, forwardTitleStrip: true);
+        // 专辑卡通过 IShellActions 打开子页。导航交给真实外壳，读取仍走匿名服务。
+        var shell = new ShellPage();
+        shell.Attach(new MoviePilotSubtitleProbeServices(fixture.Services, shell));
+        Field(shell, "_window", _window);
+        _root.Children.Add(shell);
         try
         {
             await LayoutAtClientSizeAsync(shell, 1280, 900);
             await EnterSidebarAsync(shell);
             var sidebar = Get<NavigationView>(shell, "Sidebar");
-            var store = new SettingsStore(fixture.Services.GetRequiredService<AppPaths>(), PassthroughSecretProtector.Instance);
-            var first = await OpenAsync("music-library-first", enabled: true);
-            var second = await OpenAsync("music-library-reopen", enabled: true);
-            Require(first[0] != second[0], $"重新打开音乐库仍以同一首歌开头：{first[0]}");
-
-            await ToggleAsync(enabled: false);
-            await CheckAsync("music-library-off", enabled: false);
-            await OpenAsync("music-library-off-reopen", enabled: false);
+            await OpenAsync("music-library-first");
+            await OpenAsync("music-library-reopen");
             if (sidebar.IsPaneOpen)
             {
                 Invoke(Get<Button>(shell, "NavToggleButton"));
                 await UntilAsync(() => !sidebar.IsPaneOpen);
             }
+            await LayoutAtClientSizeAsync(shell, 600, 560);
+            await CheckAsync("music-library-minimum");
             await LayoutAtClientSizeAsync(shell, 360, 900);
             Require(shell.ActualWidth <= 361 && !sidebar.IsPaneOpen, "未进入侧栏收起的窄窗状态");
-            await ToggleAsync(enabled: true);
-            var narrow = await CheckAsync("music-library-on-narrow", enabled: true);
+            await CheckAsync("music-library-narrow");
             await LayoutAtClientSizeAsync(shell, 1280, 900);
-            var reopened = await OpenAsync("music-library-on-reopen", enabled: true);
-            Require(reopened[0] != narrow[0], "重新启用自动乱序后再次进库没有更换首曲");
-
             var current = (MusicLibraryPage)shell.Pages.Content;
-            var toggle = Get<ToggleSwitch>(current, "AutoShuffleSwitch");
-            var prior = current.ViewModel.Rows[0];
-            Invoke(Get<Button>(current, "RefreshButton"));
-            await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == tracks.Length
-                && !ReferenceEquals(prior, current.ViewModel.Rows[0]));
-            Require((await CheckAsync(null, enabled: true)).SequenceEqual(reopened), "刷新后列表重新打乱");
             Toggle(Get<ToggleButton>(current, "AlbumsTab"));
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Section == MusicSection.Albums);
             await LayoutAsync(current);
-            Require(new ToggleSwitchAutomationPeer(toggle).IsOffscreen(), "专辑页仍显示自动乱序");
             Toggle(Get<ToggleButton>(current, "TracksTab"));
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Section == MusicSection.Tracks);
-            Require((await CheckAsync(null, enabled: true)).SequenceEqual(reopened), "从专辑切回歌曲后列表重新打乱");
+            await CheckAsync(null);
 
             var search = Get<AutoSuggestBox>(current, "MusicSearch");
             var query = Descendants(search).OfType<Button>().Single(button => button.Name == "QueryButton");
             search.Text = tracks[0].Name;
             await LayoutAsync(search);
-            Require(!new ToggleSwitchAutomationPeer(toggle).IsOffscreen(), "未提交的搜索词隐藏了开关");
             Invoke(query);
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == 1);
             await LayoutAsync(current);
-            Require(new ToggleSwitchAutomationPeer(toggle).IsOffscreen(), "搜索结果仍显示自动乱序");
             search.Text = "";
             await LayoutAsync(search);
             Invoke(query);
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == tracks.Length);
-            Require((await CheckAsync(null, enabled: true)).SequenceEqual(reopened), "清空搜索后列表重新打乱");
+            await CheckAsync(null);
 
-            // 关闭后重新读取原序失败，用户仍可直接刷新，无需切换开关或重新进库。
+            // 只有读取失败才出现重试。用原生查询按钮触发失败，再从错误栏恢复。
             var reply = fixture.Transport.Reply;
-            fixture.Transport.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError));
+            fixture.Transport.Reply = (request, token) => Query(request, "IncludeItemTypes") == EmbyItemType.Audio
+                ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest)) : reply?.Invoke(request, token);
             try
             {
-                await ToggleAsync(enabled: false);
-                Require(current.ViewModel.NoticeOpen && current.ViewModel.Rows.Count == 0, "读取原序失败后没有提示或仍显示旧乱序");
+                Invoke(query);
+                await UntilAsync(() => current.ViewModel.NoticeOpen && current.ViewModel.IsReady);
+                await LayoutAsync(current);
+                var retry = Get<Button>(current, "MusicRetryButton");
+                Require(current.ViewModel.Rows.Count == 0 && retry.IsLoaded && retry.ActualWidth > 0, "读取失败后仍有歌曲或无法重试");
+                await SaveMusicLayoutAsync("music-library-error");
             }
             finally { fixture.Transport.Reply = reply; }
-            Invoke(Get<Button>(current, "RefreshButton"));
+            Invoke(Get<Button>(current, "MusicRetryButton"));
             await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Rows.Count == tracks.Length);
-            Require(!current.ViewModel.NoticeOpen, "恢复原序后仍显示加载失败");
-            await CheckAsync(null, enabled: false);
+            Require(!current.ViewModel.NoticeOpen, "重试成功后仍显示加载失败");
+            await CheckAsync("music-library-retried");
 
-            async Task<string[]> OpenAsync(string frame, bool enabled)
+            Toggle(Get<ToggleButton>(current, "AlbumsTab"));
+            await UntilAsync(() => current.ViewModel.IsReady && current.ViewModel.Section == MusicSection.Albums);
+            await LayoutAsync(current);
+            CheckMusicLibraryHeader(current, "AlbumsTab");
+            await SaveMusicLayoutAsync("music-library-albums");
+            var wall = Get<ItemsView>(current, "MusicWall");
+            var libraryTitle = current.ViewModel.Title;
+            // 音乐墙通过 x:Bind 接图，容器本身不持有 CardItem 的 DataContext。
+            var repeater = Descendants(wall).OfType<ItemsRepeater>().Single();
+            await UntilAsync(() => repeater.TryGetElement(0) is ItemContainer { IsLoaded: true, ActualWidth: > 0 });
+            var album = (ItemContainer)repeater.TryGetElement(0)!;
+            var albumTitle = current.ViewModel.Rows[0].Title;
+            Require(Descendants(album).OfType<TextBlock>().Any(label => label.Text == albumTitle && label.ActualWidth > 0),
+                "专辑墙首张封面没有显示对应的专辑名");
+            new ItemContainerAutomationPeer(album).Invoke();
+            await UntilAsync(() => shell.Pages.Content is MusicLibraryPage { ViewModel.IsReady: true } next
+                && !ReferenceEquals(next, current));
+            await LayoutAsync(shell);
+            var detail = (MusicLibraryPage)shell.Pages.Content;
+            Require(detail.ViewModel.Title == albumTitle && Get<TextBlock>(shell, "AppTitleLabel").Text == detail.ViewModel.Title,
+                "下钻后标题栏没有跟随当前专辑");
+            Require(Get<Border>(detail, "SectionSurface").Visibility == Visibility.Collapsed
+                && Math.Abs(Top(Get<WrapRow>(detail, "Toolbar"), detail) - 32) <= 1,
+                "下钻后分区栏仍占位");
+            await SaveMusicLayoutAsync("music-library-album-tracks");
+
+            Invoke(Get<Button>(shell, "BackButton"));
+            await UntilAsync(() => shell.Pages.Content is MusicLibraryPage { ViewModel.IsReady: true } root
+                && !ReferenceEquals(root, detail));
+            await LayoutAsync(shell);
+            var restored = (MusicLibraryPage)shell.Pages.Content;
+            Require(restored.ViewModel.Title == libraryTitle && restored.ViewModel.Section == MusicSection.Tracks
+                && Get<Border>(restored, "SectionSurface").Visibility == Visibility.Visible,
+                "从专辑返回后没有恢复音乐库标题和歌曲分区");
+            await CheckAsync("music-library-album-back");
+
+            async Task OpenAsync(string frame)
             {
                 if (shell.Pages.Content is MusicLibraryPage)
                 {
@@ -118,44 +145,60 @@ internal sealed partial class ShellNavigationProbe
                 var tag = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "music"));
                 SelectSidebarItem(sidebar.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Tag, tag)));
                 await UntilAsync(() => shell.Pages.Content is MusicLibraryPage page && page.ViewModel.IsReady);
-                return await CheckAsync(frame, enabled);
+                await CheckAsync(frame);
             }
 
             static void Toggle(FrameworkElement control) =>
                 ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(control)!.GetPattern(PatternInterface.Toggle)).Toggle();
 
-            async Task ToggleAsync(bool enabled)
-            {
-                var page = (MusicLibraryPage)shell.Pages.Content;
-                var control = Get<ToggleSwitch>(page, "AutoShuffleSwitch");
-                Require(control.IsOn != enabled && !new ToggleSwitchAutomationPeer(control).IsOffscreen(), "切换前自动乱序开关状态错误");
-                Toggle(control);
-                await UntilAsync(() => control.IsOn == enabled && page.ViewModel.IsReady && fixture.Settings.Ui.MusicLibraryAutoShuffle == enabled);
-                Require(await fixture.SettingsService.FlushAsync() && store.LoadStrict().Ui.MusicLibraryAutoShuffle == enabled,
-                    "自动乱序选择未写入匿名设置文件");
-            }
-
-            async Task<string[]> CheckAsync(string? frame, bool enabled)
+            async Task CheckAsync(string? frame)
             {
                 var page = (MusicLibraryPage)shell.Pages.Content;
                 var list = Get<ListView>(page, "MusicRows");
                 await LayoutAsync(list);
-                var control = Get<ToggleSwitch>(page, "AutoShuffleSwitch");
-                var peer = new ToggleSwitchAutomationPeer(control);
-                Require(control.IsEnabled && control.IsOn == enabled && !peer.IsOffscreen() && peer.GetName() == "自动乱序"
-                    && control.ActualWidth > 0 && Left(control, page) >= -1 && Left(control, page) + control.ActualWidth <= page.ActualWidth + 1,
-                    $"自动乱序开关状态、名称或位置错误：页面宽 {page.ActualWidth}，开关 {peer.GetName()}，启用 {control.IsOn}");
+                var title = Get<TextBlock>(shell, "AppTitleLabel");
+                Require(title.Text == page.ViewModel.Title && title.Visibility == Visibility.Visible && title.ActualWidth > 0
+                    && (shell.ActualWidth < 600 || !title.IsTextTrimmed), $"音乐库标题缺失或被截断，窗口宽 {shell.ActualWidth}");
+                CheckMusicLibraryHeader(page, "TracksTab");
+                var toolbar = Get<WrapRow>(page, "Toolbar");
+                Require(toolbar.Children.OfType<FrameworkElement>().Select(item => item.Name).SequenceEqual(["MusicCount", "MusicSearch"]),
+                    "音乐列表工具栏应只保留数量和搜索框");
                 var songs = list.Items.Cast<CardItem>().Select(card => card.Item).ToArray();
-                Require(songs.Select(song => song.Id).Order().SequenceEqual(tracks.Select(track => track.Id).Order()),
-                    "歌曲列表有重复或遗漏");
-                if (!enabled) Require(songs.Select(song => song.Id).SequenceEqual(tracks.Select(track => track.Id)), "关闭乱序后未恢复原序");
+                Require(songs.Select(song => song.Id).SequenceEqual(tracks.Select(track => track.Id)), "重新进库或切回歌曲后顺序不符");
                 Require(list.ContainerFromIndex(0) is ListViewItem row && Descendants(row).OfType<TextBlock>()
                     .Any(text => text.ActualWidth > 0 && text.Text == songs[0].Name), "首行没有显示对应的歌名");
                 if (frame is not null) await SaveMusicLayoutAsync(frame);
-                return songs.Select(song => song.Name).ToArray();
             }
         }
         finally { RemoveNavigatingSidebar(shell); }
+    }
+
+    private static void CheckMusicLibraryHeader(MusicLibraryPage page, string selected)
+    {
+        var tabs = Get<WrapRow>(page, "SectionTabs");
+        var surface = Get<Border>(page, "SectionSurface");
+        var toolbar = Get<WrapRow>(page, "Toolbar");
+        var active = tabs.Children.OfType<ToggleButton>().Single(tab => tab.IsChecked == true);
+        Require(active.Name == selected, $"选中的音乐分区应为 {selected}");
+        RequirePageTab(active);
+        Require(Math.Abs(Left(surface, page) + surface.ActualWidth / 2 - page.ActualWidth / 2) <= 1.5
+            && Math.Abs(Top(surface, page) - 32) <= 1
+            && Math.Abs(Top(toolbar, page) - Top(surface, page) - surface.ActualHeight - 12) <= 1.5,
+            "音乐分区轨道没有居中，或与工具栏间距不正确");
+        foreach (var row in new[] { tabs, toolbar })
+        {
+            var boxes = row.Children.OfType<FrameworkElement>().Where(item => item.Visibility == Visibility.Visible)
+                .Select(Box).ToArray();
+            Require(boxes.Length > 0 && boxes.All(box => box.Width > 0 && box.Height > 0), row.Name + " 存在零尺寸项");
+            for (var first = 0; first < boxes.Length;)
+            {
+                var last = first;
+                while (last + 1 < boxes.Length && boxes[last + 1].Top < boxes[first].Bottom) last++;
+                Require(Math.Abs(boxes[first].Left + boxes[last].Right - Box(page).Left - Box(page).Right) <= 3,
+                    $"音乐库 {row.Name} 第 {first + 1} 项所在行没有居中，页面宽 {page.ActualWidth:0.#}");
+                first = last + 1;
+            }
+        }
     }
 
     private static async Task<(EmbyItem[] Tracks, EmbyItem[] Albums)> MusicSamplesAsync(Fixture fixture)
@@ -403,16 +446,16 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(shell);
                     }
 
-                    // 版面的读数：药丸、搜索框和页边的关系没法靠肉眼从截图里量准，写进同目录的文本供复核。
+                    CheckMusicLibraryHeader(page, "TracksTab");
                     var search = Get<AutoSuggestBox>(page, "MusicSearch");
                     var searchLeft = search.TransformToVisual(page).TransformPoint(new()).X;
                     var searchRight = searchLeft + search.ActualWidth;
                     File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "music-layout.txt"),
                         $"{theme.Id} {width}: page={page.ActualWidth:0.#} pill={Get<Border>(page, "SectionSurface").ActualWidth:0.#} "
                         + $"search={search.Width:0.#}/{search.ActualWidth:0.#} [{searchLeft:0.#}..{searchRight:0.#}] "
-                        + $"lane={page.ActualWidth - 32:0.#} rows={page.ViewModel.Rows.Count} seek={seek.ActualWidth:0.#} info={trackInfo.ActualWidth:0.#} surface={surface.ActualWidth:0.#} bar={bar.ActualWidth:0.#}x{bar.ActualHeight:0.#}{Environment.NewLine}");
+                        + $"lane={page.ActualWidth - 20:0.#} rows={page.ViewModel.Rows.Count} seek={seek.ActualWidth:0.#} info={trackInfo.ActualWidth:0.#} surface={surface.ActualWidth:0.#} bar={bar.ActualWidth:0.#}x{bar.ActualHeight:0.#}{Environment.NewLine}");
                     Require(search.ActualWidth >= 179, $"{width} 窗口下搜索框窄到不可用：{search.ActualWidth:0.#}");
-                    Require(searchRight <= page.ActualWidth - 31, $"{width} 窗口下搜索框越过页边：{searchRight:0.#}");
+                    Require(searchLeft >= 19 && searchRight <= page.ActualWidth - 19, $"{width} 窗口下搜索框越过页边：{searchLeft:0.#}..{searchRight:0.#}");
                 }
 
                 // 专辑那一半：同一份数据换成方形封面墙。曲目表与墙互斥，列头跟着收起。

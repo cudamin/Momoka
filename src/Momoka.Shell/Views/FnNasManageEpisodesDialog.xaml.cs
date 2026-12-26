@@ -52,7 +52,7 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
             || MarkedTab.IsChecked == true && tabs.MarkedCount > 0 || AllTab.IsChecked == true)
             RefreshRows(tabs);
         else
-            AllTab.IsChecked = true; // 首次打开或当前页签失效，Checked 负责刷新。
+            SelectTab(AllTab, tabs);
     }
 
     private void RefreshRows(FnNasManageEpisodes.Tabs tabs)
@@ -185,7 +185,14 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
     private void OnTabChanged(object sender, RoutedEventArgs e)
     {
         Problem.IsOpen = false;
-        RefreshRows(_episodes.ReadTabs());
+        SelectTab((ToggleButton)sender, _episodes.ReadTabs());
+    }
+
+    private void SelectTab(ToggleButton selected, FnNasManageEpisodes.Tabs tabs)
+    {
+        foreach (var tab in new[] { AllTab, UnknownTab, VersionsTab, MarkedTab })
+            tab.IsChecked = ReferenceEquals(tab, selected);
+        RefreshRows(tabs);
     }
 
     private void OnToggleMark(object sender, RoutedEventArgs e)
@@ -267,7 +274,7 @@ public sealed partial class FnNasManageEpisodesDialog : ContentDialog
         {
             if (_released) return;
             // 失败时直接展示能撤销标记的文件，避免最后一行移出失败后界面仍显示空列表。
-            if (_pendingDelete.Length > 0 && _episodes.PendingDeletion().Count > 0) MarkedTab.IsChecked = true;
+            if (_pendingDelete.Length > 0 && _episodes.PendingDeletion().Count > 0) SelectTab(MarkedTab, _episodes.ReadTabs());
             var detail = Failure.Describe(error);
             Problem.Message = Changed ? UiText.Format("{0}。操作失败：{1}", Summary, detail) : UiText.Format("操作失败：{0}", detail);
             Problem.IsOpen = true;

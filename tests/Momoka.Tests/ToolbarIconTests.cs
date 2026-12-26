@@ -117,15 +117,19 @@ internal static class ToolbarIconTests
                 Assert.Equal(favorites, Label("SidebarFavorites"));
             }
         });
-        TestHarness.Test("媒体库详情页把标题栏应用名换成库名，页内标题行收起", () =>
+        TestHarness.Test("标题栏跟随影视库、音乐库及订阅库导航，离开后恢复应用名", () =>
         {
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
             Assert.Contains("private const string DefaultAppTitle = \"Momoka\";", chrome);
             var sync = chrome[chrome.IndexOf("    private void SyncAppTitle()", StringComparison.Ordinal)..];
             sync = sync[..sync.IndexOf("\n    }", StringComparison.Ordinal)];
-            Assert.Contains("LibraryPage { ViewModel.IsLibraryDetailPage: true } page => page.ViewModel.Heading", sync);
             Assert.Contains("ContentFrame.Content switch", sync);
-            Assert.Contains("_ => DefaultAppTitle", sync);
+            Assert.Contains("LibraryPage { ViewModel.IsLibraryDetailPage: true } page => page.ViewModel.Heading", sync);
+            Assert.Contains("MusicLibraryPage music => music.ViewModel.Title", sync);
+            Assert.Contains("MoviePilotSubscriptionsPage { NavigationRequest: MoviePilotSubscriptionsRequest request } => request.Title", sync);
+            Assert.Contains("heading ?? DefaultAppTitle", sync);
+            Assert.Contains("AutomationProperties.SetHeadingLevel(AppTitleLabel,", sync);
+            Assert.Contains("heading is null || _musicPageOpen || hasPageHeading ? AutomationHeadingLevel.None : AutomationHeadingLevel.Level1", sync);
             Assert.Contains("AppTitleLabel.Text = title", sync);
             var call = chrome.IndexOf("        SyncAppTitle();", StringComparison.Ordinal);
             Assert.True(call > 0 && chrome.IndexOf("        ApplyChrome(ContentFrame.CanGoBack", call, StringComparison.Ordinal) > call,

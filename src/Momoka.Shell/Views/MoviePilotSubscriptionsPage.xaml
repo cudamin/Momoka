@@ -2,14 +2,14 @@
 <!--
   MoviePilot 的订阅库：侧边栏按电影／电视剧分类，首页的 MP 订阅库汇总两类；首页那两排的标题也进这里。
 
-  标题下方的胶囊切换四个分区：
+  库名由外壳标题栏显示，内容上方的分段栏切换四个分区：
   · 详情 —— 初次进入默认显示竖版海报墙，点封面进订阅媒体详情页；
   · 订阅 —— 横幅订阅墙，点卡片弹出编辑订阅；
   · 热门订阅 —— 网页端 SubscribePopularView 的排序／风格／评分筛选与无限续页；
   · 历史 —— 已完成的订阅。
 
   海报墙与横幅墙共用这一页的 MoviePilotHomeSubscriptions。
-  分类页收起与页标题重复的分区小标题，汇总库两支都铺、各带一个「电影／电视剧」小标题。
+  分类页收起与库名重复的分区小标题，汇总库两支都铺、各带一个「电影／电视剧」小标题。
 -->
 <Page
     x:Class="Momoka.Shell.Views.MoviePilotSubscriptionsPage"
@@ -17,81 +17,63 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
     Background="Transparent">
-    <Page.Resources>
-        <ResourceDictionary>
-            <!-- 标题右边那排胶囊：与媒体库分类胶囊同一档（LibraryPage 的 LibraryTabStyle）。
-                 选中态不是主题字典能表达的「正文墨与窗口底按 0.6 混出来的一档中灰」，所以和媒体库一样
-                 在 code-behind 里按当前主题算两颗刷子，挂到每颗 ToggleButton 的局部资源上；
-                 只在页级覆盖 ToggleButton 的三态，别处没有用到这一页的 ToggleButton。 -->
-            <Style x:Key="LibraryTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-                <Setter Property="Height" Value="28" />
-                <Setter Property="MinWidth" Value="0" />
-                <Setter Property="Padding" Value="14,0" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgPill28CornerRadius}" />
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-            </Style>
-        </ResourceDictionary>
-    </Page.Resources>
+    <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource EgLibraryToolbarGap}">
+        <Border x:Name="TabSurface" Margin="{StaticResource EgLibraryHeaderMargin}"
+            Style="{StaticResource EgPageTabTrackStyle}">
+            <local:WrapRow Spacing="0" RowSpacing="4" CenterRows="True">
+                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_DetailTabButton" x:Name="DetailTabButton" Content="详情" Style="{StaticResource EgPageTabStyle}"
+                    AutomationProperties.AutomationId="SubscriptionTabDetail" Click="OnTabClicked" />
+                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_SubscriptionsTabButton" x:Name="SubscriptionsTabButton" Content="订阅" Style="{StaticResource EgPageTabStyle}"
+                    AutomationProperties.AutomationId="SubscriptionTabSubscriptions" Click="OnTabClicked" />
+                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_PopularTabButton" x:Name="PopularTabButton" Content="热门订阅" Style="{StaticResource EgPageTabStyle}"
+                    AutomationProperties.AutomationId="SubscriptionTabPopular" Click="OnTabClicked" />
+                <ToggleButton x:Uid="MoviePilotSubscriptionsPage_HistoryTabButton" x:Name="HistoryTabButton" Content="历史" Style="{StaticResource EgPageTabStyle}"
+                    AutomationProperties.AutomationId="SubscriptionTabHistory" Click="OnTabClicked" />
+            </local:WrapRow>
+        </Border>
 
-    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ViewChanged="OnScrollerViewChanged">
-        <StackPanel Padding="32,28,20,28" Spacing="{StaticResource EgSpaceXL}">
-            <!-- 标题一行、胶囊一行居中：与媒体库 LibraryPage 的 HeaderLayout 同一版式
-                 （标题 Grid.Row=0，分类胶囊 Grid.Row=1、ColumnSpan=2、HorizontalAlignment=Center）。
-                 2026-11-29 用户令「这个要居中」：胶囊不再挂在标题右边，改成标题下面居中一排。 -->
-            <Grid RowSpacing="12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <TextBlock x:Name="PageTitle" Style="{StaticResource EgPageTitleStyle}" VerticalAlignment="Center"
-                    TextTrimming="CharacterEllipsis" />
-                <Border x:Name="TabSurface" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="3"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    CornerRadius="{StaticResource EgPill36CornerRadius}">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <ToggleButton x:Uid="MoviePilotSubscriptionsPage_DetailTabButton" x:Name="DetailTabButton" Content="详情" Style="{StaticResource LibraryTabStyle}"
-                            AutomationProperties.AutomationId="SubscriptionTabDetail" Click="OnTabClicked" />
-                        <ToggleButton x:Uid="MoviePilotSubscriptionsPage_SubscriptionsTabButton" x:Name="SubscriptionsTabButton" Content="订阅" Style="{StaticResource LibraryTabStyle}"
-                            AutomationProperties.AutomationId="SubscriptionTabSubscriptions" Click="OnTabClicked" />
-                        <ToggleButton x:Uid="MoviePilotSubscriptionsPage_PopularTabButton" x:Name="PopularTabButton" Content="热门订阅" Style="{StaticResource LibraryTabStyle}"
-                            AutomationProperties.AutomationId="SubscriptionTabPopular" Click="OnTabClicked" />
-                        <ToggleButton x:Uid="MoviePilotSubscriptionsPage_HistoryTabButton" x:Name="HistoryTabButton" Content="历史" Style="{StaticResource LibraryTabStyle}"
-                            AutomationProperties.AutomationId="SubscriptionTabHistory" Click="OnTabClicked" />
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" ViewChanged="OnScrollerViewChanged">
+            <StackPanel Padding="20,0,20,28" Spacing="{StaticResource EgSpaceXL}">
+                <!-- 读取中那一档：整排还没立起来、服务器也还没回话时，屏上是一颗转圈加一句「正在读取订阅…」。
+                     IsActive 跟着 Loading 走而不是钉在 True 上 —— 转圈是合成器动画，祖先收起它也不会停。 -->
+                <StackPanel x:Name="LoadingState" HorizontalAlignment="Center" Spacing="{StaticResource EgSpaceL}"
+                    Visibility="{x:Bind TabLoadingVisibility(), Mode=OneTime}">
+                    <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Uid="MoviePilotSubscriptionsPage_LoadingRing" x:Name="LoadingRing" Width="44" Height="44"
+                        Foreground="{ThemeResource EgAccentBrush}" IsActive="{x:Bind ViewModel.Loading, Mode=OneWay}"
+                        AutomationProperties.Name="正在读取订阅" />
+                    <TextBlock x:Uid="MoviePilotSubscriptionsPage_Localization1" Text="正在读取订阅…" Style="{StaticResource EgBodyStyle}"
+                        Foreground="{ThemeResource EgTextDimBrush}" TextAlignment="Center"
+                        AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+
+                <StackPanel x:Name="DetailPanel" Spacing="20">
+                    <!-- 分类页沿用当前分类的计数；汇总库由电影、电视剧各自的标题显示。 -->
+                    <local:WrapRow x:Name="DetailToolbar" Spacing="8" RowSpacing="8" CenterRows="True"
+                        Visibility="{x:Bind DetailToolbarVisibility(ViewModel.MoviesVisibility, ViewModel.SeriesVisibility), Mode=OneWay}">
+                        <TextBlock x:Name="DetailCount" Text="{x:Bind CategoryNote(ViewModel.MoviesNote, ViewModel.SeriesNote), Mode=OneWay}"
+                            FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </local:WrapRow>
+                    <StackPanel x:Name="DetailError" Spacing="{StaticResource EgSpaceM}" HorizontalAlignment="Center"
+                        Visibility="{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}">
+                        <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization6" Text="请求失败，请稍后重试"
+                            Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" Foreground="{ThemeResource EgDangerBrush}" />
+                        <Button x:Uid="MoviePilotSubscriptionPopularView_Retry" x:Name="DetailRetry" Content="重试"
+                            Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}" />
                     </StackPanel>
-                </Border>
-            </Grid>
+                    <local:MoviePilotSubscriptionPosterWallView x:Name="PosterWall" />
+                </StackPanel>
 
-            <!-- 读取中那一档：整排还没立起来、服务器也还没回话时，屏上是一颗转圈加一句「正在读取订阅…」。
-                 IsActive 跟着 Loading 走而不是钉在 True 上 —— 转圈是合成器动画，祖先收起它也不会停。 -->
-            <StackPanel x:Name="LoadingState" HorizontalAlignment="Center" Spacing="{StaticResource EgSpaceL}"
-                Visibility="{x:Bind TabLoadingVisibility(), Mode=OneTime}">
-                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Uid="MoviePilotSubscriptionsPage_LoadingRing" x:Name="LoadingRing" Width="44" Height="44"
-                    Foreground="{ThemeResource EgAccentBrush}" IsActive="{x:Bind ViewModel.Loading, Mode=OneWay}"
-                    AutomationProperties.Name="正在读取订阅" />
-                <TextBlock x:Uid="MoviePilotSubscriptionsPage_Localization1" Text="正在读取订阅…" Style="{StaticResource EgBodyStyle}"
-                    Foreground="{ThemeResource EgTextDimBrush}" TextAlignment="Center"
-                    AutomationProperties.LiveSetting="Polite" />
+                <local:MoviePilotSubscriptionWallView x:Name="Wall" />
+
+                <local:MoviePilotSubscriptionPopularView x:Name="Popular" />
+
+                <local:MoviePilotSubscriptionHistoryView x:Name="History" />
+
+                <StackPanel x:Name="EmptyState" Spacing="{StaticResource EgSpaceM}" HorizontalAlignment="Center"
+                    local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource EgBodyStyle}" />
+                </StackPanel>
             </StackPanel>
-
-            <StackPanel x:Name="DetailPanel">
-                <local:MoviePilotSubscriptionPosterWallView x:Name="PosterWall" />
-            </StackPanel>
-
-            <local:MoviePilotSubscriptionWallView x:Name="Wall" />
-
-            <local:MoviePilotSubscriptionPopularView x:Name="Popular" />
-
-            <local:MoviePilotSubscriptionHistoryView x:Name="History" />
-
-            <StackPanel x:Name="EmptyState" Spacing="{StaticResource EgSpaceM}"
-                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">
-                <TextBlock x:Name="EmptyText" Style="{StaticResource EgBodyStyle}" />
-                <Button x:Uid="MoviePilotSubscriptionsPage_RefreshSubscriptions" x:Name="RefreshSubscriptions" Content="刷新订阅"
-                    Style="{StaticResource EgSecondaryButtonStyle}" Click="OnRefresh" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </Page>

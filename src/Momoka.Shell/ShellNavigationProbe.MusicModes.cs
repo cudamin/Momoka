@@ -1,7 +1,11 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
+using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Music;
 using Momoka.Playback;
+using Momoka.Services;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -169,9 +173,11 @@ internal sealed partial class ShellNavigationProbe
             Invoke(pageShuffle);
             await UntilAsync(() => vm.Shuffle);
             Check(MusicRepeat.All, true, "开启随机保留已有列表循环");
+            await VerifySavedShuffleAsync("page", true);
             Invoke(pageShuffle);
             await UntilAsync(() => !vm.Shuffle);
             Check(MusicRepeat.All, false, "关闭随机保留列表循环");
+            await VerifySavedShuffleAsync("page", false);
 
             Invoke(more);
             await UntilAsync(() => more.Flyout.IsOpen);
@@ -200,7 +206,26 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.Visibility == Visibility.Collapsed);
             Require(bar.IsLoaded && bar.Visibility == Visibility.Visible, "收起播放页后底栏不可见");
             Check(MusicRepeat.None, false, "收起播放页后底栏仍显示顺序播放");
+            var toggle = (IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(barShuffle)!.GetPattern(PatternInterface.Toggle);
+            foreach (var enabled in new[] { true, false })
+            {
+                toggle.Toggle();
+                await UntilAsync(() => vm.Shuffle == enabled && barShuffle.IsChecked == enabled);
+                await VerifySavedShuffleAsync("bar", enabled);
+                await SaveMusicLayoutAsync(enabled ? "music-shuffle-on" : "music-shuffle-off");
+            }
             workflowCompleted = true;
+
+            async Task VerifySavedShuffleAsync(string surface, bool expected)
+            {
+                Require(await fixture.SettingsService.FlushAsync(), "播放模式未能写入匿名设置");
+                var store = new SettingsStore(fixture.Services.GetRequiredService<AppPaths>(), PassthroughSecretProtector.Instance);
+                var saved = store.LoadStrict();
+                using var settings = new SettingsService(store, saved);
+                using var restored = new MusicPlaybackViewModel(playback, fixture.Session, fixture.Images, fixture.Dispatcher, settings);
+                Require(saved.Ui.MusicPlaybackShuffle == expected && restored.Shuffle == expected, "重新加载后未恢复随机播放状态");
+                trace.Add(new { surface, savedShuffle = saved.Ui.MusicPlaybackShuffle, restoredShuffle = restored.Shuffle });
+            }
 
             async Task VerifyVolumeAsync(FrameworkElement surface, int level, string name)
             {
@@ -303,7 +328,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 await WritePerformanceEvidenceAsync("music-playback-modes.json", new
                 {
-                    input = "WinUI Button and MenuFlyoutItem automation Invoke",
+                    input = "WinUI Button and MenuFlyoutItem automation Invoke, ToggleButton automation Toggle",
                     workflowCompleted,
                     failure,
                     trace,

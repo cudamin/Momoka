@@ -2289,7 +2289,6 @@ internal static partial class SettingsTests
             ui.CarouselLayout = CarouselLayout.Store;
             ui.CompactMode = true;
             ui.AnimationsEnabled = false;
-            ui.MusicLibraryAutoShuffle = false;
             ui.ImageCacheMegabytes = ImageCachePolicy.MaxMegabytes;
             ui.HomeRows = [new HomeRowSetting { Key = "library:1", Title = "改过", Visible = false }];
 
@@ -2318,7 +2317,6 @@ internal static partial class SettingsTests
             Assert.Equal(fresh.CarouselLayout, ui.CarouselLayout, "「恢复默认」之后轮播版式回到整宽大图");
             Assert.Equal(fresh.CompactMode, ui.CompactMode, "「恢复默认」之后精简模式要是关的（说明全部放回来）");
             Assert.True(ui.AnimationsEnabled, "恢复默认重新开启 UI 动画");
-            Assert.True(ui.MusicLibraryAutoShuffle, "恢复默认重新开启音乐库自动乱序");
             Assert.Equal(fresh.ImageCacheMegabytes, ui.ImageCacheMegabytes);
             Assert.Equal(0, ui.HomeRows.Count, "主页版面回到空，也就是「照默认版面排」");
             Assert.Equal(0, settings.Shortcuts.Bindings.Count, "快捷键改动清空，回到全默认");
@@ -2373,6 +2371,7 @@ internal static partial class SettingsTests
             ui.WindowHeight = 900;
             ui.WindowMaximized = true;
             ui.LastLibraryId = "lib-7";
+            ui.MusicPlaybackShuffle = true;
             ui.Sort["lib-7"] = new LibrarySort { By = "DateCreated", Descending = true };
             ui.Filters["lib-7"] = new ItemFilters();
             ui.Views["lib-7"] = LibraryView.List;
@@ -2386,6 +2385,7 @@ internal static partial class SettingsTests
             Assert.Equal(900, ui.WindowHeight);
             Assert.True(ui.WindowMaximized);
             Assert.Equal("lib-7", ui.LastLibraryId);
+            Assert.True(ui.MusicPlaybackShuffle, "保留播放器上次选择的随机模式");
             Assert.Equal("DateCreated", ui.Sort["lib-7"].By, "每个库各自的排序是 Emby 也按库记的东西");
             Assert.True(ui.Filters.ContainsKey("lib-7"));
             Assert.Equal(LibraryView.List, ui.Views["lib-7"]);
@@ -2436,7 +2436,7 @@ internal static partial class SettingsTests
                     Assert.True(MutateAll(group) > 0, $"{group.GetType().Name} 一项都没改，这一条会变空话");
                 source.Ui.Theme = "midnight";
                 source.Ui.AnimationsEnabled = false;
-                source.Ui.MusicLibraryAutoShuffle = false;
+                source.Ui.MusicPlaybackShuffle = true;
                 source.Trailer.HoverAutoplay = false;
                 source.Trailer.HoverMuted = false;
                 source.Trailer.HoverLoop = false;
@@ -2451,6 +2451,7 @@ internal static partial class SettingsTests
                 var path = Path.Combine(dir, "backup.json");
                 store.SaveBackup(path, source);
                 var loaded = store.ReadBackup(path);
+                Assert.False(loaded.Ui.MusicPlaybackShuffle, "备份不带走本机的随机播放状态");
 
                 // 目的地：自己的身份、自己记下来的窗口大小和音量，偏好都还在默认值上。
                 var target = SettingsMigration.NewDefaults();
@@ -2458,6 +2459,7 @@ internal static partial class SettingsTests
                 target.Servers[0].Name = "目的地那台";
                 target.Audio.Volume = 77;
                 target.Ui.WindowWidth = 800;
+                target.Ui.MusicPlaybackShuffle = true;
 
                 SettingsPreferences.Apply(target, loaded);
 
@@ -2468,7 +2470,6 @@ internal static partial class SettingsTests
                 AssertDefaults(target.Shaders, loaded.Shaders);
                 Assert.Equal("midnight", target.Ui.Theme);
                 Assert.False(target.Ui.AnimationsEnabled, "UI 动画偏好随备份恢复");
-                Assert.False(target.Ui.MusicLibraryAutoShuffle, "音乐库自动乱序偏好随备份恢复");
                 AssertDefaults(target.Trailer, loaded.Trailer);
                 Assert.Equal("F", target.Shortcuts.Bindings["toggle-pause"]);
                 Assert.True(target.Audio.ExclusiveMode, "音频独占是偏好，跟着备份走");
@@ -2478,6 +2479,7 @@ internal static partial class SettingsTests
                 Assert.Equal(targetDeviceId, target.DeviceId, "备份不带设备 id，恢复也不改它");
                 Assert.Equal("目的地那台", target.Servers[0].Name, "服务器是目的地自己的");
                 Assert.Equal(77, target.Audio.Volume, "音量是记下来的，不跟着备份走");
+                Assert.True(target.Ui.MusicPlaybackShuffle, "保留目的地自己的随机播放状态");
                 Assert.Equal(800, target.Ui.WindowWidth, "窗口大小是记下来的，不跟着备份走");
             }
         });
@@ -2697,29 +2699,54 @@ internal static partial class SettingsTests
 
     private static void RegisterStore()
     {
-        Test("音乐库自动乱序：新安装和旧设置缺键时默认开启，关闭和重新开启后均能保存", () =>
+        Test("音乐随机播放：新安装和旧版列表乱序均默认顺序播放，开启和关闭后均能保存", () =>
         {
-            using (var temp = new FixtureDirectory())
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            Assert.False(store.Load().Ui.MusicPlaybackShuffle);
+            foreach (var ui in new object[]
             {
-                var paths = new AppPaths(temp.FullName);
-                var store = new SettingsStore(paths, Protector);
-                Assert.True(store.Load().Ui.MusicLibraryAutoShuffle);
+                new { AnimationsEnabled = false },
+                new { AnimationsEnabled = false, MusicLibraryAutoShuffle = true },
+                new { AnimationsEnabled = false, MusicLibraryAutoShuffle = false }
+            })
+            {
                 File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
                 {
                     SchemaVersion = AppSettings.CurrentSchemaVersion,
-                    Ui = new { AnimationsEnabled = false }
+                    Ui = ui
                 }));
-                var settings = store.Load();
-                Assert.False(settings.Ui.AnimationsEnabled, "应读到旧设置文件");
-                Assert.True(settings.Ui.MusicLibraryAutoShuffle);
-                settings.Ui.MusicLibraryAutoShuffle = false;
-                store.Save(settings);
-                var reopened = new SettingsStore(paths, Protector).Load();
-                Assert.False(reopened.Ui.MusicLibraryAutoShuffle);
-                reopened.Ui.MusicLibraryAutoShuffle = true;
-                store.Save(reopened);
-                Assert.True(new SettingsStore(paths, Protector).LoadStrict().Ui.MusicLibraryAutoShuffle);
+                var old = store.LoadStrict();
+                Assert.False(old.Ui.AnimationsEnabled, "应读到旧设置文件");
+                Assert.False(old.Ui.MusicPlaybackShuffle, "旧列表乱序开关不能改变播放顺序");
             }
+
+            var settings = store.LoadStrict();
+            settings.Ui.MusicPlaybackShuffle = true;
+            store.Save(settings);
+            Assert.False(File.ReadAllText(paths.SettingsFile).Contains("MusicLibraryAutoShuffle", StringComparison.OrdinalIgnoreCase));
+            var reopened = new SettingsStore(paths, Protector).LoadStrict();
+            Assert.True(reopened.Ui.MusicPlaybackShuffle);
+            reopened.Ui.MusicPlaybackShuffle = false;
+            store.Save(reopened);
+            Assert.False(new SettingsStore(paths, Protector).LoadStrict().Ui.MusicPlaybackShuffle);
+        });
+
+        Test("音乐随机播放：错误类型严格读取失败，普通启动回到默认顺序播放", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            var invalid = JsonSerializer.Serialize(new
+            {
+                SchemaVersion = AppSettings.CurrentSchemaVersion,
+                Ui = new { MusicPlaybackShuffle = "invalid" }
+            });
+            File.WriteAllText(paths.SettingsFile, invalid);
+            Assert.Throws<JsonException>(() => store.LoadStrict());
+            Assert.Equal(invalid, File.ReadAllText(paths.SettingsFile));
+            Assert.False(store.Load().Ui.MusicPlaybackShuffle);
         });
 
         Test("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", () =>

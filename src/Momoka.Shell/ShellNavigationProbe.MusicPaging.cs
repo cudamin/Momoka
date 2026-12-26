@@ -11,7 +11,7 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    // UIA 只操作真实分区、搜索与刷新控件。第一份专辑响应在服务边界挂起，等用户切回且滚到底后才放行。
+    // UIA 只操作真实分区、搜索与重试控件。第一份专辑响应在服务边界挂起，等用户切回且滚到底后才放行。
     private async Task MusicSectionMotionAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
@@ -57,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
             var tracks = Get<Grid>(page, "TrackView");
             var count = Get<TextBlock>(page, "MusicCount");
             var notice = Get<InfoBar>(page, "Notice");
-            var refresh = Get<Button>(page, "RefreshButton");
+            var input = Get<AutoSuggestBox>(page, "MusicSearch");
             var tabs = Enum.GetValues<MusicSection>().ToDictionary(section => section,
                 section => Get<ToggleButton>(page, section + "Tab"));
             var animated = HomeMotion.AnimationsEnabled;
@@ -142,12 +142,12 @@ internal sealed partial class ShellNavigationProbe
 
             await SelectAsync(MusicSection.Playlists);
             failRefresh = true;
-            InvokeMusicPaging(refresh);
+            InvokeMusicPaging(Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton"));
             await UntilAsync(() => notice.IsOpen && !model.Busy);
             Require(Settled(wall) && count.Text.Length == 0 && model.Rows.Count == 0, "刷新失败残留计数、旧列表或入场");
             Record("failed", wall);
             await SaveProbeScreenAsync("music-section-failed-screen.png");
-            InvokeMusicPaging(refresh);
+            InvokeMusicPaging(Get<Button>(page, "MusicRetryButton"));
             await UntilAsync(() => !notice.IsOpen && !model.Busy && model.Rows.Count == MusicCatalog.PageSize);
             Require(Settled(wall) && count.Text == MusicCatalog.CountLabel(MusicSection.Playlists, MusicCatalog.PageSize),
                 "重试未恢复计数，或重复触发分区入场");
@@ -155,7 +155,6 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("music-section-retry-screen.png");
 
             await SelectAsync(MusicSection.Tracks);
-            var input = Get<AutoSuggestBox>(page, "MusicSearch");
             Require(input.Focus(FocusState.Keyboard), "搜索无法聚焦");
             input.Text = "probe";
             InvokeMusicPaging(Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton"));

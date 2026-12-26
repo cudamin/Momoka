@@ -753,9 +753,9 @@ internal sealed partial class ShellNavigationProbe
             });
         await PosterSampleAsync(tag, episodes, inspect: async () =>
         {
-            var all = Get<RadioButton>(episodes, "AllTab");
+            var all = Get<ToggleButton>(episodes, "AllTab");
             Require(all.IsChecked == true, "首次打开没有选中全部文件");
-            RequirePanelChoice(all, tag);
+            RequireEpisodeTab(all, tag);
             var mark = Descendants(episodes).OfType<Button>().Single(b => b.Tag is "m1");
             Require(new ButtonAutomationPeer(mark).GetName() == "标记删除", "文件行缺少删除标记名称");
             foreach (var label in new[] { "季", "集" })
@@ -773,7 +773,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => PanelVisible(cover));
             await LayoutAsync(cover);
             await RequireConfirmationFocus(episodes, Get<ListView>(episodes, "FileList"));
-            var marked = Get<RadioButton>(episodes, "MarkedTab");
+            var marked = Get<ToggleButton>(episodes, "MarkedTab");
             Require(!episodes.IsPrimaryButtonEnabled && !all.IsEnabled && !marked.IsEnabled && all.IsChecked == true && marked.IsChecked == false,
                 "内层确认期间外层确定或页签仍可用，或改动了当前选项");
             RequirePosterControls(episodes, $"{tag}-episode-confirm", tag.StartsWith("hc-", StringComparison.Ordinal));
@@ -799,7 +799,7 @@ internal sealed partial class ShellNavigationProbe
             Require(marked.IsChecked == true && all.IsChecked == false && ReferenceEquals(FocusManager.GetFocusedElement(episodes.XamlRoot), marked)
                 && new ButtonAutomationPeer(undo).GetName() == "撤销删除标记",
                 "移出失败后没有选中待删除并显示可撤销的文件");
-            RequirePanelChoice(marked, tag);
+            RequireEpisodeTab(marked, tag);
             RequirePosterControls(episodes, $"{tag}-episode-failure", tag.StartsWith("hc-", StringComparison.Ordinal));
             await SaveProbeScreenAsync($"poster-{tag}-episode-failure.png", PopupContaining(episodes));
             MetadataInvoke(undo);
@@ -996,6 +996,34 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private static void RequireEpisodeTab(ToggleButton tab, string tag)
+    {
+        if (tag != "hc-resources")
+        {
+            RequirePageTab(tab);
+            return;
+        }
+        Require(tab.IsChecked == true && tab.Style == PanelToken<Style>("EgPageTabStyle")
+            && BrushColor(PanelPart<Border>(tab, "TabFill").Background) == BrushColor(PanelToken<Brush>("EgPageTabSelectedBackground"))
+            && BrushColor(PanelPart<ContentPresenter>(tab, "TabLabel").Foreground) == BrushColor(PanelToken<Brush>("EgPageTabSelectedForeground")),
+            $"{tag}/{tab.Name} 页签未使用高对比度选中颜色");
+    }
+
+    private static string RequireEpisodeTabs(ContentDialog dialog, string tag, bool enabled, ToggleButton selected)
+    {
+        var tabs = Descendants(Get<Border>(dialog, "EpisodeTabs")).OfType<ToggleButton>().Where(PanelVisible).ToArray();
+        Require(tabs.Length == 4 && tabs.Contains(selected), $"{tag} 剧集页签数量或选中对象错误");
+        foreach (var tab in tabs)
+        {
+            Require(tab.IsEnabled == enabled && tab.IsChecked == (tab == selected), $"{tag}/{tab.Name} 页签状态错误");
+            if (!enabled)
+                Require(BrushColor(PanelPart<ContentPresenter>(tab, "TabLabel").Foreground) == BrushColor(PanelToken<Brush>("EgTextFaintBrush")),
+                    $"{tag}/{tab.Name} 确认期间页签未显示禁用态");
+        }
+        if (enabled) RequireEpisodeTab(selected, tag);
+        return $"enabled={tabs.Count(tab => tab.IsEnabled)}/{tabs.Length} selected={selected.Name}";
+    }
+
     private async Task CheckEpisodeTabsAsync(string tag)
     {
         var state = FnNasManageEpisodes.Create("第一季", "trim-s",
@@ -1015,7 +1043,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var list = Get<ListView>(dialog, "FileList");
             var cover = Get<Border>(dialog, "ConfirmPanel");
-            var marked = Get<RadioButton>(dialog, "MarkedTab");
+            var marked = Get<ToggleButton>(dialog, "MarkedTab");
             var problem = Get<InfoBar>(dialog, "Problem");
             Button? MarkButton() => Descendants(list).OfType<Button>().SingleOrDefault(button => button.Tag is "m1" && PanelVisible(button));
             await UntilAsync(() => MarkButton() is not null);
@@ -1023,13 +1051,13 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => marked.Content as string == "待删除 (1)");
             foreach (var (name, guid) in new[] { ("MarkedTab", "m1"), ("UnknownTab", "m3"), ("VersionsTab", "m2") })
             {
-                var tab = Get<RadioButton>(dialog, name);
-                SelectPanelRadio(tab);
+                var tab = Get<ToggleButton>(dialog, name);
+                Toggle(tab);
                 await UntilAsync(() => tab.IsChecked == true && list.Items.Count == 1 && list.Items[0] is Grid row && row.Tag as string == guid);
                 ClickDialogPrimary(dialog);
                 await UntilAsync(() => PanelVisible(cover));
                 await RequireConfirmationFocus(dialog, list);
-                var before = RequireRadioGroup(dialog, tag, 4, enabled: false, selected: tab);
+                var before = RequireEpisodeTabs(dialog, tag, enabled: false, selected: tab);
                 await SaveProbeScreenAsync($"fn-tab-confirm-{tag}-{name}.png", PopupContaining(dialog));
                 MetadataInvoke(Get<Button>(dialog, "ConfirmCancel"));
                 await UntilAsync(() => cover.Visibility == Visibility.Collapsed && tab.IsEnabled && dialog.IsPrimaryButtonEnabled);
@@ -1038,7 +1066,7 @@ internal sealed partial class ShellNavigationProbe
                     && list.Items.Count == 1 && list.Items[0] is Grid file && file.Tag as string == guid
                     && state.PendingDeletion().Single().MediaGuid == "m1" && !dialog.Changed, $"{tag}/{name} 取消后失焦、错行或丢失标记");
                 Require(writes == 0 && !problem.IsOpen, $"{tag}/{name} 取消后仍尝试提交或显示错误");
-                var after = RequireRadioGroup(dialog, tag, 4, enabled: true, selected: tab);
+                var after = RequireEpisodeTabs(dialog, tag, enabled: true, selected: tab);
                 File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "fn-tab-states.txt"),
                     $"{tag} {name} confirm={before} cancel={after} focus={tab.Name} pending={state.PendingDeletion().Count} writes={writes}\n");
                 await SaveProbeScreenAsync($"fn-tab-restored-{tag}-{name}.png", PopupContaining(dialog));

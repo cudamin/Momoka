@@ -162,7 +162,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     public int WallCount => Wall.Count;
     public Visibility WallVisibility => Show(Wall.Count > 0);
     public bool WallListFailed => _wallListFailed;
-    public Visibility WallListErrorVisibility => Show(_wallPage && _wallListFailed);
+    public Visibility WallListErrorVisibility => Show(_wallPage && !Busy && _wallListFailed);
     public Visibility WallEmptyVisibility => Show(_wallPage && !Busy && IsReady && Wall.Count == 0 && !_wallListFailed);
     public string WallEmptyTitle => WallKeyword.Trim().Length > 0 || WallFilter != MoviePilotSubscriptionWallFilter.All
         ? "没有符合条件的数据" : "没有数据";
@@ -537,7 +537,12 @@ public sealed partial class MoviePilotSubscriptionsViewModel
             _wallListFailed = true;
             if (!silent || initial) Report("读取 MoviePilot 订阅失败", error);
         }
-        finally { EndLoad(token); OnPropertyChanged(nameof(WallListErrorVisibility)); }
+        finally
+        {
+            EndLoad(token);
+            // 静默轮询不会改变 Busy，失败时也要让错误条取代成功空态。
+            if (silent && !initial && IsCurrent(token)) RaisePageState();
+        }
     }
 
     /// <summary>

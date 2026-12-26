@@ -18,6 +18,28 @@ internal sealed partial class ShellNavigationProbe
     private const string FolderSortLabels =
         "上次添加内容日期,专辑,专辑艺人,作曲家,分辨率,加入日期,发行日期,媒体容器,家长评分,导演,帧率,年份,影评人评分,播放日期,播放时长,播放次数,文件名,文件尺寸,标题,比特率,社区评分,编号,艺人,视频编解码器,随机";
 
+    // 窗口可以在应用的默认主题之外独立切换深浅色。按控件的实际主题核对资源。
+    private static ResourceDictionary TabPalette(FrameworkElement tab)
+    {
+        var palette = Application.Current.Resources.MergedDictionaries.Single(item =>
+            item.Source?.ToString().EndsWith("Palette.xaml", StringComparison.OrdinalIgnoreCase) == true);
+        var mode = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? "HighContrast" : tab.ActualTheme.ToString();
+        return (ResourceDictionary)palette.ThemeDictionaries[mode];
+    }
+
+    private static void RequirePageTab(ToggleButton tab)
+    {
+        var fill = Descendants(tab).OfType<Border>().SingleOrDefault(element => element.Name == "TabFill");
+        var label = Descendants(tab).OfType<ContentPresenter>().SingleOrDefault(element => element.Name == "TabLabel");
+        Require(tab.IsChecked == true && tab.ActualHeight == 24 && tab.CornerRadius == new CornerRadius(12)
+            && tab.FontSize == (double)Application.Current.Resources["EgCaptionFontSize"]
+            && fill is { Opacity: 1 } && label is not null, $"{tab.Content} 页签选中后尺寸或底色层不正确");
+        var palette = TabPalette(tab);
+        Require(ReferenceEquals(fill!.Background, palette["EgPageTabSelectedBackground"])
+            && ReferenceEquals(label!.Foreground, palette["EgPageTabSelectedForeground"]),
+            $"{tab.Content} 页签未显示与搜索来源相同的柔光底与强调字");
+    }
+
     // 先把新页交回调用方，再等待加载。等待超时时 finally 也要释放刚导航到的页面。
     private static LibraryPage NavigateLibrary(Frame frame, LibraryRequest request)
     {
@@ -156,6 +178,8 @@ internal sealed partial class ShellNavigationProbe
                         $"页内原库名与右侧空位没有整行收起（分类栏顶距 {box.Top - rootTop:0.#} DIP）");
                     Require(box.Left >= -1 && box.Right <= page.ActualWidth + 1, "分类栏被裁切");
                     Require(Math.Abs(box.Left + box.Width / 2 - page.ActualWidth / 2) <= 2, "分类栏没有居中");
+                    Require(surface.Padding == new Thickness(4) && surface.CornerRadius == new CornerRadius(16), "分类栏与搜索来源栏的间距或圆角不同");
+                    RequirePageTab(tabs.Children.OfType<ToggleButton>().Single(tab => tab.IsChecked == true));
                     foreach (var line in tabs.Children.OfType<ToggleButton>().GroupBy(tab =>
                         Math.Round(tab.TransformToVisual(page).TransformPoint(new(0, 0)).Y)))
                     {

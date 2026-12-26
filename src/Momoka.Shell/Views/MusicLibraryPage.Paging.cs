@@ -48,9 +48,7 @@ public sealed partial class MusicLibraryPage
         HomeMotion.Stop(TrackView);
     }
 
-    private void OnRefresh(object sender, RoutedEventArgs args) => _ = ReloadSectionAsync();
-
-    // 刷新、原生提交和回车补搜会替换整批内容。仅在确实提交后停止入场，组字和追加下一页不受影响。
+    // 首屏重试、原生提交和回车补搜会替换整批内容。组字和追加下一页不受影响。
     private async Task ReloadSectionAsync()
     {
         if (_released) return;
@@ -63,6 +61,13 @@ public sealed partial class MusicLibraryPage
     }
 
     private async void OnMore(object sender, RoutedEventArgs args) => await ViewModel.LoadMoreAsync();
+
+    private async void OnRetry(object sender, RoutedEventArgs args)
+    {
+        if (_released) return;
+        if (ViewModel.MoreAvailable) await ViewModel.LoadMoreAsync();
+        else await ReloadSectionAsync();
+    }
 
     /// <summary>
     /// 播放栏悬浮压在封面墙上（外壳不再整行预留），滚动区自己留避让：末行／「加载更多」

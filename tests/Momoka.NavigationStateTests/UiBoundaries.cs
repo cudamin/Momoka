@@ -123,12 +123,7 @@ namespace Momoka.Shell.ViewModels
         public int Releases { get; private set; }
         public bool Busy { get; set; }
         public bool IsReady { get; set; }
-        public ISettingsService? Preferences { get; private set; }
-        internal void Attach(Presentation.LibraryRequest request, EmbySession session, EmbyImageStore images, ISettingsService settings)
-        {
-            Attaches++;
-            Preferences = settings;
-        }
+        internal void Attach(Presentation.LibraryRequest request, EmbySession session, EmbyImageStore images) => Attaches++;
         internal void MarkPlaying(string key) { }
         internal Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
         internal void Release() => Releases++;

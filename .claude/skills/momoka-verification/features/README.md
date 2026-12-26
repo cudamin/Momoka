@@ -18,7 +18,7 @@
 | --- | --- | --- | --- |
 | [通用弹窗](dialogs.md) | `InspectOutsideDismiss` | 内部操作保留弹窗；关闭或点外后回原页 | 2026-12-12 首次证明通过打开、内部按钮、关闭与重开；点外、下拉和菜单待验，历史证据见 PROGRESS |
 | [媒体库搜索](library-search.md) | `InspectLibrary` | 用户输入提交后查询词与结果同屏，能再次搜索 | 待验 |
-| [音乐库歌曲乱序](music-library.md) | `music-layout` 匿名侧栏流程 | 开启时重进首曲改变，关闭恢复原序并记住选择，曲目完整 | 自动化范围见本次分区报告，实服待验 |
+| [音乐列表与随机播放](music-library.md) | `page-tabs` 匿名侧栏与 `music-controls` 播放控件 | 重进歌曲顺序不变，读取失败可重试，随机播放开关在本机保存 | 自动化范围见本次分区报告，实服待验 |
 | [剧集与单集详情](detail-view.md) | `InspectDetail`、`InspectFile`、`InspectMoviePilotDetail` | 详情标题与季集正确，MoviePilot 选季取消后操作可用，核对搜索菜单、文件统计与拖窗帧 | 待验 |
 | [设置、外观与快捷键](settings-search.md) | `InspectSettingsOpening` | 搜索定位高级项并接收焦点，颜色与字体可恢复，快捷键分类和搜索联动，改绑后刷新，设置窗口可关闭再重开 | 待验 |
 

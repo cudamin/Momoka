@@ -20,7 +20,7 @@ internal static class MusicPagingTests
         yield return ("墙分页原生入口独立于曲目 Footer，绑定通知不冻结", WallEntryAsync);
         yield return ("曲目 Footer 分页入口保留并具备自动化名称", TrackEntryAsync);
         yield return ("墙分页按钮随悬浮播放栏避让并能恢复", ClearanceAsync);
-        yield return ("音乐长标题在剩余宽度裁切，读数与刷新独立保留", HeaderAsync);
+        yield return ("音乐分区独占一行，下钻后工具栏顶上，仅保留计数与搜索居中换行", HeaderAsync);
         yield return ("Ctrl+F聚焦已附加且可用的音乐搜索，离页和隐藏时放行", FindAsync);
         yield return ("音乐搜索框复用共用输入补偿，漏送退格按下删除单字或选区", MusicSearchBackspaceAsync);
         yield return ("音乐搜索框原生退格、组字和修饰键不重复补删，离页解除", MusicSearchBackspaceGuardsAsync);
@@ -29,26 +29,26 @@ internal static class MusicPagingTests
                 yield return ($"{section} {total} 项能经正式页面入口取得第 81 项与末页", () => WallPagesAsync(section, total));
         yield return ("曲目与收藏经原入口取得第二页，集合原地追加", TrackPagesAsync);
         yield return ("空库、单曲与两首歌曲的重复进入", SmallLibrariesAsync);
-        yield return ("歌曲乱序仅限整库，刷新、返回歌曲和清空搜索恢复本次顺序", TrackOrderScopeAsync);
-        yield return ("自动乱序关闭后立即恢复原序，记住选择且不影响点歌时的队列", ShufflePreferenceAsync);
-        yield return ("关闭自动乱序取消未完成的预读，迟到结果不会覆盖原序", CancelShuffleAsync);
-        yield return ("服务端单次最多返回 50 首时仍收齐乱序列表", ShortTracksAsync);
-        yield return ("乱序歌曲加载失败重试时不跳页，队列不受影响", ShuffleRetryAsync);
-        yield return ("预读时曲库发生变化，刷新后可正常打开", ChangedLibraryAsync);
+        yield return ("重载、返回歌曲和清空搜索均沿用服务端顺序", TrackOrderScopeAsync);
+        yield return ("开关播放器随机播放不重排歌曲或提前加载下一页", PlaybackShuffleDoesNotReorderAsync);
+        yield return ("切换分区取消未完成的歌曲分页，迟到结果不会覆盖专辑", CancelTrackPageAsync);
+        yield return ("服务端单次最多返回 50 首时列表与队列仍按顺序收齐", ShortTracksAsync);
+        yield return ("歌曲加载失败重试时不跳页，队列不受影响", TrackRetryAsync);
+        yield return ("音乐首屏失败清除旧计数，重试后可继续分页", FirstPageRetryAsync);
         foreach (var total in new[] { 81, 100, 160, 161, 1_000, 10_000 })
-            yield return ($"{total} 首歌曲跨页乱序不重不漏，播放队列与列表一致", () => ShuffledPagesAsync(total));
+            yield return ($"{total} 首歌曲按序分页不重不漏，播放队列与列表一致", () => OrderedPagesAsync(total));
         yield return ("读取第二页时重复点击不会并发或取消当前页", DuplicateMoreAsync);
         yield return ("第二页失败保留列表与分页入口，重试复用当前偏移", RetryMoreAsync);
         yield return ("墙模式切换拒绝前一分区迟到第二页", SectionSwitchAsync);
         yield return ("快速切回专辑，过期的首轮请求不能重播入场或重置滚动位置", SectionEntranceAsync);
-        yield return ("分区首次失败清除旧计数，不滚动不入场，刷新后恢复内容", SectionRetryAsync);
+        yield return ("分区首次失败清除旧计数，不滚动不入场，重试后恢复内容", SectionRetryAsync);
         yield return ("空分区只展示空态，不给空墙或空曲目表额外入场", EmptySectionAsync);
-        yield return ("刷新失败时停掉当前入场，重试成功不重播", SectionRefreshAsync);
+        yield return ("搜索失败时停掉当前入场，重试成功不重播", SectionSearchRetryAsync);
         yield return ("原生回车只中断分区入场一次，组字确认不打断", () => SectionSearchAsync(native: true));
         yield return ("补送回车搜索也中断分区入场", () => SectionSearchAsync(native: false));
         yield return ("搜索抢先完成后旧分区响应不覆盖内容或滚位", () => SectionCancelledAsync(leave: false));
         yield return ("离页取消分区请求，迟到响应不再入场", () => SectionCancelledAsync(leave: true));
-        yield return ("音乐离页后的迟到查询和刷新不会打断已释放内容", SectionReleasedInputAsync);
+        yield return ("音乐离页后的迟到查询和重试不会打断已释放内容", SectionReleasedInputAsync);
         yield return ("页面释放与重新附加身份拒绝旧第二页", IdentitySwitchAsync);
         yield return ("服务器空第二页结束分页且不清空已有列表", EmptyMoreAsync);
         foreach (var test in MusicPagingProbeTests.Cases()) yield return test;
@@ -56,18 +56,28 @@ internal static class MusicPagingTests
 
     private static Task HeaderAsync()
     {
-        var title = Named(ReadPage(), "MusicTitle");
-        var grid = title.Parent!;
-        Require(grid.Name.LocalName == "Grid" && Definitions(grid, "Column") == "Auto,*,Auto"
-            && (string?)title.Attribute("Grid.Column") == "1",
-            "长标题必须按剩余列宽测量，计数按内容宽度保留");
-        Require((string?)title.Attribute("TextTrimming") == "CharacterEllipsis"
-            && (string?)title.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.Title, Mode=OneWay}"
-            && (string?)title.Attribute("AutomationProperties.HeadingLevel") == "Level1", "标题丢失裁切、全文或一级标题语义");
-        Require((string?)Named(new XDocument(new XElement(grid)), "MusicCount").Attribute("Grid.Column") == "2", "计数没有自己的列");
-        Require(grid.Parent!.Name.LocalName == "Grid" && (string?)title.Attribute("Style") == "{StaticResource EgPageTitleStyle}"
-            && !ReadPage().Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐标题没有统一为其他媒体库的单行库名");
-        var search = Named(ReadPage(), "MusicSearch");
+        var page = ReadPage();
+        var tabs = Named(page, "SectionSurface");
+        var toolbar = Named(page, "Toolbar");
+        Require((string?)tabs.Parent!.Attribute("Margin") == "{StaticResource EgLibraryHeaderMargin}"
+            && tabs.Parent.Elements().SequenceEqual([tabs, toolbar])
+            && (string?)tabs.Parent.Attribute("Spacing") == "{StaticResource EgLibraryToolbarGap}", "分区、工具栏顺序或随分区收起的间隔不符");
+        Require(toolbar.Name.LocalName == "WrapRow" && (string?)toolbar.Attribute("CenterRows") == "True"
+            && toolbar.Elements().Select(element => (string?)element.Attribute(Xaml + "Name"))
+                .SequenceEqual(["MusicCount", "MusicSearch"]), "音乐工具栏未居中换行或有额外占位");
+        var count = Named(page, "MusicCount");
+        Require((string?)count.Attribute("Text") == "{x:Bind ViewModel.CountLabel, Mode=OneWay}"
+            && (string?)count.Attribute("FontSize") == "{StaticResource EgCaptionFontSize}"
+            && (string?)count.Attribute("FontWeight") == "SemiBold", "计数没有和其他媒体库共用字号、字重");
+        Require(!page.Descendants().Any(node => (string?)node.Attribute(Xaml + "Name") is "AutoShuffleSwitch" or "RefreshButton"),
+            "音乐库仍有自动乱序开关或独立刷新按钮");
+        var retry = Named(page, "MusicRetryButton");
+        var notice = Named(page, "Notice");
+        Require(retry.Name.LocalName == "Button" && (string?)retry.Attribute("Click") == "OnRetry"
+            && retry.Parent?.Name == Presentation + "InfoBar.ActionButton" && ReferenceEquals(retry.Parent?.Parent, notice)
+            && (string?)notice.Attribute("Visibility") == "{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}",
+            "重试入口应随错误提示条显示和收起");
+        var search = Named(page, "MusicSearch");
         var accelerator = search.Descendants(Presentation + "KeyboardAccelerator").Single();
         Require((string?)accelerator.Attribute("Key") == "F" && (string?)accelerator.Attribute("Modifiers") == "Control"
             && (string?)accelerator.Attribute("Invoked") == "CtrlF_Invoked", "音乐搜索未接原生Ctrl+F");
@@ -252,19 +262,13 @@ internal static class MusicPagingTests
     private static async Task SmallLibrariesAsync()
     {
         await using var fixture = new Fixture();
-        string? previous = null;
         foreach (var total in new[] { 0, 1, 2, 2, 2 })
         {
             fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, total));
             using var library = fixture.Library();
             await library.ReloadAsync();
             Require(!library.MoreAvailable && !library.NoticeOpen && library.Rows.Count == total
-                && library.Tracks.Select(item => item.Id).Order().SequenceEqual(TrackIds(total)), "小曲库数据错误");
-            if (total == 2)
-            {
-                Require(library.Rows[0].Item.Id != previous, "重新进入两首歌的音乐库仍以同一首开头");
-                previous = library.Rows[0].Item.Id;
-            }
+                && library.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(total)), "重新进库没有沿用服务端顺序");
             library.Release();
         }
     }
@@ -275,67 +279,55 @@ internal static class MusicPagingTests
         fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 160));
         using var library = fixture.Library();
         await library.ReloadAsync();
-        var first = library.Tracks.Select(item => item.Id).ToArray();
         var original = TrackIds(MusicCatalog.PageSize);
+        Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "首次进入歌曲列表顺序改变");
         await library.ReloadAsync();
-        Require(library.Tracks.Select(item => item.Id).SequenceEqual(first), "刷新重新打乱了本次列表");
+        Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "重新加载后歌曲顺序改变");
         await library.SelectAsync(MusicSection.Favorites);
-        await library.SetAutoShuffleAsync(false);
-        Require(library.AutoShuffleVisibility == Visibility.Collapsed && library.AutoShuffle, "收藏页响应了隐藏的开关");
         Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "收藏顺序改变");
         await library.SelectAsync(MusicSection.Tracks);
-        Require(library.Tracks.Select(item => item.Id).SequenceEqual(first), "切回歌曲后顺序改变");
+        Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "切回歌曲后顺序改变");
         library.Search = "曲目";
         await library.ReloadAsync();
-        await library.SetAutoShuffleAsync(false);
-        Require(library.AutoShuffleVisibility == Visibility.Collapsed && library.AutoShuffle, "搜索结果响应了隐藏的开关");
         Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "搜索结果被打乱");
         library.Search = "";
         await library.ReloadAsync();
-        Require(library.Tracks.Select(item => item.Id).SequenceEqual(first), "清空搜索后顺序改变");
+        Require(library.Tracks.Select(item => item.Id).SequenceEqual(original), "清空搜索后顺序改变");
         foreach (var type in new[] { EmbyItemType.MusicAlbum, EmbyItemType.MusicArtist, EmbyItemType.Playlist })
         {
             using var container = fixture.Library(type, "container");
             await container.ReloadAsync();
-            Require(container.AutoShuffleVisibility == Visibility.Collapsed && !container.AutoShuffle, "容器里显示了乱序开关");
             await container.LoadMoreAsync();
             Require(container.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(160)), $"{type} 的曲目顺序改变");
         }
     }
 
-    private static async Task ShufflePreferenceAsync()
+    private static async Task PlaybackShuffleDoesNotReorderAsync()
     {
         await using var fixture = new Fixture();
         fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 160));
+        fixture.Music.SetShuffle(true);
+        var saves = fixture.Settings.Saves;
         using var library = fixture.Library();
         await library.ReloadAsync();
-        var visible = library.Tracks.Select(item => item.Id).ToArray();
+        Require(fixture.Music.Shuffle && fixture.Settings.Saves == saves && fixture.Transport.Requests.Count == 1
+            && library.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(80)), "播放器随机播放改变了歌曲顺序、请求次数或进库设置");
+        var visible = library.Rows.ToArray();
         var queue = library.CaptureQueueLoader();
-        Require(library.AutoShuffle && library.AutoShuffleVisibility == Visibility.Visible && fixture.Settings.Saves == 0,
-            "默认开关未启用或进库时多余保存");
-        library.Search = "草稿";
-        await library.SetAutoShuffleAsync(false);
-        Require(!library.AutoShuffle && !fixture.Settings.Settings.Ui.MusicLibraryAutoShuffle && fixture.Settings.Saves == 1
-            && library.Search == "草稿" && !fixture.Transport.Requests.Last().Query.Contains("SearchTerm", StringComparison.Ordinal),
-            "关闭乱序没有保存或提交了未完成的搜索");
-        Require(library.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(80)), "关闭后没有恢复原序");
-        Require((await queue(default)).Take(80).Select(item => item.Id).SequenceEqual(visible), "关闭开关改写了已选队列");
+        fixture.Music.SetShuffle(false);
+        Require(!fixture.Music.Shuffle && fixture.Transport.Requests.Count == 1 && library.Rows.SequenceEqual(visible),
+            "关闭随机播放后音乐库重新加载或重新排序");
+        Require((await queue(default)).Select(item => item.Id).SequenceEqual(TrackIds(160)), "切换随机播放改写了点歌时的队列");
         library.Release();
-        await library.SetAutoShuffleAsync(true);
+        saves = fixture.Settings.Saves;
         var reads = fixture.Transport.Requests.Count;
         using var next = fixture.Library();
         await next.ReloadAsync();
-        Require(!next.AutoShuffle && fixture.Transport.Requests.Count == reads + 1, "关闭后再进库未记住选择或仍预读");
-        await next.LoadMoreAsync();
-        Require(next.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(160)), "关闭后分页顺序不对");
-        var original = next.CaptureQueueLoader();
-        await next.SetAutoShuffleAsync(true);
-        Require(next.AutoShuffle && fixture.Settings.Settings.Ui.MusicLibraryAutoShuffle && fixture.Settings.Saves == 2
-            && next.Tracks.Select(item => item.Id).Except(TrackIds(80)).Any(), "重新开启未立即跨页乱序或没有保存");
-        Require((await original(default)).Select(item => item.Id).SequenceEqual(TrackIds(160)), "开启后原序队列改变");
+        Require(fixture.Settings.Saves == saves && fixture.Transport.Requests.Count == reads + 1
+            && next.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(80)), "再次进库时改写偏好、变更首屏顺序或预读余页");
     }
 
-    private static async Task CancelShuffleAsync()
+    private static async Task CancelTrackPageAsync()
     {
         await using var fixture = new Fixture();
         var entered = Signal();
@@ -347,16 +339,17 @@ internal static class MusicPagingTests
             return Paged(fixture.Transport, request, 160);
         };
         using var library = fixture.Library();
-        var first = library.ReloadAsync();
+        await library.ReloadAsync();
+        var pendingPage = library.LoadMoreAsync();
         await entered.Task;
-        await library.SetAutoShuffleAsync(false);
+        await library.SelectAsync(MusicSection.Albums);
         release.TrySetResult();
-        await first;
+        await pendingPage;
         Require(pending.IsCancellationRequested && library.IsReady && !library.NoticeOpen
-            && library.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(80)), "迟到预读覆盖了关闭后的歌曲");
+            && library.Rows.Count == 80 && library.Rows.All(row => row.Item.Type == EmbyItemType.MusicAlbum), "迟到歌曲分页覆盖了专辑");
     }
 
-    private static async Task ShuffledPagesAsync(int total)
+    private static async Task OrderedPagesAsync(int total)
     {
         await using var fixture = new Fixture();
         fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, total));
@@ -374,34 +367,42 @@ internal static class MusicPagingTests
         }
         var requests = fixture.Transport.Requests.Count;
         Console.WriteLine($"歌曲 {total} 首，首屏请求 {firstRequests} 次，完整列表请求 {requests} 次");
-        Require(firstRequests <= 2 && requests == pages, "首屏预读过多或未按原始页数取完曲库");
+        Require(firstRequests == 1 && requests == pages, "首屏预读后续歌曲或未按原始页数取完曲库");
         Require(first.Length == MusicCatalog.PageSize && library.Rows.Take(first.Length).SequenceEqual(first), "分页改变了首屏行");
-        if (total is 160 or 10_000)
-            Require(first.Select(row => row.Item.Id).Except(TrackIds(MusicCatalog.PageSize)).Any(), "首屏没有混入后页歌曲");
-        if (total == 10_000)
-            Require(first.Select(row => row.Item.Id).Intersect(TrackIds(MusicCatalog.PageSize)).Count() <= 1, "大库首屏偏向原始第一页");
+        var offsets = Enumerable.Range(0, pages).Select(index => index * MusicCatalog.PageSize);
+        Require(first.Select(row => row.Item.Id).SequenceEqual(TrackIds(MusicCatalog.PageSize))
+            && fixture.Transport.Requests.Select(request => Offset(request.Query)).SequenceEqual(offsets), "首屏或列表请求偏移改变");
         var ids = library.Tracks.Select(item => item.Id).ToArray();
-        Require(!library.MoreAvailable && ids.Length == total && TrackIds(total).ToHashSet().SetEquals(ids), "全部加载后重复或遗漏歌曲");
+        Require(!library.MoreAvailable && TrackIds(total).SequenceEqual(ids), "全部加载后歌曲顺序、数量不符");
+        var complete = await library.CaptureQueueLoader()(default);
+        Require(complete.SequenceEqual(library.Tracks) && fixture.Transport.Requests.Count == requests, "已收齐的列表又发起队列请求");
         library.Release();
         var queue = await loadQueue(default);
         Require(queue.Select(item => item.Id).SequenceEqual(ids), "首屏点歌后收齐的队列顺序与完整列表不一致");
-        Require(fixture.Transport.Requests.Count == requests + pages - firstRequests, "队列重复请求了已读取的歌曲");
+        Require(fixture.Transport.Requests.Skip(requests).Select(request => Offset(request.Query)).SequenceEqual(offsets.Skip(1)),
+            "队列没有从点歌时的列表偏移开始补读余页");
     }
 
     private static IEnumerable<string> TrackIds(int total) => Enumerable.Range(0, total).Select(index => "t" + index);
 
-    private static async Task ChangedLibraryAsync()
+    private static async Task FirstPageRetryAsync()
     {
         await using var fixture = new Fixture();
-        fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, Offset(request.Query) == 0 ? 100 : 99));
+        fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 100));
         using var library = fixture.Library();
-        await library.ReloadAsync();
-        Require(library.NoticeOpen && library.NoticeMessage?.Contains("刷新音乐库", StringComparison.Ordinal) == true
-            && library.Rows.Count == 0, "混用了变化前后的歌曲");
+        await library.SelectAsync(MusicSection.Albums);
+        fixture.Transport.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        { Content = new StringContent("anonymous page failure") });
+        await library.SelectAsync(MusicSection.Tracks);
+        Require(library.NoticeVisibility == Visibility.Visible && library.Rows.Count == 0 && !library.MoreAvailable && library.CountLabel.Length == 0,
+            "歌曲加载失败时未提示或保留了之前分区的计数、分页入口");
         fixture.Transport.Reply = (request, _) => Task.FromResult(Paged(fixture.Transport, request, 99));
-        await library.ReloadAsync();
+        new MusicLibraryPage(library).InvokeRetry();
+        await UntilAsync(() => !library.Busy);
+        Require(library.NoticeVisibility == Visibility.Collapsed && library.Rows.Count == 80 && library.MoreAvailable, "重试后没有恢复首屏或收起错误提示");
         await library.LoadMoreAsync();
-        Require(!library.NoticeOpen && library.Rows.Count == 99 && !library.MoreAvailable, "刷新未能恢复");
+        Require(!library.NoticeOpen && !library.MoreAvailable && library.Tracks.Select(item => item.Id).SequenceEqual(TrackIds(99)),
+            "重试后没有按序读完歌曲");
     }
 
     private static async Task ShortTracksAsync()
@@ -411,13 +412,14 @@ internal static class MusicPagingTests
         using var library = fixture.Library();
         await library.ReloadAsync();
         var queue = await library.CaptureQueueLoader()(default);
-        await library.LoadMoreAsync();
-        await library.LoadMoreAsync();
-        Require(!library.MoreAvailable && library.Rows.Count == 215 && TrackIds(215).ToHashSet().SetEquals(library.Tracks.Select(item => item.Id))
+        for (var page = 1; page <= 4; page++) await library.LoadMoreAsync();
+        Require(fixture.Transport.Requests.Select(request => Offset(request.Query)).SequenceEqual([0, 50, 100, 150, 200, 50, 100, 150, 200]),
+            "短页没有按实际收到的歌曲数补读");
+        Require(!library.MoreAvailable && TrackIds(215).SequenceEqual(library.Tracks.Select(item => item.Id))
             && queue.Select(item => item.Id).SequenceEqual(library.Tracks.Select(item => item.Id)), "服务端短页导致歌曲被跳过或重复");
     }
 
-    private static async Task ShuffleRetryAsync()
+    private static async Task TrackRetryAsync()
     {
         await using var fixture = new Fixture();
         var fail = false;
@@ -432,7 +434,10 @@ internal static class MusicPagingTests
         await library.LoadMoreAsync();
         Require(library.NoticeOpen && library.MoreAvailable && library.Rows.Count == 80, "加载失败丢失首屏或重试入口");
         fail = false;
-        await library.LoadMoreAsync();
+        new MusicLibraryPage(library).InvokeRetry();
+        await UntilAsync(() => !library.Busy);
+        Require(!library.NoticeOpen && library.Rows.Count == 160 && ReferenceEquals(first, library.Rows[0])
+            && Offset(fixture.Transport.Requests.Last().Query) == 80, "点击重试后没有从上次失败的位置接着读取");
         await library.LoadMoreAsync();
         Require(!library.NoticeOpen && !library.MoreAvailable && ReferenceEquals(first, library.Rows[0])
             && queue.Select(item => item.Id).SequenceEqual(library.Tracks.Select(item => item.Id)), "重试后列表与原队列不符");
@@ -533,7 +538,7 @@ internal static class MusicPagingTests
         Require(library.NoticeOpen && library.Rows.Count == 0 && !library.MoreAvailable && library.CountLabel.Length == 0
             && page.WallHost.Entrances == 1 && !page.WallHost.Running && page.MusicWall.ScrollView.Offset == 71,
             "失败后残留上个分区的计数、入场或错误滚动");
-        page.InvokeRefresh();
+        page.InvokeRetry();
         await UntilAsync(() => !library.Busy);
         Require(library.Rows.Count == 8 && !library.NoticeOpen && library.CountLabel == "8 位"
             && page.WallHost.Entrances == 1 && !page.WallHost.Running, "重试没有恢复列表，或重播了分区入场");
@@ -555,7 +560,7 @@ internal static class MusicPagingTests
         }
     }
 
-    private static async Task SectionRefreshAsync()
+    private static async Task SectionSearchRetryAsync()
     {
         await using var fixture = new Fixture();
         var attempts = 0;
@@ -566,13 +571,13 @@ internal static class MusicPagingTests
         var page = new MusicLibraryPage(library);
         await page.ClickSectionAsync(MusicSection.Favorites);
         Require(page.TrackView.Running, "收藏没有入场");
-        page.InvokeRefresh();
+        page.SubmitSearch();
         await UntilAsync(() => !library.Busy);
-        Require(library.NoticeOpen && !page.TrackView.Running, "刷新失败后曲目表仍在入场");
-        page.InvokeRefresh();
+        Require(library.NoticeOpen && !page.TrackView.Running, "搜索失败后曲目表仍在入场");
+        page.InvokeRetry();
         await UntilAsync(() => !library.Busy);
         Require(!library.NoticeOpen && library.Rows.Count == 4 && page.TrackView.Entrances == 1,
-            "刷新重试没有恢复曲目表，或又播了一次入场");
+            "搜索重试没有恢复曲目表，或又播了一次入场");
     }
 
     private static async Task SectionSearchAsync(bool native)
@@ -614,10 +619,10 @@ internal static class MusicPagingTests
         page.ReleaseSearch();
         page.ReleaseSearchInput();
         page.SubmitSearch();
-        page.InvokeRefresh();
+        page.InvokeRetry();
         await page.ClickSectionAsync(MusicSection.Playlists);
         Require(!field.Release(VirtualKey.Enter) && fixture.Transport.Requests.Count == 1
-            && library.Section == MusicSection.Albums, "已离页的控件仍拦截回车、刷新或切换分区");
+            && library.Section == MusicSection.Albums, "已离页的控件仍拦截回车、重试或切换分区");
     }
 
     private static async Task SectionCancelledAsync(bool leave)
@@ -708,7 +713,7 @@ internal static class MusicPagingTests
         Require(received.IsCancellationRequested, "页面释放没有取消实际第二页 HTTP");
         library.Attach(new LibraryRequest
         { Services = NullServices.Instance, Title = "new identity", Source = nextFixture.Scope, ParentId = "music", MusicRootId = "music" },
-            nextFixture.Session, nextFixture.Images, nextFixture.Settings);
+            nextFixture.Session, nextFixture.Images);
         await library.SelectAsync(MusicSection.Playlists);
         release.TrySetResult();
         await oldMore;

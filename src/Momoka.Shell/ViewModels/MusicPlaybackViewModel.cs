@@ -58,6 +58,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         _images = images;
         _ui = ui;
         _settings = settings;
+        _queue.Shuffle = settings.Settings.Ui.MusicPlaybackShuffle;
         playback.StatusUpdated += OnStatus;
         playback.NowPlayingUpdated += OnPlaying;
     }
@@ -129,7 +130,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public string MuteLabel => Muted ? UiText.Translate("取消静音") : UiText.Translate("静音");
     [ObservableProperty] public partial bool Favorite { get; set; }
     [ObservableProperty] public partial Visibility FavoriteVisibility { get; set; }
-    [ObservableProperty] public partial bool Shuffle { get; set; }
+    public bool Shuffle => _queue.Shuffle;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayRepeatLabel))]
     public partial string RepeatLabel { get; set; } = "顺序播放";
@@ -344,10 +345,13 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     internal void ToggleShuffle() => SetShuffle(!Shuffle);
     internal void SetShuffle(bool enabled)
     {
+        var changed = Shuffle != enabled;
         _queue.Shuffle = enabled;
         if (enabled && _queue.Repeat == MusicRepeat.One) SetRepeat(MusicRepeat.None);
-        if (Shuffle == enabled) return;
-        Shuffle = enabled;
+        if (!changed) return;
+        _settings.Settings.Ui.MusicPlaybackShuffle = enabled;
+        _settings.Save();
+        OnPropertyChanged(nameof(Shuffle));
     }
     internal void CycleRepeat() => SetRepeat((MusicRepeat)(((int)_queue.Repeat + 1) % 3));
     internal void SetRepeat(MusicRepeat repeat)

@@ -203,25 +203,20 @@ internal static class AniBtResourceLayoutTests
             Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", size.Attribute("Foreground")?.Value);
         });
 
-        Test("AniBT 页签使用无框下划线样式并保留双向切换", () =>
+        Test("AniBT 页签沿用搜索来源的分段样式并保留双向切换", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var xml = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/AniBtResourceBrowser.xaml"));
             var tabs = xml.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "ReleaseTabs");
-            Assert.Equal("{StaticResource PivotSegmentedStyle}", tabs.Attribute("Style")?.Value);
-            Assert.NotNull(xml.Descendants().Single(node => node.Attribute("Source")?.Value ==
-                "ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Themes/Generic.xaml"));
+            Assert.True(xml.Descendants().Any(node => node.Attribute("Source")?.Value == "ms-appx:///Theme/SegmentedTabs.xaml"));
+            Assert.Equal("{StaticResource EgSegmentedTabsStyle}", tabs.Attribute("Style")?.Value);
+            Assert.Equal("{StaticResource EgSegmentedTabItemStyle}", tabs.Attribute("ItemContainerStyle")?.Value);
+            var resources = tabs.Elements().Single(node => node.Name.LocalName == "Segmented.Resources");
+            Assert.Equal("ms-appx:///Theme/SegmentedTabColors.xaml", resources.Elements().Single().Attribute("Source")?.Value);
             Assert.Equal("{x:Bind ViewModel.ViewIndex, Mode=TwoWay}", tabs.Attribute("SelectedIndex")?.Value);
             Assert.Equal(2, tabs.Elements().Count(node => node.Name.LocalName == "SegmentedItem"));
             foreach (var item in tabs.Elements().Where(node => node.Name.LocalName == "SegmentedItem"))
-                Assert.Equal("{StaticResource PivotSegmentedItemStyle}", item.Attribute("Style")?.Value);
-            foreach (var theme in new[] { "Dark", "Light" })
-            {
-                var dict = tabs.Descendants().Single(node => node.Name.LocalName == "ResourceDictionary" && (string?)node.Attribute(x + "Key") == theme);
-                var underline = dict.Elements().Single(node => node.Attribute(x + "Key")?.Value == "PivotItemPillBackground");
-                Assert.Equal("EgAccentBrush", underline.Attribute("ResourceKey")?.Value);
-            }
-            Assert.NotNull(tabs.Descendants().SingleOrDefault(node => node.Name.LocalName == "ResourceDictionary" && (string?)node.Attribute(x + "Key") == "HighContrast"));
+                Assert.Null(item.Attribute("Style"));
             Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"));
         });
 

@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
-using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Shell.Presentation;
@@ -16,15 +15,11 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     private readonly LoadGeneration _loads = new();
     private EmbySessionScope? _scope;
     private EmbyImageStore? _images;
-    private ISettingsService? _settings;
     private LibraryRequest? _request;
     private bool _active;
     private int _offset;
-    private int _total;
     private string _loadedSearch = "";
     private MusicSection _loadedSection;
-    private MusicLibraryShuffle? _visit;
-    private MusicLibraryShuffle? _nextTracks;
     private bool _insideAlbum;
     private string _playingKey = "";
 
@@ -41,8 +36,6 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     [ObservableProperty] public partial Visibility FavoriteTabVisibility { get; set; }
     [ObservableProperty] public partial Visibility SearchVisibility { get; set; } = Visibility.Visible;
     [ObservableProperty] public partial Visibility ColumnHeaderVisibility { get; set; }
-    [ObservableProperty] public partial Visibility AutoShuffleVisibility { get; set; } = Visibility.Collapsed;
-    public bool AutoShuffle => _visit is not null;
     public IReadOnlyList<EmbyItem> Tracks => Rows.Select(row => row.Item).Where(item => MusicCatalog.IsAudio(item.Type)).ToArray();
 
     /// <summary>歌曲和收藏是一张曲目表；专辑、艺术家、歌单是一面方形封面墙。</summary>
@@ -56,23 +49,17 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
 
     public double TileHeight => MusicCatalog.WallTileHeight;
 
-    internal void Attach(LibraryRequest request, EmbySession session, EmbyImageStore images, ISettingsService settings)
+    internal void Attach(LibraryRequest request, EmbySession session, EmbyImageStore images)
     {
         _request = request;
         _scope = request.Source ?? session.Capture();
         _images = images;
-        _settings = settings;
         _active = true;
         Busy = false;
         IsReady = false;
-        _visit = request.MusicContainerType is null && settings.Settings.Ui.MusicLibraryAutoShuffle
-            ? new MusicLibraryShuffle(_scope, request.MusicRootId ?? request.ParentId) : null;
-        OnPropertyChanged(nameof(AutoShuffle));
-        _nextTracks = null;
         _insideAlbum = request.MusicContainerType == EmbyItemType.MusicAlbum;
         Title = request.Title;
         Search = request.SearchTerm ?? "";
-        AutoShuffleVisibility = Show(request.MusicContainerType is null && string.IsNullOrWhiteSpace(Search));
         Section = MusicSection.Tracks;
         TabsVisibility = request.MusicContainerType is null ? Visibility.Visible : Visibility.Collapsed;
         FavoriteTabVisibility = _scope.Connection.Capabilities.UsesSectionCatalog ? Visibility.Collapsed : Visibility.Visible;
@@ -94,40 +81,25 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
     public override Task ReloadAsync() => LoadAsync(reset: true, Search);
     internal Task LoadMoreAsync() => MoreAvailable ? LoadAsync(reset: false, _loadedSearch) : Task.CompletedTask;
 
-    internal Task SetAutoShuffleAsync(bool enabled)
-    {
-        if (!_active || enabled == AutoShuffle || AutoShuffleVisibility != Visibility.Visible
-            || _request is not { MusicContainerType: null } request || _scope is null || _settings is null)
-            return Task.CompletedTask;
-
-        _visit = enabled ? new MusicLibraryShuffle(_scope, request.MusicRootId ?? request.ParentId) : null;
-        OnPropertyChanged(nameof(AutoShuffle));
-        _settings.Settings.Ui.MusicLibraryAutoShuffle = enabled;
-        _settings.Save();
-        // 开关只作用于整库歌曲，不能顺带提交输入框中还没回车的搜索词。
-        return LoadAsync(reset: true, "");
-    }
-
     internal Func<CancellationToken, Task<IReadOnlyList<EmbyItem>>> CaptureQueueLoader()
     {
         var scope = _scope ?? throw new InvalidOperationException("音乐来源尚未连接");
         var request = _request ?? throw new InvalidOperationException("音乐页面已离开");
         var section = _loadedSection;
         var search = _loadedSearch;
-        if (_visit is not null && section == MusicSection.Tracks && search.Length == 0)
-        {
-            var displayed = Tracks;
-            var remaining = _nextTracks;
-            return token => MusicLibraryShuffle.CompleteQueueAsync(scope, displayed, remaining, token);
-        }
-        // Capture values, never the page lifetime. Navigation must not cancel music's owned preparation.
+        // 点歌时固定已显示的曲目和服务端偏移，离开页面后由播放队列独立补读剩余页。
+        var displayed = Tracks;
+        var loaded = _offset;
+        var more = MoreAvailable;
         return async token =>
         {
-            var items = new List<EmbyItem>();
-            var offset = 0;
+            scope.ThrowIfUnavailable();
+            token.ThrowIfCancellationRequested();
+            if (!more) return displayed;
+            var items = new List<EmbyItem>(displayed);
+            var offset = loaded;
             while (true)
             {
-                token.ThrowIfCancellationRequested();
                 var query = MusicCatalog.Query(request.MusicRootId ?? request.ParentId,
                     request.MusicContainerType is null ? null : request.ParentId,
                     request.MusicContainerType, section, offset, search);
@@ -174,8 +146,6 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
             foreach (var row in Rows) row.AbandonPoster();
             Rows.Clear();
             _offset = 0;
-            _total = 0;
-            _nextTracks = null;
             CountLabel = "";
             MoreAvailable = false;
             ColumnHeaderVisibility = Visibility.Collapsed;
@@ -185,22 +155,13 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
         var query = MusicCatalog.Query(request.MusicRootId ?? request.ParentId,
             request.MusicContainerType is null ? null : request.ParentId,
             request.MusicContainerType, section, _offset, search);
-        var allTracks = request.MusicContainerType is null && section == MusicSection.Tracks && query.SearchTerm is null;
-        AutoShuffleVisibility = Show(allTracks);
-        var shuffle = allTracks ? (reset ? _visit : _nextTracks) : null;
         try
         {
-            ItemsResult result;
-            MusicLibraryShuffle? next = null;
-            if (shuffle is not null) (result, next) = await shuffle.ReadAsync(token);
-            else result = await scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
+            var result = await scope.ExecuteAsync((client, cancellation) => client.GetItemsAsync(query, cancellation), token);
             if (!Live()) return false;
-            _nextTracks = next;
-            if (reset && result.Items.Count > 0) shuffle?.RememberFirst(result.Items[0]);
             _loadedSearch = query.SearchTerm ?? "";
             _loadedSection = section;
             _offset += result.Items.Count;
-            _total = result.TotalRecordCount;
             var wall = MusicCatalog.UsesCoverWall(section);
             foreach (var item in result.Items)
             {
@@ -212,8 +173,8 @@ public sealed partial class MusicLibraryViewModel : PageViewModel
                         subtitle: MusicCatalog.RowSubtitle(item, _insideAlbum), indicators: false)
                     { IsPlaying = _playingKey.Length > 0 && item.IdentityKey == _playingKey });
             }
-            MoreAvailable = shuffle is not null ? next is not null : result.Items.Count > 0 && _offset < _total;
-            CountLabel = MusicCatalog.CountLabel(_loadedSection, _total);
+            MoreAvailable = result.Items.Count > 0 && _offset < result.TotalRecordCount;
+            CountLabel = MusicCatalog.CountLabel(_loadedSection, result.TotalRecordCount);
             ColumnHeaderVisibility = Show(!wall && Rows.Count > 0);
             EmptyVisibility = Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }

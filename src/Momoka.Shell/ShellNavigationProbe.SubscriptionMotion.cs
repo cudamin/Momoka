@@ -37,25 +37,26 @@ internal sealed partial class ShellNavigationProbe
             MoviePilotSubscriptionWallCard? card = null;
             await UntilAsync(() => (card = Descendants(wall).OfType<MoviePilotSubscriptionWallCard>()
                 .SingleOrDefault(candidate => candidate.Card?.Subscription.Id == 4)) is not null);
-            var refresh = Get<Button>(wall, "WallRefresh");
             var mark = Get<FontIcon>(card!, "SubmittedMark");
             var label = Get<TextBlock>(card!, "CardState");
-            await UntilAsync(() => label.Text == "搜索中");
+            await UntilAsync(() => card!.IsLoaded && card.ActualWidth > 0 && label.Text == "搜索中");
             Require(mark.Visibility == Visibility.Collapsed, "搜索中提前显示了提交标记");
 
             async Task RefreshAsync(string state, int submitted, string expected)
             {
-                await UntilAsync(() => refresh.IsEnabled);
+                await UntilAsync(() => !owner.ViewModel.Busy);
                 SetStatus(state, submitted);
-                InvokeSubscriptionButton(refresh);
+                // 状态变化会立即启动 180 ms 的标记动画，在后台读取收尾前开始取样。
+                var reading = owner.ViewModel.RefreshWallListAsync(silent: true);
+                if (state == "completed" && submitted > 0 && HomeMotion.AnimationsEnabled)
+                    await SampleLibraryMotionAsync("订阅提交", mark, () => mark.Opacity);
+                await reading;
                 await UntilAsync(() => label.Text == expected);
                 Require((mark.Visibility == Visibility.Visible) == (submitted > 0 && state == "completed"),
                     $"订阅状态 {expected} 与提交标记不符");
             }
 
             await RefreshAsync("completed", 1, "已添加下载");
-            if (HomeMotion.AnimationsEnabled)
-                await SampleLibraryMotionAsync("订阅提交", mark, () => mark.Opacity);
             await UntilAsync(() => HomeMotion.CurrentBoard(mark) is null && mark.Opacity == 1);
             await SaveRenderAsync(wall, "micro-subscription-render.png");
             await RefreshAsync("failed", 1, "搜索失败");

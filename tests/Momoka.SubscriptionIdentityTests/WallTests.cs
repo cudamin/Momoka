@@ -581,6 +581,23 @@ internal static class WallTests
         await wall.Vm.RefreshWallListAsync(false);
         if (wall.Vm.WallListFailed || wall.Vm.WallListErrorVisibility != Microsoft.UI.Xaml.Visibility.Collapsed)
             failures.Add("listfail: recovery did not clear the error flag");
+
+        wall.Handler.Subscriptions = [];
+        await wall.Vm.ReloadAsync();
+        if (wall.Vm.WallEmptyVisibility != Microsoft.UI.Xaml.Visibility.Visible)
+            failures.Add("listfail: successful empty list did not show empty state");
+        wall.Handler.FailList = true;
+        await wall.Vm.RefreshWallListAsync(silent: true);
+        if (wall.Vm.WallListErrorVisibility != Microsoft.UI.Xaml.Visibility.Visible || wall.Vm.NoticeOpen
+            || wall.Vm.WallEmptyVisibility != Microsoft.UI.Xaml.Visibility.Collapsed
+            || wall.Vm.EmptyStateVisibility != Microsoft.UI.Xaml.Visibility.Collapsed)
+            failures.Add("listfail: silent failure should show retry instead of a successful empty state");
+        wall.Handler.FailList = false;
+        await wall.Vm.RefreshCommand.ExecuteAsync(null);
+        if (wall.Vm.WallListErrorVisibility != Microsoft.UI.Xaml.Visibility.Collapsed
+            || wall.Vm.WallEmptyVisibility != Microsoft.UI.Xaml.Visibility.Visible
+            || wall.Vm.EmptyStateVisibility != Microsoft.UI.Xaml.Visibility.Visible)
+            failures.Add("listfail: retry should restore a successful empty state on both tabs");
     }
 
     private static MoviePilotSubscription Parse(object subscription)

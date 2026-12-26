@@ -15,7 +15,6 @@ using Momoka.MoviePilot;
 using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
-using Momoka.Theming;
 using Windows.Foundation;
 using Momoka.Shell.Presentation;
 
@@ -148,9 +147,6 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     /// <summary>筛选、排序或分区切换已经把重查发出去：第一批结果落定时给整面墙补一段淡入。</summary>
     private bool _wallResetPending;
-    private readonly SolidColorBrush _tabSelected = new();
-    private readonly SolidColorBrush _tabForeground = new();
-    private readonly SolidColorBrush _pillFill = new();
     private bool _syncingTabs;
     private bool _filtersEdited;
 
@@ -170,7 +166,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         NavigationTiming.Mark("page-ctor-begin");
         InitializeComponent();
-        SectionPill.Background = _pillFill;
         LibrarySections.SizeChanged += (_, _) => LibraryMotion.Stop(SectionPill);
         // 车道宽度照 XAML 里那份资源记下来，代码里不另写一个 20：主题改了这里跟着走。
         _lanePadding = CardWall.Padding;
@@ -243,7 +238,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void BuildBrowseSections()
     {
         SectionBuilds++;
-        UpdateTabColors(ThemeHost.Current);
         var entries = ViewModel.BrowseSections;
         // 同一套分区只同步选中态。保住键盘焦点、已有几何和快速反向时正在滑动的高亮。
         var tabs = LibrarySections.Children.OfType<ToggleButton>().ToArray();
@@ -262,15 +256,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             {
                 Content = entry.Label,
                 Tag = entry.Section,
-                Style = (Style)Application.Current.Resources["EgLibraryTabStyle"],
+                Style = (Style)Application.Current.Resources["EgPageTabStyle"],
                 IsChecked = ViewModel.Section == entry.Section
             };
-            // Scoped resource overrides keep the selected pill neutral, like the web reference,
-            // while theme roles still switch when the app's theme changes.
-            foreach (var key in new[] { "ToggleButtonBackgroundChecked", "ToggleButtonBackgroundCheckedPointerOver",
-                "ToggleButtonBackgroundCheckedPressed" }) tab.Resources[key] = _tabSelected;
-            foreach (var key in new[] { "ToggleButtonForegroundChecked", "ToggleButtonForegroundCheckedPointerOver",
-                "ToggleButtonForegroundCheckedPressed" }) tab.Resources[key] = _tabForeground;
             AutomationProperties.SetAutomationId(tab, "LibrarySection" + entry.Section);
             AutomationProperties.SetName(tab, entry.Label);
             tab.Checked += OnBrowseSectionClick;
@@ -278,13 +266,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             LibrarySections.Children.Add(tab);
         }
         ApplyHeaderLayout();
-    }
-
-    private void UpdateTabColors(UiTheme theme)
-    {
-        _tabSelected.Color = ThemeHost.ToColor(theme.Colors.Text.Mix(theme.Colors.Window, 0.6));
-        _pillFill.Color = _tabSelected.Color;
-        _tabForeground.Color = ThemeHost.ToColor(theme.Colors.Text);
     }
 
     private void SyncSectionChecks()
@@ -309,17 +290,18 @@ public sealed partial class LibraryPage : Page, IShellContent
         var to = next.TransformToVisual(LibrarySections).TransformPoint(new());
         LibraryMotion.Stop(SectionPill);
         // 换行后不斜穿其它标签。原生 ToggleButton 仍负责点击、焦点和读屏选中态。
-        if (Math.Abs(from.Y - to.Y) > 1) return;
+        if (Math.Abs(from.Y - to.Y) > 1 || Find<Border>(next, "TabFill") is not { } fill) return;
         Canvas.SetLeft(SectionPill, to.X);
         Canvas.SetTop(SectionPill, to.Y);
         SectionPill.Width = next.ActualWidth;
         SectionPill.Height = next.ActualHeight;
         SectionPill.Visibility = Visibility.Visible;
-        _tabSelected.Opacity = 0;
+        // 只隐藏目标按钮的底，不能修改所有页签共用的主题画刷。
+        fill.Opacity = 0;
         LibraryMotion.SlidePill(SectionPill, from.X - to.X + (from.Width - next.ActualWidth) / 2,
             from.Width / next.ActualWidth, () =>
             {
-                _tabSelected.Opacity = 1;
+                fill.Opacity = 1;
                 SectionPill.Visibility = Visibility.Collapsed;
             });
     }
@@ -959,9 +941,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         _layoutRoot = XamlRoot;
         if (_layoutRoot is { } root) root.Changed += OnWindowLayoutChanged;
-        ThemeHost.Changed -= UpdateTabColors;
-        ThemeHost.Changed += UpdateTabColors;
-        UpdateTabColors(ThemeHost.Current);
         if (ViewModel.UsesNativeLayout && _request?.IsSearch != true) ReorderFnNasToolbar();
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
@@ -992,7 +971,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         if (_layoutRoot is { } root) root.Changed -= OnWindowLayoutChanged;
         _layoutRoot = null;
-        ThemeHost.Changed -= UpdateTabColors;
         HomeMotion.Stop(SearchSurface);
         ResetSearchResultReveal();
         _gridResize.Stop();

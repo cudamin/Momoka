@@ -8,7 +8,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
-                <ResourceDictionary Source="ms-appx:///CommunityToolkit.WinUI.Controls.Segmented/Themes/Generic.xaml" />
+                <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="ReleaseTemplate" x:DataType="vm:AniBtResourceRow">
                 <Grid x:Name="ReleaseRow" Padding="0,6" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" ColumnSpacing="12">
@@ -46,30 +46,15 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <StackPanel x:Name="ReleaseContent" Spacing="8">
-        <toolkit:Segmented x:Name="ReleaseTabs" Style="{StaticResource PivotSegmentedStyle}"
+        <toolkit:Segmented x:Name="ReleaseTabs" Style="{StaticResource EgSegmentedTabsStyle}"
+            ItemContainerStyle="{StaticResource EgSegmentedTabItemStyle}"
             SelectedIndex="{x:Bind ViewModel.ViewIndex, Mode=TwoWay}"
             HorizontalAlignment="Left" Visibility="{x:Bind ViewModel.TabsVisibility, Mode=OneWay}">
             <toolkit:Segmented.Resources>
-                <ResourceDictionary>
-                    <ResourceDictionary.ThemeDictionaries>
-                        <ResourceDictionary x:Key="Dark">
-                            <StaticResource x:Key="PivotItemPillBackground" ResourceKey="EgAccentBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundDisabled" ResourceKey="EgTextFaintBrush" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="Light">
-                            <StaticResource x:Key="PivotItemPillBackground" ResourceKey="EgAccentBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
-                            <StaticResource x:Key="PivotItemPillBackgroundDisabled" ResourceKey="EgTextFaintBrush" />
-                        </ResourceDictionary>
-                        <ResourceDictionary x:Key="HighContrast" />
-                    </ResourceDictionary.ThemeDictionaries>
-                </ResourceDictionary>
+                <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabColors.xaml" />
             </toolkit:Segmented.Resources>
-            <toolkit:SegmentedItem x:Name="ProgressTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ProgressTabText, Mode=OneWay}" />
-            <toolkit:SegmentedItem x:Name="ResourcesTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ResourcesTabText, Mode=OneWay}" />
+            <toolkit:SegmentedItem x:Name="ProgressTab" Content="{x:Bind ViewModel.ProgressTabText, Mode=OneWay}" />
+            <toolkit:SegmentedItem x:Name="ResourcesTab" Content="{x:Bind ViewModel.ResourcesTabText, Mode=OneWay}" />
         </toolkit:Segmented>
         <ItemsRepeater x:Name="ProgressList" ItemsSource="{x:Bind ViewModel.ProgressGroups, Mode=OneWay}"
             local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ProgressVisibility, Mode=OneWay}">

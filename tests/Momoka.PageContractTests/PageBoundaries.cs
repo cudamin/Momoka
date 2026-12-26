@@ -243,16 +243,18 @@ namespace Momoka.Shell.Views
         private readonly Microsoft.UI.Xaml.Controls.ToggleButton PopularTabButton = new();
         private readonly Microsoft.UI.Xaml.Controls.ToggleButton HistoryTabButton = new();
         private readonly Microsoft.UI.Xaml.Controls.ScrollViewer Scroller = new();
-        private readonly TextBoundary PageTitle = new();
         private readonly TextBoundary EmptyText = new();
         private readonly BindingBoundary Bindings = new();
         private void InitializeComponent() { }
 
-        internal string ContractTitle => PageTitle.Text;
+        internal string? ContractTitle => (NavigationRequest as MoviePilotSubscriptionsRequest)?.Title;
         internal string ContractEmptyText => EmptyText.Text;
         internal string? ContractPageCategory => _owner?.ViewModel.PageCategory;
         internal Microsoft.UI.Xaml.Visibility ContractWallVisibility => Wall.Visibility;
         internal Microsoft.UI.Xaml.Visibility ContractDetailVisibility => DetailPanel.Visibility;
+        internal Microsoft.UI.Xaml.Visibility ContractDetailToolbar(Microsoft.UI.Xaml.Visibility movies, Microsoft.UI.Xaml.Visibility series)
+            => DetailToolbarVisibility(movies, series);
+        internal string ContractCategoryNote => CategoryNote("电影计数", "电视剧计数");
         internal Microsoft.UI.Xaml.Visibility ContractPopularVisibility => Popular.Visibility;
         internal Microsoft.UI.Xaml.Visibility ContractHistoryVisibility => History.Visibility;
         internal int ContractWallAttaches => Wall.Attaches;
@@ -303,33 +305,6 @@ namespace Momoka.Shell.Views
 namespace Microsoft.UI.Xaml.Media
 {
     public class Brush;
-    public class SolidColorBrush : Microsoft.UI.Xaml.DependencyObject
-    {
-        public Windows.UI.Color Color { get; set; }
-    }
-}
-
-namespace Windows.UI
-{
-    public struct Color
-    {
-        public byte A { get; set; }
-        public byte R { get; set; }
-        public byte G { get; set; }
-        public byte B { get; set; }
-    }
-}
-
-namespace Momoka.Shell
-{
-    // 主题边界替身：真实主题刷子由 ThemeHost 按当前主题算，契约只关心「页面有没有把刷子挂到胶囊上」。
-    public static class ThemeHost
-    {
-        public static Momoka.Theming.UiTheme Current { get; } = Momoka.Theming.UiThemes.Default;
-        public static event Action<Momoka.Theming.UiTheme>? Changed;
-        public static Windows.UI.Color ToColor(Momoka.Theming.ThemeColor color) => default;
-        internal static void Raise() => Changed?.Invoke(Current);
-    }
 }
 
 namespace Momoka.Shell.Platform

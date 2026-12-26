@@ -66,7 +66,7 @@ namespace Momoka.Shell.Views
         }
         public static void Stop(Grid host) => host.Running = false;
     }
-    // Methods come from MusicLibraryPage.xaml.cs at build time; no paging decision is copied here.
+    // 入口来自正式页面的 Paging 和 Search 分部文件，此处只转发事件。
     public sealed partial class MusicLibraryPage(MusicLibraryViewModel viewModel)
     {
         private bool _released;
@@ -92,7 +92,7 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.ListView MusicRows { get; } = new();
         internal Microsoft.UI.Xaml.Controls.Button WallMoreButton { get; } = new();
         internal void InvokeMore() => OnMore(this, new Microsoft.UI.Xaml.RoutedEventArgs());
-        internal void InvokeRefresh() => OnRefresh(this, new Microsoft.UI.Xaml.RoutedEventArgs());
+        internal void InvokeRetry() => OnRetry(this, new Microsoft.UI.Xaml.RoutedEventArgs());
         internal void SubmitSearch() => OnSearch(MusicSearch, new() { QueryText = ViewModel.Search });
         internal void AttachSearch(LibraryRequest request) { _request = request; _released = false; }
         internal void ReleaseSearch() => _released = true;

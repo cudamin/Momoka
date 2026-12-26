@@ -1368,6 +1368,8 @@ internal sealed partial class ShellNavigationProbe
         internal int GatedPortraitRequestCount;
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
+        internal bool FailHistoryRead { get; set; }
+        private bool _historyReadFailed;
         internal bool FailStatistics { get; set; }
         internal bool NoLibrary { get; set; }
         internal bool MovieDownloaded { get; set; }
@@ -1407,10 +1409,19 @@ internal sealed partial class ShellNavigationProbe
                 PopularReads++;
                 return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
             }
-            if (request.Method == HttpMethod.Get && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影"))
+            if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {
-                var history = Json(new[] { new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" } });
-                history.Headers.Add("X-Total-Count", "1");
+                if (FailHistoryRead)
+                {
+                    _historyReadFailed = true;
+                    return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                }
+                // 侧栏夹具在失败重试后进入空态，热门订阅夹具直接读取电影历史记录。
+                var records = !_historyReadFailed && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影")
+                    ? new[] { new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" } }
+                    : [];
+                var history = Json(records);
+                history.Headers.Add("X-Total-Count", records.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return history;
             }
             // 资源搜索先问进度流：探针不支持 SSE，回 404 让客户端退回普通 GET（与其它资源探针一致）。
