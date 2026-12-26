@@ -34,6 +34,23 @@ internal sealed partial class ShellNavigationProbe
                 && Get<Border>(page, "LibraryBadge").Visibility == Visibility.Collapsed
                 && Get<Button>(page, "PlayMediaLibraryItem").Visibility == Visibility.Collapsed
                 && !vm.PlayFirstCommand.CanExecute(null), "零入库时未显示唯一的未入库提示，或仍能播放");
+            // 摘要会随订阅进度重新投影；页已就绪时，旧字段可能已回收，新字段还没排版。
+            var mediaFacts = Get<ItemsRepeater>(page, "MediaFacts");
+            var subscriptionFacts = Get<ItemsRepeater>(page, "SubscriptionFacts");
+            try
+            {
+                await UntilAsync(() => FactsArranged(mediaFacts, page.MediaViewModel.Facts)
+                    && FactsArranged(subscriptionFacts, vm.DetailSummaryFacts));
+            }
+            finally
+            {
+                static int Realized(ItemsRepeater table) => Enumerable.Range(0, table.ItemsSourceView?.Count ?? 0)
+                    .Count(i => table.TryGetElement(i) is FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 });
+                Trace($"facts media={Realized(mediaFacts)}/{page.MediaViewModel.Facts.Count} subscription={Realized(subscriptionFacts)}/{vm.DetailSummaryFacts.Count}");
+            }
+            var outdated = vm.DetailSummaryFacts.ToArray();
+            outdated[0] = outdated[0] with { Value = "过期摘要" };
+            Require(!FactsArranged(subscriptionFacts, outdated), "资料表误接受同样数量的过期字段");
             RequireSubscriptionBodyLayout(page, page.MediaViewModel.WideLayout);
             await SaveProbeScreenAsync("mp-subscription-empty-library-screen.png");
             seasons.StartBringIntoView();
@@ -152,6 +169,20 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes.Count == 0, "查看或筛选季列表触发了写入");
         }
         finally { RemoveProbePage(page, restoreWindow: true); }
+    }
+
+    private static bool FactsArranged<T>(ItemsRepeater table, IReadOnlyList<T> expected)
+    {
+        var view = table.ItemsSourceView;
+        if (table.Visibility != Visibility.Visible || expected.Count == 0 || view is null || view.Count != expected.Count)
+            return false;
+        for (var i = 0; i < expected.Count; i++)
+        {
+            if (!Equals(view.GetAt(i), expected[i])
+                || table.TryGetElement(i) is not FrameworkElement { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 })
+                return false;
+        }
+        return true;
     }
 
     private static void ValidateCompactEpisode(FrameworkElement element)
