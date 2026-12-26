@@ -41,7 +41,7 @@ public sealed partial class PlayerPage
         (ExitBackdrop.ActualHeight, Stage.ActualHeight, _window?.ClientSize.Height ?? 0);
 
     internal (bool Active, bool Animating, bool Identity, bool CoverHidden, bool SurfaceReady) MotionProbeState =>
-        (_onStage, _poseDriver is not null,
+        (_onStage, _poseDriver.Running,
             Opacity == 1 && PageTransform.ScaleX == 1 && PageTransform.ScaleY == 1
                 && PageTransform.TranslateY == 0,
             Cover.Visibility == Visibility.Collapsed, _videoTarget.IsContentReady);

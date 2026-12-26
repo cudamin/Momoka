@@ -119,6 +119,7 @@ internal static class Program
         SubscriptionWallWiringTests.Register();
         SelectionInputTests.Register();
         HoverMotionTests.Register();
+        ShellProbePointerTests.Register();
         PosterHoverDwellTests.Register();
         DetailSectionCardTests.Register();
         PosterCornerContractTests.Register();

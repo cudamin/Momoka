@@ -24,15 +24,15 @@ public sealed partial class MusicLibraryPage
     private void OnMusicSearchGotFocus(object sender, RoutedEventArgs args)
     {
         if (_released) return;
-        (_searchInputGuard ??= new SearchInputGuard(submit: text => _ = ViewModel.ReloadAsync()))
+        (_searchInputGuard ??= new SearchInputGuard(submit: text => _ = ReloadSectionAsync()))
             .Watch(args.OriginalSource);
     }
 
-    private async void OnSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void OnSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         // 原生查询与抬起补搜共用一次回车；这里返回 false 表示已经由另一边处理或仍在组字。
         if (_searchInputGuard?.TakeQuerySubmitted() == false) return;
-        await ViewModel.ReloadAsync();
+        _ = ReloadSectionAsync();
     }
 
     private void DetachSearchInput()

@@ -46,6 +46,9 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
 
     /// <summary>解出来的剧照，按「谁的哪一种哪一版」存。拨开关会整张表重建，不存的话每拨一次都重解一遍。</summary>
     private readonly Dictionary<ArtworkRef, BitmapImage> _decoded = [];
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Queue<ArtworkRef> _pending = [];
+    private ArtworkRef? _loading;
 
     /// <summary>构造还没走完时那颗开关已经在响了（<c>Toggled</c> 在 <c>IsOn</c> 赋值时就发），见 <see cref="OnToggled"/>。</summary>
     private bool _ready;
@@ -89,6 +92,13 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
         SpecialsSwitch.IsOn = item.Type == EmbyItemType.Season && item.IndexNumber == 0;
 
         _ready = true;
+        Closed += (_, _) =>
+        {
+            _ready = false;
+            _pending.Clear();
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+        };
         Apply();
     }
 
@@ -115,8 +125,12 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
         foreach (var row in rows) _rows.Add(row);
         List.Visibility = rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        Paint(rows);
-        _ = LoadStillsAsync(rows);
+        // 筛选时只替换尚未开始的工作。正在取的共用剧照归窗口所有，不属于筛选前的行。
+        Paint();
+        _pending.Clear();
+        foreach (var art in rows.Select(row => row.Artwork).OfType<ArtworkRef>().Distinct())
+            if (art != _loading && !_decoded.ContainsKey(art)) _pending.Enqueue(art);
+        if (_loading is null && _pending.Count > 0) _ = LoadStillsAsync(_lifetime.Token);
     }
 
     private void OnSearchMoviePilot(object sender, RoutedEventArgs args) => ChooseSearch(sender, false);
@@ -135,35 +149,44 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
     /// 取每一行那张剧照。**按图去重**：遗漏的单集自己一张图都没有（实测 <c>ImageTags</c> 是空的），一行一张
     /// 借的都是同一个剧的缩略图（见 <see cref="ItemDetail.MissingStill"/>），所以这一圈通常只下一张。
     /// </summary>
-    private async Task LoadStillsAsync(IReadOnlyList<MissingEpisodeRow> rows)
+    private async Task LoadStillsAsync(CancellationToken token)
     {
-        foreach (var art in rows.Select(row => row.Artwork).OfType<ArtworkRef>().Distinct())
+        while (!token.IsCancellationRequested && _pending.TryDequeue(out var art))
         {
-            if (_decoded.ContainsKey(art)) continue;
-
+            _loading = art;
             try
             {
-                var bytes = await _fetch(art, CancellationToken.None).ConfigureAwait(true);
+                var bytes = await _fetch(art, token).ConfigureAwait(true);
+                if (token.IsCancellationRequested) return;
                 if (bytes is null || bytes.Length == 0) continue;
 
                 var bitmap = await PosterLoader.DecodeAsync(bytes, CardSize.MissingWidth).ConfigureAwait(true);
+                if (token.IsCancellationRequested) return;
                 if (bitmap is null) continue;
 
                 _decoded[art] = bitmap;
-                Paint(rows);
+                Paint();
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception error)
             {
                 // 一张图取不到不是这张表的失败：那一格留着占位字形，清单本身照旧读得下去。
                 Log.Debug(Category, $"遗漏集的剧照没取到（{art.ItemId}/{art.ImageType}）：{error.Message}");
+            }
+            finally
+            {
+                _loading = null;
             }
         }
     }
 
     /// <summary>把已经解出来的剧照铺到这些行上。每次开关一动都重走一遍 —— 缓存在 <see cref="_decoded"/> 里。</summary>
-    private void Paint(IReadOnlyList<MissingEpisodeRow> rows)
+    private void Paint()
     {
-        foreach (var row in rows)
+        foreach (var row in _rows)
             if (row.Artwork is { } art && _decoded.TryGetValue(art, out var bitmap))
                 row.Poster = bitmap;
     }

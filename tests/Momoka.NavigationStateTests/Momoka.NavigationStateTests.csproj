@@ -46,6 +46,7 @@
             between(shell, "public sealed record Crumb(", "\n\n/// <summary>") +
             "\npublic sealed partial class MusicLibraryPage : Page\n{\n" +
             between(music, "    protected override async void OnNavigatedTo(NavigationEventArgs args)", "\n    /// <summary>\n    /// 搜索框的宽度") +
+            between(read("MusicLibraryPage.Paging.cs"), "    private void StopSectionMotion()", "\n    private void OnRefresh(") +
             "\n}\ninternal sealed partial class ShellPage\n{\n" +
             between(shell, "    public void GoTo(string tag, bool force = false)\n", "\n    /// <summary>\n    /// 设置 (需求 1") +
             between(shell, "    private static NavigationTransitionInfo BrowseTransition()", "\n    private void BeginNavigation(") +

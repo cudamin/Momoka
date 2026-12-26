@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ContentDialog x:Uid="MoviePilotDownloadDialog_Localization1" x:Class="Momoka.Shell.Views.MoviePilotDownloadDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:moviepilot="using:Momoka.MoviePilot"
     PrimaryButtonText="开始下载" CloseButtonText="取消" DefaultButton="None"
@@ -31,7 +32,7 @@
                      标题区不会被正文滚走，窄窗与高级选项展开时也看得见。 -->
                 <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.LiveSetting="Polite"
                     Visibility="{x:Bind ViewModel.SubmittingVisibility, Mode=OneWay}">
-                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.Submitting, Mode=OneWay}"
+                    <ProgressRing Style="{StaticResource EgActivityRingStyle}" Width="16" Height="16" IsActive="{x:Bind ViewModel.Submitting, Mode=OneWay}"
                         VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
                     <TextBlock Text="{x:Bind ViewModel.SubmittingText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                         Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
@@ -80,7 +81,7 @@
             </Grid>
             <TextBlock Text="{x:Bind ViewModel.RuleText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                 Foreground="{ThemeResource EgWarningBrush}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.RuleVisibility, Mode=OneWay}" />
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" IsClosable="False"
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
@@ -105,7 +106,8 @@
                     <TextBlock Text="{x:Bind ViewModel.AdvancedLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" />
                 </StackPanel>
             </Button>
-            <StackPanel x:Name="DownloadAdvanced" Spacing="16" Visibility="{x:Bind ViewModel.AdvancedVisibility, Mode=OneWay}">
+            <StackPanel x:Name="DownloadAdvanced" Spacing="16"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.AdvancedVisibility, Mode=OneWay}">
                 <Grid x:Name="IdentityGrid" ColumnSpacing="20" RowSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -129,7 +131,8 @@
                     <TextBlock x:Name="DownloadIdentityStatus" Text="{x:Bind ViewModel.IdentityStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                     <Button x:Uid="MoviePilotDownloadDialog_ResetDownloadIdentity" x:Name="ResetDownloadIdentity" Content="恢复原识别" Command="{x:Bind ViewModel.ResetIdentityCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                 </StackPanel>
-                <StackPanel x:Name="DownloadMediaSearch" Spacing="8" Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
+                <StackPanel x:Name="DownloadMediaSearch" Spacing="8"
+                    local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <TextBox x:Uid="MoviePilotDownloadDialog_DownloadSearchText" x:Name="DownloadSearchText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="按片名查找" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

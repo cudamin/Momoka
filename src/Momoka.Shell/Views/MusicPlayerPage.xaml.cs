@@ -23,11 +23,9 @@ public sealed partial class MusicPlayerPage : UserControl
     private HostWindow? _window;
     private SurfaceMotion? _motion;
     private bool _attached;
-    private bool _seeking;
     private bool _enteredFull;
     private long _lyricsPauseUntil;
     private MusicLyricLine? _litLyric;
-    private (long Intent, long Track, long Generation) _scrubOwner;
     private MusicArtworkCrossfade? _artworkCrossfade;
     private MusicArtworkCrossfade? _ambientCrossfade;
     private MusicArtworkTransition? _artworkTransition;
@@ -61,6 +59,7 @@ public sealed partial class MusicPlayerPage : UserControl
         };
         LyricsList.AddHandler(PointerWheelChangedEvent,
             new PointerEventHandler((_, _) => _lyricsPauseUntil = Environment.TickCount64 + 8000), true);
+        GettingFocus += (_, args) => { if (!IsHitTestVisible) args.TryCancel(); };
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -69,14 +68,15 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         ThemeHost.Changed -= OnThemeChanged;
         ThemeHost.Changed += OnThemeChanged;
+        if (_attached && _motion?.IsShown == true && Visibility == Visibility.Visible) BeginInput();
         WatchSurfaceAppearance();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         ThemeHost.Changed -= OnThemeChanged;
+        EndInput();
         EndFeedback();
-        VolumeToolTip.IsOpen = false;
     }
 
     private void OnThemeChanged(UiTheme _) => ApplySurfaceAppearance(_accessibility.HighContrast);
@@ -130,14 +130,7 @@ public sealed partial class MusicPlayerPage : UserControl
         _artworkTransition = new MusicArtworkTransition();
         _attached = true;
 
-        SeekSlider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) =>
-        {
-            _seeking = true;
-            _scrubOwner = ViewModel.BeginScrub();
-        }), true);
-        SeekSlider.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnSeekReleased), true);
-        SeekSlider.PointerCanceled += (_, _) => { _seeking = false; ViewModel.CancelScrub(); };
-        SeekSlider.KeyUp += async (_, _) => { if (_attached) await ViewModel.SeekAsync(SeekSlider.Value); };
+        AttachSeekInput();
         ViewModel.PropertyChanged += OnViewModelChanged;
         ApplyLayout();
     }
@@ -148,6 +141,7 @@ public sealed partial class MusicPlayerPage : UserControl
     /// </summary>
     internal void Open(Action? covered = null)
     {
+        if (!_attached) return;
         // 正在收起时 Visibility 还是 Visible，但 SurfaceMotion 已经不在「显示着」那一档：
         // 这一下要把退场打断，不能因为 Visibility 还亮着就直接返回（否则落定回调会把页面收掉）。
         if (Visibility == Visibility.Visible && (_motion is null || _motion.IsShown))
@@ -157,7 +151,7 @@ public sealed partial class MusicPlayerPage : UserControl
             else _motion.Enter(landed: covered);
             return;
         }
-        Visibility = Visibility.Visible;
+        BeginInput();
         _motion ??= new SurfaceMotion(this);
         _motion.Enter(landed: covered);
         // 关闭时已撤销行时钟。原地重开也要从当前句交给下一句，不能只点亮新行。
@@ -176,8 +170,8 @@ public sealed partial class MusicPlayerPage : UserControl
     internal void Close()
     {
         if (Visibility != Visibility.Visible) return;
+        EndInput();
         EndFeedback();
-        VolumeToolTip.IsOpen = false;
         // 从播放页进的全屏，收起时还给窗口化；进页前本来就全屏的不动。
         if (_enteredFull && _window is { Fullscreen: true }) _window.Fullscreen = false;
         _enteredFull = false;
@@ -190,6 +184,7 @@ public sealed partial class MusicPlayerPage : UserControl
         if (!_attached) return;
         _attached = false;
         ViewModel.PropertyChanged -= OnViewModelChanged;
+        EndInput();
         EndFeedback();
         if (_contrastWatch is not null) _contrastWatch.Tick -= CheckContrast;
         _contrastWatch = null;
@@ -374,30 +369,33 @@ public sealed partial class MusicPlayerPage : UserControl
         ToolTipService.SetToolTip(FullscreenButton, label);
     }
 
-    private void OnCollapse(object sender, RoutedEventArgs args) => CollapseRequested?.Invoke();
+    private void OnCollapse(object sender, RoutedEventArgs args)
+    {
+        if (AcceptsInput) CollapseRequested?.Invoke();
+    }
 
     private void OnEscape(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (!AcceptsInput) return;
         args.Handled = true;
         CollapseRequested?.Invoke();
     }
 
     private void OnFullscreen(object sender, RoutedEventArgs args)
     {
-        if (_window is null) return;
+        if (!AcceptsInput || _window is null) return;
         _window.Fullscreen = !_window.Fullscreen;
         _enteredFull = _window.Fullscreen;
         UpdateFullscreenChrome();
         ApplyLayout();
     }
 
-    private async void OnPrevious(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.PreviousAsync(); }
-    private async void OnPlay(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
-    private async void OnTogglePause(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
-    private async void OnNext(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.NextAsync(); }
+    private async void OnPrevious(object sender, RoutedEventArgs args) { if (AcceptsInput) await ViewModel.PreviousAsync(); }
+    private async void OnTogglePause(object sender, RoutedEventArgs args) { if (AcceptsInput) await ViewModel.TogglePauseAsync(); }
+    private async void OnNext(object sender, RoutedEventArgs args) { if (AcceptsInput) await ViewModel.NextAsync(); }
     private async void OnFavorite(object sender, RoutedEventArgs args)
     {
-        if (!_attached) return;
+        if (!AcceptsInput) return;
         var visit = _favoriteVisit;
         try
         {
@@ -406,19 +404,19 @@ public sealed partial class MusicPlayerPage : UserControl
         }
         catch (Exception error) { Log.Warn("音乐", "播放页收藏反馈失败", error); }
     }
-    private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
-    private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }
+    private void OnShuffle(object sender, RoutedEventArgs args) { if (AcceptsInput) ViewModel.ToggleShuffle(); }
+    private void OnRepeat(object sender, RoutedEventArgs args) { if (AcceptsInput) ViewModel.CycleRepeat(); }
 
     private void OnQueue(object sender, RoutedEventArgs args)
     {
-        if (QueueButton.Flyout is { } flyout) flyout.ShowAt(QueueButton);
+        if (AcceptsInput && QueueButton.Flyout is { } flyout) flyout.ShowAt(QueueButton);
     }
 
-    private async void OnStop(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.StopAsync(); }
+    private async void OnStop(object sender, RoutedEventArgs args) { if (AcceptsInput) await ViewModel.StopAsync(); }
 
     private async void OnQueueItem(object sender, ItemClickEventArgs args)
     {
-        if (_attached && args.ClickedItem is EmbyItem item) await ViewModel.SelectAsync(ViewModel.Queue.IndexOf(item));
+        if (AcceptsInput && args.ClickedItem is EmbyItem item) await ViewModel.SelectAsync(ViewModel.Queue.IndexOf(item));
     }
 
     private void OnSeek(object sender, RangeBaseValueChangedEventArgs args)
@@ -426,16 +424,9 @@ public sealed partial class MusicPlayerPage : UserControl
         // 绑定来的 Position 只是观察值；只有指针释放或键盘操作才真正提交 seek。
     }
 
-    private async void OnSeekReleased(object sender, PointerRoutedEventArgs args)
-    {
-        if (!_attached || !_seeking) return;
-        _seeking = false;
-        await ViewModel.EndScrubAsync(_scrubOwner, SeekSlider.Value);
-    }
-
     private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
     {
-        if (!_attached || args.Handled) return;
+        if (!AcceptsInput || args.Handled) return;
         var properties = args.GetCurrentPoint(VolumeButton).Properties;
         if (MusicVolumeWheel.Step(properties.MouseWheelDelta, properties.IsHorizontalMouseWheel) is not { } step) return;
         args.Handled = true;

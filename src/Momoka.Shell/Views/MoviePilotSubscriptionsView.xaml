@@ -24,7 +24,7 @@
             <local:ShelfHead x:Name="MoviesHead" Note="{x:Bind ViewModel.MoviesNote, Mode=OneWay}" Offer="True" Invoked="OnLibraryRequested" />
             <Button x:Uid="MoviePilotSubscriptionsView_RefreshSubscriptions" x:Name="RefreshSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed" Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
             <!-- 加载条覆盖标题下沿，不额外撑高整排，避免触发主页媒体库自动换位。 -->
-            <ProgressBar IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         </Grid>
         <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
@@ -38,7 +38,7 @@
             <local:ShelfHead x:Name="SeriesHead" Note="{x:Bind ViewModel.SeriesNote, Mode=OneWay}" Offer="True" Invoked="OnLibraryRequested" />
             <Button x:Uid="MoviePilotSubscriptionsView_RefreshSeriesSubscriptions" x:Name="RefreshSeriesSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed"
                 Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
-            <ProgressBar IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         </Grid>
         <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"

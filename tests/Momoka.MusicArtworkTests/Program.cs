@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Music;
+using Momoka.Shell;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
@@ -21,6 +22,37 @@ internal static class MusicArtworkProgram
 
     private static void Register()
     {
+        Test("悬停取样与指针分离，曲目和专辑不截到圆角或光标尖端", () =>
+        {
+            foreach (var size in new[] { 44, 68, 196 })
+            {
+                var (x, y) = MusicArtworkProbeRules.HoverPoint(size, size);
+                Assert.True(x >= 4 && x <= size * .2 && y >= size * .8 && y <= size - 4);
+                Assert.True(x < size * .35 && y > size * .75);
+            }
+            foreach (var invalid in new[] { 0d, 18, double.NaN, double.PositiveInfinity })
+                Assert.Throws<ArgumentOutOfRangeException>(() => MusicArtworkProbeRules.HoverPoint(invalid, 44));
+        });
+
+        Test("音乐悬停实拍拒绝盖住封面、标题、缺少暗罩和越界的画面", () =>
+        {
+            var frame = new byte[8 * 3 * 4];
+            for (var x = 0; x < 8; x++)
+                Array.Fill(frame, new byte[] { 20, 100, 20, 60, 10, 150, 28, 28 }[x], (8 + x) * 4, 3);
+            double Sample(int x) => MusicArtworkProbeRules.Contrast(frame, 8, x, 1, x + 2, 2);
+            var original = Sample(0);
+            var shaded = Sample(2);
+            var title = Sample(4);
+            var opaque = Sample(6);
+            Assert.True(MusicArtworkProbeRules.VisibleUnderShade(shaded, title, original, title));
+            Assert.False(MusicArtworkProbeRules.VisibleUnderShade(opaque, title, original, title));
+            Assert.False(MusicArtworkProbeRules.VisibleUnderShade(shaded, opaque, original, title));
+            Assert.False(MusicArtworkProbeRules.VisibleUnderShade(original, title, original, title));
+            Assert.False(MusicArtworkProbeRules.VisibleUnderShade(opaque, opaque, opaque, opaque));
+            Assert.Throws<ArgumentException>(() => Sample(7));
+            Assert.Throws<ArgumentException>(() => MusicArtworkProbeRules.Contrast(frame, 8, 1, 2, 2, 4));
+        });
+
         Test("音乐图片入口：曲目和封面墙各自绑定图片需求与动态首图", () =>
         {
             var root = new DirectoryInfo(AppContext.BaseDirectory);
@@ -28,6 +60,21 @@ internal static class MusicArtworkProgram
             Assert.NotNull(root);
             var document = XDocument.Load(Path.Combine(root!.FullName, "src/Momoka.Shell/Views/MusicLibraryPage.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var dictionary = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == theme);
+                var layers = dictionary.Elements().Where(element => ((string?)element.Attribute(x + "Key"))
+                    is "ItemContainerPointerOverBackground" or "ItemContainerPressedBackground").ToArray();
+                if (theme == "HighContrast")
+                {
+                    Assert.Equal(0, layers.Length);
+                    continue;
+                }
+                var hover = layers.Single(element => (string?)element.Attribute(x + "Key") == "ItemContainerPointerOverBackground");
+                var press = layers.Single(element => (string?)element.Attribute(x + "Key") == "ItemContainerPressedBackground");
+                Assert.Equal("Transparent", (string?)hover.Attribute("Color"));
+                Assert.Equal("EgOverlayPressedBrush", (string?)press.Attribute("ResourceKey"));
+            }
             foreach (var name in new[] { "MusicTrackTemplate", "MusicTileTemplate" })
             {
                 var template = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == name);
@@ -101,6 +148,27 @@ internal static class MusicArtworkProgram
             }
         });
 
+        Case("播放页只有旧图淡出时接管本项，新一项和重载仍可使用普通到图", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            var image = new Image();
+            var before = ImageArrivalFade.Suppressed;
+            CardArtwork.SettleCoveredArrival(image);
+            CardArtwork.SetItem(image, fixture.Card);
+            image.Load();
+            (await fixture.Handler.AtAsync(0)).Complete("first");
+            await CardImageFixture.UntilAsync(() => image.Source is not null, "播放页未显示首图");
+            Assert.Equal(before, ImageArrivalFade.Suppressed);
+            CardArtwork.SettleCoveredArrival(image);
+            Assert.Equal(before + 1, ImageArrivalFade.Suppressed);
+            image.Unload();
+            Assert.Equal(0, ImageArrivalFade.Living);
+            image.Load();
+            Assert.Equal(1, ImageArrivalFade.Living);
+            Assert.Equal(before + 1, ImageArrivalFade.Suppressed);
+            CardArtwork.SetItem(image, null);
+            Assert.Equal(0, ImageArrivalFade.Living);
+        });
         Case("音乐氛围图独管交接，正常领取与回收但不叠加到图动画", async () =>
         {
             await using var fixture = new CardImageFixture();
@@ -635,19 +703,49 @@ internal static class MusicArtworkProgram
             CardArtwork.SetItem(image, f.Card);
             image.Load();
             var oldArgs = page.PrepareTrack(container, f.Card);
+            var shade = new Border { Name = "TrackHoverShade", XamlRoot = new(), DataContext = f.Card };
+            container.Children.Add(shade);
             var next = new CardItem(f.Scope.Bind(new EmbyItem
             { Id = "phase-new-owner", Type = EmbyItemType.Audio, ImageTags = new() { [EmbyImageStore.Primary] = "other" } }), f.Images, 44, aspect: 1);
             var nextArgs = page.PrepareTrack(container, next);
             CardArtwork.SetItem(image, next);
+            shade.DataContext = next;
             oldArgs.RunCallback();
+            Assert.False(shade.MaskAttached, "迟到的曲目回调不能接管新卡遮罩");
             Assert.Equal(0, f.Handler.Count);
             Assert.Null(next.Poster);
             nextArgs.RunCallback();
+            Assert.True(shade.MaskAttached, "新身份确认后没有接入遮罩");
             (await f.Handler.AtAsync(0)).Complete("new owner");
             await CardImageFixture.UntilAsync(() => next.Poster is not null, "新回调未恢复");
             Assert.Null(f.Card.Poster);
+            page.ClearTrack(container);
+            Assert.False(shade.MaskAttached, "回收时仍持有曲目遮罩");
             CardArtwork.SetItem(image, null);
             next.AbandonPoster();
+        });
+
+        Test("封面池保留 XamlRoot 时清掉遮罩，复用后重接且不接管无关边框", () =>
+        {
+            var page = new MusicLibraryPage();
+            var repeater = new ItemsRepeater();
+            var container = new Microsoft.UI.Xaml.UIElement();
+            var shade = new Border { Name = "TileHoverShade", XamlRoot = new() };
+            var other = new Border { XamlRoot = new() };
+            container.Children.Add(shade);
+            container.Children.Add(other);
+            page.MusicWall.Children.Add(repeater);
+            page.LoadArtwork();
+            repeater.Prepare(container, 0);
+            Assert.True(shade.MaskAttached);
+            Assert.False(other.MaskAttached);
+            repeater.Clear(container);
+            Assert.False(shade.MaskAttached);
+            Assert.NotNull(shade.XamlRoot);
+            repeater.Prepare(container, 72);
+            Assert.True(shade.MaskAttached);
+            page.ReleaseArtwork();
+            Assert.False(shade.MaskAttached);
         });
 
         Case("曲目phase：回收及离页后已捕获回调均不能恢复需求", async () =>

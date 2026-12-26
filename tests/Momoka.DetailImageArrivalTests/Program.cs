@@ -200,6 +200,94 @@ internal static class Program
             Assert.Equal(1d, image.Opacity);
             Assert.Equal(0, board.CompletionSubscriptions);
         });
+        Test("补图只挂在相应页面的图片或单独画刷层上，不对文字、按钮或遮罩播放", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "global.json"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            System.Xml.Linq.XNamespace views = "using:Momoka.Shell.Views";
+            foreach (var (page, count) in new[]
+            {
+                ("CoverDialog", 2), ("CoverPickerDialog", 1), ("IdentifyDialog", 1), ("MissingEpisodesDialog", 1),
+                ("LibraryPage", 1), ("PersonPage", 1), ("MoviePilotSubscriptionPage", 2), ("MoviePilotSeasonPicker", 1),
+                ("MoviePilotSubscriptionPoster", 1), ("MoviePilotSubscriptionWallCard", 2), ("MoviePilotMediaSeasonsView", 2),
+                ("MoviePilotSeriesReorganizeDialog", 1), ("MoviePilotMediaManagementDialog", 1)
+            })
+            {
+                var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(directory!.FullName, "src", "Momoka.Shell", "Views", page + ".xaml"));
+                var marked = xaml.Descendants().Where(e => (string?)e.Attribute(views + "ArtworkArrival.IsEnabled") == "True").ToArray();
+                Assert.Equal(count, marked.Length, page);
+                foreach (var element in marked)
+                {
+                    Assert.True(element.Name.LocalName is "Image" or "Grid" or "Border");
+                    Assert.False(element.Descendants().Any(e => e.Name.LocalName is "TextBlock" or "Button" or "Border"));
+                    if (element.Name.LocalName != "Image") Assert.Equal(1, element.Descendants().Count(e => e.Name.LocalName == "ImageBrush"));
+                }
+            }
+        });
+        Test("模板空图迟到才淡入，重载不重订，离树中断，已有图片和高清替换不闪空", () =>
+        {
+            ResetUi();
+            var image = new Image { Source = new BitmapImage(), Opacity = .9 };
+            ArtworkArrival.SetIsEnabled(image, true);
+            Assert.True(ArtworkArrival.GetIsEnabled(image));
+            image.Load();
+            image.Load();
+            Assert.Equal(1, image.PropertySubscriptions);
+            image.Source = new BitmapImage();
+            Assert.Equal(0, Storyboard.Created.Count);
+            image.Source = null;
+            image.Source = new BitmapImage();
+            var first = Storyboard.Created.Single();
+            Assert.True(first.Running && ReferenceEquals(first, ArtworkArrival.CurrentBoard(image)));
+            image.Unload(phantom: true);
+            Assert.Equal(.9, image.Opacity);
+            Assert.Equal(0, image.PropertySubscriptions);
+            Assert.False(first.Running);
+            image.Load();
+            first.Finish();
+            Assert.Equal(1, Storyboard.Created.Count);
+            image.Source = null;
+            image.Source = new BitmapImage();
+            Assert.Equal(2, Storyboard.Created.Count);
+            HomeMotion.Change(false);
+            Assert.Equal(.9, image.Opacity);
+            Assert.Null(ArtworkArrival.CurrentBoard(image));
+            ArtworkArrival.SetIsEnabled(image, false);
+            image.Unload();
+            image.Load();
+            Assert.Equal(0, image.PropertySubscriptions);
+        });
+        Test("模板只改变图片图层，滚动和父级入场期间直接显示，画刷回收不留残影", () =>
+        {
+            ResetUi();
+            var parent = new Grid();
+            var brush = new ImageBrush();
+            foreach (var host in new FrameworkElement[] { new Border { Background = brush }, new Grid { Background = brush } })
+            {
+                host.Parent = parent;
+                host.Load();
+                ArtworkArrival.SetIsEnabled(host, true);
+                HomeMotion.Entering = parent;
+                brush.ImageSource = new BitmapImage();
+                Assert.Null(ArtworkArrival.CurrentBoard(host));
+                HomeMotion.Entering = null;
+                brush.ImageSource = null;
+                HoverScrollGate.Shared.Scrolled(0, 0, Shell.Views.Environment.TickCount64);
+                brush.ImageSource = new BitmapImage();
+                HoverScrollGate.Shared.Reset();
+                Assert.Equal(1d, host.Opacity);
+                brush.ImageSource = null;
+                brush.ImageSource = new BitmapImage();
+                Assert.Equal(0d, host.Opacity);
+                Assert.Equal(1d, parent.Opacity);
+                brush.ImageSource = null;
+                Assert.Equal(1d, host.Opacity);
+                host.Unload();
+                Assert.Equal(0, brush.PropertySubscriptions);
+            }
+            Assert.Equal(2, Storyboard.Created.Count);
+        });
         Test("同图重复绑定和Loaded不重新闪空", () =>
         {
             ResetUi();
@@ -343,6 +431,51 @@ internal static class Program
             Assert.Equal(1d, image.Opacity);
             Assert.Equal(0, Storyboard.Created.Last().CompletionSubscriptions);
         });
+        Test("图片到达时系统拒绝订阅立即静态呈现，撤销部分挂接且换图后能恢复", () =>
+        {
+            ResetUi();
+            var image = new Image { Opacity = .72 };
+            image.Load();
+            using var fade = new ImageArrivalFade(image);
+            UISettings.RejectSubscriptions = true;
+            try { image.Source = new BitmapImage(); }
+            finally { UISettings.RejectSubscriptions = false; }
+            Assert.False(fade.IsRunning);
+            Assert.Equal(.72, image.Opacity);
+            Assert.Equal(0, Storyboard.Created.Count);
+            Assert.Equal(0, UISettings.Created.Sum(system => system.Subscriptions));
+            Assert.Equal(0, HomeMotion.Subscriptions);
+            image.Source = new BitmapImage();
+            Assert.True(fade.IsRunning);
+            Storyboard.Created.Single().Finish();
+            Assert.Equal(.72, image.Opacity);
+        });
+        Test("换图前已排队的系统通知不能结算换图后的新时钟", () =>
+        {
+            ResetUi();
+            var image = new Image();
+            image.Load();
+            using var fade = new ImageArrivalFade(image);
+            image.Source = new BitmapImage();
+            var settings = UISettings.Created.Single(system => system.Subscriptions == 1);
+            image.DispatcherQueue.HasThreadAccess = false;
+            settings.Change(true);
+            image.DispatcherQueue.HasThreadAccess = true;
+            image.Source = new BitmapImage();
+            var current = fade.CurrentBoard;
+            Assert.True(current is not null && current.Running);
+            // 在第二次系统事件实际送达前排空旧队列，确保先前的委托已失效。
+            UISettings.Enabled = false;
+            try
+            {
+                image.DispatcherQueue.Drain();
+                Assert.True(ReferenceEquals(current, fade.CurrentBoard) && current!.Running);
+                settings.Change(false);
+                Assert.False(fade.IsRunning);
+                Assert.Equal(1d, image.Opacity);
+            }
+            finally { UISettings.Enabled = true; }
+        });
         Test("关闭应用和系统动画即时落定不残留透明", () =>
         {
             ResetUi();
@@ -457,24 +590,33 @@ internal static class Program
             Assert.Equal(1d, image.Opacity);
             Assert.Equal(0, Storyboard.Created.Single().CompletionSubscriptions);
         });
-        Test("详情与商店背景六种图片共用实际接线，Release清理且重新Attach可再次淡入", () =>
+        Test("详情五个图层只监听在用画面，艺术图淡入，离页清理且重新进入可再次淡入", () =>
         {
             ResetUi();
             var page = new DetailPage();
-            var images = new[] { page.PosterImage, page.TitlePlate, page.CornerArt, page.FooterBanner };
+            var images = new[] { page.PosterImage, page.TitlePlate, page.FooterBanner };
             foreach (var image in images) image.Load();
+            page.CornerArt.Load();
+            page.StoreArt.Load();
             page.BackdropPicture.Load();
             page.StoreBackdropPicture.Load();
             page.Watch();
             page.Watch();
             foreach (var image in images) image.Source = new BitmapImage();
             page.BackdropImageBrush.ImageSource = new BitmapImage();
+            page.CornerArt.Source = new BitmapImage();
+            Assert.Equal(0, page.CornerArt.PropertySubscriptions);
+            Assert.Equal(0, page.BackdropImageBrush.PropertySubscriptions);
+            page.StoreArtImageBrush.ImageSource = new BitmapImage();
+            Assert.Equal(0d, page.StoreArt.Opacity);
             page.StoreBackdropImageBrush.ImageSource = new BitmapImage();
             Assert.True(page.ArtworkArrivalRunning);
-            Assert.Equal(6, Storyboard.Created.Count);
-            Assert.Equal(6, HomeMotion.Subscriptions);
+            Assert.Equal(5, Storyboard.Created.Count);
+            Assert.Equal(5, HomeMotion.Subscriptions);
             page.Release();
             Assert.False(page.ArtworkArrivalRunning);
+            Assert.Equal(1d, page.StoreArt.Opacity);
+            Assert.Equal(0, page.StoreArtImageBrush.PropertySubscriptions);
             Assert.Equal(0, HomeMotion.Subscriptions);
             Assert.Equal(0, page.BackdropImageBrush.PropertySubscriptions);
             Assert.Equal(0, page.StoreBackdropImageBrush.PropertySubscriptions);
@@ -554,6 +696,7 @@ internal static class Program
             Await(load);
         });
         AnimatedPosterTests.Register();
+        ArtworkScrollTests.Register();
         return Run();
     }
     private static EmbyItem Item() => new()

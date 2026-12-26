@@ -8,6 +8,26 @@ internal static class StoreDetailProbeEvidenceTests
 {
     internal static void Register()
     {
+        Test("商店详情：展开侧栏后余下的窄列仍能看全三颗图标和带字播放键", () =>
+        {
+            foreach (var page in new double[] { 320, 360, 641 - 256, 420, 500, 547, 548, 599, 600, 760 })
+            {
+                var content = page - 2 * DetailHero.StorePageInset(page);
+                Assert.Equal(page < 548, DetailHero.StackStoreHeader(page, 22));
+                foreach (var poster in new double[] { 180, 200, 260 })
+                {
+                    var text = DetailHero.StoreTextColumn(page, content, poster, 22);
+                    Assert.True(text >= 180 && text <= content, $"页宽 {page}，封面 {poster}，片名和操作只剩 {text}");
+                    Assert.Equal(page < 548 ? content : content - poster - 44, text);
+                    Assert.Equal(content, DetailHero.StoreHeroColumn(page, content, poster, 22));
+                }
+            }
+            Assert.False(DetailHero.StackStoreHeader(0, 22));
+            var probe = Read("ShellNavigationProbe.DetailCards.cs");
+            Assert.Contains("CheckStoreHeaderHits(page, reads)", probe);
+            Assert.Contains("box.Right - 5", probe);
+            Assert.Contains("ReferenceEquals(more, FocusManager.GetFocusedElement(page.XamlRoot))", probe);
+        });
         Test("独占弹幕运行检查：正式宿主消息到视频内 Lua 状态、设置同步与关闭失效", () =>
         {
             Assert.Contains("DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback", Read("ShellNavigationProbe.cs"));

@@ -43,6 +43,7 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
     private bool _mutating;
     private bool _closed;
     private bool _ready;
+    private bool _tracksRead;
 
     public FnNasSubtitleDialog(string itemName, IReadOnlyList<FnNasSubtitles> versions, Func<bool>? isCurrent = null)
         : this(itemName, versions, isCurrent, FnNasSubtitleFile.PickAsync) { }
@@ -126,7 +127,8 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
         Tracks.IsEnabled = Results.IsEnabled = !_busy && canWrite;
         // Recovery must show the read-back snapshot even when an unknown write keeps commands blocked.
         Tracks.Visibility = canManage ? Visibility.Visible : Visibility.Collapsed;
-        NoTracks.Visibility = canManage && _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // 换版本先清列表，只有当前版本的读取成功才知道它确实没有外部字幕。
+        NoTracks.Visibility = canManage && _tracksRead && _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!canManage || unconfirmed) CancelDelete();
         ConfirmDeleteButton.IsEnabled = !_busy && canWrite;
         CancelDeleteButton.IsEnabled = !_busy;
@@ -183,6 +185,7 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
         _service = chosen;
         _generation++;
         _busy = false;
+        _tracksRead = false;
         _tracks.Clear();
         _results.Clear();
         NoSearchResults.Visibility = Visibility.Collapsed;
@@ -217,7 +220,7 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
     {
         _tracks.Clear();
         foreach (var track in snapshot.ExternalTracks) _tracks.Add(new(track));
-        NoTracks.Visibility = _tracks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _tracksRead = true;
         RebuildResults();
     }
 
@@ -285,6 +288,8 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
         {
             if (!await write(service, generation)) return;
             if (!Current(service, generation)) return;
+            _tracksRead = false;
+            NoTracks.Visibility = Visibility.Collapsed;
             Say("字幕修改已保存。");
             try
             {
@@ -299,7 +304,11 @@ public sealed partial class FnNasSubtitleDialog : ContentDialog
         }
         catch (FnNasSubtitleWriteUnconfirmedException)
         {
-            if (Current(service, generation)) Say("写入结果未确认，请刷新列表核对后关闭并重新打开。系统不会再次发送。");
+            if (Current(service, generation))
+            {
+                _tracksRead = false;
+                Say("写入结果未确认，请刷新列表核对后关闭并重新打开。系统不会再次发送。");
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { if (Current(service, generation)) Say("字幕操作失败：" + Failure.Describe(error)); }

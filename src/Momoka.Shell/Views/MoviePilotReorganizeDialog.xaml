@@ -2,6 +2,7 @@
 <ContentDialog
     x:Class="Momoka.Shell.Views.MoviePilotReorganizeDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:moviepilot="using:Momoka.MoviePilot"
     HorizontalContentAlignment="Stretch"
@@ -91,7 +92,10 @@
                                 </ComboBox.Header>
                             </ComboBox>
                             <TextBlock x:Uid="MoviePilotReorganizeDialog_Localization11" Style="{StaticResource ReorganizeHint}" Text="整理目的路径，选择自动将由后端按源路径匹配" />
-                            <Border x:Name="MatchedPathPanel" Visibility="Collapsed" Padding="12,8" CornerRadius="{StaticResource EgSearchCornerRadius}"
+                            <Border x:Name="MatchedPathPanel"
+                                local:VisibilityReveal.IsEnabled="True"
+                                Visibility="Collapsed"
+                                Padding="12,8" CornerRadius="{StaticResource EgSearchCornerRadius}"
                                 Background="{ThemeResource EgAccentSoftBrush}">
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -215,7 +219,8 @@
                         </Grid>
                     </StackPanel>
                 </ContentControl>
-                <ItemsControl x:Name="PreviewList" ItemsSource="{x:Bind Lines}" Visibility="Collapsed">
+                <ItemsControl x:Name="PreviewList" ItemsSource="{x:Bind Lines}"
+                    local:VisibilityReveal.IsEnabled="True" Visibility="Collapsed">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="moviepilot:MoviePilotTransferLine">
                             <StackPanel Spacing="4" Padding="10" Margin="0,0,0,8" Background="{ThemeResource EgSurfaceAltBrush}">
@@ -226,7 +231,10 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border x:Name="ConfirmationPanel" Visibility="Collapsed" Padding="12" Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgCardCornerRadius}">
+                <Border x:Name="ConfirmationPanel"
+                    local:VisibilityReveal.IsEnabled="True"
+                    Visibility="Collapsed"
+                    Padding="12" Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgCardCornerRadius}">
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="ConfirmationText" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                         <CheckBox x:Uid="MoviePilotReorganizeDialog_ConfirmChanges" x:Name="ConfirmChanges" Content="我已核对源文件、目标路径和旧记录的影响" Checked="OnConfirmed" Unchecked="OnConfirmed" />
@@ -237,7 +245,7 @@
         <StackPanel Grid.Row="2" Spacing="10">
             <Border Height="1" Background="{ThemeResource EgBorderBrush}" />
             <Grid x:Name="ProgressRow" ColumnSpacing="10"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <ProgressRing x:Name="PreviewRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Name="PreviewRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
                 <TextBlock x:Name="PreviewSummary" Grid.Column="1" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
             </Grid>
             <Grid x:Name="ActionsGrid" ColumnSpacing="8" RowSpacing="8">

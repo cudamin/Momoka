@@ -1013,6 +1013,8 @@
              底边由 PlaceOverlays 实测控制条高度后避让；悬停/按下使用按钮自己的画刷，避免系统态盖成透明底。 -->
         <Button
             x:Name="SkipButton"
+            local:VisibilityReveal.IsEnabled="True"
+            local:VisibilityReveal.ContentOffset="-6"
             SizeChanged="OnSkipResized"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
@@ -1431,7 +1433,7 @@
                      built when the shell starts, so a ring left active would be spinning behind a collapsed
                      grid from launch until exit, for every minute the app is not changing episodes. Bound to
                      CoverUp rather than to the Visibility it produces so there is one source for the state. -->
-                <ProgressRing
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}"
                     x:Name="CoverRing"
                     IsActive="{x:Bind ViewModel.CoverUp, Mode=OneWay}"
                     Width="40"

@@ -13,6 +13,189 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("不确定等待共用减动效模板，续播和时间轴的确定进度不参与切换", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var views = Path.Combine(shell, "Views");
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var styles = XDocument.Load(Path.Combine(shell, "Theme", "Styles.xaml"));
+            foreach (var kind in new[] { "Bar", "Ring" })
+            {
+                var native = "Progress" + kind;
+                var styleKey = $"EgActivity{kind}Style";
+                var templateKey = $"EgStill{native}Template";
+                var controls = Directory.GetFiles(views, "*.xaml").SelectMany(file => XDocument.Load(file)
+                    .Descendants().Where(c => c.Name.LocalName == native).Select(c => (file, c))).ToList();
+                Assert.True(controls.Count > 0);
+                foreach (var (file, control) in controls)
+                {
+                    var mayWait = kind == "Ring" || (string?)control.Attribute("IsIndeterminate") is not (null or "False");
+                    Assert.Equal(mayWait, (string?)control.Attribute("Style") == $"{{StaticResource {styleKey}}}", file);
+                    if (mayWait) Assert.Null(control.Attribute("Template"));
+                }
+                var style = styles.Descendants().Single(c => (string?)c.Attribute(x + "Key") == styleKey);
+                Assert.Equal(native, (string?)style.Attribute("TargetType"));
+                var setter = style.Elements().Single(c => (string?)c.Attribute("Property") == "local:ProgressMotion.StillTemplate");
+                Assert.Equal($"{{StaticResource {templateKey}}}", (string?)setter.Attribute("Value"));
+                var template = styles.Descendants().Single(c => (string?)c.Attribute(x + "Key") == templateKey);
+                Assert.Equal(native, (string?)template.Attribute("TargetType"));
+                Assert.False(template.Descendants().Any(e => e.Name.LocalName is "Storyboard" or "AnimatedVisualPlayer"));
+                Assert.True(template.Descendants().Attributes().Any(a => a.Value == "{TemplateBinding Foreground}"));
+            }
+            var stillBar = styles.Descendants().Single(c => (string?)c.Attribute(x + "Key") == "EgStillProgressBarTemplate");
+            var radii = stillBar.Descendants().Attributes("CornerRadius").Select(a => a.Value).ToArray();
+            Assert.Equal(4, radii.Length);
+            Assert.Equal("{StaticResource EgHairlineCornerRadius}", radii[0]);
+            Assert.True(radii.Skip(1).All(value => value == "{StaticResource EgProgressCornerRadius}"));
+            foreach (var radiusKey in new[] { "EgHairlineCornerRadius", "EgProgressCornerRadius" })
+                Assert.True(stillBar.ElementsBeforeSelf().Any(c => (string?)c.Attribute(x + "Key") == radiusKey));
+            foreach (var name in new[] { "MoviePilotSubscriptionActions", "MoviePilotSubscriptionActivityView" })
+                Assert.Contains("EgActivityBarStyle", File.ReadAllText(Path.Combine(views, name + ".cs")));
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SearchProgress.cs"));
+            Assert.Contains("UsingStill(!HomeMotion.AnimationsEnabled)", probe);
+            Assert.Contains("UsingStill(false) && !ring.IsIndeterminate && !bar.IsIndeterminate && bar.Value == 54", probe);
+            Assert.Contains("geometry == (Bounds(ring, _root), Bounds(bar, _root), Bounds(card, _root))", probe);
+        });
+        Test("音乐封面双向实屏采样先清遮挡，在关联仍有效的渲染帧拍摄并释放回调", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MusicMotion.cs"));
+            var sample = Between(source, "async Task CaptureConnectedAsync(", "async Task VerifyMusicVolumeAsync(");
+            var invoke = sample.IndexOf("Invoke(button)", StringComparison.Ordinal);
+            Assert.True(invoke > 0);
+            Assert.Contains("SettleUnexpectedPopupsAsync([])", sample[..invoke]);
+            Assert.Contains("CompositionTarget.Rendered +=", sample[..invoke]);
+            Assert.Contains("CompositionTarget.Rendered -=", sample[invoke..]);
+            Assert.Contains("page.IsArtworkConnected", sample);
+            Assert.Contains("OpenProbePopups()", sample);
+            Assert.Contains("CaptureMotionFrame(window.Handle", sample);
+            Assert.Contains("frame.Pixels.Stable", sample);
+            Assert.Contains("window.TopMost = previous", sample);
+            Assert.DoesNotContain("Task.Delay(", sample);
+            Assert.Contains("CaptureConnectedAsync(\"expand\", Get<Button>(bar, \"CoverButton\")", source);
+            Assert.Contains("CaptureConnectedAsync(\"collapse\", Get<Button>(page, \"CollapseButton\")", source);
+        });
+        Test("资源搜索共用一个进度入场，真实提交后换进度时不重播也不移动键盘焦点", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            XNamespace local = "using:Momoka.Shell.Views";
+            foreach (var page in new[] { "MoviePilotVersionsView", "MoviePilotResourcePanel", "MoviePilotSubtitlePanel" })
+            {
+                var view = XDocument.Load(Path.Combine(shell, "Views", page + ".xaml"));
+                var host = view.Descendants(local + "MoviePilotSearchProgressView").Single();
+                Assert.False(host.AncestorsAndSelf().Any(element => element.Attribute(local + "VisibilityReveal.IsEnabled") is not null));
+            }
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SearchProgress.cs"));
+            Assert.Contains("Invoke(query)", probe);
+            Assert.Contains("server.Stream != previous", probe);
+            Assert.Contains("ReferenceEquals(board, VisibilityReveal.CurrentBoard(card))", probe);
+            Assert.Contains("query.FocusState == FocusState.Keyboard", probe);
+            Assert.Contains("Bounds(query, _root) == anchor", probe);
+            Assert.Contains("HomeMotion.ApplyPreference(preference)", probe);
+            Assert.Contains("sharedInput: true", probe);
+            Assert.Contains("fixture.Actions.Plays == 0 && server.Writes == 0", probe);
+        });
+        Test("媒体信息失败只呈现说明图文，重试按钮保持原地且能中途触发恢复", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var page = XDocument.Load(Path.Combine(shell, "Views", "MoviePilotSubscriptionPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XElement Named(string id) => page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == id);
+            var copy = Named("DetailErrorCopy");
+            Assert.True(Named("DetailErrorMessage").Ancestors().Contains(copy));
+            Assert.True(ReferenceEquals(copy.Parent, Named("RetryMediaDetail").Parent));
+            Assert.Equal("Polite", (string?)Named("DetailErrorMessage").Attribute("AutomationProperties.LiveSetting"));
+            Assert.Equal("OnRefreshDetails", (string?)Named("RetryMediaDetail").Attribute("Click"));
+            var source = File.ReadAllText(Path.Combine(shell, "Views", "MoviePilotSubscriptionPage.xaml.cs"));
+            Assert.DoesNotContain("new SurfaceMotion(DetailScroll)", source);
+            Assert.Contains("DetailErrorState.RegisterPropertyChangedCallback(UIElement.VisibilityProperty", source);
+            Assert.Contains("StopErrorMotion();", source);
+            Assert.Contains("DetailErrorCopy.Loaded += OnErrorCopyLoaded", source);
+            Assert.Contains("DetailErrorCopy.Loaded -= OnErrorCopyLoaded", source);
+            Assert.Contains("DetailErrorCopy", source);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.MediaError.cs"));
+            Assert.Contains("mp-media-error-motion", probe);
+            Assert.Contains("CompositionTarget.Rendering -= HoldFrame", probe);
+            var resume = probe.IndexOf("board.Resume()", StringComparison.Ordinal);
+            var again = probe.IndexOf("server.DetailFailure = \"mismatch\"", StringComparison.Ordinal);
+            Assert.True(resume > 0 && again > resume);
+            Assert.Contains("hold = false;", probe[..resume]);
+            Assert.Contains("hold = true;", probe[resume..again]);
+            Assert.Contains("Math.Abs(y - 8)", probe);
+            Assert.Contains("y > 0 && y < lastY", probe);
+            Assert.Contains("InvokeSubscriptionButton(retry)", probe);
+            Assert.Contains("VisualTreeHelper.FindElementsInHostCoordinates", probe);
+        });
+        // @ 表示按绑定的显隐属性定位，没有必要给这些面板另外加运行时名称。
+        foreach (var (page, fields) in new[]
+        {
+            ("AniBtResourceBrowser", "ProgressList ResourcesContent NoReleases"),
+            ("AniBtScrapeDialog", "ScrapeStage"),
+            ("AniBtSearchPanel", "AnimeResultsView:-10 AnimeEmptyState AnimeDetailScroll:12 @NoFilteredResults"),
+            ("CollectionDialog", "Empty"),
+            ("CoverDialog", "Notice"),
+            ("CoverPickerDialog", "Notice PreviewNotice"),
+            ("DanmakuPanel", "Results CustomResults Filters"),
+            ("DashboardPage", "NoticePanel"),
+            ("DiagnosticsPage", "@EmptyLogs"),
+            ("FnNasLibrariesPage", "@List:-10 @Editor:12 @DirectoryBrowser @PlaylistEditor"),
+            ("FnNasRemovedFilesDialog", "@Empty"),
+            ("FnNasSubtitleDialog", "DeleteConfirmation NoSearchResults NoTracks ServerFileArea"),
+            ("FnNasUsersPage", "@List:-10 @Editor:12"),
+            ("IdentifyDialog", "ResultsArea ApplyArea"),
+            ("LibraryPage", "@PlexFilterError @NoRecent"),
+            ("MoviePilotDownloadDialog", "DownloadAdvanced DownloadMediaSearch"),
+            ("MoviePilotReorganizeDialog", "MatchedPathPanel PreviewList ConfirmationPanel"),
+            ("MoviePilotResourceBrowser", "SelectedFilters @NoMatches"),
+            ("MoviePilotResourcePanel", "ResourceList SubtitleResults @Empty"),
+            ("MoviePilotSearchPanel", "@Empty"),
+            ("MoviePilotSearchProgressView", "ProgressCard"),
+            ("MoviePilotSiteDialog", "NoSearchSites"),
+            ("MoviePilotSeasonPicker", "@SeasonNotice @Review"),
+            ("MoviePilotSeriesReorganizeDialog", "ResourcesEmpty"),
+            ("MoviePilotSubscriptionEditor", "SubscriptionSitesPanel FilterGroupsPanel RemoveConfirmation"),
+            ("MoviePilotSubscriptionHistoryView", "Empty"),
+            ("MoviePilotSubscriptionPopularView", "@Empty @Error"),
+            ("MoviePilotSubscriptionWallView", "@WallEmpty"),
+            ("MoviePilotSubscriptionsPage", "EmptyState"),
+            ("MoviePilotSubtitlePanel", "SubtitleMediaResults SubtitleResults @Empty"),
+            ("MoviePilotVersionsView", "@Empty"),
+            ("MusicPlayerPage", "@LyricsEmpty"),
+            ("NotificationsPage", "@Empty"),
+            ("PersonPage", "@Empty"),
+            ("ServersPage", "@AggregateOptions @Discovered ServersEmptyCard"),
+            ("SettingsPage", "SettingsSearchEmpty"),
+            ("SignInPage", "@Address:-12 @Credential:12 @Discovered"),
+            ("SubtitleDialog", "UploadDraft DeleteConfirmation Results NoSearchResults NoTracks"),
+        })
+            Test(page + "：步骤、临时状态和结果面板各自只有一个入场控制者", () =>
+            {
+                var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+                var xml = XDocument.Load(Path.Combine(views, page + ".xaml"));
+                var code = string.Join("\n", Directory.EnumerateFiles(views, page + ".*cs").Select(File.ReadAllText));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XNamespace local = "using:Momoka.Shell.Views";
+                foreach (var field in fields.Split(' '))
+                {
+                    var parts = field.Split(':');
+                    var key = parts[0];
+                    var target = xml.Descendants().Single(element => key.StartsWith('@')
+                        ? (string?)element.Attribute("Visibility") == $"{{x:Bind ViewModel.{key[1..]}Visibility, Mode=OneWay}}"
+                        : (string?)element.Attribute(x + "Name") == key);
+                    Assert.Equal("True", (string?)target.Attribute(local + "VisibilityReveal.IsEnabled"), key);
+                    Assert.Equal(parts.Length > 1 ? parts[1] : null, (string?)target.Attribute(local + "VisibilityReveal.StepOffset"), key);
+                    Assert.NotNull(target.Attribute("Visibility"), key + " 没有显隐条件");
+                    Assert.False(target.Ancestors().Any(node => node.Name.LocalName.EndsWith("Template", StringComparison.Ordinal)),
+                        key + " 不该在回收的项目模板内整排重播");
+                    foreach (var property in new[] { "Opacity", "RenderTransform", "Translation", "OpacityTransition" })
+                    {
+                        Assert.Null(target.Attribute(property), key + " 已有 " + property);
+                        Assert.False(target.Elements().Any(node => node.Name.LocalName.EndsWith("." + property, StringComparison.Ordinal)), key);
+                        if (!key.StartsWith('@')) Assert.False(Regex.IsMatch(code, @"\b" + key + @"\." + property + @"\b"), key);
+                    }
+                    if (!key.StartsWith('@'))
+                        Assert.False(Regex.IsMatch(code, @"\b(GetElementVisual|SurfaceMotion|HomeMotion\.Reveal)\(" + key + @"\b"), key);
+                }
+            });
         Test("货架标题保留按钮状态和系统焦点，透明热区不再运行透明度动画", () =>
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
@@ -54,6 +237,25 @@ internal static class MotionWiringTests
             Assert.Contains("FocusManager.GetFocusedElement(button.XamlRoot)", probe);
             Assert.Contains("Math.Abs(before - after) < .003", probe);
             Assert.Equal(5, probe.Split("ToggleLock();", StringSplitOptions.None).Length);
+        });
+        Test("字幕翻译保存状态每次完成滚动再验收，失败与恢复实际截屏前后都可见", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Translation.cs"));
+            var capture = source.Split("async Task CaptureAsync(", StringSplitOptions.None)[1];
+            Assert.Contains("await ScrollProbeAsync(scroll, scroll.VerticalOffset", capture);
+            Assert.Contains("await ScrollProbeAsync(scroll, 0)", capture);
+            Assert.Contains("await ScrollProbeAsync(scroll, scroll.ScrollableHeight)", capture);
+            Assert.Contains("bounds.Y >= 0 && bounds.Bottom <= scroll.ViewportHeight", capture);
+            var shot = capture.IndexOf("await SaveProbeScreenAsync(", StringComparison.Ordinal);
+            Assert.Contains("RequireStatusVisible();", capture[..shot]);
+            Assert.Contains("RequireStatusVisible();", capture[shot..]);
+            Assert.DoesNotContain("scroll.ChangeView(", capture);
+        });
+        Test("账号菜单等弹层内的开关与滑块按钮连续三帧就绪", () =>
+        {
+            var menu = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.AccountMenu.cs"));
+            Assert.Contains("stable == 3 && menu.IsOpen && toggle.IsLoaded && knob.IsLoaded", menu);
+            Assert.Contains("PopupContaining(toggle)", menu);
         });
         Test("媒体库多选从键盘聚焦的海报进入，等按需创建的更多按钮就绪", () =>
         {
@@ -579,13 +781,27 @@ internal static class MotionWiringTests
                 Check(card, "不放大", "500ms", "90／185／135ms");
             Check("续播隐藏或移除", "0.92", "分集行只淡出");
             Check("歌词换句", Number("LyricMotion.cs", "FadeMilliseconds") + "ms", "关闭动画", "绑定");
+            Check("悬停预览展开与收回", Number("CardPreview.xaml.cs", "EnterMs") + "ms", Number("CardPreview.xaml.cs", "ExitMs") + "ms",
+                Number("CardPreview.xaml.cs", "ArtworkFadeMs") + "ms", "裁切");
+            Check("模板晚到图片", Number("ImageArrivalFade.cs", "DurationMs") + "ms", "LateOnly", "滚动");
+            Check("侧栏媒体库预览", Number("HoverMask.cs", "ShadeOpacity"), "FadeTo", "命中");
+            Check("媒体库筛选与视图设置", "离页", "CollapseFilterOverlay");
+            Check("音乐库分区", Number("MusicLibraryPage.Paging.cs", "SectionDurationMs") + "ms",
+                Number("MusicLibraryPage.Paging.cs", "SectionRise") + " DIP", "0.68→1", "分页不重播");
+            Check("音乐整页退出", Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "EndInput", "拖动");
+            Check("集成播放器窗口进退", $"{Momoka.Playback.PlayerMotion.EnterMilliseconds}ms",
+                $"{Momoka.Playback.PlayerMotion.CoverMilliseconds}ms", "首帧");
+            var resources = Between(guide, "| 分面、多选、标签、分段选择 |", "\n");
+            foreach (var brush in new[] { "EgSurfaceBrush", "EgSurfaceAltBrush", "EgAccentSoftBrush", "EgAccentBrush" })
+                Assert.Contains(brush, resources);
             Assert.DoesNotContain("允许正在播放的 220ms 短过渡结束", guide);
         });
         Test("源码结构可定位短反馈、延迟回调和滚动命中的生产入口", () =>
         {
             var root = Root();
             var index = File.ReadAllText(Path.Combine(root, "docs", "源码结构.md"));
-            foreach (var file in new[] { "FeedbackMotion", "ViewDebounce", "PhysicalCursorHit", "CoverHoverSession" })
+            foreach (var file in new[] { "FeedbackMotion", "ViewDebounce", "PhysicalCursorHit", "CoverHoverSession",
+                "ArtworkArrival", "MusicPlayerPage.Input", "PlayerPoseDriver", "TrackRowPanel", "TrackRowWidths" })
             {
                 var path = $"src/Momoka.Shell/Views/{file}.cs";
                 Assert.Contains($"(../{path})", index);

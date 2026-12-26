@@ -13,6 +13,66 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task CheckDelayedArtworkAsync(Image image, Action deliver, FrameworkElement dialog, string name,
+        Action? verifyHost = null)
+    {
+        // 未解码时 Image 的内容尺寸可以为零，用户看到的是外层固定大小的占位格。
+        var slot = (FrameworkElement)VisualTreeHelper.GetParent(image);
+        Require(image.IsLoaded && image.Source is null && slot.ActualWidth > 0 && slot.ActualHeight > 0,
+            $"迟到图片夹具没有在屏占位 {name} loaded={image.IsLoaded} empty={image.Source is null} slot={slot.ActualWidth}×{slot.ActualHeight}");
+        var popups = dialog is ContentDialog popup ? PopupContaining(popup) : [];
+        var enabled = HomeMotion.AnimationsEnabled;
+        var bounds = Bounds(slot, dialog);
+        async Task SaveArtworkFrameAsync(string phase)
+        {
+            verifyHost?.Invoke();
+            await SaveProbeScreenAsync($"{name}-artwork-{phase}-screen.png", popups);
+            verifyHost?.Invoke();
+        }
+        void HoldFrame(object? sender, object args) => ArtworkArrival.CurrentBoard(image)?.Pause();
+        CompositionTarget.Rendering += HoldFrame;
+        try
+        {
+            verifyHost?.Invoke();
+            deliver();
+            await UntilAsync(() => image.Source is not null);
+            verifyHost?.Invoke();
+            if (enabled)
+            {
+                var board = ArtworkArrival.CurrentBoard(image) ?? throw new InvalidOperationException("迟到图片没有淡入");
+                var duration = board.Children[0].Duration.TimeSpan.TotalMilliseconds;
+                foreach (var (phase, fraction) in new[] { ("start", 0d), ("middle", .30), ("end", 1d) })
+                {
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(duration * fraction));
+                    await WaitForDiagnosticsFrameAsync();
+                    await WaitForDiagnosticsFrameAsync();
+                    verifyHost?.Invoke();
+                    var opacity = image.Opacity;
+                    File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "artwork-motion.txt"),
+                        $"{name} {phase} {duration * fraction:F1}ms opacity={opacity:F4} bounds={Bounds(slot, dialog)}{Environment.NewLine}");
+                    Require(fraction == 0 ? opacity < .01 : fraction == 1 ? opacity > .999 : opacity is > .1 and < .99,
+                        $"迟到图片 {phase} 透明度不正确 {opacity:F4}");
+                    Require(Bounds(slot, dialog) == bounds, "图片淡入影响了行尺寸或位置");
+                    await SaveArtworkFrameAsync(phase);
+                }
+            }
+            else
+            {
+                Require(ArtworkArrival.CurrentBoard(image) is null && image.Opacity == 1, "关闭动画后迟到图仍有时钟或半透明");
+                await SaveArtworkFrameAsync("immediate");
+            }
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= HoldFrame;
+            ArtworkArrival.CurrentBoard(image)?.Resume();
+        }
+        await UntilAsync(() => ArtworkArrival.CurrentBoard(image) is null);
+        verifyHost?.Invoke();
+        Require(image.Opacity == 1 && image.Source is not null && image.ActualWidth > 0 && image.ActualHeight > 0
+            && Bounds(slot, dialog) == bounds, "到图后图片没有落定或改变了占位");
+    }
+
     private async Task AniBtEpisodeSearchAsync()
     {
         var mpServer = new AniBtMoviePilotProbeServer();
@@ -74,11 +134,61 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(anchor);
             _root.Children.Remove(shell);
 
+            var still = await CoverMarkedImageAsync(320, 180);
+            owner.ImageTags = new() { ["Primary"] = "anonymous-still" };
+            var special = new EmbyItem { Id = "special", Name = "特别篇", Type = EmbyItemType.Episode, ParentIndexNumber = 0 };
+            var future = new EmbyItem
+            {
+                Id = "future",
+                Name = "预告",
+                Type = EmbyItemType.Episode,
+                ParentIndexNumber = 2,
+                PremiereDate = DateTimeOffset.Now.AddDays(7)
+            };
             foreach (var anime in new[] { false, true })
             {
-                missingDialog = new MissingEpisodesDialog(owner, [episode], (_, _) => Task.FromResult<byte[]?>(null), true, anime)
+                var pending = Pending<byte[]?>();
+                var requests = 0;
+                CancellationToken lifetime = default;
+                missingDialog = new MissingEpisodesDialog(owner, [episode, special, future], (_, token) =>
+                {
+                    requests++;
+                    lifetime = token;
+                    return pending.Task;
+                }, true, anime)
                 { XamlRoot = _root.XamlRoot };
                 var shown = missingDialog.ShowAsync();
+                ResizeInspect(1040, 800);
+                await LayoutAsync(missingDialog);
+                var list = Get<ListView>(missingDialog, "List");
+                var specials = Get<ToggleSwitch>(missingDialog, "SpecialsSwitch");
+                var unaired = Get<ToggleSwitch>(missingDialog, "UnairedSwitch");
+                static void Flip(ToggleSwitch toggle) =>
+                    ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                var oldRow = (MissingEpisodeRow)list.Items.Single();
+                Flip(specials);
+                Flip(unaired);
+                await UntilAsync(() => list.Items.Count == 3);
+                Flip(unaired);
+                await UntilAsync(() => list.Items.Count == 2);
+                await LayoutAsync(missingDialog);
+                Require(requests == 1 && oldRow.Poster is null, "快速切换筛选重复读取了相同剧照");
+                var image = Descendants(list.ContainerFromIndex(0)).OfType<Image>().Single(ArtworkArrival.GetIsEnabled);
+                var preference = HomeMotion.PreferenceEnabled;
+                try
+                {
+                    if (anime) HomeMotion.ApplyPreference(false);
+                    await CheckDelayedArtworkAsync(image, () => pending.TrySetResult(still), missingDialog, anime ? "missing-off" : "missing");
+                    Require(oldRow.Poster is null && list.Items.Cast<MissingEpisodeRow>().All(row => ReferenceEquals(row.Poster, image.Source)),
+                        "剧照写入了已经退出的行，或同一图片未共享");
+                    Flip(specials);
+                    await UntilAsync(() => list.Items.Count == 1);
+                    await LayoutAsync(missingDialog);
+                    var cached = Descendants(list.ContainerFromIndex(0)).OfType<Image>().Single(ArtworkArrival.GetIsEnabled);
+                    Require(requests == 1 && cached.Source is not null && cached.Opacity == 1 && ArtworkArrival.CurrentBoard(cached) is null,
+                        "切回单行后缓存剧照消失或重复淡入");
+                }
+                finally { HomeMotion.ApplyPreference(preference); }
                 foreach (var width in new[] { 1040, 520 })
                 {
                     ResizeInspect(width, 800);
@@ -87,7 +197,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (anime)
                 {
-                    var dropdown = Descendants(missingDialog).OfType<DropDownButton>().Single(button => button.Name == "SearchMissingSources");
+                    var dropdown = Descendants(list.ContainerFromIndex(0)).OfType<DropDownButton>().Single(button => button.Name == "SearchMissingSources");
                     Require(dropdown.Visibility == Visibility.Visible, "动画遗漏集未提供来源选择");
                     dropdown.Flyout.ShowAt(dropdown);
                     await LayoutAsync(missingDialog);
@@ -99,11 +209,12 @@ internal sealed partial class ShellNavigationProbe
                 }
                 else
                 {
-                    var button = Descendants(missingDialog).OfType<Button>().Single(button => button.Name == "SearchMissingMoviePilot");
+                    var button = Descendants(list.ContainerFromIndex(0)).OfType<Button>().Single(button => button.Name == "SearchMissingMoviePilot");
                     Require(button.Visibility == Visibility.Visible, "普通遗漏集未提供 MP 搜索按钮");
                     ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
                 }
                 await shown;
+                Require(lifetime.IsCancellationRequested, "确认来源后剧照读取未随窗口结束");
                 Require(ReferenceEquals(missingDialog.SearchEpisode, episode) && missingDialog.SearchWithAniBt == anime,
                     "遗漏集搜索未保留所点行和来源");
             }

@@ -53,7 +53,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         };
         Unloaded += (_, _) =>
         {
-            if (XamlRoot is not null) return;
+            if (PreviewScrollWatch.IsConnected(this)) return;
             _live = false; _requestedCard = null; ObserveCard(null);
             _hover.Detach();
             ResetMotion();
@@ -85,7 +85,14 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var poster = (MoviePilotSubscriptionPoster)sender;
+        poster._requestedCard = null;
         poster.ResetMotion();
+        if (!poster._live && PreviewScrollWatch.IsConnected(poster))
+        {
+            poster._live = true;
+            poster._hover.Attach();
+        }
+        if (!poster._live) return;
         poster.ObserveCard(poster.Card);
         poster.RequestPoster();
     }
@@ -100,6 +107,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void OnCardUpdated(object? sender, PropertyChangedEventArgs args)
     {
+        if (!_live || !ReferenceEquals(sender, _observedCard)) return;
         // Update 的统一通知发生在新订阅快照赋值之后；清图和解码完成都不触发重试。
         if (string.IsNullOrEmpty(args.PropertyName))
         {
@@ -238,13 +246,17 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void ClosePreview(bool immediately = false)
     {
-        if (!_previewOpen) return;
+        if (!_previewOpen)
+        {
+            if (immediately) _hover.FinishPreviewExit();
+            return;
+        }
         _previewOpen = false;
         _hover.OnPreviewClosedExternally();
         _previewWatch?.Leave();
 
         if (_preview is null || _previewHost is null) return;
-        PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
+        PreviewPopup.Close(_previewHost, _preview, immediately, _hover);
     }
 
     /// <summary>别的浮层（更多菜单、对话框、筛选面板）开着时不弹；工具提示不算。</summary>

@@ -230,6 +230,10 @@ internal static class HomeHeaderChromeProbeTests
             Assert.Contains("new { snapshots, layouts, returns,", caller);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui)", caller);
             Assert.Contains("source.GetRegionRects(kind)", caller);
+            Assert.Contains("using (BeginProbeResize())", caller);
+            Assert.Contains("ShellSelfCheck.SystemButtons(window)", caller);
+            Assert.Contains("ShellSelfCheck.HitAt(window, box.X + box.Width / 2, y) == Interop.Native.HitClient", caller);
+            Assert.Contains("ShellSelfCheck.HitAt(window, box.X - 12, y) == Interop.Native.HitCaption", caller);
             Assert.Contains("HomeHeaderChromeProbeReadings.State(expected, reading)", caller);
             Assert.Contains("HomeHeaderChromeProbeReadings.ScrollWithHeaderFocus(240, scroll.VerticalOffset,", caller);
             Assert.Contains("fixture.Actions.Plays == 0", caller);

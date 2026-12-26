@@ -7,6 +7,9 @@
         <StartupObject>Momoka.Tests.Program</StartupObject>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../../src/Momoka.Shell/Views/ArtworkArrival.cs" Link="Production/ArtworkArrival.cs" />
+        <Compile Include="../../src/Momoka.Shell/Views/ArtworkScroll.cs" Link="Production/ArtworkScroll.cs" />
+        <Compile Include="../../src/Momoka.Shell/Views/HoverScrollGate.cs" Link="Production/HoverScrollGate.cs" />
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <ProjectReference Include="SourceExtractor\SourceExtractor.csproj" ReferenceOutputAssembly="false" />
         <Compile Remove="SourceExtractor\**\*.cs" />
@@ -14,6 +17,7 @@
         <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ImageArrivalFade.cs" Link="Production\ImageArrivalFade.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\AnimatedPoster.cs" Link="Production\AnimatedPoster.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\AnimationSurfaceBudget.cs" Link="Production\AnimationSurfaceBudget.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />

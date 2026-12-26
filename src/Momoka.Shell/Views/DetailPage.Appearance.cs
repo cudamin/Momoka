@@ -97,6 +97,7 @@ public sealed partial class DetailPage
         {
             timer.Stop();
             timer.Tick -= CheckAppearanceSystem;
+            _appearanceSystemTimer = null;
         }
         _appearanceLifetime++;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
@@ -104,6 +105,7 @@ public sealed partial class DetailPage
 
     private void CheckAppearanceSystem(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
+        if (!ReferenceEquals(sender, _appearanceSystemTimer)) return;
         var contrast = _actionAccessibility.HighContrast;
         var effects = _actionUiSettings.AdvancedEffectsEnabled;
         if (!_appearanceObserved || contrast == _lastContrast && effects == _lastEffects) return;

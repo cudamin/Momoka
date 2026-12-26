@@ -164,6 +164,19 @@ public sealed partial class DetailPage
             // 这一行跟着往右长，多出来的那一截压在右侧剧照上，不再把片名、徽标和播放键挤到被切。
             HeroContent.Width = store ? ViewModel.StoreHeroWidth : double.NaN;
             HeroContent.HorizontalAlignment = store ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            // 跨档只更改网格坐标，保留关联动画目标、焦点及原有 Tab 顺序。
+            var stacked = ViewModel.StoreHeaderStacked;
+            if (Grid.GetRow(HeroStack) != (stacked ? 1 : 0))
+            {
+                Grid.SetColumnSpan(StoreCoverColumn, stacked ? 3 : 1);
+                StoreCoverColumn.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+                CoverSlot.Margin = stacked ? new Thickness(0, 0, 0, DetailHero.StorePreviewGap) : default;
+                Grid.SetRow(HeroStack, stacked ? 1 : 0);
+                Grid.SetColumn(HeroStack, stacked ? 0 : 1);
+                Grid.SetColumnSpan(HeroStack, stacked ? 3 : 1);
+                Grid.SetRow(StoreHeroDetails, stacked ? 2 : 1);
+                Grid.SetColumnSpan(StoreHeroDetails, stacked ? 3 : 2);
+            }
             HeroStack.HorizontalAlignment = HorizontalAlignment.Stretch;
             HeroStack.Spacing = store ? StoreHeroStackSpacing : HeroStackSpacing;
             // 2026-11-16 用户令「徽标不要自动缩小」：商店档不再单独压到 40，与其余页面同一个 280×56 上限。
@@ -278,7 +291,7 @@ public sealed partial class DetailPage
     /// <summary>
     /// 商店模式把音频与字幕并排在同一行（2026-11-16 用户令「商店模式的字幕和音频放到同一行」）：
     /// 两行 Grid 连同里面的标签、选择框都是既有实例，搬进横排的 <c>StoreTrackRow</c>，
-    /// 绑定、命令、焦点和行高都不动；退出商店模式时按「音频、字幕」的原次序放回 <c>ColumnPickers</c>，
+    /// 绑定、命令和焦点都不动；退出商店模式时按「音频、字幕」的原次序放回 <c>ColumnPickers</c>，
     /// 排在那颗收起的空行后面 —— 非商店版式仍是一行一颗。
     /// <para>
     /// 2026-11-16 用户令「该回去原来怎么显示的就怎么显示，去掉前面的自动」：商店档只把两颗下拉的<b>收起态</b>
@@ -290,7 +303,7 @@ public sealed partial class DetailPage
     /// 同一句令还带出两条：只有一条音轨时音频不摆选择框、这一行直接显示轨道名
     /// （<see cref="ViewModels.DetailViewModel.AudioPickerVisibility"/>，「只有一个能选你弄什么选择栏，直接显示就好」）；
     /// 字幕紧贴在音频右边（2026-11-16 用户令「固定在音频右边，别跟着窗口往右移动」「不要省略，直接压在背景图上」），
-    /// 两颗都按内容撑到自然宽，超出的那截压在右侧背景图上，不摊到窗口宽度里。
+    /// 两颗按内容取自然宽，可以越过片名栏落在背景图上。总宽超过窗口内沿时，长轨利用短轨空出的空间。
     /// </para>
     /// </summary>
     private void PlaceStoreTrackRow(bool store)
@@ -300,23 +313,16 @@ public sealed partial class DetailPage
         var member = store ? nameof(Momoka.Emby.TrackRow.ShortText) : nameof(Momoka.Emby.TrackRow.Text);
         ColumnAudioPicker.SelectionTextMemberPath = member;
         ColumnSubtitlePicker.SelectionTextMemberPath = member;
+        var template = store ? (DataTemplate)Resources["StoreTrackTextTemplate"] : null;
+        ColumnAudioPicker.SelectionTextTemplate = ColumnSubtitlePicker.SelectionTextTemplate = template;
 
         if (store)
         {
             HookStoreTrackColumns();
             ColumnPickers.Children.Remove(AudioPickerRow);
             ColumnPickers.Children.Remove(SubtitlePickerRow);
-            if (!StoreTrackRow.Children.Contains(AudioPickerRow))
-            {
-                StoreTrackRow.Children.Add(AudioPickerRow);
-                Canvas.SetLeft(AudioPickerRow, 0);
-                Canvas.SetTop(AudioPickerRow, 0);
-            }
-            if (!StoreTrackRow.Children.Contains(SubtitlePickerRow))
-            {
-                StoreTrackRow.Children.Add(SubtitlePickerRow);
-                Canvas.SetTop(SubtitlePickerRow, 0);
-            }
+            if (!StoreTrackRow.Children.Contains(AudioPickerRow)) StoreTrackRow.Children.Add(AudioPickerRow);
+            if (!StoreTrackRow.Children.Contains(SubtitlePickerRow)) StoreTrackRow.Children.Add(SubtitlePickerRow);
             SyncStoreTrackColumns();
             return;
         }
@@ -334,32 +340,23 @@ public sealed partial class DetailPage
 
     private bool _storeTrackColumnsHooked;
 
-    /// <summary>音频那一行的宽一变，字幕的 Left 要跟着挪；回调只挂一次。</summary>
+    /// <summary>两颗都收起时整排不占高度。回调只挂一次。</summary>
     private void HookStoreTrackColumns()
     {
         if (_storeTrackColumnsHooked) return;
         _storeTrackColumnsHooked = true;
-        ColumnAudioPicker.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,
+        AudioPickerRow.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,
             (_, _) => SyncStoreTrackColumns());
         SubtitlePickerRow.RegisterPropertyChangedCallback(UIElement.VisibilityProperty,
             (_, _) => SyncStoreTrackColumns());
-        AudioPickerRow.SizeChanged += (_, _) => SyncStoreTrackColumns();
     }
 
-    /// <summary>
-    /// Canvas 里那一排的位置：音频始终在左，字幕按音频的实测宽贴在它右边（间距 14，和原来两列时一致）。
-    /// Canvas 不裁子内容，字幕长过详情栏时直接压在右侧背景图上，不省略、也不跟着窗口漂。
-    /// 两颗都收起时整排一个像素都不留。
-    /// </summary>
     private void SyncStoreTrackColumns()
     {
         if (!ViewModel.StoreMode) return;
-
-        var audio = AudioPickerRow.Visibility == Visibility.Visible;
-        var subtitle = SubtitlePickerRow.Visibility == Visibility.Visible;
-        Canvas.SetLeft(AudioPickerRow, 0);
-        Canvas.SetLeft(SubtitlePickerRow, audio ? AudioPickerRow.ActualWidth + 14 : 0);
-        StoreTrackRow.Visibility = audio || subtitle ? Visibility.Visible : Visibility.Collapsed;
+        StoreTrackRow.Visibility = AudioPickerRow.Visibility == Visibility.Visible || SubtitlePickerRow.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        StoreTrackRow.LineWidth = Math.Max(0, Math.Floor(ViewModel.PageWidth - ViewModel.HeroInset.Left - 16));
     }
 
     /// <summary>把一颗键从原来的父级摘下来，追加到目标那一格（已经在目标里就不动）。</summary>
@@ -419,8 +416,7 @@ public sealed partial class DetailPage
     /// 商店档封面该长到哪儿：右栏从徽标上沿到主播放键下沿的那一段实测高（2026-11-17 用户令「把商店模式下
     /// 媒体详情页左上角的封面放大一点，让它上方和徽标上方平行，下方和播放按钮下方平行」）。
     /// <para>
-    /// 封面与片名那一栏同一行、都从 <c>HeroContent</c> 的上沿起排，所以量 <c>StoreCoverColumn</c> 的上沿与
-    /// <c>StorePlaySlot</c> 的下沿之差，就是这一格该长的高。量变换后的边界而不是直接读 <c>ActualHeight</c>：
+    /// 始终相对片名栏量播放键下沿。极窄时封面在片名上方，不能把封面自己的高度算回去。
     /// 这一栏里将来多一样东西、或者先把别的行加进来，封面照样只跟到播放键下沿。
     /// </para>
     /// <para>
@@ -437,10 +433,9 @@ public sealed partial class DetailPage
             return;
         }
 
-        var top = StoreCoverColumn.TransformToVisual(HeroContent).TransformPoint(new Point(0, 0)).Y;
-        var bottom = StorePlaySlot.TransformToVisual(HeroContent)
+        var bottom = StorePlaySlot.TransformToVisual(HeroStack)
             .TransformBounds(new Rect(0, 0, StorePlaySlot.ActualWidth, StorePlaySlot.ActualHeight)).Bottom;
-        ViewModel.StoreCoverRoom = Math.Max(0, Math.Round(bottom - top));
+        ViewModel.StoreCoverRoom = Math.Max(0, Math.Round(bottom));
     }
 
     private void OnStoreHeroSizeChanged(object sender, SizeChangedEventArgs args)
@@ -448,6 +443,7 @@ public sealed partial class DetailPage
         if (!ViewModel.StoreMode) return;
 
         UpdateOverviewWidth();
+        SyncStoreTrackColumns();
         SyncStoreActionWidth();
         ViewModel.StoreDetailsRoom = StoreHeroDetails.ActualHeight + StoreHeroDetails.Margin.Top;
     }

@@ -1544,6 +1544,7 @@
                 </Grid>
                 <TextBlock x:Uid="SettingsPage_SettingsSearchEmpty" x:Name="SettingsSearchEmpty" Grid.Row="1" Margin="4,0,4,12"
                     Text="未找到匹配的设置项" Style="{StaticResource EgSettingNote}" TextWrapping="Wrap"
+                    local:VisibilityReveal.IsEnabled="True"
                     automation:AutomationProperties.LiveSetting="Polite"
                     Visibility="{x:Bind ViewModel.SettingsSearchEmptyVisibility, Mode=OneWay}" />
                 <ComboBox

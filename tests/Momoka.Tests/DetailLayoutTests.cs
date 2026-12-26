@@ -95,8 +95,8 @@ internal static class DetailLayoutTests
             // 窄档本来就把整幅宽度给内容：一个数都不动。
             Assert.Equal(424d, DetailHero.StoreTextColumn(760, Content(760), 180, 22));
             Assert.Equal(648d, DetailHero.StoreHeroColumn(760, Content(760), 180, 22));
-            // 更窄时连保底都放不下：收到页边为止，不顶出页面。
-            Assert.Equal(72d, DetailHero.StoreTextColumn(360, Content(360), 180, 22));
+            // 展开的侧栏能将实际页宽挤到 320。片名、播放键和三颗图标要能拿到封面下方的整行。
+            Assert.Equal(296d, DetailHero.StoreTextColumn(360, Content(360), 180, 22));
             Assert.Equal(296d, DetailHero.StoreHeroColumn(360, Content(360), 180, 22));
             // 2026-12-07 用户令「加大片名压在背景图上的面积」：第三栏（右上角艺术图）在商店档收起，但
             // Grid.ColumnSpacing 仍留一格 —— 头图那一行要把两道路距都算进去，屏上的片名栏才真的等于保底宽。

@@ -23,6 +23,7 @@
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsPage.Motion.cs" Link="Production\SettingsPage.Motion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsMotion.cs" Link="Production\SettingsRowsMotion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\HomeMotion.cs" Link="Production\HomeMotion.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
   </ItemGroup>
   <!-- Real page/probe bodies are compiled unchanged; only XAML, navigation and animation clocks
        are boundaries. Every VM call forwards to the explicitly supplied current-tree Shell DLL. -->
@@ -95,7 +96,7 @@
             between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(true);") +
             "\n    }\n}\n}\nnamespace Momoka.Tests\n{\n" +
             between(support, "internal sealed class FixtureContext", "\n}") + "\n}\n}\n";
-        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs", "StoryboardTracks.cs" })
+        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs", "MotionPreferenceWatch.cs", "StoryboardTracks.cs" })
             read("src/Momoka.Shell/Views/" + file);
         generated += "\nnamespace Momoka.Tests\n{\ninternal static class SettingsProbeInputs\n{\n" +
             "    internal const string SourceRoot = @\"" + Path.GetFullPath(Root).Replace("\"", "\"\"") + "\";\n" +

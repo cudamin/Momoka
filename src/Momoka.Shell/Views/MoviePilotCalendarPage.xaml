@@ -107,7 +107,7 @@
         </local:WrapRow>
         <StackPanel Grid.Row="2" Spacing="6">
             <Grid Height="4">
-                <ProgressBar IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+                <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             </Grid>
             <InfoBar x:Name="CalendarNotice" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=OneWay}" IsClosable="False"
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"

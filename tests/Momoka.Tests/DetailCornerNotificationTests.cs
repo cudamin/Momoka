@@ -27,7 +27,11 @@ internal static partial class DetailActionReadinessTests
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 2560d);
-            Assert.True((double)f.Get("CornerMaxHeight")! < 20, "先建立旧整窗留白挤出的过渡小盒");
+            // 1280 宽正文尚未跟上整窗缩小，商店页每侧留白从 96 增至 300。
+            Assert.Equal(204d, (double)f.Get("ContentGutterWidth")!);
+            var narrow = DetailHero.CornerBoxWidth(1280 - 408, (double)f.Get("StillWidth")!);
+            Assert.True(narrow < 360, "先建立旧整窗留白挤出的过渡小盒");
+            Assert.Equal(narrow * 9 / 16, (double)f.Get("CornerMaxHeight")!);
             CheckCornerChange(f, () => SetCornerValue(f, "FullWindowWidth", 1280d), "整窗还原");
             Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
             Assert.Equal(202.5d, (double)f.Get("CornerMaxHeight")!);
@@ -58,14 +62,19 @@ internal static partial class DetailActionReadinessTests
             CheckCornerChange(f, () => Scale(1280d), "还原倍率");
             Assert.Equal(360d, (double)f.Get("CornerMaxWidth")!);
         });
-        Test("艺术图通知：背景值变更仍成对通知并重算高度", () =>
+        Test("艺术图通知：退役背景标志不影响商店角图，刷新时仍成对通知", () =>
         {
             using var f = CornerFixture(assembly, root);
             SetCornerValue(f, "FullWindowWidth", 1600d);
-            foreach (var art in new[] { false, true })
-                CheckCornerChange(f, () => SetCornerValue(f, "HeroArt", art), "背景 " + art);
-            // 2026-12-21 沉浸模式退役：不再有显示模式开关可切，外观刷新保持同一状态且不改变通知口径。
-            f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+            var width = (double)f.Get("CornerMaxWidth")!;
+            var height = (double)f.Get("CornerMaxHeight")!;
+            foreach (var art in new[] { true, false })
+            {
+                SetCornerValue(f, "HeroArt", art);
+                Assert.False((bool)f.Get("BackdropShown")!);
+                CheckCornerValues(f, width, height, "背景 " + art);
+            }
+            CheckCornerChange(f, () => f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null), "外观刷新");
         });
     }
 

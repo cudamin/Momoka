@@ -10,6 +10,7 @@
 <UserControl
     x:Class="Momoka.Shell.Views.MoviePilotSubscriptionPopularView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:automation="using:Microsoft.UI.Xaml.Automation"
     xmlns:vm="using:Momoka.Shell.ViewModels">
@@ -126,7 +127,7 @@
 
             <StackPanel HorizontalAlignment="Center" Spacing="{StaticResource EgSpaceM}"
                 Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}">
-                <ProgressRing x:Uid="MoviePilotSubscriptionPopularView_LoadingRing" Width="36" Height="36" IsActive="{x:Bind ViewModel.Loading, Mode=OneWay}"
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Uid="MoviePilotSubscriptionPopularView_LoadingRing" Width="36" Height="36" IsActive="{x:Bind ViewModel.Loading, Mode=OneWay}"
                     Foreground="{ThemeResource EgAccentBrush}" AutomationProperties.Name="正在读取热门订阅" />
                 <TextBlock x:Uid="MoviePilotSubscriptionPopularView_Loading" Text="正在读取热门订阅…" Style="{StaticResource EgBodyStyle}"
                     Foreground="{ThemeResource EgTextDimBrush}" TextAlignment="Center" />
@@ -134,9 +135,10 @@
 
             <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneTime}" Style="{StaticResource EgBodyStyle}"
                 Foreground="{ThemeResource EgTextDimBrush}" TextAlignment="Center" TextWrapping="Wrap"
-                Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
 
-            <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}">
+            <StackPanel Spacing="{StaticResource EgSpaceM}"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ErrorVisibility, Mode=OneWay}">
                 <TextBlock Text="{x:Bind ViewModel.Error, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
                     Foreground="{ThemeResource EgDangerBrush}" TextAlignment="Center" TextWrapping="Wrap" />
                 <Button x:Uid="MoviePilotSubscriptionPopularView_Retry" Content="重试" Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Center"

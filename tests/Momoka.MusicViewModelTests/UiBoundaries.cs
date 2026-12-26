@@ -4,7 +4,7 @@ using Momoka.Emby;
 // inherited loading/notice logic are linked production source, using the actual pinned generator.
 namespace Windows.System
 {
-    public enum VirtualKey { Enter, Escape, Back, Control, Menu, LeftWindows, RightWindows }
+    public enum VirtualKey { Enter, Escape, Back, Control, Menu, LeftWindows, RightWindows, Left, Right, Up, Down, PageUp, PageDown, Home, End, Tab, Space }
 }
 
 namespace Windows.UI.Core

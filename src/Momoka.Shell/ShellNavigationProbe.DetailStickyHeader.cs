@@ -42,6 +42,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1000, 760, 360 })
             {
                 await ResizeResponsiveAsync(page, width, 800);
+                await LayoutAsync(page);
                 // VM 的目标宽度可能先于 HWND/XAML 安排更新，必须等本次真实视口到位。
                 await UntilAsync(() =>
                 {
@@ -49,11 +50,10 @@ internal sealed partial class ShellNavigationProbe
                     return Math.Abs(_window!.ClientSize.Width / _root.XamlRoot.RasterizationScale - width) < 1
                         && Math.Abs(page.ActualWidth - width) < 1;
                 });
-                await LayoutAsync(page);
                 var scroll = Get<ScrollView>(page, "Body");
                 var card = Get<Border>(page, "StickyHeader");
                 var play = Get<Button>(page, "StickyPlayButton");
-                var anchor = Get<Button>(page, page.ViewModel.IsCompact ? "CompactPlayButton" : "ColumnPlayButton");
+                var anchor = Get<Button>(page, "ColumnPlayButton");
                 await ScrollProbeAsync(scroll, 0);
                 Require(card.Visibility == Visibility.Collapsed && !card.IsHitTestVisible, "未滚动时卡片错误出现");
                 var clipLine = anchor.TransformToVisual(scroll).TransformPoint(new Point(0, anchor.ActualHeight / 3)).Y;
@@ -101,8 +101,11 @@ internal sealed partial class ShellNavigationProbe
                 HomeMotion.ApplyPreference(true);
             }
             Require(fixture.Actions.Plays == 0, "悬浮卡片探针发生起播");
+            var watch = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(page, "_appearanceSystemTimer");
+            Require(watch.IsRunning, "详情页未启动外观检查");
             page.Release();
             await LayoutAsync(page);
+            Require(!watch.IsRunning && Get<object?>(page, "_appearanceSystemTimer") is null, "详情离开后保留外观计时器");
             Require(Get<Border>(page, "StickyHeader").Visibility == Visibility.Collapsed, "Release后旧卡片重新出现");
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "detail-sticky.json"),
                 JsonSerializer.Serialize(new { Samples = samples, Plays = fixture.Actions.Plays, Requests = fixture.Transport.Requests.Count }));

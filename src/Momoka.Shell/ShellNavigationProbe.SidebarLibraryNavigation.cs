@@ -544,6 +544,24 @@ internal sealed partial class ShellNavigationProbe
                 Require(next.Completion.IsCompletedSuccessfully && host.IsHitTestVisible && !poster.IsRemoving && !Moving() && Get<Grid>(poster, "Root").Opacity == 1,
                     "复用后的离场没有正常复位");
             }
+            // 同一容器清空再绑定时不会重新触发 Loaded。空档不接输入，下一张要能立即接住悬停。
+            var session = Get<CoverHoverSession>(poster, "_hover");
+            var wasHitTestVisible = host.IsHitTestVisible;
+            using (var interrupted = poster.BeginRemoval())
+            {
+                poster.Card = null;
+                Require(interrupted.Completion.IsCompletedSuccessfully && !session.IsAttached && !poster.IsRemoving
+                    && host.IsHitTestVisible == wasHitTestVisible, "空卡仍接收输入或离场没有结束");
+                poster.Card = Item("after-clear", EmbyItemType.Movie);
+                try
+                {
+                    watch.Enter();
+                    Require(session.IsAttached && session.Hovered && hover.IsHitTestVisible && lift.ScaleX == 1 && lift.ScaleY == 1,
+                        "离场期间清空再绑定后新卡不能悬停，或整张封面被放大");
+                }
+                finally { watch.Leave(); }
+            }
+            Require(!session.Hovered && !hover.IsHitTestVisible, "换卡后移出仍有操作层拦截输入");
             Grid? firstFolder = null;
             foreach (var card in new[] { Item("folder", EmbyItemType.Folder, 4), Item("library", EmbyItemType.CollectionFolder, 3),
                 Item("wide", EmbyItemType.Movie, wide: true), Item("folder-again", EmbyItemType.Folder, 4) })
@@ -579,12 +597,22 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(hover, Get<Grid>(poster, "Hover")) && hover.Visibility == Visibility.Collapsed
                 && !hover.IsHitTestVisible, "换卡后重复创建操作层或残留命中");
             var keyboardCard = new PosterCard { Card = Item("keyboard", EmbyItemType.Movie) };
+            var focusWatch = Get<FocusWatch>(poster, "_focus");
+            Call(poster, "OnUnloaded", poster, new RoutedEventArgs());
+            Require(focusWatch.Probe() && main.Source is not null, "迟到的离树通知切断了在屏卡片的图片或焦点");
             host.Content = keyboardCard;
             await LayoutAsync(keyboardCard);
+            await UntilAsync(() => focusWatch.HostControl is null);
             Require(Get<Grid?>(keyboardCard, "Hover") is null && host.Focus(FocusState.Keyboard), "新卡未通过键盘首次聚焦");
             await UntilAsync(() => Get<Grid?>(keyboardCard, "Hover") is { Visibility: Visibility.Visible, Opacity: 1, IsHitTestVisible: false });
             Require(exit.Focus(FocusState.Keyboard), "无法离开新卡");
             await UntilAsync(() => Get<Grid>(keyboardCard, "Hover").Visibility == Visibility.Collapsed);
+            host.Content = poster;
+            await LayoutAsync(poster);
+            Require(focusWatch.Probe() && host.Focus(FocusState.Keyboard), "回收重挂后未恢复焦点监听");
+            await UntilAsync(() => main.Source is not null && hover.Visibility == Visibility.Visible && hover.Opacity == 1);
+            Require(!hover.IsHitTestVisible && exit.Focus(FocusState.Keyboard), "重挂后焦点误启用指针或无法移走");
+            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
         }
         finally { _root.Children.Remove(surface); }
     }

@@ -68,7 +68,7 @@
                  IsActive 跟着 Loading 走而不是钉在 True 上 —— 转圈是合成器动画，祖先收起它也不会停。 -->
             <StackPanel x:Name="LoadingState" HorizontalAlignment="Center" Spacing="{StaticResource EgSpaceL}"
                 Visibility="{x:Bind TabLoadingVisibility(), Mode=OneTime}">
-                <ProgressRing x:Uid="MoviePilotSubscriptionsPage_LoadingRing" x:Name="LoadingRing" Width="44" Height="44"
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Uid="MoviePilotSubscriptionsPage_LoadingRing" x:Name="LoadingRing" Width="44" Height="44"
                     Foreground="{ThemeResource EgAccentBrush}" IsActive="{x:Bind ViewModel.Loading, Mode=OneWay}"
                     AutomationProperties.Name="正在读取订阅" />
                 <TextBlock x:Uid="MoviePilotSubscriptionsPage_Localization1" Text="正在读取订阅…" Style="{StaticResource EgBodyStyle}"
@@ -87,7 +87,7 @@
             <local:MoviePilotSubscriptionHistoryView x:Name="History" />
 
             <StackPanel x:Name="EmptyState" Spacing="{StaticResource EgSpaceM}"
-                Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">
                 <TextBlock x:Name="EmptyText" Style="{StaticResource EgBodyStyle}" />
                 <Button x:Uid="MoviePilotSubscriptionsPage_RefreshSubscriptions" x:Name="RefreshSubscriptions" Content="刷新订阅"
                     Style="{StaticResource EgSecondaryButtonStyle}" Click="OnRefresh" />

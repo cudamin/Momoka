@@ -92,7 +92,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
                 await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
+                await CaseAsync("音乐曲目与专辑真实悬停、折返和回收", MusicHoverAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
                 await MusicLayoutChecksAsync();
+                await CaseAsync("音乐分区快切、搜索、刷新与离页中断", MusicSectionMotionAsync, 45, section: ShellProbeSections.Music);
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
                 await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
@@ -169,19 +171,22 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
             await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 75, section: ShellProbeSections.Music, requiresPointer: true);
             await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 90, section: ShellProbeSections.Music, requiresPointer: true);
+            await CaseAsync("音乐曲目与专辑真实悬停、折返和回收", MusicHoverAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
             await MusicLayoutChecksAsync();
+            await CaseAsync("音乐分区快切、搜索、刷新与离页中断", MusicSectionMotionAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);
+            await CaseAsync("图标栏静止预览、晚图与播放键折返", SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
             await CaseAsync("主页固定侧栏与标题栏、滚动焦点和原生三键", HomeHeaderChromeAsync, 90, section: ShellProbeSections.Shell);
             await CaseAsync("启动时侧边栏模式已经开着", SidebarAtStartupAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45, section: ShellProbeSections.MoviePilot);
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
             await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: ShellProbeSections.MoviePilot);
-            await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
+            await CaseAsync("商店详情封面与正文对齐", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
             // 长期无信号：预告网页起播在匿名夹具里等不到（台账多轮记为既有超时）。保留分区单跑入口，
             // 默认全量不再用这一条红掩盖真回归。
             await CaseAsync("商店预告实帧、轨道菜单与离页关闭", StoreTrailerAsync, 60, section: ShellProbeSections.Library, defaultOff: true, requiresPointer: true);
@@ -207,6 +212,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("详情滚动悬浮亚克力卡片", DetailStickyHeaderAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("电视媒体库封面显示网页版年份", SeriesCardDatesAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("海报墙真实滚轮换卡与静止预览", PointerMotionBrowseAsync, 45, section: ShellProbeSections.Library, requiresPointer: true);
             var covers = _options.ProbeSections?.Contains(ShellProbeSections.Covers) == true;
             await CaseAsync("媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync, 60,
                 section: covers ? ShellProbeSections.Covers : ShellProbeSections.Library);
@@ -258,7 +264,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("同词重试并保留导航参数", SearchStateAsync, section: ShellProbeSections.Search);
             await CaseAsync("搜索分类、最近搜索和三种来源分流", SearchInteractionAsync, section: ShellProbeSections.Search);
             await CaseAsync("AniBT 搜索、资源、取消下载和连接隔离", AniBtSearchAsync, 45, section: ShellProbeSections.AniBt);
-            await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, section: ShellProbeSections.AniBt);
+            await CaseAsync("遗漏集来源菜单、AniBT 分集查询与下载选项", AniBtEpisodeSearchAsync, 30, section: ShellProbeSections.AniBt);
             // 多候选恢复加五套真实主题截图已超过原12秒单场景预算；与其他多主题UI用例同为45秒。
             await CaseAsync("AniBT 逐文件识别、候选绑定和取消重新整理", AniBtScrapeAsync, 45, section: ShellProbeSections.AniBt);
             await CaseAsync("MoviePilot 连接控制入口、断线回退与恢复", MoviePilotAvailabilityAsync, section: ShellProbeSections.MoviePilot);
@@ -888,20 +894,21 @@ internal sealed partial class ShellNavigationProbe
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
-        await SettleUnexpectedPopupsAsync(allowedPopups);
-        if (DualScreenProbe.IsPaired) RequirePairedWindow();
-        if (DualScreenProbe.IsSecondary)
-        {
-            const string suffix = "-screen.png";
-            Require(name.EndsWith(suffix, StringComparison.Ordinal) && allowedPopups.Length == 0, "副屏只允许无弹层的页面渲染图");
-            await SaveSettledFrameAsync(_root, name[..^suffix.Length] + "-render.png");
-            RequireIslandMatchesClient();
-            RequirePairedWindow();
-            return;
-        }
         var topMost = _window.TopMost;
         try
         {
+            await SettleUnexpectedPopupsAsync(allowedPopups);
+            if (DualScreenProbe.IsPaired) RequirePairedWindow();
+            if (DualScreenProbe.IsSecondary)
+            {
+                const string suffix = "-screen.png";
+                Require(name.EndsWith(suffix, StringComparison.Ordinal) && allowedPopups.Length == 0, "副屏只允许无弹层的页面渲染图");
+                await SaveSettledFrameAsync(_root, name[..^suffix.Length] + "-render.png");
+                RequireIslandMatchesClient();
+                RequirePairedWindow();
+                return;
+            }
+
             _window.TopMost = true;
             await Task.Delay(300);
             RequireIslandMatchesClient();
@@ -913,18 +920,18 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            RestoreParkedPointer();
-            _window.TopMost = topMost;
+            try { RestoreParkedPointer(); }
+            finally { if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost; }
         }
     }
 
-    private Interop.NativePoint? _parkedPointer;
+    private ShellProbePointer? _parkedPointer;
 
     private void RestoreParkedPointer()
     {
-        if (_parkedPointer is not { } at) return;
-        Interop.Native.SetCursorPos(at.X, at.Y);
+        var parked = _parkedPointer;
         _parkedPointer = null;
+        parked?.Dispose();
     }
 
     /// <summary>
@@ -966,14 +973,16 @@ internal sealed partial class ShellNavigationProbe
             }
 
         // 不需要系统输入的定向检查只关提示框，仍按相同的弹层遮挡规则验收截图。
-        if (!ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
+        if (DualScreenProbe.IsSecondary || !ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
 
         // 指针停在卡片上时 ToolTip 会重新弹出；先挪到标题栏空白处，让悬停态退出。
         // 原位置留到截图之后还原，否则这次拍屏会把后续悬停/滚动断言所在的指针状态改掉。
-        if (_window is not null && Interop.Native.GetWindowRect(_window.Handle, out var outer))
+        if (_parkedPointer is null && _window is not null && Interop.Native.GetCursorPos(out var at)
+            && Interop.Native.GetClientRect(_window.Handle, out var client))
         {
-            if (_parkedPointer is null && Interop.Native.GetCursorPos(out var at)) _parkedPointer = at;
-            Interop.Native.SetCursorPos(outer.Left + 4, outer.Top + 4);
+            var target = new Interop.NativePoint { X = client.Width / 2, Y = 8 };
+            var pointer = new ShellProbePointer(_window.Handle);
+            if (Interop.Native.ClientToScreen(_window.Handle, ref target) && pointer.Park(at, target)) _parkedPointer = pointer;
         }
     }
 

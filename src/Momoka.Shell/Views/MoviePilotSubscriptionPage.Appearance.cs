@@ -41,8 +41,19 @@ public sealed partial class MoviePilotSubscriptionPage
         ApplyMaterialAppearance();
     }
 
+    private void StopMaterialWatch()
+    {
+        _appearanceObserved = false;
+        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
+        if (_appearanceSystemTimer is not { } timer) return;
+        _appearanceSystemTimer = null;
+        timer.Stop();
+        timer.Tick -= CheckMaterialSystem;
+    }
+
     private void CheckMaterialSystem(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
+        if (!ReferenceEquals(sender, _appearanceSystemTimer)) return;
         var contrast = _accessibility.HighContrast;
         var effects = _systemAppearance.AdvancedEffectsEnabled;
         if (!_appearanceObserved || contrast == _lastHighContrast && effects == _lastAdvancedEffects) return;

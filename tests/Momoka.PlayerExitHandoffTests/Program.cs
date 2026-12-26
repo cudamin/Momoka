@@ -106,7 +106,22 @@ internal static class Program
                 "关掉系统动画之后不该再有任何淡出");
         });
 
-        Console.WriteLine($"共 8 项，通过 {8 - failures}，失败 {failures}，跳过 0；原样生产方法，未运行 DWM/WinUI/播放。");
+        foreach (var waiting in new[] { false, true })
+        {
+            failures += await RunAsync($"{(waiting ? "等待浏览页" : "淡出中途")}关闭动画，立即撤层且不阻塞停播", async () =>
+            {
+                var page = Prepare(new NativeRect(0, 0, 1200, 800), readyAfterTicks: waiting ? 24 : 0);
+                PlayerPage.DisableAtTick = 4;
+                await page.ReturnToBrowseBeforeStopAsync();
+                await page.ExitFade;
+                Require(PlayerPage.Ticks == 4, $"关闭后继续等待到第 {PlayerPage.Ticks} 拍");
+                Require(VideoFrameOverlay.Disposals == 1 && page.Left && page.FramesWaited == 2, "退出交接未完成");
+                Require(VideoFrameOverlay.Receipts[^1].Alpha > 0, "关掉后仍在补画淡出");
+                Require((VideoFrameOverlay.FirstFadeWaits == -1) == waiting, "应只在浏览页已就绪时看见中间帧");
+            });
+        }
+
+        Console.WriteLine($"共 10 项，通过 {10 - failures}，失败 {failures}，跳过 0；原样生产方法，未运行 DWM/WinUI/播放。");
         return failures == 0 ? 0 : 1;
     }
 

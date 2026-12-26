@@ -64,7 +64,7 @@ internal static partial class ShellSelfCheck
     /// 窗口在客户区某一点上答什么。逻辑像素进、命中码出，缩放和客户区原点都在里面算掉：<c>WM_NCHITTEST</c>
     /// 收的是屏幕坐标，而这份自检里问的每个点都是从外壳量出来的。
     /// </summary>
-    private static int HitAt(HostWindow window, double x, double y)
+    internal static int HitAt(HostWindow window, double x, double y)
     {
         var dpi = Native.GetDpiForWindow(window.Handle);
         if (dpi == 0) dpi = 96;
@@ -101,7 +101,7 @@ internal static partial class ShellSelfCheck
     /// 这条检查照样问得准。
     /// </para>
     /// </summary>
-    private static (bool Ok, string Detail) SystemButtons(HostWindow window)
+    internal static (bool Ok, string Detail) SystemButtons(HostWindow window)
     {
         var (barHeight, inset) = window.TitleBarMetrics;
         if (inset <= 0) return (false, "框架没有报出右侧留白 —— 浏览态本该有三颗系统按钮");

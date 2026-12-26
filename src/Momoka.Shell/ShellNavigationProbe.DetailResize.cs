@@ -8,7 +8,19 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    /// <summary>连续改变真实窗口尺寸，跨过紧凑断点和背景裁切线；只使用匿名假传输。</summary>
+    // 用与播放器拖边探针相同的系统消息包住实窗缩放。中断或断言失败也要成对退出。
+    private IDisposable BeginProbeResize()
+    {
+        var handle = _window!.Handle;
+        Interop.Native.SendMessage(handle, Interop.Native.WmEnterSizeMove, IntPtr.Zero, IntPtr.Zero);
+        return new ProbePageScope(() =>
+        {
+            if (_window.Handle == handle)
+                Interop.Native.SendMessage(handle, Interop.Native.WmExitSizeMove, IntPtr.Zero, IntPtr.Zero);
+        });
+    }
+
+    /// <summary>连续改变真实窗口尺寸，跨过商店宽窄断点和背景裁切线；只使用匿名假传输。</summary>
     private async Task DetailResizeAsync()
     {
         var total = Stopwatch.StartNew();
@@ -73,7 +85,7 @@ internal sealed partial class ShellNavigationProbe
                     if (artwork != "none") await UntilAsync(() => page.ViewModel.HeroImage is not null);
                     if (artwork == "poster") await UntilAsync(() => page.ViewModel.StillImage is not null);
                     await LayoutAsync(page);
-                    var compactSeen = false;
+                    var narrowSeen = false;
                     var wideSeen = false;
                     var elapsed = Stopwatch.StartNew();
                     var windowTime = new Stopwatch();
@@ -81,75 +93,86 @@ internal sealed partial class ShellNavigationProbe
                     var queueTime = new Stopwatch();
                     var layoutWaits = 0;
                     var measured = 0;
-                    for (var round = 0; round < 2; round++)
+                    using (BeginProbeResize())
                     {
-                        for (var step = 0; step <= 64; step++)
+                        for (var round = 0; round < 2; round++)
                         {
-                            var width = round == 0 ? 760 + step * 9 : 1336 - step * 9;
-                            var height = round == 0 ? 760 + step * 2 : 888 - step * 2;
-                            // 前台切换时改窗消息可能晚到，反向第一步则可能没有新的布局事件。
-                            // 每步都量客户区和页面，不用排队次数代替到位检查。
-                            bool AtTarget()
+                            for (var step = 0; step <= 64; step++)
                             {
-                                var client = _window.ClientSize;
-                                var scale = _root.XamlRoot.RasterizationScale;
-                                return Math.Abs(client.Width / scale - width) < 1 && Math.Abs(client.Height / scale - height) < 1
-                                    && Math.Abs(page.ViewModel.PageWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1;
-                            }
-                            var started = Environment.TickCount64;
-                            for (var attempt = 0; attempt < 3 && Environment.TickCount64 - started < 3000; attempt++)
-                            {
-                                // 岛随客户区重排，无需把上个尺寸的旧像素逐次复制到新窗口。
-                                windowTime.Start();
-                                ResizeProbeClient(width, height, discardOldPixels: true);
-                                windowTime.Stop();
-                                layoutTime.Start();
-                                if (!AtTarget()) _window.SynchronizeContentLayout();
-                                layoutTime.Stop();
-                                // 岛的尺寸通知有时晚于同步排版。只等到本步的布局完成，避免每步再等一个定时器。
-                                if (!AtTarget())
+                                var width = round == 0 ? 760 + step * 9 : 1336 - step * 9;
+                                var height = round == 0 ? 760 + step * 2 : 888 - step * 2;
+                                // 前台切换时改窗消息可能晚到，反向第一步则可能没有新的布局事件。
+                                // 每步都量客户区和页面，不用排队次数代替到位检查。
+                                bool AtTarget()
                                 {
-                                    var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                                    void OnLayout(object? sender, object args)
+                                    var client = _window.ClientSize;
+                                    var scale = _root.XamlRoot.RasterizationScale;
+                                    return Math.Abs(client.Width / scale - width) < 1 && Math.Abs(client.Height / scale - height) < 1
+                                        && Math.Abs(page.ViewModel.PageWidth - width) < 1 && Math.Abs(_root.ActualHeight - height) < 1;
+                                }
+                                var started = Environment.TickCount64;
+                                for (var attempt = 0; attempt < 3 && Environment.TickCount64 - started < 3000; attempt++)
+                                {
+                                    // 岛随客户区重排，无需把上个尺寸的旧像素逐次复制到新窗口。
+                                    windowTime.Start();
+                                    ResizeProbeClient(width, height, discardOldPixels: true);
+                                    windowTime.Stop();
+                                    layoutTime.Start();
+                                    if (!AtTarget()) _window.SynchronizeContentLayout();
+                                    layoutTime.Stop();
+                                    // 岛的尺寸通知有时晚于同步排版。只等到本步的布局完成，避免每步再等一个定时器。
+                                    if (!AtTarget())
                                     {
-                                        if (AtTarget()) ready.TrySetResult();
+                                        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                                        void OnLayout(object? sender, object args)
+                                        {
+                                            if (AtTarget()) ready.TrySetResult();
+                                        }
+                                        page.LayoutUpdated += OnLayout;
+                                        try
+                                        {
+                                            layoutTime.Start();
+                                            page.UpdateLayout();
+                                            layoutTime.Stop();
+                                            if (AtTarget()) break;
+                                            var remaining = (attempt + 1) * 1000 - (Environment.TickCount64 - started);
+                                            if (remaining <= 0) continue;
+                                            layoutWaits++;
+                                            queueTime.Start();
+                                            try { await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(remaining)); }
+                                            catch (TimeoutException) { /* 按原三秒总限重试，最后用实际尺寸判定。 */ }
+                                            finally { queueTime.Stop(); }
+                                        }
+                                        finally { page.LayoutUpdated -= OnLayout; }
                                     }
-                                    page.LayoutUpdated += OnLayout;
-                                    try
+                                    // 连续同步完成时也定期处理队列。端点在下面另外等两帧。
+                                    else if (step % 4 == 0 && step is not (0 or 64))
                                     {
-                                        layoutTime.Start();
-                                        page.UpdateLayout();
-                                        layoutTime.Stop();
-                                        if (AtTarget()) break;
-                                        var remaining = (attempt + 1) * 1000 - (Environment.TickCount64 - started);
-                                        if (remaining <= 0) continue;
-                                        layoutWaits++;
                                         queueTime.Start();
-                                        try { await ready.Task.WaitAsync(TimeSpan.FromMilliseconds(remaining)); }
-                                        catch (TimeoutException) { /* 按原三秒总限重试，最后用实际尺寸判定。 */ }
-                                        finally { queueTime.Stop(); }
+                                        await Task.Yield();
+                                        queueTime.Stop();
                                     }
-                                    finally { page.LayoutUpdated -= OnLayout; }
+                                    if (AtTarget()) break;
                                 }
-                                // 连续同步完成时也定期处理队列。端点在下面另外等两帧。
-                                else if (step % 4 == 0 && step is not (0 or 64))
-                                {
-                                    queueTime.Start();
-                                    await Task.Yield();
-                                    queueTime.Stop();
-                                }
-                                if (AtTarget()) break;
+                                Require(AtTarget() && Environment.TickCount64 - started < 3000,
+                                    $"{item.Type} {artwork} 未按时排到 {width}×{height}，客户区 {_window.ClientSize}，页面 {page.ViewModel.PageWidth}×{_root.ActualHeight}，已用 {Environment.TickCount64 - started} ms");
+                                measured++;
+                                if (step is 0 or 64) await WaitForDiagnosticsFrameAsync();
+                                var view = page.ViewModel;
+                                var inset = DetailHero.StorePageInset(view.PageWidth) + view.ContentGutterWidth;
+                                var actual = Get<Grid>(page, "HeroContent").Margin;
+                                Require(view.StoreMode && !view.IsCompact && view.HeroCardShown
+                                    && Math.Abs(actual.Left - inset) < 1 && Math.Abs(actual.Right - inset) < 1,
+                                    $"{item.Type}/{artwork} 连续缩放 {width} 时卡面或留白没有跟上，{actual.Left:0.#}/{actual.Right:0.#}，应为 {inset:0.#}");
+                                narrowSeen |= view.PageWidth < DetailHero.StoreWideFloor;
+                                wideSeen |= view.PageWidth >= DetailHero.StoreWideFloor;
                             }
-                            Require(AtTarget() && Environment.TickCount64 - started < 3000,
-                                $"{item.Type} {artwork} 未按时排到 {width}×{height}，客户区 {_window.ClientSize}，页面 {page.ViewModel.PageWidth}×{_root.ActualHeight}，已用 {Environment.TickCount64 - started} ms");
-                            measured++;
-                            if (step is 0 or 64) await WaitForDiagnosticsFrameAsync();
-                            compactSeen |= page.ViewModel.IsCompact;
-                            wideSeen |= !page.ViewModel.IsCompact;
                         }
                     }
                     elapsed.Stop();
-                    Require(measured == 130 && compactSeen && wideSeen, $"{item.Type} {artwork} 连续缩放没有真正跨过宽窄断点");
+                    var buttons = ShellSelfCheck.SystemButtons(_window);
+                    Require(buttons.Ok, $"{item.Type}/{artwork} 松手后 {buttons.Detail}");
+                    Require(measured == 130 && narrowSeen && wideSeen, $"{item.Type} {artwork} 连续缩放没有真正跨过宽窄断点");
                     await ResizeResponsiveAsync(page, 1280, 900);
                     await LayoutAsync(page);
                     var settledChanges = changes;
@@ -175,7 +198,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(tail.ActualWidth - page.ViewModel.PageWidth) < 1,
                         $"{artwork} 缩放后尾部宽度没有跟上视口");
                     readings.Add($"{item.Type} {artwork}: {measured} 次窗口缩放后布局完成，缩放用时 {elapsed.ElapsedMilliseconds} ms，尾部内容更新 {changes} 次，"
-                        + $"改窗 {windowTime.ElapsedMilliseconds}、同步布局 {layoutTime.ElapsedMilliseconds}、让出队列 {queueTime.ElapsedMilliseconds} 毫秒，等布局通知 {layoutWaits} 次");
+                        + $"改窗 {windowTime.ElapsedMilliseconds}、同步布局 {layoutTime.ElapsedMilliseconds}、让出队列 {queueTime.ElapsedMilliseconds} 毫秒，等布局通知 {layoutWaits} 次；{buttons.Detail}");
                     File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-resize.txt"), readings);
                     if (artwork == "poster") await SaveProbeScreenAsync($"detail-resize-{item.Type}-1280.png");
                 }

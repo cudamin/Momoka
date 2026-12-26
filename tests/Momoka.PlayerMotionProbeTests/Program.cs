@@ -33,6 +33,7 @@ internal static class Program
             [
                 ("R18 可见本进程覆盖层实际矩形一致才记录一致", () => OverlayAsync("match")),
                 ("R18 只在原客户区出现过的覆盖层不算已改铺", () => OverlayAsync("before-only")),
+                ("R18 黄蓝边缘抖动单独记录，两条纯色区分别判定", () => OverlayAsync("bars")),
                 ("R18 整屏越界矩形被记录为不符", () => OverlayAsync("mismatch")),
                 ("R18 零采样不计为通过", () => OverlayAsync("missing")),
                 ("R18 外进程同类窗口不算证据", () => OverlayAsync("foreign")),
@@ -89,6 +90,8 @@ internal static class Program
             ? new NativeRect { Right = 1920, Bottom = 1080 }
             : mode == "before-only" ? before : fade;
         Native.Luma = 120;
+        Native.ColorBars = mode == "bars";
+        Native.SampledColumns.Clear();
         VideoFrameOverlay.Bounds = before;
         var window = new HostWindow();
         var page = new PlayerPage(window) { ExitFade = Task.Delay(280) };
@@ -116,7 +119,12 @@ internal static class Program
         }
         finally { Native.OverlayVisible = false; }
         var text = evidence.Text + "\n" + string.Join("\n", report);
-        if (mode is "match" or "stop-error")
+        if (mode == "bars")
+        {
+            Check(Native.SampledColumns.SetEquals([333, 400, 466]), "需要同时取样黄区、两色交界和蓝区");
+            Check(evidence.Distinct == 1 && text.Contains("交界", StringComparison.Ordinal), "边缘取样不应误报全屏淡出：" + text);
+        }
+        else if (mode is "match" or "stop-error")
         {
             Check(evidence.Seen && evidence.Matched, "实际可见窗口矩形未被认成「改铺前后两个」：" + text);
             Check(text.Contains("改铺后", StringComparison.Ordinal), "证据没有写出改铺后的矩形：" + text);
@@ -147,6 +155,10 @@ internal static class Program
             "R18 必须等退场淡出走完再收尾，否则采不到后半段");
         Check(source.Contains("Native.NextWindow(IntPtr.Zero, after, \"MomokaVideoFrame\", null)", StringComparison.Ordinal),
             "R18 必须枚举真实覆盖层窗口");
+        Check(source.Contains("handoff.DistinctLuma <= 2 && handoff.BlueLevels <= 2", StringComparison.Ordinal)
+            && source.Contains("handoff.DistinctLuma >= 4 && handoff.BlueLevels >= 4", StringComparison.Ordinal)
+            && source.Contains("handoff.Failure is null && handoff.Complete", StringComparison.Ordinal),
+            "两条色带必须独立达标，读不到像素不能通过");
         Check(source.Contains("exit-fade-screen.png", StringComparison.Ordinal),
             "R18 窗口化退场必须留一张淡出中的实屏");
     }

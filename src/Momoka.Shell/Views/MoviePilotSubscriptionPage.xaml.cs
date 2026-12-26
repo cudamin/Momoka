@@ -37,10 +37,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     private MoviePilotSubscriptionRequest? _request;
     private CancellationTokenSource? _pageLifetime;
     private bool _appearanceObserved;
-    private SurfaceMotion? _detailMotion;
     private ImageArrivalFade? _posterArrival;
-
-    private SurfaceMotion DetailMotion => _detailMotion ??= new SurfaceMotion(DetailScroll);
 
     /// <summary>
     /// 封面到图淡入以当前请求为内容身份：订阅状态刷新会重读详情、解出一张新位图，同一条目只当清晰度替换落定；
@@ -92,6 +89,16 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         WatchTrailerPreferences();
         WatchShowcaseTheme();
         WatchAppearance();
+        DetailErrorState.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+        {
+            // 说明图文与重试热区分开，刷新立刻收回旧时钟。切换主题和窗口尺寸无需重新入场。
+            StopErrorMotion();
+            if (DetailErrorState.Visibility != Visibility.Visible || !IsLoaded || _request is null
+                || !HomeMotion.AnimationsEnabled) return;
+            // 第一次从折叠展开时，ScrollViewer 模板可能还没有把说明图文接入可视树。
+            if (DetailErrorCopy.IsLoaded) ShowErrorCopy();
+            else DetailErrorCopy.Loaded += OnErrorCopyLoaded;
+        });
         ViewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(MoviePilotSubscriptionsViewModel.SelectedIdentity)
@@ -354,10 +361,23 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         };
         Unloaded += (_, _) =>
         {
-            _appearanceObserved = false;
-            _appearanceSystemTimer?.Stop();
-            ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
+            StopMaterialWatch();
+            StopErrorMotion();
         };
+    }
+
+    private void OnErrorCopyLoaded(object sender, RoutedEventArgs args)
+    {
+        DetailErrorCopy.Loaded -= OnErrorCopyLoaded;
+        if (DetailErrorState.Visibility == Visibility.Visible && _request is not null) ShowErrorCopy();
+    }
+
+    private void ShowErrorCopy() => HomeMotion.RevealSection(DetailErrorCopy, 160, 8);
+
+    private void StopErrorMotion()
+    {
+        DetailErrorCopy.Loaded -= OnErrorCopyLoaded;
+        HomeMotion.Stop(DetailErrorCopy);
     }
 
     private void OnAppearanceChanged(UiSettings ui)
@@ -649,13 +669,10 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         _request?.SetTitleStrip?.Invoke(TitleStrip.Plain);
         _pageLifetime?.Cancel(); _pageLifetime?.Dispose(); _pageLifetime = null;
         ThemeHost.Changed -= OnShowcaseThemeChanged;
-        _appearanceObserved = false;
+        StopMaterialWatch();
         _bodyLayoutWidth = double.NaN;
-        _appearanceSystemTimer?.Stop();
-        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         MediaViewModel.PropertyChanged -= OnShowcaseChanged;
-        // 离页不播淡出：停掉进出动画并立即落定。
-        _detailMotion?.Settle();
+        StopErrorMotion();
         SearchSitePicker.ClosePopup();
         SearchSites.Cancel();
         _request = null; ViewModel.Cancel(); MediaViewModel.Cancel();

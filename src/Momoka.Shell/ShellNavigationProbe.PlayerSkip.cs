@@ -40,6 +40,7 @@ internal sealed partial class ShellNavigationProbe
         var opening = new SkipSection(SkipSectionKind.Opening, 30, 120, "片头");
         var ending = new SkipSection(SkipSectionKind.Ending, 1400, 1500, "片尾");
         var report = new List<string>();
+        var savedMotion = HomeMotion.PreferenceEnabled;
         try
         {
             // 前一条播放用例可能留下窄窗口；通用 OSD 间距检查按足够容纳长标题的窗口档执行。
@@ -123,11 +124,13 @@ internal sealed partial class ShellNavigationProbe
 
             vm.Title = "跳过按钮 · 离线验证";
             vm.Subtitle = "仅图标和标题 · 没有提示文字或倒计时";
+            await CheckSkipMotionAsync();
             foreach (var (width, height, section) in new[] { (1100, 680, opening), (760, 500, ending) })
             {
                 ResizeProbeClient(width, height);
                 page.ShowChromeForShot(null);
                 Arm(section);
+                await UntilAsync(() => VisibilityReveal.CurrentBoard(button) is null);
                 await SettlePictureAsync();
                 CheckLayout(fullscreen: false);
                 await SaveSkipShotAsync($"player-skip-{width}");
@@ -208,6 +211,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            HomeMotion.ApplyPreference(savedMotion);
             _window!.Fullscreen = false;
             if (_window.IsMaximized) _window.ToggleMaximize();
             Field(playback, "_current", null);
@@ -217,6 +221,52 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.ReleaseVideoSurface();
             await vm.ShutdownAsync();
+        }
+
+        async Task CheckSkipMotionAsync()
+        {
+            HomeMotion.ApplyPreference(true);
+            await SettlePictureAsync();
+            Arm(opening);
+            Require(button.Visibility == Visibility.Visible && button.IsEnabled && button.IsHitTestVisible,
+                "跳过动作在入场前就应可用");
+            var board = VisibilityReveal.CurrentBoard(button);
+            if (HomeMotion.AnimationsEnabled)
+            {
+                if (board is null) throw new InvalidOperationException("跳过提示没有入场");
+                board.Pause();
+                foreach (var ms in new[] { 0, 54, 115 })
+                {
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                    await SettlePictureAsync();
+                    Require(button.Opacity is >= 0.65 and < 1 && button.IsHitTestVisible && vm.SkipOffered,
+                        $"跳过提示 {ms}ms 不可用或没有中间帧 {button.Opacity:F3}");
+                    CheckLayout(false);
+                    var shift = ((Microsoft.UI.Xaml.Media.TranslateTransform)row.RenderTransform).X;
+                    Require(shift is >= -6 and < 0 && (ms != 0 || Math.Abs(shift + 6) < 0.01),
+                        $"跳过提示的图文位移不符：{ms}ms，{shift:F2}");
+                    report.Add($"跳过 {ms}ms，亮度 {button.Opacity:F3}，图文位移 {shift:F2}，按钮底边 {Bounds(button).Bottom:F2}，控制行顶 {Bounds(Get<Grid>(page, "TransportRow")).Top:F2}");
+                    await SaveProbeScreenAsync($"player-skip-{ms:000}-screen.png");
+                }
+            }
+            HomeMotion.ApplyPreference(false);
+            Require(VisibilityReveal.CurrentBoard(button) is null && button.Opacity == 1 && vm.SkipOffered
+                && row.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform { X: not 0 },
+                "中途关动画后跳过按钮未落定");
+            await SettlePictureAsync();
+            CheckLayout(false);
+            await SaveProbeScreenAsync("player-skip-disabled-screen.png");
+            ((IWin32KeySink)page).Handle((int)VirtualKey.Delete, extended: true);
+            Require(!vm.SkipOffered && button.Visibility == Visibility.Collapsed, "关闭动画后取消失败");
+            await SettlePictureAsync();
+            HomeMotion.ApplyPreference(true);
+            Arm(opening);
+            var invoke = new ButtonAutomationPeer(button);
+            ((IInvokeProvider)invoke.GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => !vm.SkipOffered && VisibilityReveal.CurrentBoard(button) is null);
+            Require(handle.Commands.Count(command => command == "seek|120|absolute+exact") == 1
+                && button.Visibility == Visibility.Collapsed, "跳过入场中点击未执行一次或复活");
+            await SettlePictureAsync();
         }
 
         async Task SettlePictureAsync()

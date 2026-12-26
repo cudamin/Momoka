@@ -144,6 +144,11 @@ public sealed partial class EpisodeRow : UserControl
         row._focus.CancelRemoval();
         row.StopPlayMotion();
         if (row._hovered) row._watch.Leave();
+        if (!row._live && PreviewScrollWatch.IsConnected(row))
+        {
+            row._live = true;
+            row._focus.Attach();
+        }
 
         // The card being replaced is still in its page's list and would otherwise keep its bitmap.
         // keepWaiting: false —— 同 PosterCard.OnCardChanged：这一句是「它失去容器了」，但放手的是不是持有者，
@@ -175,12 +180,12 @@ public sealed partial class EpisodeRow : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        // 同 PosterCard.OnUnloaded：这一声会对着还在树上的行喊出来，XamlRoot 现问一遍才算数。
-        _live = XamlRoot is not null;
+        // 同 PosterCard.OnUnloaded，断开的行停掉箭头和焦点，图片仍按原来的所有权释放。
+        _live = PreviewScrollWatch.IsConnected(this);
         if (_live) return;
 
         StopPlayMotion();
-        Card?.ReleasePoster(this);
+        if (XamlRoot is null) Card?.ReleasePoster(this);
 
         // A recycled container must not come back with the button already up: the pointer that revealed
         // it is nowhere near wherever this container is reused.

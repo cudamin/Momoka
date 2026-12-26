@@ -201,6 +201,7 @@
                         </ListView.ItemTemplate>
                     </ListView>
                     <StackPanel Grid.Row="2" Margin="20" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        local:VisibilityReveal.IsEnabled="True"
                         Visibility="{x:Bind ViewModel.EmptyLogsVisibility, Mode=OneWay}">
                         <FontIcon Glyph="&#xE9D9;" FontSize="28" Foreground="{ThemeResource EgAccentBrush}" />
                         <TextBlock x:Uid="DiagnosticsPage_TextBlock21" Style="{StaticResource EgCaptionStyle}"

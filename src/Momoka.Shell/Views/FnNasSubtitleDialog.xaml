@@ -39,7 +39,8 @@
                 <TextBlock x:Uid="FnNasSubtitleDialog_Localization1" Text="服务器外部字幕" Style="{StaticResource EgSubheadStyle}" VerticalAlignment="Center" />
                 <Button x:Uid="FnNasSubtitleDialog_RefreshTracksButton" x:Name="RefreshTracksButton" Grid.Column="1" Content="刷新列表" Click="OnRefreshTracks" />
             </Grid>
-            <TextBlock x:Uid="FnNasSubtitleDialog_NoTracks" x:Name="NoTracks" Text="这个版本还没有外部字幕。" Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" />
+            <TextBlock x:Uid="FnNasSubtitleDialog_NoTracks" x:Name="NoTracks" Text="这个版本还没有外部字幕。" Style="{StaticResource EgDataStyle}" TextWrapping="Wrap"
+                views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
             <ItemsControl x:Name="Tracks">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="views:FnNasSubtitleRow">
@@ -60,7 +61,8 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border x:Name="DeleteConfirmation" Visibility="Collapsed" BorderBrush="{ThemeResource EgBorderBrush}"
+            <Border x:Name="DeleteConfirmation"
+                views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" BorderBrush="{ThemeResource EgBorderBrush}"
                 BorderThickness="1" Padding="12">
                 <StackPanel Spacing="8">
                     <TextBlock x:Uid="FnNasSubtitleDialog_Localization2" Text="删除服务器字幕文件？" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
@@ -78,6 +80,7 @@
                     <Button x:Uid="FnNasSubtitleDialog_SearchButton" x:Name="SearchButton" Content="搜索字幕" Click="OnSearch"
                         CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgPrimaryButtonStyle}" HorizontalAlignment="Stretch" />
                     <TextBlock x:Uid="FnNasSubtitleDialog_NoSearchResults" x:Name="NoSearchResults" Text="没有找到字幕，请更换语言后重试。"
+                        views:VisibilityReveal.IsEnabled="True"
                         Visibility="Collapsed" Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" />
                     <ItemsControl x:Name="Results">
                         <ItemsControl.ItemTemplate>
@@ -103,7 +106,7 @@
                 <Button x:Uid="FnNasSubtitleDialog_UploadButton" x:Name="UploadButton" Content="上传本地字幕…" Click="OnUpload" HorizontalAlignment="Stretch" />
                 <TextBlock x:Uid="FnNasSubtitleDialog_Localization4" Text="支持 SRT、SUB、SSA、ASS、VTT、SUP；文件不超过 32 MiB。"
                     Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" />
-                <StackPanel x:Name="ServerFileArea" Spacing="8" Visibility="Collapsed">
+                <StackPanel x:Name="ServerFileArea" Spacing="8" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed">
                     <Border Style="{StaticResource EgRuleStyle}" />
                     <TextBlock x:Uid="FnNasSubtitleDialog_Localization5" Text="指定服务器文件" Style="{StaticResource EgSubheadStyle}" />
                     <TextBox x:Uid="FnNasSubtitleDialog_ServerPathBox" x:Name="ServerPathBox" Header="服务器字幕完整路径" PlaceholderText="/media/movie.zh.srt"
@@ -116,7 +119,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <ProgressRing x:Name="Busy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Name="Busy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" Grid.Column="1" Style="{StaticResource EgDataStyle}"
                     TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" />
             </Grid>

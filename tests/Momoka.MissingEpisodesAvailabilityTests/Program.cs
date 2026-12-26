@@ -27,6 +27,90 @@ internal static class Program
             return Task.CompletedTask;
         });
         foreach (var anime in new[] { false, true }) Register(anime);
+        Case("遗漏集到图前切换特别篇只请求一次，结果只涂在当前行，切回不重解", async () =>
+        {
+            var pending = new TaskCompletionSource<byte[]?>();
+            var calls = 0;
+            var owner = new EmbyItem { Id = "anonymous", Type = EmbyItemType.Series, ImageTags = new() { ["Primary"] = "preview" } };
+            var episode = new EmbyItem { Id = "regular", Type = EmbyItemType.Episode, ParentIndexNumber = 1 };
+            var special = new EmbyItem { Id = "special", Type = EmbyItemType.Episode, ParentIndexNumber = 0 };
+            Momoka.Shell.Media.PosterLoader.Decodes = 0;
+            var dialog = new MissingEpisodesDialog(owner, [episode, special], (_, _) => { calls++; return pending.Task; });
+            var original = dialog.Rows.Single();
+            dialog.SetFilters(true, false);
+            Check.Equal(2, dialog.Rows.Count, "both rows visible");
+            pending.SetResult([41, 7]);
+            await Task.Yield();
+            Check.Equal(1, calls, "same still requested again during filtering");
+            Check.True(dialog.Rows.All(row => row.Poster is not null), "new rows receive shared still");
+            Check.True(original.Poster is null, "removed row must not receive late data");
+            var picture = dialog.Rows[0].Poster;
+            dialog.SetFilters(false, false);
+            Check.True(ReferenceEquals(picture, dialog.Rows.Single().Poster), "cached still not restored");
+            Check.Equal(1, Momoka.Shell.Media.PosterLoader.Decodes, "shared still decoded twice");
+            dialog.DeliverClosed();
+        });
+        Case("遗漏集关闭立即撤销加载，迟到的回包不能解码或改写已退出的行", async () =>
+        {
+            var pending = new TaskCompletionSource<byte[]?>();
+            CancellationToken token = default;
+            var owner = new EmbyItem { Id = "anonymous", ImageTags = new() { ["Primary"] = "preview" } };
+            var episode = new EmbyItem { Id = "virtual", Type = EmbyItemType.Episode, ParentIndexNumber = 1 };
+            Momoka.Shell.Media.PosterLoader.Decodes = 0;
+            var dialog = new MissingEpisodesDialog(owner, [episode], (_, cancel) => { token = cancel; return pending.Task; });
+            var row = dialog.Rows.Single();
+            dialog.DeliverClosed();
+            pending.SetResult([41, 7]);
+            await Task.Yield();
+            Check.True(token.IsCancellationRequested, "closing should cancel pending thumbnail request");
+            Check.True(row.Poster is null, "departed row updated");
+            Check.Equal(0, Momoka.Shell.Media.PosterLoader.Decodes, "departed dialog started decoding");
+        });
+        Case("遗漏集筛选移除未发出的请求，保留串行，失败的图可在下一轮重试", async () =>
+        {
+            var pending = new TaskCompletionSource<byte[]?>();
+            var requests = new List<string>();
+            var owner = new EmbyItem { Id = "anonymous", Type = EmbyItemType.Series };
+            EmbyItem Episode(string id, int season) => new()
+            {
+                Id = id,
+                Type = EmbyItemType.Episode,
+                ParentIndexNumber = season,
+                ImageTags = new() { ["Primary"] = id }
+            };
+            var dialog = new MissingEpisodesDialog(owner, [Episode("first", 1), Episode("hidden", 0)], (art, _) =>
+            {
+                requests.Add(art.ItemId);
+                return requests.Count == 1 ? pending.Task : Task.FromResult<byte[]?>([41, 7]);
+            });
+            dialog.SetFilters(true, true);
+            dialog.SetFilters(false, false);
+            Check.Equal(1, requests.Count, "multiple concurrent loads");
+            pending.SetException(new TimeoutException("fixture"));
+            await Task.Yield();
+            Check.True(dialog.Rows.Single().Poster is null && requests.Count == 1, "stale filter requested hidden art");
+            dialog.SetFilters(true, false);
+            Check.True(requests.SequenceEqual(new[] { "first", "first", "hidden" }), "missing retry or stale work");
+            Check.True(dialog.Rows.All(row => row.Poster is not null), "retry left a blank thumbnail");
+            dialog.DeliverClosed();
+        });
+        Case("遗漏集在解码期间关闭不再回填", async () =>
+        {
+            var decode = new TaskCompletionSource<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>();
+            Momoka.Shell.Media.PosterLoader.Pending = decode.Task;
+            try
+            {
+                var owner = new EmbyItem { Id = "show", ImageTags = new() { ["Primary"] = "fixture" } };
+                var episode = new EmbyItem { Id = "regular", Type = EmbyItemType.Episode, ParentIndexNumber = 1 };
+                var dialog = new MissingEpisodesDialog(owner, [episode], (_, _) => Task.FromResult<byte[]?>([41, 7]));
+                var row = dialog.Rows.Single();
+                dialog.DeliverClosed();
+                decode.SetResult(new());
+                await Task.Yield();
+                Check.True(row.Poster is null, "decode finished on departed row");
+            }
+            finally { Momoka.Shell.Media.PosterLoader.Pending = null; }
+        });
         Case("R09-006 关闭AniBT时单集动画分类不能复活入口，打开后关闭立即收表", async () =>
         {
             await using var f = new MissingEpisodesFixture(anime: true);

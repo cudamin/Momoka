@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using Microsoft.UI.Dispatching;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
@@ -13,7 +12,7 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 {
-    private readonly DispatcherQueueTimer _ratingDebounce;
+    private readonly ViewDebounce _ratingDebounce;
     private bool _syncing;
 
     internal MoviePilotPopularViewModel ViewModel { get; } = new();
@@ -23,12 +22,30 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
         InitializeComponent();
 
         // 滑块按住拖时会走过每一个整步；等手停下再发请求，和网页端一次选定的手感一致。
-        _ratingDebounce = DispatcherQueue.CreateTimer();
-        _ratingDebounce.Interval = TimeSpan.FromMilliseconds(350);
-        _ratingDebounce.IsRepeating = false;
-        _ratingDebounce.Tick += (_, _) => ViewModel.SetMinRating(RatingSlider.Value);
+        _ratingDebounce = new(DispatcherQueue, TimeSpan.FromMilliseconds(350), ApplyRating);
+        Unloaded += (_, _) => _ratingDebounce.Stop();
+        Loaded += (_, _) =>
+        {
+            if (RatingSlider.Value != ViewModel.MinRating) _ratingDebounce.Restart();
+        };
         ViewModel.Items.CollectionChanged += OnItemsChanged;
     }
+
+    internal void Deactivate()
+    {
+        // 先退出查询，再记住手指离开滑块时的值。返回时只需按新值拉一次第一页。
+        ViewModel.Deactivate();
+        _ratingDebounce.Stop();
+        ApplyRating();
+    }
+
+    internal void Release()
+    {
+        _ratingDebounce.Stop();
+        ViewModel.Release();
+    }
+
+    private void ApplyRating() => ViewModel.SetMinRating(RatingSlider.Value);
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs args) => ApplyWallMetrics(args.NewSize.Width);
 
@@ -112,9 +129,7 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
 
     private void OnRatingChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (_syncing) return;
-        _ratingDebounce.Stop();
-        _ratingDebounce.Start();
+        if (!_syncing && IsLoaded) _ratingDebounce.Restart();
     }
 
     private void OnOpenCard(object sender, RoutedEventArgs e)

@@ -111,7 +111,7 @@ internal sealed partial class ShellNavigationProbe
             phase = "海报转列表";
             await OpenSettingsAsync();
             var panel = page.SettingsPane;
-            panel.SetView(LibraryView.List);
+            SwitchFromCombo(LibraryView.List);
             if (HomeMotion.AnimationsEnabled)
                 await SampleLibraryMotionAsync("整墙切换", wall, () => wall.Opacity);
             await CloseSettingsAsync();
@@ -120,9 +120,9 @@ internal sealed partial class ShellNavigationProbe
 
             phase = "列表快速往返";
             await OpenSettingsAsync();
-            panel.SetView(LibraryView.Poster);
-            panel.SetView(LibraryView.List);
-            panel.SetView(LibraryView.Poster);
+            SwitchFromCombo(LibraryView.Poster);
+            SwitchFromCombo(LibraryView.List);
+            SwitchFromCombo(LibraryView.Poster);
             await CloseSettingsAsync();
             CheckReading(phase, LibraryView.Poster);
             await SaveProbeScreenAsync("library-switch-poster-screen.png");
@@ -132,7 +132,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var next in new[] { LibraryView.List, LibraryView.Poster, LibraryView.List, LibraryView.Poster })
             {
                 await OpenSettingsAsync();
-                panel.SetView(next);
+                SwitchFromCombo(next);
                 Require(HomeMotion.CurrentBoard(wall) is null && wall.Opacity == 1 && wall.IsHitTestVisible,
                     "关闭动画后仍启动整墙入场或遮挡输入");
                 await CloseSettingsAsync();
@@ -145,7 +145,7 @@ internal sealed partial class ShellNavigationProbe
 
             phase = "主动移焦";
             await OpenSettingsAsync();
-            panel.SetView(LibraryView.List);
+            SwitchFromCombo(LibraryView.List);
             Invoke(page.SettingsScrim);
             await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
             var other = Get<Button>(page, "SortButton");
@@ -213,6 +213,22 @@ internal sealed partial class ShellNavigationProbe
             double Y(int index) => repeater.TryGetElement(index).TransformToVisual(scroll).TransformPoint(new()).Y;
             bool Visible(int index) => index >= 0 && repeater.TryGetElement(index) is FrameworkElement { IsLoaded: true, ActualHeight: > 0 } row
                 && Y(index) < scroll.ViewportHeight && Y(index) + row.ActualHeight > 0;
+
+            void SwitchFromCombo(LibraryView next)
+            {
+                var clearedWithFocus = 0;
+                void OnClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+                {
+                    if (args.Element is ItemContainer { FocusState: not FocusState.Unfocused }) clearedWithFocus++;
+                }
+                repeater.ElementClearing += OnClearing;
+                try { panel.SetView(next); }
+                finally { repeater.ElementClearing -= OnClearing; }
+                var keptFocus = ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), panel.ViewCombo);
+                scrollTrace.Add(new { phase, next = next.ToString(), clearedWithFocus, keptFocus });
+                Require(keptFocus && clearedWithFocus == 0,
+                    $"{phase}切到{next}时选择框失焦或焦点跳到回收行，带焦回收 {clearedWithFocus} 次");
+            }
 
             async Task OpenSettingsAsync()
             {

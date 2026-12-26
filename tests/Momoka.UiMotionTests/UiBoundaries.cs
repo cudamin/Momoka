@@ -157,9 +157,10 @@ namespace Microsoft.UI.Xaml
     public sealed record DependencyProperty(string Name, object? DefaultValue)
     {
         public static object UnsetValue { get; } = new();
+        internal PropertyChangedCallback? Changed { get; init; }
 
         public static DependencyProperty RegisterAttached(string name, Type propertyType, Type ownerType, PropertyMetadata metadata) =>
-            new(name, metadata.DefaultValue);
+            new(name, metadata.DefaultValue) { Changed = metadata.PropertyChangedCallback };
 
         public static DependencyProperty Register(string name, Type propertyType, Type ownerType, PropertyMetadata metadata) =>
             new(name, metadata.DefaultValue);
@@ -221,6 +222,7 @@ namespace Microsoft.UI.Xaml
         private void Notify(DependencyProperty property, object? before)
         {
             if (Equals(before, GetValue(property))) return;
+            property.Changed?.Invoke(this, new(before, GetValue(property)));
             foreach (var item in _callbacks.Values.ToArray())
                 if (item.Property == property) item.Callback(this, property);
         }

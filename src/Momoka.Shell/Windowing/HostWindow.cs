@@ -803,6 +803,7 @@ internal sealed partial class HostWindow : IDisposable
 
     internal event Action<bool>? InteractiveResizeChanged;
     private bool _interactiveResize;
+    private bool _titleBarRegionsPending;
 
     private void ChangeClientRect(Action change, bool suppressIntermediateFrames = false)
     {
@@ -2647,7 +2648,7 @@ internal sealed partial class HostWindow : IDisposable
 
     /// <summary>
     /// Declares which parts of the top strip belong to the window frame and which to the page, for whichever
-    /// of the two title bars is in force. Called at startup, on every resize, and on each transition.
+    /// of the two title bars is in force. A modal move/resize publishes its final partition on release.
     /// <para>
     /// Every one of the five region kinds is assigned on every pass, and 「nothing here」 is stated as a
     /// zero-area rectangle rather than by clearing the kind. That is not tidiness: taking a declaration back
@@ -2660,6 +2661,14 @@ internal sealed partial class HostWindow : IDisposable
     private void UpdateTitleBarRegions()
     {
         if (_nonClient is null || Handle == IntPtr.Zero) return;
+        // 系统拖边期间鼠标由窗口管理器捕获。岛和控件照常逐帧排版，保留最新的 _holes，
+        // 松手时再一次提交五组非客户区，避免每个 WM_SIZE 和随后的 XAML 布局都同步改一遍。
+        if (_interactiveResize)
+        {
+            _titleBarRegionsPending = true;
+            return;
+        }
+        _titleBarRegionsPending = false;
 
         Native.GetClientRect(Handle, out var client);
         var dpi = Native.GetDpiForWindow(Handle);
@@ -3168,7 +3177,12 @@ internal sealed partial class HostWindow : IDisposable
                 if (_interactiveResize)
                 {
                     _interactiveResize = false;
-                    InteractiveResizeChanged?.Invoke(false);
+                    // 在播放器的收尾逻辑之前恢复命中，即使窗口正在销毁也必须通知它结束拖边。
+                    try
+                    {
+                        if (_titleBarRegionsPending) UpdateTitleBarRegions();
+                    }
+                    finally { InteractiveResizeChanged?.Invoke(false); }
                 }
                 RememberPlacement();
                 GeometryChanged?.Invoke();

@@ -47,6 +47,7 @@ public sealed partial class PlayerPage
     internal static int ReadyCeiling => ExitReadyWaitMilliseconds;
 
     internal static bool AnimationsOn => _animations;
+    internal static int DisableAtTick { get; set; }
 
     internal static string LastFadeLog { get; private set; } = "";
 
@@ -57,6 +58,7 @@ public sealed partial class PlayerPage
         _readyAfter = readyAfterTicks;
         _interruptAfter = interruptAfter;
         _animations = animations;
+        DisableAtTick = 0;
         LastFadeLog = "";
     }
 
@@ -72,6 +74,7 @@ public sealed partial class PlayerPage
     private Task WaitExitTickAsync()
     {
         _waitTicks++;
+        if (_waitTicks == DisableAtTick) _animations = false;
         _clock += PoseTickMilliseconds;
         if (_interruptAfter > 0 && _waitTicks == _interruptAfter) _presentationGeneration++;
         return Task.CompletedTask;

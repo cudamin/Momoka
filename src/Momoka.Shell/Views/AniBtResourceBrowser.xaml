@@ -78,7 +78,8 @@
             <toolkit:SegmentedItem x:Name="ProgressTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ProgressTabText, Mode=OneWay}" />
             <toolkit:SegmentedItem x:Name="ResourcesTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ResourcesTabText, Mode=OneWay}" />
         </toolkit:Segmented>
-        <ItemsRepeater x:Name="ProgressList" ItemsSource="{x:Bind ViewModel.ProgressGroups, Mode=OneWay}" Visibility="{x:Bind ViewModel.ProgressVisibility, Mode=OneWay}">
+        <ItemsRepeater x:Name="ProgressList" ItemsSource="{x:Bind ViewModel.ProgressGroups, Mode=OneWay}"
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ProgressVisibility, Mode=OneWay}">
             <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="vm:AniBtResourceGroup">
@@ -112,7 +113,8 @@
                 </DataTemplate>
             </ItemsRepeater.ItemTemplate>
         </ItemsRepeater>
-        <StackPanel x:Name="ResourcesContent" Spacing="8" Visibility="{x:Bind ViewModel.ResourcesVisibility, Mode=OneWay}">
+        <StackPanel x:Name="ResourcesContent" Spacing="8"
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ResourcesVisibility, Mode=OneWay}">
             <ItemsRepeater x:Name="ReleaseList" ItemsSource="{x:Bind ViewModel.ResourceGroups, Mode=OneWay}">
                 <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
@@ -144,7 +146,8 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
             <TextBlock x:Name="NoReleases" Text="{x:Bind ViewModel.EmptyMessage, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" Margin="16,24"
-                TextWrapping="Wrap" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                TextWrapping="Wrap"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </StackPanel>
     </StackPanel>
 </UserControl>

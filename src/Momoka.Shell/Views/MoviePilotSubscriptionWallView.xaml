@@ -180,7 +180,7 @@
                         <TextBlock x:Name="WallBatchProgressText" Grid.Column="1" Text="{x:Bind ViewModel.WallBatchProgressText, Mode=OneWay}"
                             Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
                     </Grid>
-                    <ProgressBar x:Name="WallBatchProgress" Maximum="100"
+                    <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="WallBatchProgress" Maximum="100"
                         Value="{x:Bind ViewModel.WallBatchProgress, Mode=OneWay}"
                         IsIndeterminate="{x:Bind ViewModel.WallBatchIndeterminate, Mode=OneWay}"
                         Foreground="{x:Bind ToneBrush(ViewModel.WallBatchTone), Mode=OneWay}" />
@@ -259,7 +259,8 @@
         </ListView>
 
         <!-- 空态 -->
-        <StackPanel Visibility="{x:Bind ViewModel.WallEmptyVisibility, Mode=OneWay}"
+        <StackPanel
+            local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.WallEmptyVisibility, Mode=OneWay}"
             HorizontalAlignment="Center" Spacing="{StaticResource EgSpaceS}">
             <FontIcon Glyph="&#xE8D6;" FontSize="{StaticResource EgHeaderFontSize}"
                 Foreground="{ThemeResource EgTextFaintBrush}" HorizontalAlignment="Center" />

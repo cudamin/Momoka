@@ -31,6 +31,12 @@ public static class CardArtwork
     // 专用交接层在首次绑定前声明自己负责过渡；图片需求、解码和回收仍共用同一条路径。
     internal static void SuppressArrival(Image image) => image.SetValue(SuppressArrivalProperty, true);
 
+    // 只在旧封面确实覆盖住新图时交接当前项。初次到图、旧图超时以及下一次换项仍能正常淡入。
+    internal static void SettleCoveredArrival(Image image)
+    {
+        if (image.GetValue(StateProperty) is State state) state.SettleCoveredArrival();
+    }
+
     private static void OnRealizedChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
     {
         if (element.GetValue(StateProperty) is State state) state.ApplyRealization();
@@ -79,6 +85,8 @@ public static class CardArtwork
         }
 
         private void OnLoaded(object sender, RoutedEventArgs args) => Begin();
+
+        internal void SettleCoveredArrival() => _arrival?.Suppress();
 
         internal void ApplyRealization()
         {

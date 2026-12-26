@@ -15,7 +15,7 @@ internal static class PageScrollChromeTests
         {
             var detail = Page("DetailPage.xaml");
             Tracks(TemplateGrid(detail, "emby:InfoRow"), columns: "72,*,*");
-            Tracks(Named(detail, "HeroContent"), columns: "Auto,*,Auto", rows: "Auto,Auto");
+            Tracks(Named(detail, "HeroContent"), columns: "Auto,*,Auto", rows: "Auto,Auto,Auto");
             Tracks(Named(detail, "BodyRegion"), rows: "Auto,*");
             Tracks(Named(detail, "StickyHeaderContent"), columns: "Auto,*,Auto");
             foreach (var picker in new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker" })

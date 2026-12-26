@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -82,6 +81,7 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     public void Release()
     {
         _released = true;
+        StopSectionMotion();
         DetachSearchInput();
         DetachWallArtwork();
         SetArtworkRealized(MusicRows, false);
@@ -123,33 +123,10 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         if (columns.FindName("CompactCredits") is Grid credits) credits.Visibility = Show(!wide);
     }
 
-    private async void OnRefresh(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
-
     private async void OnAutoShuffleToggled(object sender, RoutedEventArgs args)
     {
         try { await ViewModel.SetAutoShuffleAsync(((ToggleSwitch)sender).IsOn); }
         catch (Exception error) { Log.Warn("音乐库", "切换自动乱序失败", error); }
-    }
-
-    /// <summary>
-    /// 分区互斥由这里保证：<see cref="ToggleButton"/> 只认得自己，点第二颗不会替第一颗取消；
-    /// 再点已选中的那一颗则要把它按回去，否则一排里会一颗都不亮。
-    /// </summary>
-    private async void OnSectionClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not ToggleButton { Tag: string tag } || !int.TryParse(tag, out var index)) return;
-        var section = (MusicSection)index;
-        foreach (var tab in SectionTabs.Children.OfType<ToggleButton>())
-            tab.IsChecked = ReferenceEquals(tab, sender);
-        if (ViewModel.Section == section) return;
-
-        await ViewModel.SelectAsync(section);
-        if (_released) return;
-        // 只有用户点分区、且分区确实变了才播这一次短入场；首次加载、刷新和探针直接调 SelectAsync 都不经过这里。
-        // 关动画或已离树时由 HomeMotion 立即落定，不阻塞分区切换。
-        HomeMotion.Reveal(MusicCatalog.UsesCoverWall(section) ? WallHost : TrackView, 0, 140, 6);
-        MusicWall.ScrollView?.ScrollTo(0, 0,
-            new ScrollingScrollOptions(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore));
     }
 
     private async void OnItemClick(object sender, ItemClickEventArgs args) =>

@@ -31,7 +31,7 @@
             <TextBlock x:Name="WarningText" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Row="1" Spacing="8">
-            <ProgressBar x:Name="Activity" IsIndeterminate="True" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="Activity" IsIndeterminate="True" />
             <InfoBar x:Name="Notice" IsClosable="False" IsOpen="False" Severity="Error" />
             <Grid ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -62,7 +62,7 @@
                                         <Grid>
                                             <FontIcon Glyph="&#xE8B2;" FontSize="{StaticResource EgTitleFontSize}" Foreground="{ThemeResource EgTextDimBrush}"
                                                 Visibility="{x:Bind Media.EmptyArtworkVisibility, Mode=OneWay}" />
-                                            <Border><Border.Background><ImageBrush ImageSource="{x:Bind Media.Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background></Border>
+                                            <Border local:ArtworkArrival.IsEnabled="True"><Border.Background><ImageBrush ImageSource="{x:Bind Media.Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background></Border>
                                         </Grid>
                                     </Border>
                                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">

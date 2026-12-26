@@ -75,7 +75,9 @@
                     </Grid>
                     <TextBox x:Uid="DanmakuPanel_EpisodeBox" x:Name="EpisodeBox" Header="集数" PlaceholderText="留空搜索全部" MaxLength="6" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="弹弹play 集数，留空搜索全部" />
                     <Button x:Uid="DanmakuPanel_SearchButton" x:Name="SearchButton" Content="搜索弹弹play" Click="OnSearch" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" />
-                    <ListView x:Uid="DanmakuPanel_Results" x:Name="Results" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected" Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="弹弹play 弹幕剧集搜索结果" />
+                    <ListView x:Uid="DanmakuPanel_Results" x:Name="Results" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected"
+                        views:VisibilityReveal.IsEnabled="True"
+                        Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="弹弹play 弹幕剧集搜索结果" />
                 </StackPanel>
                 <StackPanel x:Name="CustomSearchSection" Spacing="8" Visibility="Collapsed">
                     <TextBox x:Uid="DanmakuPanel_CustomTitleBox" x:Name="CustomTitleBox" Header="作品名称" CornerRadius="{StaticResource EgSearchCornerRadius}" PlaceholderText="输入作品名称" MaxLength="120" AutomationProperties.Name="danmu_api 作品名称" />
@@ -102,7 +104,9 @@
                         <TextBlock x:Uid="DanmakuPanel_DateHint" x:Name="DateHint" Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </Grid>
                     <Button x:Uid="DanmakuPanel_CustomSearchButton" x:Name="CustomSearchButton" Content="搜索danmu_api" Click="OnSearch" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" />
-                    <ListView x:Uid="DanmakuPanel_CustomResults" x:Name="CustomResults" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected" Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="danmu_api 弹幕剧集搜索结果" />
+                    <ListView x:Uid="DanmakuPanel_CustomResults" x:Name="CustomResults" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected"
+                        views:VisibilityReveal.IsEnabled="True"
+                        Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="danmu_api 弹幕剧集搜索结果" />
                 </StackPanel>
             </StackPanel>
 
@@ -144,7 +148,7 @@
                     </StackPanel>
                 </Expander>
             </StackPanel>
-            <StackPanel x:Name="Filters" Spacing="12" Visibility="Collapsed">
+            <StackPanel x:Name="Filters" Spacing="12" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed">
                 <TextBlock x:Uid="DanmakuPanel_Localization4" Text="允许显示的弹幕" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
                 <StackPanel Spacing="4">
                     <views:WrapRow Spacing="12" RowSpacing="4">

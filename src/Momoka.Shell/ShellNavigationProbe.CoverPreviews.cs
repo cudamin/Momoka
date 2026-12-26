@@ -472,7 +472,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(dialog);
                 await SaveProbeScreenAsync("cover-candidates-failed-and-confirm.png", PopupContaining(dialog));
                 allowRetry = true;
-                Call(picker, "OnRetry", retryButton, new RoutedEventArgs());
+                ((IInvokeProvider)new ButtonAutomationPeer(retryButton).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => choices[3].Picture is not null && !choices[3].PreviewFailed);
                 Require(!slow.Task.IsCompleted && choices[0].Picture is null,
                     "单图重试必须在另一个候选仍挂起时恢复");
@@ -482,7 +482,10 @@ internal sealed partial class ShellNavigationProbe
                     "重试必须重新加载失败候选一次");
                 Require(calls.Count(address => address == "https://fixture.invalid/fast") == 1,
                     "重试不能重复下载已经成功的候选");
-                slow.TrySetResult(image);
+                await ScrollProbeAsync(gridScroll, 0);
+                await LayoutAsync(dialog);
+                var first = Descendants(grid.ContainerFromIndex(0)).OfType<Image>().Single(ArtworkArrival.GetIsEnabled);
+                await CheckDelayedArtworkAsync(first, () => slow.TrySetResult(image), dialog, "cover-candidate");
                 await UntilAsync(() => choices.All(choice => !choice.IsLoading));
                 Get<TaskCompletionSource<ContentDialogResult>>(dialog, "_panelCompletion").TrySetResult(ContentDialogResult.None);
                 Require(await panel == ContentDialogResult.None, "取消候选不能自动选择或上传");

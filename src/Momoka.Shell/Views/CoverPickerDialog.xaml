@@ -34,13 +34,13 @@
                 Margin="0,0,0,8" Toggled="OnLanguagesChanged"
                 AutomationProperties.AutomationId="ArtworkAllLanguages" AutomationProperties.Name="所有语言" />
         </VariableSizedWrapGrid>
-        <ProgressBar x:Name="SearchProgress" IsIndeterminate="True" Visibility="Collapsed"
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SearchProgress" IsIndeterminate="True" Visibility="Collapsed"
             AutomationProperties.AutomationId="ArtworkSearchProgress" />
         <TextBlock
             x:Name="Notice"
             Style="{StaticResource EgDataStyle}"
             TextWrapping="Wrap"
-            Visibility="Collapsed" />
+            views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
         <Button x:Uid="CoverPickerDialog_RetryArtworkSearch" x:Name="RetryArtworkSearch" Content="重新搜索" Click="OnRetrySearch" Visibility="Collapsed"
             CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}" AutomationProperties.AutomationId="RetryArtworkSearch" />
 
@@ -66,7 +66,7 @@
                                     CornerRadius="{StaticResource EgPosterCornerRadius}"
                                     IsActive="{x:Bind IsLoading, Mode=OneWay}"
                                     Visibility="{x:Bind PreviewVisibility}" />
-                                <Image Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform" />
+                                <Image views:ArtworkArrival.IsEnabled="True" Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform" />
                                 <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Style="{StaticResource EgDataStyle}" Text="{x:Bind PreviewStatus, Mode=OneWay}"
                                     TextWrapping="Wrap" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" />
@@ -92,7 +92,8 @@
         </GridView>
 
         <TextBlock x:Name="PreviewNotice" Style="{StaticResource EgDataStyle}"
-            TextWrapping="Wrap" Visibility="Collapsed" />
+            TextWrapping="Wrap"
+            views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
         <Button x:Uid="CoverPickerDialog_RetryArtworkPreviews" x:Name="RetryArtworkPreviews" Click="OnRetry" Content="重试预览"
             CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}" Visibility="Collapsed" />
 

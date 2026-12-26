@@ -9,6 +9,29 @@ internal static class MotionProbeEvidenceTests
     {
         MotionScreenSamplerTests.Register();
         MotionScreenCaptureTests.Register();
+        Test("待播删除抓取标记的完整移动范围，越界与未就位时拒绝采样", () =>
+        {
+            var first = new MotionMarkerFrame(0, false, true, 521, 362, 671, 374, 507, 198);
+            Assert.Equal(new MotionMarkerRegion(509, 310, 683, 386), MotionProbeEvidence.RepositionArea(first, 40, 1280, 900));
+            foreach (var distance in new[] { 0, 370, double.NaN, double.PositiveInfinity })
+                Assert.Throws<ArgumentException>(() => MotionProbeEvidence.RepositionArea(first, distance, 1280, 900));
+            foreach (var bad in new[] { first with { Stable = false }, first with { Pixels = 0 }, first with { Right = 1280 }, first with { Bottom = 900 } })
+                Assert.Throws<ArgumentException>(() => MotionProbeEvidence.RepositionArea(bad, 40, 1280, 900));
+        });
+        Test("静音同步只认同一提交帧里的双中间值，拒绝起点、终点、越界和不同步", () =>
+        {
+            Assert.True(MotionProbeEvidence.MutePairInFlight(0.33, 0.36));
+            Assert.True(MotionProbeEvidence.MutePairInFlight(0.7, 0.4));
+            foreach (var invalid in new[] { double.NaN, double.PositiveInfinity, -0.01, 0, 1, 1.01 })
+            {
+                Assert.False(MotionProbeEvidence.MutePairInFlight(invalid, 0.2));
+                Assert.False(MotionProbeEvidence.MutePairInFlight(0.8, invalid));
+            }
+            Assert.False(MotionProbeEvidence.MutePairInFlight(0, 0));
+            Assert.False(MotionProbeEvidence.MutePairInFlight(1, 1));
+            Assert.False(MotionProbeEvidence.MutePairInFlight(0.15, 0.66));
+            Assert.False(MotionProbeEvidence.MutePairInFlight(0.86, 0.14));
+        });
         Test("动效裁切判据：与同帧整客户区读数一致，含屏幕负坐标和区域外噪声", () =>
         {
             var full = new byte[10 * 8 * 4];

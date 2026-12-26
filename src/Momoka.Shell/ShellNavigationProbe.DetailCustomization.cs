@@ -390,7 +390,7 @@ internal sealed partial class ShellNavigationProbe
                 fixture.Settings.Ui.BackdropTintLuminosityOpacity = 45;
                 ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
                 await LayoutAsync(page);
-                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown && !page.ViewModel.HeroCardShown,
+                Require(page.ViewModel.StoreMode && !page.ViewModel.BackdropShown && page.ViewModel.HeroCardShown,
                     "宽窗详情没有停留在商店版式");
                 RequireDetailPanelMaterials(page, "背景染色前");
                 var masked = page.ViewModel.BackdropShown;
@@ -440,11 +440,14 @@ internal sealed partial class ShellNavigationProbe
                 }
                 await ResizeResponsiveAsync(page, 760, 820);
                 await WaitDetailPageSizeAsync(page, 760, "窄窗自定义检查");
-                Require(page.ViewModel.IsCompact && !page.ViewModel.BackdropShown,
-                    "窄窗没有进入紧凑排版，或仍显示整页背景图");
+                var compact = item.Type == EmbyItemType.Episode;
+                Require(page.ViewModel.StoreMode && page.ViewModel.IsCompact == compact
+                    && page.ViewModel.HeroCardShown == !compact && !page.ViewModel.BackdropShown,
+                    "商店窄窗仅单集应切到紧凑排版，且不能出现整页背景图");
+                RequireDetailActionMode(page);
                 Require(Get<Border>(page, "BackdropFade").Visibility == Visibility.Collapsed,
                     "无整页背景图的窄窗仍画着背景图层");
-                readings.Add($"{item.Type}：{string.Join(',', expected.Select(card => card.Key))}，隐藏恢复同实例，背景染色0/45/100，窄窗紧凑布局无整页背景");
+                readings.Add($"{item.Type}：{string.Join(',', expected.Select(card => card.Key))}，隐藏恢复同实例，背景染色0/45/100，窄窗紧凑={compact} 无整页背景");
             }
             if (DetailCustomizationProbeCases.IncludesShared(itemType))
             {

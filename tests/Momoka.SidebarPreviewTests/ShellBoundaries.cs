@@ -40,6 +40,11 @@ namespace Momoka.Shell.Views
     }
 
     internal static class HomePage { internal const double ChromeHeight = 48; }
+    internal static class ArtworkArrival
+    {
+        internal static bool GetIsEnabled(Image picture) => picture.WatchingArrival;
+        internal static void SetIsEnabled(Image picture, bool enabled) => picture.WatchingArrival = enabled;
+    }
     /// <summary>
     /// 面板进出的替身。真实时间轴（淡入淡出、打断接续、关动画当场落定）由 UiMotionTests 用生产 SurfaceMotion 证明；
     /// 这里按同一契约记账：显示作废还没兑现的退场回调，本来就收着时退场当场兑现。<see cref="HoldExit"/> 打开时
@@ -64,8 +69,9 @@ namespace Momoka.Shell.Views
         internal FrameworkElement Element { get; }
         internal bool Horizontal { get; }
         internal bool HoldExit { get; set; }
+        internal bool Entering { get; set; }
         internal bool IsShown { get; private set; }
-        internal bool IsAnimating => _landed is not null;
+        internal bool IsAnimating => Entering || _landed is not null;
         internal List<(string Kind, int Milliseconds, double Offset)> Calls { get; } = [];
 
         internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null)
@@ -215,6 +221,11 @@ namespace Momoka.Shell.Views
             return LoadPreviewCoverAsync(picture, placeholder, item, scope, EmbyImageStore.Primary, 100, load);
         }
         internal bool IsCurrent(CancellationTokenSource load) => IsCurrentPreview(load);
+        internal Task LoadSubscription(Image picture, FontIcon icon, Task<byte[]> bytes) =>
+            LoadSubscriptionCoverAsync((_, _) => bytes, picture, icon, new MoviePilotSubscription
+            {
+                Id = 1, Data = default, Media = new() { Title = "匿名订阅", PosterUrl = "https://fixture.invalid/poster" }
+            }, 100, CurrentLoad!);
         internal void ReplaceLoadBoundary(CancellationTokenSource load) => _previewLoad = load;
         internal void ClickHandler(Button button, EmbyItem item, CancellationTokenSource load) => OnLibraryPreviewCoverClicked(button, item, load);
         internal void PlayHandler(Button button, EmbyItem item, CancellationTokenSource load) => OnLibraryPreviewPlayClicked(button, item, load);
@@ -246,9 +257,14 @@ namespace Momoka.Shell.Views
     }
 }
 
+namespace Microsoft.UI.Xaml.Media
+{
+    internal class ImageSource;
+}
+
 namespace Momoka.Shell.Media
 {
-    internal sealed class Bitmap;
+    internal sealed class Bitmap : Microsoft.UI.Xaml.Media.ImageSource;
     internal static class PosterLoader
     {
         internal static Func<byte[], int, Task<Bitmap?>> Decode { get; set; } = (_, _) => Task.FromResult<Bitmap?>(new());

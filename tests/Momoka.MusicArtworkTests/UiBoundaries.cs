@@ -52,6 +52,12 @@ namespace Microsoft.UI.Xaml
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public sealed class Border : UIElement
+    {
+        public string Name { get; init; } = "";
+        public object? DataContext { get; set; }
+        internal bool MaskAttached { get; set; }
+    }
     public sealed class Image : UIElement
     {
         public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? Source { get; set; }
@@ -150,9 +156,16 @@ namespace Momoka.Shell.Presentation
 
 namespace Momoka.Shell.Views
 {
+    internal static class HoverMask
+    {
+        internal static void Attach(Microsoft.UI.Xaml.Controls.Border shade) => shade.MaskAttached = true;
+        internal static void Detach(Microsoft.UI.Xaml.Controls.Border shade) => shade.MaskAttached = false;
+    }
     internal sealed class ImageArrivalFade(Microsoft.UI.Xaml.Controls.Image image) : IDisposable
     {
         internal static int Living { get; private set; }
+        internal static int Suppressed { get; private set; }
+        internal void Suppress() => Suppressed++;
         private readonly Microsoft.UI.Xaml.Controls.Image _image = Track(image);
         // 生产 CardArtwork 传入当前项身份；替身只记生命周期，不复刻淡入判定（判定在 DetailImageArrivalTests）。
         internal ImageArrivalFade(Microsoft.UI.Xaml.Controls.Image image, Func<object?> contentIdentity) : this(image) => GC.KeepAlive(contentIdentity);

@@ -78,6 +78,8 @@ namespace Momoka.Shell.Interop
 
         // 屏幕取样：给一个可控灰阶，ScreenLuma 读到的就是 Luma 本身。
         internal static int Luma { get; set; } = 90;
+        internal static bool ColorBars { get; set; }
+        internal static HashSet<int> SampledColumns { get; } = [];
         internal static int Samples { get; private set; }
         internal static bool GetClientRect(IntPtr handle, out NativeRect client)
         {
@@ -90,7 +92,8 @@ namespace Momoka.Shell.Interop
         internal static uint GetPixel(IntPtr device, int x, int y)
         {
             Samples++;
-            var value = (uint)Math.Clamp(Luma, 0, 255);
+            SampledColumns.Add(x);
+            var value = (uint)Math.Clamp(ColorBars && x == 400 ? (Samples % 3) * 80 : Luma, 0, 255);
             return value | (value << 8) | (value << 16);
         }
         internal static void ResetSamples() => Samples = 0;

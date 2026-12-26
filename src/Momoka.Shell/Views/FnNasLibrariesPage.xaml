@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Page x:Class="Momoka.Shell.Views.FnNasLibrariesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
@@ -12,13 +13,15 @@
     <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <StackPanel Spacing="8">
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=OneWay}" IsClosable="False"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
         </StackPanel>
         <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
-            <Grid RowSpacing="16" Visibility="{x:Bind ViewModel.ListVisibility, Mode=OneWay}">
+            <Grid RowSpacing="16"
+                local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="-10"
+                Visibility="{x:Bind ViewModel.ListVisibility, Mode=OneWay}">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <StackPanel Spacing="12">
                     <Grid ColumnSpacing="16">
@@ -67,7 +70,9 @@
                     </ListView.ItemTemplate>
                 </ListView>
             </Grid>
-            <Grid RowSpacing="16" Visibility="{x:Bind ViewModel.EditorVisibility, Mode=OneWay}">
+            <Grid RowSpacing="16"
+                local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="12"
+                Visibility="{x:Bind ViewModel.EditorVisibility, Mode=OneWay}">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="12">
                     <Button x:Uid="FnNasLibrariesPage_FnNasLibraryBack" x:Name="FnNasLibraryBack" Content="返回" Command="{x:Bind ViewModel.BackCommand}" />
@@ -101,7 +106,9 @@
                         <Border Style="{StaticResource FnNasCard}" Visibility="{x:Bind ViewModel.IptvVisibility, Mode=OneWay}">
                             <StackPanel Spacing="16">
                                 <ToggleSwitch x:Uid="FnNasLibrariesPage_FnNasReplacePlaylist" x:Name="FnNasReplacePlaylist" Header="更换当前播放列表" OnContent="" OffContent="" IsOn="{x:Bind ViewModel.ReplacePlaylist, Mode=TwoWay}" Visibility="{x:Bind ViewModel.KeepPlaylistVisibility, Mode=OneWay}" />
-                                <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.PlaylistEditorVisibility, Mode=OneWay}">
+                                <StackPanel Spacing="16"
+                                    local:VisibilityReveal.IsEnabled="True"
+                                    Visibility="{x:Bind ViewModel.PlaylistEditorVisibility, Mode=OneWay}">
                                     <ComboBox x:Uid="FnNasLibrariesPage_FnNasPlaylistMode" x:Name="FnNasPlaylistMode" Header="播放列表来源" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.PlaylistMode, Mode=TwoWay}">
                                         <x:String>在线地址</x:String><x:String>粘贴内容</x:String><x:String>NAS 文件</x:String><x:String>本地上传</x:String>
                                     </ComboBox>
@@ -123,7 +130,9 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource FnNasCard}" Visibility="{x:Bind ViewModel.DirectoryBrowserVisibility, Mode=OneWay}">
+                        <Border Style="{StaticResource FnNasCard}"
+                            local:VisibilityReveal.IsEnabled="True"
+                            Visibility="{x:Bind ViewModel.DirectoryBrowserVisibility, Mode=OneWay}">
                             <StackPanel Spacing="10">
                                 <TextBlock x:Uid="FnNasLibrariesPage_Localization3" Text="NAS 已授权的文件夹" Style="{StaticResource EgSubheadStyle}" />
                                 <TextBlock Text="{x:Bind ViewModel.DirectoryPath, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />

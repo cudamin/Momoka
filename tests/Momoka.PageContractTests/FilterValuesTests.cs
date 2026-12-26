@@ -26,6 +26,31 @@ internal static class FilterValuesTests
             Assert.DoesNotContain("scroll.ChangeView(null, double.MaxValue", probe);
             Assert.Equal(1, probe.Split("await LayoutAsync(", StringSplitOptions.None).Length - 1);
         });
+        Test("筛选探针：每个主题从年份按钮重开并在截图后核对同一弹层、勾选和缓存", () =>
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
+            var probe = File.ReadAllText(Path.Combine(root!.FullName, "src/Momoka.Shell/ShellNavigationProbe.FilterValues.cs"));
+            var themes = probe.Split("foreach (var theme in UiThemes.All)", StringSplitOptions.None)[1];
+            var hide = themes.IndexOf("flyout.Hide();", StringComparison.Ordinal);
+            var apply = themes.IndexOf("ThemeHost.Apply(theme.Id);", StringComparison.Ordinal);
+            var open = themes.IndexOf("await OpenValuesAsync();", StringComparison.Ordinal);
+            Assert.True(hide >= 0 && hide < apply && apply < open);
+            Assert.Contains("!flyout.IsOpen && !row.IsOpen", themes[hide..apply]);
+            Assert.Contains("Invoke(button);", probe);
+            foreach (var role in new[] { "AccentSoft", "AccentMuted", "Accent", "Text" })
+                Assert.Contains($"ThemeHost.ToColor(theme.Colors.{role})", themes);
+            var disabled = themes.IndexOf("transparencyEnabled: false", StringComparison.Ordinal);
+            var reopen = themes.IndexOf("await OpenValuesAsync();", disabled, StringComparison.Ordinal);
+            Assert.True(disabled > 0 && reopen > disabled && themes.IndexOf("presenter.Background", reopen, StringComparison.Ordinal) > reopen);
+            Assert.Contains("AlwaysUseFallback: true", themes);
+            Assert.Contains("options[0].IsChecked == true", themes);
+            Assert.Contains("reads == 1 && changes == before + 1", themes);
+            Assert.Contains("PopupContaining(surface)", probe);
+            Assert.Contains("flyout.IsOpen && row.IsOpen && surface.IsLoaded", probe);
+            Assert.Contains("ReferenceEquals(popup, PopupContaining(surface).Single())", probe);
+            Assert.DoesNotContain("OpenMenuPopups()", probe);
+        });
         Test("筛选全选：只清当前字段、刷新复选且仅通知一次", () =>
         {
             var selection = new ItemFilters();
