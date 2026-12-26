@@ -290,7 +290,7 @@ namespace Momoka.Tests
                 XElement Named(XDocument doc, string name) => doc.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
                 void CenteredRow(XElement row, params string[] names)
                 {
-                    Assert.Equal("WrapRow", row.Name.LocalName);
+                    Assert.Equal(XName.Get("WrapRow", "using:Momoka.Shell.Views"), row.Name);
                     Assert.Equal("True", (string?)row.Attribute("CenterRows"));
                     Assert.True(row.Elements().Select(node => (string?)node.Attribute(x + "Name")).SequenceEqual(names));
                 }
