@@ -327,6 +327,35 @@ internal static class SearchCompactMergeTests
             Assert.Contains("ShellNavigationProbe.SearchExact.cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
         });
 
+        Test("精确资源：换回目标宽度后在同次布局内核对警告与结果，拍屏后复量", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchExact.cs"));
+            var begin = source.IndexOf("async Task ResizeForInspectionAsync", StringComparison.Ordinal);
+            Assert.True(begin >= 0, "精确搜索应先按目标尺寸等待排版");
+            var check = source[begin..source.IndexOf("async Task CheckWrapAsync", begin, StringComparison.Ordinal)];
+            var width = check.IndexOf("Math.Abs(page.ActualWidth - width)", StringComparison.Ordinal);
+            var render = check.IndexOf("await Task.WhenAll(frameWait, LayoutAsync(page))", StringComparison.Ordinal);
+            var inspect = check.IndexOf("await ResizeForInspectionAsync(width)", StringComparison.Ordinal);
+            var sample = check.IndexOf("var text = Bounds(warning, page)", StringComparison.Ordinal);
+            var capture = check.IndexOf("await SaveProbeScreenAsync", StringComparison.Ordinal);
+            Assert.True(width >= 0 && render > width && inspect > render && sample > inspect && capture > sample);
+            Assert.Contains("ResizeProbeClient(width, 560)", check[..width]);
+            Assert.Contains("RequireIslandMatchesClient()", check[render..inspect]);
+            Assert.Contains("var frameWait = WaitForDiagnosticsFrameAsync();", check[width..render]);
+            Assert.DoesNotContain("UntilAsync", check[render..]);
+            Assert.Contains("text.Bottom <= results.Top + 1", check[sample..capture]);
+            Assert.Contains("!warning.IsTextTrimmed", check[sample..capture]);
+            Assert.Contains("!b.IsEnabled || Hits(b)", check[sample..capture]);
+            Assert.Contains("text.Equals(afterText)", check[capture..]);
+            Assert.Contains("results.Equals(afterResults)", check[capture..]);
+            Assert.Contains("viewport == afterViewport", check[capture..]);
+            Assert.Contains("if (!fits || !stable) failures.Add(id)", check[capture..]);
+            var wrap = source[source.IndexOf("async Task CheckWrapAsync", begin, StringComparison.Ordinal)..];
+            var move = wrap.IndexOf("await ResizeForInspectionAsync(width)", StringComparison.Ordinal);
+            Assert.True(move >= 0 && move < wrap.IndexOf("var row = Grid.GetRow(actions)", StringComparison.Ordinal));
+            Assert.Contains("!group.Equals(Bounds(actions, page))", wrap);
+        });
+
         Test("精确资源：片名与集号可见，换行临界点从两侧验证", () =>
         {
             var cards = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
