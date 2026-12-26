@@ -75,8 +75,11 @@ internal sealed partial class ShellNavigationProbe
                 "排序取消了原选择或授权了其它记录");
             await ChooseAsync("ResourceSortButton", "ResourceSortMenu", "SortSize");
             Require(vm.Descending && vm.Rows[0].History.Id == 6, "更换排序字段没有保留方向或未按实际文件大小排序");
-            foreach (var field in new[] { "SortPath", "SortMode", "SortTime", "SortStatus" })
-                await ChooseAsync("ResourceSortButton", "ResourceSortMenu", field);
+            foreach (var sort in new[] { MoviePilotTransferSort.Path, MoviePilotTransferSort.Mode, MoviePilotTransferSort.Time, MoviePilotTransferSort.Status })
+            {
+                await ChooseAsync("ResourceSortButton", "ResourceSortMenu", "Sort" + sort);
+                Require(vm.Sort == sort && vm.Descending, $"排序没有切到 {sort} 或丢失方向");
+            }
             await ChooseAsync("ResourceSortButton", "ResourceSortMenu", "SortDefault");
             Require(!vm.Descending && vm.Rows.SequenceEqual(original) && Get<MenuFlyoutItem>(picker, "SortDirection").Visibility == Visibility.Collapsed,
                 "默认顺序未还原接口顺序，或留下无效方向入口");
@@ -227,11 +230,19 @@ internal sealed partial class ShellNavigationProbe
         }
         async Task CloseAsync(MenuFlyout menu, Action request)
         {
-            // 截图前后系统可能已轻关闭菜单；订阅一个不会再到来的 Closed 会误报超时。
-            request();
-            await UntilAsync(() => !menu.IsOpen && !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>().Any());
-            await LayoutAsync(picker);
+            // IsOpen 会先于呈现器卸载变为 false。这时再次调用同一按钮，WinUI 仍可能忽略打开请求。
+            // 截图期间已轻关闭的菜单不会再发一次 Closed。
+            var closed = !menu.IsOpen;
+            void OnClosed(object? sender, object args) => closed = true;
+            menu.Closed += OnClosed;
+            try
+            {
+                request();
+                await UntilAsync(() => closed && !menu.IsOpen && !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                    .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>().Any());
+                await LayoutAsync(picker);
+            }
+            finally { menu.Closed -= OnClosed; }
         }
     }
 }
