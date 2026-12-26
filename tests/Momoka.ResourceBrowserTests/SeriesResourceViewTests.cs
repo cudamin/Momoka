@@ -228,6 +228,21 @@ internal static class SeriesResourceViewTests
                 && (string?)element.Attribute("Width") == "48" && (string?)element.Attribute("Height") == "72");
             Assert.Equal("{StaticResource EgSmallArtworkCornerRadius}", (string?)thumbnail.Attribute("CornerRadius"));
             Assert.Equal("{StaticResource EgFrameStyle}", (string?)thumbnail.Attribute("Style"));
+            Assert.Equal("Center", (string?)thumbnail.Attribute("VerticalAlignment"));
+        });
+        Test("剧清单选择：勾选框随行居中，保留原生键盘和整行单次切换", () =>
+        {
+            var document = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotSeriesReorganizeDialog.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var box = document.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SelectSeriesResource");
+            Assert.Equal("CheckBox", box.Name.LocalName);
+            Assert.Equal("Center", (string?)box.Attribute("VerticalAlignment"));
+            Assert.Equal("-7,-1,-3,-1", (string?)box.Attribute("FocusVisualMargin"));
+            Assert.Equal("{x:Bind Selected, Mode=TwoWay}", (string?)box.Attribute("IsChecked"));
+            Assert.True((int?)box.Attribute("MinWidth") >= 24 && (int?)box.Attribute("MinHeight") >= 32);
+            Assert.Equal("OnSelectionTapped", (string?)box.Attribute("Tapped"));
+            Assert.Equal("{x:Bind SelectionName}", (string?)box.Attribute("AutomationProperties.Name"));
+            Assert.False((string?)box.Attribute("IsTabStop") == "False" || box.Attribute("RenderTransform") is not null);
         });
         Test("剧清单模板：原生搜索、筛选排序菜单、真实分组与单集边界保留", () =>
         {

@@ -17,6 +17,7 @@ internal static class SiteDialogFlowTests
     private static int Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
+        RegisterLocalizedDialogTests();
         Test("站点对话流程：搜索确认Primary保存一次、关闭后发一次事件", () =>
         {
             using var fixture = new Fixture();
@@ -365,6 +366,95 @@ internal static class SiteDialogFlowTests
             Assert.Equal(0, fixture.Transport.Reads);
         });
         return Run();
+    }
+
+    private static void RegisterLocalizedDialogTests()
+    {
+        foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+        {
+            var english = locale == UiLanguages.English;
+            void Check(string name, Action<Fixture> verify) => Test($"站点对话流程 {locale}：{name}", () =>
+            {
+                var previous = UiText.Language;
+                try
+                {
+                    UiText.Language = locale;
+                    using var fixture = new Fixture();
+                    verify(fixture);
+                }
+                finally { UiText.Language = previous; }
+            });
+
+            Check("搜索和设置确认文案与自定义底栏互斥", fixture =>
+            {
+                foreach (var (search, searchNow, label) in new[]
+                {
+                    (true, false, english ? "Search" : "搜索"),
+                    (false, false, english ? "Done" : "完成"),
+                    (false, true, "")
+                })
+                {
+                    var picker = fixture.Picker(search, searchNow);
+                    var result = picker.OpenAsync();
+                    var dialog = picker.CurrentDialog!;
+                    Assert.Equal(label, dialog.ConfirmText);
+                    Assert.Equal(searchNow ? Visibility.Visible : Visibility.Collapsed, dialog.SearchNowVisibility);
+                    dialog.PressX();
+                    Assert.Equal(ContentDialogResult.None, Completed(result));
+                }
+                Assert.Equal(0, fixture.Saves);
+            });
+            Check("单选、全选和清空更新计数，保留站点原名", fixture =>
+            {
+                fixture.Transport.Catalogue = Transport.FullCatalogue.Replace("甲", "搜索", StringComparison.Ordinal);
+                var picker = fixture.Picker(searchNow: true);
+                var result = picker.OpenAsync();
+                var draft = picker.CurrentDialog!.ViewModel;
+                draft.Sites[0].Selected = true;
+                Assert.Equal("搜索", draft.Summary);
+                Assert.Equal(english ? "1/2 selected" : "已选择 1/2", draft.SelectionText);
+                draft.SelectAllCommand.Execute(null);
+                Assert.Equal(english ? "2/2 selected" : "已选择 2/2", draft.SelectionText);
+                draft.ClearSelectionCommand.Execute(null);
+                Assert.Equal(english ? "0/2 selected" : "已选择 0/2", draft.SelectionText);
+                picker.ClosePopup();
+                Assert.Equal(ContentDialogResult.None, Completed(result));
+            });
+            Check("目录未读取和读取中不误显示零项", fixture =>
+            {
+                fixture.Transport.Pending = new();
+                var picker = fixture.Picker();
+                var result = picker.OpenAsync();
+                var draft = picker.CurrentDialog!.ViewModel;
+                Assert.True(draft.Busy);
+                Assert.Equal(english ? "Loading sites…" : "正在读取站点", draft.SelectionText);
+                fixture.Transport.Pending.SetResult(Transport.Response());
+                picker.ClosePopup();
+                Assert.Equal(ContentDialogResult.None, Completed(result));
+                Assert.Equal(english ? "Sites not loaded" : "尚未读取站点目录", picker.ViewModel.SelectionText);
+            });
+            Check("加载失败提示关闭重开，保存失败提示重试或取消", fixture =>
+            {
+                var picker = fixture.Picker(search: true);
+                fixture.Transport.FailCatalogue = true;
+                var result = picker.OpenAsync();
+                var draft = picker.CurrentDialog!.ViewModel;
+                Assert.Equal(english ? "Couldn’t load search sites. Close and reopen this dialog." : "读取搜索站点失败，请关闭弹窗后重新打开", draft.NoticeTitle);
+                Assert.Equal(english ? "Sites not loaded" : "尚未读取站点目录", draft.SelectionText);
+                picker.ClosePopup();
+                Assert.Equal(ContentDialogResult.None, Completed(result));
+                fixture.Transport.FailCatalogue = false;
+                result = picker.OpenAsync();
+                var dialog = picker.CurrentDialog!;
+                dialog.ViewModel.Sites[0].Selected = true;
+                fixture.FailSave = true;
+                dialog.PressPrimary();
+                Assert.False(result.IsCompleted);
+                Assert.Equal(english ? "Couldn’t save search sites. Try again or cancel." : "搜索站点未能保存，请重试或取消", dialog.ViewModel.NoticeTitle);
+                dialog.PressX();
+                Assert.Equal(ContentDialogResult.None, Completed(result));
+            });
+        }
     }
 
     private static T Completed<T>(Task<T> task)

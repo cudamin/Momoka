@@ -205,12 +205,12 @@ namespace Momoka.Shell.Views
         public void ClosePopup() { Closes++; }
         public void Dismiss() { Closes++; }
     }
-    /// <summary>这份夹具不播浮层动效：进出都当场落定，待落定的回调立即兑现。</summary>
+    /// <summary>设置与筛选浮层由替身直接完成动画。</summary>
     internal sealed class SurfaceMotion
     {
         internal SurfaceMotion(Microsoft.UI.Xaml.FrameworkElement element) { }
         internal bool IsAnimating => false;
-        internal void Enter(int milliseconds, double offset) { }
+        internal void Enter(int milliseconds, double offset, System.Action? landed = null) => landed?.Invoke();
         internal void Exit(int milliseconds, double offset, System.Action? landed = null) => landed?.Invoke();
         internal void Collapse() { }
         internal void Settle() { }

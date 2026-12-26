@@ -13,6 +13,8 @@ public sealed record MoviePilotResource
     internal long? AniBtGeneration { get; init; }
     /// <summary>位置于 MoviePilot 当前搜索上下文原始列表中的索引；无对应缓存索引（如续页）时为空。</summary>
     internal int? SearchResultIndex { get; init; }
+    /// <summary>供列表展示的识别副标题。保留站点原始描述给下载确认与集号匹配。</summary>
+    public string? RecognizedSubtitle { get; init; }
     public string? Description { get; init; }
     public string? SiteName { get; init; }
     public int? SiteId { get; init; }

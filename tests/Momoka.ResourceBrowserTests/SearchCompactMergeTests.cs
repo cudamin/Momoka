@@ -26,6 +26,35 @@ internal static class SearchCompactMergeTests
             Assert.DoesNotContain("_titleSearchInput", page);
             Assert.DoesNotContain("SetTitleSearchInput", page);
         });
+        Test("标题搜索从侧栏主页回退时验证隐藏的箭头与可用的返回命令", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"));
+            var start = source.IndexOf("private async Task TitleSearchNavigationAsync()", StringComparison.Ordinal);
+            var end = source.IndexOf("async Task CheckAsync(", start, StringComparison.Ordinal);
+            var check = source[start..end];
+            Assert.DoesNotContain("ButtonAutomationPeer", check);
+            Assert.DoesNotContain("InvokeButton(back)", check);
+            Assert.Equal(2, check.Split("await ReturnAsync(shell);").Length - 1);
+            Assert.Contains("shell.Pages.CanGoBack", check);
+            Assert.Contains("back.Visibility == Visibility.Collapsed", check);
+            Assert.Contains("shell.KeyboardAccelerators.Any", check);
+            Assert.Contains("Call(shell, \"GoBack\");", check);
+            Assert.Contains("ReferenceEquals(frame.Content, cached)", check);
+            Assert.Contains("SearchInputFocused", check);
+        });
+        Test("聚合搜索验收在两来源都出现后检查实际卡片与说明文字", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Aggregate.cs"));
+            var start = probe.IndexOf("await LayoutAtClientSizeAsync(search, width, 900)", StringComparison.Ordinal);
+            var end = probe.IndexOf("aggregate-search-{width}-screen.png", start, StringComparison.Ordinal);
+            var check = probe[start..end];
+            Assert.Contains("await UntilAsync(", check);
+            Assert.Contains("VisibleAggregateCards(search)", check);
+            Assert.Contains("keys.Contains(first.Key) && keys.Contains(second.Key)", check);
+            Assert.Contains("AssertAggregateLabels(search, first, second)", check);
+            Assert.Contains("VisibleArea(card, page) > 0", probe);
+            Assert.Contains("Require(matches.Length > 0", probe);
+        });
         Test("搜索返回：工具栏由页面来源统一显隐，绑定不再覆盖", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");
@@ -200,6 +229,11 @@ internal static class SearchCompactMergeTests
             Assert.True(tabs.Descendants().Any(node => node.Attribute("BasedOn")?.Value == "{StaticResource ButtonSegmentedItemStyle}"));
             Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ControlTemplate"),
                 "来源胶囊不应替换框架的单选、键盘和辅助功能模板");
+            // Toolkit 的默认主题字典若与覆盖项同级，运行时会取回实心强调色。
+            var dictionaries = Named(xml, "SearchForm").Elements().Single(node => node.Name.LocalName == "Grid.Resources");
+            Assert.Equal(2, dictionaries.Descendants().Count(node =>
+                node.Attribute("Source")?.Value.Contains("CommunityToolkit.WinUI.Controls.Segmented/", StringComparison.Ordinal) == true));
+            Assert.False(tabs.Descendants().Any(node => node.Name.LocalName == "ResourceDictionary.MergedDictionaries"));
             var dark = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .Single(node => (string?)node.Attribute(Xaml + "Key") == "Dark");
             var light = tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
@@ -208,8 +242,9 @@ internal static class SearchCompactMergeTests
             {
                 Assert.Equal("EgAccentSoftBrush", dict.Elements().Single(node =>
                     node.Attribute(Xaml + "Key")?.Value == "ButtonItemBackgroundSelected").Attribute("ResourceKey")?.Value);
-                Assert.Equal("EgAccentBrush", dict.Elements().Single(node =>
-                    node.Attribute(Xaml + "Key")?.Value == "ButtonItemForegroundSelected").Attribute("ResourceKey")?.Value);
+                foreach (var state in new[] { "Selected", "SelectedPointerOver", "SelectedPressed" })
+                    Assert.Equal("AccentTextFillColorPrimaryBrush", dict.Elements().Single(node =>
+                        node.Attribute(Xaml + "Key")?.Value == "ButtonItemForeground" + state).Attribute("ResourceKey")?.Value);
             }
             Assert.NotNull(tabs.Descendants(xml.Root!.Name.Namespace + "ResourceDictionary")
                 .SingleOrDefault(node => (string?)node.Attribute(Xaml + "Key") == "HighContrast"));
@@ -221,13 +256,9 @@ internal static class SearchCompactMergeTests
             Assert.Contains("SearchEntry.Width = formWidth", source);
             Assert.Contains("SourceTabs.Width = Math.Min(600, formWidth)", source);
             Assert.Contains("(SourceTabs.Width - 14) / Math.Max(1, visibleTabs.Length)", source);
-            Assert.Contains("horizontalPadding = formWidth < 520 ? 2 : 8", source);
-            Assert.Contains("item.Padding = new Thickness(horizontalPadding, 2, horizontalPadding, 2)", source);
-            Assert.Contains("item.MaxWidth - horizontalPadding * 2", source);
-            Assert.Contains("1 => formWidth < 520 ? UiText.Translate(\"MP 订阅\") : UiText.Translate(\"MoviePilot 订阅\")", source);
-            Assert.Contains("2 => formWidth < 520 ? UiText.Translate(\"MP 资源\") : UiText.Translate(\"MoviePilot 资源\")", source);
-            Assert.Contains("3 => formWidth < 520 ? UiText.Translate(\"MP 字幕\") : UiText.Translate(\"MoviePilot 字幕\")", source);
-            Assert.Contains("4 => \"AniBT\",", source);
+            // 中英文、临界宽度、内边距和来源保持由 LibraryHeaderTests 执行真实页头逻辑。
+            Assert.Contains("label.Text = SearchHeaderText.Label(index, formWidth)", source);
+            Assert.Contains("SearchInput.PlaceholderText = SearchHeaderText.Placeholder(SearchSource", source);
         });
 
         Test("搜索胶囊：真实父级和数据项辅助功能接到原生单选", () =>
@@ -263,6 +294,65 @@ internal static class SearchCompactMergeTests
             foreach (var node in xml.Descendants().Where(node => node.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused"))
                 node.SetAttributeValue("ResourceKey", "EgAccentBrush");
             Assert.Throws<AssertionException>(() => CheckSearchEntry(xml));
+        });
+
+        Test("精确资源：操作说明与订阅卡入口、返回及实屏取证一致", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
+            var guide = Read("docs/MoviePilot订阅.md");
+            Assert.DoesNotContain("并支持按来源筛选", guide);
+            Assert.DoesNotContain("返回订阅搜索保留已选来源", guide);
+            foreach (var phrase in new[] { "来源仅在卡片上显示", "不会立即搜索", "保留原关键词和滚动位置", "用户已将焦点移到别处" })
+                Assert.Contains(phrase, guide);
+            var styles = Read("docs/前端一致性.md");
+            Assert.Contains("| 订阅搜索的精确资源面板 | `MoviePilotResourcePanel` |", styles);
+            Assert.Contains("站点与搜索按钮一起换行", styles);
+            Assert.Contains("搜索页和资源面板在同一帧切换", styles);
+            var steps = Read("docs/开发与验证.md");
+            var cards = Read("src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs");
+            foreach (var direction in new[] { "enter", "back" })
+            {
+                Assert.Contains($"search-exact-{direction}-*.png", steps);
+                Assert.Contains($"CaptureExactTransitionAsync(\"{direction}\"", cards);
+            }
+            const string log = "search-exact-adaptive.txt";
+            Assert.Contains(log, steps);
+            var adaptive = Read("src/Momoka.Shell/ShellNavigationProbe.SearchExact.cs");
+            Assert.Contains(log, adaptive);
+            Assert.DoesNotContain("TryMoveFocus(FocusNavigationDirection.Previous", adaptive);
+            Assert.Contains("FocusManager.FindFirstFocusableElement(panel)", adaptive);
+            Assert.Contains("FocusManager.FindLastFocusableElement(panel)", adaptive);
+            Assert.Contains("FocusManager.FindFirstFocusableElement(page)", adaptive);
+            Assert.Contains("FocusManager.FindLastFocusableElement(page)", adaptive);
+            Assert.Contains("ShellNavigationProbe.SearchExact.cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
+        });
+
+        Test("精确资源：片名与集号可见，换行临界点从两侧验证", () =>
+        {
+            var cards = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
+            var adaptive = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchExact.cs"));
+            Assert.Contains("CheckFirstResourceHeading(list, browser.ViewModel.Rows[0])", cards);
+            Assert.Contains("CheckFirstResourceHeading(list, browser.ViewModel.Rows[0])", adaptive);
+            Assert.DoesNotContain("CompactCardHeight : 1)", cards);
+            Assert.DoesNotContain("184 : 1)", adaptive);
+            Assert.Contains("threshold + 1, threshold, threshold - 1, threshold, threshold + 1", adaptive);
+            Assert.Contains("Grid.GetRow(actions)", adaptive);
+            Assert.Contains("Get<Grid>(panel, \"ResourceActions\")", adaptive);
+            Assert.Contains("search-exact-wrap-", adaptive);
+            Assert.Contains("search-exact-wrap-", File.ReadAllText(Path.Combine(sourceRoot, "docs/开发与验证.md")));
+        });
+        Test("资源卡：重复跨列后，按实际渲染和原文核对省略提示", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs"));
+            var begin = source.IndexOf("async Task<TextBlock[]> CheckCardAsync", StringComparison.Ordinal);
+            Assert.True(begin >= 0);
+            var check = source[begin..source.IndexOf("private static Grid FirstResourceCard", begin, StringComparison.Ordinal)];
+            Assert.Contains("800, 1040, 800, 1040", source);
+            Assert.Contains("Math.Abs(page.ActualWidth - width)", check);
+            Assert.True(check.IndexOf("await WaitForDiagnosticsFrameAsync()", StringComparison.Ordinal) is >= 0 and var frame
+                && frame < check.IndexOf("FirstResourceCard(list)", StringComparison.Ordinal));
+            Assert.Contains("label.IsTextTrimmed ? Equals(tip, text) : tip is null", check);
+            Assert.Contains("descriptionTrimmed/hasTip=", check);
         });
 
         Test("搜索合并：订阅契约拒绝旧分支重新带回来源筛选", () =>

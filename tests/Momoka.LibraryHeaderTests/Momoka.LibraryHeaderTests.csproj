@@ -8,6 +8,7 @@
     <Compile Include="../../src/Momoka.Shell/Views/StorePageLayout.cs" Link="Production/StorePageLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/LibraryPage.Header.cs" Link="Production/LibraryPage.Header.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/AlphaLaneLayout.cs" Link="Production/AlphaLaneLayout.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/SearchHeaderText.cs" Link="Production/SearchHeaderText.cs" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../Momoka.Tests/AgreementsTests.cs" Link="AgreementsTests.cs" />
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />

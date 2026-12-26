@@ -7,6 +7,22 @@ internal static class HomeLibraryCoverStaticTests
 {
     internal static void Register()
     {
+        Test("主页 MP 库卡验收：聚焦末卡后等横向滚动到位，再查两张订阅卡的可见边界", () =>
+        {
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");
+            var check = Block(source, "Task HomeMoviePilotLibraryAsync()");
+            Assert.Contains("foreach (var width in new[] { 1280, 760 })", check);
+            var focus = check.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)", StringComparison.Ordinal);
+            var settled = check.IndexOf("Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1", StringComparison.Ordinal);
+            var bounds = check.IndexOf("Bounds(poster, strip)", StringComparison.Ordinal);
+            Assert.True(focus >= 0 && settled > focus && bounds > settled);
+            Assert.Contains("await UntilAsync(", check[focus..settled]);
+            Assert.Contains("foreach (var entry in navigation)", check);
+            Assert.Contains("ReferenceEquals(poster.Card, entry)", check);
+            Assert.Contains("rect.Left >= -1", check);
+            Assert.Contains("rect.Right <= strip.ActualWidth + 1", check);
+            Assert.Contains("mp-library-{placement}-{width}-screen.png", check);
+        });
         Test("主页媒体库悬停：覆盖封面共用绘制，换卡和收起释放监听", () =>
         {
             var preview = Source("CardPreview.xaml.cs");

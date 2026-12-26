@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
+using Momoka.Theming;
 using Momoka.Shell.ViewModels;
 using static Momoka.Tests.TestHarness;
 
@@ -22,6 +23,7 @@ internal static class ResourceFilterCardTests
                 UiText.Language = UiLanguages.Chinese;
                 var vm = Browser();
                 Assert.Equal("4 个资源", vm.CountText);
+                Assert.Equal("3 / 4 个资源", vm.WidestFilteredCountText);
                 var updates = new List<string>();
                 vm.PropertyChanged += (_, args) =>
                 {
@@ -35,10 +37,20 @@ internal static class ResourceFilterCardTests
 
                 UiText.Language = UiLanguages.English;
                 Assert.Equal("4 resources", vm.CountText);
+                Assert.Equal("3 / 4 resources", vm.WidestFilteredCountText);
                 vm.Text = "Chinese";
                 Assert.Equal("1 / 4 resources", vm.CountText);
                 vm.SetResults([vm.Rows.Single()]);
                 Assert.Equal("1 resource", vm.CountText);
+                Assert.Equal("0 / 1 resources", vm.WidestFilteredCountText);
+                vm.SetResults(Enumerable.Range(1, 20).Select(i => Row(Season($"第 {i} 集", $"S{i:00}", i))));
+                Assert.Equal("19 / 20 resources", vm.WidestFilteredCountText);
+                Assert.Equal("季 · 20", vm.SeasonFacet.WidestSummary);
+                Assert.Equal("季", vm.SeasonFacet.Summary);
+                vm.SeasonFacet.SelectAllCommand.Execute(null);
+                Assert.Equal(vm.SeasonFacet.WidestSummary, vm.SeasonFacet.Summary);
+                vm.ResetCommand.Execute(null);
+                Assert.Equal("季", vm.SeasonFacet.Summary);
             }
             finally { UiText.Language = previousLanguage; }
         });
@@ -378,8 +390,11 @@ internal static class ResourceFilterCardTests
                 "更多条件不应再单独包成一张卡");
             foreach (var name in new[] { "FilterText", "EpisodeFilter", "LabelFilter", "DateFilter", "SeededFilter", "HitAndRunFilter" })
                 Assert.NotNull(Named(dialog, name), "合并后仍需保留筛选控件：" + name);
-            Assert.True(groups.Descendants().Any(node => node.Name.LocalName == "UniformGridLayout"
-                && node.Attribute("ItemsStretch")?.Value == "Fill"), "网页端分组卡按可用宽度换行成两列");
+            var layout = groups.Descendants().Single(node => node.Name.LocalName == "ItemsRepeater.Layout").Elements().Single();
+            Assert.Equal("SubscriptionFactsLayout", layout.Name.LocalName, "分组卡按宽度换列，每行容纳本行最高分组");
+            Assert.Equal("12", layout.Attribute("Spacing")?.Value);
+            Assert.Equal("True", layout.Attribute("Stretch")?.Value);
+            Assert.True(groups.Ancestors().Contains(Named(dialog, "AdvancedFilterScroll")), "末行须在对话框正文的滚动范围内");
             var group = Keyed(dialog, "ResourceFilterGroupTemplate");
             Assert.Equal("{x:Bind Choices}", group.Descendants().Single(node => node.Name.LocalName == "ItemsControl").Attribute("ItemsSource")?.Value);
             Assert.Equal("{x:Bind SelectAllCommand}", Named(group, "SelectAllGroup").Attribute("Command")?.Value);
@@ -397,6 +412,103 @@ internal static class ResourceFilterCardTests
                     Assert.True(names.Contains(line[prefix.Length..]), "旧句柄消失：" + line);
             }
         });
+        Test("资源筛选：快捷下拉和综合筛选的选项在各自弹出树内共用选中、悬停、按下配色", () =>
+        {
+            const string styles = "MoviePilotResourceFilterStyles.xaml";
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            Assert.False(browser.Descendants().Any(node => node.Attribute("Source")?.Value == styles),
+                "选项字典不应在两个弹出树以外覆盖浏览器内其他 ToggleButton 的原生配色");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var (xml, host, target) in new[]
+            {
+                (picker, Named(picker, "ChoicesFlyout"), Named(picker, "FacetChoices")),
+                (dialog, dialog.Root!, Named(dialog, "DialogFacetGroups"))
+            })
+            {
+                var sources = xml.Descendants().Where(node => node.Attribute("Source")?.Value == styles).ToArray();
+                Assert.Equal(1, sources.Length, $"{host.Name.LocalName} 的选项只应加载一份共享样式字典");
+                var scope = Keyed(xml, "ResourceFilterOptionTemplate").Ancestors()
+                    .First(node => node.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal));
+                Assert.True(scope.Descendants().Contains(sources[0]) && scope.Ancestors().Contains(host)
+                    && target.Ancestors().Contains(scope.Parent),
+                    $"{host.Name.LocalName} 的选项会退回平台原色，按下已选项时文字过淡");
+            }
+        });
+        Test("资源筛选：快捷摘要、已选条件和全选沿用资源卡强调文字色，保留分组原生禁用态", () =>
+        {
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            const string accent = "{ThemeResource AccentTextFillColorPrimaryBrush}";
+            var summary = Named(browser, "FilterExpander").Descendants()
+                .Single(node => node.Attribute("Text")?.Value == "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}");
+            var label = Named(browser, "ActiveFilterTag").Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind FilterLabel}");
+            var selectAll = Named(dialog, "SelectAllGroup");
+            foreach (var element in new[] { Named(picker, "FacetSummary"), summary, label, selectAll })
+                Assert.Equal(accent, element.Attribute("Foreground")?.Value, element.Attribute(X + "Name")?.Value ?? element.Attribute("Text")!.Value);
+            CheckNativeFilterButton(selectAll);
+        });
+        Test("综合筛选：分组清除和清除全部的危险文字对比度，原生禁用态和高对比度保留", () =>
+        {
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var name in new[] { "ClearGroup", "ResetAdvancedFilters" })
+            {
+                var button = Named(dialog, name);
+                Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value, name);
+                var foreground = button.Attribute("Foreground")?.Value;
+                foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+                {
+                    // WinUI 2.7.0 generic.xaml 的 SystemFillColorCritical。高对比度由系统接管，不按固定 RGB 计算。
+                    var ink = foreground == "{ThemeResource EgDangerBrush}" ? theme.Colors.Danger
+                        : ThemeColor.Parse(theme.IsDark ? "#FF99A4" : "#C42B1C");
+                    foreach (var background in new[] { theme.Colors.Surface, theme.Colors.SurfaceAlt })
+                    {
+                        var ratio = ThemeColor.Contrast(ink, background);
+                        Assert.True(ratio >= 4.5, $"{name} {theme.Id} {ink} 在 {background} 上仅 {ratio:F2}:1");
+                    }
+                }
+                Assert.Equal("{ThemeResource SystemFillColorCriticalBrush}", foreground, name);
+                CheckNativeFilterButton(button);
+            }
+        });
+        Test("资源筛选：各色板的文字与图标在原底色和实际合成的悬停色上保持可读", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var summary = Named(picker, "FacetSummary").Attribute("Foreground")?.Value;
+            foreach (var theme in UiThemes.All.Prepend(UiThemes.System(false)))
+            {
+                var c = theme.Colors;
+                var foreground = summary switch
+                {
+                    "{ThemeResource AccentTextFillColorPrimaryBrush}" => c.AccentHover,
+                    "{ThemeResource EgAccentBrush}" => c.Accent,
+                    _ => throw new InvalidOperationException($"无法计算快捷筛选文字色 {summary} 的对比度")
+                };
+                // 工具栏和分组用的是不同面色，不能把半透明强调刷当作不透明背景直接计算。
+                ThemeColor Hover(ThemeColor surface) => surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
+                foreach (var background in new[] { c.AccentSoft, Hover(c.Surface) })
+                {
+                    var ratio = ThemeColor.Contrast(foreground, background);
+                    Assert.True(ratio >= 4.5, $"{theme.Id} 快捷筛选文字 {foreground} 在 {background} 上仅 {ratio:F2}:1");
+                    Assert.True(ThemeColor.Contrast(c.Accent, background) >= 3, $"{theme.Id} 快捷筛选图标过淡");
+                }
+                Assert.True(ThemeColor.Contrast(c.AccentHover, c.SurfaceAlt) >= 4.5, $"{theme.Id} 全选文字过淡");
+                Assert.True(ThemeColor.Contrast(c.Text, Hover(c.SurfaceAlt)) >= 4.5, $"{theme.Id} 分组悬停文字过淡");
+                // 原生按钮按下态，WinUI 2.7.0 generic.xaml 的 ControlFillColorTertiary 和 TextFillColorSecondary。
+                // 此处只校验固定模板配色，实际运行画刷由 ResourceFilterContrastAsync 读取。
+                var fill = ThemeColor.Parse(theme.IsDark ? "#08FFFFFF" : "#4DF9F9F9");
+                var text = ThemeColor.Parse(theme.IsDark ? "#C5FFFFFF" : "#9E000000");
+                foreach (var surface in new[] { c.SurfaceAlt, c.Surface })
+                {
+                    var pressed = surface.Mix(fill, fill.A / 255d);
+                    var ink = pressed.Mix(text, text.A / 255d);
+                    Assert.True(ThemeColor.Contrast(ink, pressed) >= 4.5, $"{theme.Id} 全选、清除或清除全部按下文字过淡");
+                }
+                foreach (var background in new[] { c.Accent, c.AccentHover, c.AccentPressed })
+                    Assert.True(ThemeColor.Contrast(c.TextOnAccent, background) >= 4.5, $"{theme.Id} 已选项文字过淡");
+            }
+        });
         Test("资源筛选卡片：Light/Dark主题槽对齐实际SDK，HighContrast交由原生", () =>
         {
             var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
@@ -406,23 +518,99 @@ internal static class ResourceFilterCardTests
             var light = dictionaries[0].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
             var dark = dictionaries[1].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
             Assert.Equal(18, light.Count);
+            Assert.Equal(light.Count, dark.Count);
             foreach (var (key, role) in light)
             {
                 Assert.Equal(role, dark[key]);
-                Assert.True(role.StartsWith("Eg", StringComparison.Ordinal));
+                Assert.True(role.StartsWith("Eg", StringComparison.Ordinal) || role == "AccentTextFillColorPrimaryBrush");
             }
             Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackground"]);
+            Assert.Equal("EgAccentMutedBrush", light["ToggleButtonBackgroundPointerOver"]);
+            Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackgroundPressed"]);
+            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForeground"]);
+            Assert.Equal("EgTextBrush", light["ToggleButtonForegroundPointerOver"]);
+            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForegroundPressed"]);
             Assert.Equal("EgBorderBrush", light["ToggleButtonBorderBrush"]);
             Assert.Equal("EgAccentBrush", light["ToggleButtonBackgroundChecked"]);
-            Assert.Equal("EgTextOnAccentBrush", light["ToggleButtonForegroundChecked"]);
+            Assert.Equal("EgAccentHoverBrush", light["ToggleButtonBackgroundCheckedPointerOver"]);
+            Assert.Equal("EgAccentPressedBrush", light["ToggleButtonBackgroundCheckedPressed"]);
+            foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
+                Assert.Equal("EgTextOnAccentBrush", light["ToggleButtonForeground" + state]);
+            Assert.False(light.Keys.Any(key => key.EndsWith("Disabled", StringComparison.Ordinal)));
             Assert.False(styles.Descendants().Any(node => node.Name.LocalName == "SolidColorBrush"));
             Assert.False(styles.Descendants().Attributes().Any(attribute => attribute.Name.LocalName == "HighContrastAdjustment"));
+        });
+        Test("资源快捷筛选：实测宽度决定收起，短窗留给结果的高度不被第三排挤掉", () =>
+        {
+            // 20 个结果中选中一条，含九组已选条件。计数比季或源宽，不能按等宽列估算。
+            (double Width, double Height)[] boxes = [(122, 28), (98, 32), (100, 30), (88, 30), (88, 30),
+                (100, 30), (124, 30), (124, 30), (100, 30), (112, 30), (112, 30), (86, 30), (78, 30)];
+            int Limit(double width, double height = 251, double cardHeight = 184) =>
+                MoviePilotResourceBrowserViewModel.ShortcutLimit(boxes, width, height, 6, 6, cardHeight);
+            Assert.Equal(1, Limit(532, 263, 376), "只能容纳部分正文时保留原有一排中的站点");
+            Assert.Equal(1, Limit(532, 443, 376));
+            Assert.Equal(5, Limit(532, 444, 376), "两排和一张完整长卡");
+            Assert.Equal(9, Limit(532, 480, 376));
+            Assert.Equal(1, Limit(325, 263), "393 宽时再加两项会挤出第三行");
+            Assert.Equal(0, Limit(507));
+            Assert.Equal(1, Limit(507.5), "沿用 WrapLayout 的半像素容差");
+            Assert.Equal(1, Limit(508));
+            Assert.Equal(1, Limit(532), "单排保留站点和所有固定操作");
+            Assert.Equal(1, Limit(601));
+            Assert.Equal(2, Limit(602));
+            Assert.Equal(2, Limit(603));
+            Assert.Equal(5, Limit(532, 252), "还有一排时补齐快捷分组");
+            Assert.Equal(5, Limit(532, 263));
+            Assert.Equal(5, Limit(532, 287));
+            Assert.Equal(8, Limit(755, 263));
+            Assert.Equal(9, Limit(756, 263));
+            Assert.Equal(9, Limit(757, 263));
+            Assert.Equal(9, Limit(972, 263));
+            Assert.Equal(9, Limit(532, 288), "刚好容下三排和一张短卡");
+            Assert.Equal(9, Limit(532, 289));
+            Assert.Equal(9, Limit(292, 583), "窄而高时仍能完整展开");
+            Assert.Equal(2, MoviePilotResourceBrowserViewModel.ShortcutLimit(
+                [boxes[0], boxes[1], boxes[6], boxes[10], boxes[^2], boxes[^1]], 360, 263, 6, 6, 184),
+                "缺少其他字段时只计算有内容的两组");
+            Assert.Equal(0, MoviePilotResourceBrowserViewModel.ShortcutLimit(
+                [boxes[0], boxes[1], boxes[^2], boxes[^1]], 325, 120, 6, 6, 184));
+            // 同批可到 19 / 20 个资源、季 · 20。按最宽字样预留，允许逐排恢复，不能一次挤入两排。
+            boxes[0] = (129, 28);
+            boxes[3] = (95, 30);
+            Assert.Equal(1, Limit(532, 263, 376));
+            Assert.Equal(5, Limit(535, 444, 376));
+            Assert.Equal(6, Limit(536, 444, 376));
+            Assert.Equal(8, Limit(769, 444, 376));
+            Assert.Equal(9, Limit(770, 444, 376));
+            Assert.Equal(5, Limit(532, 479, 376));
+            Assert.Equal(9, Limit(532, 480, 376));
+            // 对每个换行位置复用实际排版算法核验，宽度极限处也不能把操作挤进结果区。
+            foreach (var height in new[] { 252, 263, 287, 288, 324, 360, 396 })
+                for (var width = 292; width <= 1000; width++)
+                {
+                    var limit = Limit(width, height);
+                    var visible = boxes.Take(2 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                    var layout = WrapLayout.Place(visible, width, 6, 6);
+                    Assert.True(layout.Height + MoviePilotResourceBrowserViewModel.CompactCardHeight <= height);
+                    if (limit == 9) continue;
+                    var more = boxes.Take(3 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                    Assert.True(WrapLayout.Place(more, width, 6, 6).Height + MoviePilotResourceBrowserViewModel.CompactCardHeight > height);
+                }
         });
         Test("资源已选标签：柔和主题边线、独立X/UIA/Command，扩展单选标签", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var active = Named(xml, "ActiveFilters");
             Assert.Equal("{x:Bind ViewModel.ActiveChoices, Mode=OneWay}", active.Attribute("ItemsSource")?.Value);
+            var viewport = Named(xml, "SelectedFilters");
+            Assert.Equal("ScrollViewer", viewport.Name.LocalName);
+            Assert.True(ReferenceEquals(viewport, active.Parent));
+            Assert.Equal("74", viewport.Attribute("MaxHeight")?.Value);
+            Assert.Equal("Auto", viewport.Attribute("VerticalScrollBarVisibility")?.Value);
+            Assert.Equal("Disabled", viewport.Attribute("HorizontalScrollMode")?.Value);
+            Assert.Equal("Disabled", viewport.Attribute("HorizontalScrollBarVisibility")?.Value);
+            Assert.Equal("{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}", viewport.Attribute("Visibility")?.Value);
+            Assert.False(Named(xml, "ResourceList").Ancestors().Contains(viewport), "滚动已选条件不能卷走结果列表");
             var tag = Named(xml, "ActiveFilterTag");
             Assert.Equal("{ThemeResource EgAccentSoftBrush}", tag.Attribute("Background")?.Value);
             Assert.Equal("{ThemeResource EgAccentMutedBrush}", tag.Attribute("BorderBrush")?.Value);
@@ -434,6 +622,314 @@ internal static class ResourceFilterCardTests
             Assert.Null(remove.Attribute("Content"), "标签不是可误触的整颗移除按钮");
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
+            Assert.Equal("0", remove.Attribute("FocusVisualMargin")?.Value);
+        });
+        Test("资源卡按 MoviePilot 的顺序读取副标题，原始描述与下载正文保持不变", () =>
+        {
+            var input = JsonSerializer.SerializeToElement(new[]
+            {
+                new { torrent_info = new { title = "Star S01 2160p", description = "原始描述 第5集" },
+                    meta_info = new { name = "星光", subtitle = "  中字全八集  " } }
+            });
+            var resource = MoviePilotMediaParser.ParseResources(input, null, null).Single();
+            var row = Row(resource);
+            Assert.Equal("星光", row.DisplayTitle);
+            Assert.Equal("Star S01 2160p", row.Title);
+            Assert.Equal("中字全八集", row.Description);
+            Assert.Equal(Visibility.Visible, row.DescriptionVisibility);
+            Assert.Equal("原始描述 第5集", resource.Description);
+            using var fixture = new ResourceFixture();
+            var dialog = new MoviePilotDownloadViewModel();
+            dialog.Attach(fixture.Service, resource);
+            Assert.Equal(resource.Description, dialog.Description);
+            var body = MoviePilotMediaParser.DownloadBody(resource);
+            Assert.Equal(input[0].GetProperty("torrent_info").GetRawText(), ((JsonElement)body["torrent_in"]!).GetRawText());
+            Assert.True(new MoviePilotResourceFilter { Text = "中字 原始描述", Episode = 5 }.Matches(resource, DateTimeOffset.Now));
+        });
+        Test("资源卡支持只有副标题、空白回退、无描述和旧式扁平回包", () =>
+        {
+            using var input = JsonDocument.Parse("""
+                [
+                  {"meta_info":{"subtitle":"全8集 | 杜比视界"}, "torrent_info":{"title":"A"}},
+                  {"meta_info":{"subtitle":"  "}, "torrent_info":{"title":"B","description":"站点描述"}},
+                  {"meta_info":{"subtitle":null}, "torrent_info":{"title":"C","description":"  "}},
+                  {"title":"D", "description":"旧版描述"},
+                  {"meta_info":{"subtitle":["无效"]}, "torrent_info":{"title":"E","description":"备用描述"}}
+                ]
+                """);
+            var rows = MoviePilotMediaParser.ParseResources(input.RootElement, null, null).Select(Row).ToArray();
+            Assert.Equal("全8集 | 杜比视界|站点描述||旧版描述|备用描述", string.Join('|', rows.Select(row => row.Description)));
+            Assert.Equal(Visibility.Collapsed, rows[2].DescriptionVisibility);
+            var browser = new MoviePilotResourceBrowserViewModel();
+            browser.SetResults(rows);
+            browser.Text = "杜比视界";
+            Assert.Equal("A", Titles(browser));
+        });
+        Test("资源卡标题相同时只显示一次，识别片名不同则保留原始发布名", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var card = Named(xml, "ResourceCard");
+            var title = card.Descendants().Single(node => node.Name.LocalName == "TextBlock" && node.Attribute("Text")?.Value == "{x:Bind Title}");
+            Assert.Equal("{x:Bind ReleaseTitleVisibility}", title.Attribute("Visibility")?.Value);
+            Assert.Null(card.Attribute("Height"), "统一网格应是行高的唯一来源");
+            var resource = new MoviePilotResource { Title = "星光 S01E02", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            foreach (var recognized in new[] { null, "  ", resource.Title, "  星光 S01E02 " })
+            {
+                var row = Row(resource with { RecognizedTitle = recognized });
+                Assert.Equal(Visibility.Collapsed, row.ReleaseTitleVisibility);
+                Assert.Equal(resource.Title, row.DisplayTitle.Trim());
+                Assert.Contains(resource.Title, row.CardAutomationName);
+            }
+            var distinct = Row(resource with { RecognizedTitle = "星光" });
+            Assert.Equal(Visibility.Visible, distinct.ReleaseTitleVisibility);
+            Assert.Equal("星光", distinct.DisplayTitle);
+            Assert.Equal(resource.Title, distinct.Title);
+        });
+        Test("资源卡保留质量标签，仅省略其中已包含的完整类型或特效，原值仍可筛选", () =>
+        {
+            var item = new MoviePilotResource { Title = "资源", ResourceType = "WEB-DL", Edition = " web-dl ", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            var row = Row(item);
+            Assert.Equal(Visibility.Collapsed, row.ResourceTypeVisibility);
+            Assert.Equal(Visibility.Visible, row.EditionVisibility);
+            Assert.Equal(item.Edition, row.Edition);
+            Assert.Equal(Visibility.Visible, Row(item with { ResourceType = "BluRay" }).ResourceTypeVisibility);
+            Assert.Equal(Visibility.Visible, Row(item with { ResourceType = null }).EditionVisibility);
+            Assert.Equal(Visibility.Collapsed, Row(item with { Edition = null }).EditionVisibility);
+            Assert.Equal(Visibility.Visible, Row(item with { Edition = null }).ResourceTypeVisibility);
+            var full = Row(item with { Edition = "WEB-DL DV", ResourceEffect = "dv" });
+            Assert.Equal(Visibility.Collapsed, full.ResourceTypeVisibility);
+            Assert.Equal(Visibility.Collapsed, full.EffectVisibility);
+            Assert.Equal("WEB-DL DV", full.Edition);
+            Assert.Equal("dv", full.ResourceEffect);
+            Assert.Equal("WEB-DL", full.ResourceType);
+            var vm = new MoviePilotResourceBrowserViewModel();
+            vm.SetResults([full, Row(item with { Title = "另一资源", Edition = "REMUX" })]);
+            vm.EditionFacet.Choices.Single(choice => choice.Value == "WEB-DL DV").Selected = true;
+            Assert.Equal("资源", Titles(vm));
+            foreach (var edition in new[] { "HDR10", "UHD-HDR", "HDR+", "XHDR10" })
+                Assert.Equal(Visibility.Visible, Row(item with { Edition = edition, ResourceEffect = "HDR" }).EffectVisibility);
+            foreach (var edition in new[] { "HDR10 HDR", "WEB-DL\tHDR\tDV", " HDR ", "HDR10　HDR" })
+                Assert.Equal(Visibility.Collapsed, Row(item with { Edition = edition, ResourceEffect = "HDR" }).EffectVisibility);
+            Assert.Equal(Visibility.Collapsed, Row(item with { ResourceEffect = "  " }).EffectVisibility);
+        });
+        Test("资源卡标题、原始发布名和说明独立换行，长文与站点可查看原文", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var card = Named(xml, "ResourceCard");
+            XElement Label(string field) => card.Descendants().Single(node => node.Name.LocalName == "TextBlock"
+                && node.Attribute("Text")?.Value == "{x:Bind " + field + "}");
+            foreach (var field in new[] { "DisplayTitle", "Title", "Description", "SiteName", "SeasonEpisode", "WebSource",
+                "Edition", "ResourceType", "Resolution", "VideoCodec", "ReleaseGroup", "ResourceEffect", "LabelsText", "PublishedLine" })
+            {
+                Assert.Equal("OnCardTextTrimmedChanged", Label(field).Attribute("IsTextTrimmedChanged")?.Value, field);
+                Assert.True(Label(field).Attribute("ToolTipService.ToolTip") is null, "未截断时保留卡片动作说明");
+            }
+            Assert.Equal("{x:Bind TitleMaxLines}", Label("DisplayTitle").Attribute("MaxLines")?.Value);
+            Assert.Equal("4", Label("Title").Attribute("MaxLines")?.Value);
+            Assert.Equal("WrapRow", Label("DisplayTitle").Parent!.Name.LocalName);
+            Assert.True(ReferenceEquals(Label("DisplayTitle").Parent, Label("SeasonEpisode").Parent!.Parent));
+            foreach (var field in new[] { "Title", "Description" })
+            {
+                Assert.Equal("Wrap", Label(field).Attribute("TextWrapping")?.Value);
+                Assert.Equal("{StaticResource EgBodyStyle}", Label(field).Attribute("Style")?.Value);
+                Assert.Equal("CharacterEllipsis", Label(field).Attribute("TextTrimming")?.Value);
+            }
+            Assert.Equal("{ThemeResource EgTextDimBrush}", Label("Description").Attribute("Foreground")?.Value);
+            Assert.Equal("{x:Bind DescriptionVisibility}", Label("Description").Attribute("Visibility")?.Value);
+            Assert.Equal("Top", Label("Description").Parent!.Attribute("VerticalAlignment")?.Value);
+            var raw = new MoviePilotResource { Title = "A Very Long Release Name S01 2026 NF WEB-DL HEVC 2160p", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            Assert.Equal(4, Row(raw).TitleMaxLines);
+            Assert.Equal(2, Row(raw with { RecognizedTitle = "片名" }).TitleMaxLines);
+            Assert.Equal(2, Row(raw with { Title = "短标题" }).TitleMaxLines);
+        });
+        Test("资源卡小字在五个深色主题和系统深浅配色上达到 4.5 比 1", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var style = Keyed(xml, "ResourceTagText");
+            const string accent = "{ThemeResource AccentTextFillColorPrimaryBrush}";
+            Assert.Equal(accent, style.Elements().Single(e => e.Attribute("Property")?.Value == "Foreground").Attribute("Value")?.Value);
+            foreach (var field in new[] { "Seeders", "SizeText", "MoreLabel, Mode=OneWay" })
+                Assert.Equal(accent, Named(xml, "ResourceCard").Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind " + field + "}").Attribute("Foreground")?.Value);
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(false)).Append(UiThemes.System(true)))
+            {
+                var c = theme.Colors;
+                foreach (var ink in new[] { c.AccentHover, c.TextDim, c.Warning, c.Text })
+                    Assert.True(ThemeColor.Contrast(ink, c.SurfaceAlt) >= 4.5, $"{theme.Id} {ink} 在规格底色上过淡");
+                Assert.True(ThemeColor.Contrast(c.AccentHover, c.AccentSoft) >= 4.5, $"{theme.Id} 季集文字过淡");
+                Assert.True(ThemeColor.Contrast(c.TextOnAccent, c.Warning) >= 4.5, $"{theme.Id} 优惠角标文字过淡");
+            }
+        });
+        Test("资源卡按可见规格预留换行，常见三项和重复版本不额外空出一整行", () =>
+        {
+            var vm = new MoviePilotResourceBrowserViewModel();
+            var item = new MoviePilotResource
+            {
+                Title = "离线资源 S01E01",
+                Resolution = "1080p",
+                SeasonEpisode = "S01E01",
+                VideoCodec = "H.264",
+                ResourceType = "WEB-DL",
+                TorrentInfo = JsonSerializer.SerializeToElement(new { })
+            };
+            vm.SetResults([Row(item)]);
+            var normal = RowHeight(vm);
+            vm.SetResults([Row(item with { Edition = "WEB-DL" })]);
+            Assert.Equal(normal, RowHeight(vm));
+            vm.AppendResults([Row(item with { WebSource = "平台", ReleaseGroup = "发布组", ResourceEffect = "HDR10" })]);
+            Assert.True(RowHeight(vm) > normal, "三项常用规格不应与六项规格占用同样行高");
+            var wide = item with
+            {
+                ResourceType = "WEB-DL Remux Extended",
+                Resolution = "2160p 4K UHD 10bit HDR",
+                VideoCodec = "Dolby Vision HEVC Main 10"
+            };
+            vm.SetResults([Row(wide)]);
+            Assert.True(RowHeight(vm) >= normal + 24, "三条长规格在窄卡各占一行，末行不能压入底栏");
+            var threeRows = RowHeight(vm);
+            vm.SetResults([Row(wide with { ReleaseGroup = "特别长的发布组名称" })]);
+            Assert.True(RowHeight(vm) >= threeRows + 24, "第四行长规格也要留足空间");
+        });
+        Test("资源卡按标签的实际显示宽度和内边距换行，省去的字段不参与计宽", () =>
+        {
+            var vm = new MoviePilotResourceBrowserViewModel();
+            vm.SetResults([Row(new MoviePilotResource { Title = "星光", Edition = "WEB-DL DV", ResourceType = "WEB-DL",
+                ResourceEffect = "DV", Labels = ["中字"], TorrentInfo = JsonSerializer.SerializeToElement(new { }) })]);
+            var seen = new List<(string, bool)>();
+            double Height(double labelWidth) => MoviePilotResourceBrowserViewModel.GridRowHeight(vm.UnfilteredRows, (text, plain) =>
+            {
+                seen.Add((text, plain));
+                return plain ? labelWidth : 100;
+            });
+            var one = Height(94);
+            Assert.True(seen.SequenceEqual([("WEB-DL DV", false), ("中字", true)]));
+            Assert.Equal(one, Height(94 + WrapLayout.Slack), "换行容差应与实际布局相同");
+            Assert.Equal(one + 24, Height(95), "标签本身不带边距，208 能放下，209 要换行");
+        });
+        Test("短资源用紧凑网格，补齐详情后留足空间，筛选和排序不反复改行高", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var list = Named(xml, "ResourceList");
+            var layout = list.Descendants().Single(node => node.Name.LocalName == "UniformGridLayout");
+            Assert.Equal("{x:Bind MeasureRowHeight(ViewModel.UnfilteredRows), Mode=OneWay}", layout.Attribute("MinItemHeight")?.Value);
+            var vm = new MoviePilotResourceBrowserViewModel();
+            var item = new MoviePilotResource { Title = "短标题", Resolution = "1080p", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            vm.SetResults([Row(item)]);
+            var compact = RowHeight(vm);
+            Assert.True(compact * 3 + 12 * 2 <= 595, "在 360×880 的紧凑搜索结果中应能看到三张完整短卡");
+            vm.SetResults([Row(item with { Labels = ["中字"], ReleaseGroup = "组" })]);
+            Assert.Equal(compact, RowHeight(vm), "标签可同行时不应增加整行空白");
+            var changes = 0;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.UnfilteredRows)) changes++; };
+            foreach (var detail in new[] { item with { Description = "描述" }, item with { RecognizedTitle = "识别名" },
+                item with { SeasonEpisode = "S01E02" }, item with { Labels = [new string('字', 25)] }, item with { ReleaseGroup = new string('组', 21) } })
+            {
+                vm.AppendResults([Row(detail with { Title = "详情" })]);
+                var expanded = RowHeight(vm);
+                Assert.True(expanded > compact && expanded < 364, "单行规格或一项说明不应撑开全部未显示的行");
+                var afterAppend = changes;
+                vm.Text = "短标题";
+                vm.SortIndex = 2;
+                Assert.Equal(1, vm.Rows.Count);
+                Assert.Equal(expanded, RowHeight(vm));
+                vm.SortDescending = false;
+                vm.ResetCommand.Execute(null);
+                Assert.Equal(afterAppend, changes, "筛选、排序和清除不得触发整批规格重测");
+                vm.SetResults([Row(item)]);
+                Assert.Equal(compact, RowHeight(vm));
+            }
+            Assert.Equal(10, changes);
+            vm.AppendResults([Row(item with { Title = "完整发布名", RecognizedTitle = "片名", SeasonEpisode = "S01E02", Description = "简介",
+                Labels = ["字幕"], ReleaseGroup = "发布组", ResourceType = "WEB-DL", ResourceEffect = "HDR10" })]);
+            var full = RowHeight(vm);
+            Assert.True(full > compact && full < 364, "完整的常见发布名与简介不应撑出额外的空行");
+            vm.AppendResults([Row(item with { Title = "六项发布名", RecognizedTitle = "片名", SeasonEpisode = "S01E03", Description = "简介",
+                Labels = ["字幕"], ReleaseGroup = "发布组", ResourceType = "WEB-DL", ResourceEffect = "HDR10", WebSource = "平台", VideoCodec = "H.264" })]);
+            var withExtraTags = RowHeight(vm);
+            Assert.True(withExtraTags >= full, "续页不能缩短已有结果");
+            vm.ResetCommand.Execute(null);
+            Assert.Equal(withExtraTags, RowHeight(vm));
+        });
+        Test("资源筛选：实屏用例直接读按钮内容的标签，核对真实状态和取证入口", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
+            const string file = "ShellNavigationProbe.ResourceContrast.cs";
+            var probe = Read("src/Momoka.Shell/" + file);
+            Assert.Contains("button.Content is Panel panel", probe);
+            Assert.Contains("panel.Children.OfType<TextBlock>().Single().Foreground", probe);
+            Assert.DoesNotContain("Descendants(button).OfType<TextBlock>().Single()", probe);
+            Assert.DoesNotContain("Descendants(expander).OfType<TextBlock>().Single()", probe);
+            Assert.Contains("VisualStateManager.GetVisualStateGroups(root)", probe);
+            Assert.Contains("group.Name == \"CommonStates\"", probe);
+            Assert.Contains("CurrentState?.Name", probe);
+            Assert.Contains("Require(actual == expected", probe);
+            Assert.Contains("\"checked\" or \"flyout-checked\" ? CheckedState(state) : state", probe);
+            Assert.Contains("Screen(\"flyout\", state)", probe);
+            Assert.Contains("Screen(\"toolbar\", state)", probe);
+            Assert.Contains("ratio < 4.5", probe);
+            Assert.Contains(file, Read("src/Momoka.Shell/Probes.Exclude.props"));
+            Assert.Contains("ResourceFilterContrastAsync", Read("src/Momoka.Shell/ShellNavigationProbe.cs"));
+            Assert.Contains("SystemFillColorCriticalBrush", Read("docs/前端一致性.md"));
+            var guide = Read("docs/开发与验证.md");
+            foreach (var marker in new[] { "search-contrast.txt", "search-contrast-", "PointerOver", "Pressed" })
+            {
+                Assert.Contains(marker, probe);
+                Assert.Contains(marker, guide);
+            }
+        });
+        Test("资源筛选：色板取证按主题和状态逐项核销，不能混入系统高对比度或重复取色", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.ResourceContrast.cs"));
+            Assert.Contains("UiThemes.All.Select(theme => theme.Id).Append(\"light\")", probe);
+            Assert.Contains("[\"PointerOver\", \"Pressed\", \"Normal\"]", probe);
+            foreach (var name in new[] { "flyout", "flyout-checked", "quick", "advanced", "choice", "checked", "all", "clear", "reset" })
+                Assert.Contains($"Measure(\"{name}\", state,", probe);
+            Assert.Contains("MeasureColor(\"active\",", probe);
+            Assert.Contains("Require(!accessibility.HighContrast", probe);
+            Assert.Contains("Require(pending.Remove((id, name))", probe);
+            Assert.Contains("Require(pending.Count == 0", probe);
+        });
+        Test("资源筛选：实屏取色的各个内容面板只有一个直接标签，图标和移除按钮不参与", () =>
+        {
+            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
+            var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
+            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            foreach (var (button, binding) in new[]
+            {
+                (Named(picker, "OpenFacet"), "{x:Bind Facet.Summary, Mode=OneWay}"),
+                (Named(browser, "FilterExpander"), "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}"),
+                (Named(picker, "SelectChoice"), "{x:Bind Label}"),
+                (Named(dialog, "SelectChoice"), "{x:Bind Label}"),
+                (Named(browser, "ActiveFilterTag"), "{x:Bind FilterLabel}")
+            })
+            {
+                var content = button.Elements().Single(node => node.Name.LocalName is "StackPanel" or "Grid");
+                var label = content.Elements().Single(node => node.Name.LocalName == "TextBlock");
+                Assert.Equal(binding, label.Attribute("Text")?.Value);
+                Assert.True(content.Descendants().Any(node => node.Name.LocalName == "FontIcon"));
+            }
+            foreach (var name in new[] { "SelectAllGroup", "ClearGroup", "ResetAdvancedFilters" })
+                Assert.True(!string.IsNullOrWhiteSpace(Named(dialog, name).Attribute("Content")?.Value));
+        });
+
+        Test("资源卡说明和定向实跑入口保持一致", () =>
+        {
+            string Read(string path) => File.ReadAllText(Path.Combine(sourceRoot, path));
+            var guide = Read("docs/MoviePilot订阅.md");
+            foreach (var text in new[] { "meta_info.subtitle", "torrent_info.description", "WEB-DL DV", "HDR10", "悬停查看原文", "收起快捷入口", "已选条件可独立滚动" })
+                Assert.Contains(text, guide);
+            var styles = Read("docs/前端一致性.md");
+            Assert.Contains("MoviePilotResourceBrowser", styles);
+            Assert.Contains("AccentTextFillColorPrimaryBrush", styles);
+            Assert.Contains("焦点回到综合筛选", styles);
+            var runner = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            Assert.Contains("? ShellProbeSections.MoviePilotResources : ShellProbeSections.Search", runner);
+            var evidence = Read("docs/开发与验证.md");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs");
+            foreach (var file in new[] { "search-release-", "search-stress-", "search-grid-frame-", "search-filters-", "search-filters-frame-", "search-filters.txt", "search-exact.txt" })
+            {
+                Assert.Contains(file, evidence);
+                Assert.Contains(file, probe);
+            }
         });
         Test("资源筛选卡片：材质、站点图标与交互绑定保持", () =>
         {
@@ -486,10 +982,23 @@ internal static class ResourceFilterCardTests
     }
 
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static void CheckNativeFilterButton(XElement button)
+    {
+        Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", button.Attribute("Style")?.Value);
+        Assert.False(button.Descendants().Any(node => node.Name.LocalName == "Button.Resources"),
+            "全选、清除和清除全部使用原生按钮状态，避免局部别名在按下时解析为无效画笔");
+        Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value);
+    }
+
     private static XDocument Load(string sourceRoot, string file) => XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views", file));
     private static XElement Named(XContainer xml, string name) => xml.Descendants().Single(node => node.Attribute(X + "Name")?.Value == name);
     private static XElement Keyed(XDocument xml, string key) => xml.Descendants().Single(node => node.Attribute(X + "Key")?.Value == key);
     private static MoviePilotResourceChoice Choice(IEnumerable<MoviePilotResourceChoice> cards, string value) => cards.Single(card => card.Value == value);
+    // 固定文字宽度只验证换行和换批规则，实际字体在 search 探针上验证。
+    private static double RowHeight(MoviePilotResourceBrowserViewModel browser) =>
+        MoviePilotResourceBrowserViewModel.GridRowHeight(browser.UnfilteredRows,
+            (text, _) => text.Sum(c => char.IsAscii(c) ? 7 : 12));
+
     private static string Titles(MoviePilotResourceBrowserViewModel vm) => string.Join(',', vm.Rows.Select(row => row.Title));
     private static MoviePilotResourceBrowserViewModel Browser()
     {

@@ -440,8 +440,8 @@ handle  Views/MoviePilotResourceBrowser.xaml  SiteFilter
 handle  Views/MoviePilotResourceBrowser.xaml  SortOrder
 handle  Views/MoviePilotResourcePanel.xaml  CloseButton
 handle  Views/MoviePilotResourcePanel.xaml  ResourceList
+handle  Views/MoviePilotResourcePanel.xaml  ResourceOverlay
 handle  Views/MoviePilotResourcePanel.xaml  RetrySearch
-handle  Views/MoviePilotSearchPanel.xaml  ResourceOverlay
 handle  Views/MoviePilotSearchPanel.xaml  Results
 handle  Views/MoviePilotVersionsView.xaml  Browser
 handle  Views/MoviePilotVersionsView.xaml  SearchInput
