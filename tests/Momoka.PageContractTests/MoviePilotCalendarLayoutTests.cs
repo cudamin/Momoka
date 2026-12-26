@@ -86,21 +86,43 @@ internal static class MoviePilotCalendarLayoutTests
             Assert.Equal((-8d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2026, 11, 1), new DateOnly(2026, 10, 31), contentChanged: false));
         });
 
-        Test("日历自适应：海报随列宽重排，极窄时给标题让出整列", () =>
+        Test("日历自适应：极窄纯文字、窄列片名独占一行、普通列图文并排", () =>
         {
-            foreach (var width in new[] { 0d, 20, 42, 61.9, 62, 63, 99, 100, 119.9, 120, 121, 149.9, 150, 179.9, 180, 200, 400 })
+            Assert.Equal(62d, MoviePilotCalendarLayout.TextOnlyCardWidth);
+            foreach (var width in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1, 0, 20, 42, 61, 61.9 })
+                Assert.Equal((true, 0d, 0d, 2d), MoviePilotCalendarLayout.FitCard(width));
+            Assert.Equal((true, 24d, 4d, 2d), MoviePilotCalendarLayout.FitCard(62));
+            Assert.Equal((true, 32d, 4d, 2d), MoviePilotCalendarLayout.FitCard(119.9));
+            Assert.Equal((false, 32d, 4d, 4d), MoviePilotCalendarLayout.FitCard(120));
+            Assert.Equal(4d, MoviePilotCalendarLayout.FitCard(151.9).Gap);
+            Assert.Equal(8d, MoviePilotCalendarLayout.FitCard(152).Gap);
+            Assert.Equal(40d, MoviePilotCalendarLayout.FitCard(200).PosterWidth);
+        });
+
+        Test("日历窄列：说明文字放大后海报独占一行，恢复字号后重回并排", () =>
+        {
+            Assert.False(MoviePilotCalendarLayout.NeedsPosterRow(61, 20));
+            Assert.True(MoviePilotCalendarLayout.NeedsPosterRow(77, 12));
+            Assert.False(MoviePilotCalendarLayout.NeedsPosterRow(92, 12));
+            Assert.True(MoviePilotCalendarLayout.NeedsPosterRow(92, 17));
+            Assert.False(MoviePilotCalendarLayout.NeedsPosterRow(158, 17));
+        });
+
+        Test("日历自适应：逐半 DIP 检查海报比例与右侧可读宽度，跨档时海报不倒缩", () =>
+        {
+            var previous = 0d;
+            for (var width = 62d; width <= 400; width += 0.5)
             {
                 var layout = MoviePilotCalendarLayout.FitCard(width);
                 Assert.Equal(width < 120, layout.Stacked);
-                Assert.Equal(width < 62, layout.PosterWidth == 0);
-                Assert.True(layout.PosterWidth >= 0 && layout.PosterWidth <= 56);
-                Assert.True(layout.PosterWidth + (2 * layout.Padding) <= Math.Max(width, 2 * layout.Padding));
-                if (!layout.Stacked) Assert.True(layout.PosterWidth + layout.Gap + (2 * layout.Padding) < width);
+                Assert.True(layout.PosterWidth >= previous && layout.PosterWidth is >= 24 and <= 40, $"卡宽 {width}");
+                Assert.Equal(0d, layout.PosterWidth % 2, "2:3 画框的高也应是整数 DIP");
+                previous = layout.PosterWidth;
+                // 共用卡片两侧各有 1 DIP 高对比度边线。窄列让片名跨两列，集数仍需保留文字空间。
+                var ownRow = MoviePilotCalendarLayout.NeedsPosterRow(width, 12);
+                var remaining = width - 2 - (2 * layout.Padding) - (ownRow ? 0 : layout.PosterWidth + layout.Gap);
+                Assert.True(remaining >= (layout.Stacked ? 51 : 74), $"卡宽 {width} 时文字栏仅余 {remaining} DIP");
             }
-            Assert.Equal(56d, MoviePilotCalendarLayout.FitCard(200).PosterWidth);
-            Assert.Equal(31d, MoviePilotCalendarLayout.FitCard(62).PosterWidth);
-            foreach (var width in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1 })
-                Assert.Equal(0d, MoviePilotCalendarLayout.FitCard(width).PosterWidth);
         });
     }
 

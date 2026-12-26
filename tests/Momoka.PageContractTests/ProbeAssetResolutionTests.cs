@@ -35,6 +35,41 @@ internal static class ProbeAssetResolutionTests
             Assert.Contains("repeater.GetElementIndex(container)", jump);
             Assert.Contains("Require(unresolved.Count == 0", jump);
         });
+        Test("日历密度探针：本树 JPEG 夹具可读，缺失样本没有意外命中本地文件", () =>
+        {
+            var source = Read("src/Momoka.Shell/ShellNavigationProbe.Calendar.cs");
+            var executable = AppContext.BaseDirectory;
+            foreach (var file in new[] { "mp-orbit-poster.jpg", "mp-poster.jpg", "mp-journey.jpg", "mp-orbit.jpg",
+                "mp-still-1.jpg", "mp-still-2.jpg", "mp-still-3.jpg" })
+            {
+                Assert.Contains(file, source);
+                var path = ShellNavigationProbe.ResolveProbeAsset(file, executable, configuredAssets: null);
+                using var image = File.OpenRead(path);
+                Assert.True(image.ReadByte() == 0xFF && image.ReadByte() == 0xD8, "匿名日历夹具并非 JPEG：" + file);
+            }
+            Assert.Catch<FileNotFoundException>(() =>
+                ShellNavigationProbe.ResolveProbeAsset("missing.jpg", executable, configuredAssets: null));
+            Assert.Contains("ResolveProbeAsset(name)", source);
+            Assert.Contains("new(HttpStatusCode.NotFound)", source);
+            Assert.Contains("await MeasureCalendarAsync(page, grid, scroll, first)", source);
+            Assert.Contains("scroll.ViewportHeight", source);
+            Assert.Contains("IsTextTrimmed", source);
+        });
+        Test("日历说明覆盖六周预览、视口与标题栏的实机验证入口", () =>
+        {
+            var design = Read("docs/前端一致性.md");
+            Assert.Contains("日历与全局收藏在标题栏显示本地化入口名", design);
+            Assert.Contains("保留每天五项预览", design);
+            var calendar = Read("docs/MoviePilot订阅.md");
+            Assert.Contains("固定六周", calendar);
+            Assert.Contains("卡宽不足 62 DIP", calendar);
+            Assert.Contains("右键菜单中的「回到今天」", calendar);
+            Assert.Contains("在日历页按 F5 刷新", calendar);
+            var guide = Read("docs/开发与验证.md");
+            Assert.Contains("probe-gate.ps1 -Section calendar -Strict -CopyScreenshots -SingleScreen", guide);
+            Assert.Contains("1600×900、1240×760、760×760 和 600×560 DIP", guide);
+            Assert.Contains("calendar-density-*.txt", guide);
+        });
         Test("探针夹具：探测输出目录的 ProbeAssets 优先于配置目录和仓库原件", () =>
         {
             using var scope = new TempScope();

@@ -46,6 +46,9 @@ internal sealed partial class ShellNavigationProbe
             navigationCompleted = true;
             var page = (MoviePilotCalendarPage)shell.Pages.Content;
             await LayoutAsync(page);
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+            Require(appTitle.Visibility == Visibility.Visible && appTitle.Text == entry.Content as string
+                && appTitle.ActualWidth > 0 && !appTitle.IsTextTrimmed, "日历入口没有同步左上角标题");
             var scroll = Get<ScrollViewer>(page, "CalendarScroll");
             var grid = Get<Grid>(page, "MonthGrid");
             var title = Get<TextBlock>(page, "MonthTitle");
@@ -214,6 +217,20 @@ internal sealed partial class ShellNavigationProbe
                 if (width != 1240) await SaveProbeScreenAsync($"calendar-{width}-screen.png");
             }
 
+            // 小窗会自动收起侧栏，600 DIP 的客户区有时比 760 DIP 留给月历的空间更宽。
+            // 单独限制页面宽度，让同一张卡实际跨过纯文字断点，再确认恢复。
+            page.MaxWidth = 380;
+            await LayoutAsync(page);
+            RequireCalendarGrid(grid, scroll, first);
+            Require(seriesCard.ActualWidth < MoviePilotCalendarLayout.TextOnlyCardWidth
+                && Get<Border>(seriesCard, "PosterFrame").Visibility == Visibility.Collapsed
+                && library.Visibility == Visibility.Collapsed && AutomationProperties.GetName(seriesCard).Contains("1/1", StringComparison.Ordinal),
+                "极窄日期格没有给片名让出宽度或丢失入库读数");
+            page.ClearValue(FrameworkElement.MaxWidthProperty);
+            await LayoutAsync(page);
+            Require(Get<Border>(seriesCard, "PosterFrame").Visibility == Visibility.Visible && library.Visibility == Visibility.Visible,
+                "放宽日期格后未恢复海报和入库读数");
+
             foreach (var theme in UiThemes.All)
             {
                 ThemeHost.Apply(theme);
@@ -225,7 +242,32 @@ internal sealed partial class ShellNavigationProbe
                         $"日历月份的文字未跟随 {actualTheme.Id} 主题");
                 await SaveProbeScreenAsync($"calendar-theme-{actualTheme.Id}-screen.png");
             }
-            InvokeCalendarButton(Get<Button>(page, "CurrentMonth"));
+            var menu = (MenuFlyout)page.ContextFlyout;
+            async Task InvokeMenuAsync(string name, bool capture = false)
+            {
+                var item = menu.Items.OfType<MenuFlyoutItem>().Single(entry => entry.Name == name);
+                var topMost = _window!.TopMost;
+                try
+                {
+                    _window.TopMost = true;
+                    menu.ShowAt(scroll, new Windows.Foundation.Point(140, 160));
+                    await UntilAsync(() => item.IsLoaded && item.IsEnabled && item.ActualWidth > 0);
+                    if (capture)
+                    {
+                        var popup = OpenMenuPopup();
+                        await SaveProbeScreenAsync("calendar-refresh-menu-screen.png", popup);
+                        Require(item.IsLoaded && menu.IsOpen && popup.IsOpen, "日历菜单在截图前已关闭");
+                    }
+                    new MenuFlyoutItemAutomationPeer(item).Invoke();
+                }
+                finally
+                {
+                    menu.Hide();
+                    _window.TopMost = topMost;
+                }
+                await UntilAsync(() => !menu.IsOpen && !item.IsLoaded);
+            }
+            await InvokeMenuAsync("CurrentMonth");
             var todayCell = CalendarDay(grid, today);
             await UntilAsync(() =>
             {
@@ -234,7 +276,7 @@ internal sealed partial class ShellNavigationProbe
             });
             Require(moviePilot.CalendarReads == 1 && AutomationProperties.GetName(todayCell)
                 .Contains(today.ToString("D", CultureInfo.GetCultureInfo(UiText.Language)), StringComparison.Ordinal),
-                "同月今天按钮重新请求了日历，或当天缺少完整日期");
+                "同月回到今天重新请求了日历，或当天缺少完整日期");
             await SaveProbeScreenAsync("calendar-today-screen.png");
             await ScrollProbeAsync(scroll, 0);
             Require(FrameworkElementAutomationPeer.CreatePeerForElement(next)?.GetName() is { Length: > 0 }
@@ -307,15 +349,30 @@ internal sealed partial class ShellNavigationProbe
             InvokeCalendarButton(retry);
             await UntilAsync(() => !page.ViewModel.Busy && !notice.IsOpen && CalendarCards(grid).Any());
             Require(moviePilot.CalendarReads == requestsBeforeRetry + 1, "就地重试没有发出一趟新的读取");
-            InvokeCalendarButton(Get<Button>(page, "CurrentMonth"));
+            await InvokeMenuAsync("CurrentMonth");
             await UntilAsync(() => page.ViewModel.Month == month && !page.ViewModel.Busy && CalendarCards(grid).Count() == 6);
             Require(title.Text == establishedTitle, "返回今天未恢复原月份");
+            await LayoutAsync(page);
+            await moviePilot.PrepareDensityAsync();
             var requestsBeforeRefresh = moviePilot.CalendarReads;
-            InvokeCalendarButton(Get<Button>(page, "RefreshCalendar"));
+            var refresh = menu.Items.OfType<MenuFlyoutItem>().Single(item => item.Name == "RefreshCalendar");
+            Require(page.KeyboardAccelerators.Any(key => key.IsEnabled && key.Key == Windows.System.VirtualKey.F5)
+                && refresh.IsEnabled && refresh.KeyboardAcceleratorTextOverride == "F5", "日历刷新命令或 F5 快捷键未就绪");
+            await InvokeMenuAsync("RefreshCalendar", capture: true);
             await UntilAsync(() => moviePilot.CalendarReads == requestsBeforeRefresh + 1 && !page.ViewModel.Busy && !notice.IsOpen);
 
+            await MeasureCalendarAsync(page, grid, scroll, first);
+            Require(appTitle.Text == entry.Content as string, "切源、翻月、刷新后日历标题栏丢失");
+
+            var scale = page.XamlRoot.RasterizationScale;
+            InvokeCalendarButton(Get<Button>(shell, "BackButton"));
+            await UntilAsync(() => shell.CurrentTag == "home" && shell.ActiveContentReady);
+            await LayoutAsync(shell);
+            Require(appTitle.Text == "Momoka", "离开日历返回主页后未恢复标题栏应用名");
+            await SaveProbeScreenAsync("calendar-back-home-screen.png");
+
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "calendar-observations.txt"),
-                $"匿名内存 HTTP；从释放日期响应到实际事件卡出现={firstContentMs}ms（统计及海报尚未放行）；DPI={page.XamlRoot.RasterizationScale:0.00}\n"
+                $"匿名内存 HTTP；从释放日期响应到实际事件卡出现={firstContentMs}ms（统计及海报尚未放行）；DPI={scale:0.00}\n"
                 + $"月份请求={moviePilot.CalendarReads}；统计请求={moviePilot.StatisticsReads}；海报请求={moviePilot.PosterReads}；AniBT 请求={aniBt.Reads}\n");
         }
         finally
@@ -403,6 +460,110 @@ internal sealed partial class ShellNavigationProbe
         await ScrollProbeAsync(scroll, 0);
     }
 
+    private async Task MeasureCalendarAsync(MoviePilotCalendarPage page, Grid grid, ScrollViewer scroll, DateOnly first)
+    {
+        var rows = Enumerable.Range(0, 6).Select(index => CalendarDay(grid, first.AddDays(index * 7))).ToArray();
+        var cards = CalendarCards(grid).ToArray();
+        Require(cards.Length == 21 && CalendarCards(CalendarDay(grid, first.AddDays(10))).Count() == 5,
+            "刷新后未显示密度样本的 21 张预览卡，或拥挤日未保留五项");
+        var states = cards.Select(card => Get<TextBlock>(card, "LibraryText").Text).ToArray();
+        foreach (var state in new[] { "已入库", "部分入库", "未入库" })
+            Require(states.Any(text => text.StartsWith(UiText.Translate(state), StringComparison.Ordinal)), "密度样本缺少状态：" + state);
+
+        // 仅计入布局框完整落在可见区域内的标题。省略号、完整卡、海报和原先收起的字段分开记录。
+        bool Fits(FrameworkElement element)
+        {
+            var box = Bounds(element, scroll);
+            return element.Visibility == Visibility.Visible && box.Width > 0 && box.Height > 0 && box.Top >= -0.5
+                && box.Bottom <= scroll.ViewportHeight + 0.5 && box.Left >= -0.5 && box.Right <= scroll.ViewportWidth + 0.5;
+        }
+
+        ThemeHost.Apply(UiThemes.Default);
+        foreach (var width in new[] { 1600, 1240, 760, 600 })
+            await CaptureAsync(width, width == 1600 ? 900 : width == 600 ? 560 : 760, width.ToString(CultureInfo.InvariantCulture));
+        ThemeHost.Apply(new Momoka.Configuration.UiSettings { AppearanceMode = UiThemes.ModeLight });
+        await CaptureAsync(1240, 760, "light");
+        ThemeHost.Apply(new Momoka.Configuration.UiSettings { Appearance = new() { Shared = new() { FontSize = 20 } } });
+        await CaptureAsync(760, 760, "large-text");
+
+        ThemeHost.Apply(new Momoka.Configuration.UiSettings { AppearanceMode = UiThemes.ModeDark });
+        await CaptureAsync(1240, 760, "dark");
+        ThemeHost.Apply(new Momoka.Configuration.UiSettings { AppearanceMode = UiThemes.ModeSystem });
+        await CaptureAsync(1240, 760, "system");
+        ThemeHost.Apply(new Momoka.Configuration.UiSettings { Appearance = new() { Shared = new() { Accent = "#A48EEA" } } });
+        await CaptureAsync(1240, 760, "custom");
+
+        async Task CaptureAsync(int width, int height, string name)
+        {
+            await LayoutAtClientSizeAsync(page, width, height);
+            // 回到今天、缩放窗口都会触发滚动定位，先等它落定，再独立量首屏。
+            Task SettleAsync() => ProbeLayoutStability.WaitAsync(() =>
+            {
+                page.UpdateLayout();
+                return new(scroll.ViewportHeight > 0,
+                    [scroll.VerticalOffset, scroll.ViewportHeight, scroll.ExtentHeight, grid.ActualWidth, grid.ActualHeight, rows[1].ActualHeight]);
+            }, () => Task.Delay(25), "日历密度 " + name);
+            await SettleAsync();
+            await ScrollProbeAsync(scroll, 0);
+            await SettleAsync();
+            RequireCalendarGrid(grid, scroll, first);
+            RequireCalendarControlFits(page, Get<TextBlock>(page, "MonthTitle"));
+            RequireCalendarControlFits(page, Get<Segmented>(page, "CalendarSources"));
+            RequireCalendarControlFits(page, Get<Segmented>(page, "MediaType"));
+            RequireCalendarControlFits(page, Get<Button>(page, "NextMonth"));
+            Require(Get<StackPanel>(page, "MonthActions").Children.Count == 2, "月份操作区应只保留左右翻月");
+            var prefix = "calendar-density-" + name;
+            await SaveProbeScreenAsync(prefix + "-screen.png");
+            Require(scroll.VerticalOffset < 1, $"{name} 首屏偏移 {scroll.VerticalOffset:0.##} DIP");
+            var titles = cards.Select(card => Get<TextBlock>(card, "EventTitle")).ToArray();
+            var visible = titles.Where(Fits).ToArray();
+            var posters = cards.Select(card => Get<Border>(card, "PosterFrame")).Where(Fits).ToArray();
+            var shown = cards.Count(card => Fits(Get<Border>(card, "PosterFrame")) && Get<Image>(card, "PosterImage").Source is not null);
+            var metadata = cards.SelectMany(card => new[] { "EpisodeText", "LibraryText", "UpdatedText", "RuntimeText" }
+                .Select(field => Get<TextBlock>(card, field))).Where(label => label.Text.Length > 0).ToArray();
+            var displayed = metadata.Where(label => label.Visibility == Visibility.Visible).ToArray();
+            var lines = new List<string>
+            {
+                $"client={_root.ActualWidth:0.#}x{_root.ActualHeight:0.#} page={page.ActualWidth:0.#}x{page.ActualHeight:0.#} scale={page.XamlRoot.RasterizationScale:0.00} dark={ThemeHost.Current.IsDark} highContrast={new AccessibilitySettings().HighContrast}",
+                $"titleFont={titles[0].FontSize:0.##} cardWidth={cards[0].ActualWidth:0.##} viewport={scroll.ViewportHeight:0.#} weeks={rows.Count(Fits)} heights={string.Join(",", rows.Select(row => row.ActualHeight))}",
+                $"titles={visible.Length} untrimmed={visible.Count(text => !text.IsTextTrimmed)} fullCards={cards.Count(Fits)} posters={shown}/{posters.Length}",
+                $"allTrimmed={titles.Count(text => text.IsTextTrimmed)}/{titles.Length} metadataTrimmed={displayed.Count(text => text.IsTextTrimmed)}/{displayed.Length} metadataHidden={metadata.Length - displayed.Length}"
+            };
+            foreach (var card in cards)
+            {
+                var title = Get<TextBlock>(card, "EventTitle");
+                var poster = Get<Border>(card, "PosterFrame");
+                var box = Bounds(card, scroll);
+                lines.Add($"{title.Text} y={box.Top:0.#}..{box.Bottom:0.#} h={box.Height:0.#} title={title.ActualWidth:0.#}x{title.ActualHeight:0.#} visible={Fits(title)} trimmed={title.IsTextTrimmed} poster={poster.ActualWidth:0.#}x{poster.ActualHeight:0.#}");
+            }
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, prefix + ".txt"), lines);
+            Require(visible.Length > 0 && titles.All(t => t.ActualWidth > 0 && t.ActualHeight > 0), "日历标题没有有效布局：" + name);
+            Require(posters.Length == 0 || shown > 0, "日历没有实际解码的可见海报：" + name);
+            Require(metadata.Length == 59 && displayed.Length == metadata.Length && displayed.All(text => !text.IsTextTrimmed),
+                "密度样本的集数、入库、时长或更新信息缺失或被截断：" + name);
+            if (new Windows.UI.ViewManagement.UISettings().TextScaleFactor == 1)
+            {
+                var times = cards.Select(card => Get<TextBlock>(card, "RuntimeText")).Where(text => text.Text.Length > 0);
+                Require(times.All(text => text.ActualHeight < 2 * text.FontSize), "分钟数被拆成两行：" + name);
+                if (width >= 1240) Require(titles.All(title => !title.IsTextTrimmed), "宽窗片名仍被截断：" + name);
+            }
+            if (name == "1600")
+            {
+                foreach (var fallback in new[] { "青空", "归途" })
+                {
+                    var card = cards.Single(item => Get<TextBlock>(item, "EventTitle").Text == fallback);
+                    Require(Fits(Get<Border>(card, "PosterFrame")) && Get<Image>(card, "PosterImage").Source is null
+                        && Get<FontIcon>(card, "PosterPlaceholder").Visibility == Visibility.Visible,
+                        "无地址或图片请求失败时没有保留占位：" + fallback);
+                }
+                Require(shown == posters.Length - 2, "除无图和 404 外仍有海报未完成加载");
+            }
+            if (name == "large-text") Require(titles[0].FontSize >= 20, "日历片名没有跟随基础字号放大");
+            if (name == "light" && !new AccessibilitySettings().HighContrast)
+                Require(!ThemeHost.Current.IsDark, "浅色样本未切换到浅色主题");
+        }
+    }
+
     private static void InvokeCalendarButton(Button button)
     {
         var peer = new ButtonAutomationPeer(button);
@@ -455,6 +616,68 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class CalendarMoviePilotProbeServer(DateOnly month, byte[] poster) : HttpMessageHandler
     {
+        // 最后一轮原生刷新才切到密度样本，保留首屏单图去重、延迟统计、收展及过期请求的独立断言。
+        private sealed record Schedule(int Day, string Name, string Image, int Runtime, int InLibrary = 0, params int[] Episodes)
+        {
+            internal object Subscription(int id) => new
+            {
+                id,
+                name = Name,
+                type = Episodes.Length == 0 ? "电影" : "电视剧",
+                season = 1,
+                total_episode = 12,
+                last_update = DateTimeOffset.Now.AddHours(-3).ToString("O", CultureInfo.InvariantCulture),
+                poster = Image.Length == 0 ? "" : "https://calendar-fixture.invalid/" + Image
+            };
+        }
+
+        private static readonly Schedule[] ScheduleItems =
+        [
+            new(1, "夜航日志", "mp-orbit-poster.jpg", 48, 7, 7),
+            new(2, "穿过风暴之后的最后一班列车", "mp-poster.jpg", 116),
+            new(2, "海岸线", "mp-still-1.jpg", 24, 3, 3, 4),
+            new(4, "离岛 Island 9", "mp-still-2.jpg", 42, 0, 8),
+            new(5, "镜中来客", "mp-journey.jpg", 93),
+            new(6, "远山的回声", "mp-still-3.jpg", 24, 4, 4),
+            new(6, "青空", "", 102),
+            new(7, "微光计划", "mp-orbit.jpg", 112),
+            new(9, "北纬三十六度", "mp-poster.jpg", 24, 5, 5),
+            new(10, "潮汐", "mp-still-3.jpg", 100),
+            new(10, "山间信号", "mp-journey.jpg", 0),
+            new(10, "城市轨道交通指南 · Central Station", "mp-orbit-poster.jpg", 47, 4, 4, 5),
+            new(10, "落雨时分", "mp-still-2.jpg", 45, 2, 3),
+            new(10, "Glass House", "mp-still-1.jpg", 128),
+            new(10, "荒原之外", "mp-poster.jpg", 96),
+            new(11, "归途", "missing.jpg", 108),
+            new(13, "深蓝之下", "mp-orbit.jpg", 25, 9, 9),
+            new(13, "枫叶与雪", "mp-journey.jpg", 44, 8, 10),
+            new(15, "塔楼", "mp-poster.jpg", 124),
+            new(18, "晴日书店", "mp-still-3.jpg", 49, 11, 11),
+            new(23, "沿河而行", "mp-journey.jpg", 127),
+            new(26, "档案室 204", "mp-orbit-poster.jpg", 46, 0, 12)
+        ];
+
+        private readonly Dictionary<string, byte[]> _images = new(StringComparer.Ordinal);
+
+        internal async Task PrepareDensityAsync()
+        {
+            foreach (var name in ScheduleItems.Select(item => item.Image).Distinct())
+                if (name is not ("" or "missing.jpg"))
+                    _images.Add("https://calendar-fixture.invalid/" + name, await File.ReadAllBytesAsync(ResolveProbeAsset(name)));
+        }
+
+        private static HttpResponseMessage ScheduleResponse(DateOnly first)
+        {
+            var items = ScheduleItems.Select((item, index) => new
+            {
+                date = first.AddDays(item.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                subscribe = item.Subscription(index + 100),
+                runtime = item.Runtime,
+                episodes = item.Episodes.Select(number => new { episode_number = number })
+            }).ToArray();
+            return Json(new { total = items.Length, items });
+        }
+
         internal const string SensitiveBody = "calendar-fixture-hidden-response";
         private int _calendarReads;
         private int _statisticsReads;
@@ -504,7 +727,22 @@ internal sealed partial class ShellNavigationProbe
                 case "/api/v1/system/cache/image":
                     Interlocked.Increment(ref _posterReads);
                     await PosterReply.Task.WaitAsync(cancellationToken);
+                    if (Query(request, "url") is { } image && image != "https://calendar-fixture.invalid/shared-poster.jpg")
+                        return _images.TryGetValue(image, out var data)
+                            ? new(HttpStatusCode.OK) { Content = new ByteArrayContent(data) }
+                            : new(HttpStatusCode.NotFound);
                     return new(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
+                case var files when files.StartsWith("/api/v1/subscribe/files/", StringComparison.Ordinal)
+                    && int.TryParse(files.Split('/')[^1], CultureInfo.InvariantCulture, out var id)
+                    && id >= 100 && id - 100 < ScheduleItems.Length:
+                    Interlocked.Increment(ref _statisticsReads);
+                    var item = ScheduleItems[id - 100];
+                    return Json(new
+                    {
+                        subscribe = item.Subscription(id),
+                        episodes = Enumerable.Range(1, item.InLibrary).ToDictionary(
+                            n => n.ToString(CultureInfo.InvariantCulture), _ => new { library = new[] { new { file_path = "/fixture/episode.mkv" } } })
+                    });
                 default:
                     return new(HttpStatusCode.NotFound);
             }
@@ -533,6 +771,7 @@ internal sealed partial class ShellNavigationProbe
 
             if (start == currentWindow)
             {
+                if (_images.Count != 0) return ScheduleResponse(start);
                 var items = Enumerable.Range(1, 6).Select(id => new
                 {
                     date = month.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
