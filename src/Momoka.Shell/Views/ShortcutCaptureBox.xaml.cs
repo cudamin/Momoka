@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Playback;
@@ -24,7 +25,19 @@ public sealed partial class ShortcutCaptureBox : UserControl
     {
         InitializeComponent();
 
-        ComboBorder.PointerPressed += (_, _) => StartCapture();
+        // 模板稍后绑定动作名。保留 x:Uid 载入的原始译文，复用控件时不能在旧动作名后继续拼接。
+        var clearLabel = AutomationProperties.GetName(ClearButton);
+        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (owner, _) =>
+        {
+            var action = AutomationProperties.GetName(owner);
+            AutomationProperties.SetName(((ShortcutCaptureBox)owner).ClearButton,
+                string.IsNullOrWhiteSpace(action) ? clearLabel : $"{clearLabel} · {action}");
+        });
+
+        ComboBorder.PointerPressed += (_, _) =>
+        {
+            if (FocusState == FocusState.Pointer || Focus(FocusState.Pointer)) StartCapture();
+        };
         ClearButton.Click += (_, _) =>
         {
             if (_capturing) EndCapture();
@@ -60,7 +73,6 @@ public sealed partial class ShortcutCaptureBox : UserControl
     private void StartCapture()
     {
         _capturing = true;
-        Focus(FocusState.Pointer);
         UpdateDisplay();
     }
 
@@ -73,6 +85,8 @@ public sealed partial class ShortcutCaptureBox : UserControl
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // 只有录制框自己的键才参与录制，内层清除按钮独立处理回车和空格。
+        if (!ReferenceEquals(e.OriginalSource, this)) return;
         if (e.KeyStatus.WasKeyDown)
         {
             // 录键提交后焦点仍留在这里，按住回车或空格产生的重复事件不能重新开始录制。
@@ -86,7 +100,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
             // 导航。要绑空格本身，就是进了捕获之后再按一下空格（那一下才被抓）。
             if (e.Key is VirtualKey.Space or VirtualKey.Enter)
             {
-                StartCapture();
+                if (FocusState == FocusState.Keyboard || Focus(FocusState.Keyboard)) StartCapture();
                 e.Handled = true;
             }
 
@@ -114,7 +128,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
 
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (!_capturing || _pendingModifier != e.Key || !IsModifier(e.Key)) return;
+        if (!ReferenceEquals(e.OriginalSource, this) || !_capturing || _pendingModifier != e.Key || !IsModifier(e.Key)) return;
         _pendingModifier = null;
         e.Handled = true;
         if (KeyStrokeInterop.Token(e.Key, e.KeyStatus.IsExtendedKey) is not { } token) return;
@@ -132,6 +146,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
     {
         ComboLabel.Text = _capturing ? UiText.Translate("按快捷键…")
             : string.IsNullOrEmpty(Combo) ? UiText.Translate("未设置") : Combo;
+        AutomationProperties.SetItemStatus(this, ComboLabel.Text);
         VisualStateManager.GoToState(this, _capturing ? "Capturing" : "Normal", true);
     }
 }

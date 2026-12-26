@@ -136,8 +136,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "界面材质与平台冲突确认": (
             ("微软官方指南", "WinUI Gallery 源码只作参考", "不作标准", "前端一致性"),
             ("平台硬限制", "先只读核对版本与依据", "硬限制不能靠确认解除"),
-            ("五套固定深色配色", "系统浅色配色", "EgDialogSurfaceStyle", "EgDetailMenuPresenterStyle",
-             "半透明叠层", "亚克力档位同时退役", "WinUI 验证矩阵"),
+            ("跟随系统、浅色、深色", "系统浅色配色", "旧色板只用于兼容和诊断", "Windows 高对比度优先"),
+            ("EgDialogSurfaceStyle", "EgDetailMenuPresenterStyle", "商店版式薄表面",
+             "旧半透明叠层和按钮亚克力档位已退役", "WinUI 验证矩阵"),
         ),
         "功能可用性与显隐": (
             ("MoviePilot 字幕", "始终显示", "保留选中项", "阻止请求"),
@@ -1332,7 +1333,9 @@ def self_test(texts: dict[str, str]) -> int:
 
     must_reject(RULE_ARCH, "\n### 弹窗\n", "")
     must_reject(RULE_ARCH, "\n### 界面材质与平台冲突确认\n", "")
-    must_reject(RULE_ARCH, "亚克力档位同时退役", "亚克力档位默认开启")
+    must_reject(RULE_ARCH, "旧色板只用于兼容和诊断", "保留五套固定深色配色入口")
+    must_reject(RULE_ARCH, "Windows 高对比度优先", "应用配色优先于高对比度")
+    must_reject(RULE_ARCH, "旧半透明叠层和按钮亚克力档位已退役", "亚克力档位默认开启")
     must_reject(RULE_ARCH, "硬限制不能靠确认解除", "硬限制可经用户确认解除")
     must_reject(RULE_SECURITY, "无遥测、广告和使用统计", "默认开启匿名遥测和使用统计")
     must_reject(RULE_VERIFY, "禁止无限制积压", "允许长期保留过期条目")

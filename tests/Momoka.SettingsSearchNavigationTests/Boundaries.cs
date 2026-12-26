@@ -7,17 +7,22 @@ namespace Windows.Foundation
 namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
-    public enum FocusState { Programmatic, Pointer }
+    public enum FocusState { Unfocused, Programmatic, Pointer, Keyboard }
     public sealed class XamlRoot;
+    public sealed class RoutedEventArgs;
 
     public class DependencyObject
     {
         private readonly Dictionary<DependencyProperty, object> _values = [];
-        protected object GetValue(DependencyProperty property) => _values.GetValueOrDefault(property, property.Metadata.DefaultValue);
-        protected void SetValue(DependencyProperty property, object value)
+        private readonly Dictionary<DependencyProperty, Action<DependencyObject, DependencyProperty>> _callbacks = [];
+        public void RegisterPropertyChangedCallback(DependencyProperty property, Action<DependencyObject, DependencyProperty> callback) =>
+            _callbacks.Add(property, callback);
+        public object GetValue(DependencyProperty property) => _values.GetValueOrDefault(property, property.Metadata.DefaultValue);
+        public void SetValue(DependencyProperty property, object value)
         {
             _values[property] = value;
             property.Metadata.Changed(this, new());
+            if (_callbacks.TryGetValue(property, out var callback)) callback(this, property);
         }
 
         public List<DependencyObject> Children { get; } = [];
@@ -37,6 +42,7 @@ namespace Microsoft.UI.Xaml
 
     public class FrameworkElement : DependencyObject
     {
+        public object? DataContext { get; set; }
         public string Name { get; set; } = "";
         public double ActualHeight { get; set; } = 40;
         public double Top { get; set; }
@@ -127,7 +133,15 @@ namespace Microsoft.UI.Xaml.Controls
         public bool AcceptFocus { get; set; } = true;
         public int FocusCalls { get; private set; }
         public Action? Focused { get; set; }
-        public bool Focus(FocusState _) { FocusCalls++; if (!AcceptFocus) return false; Focused?.Invoke(); return true; }
+        public FocusState FocusState { get; protected set; }
+        public bool Focus(FocusState state)
+        {
+            FocusCalls++;
+            if (!AcceptFocus) return false;
+            FocusState = state;
+            Focused?.Invoke();
+            return true;
+        }
     }
 
     public sealed class ItemsControl : FrameworkElement
@@ -214,6 +228,14 @@ namespace Momoka.Shell.ViewModels
     // The VM owns acceptance/category selection. Tests supply the acceptance outcome, not its algorithm.
     public sealed class SettingsViewModel
     {
+        internal event Action<SettingRow>? EditedShortcutLeaving;
+        public void RemoveShortcut(SettingRow row) => EditedShortcutLeaving?.Invoke(row);
+        public Command ClearShortcutSearchCommand { get; } = new();
+        public sealed class Command
+        {
+            public Action? Invoked { get; set; }
+            public void Execute(object? parameter) => Invoked?.Invoke();
+        }
         public string SelectedCategory { get; set; } = "old";
         public List<SettingsSearchResult> SettingsSearchResults { get; } = [];
         public bool Accept { get; set; } = true;
@@ -244,6 +266,11 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Xaml.FrameworkElement SettingsSections { get; } = new();
         public Microsoft.UI.Xaml.Controls.ScrollViewer SettingsScroll { get; } = new() { ActualHeight = 400 };
         public Microsoft.UI.Xaml.Controls.AutoSuggestBox SettingsSearchBox { get; } = new();
+        public Microsoft.UI.Xaml.Controls.AutoSuggestBox ShortcutSearchBox { get; } = new();
+        public void ClearShortcutFilters() => OnClearShortcutFilters(this, new());
+        public void LoadShortcutSearch() => OnShortcutSearchLoaded(ShortcutSearchBox, new());
+        public void UnloadShortcutSearch() => OnShortcutSearchUnloaded(ShortcutSearchBox, new());
+        public void RemovingShortcut(ViewModels.SettingRow row) => ViewModel.RemoveShortcut(row);
         public bool Pending => HasPendingSearchNavigation;
         public bool HasPendingOwner => _pendingSearchNavigation is not null;
         public SettingsPage() => _activityToken = _activity.Begin();

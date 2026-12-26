@@ -45,7 +45,7 @@
 
     <StackPanel Spacing="12">
         <Grid x:Name="AppearancePresets" Visibility="Collapsed" ColumnSpacing="8" RowSpacing="8" />
-    <Grid RowSpacing="12" ColumnSpacing="12" ColumnDefinitions="Auto,Auto,Auto">
+    <Grid RowSpacing="12" ColumnSpacing="8" ColumnDefinitions="Auto,Auto,Auto">
 
         <StackPanel Spacing="8">
             <!-- 饱和度 × 明度 的那块方。PointerCapture 在代码后置里接，Canvas 只是为了圆圈好摆。 -->
@@ -83,17 +83,11 @@
             <!-- 当前颜色的那一长条，底下压着颜色代码。 -->
             <Border x:Name="PreviewBlock" Height="20" CornerRadius="{ThemeResource ControlCornerRadius}" BorderThickness="1" BorderBrush="{ThemeResource EgBorderBrush}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock
-                    x:Uid="HtmlColorPicker_HashLabel"
-                    VerticalAlignment="Center"
-                    Style="{StaticResource EgBodyStyle}" />
-                <TextBox
-                    x:Name="HexBox"
-                    x:Uid="HtmlColorPicker_HexBox"
-                    Width="110"
-                    AutomationProperties.AutomationId="HtmlColorHexBox" />
-            </StackPanel>
+            <!-- 输入框的值已包含 #，与预览条同宽，给缩放后的颜色代码留出空间。 -->
+            <TextBox
+                x:Name="HexBox"
+                x:Uid="HtmlColorPicker_HexBox"
+                AutomationProperties.AutomationId="HtmlColorHexBox" />
         </StackPanel>
 
         <!-- 色相条，拖动的接法同上头那块方。 -->
@@ -116,8 +110,9 @@
         </Canvas>
 
         <StackPanel Grid.Column="2" Spacing="8">
-            <Grid ColumnSpacing="8" RowSpacing="8"
-                ColumnDefinitions="Auto,72,Auto,72" RowDefinitions="Auto,Auto,Auto">
+            <!-- 将部分列间距留给三位数，文字放大到 150% 时仍能并排放下两个紧凑步进框。 -->
+            <Grid ColumnSpacing="4" RowSpacing="8"
+                ColumnDefinitions="Auto,84,Auto,84" RowDefinitions="Auto,Auto,Auto">
 
                 <TextBlock x:Uid="HtmlColorPicker_RLabel" VerticalAlignment="Center" />
                 <NumberBox
@@ -199,6 +194,8 @@
         </StackPanel>
     </Grid>
         <StackPanel x:Name="AppearanceConfirm" Visibility="Collapsed" Spacing="8">
+            <TextBlock x:Name="AppearanceEffective" Text="{Binding EffectiveLabel}" Style="{StaticResource EgCaptionStyle}"
+                TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <TextBlock x:Name="AppearanceColorError" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button x:Uid="HtmlColorPicker_AppearanceColorDefault" x:Name="AppearanceColorDefault" Content="默认" Click="OnAppearanceDefault" />

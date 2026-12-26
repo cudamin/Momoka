@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 Momoka 设置「界面外观」「高级外观」「快捷键」（第 317 批）
+
+- 从基线 76d468cc 开发，分支 codex/settings-appearance-fb6c。2afe71eb 已合入本地主线的探针排队功能 dc30f542，保留桌面互斥和主屏验收。排队入口自测通过 69 条路径，Windows PowerShell 双进程验证通过。设置分支已通过本次受影响范围的检查，待合入本地 master，未推送，未销账。
+- 「界面」保留原分组卡片和透明效果。跟随系统、浅色、深色直接预览。移除五套预设入口，非默认深色旧配色迁入深色偏好。全局强调色、应用背景和主要文字色支持 HEX、预览、取消与恢复。对比度不足时只调整显示值，保留原 HEX。不覆盖详情页背景和按钮颜色的旧存档字段。Windows 高对比度优先。
+- 「高级」常驻，无专属分隔线或折叠。只保留现有 UI 动画开关。共用配色与字体，首次分开时复制共用值到缺失的档，关闭后保留分档。恢复当前外观只重置当前档的配色和字体，保留模式和透明效果。字号 12–20，默认 14，字重支持标准、中等、半粗。实时更新已加载的标题、正文和说明，等宽读数、图标、字幕和弹幕保留各自字体。
+- 快捷键按可用动作显示换行分类。功能名或当前组合键和分类取交集，附属参数一起显示且不重复计数。改绑后立即刷新查询和映射。cac6c664 修复反向 Tab 停在空列表容器的问题，分类只停一次。主屏键盘实测未筛选时双向各 2 次 Tab，叠加筛选后各 3 次。取消冲突保留 Ctrl+F9，确认后与静音的 M 互换，清除后显示未设置，恢复后回到空格。
+- 同内容原型中，按控件路径计算，选模式从 2 步降到 1 步，预览多占 40 DIP。标签换行能看到全部 14 项，横向滚动只能直接看到 8 或 7 项。基础字号 14 改为 18，单换资源时正文仍为 15 DIP，实时更新为 19.29 DIP 并保留焦点。成品外观首屏完整设置在 1100×760 和 760×760 下由 5、2 行变为 7、5 行。宽窗快捷键首屏完整按键框由 6 个降至 4 个。最新联合复测首次显示设置窗口 752 ms，正文稳定 1486 ms，四次重开 312、330、300、283 ms。
+- 本地证据见主树 artifacts/settings-study-fb6c.html，原图与日志在 artifacts/settings-study-fb6c/。Release 零警告零错误，tools/quality.ps1 通过 12/12。相关主测 449/449，设置状态、搜索、可用性夹具分别为 85/85、24/24、46/46，相关专项 15/15 共 1243 项，其中依赖 Shell 的 6 组复测 256/256。中英按键查询核对 155 个动作、267 个键名和 2100 个按键组合，20552 条断言通过。主屏 settings,shortcuts 增补检查后首轮 34/35，截图保存目录输入框未滚入视口，原因未确认。同一构建联合复测 35/35，8 组输入框均正常聚焦，宽窄窗口 20 次焦点移动全部命中，设置窗口 16 个状态下共 32 组卡片底色均符合预期。附加分区 materials,settings-scroll 通过 2/3，菜单切换和视频输出长页 720 帧通过。详情操作排等待旧位置按钮超时，原主树 9a1cbb6d 的 materials 对照 1/2，超时相同，见 settings-study/accept-f/surface-comparison-o.json。详见 settings-study/accept-f/、settings-study/primary-integrated-o-standard2/、settings-study/focused/keyboard-review.json 及 regressions/fb6c-final-n/summary.json。
+- 实测深色、浅色、跟随系统深色、Windows 高对比度和 150% 文字缩放，系统值已恢复。跟随系统浅色和 125%／150% XAML 渲染比例为模拟，原生窗口为 96 DPI，未跨不同 DPI 的物理屏幕，未验证读屏播报，未登录实服或起播。另以 9a1cbb6d 和 cac6c664 独立构建对照 InputControlThemeTests、IdentityRegressionTests、LibraryUpcomingTests，均为 158/161。飞牛两个确认面板固定圆角、媒体库 Subviews 请求和 Jellyfin 预告字段断言三项既有失败相同，见 settings-study/accept-f/isolated-master-n-compare.log。分支未带原生播放库，合入主树后刷新桌面体验。
+
 # 2026-12-26 MoviePilot 订阅文件统计合入本地 master（第 316 批）
 
 - 从 `21b3e394` 创建 `codex/subscription-file-stats-763e`，重构提交 `59adacc2`，按用户授权合并为 `e44159b0`。两次提交的 Git 文件树一致。Core 统一按集判断入库、待入库和缺集，未入库包含后两项。详情筛选保留整季统计和首个可播目标，订阅进度取自订阅快照。未推送，已登记[待交付批次](docs/待交付批次.md)。

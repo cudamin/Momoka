@@ -658,14 +658,11 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="HtmlColorPicker_HLabel.Text" xml:space="preserve">
     <value>H</value>
   </data>
-  <data name="HtmlColorPicker_HashLabel.Text" xml:space="preserve">
-    <value>#</value>
-  </data>
   <data name="HtmlColorPicker_HexBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>HTML color code</value>
   </data>
   <data name="HtmlColorPicker_HexBox.PlaceholderText" xml:space="preserve">
-    <value>RRGGBB</value>
+    <value>#RRGGBB</value>
   </data>
   <data name="HtmlColorPicker_HueBar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Hue</value>
@@ -3799,14 +3796,32 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_SettingsSearchEmpty.Text" xml:space="preserve">
     <value>No matching settings</value>
   </data>
+  <data name="SettingsPage_AppearanceTitle.Text" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="SettingsPage_AppearanceGuide.Text" xml:space="preserve">
+    <value>Customize colors and text. Colors adapt for contrast. Windows contrast themes take priority.</value>
+  </data>
+  <data name="SettingsPage_ResetSize.Content" xml:space="preserve">
+    <value>Reset size</value>
+  </data>
+  <data name="SettingsPage_ShortcutTitle.Text" xml:space="preserve">
+    <value>Keyboard shortcuts</value>
+  </data>
+  <data name="SettingsPage_ShortcutGuide.Text" xml:space="preserve">
+    <value>Select a key box and press a new shortcut. You can combine keys with Ctrl, Alt, or Shift.</value>
+  </data>
+  <data name="SettingsPage_ShortcutFilters.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Shortcut categories</value>
+  </data>
   <data name="SettingsPage_ShortcutSearchBox.PlaceholderText" xml:space="preserve">
-    <value>Search shortcut names or keys, e.g. subtitles, Ctrl + ↑</value>
+    <value>Search by action or current key</value>
   </data>
   <data name="SettingsPage_ShortcutSearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Search shortcuts</value>
   </data>
   <data name="SettingsPage_ClearShortcutSearchButton.Content" xml:space="preserve">
-    <value>Clear search</value>
+    <value>Clear filters</value>
   </data>
   <data name="ShellPage_Localization1.Text" xml:space="preserve">
     <value>Aggregate mode</value>

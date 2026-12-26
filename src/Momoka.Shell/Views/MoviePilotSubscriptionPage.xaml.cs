@@ -203,8 +203,8 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         }
         var title = (double)Application.Current.Resources["EgHeaderFontSize"];
         var floor = (double)Application.Current.Resources["EgTitleFontSize"];
-        MediaTitle.FontSize = Math.Round(Math.Clamp(width / 22, floor, title));
-        MediaTitle.LineHeight = Math.Round(MediaTitle.FontSize * 1.16);
+        var titleSize = Math.Round(Math.Clamp(width / 22, floor, title));
+        InterfaceTypography.SetBaseSize(MediaTitle, titleSize, Math.Round(titleSize * 1.16));
         // 纯媒体页没有订阅状态和统计。大海报旁还能容下第三行，不必提前截掉片名。
         MediaTitle.MaxLines = _request is { Subscription: null } && cover >= 150 ? 3 : 2;
         HeroContent.Spacing = Math.Clamp((width - 360) / 200 + 5, 5, 8);

@@ -49,14 +49,14 @@ internal static partial class ShellSelfCheck
         // 平常按整份外观合成：选择模式可能把实际生效的深浅换成系统浅色档。
         var askedTheme = options.Theme is { Length: > 0 } flag ? UiThemes.Resolve(flag) : null;
         var asked = askedTheme?.Id;
-        var expectedTheme = askedTheme ?? UiThemes.Compose(stored, ui.AppearanceMode, theme.IsDark);
+        var expectedTheme = askedTheme ?? AppearancePalette.Resolve(ui, theme.IsDark);
 
         report.AppendLine(
             $"[信息] 主题目录 — 共 {UiThemes.All.Count} 套：" +
             string.Join("、", UiThemes.All.Select(one => $"{one.Name}（{one.Id}，{(one.IsDark ? "深" : "浅")}）")));
         report.AppendLine(
             $"[信息] 外观 — 模式 {ModeName(UiThemes.NormalizeMode(ui.AppearanceMode))}，"
-            + $"强调色 {theme.Colors.Accent.ToHex()}（取所选色板），"
+            + $"强调色 {theme.Colors.Accent.ToHex()}（实际显示色），"
             + $"透明效果 {(ui.TransparencyEffects ? "开" : "关")}");
 
         if (asked is not null)
@@ -75,7 +75,7 @@ internal static partial class ShellSelfCheck
         // --theme system 要的是「跟随系统」，它解析出哪一档由运行时的 Windows 决定；这里只核 id，不再把
         // 目录里那份深色预览的深浅当成期望值。
         var sameId = string.Equals(theme.Id, expectedTheme.Id, StringComparison.OrdinalIgnoreCase)
-            && (askedTheme?.FollowsSystem == true || theme.IsDark == expectedTheme.IsDark);
+            && (askedTheme?.FollowsSystem == true || theme.IsDark == expectedTheme.IsDark && theme.Colors == expectedTheme.Colors);
         var sameTree = shell.RequestedTheme == wanted;
         check("主题已生效", sameId && sameTree,
             !sameId

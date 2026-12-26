@@ -288,6 +288,58 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("-Section settings,playback -CopyScreenshots", guide)
         self.assertRegex(surfaces, r"仅弹幕匹配失败提示使用 `EgFrostBrush` 应用内亚克力.*普通警告沿用系统警告底色.*实色回退")
 
+    def test_appearance_recipe_covers_focus_color_drafts_and_profile_restoration(self) -> None:
+        settings = read(FEATURES / "settings-search.md")
+        self.assertLessEqual({"界面基础字号", "HtmlColorHexBox"}, set(HANDLE.findall(settings)))
+        drive, limits = settings.split("## Driving it with Computer Use", 1)[1].split("## Gotchas", 1)
+        self.assertNotIn("AppearanceAdvanced", settings)
+        self.assertIn("常驻高级分组的搜索定位", read(ROOT / "docs/开发与验证.md"))
+        self.assertRegex(drive, r"常驻.*主页.*界面基础字号.*回车.*界面.*滚动.*焦点")
+        self.assertRegex(drive, r"跟随系统.*浅色.*深色.*#12.*错误.*对比度调整后.*取消.*默认.*完成")
+        self.assertRegex(drive, r"字号.*20.*12.*恢复字号.*14.*关闭分开.*共用.*再开启.*恢复当前外观.*透明效果")
+        self.assertIn("匿名窗口", limits)
+        self.assertIn("实际按键映射", limits)
+
+    def test_appearance_docs_separate_legacy_palettes_from_current_modes(self) -> None:
+        shell = SKILL.parent.parent / "momoka-winui-shell"
+        for path in (shell / "SKILL.md", shell / "references/materials.md", SKILL.parent / "references/winui-validation.md"):
+            with self.subTest(path=path):
+                guide = read(path).lower()
+                self.assertNotIn("five fixed dark palettes", guide)
+                self.assertIn("legacy palette", guide)
+        surfaces = read(ROOT / "docs/前端一致性.md")
+        self.assertRegex(surfaces, r"InterfaceTypography.*基础字号 ÷ 14.*Windows 文字缩放.*DPI.*图标、字幕和弹幕")
+        self.assertRegex(surfaces, r"颜色与显示.*高级.*界面偏好.*常驻.*EgSettingRowStyle.*默认不.*分隔线.*隐藏功能下方说明")
+        self.assertRegex(surfaces, r"HtmlColorPicker.*对比度调整后.*完成.*轻关闭.*旧详情背景和按钮颜色")
+        self.assertRegex(surfaces, r"首次开启.*共用值.*关闭后.*再开启.*恢复当前外观.*保留颜色模式")
+        self.assertRegex(surfaces, r"界面偏好.*UI 动画.*遵循 Windows 动画设置")
+        self.assertRegex(read(ROOT / "docs/架构总览.md"), r"缺少 `Appearance`.*才迁移.*深色偏好.*系统浅色配色")
+        self.assertIn("UiThemes.All", read(ROOT / "docs/rules/验证与交付.md"))
+        self.assertIn("features/settings-search.md", read(SKILL.parent.parent / "momoka-runtime-proof/features/settings.md"))
+        for file in ("AppearanceSettings.cs", "SettingsViewModel.Shortcuts.cs", "ShortcutFilterOption.cs"):
+            self.assertIn(file, read(ROOT / "docs/源码结构.md"))
+
+    def test_shortcut_recipe_distinguishes_text_filter_and_binding_reset(self) -> None:
+        settings = read(FEATURES / "settings-search.md")
+        self.assertLessEqual({"快捷键分类", "搜索快捷键", "ClearShortcutSearchButton"}, set(HANDLE.findall(settings)))
+        self.assertRegex(settings, r"搜索框.*Tab.*已选分类.*按键框.*Shift\+Tab.*清空筛选")
+        self.assertRegex(settings, r"方向键.*Home.*End.*回车.*空格")
+        self.assertRegex(settings, r"Alt \+ \[.*字幕缩小.*播放与进度.*0 项.*长按快进倍速.*1 项.*清空筛选.*焦点")
+        self.assertRegex(settings, r"按键框.*回车.*Ctrl\+F9.*冲突.*取消.*替换.*静音.*清除快捷键.*恢复默认快捷键")
+        self.assertRegex(settings, r"截图.*全局搜索框.*长按快进倍速.*提交.*局部筛选.*焦点")
+        self.assertRegex(settings, r"启用弹幕.*改绑.*关闭.*隐藏.*全部.*重新开启.*绑定.*恢复")
+        guide = read(ROOT / "docs/弹幕与快捷键.md")
+        self.assertRegex(guide, r"加号.*方向箭头.*当前绑定.*默认 →")
+        self.assertRegex(guide, r"× 只清空文字.*清空筛选.*全部.*焦点回到搜索框")
+        self.assertRegex(guide, r"取交集.*只统计可改绑动作.*跨度和倍速.*1 项")
+        self.assertRegex(guide, r"Tab.*已选分类.*方向键.*Home.*End.*清空筛选.*Shift\+Tab")
+        self.assertRegex(guide, r"弹幕.*隐藏.*保留绑定.*全部.*恢复可用")
+        self.assertRegex(guide, r"快捷键页.*即时筛选.*旧行.*淡出副本.*其他设置")
+        self.assertRegex(guide, r"改绑或清除.*录制框.*清除按钮.*焦点.*搜索框.*不抢")
+        self.assertIn("settings-appearance-evidence.txt", read(ROOT / "docs/开发与验证.md"))
+        self.assertIn("-Section settings,shortcuts -Strict -CopyScreenshots", read(ROOT / "docs/开发与验证.md"))
+        self.assertIn("快捷键分类随可用动作更新", read(ROOT / "docs/后端能力矩阵.md"))
+
     def test_missing_section_is_rejected(self) -> None:
         broken = self.example_text.replace("## Gotchas", "### Gotchas")
         self.assertIn("four ordered feature sections are required", validate_feature(self.example, broken))

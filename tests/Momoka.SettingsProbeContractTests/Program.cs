@@ -242,6 +242,29 @@ internal static class Program
                 Assert.True(page.CategorySourceWrites >= 4);
             }, kind));
         }
+        Test("两台飞牛的外观按来源定位，与本机界面共用页面标题，离开即隐藏", () => WithPage((context, fixture, page) =>
+        {
+            var first = fixture.Add("server-b", "b", MediaServerKind.FnNas);
+            var second = fixture.Add("server-c", "c", MediaServerKind.FnNas);
+            ShellNavigationProbe.BeginVisitForContract(page);
+            context.Await(page.RefreshForContract());
+            string? Header() => ShellRuntime.Current.Get<object>(fixture.Vm, "AppearanceHeaderVisibility").ToString();
+            Assert.Equal("Collapsed", Header());
+            foreach (var source in new[] { second, first })
+            {
+                Assert.True(page.SelectForContract("外观", source.Key));
+                Assert.Equal(source.Key, page.ViewModel.SelectedSourceKey);
+                Assert.False(page.ViewModel.ShowsHosted);
+                Assert.Equal("Visible", Header(), "飞牛外观应显示本机界面标题");
+                Assert.False(page.SelectForContract("外观", source.Key));
+            }
+            Assert.True(page.SelectForContract("界面"));
+            Assert.True(page.ViewModel.SelectedSourceKey is null);
+            Assert.Equal("Visible", Header());
+            Assert.True(page.SelectForContract("快捷键"));
+            Assert.Equal("Collapsed", Header());
+            Assert.Equal(0, fixture.Settings.Writes);
+        }));
         Test("真实多来源目录按服务器排列，默认收起；Jellyfin撤权隐藏、飞牛仍保留帐号", () => WithPage((context, fixture, page) =>
         {
             _ = fixture.Add("server-b", "b", MediaServerKind.Jellyfin);
@@ -635,6 +658,31 @@ internal static class Program
             Assert.True(ReferenceEquals(control, collection.Single(row => row.Label == "WebP 无损")));
             Assert.True(ReferenceEquals(container, rows.ContainerFromItem(control)));
             Assert.Equal(actual.Count, collection.Count);
+        }));
+        Test("快捷键检索只显示当前匹配行，连续缩小和放宽查询不创建旧行淡出副本", () => WithPage((_, fixture, page) =>
+        {
+            var runtime = ShellRuntime.Current;
+            var sections = ((IEnumerable<object>)runtime.Invoke(fixture.Vm, "ShortcutSections")!).ToArray();
+            foreach (var item in sections) runtime.List(fixture.Vm, "Sections").Add(item);
+            page.SelectedCategory = "快捷键";
+            var section = sections.Single(item => runtime.Get<string>(item, "Title") == "字幕");
+            var rows = page.AddRows(section);
+            var original = runtime.List(section, "Rows").Count;
+            Assert.True(original > 1);
+            var before = Popup.Created.Count;
+            foreach (var query in new[] { "Alt + [", "", "Alt + [" })
+            {
+                runtime.Set(fixture.Vm, "ShortcutSearchQuery", query);
+                rows.UpdateLayout();
+                var visible = runtime.List(section, "Rows");
+                Assert.Equal(query.Length > 0 ? 1 : original, visible.Count);
+                if (visible.Count == 1) Assert.Equal("subtitle-scale-down", runtime.Get<string>(visible[0]!, "Id"));
+                Assert.True(page.IsContentMotionSettled, "计数已变，旧快捷键行仍在等待淡出");
+                rows.DispatcherQueue.Drain();
+                Assert.Equal(before, Popup.Created.Count);
+                Assert.False(page.HasConditionalTransitions(rows));
+                Assert.True(rows.ItemContainerTransitions is { Count: 0 });
+            }
         }));
         Test("实际删除淡出补位与高度请求同为160ms，Completed直接落定", () => WithScreenshot((_, _, page, section, rows) =>
         {

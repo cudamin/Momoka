@@ -118,8 +118,14 @@ public sealed partial class SettingsPage
 
     private void OnSettingsRowsLoaded(object sender, RoutedEventArgs args)
     {
-        if (sender is ItemsControl list && (list.Tag ?? list.DataContext) is SettingSection section && !_rowMotions.ContainsKey(list))
-            _rowMotions.Add(list, new SettingsRowsMotion(list, section));
+        if (sender is not ItemsControl list || (list.Tag ?? list.DataContext) is not SettingSection section || _rowMotions.ContainsKey(list)) return;
+        // 即时筛选会一次移除整组按键。旧行的淡出副本会遮住新结果，和已更新的计数不符。
+        if (section.Category == "快捷键")
+        {
+            list.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
+            return;
+        }
+        _rowMotions.Add(list, new SettingsRowsMotion(list, section));
     }
 
     private void OnSettingsRowsUnloaded(object sender, RoutedEventArgs args)

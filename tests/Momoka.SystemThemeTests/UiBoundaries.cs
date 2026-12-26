@@ -9,6 +9,8 @@ namespace Windows.UI
 
 namespace Microsoft.UI.Xaml
 {
+    public sealed class RoutedEventArgs;
+    public sealed record Style(double Size, string Family, double LineHeight = 0, ushort Weight = 400);
     public enum ElementTheme { Default, Light, Dark }
     public sealed class DependencyProperty
     {
@@ -50,8 +52,47 @@ namespace Microsoft.UI.Xaml
     }
 }
 
+namespace Windows.UI.Text
+{
+    public struct FontWeight { public ushort Weight { get; set; } }
+}
+
+namespace Microsoft.UI.Xaml.Controls
+{
+    public sealed class TextBlock : FrameworkElement
+    {
+        public static readonly DependencyProperty FontSizeProperty = new();
+        public static readonly DependencyProperty FontFamilyProperty = new();
+        public static readonly DependencyProperty FontWeightProperty = new();
+        public static readonly DependencyProperty LineHeightProperty = new();
+        private double? _size;
+        private Media.FontFamily? _family;
+        private Windows.UI.Text.FontWeight? _weight;
+        private double? _lineHeight;
+        public Style Style { get; set; } = new(14, "Microsoft YaHei UI");
+        public double FontSize { get => _size ?? Style.Size; set => _size = value; }
+        public Media.FontFamily FontFamily { get => _family ?? new(Style.Family); set => _family = value; }
+        public Windows.UI.Text.FontWeight FontWeight { get => _weight ?? new() { Weight = Style.Weight }; set => _weight = value; }
+        public double LineHeight { get => _lineHeight ?? Style.LineHeight; set => _lineHeight = value; }
+        public void ClearValue(DependencyProperty property)
+        {
+            if (property == FontSizeProperty) _size = null;
+            else if (property == FontFamilyProperty) _family = null;
+            else if (property == FontWeightProperty) _weight = null;
+            else if (property == LineHeightProperty) _lineHeight = null;
+            else throw new InvalidOperationException("未知文字属性");
+        }
+        public bool IsLoaded { get; private set; }
+        public event Action<object, RoutedEventArgs>? Loaded;
+        public event Action<object, RoutedEventArgs>? Unloaded;
+        public void Load() { IsLoaded = true; Loaded?.Invoke(this, new()); }
+        public void Unload() { IsLoaded = false; Unloaded?.Invoke(this, new()); }
+    }
+}
+
 namespace Microsoft.UI.Xaml.Media
 {
+    public sealed class FontFamily(string source) { public string Source { get; } = source; }
     public sealed class SolidColorBrush(Windows.UI.Color color) { public Windows.UI.Color Color { get; set; } = color; }
     public sealed class AcrylicBrush
     {

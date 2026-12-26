@@ -110,8 +110,8 @@ public sealed partial class ShelfHead : UserControl
     {
         var head = (ShelfHead)sender;
         head.PaintLines();
-        head.TitleText.Style = Resource<Style>(head.StoreCard ? "EgSubheadStyle"
-            : head.OnScrim ? "EgOnScrimSectionTitleStyle" : "EgSectionTitleStyle");
+        InterfaceTypography.ChangeStyle(head.TitleText, Resource<Style>(head.StoreCard ? "EgSubheadStyle"
+            : head.OnScrim ? "EgOnScrimSectionTitleStyle" : "EgSectionTitleStyle"));
         head.Underline.Visibility = head.StoreCard ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -280,8 +280,8 @@ public sealed partial class ShelfHead : UserControl
         var head = (ShelfHead)sender;
         var scrim = (bool)args.NewValue;
 
-        head.TitleText.Style = Resource<Style>(head.StoreCard ? "EgSubheadStyle"
-            : scrim ? "EgOnScrimSectionTitleStyle" : "EgSectionTitleStyle");
+        InterfaceTypography.ChangeStyle(head.TitleText, Resource<Style>(head.StoreCard ? "EgSubheadStyle"
+            : scrim ? "EgOnScrimSectionTitleStyle" : "EgSectionTitleStyle"));
         head.NoteText.Style = Resource<Style>(scrim ? "EgOnScrimDataStyle" : "EgDataStyle");
         head.OpenGlyph.Foreground = Resource<Microsoft.UI.Xaml.Media.Brush>(
             scrim ? "EgOnScrimDimBrush" : "EgTextDimBrush");

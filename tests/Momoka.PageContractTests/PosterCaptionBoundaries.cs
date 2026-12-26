@@ -16,6 +16,12 @@ namespace Microsoft.UI.Xaml
 
 namespace Momoka.Shell.Views
 {
+    // 此专项只检查给定卡片应使用哪种样式。字号与本地属性的切换由 SystemThemeTests 覆盖。
+    internal static class InterfaceTypography
+    {
+        internal static void ChangeStyle(PosterCard.CaptionText text, Microsoft.UI.Xaml.Style style) => text.Style = style;
+    }
+
     public sealed partial class PosterCard
     {
         internal sealed class CaptionText
