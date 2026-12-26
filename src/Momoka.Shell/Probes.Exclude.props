@@ -195,7 +195,6 @@
     <Compile Remove="ShellNavigationProbe.MusicPaging.cs" />
     <Compile Remove="ShellNavigationProbe.MusicPagingFixture.cs" />
     <Compile Remove="ShellNavigationProbe.MusicScroll.cs" />
-    <Compile Remove="ShellNavigationProbe.MusicSeek.cs" />
     <Compile Remove="ShellNavigationProbe.MusicVolume.cs" />
     <Compile Remove="ShellNavigationProbe.NotificationRecovery.cs" />
     <Compile Remove="ShellNavigationProbe.Performance.cs" />

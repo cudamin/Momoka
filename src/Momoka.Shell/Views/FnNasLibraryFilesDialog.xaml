@@ -38,7 +38,7 @@
                         Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" TextWrapping="Wrap" />
                     <Button Grid.Column="2" Content="刷新" Click="OnRefresh" IsEnabled="{x:Bind ViewModel.CanUse, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                 </Grid>
-                <ProgressBar Grid.Row="1" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+                <ProgressBar Style="{StaticResource EgActivityBarStyle}" Grid.Row="1" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
                 <InfoBar Grid.Row="2" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=OneWay}" IsClosable="False"
                     Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
                     Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />

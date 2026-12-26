@@ -93,7 +93,7 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <Border x:Name="DeleteConfirmation" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
+            <Border x:Name="DeleteConfirmation" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
                 <StackPanel Spacing="{StaticResource EgSpaceM}">
                     <TextBlock x:Uid="SubtitleDialog_Localization4" Text="删除服务器字幕文件？" Style="{StaticResource EgPanelRowHeadingStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="DeleteConfirmationText" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />

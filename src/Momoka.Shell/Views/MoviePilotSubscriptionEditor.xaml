@@ -187,7 +187,7 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
-        <Border x:Name="RemoveConfirmation" Grid.Row="3" Visibility="Collapsed" Style="{StaticResource EgPanelCompactConfirmationStyle}">
+        <Border x:Name="RemoveConfirmation" Grid.Row="3" local:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" Style="{StaticResource EgPanelCompactConfirmationStyle}">
             <local:WrapRow Spacing="{StaticResource EgSpaceL}" RowSpacing="{StaticResource EgSpaceS}">
                 <TextBlock x:Uid="MoviePilotSubscriptionEditor_Localization27" Text="确认取消这条订阅？已入库文件将保留。" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <local:WrapRow Spacing="{StaticResource EgSpaceS}" RowSpacing="{StaticResource EgSpaceS}">

@@ -63,7 +63,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border x:Name="DeleteConfirmation" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
+            <Border x:Name="DeleteConfirmation" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
                 <StackPanel Spacing="{StaticResource EgSpaceM}">
                     <TextBlock x:Uid="FnNasSubtitleDialog_Localization2" Text="删除服务器字幕文件？" Style="{StaticResource EgPanelRowHeadingStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="DeleteConfirmationText" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />

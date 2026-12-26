@@ -27,10 +27,11 @@ internal static class DetailSectionCardTests
             Assert.Contains("rect.Top - origin.Top - DetailHero.StoreHeroInsetTop", source);
             Assert.Contains("!CoverAligned(Bounds(cover, shell))", source);
             var related = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Subscriptions.cs"));
+            var shelfEvidence = File.ReadAllText(Path.Combine(shell, "SubscriptionShelfProbeEvidence.cs"));
             Assert.Contains("var padding = content!.Padding;", related);
             Assert.Contains("var innerWidth = panel.ActualWidth - padding.Left - padding.Right;", related);
-            Assert.Contains("Math.Abs(scroller.ViewportWidth - innerWidth) <= 1", related);
-            Assert.Contains("rightmost >= scroller.ViewportWidth - 1", related);
+            Assert.Contains("Math.Abs(ViewportWidth - InnerWidth) <= 1", shelfEvidence);
+            Assert.Contains("right >= ViewportWidth - 1", shelfEvidence);
         });
         Test("详情连续缩放逐步等目标宽高、两端等提交帧，保留双向全程和停止后稳定检查", () =>
         {

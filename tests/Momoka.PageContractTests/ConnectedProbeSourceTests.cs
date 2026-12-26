@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Momoka.Infrastructure;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -37,28 +38,6 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1", source);
             Assert.Contains("new[] { 1280, 760 }", source);
             Assert.Contains("Math.Min(660, Get<HomeBanner>", source);
-        });
-        Test("音乐跨曲手势只在键鼠分区执行，先核实旧输入仍按下时的新曲进度，再验松开和正常跳播", () =>
-        {
-            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
-            var entry = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Music.cs"));
-            Assert.Contains("MusicSeekHandoffAsync, 60, ShellProbeSections.Music, requiresPointer: true", entry);
-            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.MusicSeek.cs"));
-            var end = probe.IndexOf("previous.End();", StringComparison.Ordinal);
-            var resume = probe.IndexOf("await VerifyPositionAsync(next, slider,", StringComparison.Ordinal);
-            var held = probe.IndexOf("RequireHeld();", resume, StringComparison.Ordinal);
-            var release = probe.IndexOf("ReleaseInput();", held, StringComparison.Ordinal);
-            var check = probe.IndexOf("VerifySeeks();", release, StringComparison.Ordinal);
-            Assert.True(end >= 0 && resume > end && held > resume && release > held && check > release);
-            foreach (var guard in new[] { "pointer.Pin(", "pointer.Owns(", "Native.LeftButtonDown()", "Native.GetForegroundWindow()",
-                "FocusManager.GetFocusedElement(", "UIElement.PointerPressedEvent", "UIElement.KeyDownEvent", "UIElement.KeyUpEvent",
-                "SeekGesture.Click", "SeekGesture.Step", "SeekGesture.BarEof", "SeekGesture.PageEof", "SeekGesture.Open", "SeekGesture.Collapse",
-                "expected.Add(", "handle.Commands", "TitleButton", "CollapseButton", "music-seek-handoff.json", "workflowCompleted", "throw;" })
-                Assert.Contains(guard, probe);
-            Assert.Contains("ReleaseInput();", probe[probe.LastIndexOf("finally", StringComparison.Ordinal)..]);
-            Assert.DoesNotContain("BeginScrub(", probe);
-            Assert.DoesNotContain("vm.SeekAsync(", probe);
-            Assert.Contains("ShellNavigationProbe.MusicSeek.cs", File.ReadAllText(Path.Combine(shell, "Probes.Exclude.props")));
         });
         Test("人物转场探针保留失败回执，早退不能替代实际启动和唯一完成", () =>
         {

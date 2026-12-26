@@ -221,7 +221,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Border x:Name="ConfirmationPanel" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
+                <Border x:Name="ConfirmationPanel" local:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" Style="{StaticResource EgPanelConfirmationStyle}">
                     <StackPanel Spacing="10">
                         <TextBlock x:Name="ConfirmationText" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                         <CheckBox x:Uid="MoviePilotReorganizeDialog_ConfirmChanges" x:Name="ConfirmChanges" Content="我已核对源文件、目标路径和旧记录的影响" Checked="OnConfirmed" Unchecked="OnConfirmed" />
