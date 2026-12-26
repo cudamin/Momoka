@@ -15,11 +15,81 @@ internal static partial class Program
             Native.PointerPosition = new NativePoint { X = x, Y = y };
         }
 
+        Test("容器从横向货架换到另一页，内外滚动监听随新祖先接回且不重复", () =>
+        {
+            var oldPage = new ScrollView();
+            var shelf = new ScrollViewer { TreeParent = oldPage };
+            var anchor = new FrameworkElement { TreeParent = shelf };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(anchor, () => calls++);
+            watch.Watch();
+            var page = new ScrollView();
+            shelf.TreeParent = page;
+            watch.Watch();
+            watch.Watch();
+            Assert.Equal(0, oldPage.Listeners);
+            Assert.Equal(1, shelf.Listeners);
+            Assert.Equal(1, page.Listeners);
+            oldPage.RaiseViewChanged();
+            Assert.Equal(0, calls);
+            shelf.RaiseViewChanged();
+            page.RaiseViewChanged();
+            Assert.Equal(2, calls);
+            anchor.TreeParent = page;
+            watch.Watch();
+            Assert.Equal(0, shelf.Listeners);
+            page.RaiseViewChanged();
+            Assert.Equal(3, calls);
+            anchor.TreeParent = null;
+            watch.Watch();
+            Assert.Equal(0, page.Listeners);
+            anchor.TreeParent = oldPage;
+            watch.Watch();
+            oldPage.RaiseViewChanged();
+            Assert.Equal(4, calls);
+            watch.Stop();
+            Assert.Equal(0, oldPage.Listeners);
+        });
+
+        Test("卡片与指针相交但外层滚动视口已裁剪或离树时结束悬停，重挂后恢复命中", () =>
+        {
+            SetPointer(36, 48);
+            var page = new ScrollView();
+            var strip = new ScrollViewer { TreeParent = page };
+            var anchor = new Grid { TreeParent = strip, XamlRoot = page.XamlRoot };
+            var card = new WinUiCoverHoverHost(anchor, true, scrollGate: new HoverScrollGate()).Session;
+            try
+            {
+                page.RaiseViewChanged();
+                Assert.True(card.Hovered);
+                strip.ActualWidth = 24;
+                page.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                strip.ActualWidth = 100;
+                page.Origin = new(0, 64);
+                strip.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                page.Origin = default;
+                page.RaiseViewChanged();
+                Assert.True(card.Hovered);
+                page.DetachedDuringTransform = true;
+                strip.RaiseViewChanged();
+                Assert.False(card.Hovered);
+                Assert.False(card.IsDwellPending);
+                page.DetachedDuringTransform = false;
+                strip.RaiseViewChanged();
+                Assert.True(card.Hovered);
+            }
+            finally { card.Detach(); }
+            Assert.Equal(0, strip.Listeners);
+            Assert.Equal(0, page.Listeners);
+        });
+
         Test("整墙滚动共享同一个物理坐标和窗口换算，下一次滚动重取，移到新封面仍不自动预览", () =>
         {
             SetPointer(30, 24);
-            var page = new ScrollView();
-            var shelf = new ScrollViewer { TreeParent = page };
+            var page = new ScrollView { ActualWidth = 540 };
+            var shelf = new ScrollViewer { TreeParent = page, ActualWidth = 340 };
             var anchors = Enumerable.Range(0, 32).Select(i => new Grid
             {
                 XamlRoot = page.XamlRoot, TreeParent = shelf,

@@ -80,9 +80,9 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
         return true;
     }
 
-    public bool TryReadOverRoot(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_root, out position);
+    public bool TryReadOverRoot(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_root, out position, _scrollWatch);
 
-    public bool TryReadOverCover(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_cover, out position);
+    public bool TryReadOverCover(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_cover, out position, _scrollWatch);
 
     public bool IsPointerOverActionButton() => _isPointerOverActionButton?.Invoke() ?? false;
 

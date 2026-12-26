@@ -42,14 +42,14 @@ internal static class PhysicalCursorHit
     }
 
     /// <summary>目标元素此刻是否被物理光标压中；读不到光标或元素边界时返回 false。</summary>
-    internal static bool TryReadOver(FrameworkElement target, out (int X, int Y) position) =>
-        TryRead(target, out var over, out position) && over;
+    internal static bool TryReadOver(FrameworkElement target, out (int X, int Y) position, PreviewScrollWatch? watch = null) =>
+        TryRead(target, out var over, out position, watch) && over;
 
     /// <summary>
     /// 读取物理光标并判断是否在目标边界内。<paramref name="position"/> 是转换前的物理屏幕坐标；
     /// 返回 false 表示这次无法完成读取（窗口、DPI、视觉树或光标任一处不可用）。
     /// </summary>
-    internal static bool TryRead(FrameworkElement target, out bool over, out (int X, int Y) position)
+    internal static bool TryRead(FrameworkElement target, out bool over, out (int X, int Y) position, PreviewScrollWatch? watch = null)
     {
         over = false;
         position = default;
@@ -79,7 +79,7 @@ internal static class PhysicalCursorHit
         // 不能缓存卡片位置或命中结论。滚动期间布局和可见范围都可能变化。
         if (point.X < 0 || point.Y < 0 || point.X >= size.Width || point.Y >= size.Height) return true;
         if (!TryBounds(target, content, out var bounds)) return false;
-        over = bounds.Contains(point);
+        over = bounds.Contains(point) && (watch is null || watch.ContainsPoint(content, point));
         return true;
     }
 
@@ -108,7 +108,7 @@ internal static class PhysicalCursorHit
         return true;
     }
 
-    private static bool TryBounds(FrameworkElement target, UIElement content, out Rect bounds)
+    internal static bool TryBounds(FrameworkElement target, UIElement content, out Rect bounds)
     {
         try
         {

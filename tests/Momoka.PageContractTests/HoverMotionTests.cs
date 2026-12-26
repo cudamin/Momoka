@@ -10,6 +10,18 @@ internal static class HoverMotionTests
 {
     internal static void Register()
     {
+        Test("预览关开在同一滚动观察器上核对挂接、解绑和恢复，字段与两类滚动面一致", () =>
+        {
+            var watch = Read("src/Momoka.Shell/Views/PreviewScrollWatch.cs");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            Assert.Contains("List<FrameworkElement> _sources", watch);
+            Assert.Contains("Get<List<FrameworkElement>>(scrollWatch, \"_sources\")", probe);
+            Assert.DoesNotContain("\"_viewers\"", probe);
+            var subscribed = probe.IndexOf("Require(sources.Contains(scroll)", StringComparison.Ordinal);
+            var closed = probe.IndexOf("Require(sources.Count == 0", StringComparison.Ordinal);
+            var reopened = probe.LastIndexOf("Require(sources.Contains(scroll)", StringComparison.Ordinal);
+            Assert.True(subscribed >= 0 && closed > subscribed && reopened > closed);
+        });
         Test("悬浮预览：封面和徽标播放动图，过渡层不提前播放且保留动态封面", () =>
         {
             var source = Read("src/Momoka.Shell/Views/CardPreview.xaml.cs");
@@ -140,7 +152,7 @@ internal static class HoverMotionTests
             Assert.Contains("_hover.OnPointerEntered(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse)", source);
             Assert.Contains("_hover.OnPointerMoved(e.Pointer.PointerDeviceType == PointerDeviceType.Mouse,", source);
             Assert.Contains("_hover.OnPointerExited(point.X >= 0 && point.Y >= 0 && point.X < Root.ActualWidth && point.Y < Root.ActualHeight)", source);
-            Assert.Contains("PhysicalCursorHit.TryReadOver(_cover, out position)", host);
+            Assert.Contains("PhysicalCursorHit.TryReadOver(_cover, out position, _scrollWatch)", host);
             Assert.Contains("target.TransformToVisual(content)", hit);
             Assert.Contains("position = (cursor.X, cursor.Y);", hit);
             Assert.Contains("root.RasterizationScale", hit);
@@ -268,7 +280,7 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("_previewDwell", subscription);
             var host = Read("src/Momoka.Shell/Views/WinUiCoverHoverHost.cs");
             Assert.Contains("Session = new CoverHoverSession(this, supportsPreview, scrollGate);", host);
-            Assert.Contains("PhysicalCursorHit.TryReadOver(_root, out position)", host);
+            Assert.Contains("PhysicalCursorHit.TryReadOver(_root, out position, _scrollWatch)", host);
             Assert.Contains("PhysicalCursorHit.TryReadOver(target, out position)", Read("src/Momoka.Shell/Views/ShellPage.LibraryPreview.cs"));
             Assert.Contains("PhysicalCursorHit.TryRead(target, out var over, out _)", Read("src/Momoka.Shell/Views/HoverWatch.cs"));
             Assert.DoesNotContain("PreviewScrollWatch", Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs"));
