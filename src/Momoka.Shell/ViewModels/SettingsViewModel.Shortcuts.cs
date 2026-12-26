@@ -411,9 +411,7 @@ public sealed partial class SettingsViewModel
     }
 
     /// <summary>
-    /// 一次重绑（方框敲定了一个键 token，空串=按了 ×）。判断在 <see cref="ShortcutCatalog"/>：冲突就拦下、提示，
-    /// 一个绑定都不改（那一行方框还显示着原来的，因为 <c>ComboText</c> 没动）；否则写回、落盘、逐行刷新显示。
-    /// 写回一份新字典即可，播放器那头每次按键现读同一个单例设置，所以已经开着的播放器也当场跟上。
+    /// 空串表示清除。冲突时先等确认，只有页面仍有效且按键复核通过才保存和刷新。
     /// </summary>
     private async Task ApplyShortcutAsync(string id, string token)
     {
@@ -429,37 +427,23 @@ public sealed partial class SettingsViewModel
             if (!ShortcutCatalog.TryParse(token, out var stroke)) return;
 
             var result = ShortcutCatalog.Rebind(bindings, id, stroke);
-            if (result.Conflict is { } occupant)
+            if (result.Conflict is { } conflict)
             {
-                var beforeConfirmation = ShortcutCatalog.Resolve(bindings);
-                var previous = beforeConfirmation[id];
-                var occupied = beforeConfirmation[occupant];
                 // 离页或下一次确认会撤销本次请求。失效再恢复的动作会重新建行，旧确认也不能替它改键。
                 var confirmation = BeginBackgroundLoad();
                 var requestedRow = _shortcutRows.Find(row => row.Id == id);
-                var occupiedRow = _shortcutRows.Find(row => row.Id == occupant);
-                var replacement = await ConfirmAsync(UiText.Translate("替换快捷键"),
-                    UiText.Format("「{0}」已绑定到「{1}」。确认后，新动作会使用这个键；",
-                        ShortcutCatalog.Format(stroke, UiText.Translate), UiText.Translate(ShortcutCatalog.Label(occupant)))
-                    + (previous.IsEmpty
-                        ? UiText.Format("「{0}」将解绑。", UiText.Translate(ShortcutCatalog.Label(occupant)))
-                        : UiText.Format("「{0}」将改用「{1}」。", UiText.Translate(ShortcutCatalog.Label(occupant)), ShortcutCatalog.Format(previous, UiText.Translate))),
-                    UiText.Translate("替换"));
-                if (!replacement || !IsCurrent(confirmation) || !AvailableShortcutActions().Any(action => action.Id == id)
+                var occupiedRow = _shortcutRows.Find(row => row.Id == conflict.Occupant.Id);
+                if (!await ConfirmShortcutAsync(conflict) || !IsCurrent(confirmation)
+                    || !AvailableShortcutActions().Any(action => action.Id == id)
                     || requestedRow is null || !_shortcutRows.Contains(requestedRow)
-                    || occupiedRow != _shortcutRows.Find(row => row.Id == occupant)) return;
+                    || occupiedRow != _shortcutRows.Find(row => row.Id == conflict.Occupant.Id)) return;
 
-                // 等待确认期间设置可能已改变；若冲突对象变了，保留当前绑定并让用户重新录制确认。
-                var currentBindings = Settings.Shortcuts.Bindings;
-                var currentEffective = ShortcutCatalog.Resolve(currentBindings);
-                var current = ShortcutCatalog.Rebind(currentBindings, id, stroke);
-                if (current.Conflict != occupant || currentEffective[id] != previous || currentEffective[occupant] != occupied)
+                if (conflict.Confirm(Settings.Shortcuts.Bindings) is not { } replaced)
                 {
                     Notify(UiText.Translate("快捷键已变化"), UiText.Translate("绑定状态已更新，请重新录制后再确认替换。"), InfoBarSeverity.Warning);
                     return;
                 }
-                var replaced = ShortcutCatalog.Rebind(Settings.Shortcuts.Bindings, id, stroke, replaceConflict: true);
-                Settings.Shortcuts.Bindings = new Dictionary<string, string>(replaced.Bindings, StringComparer.Ordinal);
+                Settings.Shortcuts.Bindings = replaced;
             }
             else
             {
@@ -469,6 +453,18 @@ public sealed partial class SettingsViewModel
 
         Save();
         RefreshShortcutRows(id);
+    }
+
+    private Task<bool> ConfirmShortcutAsync(ShortcutCatalog.ShortcutConflict conflict)
+    {
+        var label = UiText.Translate(conflict.Occupant.Label);
+        return ConfirmAsync(UiText.Translate("替换快捷键"),
+            UiText.Format("「{0}」已绑定到「{1}」。确认后，新动作会使用这个键；",
+                ShortcutCatalog.Format(conflict.Requested, UiText.Translate), label)
+            + (conflict.Previous.IsEmpty
+                ? UiText.Format("「{0}」将解绑。", label)
+                : UiText.Format("「{0}」将改用「{1}」。", label, ShortcutCatalog.Format(conflict.Previous, UiText.Translate))),
+            UiText.Translate("替换"));
     }
 
     /// <summary>「恢复默认快捷键」：改动全清掉（Bindings 变回空＝全默认），落盘、刷新、说一声。</summary>

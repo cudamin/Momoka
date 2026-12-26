@@ -15,6 +15,9 @@ internal static partial class ShortcutTests
     private static KeyStroke Key(string key, bool ctrl = false, bool alt = false, bool shift = false) =>
         new(key, ctrl, alt, shift);
 
+    private static Dictionary<string, string> Confirm(ShortcutCatalog.RebindResult pending) =>
+        pending.Conflict?.Confirm(pending.Bindings) ?? throw new AssertionException("应有一对可确认交换的快捷键");
+
     public static void Register()
     {
         RegisterNativeMenu();
@@ -47,10 +50,8 @@ internal static partial class ShortcutTests
             var space = Key("Space");
             var rebound = ShortcutCatalog.Rebind(Empty(), ShortcutCatalog.DismissNotice, space);
             Assert.Null(rebound.Conflict);
-            Assert.False(rebound.Replaced);
             var shared = ShortcutCatalog.Rebind(rebound.Bindings, ShortcutCatalog.DismissSkip, space);
             Assert.Null(shared.Conflict);
-            Assert.False(shared.Replaced);
             var bindings = ShortcutCatalog.Clean(shared.Bindings);
             Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(bindings, space, skipOffered: true, noticeShown: true));
             Assert.Equal(ShortcutCatalog.DismissSkip, ShortcutCatalog.Lookup(bindings, space, skipOffered: true));
@@ -81,12 +82,11 @@ internal static partial class ShortcutTests
         Test("跳过提示：两个提示动作彼此仍检查冲突", () =>
         {
             var rejected = ShortcutCatalog.Rebind(Empty(), "take-skip", Key("Delete"));
-            Assert.Equal("dismiss-skip", rejected.Conflict);
+            Assert.Equal("dismiss-skip", rejected.Conflict?.Occupant.Id);
             Assert.Equal(0, rejected.Bindings.Count);
-            var swapped = ShortcutCatalog.Rebind(Empty(), ShortcutCatalog.TakeSkip, Key("Delete"), replaceConflict: true);
-            Assert.True(swapped.Replaced);
-            Assert.Equal(Key("Delete"), ShortcutCatalog.Resolve(swapped.Bindings)[ShortcutCatalog.TakeSkip]);
-            Assert.Equal(Key("Enter"), ShortcutCatalog.Resolve(swapped.Bindings)[ShortcutCatalog.DismissSkip]);
+            var swapped = Confirm(rejected);
+            Assert.Equal(Key("Delete"), ShortcutCatalog.Resolve(swapped)[ShortcutCatalog.TakeSkip]);
+            Assert.Equal(Key("Enter"), ShortcutCatalog.Resolve(swapped)[ShortcutCatalog.DismissSkip]);
         });
         Test("跳过提示：显示时独占重叠键，收起后恢复普通动作", () =>
         {
@@ -117,7 +117,6 @@ internal static partial class ShortcutTests
             {
                 var rebound = ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key(key));
                 Assert.Null(rebound.Conflict);
-                Assert.False(rebound.Replaced);
                 Assert.Equal(Key(key), ShortcutCatalog.Resolve(rebound.Bindings)[prompt]);
                 Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(rebound.Bindings, Key(key)));
                 Assert.Equal(prompt, ShortcutCatalog.Lookup(rebound.Bindings, Key(key), skipOffered: true));
@@ -126,11 +125,10 @@ internal static partial class ShortcutTests
         Test("退出播放：普通冲突仍需确认，升级保留旧用户的 Esc 绑定", () =>
         {
             var rejected = ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key("Escape"));
-            Assert.Equal(ShortcutCatalog.ExitPlayback, rejected.Conflict);
-            var replaced = ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key("Escape"), replaceConflict: true);
-            Assert.True(replaced.Replaced);
-            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(replaced.Bindings, Key("Escape")));
-            Assert.Equal(ShortcutCatalog.ExitPlayback, ShortcutCatalog.Lookup(replaced.Bindings, Key("Space")));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, rejected.Conflict?.Occupant.Id);
+            var replaced = Confirm(rejected);
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(replaced, Key("Escape")));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, ShortcutCatalog.Lookup(replaced, Key("Space")));
             var previousUser = new Dictionary<string, string> { ["toggle-pause"] = "Escape" };
             Assert.True(ShortcutCatalog.Resolve(previousUser)[ShortcutCatalog.ExitPlayback].IsEmpty);
             Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(previousUser, Key("Escape")));
@@ -285,18 +283,44 @@ internal static partial class ShortcutTests
             var bindings = new Dictionary<string, string>(StringComparer.Ordinal) { ["toggle-mute"] = "K" };
             var rejected = ShortcutCatalog.Rebind(bindings, "toggle-mute", Key("F")); // F 是全屏的默认键
 
-            Assert.Equal("toggle-fullscreen", rejected.Conflict);
+            Assert.Equal("toggle-fullscreen", rejected.Conflict?.Occupant.Id);
             Assert.Equal("K", rejected.Bindings["toggle-mute"], "未确认时绑定不变");
 
-            var replaced = ShortcutCatalog.Rebind(bindings, "toggle-mute", Key("F"), replaceConflict: true);
-            Assert.Null(replaced.Conflict);
-            Assert.True(replaced.Replaced);
-            Assert.Equal("F", replaced.Bindings["toggle-mute"]);
-            Assert.Equal("K", replaced.Bindings["toggle-fullscreen"]);
-            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(replaced.Bindings, Key("F")));
-            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(replaced.Bindings, Key("K")));
-            Assert.Null(ShortcutCatalog.Lookup(replaced.Bindings, Key("M")));
+            var replaced = Confirm(rejected);
+            Assert.Equal("F", replaced["toggle-mute"]);
+            Assert.Equal("K", replaced["toggle-fullscreen"]);
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(replaced, Key("F")));
+            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(replaced, Key("K")));
+            Assert.Null(ShortcutCatalog.Lookup(replaced, Key("M")));
             Assert.Equal("K", bindings["toggle-mute"], "原字典不能被修改");
+        });
+
+        Test("快捷键冲突：原键改变、占用解除或换人时旧确认都不能交换", () =>
+        {
+            foreach (var (id, key) in new[] { ("toggle-pause", "Ctrl+F8"), ("toggle-mute", ""), ("toggle-fullscreen", "M") })
+            {
+                var bindings = Empty();
+                var conflict = ShortcutCatalog.Rebind(bindings, "toggle-pause", Key("M")).Conflict!;
+                Assert.Equal(Key("Space"), conflict.Previous);
+                Assert.Equal(Key("M"), conflict.Requested);
+                bindings[id] = key;
+                Assert.Null(conflict.Confirm(bindings), id);
+                Assert.Equal(1, bindings.Count);
+                Assert.Equal(key, bindings[id]);
+            }
+        });
+
+        Test("快捷键冲突：有效键不变时保留跨组共键，换回默认清除双方覆盖值", () =>
+        {
+            var bindings = new Dictionary<string, string> { ["toggle-pause"] = "M", ["toggle-mute"] = "Space" };
+            var conflict = ShortcutCatalog.Rebind(bindings, "toggle-pause", Key("Space")).Conflict!;
+            var current = new Dictionary<string, string>(bindings) { [ShortcutCatalog.DismissNotice] = "Space" };
+            var next = conflict.Confirm(current)!;
+            Assert.Equal(1, next.Count);
+            Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(next, Key("Space"), noticeShown: true));
+            Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(next, Key("Space")));
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(next, Key("M")));
+            Assert.Equal(3, current.Count);
         });
 
         Test("Rebind：替换用户已自定义的占用键时，原动作接收新动作之前的有效键", () =>
@@ -306,25 +330,23 @@ internal static partial class ShortcutTests
                 ["toggle-fullscreen"] = "Ctrl+F8",
                 ["toggle-mute"] = "K"
             };
-            var result = ShortcutCatalog.Rebind(bindings, "toggle-mute", Key("F8", ctrl: true), replaceConflict: true);
-            Assert.True(result.Replaced);
-            Assert.Equal("Ctrl+F8", result.Bindings["toggle-mute"]);
-            Assert.Equal("K", result.Bindings["toggle-fullscreen"]);
-            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(result.Bindings, Key("F8", ctrl: true)));
-            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(result.Bindings, Key("K")));
+            var result = Confirm(ShortcutCatalog.Rebind(bindings, "toggle-mute", Key("F8", ctrl: true)));
+            Assert.Equal("Ctrl+F8", result["toggle-mute"]);
+            Assert.Equal("K", result["toggle-fullscreen"]);
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(result, Key("F8", ctrl: true)));
+            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(result, Key("K")));
         });
 
         Test("Rebind：替换占用键时新动作原本未绑定，原占用者解绑", () =>
         {
             var bindings = new Dictionary<string, string>(StringComparer.Ordinal) { ["video-pan-left"] = "" };
-            var result = ShortcutCatalog.Rebind(bindings, "video-pan-left", Key("F"), replaceConflict: true);
+            var result = Confirm(ShortcutCatalog.Rebind(bindings, "video-pan-left", Key("F")));
 
-            Assert.True(result.Replaced);
-            Assert.Equal("F", result.Bindings["video-pan-left"]);
-            Assert.Equal("", result.Bindings["toggle-fullscreen"], "新动作原来没有键，原占用者应当解绑");
-            Assert.Equal("video-pan-left", ShortcutCatalog.Lookup(result.Bindings, Key("F")));
-            Assert.Null(ShortcutCatalog.Lookup(result.Bindings, Key("Left", alt: true)), "解绑后旧键不再触发任何动作");
-            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(result.Bindings, Key("M")));
+            Assert.Equal("F", result["video-pan-left"]);
+            Assert.Equal("", result["toggle-fullscreen"], "新动作原来没有键，原占用者应当解绑");
+            Assert.Equal("video-pan-left", ShortcutCatalog.Lookup(result, Key("F")));
+            Assert.Null(ShortcutCatalog.Lookup(result, Key("Left", alt: true)), "解绑后旧键不再触发任何动作");
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(result, Key("M")));
         });
 
         Test("Rebind：绑回自己的默认键，就把这条改动删掉（回到「没动过」）", () =>
@@ -339,9 +361,8 @@ internal static partial class ShortcutTests
 
         Test("Rebind：Esc 可确认替换、回车和 Delete 可重叠，空键仍是空操作", () =>
         {
-            var esc = ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key("Escape"), replaceConflict: true);
-            Assert.Null(esc.Conflict);
-            Assert.Equal("Escape", esc.Bindings["toggle-pause"]);
+            var esc = Confirm(ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key("Escape")));
+            Assert.Equal("Escape", esc["toggle-pause"]);
 
             var enter = ShortcutCatalog.Rebind(Empty(), "toggle-pause", Key("Enter"));
             Assert.Equal("Enter", enter.Bindings["toggle-pause"]);
