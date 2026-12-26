@@ -7,12 +7,21 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
-# 2026-12-26 海报「更多」菜单与四端弹窗表单样式统一（第 322 批）
+# 2026-12-26 模板晚到图片与各页动效收尾（第 322 批）
 
-- 用户令「`codex/poster-dialog-styles-71d7` 把这个分支把未提交的做完，然后合并到主树」。工作树 `C:/Users/89400/.codex/worktrees/71d7-7304/Momoka`，分支 `codex/poster-dialog-styles-71d7`，基线 `3bcb4820`。收尾前有 208 个文件未提交，均属同一批弹窗样式改造。产品提交 `7b719365`，同步本地 master 合并 `35413ff2`，合并后资源卡探针修正 `1a8cf044`，随后快进合入本地 master，未推送。见[待交付批次](docs/待交付批次.md)。
+- 来源树 `99ad/Momoka`，分支 `codex/momoka-motion-polish`，基线 `ced2bb62`，代码 `55495a70`，同步主线 `89b3763a`，合并 `299e5733`。完成第 318 批留在开发树的未合入部分，未推送、未销账。
+- 模板晚到图片由 `ArtworkArrival` 附加到图片或独立画刷层，`ArtworkScroll` 按各级滚动面收尾正在淡入的图；上树已有图、近期滚动、父级入场和关闭动画时直接显示，卸载或取消附加属性时释放订阅。订阅日历只对视口内异步返回的海报启用。
+- 音乐整页退场先交还命中、焦点和进度拖动再退场；播放器窗口进退与最后一帧共用 `PlayerPoseDriver` 时钟；进度与热门评分停下 350ms 才应用；详情音轨字幕并排按本次测量分配宽度；媒体库视图切换与分页按 `ViewSwitchAnchor` 定位首项并保留焦点。
+- 分支验证：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，3 项为 master 既有红（飞牛两个确认面板固定圆角、媒体库 Subviews、Jellyfin 预告字段）；`tools/run-regressions.ps1 -All` 80 套中 79 套通过，外部 DOM 按离线规则记 deferred；架构 17/17；空白格式经 `dotnet format` 修正后 `--verify-no-changes` 通过；`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check` 通过。分支证据归档主树 `artifacts/motion-99ad/branch/`。
+- 合并后主树复验：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，失败仍为上述 3 项既有红。合并树除 `PROGRESS.md` 外与已验代码一致，专项与格式结论沿用分支结果，日志在 `artifacts/motion-99ad/merge/`。
+
+# 2026-12-26 海报「更多」菜单与四端弹窗表单样式统一（第 323 批）
+
+- 用户令「`codex/poster-dialog-styles-71d7` 把这个分支把未提交的做完，然后合并到主树」。工作树 `C:/Users/89400/.codex/worktrees/71d7-7304/Momoka`，分支 `codex/poster-dialog-styles-71d7`，基线 `3bcb4820`。收尾前有 208 个文件未提交，均属同一批弹窗样式改造。产品提交 `7b719365`，先后同步本地 master 合并 `35413ff2`、`fe329493`，合并后资源卡探针修正 `1a8cf044`，合并冲突修正 `d3af7f59`，未推送。原登记的 322 与主树第 322 批重号，改为 323。见[待交付批次](docs/待交付批次.md)。
 - 新增 `Theme/DialogControls.xaml` 和 `Views/DialogControls.cs`：输入、日期时间、列表行、就地确认、菜单行与滚动安全带由 XAML 弹窗和代码构造弹窗共用，两处字幕保存目录合并为 `MoviePilotSubtitlePathDialog`。新增 `DialogBounds` 与 `EgPosterDialogStyle`，让 30 个 XAML 弹窗、11 处代码入口和媒体库确认按宿主标题栏留白，短窗限高且保持居中。
 - 调色板与 `InputControlTheme` 补齐弹窗选区、危险链接、信息与危险小字、资源标签和危险按钮字色，深浅与高对比度分别取值。飞牛库封面与剧集管理改用共用筛选项的单选页签，剧集组按卡宽翻页；`LibraryViewFocus` 防止显示设置换模板时旧容器抢焦点。新增[海报更多弹窗盘点](docs/海报更多弹窗盘点.md)。
-- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。同步 master 后重编 0 警告 0 错误，主测试 6385/6385。14 套专项中 `Momoka.ResourceBrowserTests` 因合并两侧换列等待方式不一致出现 1 项源码契约失败（406/407），按主树的先调窗口再在 `CheckCardAsync` 内等排版帧改写探针并同步契约计数后 407/407。收尾代码复跑 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/` 的 `quality-branch/`、`quality-final/`、`regressions-branch/`、`regressions-merged/` 与 `resource-browser-after-fix.log`。
+- 第二次同步主树时保留第 322 批的入场动效与详情布局：4 个就地确认面补回 `VisibilityReveal`，飞牛库文件进度条接共享进度样式，订阅货架内宽检查迁入 `SubscriptionShelfProbeEvidence` 后由页面契约改指新位置。第 322 批遗漏的 `ShellNavigationProbe.MusicSeek.cs` 源文件在主树不存在，其孤立专项与排除项一并移除，待来源批次补回文件时恢复。
+- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。第一次同步后主测试 6385/6385，资源卡专项修正后 407/407。收尾代码复跑 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/`。
 - 仅合并不触发全量验证、探针与发布。所述弹窗未在实窗、深浅／高对比度、窄窗、真实服务或播放中复验，留待统一交付。分支工作树与快捷方式按[协作与文档](docs/rules/协作与文档.md#git-与协作)在合并后清理。
 
 # 2026-12-26 双屏并行开发探针
