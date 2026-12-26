@@ -16,6 +16,7 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
     private bool _posterAttempted;
     private bool _inViewport;
     private double _layoutWidth = -1;
+    private double _detailSize;
 
     public MoviePilotCalendarEventCard()
     {
@@ -29,21 +30,41 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
     private void OnCardSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var width = e.NewSize.Width;
-        if (Math.Abs(width - _layoutWidth) < 0.5) return;
+        if (Math.Abs(width - _layoutWidth) < 0.5 && _detailSize == EpisodeText.FontSize) return;
+        _detailSize = EpisodeText.FontSize;
         _layoutWidth = width;
         var layout = MoviePilotCalendarLayout.FitCard(width);
         CardSurface.Padding = new Thickness(layout.Padding);
         CardLayout.ColumnSpacing = layout.Gap;
-        PosterColumn.Width = layout.Stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(layout.PosterWidth);
+        PosterColumn.Width = new GridLength(layout.PosterWidth);
         PosterFrame.Width = layout.PosterWidth;
         PosterFrame.Height = layout.PosterWidth * 1.5;
         PosterFrame.Visibility = layout.PosterWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetColumnSpan(PosterFrame, layout.Stacked ? 2 : 1);
-        Grid.SetRow(TextPanel, layout.Stacked && layout.PosterWidth > 0 ? 1 : 0);
-        Grid.SetColumn(TextPanel, layout.Stacked ? 0 : 1);
-        Grid.SetColumnSpan(TextPanel, layout.Stacked ? 2 : 1);
-        EventTitle.MaxLines = layout.PosterWidth > 0 ? 2 : 3;
+        // 窄卡让片名占满整行。海报旁连一段时长都放不下时，海报独占顶部，读数回到整列宽度。
+        var vertical = MoviePilotCalendarLayout.NeedsPosterRow(width, _detailSize);
+        Grid.SetRow(PosterFrame, vertical ? 0 : layout.Stacked ? 2 : 1);
+        if (layout.Stacked) Grid.SetRowSpan(PosterFrame, 1);
+        Grid.SetColumnSpan(PosterFrame, vertical ? 2 : 1);
+        SetFullWidth(EventTitle, layout.Stacked);
+        SetFullWidth(EpisodeRow, vertical || layout.PosterWidth == 0);
+        EpisodeRow.CenterRows = vertical;
+        LibraryRow.CenterRows = vertical;
+        var alignment = vertical ? TextAlignment.Center : TextAlignment.Left;
+        EventTitle.TextAlignment = alignment;
+        EpisodeText.TextAlignment = alignment;
+        LibraryText.TextAlignment = alignment;
+        UpdatedText.TextAlignment = alignment;
+        RuntimeText.TextAlignment = alignment;
+        SetFullWidth(LibraryRow, layout.Stacked);
+        EventTitle.VerticalAlignment = layout.Stacked ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        EpisodeRow.VerticalAlignment = layout.Stacked ? VerticalAlignment.Center : VerticalAlignment.Top;
         UpdateDetailVisibility();
+    }
+
+    private static void SetFullWidth(FrameworkElement element, bool full)
+    {
+        Grid.SetColumn(element, full ? 0 : 1);
+        Grid.SetColumnSpan(element, full ? 2 : 1);
     }
 
     internal bool Matches(CalendarCard entry) => _entry is { } current && current.Date == entry.Date
@@ -95,8 +116,9 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
     {
         SetDetail(EpisodeText, episode);
         SetDetail(LibraryText, library);
-        SetDetail(UpdatedText, updated);
-        SetDetail(RuntimeText, runtime);
+        // 窄列允许相对时间和「更新」分行，两个汉字保持在一起。工具提示和辅助名称用原文。
+        SetDetail(UpdatedText, updated.Replace("更新", "更\u2060新", StringComparison.Ordinal));
+        SetDetail(RuntimeText, runtime.Replace("分钟", "分\u2060钟", StringComparison.Ordinal));
         UpdateDetailVisibility();
         var description = string.Join(UiText.Translate("，"), new[] { EventTitle.Text, episode, library, updated, runtime }
             .Where(text => text.Length > 0));
@@ -117,6 +139,10 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
         LibraryText.Visibility = !compact && LibraryText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdatedText.Visibility = !compact && UpdatedText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         RuntimeText.Visibility = !compact && RuntimeText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_layoutWidth >= MoviePilotCalendarLayout.HorizontalCardWidth)
+            Grid.SetRowSpan(PosterFrame, LibraryText.Visibility == Visibility.Visible ? 3 : 2);
+        LibraryRow.Visibility = LibraryText.Visibility == Visibility.Visible || UpdatedText.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnPosterViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)

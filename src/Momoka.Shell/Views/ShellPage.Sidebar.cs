@@ -284,7 +284,7 @@ public sealed partial class ShellPage
         // 音乐播放详情页打开时隐藏打开导航按钮，并将返回位置换成主页按钮（见 SyncTitleActions）。
         NavToggleButton.Visibility = shown && !_musicPageOpen ? Visibility.Visible : Visibility.Collapsed;
         // 标题栏那一格只在商店侧栏浏览态显示，独立于按钮行，位于导航按钮右侧；沉浸整块收起。
-        // 平时写应用名，媒体库详情页由 SyncAppTitle 换成库名，页内不再重复标题行。
+        // SyncAppTitle 按当前页面显示库名、日历、收藏或应用名。
         // 主页与收藏也在这条栏出现时让给栏里的入口（2026-11-12 晚）：那一档左边只剩返回 · 折叠，
         // 栏里第一项就是「主页」、收藏那条也在栏里 —— 同一页不出两个同样的入口。
         // 登录卡上这一整排收起（2026-12-11 用户令）：栏不在屏上，主页与设置也没有可去的地方。

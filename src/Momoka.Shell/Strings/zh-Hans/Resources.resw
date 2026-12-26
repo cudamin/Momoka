@@ -2260,14 +2260,11 @@
   <data name="MoviePilotCalendarPage_SeriesMedia.Content" xml:space="preserve">
     <value>电视剧</value>
   </data>
-  <data name="MoviePilotCalendarPage_CurrentMonth.Content" xml:space="preserve">
-    <value>今天</value>
+  <data name="MoviePilotCalendarPage_CurrentMonth.Text" xml:space="preserve">
+    <value>回到今天</value>
   </data>
-  <data name="MoviePilotCalendarPage_RefreshCalendar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="MoviePilotCalendarPage_RefreshCalendar.Text" xml:space="preserve">
     <value>刷新日历</value>
-  </data>
-  <data name="MoviePilotCalendarPage_RefreshCalendar.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>刷新</value>
   </data>
   <data name="MoviePilotCalendarPage_PreviousMonth.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>上个月</value>

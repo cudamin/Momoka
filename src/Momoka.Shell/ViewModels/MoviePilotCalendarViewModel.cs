@@ -153,7 +153,7 @@ public sealed class MoviePilotCalendarViewModel : PageViewModel
                 if (result.PartialFailure || result.Truncated)
                 {
                     var message = result.PartialFailure
-                        ? "部分季度读取失败，请点击刷新重试。"
+                        ? "部分季度读取失败。"
                         : "AniBT 返回的季度结果达到上限，部分番剧可能未列出。";
                     Notify(UiText.Translate("AniBT 日历数据不完整"), UiText.Translate(message), InfoBarSeverity.Warning,
                         result.PartialFailure ? UiText.Translate("重试") : null,
@@ -165,7 +165,7 @@ public sealed class MoviePilotCalendarViewModel : PageViewModel
         catch (Exception error)
         {
             if (CanPublish()) Notify(UiText.Translate("日历读取失败"),
-                UiText.Format("{0}。请点击刷新重试。", Momoka.Diagnostics.Failure.Describe(error).TrimEnd('。')), InfoBarSeverity.Error,
+                UiText.Format("{0}。", Momoka.Diagnostics.Failure.Describe(error).TrimEnd('。')), InfoBarSeverity.Error,
                 UiText.Translate("重试"), () => _ = ReloadAsync());
         }
         finally

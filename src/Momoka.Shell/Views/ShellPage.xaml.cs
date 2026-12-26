@@ -2411,16 +2411,16 @@ public sealed partial class ShellPage : UserControl, IShellActions
         SyncSidebar();
     }
 
-    /// <summary>
-    /// 侧栏模式标题栏左上角平时写应用名；媒体库详情页（包括从主页「最近添加」牌子进的同一页及其分区）
-    /// 把这一格换成当前库名，离开库页就换回「Momoka」。只认库根请求，搜索、全局收藏、主页某排和各类
-    /// 下钻页不改标题栏应用名，也不改变各自的页内标题规则。
-    /// </summary>
+    // 用当前页面匹配，避免下钻时沿用面包屑里的来源名。侧栏入口已经按界面语言本地化。
     private void SyncAppTitle()
     {
-        var title = ContentFrame.Content is LibraryPage { ViewModel.IsLibraryDetailPage: true } page
-            ? page.ViewModel.Heading
-            : DefaultAppTitle;
+        var title = ContentFrame.Content switch
+        {
+            MoviePilotCalendarPage => SidebarMoviePilotCalendar.Content as string,
+            LibraryPage { NavigationRequest: LibraryRequest { IsFavorites: true } } => SidebarFavorites.Content as string,
+            LibraryPage { ViewModel.IsLibraryDetailPage: true } page => page.ViewModel.Heading,
+            _ => DefaultAppTitle
+        } ?? DefaultAppTitle;
         if (!string.Equals(AppTitleLabel.Text, title, StringComparison.Ordinal)) AppTitleLabel.Text = title;
     }
 

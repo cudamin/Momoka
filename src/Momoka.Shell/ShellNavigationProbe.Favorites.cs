@@ -33,7 +33,7 @@ internal sealed partial class ShellNavigationProbe
             Name = "首页轮播",
             Type = EmbyItemType.Movie,
             BackdropImageTags = ["backdrop"],
-            Overview = "标题栏左上统一留主页、收藏、设置、搜索、返回、前进，轮播图保持贴顶。"
+            Overview = "从侧栏进入收藏，返回主页后轮播图保持在标题栏下方。"
         };
         fixture.Session.Capture().Bind(bannerItem);
         var favorite = new EmbyItem
@@ -72,88 +72,112 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(shell);
         try
         {
-            await (Task)Call(shell, "EnterShellAsync")!;
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
+            await EnterSidebarAsync(shell);
             await shell.Favorites.RefreshAsync();
+            var sidebar = Get<NavigationView>(shell, "Sidebar");
+            var homeItem = Get<NavigationViewItem>(shell, "SidebarHome");
+            var favoritesItem = Get<NavigationViewItem>(shell, "SidebarFavorites");
+            var settingsItem = Get<NavigationViewItem>(shell, "SidebarSettings");
             var homeButton = Get<Button>(shell, "HomeButton");
             var favoritesButton = Get<Button>(shell, "FavoritesButton");
             var settingsButton = Get<Button>(shell, "SettingsButton");
             var searchButton = Get<Button>(shell, "SearchButton");
             var backButton = Get<Button>(shell, "BackButton");
-            await LayoutAsync(shell);
-
-            // 首页、空收藏（2026-11-12 晚的规矩）：收藏没有内容可去、收起；主页走不动、暗着；**返回在主页上整个
-            // 收起**（用户令「主页不显示返回按钮」）；前进键退役；沉浸模式恢复左上放大镜，居中框收起。
-            var box = Get<AutoSuggestBox>(shell, "TitleSearchBox");
-            Require(favoritesButton.Visibility == Visibility.Collapsed, "没有收藏时收藏按钮没有收起");
-            Require(homeButton.Visibility == Visibility.Visible && backButton.Visibility == Visibility.Visible,
-                "0.2.5沉浸主页没有保留主页和返回键");
-            Require(settingsButton.Visibility == Visibility.Visible, "设置没在左上这一排");
-            Require(box.Visibility == Visibility.Collapsed && searchButton.Visibility == Visibility.Visible,
-                $"沉浸搜索入口不对：搜索框 {box.Visibility}、放大镜 {searchButton.Visibility}");
-            Require(!homeButton.IsEnabled && !backButton.IsEnabled, "首页上主页或返回没有变暗");
-            Require(Left(homeButton, shell) < Left(settingsButton, shell),
-                "标题栏这一排的次序不是 主页 · 设置");
-            Require(shell.Pages.Margin.Top == 0, "标题栏又给页面留了旧的顶部占位");
-            Require(shell.ProbeTitleActions().Ok, "首页标题栏布局不合法" + shell.ProbeTitleActions().Detail);
             var forwardButton = Get<Button>(shell, "ForwardButton");
-            Require(forwardButton.Visibility == Visibility.Visible && !forwardButton.IsEnabled
-                && Math.Abs(Left(homeButton, shell) - 18) <= 0.5
-                && Left(homeButton, shell) < Left(backButton, shell)
-                && Left(backButton, shell) < Left(forwardButton, shell)
-                && Top(homeButton, shell) + homeButton.ActualHeight <= HomePage.ChromeHeight,
-                "标题栏那一排没有从左上角起");
+            var toggle = Get<Button>(shell, "NavToggleButton");
+            var box = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            var appTitle = Get<TextBlock>(shell, "AppTitleLabel");
+            var actions = Get<StackPanel>(shell, "TitleActions");
+            var favoritesTitle = (string)favoritesItem.Content;
+            Require(!string.IsNullOrWhiteSpace(favoritesTitle) && favoritesTitle != "Momoka", "侧栏收藏缺少页面名称");
+
+            void RequireTitle(string expected)
+            {
+                Require(appTitle.Text == expected && appTitle.Visibility == Visibility.Visible
+                    && appTitle.ActualWidth > 0 && appTitle.ActualHeight > 0 && !appTitle.IsTextTrimmed
+                    && Left(appTitle, shell) >= Left(actions, shell) + actions.ActualWidth + 7
+                    && Top(appTitle, shell) >= 0 && Top(appTitle, shell) + appTitle.ActualHeight <= HomePage.ChromeHeight
+                    && (box.Visibility != Visibility.Visible || Left(appTitle, shell) + appTitle.ActualWidth <= Left(box, shell)),
+                    $"标题栏应完整显示「{expected}」，实际「{appTitle.Text}」，宽度 {shell.ActualWidth:0} DIP");
+                var probe = shell.ProbeTitleActions();
+                Require(probe.Ok, "标题栏布局不合法：" + probe.Detail);
+            }
+
+            async Task CaptureTitleAsync(string stage, string expected)
+            {
+                foreach (var width in new[] { 1240, 600 })
+                {
+                    await LayoutAtClientSizeAsync(shell, width, 760);
+                    RequireTitle(expected);
+                    await SaveProbeScreenAsync($"favorites-{stage}-{width}-screen.png");
+                }
+            }
+
+            // 主页和设置在侧栏，收藏入口由内容决定，标题栏不重复放置。
+            await LayoutAsync(shell);
+            RequireTitle("Momoka");
+            Require(favoritesItem.Visibility == Visibility.Collapsed && favoritesButton.Visibility == Visibility.Collapsed,
+                "没有收藏时仍显示收藏入口");
+            Require(ReferenceEquals(sidebar.SelectedItem, homeItem) && homeItem.Visibility == Visibility.Visible
+                && settingsItem.Visibility == Visibility.Visible && Top(homeItem, shell) < Top(settingsItem, shell)
+                && homeButton.Visibility == Visibility.Collapsed && settingsButton.Visibility == Visibility.Collapsed,
+                "主页或设置未移至侧栏，或标题栏出现重复入口");
+            Require(box.Visibility == Visibility.Visible && searchButton.Visibility == Visibility.Collapsed,
+                "宽窗主页未显示居中搜索框");
+            Require(backButton.Visibility == Visibility.Collapsed && !backButton.IsEnabled
+                && forwardButton.Visibility == Visibility.Collapsed && !forwardButton.IsEnabled
+                && toggle.Visibility == Visibility.Visible && Top(toggle, shell) + toggle.ActualHeight <= HomePage.ChromeHeight,
+                "主页的返回、前进或导航开关状态错误");
+            Require(shell.Pages.Margin.Top == 0, "标题栏又给页面留了旧的顶部占位");
             await SaveProbeScreenAsync("favorites-star-home-empty-screen.png");
 
-            // 有收藏之后爱心露面，并且站在主页与设置之间。
+            // 收藏季后，实际侧栏在主页下方露出收藏项。
             ItemCommands.ToggleFavorite(fixture.Session, shell, new CardItem(favorite, fixture.Images, 170));
             await UntilAsync(() => shell.Favorites.HasItems);
             await LayoutAsync(shell);
-            Require(favoritesButton.Visibility == Visibility.Visible, "有收藏后收藏按钮没有出现");
-            Require(Left(homeButton, shell) < Left(favoritesButton, shell)
-                && Left(favoritesButton, shell) < Left(settingsButton, shell), "收藏没有排在主页与设置之间");
-            Require(shell.ProbeTitleActions().Ok, "有收藏时标题栏布局不合法" + shell.ProbeTitleActions().Detail);
+            Require(favoritesItem.Visibility == Visibility.Visible && VisibleArea(favoritesItem, shell) > 0
+                && Top(homeItem, shell) < Top(favoritesItem, shell) && Top(favoritesItem, shell) < Top(settingsItem, shell)
+                && favoritesButton.Visibility == Visibility.Collapsed, "收藏未出现在侧栏主页和设置之间，或标题栏入口重复");
+            RequireTitle("Momoka");
             await SaveProbeScreenAsync("favorites-star-home-screen.png");
 
-            // 爱心进收藏页：聚合在线账号的收藏，季也在里面。
-            Invoke(favoritesButton);
+            SelectSidebarItem(favoritesItem);
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag
                 && shell.Pages.Content is LibraryPage { ViewModel.IsReady: true });
             var page = (LibraryPage)shell.Pages.Content;
             Require(page.ViewModel.Cards.Count == 1 && page.ViewModel.Cards[0].Item.Type == EmbyItemType.Season,
-                "收藏按钮没有打开包含季的收藏页面");
+                "侧栏收藏没有打开包含季的收藏页面");
             Require(page.ViewModel.FavoriteAccountFilterVisibility == Visibility.Collapsed
                 && Get<Button>(page, "FavoriteAccountButton").Visibility == Visibility.Collapsed,
                 "单账号收藏页仍显示账号筛选");
             Require(backButton.Visibility == Visibility.Visible && backButton.IsEnabled,
                 "收藏页的返回没有露出来或按不动");
-            Require(shell.ProbeTitleActions().Ok, "收藏页标题栏布局不合法" + shell.ProbeTitleActions().Detail);
-            foreach (var width in new[] { 1240, 760 })
+            foreach (var width in new[] { 1240, 760, 600 })
             {
-                await LayoutAtWindowSizeAsync(shell, width, 800);
-                var origin = favoritesButton.TransformToVisual(shell).TransformPoint(new(0, 0));
-                Require(origin.Y >= 0 && origin.Y + favoritesButton.ActualHeight <= HomePage.ChromeHeight,
-                    "收藏页的收藏按钮没有落在标题栏");
-                Require(shell.ProbeTitleActions().Ok, "收藏页标题栏自检失败" + shell.ProbeTitleActions().Detail);
+                await LayoutAtClientSizeAsync(shell, width, 760);
+                Require(ReferenceEquals(sidebar.SelectedItem, favoritesItem), "收藏页未选中侧栏收藏项");
+                RequireTitle(favoritesTitle);
                 await SaveReturnFrameAsync(shell, $"favorites-{width}.png");
-                await SaveProbeScreenAsync($"favorites-screen-{width}.png");
+                await SaveProbeScreenAsync($"favorites-{width}-screen.png");
             }
 
-            // 取消最后一项：留在空收藏页（旧规矩不变），爱心随之收起。
+            // 取消最后一项后侧栏入口收起，仍在收藏页，标题也应保留。
             ItemCommands.ToggleFavorite(fixture.Session, shell, page.ViewModel.Cards[0]);
             await UntilAsync(() => !shell.Favorites.HasItems && page.ViewModel.Cards.Count == 0);
             await LayoutAsync(shell);
-            Require(favoritesButton.Visibility == Visibility.Collapsed, "取消最后一项收藏后爱心没有收起");
+            Require(favoritesItem.Visibility == Visibility.Collapsed, "取消最后一项收藏后侧栏入口没有收起");
             Require(page.ViewModel.ShowEmptyNotice && shell.CurrentTag == LibraryRequest.FavoritesTag,
                 "取消最后一项收藏没有停留在空收藏页");
-            Require(shell.ProbeTitleActions().Ok, "空收藏页标题栏布局不合法" + shell.ProbeTitleActions().Detail);
+            RequireTitle(favoritesTitle);
             await SaveReturnFrameAsync(shell, "favorites-empty.png");
-            await SaveProbeScreenAsync("favorites-empty-screen.png");
+            await CaptureTitleAsync("empty", favoritesTitle);
 
-            // 空态没有爱心可点，用返回离开；主页照旧不给页面留旧导航空间。
+            // 从空收藏页返回主页，标题恢复为应用名。
             Invoke(backButton);
             await UntilAsync(() => shell.CurrentTag == "home");
             await LayoutAsync(shell);
+            RequireTitle("Momoka");
             Require(shell.Pages.Margin.Top == 0, "无轮播主页缓存返回残留旧导航空间");
             var home = (HomePage)shell.Pages.Content;
             var banner = Get<HomeBanner>(home, "Banner");
@@ -170,8 +194,8 @@ internal sealed partial class ShellNavigationProbe
                 var expectedTop = HomePage.ChromeHeight + 20;
                 Require(shell.Pages.Margin.Top == 0 && Math.Abs(center.Y - expectedTop) < 1,
                     $"轮播没有按显示模式摆放（实测 {center.Y:0}、预期 {expectedTop}）");
-                Require(favoritesButton.Visibility == Visibility.Visible && shell.ProbeTitleActions().Ok,
-                    "轮播页的标题栏那一排没有正确排列");
+                RequireTitle("Momoka");
+                Require(favoritesItem.Visibility == Visibility.Visible, "轮播页的收藏入口没有恢复");
                 await SaveProbeScreenAsync($"home-favorites-banner-{width}-screen.png");
             }
             fixture.Settings.Ui.ShowHomeBanner = false;
@@ -180,38 +204,47 @@ internal sealed partial class ShellNavigationProbe
             Require(shell.Pages.Margin.Top == 0, "关闭轮播后残留旧导航留白");
             await SaveProbeScreenAsync("home-favorites-no-banner-screen.png");
 
-            // 历史：收藏页 → 返回回首页（返回在收藏页是亮的）；爱心全程都在。
-            Invoke(favoritesButton);
-            await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag);
+            // 窄窗先展开导航抽屉，经侧栏进入收藏，再沿同一条历史返回和前进。
+            if (sidebar.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal && !sidebar.IsPaneOpen) Invoke(toggle);
+            await UntilAsync(() => favoritesItem.IsLoaded && VisibleArea(favoritesItem, shell) > 0);
+            SelectSidebarItem(favoritesItem);
+            await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag && shell.ActiveContentReady);
             await LayoutAsync(shell);
+            RequireTitle(favoritesTitle);
             Invoke(backButton);
-            await UntilAsync(() => shell.CurrentTag == "home");
+            await UntilAsync(() => shell.CurrentTag == "home" && shell.ActiveContentReady);
             await LayoutAsync(shell);
-            Require(favoritesButton.Visibility == Visibility.Visible, "历史返回首页后爱心丢了（收藏还在）");
-            Require(!backButton.IsEnabled, "回到首页后返回按钮仍按得动");
-            Require(backButton.Visibility == Visibility.Visible && !backButton.IsEnabled,
-                "回到首页后0.2.5返回按钮状态不对");
-            // 前进键 2026-11-12 晚退役（用户选「前进键退役」）：那一步改由 Alt+→ / 鼠标侧键走同一条 GoForward。
+            Require(favoritesItem.Visibility == Visibility.Visible && ReferenceEquals(sidebar.SelectedItem, homeItem),
+                "返回主页后收藏入口丢失或主页没有选中");
+            Require(backButton.Visibility == Visibility.Collapsed && !backButton.IsEnabled && shell.Pages.CanGoForward,
+                "返回主页后返回键仍可用或前进历史丢失");
+            await CaptureTitleAsync("back-home", "Momoka");
+            // 侧栏模式没有前进按钮，调用 Alt+→ 与鼠标侧键共用的历史入口。
             Call(shell, "GoForward");
-            await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag);
+            await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag && shell.ActiveContentReady);
+            Require(shell.Pages.Content is LibraryPage { ViewModel.Cards.Count: 1 }
+                && ReferenceEquals(sidebar.SelectedItem, favoritesItem), "前进未恢复收藏内容和侧栏选中项");
+            await CaptureTitleAsync("forward", favoritesTitle);
 
-            // 登录卡：收藏清空、爱心收起；登录卡在屏上时左上角整排浏览入口收起（2026-12-11 用户令），
-            // 已登录的这张卡只留一颗大号返回；返回键在登录卡上收起（没有可退的地方）。
+            // 已登录时打开登录卡，收起浏览入口，只留大号返回。
             Call(shell, "ShowSignIn", new object?[] { null, false, null });
-            Require(favoritesButton.Visibility == Visibility.Collapsed, "退出登录没有收起爱心");
-            Require(homeButton.Visibility == Visibility.Collapsed
-                && settingsButton.Visibility == Visibility.Collapsed
+            Require(favoritesItem.Visibility == Visibility.Collapsed && favoritesButton.Visibility == Visibility.Collapsed,
+                "登录卡仍显示收藏入口");
+            Require(appTitle.Visibility == Visibility.Collapsed && toggle.Visibility == Visibility.Collapsed
+                && homeButton.Visibility == Visibility.Collapsed && settingsButton.Visibility == Visibility.Collapsed
                 && searchButton.Visibility == Visibility.Collapsed
                 && backButton.Visibility == Visibility.Collapsed, "登录卡上仍露出浏览入口");
             Require(Get<Button>(shell, "SignInReturnButton").Visibility == Visibility.Visible,
                 "已登录的登录卡没有大号返回");
             fixture.Session.SignOut();
             fixture.Transport.Reply = new PlexStateProbeServer(false).ReplyAsync;
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
             await fixture.SelectAsync("home-navigation-plex.invalid", kind: MediaServerKind.Plex);
             await (Task)Call(shell, "EnterShellAsync")!;
             await LayoutAsync(shell);
-            Require(favoritesButton.Visibility == Visibility.Collapsed
-                && shell.Pages.Margin.Top == 0, "纯 Plex 仍显示收藏爱心或残留占位");
+            Require(favoritesItem.Visibility == Visibility.Collapsed && favoritesButton.Visibility == Visibility.Collapsed
+                && shell.Pages.Margin.Top == 0, "纯 Plex 仍显示收藏入口或残留占位");
+            RequireTitle("Momoka");
             await SaveProbeScreenAsync("home-favorites-plex-screen.png");
             fixture.Session.SignOut();
             fixture.Transport.Reply = (request, _) => Query(request, "Filters")?.Contains("IsFavorite", StringComparison.Ordinal) == true
@@ -221,7 +254,9 @@ internal sealed partial class ShellNavigationProbe
             await (Task)Call(shell, "EnterShellAsync")!;
             await shell.Favorites.RefreshAsync();
             await LayoutAsync(shell);
-            Require(favoritesButton.Visibility == Visibility.Visible, "恢复有收藏的来源后没有恢复爱心");
+            Require(favoritesItem.Visibility == Visibility.Visible && favoritesButton.Visibility == Visibility.Collapsed,
+                "恢复有收藏的来源后未恢复侧栏收藏入口");
+            RequireTitle("Momoka");
             await SaveProbeScreenAsync("home-favorites-restored-screen.png");
         }
         finally

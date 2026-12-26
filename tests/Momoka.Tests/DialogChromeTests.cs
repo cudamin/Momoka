@@ -74,7 +74,9 @@ internal static class DialogChromeTests
 
         Test("MoviePilot 日历与搜索面板保留工具栏、海报角标和结果区位置", () =>
         {
-            Row(Control("MoviePilotCalendarEventCard", "PosterFrame"), 0, "Auto,Auto");
+            Row(Control("MoviePilotCalendarEventCard", "PosterFrame"), 1, "Auto,Auto,Auto,Auto");
+            Row(Control("MoviePilotCalendarEventCard", "EpisodeRow"), 2, "Auto,Auto,Auto,Auto");
+            Row(Control("MoviePilotCalendarEventCard", "LibraryRow"), 3, "Auto,Auto,Auto,Auto");
             Row(Control("MoviePilotCalendarPage", "CalendarScroll"), 3, "Auto,Auto,Auto,*");
             var actions = Control("MoviePilotCalendarPage", "MonthActions");
             Row(actions, 0, "Auto,Auto");

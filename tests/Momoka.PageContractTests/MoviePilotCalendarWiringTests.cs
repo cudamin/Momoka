@@ -129,12 +129,20 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Equal(3, choices.Length);
             Assert.True(choices.Select(element => element.Attribute("Content")?.Value).SequenceEqual(new[] { "全部", "电影", "电视剧" }));
             Assert.True(choices.All(element => element.Name.LocalName == "SegmentedItem"));
-            var month = Named(page, "MonthTitle");
-            var actions = Named(page, "MonthActions");
-            Assert.Equal(month.Parent, actions.Parent);
-            Assert.Equal("1", actions.Attribute("Grid.Column")?.Value);
             foreach (var (name, handler) in new[] { ("PreviousMonth", "OnPreviousMonth"), ("NextMonth", "OnNextMonth"), ("CurrentMonth", "OnToday"), ("RefreshCalendar", "OnRefresh"), ("RetryCalendar", "OnRetry") })
                 Assert.Equal(handler, Named(page, name).Attribute("Click")?.Value);
+            var actions = Named(page, "MonthActions");
+            Assert.True(actions.Elements().Select(Name).SequenceEqual(new[] { "PreviousMonth", "NextMonth" }));
+            var today = Named(page, "CurrentMonth");
+            Assert.Equal("MenuFlyoutItem", today.Name.LocalName);
+            Assert.Equal("回到今天", today.Attribute("Text")?.Value);
+            var refresh = Named(page, "RefreshCalendar");
+            Assert.True(ReferenceEquals(today.Parent, refresh.Parent));
+            Assert.Equal("MenuFlyoutItem", refresh.Name.LocalName);
+            Assert.True(refresh.Ancestors().Any(element => element.Name.LocalName == "Page.ContextFlyout"));
+            Assert.Equal("F5", refresh.Attribute("KeyboardAcceleratorTextOverride")?.Value);
+            Assert.True(page.Descendants().Any(element => element.Name.LocalName == "KeyboardAccelerator"
+                && element.Attribute("Key")?.Value == "F5" && element.Attribute("Invoked")?.Value == "OnRefreshKey"));
             Assert.True(Named(page, "RetryCalendar").Ancestors().Any(element => element.Name.LocalName == "InfoBar.ActionButton"));
             var scroll = Named(page, "CalendarScroll");
             Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollMode")?.Value);
@@ -142,6 +150,29 @@ internal static class MoviePilotCalendarWiringTests
             Assert.True(Named(page, "MonthGrid").Ancestors().Contains(scroll));
             Assert.False(page.Descendants().Any(element => element.Name.LocalName is "ComboBox" or "ComboBoxItem"));
             Assert.False(page.Descendants().Any(element => Name(element) is "SelectedDayTitle" or "DaySummary" or "DayEvents"));
+        });
+
+        Test("日历页头：月份与统计自动换行，窄窗把整组操作移至下一行", () =>
+        {
+            var page = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml"));
+            var heading = Named(page, "MonthHeading");
+            var month = Named(page, "MonthTitle");
+            var summary = Named(page, "MonthSummary");
+            var actions = Named(page, "MonthActions");
+            Assert.Equal("WrapRow", heading.Name.LocalName);
+            Assert.Equal(heading, month.Parent);
+            Assert.Equal(heading, summary.Parent);
+            Assert.Equal("{StaticResource EgPageTitleStyle}", month.Attribute("Style")?.Value);
+            Assert.Equal("Level1", month.Attribute("AutomationProperties.HeadingLevel")?.Value);
+            Assert.Equal("{StaticResource EgCaptionStyle}", summary.Attribute("Style")?.Value);
+            Assert.Equal("Polite", summary.Attribute("AutomationProperties.LiveSetting")?.Value);
+            Assert.Equal(heading.Parent, actions.Parent);
+            Assert.Equal("1", actions.Attribute("Grid.Column")?.Value);
+            Assert.Equal("OnToolbarSizeChanged", Named(page, "CalendarLayout").Attribute("SizeChanged")?.Value);
+            var resize = Between(Read("MoviePilotCalendarPage.xaml.cs"), "private void OnToolbarSizeChanged(", "private void OnPreviousMonth(");
+            Assert.Contains("Grid.SetRow(MonthActions, compact ? 1 : 0)", resize);
+            Assert.Contains("Grid.SetColumn(MonthActions, compact ? 0 : 1)", resize);
+            Assert.Contains("Grid.SetColumnSpan(MonthHeading, compact ? 2 : 1)", resize);
         });
 
         Test("MP 日历日格：事件卡直接在日期内排列，超过五项只展开该天", () =>
@@ -175,6 +206,12 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Equal("{StaticResource CalendarDayCellStyle}", cell.Attribute("BasedOn")?.Value);
             Assert.Equal("{ThemeResource EgSettingsCardBrush}", cell.Elements()
                 .Single(setter => setter.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
+            Assert.False(Keyed("CalendarDayCellStyle").Elements().Any(setter => setter.Attribute("Property")?.Value == "Background"),
+                "普通日格不能一起铺今天的底色");
+            Assert.Equal("{StaticResource EgCaptionStyle}", Keyed("CalendarWeekdayStyle").Attribute("BasedOn")?.Value);
+            Assert.Equal("{StaticResource EgSubheadStyle}", Keyed("CalendarDateStyle").Attribute("BasedOn")?.Value);
+            Assert.Equal("{ThemeResource EgTextDimBrush}", Keyed("CalendarAdjacentDateStyle").Elements()
+                .Single(setter => setter.Attribute("Property")?.Value == "Foreground").Attribute("Value")?.Value);
             var date = Keyed("CalendarTodayDateStyle");
             Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", date.Elements()
                 .Single(setter => setter.Attribute("Property")?.Value == "Foreground").Attribute("Value")?.Value);
@@ -183,7 +220,13 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Contains("if (isToday) border.Style = (Style)Resources[\"CalendarTodayCellStyle\"];", render);
             Assert.DoesNotContain("CalendarTodayBadgeStyle", page);
             Assert.DoesNotContain("EgPill28CornerRadius", page);
-            Assert.DoesNotContain("CornerRadius", render);
+            var badge = Between(render, "var badge = new Border", "var cards = new StackPanel");
+            Assert.Contains("Child = dayText", badge);
+            Assert.DoesNotContain("CornerRadius", badge);
+            Assert.DoesNotContain("Background", badge);
+            Assert.Null(Named(xaml, "MonthGrid").Attribute("BorderThickness"));
+            var dayCell = Between(page, "private Border Cell(", "private void SyncDay(");
+            Assert.Contains("BorderThickness = new Thickness(0, 1, 0, 0)", dayCell);
         });
 
         Test("MP 日历事件卡：同格海报、标题、集数、入库和更新时间均有原生展示", () =>
@@ -195,11 +238,11 @@ internal static class MoviePilotCalendarWiringTests
             var poster = card.Descendants().Single(element => Name(element) == "PosterImage");
             Assert.Equal("UniformToFill", poster.Attribute("Stretch")?.Value);
             var posterFrame = poster.Ancestors().First(element => element.Name.LocalName == "Border");
-            Assert.Equal("56", posterFrame.Attribute("Width")?.Value);
-            Assert.Equal("84", posterFrame.Attribute("Height")?.Value);
+            Assert.Equal("32", posterFrame.Attribute("Width")?.Value);
+            Assert.Equal("48", posterFrame.Attribute("Height")?.Value);
             var title = card.Descendants().Single(element => Name(element) == "EventTitle");
             Assert.Equal("Wrap", title.Attribute("TextWrapping")?.Value);
-            Assert.Equal("2", title.Attribute("MaxLines")?.Value);
+            Assert.Equal("3", title.Attribute("MaxLines")?.Value);
             Assert.Equal("CharacterEllipsis", title.Attribute("TextTrimming")?.Value);
 
             var source = Read("MoviePilotCalendarEventCard.xaml.cs");
@@ -207,11 +250,39 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Contains("MoviePilotCalendarPresentation.LibraryState(entry)", source);
             Assert.Contains("MoviePilotCalendarPresentation.LibraryStateText(entry)", source);
             Assert.Contains("MoviePilotCalendarPresentation.UpdatedText(entry, DateTimeOffset.Now, UiText.Translate)", source);
-            Assert.Contains("SetDetail(UpdatedText, updated)", source);
+            Assert.Contains("SetDetail(UpdatedText, updated.Replace(", source);
             Assert.Contains("AutomationProperties.SetName(this, description)", source);
             Assert.Contains("ToolTipService.SetToolTip(this, description)", source);
             Assert.DoesNotContain("CompletedEpisodes", source);
             Assert.DoesNotContain("MissingEpisodes", source);
+        });
+
+        Test("日历事件卡：共享卡面和文字层级，集数与时长并排，入库与更新自动换行", () =>
+        {
+            var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarEventCard.xaml"));
+            var card = Named(xaml, "CardSurface");
+            Assert.Equal("{ThemeResource EgCardFillBrush}", card.Attribute("Background")?.Value);
+            Assert.Equal("{ThemeResource EgCardStrokeBrush}", card.Attribute("BorderBrush")?.Value);
+            Assert.Equal("{StaticResource EgCardBorderThickness}", card.Attribute("BorderThickness")?.Value);
+            Assert.Equal("{StaticResource EgListRowCornerRadius}", card.Attribute("CornerRadius")?.Value);
+            Assert.Equal("{StaticResource EgSmallArtworkCornerRadius}", Named(xaml, "PosterFrame").Attribute("CornerRadius")?.Value);
+            Assert.Equal("{StaticResource EgBodyStyle}", Named(xaml, "EventTitle").Attribute("Style")?.Value);
+            Assert.Equal("SemiBold", Named(xaml, "EventTitle").Attribute("FontWeight")?.Value);
+            var episodes = Named(xaml, "EpisodeRow");
+            var library = Named(xaml, "LibraryRow");
+            Assert.Equal("WrapRow", episodes.Name.LocalName);
+            Assert.Equal("WrapRow", library.Name.LocalName);
+            Assert.Equal("1", episodes.Attribute("Grid.Column")?.Value);
+            Assert.Equal("1", library.Attribute("Grid.Column")?.Value);
+            Assert.True(episodes.Elements().Select(Name).SequenceEqual(new[] { "EpisodeText", "RuntimeText" }));
+            Assert.True(library.Elements().Select(Name).SequenceEqual(new[] { "LibraryText", "UpdatedText" }));
+            foreach (var label in episodes.Elements().Concat(library.Elements()))
+            {
+                Assert.Equal("{StaticResource EgCaptionStyle}", label.Attribute("Style")?.Value);
+                Assert.Equal("Wrap", label.Attribute("TextWrapping")?.Value);
+                Assert.Null(label.Attribute("MaxLines"));
+                Assert.Null(label.Attribute("FontSize"));
+            }
         });
 
         Test("日历事件卡：缩放只重排现有控件，不重新读取或销毁卡片", () =>
@@ -221,13 +292,17 @@ internal static class MoviePilotCalendarWiringTests
             Assert.Contains("Math.Abs(width - _layoutWidth) < 0.5", resize);
             Assert.Contains("MoviePilotCalendarLayout.FitCard(width)", resize);
             Assert.Contains("PosterFrame.Height = layout.PosterWidth * 1.5", resize);
-            Assert.Contains("Grid.SetRow(TextPanel, layout.Stacked && layout.PosterWidth > 0 ? 1 : 0)", resize);
+            Assert.Contains("MoviePilotCalendarLayout.NeedsPosterRow(width, _detailSize)", resize);
+            Assert.Contains("SetFullWidth(EventTitle, layout.Stacked)", resize);
+            Assert.Contains("SetFullWidth(EpisodeRow, vertical || layout.PosterWidth == 0)", resize);
+            Assert.Contains("SetFullWidth(LibraryRow, layout.Stacked)", resize);
+            Assert.Contains("Grid.SetColumnSpan(PosterFrame, vertical ? 2 : 1)", resize);
             Assert.Contains("UpdateDetailVisibility()", resize);
             foreach (var forbidden in new[] { "LoadImageAsync", "Release(", "Attach(", "RenderMonth(", "DecodeAsync" })
                 Assert.DoesNotContain(forbidden, resize);
             var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarEventCard.xaml"));
-            foreach (var name in new[] { "EpisodeText", "LibraryText", "UpdatedText" })
-                Assert.Equal("Wrap", Named(xaml, name).Attribute("TextWrapping")?.Value);
+            var details = Between(source, "private void UpdateDetailVisibility()", "private void OnPosterViewportChanged(");
+            Assert.Contains("LibraryRow.Visibility = LibraryText.Visibility == Visibility.Visible || UpdatedText.Visibility == Visibility.Visible", details);
             Assert.False(xaml.Descendants().Any(element => element.Name.LocalName == "Viewbox"));
         });
 
