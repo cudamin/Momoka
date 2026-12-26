@@ -15,7 +15,7 @@
 
     <!-- 面板自己铺一层实底：浮层默认是亚克力的，底下的卡片墙会透上来，读起来像没画完。
          网页端那颗齿轮打开的是一块实心面板，这里跟着它。 -->
-    <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
+    <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Style="{StaticResource EgLibraryPanelSurfaceStyle}">
         <Grid RowDefinitions="Auto,*">
 
             <Grid Padding="16,12,12,8" ColumnSpacing="8" ColumnDefinitions="Auto,*">
@@ -49,8 +49,7 @@
                             x:Name="ViewCombo" x:FieldModifier="internal"
                             AutomationProperties.Name="视图"
                             HorizontalAlignment="Stretch"
-                            ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
-                            SelectionChanged="OnViewChanged" />
+                            SelectionChanged="OnViewChanged" Style="{StaticResource EgPanelComboBoxStyle}" />
                     </StackPanel>
 
                     <!-- 网页端只在能算宽度的视图里给这一行（海报/横幅图/光盘封面/徽标/缩略图），
@@ -61,8 +60,7 @@
                             x:Name="SizeCombo" x:FieldModifier="internal" RenderTransformOrigin="0.5,0.5"
                             AutomationProperties.Name="图像大小"
                             HorizontalAlignment="Stretch"
-                            ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
-                            SelectionChanged="OnSizeChanged" />
+                            SelectionChanged="OnSizeChanged" Style="{StaticResource EgPanelComboBoxStyle}" />
                         <TextBlock x:Uid="LibrarySettingsPanel_Localization4"
                             Margin="0,6,0,0"
                             Foreground="{ThemeResource EgTextFaintBrush}"
@@ -76,16 +74,13 @@
                          见 LibrarySettingsPanel.ApplySectionRows。 -->
                     <StackPanel x:Name="GroupSection" x:FieldModifier="internal" Margin="0,16,0,0">
                         <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,Auto">
-                            <TextBlock x:Uid="LibrarySettingsPanel_Localization5" VerticalAlignment="Center" Style="{StaticResource EgBodyStyle}"
-                                Margin="2,0,0,0" Text="将项目分组到合集中" />
+                            <TextBlock x:Uid="LibrarySettingsPanel_Localization5" Style="{StaticResource EgPanelSwitchLabelStyle}"
+                                Text="将项目分组到合集中" />
                             <ToggleSwitch x:Uid="LibrarySettingsPanel_GroupSwitch"
                                 x:Name="GroupSwitch"
                                 Grid.Column="1"
                                 AutomationProperties.Name="将项目分组到合集中"
-                                MinWidth="0"
-                                OffContent=""
-                                OnContent=""
-                                Toggled="OnGroupToggled" />
+                                Toggled="OnGroupToggled" Style="{StaticResource EgPanelSwitchStyle}" />
                         </Grid>
                         <TextBlock x:Uid="LibrarySettingsPanel_Localization6"
                             Margin="0,6,0,0"

@@ -27,10 +27,10 @@ internal static class JellyfinMediaInfoDialog
     {
         if (owner.XamlRoot is not { } root) return;
 
-        var panel = new StackPanel { Spacing = 8 };
+        var panel = new StackPanel { Spacing = (double)Application.Current.Resources["EgSpaceS"] };
         var clipboard = new SystemClipboard();
         if (report.Sources.Count == 0)
-            panel.Children.Add(new TextBlock { Text = "服务器没有返回这个条目的媒体源信息。", TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = "服务器没有返回这个条目的媒体源信息。", Style = (Style)Application.Current.Resources["EgPanelHintStyle"] });
 
         var multiple = report.Sources.Count > 1;
         for (var sourceIndex = 0; sourceIndex < report.Sources.Count; sourceIndex++)
@@ -57,7 +57,7 @@ internal static class JellyfinMediaInfoDialog
                     () => stream.CopyText, shell, clipboard));
                 foreach (var row in stream.Rows) block.Children.Add(Row(row));
                 if (stream.Rows.Count == 0)
-                    block.Children.Add(new TextBlock { Text = "（没有更多字段）", Opacity = 0.7 });
+                    block.Children.Add(new TextBlock { Text = "（没有更多字段）", Style = (Style)Application.Current.Resources["EgPanelHintStyle"] });
                 panel.Children.Add(block);
             }
         }
@@ -69,9 +69,10 @@ internal static class JellyfinMediaInfoDialog
             CloseButtonText = "关闭",
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             Content = new ScrollViewer
             {
+                Padding = DialogControls.ScrollBarLane,
                 Content = panel,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -82,27 +83,26 @@ internal static class JellyfinMediaInfoDialog
         await dialog.ShowAsync();
     }
 
-    private static StackPanel Header(string text, string automationId, Func<string> copyText, IShellActions shell, IClipboard clipboard)
+    private static Grid Header(string text, string automationId, Func<string> copyText, IShellActions shell, IClipboard clipboard)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var row = new Grid { ColumnSpacing = (double)Application.Current.Resources["EgSpaceS"] };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock
         {
             Text = text,
-            FontSize = 16,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Style = (Style)Application.Current.Resources["EgPanelRowHeadingStyle"],
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         });
         var copy = new Button
         {
             Content = new FontIcon { Glyph = "\uE8C8" },
-            Padding = new Thickness(6, 2, 6, 2),
-            MinWidth = 0,
-            MinHeight = 24,
+            Style = (Style)Application.Current.Resources["EgPanelIconButtonStyle"],
             VerticalAlignment = VerticalAlignment.Center
         };
         AutomationProperties.SetAutomationId(copy, automationId);
-        ToolTipService.SetToolTip(copy, "复制这一块");
+        DialogControls.LabelIcon(copy, "复制这一块");
         copy.Click += (_, _) =>
         {
             try
@@ -116,12 +116,14 @@ internal static class JellyfinMediaInfoDialog
                 shell.Notify("复制失败", InfoBarSeverity.Warning);
             }
         };
+        Grid.SetColumn(copy, 1);
         row.Children.Add(copy);
         return row;
     }
 
     private static TextBlock Row(JellyfinMediaInfoRow row) => new()
     {
+        Style = (Style)Application.Current.Resources["EgBodyStyle"],
         Text = $"{row.Label}：{row.Value}",
         TextWrapping = TextWrapping.Wrap,
         IsTextSelectionEnabled = true

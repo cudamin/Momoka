@@ -165,25 +165,18 @@ public sealed partial class LibrarySettingsPanel : UserControl
 
         foreach (var info in LibraryDisplayCatalog.FieldsFor(section, view, index, collectionType))
         {
-            var row = new Grid { ColumnSpacing = 12 };
+            var row = new Grid { ColumnSpacing = (double)Application.Current.Resources["EgSpaceM"] };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var label = new TextBlock
             {
                 Text = info.Label,
-                // 与本面板的分组标题、字段标签对齐在同一条左边线上（标题与标签都留 2）。
-                Margin = new Thickness(2, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Style = (Style)Application.Current.Resources["EgPanelSwitchLabelStyle"]
             };
-            if (Application.Current.Resources.TryGetValue("EgBodyStyle", out var body) && body is Style bodyStyle)
-                label.Style = bodyStyle;
-
             var toggle = new ToggleSwitch
             {
-                MinWidth = 0,
-                OffContent = "",
-                OnContent = "",
+                Style = (Style)Application.Current.Resources["EgPanelSwitchStyle"],
                 IsOn = false
             };
             AutomationProperties.SetName(toggle, info.Label);

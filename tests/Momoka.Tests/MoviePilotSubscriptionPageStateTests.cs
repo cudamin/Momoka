@@ -335,8 +335,18 @@ internal static class MoviePilotSubscriptionPageStateTests
             foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled" })
                 Assert.True(group.Descendants().Any(element => (string?)element.Attribute(x + "Key") == key
                     && (string?)element.Attribute("ResourceKey") == (key == "ButtonBackgroundDisabled" ? "EgAccentSoftBrush" : "CardBackgroundFillColorSecondaryBrush")));
-            Assert.True(seasons.Descendants().Any(element => (string?)element.Attribute(x + "Key") == "ExpanderHeaderBackground"
-                && (string?)element.Attribute("ResourceKey") == "CardBackgroundFillColorDefaultBrush"));
+            const string headerKey = "ExpanderHeaderBackground";
+            Assert.True(seasons.Descendants().Any(element => (string?)element.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
+            Assert.False(seasons.Descendants().Any(element => (string?)element.Attribute(x + "Key") == headerKey));
+            var panelStyles = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Theme", "DialogControls.xaml"));
+            var dictionaries = panelStyles.Descendants().Single(element => element.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
+            foreach (var mode in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var dictionary = dictionaries.Elements().Single(element => (string?)element.Attribute(x + "Key") == mode);
+                var headerFill = dictionary.Elements().SingleOrDefault(element => (string?)element.Attribute(x + "Key") == headerKey);
+                if (mode == "HighContrast") Assert.Null(headerFill);
+                else Assert.Equal("CardBackgroundFillColorDefaultBrush", (string?)headerFill?.Attribute("ResourceKey"), mode);
+            }
             var status = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeasonHeaderStatus");
             var heart = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SubscribeMediaSeason");
             var remainder = seasons.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeasonHeaderRemainder");

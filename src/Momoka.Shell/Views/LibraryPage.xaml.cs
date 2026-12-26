@@ -1830,10 +1830,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_released || SearchSource != 0 || _moviePilot is not { Available: true } service
             || sender is not MoviePilotSubscriptionPoster { Card: { } card } poster) return;
         var manager = ViewModel.GetMatchingSubscriptionManager(card,
-            ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+            ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
         if (manager is null) return;
         MoviePilotSubscriptionMenu.Create(this, manager, card, () => ViewModel.OpenMatchingSubscription(card), service)
-            .ShowAt(poster.MenuAnchor);
+            .ShowAtMenuAnchor(poster.MenuAnchor);
     }
 
     private void OnSubscriptionMatchPosterRequested(object? sender, EventArgs args)
@@ -1862,7 +1862,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_released || SearchSource != 0 || _moviePilot is not { Available: true } service
             || sender is not MoviePilotSubscriptionPoster { Card: { } card }) return;
         var manager = ViewModel.GetMatchingSubscriptionManager(card,
-            ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+            ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
         if (manager is null) return;
         _ = manager.EditAsync(card,
             (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, service, save, remove));

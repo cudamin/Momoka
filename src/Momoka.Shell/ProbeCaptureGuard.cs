@@ -14,6 +14,44 @@ internal static class ProbeCaptureGuard
             + "；当前打开的弹层：" + string.Join("、", open.Select(popup => popup.Description)));
     }
 
+    internal static void RequireMenuBounds(double x, double y, double width, double height, double clientWidth, double clientHeight)
+    {
+        if (x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= clientWidth && y + height <= clientHeight) return;
+        throw new InvalidOperationException($"菜单超出截图范围，菜单 {x},{y} {width}×{height}，客户区 {clientWidth}×{clientHeight}");
+    }
+
+    // 从最终客户区坐标独立判定位置，不用被测的边距算法反推期望值。允许一次 DIP 圆整。
+    internal static void RequireDialogWidth(double viewport, double left, double width,
+        double footerLeft, double footerRight, double overlayWidth)
+    {
+        var expectedLeft = (viewport - width) / 2;
+        if (width > 0 && left >= -1 && left + width <= viewport + 1 && Math.Abs(left - expectedLeft) <= 1
+            && footerLeft >= left - 1 && footerRight > footerLeft && footerRight <= left + width + 1
+            && overlayWidth >= viewport - 1) return;
+        throw new InvalidOperationException($"窗口宽 {viewport}，弹窗 {left} 至 {left + width}，应从 {expectedLeft} 开始，"
+            + $"底栏 {footerLeft} 至 {footerRight}，遮罩宽 {overlayWidth}");
+    }
+
+    internal static void RequireDialogHeight(double viewport, double caption, double gap, double top, double height,
+        double footerTop, double footerBottom, double overlayHeight)
+    {
+        var expectedTop = Math.Max(caption + gap, (viewport - height) / 2);
+        if (caption > 0 && gap > 0 && Math.Abs(top - expectedTop) <= 1 && top + height <= viewport - gap + 1
+            && footerTop > top && footerBottom > footerTop && footerBottom <= top + height + 1
+            && overlayHeight >= viewport - 1) return;
+        throw new InvalidOperationException($"窗口高 {viewport}，标题栏 {caption}，间距 {gap}，弹窗 {top} 至 {top + height}，"
+            + $"应从 {expectedTop} 开始，底栏 {footerTop} 至 {footerBottom}，遮罩高 {overlayHeight}");
+    }
+
+    // 玻璃材质的相邻像素会有少量噪声。差值 3～4 的过渡帧两态都不采信。
+    internal static bool TitleFillMatches(uint title, uint resting, bool focused)
+    {
+        var delta = 0;
+        for (var shift = 0; shift <= 16; shift += 8)
+            delta = Math.Max(delta, Math.Abs((int)(title >> shift & 255) - (int)(resting >> shift & 255)));
+        return focused ? delta >= 5 : delta <= 2;
+    }
+
     internal static void RequireIslandSize(int clientWidth, int clientHeight, int islandWidth, int islandHeight)
     {
         if (clientWidth != islandWidth || clientHeight != islandHeight)

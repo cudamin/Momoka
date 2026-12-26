@@ -354,11 +354,6 @@ internal static partial class ItemCommands
             var (title, _) = ItemMenu.DeletePrompt(item);
             var body = $"将从媒体库中移出「{item.Name}」。「移出并删除文件」会同时删除服务器磁盘上的文件，此操作无法撤销。"
                 + (item.Type is EmbyItemType.Series or EmbyItemType.Season ? "里面的所有单集都会被处理。" : "");
-            var danger = new Style(typeof(Button))
-            {
-                BasedOn = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"]
-            };
-            danger.Setters.Add(new Setter(Control.ForegroundProperty, Application.Current.Resources["EgDangerBrush"]));
             var dialog = new ContentDialog
             {
                 XamlRoot = root,
@@ -368,10 +363,10 @@ internal static partial class ItemCommands
                 PrimaryButtonText = "移出并删除文件",
                 SecondaryButtonText = "仅移出媒体库",
                 CloseButtonText = Localization.UiText.Translate("取消"),
-                PrimaryButtonStyle = danger,
+                PrimaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"],
                 SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"],
                 DefaultButton = ContentDialogButton.Close,
-                Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"]
+                Style = (Style)Application.Current.Resources["EgPosterDialogStyle"]
             };
             ContentDialogResult result;
             try

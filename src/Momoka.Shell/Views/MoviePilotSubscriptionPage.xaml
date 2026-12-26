@@ -334,10 +334,10 @@
                         Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
                         <Button.Flyout><MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Text="搜索字幕" Click="OnSearchSubtitles" />
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Text="搜索字幕" Click="OnSearchSubtitles" />
                         </MenuFlyout></Button.Flyout>
                     </Button>
                     <local:WrapRow x:Name="DetailActions" Grid.Column="2" Spacing="0" RowSpacing="4">

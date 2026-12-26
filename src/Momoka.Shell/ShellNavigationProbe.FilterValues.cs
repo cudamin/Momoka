@@ -89,6 +89,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(presenter!.ActualWidth - button.ActualWidth) <= 2,
                         $"{size.Width}：下拉宽 {presenter.ActualWidth}，入口宽 {button.ActualWidth}，读取={reads}，Open={row.IsOpen}，样式setter={flyout.FlyoutPresenterStyle?.Setters.Count}");
                     var scroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
+                    RequireBodyLane(scroll);
                     var footer = Descendants(surface).OfType<HyperlinkButton>().Single();
                     // 多选值浮层与同一面板里 ComboBox 的展开面是同一支底；「全选」上方一根发丝线把它和值列表分开；
                     // 入口键的圆角与 ComboBox 同档。
@@ -125,19 +126,10 @@ internal sealed partial class ShellNavigationProbe
                             var label = Descendants(options[0]).OfType<TextBlock>().Single(value => value.Text == "2026");
                             Require(label.VerticalAlignment == VerticalAlignment.Center && options[0].VerticalContentAlignment == VerticalAlignment.Center,
                                 "年份文字和复选框没有垂直居中");
-                            var rectangle = Descendants(options[0]).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Single(value => value.Name == "NormalRectangle");
-                            var boxBorder = VisualTreeHelper.GetParent(rectangle) as Border;
-                            Require(BrushColor(rectangle.Fill) == ThemeHost.ToColor(theme.Colors.AccentSoft),
-                                "勾选框的柔光底没有跟随当前主题：" + theme.Id);
-                            Require(BrushColor(rectangle.Stroke) == ThemeHost.ToColor(theme.Colors.AccentMuted)
-                                || (boxBorder is not null && BrushColor(boxBorder.BorderBrush) == ThemeHost.ToColor(theme.Colors.AccentMuted)),
-                                "勾选框的强调描边没有跟随当前主题：" + theme.Id);
-                            var glyph = Descendants(options[0]).OfType<FrameworkElement>().Single(element => element.Name == "CheckGlyph");
-                            // 默认模板里的 CheckGlyph 是 AnimatedIcon（IconElement 子类），勾选态前景由视觉状态写入。
-                            var glyphBrush = glyph is IconElement icon ? icon.Foreground : null;
-                            Require(BrushColor(glyphBrush) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框的勾没有用强调色：" + theme.Id);
-                            Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
                             await LayoutFilterAsync("主题切换后", surface);
+                            Require(options[0].IsChecked == true, "切换主题后选中年份丢失");
+                            RequirePanelCheck(options[0], NativePanelContrast);
+                            Require(BrushColor(label.Foreground) == BrushColor(PanelToken<Brush>("EgTextBrush")), "年份文字没有保持正文颜色");
                             await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
                         }
                     if (size.Width == 1100)

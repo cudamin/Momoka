@@ -1,22 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- WinUI 2.3.9's default MenuFlyoutItem template with a trailing MP logo. Used by the MoviePilot
-         subscription menus only; media item menus keep the stock template and show no brand mark. -->
-    <!-- 和设置页共用同一份白色 MP 重绘标记；颜色跟随正文角色，不使用紫色品牌色。 -->
-    <DataTemplate x:Key="EgMoviePilotMarkTemplate">
+    <!-- 设置页和海报传入的是名称。三条路径只接收宿主前景色，订阅详情菜单再跟随本行正文的交互状态。 -->
+    <ControlTemplate x:Key="EgMoviePilotMarkShape" TargetType="ContentControl">
         <Canvas Width="256" Height="256">
             <Path
                 Data="M48,191 L32,181 L32,86 L34,80 L43,72 L120,24 L126,22 L135,24 L159,39 L159,54 L149,69 L129,56 L126,56 L63,96 L63,191 Z"
-                Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                Fill="{TemplateBinding Foreground}" />
             <Path
                 Data="M96,221 L96,200 L101,190 L103,190 L128,201 L192,173 L192,58 L197,58 L223,72 L223,186 L220,193 L217,196 L209,200 L202,202 L197,205 L195,205 L190,208 L188,208 L183,211 L181,211 L176,214 L174,214 L169,217 L162,219 L130,233 L125,233 L119,231 Z"
-                Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                Fill="{TemplateBinding Foreground}" />
             <Path
                 Data="M107,165 L102,162 L102,92 L106,89 L115,93 L149,113 L165,121 L170,125 L170,129 L167,132 L158,136 L124,156 Z"
-                Fill="{ThemeResource TextFillColorPrimaryBrush}" />
+                Fill="{TemplateBinding Foreground}" />
         </Canvas>
+    </ControlTemplate>
+    <DataTemplate x:Key="EgMoviePilotMarkTemplate">
+        <ContentControl Template="{StaticResource EgMoviePilotMarkShape}" Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+            IsTabStop="False" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
     </DataTemplate>
-    <Style TargetType="MenuFlyoutItem" x:Key="EgMoviePilotMenuItemStyle" BasedOn="{StaticResource DefaultMenuFlyoutItemStyle}">
+    <Style TargetType="MenuFlyoutItem" x:Key="EgMoviePilotMenuItemStyle" BasedOn="{StaticResource EgPanelMenuItemStyle}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuFlyoutItem">
@@ -128,7 +130,9 @@
 
                         <Viewbox x:Name="MoviePilotBrandMark" Grid.Column="2" Width="16" Height="16" Margin="12,0,0,0"
                             VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                            <ContentPresenter Content="MoviePilot" ContentTemplate="{StaticResource EgMoviePilotMarkTemplate}" />
+                            <ContentControl Template="{StaticResource EgMoviePilotMarkShape}"
+                                Foreground="{Binding Foreground, ElementName=TextBlock, Mode=OneWay}"
+                                IsTabStop="False" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
                         </Viewbox>
                     </Grid>
 

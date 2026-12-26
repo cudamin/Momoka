@@ -20,6 +20,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">780</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
@@ -40,17 +43,13 @@
                 Spacing="{StaticResource EgSpaceL}">
                 <!-- 开关自己那两个字（开／关）留空：这两颗是筛选，状态看滑块位置就够，而参考图上也只有标签加一颗
                      开关。名字仍旧给全，读屏那一头念的是「特别篇／预告」。 -->
-                <ToggleSwitch x:Uid="MissingEpisodesDialog_SpecialsSwitch" x:Name="SpecialsSwitch"
+                <ToggleSwitch Style="{StaticResource EgPanelCompactLabeledSwitchStyle}" x:Uid="MissingEpisodesDialog_SpecialsSwitch" x:Name="SpecialsSwitch"
                     AutomationProperties.Name="特别篇"
                     Header="特别篇"
-                    OffContent=""
-                    OnContent=""
                     Toggled="OnToggled" />
-                <ToggleSwitch x:Uid="MissingEpisodesDialog_UnairedSwitch" x:Name="UnairedSwitch"
+                <ToggleSwitch Style="{StaticResource EgPanelCompactLabeledSwitchStyle}" x:Uid="MissingEpisodesDialog_UnairedSwitch" x:Name="UnairedSwitch"
                     AutomationProperties.Name="预告"
                     Header="预告"
-                    OffContent=""
-                    OnContent=""
                     Toggled="OnToggled" />
             </StackPanel>
         </Grid>
@@ -60,12 +59,7 @@
             Padding="{StaticResource EgScrollBarLane}"
             MaxHeight="440"
             IsItemClickEnabled="False"
-            SelectionMode="None">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            SelectionMode="None" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="views:MissingEpisodeRow">
                     <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="Auto,*">
@@ -100,13 +94,13 @@
                             <Button x:Uid="MissingEpisodesDialog_SearchMissingMoviePilot" x:Name="SearchMissingMoviePilot" Content="MP" Tag="{x:Bind Episode}"
                                 HorizontalAlignment="Left" Click="OnSearchMoviePilot"
                                 AutomationProperties.Name="{x:Bind SearchName}" ToolTipService.ToolTip="使用 MoviePilot 搜索这一集"
-                                Visibility="{x:Bind SearchVisibility}" />
+                                Visibility="{x:Bind SearchVisibility}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                             <DropDownButton x:Name="SearchMissingSources" Content="MP" HorizontalAlignment="Left"
-                                AutomationProperties.Name="{x:Bind SearchName}" Visibility="{x:Bind AnimeSearchVisibility}">
+                                AutomationProperties.Name="{x:Bind SearchName}" Visibility="{x:Bind AnimeSearchVisibility}" Style="{StaticResource EgPanelDropDownButtonStyle}">
                                 <DropDownButton.Flyout>
-                                    <MenuFlyout>
-                                        <MenuFlyoutItem x:Uid="MissingEpisodesDialog_MissingMoviePilot" x:Name="MissingMoviePilot" Text="使用 MoviePilot" Tag="{x:Bind Episode}" Click="OnSearchMoviePilot" />
-                                        <MenuFlyoutItem x:Uid="MissingEpisodesDialog_MissingAniBt" x:Name="MissingAniBt" Text="使用 AniBT API 搜索" Tag="{x:Bind Episode}" Click="OnSearchAniBt" />
+                                    <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgPanelMenuPresenterStyle}">
+                                        <MenuFlyoutItem x:Uid="MissingEpisodesDialog_MissingMoviePilot" x:Name="MissingMoviePilot" Text="使用 MoviePilot" Tag="{x:Bind Episode}" Click="OnSearchMoviePilot" Style="{StaticResource EgPanelMenuItemStyle}" />
+                                        <MenuFlyoutItem x:Uid="MissingEpisodesDialog_MissingAniBt" x:Name="MissingAniBt" Text="使用 AniBT API 搜索" Tag="{x:Bind Episode}" Click="OnSearchAniBt" Style="{StaticResource EgPanelMenuItemStyle}" />
                                     </MenuFlyout>
                                 </DropDownButton.Flyout>
                             </DropDownButton>

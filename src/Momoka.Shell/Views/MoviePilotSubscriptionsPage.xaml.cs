@@ -132,7 +132,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
             request.OpenMedia);
         Popular.Refresh();
         History.Attach(request.Service, series ? "电视剧" : "电影", all,
-            ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
+            ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
 
         ApplyTab(request.Tab, navigate: false);
         Bindings.Update();

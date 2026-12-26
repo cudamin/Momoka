@@ -237,36 +237,57 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    // 菜单和按钮不返回 ShowAsync。先订阅 Closed，以免把关闭动画中弹层离树当成操作已完成。
+    private async Task InspectSubscriptionDialogAsync(ContentDialog dialog, ContentDialogResult expected,
+        Func<bool> released, Func<Task> inspect)
+    {
+        var closed = Pending<ContentDialogResult>();
+        dialog.Closed += (_, args) => closed.TrySetResult(args.Result);
+        await WithMoviePilotDialogCleanupAsync(async () =>
+        {
+            await inspect();
+            var result = await closed.Task.WaitAsync(MoviePilotDialogTimeout);
+            Require(result == expected, $"订阅弹窗关闭结果为 {result}，期望 {expected}");
+        }, async () =>
+        {
+            await CloseMoviePilotDialogAsync(dialog, closed.Task);
+            await UntilAsync(released);
+        });
+    }
+
     private async Task RemoveFromDetailEditorAsync(MoviePilotSubscriptionPage page, SubscriptionProbeServer server, bool series)
     {
         ContentDialog? OpenEditor() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
             .Where(popup => popup.IsOpen && popup.Child is not null).SelectMany(popup => Descendants(popup.Child))
             .OfType<ContentDialog>().SingleOrDefault(dialog => dialog.Content is MoviePilotSubscriptionEditor);
-        try
+        await LayoutAsync(page);
+        InvokeSubscriptionButton(Get<Button>(page, "MoreActions"));
+        await UntilAsync(() => DetailMenuItems().Any(item => item.Text == "编辑"));
+        new MenuFlyoutItemAutomationPeer(DetailMenuItems().Single(item => item.Text == "编辑")).Invoke();
+        await UntilAsync(() => OpenEditor() is not null);
+        var dialog = OpenEditor() ?? throw new InvalidOperationException("编辑订阅窗口意外关闭");
+        bool Released() => OpenEditor() is null && !page.ViewModel.Working && !page.ViewModel.Busy && !page.MediaViewModel.Busy;
+        await InspectSubscriptionDialogAsync(dialog, ContentDialogResult.None, Released, async () =>
         {
-            await LayoutAsync(page);
-            InvokeSubscriptionButton(Get<Button>(page, "MoreActions"));
-            await UntilAsync(() => DetailMenuItems().Any(item => item.Text == "编辑"));
-            new MenuFlyoutItemAutomationPeer(DetailMenuItems().Single(item => item.Text == "编辑")).Invoke();
-            await UntilAsync(() => OpenEditor()?.Content is MoviePilotSubscriptionEditor { ViewModel.IsReady: true });
-            var dialog = OpenEditor() ?? throw new InvalidOperationException("编辑订阅窗口意外关闭");
             var editor = (MoviePilotSubscriptionEditor)dialog.Content;
+            await UntilAsync(() => editor.ViewModel.IsReady);
             await LayoutAsync(editor);
             var remove = FooterButton(dialog, "SecondaryButton");
-            var confirmation = Get<StackPanel>(editor, "RemoveConfirmation");
+            var confirmation = Get<Border>(editor, "RemoveConfirmation");
             InvokeSubscriptionButton(remove);
             await UntilAsync(() => confirmation.Visibility == Visibility.Visible);
-            InvokeSubscriptionButton(Get<Button>(editor, "KeepSubscription"));
-            await UntilAsync(() => confirmation.Visibility == Visibility.Collapsed);
+            await LayoutAsync(dialog);
+            var keep = RequireSubscriptionConfirmation(dialog, editor, $"{PanelThemeTag}-subscription-detail-keep");
+            await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), keep));
+            InvokeSubscriptionButton(keep);
+            await UntilAsync(() => confirmation.Visibility == Visibility.Collapsed && ReferenceEquals(FocusManager.GetFocusedElement(dialog.XamlRoot), remove));
             Require(server.Writes.Count == 0 && !page.ViewModel.Deleted, "编辑器中保留订阅仍执行了删除");
             InvokeSubscriptionButton(remove);
             await UntilAsync(() => confirmation.Visibility == Visibility.Visible);
             InvokeSubscriptionButton(Get<Button>(editor, "ConfirmRemoveSubscription"));
-            await UntilAsync(() => OpenEditor() is null && !page.ViewModel.Working && !page.ViewModel.Busy && !page.MediaViewModel.Busy);
-            await LayoutAsync(page);
-            await SaveProbeScreenAsync(series ? "mp-editor-removed-series-screen.png" : "mp-editor-removed-movie-screen.png");
-        }
-        finally { OpenEditor()?.Hide(); }
+        });
+        await LayoutAsync(page);
+        await SaveProbeScreenAsync(series ? "mp-editor-removed-series-screen.png" : "mp-editor-removed-movie-screen.png");
     }
 
     private async Task MoviePilotMovieReviewAsync()
@@ -281,37 +302,36 @@ internal sealed partial class ShellNavigationProbe
         ContentDialog? Review() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
             .Where(popup => popup.IsOpen && popup.Child is not null).SelectMany(popup => Descendants(popup.Child))
             .OfType<ContentDialog>().SingleOrDefault(dialog => dialog.Title as string == "核对订阅操作");
-        try
+        await UntilAsync(() => page.ViewModel.IsReady && page.MediaViewModel.IsReady && page.MediaViewModel.MovieSubscription is not null);
+        await LayoutAsync(page);
+        server.UncertainNextWrite = true;
+        InvokeSubscriptionButton(Get<Button>(page, "ChooseSubscribeSeasons"));
+        await UntilAsync(() => page.MovieNeedsReview && page.ViewModel.Deleted && page.MediaViewModel.CanInteract
+            && !Get<bool>(page, "_choosingSeasons"));
+        Require(server.Writes.Count == 1 && !server.Items.ContainsKey(movie.Id), "匿名电影取消没有恰好发送一次");
+        foreach (var confirm in new[] { false, true })
         {
-            await UntilAsync(() => page.ViewModel.IsReady && page.MediaViewModel.IsReady && page.MediaViewModel.MovieSubscription is not null);
-            await LayoutAsync(page);
-            server.UncertainNextWrite = true;
-            InvokeSubscriptionButton(Get<Button>(page, "ChooseSubscribeSeasons"));
-            await UntilAsync(() => page.MovieNeedsReview && page.ViewModel.Deleted && page.MediaViewModel.CanInteract
-                && !Get<bool>(page, "_choosingSeasons"));
-            Require(server.Writes.Count == 1 && !server.Items.ContainsKey(movie.Id), "匿名电影取消没有恰好发送一次");
-            foreach (var confirm in new[] { false, true })
+            InvokeSubscriptionButton(Get<Button>(page, "MoreActions"));
+            await UntilAsync(() => DetailMenuItems().Any(item => item.Text == "核对后继续"));
+            new MenuFlyoutItemAutomationPeer(DetailMenuItems().Single(item => item.Text == "核对后继续")).Invoke();
+            await UntilAsync(() => Review() is not null);
+            var dialog = Review() ?? throw new InvalidOperationException("电影核对弹窗意外关闭");
+            var expected = confirm ? ContentDialogResult.Primary : ContentDialogResult.None;
+            bool Released() => !Get<bool>(page, "_choosingSeasons") && Review() is null;
+            await InspectSubscriptionDialogAsync(dialog, expected, Released, async () =>
             {
-                InvokeSubscriptionButton(Get<Button>(page, "MoreActions"));
-                await UntilAsync(() => DetailMenuItems().Any(item => item.Text == "核对后继续"));
-                new MenuFlyoutItemAutomationPeer(DetailMenuItems().Single(item => item.Text == "核对后继续")).Invoke();
-                await UntilAsync(() => Review() is not null && DetailMenuItems().Length == 0);
-                var dialog = Review() ?? throw new InvalidOperationException("电影核对弹窗意外关闭");
+                await UntilAsync(() => DetailMenuItems().Length == 0);
                 await LayoutAsync(dialog);
                 Require(dialog.DefaultButton == ContentDialogButton.Close, "核对不应默认确认");
+                RequirePosterControls(dialog, $"{PanelThemeTag}-subscription-movie-review");
                 if (!confirm) await SaveProbeScreenAsync("mp-movie-review-screen.png", PopupContaining(dialog));
-                // 关闭动画中弹层会先离树，等这次核对真正结束后再从菜单重开。
-                var closed = false;
-                dialog.Closed += (_, _) => closed = true;
                 InvokeSubscriptionButton(FooterButton(dialog, confirm ? "PrimaryButton" : "CloseButton"));
-                await UntilAsync(() => closed && !Get<bool>(page, "_choosingSeasons") && Review() is null
-                    && page.MovieNeedsReview != confirm && page.MediaViewModel.CanInteract);
-                Require(server.Writes.Count == 1 && !server.Items.ContainsKey(movie.Id), "电影核对重放了订阅请求");
-            }
-            Require(page.BuildMoreMenu().Items.OfType<MenuFlyoutItem>().All(item => item.Text != "核对后继续")
-                && page.MediaViewModel.SubscribeLabel == "订阅", "电影核对完毕未恢复新增入口");
+            });
+            await UntilAsync(() => page.MovieNeedsReview != confirm && page.MediaViewModel.CanInteract);
+            Require(server.Writes.Count == 1 && !server.Items.ContainsKey(movie.Id), "电影核对重放了订阅请求");
         }
-        finally { Review()?.Hide(); }
+        Require(page.BuildMoreMenu().Items.OfType<MenuFlyoutItem>().All(item => item.Text != "核对后继续")
+            && page.MediaViewModel.SubscribeLabel == "订阅", "电影核对完毕未恢复新增入口");
     }
 
     private async Task MoviePilotSubscriptionReviewAsync()

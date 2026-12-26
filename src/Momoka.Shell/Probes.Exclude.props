@@ -143,6 +143,9 @@
     <Compile Remove="ShellNavigationProbe.LibraryBatchDialogs.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryBrowse.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryCache.cs" />
+    <Compile Remove="ShellNavigationProbe.DialogControls.cs" />
+    <Compile Remove="ShellNavigationProbe.PosterDialogs.cs" />
+    <Compile Remove="ShellNavigationProbe.PosterMoviePilot.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryDialogChrome.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryDiscoveryFilters.cs" />
     <Compile Remove="ShellNavigationProbe.LibraryDiscoveryPeople.cs" />
@@ -272,6 +275,7 @@
     <Compile Remove="StoreDetailProbeEvidence.cs" />
     <Compile Remove="StoreDetailTailProbeEvidence.cs" />
     <Compile Remove="StoreTrailerScrollProbeEvidence.cs" />
+    <Compile Remove="SubscriptionShelfProbeEvidence.cs" />
     <Compile Remove="SubtitleSettingsProbe.cs" />
     <Compile Remove="ViewModels\PlayerViewModel.SelfCheck.Transport.cs" />
     <Compile Remove="ViewModels\SettingsViewModel.Probe.cs" />

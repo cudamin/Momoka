@@ -137,6 +137,8 @@ internal sealed partial class ShellNavigationProbe
             var row = panel.FieldRows.Children.OfType<Grid>().First();
             var toggle = row.Children.OfType<ToggleSwitch>().Single();
             var label = row.Children.OfType<TextBlock>().Single();
+            Require(toggle.Style == PanelToken<Style>("EgPanelSwitchStyle") && toggle.MinHeight == PanelRowHeight
+                && PanelVisible(PanelPart<Grid>(toggle, "SwitchAreaGrid")), "动态字段开关没有使用媒体库面板样式");
             var wasOn = toggle.IsOn;
             Toggle(toggle);
             if (animated) await SampleLibraryMotionAsync("显示字段", label, () => Transform(label)?.TranslateX ?? 0);

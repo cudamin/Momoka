@@ -350,6 +350,110 @@ internal sealed partial class ShellNavigationProbe
         finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
+    private static void RequirePickerGroupsFit(MoviePilotSeasonPicker picker)
+    {
+        var rail = Get<ScrollViewer>(picker, "EpisodeGroupRail");
+        var cards = Get<ItemsRepeater>(picker, "PickerEpisodeGroups");
+        Require(picker.ViewModel.Groups.Count == 3 && rail.ScrollableWidth <= 1 && rail.HorizontalOffset <= 1
+            && Get<Button>(picker, "PreviousEpisodeGroups").Visibility == Visibility.Collapsed
+            && Get<Button>(picker, "NextEpisodeGroups").Visibility == Visibility.Collapsed,
+            "三组全部放得下时仍有翻页键或横向偏移");
+        for (var i = 0; i < picker.ViewModel.Groups.Count; i++)
+            Require(PickerGroupVisible(picker, cards, rail, i), $"宽窗第 {i + 1} 个剧集组未完整显示");
+    }
+
+    private static bool PickerGroupVisible(MoviePilotSeasonPicker picker, ItemsRepeater cards, ScrollViewer rail, int index)
+    {
+        if (cards.TryGetElement(index) is not Button card || !PanelVisible(card)) return false;
+        var bounds = Bounds(card, rail);
+        if (bounds.Left < -1 || bounds.Right > rail.ViewportWidth + 1 || bounds.Top < -1 || bounds.Bottom > rail.ActualHeight + 1)
+            return false;
+        var row = picker.ViewModel.Groups[index];
+        var labels = Descendants(card).OfType<TextBlock>().Where(PanelVisible).ToArray();
+        var active = Descendants(card).OfType<Border>().Single(border => border.Name == "EpisodeGroupSelection");
+        Require(ReferenceEquals(card.Command, row.SwitchCommand) && PanelVisible(active) == row.IsCurrent
+            && labels.Any(label => label.Text == row.Label && !label.IsTextTrimmed)
+            && labels.Any(label => label.Text == row.PickerSummary && !label.IsTextTrimmed),
+            $"剧集组 {index + 1} 的名称、摘要、选中标记或命令与当前行不一致");
+        return true;
+    }
+
+    private async Task CheckPickerGroupPagingAsync(MoviePilotSeasonPicker picker, string sample, bool narrow)
+    {
+        var rail = Get<ScrollViewer>(picker, "EpisodeGroupRail");
+        var cards = Get<ItemsRepeater>(picker, "PickerEpisodeGroups");
+        var previous = Get<Button>(picker, "PreviousEpisodeGroups");
+        var next = Get<Button>(picker, "NextEpisodeGroups");
+        var vm = picker.ViewModel;
+        var current = vm.Groups.Single(row => row.IsCurrent);
+        var draft = vm.Seasons.Select(row => (row.Selected, row.ModeIndex)).ToArray();
+        await UntilAsync(() => PanelVisible(previous) && PanelVisible(next) && rail.ScrollableWidth > 1);
+        RequirePanelIcon(previous);
+        RequirePanelIcon(next);
+        var first = (Button)cards.TryGetElement(0)!;
+        var second = (Button)cards.TryGetElement(1)!;
+        var pitch = Bounds(second, rail).Left - Bounds(first, rail).Left;
+        var width = rail.ViewportWidth;
+        var maximum = rail.ScrollableWidth;
+        Require(pitch > first.ActualWidth && width >= first.ActualWidth && (narrow ? width < 2 * pitch : width >= 2 * pitch)
+            && maximum > pitch && rail.HorizontalOffset < 1 && !previous.IsEnabled && next.IsEnabled,
+            $"{sample} 首次显示未停在起点或样本没有覆盖窄宽窗口，宽 {width}、步长 {pitch}、可滚 {maximum}");
+        var stops = new List<double> { 0 };
+        for (var offset = pitch; offset < maximum - 1; offset += pitch) stops.Add(offset);
+        stops.Add(maximum);
+        var seen = new HashSet<int>();
+        await CheckPositionAsync(0, "start");
+        for (var i = 1; i < stops.Count; i++) await MoveAsync(next, i, "next");
+        Require(seen.Count == vm.Groups.Count, $"{sample} 前进漏过完整卡片 {seen.Count}/{vm.Groups.Count}");
+        seen.Clear();
+        for (var i = stops.Count - 2; i >= 0; i--) await MoveAsync(previous, i, "previous");
+        Require(seen.Contains(0) && seen.Contains(1), $"{sample} 回退时未完整展示首两组");
+
+        async Task MoveAsync(Button button, int index, string direction)
+        {
+            var before = rail.HorizontalOffset;
+            Require(button.IsEnabled && button.Focus(FocusState.Keyboard), $"{sample} 无法聚焦 {button.Name}");
+            var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+            {
+                if (!args.IsIntermediate && Math.Abs(rail.HorizontalOffset - before) > 1) settled.TrySetResult();
+            }
+            rail.ViewChanged += OnChanged;
+            try
+            {
+                InvokeSubscriptionButton(button);
+                await settled.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            }
+            finally { rail.ViewChanged -= OnChanged; }
+            await LayoutAsync(rail);
+            var focused = index == 0 ? next : index == stops.Count - 1 ? previous : button;
+            Require(focused.FocusState != FocusState.Unfocused && focused.IsEnabled
+                && (button == next ? rail.HorizontalOffset > before : rail.HorizontalOffset < before),
+                $"{sample} {button.Name} 翻页方向错误或焦点未留在可用方向 {focused.Name}");
+            await CheckPositionAsync(index, direction);
+        }
+
+        async Task CheckPositionAsync(int index, string direction)
+        {
+            var area = Bounds(rail, picker);
+            var left = Bounds(previous, picker);
+            var right = Bounds(next, picker);
+            Require(PanelVisible(previous) && PanelVisible(next) && left.Right <= right.Left && Math.Max(left.Bottom, right.Bottom) <= area.Top
+                && left.Left >= area.Left - 1 && right.Right <= area.Right + 1 && Math.Abs(rail.ViewportWidth - width) <= 1
+                && previous.IsEnabled == (index > 0) && next.IsEnabled == (index < stops.Count - 1),
+                $"{sample} {direction} {index} 翻页键覆盖组名、改变轨道宽度或未在首尾停用");
+            Require(Math.Abs(rail.HorizontalOffset - stops[index]) <= 1
+                && ReferenceEquals(vm.Groups.Single(group => group.IsCurrent), current) && vm.GroupId == current.Group.Id
+                && vm.Seasons.Select(row => (row.Selected, row.ModeIndex)).SequenceEqual(draft),
+                $"{sample} {direction} {index} 停错卡位或改变选择，期望 {stops[index]}，实际 {rail.HorizontalOffset}");
+            var visible = Enumerable.Range(0, vm.Groups.Count).Where(i => PickerGroupVisible(picker, cards, rail, i)).ToArray();
+            Require(visible.Contains(index == stops.Count - 1 ? vm.Groups.Count - 1 : index),
+                $"{sample} {direction} {index} 目标剧集组未完整露出");
+            seen.UnionWith(visible);
+            await SaveProbeScreenAsync($"mp-season-groups-{sample}-{direction}-{index}.png", PopupContaining(picker));
+        }
+    }
+
     private async Task MoviePilotSeasonSelectionAsync()
     {
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
@@ -363,6 +467,7 @@ internal sealed partial class ShellNavigationProbe
             await dialog.ViewModel.ReloadAsync();
             var showing = dialog.ShowAsync();
             await LayoutAsync(dialog);
+            RequirePickerGroupsFit(dialog);
             var pickerBody = Get<StackPanel>(dialog, "PickerBody");
             // ContentDialog 根会铺满弹层，真正画底色的那颗 Border 才是「弹窗本体」；宽度上限落在它身上。
             var surface = DialogDismiss.Surface(dialog) ?? throw new InvalidOperationException("弹窗模板里没有 BackgroundElement");
@@ -409,10 +514,13 @@ internal sealed partial class ShellNavigationProbe
             dialog.ViewModel.Cancel();
             var cancelled = new MoviePilotSeasonPicker { XamlRoot = _root.XamlRoot };
             cancelled.ViewModel.Attach(service, subscription.Media, picker: true);
-            await cancelled.ViewModel.ReloadAsync();
+            server.ManyPickerGroups = true;
+            try { await cancelled.ViewModel.ReloadAsync(); }
+            finally { server.ManyPickerGroups = false; }
             showing = cancelled.ShowAsync();
             await LayoutAsync(cancelled);
             cancelled.ViewModel.Seasons[0].Selected = false;
+            await CheckPickerGroupPagingAsync(cancelled, "760", narrow: false);
             ResizeInspect(360, 900); await LayoutAsync(cancelled);
             var narrowBody = Get<StackPanel>(cancelled, "PickerBody");
             var narrowModes = Descendants(cancelled).OfType<CommunityToolkit.WinUI.Controls.Segmented>().ToArray();
@@ -427,6 +535,7 @@ internal sealed partial class ShellNavigationProbe
                     $"窄窗最后一种订阅方式被裁掉：三段共 {needed:0}、按钮条宽 {mode.ActualWidth:0}");
             }
             await SaveProbeScreenAsync("mp-subscribe-season-picker-360.png", PopupContaining(cancelled));
+            await CheckPickerGroupPagingAsync(cancelled, "360", narrow: true);
             // 关闭按钮的文案会随产品改（2026-10-25 起是「取消」，之前是「关闭」），探针不钉文案：
             // 只按 ContentDialog 模板里的 CloseButton 名字定位，再与对话框自己的 CloseButtonText 核对一次，
             // 确认挑中的是这颗按钮而不是别处的同名控件。

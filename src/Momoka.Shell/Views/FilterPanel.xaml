@@ -32,15 +32,11 @@
 
         <!-- 可勾选的下拉：和同一面板里的 ComboBox 穿同一套衣服（圆角、底、边线、字号、箭头），只是展开的是多选浮层。
              悬停与按下的底和边线由实例自己的 Button.Resources 指到 ComboBox 的同几个键（见下面那颗键）。 -->
-        <Style x:Key="EgFilterPickerStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Style x:Key="EgFilterPickerStyle" TargetType="Button" BasedOn="{StaticResource EgPanelPickerButtonStyle}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource ComboBoxBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <!-- 多选值浮层：与同一面板里 ComboBox 的展开面同一支底（ComboBoxDropDownBackground）。以前接的是
@@ -54,26 +50,17 @@
             <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
         </Style>
 
-        <Style x:Key="EgFilterOptionStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Style x:Key="EgFilterOptionStyle" TargetType="CheckBox" BasedOn="{StaticResource EgPanelOptionStyle}">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Margin" Value="0" />
             <Setter Property="Padding" Value="8,0" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="MinWidth" Value="0" />
         </Style>
 
-        <!-- Jellyfin 双列值列表的复选框：固定 36 高，行高对齐整行，长文本省略而不是换行撑高行。 -->
-        <Style x:Key="EgFilterOptionGridStyle" TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,0" />
+        <!-- Jellyfin 双列列表保留固定行高与长文本省略。 -->
+        <Style x:Key="EgFilterOptionGridStyle" TargetType="CheckBox" BasedOn="{StaticResource EgFilterOptionStyle}">
             <Setter Property="Height" Value="36" />
             <Setter Property="MinHeight" Value="36" />
-            <Setter Property="MinWidth" Value="0" />
         </Style>
 
         <Style x:Key="EgFilterDoneButtonStyle" TargetType="Button" BasedOn="{StaticResource EgDialogPrimaryButtonStyle}">
@@ -95,9 +82,8 @@
                             AutomationProperties.Name="{x:Bind Label}"
                             Height="{x:Bind ControlHeight}"
                             HorizontalAlignment="Stretch"
-                            ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                             ItemsSource="{x:Bind Choices}"
-                            SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" />
+                            SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" Style="{StaticResource EgPanelComboBoxStyle}" />
                     </StackPanel>
                 </DataTemplate>
             </local:FilterSectionTemplates.Select>
@@ -107,15 +93,12 @@
                 <DataTemplate x:DataType="vm:FilterSwitchRow">
                     <StackPanel Margin="{x:Bind RowMargin}">
                         <TextBlock Style="{StaticResource EgPanelGroupHeadingStyle}" Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}" />
-                        <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
-                            <TextBlock Style="{StaticResource EgPanelFieldLabelStyle}" Margin="2,0,0,0" Text="{x:Bind Label}" VerticalAlignment="Center" />
+                        <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,Auto">
+                            <TextBlock Style="{StaticResource EgPanelInlineLabelStyle}" Text="{x:Bind Label}" />
                             <ToggleSwitch
                                 Grid.Column="1"
                                 AutomationProperties.Name="{x:Bind Label}"
-                                IsOn="{x:Bind IsOn, Mode=TwoWay}"
-                                MinWidth="0"
-                                OffContent=""
-                                OnContent="" />
+                                IsOn="{x:Bind IsOn, Mode=TwoWay}" Style="{StaticResource EgPanelSwitchStyle}" />
                         </Grid>
                     </StackPanel>
                 </DataTemplate>
@@ -181,7 +164,7 @@
                                                 </ResourceDictionary.MergedDictionaries>
                                             </ResourceDictionary>
                                         </Grid.Resources>
-                                        <ScrollViewer x:Name="FilterValuesScroll" MaxHeight="{x:Bind ScrollMaxHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+                                        <ScrollViewer x:Name="FilterValuesScroll" Padding="{StaticResource EgScrollBarLane}" MaxHeight="{x:Bind ScrollMaxHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel>
                                             <TextBlock
                                                 Style="{StaticResource EgPanelFieldLabelStyle}"
@@ -298,7 +281,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
+    <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Style="{StaticResource EgLibraryPanelSurfaceStyle}">
         <Grid RowDefinitions="Auto,*,Auto">
 
             <Grid Padding="16,12,12,8" ColumnSpacing="8" ColumnDefinitions="Auto,*">

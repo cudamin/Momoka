@@ -1,5 +1,4 @@
 using Momoka.MoviePilot;
-using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -25,24 +24,7 @@ public sealed partial class MoviePilotSubtitlePanel : UserControl
     {
         ViewModel.Attach(service);
         SearchProgress.Attach(ViewModel.SearchProgress);
-        ViewModel.ChooseSubtitlePath = async (subtitle, paths, token) =>
-        {
-            var path = new ComboBox { Header = UiText.Translate("服务器保存路径"), IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = UiText.Translate("留空使用 MoviePilot 默认路径") };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(path, "SubtitleSavePath");
-            foreach (var value in paths) path.Items.Add(value);
-            var dialog = new ContentDialog
-            {
-                XamlRoot = XamlRoot,
-                Title = UiText.Translate("下载字幕"),
-                PrimaryButtonText = UiText.Translate("下载"),
-                CloseButtonText = UiText.Translate("取消"),
-                DefaultButton = ContentDialogButton.Close,
-                Content = path,
-                RequestedTheme = ActualTheme
-            };
-            using var cancelled = token.Register(() => DispatcherQueue.TryEnqueue(() => dialog.Hide()));
-            return await MoviePilotDialog.ShowAsync(dialog, service) == ContentDialogResult.Primary && !token.IsCancellationRequested ? path.Text : null;
-        };
+        ViewModel.ChooseSubtitlePath = (_, paths, token) => MoviePilotSubtitlePathDialog.ShowAsync(this, service, paths, token);
     }
 
     internal Task SearchAsync(string keyword) => ViewModel.SearchAsync(keyword);

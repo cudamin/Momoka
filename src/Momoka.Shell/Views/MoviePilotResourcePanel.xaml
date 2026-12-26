@@ -7,6 +7,13 @@
     xmlns:vm="using:Momoka.Shell.ViewModels"
     xmlns:local="using:Momoka.Shell.Views"
     Background="{ThemeResource EgWindowBrush}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid x:Name="PanelLayout" Background="{ThemeResource EgWindowBrush}"
         Loaded="OnPanelLoaded" SizeChanged="OnPanelSizeChanged"
         RowDefinitions="Auto,Auto,*">
@@ -18,14 +25,14 @@
             Background="{ThemeResource EgWindowBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <Grid x:Name="ResourceHeader" ColumnSpacing="12" Margin="0,0,20,12" ColumnDefinitions="Auto,*,Auto"
             RowDefinitions="Auto,Auto" SizeChanged="OnHeaderSizeChanged">
-            <Button x:Uid="MoviePilotResourcePanel_CloseButton" x:Name="CloseButton" SizeChanged="OnHeaderSizeChanged" Click="OnClose" Content="返回" Style="{StaticResource EgSecondaryButtonStyle}" />
+            <Button x:Uid="MoviePilotResourcePanel_CloseButton" x:Name="CloseButton" SizeChanged="OnHeaderSizeChanged" Click="OnClose" Content="返回" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <TextBlock x:Name="MediaHeading" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource EgSubheadStyle}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.Heading, Mode=OneWay}"
                 Text="{x:Bind ViewModel.Heading, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
             <Grid x:Name="ResourceActions" Grid.Column="2" ColumnDefinitions="Auto,Auto" ColumnSpacing="12"
                 HorizontalAlignment="Right" SizeChanged="OnHeaderSizeChanged">
                 <local:MoviePilotSitePicker x:Name="SearchSitePicker" VerticalAlignment="Center" />
-                <Button x:Uid="MoviePilotResourcePanel_RetrySearch" x:Name="RetrySearch" Grid.Column="1" Content="搜索资源" Click="OnRetry" Style="{StaticResource EgSecondaryButtonStyle}" />
+                <Button x:Uid="MoviePilotResourcePanel_RetrySearch" x:Name="RetrySearch" Grid.Column="1" Content="搜索资源" Click="OnRetry" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             </Grid>
         </Grid>
         <InfoBar Grid.Row="1" Margin="0,0,20,12" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
@@ -35,17 +42,17 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <local:MoviePilotSearchProgressView x:Name="SearchProgress" Margin="0,0,0,12"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
-            <Button x:Name="SearchDiagnosticsButton" Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource EgSecondaryButtonStyle}"
+            <Button x:Name="SearchDiagnosticsButton" Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource EgDialogSecondaryButtonStyle}"
                 Content="{x:Bind SearchDiagnostics.ActionText, Mode=OneWay}"
                 Visibility="{x:Bind SearchDiagnostics.Visibility, Mode=OneWay}" Click="OnSearchDiagnostics" />
             <Grid Grid.Row="2" Margin="0,0,20,12" RowDefinitions="Auto,Auto"
                 Visibility="{x:Bind ViewModel.RecommendationVisibility, Mode=OneWay}">
                 <local:WrapRow Spacing="8" RowSpacing="4">
                     <Button x:Name="RequestRecommendation" Content="{x:Bind ViewModel.RecommendationActionText, Mode=OneWay}"
-                        Style="{StaticResource EgSecondaryButtonStyle}" IsEnabled="{x:Bind ViewModel.CanRequestRecommendation, Mode=OneWay}"
+                        Style="{StaticResource EgDialogSecondaryButtonStyle}" IsEnabled="{x:Bind ViewModel.CanRequestRecommendation, Mode=OneWay}"
                         AutomationProperties.AutomationId="MoviePilotAiRecommend" Click="OnRecommend" />
                     <Button x:Name="ToggleRecommended" Content="{x:Bind ViewModel.RecommendationToggleText, Mode=OneWay}"
-                        Style="{StaticResource EgSecondaryButtonStyle}" Visibility="{x:Bind ViewModel.RecommendationToggleVisibility, Mode=OneWay}"
+                        Style="{StaticResource EgDialogSecondaryButtonStyle}" Visibility="{x:Bind ViewModel.RecommendationToggleVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanToggleRecommendation, Mode=OneWay}"
                         AutomationProperties.AutomationId="MoviePilotAiRecommendedOnly" Click="OnToggleRecommended" />
                     <ProgressRing Width="18" Height="18" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.RecommendationIsBusy, Mode=OneWay}"
@@ -62,20 +69,20 @@
             <local:MoviePilotResourceBrowser x:Name="ResourceList" Grid.Row="3" Visibility="{x:Bind ViewModel.TorrentsVisibility, Mode=OneWay}" />
             <ListView x:Name="SubtitleResults" Grid.Row="3" ItemsSource="{x:Bind ViewModel.Subtitles, Mode=OneWay}" SelectionMode="None"
                 Padding="{StaticResource EgScrollBarLane}"
-                Visibility="{x:Bind ViewModel.SubtitlesVisibility, Mode=OneWay}">
+                Visibility="{x:Bind ViewModel.SubtitlesVisibility, Mode=OneWay}" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:MoviePilotSubtitleRow">
                         <StackPanel Spacing="8" Padding="8">
                             <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Meta}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                             <TextBlock Text="{x:Bind Description}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-                            <Button x:Name="DownloadMediaSubtitle" Content="{x:Bind DownloadLabel, Mode=OneWay}" Command="{x:Bind DownloadCommand}" />
+                            <Button x:Name="DownloadMediaSubtitle" Content="{x:Bind DownloadLabel, Mode=OneWay}" Command="{x:Bind DownloadCommand}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
             <Button Grid.Row="4" x:Uid="MoviePilotResourcePanel_LoadMoreMoviePilotResources" x:Name="LoadMoreMoviePilotResources"
-                Content="加载更多" HorizontalAlignment="Center" Margin="0,8,0,0" Style="{StaticResource EgSecondaryButtonStyle}"
+                Content="加载更多" HorizontalAlignment="Center" Margin="0,8,0,0" Style="{StaticResource EgDialogSecondaryButtonStyle}"
                 IsEnabled="{x:Bind ViewModel.CanLoadMoreResources, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.MoreResourcesVisibility, Mode=OneWay}" Click="OnLoadMoreResources" />
             <TextBlock Grid.Row="3" Margin="24,48,24,0" HorizontalAlignment="Center" VerticalAlignment="Top"

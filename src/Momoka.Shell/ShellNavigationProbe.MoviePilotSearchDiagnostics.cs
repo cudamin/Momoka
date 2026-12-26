@@ -92,6 +92,7 @@ internal sealed partial class ShellNavigationProbe
             Require(lines.Any(line => line.Contains("规则表达式有误", StringComparison.Ordinal)), "弹窗没有展示配置异常");
             Require(lines.All(line => !line.Contains("diagnostics-private", StringComparison.Ordinal)), "弹窗包含原始响应或敏感字段");
             Require(server.Searches == reads, "查看诊断触发了新的搜索");
+            RequirePosterControls(dialog, $"mp-search-diagnostics-{reads}.png");
             await SaveProbeScreenAsync($"mp-search-diagnostics-{reads}.png", PopupContaining(dialog));
             await UntilAsync(() => DialogDismiss.TemplatePart(dialog, "CloseButton") is Button { IsEnabled: true });
             Invoke((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!);

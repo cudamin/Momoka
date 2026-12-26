@@ -10,6 +10,7 @@
     <ContentDialog.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
                 <ResourceDictionary Source="../Theme/MoviePilotSiteControls.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">660</x:Double>
@@ -21,7 +22,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Glyph="&#xE774;" FontSize="{StaticResource EgBodyFontSize}" VerticalAlignment="Center" />
             <TextBlock x:Uid="MoviePilotSiteDialog_Localization1" Grid.Column="1" Text="选择站点" Style="{StaticResource EgDialogTitleStyle}" VerticalAlignment="Center" />
-            <Button x:Uid="MoviePilotSiteDialog_CloseSiteDialog" x:Name="CloseSiteDialog" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}"
+            <Button x:Uid="MoviePilotSiteDialog_CloseSiteDialog" x:Name="CloseSiteDialog" Grid.Column="2" Style="{StaticResource EgPanelCloseButtonStyle}"
                 AutomationProperties.Name="关闭站点选择" ToolTipService.ToolTip="关闭（不保存、不搜索）" Click="OnClose">
                 <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" />
             </Button>
@@ -30,12 +31,12 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <ScrollViewer x:Name="SiteDialogScroll" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled"
-        VerticalScrollBarVisibility="Auto" IsVerticalScrollChainingEnabled="False" Padding="0,0,4,0">
+        VerticalScrollBarVisibility="Auto" IsVerticalScrollChainingEnabled="False" Padding="{StaticResource EgScrollBarLane}">
         <StackPanel x:Name="SiteDialogBody" Spacing="12">
             <Border BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}" Padding="0,12,0,0">
                 <local:WrapRow x:Name="SiteActions" Spacing="8" RowSpacing="8">
-                    <Button x:Uid="MoviePilotSiteDialog_SelectAllSites" x:Name="SelectAllSites" Content="全选" Style="{StaticResource SiteDialogActionStyle}" Command="{x:Bind ViewModel.SelectAllCommand}" />
-                    <Button x:Uid="MoviePilotSiteDialog_ClearSelectedSites" x:Name="ClearSelectedSites" Content="清空" Style="{StaticResource SiteDialogActionStyle}" Command="{x:Bind ViewModel.ClearSelectionCommand}" />
+                    <Button x:Uid="MoviePilotSiteDialog_SelectAllSites" x:Name="SelectAllSites" Content="全选" Style="{StaticResource EgPanelLinkButtonStyle}" Command="{x:Bind ViewModel.SelectAllCommand}" />
+                    <Button x:Uid="MoviePilotSiteDialog_ClearSelectedSites" x:Name="ClearSelectedSites" Content="清空" Style="{StaticResource EgPanelLinkButtonStyle}" Command="{x:Bind ViewModel.ClearSelectionCommand}" />
                     <TextBlock x:Name="SelectedSiteCount" Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                         Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
                 </local:WrapRow>
@@ -69,7 +70,7 @@
                                         VerticalAlignment="Center" Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" IsHitTestVisible="False">
                                         <FontIcon Glyph="&#xE8FB;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgTextOnAccentBrush}" />
                                     </Border>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" Style="{StaticResource EgCaptionStyle}"
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" FontSize="{StaticResource EgCaptionFontSize}"
                                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </Grid>
                             </ToggleButton>

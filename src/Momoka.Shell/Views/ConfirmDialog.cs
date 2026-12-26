@@ -33,16 +33,17 @@ internal static class ConfirmDialog
     internal static ConfirmRequest For(FrameworkElement owner, Func<ContentDialog, Task<ContentDialogResult>>? show = null) =>
         (title, message, primary) => AskAsync(owner, title, message, primary, show);
 
-    /// <summary>Compatibility entry for library callers; confirmations share the application dialog surface.</summary>
+    /// <summary>媒体库与订阅菜单共用应用表面，在浏览主窗口避让标题栏。</summary>
     internal static ConfirmRequest ForLibrary(FrameworkElement owner, Func<ContentDialog, Task<ContentDialogResult>>? show = null) =>
-        For(owner, show);
+        (title, message, primary) => AskAsync(owner, title, message, primary, show, "EgPosterDialogStyle");
 
     private static async Task<bool> AskAsync(
         FrameworkElement owner,
         string title,
         string message,
         string primary,
-        Func<ContentDialog, Task<ContentDialogResult>>? show)
+        Func<ContentDialog, Task<ContentDialogResult>>? show,
+        string style = "EgDialogSurfaceStyle")
     {
         // Read when the question is asked, not when the delegate was made: a page hands this out in its
         // constructor, which is long before it is in a tree with a root to put a dialog in.
@@ -61,7 +62,7 @@ internal static class ConfirmDialog
             Content = message,
             PrimaryButtonText = primary,
             CloseButtonText = Localization.UiText.Translate("取消"),
-            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources[style],
 
             // Close, so a stray Enter or Escape on a 「删除这台服务器」 dialog cancels rather than deletes.
             DefaultButton = ContentDialogButton.Close

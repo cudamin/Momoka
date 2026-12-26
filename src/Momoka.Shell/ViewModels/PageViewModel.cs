@@ -121,6 +121,10 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
     /// </summary>
     partial void OnBusyChanged(bool value) => BusyChanged();
 
+    // EndLoad 先结束忙碌，再发布就绪。依赖 IsReady 的绑定要等它真正变化时再读。
+    partial void OnIsReadyChanged(bool value) => ReadyChanged();
+    protected virtual void ReadyChanged() { }
+
     /// <summary>
     /// A chance to re-ask every command whether it can run. Override it to call
     /// <c>SomeCommand.NotifyCanExecuteChanged()</c> for the commands gated on <see cref="Busy"/>.

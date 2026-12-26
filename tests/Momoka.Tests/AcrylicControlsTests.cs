@@ -194,6 +194,17 @@ internal static class AcrylicControlsTests
             Assert.Contains("EgOnScrimDimBrush", code);
             Assert.Contains("EgOnScrimBrush", code);
         });
+        Test("详情更多打开前按实际主题严格核对可见文字，首帧和每套配色使用同一判据", () =>
+        {
+            var details = Source("ShellNavigationProbe.DetailCustomization.cs");
+            var pages = details.Split("private async Task DetailCustomizationPagesAsync(")[1].Split("private static void RequireDetailPanelMaterials(")[0];
+            Assert.Equal(4, pages.Split("CustomizationForeground(node)").Length);
+            Assert.Contains("LightReading(ThemeHost.Current, NativePanelContrast, node.Name)", pages);
+            Assert.Contains("ThemeHost.ToColor(light) : DefaultDetailForeground()", pages);
+            var beforeMenu = pages.Split("foreach (var theme in UiThemes.All)")[1].Split("await CheckDetailMenuAcrylicAsync(")[0];
+            Assert.Contains("Require(fields.Any(PanelVisible)", beforeMenu);
+            Assert.Contains("ink.Color == expectedInk", beforeMenu);
+        });
         Test("详情菜单：透明表面使用轻透系统亚克力", () =>
         {
             var style = Resource(Read("Theme/Styles.xaml").Root!, "EgDetailMenuPresenterStyle");
@@ -202,6 +213,50 @@ internal static class AcrylicControlsTests
                 (string?)style.Elements().Single(row => (string?)row.Attribute("Property") == "Background").Attribute("Value"));
             Assert.False(style.Elements().Any(row => (string?)row.Attribute("Property") == "Template"));
             Assert.True(style.Descendants().Any(row => row.Name.LocalName == "DetailMenuBackdrop"));
+        });
+        Test("详情自定义要在原配色循环中从电影打开更多，宽窄两档分别核对布局与实际旧框", () =>
+        {
+            var source = Source("ShellNavigationProbe.DetailCustomization.cs");
+            var pages = source.Split("private async Task DetailCustomizationPagesAsync(")[1].Split("private static void RequireCustomizationLayout(");
+            var theme = pages[0].Split("foreach (var theme in UiThemes.All)");
+            Assert.DoesNotContain("!page.ViewModel.HeroCardShown", pages[0]);
+            Assert.DoesNotContain("Require(page.ViewModel.IsCompact &&", pages[0]);
+            Assert.Contains("RequireCustomizationLayout(page, item)", theme[0]);
+            var widths = theme[1].Split("await ResizeResponsiveAsync(page, 760, 820)");
+            Assert.Contains("RequireCustomizationLayout(page, item)", widths[0]);
+            Assert.Contains("if (item.Type == EmbyItemType.Movie)", widths[0]);
+            Assert.Contains("await CheckDetailMenuAcrylicAsync(page, fixture, theme.Id)", widths[0]);
+            Assert.Contains("RequireCustomizationLayout(page, item)", widths[1]);
+            Assert.Contains("RequireCustomizationLayout(seasonPage, seasons[0])", widths[1]);
+            var contract = pages[1].Split("private static void RequireDetailPanelMaterials(")[0];
+            foreach (var key in new[] { "MatchesStoreLayout(expected.Type, page.ActualWidth, view.IsCompact, view.HeroCardShown)",
+                "RequireSharedDetailContentLayer(page)", "RequireDetailBackdropFade(page)", "ColumnMoreButton", "StoreCoverActions", "PanelVisible(more)" })
+                Assert.Contains(key, contract);
+        });
+        Test("详情更多：三主题独立实拍同一张菜单和展开的整理子菜单，透明与回退分别验色", () =>
+        {
+            var posters = Source("ShellNavigationProbe.PosterDialogs.cs");
+            var flow = posters[posters.IndexOf("private Task PosterMenuThemesAsync() => InPosterThemesAsync", StringComparison.Ordinal)..];
+            Assert.Contains("await NavigateDetailAsync(frame, fixture.Services, item)", flow);
+            Assert.Contains("await CheckDetailMenuAcrylicAsync(page, fixture, tag, poster: true)", flow);
+            var details = Source("ShellNavigationProbe.DetailCustomization.cs");
+            var menu = details[details.IndexOf("private async Task CheckDetailMenuAcrylicAsync(", StringComparison.Ordinal)..];
+            Assert.Contains("Invoke(anchor)", menu);
+            Assert.Contains("ItemCommand.MoviePilotReorganizeMenu", menu);
+            Assert.Contains("poster-{theme}-detail-menu.png", menu);
+            Assert.Contains("poster-{theme}-detail-submenu.png", menu);
+            Assert.Contains("RequirePosterMenu(", menu);
+            Assert.Contains("ReferenceEquals(active, Get<MenuFlyout?>(page, \"_moreMenu\"))", menu);
+            Assert.Contains("material.NeedsSolidSurface", menu);
+            Assert.Contains("UIColorType.Background", menu);
+            Assert.Contains("SurfaceAlt.WithAlpha(0xFF)", menu);
+            Assert.Contains("material.UsesCardColor", menu);
+            Assert.Contains("brush.Color == solidColor", menu);
+            Assert.Contains("brush.Color.A == 0", menu);
+            Assert.Contains("Require(!CorrectSurface(", menu);
+            var checks = menu.Split("CheckOpen();");
+            Assert.Equal(3, checks.Length);
+            Assert.Contains("await SaveProbeScreenAsync(", checks[1]);
         });
         Test("订阅菜单：列表卡片、维护、详情更多、搜索与预告片统一沿用详情更多菜单表面", () =>
         {
@@ -605,10 +660,12 @@ internal static class AcrylicControlsTests
             // CardBackgroundFillColorDefaultBrush 的两档（深色 #0DFFFFFF、浅色 #B3FFFFFF）。
             var dark = Resource(Theme("Dark"), "EgSettingsCardBrush");
             Assert.Equal("SolidColorBrush", dark.Name.LocalName, "深色设置卡应取官方半透明卡片面");
-            Assert.Equal("#0DFFFFFF", (string?)dark.Attribute("Color"));
+            Assert.Equal("#0DFFFFFF", Resource(Theme("Dark"), "EgCardFillColor").Value);
+            Assert.Equal("{StaticResource EgCardFillColor}", (string?)dark.Attribute("Color"));
             var light = Resource(Theme("Light"), "EgSettingsCardBrush");
             Assert.Equal("SolidColorBrush", light.Name.LocalName, "浅色设置卡应取官方半透明卡片面");
-            Assert.Equal("#B3FFFFFF", (string?)light.Attribute("Color"));
+            Assert.Equal("#B3FFFFFF", Resource(Theme("Light"), "EgCardFillColor").Value);
+            Assert.Equal("{StaticResource EgCardFillColor}", (string?)light.Attribute("Color"));
             Assert.Equal("SolidColorBrush", Resource(Theme("HighContrast"), "EgSettingsCardBrush").Name.LocalName);
             Assert.Equal("{ThemeResource SystemColorWindowColor}",
                 (string?)Resource(Theme("HighContrast"), "EgSettingsCardBrush").Attribute("Color"));
@@ -628,7 +685,10 @@ internal static class AcrylicControlsTests
             foreach (var theme in new[] { "Dark", "Light" })
             {
                 Assert.Equal("SolidColorBrush", Resource(Theme(theme), "EgCardFillBrush").Name.LocalName);
-                Assert.Equal(theme == "Dark" ? "#0DFFFFFF" : "#B3FFFFFF",
+                var fill = Resource(Theme(theme), "EgCardFillColor");
+                Assert.Equal("Color", fill.Name.LocalName);
+                Assert.Equal(theme == "Dark" ? "#0DFFFFFF" : "#B3FFFFFF", fill.Value, theme);
+                Assert.Equal("{StaticResource EgCardFillColor}",
                     (string?)Resource(Theme(theme), "EgCardFillBrush").Attribute("Color"), theme);
             }
             Assert.Equal("{ThemeResource SystemColorWindowColor}",
@@ -898,11 +958,17 @@ internal static class AcrylicControlsTests
             {
                 ("Views/MoviePilotResourceBrowser.xaml", "ResourceCard"),
                 ("Views/MoviePilotSearchProgressView.xaml", "ProgressCard"),
-                ("Views/AniBtResourceBrowser.xaml", "ProgressCard"),
-                ("Views/AniBtResourceBrowser.xaml", "ReleaseGroup")
+                ("Views/AniBtResourceBrowser.xaml", "ProgressCard")
             })
                 Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
                     (string?)Named(Read(file), name).Attribute("Background"), file + "/" + name);
+            var expander = Named(Read("Views/AniBtResourceBrowser.xaml"), "ReleaseGroup");
+            Assert.Equal(Xaml + "Expander", expander.Name);
+            Assert.True(expander.Attribute("Background") is null && expander.Attribute("Style") is null);
+            var shared = Read("Theme/Styles.xaml").Descendants(Xaml + "Style").Single(e => (string?)e.Attribute(X + "Key") == "EgPanelExpanderStyle");
+            Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(shared, "Background"));
+            var role = Read("Theme/DialogControls.xaml").Descendants(Xaml + "Style").Single(e => (string?)e.Attribute("TargetType") == "Expander");
+            Assert.Equal("{StaticResource EgPanelExpanderStyle}", (string?)role.Attribute("BasedOn"));
         });
 
         Test("按钮亚克力：局部按钮资源不覆盖全局菜单、正文和输入", () =>

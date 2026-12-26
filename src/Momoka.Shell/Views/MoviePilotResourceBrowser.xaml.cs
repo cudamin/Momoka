@@ -13,6 +13,7 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
     public MoviePilotResourceBrowserViewModel ViewModel { get; private set; } = new();
     private readonly List<MoviePilotResourceFacetPicker> _shortcuts = [];
     private readonly List<(double Width, double Height)> _shortcutSizes = [];
+    private int _measuredTypography;
 
     public MoviePilotResourceBrowser()
     {
@@ -20,9 +21,15 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         Loaded += (_, _) =>
         {
             ViewModel.PropertyChanged += OnFilterChanged;
+            ThemeHost.Changed += OnThemeChanged;
+            OnThemeChanged(ThemeHost.Current);
             MeasureShortcuts();
         };
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnFilterChanged;
+        Unloaded += (_, _) =>
+        {
+            ThemeHost.Changed -= OnThemeChanged;
+            ViewModel.PropertyChanged -= OnFilterChanged;
+        };
         // 与媒体库卡片墙一致，换列时用左上角的卡片定位，避免同排末项把视口带走。
         ResourceList.RegisterPropertyChangedCallback(ItemsView.ScrollViewProperty, static (sender, _) =>
         {
@@ -91,12 +98,24 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         MeasureShortcuts();
     }
 
+    private void OnThemeChanged(Momoka.Theming.UiTheme _)
+    {
+        // x:Bind 只在换批时重新求值。已加载或重新显示时，补算只改了字体的同一批结果。
+        if (_measuredTypography == InterfaceTypography.Revision) return;
+        ((UniformGridLayout)ResourceList.Layout).MinItemHeight = MeasureRowHeight(ViewModel.UnfilteredRows);
+        UpdateShortcuts();
+    }
+
     private double MeasureRowHeight(IReadOnlyList<MoviePilotResourceRow> rows)
     {
+        _measuredTypography = InterfaceTypography.Revision;
         if (rows.Count == 0) return MoviePilotResourceBrowserViewModel.CompactCardHeight;
         // 复用实际主题字体。一次换批只量每种字样一次，避免逐字符猜测中英文宽度。
-        var tag = new TextBlock { Style = (Style)Resources["ResourceTagText"] };
-        var label = new TextBlock { Style = (Style)Application.Current.Resources["EgCaptionStyle"] };
+        var resources = Application.Current.Resources;
+        var tag = InterfaceTypography.ForMeasurement((Style)Resources["EgPanelResourceTagTextStyle"]);
+        var label = InterfaceTypography.ForMeasurement((Style)resources["EgCaptionStyle"]);
+        var title = InterfaceTypography.ForMeasurement((Style)resources["EgSubheadStyle"], (FontFamily)resources["EgUiFontFamily"]);
+        var body = InterfaceTypography.ForMeasurement((Style)resources["EgBodyStyle"]);
         var widths = new Dictionary<(string, bool), double>();
         return MoviePilotResourceBrowserViewModel.GridRowHeight(rows, (text, plain) =>
         {
@@ -105,7 +124,14 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
             block.Text = text;
             block.Measure(new Windows.Foundation.Size(MoviePilotResourceBrowserViewModel.TagLineWidth, double.PositiveInfinity));
             return widths[(text, plain)] = block.DesiredSize.Width;
-        });
+        }, LineHeight(title), LineHeight(body), Math.Max(LineHeight(tag), LineHeight(label)));
+
+        static double LineHeight(TextBlock block)
+        {
+            block.Text = "影Ag";
+            block.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return block.DesiredSize.Height;
+        }
     }
 
     private static Visibility AscendingIconVisibility(bool descending) => descending ? Visibility.Collapsed : Visibility.Visible;

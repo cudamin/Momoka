@@ -62,9 +62,12 @@ internal static class FluentStageFiveTests
             var filterGroup = filter.Descendants(Xaml + "DataTemplate")
                 .Single(t => (string?)t.Attribute(X + "Key") == "ResourceFilterGroupTemplate")
                 .Elements(Xaml + "Border").Single();
-            Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)filterGroup.Attribute("CornerRadius"));
-            foreach (var btnName in new[] { "SelectAllGroup", "ClearGroup" })
-                Assert.Equal("32", (string?)Named(filter, btnName).Attribute("MinHeight"), btnName);
+            Assert.Equal("{StaticResource EgPanelGroupCardStyle}", (string?)filterGroup.Attribute("Style"));
+            Assert.Null(filterGroup.Attribute("CornerRadius"));
+            Assert.Equal("{StaticResource EgPanelRecordSurfaceStyle}", (string?)KeyedStyle(styles, "EgPanelGroupCardStyle").Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgCardCornerRadius}", SetterValue(KeyedStyle(styles, "EgPanelRecordSurfaceStyle"), "CornerRadius"));
+            Assert.Equal("{StaticResource EgPanelLinkButtonStyle}", (string?)Named(filter, "SelectAllGroup").Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelDangerLinkStyle}", (string?)Named(filter, "ClearGroup").Attribute("Style"));
 
             var progress = Read("src/Momoka.Shell/Views/MoviePilotSearchProgressView.xaml");
             var progressCard = Named(progress, "ProgressCard");
@@ -75,14 +78,19 @@ internal static class FluentStageFiveTests
                 Assert.Equal("{StaticResource EgCornerBadgeCornerRadius}", (string?)badge.Attribute("CornerRadius"));
 
             var subtitle = Read("src/Momoka.Shell/Views/SubtitleDialog.xaml");
-            var deleteConfirm = Named(subtitle, "DeleteConfirmation");
-            Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)deleteConfirm.Attribute("CornerRadius"));
-            Assert.Equal("32", (string?)Named(subtitle, "HeaderCloseButton").Attribute("MinWidth"));
-            Assert.Equal("32", (string?)Named(subtitle, "HeaderCloseButton").Attribute("MinHeight"));
-            Assert.Equal("{StaticResource EgSubpagePrimaryButtonStyle}", (string?)Named(subtitle, "UploadSubtitleButton").Attribute("Style"));
-            Assert.Equal("{StaticResource EgSubpagePrimaryButtonStyle}", (string?)Named(subtitle, "SearchButton").Attribute("Style"));
+            var confirmation = KeyedStyle(styles, "EgPanelConfirmationStyle");
+            Assert.Equal("{StaticResource EgCardCornerRadius}", SetterValue(confirmation, "CornerRadius"));
+            foreach (var dialog in new[] { subtitle, Read("src/Momoka.Shell/Views/FnNasSubtitleDialog.xaml") })
+            {
+                var deleteConfirm = Named(dialog, "DeleteConfirmation");
+                Assert.Equal("{StaticResource EgPanelConfirmationStyle}", (string?)deleteConfirm.Attribute("Style"));
+                Assert.Null(deleteConfirm.Attribute("CornerRadius"));
+            }
+            Assert.Equal("{StaticResource EgPanelCloseButtonStyle}", (string?)Named(subtitle, "HeaderCloseButton").Attribute("Style"));
+            Assert.Equal("{StaticResource EgDialogPrimaryButtonStyle}", (string?)Named(subtitle, "UploadSubtitleButton").Attribute("Style"));
+            Assert.Equal("{StaticResource EgDialogPrimaryButtonStyle}", (string?)Named(subtitle, "SearchButton").Attribute("Style"));
             Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)Named(subtitle, "CancelDeleteButton").Attribute("Style"));
-            Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)Named(subtitle, "ConfirmDeleteButton").Attribute("Style"));
+            Assert.Equal("{StaticResource EgDialogDangerButtonStyle}", (string?)Named(subtitle, "ConfirmDeleteButton").Attribute("Style"));
 
             var music = Read("src/Momoka.Shell/Views/MusicLibraryPage.xaml");
             var trackItemStyle = music.Descendants(Xaml + "Style")

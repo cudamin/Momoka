@@ -82,6 +82,7 @@ internal sealed partial class ShellNavigationProbe
                 "立即播放", "详细信息", "标记为已观看", "加入播放列表…", "添加到合集…", "媒体信息", "刷新元数据"
             }), "Plex 电影菜单项或顺序不符：" + string.Join('|', movieLabels));
             Require(MenuSeparators() == 3, "Plex 电影菜单应有 3 条分组分隔线");
+            RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-movie-screen.png", OpenMenuPopups());
             evidence.Add(new { Surface = "movie-menu", Labels = movieLabels, Separators = MenuSeparators() });
 
@@ -101,6 +102,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!Descendants(infoDialog).OfType<TextBlock>().Any(text =>
                 (text.Text ?? "").Contains("offline-fixture-token", StringComparison.Ordinal)),
                 "媒体信息弹窗泄露了令牌");
+            RequirePosterControls(infoDialog, "plex-menu-media-info-screen.png");
             await SaveProbeScreenAsync("plex-menu-media-info-screen.png", PopupContaining(infoDialog));
             await InvokeMediaCardDialogAsync(infoDialog, "CloseButton");
             await UntilAsync(() => OpenDialogArray().Length == 0);
@@ -115,6 +117,7 @@ internal sealed partial class ShellNavigationProbe
                 "播放列表弹窗应只列可编辑的视频列表");
             playlistCombo.SelectedIndex = 0;
             await LayoutAsync(playlistDialog);
+            RequirePosterControls(playlistDialog, "plex-menu-playlist-dialog-screen.png");
             await SaveProbeScreenAsync("plex-menu-playlist-dialog-screen.png", PopupContaining(playlistDialog));
             await InvokeMediaCardDialogAsync(playlistDialog, "PrimaryButton");
             await UntilAsync(() => server.Writes.Any(write => write == "PUT /playlists/61/items"));
@@ -165,6 +168,7 @@ internal sealed partial class ShellNavigationProbe
             Require(collectionList.Items.Count == 1
                 && collectionList.Items[0] is EmbyItem { Name: "假合集" },
                 "合集弹窗应只列可编辑的普通合集");
+            RequirePosterControls(collectionDialog, "plex-menu-collection-dialog-screen.png");
             await SaveProbeScreenAsync("plex-menu-collection-dialog-screen.png", PopupContaining(collectionDialog));
             await InvokeMediaCardDialogAsync(collectionDialog, "CloseButton");
             await UntilAsync(() => OpenDialogArray().Length == 0);
@@ -247,9 +251,11 @@ internal sealed partial class ShellNavigationProbe
             Require(libraryLabels.SequenceEqual(new[] { "打开", "扫描媒体库文件" }),
                 "Plex 媒体库卡片菜单应只有打开与扫描：" + string.Join('|', libraryLabels));
             Require(MenuSeparators() == 1, "Plex 媒体库菜单应有 1 条分隔线");
+            RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-library-screen.png", OpenMenuPopups());
             await ClickMenuItemAsync(libraryPoster, "扫描媒体库文件");
             var scanDialog = await WaitDialogAsync("扫描媒体库文件");
+            RequirePosterControls(scanDialog, "plex-menu-scan-confirm-screen.png");
             await SaveProbeScreenAsync("plex-menu-scan-confirm-screen.png", PopupContaining(scanDialog));
             await InvokeMediaCardDialogAsync(scanDialog, "CloseButton");
             await UntilAsync(() => OpenDialogArray().Length == 0);
@@ -290,6 +296,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 "全部播放", "随机播放", "打开", "标记为已观看", "加入播放列表…", "添加到合集…", "刷新元数据"
             }), "Plex 剧集菜单项或顺序不符：" + string.Join('|', seriesLabels));
+            RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-series-screen.png", OpenMenuPopups());
             await ClickMenuItemAsync(seriesPoster, "全部播放");
             await UntilAsync(() => actions.PlayedQueues.Count == 1);
@@ -315,6 +322,7 @@ internal sealed partial class ShellNavigationProbe
             var smartLabels = smartItems.Select(item => item.Text).ToArray();
             Require(smartLabels.SequenceEqual(new[] { "全部播放", "随机播放", "打开" }),
                 "只读/smart 播放列表菜单不应出现编辑或删除：" + string.Join('|', smartLabels));
+            RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-smart-playlist-screen.png", OpenMenuPopups());
             await CloseMenusAsync();
             evidence.Add(new { Surface = "smart-playlist", Labels = smartLabels });
@@ -338,6 +346,16 @@ internal sealed partial class ShellNavigationProbe
         async Task<MenuFlyoutItem[]> OpenMenuAsync(PosterCard poster)
         {
             await CloseMenusAsync();
+            // 写入提示可能先于 ContentDialog 的退出动画出现。等模板还完焦点再走下一次键盘入口。
+            await UntilAsync(() => OpenDialogArray().Length == 0);
+            await LayoutAsync(poster);
+            // 弹窗可能把焦点还给同一张海报。原地改变焦点来源不一定触发 GotFocus，
+            // 模拟键盘从另一张卡片重新进入，再验证真实的操作层、命中和更多按钮。
+            var neighbor = hosts.First(host => !ReferenceEquals(host.Content, poster));
+            Require(neighbor.Focus(FocusState.Keyboard), "无法移到相邻的海报");
+            await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(poster.XamlRoot), neighbor)
+                && neighbor.FocusState == FocusState.Keyboard);
+            await WaitForDiagnosticsFrameAsync();
             await FocusPosterActionsAsync(poster);
             var more = Get<Button>(poster, "MoreButton");
             new ButtonAutomationPeer(more).Invoke();
@@ -348,12 +366,8 @@ internal sealed partial class ShellNavigationProbe
                     .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();
                 return items.Length > 0;
             });
-            await SettleAsync();
-            var presenter = OpenMenuPopups().SelectMany(popup => Descendants(popup.Child))
-                .OfType<MenuFlyoutPresenter>().SingleOrDefault();
-            Require(presenter is { ActualWidth: > 0, ActualHeight: > 0 }, "Plex 更多菜单没有可截图的实际尺寸");
-            await LayoutAsync(presenter!);
-            var bounds = presenter!.TransformToVisual(_root).TransformBounds(
+            var presenter = await WaitPlexMenuLayoutAsync();
+            var bounds = presenter.TransformToVisual(_root).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
             Require(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= _root.ActualWidth + 1
                 && bounds.Bottom <= _root.ActualHeight + 1, "Plex 更多菜单超出窗口：" + bounds);
@@ -366,6 +380,8 @@ internal sealed partial class ShellNavigationProbe
             var target = items.FirstOrDefault(item => item.Text == label);
             Require(target is not null, $"Plex 菜单缺少「{label}」，实际：{string.Join('|', items.Select(item => item.Text))}");
             new MenuFlyoutItemAutomationPeer(target!).Invoke();
+            // 离线队列回执可能早于菜单关闭。让 Flyout 完成自己的退出和焦点还原，避免下次打开时强关 Popup。
+            await UntilAsync(() => OpenMenuPopups().Length == 0);
         }
 
         async Task<ContentDialog> WaitDialogAsync(string title)
@@ -415,6 +431,21 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private async Task<MenuFlyoutPresenter> WaitPlexMenuLayoutAsync()
+    {
+        // 菜单项有了标签时，Popup 还可能处在首次测量之前。等待真实模板完成布局再读尺寸。
+        MenuFlyoutPresenter? presenter = null;
+        await UntilAsync(() =>
+        {
+            presenter = OpenMenuPopups().SelectMany(popup => Descendants(popup.Child))
+                .OfType<MenuFlyoutPresenter>().SingleOrDefault();
+            return presenter is not null && PanelVisible(presenter);
+        });
+        await LayoutAsync(presenter!);
+        Require(PanelVisible(presenter!), "Plex 更多菜单没有可截图的实际尺寸");
+        return presenter!;
+    }
+
     private async Task PlexMenuReadOnlyFlowAsync(List<object> evidence)
     {
         using var fixture = CreateFixture();
@@ -451,11 +482,8 @@ internal sealed partial class ShellNavigationProbe
             var labels = items.Select(item => item.Text).ToArray();
             Require(labels.SequenceEqual(new[] { "立即播放", "详细信息", "媒体信息" }),
                 "只读共享用户不应看到标记已看、清单、刷新或扫描：" + string.Join('|', labels));
-            await SettleAsync();
-            var readonlyPresenter = OpenMenuPopups().SelectMany(popup => Descendants(popup.Child))
-                .OfType<MenuFlyoutPresenter>().SingleOrDefault();
-            Require(readonlyPresenter is { ActualWidth: > 0, ActualHeight: > 0 }, "只读用户菜单没有可截图的实际尺寸");
-            await LayoutAsync(readonlyPresenter!);
+            await WaitPlexMenuLayoutAsync();
+            RequirePosterMenu();
             await SaveProbeScreenAsync("plex-menu-readonly-movie-screen.png", OpenMenuPopups());
             evidence.Add(new { Surface = "readonly-movie-menu", Labels = labels });
         }

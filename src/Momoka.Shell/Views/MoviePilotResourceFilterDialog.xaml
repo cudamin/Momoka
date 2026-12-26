@@ -10,10 +10,11 @@
     <ContentDialog.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
                 <ResourceDictionary Source="MoviePilotResourceFilterStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="ResourceFilterOptionTemplate" x:DataType="vm:MoviePilotResourceChoice">
-                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}" Padding="2,6"
+                <ToggleButton x:Name="SelectChoice" Style="{StaticResource ResourceFilterOptionStyle}"
                     IsChecked="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind FilterLabel}">
                     <Grid>
                         <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}" HorizontalAlignment="Left" VerticalAlignment="Center" IsTextScaleFactorEnabled="False"
@@ -25,23 +26,18 @@
             </DataTemplate>
             <!-- 网页端 TorrentAllFiltersDialog 的一张分组卡：图标、标题、全选/清除，下面一排可多选的胶囊。 -->
             <DataTemplate x:Key="ResourceFilterGroupTemplate" x:DataType="vm:MoviePilotResourceFacet">
-                <Border Background="{ThemeResource EgSurfaceAltBrush}" BorderBrush="{ThemeResource EgBorderBrush}"
-                    BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="12" MinWidth="0">
-                    <StackPanel Spacing="8">
+                <Border Style="{StaticResource EgPanelGroupCardStyle}">
+                    <StackPanel Spacing="12">
                         <Grid ColumnSpacing="8" ColumnDefinitions="Auto,*,Auto,Auto">
                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="{StaticResource EgCaptionFontSize}"
                                 Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind Label}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold"
+                            <TextBlock Grid.Column="1" Text="{x:Bind Label}" Style="{StaticResource EgPanelRowHeadingStyle}"
                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <Button x:Uid="MoviePilotResourceFilterDialog_SelectAll" x:Name="SelectAllGroup" Grid.Column="2" Content="全选"
-                                Command="{x:Bind SelectAllCommand}" Style="{StaticResource EgDialogSecondaryButtonStyle}"
-                                Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center" />
+                                Command="{x:Bind SelectAllCommand}" Style="{StaticResource EgPanelLinkButtonStyle}" VerticalAlignment="Center" />
                             <Button x:Uid="MoviePilotResourceFilterDialog_ClearGroup" x:Name="ClearGroup" Grid.Column="3" Content="清除"
                                 Command="{x:Bind ClearCommand}" Visibility="{x:Bind SelectionVisibility, Mode=OneWay}"
-                                Style="{StaticResource EgDialogSecondaryButtonStyle}"
-                                Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                                Foreground="{ThemeResource SystemFillColorCriticalBrush}" Padding="8,4" MinHeight="32" VerticalAlignment="Center" />
+                                Style="{StaticResource EgPanelDangerLinkStyle}" VerticalAlignment="Center" />
                         </Grid>
                         <ItemsControl ItemsSource="{x:Bind Choices}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
                             <ItemsControl.ItemsPanel>
@@ -63,13 +59,11 @@
                 VerticalAlignment="Center" />
             <Button x:Uid="MoviePilotResourceBrowser_ResetAdvancedFilters" x:Name="ResetAdvancedFilters" Grid.Column="2" Content="清除全部"
                 Command="{x:Bind ViewModel.ResetCommand}" Visibility="{x:Bind ViewModel.ResetVisibility, Mode=OneWay}"
-                Style="{StaticResource EgDialogSecondaryButtonStyle}" VerticalAlignment="Center"
-                Background="{ThemeResource ControlFillColorTransparentBrush}" BorderThickness="0"
-                Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                Style="{StaticResource EgPanelDangerLinkStyle}" VerticalAlignment="Center" />
         </Grid>
     </ContentDialog.Title>
     <ScrollViewer x:Name="AdvancedFilterScroll" MaxHeight="560" VerticalScrollBarVisibility="Auto"
-        HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" Padding="0,0,4,0">
+        HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" Padding="{StaticResource EgScrollBarLane}">
         <StackPanel Spacing="12">
             <ItemsRepeater x:Name="DialogFacetGroups" ItemsSource="{x:Bind ViewModel.DialogFacets, Mode=OneWay}"
                 ItemTemplate="{StaticResource ResourceFilterGroupTemplate}">
@@ -78,24 +72,24 @@
                     <local:SubscriptionFactsLayout Spacing="12" Stretch="True" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
-            <TextBox x:Uid="MoviePilotResourceBrowser_FilterText" x:Name="FilterText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="在结果中筛选" PlaceholderText="标题、副标题或标签"
+            <TextBox x:Uid="MoviePilotResourceBrowser_FilterText" x:Name="FilterText" Header="在结果中筛选" PlaceholderText="标题、副标题或标签"
                 Text="{x:Bind ViewModel.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
-                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization3" Text="集" Style="{StaticResource EgCaptionStyle}" />
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization3" Text="集" Style="{StaticResource EgPanelFieldLabelStyle}" />
                 <ItemsControl x:Uid="MoviePilotResourceBrowser_EpisodeFilter" x:Name="EpisodeFilter" AutomationProperties.Name="集"
                     ItemsSource="{x:Bind ViewModel.EpisodeCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
             </StackPanel>
             <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.LabelVisibility, Mode=OneWay}">
-                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization4" Text="标签" Style="{StaticResource EgCaptionStyle}" />
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization4" Text="标签" Style="{StaticResource EgPanelFieldLabelStyle}" />
                 <ItemsControl x:Uid="MoviePilotResourceBrowser_LabelFilter" x:Name="LabelFilter" AutomationProperties.Name="标签"
                     ItemsSource="{x:Bind ViewModel.LabelCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
             </StackPanel>
             <StackPanel Spacing="8">
-                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization5" Text="发布时间" Style="{StaticResource EgCaptionStyle}" />
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization5" Text="发布时间" Style="{StaticResource EgPanelFieldLabelStyle}" />
                 <ItemsControl x:Uid="MoviePilotResourceBrowser_DateFilter" x:Name="DateFilter" AutomationProperties.Name="发布时间"
                     ItemsSource="{x:Bind ViewModel.DateCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

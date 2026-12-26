@@ -324,9 +324,14 @@ internal static class ResourceFilterCardTests
             Assert.True(option.Descendants().Any(node => node.Attribute("Visibility")?.Value == "{x:Bind CheckVisibility, Mode=OneWay}"));
             Assert.False(option.Descendants().Any(node => node.Attribute("Foreground") is not null), "文字/图标继承原生选中态字色");
             var style = Keyed(styles, "ResourceFilterOptionStyle");
-            Assert.Equal("{StaticResource DefaultToggleButtonStyle}", style.Attribute("BasedOn")?.Value);
-            Assert.True(style.Elements().Any(node => node.Attribute("Property")?.Value == "UseSystemFocusVisuals" && node.Attribute("Value")?.Value == "True"));
-            Assert.True(style.Elements().Any(node => node.Attribute("Property")?.Value == "IsThreeState" && node.Attribute("Value")?.Value == "False"));
+            Assert.Equal("{StaticResource EgFilterChoiceStyle}", style.Attribute("BasedOn")?.Value);
+            Assert.Equal("Auto", (string?)style.Elements().Single(e => (string?)e.Attribute("Property") == "Height").Attribute("Value"));
+            Assert.Equal("240", (string?)style.Elements().Single(e => (string?)e.Attribute("Property") == "MaxWidth").Attribute("Value"));
+            var choice = Keyed(Load(sourceRoot, "../Theme/Styles.xaml"), "EgFilterChoiceStyle");
+            Assert.Equal("{StaticResource DefaultToggleButtonStyle}", choice.Attribute("BasedOn")?.Value);
+            Assert.True(choice.Elements().Any(node => node.Attribute("Property")?.Value == "UseSystemFocusVisuals" && node.Attribute("Value")?.Value == "True"));
+            Assert.True(choice.Elements().Any(node => node.Attribute("Property")?.Value == "IsThreeState" && node.Attribute("Value")?.Value == "False"));
+            Assert.True(option.Descendants().Any(e => (string?)e.Attribute("TextWrapping") == "Wrap"));
             foreach (var (xml, name, source) in new[] { (picker, "FacetChoices", "Facet.Choices"),
                 (dialog, "EpisodeFilter", "ViewModel.EpisodeCards"), (dialog, "LabelFilter", "ViewModel.LabelCards"), (dialog, "DateFilter", "ViewModel.DateCards") })
             {
@@ -347,7 +352,57 @@ internal static class ResourceFilterCardTests
                 Assert.Contains("Mode=TwoWay", toggle.Attribute("IsChecked")?.Value);
             }
         });
-        Test("综合筛选弹窗：网页端弹窗结构与下方展开、图标字色不再被框架悬停槽改掉", () =>
+        foreach (var (file, buttonName, style) in new[]
+        {
+            ("MoviePilotResourceBrowser.xaml", "FilterExpander", "EgPanelToolbarButtonStyle"),
+            ("MoviePilotResourceFacetPicker.xaml", "OpenFacet", "EgPanelFacetButtonStyle")
+        })
+            Test($"资源筛选入口 {buttonName} 拒绝私有悬停与按下画刷", () =>
+            {
+                var button = Named(Load(sourceRoot, file), buttonName);
+                // SDK 的 Button 与 DropDownButton 在这两种状态都读取同一组键。
+                string[] keys = ["ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonForegroundPointerOver", "ButtonForegroundPressed"];
+                CheckAction(button);
+                foreach (var role in keys)
+                {
+                    var copy = new XElement(button);
+                    var ns = button.Name.Namespace;
+                    var paint = new XElement(ns + "StaticResource", new XAttribute(X + "Key", role), new XAttribute("ResourceKey", "EgAccentSoftBrush"));
+                    var light = new XElement(ns + "ResourceDictionary", new XAttribute(X + "Key", "Light"), paint);
+                    var themes = new XElement(ns + "ResourceDictionary.ThemeDictionaries", light);
+                    copy.AddFirst(new XElement(ns + (button.Name.LocalName + ".Resources"), new XElement(ns + "ResourceDictionary", themes)));
+                    Assert.Throws<AssertionException>(() => CheckAction(copy), buttonName + "/" + role);
+                }
+
+                foreach (var property in new[] { "Foreground", "Style" })
+                {
+                    var copy = new XElement(button);
+                    var label = copy.Elements().Single(e => e.Name.LocalName == "StackPanel").Elements().Single(e => e.Name.LocalName == "TextBlock");
+                    label.SetAttributeValue(property, property == "Style" ? "{StaticResource EgCaptionStyle}" : "{ThemeResource EgTextBrush}");
+                    Assert.Throws<AssertionException>(() => CheckAction(copy), buttonName + "/" + property);
+                }
+
+                void CheckAction(XElement action)
+                {
+                    Assert.Equal("{StaticResource " + style + "}", (string?)action.Attribute("Style"));
+                    Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", (string?)action.Attribute("Foreground"));
+                    var resources = action.AncestorsAndSelf().SelectMany(owner => owner.Elements()
+                        .Where(e => e.Name.LocalName == owner.Name.LocalName + ".Resources"));
+                    foreach (var resource in resources.Descendants().Attributes(X + "Key"))
+                        Assert.False(keys.Contains(resource.Value, StringComparer.Ordinal), buttonName + "/" + resource.Value);
+                    var content = action.Elements().Single(e => e.Name.LocalName == "StackPanel");
+                    var label = content.Descendants().Single(e => e.Name.LocalName == "TextBlock");
+                    Assert.Equal("{StaticResource EgCaptionFontSize}", (string?)label.Attribute("FontSize"));
+                    var icon = content.Descendants().Single(e => e.Name.LocalName is "FontIcon" or "PathIcon");
+                    foreach (var child in new[] { icon, label })
+                    {
+                        Assert.Null(child.Attribute("Foreground"));
+                        Assert.Null(child.Attribute("Style"));
+                    }
+                }
+            });
+
+        Test("综合筛选弹窗：综合筛选打开弹窗，分面按钮和下方浮层各自合入选项主题", () =>
         {
             var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
@@ -358,24 +413,14 @@ internal static class ResourceFilterCardTests
             var expander = Named(browser, "FilterExpander");
             Assert.Equal("Button", expander.Name.LocalName, "综合筛选应打开弹窗而不是下拉");
             Assert.Equal("OnAdvancedFilters", expander.Attribute("Click")?.Value);
-            var icon = expander.Descendants().First(node => node.Name.LocalName == "FontIcon");
-            Assert.Equal("{ThemeResource EgAccentBrush}", icon.Attribute("Foreground")?.Value,
-                "折叠栏图标继承模板前景色，悬停时会丢失强调色");
-            var facetIcon = Named(picker, "OpenFacet").Descendants().First(node => node.Name.LocalName == "FontIcon");
-            Assert.Equal("{ThemeResource EgAccentBrush}", facetIcon.Attribute("Foreground")?.Value);
-            foreach (var (xml, element) in new[] { (browser, expander), (picker, Named(picker, "OpenFacet")) })
+            var flyout = Named(picker, "ChoicesFlyout");
+            foreach (var owner in new[] { picker.Root!, flyout.Elements().Single() })
             {
-                var resources = element.Elements().Single(node => node.Name.LocalName == "Button.Resources" || node.Name.LocalName == "DropDownButton.Resources");
-                foreach (var theme in new[] { "Dark", "Light" })
-                {
-                    var dict = resources.Descendants().Single(node => node.Name.LocalName == "ResourceDictionary" && (string?)node.Attribute(X + "Key") == theme);
-                    Assert.True(dict.Elements().Any(node => node.Attribute(X + "Key")?.Value == "ButtonBackgroundPointerOver"
-                        && node.Attribute("ResourceKey")?.Value == "EgAccentMutedBrush"), "悬停背景没钉在强调色柔和底上");
-                    Assert.True(dict.Elements().Any(node => node.Attribute(X + "Key")?.Value == "ButtonBackgroundPressed"
-                        && node.Attribute("ResourceKey")?.Value == "EgAccentSoftBrush"), "按下背景没钉住");
-                }
-                Assert.NotNull(resources.Descendants().SingleOrDefault(node => node.Name.LocalName == "ResourceDictionary" && (string?)node.Attribute(X + "Key") == "HighContrast"));
+                var resources = owner.Elements().Single(e => e.Name.LocalName == owner.Name.LocalName + ".Resources");
+                Assert.Equal(1, resources.Descendants().Count(e => (string?)e.Attribute("Source") == "ms-appx:///Theme/OptionSelection.xaml"));
             }
+            Assert.True(dialog.Descendants().Any(e => (string?)e.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"));
+            Assert.False(dialog.Descendants().Any(e => e.Name.LocalName == "Button.Resources"));
             foreach (var (name, source) in new[] { ("WebSourceFilter", "ViewModel.WebSourceFacet"), ("SubtitleFilter", "ViewModel.SubtitleFacet") })
             {
                 var facet = Named(browser, name);
@@ -435,66 +480,45 @@ internal static class ResourceFilterCardTests
                     $"{host.Name.LocalName} 的选项会退回平台原色，按下已选项时文字过淡");
             }
         });
-        Test("资源筛选：快捷摘要、已选条件和全选沿用资源卡强调文字色，保留分组原生禁用态", () =>
+        Test("资源筛选：入口使用可读前景，图标和摘要随模板，分组使用共享链接和原生禁用态", () =>
         {
             var browser = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
             var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
-            const string accent = "{ThemeResource AccentTextFillColorPrimaryBrush}";
-            var summary = Named(browser, "FilterExpander").Descendants()
-                .Single(node => node.Attribute("Text")?.Value == "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}");
+            var expander = Named(browser, "FilterExpander");
+            var summary = expander.Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind ViewModel.AdvancedSummary, Mode=OneWay}");
+            foreach (var button in new[] { Named(picker, "OpenFacet"), expander })
+                Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", (string?)button.Attribute("Foreground"));
+            foreach (var child in new[] { Named(picker, "FacetSummary"), summary })
+                Assert.Null(child.Attribute("Foreground"));
             var label = Named(browser, "ActiveFilterTag").Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind FilterLabel}");
-            var selectAll = Named(dialog, "SelectAllGroup");
-            foreach (var element in new[] { Named(picker, "FacetSummary"), summary, label, selectAll })
-                Assert.Equal(accent, element.Attribute("Foreground")?.Value, element.Attribute(X + "Name")?.Value ?? element.Attribute("Text")!.Value);
-            CheckNativeFilterButton(selectAll);
-        });
-        Test("综合筛选：分组清除和清除全部的危险文字对比度，原生禁用态和高对比度保留", () =>
-        {
-            var dialog = Load(sourceRoot, "MoviePilotResourceFilterDialog.xaml");
+            Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", (string?)label.Attribute("Foreground"));
+            CheckNativeFilterButton(sourceRoot, Named(dialog, "SelectAllGroup"), false);
             foreach (var name in new[] { "ClearGroup", "ResetAdvancedFilters" })
-            {
-                var button = Named(dialog, name);
-                Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value, name);
-                var foreground = button.Attribute("Foreground")?.Value;
-                foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
-                {
-                    // WinUI 2.7.0 generic.xaml 的 SystemFillColorCritical。高对比度由系统接管，不按固定 RGB 计算。
-                    var ink = foreground == "{ThemeResource EgDangerBrush}" ? theme.Colors.Danger
-                        : ThemeColor.Parse(theme.IsDark ? "#FF99A4" : "#C42B1C");
-                    foreach (var background in new[] { theme.Colors.Surface, theme.Colors.SurfaceAlt })
-                    {
-                        var ratio = ThemeColor.Contrast(ink, background);
-                        Assert.True(ratio >= 4.5, $"{name} {theme.Id} {ink} 在 {background} 上仅 {ratio:F2}:1");
-                    }
-                }
-                Assert.Equal("{ThemeResource SystemFillColorCriticalBrush}", foreground, name);
-                CheckNativeFilterButton(button);
-            }
+                CheckNativeFilterButton(sourceRoot, Named(dialog, name), true);
         });
-        Test("资源筛选：各色板的文字与图标在原底色和实际合成的悬停色上保持可读", () =>
+        Test("资源筛选：按实际输入玻璃回退色、原生按钮合成色和选项主题检查各色板可读性", () =>
         {
-            var picker = Load(sourceRoot, "MoviePilotResourceFacetPicker.xaml");
-            var summary = Named(picker, "FacetSummary").Attribute("Foreground")?.Value;
             foreach (var theme in UiThemes.All.Prepend(UiThemes.System(false)))
             {
                 var c = theme.Colors;
-                var foreground = summary switch
+                var danger = Momoka.Shell.InputControlTheme.Brushes.Single(pair => pair.Key == "EgPanelDangerTextBrush").Pick(theme);
+                var panel = theme.IsDark ? c.Accent : c.AccentHover;
+                var control = Momoka.Shell.InputControlTheme.ControlFill(theme);
+                foreach (var background in new[] { Momoka.Shell.InputControlTheme.Glass(theme), c.Surface.Mix(control, control.A / 255d), c.SurfaceAlt })
                 {
-                    "{ThemeResource AccentTextFillColorPrimaryBrush}" => c.AccentHover,
-                    "{ThemeResource EgAccentBrush}" => c.Accent,
-                    _ => throw new InvalidOperationException($"无法计算快捷筛选文字色 {summary} 的对比度")
-                };
-                // 工具栏和分组用的是不同面色，不能把半透明强调刷当作不透明背景直接计算。
-                ThemeColor Hover(ThemeColor surface) => surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
-                foreach (var background in new[] { c.AccentSoft, Hover(c.Surface) })
-                {
-                    var ratio = ThemeColor.Contrast(foreground, background);
-                    Assert.True(ratio >= 4.5, $"{theme.Id} 快捷筛选文字 {foreground} 在 {background} 上仅 {ratio:F2}:1");
-                    Assert.True(ThemeColor.Contrast(c.Accent, background) >= 3, $"{theme.Id} 快捷筛选图标过淡");
+                    var ratio = ThemeColor.Contrast(c.AccentHover, background);
+                    Assert.True(ratio >= 4.5, $"{theme.Id} 快捷、综合和全选文字在 {background} 上仅 {ratio:F2}:1");
+                    Assert.True(ThemeColor.Contrast(c.AccentHover, background) >= 3, $"{theme.Id} 快捷筛选图标过淡");
                 }
-                Assert.True(ThemeColor.Contrast(c.AccentHover, c.SurfaceAlt) >= 4.5, $"{theme.Id} 全选文字过淡");
-                Assert.True(ThemeColor.Contrast(c.Text, Hover(c.SurfaceAlt)) >= 4.5, $"{theme.Id} 分组悬停文字过淡");
+                Assert.True(ThemeColor.Contrast(panel, c.AccentSoft) >= 4.5, $"{theme.Id} 选项和已选标签文字过淡");
+                Assert.True(ThemeColor.Contrast(c.Text, c.SurfaceHover) >= 4.5, $"{theme.Id} 悬停文字过淡");
+                foreach (var surface in new[] { c.Surface, c.SurfaceAlt })
+                {
+                    Assert.True(ThemeColor.Contrast(danger, surface) >= 4.5, $"{theme.Id} 清除或清除全部文字过淡");
+                    var selected = surface.Mix(c.AccentMuted, c.AccentMuted.A / 255d);
+                    Assert.True(ThemeColor.Contrast(c.Text, selected) >= 4.5, $"{theme.Id} 选项按下文字过淡");
+                }
                 // 原生按钮按下态，WinUI 2.7.0 generic.xaml 的 ControlFillColorTertiary 和 TextFillColorSecondary。
                 // 此处只校验固定模板配色，实际运行画刷由 ResourceFilterContrastAsync 读取。
                 var fill = ThemeColor.Parse(theme.IsDark ? "#08FFFFFF" : "#4DF9F9F9");
@@ -505,41 +529,70 @@ internal static class ResourceFilterCardTests
                     var ink = pressed.Mix(text, text.A / 255d);
                     Assert.True(ThemeColor.Contrast(ink, pressed) >= 4.5, $"{theme.Id} 全选、清除或清除全部按下文字过淡");
                 }
-                foreach (var background in new[] { c.Accent, c.AccentHover, c.AccentPressed })
-                    Assert.True(ThemeColor.Contrast(c.TextOnAccent, background) >= 4.5, $"{theme.Id} 已选项文字过淡");
             }
         });
-        Test("资源筛选卡片：Light/Dark主题槽对齐实际SDK，HighContrast交由原生", () =>
+        Test("资源筛选卡片：深浅主题继承媒体库柔光底和强调字，高对比度走系统高亮", () =>
         {
             var styles = Load(sourceRoot, "MoviePilotResourceFilterStyles.xaml");
-            var dictionaries = styles.Descendants().Where(node => node.Name.LocalName == "ResourceDictionary" && node.Attribute(X + "Key") is not null).ToArray();
-            Assert.Equal("Light,Dark,HighContrast", string.Join(',', dictionaries.Select(node => node.Attribute(X + "Key")!.Value)));
-            Assert.Equal(0, dictionaries[2].Elements().Count());
-            var light = dictionaries[0].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
-            var dark = dictionaries[1].Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value, node => node.Attribute("ResourceKey")!.Value);
-            Assert.Equal(18, light.Count);
-            Assert.Equal(light.Count, dark.Count);
-            foreach (var (key, role) in light)
-            {
-                Assert.Equal(role, dark[key]);
-                Assert.True(role.StartsWith("Eg", StringComparison.Ordinal) || role == "AccentTextFillColorPrimaryBrush");
-            }
-            Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackground"]);
-            Assert.Equal("EgAccentMutedBrush", light["ToggleButtonBackgroundPointerOver"]);
-            Assert.Equal("EgAccentSoftBrush", light["ToggleButtonBackgroundPressed"]);
-            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForeground"]);
-            Assert.Equal("EgTextBrush", light["ToggleButtonForegroundPointerOver"]);
-            Assert.Equal("AccentTextFillColorPrimaryBrush", light["ToggleButtonForegroundPressed"]);
-            Assert.Equal("EgBorderBrush", light["ToggleButtonBorderBrush"]);
-            Assert.Equal("EgAccentBrush", light["ToggleButtonBackgroundChecked"]);
-            Assert.Equal("EgAccentHoverBrush", light["ToggleButtonBackgroundCheckedPointerOver"]);
-            Assert.Equal("EgAccentPressedBrush", light["ToggleButtonBackgroundCheckedPressed"]);
-            foreach (var state in new[] { "Checked", "CheckedPointerOver", "CheckedPressed" })
-                Assert.Equal("EgTextOnAccentBrush", light["ToggleButtonForeground" + state]);
-            Assert.False(light.Keys.Any(key => key.EndsWith("Disabled", StringComparison.Ordinal)));
-            Assert.False(styles.Descendants().Any(node => node.Name.LocalName == "SolidColorBrush"));
+            Assert.False(styles.Descendants().Any(node => node.Name.LocalName is "SolidColorBrush" or "ResourceDictionary.ThemeDictionaries"));
             Assert.False(styles.Descendants().Attributes().Any(attribute => attribute.Name.LocalName == "HighContrastAdjustment"));
+            var options = Load(sourceRoot, "../Theme/OptionSelection.xaml");
+            foreach (var mode in new[] { "Light", "Dark", "HighContrast" })
+            {
+                var entries = Keyed(options, mode).Elements().ToDictionary(node => node.Attribute(X + "Key")!.Value);
+                foreach (var (part, brush, system) in new[] { ("Background", "EgAccentSoftBrush", "Highlight"),
+                    ("Foreground", "EgPanelAccentTextBrush", "HighlightText"), ("BorderBrush", "EgAccentMutedBrush", "Highlight") })
+                {
+                    var key = "ToggleButton" + part + "Checked";
+                    if (mode == "HighContrast")
+                        Assert.Equal("{ThemeResource SystemColor" + system + "Color}", (string?)entries[key].Attribute("Color"));
+                    else Assert.Equal(brush, (string?)entries[key].Attribute("ResourceKey"));
+                    foreach (var state in new[] { "PointerOver", "Pressed" }) Assert.True(entries.ContainsKey(key + state));
+                }
+            }
         });
+        Test("资源卡和其他来源使用同一套季集标签及可读的强调色小字", () =>
+        {
+            const string ink = "{ThemeResource EgPanelAccentTextBrush}";
+            var controls = Load(sourceRoot, "../Theme/DialogControls.xaml");
+            var tag = Keyed(controls, "EgPanelResourceTagStyle");
+            var text = Keyed(controls, "EgPanelResourceTagTextStyle");
+            Assert.Equal("{StaticResource EgResourceTagCornerRadius}", Setting(tag, "CornerRadius"));
+            Assert.Equal("{ThemeResource EgSurfaceAltBrush}", Setting(tag, "Background"));
+            Assert.Equal("{StaticResource EgCaptionStyle}", (string?)text.Attribute("BasedOn"));
+            Assert.Equal(ink, Setting(text, "Foreground"));
+            foreach (var view in new[] { "MoviePilotResourceBrowser.xaml", "MoviePilotMoreSourcesDialog.xaml" })
+            {
+                var xml = Load(sourceRoot, view);
+                Assert.False(xml.Descendants().Any(e => (string?)e.Attribute(X + "Key") is "SourceTag" or "ResourceTag" or "SourceTagText" or "ResourceTagText"));
+                var season = xml.Descendants().Single(e => (string?)e.Attribute("Text") == "{x:Bind SeasonEpisode}");
+                Assert.Equal("{StaticResource EgPanelResourceTagTextStyle}", (string?)season.Attribute("Style"));
+                Assert.True(season.Attribute("Foreground") is null);
+                Assert.Equal("{StaticResource EgPanelResourceTagStyle}", (string?)season.Parent!.Attribute("Style"));
+                Assert.Equal("{ThemeResource EgAccentSoftBrush}", (string?)season.Parent!.Attribute("Background"));
+            }
+            foreach (var (file, binding) in new[]
+            {
+                ("MoviePilotResourceBrowser", "FilterLabel"), ("MoviePilotResourceBrowser", "Seeders"),
+                ("MoviePilotResourceBrowser", "LabelsText"), ("MoviePilotResourceBrowser", "SizeText"),
+                ("MoviePilotReorganizeDialog", "MatchedPathText"), ("MoviePilotDownloadDialog", "ViewModel.PromotionText, Mode=OneWay"),
+                ("MoviePilotSeriesReorganizeDialog", "TargetStorage"), ("MoviePilotMediaSeasonsView", "SeasonHeaderStatus")
+            })
+            {
+                var view = Load(sourceRoot, file + ".xaml");
+                var label = view.Descendants().Single(e => (string?)e.Attribute(X + "Name") == binding
+                    || (string?)e.Attribute("Text") == "{x:Bind " + binding + "}");
+                Assert.Equal(ink, (string?)label.Attribute("Foreground"), file + "/" + binding);
+            }
+            var shared = Load(sourceRoot, "../Theme/Styles.xaml");
+            Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", Setting(Keyed(shared, "EgPanelLinkButtonStyle"), "Foreground"));
+            var seasonRow = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ViewModels/MoviePilotMediaViewModel.cs"));
+            Assert.Contains("\"已入库\" => Paint(\"AccentTextFillColorPrimaryBrush\")", seasonRow);
+
+            static string? Setting(XElement style, string property) => (string?)style.Elements().Single(node =>
+                (string?)node.Attribute("Property") == property).Attribute("Value");
+        });
+
         Test("资源快捷筛选：实测宽度决定收起，短窗留给结果的高度不被第三排挤掉", () =>
         {
             // 20 个结果中选中一条，含九组已选条件。计数比季或源宽，不能按等宽列估算。
@@ -745,17 +798,27 @@ internal static class ResourceFilterCardTests
         Test("资源卡小字在五个深色主题和系统深浅配色上达到 4.5 比 1", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
-            var style = Keyed(xml, "ResourceTagText");
-            const string accent = "{ThemeResource AccentTextFillColorPrimaryBrush}";
+            var style = Keyed(Load(sourceRoot, "../Theme/DialogControls.xaml"), "EgPanelResourceTagTextStyle");
+            const string accent = "{ThemeResource EgPanelAccentTextBrush}";
             Assert.Equal(accent, style.Elements().Single(e => e.Attribute("Property")?.Value == "Foreground").Attribute("Value")?.Value);
-            foreach (var field in new[] { "Seeders", "SizeText", "MoreLabel, Mode=OneWay" })
+            Assert.Equal("CharacterEllipsis", style.Elements().Single(e => e.Attribute("Property")?.Value == "TextTrimming").Attribute("Value")?.Value);
+            var measure = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotResourceBrowser.xaml.cs"));
+            Assert.Contains("Resources[\"EgPanelResourceTagTextStyle\"]", measure);
+            Assert.DoesNotContain("Resources[\"ResourceTagText\"]", measure);
+            foreach (var field in new[] { "Seeders", "SizeText" })
                 Assert.Equal(accent, Named(xml, "ResourceCard").Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind " + field + "}").Attribute("Foreground")?.Value);
+            var more = Named(xml, "MoreSources");
+            Assert.Equal("{StaticResource EgPanelLinkButtonStyle}", (string?)more.Attribute("Style"));
+            Assert.Null(more.Descendants().Single(node => (string?)node.Attribute("Text") == "{x:Bind MoreLabel, Mode=OneWay}").Attribute("Foreground"));
             foreach (var theme in UiThemes.All.Append(UiThemes.System(false)).Append(UiThemes.System(true)))
             {
                 var c = theme.Colors;
-                foreach (var ink in new[] { c.AccentHover, c.TextDim, c.Warning, c.Text })
+                var panel = theme.IsDark ? c.Accent : c.AccentHover;
+                var info = Momoka.Shell.InputControlTheme.Brushes.Single(pair => pair.Key == "EgPanelInfoTextBrush").Pick(theme);
+                var risk = Momoka.Shell.InputControlTheme.Brushes.Single(pair => pair.Key == "EgPanelDangerTextBrush").Pick(theme);
+                foreach (var ink in new[] { panel, c.AccentHover, c.TextDim, c.Warning, c.Text, info, risk })
                     Assert.True(ThemeColor.Contrast(ink, c.SurfaceAlt) >= 4.5, $"{theme.Id} {ink} 在规格底色上过淡");
-                Assert.True(ThemeColor.Contrast(c.AccentHover, c.AccentSoft) >= 4.5, $"{theme.Id} 季集文字过淡");
+                Assert.True(ThemeColor.Contrast(panel, c.AccentSoft) >= 4.5, $"{theme.Id} 季集文字过淡");
                 Assert.True(ThemeColor.Contrast(c.TextOnAccent, c.Warning) >= 4.5, $"{theme.Id} 优惠角标文字过淡");
             }
         });
@@ -804,6 +867,24 @@ internal static class ResourceFilterCardTests
             Assert.True(seen.SequenceEqual([("WEB-DL DV", false), ("中字", true)]));
             Assert.Equal(one, Height(94 + WrapLayout.Slack), "换行容差应与实际布局相同");
             Assert.Equal(one + 24, Height(95), "标签本身不带边距，208 能放下，209 要换行");
+        });
+        Test("资源卡按实测行高给大字标题、说明、站点与换行规格留位，固定间距不放大", () =>
+        {
+            var item = new MoviePilotResource { Title = "短片", Resolution = "4K", Labels = ["中字"], TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
+            var vm = new MoviePilotResourceBrowserViewModel();
+            vm.SetResults([Row(item)]);
+            double Height(double label, double title, double body, double caption) =>
+                MoviePilotResourceBrowserViewModel.GridRowHeight(vm.UnfilteredRows, (_, plain) => plain ? label : 100, title, body, caption);
+            var compact = Height(94, 21, 18, 16);
+            Assert.Equal(compact, Height(94, 18, 16, 14));
+            var large = Height(94, 30, 26, 23);
+            Assert.True(large > compact, "切到大字号后紧凑卡仍未增加行高");
+            Assert.Equal(large + 31, Height(95, 30, 26, 23), "23 DIP 文字、4 DIP 标签内距和 4 DIP 行距");
+            vm.SetResults([Row(item with { SeasonEpisode = "S01E01", RecognizedTitle = "识别片名", Description = "说明" })]);
+            Assert.Equal(large + 31 + 6 + 4 * 26 + 6 + 2 * 26, Height(94, 30, 26, 23));
+            vm.SetResults([Row(item with { Title = "A Very Long Release Name S01 2026 NF WEB-DL HEVC 2160p" })]);
+            Assert.Equal(large + 60, Height(94, 30, 26, 23));
+            Assert.Equal(compact + 42, Height(94, 21, 18, 16));
         });
         Test("短资源用紧凑网格，补齐详情后留足空间，筛选和排序不反复改行高", () =>
         {
@@ -868,7 +949,11 @@ internal static class ResourceFilterCardTests
             Assert.Contains("ratio < 4.5", probe);
             Assert.Contains(file, Read("src/Momoka.Shell/Probes.Exclude.props"));
             Assert.Contains("ResourceFilterContrastAsync", Read("src/Momoka.Shell/ShellNavigationProbe.cs"));
-            Assert.Contains("SystemFillColorCriticalBrush", Read("docs/前端一致性.md"));
+            Assert.Contains("EgPanelDangerTextBrush", Read("docs/前端一致性.md"));
+            Assert.Contains("AcrylicBrush acrylic => acrylic.FallbackColor", probe);
+            Assert.Contains("background=acrylic-fallback", probe);
+            Assert.Contains("glass.TintColor == glass.FallbackColor", probe);
+            Assert.DoesNotContain("(SolidColorBrush)brush", probe);
             var guide = Read("docs/开发与验证.md");
             foreach (var marker in new[] { "search-contrast.txt", "search-contrast-", "PointerOver", "Pressed" })
             {
@@ -919,12 +1004,14 @@ internal static class ResourceFilterCardTests
                 Assert.Contains(text, guide);
             var styles = Read("docs/前端一致性.md");
             Assert.Contains("MoviePilotResourceBrowser", styles);
+            Assert.Contains("重测规格字宽与各级行高", styles);
             Assert.Contains("AccentTextFillColorPrimaryBrush", styles);
             Assert.Contains("焦点回到综合筛选", styles);
             var runner = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
             Assert.Contains("? ShellProbeSections.MoviePilotResources : ShellProbeSections.Search", runner);
             var evidence = Read("docs/开发与验证.md");
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.SearchCards.cs");
+            Assert.Contains("search-release-type-", probe);
             foreach (var file in new[] { "search-release-", "search-stress-", "search-grid-frame-", "search-filters-", "search-filters-frame-", "search-filters.txt", "search-exact.txt" })
             {
                 Assert.Contains(file, evidence);
@@ -982,12 +1069,22 @@ internal static class ResourceFilterCardTests
     }
 
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static void CheckNativeFilterButton(XElement button)
+    private static void CheckNativeFilterButton(string sourceRoot, XElement button, bool danger)
     {
-        Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", button.Attribute("Style")?.Value);
-        Assert.False(button.Descendants().Any(node => node.Name.LocalName == "Button.Resources"),
-            "全选、清除和清除全部使用原生按钮状态，避免局部别名在按下时解析为无效画笔");
-        Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value);
+        var name = danger ? "EgPanelDangerLinkStyle" : "EgPanelLinkButtonStyle";
+        Assert.Equal("{StaticResource " + name + "}", (string?)button.Attribute("Style"));
+        Assert.Null(button.Attribute("Background"));
+        Assert.Null(button.Attribute("Foreground"));
+        Assert.False(button.Descendants().Any(node => node.Name.LocalName == "Button.Resources"), "分组按钮必须保留原生状态");
+        var styles = Load(sourceRoot, "../Theme/Styles.xaml");
+        var link = Keyed(styles, "EgPanelLinkButtonStyle");
+        var action = Keyed(styles, name);
+        if (danger) Assert.Equal("{StaticResource EgPanelLinkButtonStyle}", (string?)action.Attribute("BasedOn"));
+        Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)link.Attribute("BasedOn"));
+        Assert.Equal("{StaticResource DefaultButtonStyle}", (string?)Keyed(styles, "EgDialogSecondaryButtonStyle").Attribute("BasedOn"));
+        Assert.Equal("Transparent", (string?)link.Elements().Single(e => (string?)e.Attribute("Property") == "Background").Attribute("Value"));
+        var ink = danger ? "EgPanelDangerTextBrush" : "AccentTextFillColorPrimaryBrush";
+        Assert.Equal("{ThemeResource " + ink + "}", (string?)action.Elements().Single(e => (string?)e.Attribute("Property") == "Foreground").Attribute("Value"));
     }
 
     private static XDocument Load(string sourceRoot, string file) => XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views", file));

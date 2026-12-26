@@ -7,16 +7,10 @@
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}">
     <ContentDialog.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="HighContrast" />
-            </ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">536</x:Double>
-            <Style x:Key="DownloadPickerStyle" TargetType="ComboBox" BasedOn="{StaticResource EgComboBoxStyle}">
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
-                <Setter Property="BorderThickness" Value="0,0,0,1" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-                <Setter Property="Background" Value="Transparent" />
-            </Style>
         </ResourceDictionary>
     </ContentDialog.Resources>
     <ContentDialog.Title>
@@ -37,7 +31,7 @@
                         Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
                 </StackPanel>
             </StackPanel>
-            <Button x:Uid="MoviePilotDownloadDialog_DismissDownload" x:Name="DismissDownload" Grid.Column="2" Click="OnDismiss" Style="{StaticResource EgIconButtonStyle}"
+            <Button x:Uid="MoviePilotDownloadDialog_DismissDownload" x:Name="DismissDownload" Grid.Column="2" Click="OnDismiss" Style="{StaticResource EgPanelCloseButtonStyle}"
                 AutomationProperties.Name="取消下载" ToolTipService.ToolTip="取消下载">
                 <FontIcon Glyph="&#xE8BB;" FontSize="{StaticResource EgSubheadFontSize}" />
             </Button>
@@ -74,7 +68,7 @@
                     <Border Padding="10,4" CornerRadius="{ThemeResource ControlCornerRadius}" Background="{ThemeResource EgAccentSoftBrush}"
                         Visibility="{x:Bind ViewModel.PromotionVisibility, Mode=OneWay}">
                         <TextBlock Text="{x:Bind ViewModel.PromotionText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                            Foreground="{ThemeResource EgAccentBrush}" />
+                            Foreground="{ThemeResource EgPanelAccentTextBrush}" />
                     </Border>
                 </StackPanel>
             </Grid>
@@ -85,34 +79,33 @@
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
             <Button x:Uid="MoviePilotDownloadDialog_RefreshDownloadChoices" x:Name="RefreshDownloadChoices" Content="刷新选项" Command="{x:Bind ViewModel.RefreshCommand}"
-                Visibility="{x:Bind ViewModel.RefreshVisibility, Mode=OneWay}" />
+                Visibility="{x:Bind ViewModel.RefreshVisibility, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <Grid x:Name="DestinationGrid" ColumnSpacing="20" RowSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadClient" x:Name="DownloadClient" Header="下载器" Style="{StaticResource DownloadPickerStyle}"
+                <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadClient" x:Name="DownloadClient" Header="下载器"
                     ItemsSource="{x:Bind ViewModel.Downloaders, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.Downloader, Mode=TwoWay}"
                     IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-                <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadPath" x:Name="DownloadPath" Grid.Column="1" Header="保存目录" Style="{StaticResource DownloadPickerStyle}" IsEditable="True"
+                <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadPath" x:Name="DownloadPath" Grid.Column="1" Header="保存目录" IsEditable="True"
                     PlaceholderText="自动" ToolTipService.ToolTip="选择或输入下载器上的路径；留空自动选择"
                     ItemsSource="{x:Bind ViewModel.Paths, Mode=OneWay}" Text="{x:Bind ViewModel.SavePath, Mode=TwoWay}"
                     IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
             </Grid>
             <Button x:Name="ToggleDownloadAdvanced" Command="{x:Bind ViewModel.ToggleAdvancedCommand}"
-                Background="Transparent" BorderThickness="0" Padding="8,4" Foreground="{ThemeResource EgAccentBrush}"
-                IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" Style="{StaticResource EgPanelLinkButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="{x:Bind ViewModel.AdvancedGlyph, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}" />
-                    <TextBlock Text="{x:Bind ViewModel.AdvancedLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.AdvancedLabel, Mode=OneWay}" FontSize="{StaticResource EgCaptionFontSize}" />
                 </StackPanel>
             </Button>
             <StackPanel x:Name="DownloadAdvanced" Spacing="16" Visibility="{x:Bind ViewModel.AdvancedVisibility, Mode=OneWay}">
                 <Grid x:Name="IdentityGrid" ColumnSpacing="20" RowSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadMediaType" x:Name="DownloadMediaType" Header="类型" Style="{StaticResource DownloadPickerStyle}"
+                    <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadMediaType" x:Name="DownloadMediaType" Header="类型"
                         PlaceholderText="自动识别" ItemsSource="{x:Bind ViewModel.Types, Mode=OneWay}"
                         SelectedItem="{x:Bind ViewModel.MediaType, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-                    <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadMediaSource" x:Name="DownloadMediaSource" Grid.Column="1" Header="数据源" Style="{StaticResource DownloadPickerStyle}"
+                    <ComboBox x:Uid="MoviePilotDownloadDialog_DownloadMediaSource" x:Name="DownloadMediaSource" Grid.Column="1" Header="数据源"
                         PlaceholderText="选择数据源" ItemsSource="{x:Bind ViewModel.Sources, Mode=OneWay}" DisplayMemberPath="Name"
                         SelectedItem="{x:Bind ViewModel.Source, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
                 </Grid>
@@ -120,31 +113,31 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <TextBox x:Uid="MoviePilotDownloadDialog_DownloadMediaId" x:Name="DownloadMediaId" Header="{x:Bind ViewModel.MediaIdLabel, Mode=OneWay}" PlaceholderText="输入编号"
                         Text="{x:Bind ViewModel.MediaId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-                    <Button x:Uid="MoviePilotDownloadDialog_ResolveDownloadMedia" x:Name="ResolveDownloadMedia" Grid.Column="1" Content="核对" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.ResolveCommand}" />
+                    <Button x:Uid="MoviePilotDownloadDialog_ResolveDownloadMedia" x:Name="ResolveDownloadMedia" Grid.Column="1" Content="核对" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.ResolveCommand}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                     <Button x:Uid="MoviePilotDownloadDialog_SearchDownloadMedia" x:Name="SearchDownloadMedia" Grid.Column="2" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.ToggleSearchCommand}"
                         AutomationProperties.Name="按片名查找媒体编号" ToolTipService.ToolTip="按片名查找"
-                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}"><FontIcon Glyph="&#xE721;" /></Button>
+                        IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" Style="{StaticResource EgPanelIconButtonStyle}"><FontIcon Glyph="&#xE721;" /></Button>
                 </Grid>
                 <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IdentityVisibility, Mode=OneWay}">
                     <TextBlock x:Name="DownloadIdentityStatus" Text="{x:Bind ViewModel.IdentityStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-                    <Button x:Uid="MoviePilotDownloadDialog_ResetDownloadIdentity" x:Name="ResetDownloadIdentity" Content="恢复原识别" Command="{x:Bind ViewModel.ResetIdentityCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+                    <Button x:Uid="MoviePilotDownloadDialog_ResetDownloadIdentity" x:Name="ResetDownloadIdentity" Content="恢复原识别" Command="{x:Bind ViewModel.ResetIdentityCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                 </StackPanel>
                 <StackPanel x:Name="DownloadMediaSearch" Spacing="8" Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <TextBox x:Uid="MoviePilotDownloadDialog_DownloadSearchText" x:Name="DownloadSearchText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="按片名查找" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        <TextBox x:Uid="MoviePilotDownloadDialog_DownloadSearchText" x:Name="DownloadSearchText" Header="按片名查找" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-                        <Button x:Uid="MoviePilotDownloadDialog_SubmitDownloadSearch" x:Name="SubmitDownloadSearch" Grid.Column="1" Content="搜索" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.SearchCommand}" />
+                        <Button x:Uid="MoviePilotDownloadDialog_SubmitDownloadSearch" x:Name="SubmitDownloadSearch" Grid.Column="1" Content="搜索" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.SearchCommand}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
                     </Grid>
                     <TextBlock Text="{x:Bind ViewModel.SearchStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                     <ListView x:Name="DownloadMediaMatches" ItemsSource="{x:Bind ViewModel.Matches, Mode=OneWay}" MaxHeight="160"
                         Padding="{StaticResource EgScrollBarLane}"
-                        SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnMediaSelected" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                        SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnMediaSelected" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="moviepilot:MoviePilotMedia">
                                 <StackPanel Spacing="4" Padding="0,4">
-                                    <TextBlock Text="{x:Bind Display}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{x:Bind Confirmation}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Display}" Style="{StaticResource EgPanelListTitleStyle}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Confirmation}" Style="{StaticResource EgPanelListCaptionStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>

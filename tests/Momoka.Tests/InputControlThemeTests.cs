@@ -93,10 +93,104 @@ internal static class InputControlThemeTests
         Test("输入主题：真实角色表无重复或遗漏", () =>
         {
             var expected = TextBackgroundKeys.Concat(ComboBackgroundKeys).Concat(StrongBorderKeys)
-                .Concat(BorderKeys).Append("EgInputGlassBrush").Order().ToArray();
+                .Concat(BorderKeys).Append("EgInputGlassBrush").Append("EgPanelSelectionBrush")
+                .Append("EgPanelInfoTextBrush").Append("EgPanelDangerTextBrush").Append("EgPanelDangerActionTextBrush").Order().ToArray();
             var actual = InputControlTheme.Brushes.Select(entry => entry.Key).Order().ToArray();
             Assert.Equal(string.Join('|', expected), string.Join('|', actual));
             Assert.Equal(actual.Length, actual.Distinct(StringComparer.Ordinal).Count());
+        });
+        Test("资源标签在所有色板下保持可读，同色相已经够清楚时不改色", () =>
+        {
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+            {
+                var colors = theme.Colors;
+                foreach (var (key, original) in new[] { ("EgPanelInfoTextBrush", colors.Info), ("EgPanelDangerTextBrush", colors.Danger) })
+                {
+                    var ink = Pick(key, theme);
+                    Assert.True(ThemeColor.Contrast(ink, colors.SurfaceAlt) >= 4.5, theme.Id + key);
+                    if (ThemeColor.Contrast(original, colors.SurfaceAlt) >= 4.5) Assert.Equal(original, ink);
+                    else Assert.True(Enumerable.Range(1, 99).Any(step => ink == original.Mix(
+                        theme.IsDark ? ThemeColor.Rgb(255, 255, 255) : ThemeColor.Rgb(0, 0, 0), step / 100d)));
+                }
+                Assert.True(ThemeColor.Contrast(colors.Warning, colors.SurfaceAlt) >= 4.5);
+                Assert.True(ThemeColor.Contrast(theme.IsDark ? colors.Accent : colors.AccentHover, colors.SurfaceAlt) >= 4.5);
+            }
+            var high = Palette().Descendants(Xaml + "ResourceDictionary").Single(d => (string?)d.Attribute(X + "Key") == "HighContrast");
+            foreach (var key in new[] { "EgPanelInfoTextBrush", "EgPanelDangerTextBrush" })
+            {
+                Assert.Equal("{ThemeResource SystemColorWindowTextColor}", (string?)Resource(high, key).Attribute("Color"));
+                foreach (var dictionary in Dictionaries())
+                {
+                    var theme = (string?)dictionary.Attribute(X + "Key") == "Dark" ? UiThemes.Default : UiThemes.System(false);
+                    Assert.Equal(Pick(key, theme).ToHex(), InitialBrushColor(dictionary, key));
+                }
+            }
+        });
+        Test("危险按钮按实际按钮底与确认卡合成色选择红字，不改变图标或系统交互色", () =>
+        {
+            const string action = "EgPanelDangerActionTextBrush";
+            var white = ThemeColor.Rgb(255, 255, 255);
+            var black = ThemeColor.Rgb(0, 0, 0);
+            var original = UiThemes.Default;
+            // 文件确认的普通底和字幕确认的亚克力回退底不同。只按标签底面修过的红字仍不够清楚。
+            var fallback = original.Colors.SurfaceAlt.Mix(white, 15 / 255d);
+            Assert.True(ThemeColor.Contrast(original.Colors.Danger, original.Colors.Surface.Mix(white, 15 / 255d)) < 4.5);
+            Assert.True(ThemeColor.Contrast(Pick("EgPanelDangerTextBrush", original), fallback) < 4.5);
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+            {
+                var colors = theme.Colors;
+                var opacity = (theme.IsDark ? 15 : 179) / 255d;
+                var surfaces = new[] { colors.Surface.Mix(white, opacity), colors.SurfaceAlt.Mix(white, opacity) };
+                var first = Enumerable.Range(0, 101).Select(i => colors.Danger.Mix(theme.IsDark ? white : black, i / 100d))
+                    .First(c => surfaces.All(bg => ThemeColor.Contrast(c, bg) >= 4.5));
+                Assert.Equal(first, Pick(action, theme), theme.Id);
+                if (!theme.IsDark) Assert.Equal(colors.Danger, first);
+            }
+            foreach (var dictionary in Dictionaries())
+            {
+                var theme = (string?)dictionary.Attribute(X + "Key") == "Dark" ? original : UiThemes.System(false);
+                Assert.Equal(Pick(action, theme).ToHex(), InitialBrushColor(dictionary, action));
+            }
+            var high = Palette().Descendants(Xaml + "ResourceDictionary").Single(d => (string?)d.Attribute(X + "Key") == "HighContrast");
+            Assert.Equal("{ThemeResource SystemColorButtonTextColor}", (string?)Resource(high, action).Attribute("Color"));
+            var host = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "ThemeHost.cs"));
+            Assert.Contains("InputControlTheme.ControlFill(theme)", host);
+        });
+        Test("弹窗选区保留主题色相，路径文字和整段选区均可辨，系统高对比度保留原生选择色", () =>
+        {
+            const string key = "EgPanelSelectionBrush";
+            var white = ThemeColor.Rgb(255, 255, 255);
+            var lightInk = ThemeColor.Parse("#E9F1E9"); // 浅色可编辑下拉框实屏的选中字形。
+            Assert.True(ThemeColor.Contrast(white, UiThemes.Default.Colors.Accent) < 2);
+            Assert.True(ThemeColor.Contrast(lightInk, UiThemes.System(false).Colors.Accent) < 4.5);
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(false)))
+            {
+                var selection = Pick(key, theme);
+                Assert.True(ThemeColor.Contrast(theme.IsDark ? white : lightInk, selection) >= 4.5, theme.Id + " 选中文字");
+                Assert.True(ThemeColor.Contrast(theme.Colors.Window, selection) >= 3, theme.Id + " 选区边界");
+                Assert.True(Enumerable.Range(0, 101).Any(i => selection == theme.Colors.Accent.Mix(ThemeColor.Rgb(0, 0, 0), i / 100d)));
+            }
+            var themes = Read("src/Momoka.Shell/Theme/DialogControls.xaml").Root!.Element(Xaml + "ResourceDictionary.ThemeDictionaries")!;
+            const string sdk = "TextControlSelectionHighlightColor";
+            foreach (var dictionary in Dictionaries())
+            {
+                var mode = (string)dictionary.Attribute(X + "Key")!;
+                var theme = mode == "Dark" ? UiThemes.Default : UiThemes.System(false);
+                Assert.Equal(theme.Colors.Accent.ToHex(), Resource(dictionary, "EgAccentColor").Value);
+                Assert.Equal(Pick(key, theme).ToHex(), (string?)Resource(dictionary, key).Attribute("Color"));
+                AssertAlias(Resource(themes, mode), sdk, key);
+            }
+            Assert.False(Resource(themes, "HighContrast").Elements().Any(e => (string?)e.Attribute(X + "Key") == sdk));
+        });
+        Test("动态重涂的系统强调色必须是可写 Color，别名会在首次切换主题时拒绝写入", () =>
+        {
+            foreach (var dictionary in Dictionaries())
+            {
+                var accent = Resource(dictionary, "SystemAccentColor");
+                Assert.Equal(Resource(dictionary, "EgAccentColor").Value, accent.Value);
+                foreach (var suffix in new[] { "", "Light1", "Light2", "Light3", "Dark1", "Dark2", "Dark3" })
+                    Assert.Equal(Xaml + "Color", Resource(dictionary, "SystemAccentColor" + suffix).Name);
+            }
         });
         Test("输入主题：文本输入沿用侧边栏底色，选择框使用输入玻璃", () =>
         {
@@ -233,7 +327,7 @@ internal static class InputControlThemeTests
             {
                 var dictionary = Dictionaries().Single(element => (string?)element.Attribute(X + "Key") == theme);
                 foreach (var (key, dark, light) in expected)
-                    Assert.Equal(theme == "Dark" ? dark : light, (string?)Resource(dictionary, key).Attribute("Color"),
+                    Assert.Equal(theme == "Dark" ? dark : light, InitialBrushColor(dictionary, key),
                         $"{theme}/{key}");
             }
             var host = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "ThemeHost.cs"));
@@ -445,13 +539,20 @@ internal static class InputControlThemeTests
                 "{StaticResource DefaultComboBoxItemStyle}", CompactRadius);
 
             var library = Read("src/Momoka.Shell/Views/LibrarySettingsPanel.xaml");
-            Assert.Equal("{StaticResource EgCardCornerRadius}",
-                (string?)Named(library, "LibraryDialogSurface").Attribute("CornerRadius"));
+            var surface = Named(library, "LibraryDialogSurface");
+            Assert.True(surface.Attribute("CornerRadius") is null);
+            Assert.Equal("{StaticResource EgLibraryPanelSurfaceStyle}", (string?)surface.Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelSurfaceStyle}", (string?)Resource(styles.Root!, "EgLibraryPanelSurfaceStyle").Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)Resource(styles.Root!, "EgPanelSurfaceStyle")
+                .Elements(Xaml + "Setter").Single(e => (string?)e.Attribute("Property") == "CornerRadius").Attribute("Value"));
+            Assert.Equal("{StaticResource EgSelectionItemStyle}", (string?)Resource(styles.Root!, "EgPanelComboBoxStyle")
+                .Elements(Xaml + "Setter").Single(e => (string?)e.Attribute("Property") == "ItemContainerStyle").Attribute("Value"));
             foreach (var name in new[] { "ViewCombo", "SizeCombo" })
             {
                 var combo = Named(library, name);
                 Assert.True(combo.Attribute("CornerRadius") is null, name + " 继承全局输入圆角");
-                Assert.Equal("{StaticResource EgSelectionItemStyle}", (string?)combo.Attribute("ItemContainerStyle"));
+                Assert.Equal("{StaticResource EgPanelComboBoxStyle}", (string?)combo.Attribute("Style"));
+                Assert.True(combo.Attribute("ItemContainerStyle") is null);
             }
         });
         Test("设置圆角：主页栏目中的媒体库展开行复用输入圆角", () =>
@@ -503,7 +604,8 @@ internal static class InputControlThemeTests
             {
                 var picker = Read("src/Momoka.Shell/Views/" + page);
                 var button = Named(picker, name);
-                Assert.Equal(SearchRadius, (string?)button.Attribute("CornerRadius"), page + "/" + name);
+                Assert.True(button.Attribute("CornerRadius") is null);
+                Assert.True(StyleHasSharedRadius((string?)button.Attribute("Style") ?? "", picker, shared, []), page + "/" + name);
             }
         });
         Test("全站输入圆角：拒绝漏接数字框、登录旧值和显式下拉恢复平台样式", () =>
@@ -516,12 +618,10 @@ internal static class InputControlThemeTests
             Named(login, "ServerBox").SetAttributeValue("CornerRadius", "8");
             Assert.Throws<AssertionException>(() => AssertProductInputRadii("SignInPage.xaml", login, shared));
             var editor = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml");
-            Resource(editor.Root!.Element(Xaml + "UserControl.Resources")!, "EditorPicker")
-                .SetAttributeValue("BasedOn", "{StaticResource DefaultComboBoxStyle}");
+            Named(editor, "QualityInput").SetAttributeValue("Style", "{StaticResource DefaultComboBoxStyle}");
             Assert.Throws<AssertionException>(() => AssertProductInputRadii("MoviePilotSubscriptionEditor.xaml", editor, shared));
             var download = Read("src/Momoka.Shell/Views/MoviePilotDownloadDialog.xaml");
-            download.Descendants(Xaml + "Setter").Single(setter =>
-                (string?)setter.Attribute("Property") == "CornerRadius").SetAttributeValue("Value", "0");
+            download.Descendants(Xaml + "ComboBox").First().SetAttributeValue("CornerRadius", "0");
             Assert.Throws<AssertionException>(() => AssertProductInputRadii("MoviePilotDownloadDialog.xaml", download, shared));
             var localImplicit = new XDocument(new XElement(Xaml + "Page",
                 new XElement(Xaml + "Page.Resources", new XElement(Xaml + "Style",
@@ -534,7 +634,7 @@ internal static class InputControlThemeTests
             var picker = Named(editor, "FilterGroupsInput");
             var panel = Named(editor, "FilterGroupsPanel");
             Assert.Equal(Xaml + "ToggleButton", picker.Name);
-            Assert.Equal("{StaticResource EditorSitePicker}", (string?)picker.Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelTogglePickerStyle}", (string?)picker.Attribute("Style"));
             Assert.Equal("{x:Bind ViewModel.FilterGroupsExpanded, Mode=TwoWay}", (string?)picker.Attribute("IsChecked"));
             Assert.Equal("{x:Bind ViewModel.FilterSummary, Mode=OneWay}",
                 (string?)picker.Descendants(Xaml + "TextBlock").Single().Attribute("Text"));
@@ -551,8 +651,10 @@ internal static class InputControlThemeTests
             var editor = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml");
             var panel = Named(editor, "FilterGroupsPanel");
             var sitesPanel = Named(editor, "SubscriptionSitesPanel");
+            Assert.Equal("{StaticResource EgPanelOptionsSurfaceStyle}", (string?)sitesPanel.Attribute("Style"));
+            Assert.Equal((string?)sitesPanel.Attribute("Style"), (string?)panel.Attribute("Style"));
             foreach (var property in new[] { "Margin", "Background", "BorderBrush", "BorderThickness", "CornerRadius" })
-                Assert.Equal((string?)sitesPanel.Attribute(property), (string?)panel.Attribute(property), property);
+                Assert.True(sitesPanel.Attribute(property) is null && panel.Attribute(property) is null, property);
 
             var list = panel.Descendants(Xaml + "ScrollViewer").Single();
             Assert.Equal("260", (string?)list.Attribute("MaxHeight"));
@@ -630,27 +732,28 @@ internal static class InputControlThemeTests
             // 2026-11-20 用户先拿参考图要「54 高、缺口标签、地球图标」；实屏后改口「不能改成跟下面
             // 搜索周期一样的吗」，并确认列表仍就地展开。于是壳换回 ComboBox 那档，展开行为不变。
             var editor = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml");
-            var resources = editor.Root!.Element(Xaml + "UserControl.Resources")!;
+            var resources = editor.Root!.Element(Xaml + "UserControl.Resources")!.Element(Xaml + "ResourceDictionary")!;
 
-            var fieldStyle = Resource(resources, "EditorSitePicker");
+            var shared = Read(StylesFile).Root!;
+            var fieldStyle = Resource(shared, "EgPanelTogglePickerStyle");
             Assert.Equal("ToggleButton", (string?)fieldStyle.Attribute("TargetType"));
             Assert.Equal("{StaticResource DefaultToggleButtonStyle}", (string?)fieldStyle.Attribute("BasedOn"));
             var fieldSetters = fieldStyle.Elements(Xaml + "Setter").ToDictionary(
                 setter => (string)setter.Attribute("Property")!, setter => (string?)setter.Attribute("Value"));
             // 与搜索周期的 ComboBox 同一档：32 高、10 圆角（EgSearchCornerRadius）、1 像素边、
             // 12,5,0,7 内边距、组合框的底与描边。
-            Assert.Equal("32", fieldSetters["MinHeight"], "订阅站点字段没有跟搜索周期一样高");
+            Assert.Equal("{StaticResource EgPickerRowHeight}", fieldSetters["MinHeight"], "订阅站点字段没有跟搜索周期一样高");
             Assert.Equal("{StaticResource EgSearchCornerRadius}", fieldSetters["CornerRadius"]);
-            Assert.Equal("1", fieldSetters["BorderThickness"]);
+            Assert.Equal("{StaticResource EgCardBorderThickness}", fieldSetters["BorderThickness"]);
             Assert.Equal("12,5,0,7", fieldSetters["Padding"]);
-            Assert.Equal("{ThemeResource ComboBoxBackground}", fieldSetters["Background"]);
-            Assert.Equal("{ThemeResource ComboBoxBorderBrush}", fieldSetters["BorderBrush"]);
+            Assert.Equal("{ThemeResource EgInputGlassBrush}", fieldSetters["Background"]);
+            Assert.Equal("{ThemeResource EgBorderBrush}", fieldSetters["BorderBrush"]);
             Assert.Equal("Stretch", fieldSetters["HorizontalAlignment"]);
             Assert.Equal("Stretch", fieldSetters["HorizontalContentAlignment"]);
 
             var field = Named(editor, "SubscriptionSitesInput");
             Assert.Equal(Xaml + "ToggleButton", field.Name);
-            Assert.Equal("{StaticResource EditorSitePicker}", (string?)field.Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelTogglePickerStyle}", (string?)field.Attribute("Style"));
             Assert.Equal("{x:Bind ViewModel.SitesExpanded, Mode=TwoWay}", (string?)field.Attribute("IsChecked"));
             Assert.Equal("订阅站点", (string?)field.Attribute("AutomationProperties.Name"));
             // 字段里：已选摘要 + 会翻面的箭头，地球图标跟缺口标签一起退役。
@@ -664,7 +767,14 @@ internal static class InputControlThemeTests
             Assert.Equal("38", (string?)field.Descendants(Xaml + "ColumnDefinition").Last().Attribute("Width"),
                 "箭头列不是 ComboBox 那档 38");
             Assert.Equal("0,0,14,0", (string?)chevron.Attribute("Margin"));
-            Assert.Equal("{ThemeResource ComboBoxDropDownGlyphForeground}", (string?)chevron.Attribute("Foreground"));
+            foreach (var picker in new[] { field, Named(editor, "FilterGroupsInput") })
+            {
+                var summary = picker.Descendants(Xaml + "TextBlock").Single();
+                var icon = picker.Descendants(Xaml + "FontIcon").Single();
+                Assert.Equal("{StaticResource EgBodyFontSize}", (string?)summary.Attribute("FontSize"));
+                Assert.True(summary.Attribute("Foreground") is null && summary.Attribute("Style") is null
+                    && icon.Attribute("Foreground") is null, "摘要和箭头须随选中、禁用和高对比度状态继承实际前景色");
+            }
             var rotation = chevron.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "SiteChevronRotation");
             Assert.Equal("6", (string?)rotation.Attribute("CenterX"));
             Assert.Equal("6", (string?)rotation.Attribute("CenterY"));
@@ -673,13 +783,13 @@ internal static class InputControlThemeTests
                 && code.Contains("rotation.Angle = expanded ? 180 : 0", StringComparison.Ordinal),
                 "展开时箭头没有翻上去");
 
-            // 标签回到框上方，与「质量」「搜索周期」同级：正文样式、4 的间距，不再有缺口垫片。
+            // 标签回到框上方，与「质量」「搜索周期」同级：复用字段标签的字色和留白。
             var siteFields = Named(editor, "SiteFields");
             Assert.True(siteFields.Attribute("Margin") is null, "订阅站点还在自己加字段组上边距");
             var label = Named(editor, "SubscriptionSitesLabel");
             Assert.Equal("订阅站点", (string?)label.Attribute("Text"));
-            Assert.Equal("{StaticResource EgBodyStyle}", (string?)label.Attribute("Style"));
-            Assert.Equal("0,0,0,4", (string?)label.Attribute("Margin"));
+            Assert.Equal("{StaticResource EgPanelFieldLabelStyle}", (string?)label.Attribute("Style"));
+            Assert.True(label.Attribute("Margin") is null);
             Assert.False(editor.Descendants(Xaml + "Border").Any(border =>
                     (string?)border.Attribute(X + "Name") == "SubscriptionSitesLabelPlate"),
                 "缺口标签的垫片又回来了");
@@ -688,9 +798,12 @@ internal static class InputControlThemeTests
             var panel = Named(editor, "SubscriptionSitesPanel");
             Assert.Equal(Xaml + "Border", panel.Name);
             Assert.Equal("{x:Bind ViewModel.SitesPanelVisibility, Mode=OneWay}", (string?)panel.Attribute("Visibility"));
-            Assert.Equal("{StaticResource EgSearchCornerRadius}", (string?)panel.Attribute("CornerRadius"));
-            Assert.Equal("0,2,0,0", (string?)panel.Attribute("Margin"));
-            Assert.Equal("0,4", (string?)panel.Attribute("Padding"));
+            var surface = Resource(shared, "EgPanelOptionsSurfaceStyle").Elements(Xaml + "Setter")
+                .ToDictionary(setter => (string)setter.Attribute("Property")!, setter => (string?)setter.Attribute("Value"));
+            Assert.Equal("{StaticResource EgSearchCornerRadius}", surface["CornerRadius"]);
+            Assert.Equal("{StaticResource EgCardBorderThickness}", surface["BorderThickness"]);
+            Assert.Equal("0,2,0,0", surface["Margin"]);
+            Assert.Equal("0,4", surface["Padding"]);
             var options = panel.Descendants(Xaml + "ItemsControl").Single();
             Assert.Equal("{x:Bind ViewModel.Sites, Mode=OneWay}", (string?)options.Attribute("ItemsSource"));
             Assert.Equal("{StaticResource EditorSiteOptionTemplate}", (string?)options.Attribute("ItemTemplate"));
@@ -702,18 +815,21 @@ internal static class InputControlThemeTests
                 "MoviePilotSubscriptionEditor.xaml.cs")).Contains("OnClearSites", StringComparison.Ordinal),
                 "订阅站点还留着清空站点的处理器");
 
-            var optionStyle = Resource(resources, "EditorSiteOption");
+            var optionStyle = Resource(shared, "EgPanelOptionStyle");
+            var filterOptions = Resource(Read("src/Momoka.Shell/Views/FilterPanel.xaml").Root!
+                .Element(Xaml + "UserControl.Resources")!.Element(Xaml + "ResourceDictionary")!, "EgFilterOptionStyle");
+            Assert.Equal("{StaticResource EgPanelOptionStyle}", (string?)filterOptions.Attribute("BasedOn"));
             var optionSetters = optionStyle.Elements(Xaml + "Setter").ToDictionary(
                 setter => (string)setter.Attribute("Property")!, setter => (string?)setter.Attribute("Value"));
             // 用户一句「展开的选项太大了」：从 48 高／24 内缩／16 号改成组合框下拉那一档。
-            Assert.Equal("32", optionSetters["MinHeight"], "站点行没有跟组合框下拉一样高");
+            Assert.Equal("{StaticResource EgPickerRowHeight}", optionSetters["MinHeight"], "站点行没有跟组合框下拉一样高");
             Assert.Equal("0,1", optionSetters["Margin"]);
             Assert.Equal("11,5,11,5", optionSetters["Padding"]);
             var optionTemplate = Resource(resources, "EditorSiteOptionTemplate");
             Assert.Equal("{StaticResource EgBodyStyle}",
                 (string?)optionTemplate.Descendants(Xaml + "TextBlock").Single().Attribute("Style"),
                 "站点行的文字没有回到 14 号正文");
-            Assert.Equal("{StaticResource EditorSiteOption}",
+            Assert.Equal("{StaticResource EgPanelOptionStyle}",
                 (string?)optionTemplate.Descendants(Xaml + "CheckBox").Single().Attribute("Style"));
         });
         Test("搜索输入圆角：所有产品 AutoSuggestBox 继承共享样式，无局部旧值或遮蔽", () =>
@@ -728,7 +844,12 @@ internal static class InputControlThemeTests
                 }
                 foreach (var style in document.Descendants(Xaml + "Style").Where(element =>
                     (string?)element.Attribute("TargetType") == "AutoSuggestBox"))
-                    Assert.Equal("src/Momoka.Shell/Theme/Styles.xaml", path);
+                {
+                    Assert.True(path is "src/Momoka.Shell/Theme/Styles.xaml" or "src/Momoka.Shell/Theme/DialogControls.xaml", path);
+                    Assert.Equal("{StaticResource DefaultAutoSuggestBoxStyle}", (string?)style.Attribute("BasedOn"));
+                    Assert.Equal(SearchRadius, (string?)style.Elements(Xaml + "Setter").Single(e =>
+                        (string?)e.Attribute("Property") == "CornerRadius").Attribute("Value"));
+                }
                 foreach (var radius in document.Descendants().Where(element =>
                     (string?)element.Attribute(X + "Key") == SearchRadiusKey))
                     Assert.True(path == "src/Momoka.Shell/Theme/Styles.xaml" && radius.Parent == document.Root,
@@ -748,7 +869,17 @@ internal static class InputControlThemeTests
             {
                 var search = Named(Read("src/Momoka.Shell/Views/" + page), name);
                 Assert.Equal(Xaml + "TextBox", search.Name);
-                Assert.Equal(SearchRadius, (string?)search.Attribute("CornerRadius"), page + "/" + name);
+                if (search.Attribute("CornerRadius") is not null)
+                    Assert.Equal(SearchRadius, (string?)search.Attribute("CornerRadius"), page + "/" + name);
+                else
+                {
+                    Assert.True(search.Document!.Descendants(Xaml + "ResourceDictionary").Any(e =>
+                        (string?)e.Attribute("Source") == "ms-appx:///Theme/DialogControls.xaml"), page + "/" + name);
+                    var controls = Read("src/Momoka.Shell/Theme/DialogControls.xaml");
+                    var style = ImplicitStyle(controls, "TextBox");
+                    Assert.True(StyleHasSharedRadius((string?)style.Attribute("BasedOn") ?? "", controls,
+                        Read("src/Momoka.Shell/Theme/Styles.xaml"), []), page + "/" + name);
+                }
             }
         });
         Test("搜索输入圆角：内存反例拒绝样式夹带颜色和搜索恢复旧 20 DIP", () =>
@@ -916,6 +1047,13 @@ internal static class InputControlThemeTests
 
     private static XElement Named(XDocument document, string name) =>
         document.Descendants().Single(element => (string?)element.Attribute(X + "Name") == name);
+
+    private static string InitialBrushColor(XElement dictionary, string key)
+    {
+        var value = (string)Resource(dictionary, key).Attribute("Color")!;
+        return value.StartsWith("{StaticResource ", StringComparison.Ordinal)
+            ? Resource(dictionary, value["{StaticResource ".Length..^1]).Value : value;
+    }
 
     private static ThemeColor Pick(string key, UiTheme theme) =>
         InputControlTheme.Brushes.Single(entry => entry.Key == key).Pick(theme);

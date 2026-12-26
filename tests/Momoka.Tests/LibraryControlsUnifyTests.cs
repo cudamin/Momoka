@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Momoka.Theming;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -18,11 +19,12 @@ internal static class LibraryControlsUnifyTests
         {
             var styles = Theme("Styles");
 
+            Assert.Equal("6", styles.Descendants().Single(e => (string?)e.Attribute(Xaml + "Key") == "EgMenuPadding").Value);
             var presenter = Style(styles, "EgMenuFlyoutPresenterStyle");
             Assert.Equal("{StaticResource DefaultFlyoutPresenterStyle}", presenter.Attribute("BasedOn")?.Value);
             foreach (var (property, expected) in new[]
             {
-                ("Padding", "6"), ("MinWidth", "0"), ("MaxWidth", "280"),
+                ("Padding", "{StaticResource EgMenuPadding}"), ("MinWidth", "0"), ("MaxWidth", "280"),
                 ("ScrollViewer.HorizontalScrollMode", "Disabled"), ("ScrollViewer.HorizontalScrollBarVisibility", "Disabled")
             })
                 Assert.Equal(expected, Setters(presenter).GetValueOrDefault(property), "EgMenuFlyoutPresenterStyle." + property);
@@ -70,18 +72,22 @@ internal static class LibraryControlsUnifyTests
             var close = Setters(Style(styles, "EgPanelCloseButtonStyle"));
             foreach (var (property, expected) in new[]
             {
-                ("Width", "36"), ("Height", "36"), ("MinWidth", "0"), ("Padding", "0"),
+                ("Width", "{StaticResource EgSpace2XL}"), ("Height", "{StaticResource EgSpace2XL}"),
+                ("MinWidth", "0"), ("Padding", "0"),
                 ("Background", "Transparent"), ("BorderThickness", "0"),
                 ("HorizontalContentAlignment", "Center"), ("VerticalContentAlignment", "Center")
             })
                 Assert.Equal(expected, close.GetValueOrDefault(property), "EgPanelCloseButtonStyle." + property);
 
-            var label = Setters(Style(styles, "EgPanelFieldLabelStyle"));
-            foreach (var (property, expected) in new[]
-            {
-                ("FontSize", "{StaticResource EgCaptionFontSize}"), ("Foreground", "{ThemeResource EgTextDimBrush}"), ("Margin", "2,0,0,6")
-            })
-                Assert.Equal(expected, label.GetValueOrDefault(property), "EgPanelFieldLabelStyle." + property);
+            var label = Style(styles, "EgPanelFieldLabelStyle");
+            Assert.Equal("{StaticResource EgCaptionStyle}", label.Attribute("BasedOn")?.Value);
+            Assert.Equal("2,0,0,6", Setters(label).Single().Value);
+            Assert.Equal("Margin", Setters(label).Single().Key);
+            var caption = Style(styles, "EgCaptionStyle");
+            Assert.Equal("{StaticResource EgBodyStyle}", caption.Attribute("BasedOn")?.Value);
+            Assert.Equal("{StaticResource EgCaptionFontSize}", Setters(caption)["FontSize"]);
+            Assert.Equal("{ThemeResource EgTextDimBrush}", Setters(caption)["Foreground"]);
+            Assert.Equal("True", Setters(Style(styles, "EgBodyStyle"))["theme:InterfaceTypography.Enabled"]);
 
             var heading = Style(styles, "EgPanelGroupHeadingStyle");
             Assert.Equal("{StaticResource EgSubheadStyle}", heading.Attribute("BasedOn")?.Value);
@@ -135,9 +141,9 @@ internal static class LibraryControlsUnifyTests
                 ["ToggleButtonBorderBrushChecked"] = "EgAccentMutedBrush",
                 ["ToggleButtonBorderBrushCheckedPointerOver"] = "EgAccentBrush",
                 ["ToggleButtonBorderBrushCheckedPressed"] = "EgAccentBrush",
-                ["ToggleButtonForegroundChecked"] = "EgAccentBrush",
-                ["ToggleButtonForegroundCheckedPointerOver"] = "EgAccentBrush",
-                ["ToggleButtonForegroundCheckedPressed"] = "EgAccentBrush",
+                ["ToggleButtonForegroundChecked"] = "EgPanelAccentTextBrush",
+                ["ToggleButtonForegroundCheckedPointerOver"] = "EgPanelAccentTextBrush",
+                ["ToggleButtonForegroundCheckedPressed"] = "EgTextBrush",
                 ["CheckBoxCheckBackgroundFillChecked"] = "EgAccentSoftBrush",
                 ["CheckBoxCheckBackgroundFillCheckedPointerOver"] = "EgAccentSoftBrush",
                 ["CheckBoxCheckBackgroundFillCheckedPressed"] = "EgAccentMutedBrush",
@@ -154,11 +160,14 @@ internal static class LibraryControlsUnifyTests
                     element => element.Attribute("ResourceKey")?.Value);
                 foreach (var (key, target) in expected)
                     Assert.Equal(target, entries.GetValueOrDefault(key), theme + "/" + key);
+                Assert.Equal(theme == "Dark" ? "EgAccentBrush" : "EgAccentHoverBrush", entries["EgPanelAccentTextBrush"]);
                 Assert.False(entries.ContainsKey("ToggleButtonBackground"), theme + "：静止态由 EgFilterChoiceStyle 自己给");
             }
             var contrast = themes["HighContrast"].Elements().ToDictionary(element => element.Attribute(Xaml + "Key")!.Value, element => element);
+            Assert.Equal("EgTextBrush", (string?)contrast["EgPanelAccentTextBrush"].Attribute("ResourceKey"));
             Assert.Equal("{ThemeResource SystemColorHighlightColor}", contrast["ToggleButtonBackgroundChecked"].Attribute("Color")?.Value);
-            Assert.Equal("{ThemeResource SystemColorHighlightTextColor}", contrast["ToggleButtonForegroundChecked"].Attribute("Color")?.Value);
+            foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                Assert.Equal("{ThemeResource SystemColorHighlightTextColor}", contrast["ToggleButtonForegroundChecked" + state].Attribute("Color")?.Value);
             Assert.False(contrast.Keys.Any(key => key.StartsWith("CheckBox", StringComparison.Ordinal)), "复选框在高对比度下沿用平台默认");
 
             var filter = View("FilterPanel");
@@ -172,6 +181,49 @@ internal static class LibraryControlsUnifyTests
                     "页面里不再各自写一份选中态主题键");
         });
 
+        Test("七套有效配色中的选项小字在柔光底、标签底和按下底均达到 4.5 比 1", () =>
+        {
+            var light = UiThemes.System(false).Colors;
+            Assert.True(ThemeColor.Contrast(light.Accent, light.AccentSoft) < 4.5, "浅色旧选中字色应能复现对比度不足");
+            var options = Theme("OptionSelection");
+            var themes = UiThemes.All.Append(UiThemes.System(false)).ToArray();
+            Assert.Equal(7, themes.Length);
+            foreach (var theme in themes)
+            {
+                var mode = theme.IsDark ? "Dark" : "Light";
+                var colors = theme.Colors;
+                var roles = options.Descendants().Single(e => (string?)e.Attribute(Xaml + "Key") == mode).Elements()
+                    .ToDictionary(e => (string)e.Attribute(Xaml + "Key")!, e => (string)e.Attribute("ResourceKey")!);
+                var ink = roles["EgPanelAccentTextBrush"] switch
+                {
+                    "EgAccentBrush" => colors.Accent,
+                    "EgAccentHoverBrush" => colors.AccentHover,
+                    _ => throw new InvalidOperationException("未知选项文字角色")
+                };
+                foreach (var state in new[] { "Checked", "CheckedPointerOver" })
+                {
+                    Assert.Equal("EgPanelAccentTextBrush", roles["ToggleButtonForeground" + state]);
+                    Assert.Equal("EgAccentSoftBrush", roles["ToggleButtonBackground" + state]);
+                    Check(ink, colors.AccentSoft, state);
+                }
+                Check(ink, colors.SurfaceAlt, "资源标签");
+                Check(colors.Text, colors.SurfaceHover, "未选悬停");
+                Assert.Equal("EgTextBrush", roles["ToggleButtonForegroundCheckedPressed"]);
+                Assert.Equal("EgAccentMutedBrush", roles["ToggleButtonBackgroundCheckedPressed"]);
+                foreach (var background in new[] { colors.Window, colors.Surface, colors.SurfaceAlt })
+                {
+                    var pressed = background.Mix(colors.AccentMuted, colors.AccentMuted.A / 255d);
+                    Check(colors.Text, pressed, "选中按下");
+                }
+
+                void Check(ThemeColor foreground, ThemeColor background, string state)
+                {
+                    var contrast = ThemeColor.Contrast(foreground, background);
+                    Assert.True(contrast >= 4.5, $"{theme.Id}/{mode}/{state} {foreground} 叠在 {background} 上仅 {contrast:F3} 比 1");
+                }
+            }
+        });
+
         Test("多选值浮层与可勾选下拉：接 ComboBox 的展开面与圆角，全选上方有发丝线", () =>
         {
             var filter = View("FilterPanel");
@@ -180,14 +232,22 @@ internal static class LibraryControlsUnifyTests
             Assert.Equal("{ThemeResource ComboBoxDropDownBorderBrush}", flyout.GetValueOrDefault("BorderBrush"));
             Assert.Equal("{StaticResource EgSearchCornerRadius}", flyout.GetValueOrDefault("CornerRadius"));
 
-            var picker = Setters(Style(filter, "EgFilterPickerStyle"));
-            foreach (var (property, expected) in new[]
+            var local = Style(filter, "EgFilterPickerStyle");
+            Assert.Equal("{StaticResource EgPanelPickerButtonStyle}", (string?)local.Attribute("BasedOn"));
+            var picker = Setters(local);
+            var styles = Theme("Styles");
+            var shared = Style(styles, "EgPanelPickerButtonStyle");
+            var comboSetters = Setters(Style(styles, "EgPanelComboBoxStyle"));
+            Assert.Equal("{StaticResource EgPanelToolbarButtonStyle}", (string?)shared.Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgSearchCornerRadius}", Setters(Style(styles, "EgPanelToolbarButtonStyle"))["CornerRadius"]);
+            foreach (var key in new[] { "Background", "BorderBrush", "BorderThickness" })
             {
-                ("CornerRadius", "{StaticResource EgSearchCornerRadius}"), ("Background", "{ThemeResource ComboBoxBackground}"),
-                ("BorderBrush", "{ThemeResource ComboBoxBorderBrush}"), ("BorderThickness", "1"),
-                ("HorizontalAlignment", "Stretch"), ("HorizontalContentAlignment", "Stretch")
-            })
-                Assert.Equal(expected, picker.GetValueOrDefault(property), "EgFilterPickerStyle." + property);
+                Assert.False(picker.ContainsKey(key), "可勾选下拉局部覆盖 " + key);
+                Assert.Equal(comboSetters[key], Setters(shared)[key], "可勾选下拉与 ComboBox 的 " + key);
+            }
+            Assert.False(picker.ContainsKey("CornerRadius"));
+            foreach (var key in new[] { "HorizontalAlignment", "HorizontalContentAlignment" })
+                Assert.Equal("Stretch", picker[key]);
             Assert.False(picker.ContainsKey("FontSize"), "字号跟 ComboBox 同档，不另设");
             Assert.False(picker.ContainsKey("Height"), "高度由行给（PickerHeight / ControlHeight）");
 
@@ -214,13 +274,15 @@ internal static class LibraryControlsUnifyTests
             Assert.Equal("0,1,0,0", rule.Attribute("BorderThickness")?.Value);
             Assert.Equal("{ThemeResource EgBorderBrush}", rule.Attribute("BorderBrush")?.Value);
 
+            Assert.Equal("{StaticResource EgScrollBarLane}", Named(filter, "FilterValuesScroll").Attribute("Padding")?.Value);
             Assert.Equal("{StaticResource EgPanelBodyPadding}", Named(filter, "FilterScroll").Attribute("Padding")?.Value);
             Assert.Equal("{StaticResource EgPanelCloseButtonStyle}", Named(filter, "FilterCloseButton").Attribute("Style")?.Value);
 
             var combo = filter.Descendants().Single(element => element.Name.LocalName == "ComboBox"
                 && element.Attribute("ItemsSource")?.Value == "{x:Bind Choices}");
             Assert.Equal("{x:Bind ControlHeight}", combo.Attribute("Height")?.Value, "下拉与可勾选下拉同高");
-            Assert.Equal("{StaticResource EgSelectionItemStyle}", combo.Attribute("ItemContainerStyle")?.Value);
+            Assert.Equal("{StaticResource EgPanelComboBoxStyle}", combo.Attribute("Style")?.Value);
+            Assert.True(combo.Attribute("ItemContainerStyle") is null, "继承共享下拉项");
 
             var text = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "FilterPanel.xaml"));
             foreach (var removed in new[] { "EgFilterLabelStyle", "EgFilterHeadingStyle", "EgFilterPillStyle", "EgFilterValueTextStyle" })
@@ -233,6 +295,9 @@ internal static class LibraryControlsUnifyTests
         Test("视图设置面板与筛选面板：同一套正文内边距、关闭键热区与标签角色", () =>
         {
             var settings = View("LibrarySettingsPanel");
+            Assert.Equal("{StaticResource EgPanelSwitchStyle}", Named(settings, "GroupSwitch").Attribute("Style")?.Value);
+            var fields = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "LibrarySettingsPanel.xaml.cs"));
+            Assert.Contains("""Style = (Style)Application.Current.Resources["EgPanelSwitchStyle"]""", fields);
             Assert.Equal("{StaticResource EgPanelBodyPadding}", Named(settings, "SettingsScroll").Attribute("Padding")?.Value);
             Assert.Equal("{StaticResource EgPanelCloseButtonStyle}", Named(settings, "SettingsCloseButton").Attribute("Style")?.Value);
             Assert.Equal(2, settings.Descendants().Count(element => element.Name.LocalName == "TextBlock"
@@ -243,7 +308,8 @@ internal static class LibraryControlsUnifyTests
             foreach (var name in new[] { "ViewCombo", "SizeCombo" })
             {
                 var combo = Named(settings, name);
-                Assert.Equal("{StaticResource EgSelectionItemStyle}", combo.Attribute("ItemContainerStyle")?.Value, name);
+                Assert.Equal("{StaticResource EgPanelComboBoxStyle}", combo.Attribute("Style")?.Value, name);
+                Assert.True(combo.Attribute("ItemContainerStyle") is null, name + " 继承共享下拉项");
                 Assert.True(combo.Attribute("CornerRadius") is null, name + " 不写圆角");
             }
         });

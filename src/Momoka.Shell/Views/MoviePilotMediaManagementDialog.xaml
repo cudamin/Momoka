@@ -6,25 +6,25 @@
     xmlns:vm="using:Momoka.Shell.ViewModels"
     DefaultButton="Close" PrimaryButtonClick="OnConfirm">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">1160</x:Double>
-        <Style x:Key="RecordContainerStyle" TargetType="ListViewItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,0,10" />
-        </Style>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <x:Double x:Key="ContentDialogMaxWidth">1160</x:Double>
+        </ResourceDictionary>
     </ContentDialog.Resources>
     <Grid x:Name="ManagementPanel" Width="1060" MaxHeight="660" RowSpacing="12" RowDefinitions="Auto,Auto,*">
         <StackPanel Spacing="8">
-            <TextBlock x:Name="SummaryText" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" MaxLines="2"
+            <TextBlock x:Name="SummaryText" Style="{StaticResource EgPanelRowHeadingStyle}" TextWrapping="Wrap" MaxLines="2"
                 TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
             <local:WrapRow x:Name="ScopeSummary" Spacing="8" Visibility="Collapsed">
-                <Border Padding="10,5" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                <Border Style="{StaticResource EgPanelScopeBadgeStyle}">
                     <TextBlock x:Name="HistoryScope" Style="{StaticResource EgCaptionStyle}" />
                 </Border>
-                <Border Padding="10,5" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                <Border Style="{StaticResource EgPanelScopeBadgeStyle}">
                     <TextBlock x:Name="SourceScope" Style="{StaticResource EgCaptionStyle}" />
                 </Border>
-                <Border Padding="10,5" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                <Border Style="{StaticResource EgPanelScopeBadgeStyle}">
                     <TextBlock x:Name="DestinationScope" Style="{StaticResource EgCaptionStyle}" />
                 </Border>
             </local:WrapRow>
@@ -41,12 +41,12 @@
             </Grid>
         </StackPanel>
         <ListView x:Uid="MoviePilotMediaManagementDialog_RecordList" x:Name="RecordList" Grid.Row="2" ItemsSource="{x:Bind Records}" SelectionMode="None"
-            IsItemClickEnabled="False" ItemContainerStyle="{StaticResource RecordContainerStyle}"
+            IsItemClickEnabled="False" ItemContainerStyle="{StaticResource EgPanelSpacedCardItemStyle}"
             ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-            ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="整理记录与文件操作结果">
+            ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="整理记录与文件操作结果" Padding="{StaticResource EgScrollBarLane}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:MoviePilotHistoryRecordRow">
-                    <Border Padding="16" Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgCardCornerRadius}"
+                    <Border Style="{StaticResource EgPanelRecordSurfaceStyle}" Padding="{StaticResource EgPanelGroupPadding}"
                         Loaded="OnRecordLoaded" DataContextChanged="OnRecordContextChanged">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

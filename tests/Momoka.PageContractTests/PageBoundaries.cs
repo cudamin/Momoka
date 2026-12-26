@@ -119,7 +119,7 @@ namespace Momoka.Shell.Views
 
     internal static class ConfirmDialog
     {
-        public static ViewModels.ConfirmRequest For(Microsoft.UI.Xaml.FrameworkElement owner, Func<Microsoft.UI.Xaml.Controls.ContentDialog, Task<Microsoft.UI.Xaml.Controls.ContentDialogResult>> show)
+        public static ViewModels.ConfirmRequest ForLibrary(Microsoft.UI.Xaml.FrameworkElement owner, Func<Microsoft.UI.Xaml.Controls.ContentDialog, Task<Microsoft.UI.Xaml.Controls.ContentDialogResult>> show)
             => (_, _, _) => Task.FromResult(false);
     }
 

@@ -18,6 +18,22 @@ internal static class SiteDialogFlowTests
     {
         Console.OutputEncoding = Encoding.UTF8;
         RegisterLocalizedDialogTests();
+        Test("站点对话流程：从浮层继承实际主题，关闭换色后重新读取", () =>
+        {
+            using var fixture = new Fixture();
+            var picker = fixture.Picker(search: true);
+            foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+            {
+                picker.ActualTheme = theme;
+                Assert.Equal(ElementTheme.Default, picker.RequestedTheme);
+                var result = picker.OpenAsync();
+                Assert.Equal(theme, picker.CurrentDialog!.RequestedTheme);
+                picker.ClosePopup();
+                Assert.Equal(ContentDialogResult.None, Completed(result));
+            }
+            Assert.Equal(0, fixture.Saves);
+        });
+
         Test("站点对话流程：搜索确认Primary保存一次、关闭后发一次事件", () =>
         {
             using var fixture = new Fixture();

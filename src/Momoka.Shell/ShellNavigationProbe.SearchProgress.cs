@@ -19,6 +19,7 @@ internal sealed partial class ShellNavigationProbe
         var service = ConfigureMoviePilot(fixture);
         var view = new MoviePilotVersionsView();
         _root.Children.Add(view);
+        var restoreTheme = ThemeHost.Capture();
         Task? search = null;
         try
         {
@@ -61,12 +62,18 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            view.Release();
-            server.Stream?.Complete();
-            if (search is not null) await search;
-            _root.Children.Remove(view);
-            app.MoveAndResize(originalBounds);
-            ThemeHost.Apply(_options.Theme ?? "midnight");
+            try
+            {
+                view.Release();
+                server.Stream?.Complete();
+                if (search is not null) await search;
+            }
+            finally
+            {
+                restoreTheme();
+                _root.Children.Remove(view);
+                app.MoveAndResize(originalBounds);
+            }
         }
     }
 

@@ -53,7 +53,11 @@ internal static class Program
                                 entry == "poster" ? (object)new PosterCard { Card = f.Card } : new EpisodeRow { Card = f.Card },
                                 new CardActionEventArgs(CardAction.More, f.Owner), presenterStyle: style);
                         Assert.True(shown is not null);
-                        Assert.True(ReferenceEquals(style, shown!.MenuFlyoutPresenterStyle));
+                        var expected = style ?? Application.Current.Resources["EgPanelMenuPresenterStyle"];
+                        Assert.True(ReferenceEquals(expected, shown!.MenuFlyoutPresenterStyle));
+                        var entries = shown.Items.OfType<MenuFlyoutItem>().ToArray();
+                        Assert.True(entries.Length > 0 && entries.All(row =>
+                            ReferenceEquals(Application.Current.Resources["EgPanelMenuItemStyle"], row.Style)));
                         Assert.Equal(0, f.Transport.Reads + f.Transport.Writes + f.Transport.Unexpected);
                     }
                     finally

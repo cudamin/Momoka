@@ -57,7 +57,7 @@ public sealed partial class MoviePilotSubscriptionsView : UserControl
     internal void Attach(MoviePilotService service, Action<MoviePilotSubscription>? open)
     {
         _standalone.Attach(service, open);
-        ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+        ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed partial class MoviePilotSubscriptionsView : UserControl
     {
         owner.Attach(service, open);
         Row = row;
-        ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+        ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
     }
 
     /// <summary>整页宿主用：松开那一排，之后 <see cref="ViewModel"/> 回到这一控件自己的备用属主。</summary>
@@ -112,12 +112,12 @@ public sealed partial class MoviePilotSubscriptionsView : UserControl
     }
     private void OnPosterMenu(object? sender, EventArgs args)
     {
-        if (sender is MoviePilotSubscriptionPoster { Card: { } card } poster) Menu(card).ShowAt(poster.MenuAnchor);
+        if (sender is MoviePilotSubscriptionPoster { Card: { } card } poster) Menu(card).ShowAtMenuAnchor(poster.MenuAnchor);
     }
     private MenuFlyout Menu(MoviePilotSubscriptionCard card)
     {
         if (Source.Service is { } service)
-            ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+            ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
         return MoviePilotSubscriptionMenu.Create(this, ViewModel, card, () => Open(card), Source.Service);
     }
 }

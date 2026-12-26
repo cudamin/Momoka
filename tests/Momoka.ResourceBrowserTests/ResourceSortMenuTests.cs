@@ -88,17 +88,59 @@ internal static class ResourceSortMenuTests
             Assert.True(second.SortDescending);
             Assert.Equal("middle,small,large", string.Join(',', second.Rows.Select(row => row.Title)));
         });
-        Test("网页资源排序：模板为透明文本按钮、原生下拉两组单选和动态图标", () =>
+        Test("资源工具栏的排序方向、排序标题和综合筛选摘要跟随按钮高对比度交互前景", () =>
+        {
+            var view = XElement.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotResourceBrowser.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var (name, binding, brush, icons) in new[]
+            {
+                ("SortOrder", "SortLabel", "EgTextDimBrush", 2),
+                ("FilterExpander", "AdvancedSummary", "AccentTextFillColorPrimaryBrush", 1)
+            })
+            {
+                var button = view.Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+                var content = button.Elements().Single(e => e.Name.LocalName == "StackPanel");
+                var label = content.Descendants().Single(e => e.Name.LocalName == "TextBlock");
+                Assert.Equal("{x:Bind ViewModel." + binding + ", Mode=OneWay}", (string?)label.Attribute("Text"));
+                Assert.Equal("{StaticResource EgCaptionFontSize}", (string?)label.Attribute("FontSize"));
+                Assert.Equal("{ThemeResource " + brush + "}", (string?)button.Attribute("Foreground"));
+                var glyphs = content.Descendants().Where(e => e.Name.LocalName is "PathIcon" or "FontIcon").ToArray();
+                Assert.Equal(icons, glyphs.Length);
+                foreach (var child in glyphs.Append(label))
+                {
+                    CheckInherited(child);
+                    var fixedInk = new XElement(child);
+                    fixedInk.SetAttributeValue("Foreground", "{ThemeResource EgTextBrush}");
+                    Assert.Throws<AssertionException>(() => CheckInherited(fixedInk));
+                }
+                var styled = new XElement(label);
+                styled.SetAttributeValue("Style", "{StaticResource EgCaptionStyle}");
+                Assert.Throws<AssertionException>(() => CheckInherited(styled));
+            }
+
+            static void CheckInherited(XElement element)
+            {
+                Assert.Null(element.Attribute("Foreground"), "高对比度下的悬停和按下应由原生按钮配对文字与底色");
+                Assert.Null(element.Attribute("Style"), "带固定字色的说明样式会盖住按钮交互前景");
+            }
+        });
+        Test("网页资源排序：模板共用分面按钮、原生下拉两组单选和动态图标", () =>
         {
             var xml = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotResourceBrowser.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             XElement Named(string name) => xml.Descendants().Single(node => node.Attribute(x + "Name")?.Value == name);
             var button = Named("SortOrder");
             Assert.Equal("DropDownButton", button.Name.LocalName);
-            Assert.Equal("{ThemeResource ControlFillColorTransparentBrush}", button.Attribute("Background")?.Value);
+            Assert.Equal("{StaticResource EgPanelFacetButtonStyle}", button.Attribute("Style")?.Value);
+            Assert.Null(button.Attribute("Background"));
             Assert.Equal("{x:Bind ViewModel.SortAutomationName, Mode=OneWay}", button.Attribute("AutomationProperties.Name")?.Value);
             Assert.Null(button.Attribute("Width"), "不是固定宽度的设置页下拉框");
-            Assert.Equal("32", button.Attribute("Height")?.Value);
+            Assert.Null(button.Attribute("Height"));
+            var styles = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Styles.xaml"));
+            XElement Role(string name) => styles.Descendants().Single(e => (string?)e.Attribute(x + "Key") == name);
+            Assert.Equal("{StaticResource EgPanelDropDownButtonStyle}", (string?)Role("EgPanelFacetButtonStyle").Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)Role("EgPanelDropDownButtonStyle").Elements()
+                .Single(e => (string?)e.Attribute("Property") == "MinHeight").Attribute("Value"));
             Assert.Equal("{x:Bind ViewModel.SortLabel, Mode=OneWay}", Named("SortLabel").Attribute("Text")?.Value);
             Assert.Equal("{x:Bind local:MoviePilotResourceBrowser.AscendingIconVisibility(ViewModel.SortDescending), Mode=OneWay}",
                 Named("SortAscendingIcon").Attribute("Visibility")?.Value);

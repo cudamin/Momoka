@@ -7,6 +7,13 @@
     PrimaryButtonText="{x:Bind ViewModel.PrimaryButtonText, Mode=OneWay}" CloseButtonText="关闭"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanAct, Mode=OneWay}"
     PrimaryButtonClick="OnSubmit">
+    <ContentDialog.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentDialog.Resources>
     <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
         <StackPanel Grid.Row="0" Spacing="6">
             <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
@@ -15,7 +22,7 @@
                 Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <ListView x:Name="ScrapeFiles" Grid.Row="1" MaxHeight="470" Padding="{StaticResource EgScrollBarLane}"
-            ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}" SelectionMode="None">
+            ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}" SelectionMode="None" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:AniBtScrapeRowViewModel">
                     <StackPanel Spacing="16" Margin="0,4,0,12" HorizontalAlignment="Stretch">
@@ -26,15 +33,15 @@
                             </Grid>
                             <TextBlock Text="{x:Bind SourceName}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
                         </StackPanel>
-                        <ComboBox x:Uid="AniBtScrapeDialog_AnimeChoice" x:Name="AnimeChoice" Header="识别结果" PlaceholderText="选择对应番剧" HorizontalAlignment="Stretch"
-                            IsEnabled="{x:Bind CanSelect, Mode=OneWay}" Foreground="{ThemeResource EgAccentBrush}"
+                        <ComboBox x:Uid="AniBtScrapeDialog_AnimeChoice" x:Name="AnimeChoice" Header="识别结果" PlaceholderText="选择对应番剧"
+                            IsEnabled="{x:Bind CanSelect, Mode=OneWay}" Foreground="{ThemeResource EgPanelAccentTextBrush}"
                             ItemsSource="{x:Bind Candidates}" SelectedItem="{x:Bind Selected, Mode=TwoWay}">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="anibt:AniBtAnime">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}"
-                                            Foreground="{ThemeResource EgAccentBrush}" />
-                                        <TextBlock Text="{x:Bind OriginalTitle}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
+                                        <!-- 闭合态继承选择框的强调色，列表展开后由原生选中态配对底色和文字色。 -->
+                                        <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" FontSize="{StaticResource EgBodyFontSize}" />
+                                        <TextBlock Text="{x:Bind OriginalTitle}" TextWrapping="Wrap" FontSize="{StaticResource EgCaptionFontSize}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
@@ -43,9 +50,9 @@
                             <Border Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgPickerCornerRadius}" Padding="14,12">
                                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
                                     <TextBlock x:Name="PreviewHeadingText" Text="{x:Bind DestinationTitle, Mode=OneWay}" TextWrapping="Wrap"
-                                        Style="{StaticResource EgSubheadStyle}" Foreground="{ThemeResource EgAccentBrush}" />
+                                        Style="{StaticResource EgSubheadStyle}" Foreground="{ThemeResource EgPanelAccentTextBrush}" />
                                     <TextBlock x:Name="EpisodeLabelText" Grid.Column="1" Text="{x:Bind EpisodeLabel, Mode=OneWay}"
-                                        Style="{StaticResource EgDataStrongStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center"
+                                        Style="{StaticResource EgDataStrongStyle}" Foreground="{ThemeResource EgPanelAccentTextBrush}" VerticalAlignment="Center"
                                         Visibility="{x:Bind EpisodeVisibility, Mode=OneWay}" />
                                     <TextBlock x:Name="TransferMethodText" Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind TransferMethod, Mode=OneWay}"
                                         Style="{StaticResource EgCaptionStyle}" />
@@ -75,7 +82,7 @@
         </ListView>
         <StackPanel Grid.Row="2" Spacing="8">
             <Button x:Uid="AniBtScrapeDialog_RetryPrepare" x:Name="RetryPrepare" Content="重新读取整理目标" HorizontalAlignment="Left" Click="OnRetryPrepare"
-                Visibility="{x:Bind ViewModel.RetryPrepareVisibility, Mode=OneWay}" />
+                Visibility="{x:Bind ViewModel.RetryPrepareVisibility, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <InfoBar x:Name="ScrapeNotice" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"

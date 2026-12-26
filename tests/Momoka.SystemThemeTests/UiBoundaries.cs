@@ -59,6 +59,15 @@ namespace Windows.UI.Text
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    // 原生树保留事件订阅，即便业务代码不持有模板创建的 TextBlock 投影。
+    public sealed class TemplateEvents
+    {
+        internal event Action<object, RoutedEventArgs>? Unloaded;
+        internal int Listeners => Unloaded?.GetInvocationList().Length ?? 0;
+        internal Action<object, RoutedEventArgs>? Snapshot() => Unloaded;
+        internal void Raise(TextBlock text) => Unloaded?.Invoke(text, new());
+    }
+
     public sealed class TextBlock : FrameworkElement
     {
         public static readonly DependencyProperty FontSizeProperty = new();
@@ -84,9 +93,15 @@ namespace Microsoft.UI.Xaml.Controls
         }
         public bool IsLoaded { get; private set; }
         public event Action<object, RoutedEventArgs>? Loaded;
-        public event Action<object, RoutedEventArgs>? Unloaded;
+        internal TemplateEvents Template { get; } = new();
+        internal int LoadListeners => Loaded?.GetInvocationList().Length ?? 0;
+        public event Action<object, RoutedEventArgs>? Unloaded
+        {
+            add => Template.Unloaded += value;
+            remove => Template.Unloaded -= value;
+        }
         public void Load() { IsLoaded = true; Loaded?.Invoke(this, new()); }
-        public void Unload() { IsLoaded = false; Unloaded?.Invoke(this, new()); }
+        public void Unload() { IsLoaded = false; Template.Raise(this); }
     }
 }
 

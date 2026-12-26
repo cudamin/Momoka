@@ -54,11 +54,12 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         title.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         title.Children.Add(new FontIcon { Glyph = "\uE9D5" });
         var heading = new StackPanel { Spacing = 4 };
-        heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgSectionTitleStyle"] });
+        heading.Children.Add(new TextBlock { Text = "编辑订阅", Style = (Style)Application.Current.Resources["EgDialogTitleStyle"] });
         heading.Children.Add(new TextBlock { Text = subscription.Title, Style = (Style)Application.Current.Resources["EgCaptionStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(heading, 1); title.Children.Add(heading);
         var dialog = new ContentDialog
         {
+            Style = (Style)Application.Current.Resources["EgPosterDialogStyle"],
             XamlRoot = owner.XamlRoot,
             RequestedTheme = owner.ActualTheme,
             Title = title,
@@ -69,16 +70,8 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
             DefaultButton = ContentDialogButton.None
         };
         dialog.Resources["ContentDialogMaxWidth"] = 740d;
-        foreach (var prefix in new[] { "ToggleSwitchFillOn" })
-        {
-            dialog.Resources[prefix] = Application.Current.Resources["EgAccentBrush"];
-            dialog.Resources[prefix + "PointerOver"] = Application.Current.Resources["EgAccentHoverBrush"];
-            dialog.Resources[prefix + "Pressed"] = Application.Current.Resources["EgAccentPressedBrush"];
-        }
-        var removeStyle = new Style(typeof(Button)) { BasedOn = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"] };
-        removeStyle.Setters.Add(new Setter(Control.ForegroundProperty, Application.Current.Resources["EgDangerBrush"]));
-        dialog.SecondaryButtonStyle = removeStyle;
-        var close = new Button { Content = new FontIcon { Glyph = "\uE8BB" }, Style = (Style)Application.Current.Resources["EgIconButtonStyle"] };
+        dialog.SecondaryButtonStyle = (Style)Application.Current.Resources["EgDialogDangerButtonStyle"];
+        var close = new Button { Content = new FontIcon { Glyph = "\uE8BB" }, Style = (Style)Application.Current.Resources["EgPanelCloseButtonStyle"] };
         AutomationProperties.SetAutomationId(close, "DismissSubscriptionEditor"); AutomationProperties.SetName(close, "关闭编辑订阅");
         close.Click += (_, _) => { if (!editor.ViewModel.Working) dialog.Hide(); };
         Grid.SetColumn(close, 2); title.Children.Add(close);
@@ -100,7 +93,18 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
             catch (Exception error) { editor.ViewModel.ReportSave(error); }
             finally { editor.ViewModel.Working = false; deferral.Complete(); }
         };
-        dialog.SecondaryButtonClick += (_, args) => { args.Cancel = true; if (!editor.ViewModel.Working) editor.RemoveConfirmation.Visibility = Visibility.Visible; };
+        dialog.SecondaryButtonClick += (_, args) =>
+        {
+            args.Cancel = true;
+            if (editor.ViewModel.Working) return;
+            editor.RemoveConfirmation.Visibility = Visibility.Visible;
+            // 等确认行排好后，让键盘默认落在保留键上。收起或关闭后不再抢焦点。
+            editor.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (editor.RemoveConfirmation.Visibility == Visibility.Visible && editor.KeepSubscription.IsLoaded && editor.KeepSubscription.IsEnabled)
+                    editor.KeepSubscription.Focus(FocusState.Programmatic);
+            });
+        };
         dialog.Closing += (_, args) => { if (editor.ViewModel.Working) args.Cancel = true; };
         editor.ViewModel.PropertyChanged += (_, args) =>
         {
@@ -195,7 +199,14 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         }
         finally { _syncingPath = false; }
     }
-    private void OnKeepSubscription(object sender, RoutedEventArgs args) => RemoveConfirmation.Visibility = Visibility.Collapsed;
+    private void OnKeepSubscription(object sender, RoutedEventArgs args)
+    {
+        if (_dialog is not null && DialogControls.TemplatePart(_dialog, "CommandSpace") is Grid footer
+            && DialogControls.TemplatePart(footer, "SecondaryButton") is Button remove)
+            remove.Focus(FocusState.Programmatic);
+        RemoveConfirmation.Visibility = Visibility.Collapsed;
+    }
+
     private async void OnConfirmRemove(object sender, RoutedEventArgs args)
     {
         if (_remove is null || ViewModel.Working) return;

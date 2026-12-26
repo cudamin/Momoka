@@ -20,6 +20,7 @@ internal static class MediaInfoDialog
             Title = "播放信息",
             Content = new ScrollViewer
             {
+                Padding = DialogControls.ScrollBarLane,
                 MaxHeight = 420,
                 Content = new TextBlock
                 {

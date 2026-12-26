@@ -15,6 +15,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <!-- Wide enough for a two-column form; the default 548 puts 类型 and 标签 on top of each
                  other and turns 简介 into a slot. -->
             <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
@@ -25,8 +28,8 @@
         x:Name="EditorScroll"
         HorizontalScrollMode="Disabled"
         MaxHeight="520"
-        VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="0,0,20,0" Spacing="12">
+        VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
+        <StackPanel Spacing="{StaticResource EgSpaceM}">
             <ProgressBar x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
 
             <!-- Only ever the reason the 保存 button is off, so it stays out of the way until there
@@ -42,7 +45,7 @@
                 x:Uid="MetadataDialog_NameBox"
                 TextChanged="OnEdited" />
 
-            <Grid ColumnSpacing="12" ColumnDefinitions="*,*">
+            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
 
                 <TextBox
                     x:Name="OriginalTitleBox"
@@ -64,7 +67,7 @@
                 TextChanged="OnEdited"
                 TextWrapping="Wrap" />
 
-            <Grid ColumnSpacing="12" ColumnDefinitions="*,*,*">
+            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*,*">
 
                 <TextBox
                     x:Name="OfficialRatingBox"
@@ -87,7 +90,7 @@
                     TextChanged="OnEdited" />
             </Grid>
 
-            <Grid ColumnSpacing="12" ColumnDefinitions="*,*">
+            <Grid ColumnSpacing="{StaticResource EgSpaceM}" ColumnDefinitions="*,*">
 
                 <TextBox
                     x:Name="ProductionYearBox"
@@ -115,7 +118,7 @@
             <!-- Shown only for a season or an episode; a film has no season to be in. -->
             <Grid
                 x:Name="IndexRow"
-                ColumnSpacing="12"
+                ColumnSpacing="{StaticResource EgSpaceM}"
                 Visibility="Collapsed"
                 ColumnDefinitions="*,*">
 

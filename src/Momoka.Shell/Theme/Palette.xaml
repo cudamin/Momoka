@@ -307,7 +307,7 @@
 
             <!-- 浮层表面（媒体库弹窗、筛选／设置面板、各张表的顶盖）：这些地方要一块读得出字的实心面，
                  所以仍然全不透明。窗口画布不在这里 —— 见下面那颗 EgCanvasBrush。 -->
-            <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FF0C1116" />
+            <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="LayerFillColorAltBrush" Color="#80141B22" />
 
             <!-- 窗口画布（2026-11-12 用户令「改为Mica」）：主窗口的整块底不再是实色，而是压在 Mica 上的
@@ -360,11 +360,12 @@
                  亚克力在这里帮不上忙：AcrylicBrush 只模糊窗口内的 XAML 内容，采不到窗口底材，
                  卡片压在 Mica 上取样面是空的，染色一浓就等于一块实心板（2026-11-05 的实拍也记过）。
                  所以这一支不再自造 tint 浓度，直接取官方那两档白：深色 5% 白、浅色 70% 白。 -->
-            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="#0DFFFFFF" />
+            <Color x:Key="EgCardFillColor">#0DFFFFFF</Color>
+            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="{StaticResource EgCardFillColor}" />
             <!-- 详情页与订阅页内容卡的官方卡片层（2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」）：
                  与设置页那张卡同一支两档白（深色 5%、浅色 70%），媒体详情页与订阅详情页的 CardMaterialSource
                  接这一支，正文面板就不再是 65% 亚克力的实心板。 -->
-            <SolidColorBrush x:Key="EgCardFillBrush" Color="#0DFFFFFF" />
+            <SolidColorBrush x:Key="EgCardFillBrush" Color="{StaticResource EgCardFillColor}" />
 
             <!-- 对话框、飞出菜单、TeachingTip 的底。框架自己那三档是中性灰，主题换了色相之后它们会是画面上
                  唯一没跟着走的一块，所以也接到我们的面上来。 -->
@@ -448,6 +449,10 @@
 
             <!-- TextBox、PasswordBox、AutoSuggestBox 和 NumberBox 的内层均读 TextControl*。
                  字与选中文字仍由框架原有文字/选择角色控制；只统一底色、边线和四边 1 DIP 焦点厚度。 -->
+            <SolidColorBrush x:Key="EgPanelSelectionBrush" Color="#FF356F5F" />
+            <SolidColorBrush x:Key="EgPanelInfoTextBrush" Color="{StaticResource EgInfoColor}" />
+            <SolidColorBrush x:Key="EgPanelDangerTextBrush" Color="#FFE75D56" />
+            <SolidColorBrush x:Key="EgPanelDangerActionTextBrush" Color="#FFEA756F" />
             <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource EgWindowColor}" />
@@ -596,8 +601,10 @@
             <!-- 同 Dark 那六颗官方控件面：浅色这边就是 WinUI 主题字典的 70%/50%/30% 白与 6%/16% 黑。 -->
             <SolidColorBrush x:Key="EgControlFillBrush" Color="#B3FFFFFF" />
             <SolidColorBrush x:Key="EgControlFillSecondaryBrush" Color="#80F9F9F9" />
-            <SolidColorBrush x:Key="EgControlFillTertiaryBrush" Color="#4DF9F9F9" />
-            <SolidColorBrush x:Key="EgControlFillDisabledBrush" Color="#4DF9F9F9" />
+            <!-- WinUI 浅色的按下和禁用初始填充相同，两个画刷在主题变更时仍能分别更新。 -->
+            <Color x:Key="EgControlLowFillColor">#4DF9F9F9</Color>
+            <SolidColorBrush x:Key="EgControlFillTertiaryBrush" Color="{StaticResource EgControlLowFillColor}" />
+            <SolidColorBrush x:Key="EgControlFillDisabledBrush" Color="{StaticResource EgControlLowFillColor}" />
             <SolidColorBrush x:Key="EgControlStrokeBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="EgControlStrokeSecondaryBrush" Color="#29000000" />
 
@@ -662,8 +669,8 @@
                  栏比页面暗一截的那块。 -->
             <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
 
-            <!-- 同 Dark 那一颗：浮层表面不透明，窗口画布半透明（浓度与来由见 Dark 那份的注释）。 -->
-            <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#FFFFFFFF" />
+            <!-- 同 Dark 一样，浮层首帧与 ThemeHost 都取不透明窗口色，窗口画布保持半透明。 -->
+            <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="LayerFillColorAltBrush" Color="#80E8EBEF" />
             <SolidColorBrush x:Key="EgCanvasBrush" Color="#99F1F3F6" />
             <!-- 同 Dark 那颗：侧边栏自己那层更实的面色，和内容画布拉开一档。 -->
@@ -688,8 +695,9 @@
 
             <!-- 同 Dark 那颗设置卡片：官方浅色卡片层取 70% 白。 -->
             <!-- 同 Dark 那支：设置页卡片与全站内容卡都取官方那两档白。 -->
-            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="#B3FFFFFF" />
-            <SolidColorBrush x:Key="EgCardFillBrush" Color="#B3FFFFFF" />
+            <Color x:Key="EgCardFillColor">#B3FFFFFF</Color>
+            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="{StaticResource EgCardFillColor}" />
+            <SolidColorBrush x:Key="EgCardFillBrush" Color="{StaticResource EgCardFillColor}" />
 
             <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="{StaticResource EgSurfaceColor}" />
@@ -738,6 +746,10 @@
             <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused" Color="{StaticResource EgBorderStrongColor}" />
 
             <!-- 输入框的背景、边线和焦点厚度与 Dark 对齐。高对比度保留框架的系统资源。 -->
+            <SolidColorBrush x:Key="EgPanelSelectionBrush" Color="#FF2A732E" />
+            <SolidColorBrush x:Key="EgPanelInfoTextBrush" Color="#FF1D69C6" />
+            <SolidColorBrush x:Key="EgPanelDangerTextBrush" Color="{StaticResource EgDangerColor}" />
+            <SolidColorBrush x:Key="EgPanelDangerActionTextBrush" Color="{StaticResource EgDangerColor}" />
             <SolidColorBrush x:Key="TextControlBackground" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource EgWindowColor}" />
@@ -790,6 +802,9 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgPanelInfoTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgPanelDangerTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgPanelDangerActionTextBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
             <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />

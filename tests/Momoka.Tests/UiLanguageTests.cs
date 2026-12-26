@@ -178,6 +178,34 @@ internal static class UiLanguageTests
             }
             finally { UiText.Language = original; }
         });
+        Test("海报弹窗的图标名称、季集标签和部分成功提示匹配界面语言，保留动态参数", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                foreach (var (source, expected) in new[]
+                {
+                    ("更多", "More"), ("标记删除", "Mark for deletion"), ("撤销删除标记", "Unmark for deletion"),
+                    ("季", "Season"), ("集", "Episode"), ("未知", "Unknown"), ("复制这一块", "Copy this section")
+                }) Assert.Equal(expected, UiText.Translate(source));
+                Assert.Equal("Remove these files from the library (2)?", UiText.Format("移出 {0} 个文件？", 2));
+                Assert.Equal("This season has no metadata ID. Season and episode numbers could not be saved.",
+                    UiText.Translate("这一季没有刮削标识，无法提交季/集号修改"));
+                var removed = UiText.Format("已移出 {0} 个文件", 2);
+                Assert.Equal("Files removed from the library: 2", removed);
+                Assert.Equal("Files removed from the library and deleted from disk: 1", UiText.Format("已移出并删除 {0} 个文件", 1));
+                var updated = UiText.Format("已更新 {0} 个文件的季/集号", 3);
+                Assert.Equal("Files removed from the library: 2, Files with updated season or episode numbers: 3", UiText.Format("{0}，{1}", removed, updated));
+                Assert.Equal("Operation failed. 测试信息", UiText.Format("操作失败：{0}", "测试信息"));
+                Assert.Equal("Files removed from the library: 2. Operation failed. 测试信息", UiText.Format("{0}。操作失败：{1}", removed, "测试信息"));
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("季", UiText.Translate("季"));
+                Assert.Equal("移出 2 个文件？", UiText.Format("移出 {0} 个文件？", 2));
+                Assert.Equal("已移出 2 个文件。操作失败：测试信息", UiText.Format("{0}。操作失败：{1}", UiText.Format("已移出 {0} 个文件", 2), "测试信息"));
+            }
+            finally { UiText.Language = original; }
+        });
         Test("界面语言：动态词典没有空译文且格式占位符一致", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src/Momoka.Shell/Localization"), "*English.json");

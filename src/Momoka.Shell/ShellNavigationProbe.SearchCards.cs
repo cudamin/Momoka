@@ -94,7 +94,7 @@ internal sealed partial class ShellNavigationProbe
                 if (descriptions.TryAdd(width, trimmed)) await SaveProbeScreenAsync($"search-release-{width}-screen.png");
                 else Require(trimmed == descriptions[width], $"{width} 再次缩放后说明的省略状态改变");
             }
-            var originalTheme = ThemeHost.Current;
+            var restore = ThemeHost.Capture();
             try
             {
                 foreach (var theme in UiThemes.All)
@@ -104,10 +104,48 @@ internal sealed partial class ShellNavigationProbe
                 }
                 ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = ThemeHost.TransparencyEnabled });
                 await CaptureThemeAsync("light");
+                var grid = (UniformGridLayout)list.Layout;
+                var normal = grid.MinItemHeight;
+                var first = rows[0];
+                foreach (var size in new[] { 20, 12, 14 })
+                {
+                    var profile = size == 20
+                        ? new UiAppearanceProfile { FontSize = size, FontFamily = "Segoe UI", FontWeight = UiAppearanceProfile.SemiBold }
+                        : new UiAppearanceProfile { FontSize = size };
+                    ThemeHost.Apply(new UiSettings
+                    {
+                        AppearanceMode = UiThemes.ModeLight,
+                        TransparencyEffects = ThemeHost.TransparencyEnabled,
+                        Appearance = new() { Shared = profile }
+                    });
+                    await LayoutAsync(page);
+                    Require(ReferenceEquals(rows[0], first), "调整字号不应重建搜索结果");
+                    var text = await CheckCardAsync(1040, first);
+                    var label = text.Single(t => t.Text == first.LabelsText);
+                    var sample = InterfaceTypography.ForMeasurement(label.Style);
+                    Require(Math.Abs(label.FontSize - profile.Scale(PanelToken<double>("EgCaptionFontSize"))) < 0.01 && (size != 20 || label.FontWeight.Weight >= 600)
+                        && label.FontSize == sample.FontSize && label.FontWeight.Weight == sample.FontWeight.Weight
+                        && label.FontFamily.Source == sample.FontFamily.Source, $"资源标签与离屏测量的排版不一致 {size}");
+                    Require(size == 20 ? grid.MinItemHeight > normal : size == 12 ? grid.MinItemHeight <= normal : grid.MinItemHeight == normal,
+                        $"调整字号 {size} 后资源卡行高异常，默认 {normal:0.#}，当前 {grid.MinItemHeight:0.#}");
+                    log.AppendLine($"font={size} label={label.FontSize:0.##} row={grid.MinItemHeight:0.#} normal={normal:0.#}");
+                    await SaveProbeScreenAsync($"search-release-type-{size}-screen.png");
+                    if (size == 20)
+                    {
+                        var large = grid.MinItemHeight;
+                        foreach (var width in new[] { 360, 548, 1040 })
+                        {
+                            await LayoutAtClientSizeAsync(page, width, 880);
+                            await CheckCardAsync(width, first);
+                            Require(grid.MinItemHeight == large, $"大字换列改变资源卡行高 {width}");
+                            if (width != 1040) await SaveProbeScreenAsync($"search-release-type-{size}-{width}-screen.png");
+                        }
+                    }
+                }
             }
             finally
             {
-                ThemeHost.Apply(originalTheme);
+                restore();
                 frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
             }
 
@@ -117,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
                 frame.Background = new SolidColorBrush(ThemeHost.ToColor(current.Colors.Window));
                 await LayoutAsync(page);
                 var tag = (await CheckCardAsync(1040, rows[0])).Single(t => t.Text == "WEB-DL DV");
-                Require(tag.Foreground is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(current.Colors.AccentHover),
+                Require(tag.Foreground is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(current.IsDark ? current.Colors.Accent : current.Colors.AccentHover),
                     $"{id} 切换后资源标签未跟随当前主题文字色");
                 log.AppendLine($"theme={id} dark={current.IsDark} raster={page.XamlRoot.RasterizationScale}");
                 await SaveProbeScreenAsync($"search-release-{id}-screen.png");
@@ -799,6 +837,7 @@ internal sealed partial class ShellNavigationProbe
         Require(browser.Rows.Count == 0 && browser.NoMatchesVisibility == Visibility.Visible, "零匹配没有空态");
         browser.ResetCommand.Execute(null);
         Require(ReferenceEquals(browser.Rows[0], rows[0]) && rows[0].State == MoviePilotDownloadState.Uncertain, "清除筛选丢失下载状态");
+        var restore = ThemeHost.Capture();
         try
         {
             foreach (var width in new[] { 1280, 760, 360 })
@@ -874,7 +913,7 @@ internal sealed partial class ShellNavigationProbe
             resourceView.ClosePopups();
             _root.Children.Remove(panel);
             _root.Children.Remove(resourceView);
-            ThemeHost.Apply(_options.Theme ?? "midnight");
+            restore();
             ResizeInspect(1420, 980);
         }
 

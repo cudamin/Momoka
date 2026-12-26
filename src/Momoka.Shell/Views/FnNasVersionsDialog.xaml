@@ -15,6 +15,9 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
@@ -32,25 +35,17 @@
             Padding="{StaticResource EgScrollBarLane}"
             MaxHeight="320"
             SelectionChanged="OnSelectionChanged"
-            SelectionMode="Single">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="MinHeight" Value="44" />
-                    <Setter Property="Padding" Value="10,4" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            SelectionMode="Single" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="fn:FnNasVersion">
                     <StackPanel Spacing="2">
                         <TextBlock
-                            Style="{StaticResource EgBodyStyle}"
+                            Style="{StaticResource EgPanelListTitleStyle}"
                             Text="{x:Bind Path}"
                             TextTrimming="CharacterEllipsis"
                             ToolTipService.ToolTip="{x:Bind Path}" />
                         <TextBlock
-                            Foreground="{ThemeResource EgTextDimBrush}"
-                            Style="{StaticResource EgCaptionStyle}"
+                            Style="{StaticResource EgPanelListCaptionStyle}"
                             Text="{x:Bind Detail}" />
                     </StackPanel>
                 </DataTemplate>

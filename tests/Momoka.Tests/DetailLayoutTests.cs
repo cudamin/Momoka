@@ -2,6 +2,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Shell;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -11,6 +12,43 @@ internal static class DetailLayoutTests
     public static void Register()
     {
         StoreDetailTailProbeEvidenceTests.Register();
+        Test("订阅详情货架刷新后每组都要换首项，不能沿用旧的十二条", () =>
+        {
+            var cards = Enumerable.Range(0, 12).Select(_ => new object()).ToArray();
+            var first = cards[0];
+            Assert.False(SubscriptionShelfProbeEvidence.Fresh(cards, first));
+            cards[0] = new object();
+            Assert.False(SubscriptionShelfProbeEvidence.Fresh(cards[..11], first));
+            Assert.True(SubscriptionShelfProbeEvidence.Fresh(cards, first));
+        });
+        Test("订阅详情宽窄首屏按索引验证到露出一部分的末卡，缺卡、回收及错位均拦截", () =>
+        {
+            var tiles = Enumerable.Range(0, 5).Select(i => new SubscriptionShelfProbeEvidence.Tile(i, i * 144, 128, 184, true)).ToArray();
+            foreach (var width in new[] { 688, 600 })
+            {
+                var row = new SubscriptionShelfProbeEvidence(width, width, 0, 698, 1000, 1000, 12);
+                Assert.Equal(5, row.VisibleCount);
+                Assert.True(row.Ready(tiles));
+                Assert.False(row.Ready(tiles[..1]));
+                Assert.False(row.Ready(tiles[..4]));
+                Assert.False(row.Ready([tiles[0], tiles[1], tiles[3], tiles[4]]));
+                foreach (var bad in new[]
+                {
+                    tiles[2] with { Index = -1 }, tiles[2] with { Index = 3 }, tiles[2] with { Current = false },
+                    tiles[2] with { Left = 260 }, tiles[2] with { Left = 305 }, tiles[2] with { Left = double.NaN },
+                    tiles[2] with { Width = 124 }, tiles[2] with { ArtworkHeight = 0 }
+                }) Assert.False(row.Ready([tiles[0], tiles[1], bad, tiles[3], tiles[4]]));
+                foreach (var bad in new[]
+                {
+                    row with { InnerWidth = width + 2 }, row with { SourceCount = 11 }, row with { HorizontalOffset = 12 },
+                    row with { Top = -2 }, row with { Bottom = 1002 }, row with { Bottom = row.Top },
+                    row with { ViewportWidth = double.PositiveInfinity }, row with { ViewportHeight = double.NaN }
+                }) Assert.False(bad.Ready(tiles));
+            }
+            var four = new SubscriptionShelfProbeEvidence(560, 560, 0, 0, 302, 1000, 12);
+            Assert.True(four.Ready(tiles[..4]));
+            Assert.False((four with { InnerWidth = 570, ViewportWidth = 570 }).Ready(tiles[..4]));
+        });
         Test("商店剧情首行中线进入图底边缘渐变带即加宽，仍在图上或未排版时保持原宽", () =>
         {
             Assert.Equal(0.9, DetailHero.OverviewBackdropFadeFrom);

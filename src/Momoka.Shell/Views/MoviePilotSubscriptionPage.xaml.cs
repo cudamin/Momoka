@@ -407,7 +407,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         else ViewModel.Cancel();
         ViewModel.AttachPlayback(request.PlaybackScope, request.Play);
         ViewModel.AttachSearch(request.OpenResourceSearch);
-        ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
+        ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
         MediaViewModel.Attach(request.Service, media, request.Subscription?.EpisodeGroup ?? "",
             search: (season, episode) => _ = SearchResourcesAsync(season, episode), subscribe: season => _ = ChooseSeasonsAsync(season));
         MediaViewModel.AttachPlayback(request.PlaybackScope);
@@ -498,10 +498,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         if (sender is not Button anchor) return;
         var menu = BuildMoreMenu();
         WatchActionMenu(anchor, menu);
-        // 按实际位置朝有空间的一边展开。
-        var center = anchor.TransformToVisual(this).TransformPoint(default).X + anchor.ActualWidth / 2;
-        menu.Placement = center < ActualWidth / 2 ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight;
-        menu.ShowAt(anchor);
+        menu.ShowAtMenuAnchor(anchor);
     }
 
     /// <summary>「更多」菜单的「文件统计」：展开订阅季并滚到它的折叠栏。菜单只在电视剧上给这一项 ——
@@ -541,7 +538,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     }
 
     private Task<bool> ConfirmMovieReviewAsync(string title, string message, string primary) => _request is { } request
-        ? ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service))(title, message, primary)
+        ? ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service))(title, message, primary)
         : Task.FromResult(false);
 
     private void OnReviewSubscription(object sender, RoutedEventArgs args)

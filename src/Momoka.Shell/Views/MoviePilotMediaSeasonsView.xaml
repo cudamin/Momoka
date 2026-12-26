@@ -3,6 +3,13 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     xmlns:local="using:Momoka.Shell.Views">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.SeasonsVisibility, Mode=OneWay}">
         <Grid ColumnSpacing="{x:Bind local:MoviePilotMediaSeasonsView.HeadingSpacing(ViewModel.Plain), Mode=OneWay}" Visibility="{x:Bind local:MoviePilotMediaSeasonsView.HeadingRowVisibility(ViewModel.Plain, ViewModel.GroupsVisibility), Mode=OneWay}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -43,37 +50,8 @@
             <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="vm:MoviePilotMediaSeasonRow">
-                    <Expander x:Name="ExpandMediaSeason" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                        BorderThickness="{StaticResource EgCardBorderThickness}"
-                        CornerRadius="{StaticResource EgPickerCornerRadius}"
+                    <Expander x:Name="ExpandMediaSeason"
                         IsExpanded="{x:Bind Expanded, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title}">
-                        <!-- 框架的折叠栏画刷已提前解析，须在此覆盖它实际读取的键，避免默认半透明白叠在深色面板上。 -->
-                        <Expander.Resources>
-                            <ResourceDictionary>
-                                <ResourceDictionary.ThemeDictionaries>
-                                    <ResourceDictionary x:Key="Dark">
-                                        <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="EgBorderBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderPointerOverBrush" ResourceKey="EgBorderStrongBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderPressedBrush" ResourceKey="EgBorderStrongBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderDisabledBorderBrush" ResourceKey="EgBorderBrush" />
-                                        <StaticResource x:Key="ExpanderChevronPointerOverBackground" ResourceKey="EgSurfaceHoverBrush" />
-                                        <StaticResource x:Key="ExpanderChevronPressedBackground" ResourceKey="EgSurfaceElevatedBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="Light">
-                                        <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardBackgroundFillColorDefaultBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="EgBorderBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderPointerOverBrush" ResourceKey="EgBorderStrongBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderBorderPressedBrush" ResourceKey="EgBorderStrongBrush" />
-                                        <StaticResource x:Key="ExpanderHeaderDisabledBorderBrush" ResourceKey="EgBorderBrush" />
-                                        <StaticResource x:Key="ExpanderChevronPointerOverBackground" ResourceKey="EgSurfaceHoverBrush" />
-                                        <StaticResource x:Key="ExpanderChevronPressedBackground" ResourceKey="EgSurfaceElevatedBrush" />
-                                    </ResourceDictionary>
-                                    <ResourceDictionary x:Key="HighContrast" />
-                                </ResourceDictionary.ThemeDictionaries>
-                            </ResourceDictionary>
-                        </Expander.Resources>
                         <Expander.Header>
                             <Grid ColumnSpacing="8" Padding="0,6">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -84,7 +62,7 @@
                                     </local:WrapRow>
                                     <local:WrapRow Spacing="10" RowSpacing="2">
                                         <TextBlock x:Name="SeasonHeaderStatus" Text="{x:Bind HeaderStatus, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                            TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            Foreground="{ThemeResource EgPanelAccentTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         <TextBlock x:Name="SeasonHeaderRemainder" Text="{x:Bind HeaderRemainder, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                                             Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(HeaderRemainder), Mode=OneWay}" VerticalAlignment="Center" />
                                     </local:WrapRow>
@@ -101,7 +79,7 @@
                                  通用集列表给订阅季让位（用户令 2026-10-12）。数值与筛选由视图从订阅详情的视图模型推进来 ——
                                  不用嵌套 x:Bind（bind 基线只许减），也不用 ElementName。 -->
                             <Button x:Name="RefreshSeasonFiles" x:Uid="MoviePilotMediaSeasonsView_RefreshSeasonFiles" Content="刷新文件统计"
-                                Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Left"
+                                Style="{StaticResource EgDialogSecondaryButtonStyle}" HorizontalAlignment="Left"
                                 Visibility="{x:Bind FilesRetryVisibility, Mode=OneWay}" Command="{x:Bind FilesRetryCommand, Mode=OneWay}" />
                             <StackPanel x:Name="SeasonFileControls" Spacing="8" Visibility="{x:Bind FilesHostVisibility, Mode=OneWay}">
                                 <local:WrapRow Spacing="18" RowSpacing="6">

@@ -40,7 +40,7 @@ public sealed partial class MoviePilotSubscriptionPosterWallView : UserControl
         _open = open;
         _key = key;
         _showHeads = showHeads;
-        ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+        ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
         Observe(ViewModel.Movies);
         Observe(ViewModel.Series);
         Bindings.Update();
@@ -139,7 +139,7 @@ public sealed partial class MoviePilotSubscriptionPosterWallView : UserControl
     {
         if (sender is not MoviePilotSubscriptionPoster { Card: { } card } poster) return;
         if (_service is { } service)
-            ViewModel.UseConfirm(ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
-        MoviePilotSubscriptionMenu.Create(this, ViewModel, card, () => Open(card), _service).ShowAt(poster.MenuAnchor);
+            ViewModel.UseConfirm(ConfirmDialog.ForLibrary(this, dialog => MoviePilotDialog.ShowAsync(dialog, service)));
+        MoviePilotSubscriptionMenu.Create(this, ViewModel, card, () => Open(card), _service).ShowAtMenuAnchor(poster.MenuAnchor);
     }
 }

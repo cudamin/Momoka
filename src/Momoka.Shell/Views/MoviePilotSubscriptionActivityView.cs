@@ -40,6 +40,7 @@ internal sealed class MoviePilotSubscriptionActivityView : IDisposable
         _date = new() { Header = UiText.Translate("指定日期"), MinWidth = 180, PlaceholderText = UiText.Translate("选择日期") };
         AutomationProperties.SetAutomationId(_date, "SubscriptionActivityDate");
         var refresh = Button("刷新", "SubscriptionActivityRefresh");
+        refresh.VerticalAlignment = VerticalAlignment.Bottom;
         var filters = new WrapRow { Spacing = 12 };
         foreach (var element in new UIElement[] { _days, _date, _kind, refresh }) filters.Children.Add(element);
         _expand = Button("展开全部日期", "SubscriptionActivityExpandAll");
@@ -194,7 +195,7 @@ internal sealed class MoviePilotSubscriptionActivityView : IDisposable
 
     private static Button Button(string text, string id)
     {
-        var button = new Button { Content = UiText.Translate(text), Style = (Style)Application.Current.Resources["EgSecondaryButtonStyle"] };
+        var button = new Button { Content = UiText.Translate(text), Style = (Style)Application.Current.Resources["EgDialogSecondaryButtonStyle"] };
         AutomationProperties.SetAutomationId(button, id);
         return button;
     }

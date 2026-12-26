@@ -10,14 +10,20 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     DefaultButton="Primary">
+    <ContentDialog.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </ContentDialog.Resources>
 
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="{StaticResource EgSpaceM}">
         <TextBlock
             x:Name="Empty"
-                x:Uid="CollectionDialog_Empty"
-            Style="{StaticResource EgDataStyle}"
-            TextWrapping="Wrap"
+            x:Uid="CollectionDialog_Empty"
+            Style="{StaticResource EgPanelHintStyle}"
             Visibility="Collapsed" />
 
         <!-- 单选：一个条目一次只进一个合集。要进第二个再点一次菜单 —— 多选会把这张表变成一件需要「保存」
@@ -28,11 +34,11 @@
             Padding="{StaticResource EgScrollBarLane}"
             MaxHeight="260"
             SelectionChanged="OnPicked"
-            SelectionMode="Single" />
+            SelectionMode="Single" ItemContainerStyle="{StaticResource EgPanelListItemStyle}" />
 
         <TextBox
             x:Name="NewBox"
-                x:Uid="CollectionDialog_NewBox"
+            x:Uid="CollectionDialog_NewBox"
             TextChanged="OnTyped" />
     </StackPanel>
 </ContentDialog>

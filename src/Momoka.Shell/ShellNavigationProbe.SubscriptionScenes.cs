@@ -46,8 +46,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task SubscriptionScenesAsync()
     {
-        var initial = ThemeHost.Current;
-        var transparency = ThemeHost.TransparencyEnabled;
+        var restoreTheme = ThemeHost.Capture();
         var log = new List<string>();
         try
         {
@@ -90,6 +89,7 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var width in new[] { 1440, 1240, 960, 760, 520, 360 })
                     {
                         await CaptureAsync(page, mode, width, width == 360 ? 740 : 820);
+                        if (width == 1240) await CheckSubscriptionBrandAsync(page, mode);
                         var tint = Get<Border>(page, "NarrowReadingTint");
                         var material = Get<Grid>(page, "StoreBackdropAcrylic");
                         Require(tint.Background is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Window)
@@ -285,7 +285,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            ThemeHost.Apply(initial, transparency);
+            restoreTheme();
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "subscription-scenes.txt"), log);
         }
@@ -332,9 +332,61 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task CaptureDetailMenuAsync(string file, MenuFlyoutItem item)
     {
+        await LayoutAsync(item);
         var popups = PopupContaining(item);
+        RequirePosterMenu(NativePanelContrast, inFrame: true, expectDetail: true);
         await SaveProbeScreenAsync(file, popups);
         Require(popups.Any(popup => popup.IsOpen) && DetailMenuItems().Contains(item), $"拍摄 {file} 时菜单已关闭或被替换");
+    }
+
+    private async Task CheckSubscriptionBrandAsync(MoviePilotSubscriptionPage page, string mode)
+    {
+        // 从真实按钮打开菜单。只改变这次打开的行状态，不执行文件统计或订阅操作。
+        var anchor = Get<Button>(page, "MoreActions");
+        InvokeSubscriptionButton(anchor);
+        await UntilAsync(() => Get<MenuFlyout?>(page, "_activeActionMenu") is { IsOpen: true });
+        var menu = Get<MenuFlyout>(page, "_activeActionMenu");
+        var item = menu.Items.OfType<MenuFlyoutItem>().Single(row => row.Text == "文件统计");
+        try
+        {
+            await LayoutAsync(item);
+            var root = PanelPart<Grid>(item, "LayoutRoot");
+            var common = VisualStateManager.GetVisualStateGroups(root).Single(group => group.Name == "CommonStates");
+            var label = PanelPart<TextBlock>(root, "TextBlock");
+            var icon = PanelPart<ContentPresenter>(root, "IconContent");
+            var mark = PanelPart<Viewbox>(root, "MoviePilotBrandMark");
+            var host = (ContentControl)mark.Child;
+            var canvas = Descendants(host).OfType<Canvas>().Single();
+            Require(item.IsEnabled && item.ActualTheme == page.ActualTheme && PanelVisible(icon) && PanelVisible(mark),
+                $"{mode} 订阅详情菜单未沿用页面主题，或缺少动作图标和品牌标记");
+            foreach (var state in new[] { "Normal", "PointerOver", "Pressed", "Disabled" })
+            {
+                if (state == "Disabled") item.IsEnabled = false;
+                else Require(VisualStateManager.GoToState(item, state, false), "订阅详情菜单缺少状态 " + state);
+                await LayoutAsync(item);
+                // Canvas 里的自由路径按几何数据绘制，布局槽可以为零。应量映射到标记内的图形边界。
+                var paths = canvas.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().ToArray();
+                Require(PanelVisible(host) && PanelVisible(canvas) && host.Opacity > 0 && canvas.Opacity > 0 && mark.Opacity > 0,
+                    $"{mode}/{state} 订阅菜单标记宿主不可见");
+                foreach (var path in paths)
+                {
+                    var bounds = path.TransformToVisual(mark).TransformBounds(path.Data.Bounds);
+                    Require(path.IsLoaded && path.Visibility == Visibility.Visible && path.Opacity > 0
+                        && bounds.Width > 0 && bounds.Height > 0 && bounds.X >= 0 && bounds.Y >= 0
+                        && bounds.Right <= mark.ActualWidth && bounds.Bottom <= mark.ActualHeight,
+                        $"{mode}/{state} 订阅菜单标记路径 {bounds}，宿主 {mark.ActualWidth}×{mark.ActualHeight}");
+                }
+                var expected = BrushColor(PanelSdkBrush(item, "MenuFlyoutItemForeground" + (state == "Normal" ? "" : state)));
+                Require(common.CurrentState?.Name == state && expected.A > 0 && BrushColor(label.Foreground) == expected
+                    && BrushColor(icon.Foreground) == expected && BrushColor(item.Icon?.Foreground) == expected
+                    && BrushColor(host.Foreground) == expected && paths.Length == 3 && paths.All(path => BrushColor(path.Fill) == expected),
+                    $"{mode} 订阅详情菜单 {state}/{common.CurrentState?.Name} 应为 {expected}，正文 {BrushColor(label.Foreground)}，"
+                    + $"图标 {BrushColor(icon.Foreground)}/{BrushColor(item.Icon?.Foreground)}，宿主 {BrushColor(host.Foreground)}，标记 {string.Join(",", paths.Select(path => BrushColor(path.Fill)))}");
+            }
+            await CaptureDetailMenuAsync($"scene-more-menu-{mode}-disabled-screen.png", item);
+        }
+        finally { menu.Hide(); }
+        await UntilAsync(() => !menu.IsOpen && !DetailMenuItems().Contains(item));
     }
 
     private async Task CheckDetailMenusAsync(MoviePilotSubscriptionPage page, List<MoviePilotDetailSearch> searches)
@@ -356,6 +408,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => picker.CurrentDialog is { IsPrimaryButtonEnabled: true } dialog && dialog.ViewModel.Sites.Count > 0);
             var sites = picker.CurrentDialog!;
             await LayoutAsync((FrameworkElement)sites.Content);
+            RequirePosterControls(sites, $"{PanelThemeTag}-detail-sites");
             if (confirm) ClickDialogPrimary(sites);
             else
             {
@@ -490,8 +543,7 @@ internal sealed partial class ShellNavigationProbe
         var page = new MoviePilotSubscriptionPage();
         page.SetStorePreviewActive(false);
         ThemeHost.Register(page);
-        var theme = ThemeHost.Current;
-        var transparency = ThemeHost.TransparencyEnabled;
+        var restoreTheme = ThemeHost.Capture();
         var language = UiText.Language;
         var log = new List<string>();
         var topMost = _window!.TopMost;
@@ -581,7 +633,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(new UiSettings { Theme = UiThemes.DefaultId, AppearanceMode = UiThemes.ModeSystem });
             await LayoutAsync(page);
             await SaveProbeScreenAsync($"scene-system-{page.ActualTheme}-screen.png");
-            ThemeHost.Apply(theme, transparency);
+            restoreTheme();
             UiText.Language = UiLanguages.English;
             await page.ViewModel.ReloadAsync();
             Require(page.ViewModel.PlayFirstLabel == "Resume episode 1" && page.ViewModel.FileRemainder == "Not in library 3"
@@ -658,7 +710,7 @@ internal sealed partial class ShellNavigationProbe
             backdropGate.TrySetResult(true);
             released.TrySetResult(true);
             UiText.Language = language;
-            ThemeHost.Apply(theme, transparency);
+            restoreTheme();
             ResizeInspect(1420, 980);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "subscription-resize.txt"), log);
         }

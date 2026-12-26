@@ -15,11 +15,14 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="{StaticResource EgSpaceM}">
         <InfoBar
             x:Name="Problem"
             IsClosable="False"
@@ -34,7 +37,7 @@
             Height="120"
             TextWrapping="Wrap" />
 
-        <Grid ColumnSpacing="12">
+        <Grid ColumnSpacing="{StaticResource EgSpaceM}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />

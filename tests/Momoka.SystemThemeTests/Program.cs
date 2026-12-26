@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -185,6 +186,44 @@ internal static class Program
             ThemeHost.Apply(UiThemes.SystemId);
             Assert.False(ThemeHost.Current.IsDark);
         });
+        Test("主题：嵌套弹窗轮色后按当前系统恢复独立配色和字体，固定色板恢复透明度", () =>
+        {
+            Reset(false);
+            var ui = new UiSettings
+            {
+                AppearanceMode = UiThemes.ModeSystem,
+                TransparencyEffects = false,
+                Appearance = new()
+                {
+                    SeparateModes = true,
+                    Dark = new() { Background = "#19182C", FontSize = 20 },
+                    Light = new() { Background = "#FFFAFA", FontSize = 12 }
+                }
+            };
+            var text = new TextBlock();
+            InterfaceTypography.SetEnabled(text, true);
+            text.Load();
+            ThemeHost.Apply(ui);
+            Assert.Equal(12d, text.FontSize);
+            var restore = ThemeHost.Capture();
+            ThemeHost.Apply(UiThemes.Default, true);
+            var restoreInner = ThemeHost.Capture();
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight, TransparencyEffects = false });
+            SetDark(true);
+            restoreInner();
+            Assert.True(ThemeHost.TransparencyEnabled);
+            Assert.Equal(UiThemes.Default, ThemeHost.Current);
+            Assert.Equal(14d, text.FontSize);
+            restore();
+            Assert.False(ThemeHost.TransparencyEnabled);
+            Assert.Equal(20d, text.FontSize);
+            Assert.Equal("#19182C", ThemeHost.Current.Colors.Window.ToRgbHex());
+            SetDark(false);
+            ThemeHost.RefreshSystemTheme();
+            Assert.Equal(12d, text.FontSize);
+            Assert.Equal("#FFFAFA", ThemeHost.Current.Colors.Window.ToRgbHex());
+            text.Unload();
+        });
         Test("系统主题：订阅失败时窗口消息补齐深浅分档切换，固定模式与重复消息不重绘", () =>
         {
             Reset(false);
@@ -290,6 +329,8 @@ internal static class Program
             var local = (ResourceDictionary)dialog.Resources.ThemeDictionaries["Dark"];
             Assert.Equal(ThemeHost.ToColor(UiThemes.Default.Colors.Surface), ((SolidColorBrush)local["EgSurfaceBrush"]).Color);
             Assert.Equal(ThemeHost.ToColor(UiThemes.Default.Colors.Text), ((SolidColorBrush)local["EgTextBrush"]).Color);
+            Assert.True(ReferenceEquals(local["EgSurfaceBrush"], local["ContentDialogTopOverlay"]));
+            Assert.True(ReferenceEquals(local["EgCardStrokeBrush"], local["ContentDialogSeparatorBorderBrush"]));
             Assert.False(dialog.Resources.ThemeDictionaries.ContainsKey("HighContrast"));
             ThemeHost.Apply("midnight");
             var midnight = new FrameworkElement();
@@ -380,6 +421,116 @@ internal static class Program
             ThemeHost.Apply(UiThemes.DefaultId);
             Assert.Equal(28d, title.FontSize);
             title.Unload();
+        });
+        Test("界面字号：只有模板事件持有的标签仍跟随字号，离树后可回收", () =>
+        {
+            Reset(true);
+            var (reference, template) = LoadTemplateLabel();
+            Collect();
+            UpdateAndUnload(reference);
+            Assert.Equal(0, template.Listeners);
+            Collect();
+            Assert.False(reference.TryGetTarget(out _), "关窗后仍有外部引用持有文字");
+            GC.KeepAlive(template);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static (WeakReference<TextBlock>, TemplateEvents) LoadTemplateLabel()
+            {
+                var text = new TextBlock { Style = new(12, UiAppearanceProfile.DefaultFamily, 16) };
+                InterfaceTypography.SetEnabled(text, true);
+                text.Load();
+                return (new(text), text.Template);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static void UpdateAndUnload(WeakReference<TextBlock> reference)
+            {
+                if (!reference.TryGetTarget(out var text)) throw new InvalidOperationException("可见模板文字的登记已丢失");
+                foreach (var size in new[] { 20, 12, 14, 20 })
+                {
+                    InterfaceTypography.Apply(new() { FontSize = size });
+                    Assert.Equal(12d * size / 14, text.FontSize);
+                    Assert.Equal(16d * size / 14, text.LineHeight);
+                }
+                text.Unload();
+                Assert.Equal(12d, text.FontSize);
+                Assert.Equal(16d, text.LineHeight);
+            }
+
+            static void Collect()
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+        });
+        Test("界面字号：加载、重用、改样式和停用只登记当前可见的文字角色一次", () =>
+        {
+            Reset(true);
+            var caption = new Style(12, UiAppearanceProfile.DefaultFamily, 16);
+            var body = new Style(14, UiAppearanceProfile.DefaultFamily, 20);
+            var data = new Style(12, "Consolas");
+            var text = new TextBlock { Style = caption };
+            InterfaceTypography.SetEnabled(text, true);
+            Assert.Equal(0, text.Template.Listeners);
+            InterfaceTypography.Apply(new() { FontSize = 20 });
+            for (var index = 0; index < 3; index++)
+            {
+                text.Load();
+                text.Load();
+                Assert.Equal(1, text.LoadListeners);
+                Assert.Equal(1, text.Template.Listeners);
+                Assert.Equal(12d * 20 / 14, text.FontSize);
+                var late = text.Template.Snapshot();
+                InterfaceTypography.SetBaseSize(text, 13, 17);
+                Assert.Equal(13d * 20 / 14, text.FontSize);
+                InterfaceTypography.ChangeStyle(text, body);
+                InterfaceTypography.ChangeStyle(text, body);
+                late?.Invoke(text, new());
+                Assert.Equal(20d, text.FontSize);
+                Assert.Equal(1, text.Template.Listeners);
+                InterfaceTypography.ChangeStyle(text, data);
+                Assert.Equal(0, text.Template.Listeners);
+                Assert.Equal(12d, text.FontSize);
+                InterfaceTypography.ChangeStyle(text, caption);
+                Assert.Equal(1, text.Template.Listeners);
+                InterfaceTypography.SetEnabled(text, false);
+                Assert.Equal(0, text.LoadListeners);
+                Assert.Equal(0, text.Template.Listeners);
+                Assert.Equal(12d, text.FontSize);
+                InterfaceTypography.SetEnabled(text, true);
+                Assert.Equal(1, text.Template.Listeners);
+                text.Unload();
+                Assert.Equal(0, text.Template.Listeners);
+                Assert.Equal(12d, text.FontSize);
+            }
+        });
+        Test("界面字号：离屏测量只取一次当前排版，不重复缩放或跟踪测量副本", () =>
+        {
+            Reset(true);
+            var style = new Style(12, UiAppearanceProfile.DefaultFamily, 16);
+            var live = new TextBlock { Style = style };
+            InterfaceTypography.SetEnabled(live, true);
+            live.Load();
+            var profile = new UiAppearanceProfile { FontSize = 20, FontFamily = "Segoe UI", FontWeight = UiAppearanceProfile.SemiBold };
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile } });
+            var revision = InterfaceTypography.Revision;
+            var measured = InterfaceTypography.ForMeasurement(style);
+            Assert.Equal(live.FontSize, measured.FontSize, "测量标签使用了未缩放的字号");
+            Assert.Equal(live.LineHeight, measured.LineHeight);
+            Assert.Equal(live.FontWeight.Weight, measured.FontWeight.Weight);
+            Assert.Equal(live.FontFamily.Source, measured.FontFamily.Source);
+            Assert.Equal(live.FontSize, InterfaceTypography.ForMeasurement(style).FontSize);
+            var data = InterfaceTypography.ForMeasurement(new Style(12, "Cascadia Mono, Consolas, Microsoft YaHei UI"));
+            Assert.Equal(12d, data.FontSize);
+            Assert.Equal(400, data.FontWeight.Weight);
+            ThemeHost.Apply(new UiSettings { Appearance = new() { Shared = profile with { Accent = "#4876D1" } } });
+            Assert.Equal(revision, InterfaceTypography.Revision, "只切换颜色时无需重测");
+            ThemeHost.Apply(new UiSettings());
+            Assert.Equal(revision + 1, InterfaceTypography.Revision);
+            Assert.Equal(12d, InterfaceTypography.ForMeasurement(style).FontSize);
+            Assert.Equal(12d * 20 / 14, measured.FontSize, "离屏副本不应进入已加载文字集合");
+            live.Unload();
         });
         Test("界面字号：图标、等宽数据、局部字体和未登记的字幕文字不跟随", () =>
         {

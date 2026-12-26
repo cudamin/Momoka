@@ -105,16 +105,16 @@
                     <FontIcon Glyph="&#xE90F;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" />
                     <Button.Flyout>
                         <MenuFlyout x:Name="WallMaintenanceMenu" MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallSearchAll" x:Name="WallSearchAll" Text="搜索当前媒体类型订阅" Click="OnSearchAll"
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionWallView_WallSearchAll" x:Name="WallSearchAll" Text="搜索当前媒体类型订阅" Click="OnSearchAll"
                                 IsEnabled="{x:Bind NotBusy(ViewModel.WallSearchBusy), Mode=OneWay}">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE721;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshResources" x:Name="WallRefreshResources" Text="刷新订阅资源" Click="OnRefreshResources"
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionWallView_WallRefreshResources" x:Name="WallRefreshResources" Text="刷新订阅资源" Click="OnRefreshResources"
                                 Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
                                 IsEnabled="{x:Bind NotBusy(ViewModel.WallRefreshBusy), Mode=OneWay}">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionWallView_WallRefreshMetadata" x:Name="WallRefreshMetadata" Text="更新订阅元数据" Click="OnRefreshMetadata"
+                            <MenuFlyoutItem Style="{StaticResource EgPanelMenuItemStyle}" x:Uid="MoviePilotSubscriptionWallView_WallRefreshMetadata" x:Name="WallRefreshMetadata" Text="更新订阅元数据" Click="OnRefreshMetadata"
                                 Visibility="{x:Bind VisibleWhen(ViewModel.CanWallAdmin), Mode=OneWay}"
                                 IsEnabled="{x:Bind NotBusy(ViewModel.WallMetadataBusy), Mode=OneWay}">
                                 <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon>

@@ -8,7 +8,16 @@ public sealed partial class MoviePilotSiteIcon : UserControl
 {
     public static readonly DependencyProperty RowProperty = DependencyProperty.Register(
         nameof(Row), typeof(MoviePilotResourceRow), typeof(MoviePilotSiteIcon), new PropertyMetadata(null, OnRowChanged));
+    // 行样式由使用图标的模板解析。这里创建子树时还未接入列表，无法查到宿主的局部主题字典。
+    public static readonly DependencyProperty InitialStyleProperty = DependencyProperty.Register(
+        nameof(InitialStyle), typeof(Style), typeof(MoviePilotSiteIcon), new PropertyMetadata(null));
     private CancellationTokenSource? _load;
+
+    public Style? InitialStyle
+    {
+        get => (Style?)GetValue(InitialStyleProperty);
+        set => SetValue(InitialStyleProperty, value);
+    }
 
     public MoviePilotResourceRow? Row
     {

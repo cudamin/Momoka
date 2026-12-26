@@ -217,7 +217,14 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 元数据草稿、标签与宽窄保存（匿名UIA）", ReviewMetadataEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知事件、失败名单与宽窄保存（匿名UIA）", ReviewNotificationEditorAsync, 60, section: ShellProbeSections.Metadata);
             await CaseAsync("通知保存与测试在飞关闭保护及失败留稿（匿名UIA）", NotificationInFlightRecoveryAsync, 30, section: ShellProbeSections.Metadata);
-            await CaseAsync("媒体库弹窗五主题圆角和侧栏底色，MP保持原样", LibraryDialogChromeAsync, 120, section: ShellProbeSections.Metadata);
+            await CaseAsync("海报菜单四端深浅及高对比度模板", PosterMenuThemesAsync, 120, section: ShellProbeSections.Metadata);
+            await CaseAsync("海报元数据、图片、字幕与编辑浮层三主题", PosterMetadataAsync, 180, section: ShellProbeSections.Metadata);
+            await CaseAsync("四端文件、剧集、版本、播放列表和媒体信息三主题", PosterServiceDialogsAsync, 180, section: ShellProbeSections.Metadata);
+            await CaseAsync("MoviePilot 资源筛选、来源、站点与下载三主题", PosterResourcesAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 和 AniBT 搜索、诊断与识别三主题", PosterSearchAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 订阅编辑、活动、分享、选季与日志三主题", PosterSubscriptionsAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 整理、批量与媒体管理三主题", PosterTransferAsync, 150, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("媒体库弹窗各色板与 MoviePilot 整理控件、表面和底栏", LibraryDialogChromeAsync, 240, section: ShellProbeSections.Metadata);
             // 2026-10-29 用户令：所有弹窗点外面就关，字幕管理右上角一颗 ✕、右下角那颗去掉。真模板真弹窗，
             // 遮罩那一层只能验到「找得到、铺满、不在弹窗树里」；真实按下那一米归 UIA 鼠标回归（见 DialogDismissAsync 头上那段）。
             await CaseAsync("弹窗点外面关闭与字幕弹窗右上角关闭钮", DialogDismissAsync, 45, section: ShellProbeSections.Metadata);
@@ -432,7 +439,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 媒体详情、剧集组浏览和集搜索交给搜索页", MoviePilotMediaBrowsingAsync, section: ShellProbeSections.MoviePilot);
             // 长期无信号：按季订阅的完整模式切换在台账里连续多轮超时；同功能的「部分失败与核对」
             // 用例仍进全量，这一条按 moviepilot 分区单跑复核。
-            await CaseAsync("MoviePilot 按季订阅、三种模式与取消草稿", MoviePilotSeasonSelectionAsync, section: ShellProbeSections.MoviePilot, defaultOff: true);
+            await CaseAsync("MoviePilot 按季订阅、三种模式与取消草稿", MoviePilotSeasonSelectionAsync, 60, section: ShellProbeSections.MoviePilot, defaultOff: true);
             await CaseAsync("MoviePilot 剧集组与入库状态迟到隔离", MoviePilotMediaReadRacesAsync, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 订阅详情商店版式、环境底与长货架", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilotSubscriptionDetail);
             await CaseAsync("MoviePilot 按季提交部分失败与核对", MoviePilotSeasonPartialSubmitAsync, section: ShellProbeSections.MoviePilot);
@@ -449,7 +456,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
             await CaseAsync("性能：千条匿名影片往返滚动与首帧反馈", PerformanceMotionBrowseAsync, 60,
                 _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true ? ShellProbeSections.LibraryPaging : ShellProbeSections.Performance);
-            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 60, section: paging);
+            // 逐页滚动、多选、七次拍屏、视图往返与重进读回的总时限。每步仍分别等待真实布局与焦点。
+            await CaseAsync("媒体库视图往返保留阅读位置、选择与焦点", LibraryViewSwitchAsync, 120, section: paging);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             // 先量七次禁用页面缓存的切库，再构造四种后端的长列表和大量实屏截图。
             await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);
@@ -805,7 +813,10 @@ internal sealed partial class ShellNavigationProbe
             await SettleUnexpectedPopupsAsync(allowedPopups);
             // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
             // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
-            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name), validateEdges: false);
+            // 菜单可能用独立 HWND 命中采样点。上面已排除未声明的 XAML 浮层，原生层仍检查进程、根宿主和窗口类。
+            var declared = allowedPopups.Length > 0 && allowedPopups.All(popup => popup.IsOpen && popup.XamlRoot == _root.XamlRoot);
+            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name),
+                validateEdges: false, allowOwnedPopups: declared);
         }
         finally
         {
@@ -1223,6 +1234,17 @@ internal sealed partial class ShellNavigationProbe
     private sealed class FakeActions : IShellActions
     {
         public int Plays { get; private set; }
+        public bool HasPendingVideoQueue { get; set; }
+        public bool CanResumeVideoQueue { get; set; }
+        public Momoka.Media.PlexMenuCapabilities? PlexMenu { get; set; }
+        public Momoka.Media.PlexMenuCapabilities? PlexMenuFor(EmbySessionScope scope) => PlexMenu;
+        public int QueueCommands { get; private set; }
+        public Task ResumeVideoQueueAsync()
+        {
+            QueueCommands++;
+            return Task.CompletedTask;
+        }
+        public void ClearVideoQueue() => QueueCommands++;
         public (EmbyItem Item, EmbyItem? Parent, PlaybackChoice? Choice, IReadOnlyList<EmbyItem>? Episodes)? LastPlayback { get; private set; }
         public int Opened { get; private set; }
         public Action<EmbyItem>? CaptureOpen { get; set; }

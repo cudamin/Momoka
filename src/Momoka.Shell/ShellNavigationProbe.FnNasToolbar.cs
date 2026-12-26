@@ -78,8 +78,7 @@ internal sealed partial class ShellNavigationProbe
 
         await fixture.SelectAsync(host: "fn.invalid", kind: MediaServerKind.FnNas);
         var frame = AddProbeFrame();
-        var originalTheme = ThemeHost.Current;
-        var originalTransparency = ThemeHost.TransparencyEnabled;
+        var restoreTheme = ThemeHost.Capture();
         try
         {
             ResizeProbeClient(1280, 900);
@@ -212,18 +211,36 @@ internal sealed partial class ShellNavigationProbe
             Require(!statusModel.HasChoices && statusModel.RowVisibility == Visibility.Collapsed,
                 "空筛选项行模型应标记为折叠");
 
-            var resolution = FnNasChoiceToggle(rows, "分辨率", "1080P");
+            // 清除条件时列表会重建。每次都按当前可交互的控件取 UIA 模式，避免沿用已卸载的实例。
+            async Task<ToggleButton> ResolutionAsync(bool selected)
+            {
+                ToggleButton? choice = null;
+                await UntilAsync(() =>
+                {
+                    choice = FnNasChoiceToggle(rows, "分辨率", "1080P");
+                    return !page.ViewModel.Busy && choice is { IsLoaded: true, IsEnabled: true }
+                        && PanelVisible(choice) && choice.IsChecked == selected;
+                });
+                return choice!;
+            }
+
+            static void ToggleResolution(ToggleButton choice)
+            {
+                var provider = FrameworkElementAutomationPeer.CreatePeerForElement(choice)?.GetPattern(PatternInterface.Toggle)
+                    as IToggleProvider ?? throw new InvalidOperationException("飞牛分辨率筛选项缺少 UIA 切换操作");
+                provider.Toggle();
+            }
+
+            var resolution = await ResolutionAsync(false);
             Require(resolution.BorderThickness == new Thickness(1),
                 "飞牛筛选项应保留 1px 边线，选中柔光底需要清晰边界");
             Require(resolution.UseSystemFocusVisuals && resolution.Focus(FocusState.Keyboard)
                 && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), resolution),
                 "飞牛筛选项应可用键盘聚焦并显示系统焦点框");
-            var resolutionPeer = (IToggleProvider)new ToggleButtonAutomationPeer(resolution).GetPattern(PatternInterface.Toggle);
-            resolutionPeer.Toggle();
+            ToggleResolution(await ResolutionAsync(false));
             await UntilAsync(() => page.ViewModel.FilterCount == 1 && !page.ViewModel.Busy);
             await LayoutAsync(page);
-            Require(resolution.IsChecked == true, "点击筛选项后没有进入选中态");
-            RequireSoftChoice(resolution, "深色");
+            RequireSoftChoice(await ResolutionAsync(true), "深色");
             Require(clear.Visibility == Visibility.Visible, "存在选中条件时「清除筛选」应显示");
             ResetFocus(page);
             await LayoutAsync(page);
@@ -232,11 +249,11 @@ internal sealed partial class ShellNavigationProbe
             InvokeHyperlink(clear);
             await UntilAsync(() => page.ViewModel.FilterCount == 0 && !page.ViewModel.Busy);
             await LayoutAsync(page);
-            Require(clear.Visibility == Visibility.Collapsed && resolution.IsChecked != true,
+            Require(clear.Visibility == Visibility.Collapsed && (await ResolutionAsync(false)).IsChecked == false,
                 "清除筛选后应恢复「全部」并收起清除键");
 
             // 5. 窄窗：工具栏继续居中，筛选面板回落为可用宽度，不溢出。
-            resolutionPeer.Toggle();
+            ToggleResolution(await ResolutionAsync(false));
             await UntilAsync(() => page.ViewModel.FilterCount == 1 && !page.ViewModel.Busy);
             await LayoutAtClientSizeAsync(page, 760, 900);
             await LayoutAsync(page);
@@ -264,12 +281,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Math.Abs(lightPanel.Width - 1040) <= 1
                 && Math.Abs(lightPanel.Left + lightPanel.Width / 2 - page.ActualWidth / 2) <= 2,
                 "浅色主题宽屏筛选面板应保持 1040 居中");
-            RequireSoftChoice(resolution, "浅色");
+            RequireSoftChoice(await ResolutionAsync(true), "浅色");
             await SaveProbeScreenAsync("fnnas-toolbar-filter-1280-light-screen.png");
         }
         finally
         {
-            ThemeHost.Apply(originalTheme, originalTransparency);
+            restoreTheme();
             ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
         }
     }
@@ -312,26 +329,15 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>筛选项（飞牛行内选项、Jellyfin 胶囊）的选中态：柔光底 + 强调描边 + 强调字（Theme/OptionSelection.xaml 的 ToggleButton 键）。</summary>
     private static void RequireSoftChoice(ToggleButton choice, string stage)
     {
-        var colors = ThemeHost.Current.Colors;
         Require(choice.IsChecked == true, $"{stage}：筛选项没有进入选中态");
-        // 选中态由默认 ToggleButton 模板的 Checked 视觉状态写在模板根 ContentPresenter 上；控件自身的
-        // Background/BorderBrush/Foreground 仍是样式给的静止值，读它们永远拿不到选中色。
-        var presenter = Descendants(choice).OfType<ContentPresenter>().First();
-        var background = BrushColor(presenter.Background);
-        var border = BrushColor(presenter.BorderBrush);
-        var foreground = BrushColor(presenter.Foreground);
-        Require(background == ThemeHost.ToColor(colors.AccentSoft)
-            && border == ThemeHost.ToColor(colors.AccentMuted)
-            && foreground == ThemeHost.ToColor(colors.Accent),
-            $"{stage}：筛选项的选中态不是「柔光底 + 强调描边 + 强调字」"
-            + $"（底 {background} 边 {border} 字 {foreground}）");
+        RequirePanelChoice(choice, PanelThemeTag);
     }
 
-    private static ToggleButton FnNasChoiceToggle(ItemsControl rows, string rowLabel, string choiceLabel)
+    private static ToggleButton? FnNasChoiceToggle(ItemsControl rows, string rowLabel, string choiceLabel)
     {
-        var row = Descendants(rows).OfType<Grid>().First(grid => grid.ColumnDefinitions.Count == 2
+        var row = Descendants(rows).OfType<Grid>().FirstOrDefault(grid => grid.ColumnDefinitions.Count == 2
             && Descendants(grid).OfType<TextBlock>().Any(text => text.Text == rowLabel));
-        return Descendants(row).OfType<ToggleButton>().Single(toggle => Equals(toggle.Content, choiceLabel));
+        return row is null ? null : Descendants(row).OfType<ToggleButton>().SingleOrDefault(toggle => Equals(toggle.Content, choiceLabel));
     }
 
     private static void InvokeButton(Button button)

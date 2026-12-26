@@ -130,6 +130,55 @@ internal static class SeriesResourceViewTests
             vm.ClearSelection();
             Assert.Equal(0, vm.SelectedCount);
         });
+        Test("剧清单VM：折叠时从部分勾选到全选、清空、全选本组，展开不重建行也不重读历史", () =>
+        {
+            using var fixture = new SeriesViewFixture();
+            var vm = fixture.ViewModel;
+            var original = vm.Rows.ToArray();
+            vm.SetSelected([original[1]], true);
+            vm.Grouped = true;
+            var group = vm.Groups.Single();
+            vm.ToggleGroup(group);
+            Assert.False(group.Expanded);
+            Assert.Equal(0, group.Count);
+            Assert.True(vm.CanContinue && ReferenceEquals(original[1], vm.Rows.Single(row => row.Selected)));
+            vm.ToggleSelection();
+            Assert.Equal(original.Length, vm.SelectedCount);
+            vm.ToggleSelection();
+            Assert.False(vm.CanContinue);
+            Assert.Equal(0, vm.SelectedCount);
+            vm.SetSelected(group.Members, true);
+            Assert.Equal(0, group.Count);
+            Assert.True(vm.CanContinue);
+            vm.ToggleGroup(group);
+            Assert.True(group.Expanded);
+            Assert.True(group.SequenceEqual(original, ReferenceEqualityComparer.Instance));
+            Assert.Equal("3,1,2", string.Join(",", vm.Select().Select(history => history.Id)));
+            vm.Grouped = false;
+            Assert.True(vm.Rows.SequenceEqual(original, ReferenceEqualityComparer.Instance));
+            Assert.True(original.All(row => row.Selected));
+            Assert.Equal(1, fixture.Transport.HistoryReads);
+        });
+        Test("剧清单探针重取分组头和当前行容器，逐项验证并排除虚拟化留下的旧勾选框", () =>
+        {
+            var shell = Path.Combine(sourceRoot, "src/Momoka.Shell");
+            var browser = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SeriesResourceBrowser.cs"));
+            var rows = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SeriesReorganize.cs"));
+            Assert.DoesNotContain("InvokeGroup(groupToggle)", browser);
+            Assert.Contains("ReferenceEquals(button.Tag, group)", browser);
+            Assert.Contains("group.Expanded", browser);
+            Assert.Contains("group.SequenceEqual(original, ReferenceEqualityComparer.Instance)", browser);
+            Assert.Contains("foreach (var member in original)", browser);
+            Assert.Contains("list.ScrollIntoView(member", browser);
+            Assert.Contains("SeriesRowBox(list, member)", browser);
+            Assert.Contains("list.ContainerFromItem(member)", rows);
+            Assert.Contains("ReferenceEquals(container.Content, member)", rows);
+            Assert.Contains("ReferenceEquals(row.DataContext, member)", rows);
+            Assert.Contains("row.FindName(\"SelectSeriesResource\")", rows);
+            Assert.Contains("box.IsChecked == member.Selected", rows);
+            Assert.Contains("member={member.History.Id}", rows);
+            Assert.DoesNotContain(".All(box => box.IsChecked == true)", browser + rows);
+        });
         Test("剧清单VM：空筛选、恢复与失败状态文案相互独立", () =>
         {
             using var fixture = new SeriesViewFixture();
@@ -249,22 +298,19 @@ internal static class SeriesResourceViewTests
             var document = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/MoviePilotSeriesReorganizeDialog.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             XElement Named(string name) => document.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
-            const string toolbarRadius = "{StaticResource EgSearchCornerRadius}";
+            var shared = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Theme/Styles.xaml"));
+            XElement Role(string key) => shared.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
             Assert.False(document.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "ReloadResources"), "工具栏不再显示刷新按钮");
             foreach (var name in new[] { "StatusFilterButton", "ResourceSortButton", "ResourceViewButton", "ToggleResourceSelection" })
-                Assert.Equal(toolbarRadius, (string?)Named(name).Attribute("CornerRadius"), name);
-            var toolbarStyle = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "SeriesResourceToolbarButtonStyle");
-            const string toolbarHeight = "{StaticResource SeriesResourceToolbarHeight}";
-            Assert.Equal(toolbarHeight, (string?)Named("ResourceSearch").Attribute("Height"));
-            Assert.Equal(toolbarHeight, (string?)Named("ResourceViewButton").Attribute("Height"));
-            Assert.Equal("{StaticResource EgSecondaryButtonStyle}", (string?)toolbarStyle.Attribute("BasedOn"));
-            foreach (var property in new[] { "Height", "MinHeight" })
-                Assert.Equal(toolbarHeight, (string?)toolbarStyle.Elements().Single(element => (string?)element.Attribute("Property") == property).Attribute("Value"));
-            foreach (var name in new[] { "StatusFilterButton", "ResourceSortButton" })
-                Assert.Equal("{StaticResource SeriesResourceToolbarButtonStyle}", (string?)Named(name).Attribute("Style"), name);
-            var menuStyle = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "SeriesResourceMenuStyle");
-            Assert.Equal(toolbarRadius, (string?)menuStyle.Elements().SingleOrDefault(element =>
-                (string?)element.Attribute("Property") == "CornerRadius")?.Attribute("Value"));
+            {
+                var key = name == "ResourceViewButton" ? "EgPanelToolbarIconStyle" : "EgPanelToolbarButtonStyle";
+                Assert.Equal("{StaticResource " + key + "}", (string?)Named(name).Attribute("Style"), name);
+                Assert.Equal("{StaticResource EgSearchCornerRadius}", (string?)Role(key).Elements().Single(e =>
+                    (string?)e.Attribute("Property") == "CornerRadius").Attribute("Value"));
+            }
+            Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)Named("ResourceSearch").Attribute("Height"));
+            Assert.Equal("{StaticResource EgPanelIconButtonStyle}", (string?)Role("EgPanelToolbarIconStyle").Attribute("BasedOn"));
+            Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)Role("EgPanelToolbarButtonStyle").Attribute("BasedOn"));
             Assert.Equal("AutoSuggestBox", Named("ResourceSearch").Name.LocalName);
             Assert.Equal("OnSearchTextChanged", (string?)Named("ResourceSearch").Attribute("TextChanged"));
             Assert.Equal("OnSearchSubmitted", (string?)Named("ResourceSearch").Attribute("QuerySubmitted"));
@@ -287,26 +333,28 @@ internal static class SeriesResourceViewTests
             {
                 Assert.Equal("Bottom", (string?)Named(menu).Attribute("Placement"));
                 Assert.Equal("True", (string?)Named(menu).Attribute("ShouldConstrainToRootBounds"));
-                Assert.Equal("{StaticResource SeriesResourceMenuStyle}", (string?)Named(menu).Attribute("MenuFlyoutPresenterStyle"));
+                Assert.Equal("{StaticResource EgPanelMenuPresenterStyle}", (string?)Named(menu).Attribute("MenuFlyoutPresenterStyle"));
                 foreach (var option in Named(menu).Elements().Where(element => element.Name.LocalName == "RadioMenuFlyoutItem"))
-                    Assert.Equal("{StaticResource SeriesResourceRadioItemStyle}", (string?)option.Attribute("Style"), "菜单单选项共用紧凑样式");
+                    Assert.Equal("{StaticResource EgPanelRadioMenuItemStyle}", (string?)option.Attribute("Style"), "菜单单选项共用紧凑样式");
             }
-            Assert.Equal("{StaticResource SeriesResourceMenuItemStyle}", (string?)Named("SortDirection").Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelMenuItemStyle}", (string?)Named("SortDirection").Attribute("Style"));
+            Assert.Equal("{StaticResource EgPanelMenuRowPadding}", (string?)Role("EgPanelRadioMenuItemStyle").Elements().Single(element =>
+                (string?)element.Attribute("Property") == "Padding").Attribute("Value"));
             var toolbar = Named("ResourceToolbar");
             Assert.Equal("Horizontal", (string?)toolbar.Attribute("Orientation"));
             foreach (var name in new[] { "ToggleResourceSelection", "StatusFilterButton", "ResourceSortButton", "ResourceViewButton" })
                 Assert.Equal(toolbar, Named(name).Parent, name + " 与工具栏操作保持同一行");
             Assert.Equal("{x:Bind ViewModel.SelectionActionLabel, Mode=OneWay}", (string?)Named("ToggleResourceSelection").Attribute("Content"));
             Assert.Equal("OnToggleSelection", (string?)Named("ToggleResourceSelection").Attribute("Click"));
-            foreach (var (key, baseStyle) in new[] { ("SeriesResourceRadioItemStyle", "DefaultRadioMenuFlyoutItemStyle"),
-                ("SeriesResourceMenuItemStyle", "DefaultMenuFlyoutItemStyle") })
+            foreach (var (key, baseStyle) in new[] { ("EgPanelRadioMenuItemStyle", "DefaultRadioMenuFlyoutItemStyle"),
+                ("EgPanelMenuItemStyle", "DefaultMenuFlyoutItemStyle") })
             {
-                var style = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
+                var style = Role(key);
                 Assert.Equal("{StaticResource " + baseStyle + "}", (string?)style.Attribute("BasedOn"));
                 Assert.Equal("{StaticResource EgListRowCornerRadius}", (string?)style.Elements().Single(element =>
                     (string?)element.Attribute("Property") == "CornerRadius").Attribute("Value"));
-                Assert.Equal("{StaticResource SeriesResourceMenuItemPadding}", (string?)style.Elements().Single(element =>
-                    (string?)element.Attribute("Property") == "Padding").Attribute("Value"));
+                Assert.Equal("{StaticResource EgPickerRowHeight}", (string?)style.Elements().Single(element =>
+                    (string?)element.Attribute("Property") == "MinHeight").Attribute("Value"));
             }
         });
     }

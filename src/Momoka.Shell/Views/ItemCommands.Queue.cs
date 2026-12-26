@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.Presentation;
@@ -14,7 +15,7 @@ internal static partial class ItemCommands
         var queue = new List<MenuFlyoutItemBase>();
         if (shell.HasPendingVideoQueue)
         {
-            var pending = new MenuFlyoutSubItem { Text = "本次播放队列", Icon = new FontIcon { Glyph = "\uE142" } };
+            var pending = new MenuFlyoutSubItem { Style = (Style)Application.Current.Resources["EgPanelSubMenuItemStyle"], Text = "本次播放队列", Icon = new FontIcon { Glyph = "\uE142" } };
             AutomationProperties.SetAutomationId(pending, "SessionVideoQueue");
             if (shell.CanResumeVideoQueue)
                 pending.Items.Add(QueueEntry("继续本次队列", "ResumeVideoQueue", "\uE768", () =>
@@ -30,7 +31,7 @@ internal static partial class ItemCommands
 
         MenuFlyoutItem QueueEntry(string text, string id, string glyph, Action run)
         {
-            var entry = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            var entry = new MenuFlyoutItem { Style = (Style)Application.Current.Resources["EgPanelMenuItemStyle"], Text = text, Icon = new FontIcon { Glyph = glyph } };
             AutomationProperties.SetAutomationId(entry, id);
             entry.Click += (_, _) => { if (canContinue?.Invoke() != false) run(); };
             return entry;

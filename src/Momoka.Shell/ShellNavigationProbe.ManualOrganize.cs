@@ -14,10 +14,12 @@ internal sealed partial class ShellNavigationProbe
         var server = new ManualOrganizeServer();
         using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = ConfigureMoviePilot(fixture);
-        var originalTheme = ThemeHost.Current.Id;
+        var originalTheme = ThemeHost.Current;
         MoviePilotReorganizeDialog? dialog = null;
         Task<ContentDialogResult>? showing = null;
-        try
+        await InspectMoviePilotDialogsAsync(InspectAsync, () => CloseMoviePilotDialogAsync(dialog, showing));
+
+        async Task InspectAsync()
         {
             await ShowAsync();
             var type = Get<ComboBox>(dialog!, "TypeBox");
@@ -92,7 +94,8 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var action in new[] { "PreviewButton", "QueueButton", "ReorganizeButton", "DismissReorganize" })
                 {
                     var button = Get<Button>(dialog!, action);
-                    Require(button.ActualWidth >= 40 && button.ActualHeight >= 32, "操作按钮被压缩：" + action);
+                    if (action == "DismissReorganize") RequirePanelClose(button);
+                    else Require(button.ActualWidth >= 40 && button.ActualHeight >= PanelRowHeight, "操作按钮被压缩：" + action);
                     Require(AutomationProperties.GetAutomationId(button).Length > 0 || button.Name.Length > 0, "操作按钮无法定位：" + action);
                     var position = button.TransformToVisual(dialog!).TransformPoint(default);
                     Require(position.X >= 0 && position.Y >= 0 && position.X + button.ActualWidth <= dialog!.ActualWidth + 1 &&
@@ -116,12 +119,11 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(dialog!);
             foreach (var theme in Momoka.Theming.UiThemes.All)
             {
-                ThemeHost.Apply(theme.Id);
-                dialog!.RequestedTheme = ElementTheme.Dark;
-                await LayoutAsync(dialog);
+                await ApplyMoviePilotPaletteAsync(dialog!, theme);
+                RequirePosterControls(dialog!, $"mp-manual-{theme.Id}-screen.png");
                 await SaveProbeScreenAsync($"mp-manual-{theme.Id}-screen.png", PopupContaining(dialog!));
             }
-            ThemeHost.Apply(originalTheme);
+            await ApplyMoviePilotPaletteAsync(dialog!, originalTheme);
             Invoke("UseMatchedPathButton");
             await LayoutAsync(dialog!);
             Require(Get<ComboBox>(dialog!, "TargetPathBox").Text == "/library", "匹配路径按钮未应用路径");
@@ -159,8 +161,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !Get<Button>(dialog!, "ReorganizeButton").IsEnabled && !Get<Button>(dialog!, "QueueButton").IsEnabled);
             Require(!Get<Button>(dialog!, "ReorganizeButton").IsEnabled && !Get<Button>(dialog!, "QueueButton").IsEnabled,
                 "编辑表单未撤销旧预览确认");
-            dialog!.Hide();
-            await showing!;
+            await CloseMoviePilotDialogAsync(dialog, showing);
             Require(server.Writes == 0, "取消窗口发送了写请求");
             await ShowAsync();
             Invoke("PreviewButton");
@@ -173,8 +174,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!Get<Button>(dialog!, "QueueButton").IsEnabled && !Get<Button>(dialog!, "PreviewButton").IsEnabled,
                 "已提交窗口重新开放了重复请求");
             Require(fixture.Actions.Plays == 0, "手动整理探针不应播放");
-            dialog!.Hide();
-            await showing!;
+            await CloseMoviePilotDialogAsync(dialog, showing);
             server.EmptyHistory = true;
             await ShowAsync(expectHistoryProblem: true);
             Require(Get<StackPanel>(dialog!, "HistoryLookupPanel").Visibility == Visibility.Visible &&
@@ -187,12 +187,6 @@ internal sealed partial class ShellNavigationProbe
             Require(!Get<InfoBar>(dialog!, "Problem").IsOpen && server.Writes == 1, "历史恢复后仍报错或额外提交整理");
             await SaveProbeScreenAsync("mp-manual-history-recovered-screen.png", PopupContaining(dialog!));
         }
-        finally
-        {
-            dialog?.Hide();
-            ThemeHost.Apply(originalTheme);
-            ResizeInspect(1420, 980);
-        }
 
         async Task ShowAsync(bool expectHistoryProblem = false)
         {
@@ -202,7 +196,11 @@ internal sealed partial class ShellNavigationProbe
             showing = dialog.ShowAsync().AsTask();
             await UntilAsync(() => showing.IsCompleted || !Get<bool>(dialog, "_busy") &&
                 (Get<MoviePilotTransferOptions?>(dialog, "_options") is not null || Get<InfoBar>(dialog, "Problem").IsOpen));
-            if (showing.IsCompleted) await showing;
+            if (showing.IsCompleted)
+            {
+                await showing;
+                throw new InvalidOperationException("手动整理表单在加载完成前已关闭");
+            }
             Require(Get<InfoBar>(dialog, "Problem").IsOpen == expectHistoryProblem, Get<InfoBar>(dialog, "Problem").Message);
             await LayoutAsync(dialog);
         }

@@ -46,7 +46,6 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public string EpisodeCountText => $"{Season.EpisodeCount} 集";
     public Visibility AirDateVisibility => AirDateText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Brush? PickerTitleBrush => Paint(Selected ? "EgAccentBrush" : "EgTextBrush");
     public string Summary => (IsMovie ? "电影" : $"{Season.EpisodeCount} 集") + (Season.AirDate.Length > 0 ? $" · 首播于 {Season.AirDate}" : "") + (Season.Vote is > 0 ? $" · ★ {Season.Vote:0.0}" : "");
     public string EpisodeCountLabel => $"{Season.EpisodeCount} 集";
     public string SeasonMeta => string.Join(" · ", new[] { Season.AirDate.Length > 0 ? $"首播于 {Season.AirDate}" : "", Season.Vote is > 0 ? $"★ {Season.Vote:0.0}" : "" }.Where(value => value.Length > 0));
@@ -63,8 +62,8 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     /// <summary>缺失／部分入库／已入库分别用错误、警告和强调色；状态未知用暗字。</summary>
     public Brush? StatusBrush => Status switch
     {
-        "缺失" => Paint("EgDangerBrush"),
-        "已入库" => Paint("EgAccentBrush"),
+        "缺失" => Paint("EgPanelDangerTextBrush"),
+        "已入库" => Paint("AccentTextFillColorPrimaryBrush"),
         _ when Status.StartsWith("部分入库", StringComparison.Ordinal) => Paint("EgWarningBrush"),
         _ => Paint("EgTextDimBrush")
     };
@@ -133,11 +132,7 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SubscribeLabel), nameof(SubscriptionVisibility), nameof(HeartGlyph))]
     public partial MoviePilotSubscription? CurrentSubscription { get; set; } = subscription;
-    partial void OnSelectedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(SelectedVisibility));
-        OnPropertyChanged(nameof(PickerTitleBrush));
-    }
+    partial void OnSelectedChanged(bool value) => OnPropertyChanged(nameof(SelectedVisibility));
     partial void OnExpandedChanged(bool value) { if (value) expand(this); }
     public IRelayCommand SubscribeCommand => new RelayCommand(() => subscribe(this));
 }

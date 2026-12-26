@@ -84,39 +84,60 @@ internal sealed partial class ShellNavigationProbe
                 new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }), "主页订阅菜单未对齐网页顺序");
             foreach (var action in new[] { "分享订阅", "订阅活动", "文件统计" })
             {
+                ContentDialog? FindAction() => DialogsFor(view.XamlRoot).SingleOrDefault(item =>
+                    AutomationProperties.GetAutomationId(item) == "SubscriptionActionDialog");
+                Require(FindAction() is null, action + " 打开前仍有上一张订阅弹窗");
                 var show = action switch
                 {
                     "分享订阅" => MoviePilotSubscriptionActions.ShareAsync(view, vm, card, service),
                     "订阅活动" => MoviePilotSubscriptionActions.ActivityAsync(view, vm, card, service),
                     _ => MoviePilotSubscriptionActions.FilesAsync(view, vm, card, service)
                 };
-                ContentDialog? dialog = null;
-                await UntilAsync(() => (dialog = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(view.XamlRoot)
-                    .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
-                    .FirstOrDefault(item => Equals(item.Title, action))) is not null);
-                await UntilAsync(() => !Descendants(dialog!).OfType<ProgressBar>().Any(bar => bar.Visibility == Visibility.Visible));
-                if (action is "订阅活动" or "文件统计")
-                    await UntilAsync(() => Descendants(dialog!).OfType<Expander>().Any());
-                var openBars = Descendants(dialog!).OfType<InfoBar>().Where(bar => bar.IsOpen).ToArray();
-                Require(openBars.Length == 0,
-                    action + "匿名数据读取失败：" + string.Join(" | ", openBars.Select(bar => bar.Message)));
-                if (action == "分享订阅") Require(!dialog!.IsPrimaryButtonEnabled, "空分享表单仍可提交");
-                if (action == "订阅活动")
+                // 分享实拍后模拟检查中断。show 返回才表示生产入口已释放 OpenRoots，下一轮在同一窗口打开活动。
+                var interrupted = action == "分享订阅" ? new InvalidOperationException("匿名订阅分享检查中断") : null;
+                ContentDialog? active = null;
+                try
                 {
-                    await UntilAsync(() => Descendants(dialog!).OfType<Expander>().Any(item =>
-                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow"));
-                    Descendants(dialog!).OfType<Expander>().Single(item =>
-                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow").IsExpanded = true;
-                    await LayoutAsync(dialog!);
-                    var details = Descendants(dialog!).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == "SubscriptionActivityDetails");
-                    InvokeSubscriptionButton(details);
-                    await UntilAsync(() => details.Visibility == Visibility.Collapsed);
-                    Require(Descendants(dialog!).OfType<TextBlock>().Any(text => text.Text.Contains("搜索完成", StringComparison.Ordinal)), "活动详情没有读取并显示");
+                    await WithMoviePilotDialogCleanupAsync(InspectActionAsync, () => CloseMoviePilotDialogAsync(active ?? FindAction(), show));
+                    Require(interrupted is null, "订阅分享检查中断被错误地当成成功");
                 }
-                await SaveProbeScreenAsync("mp-home-" + action + ".png", PopupContaining(dialog!));
-                dialog!.Hide();
-                await show;
+                catch (InvalidOperationException error) when (ReferenceEquals(error, interrupted))
+                {
+                    Require(show.IsCompletedSuccessfully && DialogsFor(view.XamlRoot).Length == 0, "分享检查中断后订阅弹窗仍被占用");
+                }
                 Require(server.Writes.Count == 0, "取消或只读弹窗触发服务器写入");
+
+                async Task InspectActionAsync()
+                {
+                    await UntilAsync(() => show.IsCompleted || (active = FindAction()) is not null);
+                    if (show.IsCompleted || active is not { } dialog)
+                    {
+                        await show.WaitAsync(MoviePilotDialogTimeout);
+                        throw new InvalidOperationException(action + " 未打开或已提前关闭");
+                    }
+                    Require(Equals(dialog.Title, action), action + " 弹窗标题不符");
+                    await UntilAsync(() => !Descendants(dialog).OfType<ProgressBar>().Any(bar => bar.Visibility == Visibility.Visible));
+                    if (action is "订阅活动" or "文件统计")
+                        await UntilAsync(() => Descendants(dialog).OfType<Expander>().Any());
+                    var openBars = Descendants(dialog).OfType<InfoBar>().Where(bar => bar.IsOpen).ToArray();
+                    Require(openBars.Length == 0,
+                        action + "匿名数据读取失败：" + string.Join(" | ", openBars.Select(bar => bar.Message)));
+                    if (action == "分享订阅") Require(!dialog.IsPrimaryButtonEnabled, "空分享表单仍可提交");
+                    if (action == "订阅活动")
+                    {
+                        await UntilAsync(() => Descendants(dialog).OfType<Expander>().Any(item =>
+                            AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow"));
+                        Descendants(dialog).OfType<Expander>().Single(item =>
+                            AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow").IsExpanded = true;
+                        await LayoutAsync(dialog);
+                        var details = Descendants(dialog).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == "SubscriptionActivityDetails");
+                        InvokeSubscriptionButton(details);
+                        await UntilAsync(() => details.Visibility == Visibility.Collapsed);
+                        Require(Descendants(dialog).OfType<TextBlock>().Any(text => text.Text.Contains("搜索完成", StringComparison.Ordinal)), "活动详情没有读取并显示");
+                    }
+                    await SaveProbeScreenAsync("mp-home-" + action + ".png", PopupContaining(dialog));
+                    if (interrupted is not null) throw interrupted;
+                }
             }
             var poster = Descendants(view).OfType<MoviePilotSubscriptionPoster>().First();
             var more = Get<Button>(poster, "SubscriptionMore");
@@ -280,24 +301,29 @@ internal sealed partial class ShellNavigationProbe
             foreach (var closeName in new[] { "DismissSeasonPicker", "CloseButton" })
             {
                 InvokeSubscriptionButton(subscribe);
-                await UntilAsync(() => OpenPicker() is { ViewModel.IsReady: true });
+                await UntilAsync(() => OpenPicker() is not null);
                 var dialog = OpenPicker() ?? throw new InvalidOperationException("选季窗口意外关闭");
-                await LayoutAsync(dialog);
-                Require(dialog.ViewModel.Seasons.Any(row => row.Season.Number == 1 && row.Selected && row.CurrentSubscription is not null),
-                    "重新打开选季时，第一季没有保留已订阅状态");
-                var nextSeason = dialog.ViewModel.Seasons.Single(row => row.Season.Number == 2);
-                Require(!nextSeason.Selected, "上一次已取消的选季草稿泄漏到新窗口");
-                if (closeName == "DismissSeasonPicker")
+                bool Released() => OpenPicker() is null && dialog.ViewModel.Detail is null && !Get<bool>(page, "_choosingSeasons");
+                var reads = 0;
+                await InspectSubscriptionDialogAsync(dialog, ContentDialogResult.None, Released, async () =>
                 {
-                    var toggle = Descendants(dialog).OfType<ToggleSwitch>().Single(control =>
-                        control.Name == "SelectSubscribeSeason" && !control.IsOn && control.IsEnabled);
-                    ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
-                    await UntilAsync(() => nextSeason.Selected);
-                    await SaveProbeScreenAsync("mp-subscription-picker-open-screen.png", PopupContaining(dialog));
-                }
-                var reads = server.SubscriptionReads;
-                InvokeSubscriptionButton(closeName == "CloseButton" ? FooterButton(dialog, closeName) : Get<Button>(dialog, closeName));
-                await UntilAsync(() => OpenPicker() is null && dialog.ViewModel.Detail is null);
+                    await UntilAsync(() => dialog.ViewModel.IsReady);
+                    await LayoutAsync(dialog);
+                    Require(dialog.ViewModel.Seasons.Any(row => row.Season.Number == 1 && row.Selected && row.CurrentSubscription is not null),
+                        "重新打开选季时，第一季没有保留已订阅状态");
+                    var nextSeason = dialog.ViewModel.Seasons.Single(row => row.Season.Number == 2);
+                    Require(!nextSeason.Selected, "上一次已取消的选季草稿泄漏到新窗口");
+                    if (closeName == "DismissSeasonPicker")
+                    {
+                        var toggle = Descendants(dialog).OfType<ToggleSwitch>().Single(control =>
+                            control.Name == "SelectSubscribeSeason" && !control.IsOn && control.IsEnabled);
+                        ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+                        await UntilAsync(() => nextSeason.Selected);
+                        await SaveProbeScreenAsync("mp-subscription-picker-open-screen.png", PopupContaining(dialog));
+                    }
+                    reads = server.SubscriptionReads;
+                    InvokeSubscriptionButton(closeName == "CloseButton" ? FooterButton(dialog, closeName) : Get<Button>(dialog, closeName));
+                });
                 Require(!interrupted && ActionsReady() && ReferenceEquals(media.Detail, detail) && ReferenceEquals(vm.Episodes.FirstOrDefault(), first),
                     $"通过 {closeName} 关闭选季后，详情重载或订阅、搜索、播放入口短暂失效");
                 Require(server.Writes.Count == 0 && server.SubscriptionReads == reads, $"通过 {closeName} 关闭选季触发写入或额外订阅回读");
@@ -308,7 +334,6 @@ internal sealed partial class ShellNavigationProbe
         {
             media.PropertyChanged -= Observe;
             vm.PropertyChanged -= Observe;
-            OpenPicker()?.Hide();
         }
     }
 
@@ -401,7 +426,7 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1240, 1000);
             await UntilAsync(() => Math.Abs(page.ActualWidth - 1240) < 2);
             await LayoutAsync(page);
-            await CheckSubscriptionOverviewAsync(page, fixture.Settings.Ui, server, shortOverview);
+            await CheckSubscriptionOverviewAsync(page, server, shortOverview, relatedReadings);
             Require(vm.Episodes.Count == 4 && vm.Episodes.Count(episode => episode.InLibrary) == 1, "入库和下载被混为一谈：" + vm.NoticeMessage);
             Require(vm.Episodes[1].Status == "已下载 · 待入库", "待入库集状态丢失");
             Require(vm.Episodes[0].CanPlay && !vm.Episodes[1].CanPlay, "已入库没有播放入口或缺集允许播放");
@@ -418,12 +443,16 @@ internal sealed partial class ShellNavigationProbe
             var seasonsView = Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons");
             seasonsView.StartBringIntoView();
             await LayoutAsync(page);
+            await UntilAsync(() => Descendants(seasonsView).OfType<Expander>().Any(control =>
+                control.Name == "ExpandMediaSeason" && PanelVisible(control)));
             Require(page.MediaViewModel.Seasons.All(row => !row.Expanded), "季列表应默认收起");
             Require(Descendants(seasonsView).OfType<Expander>().All(control => !control.IsExpanded), "季栏默认展开");
+            RequirePosterControls(seasonsView, $"{PanelThemeTag}-seasons-collapsed");
             await SaveProbeScreenAsync("mp-subscription-seasons-default-collapsed-screen.png");
             seasonsView.ShowSubscriptionFiles();
             await LayoutAsync(page);
             var host = Descendants(seasonsView).OfType<Expander>().First(expander => expander.Name == "ExpandMediaSeason" && expander.IsExpanded);
+            RequirePosterControls(seasonsView, $"{PanelThemeTag}-seasons-expanded");
             // 电影那块独立的「入库与缺集」面板已按用户令（2026-10-12）整块删除：这一页上只该有折叠栏里
             // 这一份统计，页面上不再出现第二个「入库与缺集」（电影页上的显隐见 MoviePilotMovieSubscriptionDetailAsync）。
             Require(!Descendants(page).OfType<TextBlock>().Any(text => text.Text == "入库与缺集"), "页面上还立着独立的「入库与缺集」面板");
@@ -619,7 +648,7 @@ internal sealed partial class ShellNavigationProbe
                 var episodeList = Descendants(host).OfType<ItemsRepeater>().First(repeater => repeater.Name == "EpisodeStatistics");
                 var firstRow = Descendants(episodeList).OfType<Border>().First(border => border.Name == "EpisodeArtwork");
                 var rowOffset = firstRow.TransformToVisual((UIElement)detailScroll.Content).TransformPoint(default).Y;
-                detailScroll.ChangeView(null, rowOffset - 8, null, true);
+                await ScrollProbeAsync(detailScroll, rowOffset - 8);
                 await LayoutAsync(page);
                 await SaveSettledFrameAsync(page, $"mp-subscription-episodes-{width}.png");
 
@@ -636,7 +665,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(Bounds(facts, page).Top - Bounds(previousPanel, page).Bottom - media.BodySheetSpacing) <= 1,
                         "单列作品资料没有紧跟季区");
                     previousPanel = facts;
-                    facts.StartBringIntoView();
+                    await ScrollProbeAsync(detailScroll, Bounds(facts, (UIElement)detailScroll.Content).Top);
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync($"mp-subscription-facts-{width}-screen.png");
                 }
@@ -654,9 +683,6 @@ internal sealed partial class ShellNavigationProbe
                     ("MediaRecommendations", "相关推荐", media.Recommendations),
                     ("MediaSimilar", "相似作品", media.Similar)
                 };
-                // ItemsRepeater 只在视口里实现卡片：不把这一段滚上来，读到的是一块空板。
-                Get<ShelfStrip>(page, sections[0].Name).StartBringIntoView();
-                await LayoutAsync(page);
                 foreach (var (name, title, cards) in sections)
                 {
                     var strip = Get<ShelfStrip>(page, name);
@@ -698,22 +724,9 @@ internal sealed partial class ShellNavigationProbe
                         $"{name} 里还有内层 ScrollViewer —— 指针停在带上时它会吃掉整页的竖向滚轮");
                     Require(strip.Visibility == Visibility.Visible && ReferenceEquals(strip.ItemsSource, cards),
                         $"{name} 没有装着夹具内容（或整段收着）：{strip.Visibility}");
-                    strip.StartBringIntoView();
-                    await LayoutAsync(page);
-                    if (media.WideLayout)
-                    {
-                        var scroller = Descendants(strip).OfType<ScrollView>().Single();
-                        var tiles = Descendants(strip).OfType<Button>().Where(button => button.Name == "OpenRelatedMedia").ToArray();
-                        var rightmost = tiles.Max(button => button.TransformToVisual(scroller).TransformPoint(default).X + button.ActualWidth);
-                        var padding = content!.Padding;
-                        var innerWidth = panel.ActualWidth - padding.Left - padding.Right;
-                        Require(Math.Abs(scroller.ViewportWidth - innerWidth) <= 1 && rightmost >= scroller.ViewportWidth - 1,
-                            $"{name} 卡片没有排满卡身：视口 {scroller.ViewportWidth:0.0}、卡片最右 {rightmost:0.0}、卡身可用 {innerWidth:0.0}");
-                    }
-                    // 只有索引 0 是长标题，回收后的可视树顺序与数据顺序可能不同。
-                    var repeater = Get<ItemsRepeater>(strip, "Repeater");
-                    var tile = repeater.TryGetElement(0) as Button
-                        ?? throw new InvalidOperationException($"{name} 的首张长标题卡片没有实现");
+                    var padding = content!.Padding;
+                    var innerWidth = panel.ActualWidth - padding.Left - padding.Right;
+                    var tile = await MeasureSubscriptionShelfAsync(detailScroll, strip, cards, innerWidth, relatedReadings);
                     Require(tile.Background is SolidColorBrush { Color.A: 0 } && tile.BorderThickness == default(Thickness),
                         "演员或推荐封面下方仍有卡片底色或描边");
                     foreach (var state in new[] { "Normal", "PointerOver", "Pressed", "Disabled" })
@@ -747,7 +760,8 @@ internal sealed partial class ShellNavigationProbe
                     $"下方三段的内容没有读回来：{media.People.Count}／{media.Recommendations.Count}／{media.Similar.Count}");
                 // 卡片上的图是异步抓的：不等它落下来，那张截图上的三段就是三排空板（断言不看图，只截图不好看）。
                 await UntilAsync(() => media.People.All(card => card.Poster is not null)
-                    && media.Recommendations.All(card => card.Poster is not null));
+                    && media.Recommendations.All(card => card.Poster is not null)
+                    && media.Similar.All(card => card.Poster is not null));
                 await SaveSettledFrameAsync(page, $"mp-subscription-related-{width}.png");
             }
             var playButton = Descendants(page).OfType<Button>().First(button => button.Name == "PlaySubscriptionEpisode" && button.IsEnabled);
@@ -857,6 +871,61 @@ internal sealed partial class ShellNavigationProbe
         {
             try { await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "mp-subscription-related-layout.txt"), relatedReadings); }
             finally { RemoveProbePage(page, restoreWindow: true); }
+        }
+    }
+
+    // 外层滚到该段之后，横向虚拟化仍可能只实现了首卡。按当前索引和命令取样，忽略回收池。
+    private async Task<Button> MeasureSubscriptionShelfAsync(ScrollViewer scroll, ShelfStrip strip,
+        IReadOnlyList<MoviePilotRelatedCard> cards, double innerWidth, List<string> readings)
+    {
+        var scroller = Descendants(strip).OfType<ScrollView>().Single();
+        var repeater = Get<ItemsRepeater>(strip, "Repeater");
+        var area = Bounds(strip, (UIElement)scroll.Content);
+        // 已经完整可见的带不动，其余只滚到最近一条边，避免连带改变后续的剧集检查。
+        var offset = Math.Max(area.Bottom - scroll.ViewportHeight, Math.Min(scroll.VerticalOffset, area.Top));
+        var target = Math.Clamp(offset, 0, scroll.ScrollableHeight);
+        var label = $"{scroll.ActualWidth:0} 宽 {strip.Name}";
+        var last = $"滚动前 y={scroll.VerticalOffset:0.0} 目标={target:0.0} 范围={area.Top:0.0}–{area.Bottom:0.0}";
+        var samples = 0;
+        bool Ready()
+        {
+            var bounds = Bounds(strip, scroll);
+            var view = new SubscriptionShelfProbeEvidence(innerWidth, scroller.ViewportWidth, scroller.HorizontalOffset,
+                bounds.Top, bounds.Bottom, scroll.ViewportHeight, repeater.ItemsSourceView?.Count ?? 0);
+            var tiles = new List<SubscriptionShelfProbeEvidence.Tile>();
+            for (var index = 0; index < view.VisibleCount && index < cards.Count && index < view.SourceCount; index++)
+            {
+                if (repeater.TryGetElement(index) is not Button { Name: "OpenRelatedMedia", IsLoaded: true } tile) continue;
+                var art = Descendants(tile).OfType<Border>().SingleOrDefault(border => border.Name == "RelatedArtwork");
+                var height = art is not null && PanelVisible(art) && PanelVisible(tile) ? art.ActualHeight : 0;
+                tiles.Add(new(repeater.GetElementIndex(tile), Bounds(tile, scroller).Left, tile.ActualWidth, height,
+                    ReferenceEquals(tile.Command, cards[index].OpenCommand)));
+            }
+            var right = tiles.Count == 0 ? 0 : tiles[^1].Left + tiles[^1].Width;
+            last = $"采样 {++samples} y={scroll.VerticalOffset:0.0}/{scroll.ScrollableHeight:0.0} 目标={target:0.0} "
+                + $"横向范围={scroller.ExtentWidth:0.0} 末卡右沿={right:0.0} 数据={cards.Count} {view} {string.Join("、", tiles)}";
+            if (samples == 1) readings.Add($"{label} {last}");
+            return Math.Abs(scroll.VerticalOffset - target) <= 1
+                && cards.Count == SubscriptionShelfProbeEvidence.FixtureCount && view.Ready(tiles);
+        }
+
+        try
+        {
+            await ScrollProbeAsync(scroll, target);
+            await UntilAsync(Ready);
+            await WaitForDiagnosticsFrameAsync();
+            Require(Ready(), "下一帧货架布局或绑定发生变化");
+            readings.Add($"{label} 已排满 {last}");
+            return repeater.TryGetElement(0) as Button
+                ?? throw new InvalidOperationException($"{strip.Name} 的首张长标题卡片没有实现");
+        }
+        catch (Exception error)
+        {
+            var message = $"{label} 卡片没有排满卡身或绑定未就绪，{last}";
+            readings.Add(message);
+            try { await SaveReturnFrameAsync(scroll, $"mp-subscription-related-{scroll.ActualWidth:0}-{strip.Name}-failed.png"); }
+            catch (Exception capture) { readings.Add($"失败后取帧异常 {capture.GetType().Name}"); }
+            throw new InvalidOperationException(message, error);
         }
     }
 
@@ -1078,8 +1147,8 @@ internal sealed partial class ShellNavigationProbe
         finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
-    private async Task CheckSubscriptionOverviewAsync(MoviePilotSubscriptionPage page, UiSettings ui,
-        SubscriptionProbeServer server, string shortOverview)
+    private async Task CheckSubscriptionOverviewAsync(MoviePilotSubscriptionPage page,
+        SubscriptionProbeServer server, string shortOverview, List<string> relatedReadings)
     {
         var overview = Get<TextBlock>(page, "HeroOverviewText");
         var toggle = Get<HyperlinkButton>(page, "HeroOverviewReadMore");
@@ -1106,8 +1175,24 @@ internal sealed partial class ShellNavigationProbe
             RequireActionGap();
             await SaveProbeScreenAsync("mp-subscription-overview-store-screen.png");
 
+            var groups = new[] { media.People, media.Recommendations, media.Similar };
+            var previous = new MoviePilotRelatedCard?[groups.Length];
+            async Task WaitForGroupsAsync(string stage)
+            {
+                bool Fresh(int index) => SubscriptionShelfProbeEvidence.Fresh(groups[index], previous[index]);
+                var indices = Enumerable.Range(0, groups.Length);
+                try { await UntilAsync(() => indices.All(Fresh)); }
+                finally
+                {
+                    relatedReadings.Add($"{stage} 演员、推荐、相似的数量与首项更新 "
+                        + string.Join("、", indices.Select(i => $"{groups[i].Count}/{Fresh(i)}")));
+                }
+            }
+            await WaitForGroupsAsync("刷新前");
+            for (var i = 0; i < groups.Length; i++) previous[i] = groups[i][0];
             server.SeriesOverview = shortOverview;
-            await page.MediaViewModel.ReloadAsync();
+            await media.ReloadAsync();
+            await WaitForGroupsAsync("刷新后");
             await LayoutAsync(page);
             Require(overview.Text == shortOverview && !overview.IsTextTrimmed && toggle.Visibility == Visibility.Collapsed,
                 "刷新到短剧情后仍显示阅读更多");
@@ -1229,6 +1314,7 @@ internal sealed partial class ShellNavigationProbe
         internal List<string> SubtitleSearches { get; } = [];
         internal List<string> SiteCatalogueReads { get; } = [];
         internal TaskCompletionSource<HttpResponseMessage>? PendingGroup { get; set; }
+        internal bool ManyPickerGroups { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingExists { get; set; }
         internal bool FailSubscriptionCreate { get; set; }
         internal bool FailExists { get; set; }
@@ -1353,6 +1439,15 @@ internal sealed partial class ShellNavigationProbe
             if (path == "/api/v1/download/clients") return Json(new[] { new { name = "qbittorrent" } });
             if (path == "/api/v1/download/paths") return Json(new[] { new { name = "电视剧", download_path = "/媒体库/电视剧", save_path = "local:/媒体库/电视剧" } });
             if (path == "/api/v1/rule/groups") return Json(new { rule_groups = Array.Empty<object>() });
+            if (request.Method == HttpMethod.Get && path is "/api/v1/subscribe/4/logs" or "/api/v1/subscribe/5/logs")
+            {
+                var stream = new ProgressEventStream();
+                stream.Send("离线订阅 · 开始搜索");
+                stream.Send("离线订阅 · 匹配到 2 条资源");
+                var content = new StreamContent(stream);
+                content.Headers.ContentType = new("text/event-stream");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            }
             if (path == "/api/v1/subscribe/4/activity" && ActivityReply is { } activity)
                 return await activity(request, cancellationToken);
             if (path == "/api/v1/subscribe/4/activity")
@@ -1494,11 +1589,21 @@ internal sealed partial class ShellNavigationProbe
             }
             // 剧集组那一节的两趟：组列表（media/groups）与默认排序的季列表（media/seasons，只用来算「默认」那一项
             // 的季数/集数）。两条都得排在下面那个 int.Parse 兜底之前 —— 它们的末段不是订阅编号。
-            if (path.StartsWith("/api/v1/media/groups/", StringComparison.Ordinal)) return Json(new object[]
+            if (path.StartsWith("/api/v1/media/groups/", StringComparison.Ordinal))
             {
-                new { id = "grp-9", name = "Seasons", group_count = 4, episode_count = 110 },
-                new { id = "grp-10", name = "Cours", group_count = 4, episode_count = 48 }
-            });
+                object[] groups =
+                [
+                    new { id = "grp-9", name = "Seasons", group_count = 4, episode_count = 110 },
+                    new { id = "grp-10", name = "Cours", group_count = 4, episode_count = 48 }
+                ];
+                if (ManyPickerGroups) groups =
+                [
+                    .. groups,
+                    new { id = "grp-11", name = "播出顺序", group_count = 3, episode_count = 48 },
+                    new { id = "grp-12", name = "制作顺序", group_count = 2, episode_count = 48 }
+                ];
+                return Json(groups);
+            }
             if (path == "/api/v1/media/seasons") return Json(new object[]
             {
                 new { season_number = 1, episode_count = 4 },

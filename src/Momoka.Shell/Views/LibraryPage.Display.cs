@@ -33,7 +33,7 @@ public sealed partial class LibraryPage
             && Within(current, CardWall))
             LibrarySettingsButton.Focus(FocusState.Keyboard);
         _revealViewSwitch = true;
-        try { apply(); }
+        try { LibraryViewFocus.Apply(CardWall, SettingsOverlay.Visibility == Visibility.Visible, apply); }
         finally { _revealViewSwitch = false; }
         if (_released || ViewModel.View != next || !ViewModel.QueryCurrent(query)) return;
 

@@ -90,7 +90,8 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("AssertNoBrand", runtime);
             Assert.Contains("仍套用 MP 品牌模板", runtime);
             Assert.Contains("mp-media-delete-confirm-{theme.Id}.png", runtime);
-            Assert.Contains("ThemeHost.Apply(originalTheme);", runtime);
+            Assert.Contains("ThemeHost.Capture()", runtime);
+            Assert.Equal(2, runtime.Split("restoreTheme();").Length - 1);
             Assert.Contains("_window!.TopMost = topMost;", runtime);
             Assert.Contains("transport.Writes == 0", runtime);
             Assert.Contains("dialog.DefaultButton == ContentDialogButton.Close", runtime);
@@ -122,7 +123,7 @@ internal static class MoviePilotMediaManagementTests
             Assert.True(root is not null);
             var cases = File.ReadAllText(Path.Combine(root!.FullName, "src/Momoka.Shell/ShellNavigationProbe.cs"));
             Assert.Contains("MoviePilotMenuFillAsync, section: ShellProbeSections.MoviePilot);", cases);
-            Assert.Contains("MoviePilotSeasonSelectionAsync, section: ShellProbeSections.MoviePilot, defaultOff: true);", cases);
+            Assert.Contains("MoviePilotSeasonSelectionAsync, 60, section: ShellProbeSections.MoviePilot, defaultOff: true);", cases);
             var probe = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/ShellNavigationProbe.MoviePilotAvailability.cs"));
             Assert.Contains("moviepilot-menu-filled.png", probe);
             Assert.Contains("把整张菜单收掉了", probe);
@@ -173,25 +174,57 @@ internal static class MoviePilotMediaManagementTests
             Assert.Contains("MoviePilotMenuBrand.Apply(item)",
                 File.ReadAllText(Path.Combine(root.FullName, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml.cs")));
         });
-        Test("MP 菜单品牌：与设置页共享白色三路径，未残留紫色 SVG", () =>
+        Test("MP 菜单品牌：三条路径跟随菜单正文状态，设置和封面仍使用主题正文色", () =>
         {
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "CLAUDE.md"))) root = root.Parent;
             Assert.True(root is not null, "找不到当前源码树");
             var templates = XDocument.Load(Path.Combine(root!.FullName, "src", "Momoka.Shell", "Theme", "MoviePilotMenus.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-            var mark = templates.Descendants().Single(element => element.Name.LocalName == "DataTemplate" &&
-                (string?)element.Attribute(x + "Key") == "EgMoviePilotMarkTemplate");
-            var paths = mark.Descendants().Where(element => element.Name.LocalName == "Path").ToArray();
+            var shape = templates.Descendants().Single(element => element.Name.LocalName == "ControlTemplate" &&
+                (string?)element.Attribute(x + "Key") == "EgMoviePilotMarkShape");
+            Assert.Equal("ContentControl", (string?)shape.Attribute("TargetType"));
+            var paths = shape.Descendants().Where(element => element.Name.LocalName == "Path").ToArray();
             Assert.Equal(3, paths.Length);
-            Assert.True(paths.All(element => (string?)element.Attribute("Fill") == "{ThemeResource TextFillColorPrimaryBrush}"));
+            Assert.Equal(3, templates.Descendants().Count(element => element.Name.LocalName == "Path"));
+            Assert.True(paths.All(element => (string?)element.Attribute("Fill") == "{TemplateBinding Foreground}"));
             Assert.Contains("M48,191 L32,181", (string)paths[0].Attribute("Data")!);
             Assert.Contains("M96,221 L96,200", (string)paths[1].Attribute("Data")!);
             Assert.Contains("M107,165 L102,162", (string)paths[2].Attribute("Data")!);
-            var settings = XDocument.Load(Path.Combine(root.FullName, "src", "Momoka.Shell", "Views", "SettingsPage.xaml"));
-            Assert.True(settings.Descendants().Any(element => (string?)element.Attribute("ContentTemplate") == "{StaticResource EgMoviePilotMarkTemplate}"));
-            Assert.Equal(1, templates.Descendants().Count(element => (string?)element.Attribute(x + "Name") == "MoviePilotBrandMark"));
-            Assert.Equal(1, templates.Descendants().Count(element => (string?)element.Attribute("ContentTemplate") == "{StaticResource EgMoviePilotMarkTemplate}"));
+            foreach (var view in new[] { "SettingsPage.xaml", "PosterCard.xaml" })
+            {
+                var host = XDocument.Load(Path.Combine(root.FullName, "src", "Momoka.Shell", "Views", view)).Descendants()
+                    .Single(element => (string?)element.Attribute("ContentTemplate") == "{StaticResource EgMoviePilotMarkTemplate}");
+                Assert.Equal("MoviePilot", (string?)host.Attribute("Content"));
+            }
+            var regular = templates.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "EgMoviePilotMarkTemplate").Elements().Single();
+            var brand = templates.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "MoviePilotBrandMark").Elements().Single();
+            foreach (var mark in new[] { regular, brand })
+            {
+                Assert.Equal("ContentControl", mark.Name.LocalName);
+                Assert.Equal("{StaticResource EgMoviePilotMarkShape}", (string?)mark.Attribute("Template"));
+                Assert.Equal("False", (string?)mark.Attribute("IsTabStop"));
+                Assert.Equal("False", (string?)mark.Attribute("IsHitTestVisible"));
+                Assert.Equal("Raw", (string?)mark.Attribute("AutomationProperties.AccessibilityView"));
+            }
+            Assert.Equal("{ThemeResource TextFillColorPrimaryBrush}", (string?)regular.Attribute("Foreground"));
+            Assert.Equal("{Binding Foreground, ElementName=TextBlock, Mode=OneWay}", (string?)brand.Attribute("Foreground"));
+            foreach (var state in new[] { "PointerOver", "Pressed", "Disabled" })
+            {
+                var visual = templates.Descendants().Single(element => (string?)element.Attribute(x + "Name") == state);
+                foreach (var target in new[] { "TextBlock.Foreground", "IconContent.Foreground" })
+                    Assert.Equal("{ThemeResource MenuFlyoutItemForeground" + state + "}",
+                        (string?)visual.Descendants().Single(element => (string?)element.Attribute("Target") == target).Attribute("Value"));
+            }
+            var probe = File.ReadAllText(Path.Combine(root.FullName, "src", "Momoka.Shell", "ShellNavigationProbe.SubscriptionScenes.cs"));
+            Assert.Contains("await CheckSubscriptionBrandAsync(page, mode)", probe);
+            Assert.Contains("paths.All(path => BrushColor(path.Fill) == expected)", probe);
+            Assert.DoesNotContain("OfType<Microsoft.UI.Xaml.Shapes.Path>().Where(PanelVisible)", probe);
+            foreach (var check in new[] { "paths.Length == 3", "PanelVisible(canvas)", "path.IsLoaded", "path.Visibility == Visibility.Visible",
+                "path.TransformToVisual(mark).TransformBounds(path.Data.Bounds)", "bounds.Width > 0", "bounds.Right <= mark.ActualWidth",
+                "BrushColor(host.Foreground) == expected" })
+                Assert.Contains(check, probe);
+            Assert.Contains("scene-more-menu-{mode}-disabled-screen.png", probe);
             Assert.False(templates.Descendants().Any(element => (string?)element.Attribute(x + "Key") == "EgMoviePilotMenuSubItemStyle"));
             Assert.False(templates.Descendants().Any(element => element.Name.LocalName == "SvgImageSource"));
         });

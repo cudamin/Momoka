@@ -10,6 +10,36 @@ internal static class KeyboardFocusNavigationTests
 
     internal static void Register()
     {
+        TestHarness.Test("显示设置更换视图只在同步换模板时拦截回收焦点，拍屏后仍检查原卡并允许主动移焦", () =>
+        {
+            var display = ReadSource("src/Momoka.Shell/Views/LibraryPage.Display.cs");
+            var change = display.Split("private void ChangeView(")[1].Split("private void StopViewSwitch()")[0];
+            Assert.Contains("try { LibraryViewFocus.Apply(CardWall, SettingsOverlay.Visibility == Visibility.Visible, apply); }", change);
+            Assert.Contains("finally { _revealViewSwitch = false; }", change);
+            Assert.DoesNotContain("CardWall.GettingFocus", change);
+            Assert.DoesNotContain("CardWall.IsEnabled =", change);
+            var probe = ReadSource("src/Momoka.Shell/ShellNavigationProbe.LibraryViewSwitch.cs");
+            Assert.Contains("ReferenceEquals(current, panel.ViewCombo)", probe);
+            Assert.Contains("CheckPanelFocus(\"切换后\", next)", probe);
+            Assert.Contains("CheckPanelFocus(\"关闭前\", view.View)", probe);
+            Assert.Contains("new ComboBoxItemDataAutomationPeer(option, new ComboBoxAutomationPeer(combo))", probe);
+            Assert.Contains("ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)).Select()", probe);
+            var enter = probe.IndexOf("entry.Focus(FocusState.Keyboard)", StringComparison.Ordinal);
+            var first = probe.IndexOf("entryIndex == target && ReferenceEquals(entry", StringComparison.Ordinal);
+            var move = probe.IndexOf("active.Focus(FocusState.Keyboard)", StringComparison.Ordinal);
+            Assert.True(enter >= 0 && enter < first && first < move);
+            Assert.Contains("entryIndex, targetIndex, currentIndex, focusIndex", probe);
+            Assert.Contains("currentIndex == focusIndex && active.FocusState == FocusState.Keyboard && active.IsSelected", probe);
+            Assert.Contains("panelFocus, keyboardEntry", probe);
+            foreach (var (view, shot) in new[] { ("List", "list"), ("Poster", "poster") })
+            {
+                var after = probe.Split($"await SaveProbeScreenAsync(\"library-switch-{shot}-screen.png\");")[1].TrimStart();
+                Assert.True(after.StartsWith($"CheckReading(phase + \"拍屏后\", LibraryView.{view});", StringComparison.Ordinal));
+            }
+            Assert.Contains("ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), other)", probe);
+            Assert.Contains("fixture.Actions.Plays == 0", probe);
+        });
+
         TestHarness.Test("卡片与剧集行：键盘焦点显示快捷操作并同步中英文 HelpText 到宿主容器", () =>
         {
             var cardXaml = LoadView("PosterCard.xaml");

@@ -69,6 +69,27 @@ internal static class SearchCompactMergeTests
         Test("搜索合并：订阅结果保留点击入口与滚动条车道，不恢复来源筛选", () =>
             CheckSubscriptionPanel(Load(sourceRoot, "MoviePilotSearchPanel.xaml")));
 
+        Test("MoviePilot 搜索进度卡单独加载也能解析标题和年份的主题前景", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotSearchProgressView.xaml");
+            Assert.True(xml.Descendants().Any(node => node.Attribute("Source")?.Value == "ms-appx:///Theme/OptionSelection.xaml"));
+            foreach (var field in new[] { "TitleText", "YearText" })
+            {
+                var text = xml.Descendants().Single(node => node.Attribute("Text")?.Value == "{x:Bind ViewModel." + field + ", Mode=OneWay}");
+                Assert.Equal("{ThemeResource EgAccentSoftBrush}", text.Parent?.Attribute("Background")?.Value);
+                Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", text.Attribute("Foreground")?.Value, field);
+            }
+        });
+
+        Test("MoviePilot 海报三项操作共用 30 DIP 热区和遮罩前景，拒绝局部尺寸覆盖", () =>
+        {
+            var xml = Load(sourceRoot, "MoviePilotSearchPanel.xaml");
+            var styles = LoadStyles(sourceRoot);
+            CheckPosterActions(xml, styles);
+            Named(xml, "ReviewMovieSubscription").SetAttributeValue("Width", "30");
+            Assert.Throws<AssertionException>(() => CheckPosterActions(xml, styles));
+        });
+
         Test("搜索来源：固定五入口，不因完成、焦点或连接改变导航", () =>
         {
             var source = LibraryPageSource(sourceRoot);
@@ -459,6 +480,34 @@ internal static class SearchCompactMergeTests
         Assert.Equal("8,2", Setter("Padding"));
         Assert.Equal("{StaticResource EgCaptionFontSize}", Setter("FontSize"));
         Assert.Equal("40", Named(xml, "SearchInput").Attribute("MinHeight")?.Value);
+    }
+
+    private static void CheckPosterActions(XDocument xml, XDocument styles)
+    {
+        XElement Resource(string key) => styles.Descendants().Single(node => node.Attribute(Xaml + "Key")?.Value == key);
+        var style = Resource("EgPanelPosterActionStyle");
+        string? Setter(string property) => style.Elements().Single(node => node.Attribute("Property")?.Value == property).Attribute("Value")?.Value;
+        Assert.Equal("{StaticResource EgIconButtonStyle}", style.Attribute("BasedOn")?.Value);
+        Assert.Equal("30", Resource("EgPanelPosterActionSize").Value);
+        Assert.Equal("{StaticResource EgPanelPosterActionSize}", Setter("Width"));
+        Assert.Equal(Setter("Width"), Setter("Height"));
+        Assert.Equal("0", Setter("MinWidth"));
+        Assert.Equal("0", Setter("MinHeight"));
+        Assert.Equal("{ThemeResource EgOnScrimBrush}", Setter("Foreground"));
+        foreach (var (name, command, visibility) in new[]
+        {
+            ("SearchResources", "SearchResourcesCommand", "ActionsVisibility"),
+            ("Subscribe", "SubscribeCommand", "SubscribeActionVisibility, Mode=OneWay"),
+            ("ReviewMovieSubscription", "ReviewCommand", "ReviewVisibility, Mode=OneWay")
+        })
+        {
+            var button = Named(xml, name);
+            Assert.Equal("{StaticResource EgPanelPosterActionStyle}", button.Attribute("Style")?.Value, name);
+            Assert.Equal("{x:Bind " + command + "}", button.Attribute("Command")?.Value, name);
+            Assert.Equal("{x:Bind " + visibility + "}", button.Attribute("Visibility")?.Value, name);
+            foreach (var key in new[] { "Width", "Height", "MinWidth", "MinHeight", "Padding", "CornerRadius", "BorderThickness", "Background", "Foreground" })
+                Assert.Null(button.Attribute(key), name + "/" + key);
+        }
     }
 
     private static void CheckSubscriptionPanel(XDocument xml)

@@ -77,7 +77,7 @@ internal static partial class CompositionPlaybackProbe
     private static bool SameRect(NativeRect left, NativeRect right) => left.Left == right.Left
         && left.Top == right.Top && left.Width == right.Width && left.Height == right.Height;
 
-    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true)
+    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true, bool allowOwnedPopups = false)
     {
         // 实屏取样：显示器状态、四个取样点归属和客户区右边／下边露底都在 CapturePixels 里判，判定失败时
         // 一个字节都不写出去，不会留下伪装成有效证据的 PNG。XAML 层的两条（未声明的弹层、XAML 岛尺寸没跟上
@@ -85,7 +85,7 @@ internal static partial class CompositionPlaybackProbe
         // 截图走那一个，别直接调这里。
         // 外壳页面的背景就是 EgWindowBrush（= Colors.Window = EraseColorRef），整页纯色时边缘校验分不出
         // 「页面底色」和「露出的窗口底色」，探针会显式传 validateEdges: false，尺寸由 RequireIslandSize 兜底。
-        var screen = CapturePixels(window, validateEdges);
+        var screen = CapturePixels(window.Handle, window.EraseColorRef, validateEdges, allowOwnedPopups);
         await EncodeAsync(screen, file);
     }
 

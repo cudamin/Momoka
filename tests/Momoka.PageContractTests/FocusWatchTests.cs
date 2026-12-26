@@ -9,6 +9,47 @@ internal static class FocusWatchTests
 {
     internal static void Register()
     {
+        Test("视图切换：只在面板内同步换模板时拒绝容器的程序化焦点", () =>
+        {
+            var wall = new ItemsView();
+            var row = new ItemContainer();
+            var calls = 0;
+            foreach (var visible in new[] { false, true })
+            {
+                LibraryViewFocus.Apply(wall, visible, () =>
+                {
+                    calls++;
+                    Assert.Equal(visible ? 1 : 0, wall.FocusHandlers);
+                    Assert.Equal(visible, wall.FocusCanceled(row, FocusState.Programmatic));
+                    Assert.False(wall.FocusCanceled(row, FocusState.Keyboard));
+                    Assert.False(wall.FocusCanceled(row, FocusState.Pointer));
+                    Assert.False(wall.FocusCanceled(new Button(), FocusState.Programmatic));
+                });
+                Assert.Equal(0, wall.FocusHandlers);
+                Assert.False(wall.FocusCanceled(row, FocusState.Programmatic));
+            }
+            Assert.Equal(2, calls);
+        });
+
+        Test("视图切换：应用模板失败原样抛出，随后卡片仍可接收焦点", () =>
+        {
+            var wall = new ItemsView();
+            var error = new InvalidOperationException("匿名模板");
+            InvalidOperationException? caught = null;
+            try
+            {
+                LibraryViewFocus.Apply(wall, true, () =>
+                {
+                    Assert.Equal(1, wall.FocusHandlers);
+                    throw error;
+                });
+            }
+            catch (InvalidOperationException e) { caught = e; }
+            Assert.True(ReferenceEquals(error, caught));
+            Assert.Equal(0, wall.FocusHandlers);
+            Assert.False(wall.FocusCanceled(new ItemContainer(), FocusState.Programmatic));
+        });
+
         foreach (var poster in new[] { true, false })
             foreach (var button in new[] { true, false })
             {

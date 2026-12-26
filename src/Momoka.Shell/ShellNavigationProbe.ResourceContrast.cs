@@ -13,7 +13,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture(FilterServer()).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
-        var original = ThemeHost.Current;
+        var restoreTheme = ThemeHost.Capture();
         var topMost = _window!.TopMost;
         var report = new StringBuilder();
         var failures = new List<string>();
@@ -48,7 +48,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 browser.ClosePopups();
                 _window.TopMost = topMost;
-                ThemeHost.Apply(original);
+                restoreTheme();
                 frame.Background = new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
                 await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "search-contrast.txt"), report.ToString());
             }
@@ -149,6 +149,12 @@ internal sealed partial class ShellNavigationProbe
                 {
                     Require(!accessibility.HighContrast, "高对比度使用系统底色，不能按普通色板合成筛选文字对比度");
                     Require(pending.Remove((id, name)), $"筛选取色重复或名称不符：{id}/{name}");
+                    if (background is AcrylicBrush glass)
+                    {
+                        Require(name == "quick-Normal" && glass.FallbackColor == ThemeHost.ToColor(InputControlTheme.Glass(theme))
+                            && glass.TintColor == glass.FallbackColor, $"{name} 筛选输入玻璃与主题回退色不符");
+                        report.AppendLine($"{id} {name} background=acrylic-fallback");
+                    }
                     var bg = Composite(background, surface);
                     var fg = Composite(foreground, bg);
                     var ratio = ThemeColor.Contrast(fg, bg);
@@ -160,9 +166,13 @@ internal sealed partial class ShellNavigationProbe
 
         static ThemeColor Composite(Brush brush, ThemeColor surface)
         {
-            var solid = (SolidColorBrush)brush;
-            var c = solid.Color;
-            return surface.Mix(ThemeColor.Rgb(c.R, c.G, c.B), c.A / 255d * solid.Opacity);
+            var c = brush switch
+            {
+                SolidColorBrush solid => solid.Color,
+                AcrylicBrush acrylic => acrylic.FallbackColor,
+                _ => throw new InvalidOperationException($"筛选对比度未识别的画刷 {brush.GetType().Name}")
+            };
+            return surface.Mix(ThemeColor.Rgb(c.R, c.G, c.B), c.A / 255d * brush.Opacity);
         }
 
         static void SetStates(string state, ToggleButton[] choices)

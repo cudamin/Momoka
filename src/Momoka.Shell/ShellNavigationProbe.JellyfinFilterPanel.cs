@@ -25,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task JellyfinFilterPanelAsync()
     {
-        var originalTheme = ThemeHost.Current;
-        var originalTransparency = ThemeHost.TransparencyEnabled;
+        var restoreTheme = ThemeHost.Capture();
         using var fixture = CreateFixture();
         var poster = await FixtureImageAsync();
         fixture.Transport.Reply = (request, _) =>
@@ -97,9 +96,7 @@ internal sealed partial class ShellNavigationProbe
             Require(scroll.Padding == new Thickness(24, 20, 24, 20),
                 $"Jellyfin 面板内边距不是 24,20,24,20（{scroll.Padding}）");
             Stage("step1 layout checked");
-            Require(close.IsTabStop && close.Width == 36 && close.Height == 36
-                && close.ActualWidth >= 35.5 && close.ActualHeight >= 35.5,
-                $"关闭钮热区/键盘可达不合格：IsTabStop={close.IsTabStop} {close.ActualWidth:0.#}x{close.ActualHeight:0.#}");
+            RequirePanelClose(close);
             Require(string.Join(',', panel.RowLabels) == "播放状态,类型,视频类型,功能",
                 $"list 页筛选行不对：{string.Join(',', panel.RowLabels)}");
             Require(panel.ViewModel.SelectedCountText == "已选 0 项"
@@ -173,6 +170,7 @@ internal sealed partial class ShellNavigationProbe
                 && Math.Abs(picker.ActualHeight - genreRow.ControlHeight) <= 0.1,
                 $"可勾选下拉的圆角/高度没有和这一行的 ComboBox 同档（{picker.CornerRadius} / {picker.ActualHeight:0.#}）");
             var valuesScroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
+            RequireBodyLane(valuesScroll);
             Require(valuesScroll.MaxHeight == 316, $"类型浮层滚动预算不是 8 整行 316：{valuesScroll.MaxHeight}");
             var options = Descendants(surface).OfType<CheckBox>().ToArray();
             Require(options.Length == 5, $"类型浮层选项数不对：{options.Length}（VM {genreRow.Values.Count}）");
@@ -379,7 +377,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             Stage("finally");
-            ThemeHost.Apply(originalTheme, originalTransparency);
+            restoreTheme();
             if (page is not null) page.CloseFilterImmediately();
             ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             ResizeProbeClient(1420, 980);

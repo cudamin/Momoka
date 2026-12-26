@@ -264,6 +264,7 @@ internal sealed partial class ShellNavigationProbe
             Require(AutomationProperties.GetName(close).Length > 0, "字幕关闭按钮缺少可访问名称");
             Require(!shown.IsCompleted && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .Any(popup => Descendants(popup.Child).Contains(dialog)), "字幕截图时弹窗已关闭或未挂在Popup内");
+            RequirePosterControls(dialog, $"fnnas-subtitles-{width}-{stage}");
             await SaveFnNasSubtitleDialogScreenAsync(dialog, $"fnnas-subtitles-{width}-{stage}-screen.png");
         }
     }

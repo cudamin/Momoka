@@ -128,11 +128,12 @@ public sealed partial class FnNasRemovedFilesViewModel : FnNasAdminViewModel
         });
     }
 
+    protected override void ReadyChanged() => OnPropertyChanged(nameof(EmptyVisibility));
+
     protected override void BusyChanged()
     {
         base.BusyChanged();
         OnPropertyChanged(nameof(CanRestore));
         OnPropertyChanged(nameof(CanGoBack));
-        OnPropertyChanged(nameof(EmptyVisibility));
     }
 }

@@ -44,11 +44,14 @@ internal static class SearchPreviewContractTests
             foreach (var forbidden in new[] { "Task.Delay", "CaseAsync(", "Record(", "SubscribeAsync(", "DownloadAsync(", "PlayAsync(", ".Invoke(", ".Execute(" })
                 Assert.DoesNotContain(forbidden, source);
         });
-        Test("搜索试用：五主题、置顶恢复、缩放和可用屏幕限幅", () =>
+        Test("搜索试用：切换配色后恢复完整外观和置顶，缩放与可用屏幕限幅", () =>
         {
             Assert.Contains("foreach (var theme in UiThemes.All)", source);
             Assert.Contains("ThemeHost.Apply(theme)", source);
-            Assert.Contains("ThemeHost.Apply(previousTheme)", source);
+            Assert.Contains("var restoreTheme = ThemeHost.Capture();", source);
+            var cleanup = source.Split("finally", 2)[1];
+            Assert.Contains("restoreTheme();", cleanup);
+            Assert.DoesNotContain("ThemeHost.Apply(previousTheme)", source);
             Assert.Contains("window.TopMost = true", source);
             Assert.Contains("window.TopMost = previousTopMost", source);
             Assert.Contains("Momoka · 搜索离线试用", source);

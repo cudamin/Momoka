@@ -12,6 +12,9 @@
     Closing="OnClosing">
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
@@ -29,28 +32,22 @@
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
         <Grid Grid.Row="3" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Button x:Uid="FnNasRemovedFilesDialog_FnNasRemovedBack" x:Name="FnNasRemovedBack" Content="返回上级" Click="OnBack" Visibility="{x:Bind ViewModel.BackVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}" />
+            <Button x:Uid="FnNasRemovedFilesDialog_FnNasRemovedBack" x:Name="FnNasRemovedBack" Content="返回上级" Click="OnBack" Visibility="{x:Bind ViewModel.BackVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanGoBack, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <TextBlock Grid.Column="1" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
                 Text="{x:Bind ViewModel.CurrentPath, Mode=OneWay}" TextWrapping="Wrap" />
-            <Button x:Uid="FnNasRemovedFilesDialog_FnNasRemovedRefresh" x:Name="FnNasRemovedRefresh" Grid.Column="2" Content="刷新" Click="OnRefresh" IsEnabled="{x:Bind ViewModel.CanUse, Mode=OneWay}" />
+            <Button x:Uid="FnNasRemovedFilesDialog_FnNasRemovedRefresh" x:Name="FnNasRemovedRefresh" Grid.Column="2" Content="刷新" Click="OnRefresh" IsEnabled="{x:Bind ViewModel.CanUse, Mode=OneWay}" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
         </Grid>
         <Grid Grid.Row="4" Visibility="{x:Bind ViewModel.ContentVisibility, Mode=OneWay}">
             <ListView x:Uid="FnNasRemovedFilesDialog_FnNasRemovedList" x:Name="FnNasRemovedList" MaxHeight="340" SelectionMode="Single"
                 ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                 IsItemClickEnabled="True" ItemClick="OnItemClick" IsEnabled="{x:Bind ViewModel.CanUse, Mode=OneWay}"
-                AutomationProperties.Name="已移除文件与文件夹" Padding="{StaticResource EgScrollBarLane}">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="8,6" />
-                    </Style>
-                </ListView.ItemContainerStyle>
+                AutomationProperties.Name="已移除文件与文件夹" Padding="{StaticResource EgScrollBarLane}" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="fn:FnNasRemovedFile">
                         <StackPanel Spacing="3">
-                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource EgBodyStyle}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Status}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" />
-                            <TextBlock Text="{x:Bind Path}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource EgPanelListTitleStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Status}" Style="{StaticResource EgPanelListCaptionStyle}" />
+                            <TextBlock Text="{x:Bind Path}" Style="{StaticResource EgPanelListCaptionStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>

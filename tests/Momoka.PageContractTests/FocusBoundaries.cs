@@ -1,4 +1,4 @@
-// Tree and event boundaries only. The production FocusWatch makes every ownership decision.
+// Visual-tree and event boundaries. FocusWatch and LibraryViewFocus own focus decisions.
 namespace Microsoft.UI.Xaml
 {
     public class DependencyObject
@@ -8,6 +8,17 @@ namespace Microsoft.UI.Xaml
 
     public enum FocusState { Unfocused, Pointer, Keyboard, Programmatic }
     public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
+}
+
+namespace Microsoft.UI.Xaml.Input
+{
+    public sealed class GettingFocusEventArgs(DependencyObject target, FocusState state)
+    {
+        public DependencyObject NewFocusedElement => target;
+        public FocusState FocusState => state;
+        public bool Canceled { get; private set; }
+        public bool TryCancel() => Canceled = true;
+    }
 }
 
 namespace Microsoft.UI.Xaml.Controls
@@ -34,6 +45,14 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class ItemContainer : Control;
     public sealed class ItemsView : Control
     {
+        public event Action<ItemsView, Input.GettingFocusEventArgs>? GettingFocus;
+        internal int FocusHandlers => GettingFocus?.GetInvocationList().Length ?? 0;
+        internal bool FocusCanceled(Control target, FocusState state)
+        {
+            var args = new Input.GettingFocusEventArgs(target, state);
+            GettingFocus?.Invoke(this, args);
+            return args.Canceled;
+        }
         public static object ScrollViewProperty { get; } = new();
         private readonly Dictionary<long, Action<DependencyObject, object>> _callbacks = [];
         private long _nextToken;

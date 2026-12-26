@@ -933,7 +933,7 @@
                         <AppBarButton x:Uid="LibraryPage_LibrarySelectLoaded" x:Name="LibrarySelectLoaded" Label="全选已加载" Icon="SelectAll"
                             DynamicOverflowOrder="1" Click="OnSelectLoaded" />
                         <AppBarButton x:Uid="LibraryPage_LibraryBatchActions" x:Name="LibraryBatchActions" Label="批量操作" Icon="More" IsEnabled="False">
-                            <AppBarButton.Flyout><MenuFlyout x:Name="LibraryBatchMenu" Opening="OnBatchMenuOpening" Placement="BottomEdgeAlignedLeft" /></AppBarButton.Flyout>
+                            <AppBarButton.Flyout><MenuFlyout x:Name="LibraryBatchMenu" MenuFlyoutPresenterStyle="{StaticResource EgPanelMenuPresenterStyle}" Opening="OnBatchMenuOpening" Placement="BottomEdgeAlignedRight" /></AppBarButton.Flyout>
                         </AppBarButton>
                         <AppBarButton x:Uid="LibraryPage_LibraryCancelBatch" x:Name="LibraryCancelBatch" Label="取消剩余" Icon="Cancel"
                             Click="OnCancelBatch" Visibility="Collapsed" />

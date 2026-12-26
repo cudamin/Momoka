@@ -619,6 +619,15 @@ internal static class Program
                 if (name is not null)
                     Assert.False(text.Attribute("Text")?.Value.StartsWith("{x:Bind " + name + ",", StringComparison.Ordinal) == true,
                         "控件名不能遮蔽DataTemplate实际成员，通用反射边界不能代替XAML生成器");
+                if (text.Ancestors().Any(element => element.Name.LocalName == "ComboBox.ItemTemplate"))
+                {
+                    // 选择项前景由模板的选中、悬停、禁用状态决定，固定正文色会盖掉系统高对比度文字色。
+                    Assert.Null(text.Attribute("Style"));
+                    Assert.Null(text.Attribute("Foreground"));
+                    Assert.Equal(text.Attribute("Text")?.Value == "{x:Bind Title}"
+                        ? "{StaticResource EgBodyFontSize}" : "{StaticResource EgCaptionFontSize}", text.Attribute("FontSize")?.Value);
+                    continue;
+                }
                 Assert.True(text.Attribute("Style")?.Value.StartsWith("{StaticResource Eg", StringComparison.Ordinal) == true);
                 Assert.True(text.Attribute("FontSize") is null);
                 Assert.True(text.Attribute("Foreground") is null || text.Attribute("Foreground")!.Value.StartsWith("{ThemeResource Eg", StringComparison.Ordinal));
@@ -641,7 +650,9 @@ internal static class Program
             // 登记到该样式）；主键底色与统一形状由 Momoka.Tests 的 DialogChromeTests 断言。
             Assert.False(dialog.Markup.Descendants().Any(element => element.Name.LocalName == "ContentDialog.PrimaryButtonStyle"),
                 "主键强调色由统一弹窗表面提供，不再局部覆盖");
-            foreach (var name in new[] { "PreviewHeadingText", "EpisodeLabelText", "DestinationFileText", "ScrapeResultText" })
+            foreach (var name in new[] { "PreviewHeadingText", "EpisodeLabelText" })
+                Assert.Equal("{ThemeResource EgPanelAccentTextBrush}", dialog.BoundValue(name, "Foreground", row));
+            foreach (var name in new[] { "DestinationFileText", "ScrapeResultText" })
                 Assert.Equal("{ThemeResource EgAccentBrush}", dialog.BoundValue(name, "Foreground", row));
             Assert.Equal("匿名动画", dialog.BoundValue("PreviewHeadingText", "Text", row));
             Assert.True(row.DestinationDirectory.Length > 0);

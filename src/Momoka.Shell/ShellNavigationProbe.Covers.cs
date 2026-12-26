@@ -57,7 +57,8 @@ internal sealed partial class ShellNavigationProbe
             Require(slot.Has && button.IsEnabled && backdropList.Items.Count == 2 && indexes.Contains(1), "图片绑定、列表或背景图序号未更新");
             Require(AutomationProperties.GetName(button) == "删除封面海报图", "删除按钮读屏名必须包含动作");
             var upload = Get<Button>(dialog, "AddBackdropButton");
-            Require(upload.Content is FontIcon { Glyph: "\uE710" } && upload.ActualWidth == 40
+            RequirePanelIcon(upload);
+            Require(upload.Content is FontIcon { Glyph: "\uE710" }
                 && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(upload)), "本机添加应显示带读屏名称的加号按钮");
             var tiles = Descendants(dialog).OfType<Button>().Where(row => AutomationProperties.GetAutomationId(row) == "ArtworkTile");
             Require(tiles.All(tile => tile.ActualHeight >= 96), "无图格子必须保留可识别的图片框高度");
@@ -91,8 +92,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 await LayoutAsync(dialog);
                 var search = Get<Button>(dialog, "AddRemoteBackdrop");
+                RequirePanelIcon(search);
                 Require(search.IsEnabled && search.Content is FontIcon { Glyph: "\uE721" }
-                    && search.ActualWidth == 40, "空列表和已有图片时都应有可用的搜索按钮");
+                    && !string.IsNullOrWhiteSpace(AutomationProperties.GetName(search)), "空列表和已有图片时都应有可用的搜索按钮");
                 var previous = dialog.Backdrops.Select(row => row.Tag).ToList();
                 var expectedSearches = searches + 1;
                 new ButtonAutomationPeer(search).Invoke();

@@ -10,16 +10,10 @@
     HorizontalContentAlignment="Stretch">
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">560</x:Double>
-            <Style x:Key="SourceTag" TargetType="Border">
-                <Setter Property="Padding" Value="5,2" />
-                <Setter Property="CornerRadius" Value="{StaticResource EgResourceTagCornerRadius}" />
-                <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
-            </Style>
-            <Style x:Key="SourceTagText" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
-            </Style>
         </ResourceDictionary>
     </ContentDialog.Resources>
     <Grid RowSpacing="12">
@@ -29,7 +23,7 @@
             <TextBlock x:Uid="MoviePilotMoreSourcesDialog_DialogTitleText" x:Name="DialogTitleText" Text="其他来源"
                 Style="{StaticResource EgDialogTitleStyle}" VerticalAlignment="Center" />
             <Button x:Uid="MoviePilotMoreSourcesDialog_HeaderCloseButton" x:Name="HeaderCloseButton" Grid.Column="1"
-                Click="OnClose" Style="{StaticResource EgIconButtonStyle}" Width="32" Height="32"
+                Click="OnClose" Style="{StaticResource EgPanelCloseButtonStyle}"
                 AutomationProperties.Name="关闭其他来源" ToolTipService.ToolTip="关闭" VerticalAlignment="Center">
                 <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" />
             </Button>
@@ -37,45 +31,37 @@
         <!-- 网页端 TorrentMoreSourcesDialog：站点图标、站点名、季集与优惠、体积、做种数、详情方钮；
              点一行等于选中那一站的资源，关闭本层后打开下载确认。 -->
         <ListView x:Name="SourceList" Grid.Row="1" ItemsSource="{x:Bind Rows}" SelectionMode="None" IsItemClickEnabled="True"
-            ItemClick="OnSourceClick" MaxHeight="440" Padding="0" HorizontalContentAlignment="Stretch"
-            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="MinHeight" Value="0" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="UseSystemFocusVisuals" Value="True" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            ItemClick="OnSourceClick" MaxHeight="440" Padding="{StaticResource EgScrollBarLane}" HorizontalContentAlignment="Stretch"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled" ItemContainerStyle="{StaticResource EgPanelCardItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:MoviePilotResourceRow">
                     <Grid ColumnSpacing="10" Padding="6,9" ColumnDefinitions="Auto,*,Auto"
                         AutomationProperties.Name="{x:Bind CardAutomationName}" AutomationProperties.HelpText="{x:Bind SourceHint, Mode=OneWay}">
-                        <local:MoviePilotSiteIcon Row="{x:Bind}" Width="26" Height="26" VerticalAlignment="Center" />
+                        <local:MoviePilotSiteIcon Row="{x:Bind}" InitialStyle="{ThemeResource EgPanelListMetricStyle}" Width="26" Height="26" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                             <!-- 站名吃掉剩余宽度，季集与优惠按内容收边；窄窗先裁站名，不把右侧体积挤出去。 -->
                             <Grid ColumnSpacing="6">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Bind SiteName}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <Border Grid.Column="1" Style="{StaticResource SourceTag}" Background="{ThemeResource EgAccentSoftBrush}" Visibility="{x:Bind SeasonEpisodeVisibility}">
-                                    <TextBlock Text="{x:Bind SeasonEpisode}" Style="{StaticResource SourceTagText}" />
+                                <TextBlock Text="{x:Bind SiteName}" Style="{StaticResource EgPanelListTitleStyle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <Border Grid.Column="1" Style="{StaticResource EgPanelResourceTagStyle}" Background="{ThemeResource EgAccentSoftBrush}" Visibility="{x:Bind SeasonEpisodeVisibility}">
+                                    <TextBlock Text="{x:Bind SeasonEpisode}" Style="{StaticResource EgPanelResourceTagTextStyle}" />
                                 </Border>
-                                <Border Grid.Column="2" Style="{StaticResource SourceTag}" Background="{ThemeResource EgWarningBrush}" Visibility="{x:Bind PromotionVisibility}"
+                                <Border Grid.Column="2" Style="{StaticResource EgPanelResourceTagStyle}" Background="{ThemeResource EgPanelPromotionBackgroundBrush}" Visibility="{x:Bind PromotionVisibility}"
                                     ToolTipService.ToolTip="{x:Bind PromotionText}">
-                                    <TextBlock Text="{x:Bind PromotionBadge}" Style="{StaticResource SourceTagText}" Foreground="{ThemeResource EgTextOnAccentBrush}" />
+                                    <TextBlock Text="{x:Bind PromotionBadge}" Style="{StaticResource EgPanelResourceTagTextStyle}" Foreground="{ThemeResource EgTextOnAccentBrush}" />
                                 </Border>
                             </Grid>
-                            <TextBlock Text="{x:Bind SourceStatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                                Foreground="{ThemeResource EgTextDimBrush}" TextTrimming="CharacterEllipsis"
+                            <TextBlock Text="{x:Bind SourceStatusText, Mode=OneWay}" Style="{StaticResource EgPanelListCaptionStyle}"
+                                TextTrimming="CharacterEllipsis"
                                 Visibility="{x:Bind SourceStatusVisibility, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock x:Uid="MoviePilotMoreSourcesDialog_Seeders" Text="{x:Bind Seeders}" Style="{StaticResource EgCaptionStyle}"
-                                Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="做种人数" />
-                            <Button x:Name="OpenSourcePage" Command="{x:Bind OpenDetailsCommand}" Width="30" Height="30" Padding="0"
-                                AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}">
-                                <FontIcon Glyph="&#xE946;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
+                            <TextBlock Text="{x:Bind SizeText}" Style="{ThemeResource EgPanelListMetricStyle}" VerticalAlignment="Center" />
+                            <TextBlock x:Uid="MoviePilotMoreSourcesDialog_Seeders" Text="{x:Bind Seeders}" Style="{ThemeResource EgPanelListMetricStyle}"
+                                VerticalAlignment="Center" ToolTipService.ToolTip="做种人数" />
+                            <Button x:Name="OpenSourcePage" Command="{x:Bind OpenDetailsCommand}"
+                                AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}" Style="{StaticResource EgPanelIconButtonStyle}">
+                                <FontIcon Glyph="&#xE946;" FontSize="{StaticResource EgBodyFontSize}" />
                             </Button>
                         </StackPanel>
                     </Grid>

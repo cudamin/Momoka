@@ -16,18 +16,21 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Theme/DialogControls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">620</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="12">
+    <StackPanel Spacing="{StaticResource EgSpaceM}">
         <InfoBar
             x:Name="Problem"
             IsClosable="False"
             IsOpen="False"
             Severity="Error" />
 
-        <Grid ColumnSpacing="8">
+        <Grid ColumnSpacing="{StaticResource EgSpaceS}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -40,7 +43,6 @@
             </ComboBox>
             <TextBox x:Uid="FnNasMatchDialog_KeywordBox"
                 x:Name="KeywordBox"
-                CornerRadius="{StaticResource EgSearchCornerRadius}"
                 Grid.Column="1"
                 Header="关键词"
                 KeyDown="OnKeywordKeyDown" />
@@ -50,7 +52,7 @@
                 AutomationProperties.Name="搜索匹配结果"
                 Click="OnSearchClicked"
                 Content="搜索"
-                VerticalAlignment="Bottom" />
+                VerticalAlignment="Bottom" Style="{StaticResource EgDialogPrimaryButtonStyle}" />
         </Grid>
 
         <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
@@ -61,24 +63,16 @@
             Padding="{StaticResource EgScrollBarLane}"
             MaxHeight="300"
             SelectionChanged="OnSelectionChanged"
-            SelectionMode="Single">
-            <ListView.ItemContainerStyle>
-                <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="MinHeight" Value="46" />
-                    <Setter Property="Padding" Value="10,4" />
-                </Style>
-            </ListView.ItemContainerStyle>
+            SelectionMode="Single" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:FnNasScrapCandidate">
                     <StackPanel Spacing="2">
                         <TextBlock
-                            Style="{StaticResource EgBodyStyle}"
+                            Style="{StaticResource EgPanelListTitleStyle}"
                             Text="{x:Bind Title}"
                             TextTrimming="CharacterEllipsis" />
                         <TextBlock
-                            Foreground="{ThemeResource EgTextDimBrush}"
-                            Style="{StaticResource EgCaptionStyle}"
+                            Style="{StaticResource EgPanelListCaptionStyle}"
                             Text="{x:Bind Detail}" />
                     </StackPanel>
                 </DataTemplate>

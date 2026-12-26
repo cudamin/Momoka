@@ -26,8 +26,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task JellyfinCardMenuAsync()
     {
-        var originalTheme = ThemeHost.Current;
-        var originalTransparency = ThemeHost.TransparencyEnabled;
+        var restoreTheme = ThemeHost.Capture();
         var originalDownloadRoot = ItemCommands.DownloadRoot;
         var downloadRoot = Path.Combine(_options.Paths.LogDirectory, "jellyfin-card-menu-downloads");
         if (Directory.Exists(downloadRoot)) Directory.Delete(downloadRoot, recursive: true);
@@ -89,6 +88,7 @@ internal sealed partial class ShellNavigationProbe
                         "编辑元数据", "修改图片", "修改字幕", "刮削元数据", "媒体信息", "刷新元数据", "重新扫描媒体库", "删除媒体");
                     Require(movieMenu[0] != "多选", $"Jellyfin {version} 电影「多选」不能排在菜单最顶：{string.Join(" / ", movieMenu)}");
                     Require(!movieMenu.Contains("全部下载"), $"Jellyfin {version} 单部电影不应出现「全部下载」");
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"jellyfin-card-menu-movie-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-movie-{tag}-screen.png");
 
@@ -102,6 +102,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(!seriesMenu.Contains("从这里开始播放"), $"Jellyfin {version} 剧集卡不应出现「从这里开始播放」");
                     Require(!seriesMenu.Contains("下载") && !seriesMenu.Contains("媒体信息") && !seriesMenu.Contains("修改字幕"),
                         $"Jellyfin {version} 剧集卡露出只属于单文件的入口：{string.Join(" / ", seriesMenu)}");
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"jellyfin-card-menu-series-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-series-{tag}-screen.png");
 
@@ -186,6 +187,7 @@ internal sealed partial class ShellNavigationProbe
                     await WaitFor(() => notices.Count > 0, 3000, $"Jellyfin {version} 复制媒体信息没有回执");
                     Require(notices.Any(notice => notice.Message == "已复制媒体信息"),
                         $"Jellyfin {version} 复制媒体信息失败：{string.Join(" | ", notices.Select(notice => notice.Message))}");
+                    RequirePosterControls(dialog, $"jellyfin-card-menu-mediainfo-{tag}-screen.png");
                     await SaveProbeScreenAsync($"jellyfin-card-menu-mediainfo-{tag}-screen.png", PopupContaining(dialog));
                     screenshots.Add($"jellyfin-card-menu-mediainfo-{tag}-screen.png");
                     dialog.Hide();
@@ -301,6 +303,7 @@ internal sealed partial class ShellNavigationProbe
                         "刷新元数据", "重新扫描媒体库", "加入集合"
                     })
                         Require(!limitedMenu.Contains(hidden), $"Jellyfin {version} 受限菜单仍露出「{hidden}」：{string.Join(" / ", limitedMenu)}");
+                    RequirePosterMenu();
                     await SaveProbeScreenAsync($"jellyfin-card-menu-limited-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-limited-{tag}-screen.png");
                     CloseMenus();
@@ -350,7 +353,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             ItemCommands.DownloadRoot = originalDownloadRoot;
-            ThemeHost.Apply(originalTheme, originalTransparency);
+            restoreTheme();
             ResizeProbeClient(1420, 980);
         }
 

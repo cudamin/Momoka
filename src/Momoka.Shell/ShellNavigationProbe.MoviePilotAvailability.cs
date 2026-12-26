@@ -90,18 +90,26 @@ internal sealed partial class ShellNavigationProbe
         var service = await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
-        var anchor = new Button { Content = "离线菜单验证", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var anchor = new Button { Content = "离线菜单验证", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         _root.Children.Add(shell);
         _root.Children.Add(anchor);
         var subscriptions = new MoviePilotSubscriptionsViewModel();
         MenuFlyout? subscriptionMenu = null;
+        var topMost = _window!.TopMost;
         try
         {
+            // 在原生浮层显示之前置顶，否则拍屏时临时抬高宿主会遮住已打开的菜单。
+            _window.TopMost = true;
+            await LayoutAtClientSizeAsync(_root, 1120, 940);
             await LayoutAsync(anchor);
             var card = new CardItem(Series(), fixture.Images, 170);
-            ItemCommands.Show(fixture.Session, shell, anchor, card, null);
+            var connected = ItemCommands.Show(fixture.Session, shell, anchor, card, null);
             await UntilAsync(() => MenuItems().Any(item => item.Tag is ItemCommand.MoviePilotVersions));
+            await LayoutAsync(anchor);
+            RequirePosterMenu(inFrame: true);
             await SaveProbeScreenAsync("moviepilot-menu-connected.png", OpenMenuPopup());
+            Require(connected.IsOpen, "连接态菜单拍屏时已关闭");
+            RequirePosterMenu(inFrame: true);
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => MenuItems().Length == 0);
             Require(ItemCommands.Build(fixture.Session, shell, anchor, card).Items
@@ -119,28 +127,35 @@ internal sealed partial class ShellNavigationProbe
 
             fixture.Settings.MoviePilot.Enabled = true;
             Require(await service.RefreshAvailabilityAsync(), "订阅菜单恢复前连接失败");
+            anchor.VerticalAlignment = VerticalAlignment.Center;
+            await LayoutAsync(anchor);
             subscriptions.Attach(service);
             await subscriptions.ReloadAsync();
             // 文件统计使用独立弹窗，电影也有有效落点；社区分享仅适用于电视剧。
             subscriptionMenu = MoviePilotSubscriptionMenu.Create(anchor, subscriptions, subscriptions.Movies[0], () => { }, service);
-            subscriptionMenu.ShowAt(anchor);
+            subscriptionMenu.ShowAtMenuAnchor(anchor);
             await UntilAsync(() => MenuItems().Length > 0);
             Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }),
                 "电影订阅菜单动作或顺序不对：" + string.Join("、", MenuItems().Select(item => item.Text)));
             subscriptionMenu.Hide();
             await UntilAsync(() => MenuItems().Length == 0);
             subscriptionMenu = MoviePilotSubscriptionMenu.Create(anchor, subscriptions, subscriptions.Series[0], () => { }, service);
-            subscriptionMenu.ShowAt(anchor);
+            subscriptionMenu.ShowAtMenuAnchor(anchor);
             await UntilAsync(() => MenuItems().Length > 0);
             Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }), "电视剧订阅菜单动作或顺序不对："
                 + string.Join("、", MenuItems().Select(item => item.Text)));
+            await LayoutAsync(anchor);
+            RequirePosterMenu(inFrame: true, expectDetail: true);
             await SaveProbeScreenAsync("mp-home-subscription-menu.png", OpenMenuPopup());
+            Require(subscriptionMenu.IsOpen, "订阅菜单拍屏时已关闭");
+            RequirePosterMenu(inFrame: true, expectDetail: true);
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => MenuItems().Length == 0);
             await SaveProbeScreenAsync("moviepilot-menus-dismissed.png");
         }
         finally
         {
+            _window.TopMost = topMost;
             subscriptionMenu?.Hide();
             CloseMenus();
             subscriptions.Cancel();

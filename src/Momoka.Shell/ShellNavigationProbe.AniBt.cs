@@ -161,9 +161,10 @@ internal sealed partial class ShellNavigationProbe
                 var primary = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
                 // 2026-12-05 弹窗表面统一：主键改由 EgDialogSurfaceStyle 的 EgDialogPrimaryButtonStyle 统一供色
                 // （底色走系统的 AccentButtonBackground*，不再由弹窗局部写 EgAccentBrush）；文字字段仍随主题强调色。
-                Require(title.Foreground is SolidColorBrush titleBrush && titleBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
-                    && episodeText.Foreground is SolidColorBrush episodeBrush && episodeBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
-                    && fileText.Foreground is SolidColorBrush fileBrush && fileBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
+                var previewText = BrushColor(PanelAccentText(PanelThemeTag, selected: false));
+                Require(title.Foreground is SolidColorBrush titleBrush && titleBrush.Color == previewText
+                    && episodeText.Foreground is SolidColorBrush episodeBrush && episodeBrush.Color == previewText
+                    && fileText.Foreground is SolidColorBrush fileBrush && fileBrush.Color == BrushColor(PanelToken<Brush>("EgAccentBrush"))
                     && methodText.Text == row.TransferMethod
                     && ReferenceEquals(primary.Style, Application.Current.Resources["EgDialogPrimaryButtonStyle"]),
                     "AniBT 关键字段没有随当前主题更新或主键没有接统一弹窗按键样式");
@@ -561,8 +562,7 @@ internal sealed partial class ShellNavigationProbe
                         && stateButton.Content is FontIcon icon && icon.Glyph == row.DownloadGlyph
                         && AutomationProperties.GetName(stateButton) == row.DownloadAutomationName,
                         "AniBT 下载图标、悬停说明或辅助名称没有跟随状态更新");
-                    Require(stateButton.ActualWidth == 36 && stateButton.ActualHeight == 36,
-                        "AniBT 下载状态变化改变了方钮尺寸");
+                    RequirePanelIcon(stateButton);
                 }
                 await SaveSettledFrameAsync(page, $"anibt-resources-{width}-render.png");
                 await SaveProbeScreenAsync($"anibt-resources-{width}-screen.png");
@@ -574,11 +574,13 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(panel);
                         CheckReleaseTabs(resourceBrowser, 1);
                         foreach (var action in releaseRows.SelectMany(release => Descendants(release).OfType<Button>()))
-                            Require(action.Background is SolidColorBrush background
-                                && background.Color == ThemeHost.ToColor(theme.Colors.AccentSoft)
-                                && action.Foreground is SolidColorBrush foreground
-                                && foreground.Color == ThemeHost.ToColor(theme.Colors.Accent),
-                                "AniBT 行尾方钮没有采用当前主题的 MP 资源角色色");
+                        {
+                            RequirePanelIcon(action);
+                            Require(BrushColor(action.Background) == BrushColor(PanelSdkBrush(action, "ButtonBackground"))
+                                && BrushColor(action.Foreground) == BrushColor(PanelSdkBrush(action, "ButtonForeground"))
+                                && BrushColor(action.Background) != BrushColor(action.Foreground),
+                                $"{theme.Id}/{action.Name} 行尾按钮未继承当前主题的次级按钮画刷");
+                        }
                         await SaveProbeScreenAsync($"anibt-resources-{theme.Id}-1040-screen.png");
                     }
                     ThemeHost.Apply(originalTheme);
@@ -801,9 +803,8 @@ internal sealed partial class ShellNavigationProbe
                 "AniBT 发布页和下载按钮顺序或局部句柄不正确");
             foreach (var button in buttons)
             {
-                Require(button.ActualWidth == 36 && button.ActualHeight == 36
-                    && button.CornerRadius.TopLeft > 0 && button.CornerRadius.TopLeft < 18,
-                    "AniBT 行尾按钮不是圆角正方形");
+                Require(button.Style == PanelToken<Style>("EgPanelIconButtonStyle"), $"{button.Name} 没有使用行内操作样式");
+                RequirePanelIcon(button);
                 var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
                 Require(peer is not null && peer.GetName().Length > 0 && peer.GetAutomationId() == button.Name,
                     "AniBT 图标按钮没有可定位的 UIA 句柄或辅助名称");
@@ -860,6 +861,13 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/media/source", StringComparison.Ordinal)) return Task.FromResult(EnableBangumi
                 ? Json(new[] { new { name = "Bangumi", media_source = "bangumi", media_types = new[] { "电视剧" } } })
                 : Json(Array.Empty<object>()));
+            // 声明 Bangumi 可用后，加载发布组会先向 MoviePilot 读取同一番剧的媒体身份。
+            if (EnableBangumi && path.EndsWith("/media/123", StringComparison.Ordinal))
+            {
+                Require(Query(request, "media_source") == "bangumi" && Query(request, "type_name") == "电视剧",
+                    "AniBT 离线详情请求的来源或类型错误");
+                return Task.FromResult(Json(new { media_source = "bangumi", media_id = "123", type = "电视剧", title = "离线示例动画 · 星光下的旅程" }));
+            }
             if (path.EndsWith("/history/transfer", StringComparison.Ordinal)) return Task.FromResult(Json(new { list = Array.Empty<object>(), total = 0 }));
             // 壳层的 MoviePilot 定时能力检查在探针超过 30 秒时也会走这里；只答只读身份，不授予管理能力。
             if (path.EndsWith("/user/current", StringComparison.Ordinal))

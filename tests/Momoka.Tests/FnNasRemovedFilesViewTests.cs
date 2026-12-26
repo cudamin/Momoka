@@ -1,4 +1,5 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Reflection;
 using System.Net;
 using System.Text.Json.Nodes;
@@ -16,6 +17,43 @@ internal static class FnNasRemovedFilesViewTests
     internal static int Run(string shellPath, string root)
     {
         var shell = new SettingsPageStateTests.ShellFixture(shellPath, root);
+        foreach (var libraryFiles in new[] { false, true })
+        {
+            var name = libraryFiles ? "库文件" : "已移除文件";
+            Test($"飞牛{name}从有内容到空目录再返回，绑定收到最终可见性", () =>
+            {
+                using var state = new State(shell, libraryFiles);
+                state.ChildRows[0]!["blacked"] = 0;
+                var shown = new List<string?>();
+                void Changed(object? sender, PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == "EmptyVisibility") shown.Add(state.Get<object>("EmptyVisibility").ToString());
+                }
+                state.Notifications.PropertyChanged += Changed;
+                try
+                {
+                    state.Load();
+                    Assert.Equal(1, state.Rows.Count);
+                    shown.Clear();
+                    state.Call("OpenAsync", state.Rows[0]!);
+                    Assert.Equal("folder", state.Get<string>("FolderGuid"));
+                    Assert.Equal(libraryFiles ? 1 : 0, state.Rows.Count);
+                    Assert.Equal(libraryFiles ? "Collapsed" : "Visible", shown.LastOrDefault(), name);
+                    state.ChildRows.Clear();
+                    shown.Clear();
+                    state.Load();
+                    Assert.Equal(0, state.Rows.Count);
+                    Assert.Equal("Visible", shown.LastOrDefault(), name);
+                    shown.Clear();
+                    state.Call("BackAsync");
+                    Assert.Null(state.Get<object?>("FolderGuid"));
+                    Assert.Equal(1, state.Rows.Count);
+                    Assert.Equal("Collapsed", shown.LastOrDefault(), name);
+                    Assert.Equal(0, state.Writes);
+                }
+                finally { state.Notifications.PropertyChanged -= Changed; }
+            });
+        }
         Test("飞牛恢复VM：根到目录只展示导航和移除行，取消零写", () =>
         {
             using var state = new State(shell);
@@ -116,7 +154,17 @@ internal static class FnNasRemovedFilesViewTests
         internal bool FailAfterWrite { get; set; }
         internal bool FailReads { get; set; }
         internal Action? OnWriteCompleted { get; set; }
-        internal State(SettingsPageStateTests.ShellFixture shell)
+        internal INotifyPropertyChanged Notifications => (INotifyPropertyChanged)_vm;
+        internal JsonArray ChildRows { get; } = new(new JsonObject
+        {
+            ["guid"] = "movie",
+            ["media_guid"] = "file",
+            ["file_name"] = "a.mkv",
+            ["type"] = "Movie",
+            ["path"] = "/media/电影/a.mkv",
+            ["blacked"] = 1
+        });
+        internal State(SettingsPageStateTests.ShellFixture shell, bool libraryFiles = false)
         {
             _shell = shell;
             var device = new DeviceIdentity("fixture", "fixture", "fixture", "0");
@@ -128,10 +176,11 @@ internal static class FnNasRemovedFilesViewTests
             Scope = new(_session, new(new EmbyClient(http, connection), new ServerProfile { Id = "server", ServerKind = MediaServerKind.FnNas }, new AccountProfile { Id = "user" }));
             ((Dictionary<string, EmbySessionScope>)typeof(EmbySession).GetField("_sources", Members)!.GetValue(_session)!).Add(Scope.Key, Scope);
             typeof(EmbySession).GetField("_current", Members)!.SetValue(_session, Scope);
-            _vm = shell.NewRow("FnNasRemovedFilesViewModel");
+            _vm = shell.NewRow(libraryFiles ? "FnNasLibraryFilesViewModel" : "FnNasRemovedFilesViewModel");
             // Instantiate the actual Shell service to match its loaded assembly's type identity.
             var service = Activator.CreateInstance(_vm.GetType().Assembly.GetType("Momoka.Shell.Services.FnNasLibraryRemovalService", true)!, new RemovedMedia())!;
-            shell.Invoke(_vm, "AttachRemoval", _session, Scope.Key, service, "library", "电影");
+            if (libraryFiles) shell.Invoke(_vm, "AttachFiles", _session, Scope.Key, service, "library", "电影", false);
+            else shell.Invoke(_vm, "AttachRemoval", _session, Scope.Key, service, "library", "电影");
         }
         internal T Get<T>(string name) => _shell.Get<T>(_vm, name);
         internal void Set(string name, object value) => _shell.Set(_vm, name, value);
@@ -165,7 +214,7 @@ internal static class FnNasRemovedFilesViewTests
                     ["mdb_name"] = "电影",
                     ["dir"] = child ? "/media/电影" : "",
                     ["jump_list"] = new JsonArray(),
-                    ["list"] = child ? new JsonArray(new JsonObject { ["guid"] = "movie", ["media_guid"] = "file", ["file_name"] = "a.mkv", ["type"] = "Movie", ["path"] = "/media/电影/a.mkv", ["blacked"] = 1 })
+                    ["list"] = child ? state.ChildRows.DeepClone()
                         : new JsonArray(new JsonObject { ["guid"] = "folder", ["file_name"] = "电影", ["type"] = "Directory", ["path"] = "/media/电影", ["blacked"] = 0 })
                 }));
             }
