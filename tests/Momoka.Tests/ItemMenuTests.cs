@@ -1195,6 +1195,56 @@ internal static class ItemMenuTests
     /// <summary>开了 MoviePilot 之后多出来的那一条「在 MoviePilot 搜索…版本」。</summary>
     private static void RegisterMoviePilot()
     {
+        Test("更多菜单：旧入口的来源开关冲突时按飞牛、Plex、Jellyfin 优先，分组和子菜单与能力档一致", () =>
+        {
+            var item = Resuming();
+            foreach (var (kind, jellyfin, fnNas, plex, before, after) in new[]
+            {
+                (MediaServerKind.Emby, false, false, false, ItemCommand.Download, ItemCommand.EditMetadata),
+                (MediaServerKind.Jellyfin, true, false, false, ItemCommand.Download, ItemCommand.EditMetadata),
+                (MediaServerKind.Plex, true, false, true, ItemCommand.MarkUnplayed, ItemCommand.OpenSeries),
+                (MediaServerKind.FnNas, true, true, true, ItemCommand.Delete, ItemCommand.OpenSeries)
+            })
+            {
+                var expected = ItemMenu.For(item, ServerCapabilitiesProfile.For(kind), moviePilotEnabled: true,
+                    animeGenre: true, moviePilotManagementAvailable: true, moviePilotSmartAvailable: true, canSelect: true);
+                var actual = ItemMenu.For(item, moviePilotEnabled: true, animeGenre: true, jellyfin: jellyfin,
+                    fnNas: fnNas, plex: plex, moviePilotManagementAvailable: true, moviePilotSmartAvailable: true, canSelect: true).ToList();
+                var start = actual.FindIndex(row => row.Command == ItemCommand.MoviePilotSubtitles);
+                var end = actual.FindIndex(row => row.Command == ItemCommand.MoviePilotMediaManagement);
+                Assert.True(start >= 2 && end == start + 3 && end + 2 < actual.Count, kind.ToString());
+                Assert.True(actual[start - 1].IsRule && actual[end + 1].IsRule, kind.ToString());
+                Assert.Equal(before, actual[start - 2].Command, kind.ToString());
+                Assert.Equal(after, actual[end + 2].Command, kind.ToString());
+                Assert.Equal(expected.Count, actual.Count, kind.ToString());
+                foreach (var (wanted, row) in expected.Zip(actual))
+                {
+                    Assert.Equal(wanted with { Children = null }, row with { Children = null }, kind.ToString());
+                    Assert.True((wanted.Children ?? []).SequenceEqual(row.Children ?? []), $"{kind} {wanted.Label}");
+                }
+            }
+        });
+
+        Test("更多菜单：无管理和识别权限时仍可搜索 AniBT 版本，智能整理开关不单独放行", () =>
+        {
+            foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin, MediaServerKind.FnNas, MediaServerKind.Plex })
+            {
+                var menu = ItemMenu.For(Resuming(), ServerCapabilitiesProfile.For(kind), moviePilotEnabled: true,
+                    animeGenre: true, aniBtScrapeAvailable: false, moviePilotSmartAvailable: true);
+                var versions = menu.Single(row => row.Command == ItemCommand.MoviePilotVersions);
+                Assert.True(versions.Children!.Select(row => row.Command!.Value)
+                    .SequenceEqual(new[] { ItemCommand.MoviePilotVersions, ItemCommand.AniBtVersions }), kind.ToString());
+                Assert.False(menu.Any(row => row.Command == ItemCommand.MoviePilotMediaManagement), kind.ToString());
+                if (kind is MediaServerKind.Emby or MediaServerKind.Jellyfin)
+                {
+                    var group = menu.Single(row => row.Command == ItemCommand.MoviePilotReorganizeMenu);
+                    Assert.Equal(ItemCommand.MoviePilotReorganize, group.Children!.Single().Command);
+                }
+                else
+                    Assert.False(menu.Any(row => row.Command == ItemCommand.MoviePilotReorganizeMenu), kind.ToString());
+            }
+        });
+
         foreach (var fnNas in new[] { false, true })
             foreach (var enabled in new[] { false, true })
                 Test($"独立版本搜索：{(fnNas ? "飞牛" : "Plex")}与MoviePilot可用性{enabled}", () =>

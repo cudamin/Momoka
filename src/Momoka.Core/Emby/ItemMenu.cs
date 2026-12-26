@@ -372,29 +372,41 @@ public static partial class ItemMenu
         ItemMenuPermissions permissions = default, bool aniBtEnabled = true, bool allowResumeRemoval = true,
         CollectionMembership? collectionMembership = null, bool self = false,
         bool listContext = false, bool canQueue = false, string? serverVersion = null,
-        PlexMenuCapabilities? plexMenu = null, bool jellyfin12Routes = true, bool canSelect = false) => fnNas
-        ? Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
-            FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions),
-            MoviePilotBlock(item, moviePilotEnabled, animeGenre, false, moviePilotManagementAvailable, moviePilotSmartAvailable,
-                manualReorganize: false, aniBtEnabled: aniBtEnabled), Navigation(item))
-        : plex
-        ? PlexMenu(item, moviePilotEnabled, animeGenre, aniBtEnabled, moviePilotManagementAvailable,
-            moviePilotSmartAvailable, plexMenu, self, canSelect)
-        // Emby 专属装配抽在 ItemMenu.Emby.cs：对齐 Emby Web 26.0.60 的菜单与判据，Jellyfin 分支原样不动。
-        : !jellyfin
-        ? EmbyFor(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            permissions, aniBtEnabled, collectionMembership, self, listContext, canQueue, serverVersion, canSelect)
-        : Join(
-        Opening(item, jellyfin, self),
-        MissingEpisodes(item),
-        UserState(item, jellyfin),
-        Selection(canSelect),
-        Organising(item, jellyfin, permissions, collectionMembership, jellyfin12Routes),
-        MoviePilotBlock(item, moviePilotEnabled, animeGenre, aniBtScrapeAvailable, moviePilotManagementAvailable, moviePilotSmartAvailable,
-            aniBtEnabled: aniBtEnabled),
-        Metadata(item, jellyfin, permissions),
-        Navigation(item),
-        Destructive(item, jellyfin, permissions));
+        PlexMenuCapabilities? plexMenu = null, bool jellyfin12Routes = true, bool canSelect = false)
+    {
+        IReadOnlyList<ItemMenuEntry> moviePilot = [];
+        if (moviePilotEnabled && MoviePilotVersionQuery.Supports(item))
+        {
+            var manualReorganize = !fnNas && !plex;
+            moviePilot = MoviePilotBlock(item, new(
+                AniBtVersions: aniBtEnabled && AniBt.AniBtEligibility.Supports(item)
+                    && (animeGenre || AniBt.AniBtEligibility.HasGenre(item)),
+                ManualReorganize: manualReorganize,
+                SmartReorganize: moviePilotManagementAvailable && moviePilotSmartAvailable,
+                AniBtScrape: manualReorganize && aniBtEnabled && aniBtScrapeAvailable
+                    && AniBt.AniBtEligibility.CanIdentify(item, animeGenre),
+                MediaManagement: moviePilotManagementAvailable));
+        }
+
+        // 旧入口可能同时指定多个来源，保留飞牛、Plex、Jellyfin、Emby 的优先顺序。
+        if (fnNas)
+            return Join(Selection(canSelect), Opening(item, false, self, libraryPlayback: false, shuffle: false),
+                FnNasUserState(item, allowResumeRemoval), FnNasManagement(item, permissions), moviePilot, Navigation(item));
+        if (plex) return PlexMenu(item, moviePilot, plexMenu, self, canSelect);
+        if (!jellyfin)
+            return EmbyFor(item, moviePilot, permissions, collectionMembership, self, listContext, canQueue, serverVersion, canSelect);
+
+        return Join(
+            Opening(item, jellyfin, self),
+            MissingEpisodes(item),
+            UserState(item, jellyfin),
+            Selection(canSelect),
+            Organising(item, jellyfin, permissions, collectionMembership, jellyfin12Routes),
+            moviePilot,
+            Metadata(item, jellyfin, permissions),
+            Navigation(item),
+            Destructive(item, jellyfin, permissions));
+    }
 
     /// <summary>
     /// 菜单和迟到的点击共用同一能力判断；Jellyfin 没有保留续播点的隐藏接口，飞牛没有合集与
@@ -742,33 +754,34 @@ public static partial class ItemMenu
         return rows;
     }
 
+    private readonly record struct MoviePilotMenuCapabilities(
+        bool AniBtVersions, bool ManualReorganize, bool SmartReorganize, bool AniBtScrape, bool MediaManagement);
+
     /// <summary>
-    /// MoviePilot 跨媒体服务器共用历史管理；媒体库、合集和演员没有一部作品的整理范围。
-    /// 保留 FnNas/Plex 不提供原手动整理的边界，管理与智能助手分别按已确认的权限显示。
     /// 三条整理入口（手动整理、智能整理、AniBT 识别）收进「重新整理」子菜单，和删除范围一样用折叠收窄菜单宽度；
     /// 子菜单一个可用条目都没有时整组不出现。删除范围在确认表完整说明，菜单仍遵守七字以内的既有约定。
     /// </summary>
-    private static List<ItemMenuEntry> MoviePilotBlock(EmbyItem item, bool enabled, bool animeGenre, bool canScrape,
-        bool canManage, bool canSmartReorganize, bool manualReorganize = true, bool aniBtEnabled = true)
+    private static IReadOnlyList<ItemMenuEntry> MoviePilotBlock(EmbyItem item, MoviePilotMenuCapabilities capabilities)
     {
-        if (!enabled || !MoviePilotVersionQuery.Supports(item)) return [];
         List<ItemMenuEntry> rows =
         [
             new(ItemCommand.MoviePilotSubtitles, "MP搜索字幕"),
-            new(ItemCommand.MoviePilotVersions, "搜索其他版本")
+            capabilities.AniBtVersions
+                ? new(ItemCommand.MoviePilotVersions, "搜索不同版本",
+                    [new(ItemCommand.MoviePilotVersions, "MoviePilot"), new(ItemCommand.AniBtVersions, "AniBT")])
+                : new(ItemCommand.MoviePilotVersions, "搜索其他版本")
         ];
 
         var reorganize = new List<ItemMenuEntry>(3);
-        if (manualReorganize) reorganize.Add(new(ItemCommand.MoviePilotReorganize, "手动整理…"));
-        if (canManage && canSmartReorganize)
+        if (capabilities.ManualReorganize) reorganize.Add(new(ItemCommand.MoviePilotReorganize, "手动整理…"));
+        if (capabilities.SmartReorganize)
             reorganize.Add(new(ItemCommand.MoviePilotSmartReorganize,
                 item.Type is EmbyItemType.Series or EmbyItemType.Season ? "智能批量整理" : "智能整理"));
-        if (aniBtEnabled && canScrape && AniBt.AniBtEligibility.CanIdentify(item, animeGenre))
-            reorganize.Add(new(ItemCommand.AniBtScrape, "AniBT 识别"));
+        if (capabilities.AniBtScrape) reorganize.Add(new(ItemCommand.AniBtScrape, "AniBT 识别"));
         if (reorganize.Count > 0)
             rows.Add(new(ItemCommand.MoviePilotReorganizeMenu, "重新整理", reorganize));
 
-        if (canManage)
+        if (capabilities.MediaManagement)
             rows.Add(new(ItemCommand.MoviePilotMediaManagement, "媒体管理",
             [
                 new(ItemCommand.MoviePilotDeleteRecord, "仅删除记录"),
@@ -776,9 +789,6 @@ public static partial class ItemMenu
                 new(ItemCommand.MoviePilotDeleteDestination, "删记录和库文件"),
                 new(ItemCommand.MoviePilotDeleteAll, "删除记录及两端")
             ]));
-        if (aniBtEnabled && AniBt.AniBtEligibility.Supports(item) && (animeGenre || AniBt.AniBtEligibility.HasGenre(item)))
-            rows[1] = new(ItemCommand.MoviePilotVersions, "搜索不同版本",
-                [new(ItemCommand.MoviePilotVersions, "MoviePilot"), new(ItemCommand.AniBtVersions, "AniBT")]);
         return rows;
     }
 
