@@ -79,12 +79,17 @@ internal sealed partial class ShellNavigationProbe
 
         await WithProbeFrameAsync(async frame =>
         {
-            ResizeProbeClient(1280, 800);
+            const int widthDip = 1280;
+            const int heightDip = 800;
+            ResizeProbeClient(widthDip, heightDip);
             var home = NavigateProbeHome(frame, fixture, libraries.Items);
             await UntilAsync(() => home.IsReady && home.HomeRows.Count == 17);
             await LayoutAsync(home);
 
             var scroller = Get<ScrollView>(home, "Scroller");
+            // 旧窗口也有正的布局尺寸。等滚动视口切到这次请求的大小，再记录滚动范围和页眉刷新次数。
+            await UntilAsync(() => Math.Abs(scroller.ViewportWidth - widthDip) < 1
+                && Math.Abs(scroller.ViewportHeight - heightDip) < 1);
             var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
             Require(scroller.ScrollableHeight > 0, "主页内容没有超出窗口，夹具不足以验证滚到底");
             Require(Enumerable.Range(0, home.HomeRows.Count).All(index => repeater.TryGetElement(index) is not null),
@@ -105,6 +110,8 @@ internal sealed partial class ShellNavigationProbe
             var gaps = new List<string>();
             var bottom = strips[last];
             var height = scroller.ScrollableHeight;
+            var viewportWidth = scroller.ViewportWidth;
+            var viewportHeight = scroller.ViewportHeight;
             var headerUpdates = 0;
             var firstPass = 0;
             int repeatPrepared;
@@ -120,6 +127,9 @@ internal sealed partial class ShellNavigationProbe
                     await ScrollProbeAsync(scroller, fraction * height);
                     await WaitForDiagnosticsFrameAsync();
                     var elapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    if (fraction == 1)
+                        Require(Math.Abs(scroller.VerticalOffset - scroller.ScrollableHeight) < 1,
+                            $"目标落后于当前页底：{scroller.VerticalOffset}/{scroller.ScrollableHeight}");
                     var visible = 0;
                     var pending = 0;
                     foreach (var strip in strips)
@@ -151,6 +161,8 @@ internal sealed partial class ShellNavigationProbe
                 repeatPrepared = prepared - firstPass;
                 await WritePerformanceEvidenceAsync("aggregate-home-scroll.json", new
                 {
+                    viewportWidth,
+                    viewportHeight,
                     samples,
                     gaps,
                     repeatPrepared,

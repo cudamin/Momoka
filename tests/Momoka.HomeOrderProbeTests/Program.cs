@@ -147,6 +147,18 @@ internal static class Program
             foreach (var stage in new[] { "below", "overlay", "overlay-reload", "refresh", "below-restored" })
                 Assert.Contains($"CheckMixedHomeRows(home, \"{stage}\")", source);
         });
+        Test("聚合主页缩窗先等滚动视口落位，触底时核对当前滚动范围", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeRowsScroll.cs"));
+            var ready = source.IndexOf("await UntilAsync(() => Math.Abs(scroller.ViewportWidth - widthDip) < 1", StringComparison.Ordinal);
+            var measure = source.IndexOf("var height = scroller.ScrollableHeight;", StringComparison.Ordinal);
+            var listen = source.IndexOf("fixture.Actions.HomeHeaderChanged =", StringComparison.Ordinal);
+            Assert.True(ready > 0 && ready < measure && ready < listen);
+            Assert.Contains("ResizeProbeClient(widthDip, heightDip);", source[..ready]);
+            Assert.Contains("Math.Abs(scroller.ViewportHeight - heightDip) < 1", source[ready..measure]);
+            Assert.Contains("Math.Abs(scroller.VerticalOffset - scroller.ScrollableHeight) < 1", source[measure..]);
+            Assert.Contains("Require(headerUpdates == 0", source[listen..]);
+        });
         Test("聚合主页关轮播时继续观看先于媒体库，回顶按实际行核对两排卡片", () =>
         {
             var regular = HomeLayout.Plan(null, null, librariesFirst: false);
