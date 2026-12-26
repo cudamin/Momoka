@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 模板晚到图片与各页动效收尾（第 322 批）
+
+- 来源树 `99ad/Momoka`，分支 `codex/momoka-motion-polish`，基线 `ced2bb62`，代码 `55495a70`，同步主线 `89b3763a`，合并 `299e5733`。完成第 318 批留在开发树的未合入部分，未推送、未销账。
+- 模板晚到图片由 `ArtworkArrival` 附加到图片或独立画刷层，`ArtworkScroll` 按各级滚动面收尾正在淡入的图；上树已有图、近期滚动、父级入场和关闭动画时直接显示，卸载或取消附加属性时释放订阅。订阅日历只对视口内异步返回的海报启用。
+- 音乐整页退场先交还命中、焦点和进度拖动再退场；播放器窗口进退与最后一帧共用 `PlayerPoseDriver` 时钟；进度与热门评分停下 350ms 才应用；详情音轨字幕并排按本次测量分配宽度；媒体库视图切换与分页按 `ViewSwitchAnchor` 定位首项并保留焦点。
+- 分支验证：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，3 项为 master 既有红（飞牛两个确认面板固定圆角、媒体库 Subviews、Jellyfin 预告字段）；`tools/run-regressions.ps1 -All` 80 套中 79 套通过，外部 DOM 按离线规则记 deferred；架构 17/17；空白格式经 `dotnet format` 修正后 `--verify-no-changes` 通过；`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check` 通过。分支证据归档主树 `artifacts/motion-99ad/branch/`。
+- 合并后主树复验：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，失败仍为上述 3 项既有红。合并树除 `PROGRESS.md` 外与已验代码一致，专项与格式结论沿用分支结果，日志在 `artifacts/motion-99ad/merge/`。
+
 # 2026-12-26 双屏并行开发探针
 
 - 来源为 `codex/dual-probe-2277`（工作树 `dual2277/Momoka`）。日常双屏检查由 `tools/probe-gate.ps1 -DualScreen` 一次排队，主屏负责系统输入和实拍，父进程核实同构建的副屏进程后才允许开窗，共用一次桌面独占。副屏限匿名渲染，窗口调整和取图时复核不抢前台、不挡主屏。缺少第二块屏幕、分区不支持、跨屏遮挡或无重叠都报失败。保留单屏入口，双屏回执不能用作单屏基线。
