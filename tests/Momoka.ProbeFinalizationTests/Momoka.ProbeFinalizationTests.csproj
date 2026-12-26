@@ -3,6 +3,7 @@
         <OutputType>Exe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
         <PlatformTarget>x64</PlatformTarget>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <AssemblyName>Momoka.ProbeFinalizationTests</AssemblyName>
         <RootNamespace>Momoka.Tests</RootNamespace>
         <IsPackable>false</IsPackable>
@@ -12,6 +13,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\..\src\Momoka.Shell\ProbeReports.cs" Link="Production\ProbeReports.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\ProbePartner.cs" Link="Production\ProbePartner.cs" />
         <Compile Include="..\..\src\Momoka.Shell\ShellSelfCheck.Finalization.cs" Link="Production\ShellSelfCheck.Finalization.cs" />
     </ItemGroup>
     <!-- The actual report tail and timer final callback are compiled unchanged, not asserted as strings.
@@ -110,10 +112,13 @@
                 var reads = File.ReadAllText(ReadsSource).Replace("\r\n", "\n");
                 var theme = File.ReadAllText(ThemeSource).Replace("\r\n", "\n");
                 var placement = between(reads, "    private static (bool Ok, string Detail) ReportRememberedWindow(", "\n    /// <summary>");
+                var pairedSeat = between(navigation, "    private static WindowBounds PairedSeat(", "\n    private void ResizeProbeClient(");
                 var sample = between(theme, "    private static ScreenReading SampleScreen(", "\n    private static void Dump(");
                 var commands = between(reads, "    private static async Task<(bool Ok, string Detail)?> ProbeCommandsAsync(", "\n}\n");
                 generated += "\ninternal static partial class VerificationReadsFixture\n{\n" +
                     placement.Replace("private static (bool Ok, string Detail)", "internal static (bool Ok, string Detail)") +
+                    "\n" + pairedSeat.Replace("private static WindowBounds PairedSeat", "internal static WindowBounds PairedSeat")
+                        .Replace("private static bool WithinWorkArea", "internal static bool WithinWorkArea") +
                     "\n    internal sealed record ScreenReading(bool Rendered, string Detail);\n" +
                     sample.Replace("private static ScreenReading", "internal static ScreenReading") + "\n}\n";
                 generated += "\ninternal static partial class CommandReadsFixture\n{\n" + commands

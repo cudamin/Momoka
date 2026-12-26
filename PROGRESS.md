@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 双屏并行开发探针
+
+- 来源为 `codex/dual-probe-2277`（工作树 `dual2277/Momoka`）。日常双屏检查由 `tools/probe-gate.ps1 -DualScreen` 一次排队，主屏负责系统输入和实拍，父进程核实同构建的副屏进程后才允许开窗，共用一次桌面独占。副屏限匿名渲染，窗口调整和取图时复核不抢前台、不挡主屏。缺少第二块屏幕、分区不支持、跨屏遮挡或无重叠都报失败。保留单屏入口，双屏回执不能用作单屏基线。
+- 在 `879210c0` 加本次改动的 Release x64 验证件上，主屏 2560×1440，右侧竖屏 1080×1920。实际运行 `tools/test-dual-screen.ps1 -Exe <本树验证件>`，Plex 和 Jellyfin 共 2/2，首帧就绪后重叠 4460 ms，主屏实拍 20 张、副屏渲染 4 张。加 `-Profile accounts` 后五个分区共 28/28，重叠 29872 ms，主屏实拍 75 张、副屏渲染 24 张。`tools/probe-gate.ps1 -DualScreen -Section plex-state,shaders -CopyScreenshots -Exe <本树验证件>` 共 3/3，重叠 11074 ms。三次均为独立 PID、两块不同显示器，双方退出码 0。核对画面及分区、报告摘要，`tools/check-report-credentials.py --file` 检查 12 份 JSON 无可疑值。实测不覆盖播放、性能或其他分区。
+- `dotnet build` 的带探针和精简构建均为 0 警告、0 错误。四种无效配对实跑均非零退出且未创建新目录。双进程回归先复现副屏退出阻塞与重复释放异常，调整管道缓冲和回收后通过。修正 PowerShell 控制台与无窗口程序的错误流编码不一致后，Windows PowerShell 5.1 和 PowerShell 7 的 `tools/test-probe-isolation.ps1 -SkipBuild` 各通过 14 项。`tools/probe-gate.ps1 -Mode selftest` 通过 89 个路径，`tools/test-probe-queue.ps1` 通过。分区结果仅用于开发验证，未发布产品。
+- 同步本地主线 `44daf3a4` 后重编，0 警告、0 错误。运行受影响的 `Momoka.Tests` 七组 124/124，`Momoka.PageContractTests` 598/598，`Momoka.ProbeFinalizationTests` 147/147（874 个断言），`Momoka.ArchitectureTests` 17/17。改动文件的 `dotnet format whitespace --verify-no-changes` 通过。
+- 主树本地证据在 `artifacts/dual2277/`，`default/`、`accounts/`、`shaders/` 各保留 `summary.json`、两份检查清单和原图，`logs/` 保留构建与回归记录。早期桌面等待超时及会话中断的尝试未计入结果。
+
 # 2026-12-26 MoviePilot 综合筛选（第 321 批）
 
 - 来源树 `ee78/Momoka`，分支 `codex/moviepilot-resource-facets-ee78`，基线 `879210c0`，代码 `e78ed2e7`。分支末次提交 `256b0655` 经 `44daf3a4` 合入本地 master，未推送，未销账。分支和两棵临时工作树均已清理。

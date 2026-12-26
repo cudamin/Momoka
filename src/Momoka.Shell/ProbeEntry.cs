@@ -38,7 +38,8 @@ internal static class ProbeEntry
         // logs 下只有 app-*.log 有自己的保留期；探针一次运行留下的截图、WebView2 配置和测量文件没有。
         // 探针/自检在开窗前同步回收（避免清理 IO 混进计时和截图）；普通启动不在这里清理，交回 Program.Main
         // 统一启动一次后台回收，避免同一次启动并发跑两遍删除。
-        var tooling = RequestsShellProbe(args) || RequestsSubtitleProbe(args) || RequestsSelfCheck(args)
+        // 同组副屏进程由主屏启动，开窗前的清理已由主屏统一完成。
+        var tooling = (RequestsShellProbe(args) && !DualScreenProbe.IsChildRequest) || RequestsSubtitleProbe(args) || RequestsSelfCheck(args)
             || RequestsStandalonePlaybackProbe(args)
             || CompositionPlaybackProbe.IsRequested(args) || CursorVisibilityProbe.IsRequested(args)
             || PlayerMotionProbe.IsRequested(args) || MediaSessionProbe.IsRequested(args);
@@ -49,19 +50,8 @@ internal static class ProbeEntry
             try
             {
                 ValidateShellProbe(args);
-                using var mutex = new Mutex(false, SelfCheckRun.MutexName);
-                bool acquired;
-                try { acquired = mutex.WaitOne(0); }
-                catch (AbandonedMutexException) { acquired = true; }
-                if (!acquired) throw new InvalidOperationException("另一个诊断正在使用桌面");
-                try
-                {
-                    var runPaths = new AppPaths(Path.Combine(paths.LogDirectory,
-                        $"shell-probe-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}-{Environment.ProcessId}"));
-                    exitCode = Program.Run(args, runPaths, migratedFrom: null, selfCheck: false);
-                    return true;
-                }
-                finally { mutex.ReleaseMutex(); }
+                exitCode = DualScreenProbe.Run(args, paths);
+                return true;
             }
             catch (Exception error)
             {
@@ -231,7 +221,7 @@ internal static class ProbeEntry
         ProbeMediaSession = MediaSessionProbe.IsRequested(args),
         ProbeResizeOnly = PlayerMotionProbe.IsResizeRequested(args),
         ProbeResizeManual = Text(args, "--probe-resize-manual") is not null,
-        Screen = Number(args, "--screen")
+        Screen = DualScreenProbe.IsSecondary ? ScreenPlacement.NotThePrimary : Number(args, "--screen")
             ?? (selfCheck ? ScreenPlacement.Primary : ScreenPlacement.WhereverWindows),
         ShowLibrary = Has(args, "--show-library"),
         ShowMenu = Has(args, "--show-menu"),

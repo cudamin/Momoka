@@ -64,6 +64,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     _window.TopMost = true;
                     await Task.Delay(300);
+                    if (DualScreenProbe.IsPaired) RequirePairedWindow();
                     var frame = CompositionPlaybackProbe.CaptureResizeFrame(_window.Handle, 0);
                     Require(frame.Stable, "光幕取样过程中客户区发生变化");
                     return frame;

@@ -45,6 +45,65 @@ namespace Momoka.Tests
                     "actual forbidden saved-placement adoption is rejected");
                 return Task.CompletedTask;
             });
+
+            var primary = new WindowBounds(0, 0, 2560, 1440);
+            var portrait = new WindowBounds(2560, -240, 3640, 1680);
+            Test("paired-popup-rejects-neighbour-and-taskbar", () =>
+            {
+                var work = primary with { Top = 40 };
+                Ensure(VerificationReadsFixture.WithinWorkArea(work, work), "exactly fits");
+                Ensure(!VerificationReadsFixture.WithinWorkArea(work, work with { Right = 2561 }), "crosses into secondary");
+                Ensure(!VerificationReadsFixture.WithinWorkArea(work, primary), "taskbar strip is outside the work area");
+                Ensure(!VerificationReadsFixture.WithinWorkArea(work, work with { Bottom = work.Top }), "empty popup");
+                return Task.CompletedTask;
+            });
+            Test("paired-seat-centres-within-work-area", () =>
+            {
+                Equal(new WindowBounds(570, 250, 1990, 1230),
+                    VerificationReadsFixture.PairedSeat(primary with { Top = 40 }, [portrait], 1420, 980, secondary: false),
+                    "primary respects the taskbar inset");
+                Equal(new WindowBounds(2720, 270, 3480, 1170),
+                    VerificationReadsFixture.PairedSeat(portrait, [primary], 760, 900, secondary: true),
+                    "narrow secondary is centred after a resize");
+                return Task.CompletedTask;
+            });
+            Test("paired-seat-keeps-wide-render-clear-of-other-displays", () =>
+            {
+                Equal(new WindowBounds(2560, 270, 3880, 1170),
+                    VerificationReadsFixture.PairedSeat(portrait, [primary], 1320, 900, secondary: true),
+                    "right portrait keeps the requested width beyond the right edge");
+                var left = new WindowBounds(-1080, -240, 0, 1680);
+                Equal(new WindowBounds(-1320, 270, 0, 1170),
+                    VerificationReadsFixture.PairedSeat(left, [primary], 1320, 900, secondary: true),
+                    "left portrait expands away from the primary");
+                foreach (var top in new[] { -1920, 1440 })
+                {
+                    var stacked = new WindowBounds(740, top, 1820, top + 1920);
+                    Equal(new WindowBounds(740, top, 2060, top + 1920),
+                        VerificationReadsFixture.PairedSeat(stacked, [primary], 1320, 1920, secondary: true),
+                        "touching the top or bottom edge does not obscure the primary");
+                }
+                return Task.CompletedTask;
+            });
+            Test("paired-seat-rejects-clipping-and-neighbour-overlap", () =>
+            {
+                Reject(primary, [portrait], 2561, 900, secondary: false);
+                Reject(primary, [portrait], 1320, 1441, secondary: false);
+                Reject(portrait, [primary], 1320, 1921, secondary: true);
+                Reject(portrait, [primary], 0, 900, secondary: true);
+                Reject(default, [primary], 760, 900, secondary: true);
+                // The third display covers just one pixel of the right candidate. The left candidate hits the primary.
+                Reject(portrait, [primary, new WindowBounds(3879, 1169, 4800, 2000)], 1320, 900, secondary: true);
+                return Task.CompletedTask;
+
+                static void Reject(WindowBounds work, IReadOnlyList<WindowBounds> others, int width, int height, bool secondary)
+                {
+                    var rejected = false;
+                    try { VerificationReadsFixture.PairedSeat(work, others, width, height, secondary); }
+                    catch (InvalidOperationException) { rejected = true; }
+                    Ensure(rejected, $"unsafe {width}x{height} placement in {work} must be rejected");
+                }
+            });
         }
     }
 }
