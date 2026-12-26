@@ -166,6 +166,8 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.Apply(fixture.Settings.Ui);
             ResizeInspect(1100, 980);
             await CheckPlacementAsync(false);
+            CheckMixedHomeRows(home, "below");
+            await SaveProbeScreenAsync("home-mixed-below.png");
 
             // 应用设置会重建货架，旧媒体库的实测高度不能借给新货架。先在同一批对象上比较两种位置。
             var flowLibrary = home.ViewModel.LibraryShelf;
@@ -175,6 +177,8 @@ internal sealed partial class ShellNavigationProbe
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
             Call(home, "UpdateLibraryOverlay");
             await CheckPlacementAsync(true);
+            CheckMixedHomeRows(home, "overlay");
+            await SaveProbeScreenAsync("home-mixed-overlay.png");
             Require(ReferenceEquals(flowLibrary, home.ViewModel.LibraryShelf)
                 && home.HomeRows.SequenceEqual(flowRows, ReferenceEqualityComparer.Instance), "比较折叠阈值期间混排货架被重建");
             var after = ((double Line, bool HasNext)?)Call(home, "MeasureCoversLine")
@@ -185,11 +189,16 @@ internal sealed partial class ShellNavigationProbe
             // 另走设置通知，重新核对当前宿主和混排行序，保留停留与手动刷新验证。
             ShellPrefs.Apply(fixture.Settings.Ui);
             await CheckPlacementAsync(true);
+            CheckMixedHomeRows(home, "overlay-reload");
             await SaveProbeScreenAsync("home-subscription-order-overlay.png");
             await HomeSubscriptionIdleAsync(home, server);
+            await LayoutAsync(home);
+            CheckMixedHomeRows(home, "refresh");
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
             ShellPrefs.Apply(fixture.Settings.Ui);
             await CheckPlacementAsync(false);
+            CheckMixedHomeRows(home, "below-restored");
+            await SaveProbeScreenAsync("home-mixed-restored.png");
 
             choices.Single(row => row.Key == HomeLayout.MoviePilotSeries).Visible = false;
             await UntilAsync(() => home.HomeRows.OfType<MoviePilotHomeRow>().Count() == 1);
@@ -220,6 +229,74 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes.Count == 0, "主页排序触发了订阅写操作");
         }
         finally { RemoveHomeSettings(settings, frame); }
+    }
+
+    // 混排顺序正确时，已复用的模板仍可能带着旧标题或旧按钮内容。只查已经实现的卡位。
+    private void CheckMixedHomeRows(HomePage home, string step)
+    {
+        var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
+        var samples = new List<string>();
+        if (home.ViewModel.LibraryOnBanner && home.ViewModel.LibraryShelf is { } library)
+        {
+            var host = Get<ContentPresenter>(home, "LibraryHost");
+            CheckShelf(host, library, "overlay");
+        }
+        for (var index = 0; index < home.HomeRows.Count; index++)
+        {
+            var element = repeater.TryGetElement(index) ?? throw new InvalidOperationException($"{step} 第 {index} 排未实现");
+            Require(repeater.GetElementIndex(element) == index, $"{step} 第 {index} 排容器索引不符");
+            var head = HomeFoldMotion.Find<ShelfHead>(element);
+            if (home.HomeRows[index] is MoviePilotHomeRow subscription)
+            {
+                var view = HomeFoldMotion.Find<MoviePilotSubscriptionsView>(element);
+                Require(ReferenceEquals(view?.Row, subscription) && head?.Title == subscription.Title,
+                    $"{step} 第 {index} 排不是预期的订阅模板");
+                var vm = subscription.Owner.ViewModel;
+                CheckStrip(element, subscription.Key == HomeLayout.MoviePilotSeries ? vm.Series : vm.Movies, subscription.Key);
+            }
+            else if (home.HomeRows[index] is CardShelf shelf)
+            {
+                Require(ReferenceEquals(head?.Tag, shelf) && head?.Title == shelf.Title, $"{step} 第 {index} 排标题或点击目标不符");
+                CheckShelf(element, shelf, $"shelf-{index}");
+            }
+        }
+        File.AppendAllLines(Path.Combine(_options.Paths.LogDirectory, "home-order-realized.txt"), samples);
+
+        void CheckShelf(DependencyObject parent, CardShelf shelf, string name)
+        {
+            var strip = CheckStrip(parent, shelf.Cards, name);
+            Require(Math.Abs(strip.ActualHeight - shelf.RowHeight) < 1, $"{step} {name} 横排高度与卡型不符");
+        }
+
+        ShelfStrip CheckStrip(DependencyObject parent, IReadOnlyList<object> source, string name)
+        {
+            var strip = HomeFoldMotion.Find<ShelfStrip>(parent) ?? throw new InvalidOperationException($"{step} {name} 缺少横排");
+            var cards = Get<ItemsRepeater>(strip, "Repeater");
+            Require(ReferenceEquals(strip.ItemsSource, source) && cards.ItemsSourceView.Count == source.Count,
+                $"{step} {name} 横排数据源或卡数未更新");
+            var realized = 0;
+            for (var slot = 0; slot < source.Count; slot++)
+            {
+                if (cards.TryGetElement(slot) is not { } container) continue;
+                Require(cards.GetElementIndex(container) == slot, $"{step} {name} 卡片索引不符");
+                if (source[slot] is CardItem card)
+                {
+                    Require(container is Button { Content: PosterCard poster } && ReferenceEquals(poster.Card, card)
+                        && poster.CardWidth == card.CardWidth && poster.PosterHeight == card.PosterHeight,
+                        $"{step} {name} 第 {slot} 张卡的点击对象或尺寸未更新");
+                }
+                else if (source[slot] is MoviePilotSubscriptionCard item)
+                {
+                    Require(HomeFoldMotion.Find<MoviePilotSubscriptionPoster>(container) is { } poster && ReferenceEquals(poster.Card, item),
+                        $"{step} {name} 第 {slot} 张订阅封面未换绑");
+                }
+                realized++;
+            }
+            var top = strip.TransformToVisual(home).TransformPoint(default).Y;
+            Require(realized > 0 || top >= home.ActualHeight || top + strip.ActualHeight <= 0, $"{step} {name} 可见横排没有卡片");
+            samples.Add($"{step} {name} realized={realized}/{source.Count} y={top:0.0} h={strip.ActualHeight:0.0}");
+            return strip;
+        }
     }
 
     private SettingsPage CreateHomeSettings(Fixture fixture, string folder, Func<MoviePilotService> moviePilot)

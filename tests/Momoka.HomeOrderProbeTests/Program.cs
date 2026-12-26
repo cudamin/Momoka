@@ -126,6 +126,27 @@ internal static class Program
             Assert.Contains("ReferenceEquals(host.Content, home.ViewModel.LibraryShelf)", source);
             Assert.Contains("home.HomeRows.Select(RowKey).SequenceEqual(expected)", source);
         });
+        Test("HomeOrder 换位和重载核对可见模板、横排与点击对象，保留虚拟化", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeOrder.cs"));
+            var begin = source.IndexOf("private void CheckMixedHomeRows(", StringComparison.Ordinal);
+            var end = source.IndexOf("private SettingsPage CreateHomeSettings(", StringComparison.Ordinal);
+            Assert.True(begin > 0 && end > begin);
+            var check = source[begin..end];
+            Assert.Contains("repeater.TryGetElement(index)", check);
+            Assert.Contains("repeater.GetElementIndex(element) == index", check);
+            Assert.Contains("ReferenceEquals(view?.Row, subscription)", check);
+            Assert.Contains("ReferenceEquals(head?.Tag, shelf)", check);
+            Assert.Contains("CheckShelf(host, library", check);
+            Assert.Contains("ReferenceEquals(strip.ItemsSource, source)", check);
+            Assert.Contains("cards.TryGetElement(slot)", check);
+            Assert.Contains("ReferenceEquals(poster.Card, card)", check);
+            Assert.Contains("ReferenceEquals(poster.Card, item)", check);
+            Assert.Contains("poster.PosterHeight == card.PosterHeight", check);
+            Assert.DoesNotContain("GetOrCreateElement", check);
+            foreach (var stage in new[] { "below", "overlay", "overlay-reload", "refresh", "below-restored" })
+                Assert.Contains($"CheckMixedHomeRows(home, \"{stage}\")", source);
+        });
         Test("HomeOrder 实际CategoryGroups通知在活动期换绑定源，主页表与选择保持", async () =>
         {
             using var f = new HomeOrderFixture();
