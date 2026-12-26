@@ -17,7 +17,7 @@ public sealed partial class MoviePilotClient
         if (!response.Headers.TryGetValues("X-Total-Count", out var values)
             || !int.TryParse(values.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
             || parsed < 0)
-            throw new MoviePilotException("MoviePilot 订阅历史总数格式不正确，请刷新重试");
+            throw new MoviePilotException("MoviePilot 订阅历史总数格式不正确，请稍后重试");
         return new(reply.RequireData(), parsed);
     }
 }

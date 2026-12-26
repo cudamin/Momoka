@@ -40,7 +40,7 @@
         </Style>
     </UserControl.Resources>
     <StackPanel Spacing="{StaticResource EgSpaceM}">
-        <!-- 筛选、拖拽排序、批量、刷新和维护共用一排，权限收起部分操作后仍居中。 -->
+        <!-- 筛选、拖拽排序、批量和维护共用一排，权限收起部分操作后仍居中。 -->
         <local:WrapRow Spacing="8" RowSpacing="8" CenterRows="True">
             <Button x:Uid="MoviePilotSubscriptionWallView_WallFilterButton" x:Name="WallFilterButton"
                 Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
@@ -89,11 +89,6 @@
                 AutomationProperties.Name="批量操作" ToolTipService.ToolTip="批量操作">
                 <FontIcon Glyph="&#xE762;" FontSize="{StaticResource EgBodyFontSize}"
                     Foreground="{x:Bind BatchModeTone(ViewModel.WallBatchMode), Mode=OneWay}" />
-            </Button>
-            <Button x:Uid="MoviePilotSubscriptionWallView_WallRefresh" x:Name="WallRefresh"
-                Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}"
-                AutomationProperties.Name="刷新订阅" ToolTipService.ToolTip="刷新订阅">
-                <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgTextBrush}" />
             </Button>
             <!-- 维护键用扳手（E90F）而不是「⋯」：卡片右上角那颗「⋯」是订阅管理，同屏两个 ⋯ 会混。 -->
             <Button x:Uid="MoviePilotSubscriptionWallView_WallMaintenanceButton" x:Name="WallMaintenanceButton"
@@ -204,11 +199,16 @@
         </Border>
 
         <!-- 列表错误条 -->
-        <Border Visibility="{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}"
+        <Border x:Name="WallError" Visibility="{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}"
             local:VisibilityReveal.IsEnabled="True"
             Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgCardCornerRadius}"
             Padding="12" BorderThickness="1" BorderBrush="{ThemeResource EgDangerBrush}">
-            <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization6" Text="请求失败，请稍后重试" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgDangerBrush}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource EgSpaceM}">
+                <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization6" Text="请求失败，请稍后重试" Style="{StaticResource EgBodyStyle}"
+                    TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource EgDangerBrush}" />
+                <Button Grid.Column="1" x:Uid="MoviePilotSubscriptionPopularView_Retry" x:Name="WallRetry" Content="重试"
+                    Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
+            </Grid>
         </Border>
 
         <!-- 业务提示条（复用 VM 的 Notice*） -->

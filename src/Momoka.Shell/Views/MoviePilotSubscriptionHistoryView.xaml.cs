@@ -16,7 +16,6 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         TypePicker.Header = UiText.Translate("类型");
         TypePicker.ItemsSource = new[] { UiText.Translate("电影"), UiText.Translate("电视剧") };
         TypePicker.SelectedIndex = 0;
-        Refresh.Content = UiText.Translate("刷新");
         Empty.Text = UiText.Translate("暂无完成或归档的订阅历史。");
         More.Content = UiText.Translate("加载更多");
         ViewModel.Changed += OnChanged;
@@ -63,7 +62,8 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         Notice.Message = ViewModel.Notice;
         Notice.Severity = InfoBarSeverity.Error;
         Empty.Visibility = ViewModel.Empty ? Visibility.Visible : Visibility.Collapsed;
-        Refresh.IsEnabled = More.IsEnabled = !ViewModel.Busy && _attached;
+        HistoryRetry.Visibility = ViewModel.CanRetry ? Visibility.Visible : Visibility.Collapsed;
+        More.IsEnabled = !ViewModel.Busy && _attached;
         More.Visibility = ViewModel.HasMore ? Visibility.Visible : Visibility.Collapsed;
         TypePicker.IsEnabled = ViewModel.CanChooseType && !ViewModel.Busy;
         RebuildRows();
@@ -123,6 +123,6 @@ public sealed partial class MoviePilotSubscriptionHistoryView : UserControl
         await ViewModel.SetMediaTypeAsync(mediaType);
     }
 
-    private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
+    private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
     private void OnMore(object sender, RoutedEventArgs e) => _ = ViewModel.LoadMoreAsync();
 }

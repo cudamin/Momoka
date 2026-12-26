@@ -248,13 +248,17 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
 
     public bool Loading => Busy && !HasPageContent;
     public Visibility LoadingVisibility => Show(Loading);
-    public Visibility EmptyStateVisibility => Show(!Busy && !HasPageContent);
+    public Visibility EmptyStateVisibility => Show(!Busy && !HasPageContent && !(_wallPage && _wallListFailed));
 
     /// <summary>
     /// 上面那三样的通知名单。它们同时挂在 <see cref="Busy"/>（读取开始与结束）和 <see cref="Visible"/>
     /// （卡片增减、提示条开关）两条路上，两处各喊一次，漏一处就是「状态变了、屏上还是老样子」。
     /// </summary>
-    private void RaisePageState() => AnnounceLayout(nameof(Loading), nameof(LoadingVisibility), nameof(EmptyStateVisibility));
+    private void RaisePageState()
+    {
+        AnnounceLayout(nameof(Loading), nameof(LoadingVisibility), nameof(EmptyStateVisibility));
+        if (_wallPage) AnnounceLayout(nameof(WallListErrorVisibility), nameof(WallEmptyVisibility));
+    }
 
     public double RowHeight => CardSize.HeightFor(CardSize.PosterWidth, false) + CardSize.Chrome;
 
@@ -450,6 +454,8 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
                 OnPropertyChanged(nameof(Visible));
                 RaisePageState();
             }
+            // EndLoad 在 Busy 之后才置 IsReady，空墙要等两项都落定。
+            else if (_wallPage && args.PropertyName == nameof(IsReady)) OnPropertyChanged(nameof(WallEmptyVisibility));
         };
 
     internal void AttachPlayback(EmbySessionScope? scope, Func<MoviePilotPlaybackTarget, Task>? play)
@@ -573,7 +579,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
             if (IsCurrent(token))
             {
                 if (_detail) ClearFileResults("文件统计未读取成功，不能据此判断是否入库");
-                else { _wallListFailed = true; OnPropertyChanged(nameof(WallListErrorVisibility)); }
+                else _wallListFailed = true;
                 if (readingFiles && Live && !Deleted)
                     Notify(UiText.Translate("文件统计读取失败"), Failure.Describe(error), InfoBarSeverity.Error, UiText.Translate("重试"));
                 else Report(UiText.Translate("读取 MoviePilot 订阅失败"), error);

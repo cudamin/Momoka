@@ -197,6 +197,4 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
             or nameof(MoviePilotSubscriptionsViewModel.EmptyStateVisibility))
             Bindings.Update();
     }
-
-    private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();
 }

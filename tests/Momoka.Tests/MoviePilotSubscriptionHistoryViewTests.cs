@@ -36,7 +36,30 @@ internal static class MoviePilotSubscriptionHistoryViewTests
             Assert.Contains("SetAutomationId(delete, $\"SubscriptionHistoryDelete_{item.Id}\")", source);
         });
 
-        Test("MoviePilot 订阅历史 VM：电影分页去重、电视剧切换与手动刷新", () =>
+        Test("MoviePilot 订阅历史 VM：仅首屏读取失败可重试，成功空态收起重试", () =>
+        {
+            const string first = MoviePath + "?page=1&count=30";
+            using var transport = BaseTransport().Answer(first, HttpStatusCode.BadRequest, "{}");
+            using var service = Service(transport);
+            EnsureConnected(service);
+            var vm = shell.CreateViewModel();
+            try
+            {
+                shell.Attach(vm, service, "电影", canChooseType: false, (_, _, _) => Task.FromResult(false));
+                Assert.False(shell.Get<bool>(vm, "CanRetry"));
+                shell.InvokeTask(vm, "ActivateAsync").GetAwaiter().GetResult();
+                Assert.True(shell.Get<bool>(vm, "CanRetry"), "首次读取失败时未开放重试");
+                Assert.False(shell.Get<bool>(vm, "Empty"));
+                transport.Answer(first, "[]").Header(first, "X-Total-Count", "0");
+                shell.InvokeTask(vm, "ReloadAsync").GetAwaiter().GetResult();
+                Assert.Equal(2, transport.Count(first));
+                Assert.True(shell.Get<bool>(vm, "Empty"), "重试成功后未显示空态");
+                Assert.False(shell.Get<bool>(vm, "CanRetry"));
+            }
+            finally { shell.Detach(vm); }
+        });
+
+        Test("MoviePilot 订阅历史 VM：电影分页去重、电视剧切换与重新读取", () =>
         {
             Assert.Equal("电影", shell.MediaTypeAt(0));
             Assert.Equal("电视剧", shell.MediaTypeAt(1));
@@ -98,6 +121,7 @@ internal static class MoviePilotSubscriptionHistoryViewTests
                 Assert.True(((Task<bool>)shell.Invoke(vm, "DeleteAsync", shell.Items(vm).First())).GetAwaiter().GetResult());
                 Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
                 Assert.False(shell.Get<bool>(vm, "Busy"));
+                Assert.False(shell.Get<bool>(vm, "CanRetry"), "第二页失败应保留加载更多，避免重读第一页");
                 Assert.True(shell.Get<bool>(vm, "HasMore"));
                 Assert.True(shell.Items(vm).Select(item => item.Id).SequenceEqual(Enumerable.Range(101, 30)));
                 transport.Answer(second, Page(2, 130, "电影"));
@@ -138,7 +162,8 @@ internal static class MoviePilotSubscriptionHistoryViewTests
                 settings.MoviePilot.Username = "another-anonymous-user";
                 Assert.Equal(0, shell.Items(vm).Count);
                 Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
-                Assert.Contains("连接已改变", shell.Get<string>(vm, "Notice"));
+                Assert.Contains("连接已改变，请重新连接后再打开订阅库", shell.Get<string>(vm, "Notice"));
+                Assert.False(shell.Get<bool>(vm, "CanRetry"));
             }
             finally { shell.Detach(vm); transport.ReleaseHistory(); }
         });
@@ -240,6 +265,7 @@ internal static class MoviePilotSubscriptionHistoryViewTests
                     Assert.False(((Task<bool>)shell.Invoke(vm, "DeleteAsync", shell.Items(vm).Single())).GetAwaiter().GetResult());
                     Assert.Equal(1, shell.Items(vm).Count);
                     Assert.True(shell.Get<bool>(vm, "NoticeOpen"), "未确认删除回执时应显示提示");
+                    Assert.False(shell.Get<bool>(vm, "CanRetry"), "删除失败不应出现首屏重试");
                     Assert.Equal(1, transport.Count("subscribe/history/777"));
                 }
                 finally { shell.Detach(vm); }

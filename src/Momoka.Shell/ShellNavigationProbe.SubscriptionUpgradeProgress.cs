@@ -35,14 +35,14 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-subscription-upgrade-progress-screen.png");
 
             server.Items[4].Remove("completed_episode");
-            // Trigger the wall's existing refresh control, so both labels exercise the production refresh/binding path.
-            InvokeSubscriptionButton(Get<Button>(view, "WallRefresh"));
+            // 通过订阅墙后台读取路径验证两处文字随数据更新。
+            await owner.ViewModel.RefreshWallListAsync(silent: true);
             await UntilAsync(() => !upgrade.Text.Contains("1 / 4", StringComparison.Ordinal));
             Require(progress.Visibility == Visibility.Visible && download.Text.Contains("2 / 4", StringComparison.Ordinal),
                 "洗版完成数缺失被推测成下载数或清掉已知下载进度");
 
             server.Items[4]["best_version"] = 0;
-            InvokeSubscriptionButton(Get<Button>(view, "WallRefresh"));
+            await owner.ViewModel.RefreshWallListAsync(silent: true);
             await UntilAsync(() => progress.Visibility == Visibility.Collapsed);
             Require(Get<TextBlock>(card!, "CardProgress").Text.Contains("2 / 4", StringComparison.Ordinal),
                 "退出洗版后没有恢复普通下载集数");

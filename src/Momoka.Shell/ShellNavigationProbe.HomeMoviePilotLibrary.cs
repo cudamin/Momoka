@@ -173,8 +173,9 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             RequireSubscriptionDetail(page, empty: true);
             Require(Get<TextBlock>(page, "EmptyText").Text == UiText.Translate("暂无电影订阅")
-                && Get<Button>(page, "RefreshSubscriptions").ActualWidth > 0,
-                "没有电影订阅时，「详情」未显示空态文案与刷新按钮");
+                && Get<TextBlock>(page, "EmptyText").ActualWidth > 0 && Get<StackPanel>(page, "EmptyState").Children.Count == 1
+                && Get<StackPanel>(page, "DetailError").Visibility == Visibility.Collapsed,
+                "没有电影订阅时，「详情」应只显示空态文案");
             await SaveProbeScreenAsync("mp-library-empty-screen.png");
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => shell.Pages.Content is HomePage ready && ready.IsReady);

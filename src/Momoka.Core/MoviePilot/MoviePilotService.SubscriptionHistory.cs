@@ -23,7 +23,7 @@ public sealed partial class MoviePilotService
         var result = await CallAsync((address, token, client) =>
             client.GetCollectionAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
         if (result.Data.ValueKind != JsonValueKind.Array)
-            throw new MoviePilotException("MoviePilot 订阅历史格式不正确，请刷新重试");
+            throw new MoviePilotException("MoviePilot 订阅历史格式不正确，请稍后重试");
 
         var stamp = TransferConnectionStamp(identity);
         var items = MoviePilotSubscription.ParseList(result.Data).Select(item => item.WithConnection(stamp)).ToArray();

@@ -52,12 +52,14 @@
                         Visibility="{x:Bind DetailToolbarVisibility(ViewModel.MoviesVisibility, ViewModel.SeriesVisibility), Mode=OneWay}">
                         <TextBlock x:Name="DetailCount" Text="{x:Bind CategoryNote(ViewModel.MoviesNote, ViewModel.SeriesNote), Mode=OneWay}"
                             FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button x:Uid="MoviePilotSubscriptionWallView_WallRefresh" x:Name="DetailRefresh" Command="{x:Bind ViewModel.RefreshCommand}"
-                            Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
-                            AutomationProperties.Name="刷新订阅" ToolTipService.ToolTip="刷新订阅">
-                            <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" />
-                        </Button>
                     </local:WrapRow>
+                    <StackPanel x:Name="DetailError" Spacing="{StaticResource EgSpaceM}" HorizontalAlignment="Center"
+                        Visibility="{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}">
+                        <TextBlock x:Uid="MoviePilotSubscriptionWallView_Localization6" Text="请求失败，请稍后重试"
+                            Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" Foreground="{ThemeResource EgDangerBrush}" />
+                        <Button x:Uid="MoviePilotSubscriptionPopularView_Retry" x:Name="DetailRetry" Content="重试"
+                            Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Center" Command="{x:Bind ViewModel.RefreshCommand}" />
+                    </StackPanel>
                     <local:MoviePilotSubscriptionPosterWallView x:Name="PosterWall" />
                 </StackPanel>
 
@@ -70,8 +72,6 @@
                 <StackPanel x:Name="EmptyState" Spacing="{StaticResource EgSpaceM}" HorizontalAlignment="Center"
                     Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">
                     <TextBlock x:Name="EmptyText" Style="{StaticResource EgBodyStyle}" />
-                    <Button x:Uid="MoviePilotSubscriptionsPage_RefreshSubscriptions" x:Name="RefreshSubscriptions" Content="刷新订阅"
-                        Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Center" Click="OnRefresh" />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

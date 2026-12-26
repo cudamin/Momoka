@@ -249,7 +249,7 @@
   "共 {0} 条历史": "{0} history records",
   "已载入 {0} 条历史": "Loaded {0} history records",
   "暂无完成或归档的订阅历史。": "No completed or archived subscription history.",
-  "MoviePilot 连接已改变，请重新连接后刷新。": "The MoviePilot connection changed. Reconnect and refresh.",
+  "MoviePilot 连接已改变，请重新连接后再打开订阅库。": "The MoviePilot connection changed. Reconnect and reopen the subscription library.",
   "时间范围": "Time range",
   "最近 7 天": "Last 7 days",
   "最近 30 天": "Last 30 days",

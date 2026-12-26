@@ -3127,9 +3127,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionsPage_Localization1.Text" xml:space="preserve">
     <value>Loading subscriptions…</value>
   </data>
-  <data name="MoviePilotSubscriptionsPage_RefreshSubscriptions.Content" xml:space="preserve">
-    <value>Refresh subscriptions</value>
-  </data>
   <data name="MoviePilotSubscriptionsPage_DetailTabButton.Content" xml:space="preserve">
     <value>Details</value>
   </data>
@@ -3216,12 +3213,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="MoviePilotSubscriptionWallView_WallBatchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Batch actions</value>
-  </data>
-  <data name="MoviePilotSubscriptionWallView_WallRefresh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Refresh subscriptions</value>
-  </data>
-  <data name="MoviePilotSubscriptionWallView_WallRefresh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Refresh subscriptions</value>
   </data>
   <data name="MoviePilotSubscriptionWallView_WallMaintenanceButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Subscription maintenance</value>

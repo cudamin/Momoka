@@ -1273,6 +1273,7 @@ internal sealed partial class ShellNavigationProbe
         internal int GatedPortraitRequestCount;
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
+        internal bool FailHistoryRead { get; set; }
         internal bool FailStatistics { get; set; }
         internal bool NoLibrary { get; set; }
         internal bool MovieDownloaded { get; set; }
@@ -1311,6 +1312,7 @@ internal sealed partial class ShellNavigationProbe
                 return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/v1/subscribe/history/", StringComparison.Ordinal))
             {
+                if (FailHistoryRead) return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 var history = Json(Array.Empty<object>());
                 history.Headers.Add("X-Total-Count", "0");
                 return history;

@@ -299,20 +299,30 @@ namespace Momoka.Tests
                 Assert.Equal("{StaticResource EgLibraryToolbarGap}", (string?)scroller.Parent!.Attribute("RowSpacing"));
                 Assert.Equal("20,0,20,28", (string?)scroller.Elements().Single().Attribute("Padding"));
                 var detail = Named(page, "DetailToolbar");
-                CenteredRow(detail, "DetailCount", "DetailRefresh");
+                CenteredRow(detail, "DetailCount");
                 Assert.True(ReferenceEquals(Named(page, "DetailPanel"), detail.Parent));
-                Assert.Equal("{x:Bind ViewModel.RefreshCommand}", (string?)Named(page, "DetailRefresh").Attribute("Command"));
+                Assert.False(Named(page, "EmptyState").Descendants().Any(node => node.Name.LocalName == "Button"));
                 var wall = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionWallView.xaml"));
                 var tools = Named(wall, "WallFilterButton").Parent!;
-                CenteredRow(tools, "WallFilterButton", "WallSortModeButton", "WallBatchButton", "WallRefresh", "WallMaintenanceButton");
-                foreach (var button in tools.Elements().Append(Named(page, "DetailRefresh")))
+                CenteredRow(tools, "WallFilterButton", "WallSortModeButton", "WallBatchButton", "WallMaintenanceButton");
+                foreach (var button in tools.Elements())
                 {
                     Assert.Equal("{StaticResource EgLibraryPillStyle}", (string?)button.Attribute("Style"));
                     Assert.Equal("32", (string?)button.Attribute("Width"));
                     Assert.Equal("FontIcon", button.Elements().First().Name.LocalName);
                 }
                 var history = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionHistoryView.xaml"));
-                CenteredRow(Named(history, "TypePicker").Parent!, "TypePicker", "Count", "Refresh");
+                CenteredRow(Named(history, "TypePicker").Parent!, "TypePicker", "Count");
+                foreach (var doc in new[] { page, wall })
+                {
+                    var retry = doc.Descendants().Single(node => (string?)node.Attribute("Command") == "{x:Bind ViewModel.RefreshCommand}");
+                    Assert.Equal("重试", (string?)retry.Attribute("Content"));
+                    Assert.True(retry.Ancestors().Any(node => (string?)node.Attribute("Visibility") == "{x:Bind ViewModel.WallListErrorVisibility, Mode=OneWay}"));
+                }
+                Assert.Equal("Collapsed", (string?)Named(history, "HistoryRetry").Attribute("Visibility"));
+                Assert.Equal("OnRetry", (string?)Named(history, "HistoryRetry").Attribute("Click"));
+                Assert.Equal("OnRefreshResources", (string?)Named(wall, "WallRefreshResources").Attribute("Click"));
+                Assert.Equal("OnRefreshMetadata", (string?)Named(wall, "WallRefreshMetadata").Attribute("Click"));
                 var popular = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionPopularView.xaml"));
                 foreach (var name in new[] { "SortChips", "GenreChips" })
                 {
@@ -323,7 +333,7 @@ namespace Momoka.Tests
                 }
                 Assert.Null(Named(popular, "RatingSlider").Attribute("Width"));
             });
-            // 网页端订阅页的三个主要图标和本地两个管理操作并排，不显示文字按钮。
+            // 网页端订阅页的三个主要图标和本地维护入口并排，不显示文字按钮。
             // 网页端 subscribe.vue 的 appendButtons 就是筛选／拖拽排序／批量三颗；排序项并进筛选面板。
             Test("订阅墙工具栏：网页端三个图标键，不再有药丸", () =>
             {

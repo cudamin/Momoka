@@ -28,6 +28,8 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
     public bool HasMore => _hasMore;
     public string CountText => _total is { } total ? UiText.Format("共 {0} 条历史", total) : Items.Count > 0 ? UiText.Format("已载入 {0} 条历史", Items.Count) : "";
     public bool Empty => IsReady && !Busy && !NoticeOpen && Items.Count == 0;
+    // 第二页及后续请求失败时，保留已读内容，由「加载更多」续读。
+    public bool CanRetry => NoticeOpen && !Busy && _page == 0 && Live;
     public bool Owns(MoviePilotSubscription item) => Live && Items.Contains(item);
     public event EventHandler? Changed;
     internal MoviePilotService? Service => _service;
@@ -160,7 +162,7 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
         if (Live) return;
         CancelRequest();
         Items.Clear(); _page = 0; _total = null; _hasMore = false; Busy = false; IsReady = true;
-        Notice = UiText.Translate("MoviePilot 连接已改变，请重新连接后刷新。"); NoticeOpen = true;
+        Notice = UiText.Translate("MoviePilot 连接已改变，请重新连接后再打开订阅库。"); NoticeOpen = true;
         RaiseChanged();
     }
 
