@@ -26,6 +26,22 @@ internal static class SearchCompactMergeTests
             Assert.DoesNotContain("_titleSearchInput", page);
             Assert.DoesNotContain("SetTitleSearchInput", page);
         });
+        Test("标题搜索从侧栏主页回退时验证隐藏的箭头与可用的返回命令", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Sidebar.cs"));
+            var start = source.IndexOf("private async Task TitleSearchNavigationAsync()", StringComparison.Ordinal);
+            var end = source.IndexOf("async Task CheckAsync(", start, StringComparison.Ordinal);
+            var check = source[start..end];
+            Assert.DoesNotContain("ButtonAutomationPeer", check);
+            Assert.DoesNotContain("InvokeButton(back)", check);
+            Assert.Equal(2, check.Split("await ReturnAsync(shell);").Length - 1);
+            Assert.Contains("shell.Pages.CanGoBack", check);
+            Assert.Contains("back.Visibility == Visibility.Collapsed", check);
+            Assert.Contains("shell.KeyboardAccelerators.Any", check);
+            Assert.Contains("Call(shell, \"GoBack\");", check);
+            Assert.Contains("ReferenceEquals(frame.Content, cached)", check);
+            Assert.Contains("SearchInputFocused", check);
+        });
         Test("搜索返回：工具栏由页面来源统一显隐，绑定不再覆盖", () =>
         {
             var xml = Load(sourceRoot, "LibraryPage.xaml");

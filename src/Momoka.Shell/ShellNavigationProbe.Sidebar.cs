@@ -76,7 +76,6 @@ internal sealed partial class ShellNavigationProbe
                     await EnterSidebarAsync(shell);
                     var frame = shell.Pages;
                     var home = Get<NavigationViewItem>(shell, "SidebarHome");
-                    var back = new ButtonAutomationPeer(Get<Button>(shell, "BackButton"));
                     Require(shell.TryOpenLibrary("focus"), "未找到匿名片库");
                     await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } grid
                         && !grid.SearchState.IsSearch && grid.ViewModel.Cards.Count > 0 && grid.ViewModel.NavigationReuseEligible);
@@ -84,7 +83,7 @@ internal sealed partial class ShellNavigationProbe
                     var cached = (LibraryPage)frame.Content;
                     SelectSidebarItem(home);
                     await UntilAsync(() => frame.Content is HomePage { IsReady: true } && !cached.IsLoaded);
-                    back.Invoke();
+                    await ReturnAsync(shell);
                     await UntilAsync(() => ReferenceEquals(frame.Content, cached) && cached.IsLoaded && cached.ViewModel.NavigationReuseEligible);
                     await CheckAsync(shell, enabled, reuse: true);
                     SelectSidebarItem(home);
@@ -96,7 +95,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => frame.Content is HomePage { IsReady: true });
                     var toggle = Get<Button>(shell, "NavToggleButton");
                     Require(toggle.Focus(FocusState.Keyboard), "标题栏不能获得焦点");
-                    back.Invoke();
+                    await ReturnAsync(shell);
                     await UntilAsync(() => frame.Content is LibraryPage { IsReady: true, IsLoaded: true } results
                         && results.SearchState.IsSearch && results.ViewModel.SearchText == "星旅" && results.ViewModel.Cards.Count == 2);
                     await LayoutAsync(shell);
@@ -117,6 +116,17 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(original);
             ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("title-search.json", checks);
+        }
+
+        static async Task ReturnAsync(ShellPage shell)
+        {
+            // 侧栏主页按设计收起箭头。核对 Alt+← 仍可用，走它和鼠标侧键共用的返回命令。
+            await UntilAsync(() => shell.CurrentTag == "home" && shell.Pages.CanGoBack);
+            var back = Get<Button>(shell, "BackButton");
+            Require(back.Visibility == Visibility.Collapsed && shell.KeyboardAccelerators.Any(key => key.IsEnabled
+                && key.Key == Windows.System.VirtualKey.Left && key.Modifiers == Windows.System.VirtualKeyModifiers.Menu),
+                "侧栏主页未收起返回箭头或未启用返回快捷键");
+            Call(shell, "GoBack");
         }
 
         async Task CheckAsync(ShellPage shell, bool enabled, bool reuse)
