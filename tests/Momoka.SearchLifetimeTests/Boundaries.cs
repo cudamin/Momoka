@@ -64,6 +64,9 @@ namespace Microsoft.UI.Xaml
     {
         public object? Tag { get; set; }
         public Visibility Visibility { get; set; }
+        public bool HoldClock { get; set; }
+        public Action? Finish { get; set; }
+        public int MotionRequests { get; set; }
         public bool IsHitTestVisible { get; set; } = true;
         public XamlRoot? XamlRoot { get; set; } = new();
         public ElementTheme RequestedTheme { get; set; }

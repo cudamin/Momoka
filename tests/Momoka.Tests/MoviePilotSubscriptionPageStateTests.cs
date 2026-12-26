@@ -641,6 +641,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                 fixture.Set("WideLayout", next);
                 Assert.True(changes.SequenceEqual(layout.Append("WideLayout")), string.Join(", ", changes));
                 Assert.True((bool)fixture.Get("Plain"));
+                Assert.Equal("Collapsed", fixture.Get("TrailerButtonVisibility").ToString());
             }
         });
         Test("MP 订阅详情页宽跨过断点时按序刷新剧照与预告，整窗宽度只更新留白", () =>
@@ -688,6 +689,18 @@ internal static class MoviePilotSubscriptionPageStateTests
             fixture.Set("OverviewTrimmed", true);
             fixture.Set("Overview", "  "); // 内容已清空，上一轮排版的裁切读数仍可能为 true。
             AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+
+            foreach (var wide in new[] { false, true, false })
+            {
+                fixture.Set("WideLayout", wide);
+                fixture.Set("Overview", "长剧情");
+                fixture.Set("OverviewTrimmed", false);
+                AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+                fixture.Set("OverviewTrimmed", true);
+                AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Visible");
+                fixture.Set("Overview", "  "); // 内容已清空，上一轮排版的裁切读数仍可能为 true。
+                AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+            }
 
             void AssertPresentation(int lines, string trimming, string linkVisibility, string tipVisibility)
             {

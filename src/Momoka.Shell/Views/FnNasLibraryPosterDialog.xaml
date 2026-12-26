@@ -38,7 +38,7 @@
             <Button x:Name="PickButton" Content="选择图片…" Click="OnPick" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <TextBlock x:Name="UploadText" Style="{StaticResource EgPanelHintStyle}" />
         </StackPanel>
-        <ProgressBar x:Name="BusyBar" Grid.Row="3" IsIndeterminate="True" Visibility="Collapsed" />
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="BusyBar" Grid.Row="3" IsIndeterminate="True" Visibility="Collapsed" />
         <InfoBar x:Name="Problem" Grid.Row="4" IsClosable="False" IsOpen="False" Severity="Error" />
     </Grid>
 </ContentDialog>

@@ -16,6 +16,19 @@ internal sealed record MotionRouteFailure(string Route, string ExceptionType, st
 
 internal static class MotionProbeEvidence
 {
+    internal static MotionMarkerRegion RepositionArea(MotionMarkerFrame first, double step, int width, int height)
+    {
+        if (!first.Stable || !first.Visible || !double.IsFinite(step) || step <= 0 || first.Top < step
+            || first.Left < 0 || first.Right < first.Left || first.Right >= width || first.Bottom < first.Top || first.Bottom >= height)
+            throw new ArgumentException("待播补位的起始标记或目标超出客户区");
+        const int margin = 12;
+        return new(Math.Max(0, first.Left - margin), Math.Max(0, first.Top - (int)Math.Ceiling(step) - margin),
+            Math.Min(width - 1, first.Right + margin), Math.Min(height - 1, first.Bottom + margin));
+    }
+
+    internal static bool MutePairInFlight(double surface, double panel) =>
+        surface is > 0 and < 1 && panel is > 0 and < 1 && Math.Abs(surface - panel) < 0.35;
+
     /// <summary>路由串行运行，失败仍保留并继续下一路；全部完成后汇总拒绝，不能吞成通过。</summary>
     internal static async Task RunRoutesAsync(IEnumerable<string> routes,
         Func<string, Task> sample)

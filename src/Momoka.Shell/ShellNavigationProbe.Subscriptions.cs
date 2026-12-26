@@ -866,6 +866,10 @@ internal sealed partial class ShellNavigationProbe
                     .Where(shimmer => shimmer.Name == "RelatedArtworkShimmer").All(shimmer => !shimmer.IsActive),
                 "头像到达后演员卡片的流光没有停");
             await SaveProbeScreenAsync("mp-subscription-portraits-ready-screen.png");
+            var watch = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(page, "_appearanceSystemTimer");
+            Require(watch.IsRunning, "订阅页重新挂载后未恢复外观检查");
+            page.Release();
+            Require(!watch.IsRunning && Get<object?>(page, "_appearanceSystemTimer") is null, "订阅页离开后保留外观计时器");
         }
         finally
         {
@@ -1011,7 +1015,11 @@ internal sealed partial class ShellNavigationProbe
                         $"电影 {panelName} 应填满正文左列且不重叠：顶 {position.Y:0.0}、资料底 {movieFactsBottom:0.0}、宽 {relatedPanel.ActualWidth:0.0}/{movieBodyFlow.ActualWidth:0.0}");
                 }
                 RequireSubscriptionBodyLayout(page, false);
-                if (width is 503 or 504 or 505) continue; // 头部可用宽 439、440、441，检查临界值即可。
+                if (width is 503 or 504 or 505)
+                {
+                    await SaveProbeScreenAsync($"mp-movie-header-{width}-screen.png");
+                    continue;
+                }
                 await SaveSettledFrameAsync(page, $"mp-movie-subscription-detail-{width}.png");
                 await SaveProbeScreenAsync($"mp-movie-overlap-{width}-screen.png");
                 if (width == 360 && new Windows.UI.ViewManagement.UISettings().TextScaleFactor == 1)
@@ -1337,6 +1345,7 @@ internal sealed partial class ShellNavigationProbe
 
         internal byte[] Poster { get; set; } = [];
         internal string? PopularPosterUrl { get; set; }
+        internal int PopularReads { get; private set; }
         internal Dictionary<string, byte[]> ImageReplies { get; } = [];
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
@@ -1394,7 +1403,16 @@ internal sealed partial class ShellNavigationProbe
             });
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
             if (path == "/api/v1/subscribe/popular" && PopularPosterUrl is { } posterUrl)
+            {
+                PopularReads++;
                 return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
+            }
+            if (request.Method == HttpMethod.Get && path == "/api/v1/subscribe/history/" + Uri.EscapeDataString("电影"))
+            {
+                var history = Json(new[] { new { id = 42, name = "星际远航", type = "电影", media_source = "themoviedb", media_id = "42" } });
+                history.Headers.Add("X-Total-Count", "1");
+                return history;
+            }
             // 资源搜索先问进度流：探针不支持 SSE，回 404 让客户端退回普通 GET（与其它资源探针一致）。
             if (path.EndsWith("/stream", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);

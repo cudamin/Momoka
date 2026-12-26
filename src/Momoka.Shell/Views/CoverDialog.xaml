@@ -21,7 +21,7 @@
         <TextBlock x:Name="Notice"
             Style="{StaticResource EgDataStyle}"
             TextWrapping="Wrap"
-            Visibility="Collapsed" />
+            views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
         <Button x:Uid="CoverDialog_RefreshArtworkButton" x:Name="RefreshArtworkButton"
             Grid.Row="1"
             Click="OnRefreshArtwork"
@@ -46,7 +46,7 @@
                                     Style="{StaticResource EgArtworkTileStyle}"
                                     Tag="{x:Bind}" ToolTipService.ToolTip="{x:Bind Hint, Mode=OneWay}">
                                     <Grid>
-                                        <Image Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform"
+                                        <Image views:ArtworkArrival.IsEnabled="True" Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform"
                                             Visibility="{x:Bind HasPicture, Mode=OneWay}" />
                                         <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Style="{StaticResource EgDataStyle}" Text="{x:Bind PreviewStatus, Mode=OneWay}"
@@ -110,7 +110,7 @@
                                         AutomationProperties.AutomationId="ArtworkTile" AutomationProperties.Name="{x:Bind ViewName}"
                                         Style="{StaticResource EgArtworkTileStyle}" Tag="{x:Bind}" ToolTipService.ToolTip="看大图">
                                         <Grid>
-                                            <Image Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform"
+                                            <Image views:ArtworkArrival.IsEnabled="True" Source="{x:Bind Picture, Mode=OneWay}" Stretch="Uniform"
                                                 Visibility="{x:Bind HasPicture, Mode=OneWay}" />
                                             <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
                                                 Style="{StaticResource EgDataStyle}" Text="{x:Bind PreviewStatus, Mode=OneWay}"

@@ -17,7 +17,7 @@
     <Grid>
         <!-- 资源层打开时整块收起，包括搜索结果和空态，避免键盘落进被遮住的内容。 -->
         <Grid x:Name="SearchContent" RowDefinitions="Auto,Auto,Auto,*">
-            <ProgressBar Height="2" Margin="0,0,0,8" IsIndeterminate="True"
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" Height="2" Margin="0,0,0,8" IsIndeterminate="True"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar Grid.Row="1" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
                 Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
@@ -125,6 +125,7 @@
                 </ItemsView.ItemTemplate>
             </ItemsView>
             <StackPanel Grid.Row="3" Margin="24,72,24,0" HorizontalAlignment="Center"
+                local:VisibilityReveal.IsEnabled="True"
                 VerticalAlignment="Top" Spacing="20" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                 <Border Width="72" Height="72" Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgStatusIconCornerRadius}">
                     <FontIcon FontSize="28" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xE721;" />

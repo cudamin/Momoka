@@ -109,7 +109,7 @@
                                  条目会一直空着，那种安安静静的空着才对。 -->
                             <local:Shimmer x:Name="RelatedArtworkShimmer" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
                                 IsActive="{x:Bind ImagePending, Mode=OneWay}" />
-                            <Border CornerRadius="{StaticResource EgCornerBadgeCornerRadius}">
+                            <Border local:ArtworkArrival.IsEnabled="True" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}">
                                 <Border.Background><ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
                             </Border>
                         </Grid>
@@ -174,7 +174,7 @@
     </Grid>
     <Grid x:Name="StoreBackdrop" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed">
         <Grid x:Name="StoreBackdropContent">
-            <Border>
+            <Border local:ArtworkArrival.IsEnabled="True">
                 <Border.Background>
                     <ImageBrush ImageSource="{x:Bind MediaViewModel.Backdrop, Mode=OneWay}"
                                 Stretch="UniformToFill" AlignmentX="Right" AlignmentY="Top" />
@@ -500,49 +500,51 @@
     <ScrollViewer x:Name="DetailErrorState" VerticalScrollBarVisibility="Auto"
         HorizontalScrollBarVisibility="Disabled" Visibility="{x:Bind MediaViewModel.DetailErrorVisibility, Mode=OneWay}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="32,72" Spacing="20">
-            <Viewbox x:Uid="MoviePilotSubscriptionPage_Localization5" MaxWidth="360" Height="132" Stretch="Uniform" AutomationProperties.Name="媒体信息不可用">
-                <Canvas Width="360" Height="132">
-                    <Viewbox Width="86" Height="132" Stretch="Uniform">
-                        <TextBlock Text="5" Style="{StaticResource EgDisplayTitleStyle}" FontWeight="ExtraBold"
-                            Foreground="{ThemeResource EgTextDimBrush}" />
-                    </Viewbox>
-                    <Path Stroke="{ThemeResource EgAccentBrush}" StrokeThickness="5">
-                        <Path.Data><GeometryGroup>
-                            <EllipseGeometry Center="160,66" RadiusX="55" RadiusY="55" />
-                            <EllipseGeometry Center="292,66" RadiusX="55" RadiusY="55" />
-                        </GeometryGroup></Path.Data>
-                    </Path>
-                    <Path Stroke="{ThemeResource EgTextDimBrush}" StrokeThickness="2">
-                        <Path.Data><GeometryGroup>
-                            <EllipseGeometry Center="190,66" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="175,92" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="145,92" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="130,66" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="145,40" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="175,40" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="322,66" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="307,92" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="277,92" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="262,66" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="277,40" RadiusX="11" RadiusY="11" />
-                            <EllipseGeometry Center="307,40" RadiusX="11" RadiusY="11" />
-                        </GeometryGroup></Path.Data>
-                    </Path>
-                    <Path Fill="{ThemeResource EgAccentBrush}">
-                        <Path.Data><GeometryGroup>
-                            <EllipseGeometry Center="160,66" RadiusX="7" RadiusY="7" />
-                            <EllipseGeometry Center="292,66" RadiusX="7" RadiusY="7" />
-                        </GeometryGroup></Path.Data>
-                    </Path>
-                </Canvas>
-            </Viewbox>
-            <StackPanel Spacing="10" HorizontalAlignment="Center">
-                <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization6" Text="出错啦！" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />
-                <Border Width="44" Height="3" Background="{ThemeResource EgAccentBrush}" CornerRadius="{StaticResource EgProgressCornerRadius}" />
+            <StackPanel x:Name="DetailErrorCopy" Spacing="20">
+                <Viewbox x:Uid="MoviePilotSubscriptionPage_Localization5" MaxWidth="360" Height="132" Stretch="Uniform" AutomationProperties.Name="媒体信息不可用">
+                    <Canvas Width="360" Height="132">
+                        <Viewbox Width="86" Height="132" Stretch="Uniform">
+                            <TextBlock Text="5" Style="{StaticResource EgDisplayTitleStyle}" FontWeight="ExtraBold"
+                                Foreground="{ThemeResource EgTextDimBrush}" />
+                        </Viewbox>
+                        <Path Stroke="{ThemeResource EgAccentBrush}" StrokeThickness="5">
+                            <Path.Data><GeometryGroup>
+                                <EllipseGeometry Center="160,66" RadiusX="55" RadiusY="55" />
+                                <EllipseGeometry Center="292,66" RadiusX="55" RadiusY="55" />
+                            </GeometryGroup></Path.Data>
+                        </Path>
+                        <Path Stroke="{ThemeResource EgTextDimBrush}" StrokeThickness="2">
+                            <Path.Data><GeometryGroup>
+                                <EllipseGeometry Center="190,66" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="175,92" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="145,92" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="130,66" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="145,40" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="175,40" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="322,66" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="307,92" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="277,92" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="262,66" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="277,40" RadiusX="11" RadiusY="11" />
+                                <EllipseGeometry Center="307,40" RadiusX="11" RadiusY="11" />
+                            </GeometryGroup></Path.Data>
+                        </Path>
+                        <Path Fill="{ThemeResource EgAccentBrush}">
+                            <Path.Data><GeometryGroup>
+                                <EllipseGeometry Center="160,66" RadiusX="7" RadiusY="7" />
+                                <EllipseGeometry Center="292,66" RadiusX="7" RadiusY="7" />
+                            </GeometryGroup></Path.Data>
+                        </Path>
+                    </Canvas>
+                </Viewbox>
+                <StackPanel Spacing="10" HorizontalAlignment="Center">
+                    <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization6" Text="出错啦！" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />
+                    <Border Width="44" Height="3" Background="{ThemeResource EgAccentBrush}" CornerRadius="{StaticResource EgProgressCornerRadius}" />
+                </StackPanel>
+                <TextBlock x:Name="DetailErrorMessage" Text="{x:Bind MediaViewModel.DetailError, Mode=OneWay}"
+                    Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
+                    TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
-            <TextBlock x:Name="DetailErrorMessage" Text="{x:Bind MediaViewModel.DetailError, Mode=OneWay}"
-                Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
-                TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             <Button x:Uid="MoviePilotSubscriptionPage_RetryMediaDetail" x:Name="RetryMediaDetail" Content="重试" Click="OnRefreshDetails"
                 HorizontalAlignment="Center" Style="{StaticResource EgSecondaryButtonStyle}" />
         </StackPanel>
@@ -553,7 +555,7 @@
     <!-- 与媒体详情页同一层顶部进度：浮在正文之上，收起时不改变滚动视口的高度。 -->
     <StackPanel x:Name="DetailLoadingStatus" Margin="24,0,24,0" Spacing="8" VerticalAlignment="Top"
         IsHitTestVisible="False">
-        <ProgressBar x:Name="DetailLoadingProgress" IsIndeterminate="True"
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="DetailLoadingProgress" IsIndeterminate="True"
             Visibility="{x:Bind MediaViewModel.BusyVisibility, Mode=OneWay}" />
     </StackPanel>
 </Grid>

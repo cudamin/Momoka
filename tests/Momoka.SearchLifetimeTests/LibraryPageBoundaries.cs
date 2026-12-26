@@ -28,6 +28,12 @@ namespace Momoka.Shell.Views
     public sealed partial class LibraryPage : Microsoft.UI.Xaml.Controls.Page
     {
         private bool _released;
+        internal sealed class ResizeTimer
+        {
+            internal int Stops { get; private set; }
+            internal void Stop() => Stops++;
+        }
+        internal readonly ResizeTimer _gridResize = new();
         internal Momoka.Diagnostics.NavigationTimingRun? _timing;
         private Momoka.MoviePilot.MoviePilotService? _moviePilot;
         private Momoka.Services.ISettingsService? _settings = null; // Unused owner boundary; no saved settings in this fixture.
@@ -81,9 +87,20 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.FrameworkElement SettingsOverlay { get; } = new();
         // 浮层进出动画只属于真页面：这份夹具让 SurfaceMotion 的替身把进出直接落定，
         // 设置面板本身也是边界（Release 走「立即收起」，替身让它为空）。
-        // 筛选那一对写成属性：提取的 Release 只读它们，字段会招来 CS0649。
-        private SurfaceMotion? _filterScrimMotion => null;
-        private SurfaceMotion? _filterMotion => null;
+        internal Microsoft.UI.Xaml.FrameworkElement FilterOverlay { get; } = new();
+        private SurfaceMotion? _filterScrimMotion;
+        private SurfaceMotion? _filterMotion;
+        internal void OpenRootFilterFixture(bool closing)
+        {
+            _request.IsSearch = false;
+            ViewModel.NavigationReuseEligible = true;
+            FilterOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+            _filterScrimMotion = new SurfaceMotion(FilterScrim);
+            _filterMotion = new SurfaceMotion(FilterPane);
+            if (!closing) return;
+            FilterPane.HoldClock = true;
+            _filterMotion.Exit(140, 8, () => FilterOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed);
+        }
         private SurfaceMotion? _settingsScrimMotion;
         private SurfaceMotion? _settingsMotion;
         internal Microsoft.UI.Xaml.FrameworkElement FilterScrim { get; } = new();
@@ -104,7 +121,7 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
         internal string? SavedSearchTerm => _request.SearchTerm;
         internal Momoka.Shell.ViewModels.MoviePilotSearchSnapshot? SavedMoviePilotSearch => _request.MoviePilotSearch;
-        private double ContentScrollOffset => 73;
+        private double ContentScrollOffset => _request.IsSearch ? 73 : 0;
         internal int TypingCancellations { get; private set; }
         internal int HeaderUpdates { get; private set; }
         internal double SavedOffset => _request.ScrollOffset;
@@ -157,7 +174,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed class LibraryLifetimeRequest
     {
-        public bool IsSearch { get; } = true;
+        public bool IsSearch { get; set; } = true;
         public double ScrollOffset { get; set; }
         public int LoadedCount { get; set; }
         public string? SearchTerm { get; set; }
@@ -167,8 +184,7 @@ namespace Momoka.Shell.Views
     }
     internal sealed class LibraryLifetimeViewModel
     {
-        // This fixture owns search results, which never qualify for retained root navigation.
-        public bool NavigationReuseEligible => false;
+        public bool NavigationReuseEligible { get; set; }
         public int WindowStart => 0;
         public Microsoft.UI.Xaml.Visibility MoviePilotTabsVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Visible;
         public Microsoft.UI.Xaml.Visibility ToolbarVisibility { get; set; } = Microsoft.UI.Xaml.Visibility.Visible;
@@ -199,7 +215,7 @@ namespace Momoka.Shell.Views
         // 缓存预读属于真实 MoviePilotVersionsView；这一份边界只证明来源切换接上了它。
         internal System.Threading.Tasks.Task LoadCachedResultsAsync() => System.Threading.Tasks.Task.CompletedTask;
     }
-    internal sealed class PickerBoundary
+    internal sealed class PickerBoundary : Microsoft.UI.Xaml.FrameworkElement
     {
         internal int Closes { get; private set; }
         public void ClosePopup() { Closes++; }
@@ -208,11 +224,21 @@ namespace Momoka.Shell.Views
     /// <summary>设置与筛选浮层由替身直接完成动画。</summary>
     internal sealed class SurfaceMotion
     {
-        internal SurfaceMotion(Microsoft.UI.Xaml.FrameworkElement element) { }
-        internal bool IsAnimating => false;
-        internal void Enter(int milliseconds, double offset, System.Action? landed = null) => landed?.Invoke();
-        internal void Exit(int milliseconds, double offset, System.Action? landed = null) => landed?.Invoke();
-        internal void Collapse() { }
-        internal void Settle() { }
+        private readonly Microsoft.UI.Xaml.FrameworkElement _element;
+        private System.Action? _landed;
+        internal SurfaceMotion(Microsoft.UI.Xaml.FrameworkElement element, bool horizontal = false) { _element = element; }
+        internal bool IsAnimating => _landed is not null;
+        internal void Enter(int milliseconds, double offset, System.Action? landed = null, double startOpacity = 0)
+            => Change(landed);
+        internal void Exit(int milliseconds, double offset, System.Action? landed = null) => Change(landed);
+        private void Change(System.Action? landed)
+        {
+            _element.MotionRequests++;
+            _landed = landed;
+            _element.Finish = () => { var callback = _landed; _landed = null; callback?.Invoke(); };
+            if (!_element.HoldClock) _element.Finish();
+        }
+        internal void Collapse() { _landed = null; }
+        internal void Settle() { _landed = null; }
     }
 }

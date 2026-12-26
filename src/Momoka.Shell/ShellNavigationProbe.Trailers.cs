@@ -81,7 +81,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
                 var moreMenu = Get<MenuFlyout>(page, "_moreMenu");
                 await LayoutAsync(more);
-                RequirePosterMenu();
+                RequirePosterMenu(inFrame: true);
                 var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片");
                 Require(entry is not null, $"{width}：更多菜单里没有预告片这一行");
                 Require(AutomationProperties.GetAutomationId(entry) == "DetailTrailerMenuItem",
@@ -121,7 +121,8 @@ internal sealed partial class ShellNavigationProbe
             movie.RemoteTrailers = [];
             await page.ViewModel.ReloadAsync();
             await LayoutAsync(page);
-            Require(page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed, "没有资源时入口未隐藏");
+            Require(page.ViewModel.TrailerVisibility == Visibility.Collapsed && page.ViewModel.TrailerButtonVisibility == Visibility.Collapsed,
+                "没有资源时入口未隐藏");
             Require(!(await MoreRowsAsync(page, narrow)).Any(row => row.Text == "预告片"), "没有资源时更多菜单仍列着预告片");
             movie.RemoteTrailers = [new() { Url = "https://trailers.invalid/returned" }];
             await page.ViewModel.ReloadAsync();

@@ -227,6 +227,13 @@ public static class DetailHero
     public const double StoreTextFloor = 420;
 
     /// <summary>
+    /// 展开的侧栏可把详情区挤到 320。按封面上限和带时间的播放键预留宽度判断，
+    /// 不读异步到达的位图或折行后的实测高度，避免在临界宽度反复换行。
+    /// </summary>
+    public static bool StackStoreHeader(double pageWidth, double columnSpacing) =>
+        pageWidth > 0 && pageWidth - 2 * StorePageInset(pageWidth) < StoreStillMaxWidth + 2 * columnSpacing + 180;
+
+    /// <summary>
     /// 商店档片名栏这一次的宽。<paramref name="contentWidth"/> 是让位给右侧剧照之后剩下的内容宽
     /// （<c>DetailViewModel.StoreContentWidth</c>），减掉封面与栏距就是原本留给字的那一截；它比
     /// <see cref="StoreTextFloor"/> 还窄时撑到保底宽度，上限是整幅内容宽 —— 窗口窄到连保底都放不下时
@@ -243,6 +250,7 @@ public static class DetailHero
     /// <param name="columnSpacing">封面与片名栏之间那一格（<c>DetailViewModel.ColumnSpacing</c>）。</param>
     public static double StoreTextColumn(double pageWidth, double contentWidth, double stillWidth, double columnSpacing)
     {
+        if (StackStoreHeader(pageWidth, columnSpacing)) return Math.Max(0, pageWidth - 2 * StorePageInset(pageWidth));
         var cover = Math.Max(StoreCoverColumn, stillWidth);
         var full = Math.Max(0, pageWidth - (2 * StorePageInset(pageWidth)) - cover - (2 * columnSpacing));
         return Math.Min(Math.Max(contentWidth - cover - columnSpacing, StoreTextFloor), full);

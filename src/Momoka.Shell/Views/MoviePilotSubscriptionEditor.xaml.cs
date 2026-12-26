@@ -16,9 +16,15 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
     private bool _saved;
     private bool _narrow;
     private bool _syncingPath;
+    private readonly FeedbackMotion _siteChevron;
+    private readonly FeedbackMotion _filterChevron;
+    private int _siteChange;
+    private int _filterChange;
     public MoviePilotSubscriptionEditor()
     {
         InitializeComponent();
+        _siteChevron = new FeedbackMotion(SubscriptionSitesInput);
+        _filterChevron = new FeedbackMotion(FilterGroupsInput);
         // 就地展开的列表没有浮层的轻关闭，点字段和面板之外时收起。
         // 用 handledEventsToo 是因为按钮一类的子控件会先把 PointerPressed 标掉。
         EditorRoot.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnEditorPointerPressed), true);
@@ -156,12 +162,29 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
     }
     private void SyncChoicePanel(bool expanded, RotateTransform rotation, FrameworkElement panel)
     {
+        var sites = panel == SubscriptionSitesPanel;
+        var motion = sites ? _siteChevron : _filterChevron;
+        var from = rotation.Angle;
+        motion.Stop();
         rotation.Angle = expanded ? 180 : 0;
+        var to = rotation.Angle;
+        if (from != to && IsLoaded && HomeMotion.AnimationsEnabled)
+        {
+            // 先写终值，反向只走余下的角度，点得再快也不会等一整段旋转。
+            var board = new Storyboard();
+            var duration = Math.Max(65, (int)(Math.Abs(to - from) / 180 * (expanded ? 160 : 125)));
+            board.AddDouble(rotation, "Angle", from, to, duration);
+            motion.Play(board);
+        }
+
+        var version = sites ? ++_siteChange : ++_filterChange;
         if (!expanded) return;
-        // 等可见性绑定更新后再滚入视野；排队期间已经收起就不滚动。
+        // 等绑定更新后再把列表滚进视野。是否还展开只看当前步骤，不能等装饰箭头转完。
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (rotation.Angle == 180 && panel.IsLoaded)
+            var current = sites ? version == _siteChange && ViewModel.SitesExpanded
+                : version == _filterChange && ViewModel.FilterGroupsExpanded;
+            if (current && panel.IsLoaded && panel.Visibility == Visibility.Visible)
                 panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
         });
     }

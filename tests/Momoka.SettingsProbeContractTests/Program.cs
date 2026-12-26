@@ -408,7 +408,7 @@ internal static class Program
                 ShellNavigationProbe.BeginVisitForContract(page);
                 ShellNavigationProbe.ContractPage = page;
                 context.Await(ShellNavigationProbe.CheckEntrance(page, width));
-                Assert.Equal(0d, section.Opacity);
+                Assert.True(section.Opacity is >= 0.6 and < 1, "设置快速切换时分组不该退到全透明");
                 Assert.True(section.RenderTransform is TranslateTransform { Y: > 0 });
                 Assert.Equal(1d, page.SettingsLayout.Opacity);
                 Assert.Null(page.SettingsContent.RenderTransform);
@@ -562,6 +562,23 @@ internal static class Program
             HomeMotion.Stop(ordinary);
             page.ReleaseHosted();
         }));
+        Test("设置分类在调度器繁忙和反复选择时也不会出现整页透明帧", () => WithPage((_, _, page) =>
+        {
+            page.RaiseLoaded();
+            var section = page.AddEntranceSection();
+            ShellNavigationProbe.BeginVisitForContract(page);
+            foreach (var category in new[] { "关于", "字幕", "界面" })
+            {
+                page.SelectedCategory = category;
+                Assert.True(page.SettingsContent.Opacity >= 0.6);
+            }
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1d, page.SettingsContent.Opacity);
+            Assert.True(section.Opacity is >= 0.6 and < 1);
+            Storyboard.CompleteAll();
+            Assert.Equal(1d, section.Opacity);
+            page.ReleaseHosted();
+        }));
         Test("隐藏前排队分类动画在Hide后失效；重入新分类正常开始", () => WithPage((_, _, page) =>
         {
             page.RaiseLoaded();
@@ -575,7 +592,7 @@ internal static class Program
             ShellNavigationProbe.BeginVisitForContract(page);
             page.SelectedCategory = "字幕";
             page.DispatcherQueue.Drain();
-            Assert.Equal(0d, section.Opacity);
+            Assert.True(section.Opacity is >= 0.6 and < 1, "设置快速切换时分组不该退到全透明");
             Assert.True(section.RenderTransform is TranslateTransform { Y: > 0 });
         }));
         Test("Drain前重复排队和Loaded仍保留唯一分类滚动复位", () => WithPage((_, _, page) =>
@@ -600,6 +617,113 @@ internal static class Program
             page.RaiseLoaded();
             page.DispatcherQueue.Drain();
             Assert.Equal(2, page.SettingsScroll.ScrollResets);
+        }));
+        Test("切分类后立刻关动画仍回顶一次，排队期间重新开启不补播", () => WithPage((_, _, page) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.RaiseLoaded();
+            var section = page.AddEntranceSection();
+            page.DispatcherQueue.Drain();
+            var resets = page.SettingsScroll.ScrollResets;
+            page.SelectedCategory = "快捷键";
+            HomeMotion.ApplyPreference(false);
+            Assert.Equal(1d, page.SettingsContent.Opacity);
+            HomeMotion.ApplyPreference(true);
+            page.DispatcherQueue.Drain();
+            Assert.Equal(resets + 1, page.SettingsScroll.ScrollResets, "禁动画不能取消新分类的滚动复位");
+            Assert.Equal(1d, section.Opacity);
+            Assert.Equal(0, Storyboard.Count);
+            page.SelectedCategory = "字幕";
+            page.DispatcherQueue.Drain();
+            Assert.True(section.Opacity is >= 0.6 and < 1);
+            Assert.Equal(resets + 2, page.SettingsScroll.ScrollResets);
+        }));
+        Test("关动画时切分类，排队期间重新开启只处理滚动", () => WithPage((_, _, page) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.RaiseLoaded();
+            page.DispatcherQueue.Drain();
+            var section = page.AddEntranceSection();
+            var resets = page.SettingsScroll.ScrollResets;
+            HomeMotion.ApplyPreference(false);
+            page.SelectedCategory = "快捷键";
+            HomeMotion.ApplyPreference(true);
+            page.DispatcherQueue.Drain();
+            Assert.Equal(resets + 1, page.SettingsScroll.ScrollResets);
+            Assert.Equal(1d, section.Opacity, "重新开启动画不应补播已切换的分类");
+            Assert.Equal(0, Storyboard.Count);
+        }));
+        Test("切分类布局时隐藏窗口，旧回调不重启分组或记录滚动", () => WithPage((_, _, page) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.RaiseLoaded();
+            page.DispatcherQueue.Drain();
+            var section = page.AddEntranceSection();
+            var resets = page.SettingsScroll.ScrollResets;
+            page.SettingsContent.OnUpdateLayout = page.ReleaseHosted;
+            page.SelectedCategory = "快捷键";
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1d, section.Opacity, "窗口隐藏后不得恢复分组动画");
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(resets, page.SettingsScroll.ScrollResets);
+            page.SettingsContent.OnUpdateLayout = null;
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.QueueEntranceForContract();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(resets + 1, page.SettingsScroll.ScrollResets);
+            Assert.True(section.Opacity is >= 0.6 and < 1);
+        }));
+        Test("布局时切到另一分类，旧回调不抢首帧和滚动，异常也不取消新队列", () => WithPage((_, _, page) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.RaiseLoaded();
+            page.DispatcherQueue.Drain();
+            var section = page.AddEntranceSection();
+            foreach (var fail in new[] { false, true })
+            {
+                var resets = page.SettingsScroll.ScrollResets;
+                page.SettingsContent.OnUpdateLayout = () =>
+                {
+                    page.SettingsContent.OnUpdateLayout = null;
+                    page.SelectedCategory = fail ? "界面" : "字幕";
+                    if (fail) throw new InvalidOperationException("旧分类布局已失效");
+                };
+                page.SelectedCategory = "快捷键";
+                page.DispatcherQueue.DrainOne();
+                Assert.True(page.SettingsContent.Opacity is >= 0.6 and < 1, "旧回调清掉了新一轮首帧");
+                Assert.Equal(resets, page.SettingsScroll.ScrollResets);
+                Assert.Equal(0, Storyboard.Count);
+                page.DispatcherQueue.Drain();
+                Assert.Equal(resets + 1, page.SettingsScroll.ScrollResets);
+                Assert.Equal(1d, page.SettingsContent.Opacity);
+                Assert.True(section.Opacity is >= 0.6 and < 1);
+                Storyboard.CompleteAll();
+            }
+        }));
+        Test("Windows 后台关动画优先清除排队首帧，保留搜索定位并释放监听", () => WithPage((_, _, page) =>
+        {
+            page.RaiseLoaded();
+            ShellNavigationProbe.BeginVisitForContract(page);
+            var section = page.AddEntranceSection();
+            var subscriptions = Windows.UI.ViewManagement.UISettings.Subscribers;
+            page.PendingSearchForContract = true;
+            page.SelectedCategory = "快捷键";
+            page.DispatcherQueue.HasThreadAccess = false;
+            Windows.UI.ViewManagement.UISettings.SystemAnimations = false;
+            Windows.UI.ViewManagement.UISettings.SystemAnimations = true;
+            page.DispatcherQueue.DrainOne();
+            Assert.Equal(1d, page.SettingsContent.Opacity);
+            Assert.Equal(1d, section.Opacity, "旧队列未因系统关动画失效");
+            page.DispatcherQueue.Drain();
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(0, page.SettingsScroll.ScrollResets);
+            Assert.Equal(subscriptions, Windows.UI.ViewManagement.UISettings.Subscribers);
+            page.PendingSearchForContract = false;
+            page.SelectedCategory = "字幕";
+            page.DispatcherQueue.Drain();
+            Assert.True(section.Opacity is >= 0.6 and < 1);
+            Storyboard.CompleteAll();
+            Assert.Equal(subscriptions, Windows.UI.ViewManagement.UISettings.Subscribers);
         }));
         Test("搜索负责滚动时分类入场不再抢零偏移，正常分类仍复位", () => WithPage((_, _, page) =>
         {

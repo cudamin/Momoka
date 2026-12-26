@@ -77,9 +77,11 @@ internal static class Program
             var page = (MusicLibraryPage)shell.ContentFrame.Content!;
             Assert.Equal(0, page.ArtworkDetachesForTest);
             Assert.Equal(0, page.TrackArtworkStopsForTest);
+            Assert.Equal((0, 0), (page.WallHost.Stops, page.TrackView.Stops));
             shell.GoTo("home");
             Assert.Equal(1, page.ArtworkDetachesForTest);
             Assert.Equal(1, page.TrackArtworkStopsForTest);
+            Assert.Equal((1, 1), (page.WallHost.Stops, page.TrackView.Stops));
             Assert.Equal(1, page.ViewModel.Releases);
             shell.BackForTest();
             Assert.True(ReferenceEquals(page, shell.ContentFrame.Content));
@@ -88,6 +90,7 @@ internal static class Program
             shell.GoTo("home");
             Assert.Equal(2, page.ArtworkDetachesForTest);
             Assert.Equal(2, page.TrackArtworkStopsForTest);
+            Assert.Equal((2, 2), (page.WallHost.Stops, page.TrackView.Stops));
             Assert.Equal(2, page.ViewModel.Releases);
         });
         Test("无有效导航参数不覆盖旧目的地/music", () =>

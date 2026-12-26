@@ -62,7 +62,7 @@ internal sealed partial class ShellNavigationProbe
                 var content = Get<Grid>(page, "SettingsContent");
                 var began = false;
                 var startReading = "未观察到动画开始";
-                // 布局可能占满 UI 线程直到动画结束。紧盯父层从隐藏恢复的那一刻，
+                // 布局可能占满 UI 线程直到动画结束。紧盯父层亮度恢复的那一刻，
                 // 不把定时器恢复得晚误判成没有动画；原来的淡入、位移断言保持不变。
                 var watch = content.RegisterPropertyChangedCallback(UIElement.OpacityProperty, (_, _) =>
                 {

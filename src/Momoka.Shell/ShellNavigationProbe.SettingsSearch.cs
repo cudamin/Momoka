@@ -121,11 +121,20 @@ internal sealed partial class ShellNavigationProbe
                 var rowBox = Box(scroll, target);
                 Require(rowBox.Bottom > 0 && rowBox.Top < scroll.ActualHeight, "搜索后目标仍在可视区外");
                 Require(page.ViewModel.Categories.SequenceEqual(categories), "搜索过滤或重建了侧栏分区");
-                await QueryAsync("不存在的设置项9df7");
-                Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Visible, "无结果提示未显示");
+                var empty = Get<TextBlock>(page, "SettingsSearchEmpty");
+                HomeMotion.ApplyPreference(width == 1100);
+                Require(searchInput.Focus(FocusState.Keyboard), "设置无结果检查不能聚焦搜索框");
+                search.Text = "不存在的设置项9df7";
+                await UntilAsync(() => empty.Visibility == Visibility.Visible && page.ViewModel.SettingsSearchQuery == search.Text);
+                if (HomeMotion.AnimationsEnabled)
+                    await SampleLibraryMotionAsync("设置无结果", empty, () => empty.Opacity);
+                else Require(VisibilityReveal.CurrentBoard(empty) is null, "关闭动画仍播放设置空态");
+                await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
+                Require(empty.Opacity == 1 && searchInput.FocusState != FocusState.Unfocused, "设置空态未落定或抢走输入焦点");
                 await CaptureSettingsAsync($"settings-search-empty-{width}", page);
+                HomeMotion.ApplyPreference(false);
                 await QueryAsync("");
-                Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Collapsed, "清空后仍残留搜索空态");
+                Require(empty.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(empty) is null, "清空后仍残留搜索空态");
                 page.SelectedCategory = "字幕";
                 scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
                 await LayoutAsync(page);

@@ -366,7 +366,10 @@ internal sealed partial class ShellNavigationProbe
         var button = Descendants(dialog).OfType<Button>().Single(button => button.Name == name);
         Require(AutomationProperties.GetAutomationId(button).Length > 0 || button.Name.Length > 0,
             $"剧整理按钮 {name} 没有自动化句柄");
-        ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        Require(button.IsLoaded && button.IsEnabled && peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+            $"剧整理按钮 {name} 当前不可调用");
+        ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
     }
 
     private sealed class SeriesReorganizeServer(byte[] image) : HttpMessageHandler

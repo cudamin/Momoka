@@ -115,7 +115,7 @@
                                 TextAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <ProgressBar IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
+                        <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
 
                         <InfoBar x:Name="SignInNotice" IsClosable="True"

@@ -48,7 +48,7 @@
     </ContentDialog.Title>
     <ScrollViewer x:Name="PickerScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="{StaticResource EgScrollBarLane}">
         <StackPanel x:Name="PickerBody" Spacing="12">
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.SubscribeProgressVisibility, Mode=OneWay}" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.SubscribeProgressVisibility, Mode=OneWay}" />
             <InfoBar Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
             <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.GroupsVisibility, Mode=OneWay}">
@@ -86,7 +86,8 @@
                     </ItemsRepeater>
                 </ScrollViewer>
             </StackPanel>
-            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.SeasonNoticeVisibility, Mode=OneWay}">
+            <Grid ColumnSpacing="8"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.SeasonNoticeVisibility, Mode=OneWay}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind ViewModel.SeasonNotice, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button x:Uid="MoviePilotSeasonPicker_RetrySeasonStates" x:Name="RetrySeasonStates" Grid.Column="1" Content="重试入库状态" VerticalAlignment="Center"
@@ -116,7 +117,7 @@
                                         <Grid ColumnSpacing="10">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                             <Border Width="58" Height="87" CornerRadius="{ThemeResource ControlCornerRadius}" VerticalAlignment="Top" Background="{ThemeResource EgSurfaceAltBrush}">
-                                                <Image Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" AutomationProperties.Name="{x:Bind PickerTitle}" />
+                                                <Image local:ArtworkArrival.IsEnabled="True" Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" AutomationProperties.Name="{x:Bind PickerTitle}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
                                                 <TextBlock Text="{x:Bind PickerTitle}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -170,7 +171,8 @@
             </ItemsRepeater>
             <TextBlock x:Name="SubscriptionPlanSummary" Text="{x:Bind ViewModel.SubmitSummary, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap"
                 Visibility="{x:Bind ViewModel.SubmitReviewVisibility, Mode=OneWay}" />
-            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ReviewVisibility, Mode=OneWay}">
+            <StackPanel Spacing="8"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ReviewVisibility, Mode=OneWay}">
                 <CheckBox x:Uid="MoviePilotSeasonPicker_ConfirmSubscriptionReview" x:Name="ConfirmSubscriptionReview" Content="我已在 MoviePilot 核对订阅和下载任务，确认不会重复操作"
                     IsChecked="{x:Bind ViewModel.ReviewConfirmed, Mode=TwoWay}" />
                 <Button x:Uid="MoviePilotSeasonPicker_ReviewSubscriptionResult" x:Name="ReviewSubscriptionResult" Content="解除待核对状态并重新读取" IsEnabled="{x:Bind ViewModel.ReviewConfirmed, Mode=OneWay}" Click="OnReview" Style="{StaticResource EgDialogSecondaryButtonStyle}" />

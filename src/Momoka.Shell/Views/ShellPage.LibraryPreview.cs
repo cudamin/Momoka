@@ -42,7 +42,6 @@ public sealed partial class ShellPage
     private const double PreviewMinWidth = 160;
     private const double PreviewCoverGap = 10;
     private const double PreviewPadding = 16;
-    private const double PreviewCoverShadeOpacity = 0.78;
 
     /// <summary>面板左沿与图标栏之间的空隙。进出的横移都只走这么远：滑到起点或终点时左沿正好贴着栏边，途中不压栏。</summary>
     private const double PreviewRailGap = 8;
@@ -397,7 +396,7 @@ public sealed partial class ShellPage
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var picture = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        var picture = CreatePreviewPicture();
         var content = new Grid();
         content.Children.Add(placeholder);
         content.Children.Add(picture);
@@ -448,12 +447,10 @@ public sealed partial class ShellPage
         {
             if (SubscriptionPoster(subscription) is not { } poster) return;
             var bytes = await fetch(poster, load.Token).ConfigureAwait(true);
+            if (!IsCurrentPreview(load)) return;
             var bitmap = await PosterLoader.DecodeAsync(bytes, width).ConfigureAwait(true);
             if (bitmap is null || !IsCurrentPreview(load)) return;
-
-            picture.Source = bitmap;
-            picture.Visibility = Visibility.Visible;
-            placeholder.Visibility = Visibility.Collapsed;
+            RevealPreviewPicture(picture, placeholder, bitmap);
         }
         catch (OperationCanceledException)
         {
@@ -545,7 +542,12 @@ public sealed partial class ShellPage
                 _ => null
             };
             if (content is not Grid grid) continue;
-            foreach (var picture in grid.Children.OfType<Image>()) picture.Source = null;
+            foreach (var shade in grid.Children.OfType<Border>()) HoverMask.Detach(shade);
+            foreach (var picture in grid.Children.OfType<Image>())
+            {
+                if (ArtworkArrival.GetIsEnabled(picture)) ArtworkArrival.SetIsEnabled(picture, false);
+                picture.Source = null;
+            }
         }
         LibraryPreviewCovers.Children.Clear();
     }
@@ -578,7 +580,7 @@ public sealed partial class ShellPage
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
-        var picture = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        var picture = CreatePreviewPicture();
         var shade = new Border
         {
             Background = (Brush)Application.Current.Resources["EgScrimBrush"],
@@ -639,25 +641,7 @@ public sealed partial class ShellPage
                 cover.Children.Add(play);
             }
 
-            void SetHover(bool hovered)
-            {
-                shade.Opacity = hovered ? PreviewCoverShadeOpacity : 0;
-                if (play is null) return;
-                play.Opacity = hovered ? 1 : 0;
-                play.IsHitTestVisible = hovered;
-            }
-
-            cover.PointerEntered += (_, e) =>
-            {
-                if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse) SetHover(true);
-            };
-            cover.PointerExited += (_, e) =>
-            {
-                // 与 PosterCard 相同：子按钮的捕获/退出也会冒泡，指针仍在封面里时不能把按钮藏起来。
-                var point = e.GetCurrentPoint(cover).Position;
-                if (point.X >= 0 && point.Y >= 0 && point.X < cover.Width && point.Y < cover.Height) return;
-                SetHover(false);
-            };
+            HoverMask.AttachPreview(cover, shade, play, () => IsCurrentPreview(load));
             frame = cover;
         }
         else
@@ -726,10 +710,7 @@ public sealed partial class ShellPage
                 imageType, tag, EmbyImageStore.RequestWidth(width),
                 bytes => PosterLoader.DecodeAsync(bytes, width), load.Token).ConfigureAwait(true);
             if (bitmap is null || !IsCurrentPreview(load)) return;
-
-            picture.Source = bitmap;
-            picture.Visibility = Visibility.Visible;
-            placeholder.Visibility = Visibility.Collapsed;
+            RevealPreviewPicture(picture, placeholder, bitmap);
         }
         catch (OperationCanceledException)
         {
@@ -738,6 +719,23 @@ public sealed partial class ShellPage
         {
             Log.Debug("媒体库预览", $"封面读取失败（{item.Name}）：{error.Message}");
         }
+    }
+
+    private static Image CreatePreviewPicture()
+    {
+        // 在进树前挂好 Loaded。等解码完成才补挂会让 WinUI 短暂报告 IsLoaded=false，错过本次 Source 变化。
+        var picture = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        ArtworkArrival.SetIsEnabled(picture, true);
+        return picture;
+    }
+
+    private void RevealPreviewPicture(Image picture, FontIcon placeholder, ImageSource bitmap)
+    {
+        // 缓存图随面板一同进场。只对用户已经看到的空位单独淡入，按钮和片名保持原位。
+        if (!picture.IsLoaded || PreviewMotion.IsAnimating) ArtworkArrival.SetIsEnabled(picture, false);
+        picture.Source = bitmap;
+        picture.Visibility = Visibility.Visible;
+        placeholder.Visibility = Visibility.Collapsed;
     }
 
     private void ShowPreviewEmpty(string text)

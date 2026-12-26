@@ -17,11 +17,20 @@ internal static class DetailSectionCardTests
             var styles = XDocument.Load(Path.Combine(shell, "Theme/Styles.xaml"));
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             Assert.Equal("1", styles.Descendants().Single(e => (string?)e.Attribute(x + "Key") == "EgCardBorderThickness").Value);
-            Assert.Contains("content.Left - border.Left - box.Left) < 1", source);
-            Assert.Contains("sheetRight - content.Right - border.Right - 32) < 1", source);
+            Assert.Contains("await LayoutAtClientSizeAsync(shell, width, 900)", source);
+            Assert.Contains("content.Left - border.Left - box.Left - 24) < 1", source);
+            Assert.Contains("sheetRight - content.Right - border.Right - sheet.Padding.Right - 24) < 1", source);
             foreach (var pair in new[] { "bodyPanel, bodyHead", "bodyPanel, row", "infoPanel, infoTable", "episodePanel, head", "episodePanel, strip" })
                 Assert.Contains($"Aligned({pair})", source);
             Assert.Contains("!Aligned(episodePanel, head)", source);
+            Assert.Contains("Get<Grid>(shell, \"TrailBar\").Visibility == Visibility.Collapsed", source);
+            Assert.Contains("rect.Top - origin.Top - DetailHero.StoreHeroInsetTop", source);
+            Assert.Contains("!CoverAligned(Bounds(cover, shell))", source);
+            var related = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Subscriptions.cs"));
+            Assert.Contains("var padding = content!.Padding;", related);
+            Assert.Contains("var innerWidth = panel.ActualWidth - padding.Left - padding.Right;", related);
+            Assert.Contains("Math.Abs(scroller.ViewportWidth - innerWidth) <= 1", related);
+            Assert.Contains("rightmost >= scroller.ViewportWidth - 1", related);
         });
         Test("详情连续缩放逐步等目标宽高、两端等提交帧，保留双向全程和停止后稳定检查", () =>
         {
@@ -32,7 +41,17 @@ internal static class DetailSectionCardTests
             Assert.True(stress >= 0 && stress < suite.IndexOf("LibraryWallResizeAsync, 30,", StringComparison.Ordinal));
             Assert.Contains("round < 2", source);
             Assert.Contains("step <= 64", source);
+            var begin = source.IndexOf("using (BeginProbeResize())", StringComparison.Ordinal);
+            var end = source.IndexOf("ShellSelfCheck.SystemButtons(_window)", StringComparison.Ordinal);
+            Assert.True(begin >= 0 && begin < source.IndexOf("for (var round", StringComparison.Ordinal)
+                && end > source.IndexOf("elapsed.Stop();", StringComparison.Ordinal));
+            Assert.Contains("Interop.Native.WmEnterSizeMove", source);
+            Assert.Contains("Interop.Native.WmExitSizeMove", source);
+            Assert.Contains("Require(buttons.Ok", source);
             Assert.Contains("settle < 12", source);
+            Assert.Contains("view.PageWidth < DetailHero.StoreWideFloor", source);
+            Assert.Contains("view.PageWidth >= DetailHero.StoreWideFloor", source);
+            Assert.Contains("Math.Abs(actual.Left - inset) < 1 && Math.Abs(actual.Right - inset) < 1", source);
             Assert.Contains("changes == settledChanges", source);
             var resize = source.IndexOf("ResizeProbeClient(width, height, discardOldPixels: true);", StringComparison.Ordinal);
             var sync = source.IndexOf("_window.SynchronizeContentLayout();", StringComparison.Ordinal);
@@ -54,7 +73,7 @@ internal static class DetailSectionCardTests
             Assert.Contains("AtTarget() && Environment.TickCount64 - started < 3000", source);
             Assert.Contains("if (step is 0 or 64) await WaitForDiagnosticsFrameAsync();", source);
             Assert.Contains("page.Release();", source);
-            Assert.Contains("measured == 130 && compactSeen && wideSeen", source);
+            Assert.Contains("measured == 130 && narrowSeen && wideSeen", source);
             Assert.Contains("Math.Abs(page.ViewModel.PageWidth - width) < 1", source);
             Assert.Contains("Math.Abs(_root.ActualHeight - height) < 1", source);
         });

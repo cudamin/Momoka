@@ -793,7 +793,7 @@
                         <HyperlinkButton x:Uid="LibraryPage_FnNasFilterCollapse" x:Name="FnNasFilterCollapse" Content="收起" HorizontalAlignment="Right" Click="OnFnNasFilterCloseClicked"
                             Padding="4,2,4,2" VerticalAlignment="Center" />
                     </Grid>
-                    <ProgressBar IsIndeterminate="True"
+                    <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True"
                         Visibility="{x:Bind ViewModel.FnNasFilterLoadingVisibility, Mode=OneWay}" />
                     <ItemsControl x:Name="FnNasFilterRowsList" ItemsSource="{x:Bind ViewModel.FnNasFilterRows, Mode=OneWay}">
                         <ItemsControl.ItemTemplate>
@@ -840,7 +840,7 @@
                         <HyperlinkButton x:Uid="LibraryPage_PlexFilterCollapse" x:Name="PlexFilterCollapse" Content="收起" HorizontalAlignment="Right"
                             Click="OnPlexFilterCloseClicked" Padding="4,2,4,2" />
                     </Grid>
-                    <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.PlexFilterLoadingVisibility, Mode=OneWay}" />
+                    <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.PlexFilterLoadingVisibility, Mode=OneWay}" />
                     <ComboBox x:Uid="LibraryPage_PlexTypePicker" x:Name="PlexTypePicker" Header="媒体类型" HorizontalAlignment="Stretch"
                         ItemContainerStyle="{StaticResource EgSelectionItemStyle}"
                         Visibility="{x:Bind ViewModel.PlexTypeVisibility, Mode=OneWay}"
@@ -864,7 +864,9 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <StackPanel Visibility="{x:Bind ViewModel.PlexFilterErrorVisibility, Mode=OneWay}" Spacing="4">
+                    <StackPanel
+                        local:VisibilityReveal.IsEnabled="True"
+                        Visibility="{x:Bind ViewModel.PlexFilterErrorVisibility, Mode=OneWay}" Spacing="4">
                         <TextBlock Text="{x:Bind ViewModel.PlexFilterError, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
                         <HyperlinkButton x:Uid="LibraryPage_PlexFilterRetry" x:Name="PlexFilterRetry" Content="重试" HorizontalAlignment="Left" Click="OnPlexFilterRetryClicked" />
                     </StackPanel>
@@ -1111,7 +1113,7 @@
 
         <StackPanel x:Name="UpcomingLoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center"
             Spacing="{StaticResource EgSpaceL}" Visibility="{x:Bind ViewModel.UpcomingLoadingVisibility, Mode=OneWay}">
-            <ProgressRing x:Uid="LibraryPage_UpcomingLoadingRing" x:Name="UpcomingLoadingRing" x:FieldModifier="internal" Width="44" Height="44"
+            <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Uid="LibraryPage_UpcomingLoadingRing" x:Name="UpcomingLoadingRing" x:FieldModifier="internal" Width="44" Height="44"
                 IsActive="{x:Bind ViewModel.UpcomingLoading, Mode=OneWay}" IsIndeterminate="True"
                 Foreground="{ThemeResource EgAccentBrush}" AutomationProperties.Name="正在加载电视节目预告" />
             <TextBlock x:Uid="LibraryPage_Localization16" Text="正在加载预告…" Style="{StaticResource EgBodyStyle}"
@@ -1157,7 +1159,7 @@
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="56" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                         <Grid Height="84" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
                                             <FontIcon Glyph="&#xE8E5;" Foreground="{ThemeResource EgTextDimBrush}" />
-                                            <Image Source="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" />
+                                            <Image local:ArtworkArrival.IsEnabled="True" Source="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" />
                                         </Grid>
                                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                             <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" TextTrimming="CharacterEllipsis" />
@@ -1175,6 +1177,7 @@
                     </ListView.ItemTemplate>
                 </ListView>
                 <TextBlock x:Uid="LibraryPage_Localization18" Grid.Row="1" Text="暂无最近搜索" Style="{StaticResource EgBodyStyle}"
+                    local:VisibilityReveal.IsEnabled="True"
                     Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind ViewModel.NoRecentVisibility, Mode=OneWay}" />
             </Grid>
         </Grid>

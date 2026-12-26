@@ -21,11 +21,25 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(view);
         var restoreTheme = ThemeHost.Capture();
         Task? search = null;
+        var preference = HomeMotion.PreferenceEnabled;
         try
         {
+            view.Margin = new Thickness(0, HomePage.ChromeHeight, 0, 0);
+            view.Attach(service, fixture.Launcher);
+            await LayoutAtClientSizeAsync(view, 780, 560);
+            await CheckProgressEntryAsync(view, server, "query");
+            HomeMotion.ApplyPreference(false);
+            await CheckProgressEntryAsync(view, server, "static");
+            HomeMotion.ApplyPreference(preference);
+            // 搜索页嵌入时共用外部输入框。保留这一路的完整主题、宽窄窗口和终止检查。
+            view.Release();
+            _root.Children.Remove(view);
+            view = new MoviePilotVersionsView();
+            _root.Children.Add(view);
             view.Attach(service, fixture.Launcher, sharedInput: true);
+            var previous = server.Stream;
             search = view.SearchAsync("罗小黑战记");
-            await UntilAsync(() => server.Stream is not null && view.ViewModel.SearchProgress.IsActive);
+            await UntilAsync(() => server.Stream is not null && server.Stream != previous && view.ViewModel.SearchProgress.IsActive);
             await LayoutAsync(view);
             var card = Get<MoviePilotSearchProgressView>(view, "SearchProgress");
             var ring = Get<ProgressRing>(card, "SearchRing");
@@ -62,6 +76,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            HomeMotion.ApplyPreference(preference);
             try
             {
                 view.Release();
@@ -74,6 +89,91 @@ internal sealed partial class ShellNavigationProbe
                 _root.Children.Remove(view);
                 app.MoveAndResize(originalBounds);
             }
+        }
+    }
+
+    private async Task CheckProgressEntryAsync(MoviePilotVersionsView view, SearchProgressServer server, string mode)
+    {
+        var progress = Get<MoviePilotSearchProgressView>(view, "SearchProgress");
+        var card = Get<Border>(progress, "ProgressCard");
+        var ring = Get<ProgressRing>(progress, "SearchRing");
+        var bar = Get<ProgressBar>(progress, "SearchBar");
+        var input = Get<AutoSuggestBox>(view, "SearchInput");
+        var query = Descendants(input).OfType<Button>().Single(button => button.Name == "QueryButton");
+        input.Text = "离线示例 " + mode;
+        Require(query.Focus(FocusState.Keyboard), "真实搜索按钮无法获得键盘焦点");
+        await WaitForDiagnosticsFrameAsync();
+        var anchor = Bounds(query, _root);
+        var previous = server.Stream;
+        var animated = HomeMotion.AnimationsEnabled;
+        Invoke(query);
+        var board = VisibilityReveal.CurrentBoard(card);
+        board?.Pause();
+        try
+        {
+            await UntilAsync(() => server.Stream is not null && server.Stream != previous && view.ViewModel.SearchProgress.IsActive);
+            await WaitForDiagnosticsFrameAsync();
+            Require((board is not null) == animated && ring.IsActive && ring.IsIndeterminate, "搜索未按动画偏好显示进度卡");
+            var stillRing = ProgressMotion.GetStillTemplate(ring);
+            var stillBar = ProgressMotion.GetStillTemplate(bar);
+            Require(stillRing is not null && stillBar is not null && bar.IsIndeterminate, "未加载减动效等待样式");
+            bool UsingStill(bool value) => ReferenceEquals(ring.Template, stillRing) == value
+                && ReferenceEquals(bar.Template, stillBar) == value && ring.Template is not null && bar.Template is not null;
+            Require(UsingStill(!animated), "等待控件未响应动画开关");
+            await CaptureAsync("start");
+            if (!animated)
+            {
+                var geometry = (Bounds(ring, _root), Bounds(bar, _root), Bounds(card, _root));
+                await SaveProbeScreenAsync($"mp-progress-{mode}-held-screen.png");
+                foreach (var enabled in new[] { true, false })
+                {
+                    HomeMotion.ApplyPreference(enabled);
+                    await LayoutAsync(view);
+                    Require(UsingStill(!HomeMotion.AnimationsEnabled) && ring.IsActive && bar.IsIndeterminate
+                        && ring.IsIndeterminate && geometry == (Bounds(ring, _root), Bounds(bar, _root), Bounds(card, _root))
+                        && Bounds(query, _root) == anchor && query.FocusState == FocusState.Keyboard,
+                        "等待中开关动画改变了进度、布局或焦点");
+                }
+            }
+            server.Stream!.Send("{\"type\":\"progress\",\"value\":54,\"text\":\"已完成 9 / 15 个搜索来源\"}");
+            await UntilAsync(() => view.ViewModel.SearchProgress.Value == 54 && ring.Value == 54);
+            Require(UsingStill(false) && !ring.IsIndeterminate && !bar.IsIndeterminate && bar.Value == 54,
+                "真实百分比到达后未恢复原生进度模板");
+            Require(ReferenceEquals(board, VisibilityReveal.CurrentBoard(card)), "进度更新重启了入场");
+            if (board is not null)
+            {
+                board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(60));
+                await WaitForDiagnosticsFrameAsync();
+                await WaitForDiagnosticsFrameAsync();
+                await CaptureAsync("middle");
+                HomeMotion.ApplyPreference(false);
+            }
+            Require(VisibilityReveal.CurrentBoard(card) is null, "关动画未释放进度卡时钟");
+            await CaptureAsync("end");
+            server.Stream.Send("{\"type\":\"done\",\"value\":100,\"text\":\"搜索完成\",\"items\":[],\"total_items\":0}");
+            server.Stream.Complete();
+            await UntilAsync(() => !view.ViewModel.SearchProgress.IsActive && !view.ViewModel.Busy && view.ViewModel.ShowEmptyNotice);
+            await LayoutAsync(view);
+            Require(!ring.IsActive && card.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(card) is null,
+                "搜索完成后没有释放进度反馈");
+        }
+        finally { VisibilityReveal.CurrentBoard(card)?.Resume(); }
+
+        async Task CaptureAsync(string phase)
+        {
+            var y = (card.RenderTransform as TranslateTransform)?.Y ?? 0;
+            var opacity = card.Opacity;
+            var correct = (animated, phase) switch
+            {
+                (true, "start") => Math.Abs(opacity - .66) < .01 && Math.Abs(y - 8) < .01,
+                (true, "middle") => opacity is > .66 and < 1 && y is > 0 and < 8,
+                _ => opacity == 1 && y == 0
+            };
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-progress-motion.txt"),
+                $"{mode} {phase} y={y:F3} opacity={opacity:F4} value={ring.Value} focus={query.FocusState}\n");
+            Require(correct && card.ActualWidth > 0 && card.ActualHeight > 0 && card.Visibility == Visibility.Visible
+                && query.FocusState == FocusState.Keyboard && Bounds(query, _root) == anchor, "进度卡跳帧或改变了输入焦点和按钮位置");
+            await SaveProbeScreenAsync($"mp-progress-{mode}-{phase}-screen.png");
         }
     }
 

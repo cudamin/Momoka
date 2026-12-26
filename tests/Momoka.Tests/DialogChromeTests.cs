@@ -387,6 +387,24 @@ internal static class DialogChromeTests
             Assert.True(expected.Order().SequenceEqual(roles.Order()), "七个字段锁、列表锁、加入日期、编辑和移除按钮均须覆盖");
         });
 
+        Test("元数据仅在用户操作字段或列表锁时回弹，最后一条移除后显示空态", () =>
+        {
+            var folder = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var editor = XDocument.Load(Path.Combine(folder, "EmbyMetadataDialog.xaml"));
+            var locks = editor.Descendants().Where(e => e.Name.LocalName == "ToggleButton").ToArray();
+            Assert.Equal(7, locks.Length);
+            Assert.Equal(4, editor.Descendants().Count(e => e.Name.LocalName == "MetadataListEditor"));
+            var lists = XDocument.Load(Path.Combine(folder, "MetadataListEditor.xaml"));
+            var empty = lists.Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == "EmptyText");
+            Assert.Equal("True", empty.Attribute(XName.Get("VisibilityReveal.IsEnabled", "using:Momoka.Shell.Views"))?.Value);
+            foreach (var (file, button) in new[] { ("EmbyMetadataDialog", "toggle"), ("MetadataListEditor", "LockToggle") })
+            {
+                var code = File.ReadAllText(Path.Combine(folder, file + ".xaml.cs"));
+                Assert.Contains(button + ".Click += GlyphPulse.OnIconClick;", code);
+                Assert.False(code.Contains("GlyphPulse.Play(", StringComparison.Ordinal));
+            }
+        });
+
         Test("媒体库弹窗：编辑子浮层使用共同正文面色与圆角", () =>
         {
             var style = Styles().Single(element => element.Attribute(Xaml + "Key")?.Value == "EgLibraryFlyoutSurfaceStyle");

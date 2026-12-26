@@ -14,6 +14,7 @@ internal static class Program
 {
     private static int Main()
     {
+        RegisterMusicTransitions();
         Test("仅可见当前视频海报准备，音乐缺图与过期身份走普通导航", () =>
         {
             foreach (var state in new[] { "music", "missing", "stale", "hidden", "outside" })
@@ -1314,6 +1315,189 @@ internal static class Program
             if (Fail) throw new IOException("fixture sink unavailable");
             Entries.Add(entry);
         }
+    }
+
+    private static void RegisterMusicTransitions()
+    {
+        Test("连续切歌后上一首的到图超时不能清掉当前封面", () =>
+        {
+            using var fixture = new Fixture();
+            var current = fixture.Target.ConnectedPoster;
+            var former = new Image();
+            var key = "b";
+            using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => key);
+            fade.TrackChanged("a", key);
+            var oldTimeout = DispatcherTimer.Created.Last().CapturePostedTick();
+            current.Source = null;
+            fade.TrackChanged(key, "c");
+            key = "c";
+            oldTimeout();
+            Assert.Equal(Visibility.Visible, former.Visibility);
+            Assert.Equal(0, current.CoveredArrivals);
+            current.Source = new BitmapSource();
+            var board = fade.CurrentBoard!;
+            Assert.Equal(1, current.CoveredArrivals);
+            Assert.Equal(1, board.BeginCalls);
+            oldTimeout();
+            Assert.True(ReferenceEquals(board, fade.CurrentBoard));
+            board.Complete();
+            Assert.Null(former.Source);
+            Assert.Equal(Visibility.Collapsed, former.Visibility);
+        });
+        Test("没有旧封面或切歌等待超时，独立到图仍保留入场", () =>
+        {
+            using var fixture = new Fixture();
+            var current = fixture.Target.ConnectedPoster;
+            var former = new Image();
+            using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => "b");
+            fade.TrackChanged(null, "a");
+            current.Source = new BitmapSource();
+            Assert.Null(fade.CurrentBoard);
+            fade.TrackChanged("a", "b");
+            current.Source = null;
+            DispatcherTimer.Created.Last().Fire();
+            current.Source = new BitmapSource();
+            Assert.Equal(0, current.CoveredArrivals);
+            Assert.Null(former.Source);
+            Assert.Null(fade.CurrentBoard);
+        });
+        Test("氛围图缺失后旧封面立刻释放", () =>
+        {
+            using var fixture = new Fixture();
+            var current = fixture.Target.ConnectedPoster;
+            var former = new Image();
+            var card = new CardItem { ImagePending = true };
+            current.ArtworkItem = card;
+            using var fade = new MusicArtworkCrossfade(current, former, fixture.Target, () => card.Item.IdentityKey, ambient: true);
+            fade.TrackChanged("a", card.Item.IdentityKey);
+            fade.WatchAmbientArrival(card);
+            current.Source = null;
+            Assert.Equal(Visibility.Visible, former.Visibility);
+            card.FinishLoading();
+            Assert.Null(former.Source);
+            Assert.Null(fade.CurrentBoard);
+        });
+        foreach (var outcome in new[] { "成功", "拒绝", "异常", "同步完成", "布局重入" })
+            Test("音乐封面启动时的重入/" + outcome, () =>
+            {
+                using var fixture = new Fixture();
+                var transition = new MusicArtworkTransition();
+                var target = fixture.Target;
+                void Prepare() => Assert.True(transition.Prepare(fixture.Source, fixture.Source.ConnectedPoster,
+                    target, target.ConnectedPoster, "a", () => "a"));
+                try
+                {
+                    Prepare();
+                    var first = ConnectedAnimationService.Created.Last();
+                    first.Starts = outcome != "拒绝";
+                    first.ThrowOnStart = outcome == "异常";
+                    first.Starting = () =>
+                    {
+                        first.Starting = null;
+                        if (outcome == "同步完成") first.Complete();
+                        else if (outcome == "布局重入") target.Layout();
+                        else Prepare();
+                    };
+                    transition.Start();
+                    Assert.Equal(1, first.StartCalls);
+                    Assert.Equal(outcome == "布局重入", transition.IsRunning);
+                    if (outcome == "同步完成") Assert.Equal(0, first.CancelCalls);
+                    else
+                    {
+                        transition.Start();
+                        var current = ConnectedAnimationService.Created.Last();
+                        Assert.Equal(1, current.StartCalls);
+                        Assert.Equal(0, current.CancelCalls);
+                        Assert.True(transition.IsRunning);
+                        current.Complete();
+                    }
+                    Assert.False(transition.IsRunning || target.HasLayoutHandlers || target.HasUnloadedHandlers);
+                    Assert.Equal(0, target.ConnectedPoster.Observers);
+                    Assert.Null(HomeMotion.Handlers);
+                }
+                finally { transition.Cancel(); }
+            });
+        Test("音乐封面等待时无法观察系统动画就回退，目标不留监听", () =>
+        {
+            using var fixture = new Fixture();
+            var transition = new MusicArtworkTransition();
+            var target = fixture.Target;
+            target.ConnectedPoster.Source = null;
+            Assert.True(transition.Prepare(fixture.Source, fixture.Source.ConnectedPoster,
+                target, target.ConnectedPoster, "a", () => "a"));
+            UISettings.AddFailure = UISettings.EventFailure.After;
+            transition.Start();
+            Assert.Equal(1, ConnectedAnimationService.Created.Last().CancelCalls);
+            Assert.False(target.HasLayoutHandlers || target.HasUnloadedHandlers);
+            Assert.Equal(0, target.ConnectedPoster.Observers);
+            Assert.Null(HomeMotion.Handlers);
+            Assert.True(UISettings.Created.All(settings => settings.Handlers is null));
+        });
+        foreach (var scenario in new[] { "应用开关", "系统开关", "离树", "超时", "慢图", "重复启动", "改曲", "启动时关动画", "迟到超时", "完成超时" })
+            Test("音乐封面等待与交接/" + scenario, () =>
+            {
+                using var fixture = new Fixture();
+                var transition = new MusicArtworkTransition();
+                var target = fixture.Target;
+                var image = target.ConnectedPoster;
+                var track = "track-a";
+                image.Source = null;
+                ConnectedAnimation Prepare()
+                {
+                    Assert.True(transition.Prepare(fixture.Source, fixture.Source.ConnectedPoster, target, image, track, () => track));
+                    transition.Start();
+                    return ConnectedAnimationService.Created.Last();
+                }
+                try
+                {
+                    var animation = Prepare();
+                    var timer = DispatcherTimer.Created.Last();
+                    Assert.True(timer.IsRunning && timer.Interval.TotalMilliseconds == 900 && image.Observers == 1);
+                    Assert.False(transition.IsRunning);
+                    switch (scenario)
+                    {
+                        case "应用开关": HomeMotion.Change(false); HomeMotion.Change(true); break;
+                        case "系统开关": UISettings.Change(false); UISettings.Change(true); break;
+                        case "离树": target.Unload(); break;
+                        case "超时": timer.Fire(); break;
+                        case "改曲": track = "track-b"; break;
+                        case "重复启动": transition.Start(); break;
+                        case "启动时关动画": animation.Starting = () => HomeMotion.Change(false); break;
+                        case "迟到超时":
+                            var late = timer.CapturePostedTick();
+                            animation = Prepare();
+                            timer = DispatcherTimer.Created.Last();
+                            late();
+                            break;
+                    }
+                    var lateArrival = timer.CapturePostedTick();
+                    image.Source = new BitmapSource();
+                    target.Layout();
+                    if (scenario is "慢图" or "重复启动" or "迟到超时" or "完成超时")
+                    {
+                        Assert.False(timer.IsRunning || target.HasLayoutHandlers);
+                        Assert.Equal(0, image.Observers);
+                        lateArrival();
+                        timer = DispatcherTimer.Created.Last();
+                        Assert.True(transition.IsRunning && timer.IsRunning && timer.Interval.TotalMilliseconds == 1200);
+                        Assert.Equal(1, animation.StartCalls);
+                        if (scenario == "完成超时") timer.Fire();
+                        else animation.Complete();
+                        Assert.Equal(scenario == "完成超时" ? 1 : 0, animation.CancelCalls);
+                    }
+                    else
+                    {
+                        Assert.Equal(scenario == "启动时关动画" ? 1 : 0, animation.StartCalls);
+                        Assert.Equal(1, animation.CancelCalls);
+                    }
+                    Assert.False(transition.IsRunning || timer.IsRunning || target.HasUnloadedHandlers || target.HasLayoutHandlers);
+                    Assert.Equal(0, image.Observers);
+                    Assert.Null(animation.Handlers);
+                    Assert.Null(HomeMotion.Handlers);
+                    Assert.True(UISettings.Created.All(settings => settings.Handlers is null));
+                }
+                finally { transition.Cancel(); }
+            });
     }
 
     private static void RegisterReentrantTransitions()

@@ -15,6 +15,14 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
+    private void CollapseFilterOverlay()
+    {
+        // 复位时钟会撤销退场回调。缓存页离树前也要同步收起整层，避免返回时遮罩重新拦住海报墙。
+        _filterScrimMotion?.Collapse();
+        _filterMotion?.Collapse();
+        FilterOverlay.Visibility = Visibility.Collapsed;
+    }
+
     internal void CloseSettings() => CloseSettings(animated: true);
 
     /// <summary>探针与页面释放用：不播淡出，立即收起。理由同 <see cref="CloseFilterImmediately"/>。</summary>
@@ -51,6 +59,7 @@ public sealed partial class LibraryPage
             NavigationCacheMode = NavigationCacheMode.Disabled;
         _timing = null;
         _released = true;
+        _gridResize.Stop();
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         ResetWallReveal();
         if (_moviePilot is { } moviePilot) moviePilot.AvailabilityChanged -= OnMoviePilotAvailabilityChanged;
@@ -90,9 +99,7 @@ public sealed partial class LibraryPage
         _restoringAnchor = false;
         ViewModel.ReleaseSearchPosters();
         _filterPane?.Dismiss();
-        // 离开这一页不播淡出：把两层的值复位，回来时看到的仍是原来那一档。
-        _filterScrimMotion?.Collapse();
-        _filterMotion?.Collapse();
+        CollapseFilterOverlay();
         CloseSettings(animated: false);
         StopSourcePin();
         _moviePilotPanel?.Release();

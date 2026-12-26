@@ -65,7 +65,6 @@ internal sealed partial class ShellNavigationProbe
                 !moviePilot.PosterReply.Task.IsCompleted,
                 "首屏安排没有独立于分集统计和封面发布");
             moviePilot.StatisticsReply.TrySetResult(true);
-            moviePilot.PosterReply.TrySetResult(true);
             await UntilAsync(() => !page.ViewModel.Busy && !notice.IsOpen);
             await LayoutAsync(page);
             var firstDay = CalendarDay(grid, first);
@@ -77,7 +76,9 @@ internal sealed partial class ShellNavigationProbe
                 "月份标题没有显示或未标为一级标题");
             var seriesCard = CalendarCards(crowdedDay).Single(card =>
                 Get<TextBlock>(card, "EventTitle").Text == "01 · 匿名剧集");
-            await UntilAsync(() => Get<Image>(seriesCard, "PosterImage").Source is not null);
+            var posterImage = Get<Image>(seriesCard, "PosterImage");
+            await CheckDelayedArtworkAsync(posterImage, () => moviePilot.PosterReply.TrySetResult(true), page, "calendar-disabled");
+            Require(posterImage.Opacity == 1 && posterImage.Source is not null, "日历异步剧照未完整落定");
             var peerName = FrameworkElementAutomationPeer.CreatePeerForElement(seriesCard)?.GetName();
             Require(peerName?.Contains("匿名剧集", StringComparison.Ordinal) == true,
                 "日历卡片没有实际读屏名称");
@@ -187,13 +188,13 @@ internal sealed partial class ShellNavigationProbe
                 + $"角色强调字={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)}；"
                 + $"日期底框={((markerFrame?.Background is null) ? "无" : "有")}；圆角={markerFrame?.CornerRadius}\n");
 
-            // 同一页面从宽到最小客户区再恢复，侧栏保持打开，观察真实控件的布局而不是窗口宽度常量。
+            // 并排侧栏下卡片最窄。低于 641 DIP 后侧栏叠在页面上，月份网格反而重新变宽。
             var next = Get<Button>(page, "NextMonth");
             var sources = Get<Segmented>(page, "CalendarSources");
             var filters = Get<Segmented>(page, "MediaType");
             var seriesOption = Get<SegmentedItem>(page, "SeriesMedia");
             var aniBtOption = Get<SegmentedItem>(page, "AniBtCalendarSource");
-            foreach (var width in new[] { 1240, 760, 600, 1240 })
+            foreach (var width in new[] { 1240, 760, 700, 600, 1240 })
             {
                 await LayoutAtClientSizeAsync(page, width, width == 600 ? 560 : 760);
                 RequireCalendarGrid(grid, scroll, first);
@@ -206,7 +207,8 @@ internal sealed partial class ShellNavigationProbe
                 var compact = seriesCard.ActualWidth < MoviePilotCalendarLayout.TextOnlyCardWidth;
                 var expectedVisibility = compact ? Visibility.Collapsed : Visibility.Visible;
                 var posterVisibility = Get<Border>(seriesCard, "PosterFrame").Visibility;
-                Require((width != 600 || compact) && posterVisibility == expectedVisibility && library.Visibility == expectedVisibility
+                Require((width == 700 ? compact : width == 760 || !compact)
+                    && posterVisibility == expectedVisibility && library.Visibility == expectedVisibility
                     && AutomationProperties.GetName(seriesCard).Contains("1/1", StringComparison.Ordinal),
                     $"{width} DIP 窗口，卡宽 {seriesCard.ActualWidth:0.0}，海报 {posterVisibility}，入库 {library.Visibility}：极窄布局或完整可访问名称错误");
                 if (width != 1240) await SaveProbeScreenAsync($"calendar-{width}-screen.png");
@@ -251,8 +253,32 @@ internal sealed partial class ShellNavigationProbe
                 "切换 AniBT 后未展示真实来源的匿名数据");
             await SaveProbeScreenAsync("calendar-anibt-screen.png");
             var mpOption = Get<SegmentedItem>(page, "MoviePilotCalendarSource");
-            SelectCalendarOption(sources, mpOption);
-            await UntilAsync(() => ReferenceEquals(sources.SelectedItem, mpOption) && !page.ViewModel.Busy && CalendarCards(grid).Count() == 6);
+            HomeMotion.ApplyPreference(true);
+            foreach (var mode in new[] { "still", "interrupt", "moving" })
+            {
+                if (mode != "still")
+                {
+                    SelectCalendarOption(sources, aniBtOption);
+                    await UntilAsync(() => ReferenceEquals(sources.SelectedItem, aniBtOption) && !page.ViewModel.Busy && CalendarCards(grid).Count() == 1);
+                }
+                var reads = moviePilot.PosterReads;
+                var reply = moviePilot.HoldPosters();
+                SelectCalendarOption(sources, mpOption);
+                await UntilAsync(() => ReferenceEquals(sources.SelectedItem, mpOption) && !page.ViewModel.Busy
+                    && CalendarCards(grid).Count() == 6 && moviePilot.PosterReads > reads && HomeMotion.CurrentBoard(grid) is null);
+                await ScrollProbeAsync(scroll, 0);
+                await LayoutAsync(page);
+                await Task.Delay((int)HoverScrollGate.ScrollSnapWindowMs + 40);
+                var target = CalendarCards(CalendarDay(grid, crowdedDate)).Single(card =>
+                    Get<TextBlock>(card, "EventTitle").Text == "01 · 匿名剧集");
+                var image = Get<Image>(target, "PosterImage");
+                if (mode == "still")
+                    await CheckDelayedArtworkAsync(image, () => reply.TrySetResult(true), page, "calendar-still");
+                else
+                    await CheckCalendarScrollAsync(image, scroll, reply, mode == "interrupt");
+                Require(moviePilot.PosterReads == reads + 1, "同一地址的日历图片没有合并请求");
+            }
+            HomeMotion.ApplyPreference(false);
 
             // 跨两个月查旧结果不能回填。旧响应在新空月布局完成之后才送回，故意不遵从取消。
             InvokeCalendarButton(next);
@@ -306,6 +332,75 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             HomeMotion.ApplyPreference(originalAnimations);
         }
+    }
+
+    private async Task CheckCalendarScrollAsync(Image image, ScrollViewer scroll, TaskCompletionSource<bool> reply, bool interrupt)
+    {
+        var slot = (FrameworkElement)VisualTreeHelper.GetParent(image);
+        var before = Bounds(slot, scroll);
+        var provider = FrameworkElementAutomationPeer.CreatePeerForElement(scroll)?.GetPattern(PatternInterface.Scroll) as IScrollProvider;
+        Require(provider is { VerticallyScrollable: true } && scroll.ScrollableHeight > 24 && scroll.VerticalOffset < 1
+            && image.IsLoaded && image.Source is null && before.Top > 24 && before.Bottom <= scroll.ViewportHeight,
+            $"日历海报尚未处于可滚动的初始位置，offset={scroll.VerticalOffset} extent={scroll.ScrollableHeight} bounds={before}");
+
+        var enabled = HomeMotion.AnimationsEnabled;
+        var name = interrupt ? "interrupt" : "moving";
+        var lastScroll = -1L;
+        var arrival = -1L;
+        var sawBoard = false;
+        void HoldFrame(object? sender, object args)
+        {
+            if (ArtworkArrival.CurrentBoard(image) is not { } board) return;
+            sawBoard = true;
+            board.Pause();
+        }
+        void Scrolled(object? sender, ScrollViewerViewChangedEventArgs args)
+        {
+            if (scroll.VerticalOffset < 1 || (!interrupt && arrival >= 0)) return;
+            lastScroll = Environment.TickCount64;
+            if (!interrupt) reply.TrySetResult(true);
+        }
+        var token = image.RegisterPropertyChangedCallback(Image.SourceProperty, (_, _) => arrival = Environment.TickCount64);
+        scroll.ViewChanged += Scrolled;
+        CompositionTarget.Rendering += HoldFrame;
+        try
+        {
+            if (interrupt)
+            {
+                reply.TrySetResult(true);
+                await UntilAsync(() => image.Source is not null);
+                if (enabled)
+                {
+                    var board = ArtworkArrival.CurrentBoard(image) ?? throw new InvalidOperationException("日历图片没有开始淡入");
+                    board.Pause();
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ImageArrivalFade.DurationMs * .3));
+                    await WaitForDiagnosticsFrameAsync();
+                    Require(image.Opacity is > .1 and < .99, $"日历滚动前没有中间帧 {image.Opacity}");
+                    await SaveProbeScreenAsync("calendar-interrupt-before-screen.png");
+                }
+            }
+            provider!.SetScrollPercent(ScrollPatternIdentifiers.NoScroll, 100 * 20 / scroll.ScrollableHeight);
+            await UntilAsync(() => lastScroll >= 0 && image.Source is not null && Math.Abs(scroll.VerticalOffset - 20) <= 1);
+            await WaitForDiagnosticsFrameAsync();
+            var after = Bounds(slot, scroll);
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "calendar-artwork-motion.txt"),
+                $"{name} enabled={enabled} sawBoard={sawBoard} opacity={image.Opacity:F4} offset={scroll.VerticalOffset:F2} "
+                + $"arrivalAfterScrollMs={arrival - lastScroll} before={before} after={after}{Environment.NewLine}");
+            Require(arrival >= 0 && (interrupt ? arrival <= lastScroll : arrival >= lastScroll
+                && arrival - lastScroll <= HoverScrollGate.ScrollSnapWindowMs && !sawBoard), "海报到达和日历滚动顺序不符或出现额外淡入");
+            Require(ArtworkArrival.CurrentBoard(image) is null && image.Opacity == 1
+                && Math.Abs(before.Top - after.Top - scroll.VerticalOffset) <= 1 && before.Height == after.Height,
+                "滚动后日历海报未立即落定或改变了布局");
+            await SaveProbeScreenAsync($"calendar-{name}-after-screen.png");
+        }
+        finally
+        {
+            image.UnregisterPropertyChangedCallback(Image.SourceProperty, token);
+            scroll.ViewChanged -= Scrolled;
+            CompositionTarget.Rendering -= HoldFrame;
+            ArtworkArrival.CurrentBoard(image)?.Resume();
+        }
+        await ScrollProbeAsync(scroll, 0);
     }
 
     private static void InvokeCalendarButton(Button button)
@@ -372,7 +467,8 @@ internal sealed partial class ShellNavigationProbe
         internal TaskCompletionSource<bool> InitialReply { get; } = Pending<bool>();
         internal TaskCompletionSource<bool> StatisticsRead { get; } = Pending<bool>();
         internal TaskCompletionSource<bool> StatisticsReply { get; } = Pending<bool>();
-        internal TaskCompletionSource<bool> PosterReply { get; } = Pending<bool>();
+        internal TaskCompletionSource<bool> PosterReply { get; private set; } = Pending<bool>();
+        internal TaskCompletionSource<bool> HoldPosters() => PosterReply = Pending<bool>();
         internal TaskCompletionSource<bool> StaleRead { get; } = Pending<bool>();
         internal TaskCompletionSource<bool> StaleReply { get; } = Pending<bool>();
         internal TaskCompletionSource<bool> StaleReturned { get; } = Pending<bool>();

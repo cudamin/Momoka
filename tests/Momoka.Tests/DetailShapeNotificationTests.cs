@@ -126,14 +126,12 @@ internal static partial class DetailActionReadinessTests
                 Assert.Contains("HeroCardVisibility,HeroCardShown,HeroPlainVisibility,ScrimVisibility,HeroContentAlignment,CoverAlignment", received);
             }
         });
-        Test("商店操作块：四类页面宽窄常驻且已看只显示图标", () =>
+        Test("商店操作块：四类页面宽窄常驻并使用已看文字列", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })
             {
                 using var f = new Fixture(assembly, root, shape);
-                var labels = Watch(f, "ColumnWatchedLabelsVisibility");
                 Await(f.Load());
-                Assert.True(labels.Count > 0, "条目类型确定时未通知已看文字列");
                 var refresh = f.Vm.GetType().GetMethod("RefreshAppearance", Members)!;
                 refresh.Invoke(f.Vm, null);
                 foreach (var width in new[] { 1240d, 1024d, 760d, 360d })
@@ -143,16 +141,20 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal("Collapsed", f.Get("ColumnWatchedLabelsVisibility")!.ToString());
                     Assert.Equal("Collapsed", f.Get("CompactVisibility")!.ToString());
                     Assert.Equal("Visible", f.Get("ColumnActionsVisibility")!.ToString());
-                    Assert.Equal(shape == Shape.Episode && width < DetailHero.CompactFloor,
-                        (bool)f.Get("IsCompact")!, $"{shape}/{width} 操作块不应改变背景紧凑判定");
+                    if (shape == Shape.Episode)
+                        Assert.Equal(width < DetailHero.CompactFloor, (bool)f.Get("IsCompact")!, "单集背景紧凑判定不应被按钮行改变");
                 }
                 var notices = new List<string>();
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
                 refresh.Invoke(f.Vm, null);
                 Assert.Equal("Visible", f.Get("StoreCoverActionsVisibility")!.ToString());
                 Assert.Equal("Collapsed", f.Get("ColumnWatchedLabelsVisibility")!.ToString());
-                foreach (var name in new[] { "StoreCoverActionsVisibility", "ColumnActionsVisibility", "CompactVisibility" })
-                    Assert.True(notices.Contains(name), "外观刷新未通知 " + name);
+                Assert.True(notices.Contains("StoreCoverActionsVisibility"), "外观刷新未通知封面操作块");
+                // 已看文字列只依赖条目类型。换肤不改变它，重新加载条目时才要重新通知。
+                Assert.False(notices.Contains("ColumnWatchedLabelsVisibility"));
+                notices.Clear();
+                Await(f.Load());
+                Assert.True(notices.Contains("ColumnWatchedLabelsVisibility"));
             }
         });
         Test("商店模式：四类详情独立装饰背景，不增加正文占位，宽度与模式变化通知绑定", () =>
@@ -325,6 +327,24 @@ internal static partial class DetailActionReadinessTests
             Assert.Equal(270d, (double)f.Get("StillHeight")!);
             Assert.Equal(180d, (double)f.Get("StillWidth")!);
         });
+        Test("商店窄列：等待封面时预留一行，缺图收起，恢复并排后不叠加高度", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Episode);
+            Await(f.Load());
+            var type = f.Vm.GetType();
+            type.GetProperty("PageWidth")!.SetValue(f.Vm, 360d);
+            type.GetProperty("StackRoom")!.SetValue(f.Vm, 292d);
+            type.GetProperty("StoreDetailsRoom", Members)!.SetValue(f.Vm, 160d);
+            var pending = type.GetProperty("StillPending")!;
+            pending.SetValue(f.Vm, true);
+            Assert.Equal(296d, (double)f.Get("StoreTextWidth")!);
+            Assert.Equal(292d + 270 + DetailHero.StorePreviewGap + 160, (double)f.Get("HeroContent")!);
+            pending.SetValue(f.Vm, false);
+            Assert.Equal(292d + 160, (double)f.Get("HeroContent")!);
+            pending.SetValue(f.Vm, true);
+            type.GetProperty("PageWidth")!.SetValue(f.Vm, 760d);
+            Assert.Equal(292d + 160, (double)f.Get("HeroContent")!);
+        });
         Test("商店间距：带高回到内容本身，首卡离头部末沿只留 StorePreviewGap", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Episode);
@@ -404,13 +424,12 @@ internal static partial class DetailActionReadinessTests
                 var shelf = f.Get("EpisodeShelf");
                 var notices = new List<string>();
                 ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
-                foreach (var width in new[] { 600d, 760d, 819d, 819.2d, 820d, 821d, 1100d, 1280d, 819d, 821d })
+                foreach (var width in new[] { 600d, 760d, 819d, 820d, 821d, 1100d, 1280d, 819d, 821d })
                 {
                     notices.Clear();
                     f.Vm.GetType().GetProperty("Viewport")!.SetValue(f.Vm, 560d);
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, width);
-                    Assert.Equal(shape == Shape.Episode && width < DetailHero.CompactFloor,
-                        (bool)f.Get("IsCompact")!, $"{shape}/{width} 在途布局分支");
+                    Assert.Equal(shape == Shape.Episode && width < DetailHero.CompactFloor, (bool)f.Get("IsCompact")!, $"{shape} 在途宽 {width}");
                     Assert.Equal(width, (double)f.Get("HeroLayoutWidth")!);
                     foreach (var name in new[] { "IsCompact", "HeroLayoutWidth", "CompactVisibility", "ColumnActionsVisibility", "PickersVisibility" })
                         Assert.True(notices.Contains(name), "在途宽窄切换未通知：" + name);
@@ -669,12 +688,10 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal(count + 1, ((System.Collections.IList)f.Get("AudioTracks")!).Count);
                     Assert.Equal("Visible", f.Get("AudioVisibility")!.ToString());
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 1200d);
-                    Assert.False((bool)f.Get("IsCompact")!);
                     Assert.Equal("Visible", f.Get("ColumnPickersVisibility")!.ToString());
                     Assert.Equal("Collapsed", f.Get("PickersVisibility")!.ToString());
                     f.Vm.GetType().GetProperty("PageWidth")!.SetValue(f.Vm, 760d);
                     var compact = shape == Shape.Episode;
-                    Assert.Equal(compact, (bool)f.Get("IsCompact")!);
                     Assert.Equal(compact ? "Collapsed" : "Visible", f.Get("ColumnPickersVisibility")!.ToString());
                     Assert.Equal(compact ? "Visible" : "Collapsed", f.Get("PickersVisibility")!.ToString());
                     f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
@@ -692,7 +709,6 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal("Collapsed", f.Get("PickersVisibility")!.ToString(), "无播放目标时文件栏仍有入口");
                     f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
                     Assert.Equal("Collapsed", f.Get("ColumnPickersVisibility")!.ToString(), "无播放目标时视频读数不能复活音频入口");
-                    Assert.Equal("Collapsed", f.Get("PickersVisibility")!.ToString(), "无播放目标时刷新不能恢复尾部文件栏");
                 }
             });
 

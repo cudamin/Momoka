@@ -111,19 +111,19 @@ namespace Momoka.Tests
                 page.ContractClickTab("detail");
                 Assert.Equal(0, HomeMotion.Reveals.Count, "点已选中的标签也播了换标签淡入");
 
-                foreach (var tab in new[] { "subscriptions", "popular", "detail" })
+                foreach (var tab in new[] { "subscriptions", "popular", "history", "detail" })
                 {
                     page.ContractClickTab(tab);
                     Assert.Equal((page.ContractPanel(tab), 0, 150, 6d), HomeMotion.Reveals.LastOrDefault(),
                         "换到 " + tab + " 没有淡入新露面的那一块");
                 }
-                Assert.Equal(3, HomeMotion.Reveals.Count, "一次换标签只淡入一次");
+                Assert.Equal(4, HomeMotion.Reveals.Count, "一次换标签只淡入一次");
 
                 page.ContractClickTab("subscriptions");
                 var restored = new MoviePilotSubscriptionsPage();
                 restored.Attach(request);
                 Assert.Equal(SubscriptionLibraryTab.Subscriptions, restored.ContractTab);
-                Assert.Equal(4, HomeMotion.Reveals.Count, "返回订阅库恢复标签时又播了换标签淡入");
+                Assert.Equal(5, HomeMotion.Reveals.Count, "返回订阅库恢复标签时又播了换标签淡入");
             });
             Test("订阅库接线：电视剧入口的热门跟着电视剧", () =>
             {

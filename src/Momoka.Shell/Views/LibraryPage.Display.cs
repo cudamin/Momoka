@@ -32,6 +32,8 @@ public sealed partial class LibraryPage
             && XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject current
             && Within(current, CardWall))
             LibrarySettingsButton.Focus(FocusState.Keyboard);
+        // 即使焦点在面板内，ItemsView 也会在切模板时把焦点逐行传给即将回收的容器。
+        // 只在同步换模板期间拦住这次移交。面板关闭、用户主动移焦和稍后的锚点恢复均不受影响。
         _revealViewSwitch = true;
         try { LibraryViewFocus.Apply(CardWall, SettingsOverlay.Visibility == Visibility.Visible, apply); }
         finally { _revealViewSwitch = false; }
@@ -45,16 +47,13 @@ public sealed partial class LibraryPage
         _restoringAnchor = false;
         var version = _switchVersion = ++_anchorVersion;
         var navigation = _navigation;
-        var frame = 0;
-        var requested = -1;
-        var settled = 0;
-        double lastOffset = double.NaN;
+        var position = new ViewSwitchAnchor();
         ItemContainer? restored = null;
         _switchRendering = (_, _) =>
         {
             if (_switchRendering is null || _switchVersion != version) return;
             if (!AnchorContinuationCurrent(version, navigation, query) || _scroll is not { } scroll
-                || scroll.State == ScrollingInteractionState.Interaction || ++frame > 24
+                || scroll.State == ScrollingInteractionState.Interaction || !position.NextFrame()
                 || restored is not null && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), restored))
             {
                 StopViewSwitch();
@@ -66,10 +65,8 @@ public sealed partial class LibraryPage
                 StopViewSwitch();
                 return;
             }
-            if (index != requested || settled == 0 && frame is 8 or 16)
+            if (position.ShouldBringIntoView(index))
             {
-                requested = index;
-                settled = 0;
                 BringItemIntoView(index);
                 return;
             }
@@ -77,29 +74,23 @@ public sealed partial class LibraryPage
                 || repeater.TryGetElement(index) is not ItemContainer { IsLoaded: true, ActualHeight: > 0 } item
                 || repeater.GetElementIndex(item) != index)
             {
-                settled = 0;
+                position.Invalidate();
                 return;
             }
             var y = item.TransformToVisual(scroll).TransformPoint(new()).Y;
-            // 键盘焦点框可能在首行上方留出空隙。按实际首项核对，末屏和网格同一行允许就近落定。
-            if (y < -1 || y >= scroll.ViewportHeight || !CardWall.TryGetItemIndex(0, 0, out var first)
-                || first != index && y > 1 && scroll.VerticalOffset < scroll.ScrollableHeight - 1)
+            if (y < -1 || y >= scroll.ViewportHeight || !CardWall.TryGetItemIndex(0, 0, out var first))
             {
-                settled = 0;
+                position.Invalidate();
                 return;
             }
-            // 模板刚换完的第一个空闲帧仍可能使用旧的虚拟化范围。交焦也会自动请求滚动，
-            // 面板同步收起时尤其容易在下一轮布局把首行带走。
-            settled = Math.Abs(lastOffset - scroll.VerticalOffset) < 1 ? settled + 1 : 1;
-            lastOffset = scroll.VerticalOffset;
-            if (settled < 2) return;
+            if (!position.Settled(first, y, scroll.VerticalOffset, scroll.ScrollableHeight)) return;
             if (SettingsOverlay.Visibility == Visibility.Collapsed && _settingsFocus is not null
                 && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), LibrarySettingsButton))
             {
                 restored = RestoreSettingsFocus();
                 if (restored is not null)
                 {
-                    settled = 0;
+                    position.Invalidate();
                     return;
                 }
             }

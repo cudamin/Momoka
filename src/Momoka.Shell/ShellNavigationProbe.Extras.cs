@@ -101,7 +101,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await ResizeResponsiveAsync(page, width, 900);
                     await LayoutAsync(page);
-                    var button = Get<Button>(page, width < 820 ? "CompactExtrasButton" : "ColumnExtrasButton");
+                    var button = Get<Button>(page, "ColumnExtrasButton");
                     Require(button.Visibility == Visibility.Visible && button.ActualWidth > 0 && button.ActualHeight > 0,
                         $"{kind}/{width}：花絮入口没有实际布局");
                     await SaveProbeScreenAsync($"detail-extras-{kind}-{width}-screen.png");
@@ -140,7 +140,7 @@ internal sealed partial class ShellNavigationProbe
                     });
                 }
 
-                var narrow = Get<Button>(page, "CompactExtrasButton");
+                var narrow = Get<Button>(page, "ColumnExtrasButton");
                 fail = true;
                 await page.ViewModel.ReloadAsync();
                 await page.ShowExtrasAsync(narrow);
@@ -297,7 +297,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 await ResizeResponsiveAsync(page, width, 900);
                 await LayoutAsync(page);
-                var anchor = Get<Button>(page, width < 820 ? "CompactExtrasButton" : "ColumnExtrasButton");
+                var anchor = Get<Button>(page, "ColumnExtrasButton");
                 Require(anchor.Visibility == Visibility.Collapsed && page.ViewModel.ContinueVisibility == Visibility.Visible,
                     "空单集仍显示花絮入口或收起了连播");
                 var continuePlay = page.ViewModel.ContinuePlay;

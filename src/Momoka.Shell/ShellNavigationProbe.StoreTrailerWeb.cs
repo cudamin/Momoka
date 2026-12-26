@@ -114,60 +114,60 @@ internal sealed partial class ShellNavigationProbe
             var position = args.GetCurrentPoint(_root).Position;
             if (Math.Abs(position.X - point.X) <= 30 && Math.Abs(position.Y - point.Y) <= 3) pointerEvents++;
         };
+        var window = _window!;
+        var previousTop = window.TopMost;
+        NativePoint original = default;
+        NativePoint? lastTarget = null;
+        bool OwnsTarget(NativePoint at)
+        {
+            var under = Native.WindowFromPoint(at);
+            Native.GetWindowThreadProcessId(under, out var pid);
+            return Native.GetForegroundWindow() == window.Handle && Native.GetAncestor(under, Native.GaRoot) == window.Handle
+                && pid == (uint)Environment.ProcessId;
+        }
+        static bool AtTarget(NativePoint target) => Native.GetCursorPos(out var at)
+            && Math.Abs(at.X - target.X) <= 1 && Math.Abs(at.Y - target.Y) <= 1;
         _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
-        Require(Native.GetCursorPos(out var original), "预告悬停无法保存鼠标位置");
         try
         {
-            _window!.Activate();
+            window.TopMost = true;
+            window.Activate();
             // 激活是异步的：先等前台真的落到探针窗口，别在第一下 Guard 上把「还没切过来」当成外国窗口。
             // 桌面被别的窗口占着时，这里等到 6 秒仍不进来就如实报红；不绕过前台守卫去注入指针。
-            await UntilAsync(() => Native.GetForegroundWindow() == _window.Handle, attempts: 240);
+            await UntilAsync(() => Native.GetForegroundWindow() == window.Handle, attempts: 240);
             var origin = new NativePoint();
-            Require(Native.ClientToScreen(_window.Handle, ref origin), "预告悬停无法读取屏幕原点");
+            Require(Native.ClientToScreen(window.Handle, ref origin), "预告悬停无法读取屏幕原点");
+            Require(Native.GetCursorPos(out original), "预告悬停无法保存鼠标位置");
             var scale = _root.XamlRoot.RasterizationScale;
             var target = new NativePoint { X = origin.X + (int)(point.X * scale), Y = origin.Y + (int)(point.Y * scale) };
-            Guard(new NativePoint { X = target.X - 24, Y = target.Y });
             await MoveAsync(new NativePoint { X = target.X - 24, Y = target.Y });
-            Guard(target);
             await MoveAsync(target);
             Require(Native.GetCursorPos(out var actual) && Math.Abs(actual.X - target.X) <= 1 && Math.Abs(actual.Y - target.Y) <= 1,
                 "预告悬停鼠标未到位");
             await Task.Delay(800);
-            Guard(target);
+            Require(OwnsTarget(target) && AtTarget(target), "悬停取证期间窗口或指针已切换");
             Require(pointerEvents > 0 && webMoves == 0, "悬停未到达XAML或泄露给网页播放控件");
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "store-trailer-hover.txt"),
                 $"target={target.X},{target.Y}; actual={actual.X},{actual.Y}; xamlMoves={pointerEvents}; webMoves={webMoves}; blockedUnknownRequests={blocked}\n");
             await SaveProbeScreenAsync("store-trailer-hover-screen.png");
 
-            void Guard(NativePoint at)
-            {
-                var under = Native.WindowFromPoint(at);
-                Native.GetWindowThreadProcessId(under, out var pid);
-                Require(Native.GetForegroundWindow() == _window.Handle && Native.GetAncestor(under, Native.GaRoot) == _window.Handle
-                    && pid == (uint)Environment.ProcessId, "悬停目标不是本次前台探针，未继续注入输入");
-            }
-
-            // 沿用CursorVisibilityProbe：SendInput成功不代表到位，每次实际读回，后备搬运仍守卫归属。
+            // SendInput 成功后也要核对到位。位置不符可能是用户接管，不再强制纠正。
             async Task MoveAsync(NativePoint at)
             {
-                for (var attempt = 0; attempt < 4; attempt++)
-                {
-                    Guard(at);
-                    Native.MovePointerTo(at.X, at.Y);
-                    await Task.Delay(160);
-                    Guard(at);
-                    if (Native.GetCursorPos(out var position) && Math.Abs(position.X - at.X) <= 1 && Math.Abs(position.Y - at.Y) <= 1) return;
-                    Guard(at);
-                    Require(Native.SetCursorPos(at.X, at.Y), "预告悬停后备指针移动失败");
-                    Native.NudgeCursorState();
-                    await Task.Delay(160);
-                    Guard(at);
-                    if (Native.GetCursorPos(out position) && Math.Abs(position.X - at.X) <= 1 && Math.Abs(position.Y - at.Y) <= 1) return;
-                }
-                throw new InvalidOperationException("预告悬停指针未到位，未开始断言");
+                Require(OwnsTarget(at) && AtTarget(lastTarget ?? original), "悬停目标或指针已切换，停止输入");
+                Require(Native.MovePointerTo(at.X, at.Y), "预告悬停输入被拒绝");
+                lastTarget = at;
+                await Task.Delay(160);
+                Require(OwnsTarget(at) && AtTarget(at), "预告悬停指针未到位，未开始断言");
             }
         }
-        finally { _root.RemoveHandler(UIElement.PointerMovedEvent, moved); Native.SetCursorPos(original.X, original.Y); }
+        finally
+        {
+            _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
+            window.TopMost = previousTop;
+            if (lastTarget is { } last && OwnsTarget(last) && AtTarget(last))
+                Require(Native.SetCursorPos(original.X, original.Y) && AtTarget(original), "预告悬停无法恢复鼠标起点");
+        }
         await StoreTrailerWebScrollAsync(page, preview, ReadWebStateAsync, RequirePlaybackNotificationAsync);
         Call(page, "OnStoreTrailerPause", Get<AppBarButton>(page, "StoreTrailerPause"), new RoutedEventArgs());
         Require(Get<bool>(page.StoreTrailer, "_storeTrailerUserPaused"), "网页预告暂停按钮没有切换");

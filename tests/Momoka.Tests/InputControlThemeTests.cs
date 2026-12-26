@@ -782,6 +782,16 @@ internal static class InputControlThemeTests
             Assert.True(code.Contains("SyncChoicePanel(ViewModel.SitesExpanded, SiteChevronRotation, SubscriptionSitesPanel)", StringComparison.Ordinal)
                 && code.Contains("rotation.Angle = expanded ? 180 : 0", StringComparison.Ordinal),
                 "展开时箭头没有翻上去");
+            Assert.Contains("SyncChoicePanel(ViewModel.FilterGroupsExpanded, FilterGroupsChevronRotation, FilterGroupsPanel)", code);
+            Assert.Contains("var from = rotation.Angle;", code);
+            Assert.Contains("board.AddDouble(rotation, \"Angle\", from, to, duration", code);
+            Assert.Contains("version == _siteChange && ViewModel.SitesExpanded", code);
+            Assert.Contains("version == _filterChange && ViewModel.FilterGroupsExpanded", code);
+            Assert.False(code.Contains("rotation.Angle == 180", StringComparison.Ordinal), "滚动不应等待装饰箭头转完");
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.SubscriptionEditor.cs"));
+            Assert.Contains("CheckChoiceAsync(sites", probe);
+            Assert.Contains("CheckChoiceAsync(filters", probe);
+            Assert.Contains("IToggleProvider", probe);
 
             // 标签回到框上方，与「质量」「搜索周期」同级：复用字段标签的字色和留白。
             var siteFields = Named(editor, "SiteFields");

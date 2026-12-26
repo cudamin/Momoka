@@ -7,6 +7,34 @@ internal static class ProbeAssetResolutionTests
 {
     internal static void Register()
     {
+        Test("千片库夹具：只补读库内单项，保留影片身份、封面和完整预览资料", () =>
+        {
+            const string prefix = "/media/emby/Users/user/Items/motion-";
+            foreach (var index in new[] { 0, 6, 999 })
+            {
+                var detail = ShellNavigationProbe.MotionDetail(prefix + index, 1000)!;
+                Assert.NotNull(detail);
+                Assert.Equal($"motion-{index}", detail.Id);
+                Assert.Equal($"匿名影片 {index + 1}", detail.Name);
+                Assert.Equal("motion", detail.ImageTags["Primary"]);
+                Assert.Contains(detail.Name, detail.Overview!);
+                Assert.True(detail.Genres.Count > 0 && detail.CommunityRating > 0 && detail.LocalTrailerCount == 0);
+            }
+            foreach (var suffix in new[] { "", "-1", "01", "1000", "6/Images/Primary", "6/", "6X" })
+                Assert.Null(ShellNavigationProbe.MotionDetail(prefix + suffix, 1000));
+            Assert.Null(ShellNavigationProbe.MotionDetail("/media/emby/Items/motion-6", 1000));
+        });
+        Test("媒体库探针：预览必须读回单项资料，首字跳转核可见海报并保留灰格证据", () =>
+        {
+            var motion = Read("src/Momoka.Shell/ShellNavigationProbe.MotionBrowse.cs");
+            Assert.Contains("MotionDetail(", motion);
+            Assert.Contains("PreviewDetailsLoaded: true", motion);
+            var jump = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryBrowse.cs");
+            Assert.Contains("library-alpha-posters.json", jump);
+            Assert.Contains("repeater.TryGetElement(index)", jump);
+            Assert.Contains("repeater.GetElementIndex(container)", jump);
+            Assert.Contains("Require(unresolved.Count == 0", jump);
+        });
         Test("探针夹具：探测输出目录的 ProbeAssets 优先于配置目录和仓库原件", () =>
         {
             using var scope = new TempScope();

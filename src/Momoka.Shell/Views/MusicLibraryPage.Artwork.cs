@@ -74,8 +74,7 @@ public sealed partial class MusicLibraryPage
             if (_released || current.InRecycleQueue || !ReferenceEquals(current.ItemContainer, container)
                 || !ReferenceEquals(current.Item, item)
                 || container.GetValue(TrackDemandGenerationProperty) is not int currentGeneration || currentGeneration != generation) return;
-            foreach (var image in ArtworkTree(container).OfType<Image>())
-                if (ReferenceEquals(CardArtwork.GetItem(image), item)) CardArtwork.SetRealized(image, true);
+            SetArtworkRealized(container, true, item);
         });
     }
 
@@ -98,11 +97,20 @@ public sealed partial class MusicLibraryPage
         _artworkRepeater = null;
     }
 
-    private static void SetArtworkRealized(DependencyObject root, bool realized)
+    private static void SetArtworkRealized(DependencyObject root, bool realized, CardItem? expected = null)
     {
-        // 只管理含此行为的Image；不清x:Bind的Item值，也不触碰外层选择/焦点或其他图片。
-        foreach (var image in ArtworkTree(root).OfType<Image>())
-            CardArtwork.SetRealized(image, realized);
+        // 在同一次模板遍历中同步图片和专用暗罩。池内元素仍可挂在树上，不能等 Unloaded。
+        foreach (var element in ArtworkTree(root))
+        {
+            if (element is Image image && (expected is null || ReferenceEquals(CardArtwork.GetItem(image), expected)))
+                CardArtwork.SetRealized(image, realized);
+            else if (element is Border { Name: "TrackHoverShade" or "TileHoverShade" } shade)
+            {
+                if (!realized) HoverMask.Detach(shade);
+                else if (shade.XamlRoot is not null && (expected is null || ReferenceEquals(shade.DataContext, expected)))
+                    HoverMask.Attach(shade);
+            }
+        }
     }
 
     private static IEnumerable<DependencyObject> ArtworkTree(DependencyObject root)

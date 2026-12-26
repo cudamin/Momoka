@@ -40,6 +40,7 @@
     <Compile Remove="ProbePartner.cs" />
     <Compile Remove="ProbeLayoutStability.cs" />
     <Compile Remove="ProbeReports.cs" />
+    <Compile Remove="ShellProbePointer.cs" />
     <Compile Remove="Program.Probes.cs" />
     <Compile Remove="SelfCheckLayoutRules.cs" />
     <Compile Remove="SettingsBackdropCheck.cs" />
@@ -173,6 +174,7 @@
     <Compile Remove="ShellNavigationProbe.MotionBrowse.cs" />
     <Compile Remove="ShellNavigationProbe.MotionHome.cs" />
     <Compile Remove="ShellNavigationProbe.MotionSteps.cs" />
+    <Compile Remove="ShellNavigationProbe.Pointer.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotAvailability.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotClientFeatures.cs" />
     <Compile Remove="ShellNavigationProbe.MoviePilotDeleteRefresh.cs" />
@@ -186,12 +188,14 @@
     <Compile Remove="ShellNavigationProbe.MultiSourceSession.cs" />
     <Compile Remove="ShellNavigationProbe.Music.cs" />
     <Compile Remove="ShellNavigationProbe.MusicArtwork.cs" />
+    <Compile Remove="ShellNavigationProbe.MusicHover.cs" />
     <Compile Remove="ShellNavigationProbe.MusicBackdrop.cs" />
     <Compile Remove="ShellNavigationProbe.MusicModes.cs" />
     <Compile Remove="ShellNavigationProbe.MusicMotion.cs" />
     <Compile Remove="ShellNavigationProbe.MusicPaging.cs" />
     <Compile Remove="ShellNavigationProbe.MusicPagingFixture.cs" />
     <Compile Remove="ShellNavigationProbe.MusicScroll.cs" />
+    <Compile Remove="ShellNavigationProbe.MusicSeek.cs" />
     <Compile Remove="ShellNavigationProbe.MusicVolume.cs" />
     <Compile Remove="ShellNavigationProbe.NotificationRecovery.cs" />
     <Compile Remove="ShellNavigationProbe.Performance.cs" />

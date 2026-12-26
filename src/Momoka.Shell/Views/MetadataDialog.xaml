@@ -30,7 +30,7 @@
         MaxHeight="520"
         VerticalScrollBarVisibility="Auto" Padding="{StaticResource EgScrollBarLane}">
         <StackPanel Spacing="{StaticResource EgSpaceM}">
-            <ProgressBar x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
 
             <!-- Only ever the reason the 保存 button is off, so it stays out of the way until there
                  is one rather than sitting empty above every field. -->

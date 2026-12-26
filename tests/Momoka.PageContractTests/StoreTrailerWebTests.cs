@@ -199,6 +199,18 @@ internal static class StoreTrailerWebTests
                 "v.addTextTrack('subtitles'", "o.events.onApiChange()", "o.events.onStateChange({data:2})", "probe-pause",
                 "captionChanges > previousChanges", "blockedUnknownRequests={blocked}" }) Assert.Contains(required, probe);
         });
+        Test("网页悬停探针：失焦、目标被遮挡或用户接管后不再移动与复原指针", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.StoreTrailerWeb.cs");
+            Assert.Contains("Native.GetForegroundWindow() == window.Handle", probe);
+            Assert.Contains("Native.GetAncestor(under, Native.GaRoot) == window.Handle", probe);
+            Assert.Contains("pid == (uint)Environment.ProcessId", probe);
+            Assert.Contains("AtTarget(lastTarget ?? original)", probe);
+            Assert.Contains("lastTarget is { } last && OwnsTarget(last) && AtTarget(last)", probe);
+            Assert.DoesNotContain("Native.NudgeCursorState()", probe);
+            Assert.Equal(1, probe.Split("Native.SetCursorPos(", StringSplitOptions.None).Length - 1);
+            Assert.True(probe.IndexOf("lastTarget = at;", StringComparison.Ordinal) > probe.IndexOf("Require(Native.MovePointerTo(", StringComparison.Ordinal));
+        });
         Test("网页字幕夹具：UTF-8响应明确声明编码，失败前保留匿名实际轨道", () =>
         {
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.StoreTrailerWeb.cs");

@@ -40,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
     };
 
     /// <summary>
-    /// 四页宽窗沉浸与窄窗紧凑布局、播放前文件选项、单音轨选择栏和开关恢复。
+    /// 四页商店布局、单集紧凑档、封面下的文件选项与单音轨文字。
     /// 缩放、最大化与还原只改变排版，不在宽窗中切换背景模式；只使用匿名假传输。
     /// </summary>
     private async Task DetailResponsiveAsync()
@@ -121,33 +121,36 @@ internal sealed partial class ShellNavigationProbe
                                 && Same(Get<StackPanel>(page, "OverviewPanel").Padding, view.OverviewPanelPadding);
                         });
                         var view = page.ViewModel;
-                        var compact = width < DetailHero.CompactFloor;
-                        var expectedCompact = item.Type == EmbyItemType.Episode && compact;
-                        Require(view.StoreMode && !view.BackdropShown && view.IsCompact == expectedCompact && !view.HeroCardShown,
+                        var compact = item.Type == EmbyItemType.Episode && width < DetailHero.CompactFloor;
+                        Require(view.StoreMode && !view.BackdropShown && view.IsCompact == compact && view.HeroCardShown == !compact,
                             $"{item.Type} {width}：商店版式宽窄或背景/卡面不符合固定档位");
                         if (item.Type == EmbyItemType.Episode) RequireEpisodeSubject(page, item);
                         RequireResponsiveBindings(page);
-                        var scroll = Get<ScrollView>(page, "Body");
-                        var content = (UIElement)scroll.Content;
+                        RequireDetailActionMode(page);
+                        var details = Get<StackPanel>(page, "StoreHeroDetails");
+                        var overview = Get<StackPanel>(page, "OverviewPanel");
+                        var files = Get<StackPanel>(page, "FileOptions");
+                        var actions = Get<StackPanel>(page, "ColumnActions");
                         var options = Get<StackPanel>(page, compact ? "PickerPanel" : "ColumnPickers");
-                        var actions = Get<StackPanel>(page, compact ? "CompactBlock" : "ColumnActions");
-                        var optionsBottom = options.TransformToVisual(content).TransformPoint(new(0, options.ActualHeight)).Y;
-                        var actionsTop = actions.TransformToVisual(content).TransformPoint(default).Y;
-                        Require(options.Visibility == Visibility.Visible && optionsBottom <= actionsTop + 1,
-                            $"{item.Type} {width} 文件选项没有排在播放前：{optionsBottom:0.#}/{actionsTop:0.#}");
+                        var play = Get<Grid>(page, "StorePlaySlot");
+                        Require(details.Children.IndexOf(overview) == 0 && details.Children.IndexOf(files) > 0
+                            && details.Children.IndexOf(actions) > details.Children.IndexOf(files)
+                            && options.Visibility == Visibility.Visible && options.ActualHeight > 0
+                            && Bounds(options, page).Top >= Bounds(overview, page).Bottom - 1
+                            && Bounds(overview, page).Top >= Bounds(play, page).Bottom - 1,
+                            $"{item.Type} {width}：播放、剧情与文件选项错位，播放 {Bounds(play, page)}，剧情 {Bounds(overview, page)}，文件 {Bounds(options, page)}");
                         var audioPicker = Get<EgPicker>(page, compact ? "AudioPicker" : "ColumnAudioPicker");
                         if (compact)
                         {
-                            Require(audioPicker.Visibility == Visibility.Visible,
+                            Require(audioPicker.Visibility == Visibility.Visible && audioPicker.ActualWidth > 0,
                                 $"{item.Type} {width} 紧凑版唯一音轨没有保留音频选择栏");
                         }
                         else
                         {
-                            // 2026-11-16 用户令「只有一个能选你弄什么选择栏，直接显示就好」：
-                            // 宽版式单音轨不摆选择框，改为一行完整轨道名。
-                            Require(audioPicker.Visibility == Visibility.Collapsed
-                                && Get<TextBlock>(page, "ColumnAudioText").Visibility == Visibility.Visible,
-                                $"{item.Type} {width} 唯一音轨没有收成一行文字");
+                            var audio = Get<TextBlock>(page, "ColumnAudioText");
+                            Require(audioPicker.Visibility == Visibility.Collapsed && audio.Visibility == Visibility.Visible
+                                && audio.ActualWidth > 0 && audio.Text == view.AudioText && !string.IsNullOrWhiteSpace(audio.Text),
+                                $"{item.Type} {width} 唯一音轨没有显示完整轨道名");
                         }
                         Require(Get<Border>(page, "PosterStill").Visibility == view.StillVisibility,
                             $"{item.Type} {width} 封面显隐没有跟随宽窄排版");
@@ -255,8 +258,8 @@ internal sealed partial class ShellNavigationProbe
             var view = page.ViewModel;
             var oldEpisodeCompact = view.ItemType == EmbyItemType.Episode && width < DetailHero.CompactFloor;
             Require(!view.BackdropShown && view.StoreMode
-                && view.IsCompact == oldEpisodeCompact && !view.HeroCardShown,
-                "商店版式下电影剧季不带紧凑档，单集保持宽窄布局，且不铺整页背景或大卡面");
+                && view.IsCompact == oldEpisodeCompact && view.HeroCardShown == !oldEpisodeCompact,
+                "商店版式下电影剧季不带紧凑档，单集保持宽窄布局，卡面随紧凑档收起且不铺整页背景");
             var cover = Get<Border>(page, "PosterStill");
             // 这一支在方法开头就把显示模式改成简洁（商店），商店档四类详情都保留封面（2026-11-14 窄窗也保留），
             // 不随紧凑版式收起。2026-11-17 起封面高跟右栏「徽标上沿到主播放键下沿」的实测（StoreCoverRoom），

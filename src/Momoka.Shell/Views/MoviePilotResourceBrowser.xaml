@@ -91,7 +91,7 @@
             </Border>
         </StackPanel>
         <ScrollViewer x:Name="SelectedFilters" Grid.Row="1" MaxHeight="74" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-            VerticalScrollBarVisibility="Auto" Margin="0,0,0,6" Padding="{StaticResource EgScrollBarLane}" Visibility="{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}">
+            VerticalScrollBarVisibility="Auto" Margin="0,0,0,6" Padding="{StaticResource EgScrollBarLane}" local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.ActiveChoicesVisibility, Mode=OneWay}">
             <ItemsControl x:Name="ActiveFilters" Margin="0,4" ItemsSource="{x:Bind ViewModel.ActiveChoices, Mode=OneWay}">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="6" RowSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -224,7 +224,8 @@
             </ItemsView>
             <TextBlock x:Uid="MoviePilotResourceBrowser_Localization11" Margin="20,32" HorizontalAlignment="Center" VerticalAlignment="Top"
                 Style="{StaticResource EgBodyStyle}" Text="没有符合筛选条件的资源，可清除筛选后重试。"
-                TextWrapping="Wrap" TextAlignment="Center" Visibility="{x:Bind ViewModel.NoMatchesVisibility, Mode=OneWay}" />
+                TextWrapping="Wrap" TextAlignment="Center"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.NoMatchesVisibility, Mode=OneWay}" />
         </Grid>
     </Grid>
 </UserControl>

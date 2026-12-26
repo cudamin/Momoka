@@ -141,6 +141,9 @@ internal sealed partial class ShellNavigationProbe
                 }
                 Check(empty.Visibility == Visibility.Visible && empty.ActualHeight > 0 && clear.Visibility == Visibility.Collapsed
                     && RecentSearch.Read(fixture.Settings.Ui, connection).Count == 0, "列表清空后显示无历史状态");
+                await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null);
+                Check(empty.Opacity == 1 && ((empty.RenderTransform as TranslateTransform)?.Y ?? 0) == 0 && page.SearchInputFocused,
+                    "最近搜索空态完整显示并保留输入焦点");
                 Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(r => r.StartsWith("GET ", StringComparison.Ordinal)),
                     "最近搜索探针意外播放或写入服务器");
                 await SaveProbeScreenAsync($"{name}-{(clearAll ? "clear" : "last")}-screen.png");

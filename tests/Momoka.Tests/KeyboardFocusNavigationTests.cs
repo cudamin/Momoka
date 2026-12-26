@@ -115,7 +115,8 @@ internal static class KeyboardFocusNavigationTests
             // 一列只留一个 Tab 停靠：字表长短由服务器定（Emby 上是首字，上限 27 格），
             // 停靠点仍是「画出来的第一个按钮」，不是写死的第 0 个字母。
             Assert.Contains("IsTabStop = false", code);
-            Assert.Contains("if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;", code);
+            Assert.Contains("if (previous == 0 && _shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;", code);
+            Assert.Contains("if (focus != FocusState.Unfocused) last.Focus(focus);", code);
             Assert.DoesNotContain("TabIndex = Array.IndexOf", code);
             Assert.Contains("ActivateTabStop(target);", code);
             var activateAt = code.IndexOf("ActivateTabStop(target);", StringComparison.Ordinal);

@@ -61,14 +61,11 @@ internal static class PreviewPopup
         return (width, height);
     }
 
-    internal static void Close(Popup popup, CardPreview preview, bool immediately, Func<bool> reopened)
+    internal static void Close(Popup popup, CardPreview preview, bool immediately, CoverHoverSession hover)
     {
         preview.IsHitTestVisible = false;
         if (immediately || !HomeMotion.AnimationsEnabled) Reset();
-        else preview.PlayExit(() =>
-        {
-            if (!reopened()) Reset();
-        });
+        else preview.PlayExit(hover.DeferPreviewExit(Reset));
 
         void Reset()
         {

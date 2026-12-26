@@ -36,6 +36,83 @@ namespace Momoka.Tests
 
         private static void RegisterHoverMaskTests()
         {
+            Test("音乐墙滚动到页头后面时，裁掉的封面不能亮起或被补发的进入重新点亮", () =>
+            {
+                var (cover, shade, _, scroll) = NewMaskTile(170, 170);
+                scroll.Origin = new(0, 31);
+                scroll.RaiseViewChanged();
+                cover.Enter(HoverPointerEvent());
+                Assert.Equal(0d, shade.Opacity);
+                Native.PointerPosition.Y = 31;
+                scroll.RaiseViewChanged();
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+                scroll.ActualWidth = 20;
+                scroll.RaiseViewChanged();
+                Assert.Equal(0d, shade.Opacity);
+                HoverMask.Detach(shade);
+            });
+
+            Test("音乐遮罩：只给真实移入移出建时钟，滚动同帧落定，回收后不再订阅", () =>
+            {
+                var (cover, shade, page, scroll) = NewMaskTile(170, 170);
+                var before = FeedbackMotion.Started;
+                var running = FeedbackMotion.Running;
+                cover.Enter(HoverPointerEvent());
+                cover.Enter(HoverPointerEvent());
+                Assert.Equal(before + 1, FeedbackMotion.Started);
+                Assert.Equal(running + 1, FeedbackMotion.Running);
+                scroll.RaiseViewChanged();
+                Assert.Equal(running, FeedbackMotion.Running);
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+                Native.PointerPosition = new NativePoint { X = 500, Y = 500 };
+                for (var i = 0; i < 40; i++) scroll.RaiseViewChanged();
+                Assert.Equal(before + 1, FeedbackMotion.Started);
+                Assert.Equal(0d, shade.Opacity);
+                HoverScrollGate.Shared.Reset();
+                cover.Enter(HoverPointerEvent());
+                var outside = HoverPointerEvent();
+                outside.Point.Position = new Windows.Foundation.Point(230, 240);
+                cover.Exit(outside);
+                cover.Exit(outside);
+                Assert.Equal(before + 3, FeedbackMotion.Started);
+                HoverMask.Detach(shade);
+                Assert.Equal(running, FeedbackMotion.Running);
+                Assert.Equal(0, scroll.Listeners);
+                var image = new Image { Tag = false };
+                cover.Children.Add(image);
+                page.TestShadeLoaded(shade);
+                Assert.False(HoverMask.TryGet(shade, out _), "池中误报 Loaded 不能重挂滚动监听");
+                image.Tag = true;
+                page.TestShadeLoaded(shade);
+                Assert.Equal(1, scroll.Listeners);
+                HoverMask.Detach(shade);
+            });
+
+            Test("音乐封面换父级即放手旧封面，带根的失联模板也须退出悬停", () =>
+            {
+                var (cover, shade, page, scroll) = NewMaskTile(44, 44);
+                cover.Enter(HoverPointerEvent());
+                var next = new ScrollView();
+                var other = new Grid { TreeParent = next };
+                shade.TreeParent = other;
+                page.TestShadeLoaded(shade);
+                Assert.Equal(0d, shade.Opacity);
+                Assert.Equal(0, scroll.Listeners);
+                cover.Enter(HoverPointerEvent());
+                Assert.Equal(0d, shade.Opacity);
+                other.Enter(HoverPointerEvent());
+                Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+                shade.XamlRoot!.Content = next;
+                shade.IsLoaded = false;
+                page.TestShadeUnloaded(shade);
+                Assert.Equal(1, next.Listeners);
+                other.TreeParent = null;
+                page.TestShadeUnloaded(shade);
+                Assert.Equal(0, next.Listeners);
+                Assert.Equal(0d, shade.Opacity);
+                Assert.False(HoverMask.TryGet(shade, out _));
+            });
+
             Test("音乐封面遮罩：曲目缩略图与封面墙共用暗罩，指针进入显示、离开收回", () =>
             {
                 var (cover, shade, page, _) = NewMaskTile(44, 44);

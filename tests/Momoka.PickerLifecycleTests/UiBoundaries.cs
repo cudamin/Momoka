@@ -2,6 +2,7 @@
 namespace Windows.Foundation
 {
     public readonly record struct Point(double X, double Y);
+    public readonly record struct Rect(double X, double Y, double Width, double Height);
     public readonly record struct Size(double Width, double Height);
 }
 
@@ -69,6 +70,8 @@ namespace Microsoft.UI.Xaml
             if (property.Name == "MaxWidth") MaxWidthWrites++;
         }
     }
+    public enum Visibility { Visible, Collapsed }
+    public sealed class DataTemplate;
     public sealed class RoutedEventArgs : EventArgs;
     public sealed class SelectionChangedEventArgs : EventArgs;
     public delegate void SelectionChangedEventHandler(object sender, SelectionChangedEventArgs args);
@@ -107,6 +110,21 @@ namespace Microsoft.UI.Xaml
             ActualWidth = width;
             _sizeChanged?.Invoke(this, new(new(width, 40)));
         }
+        public Visibility Visibility { get; set; } = Visibility.Visible;
+        public Windows.Foundation.Size DesiredSize { get; private set; }
+        public Windows.Foundation.Rect Bounds { get; private set; }
+        public int Measures { get; private set; }
+        public void Measure(Windows.Foundation.Size room)
+        {
+            Measures++;
+            DesiredSize = Visibility == Visibility.Collapsed ? default : MeasureOverride(room);
+        }
+        public void Arrange(Windows.Foundation.Rect rect)
+        {
+            Bounds = rect;
+            ArrangeOverride(new(rect.Width, rect.Height));
+        }
+        protected virtual Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size finalSize) => finalSize;
         public void Measure(double width) => MeasureOverride(new(width, 40));
         protected virtual Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize) => availableSize;
         public void Load() { IsLoaded = true; Loaded?.Invoke(this, new()); }
@@ -128,6 +146,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public class Panel : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public List<Microsoft.UI.Xaml.FrameworkElement> Children { get; } = [];
+        public int Invalidations { get; private set; }
+        protected void InvalidateMeasure() => Invalidations++;
+    }
     public sealed class ComboBoxItem : Microsoft.UI.Xaml.FrameworkElement
     {
         public bool IsEnabled { get; set; } = true;

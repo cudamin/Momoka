@@ -81,10 +81,16 @@ internal sealed partial class ShellNavigationProbe
         button.Click += (_, _) => clicks++;
         button.PointerEntered += (_, _) => pointerEntered = true;
         PointerEventHandler observed = (_, _) => wheelEvents++;
+        var sliderWheels = 0;
+        var panelWheels = 0;
+        PointerEventHandler atSlider = (_, _) => sliderWheels++;
+        PointerEventHandler atPanel = (_, _) => panelWheels++;
         button.AddHandler(UIElement.PointerWheelChangedEvent, observed, true);
+        slider.AddHandler(UIElement.PointerWheelChangedEvent, atSlider, true);
+        panel.AddHandler(UIElement.PointerWheelChangedEvent, atPanel, true);
         _root.Children.Add(bar);
         _root.Children.Add(page);
-        var restorePointer = Native.GetCursorPos(out var originalPointer);
+        var pointer = new ShellProbePointer(_window!.Handle);
         var originalTopMost = _window!.TopMost;
         var playing = vm.PlayAsync(track);
         TaskCompletionSource? pendingInput = null;
@@ -102,21 +108,12 @@ internal sealed partial class ShellNavigationProbe
             _window!.Activate();
             var title = Get<Button>(bar, "TitleButton");
             var titlePoint = title.TransformToVisual(_root).TransformPoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2));
-            var titleOrigin = new NativePoint();
-            Require(Native.ClientToScreen(_window.Handle, ref titleOrigin), "音量探针无法定位页面焦点入口");
-            var titleTarget = new NativePoint
-            {
-                X = titleOrigin.X + (int)Math.Round(titlePoint.X * _root.XamlRoot.RasterizationScale),
-                Y = titleOrigin.Y + (int)Math.Round(titlePoint.Y * _root.XamlRoot.RasterizationScale)
-            };
-            var titleWindow = Native.WindowFromPoint(titleTarget);
-            Native.GetWindowThreadProcessId(titleWindow, out var titleProcess);
-            Require(titleProcess == (uint)Environment.ProcessId
-                && Native.GetAncestor(titleWindow, Native.GaRoot) == _window.Handle, "页面焦点入口被其他窗口遮挡");
-            Require(Native.MovePointerTo(titleTarget.X, titleTarget.Y), "页面焦点指针未送达");
-            await Task.Delay(160);
-            Require(Native.WindowFromPoint(titleTarget) == titleWindow && MusicVolumeInput.Click(), "页面焦点点击未送达");
-            await UntilAsync(() => Native.GetForegroundWindow() == _window.Handle, 240);
+            var titleTarget = ProbeScreenPoint(titlePoint);
+            bool HitTitle() => VisualTreeHelper.FindElementsInHostCoordinates(titlePoint, _root).Contains(title);
+            Require(HitTitle() && pointer.TryApproachFocus(titleTarget), "页面焦点入口被其他窗口遮挡");
+            await UntilAsync(() => pointer.CanFocus(titleTarget), attempts: 20);
+            Require(HitTitle() && pointer.CanFocus(titleTarget) && MusicVolumeInput.Click(), "页面焦点点击未送达");
+            await UntilAsync(() => pointer.Holds(titleTarget), 240);
             Require(title.Focus(FocusState.Keyboard), "音量探针未建立正常页面焦点");
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), title));
             if (fullPage)
@@ -140,12 +137,12 @@ internal sealed partial class ShellNavigationProbe
                 Y = origin.Y + (int)Math.Round(point.Y * scale)
             };
             Guard();
-            Require(Native.MovePointerTo(target.X - 60, target.Y), "音量探针指针移开失败");
+            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "音量探针指针移开失败");
             await Task.Delay(160);
-            Require(Native.MovePointerTo(target.X, target.Y), "音量按钮指针移动未送达");
+            Require(pointer.TryMove(target), "音量按钮指针移动未送达");
             await UntilAsync(PointerAtButton);
+            Require(pointer.Pin(target, out _), "音量按钮指针落点不稳定，停止输入");
             Guard();
-            if (!pointerEntered) Require(Native.NudgeCursorState(), "音量按钮悬停输入未送达");
             await WritePerformanceEvidenceAsync(prefix + "-target.json", new
             {
                 point.X,
@@ -218,26 +215,28 @@ internal sealed partial class ShellNavigationProbe
             Require(await fixture.SettingsService.FlushAsync(), "音量滚轮确认值未保存");
             await SaveVolumeScreenAsync(prefix + "-screen.png");
 
-            // 原生按钮的既有 Invoke/点击路径仍然打开滑杆。
+            // 滚轮、展开与收起都走同一鼠标路径。记录展开前的命令数，避免把额外滚轮吞进下一步的基线。
             Require(tooltip.IsOpen, "点击前百分比提示未打开，无法验证点击关闭");
-            ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
-            await UntilAsync(() => button.Flyout.IsOpen);
+            var beforeOpen = handle.VolumeCommandCount;
+            MusicVolumeCapture.ClickVolumeButton(Guard, PointerAtButton, MusicVolumeInput.Click);
+            await UntilAsync(() => button.Flyout.IsOpen && slider.IsLoaded && clicks == 1);
+            RecordVolume("button-clicked");
+            Require(handle.VolumeCommandCount == beforeOpen, "打开音量条时出现额外音量命令");
             Require(slider.Value == 2 && clicks == 1, "原有音量点击入口或同步后的滑杆读数失效");
             expectedClicks = 1;
             Require(!tooltip.IsOpen, "点击音量按钮后百分比悬停提示未关闭");
             ((IRangeValueProvider)new SliderAutomationPeer(slider).GetPattern(PatternInterface.RangeValue)).SetValue(37);
             await UntilAsync(() => vm.Volume == 37 && handle.Status.Volume == 37 && fixture.Settings.Audio.Volume == 37);
-            Require(button.Flyout is Flyout { Content: MusicVolumePanel volumePanel }
-                && Get<TextBlock>(volumePanel, "VolumeReadout").Text == "37%",
-                "调整滑杆后弹层未更新百分比");
-            Require(vm.VolumeLabel.Contains("37%", StringComparison.Ordinal)
-                && AutomationProperties.GetName(button) == vm.VolumeLabel, "调整滑杆后按钮名称缺少确认百分比");
-            trace.Add(new { step = "实际滑杆控件调到37%", volume = vm.Volume, label = vm.VolumeLabel });
+            RecordVolume("slider-set");
+            CheckSliderSet("实际滑杆控件调到37%");
             await SaveProbeScreenAsync(prefix + "-slider-screen.png", OpenMenuPopups());
+            RecordVolume("slider-captured");
+            CheckSliderSet("滑杆截图后");
             // 点击展开音量条后，悬停滑杆、百分比读数或音量按钮都应直接滚轮调节，并保持滑杆与读数同步。
             var sliderPoint = ScreenCenter(slider);
             var readoutPoint = ScreenCenter(readout);
             await MovePointerAsync(sliderPoint, () => PointerAt(slider, sliderPoint), "展开音量条后移到滑杆");
+            CheckSliderSet("首次向滑杆发送滚轮前");
             await RollOpenAsync(sliderPoint, slider, 120, 39, "展开音量条后悬停滑杆上滚");
             await RollOpenAsync(sliderPoint, slider, -120, 37, "展开音量条后悬停滑杆下滚");
             await MovePointerAsync(readoutPoint, () => PointerAt(readout, readoutPoint), "展开音量条后移到百分比读数");
@@ -259,18 +258,18 @@ internal sealed partial class ShellNavigationProbe
             Require(!button.Flyout.IsOpen && vm.Volume == 37, "展开音量条后再次点击音量按钮未收起或改变了音量");
             trace.Add(new { step = "展开音量条后点击按钮收起", flyout = button.Flyout.IsOpen, clicks, volume = vm.Volume });
             expectedClicks = clicks;
-            Require(Native.MovePointerTo(target.X - 60, target.Y), "滑杆关闭后移开指针失败");
+            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "滑杆关闭后移开指针失败");
             await Task.Delay(100);
-            Require(Native.MovePointerTo(target.X, target.Y), "滑杆关闭后音量悬停输入未送达");
+            Require(pointer.TryMove(target), "滑杆关闭后音量悬停输入未送达");
             await UntilAsync(PointerAtButton);
             await RollAsync(120, 39, "滑杆调整后继续滚轮");
             Guard();
-            Require(Native.MovePointerTo(target.X - 60, target.Y), "百分比提示移出目标失败");
+            Require(pointer.TryMove(new NativePoint { X = target.X - 60, Y = target.Y }), "百分比提示移出目标失败");
             await UntilAsync(() => !tooltip.IsOpen);
             trace.Add(new { step = "指针移出关闭提示", tooltip.IsOpen });
             if (fullPage)
             {
-                Require(Native.MovePointerTo(target.X, target.Y), "收起前音量悬停输入未送达");
+                Require(pointer.TryMove(target), "收起前音量悬停输入未送达");
                 await UntilAsync(PointerAtButton);
                 await RollAsync(120, 41, "收起前音量提示");
                 ((IInvokeProvider)new ButtonAutomationPeer(Get<Button>(page, "CollapseButton")).GetPattern(PatternInterface.Invoke)).Invoke();
@@ -280,7 +279,7 @@ internal sealed partial class ShellNavigationProbe
             Require(await fixture.SettingsService.FlushAsync(), "滑杆确认音量未保存");
             await WritePerformanceEvidenceAsync(prefix + ".json", new
             {
-                input = "native SendInput wheel and UIA Slider RangeValue over production controls",
+                input = "native SendInput wheel and click, UIA Slider RangeValue over production controls",
                 surface = fullPage ? "MusicPlayerPage" : "MusicPlayerBar",
                 wheelEvents,
                 beforeClick = true,
@@ -293,27 +292,40 @@ internal sealed partial class ShellNavigationProbe
                 nativePlayback = false
             });
 
-            Task SaveVolumeScreenAsync(string name) => MusicVolumeCapture.SaveVolumeScreenAsync(
-                name,
-                () => tooltip,
-                () => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Cast<object>(),
-                popup => ((Popup)popup).Child,
-                (target.X, target.Y),
-                Guard,
-                (label, popups) => SaveProbeScreenAsync(label, popups.Cast<Popup>().ToArray()),
-                Native.MovePointerTo,
-                PointerAtButton,
-                ready => UntilAsync(ready));
+            async Task SaveVolumeScreenAsync(string name)
+            {
+                RecordVolume(name + "-before");
+                try
+                {
+                    await MusicVolumeCapture.SaveVolumeScreenAsync(
+                        name,
+                        () => tooltip.IsOpen ? tooltip : null,
+                        () => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Cast<object>(),
+                        popup => ((Popup)popup).Child,
+                        Guard,
+                        (label, popups) => SaveProbeScreenAsync(label, popups.Cast<Popup>().ToArray()),
+                        PointerAtButton,
+                        ready => UntilAsync(ready));
+                }
+                finally { RecordVolume(name + "-after"); }
+            }
+
+            void CheckSliderSet(string step)
+            {
+                MusicVolumeCapture.RequireSingleSliderSet(handle.Commands, beforeOpen, 37, step);
+                CheckOpenLevel(37, step);
+            }
 
             async Task MovePointerAsync(NativePoint point, Func<bool> at, string step)
             {
-                Require(Native.MovePointerTo(point.X, point.Y), step + "指针移动未送达");
+                Require(pointer.TryMove(point, ownedPopup: true), step + "指针移动未送达");
                 await UntilAsync(at);
                 await Task.Delay(60);
             }
             async Task RollOpenAsync(NativePoint point, FrameworkElement element, int delta, double expected, string step, bool horizontal = false)
             {
                 GuardAt(point, element);
+                RecordVolume(step + "-before");
                 var commandCount = handle.VolumeCommandCount;
                 Require(MusicVolumeInput.Wheel(delta, horizontal), step + "的滚轮输入未送达");
                 if (horizontal)
@@ -330,10 +342,37 @@ internal sealed partial class ShellNavigationProbe
                     && readout.Text == percent && AutomationProperties.GetName(button) == vm.VolumeLabel);
                 CheckOpenLevel(expected, step);
             }
+            void RecordVolume(string phase)
+            {
+                var found = Native.GetCursorPos(out var position);
+                trace.Add(new
+                {
+                    phase,
+                    found,
+                    position.X,
+                    position.Y,
+                    window = Native.WindowFromPoint(position).ToInt64(),
+                    foreground = Native.GetForegroundWindow().ToInt64(),
+                    wheelEvents,
+                    sliderWheels,
+                    panelWheels,
+                    buttonOwned = pointer.Owns(target),
+                    buttonHeld = pointer.Holds(target),
+                    tooltip = tooltip.IsOpen,
+                    tipPopup = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Any(p => ReferenceEquals(p.Child, tooltip)),
+                    commands = handle.VolumeCommandCount,
+                    level = handle.Status.Volume,
+                    shown = vm.Volume,
+                    slider = slider.Value,
+                    saved = fixture.Settings.Audio.Volume,
+                    readout = readout.Text
+                });
+            }
             void CheckOpenLevel(double expected, string step)
             {
                 var percent = expected.ToString("0", CultureInfo.CurrentCulture) + "%";
-                Require(handle.Status.Volume == expected && fixture.Settings.Audio.Volume == expected, step + "的后端、显示与保存值不一致");
+                Require(handle.Status.Volume == expected && vm.Volume == expected && fixture.Settings.Audio.Volume == expected,
+                    step + "的后端、显示与保存值不一致");
                 Require(button.Flyout.IsOpen, step + "关闭了已展开的音量条");
                 Require(slider.Value == expected && readout.Text == percent && vm.VolumePercent == percent
                     && vm.VolumeLabel.Contains(percent, StringComparison.Ordinal)
@@ -354,31 +393,13 @@ internal sealed partial class ShellNavigationProbe
             }
             bool PointerAt(FrameworkElement element, NativePoint point)
             {
-                if (!Native.GetCursorPos(out var actual)
-                    || Math.Abs(actual.X - point.X) > 4 || Math.Abs(actual.Y - point.Y) > 4
-                    || !OwnedByProbe(Native.WindowFromPoint(actual)))
-                    return false;
+                if (!pointer.Holds(point, ownedPopup: true) || !Native.GetCursorPos(out var actual)) return false;
                 var bounds = element.TransformToVisual(_root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
                 return bounds.Contains(new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale));
             }
-            bool OwnedByProbe(IntPtr window)
-            {
-                if (window == IntPtr.Zero) return false;
-                Native.GetWindowThreadProcessId(window, out var processId);
-                if (processId != (uint)Environment.ProcessId) return false;
-                for (var current = window; current != IntPtr.Zero; current = Native.GetWindow(current, 4))
-                {
-                    if (current == _window.Handle || Native.GetAncestor(current, Native.GaRoot) == _window.Handle) return true;
-                }
-                return false;
-            }
             void GuardAt(NativePoint point, FrameworkElement element)
             {
-                var under = Native.WindowFromPoint(point);
-                var foreground = Native.GetForegroundWindow();
-                Require(OwnedByProbe(under) && (foreground == _window.Handle || OwnedByProbe(foreground)),
-                    $"音量滚轮目标不是本次前台探针，停止输入：foreground={foreground}, under={under}, expected={_window.Handle}");
-                Require(element.ActualWidth > 0 && element.ActualHeight > 0, "音量滚轮目标尚未布局");
+                Require(PointerAt(element, point), $"音量弹层未命中 {element.Name} 或指针已被接管，停止输入");
             }
             async Task RollAsync(int delta, double expected, string step)
             {
@@ -410,26 +431,30 @@ internal sealed partial class ShellNavigationProbe
             }
             bool PointerAtButton()
             {
-                if (!Native.GetCursorPos(out var actual)
-                    || Math.Abs(actual.X - target.X) > 4 || Math.Abs(actual.Y - target.Y) > 4
-                    || Native.GetAncestor(Native.WindowFromPoint(actual), Native.GaRoot) != _window.Handle)
-                    return false;
+                if (!pointer.CheckPosition() || !pointer.Holds(target) || !Native.GetCursorPos(out var actual)) return false;
                 var actualPoint = new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale);
                 return VisualTreeHelper.FindElementsInHostCoordinates(actualPoint, _root).Contains(button);
             }
-            void Guard()
-            {
-                var under = Native.WindowFromPoint(target);
-                Native.GetWindowThreadProcessId(under, out var processId);
-                var foreground = Native.GetForegroundWindow();
-                var root = Native.GetAncestor(under, Native.GaRoot);
-                Require(foreground == _window.Handle && root == _window.Handle && processId == (uint)Environment.ProcessId,
-                    $"音量滚轮目标不是本次前台探针，停止输入：foreground={foreground}, under={under}, root={root}, expected={_window.Handle}, process={processId}");
-            }
+            void Guard() => Require(pointer.Owns(target), "音量滚轮目标不是本次前台探针，停止输入");
         }
         catch (Exception error)
         {
-            await WritePerformanceEvidenceAsync(prefix + "-failure.json", new { error = error.ToString(), trace, wheelEvents, clicks });
+            await WritePerformanceEvidenceAsync(prefix + "-failure.json", new
+            {
+                error = error.ToString(),
+                trace,
+                wheelEvents,
+                sliderWheels,
+                panelWheels,
+                clicks,
+                commands = backend.Handle?.Commands.ToArray(),
+                level = backend.Handle?.Status.Volume,
+                shown = vm.Volume,
+                slider = slider.Value,
+                saved = fixture.Settings.Audio.Volume,
+                readout = readout.Text,
+                foreground = Native.GetForegroundWindow().ToInt64()
+            });
             throw;
         }
         finally
@@ -438,6 +463,8 @@ internal sealed partial class ShellNavigationProbe
             button.Flyout.Hide();
             tooltip.IsOpen = false;
             button.RemoveHandler(UIElement.PointerWheelChangedEvent, observed);
+            slider.RemoveHandler(UIElement.PointerWheelChangedEvent, atSlider);
+            panel.RemoveHandler(UIElement.PointerWheelChangedEvent, atPanel);
             try
             {
                 await vm.StopAsync();
@@ -448,8 +475,8 @@ internal sealed partial class ShellNavigationProbe
             {
                 _root.Children.Remove(bar);
                 _root.Children.Remove(page);
-                _window.TopMost = originalTopMost;
-                if (restorePointer) Native.SetCursorPos(originalPointer.X, originalPointer.Y);
+                try { pointer.Dispose(); }
+                finally { _window.TopMost = originalTopMost; }
             }
         }
     }
@@ -514,6 +541,11 @@ internal sealed partial class ShellNavigationProbe
         {
             cancellationToken.ThrowIfCancellationRequested();
             Commands.Enqueue(arguments.ToArray());
+            if (arguments is ["seek", var seekText, "absolute"])
+            {
+                PublishPosition(double.Parse(seekText, CultureInfo.InvariantCulture));
+                return true;
+            }
             if (arguments is ["cycle", "mute" or "pause"])
             {
                 Status = arguments[1] == "mute" ? Status with { Muted = !Status.Muted } : Status with { Paused = !Status.Paused };
@@ -545,6 +577,16 @@ internal sealed partial class ShellNavigationProbe
 
     private static partial class MusicVolumeInput
     {
+        public static bool LeftButton(bool down) => SendInput(1,
+            [new Input { Mouse = new MouseInput { Flags = down ? 0x0002u : 0x0004u } }], Marshal.SizeOf<Input>()) == 1;
+
+        public static bool RightArrow(bool down) => SendInput(1,
+            [new Input { Type = 1, Keyboard = new KeyboardInput
+            {
+                VirtualKey = (ushort)Windows.System.VirtualKey.Right,
+                Flags = down ? 0x0001u : 0x0003u // 扩展方向键，松开时附加 KEYEVENTF_KEYUP。
+            } }], Marshal.SizeOf<Input>()) == 1;
+
         public static bool Click()
         {
             var down = new Input { Mouse = new MouseInput { Flags = 0x0002 } };
@@ -581,10 +623,21 @@ internal sealed partial class ShellNavigationProbe
             public IntPtr ExtraInfo;
         }
         [StructLayout(LayoutKind.Sequential)]
+        private struct KeyboardInput
+        {
+            public ushort VirtualKey;
+            public ushort ScanCode;
+            public uint Flags;
+            public uint Time;
+            public IntPtr ExtraInfo;
+        }
+        // Shell 仅支持 x64。INPUT 中的 MOUSEINPUT / KEYBDINPUT 共用同一个 8 字节对齐的联合体。
+        [StructLayout(LayoutKind.Explicit)]
         private struct Input
         {
-            public uint Type;
-            public MouseInput Mouse;
+            [FieldOffset(0)] public uint Type;
+            [FieldOffset(8)] public MouseInput Mouse;
+            [FieldOffset(8)] public KeyboardInput Keyboard;
         }
     }
 }

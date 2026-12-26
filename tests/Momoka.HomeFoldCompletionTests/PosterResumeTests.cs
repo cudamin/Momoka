@@ -8,6 +8,16 @@ internal static class PosterResumeTests
 {
     internal static void Register(Action<string, Action> test)
     {
+        test("poster/reconnect-before-loaded-attaches-focus-once", () =>
+        {
+            var poster = new PosterCard { XamlRoot = new object(), Connected = false };
+            poster.ChangeCard(new CardItem());
+            Require(poster.FocusAttachments == 0, "回收池中保留 XamlRoot 的卡片不应重新监听焦点");
+            poster.Connected = true;
+            poster.ChangeCard(new CardItem());
+            poster.ChangeCard(new CardItem());
+            Require(poster.FocusAttachments == 1, "先换卡再 Loaded 应重新接入一次焦点监听，继续换卡不重复接入");
+        });
         test("poster/rebind-cancels-preview-before-caption-wakeup", () =>
         {
             var poster = new PosterCard();

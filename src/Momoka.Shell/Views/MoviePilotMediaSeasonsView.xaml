@@ -106,7 +106,7 @@
                                                 <Grid SizeChanged="OnFilesEpisodeSizeChanged" Tag="{x:Bind}" MinHeight="32">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                    <Border x:Name="EpisodeArtwork" Width="{x:Bind ArtworkWidth}" Height="{x:Bind ArtworkHeight}" Margin="0,0,16,0"
+                                                    <Border local:ArtworkArrival.IsEnabled="True" x:Name="EpisodeArtwork" Width="{x:Bind ArtworkWidth}" Height="{x:Bind ArtworkHeight}" Margin="0,0,16,0"
                                                         HorizontalAlignment="Left" Style="{StaticResource EgFrameStyle}" Visibility="{x:Bind ArtworkVisibility, Mode=OneWay}">
                                                         <Border.Background><ImageBrush ImageSource="{x:Bind Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
                                                     </Border>
@@ -154,7 +154,7 @@
                                             <Grid SizeChanged="OnEpisodeSizeChanged" MinHeight="32">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                <Border Width="144" Height="81" CornerRadius="{ThemeResource ControlCornerRadius}" Margin="0,0,16,0" VerticalAlignment="Top" Visibility="{x:Bind ArtworkVisibility, Mode=OneWay}">
+                                                <Border local:ArtworkArrival.IsEnabled="True" Width="144" Height="81" CornerRadius="{ThemeResource ControlCornerRadius}" Margin="0,0,16,0" VerticalAlignment="Top" Visibility="{x:Bind ArtworkVisibility, Mode=OneWay}">
                                                     <Border.Background><ImageBrush ImageSource="{x:Bind Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">

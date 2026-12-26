@@ -71,7 +71,7 @@
                             Width="{x:Bind CardWidth}">
                             <Grid>
                                 <FontIcon Glyph="&#xE7F4;" Style="{StaticResource EgArtworkEmptyGlyphStyle}" />
-                                <Image Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
+                                <Image views:ArtworkArrival.IsEnabled="True" Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
                             </Grid>
                         </Border>
 

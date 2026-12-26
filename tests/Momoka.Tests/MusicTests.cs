@@ -296,7 +296,18 @@ internal static class MusicTests
 
             var code = File.ReadAllText(Path.ChangeExtension(pagePath, ".xaml.cs"));
             Assert.True(code.Contains("CollapseRequested", StringComparison.Ordinal), "播放页没有收起事件");
-            Assert.True(code.Contains("BeginScrub", StringComparison.Ordinal), "播放页没有拖动进度");
+            var folder = Path.GetDirectoryName(pagePath)!;
+            var pageInput = File.ReadAllText(Path.Combine(folder, "MusicPlayerPage.Input.cs"));
+            var barInput = File.ReadAllText(Path.Combine(folder, "MusicPlayerBar.xaml.cs"));
+            var gesture = File.ReadAllText(Path.Combine(folder, "MusicSeekInput.cs"));
+            Assert.Contains("AttachSeekInput();", code);
+            foreach (var surface in new[] { pageInput, barInput })
+            {
+                Assert.Contains("new MusicSeekInput(this, SeekSlider,", surface);
+                Assert.Contains("_seekInput?.Cancel();", surface);
+            }
+            Assert.Contains("model.BeginScrub()", gesture);
+            Assert.Contains("drag.Model.EndScrubAsync(drag.Owner, _slider.Value)", gesture);
             Assert.True(code.Contains("ScrollIntoView", StringComparison.Ordinal), "歌词没有随播放滚动");
             Assert.True(code.Contains("Fullscreen = !_window.Fullscreen", StringComparison.Ordinal), "全屏键没有接窗口");
             Assert.True(code.Contains("Environment.TickCount64", StringComparison.Ordinal), "用户滚动后没有暂停自动跟随");

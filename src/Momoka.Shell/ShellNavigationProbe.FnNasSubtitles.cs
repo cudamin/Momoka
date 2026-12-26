@@ -90,8 +90,26 @@ internal sealed partial class ShellNavigationProbe
             Require(MenuAvailable() && Get<StackPanel>(dialog, "ServerFileArea").Visibility == Visibility.Collapsed,
                 "普通获权账号缺字幕菜单或看到了管理员服务器路径");
             await Capture("ordinary", Get<ComboBox>(dialog, "VersionBox"));
+            var noTracks = Get<TextBlock>(dialog, "NoTracks");
+            state.FailRead = true;
             Get<ComboBox>(dialog, "VersionBox").SelectedIndex = 1;
+            await UntilAsync(() => !Get<bool>(dialog, "_busy") && Get<TextBlock>(dialog, "Status").Text.Contains("刷新字幕失败", StringComparison.Ordinal));
+            Require(noTracks.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(noTracks) is null,
+                "换版本读取失败时误报无字幕");
+            await Capture("read-failed", Get<TextBlock>(dialog, "Status"));
+            state.FailRead = false;
+            state.EmptySecondVersion = true;
+            MetadataInvoke(Get<Button>(dialog, "RefreshTracksButton"));
+            await UntilAsync(() => !Get<bool>(dialog, "_busy") && noTracks.Visibility == Visibility.Visible);
+            if (HomeMotion.AnimationsEnabled) await SampleLibraryMotionAsync("飞牛字幕读取为空", noTracks, () => noTracks.Opacity);
+            await UntilAsync(() => VisibilityReveal.CurrentBoard(noTracks) is null);
+            Require(noTracks.Opacity == 1 && state.Writes.Count == 0, "飞牛字幕空态未落定或发生写入");
+            await Capture("confirmed-empty", noTracks);
+            state.EmptySecondVersion = false;
+            MetadataInvoke(Get<Button>(dialog, "RefreshTracksButton"));
             await Ready(dialog, "file-b");
+            Require(noTracks.Visibility == Visibility.Collapsed && VisibilityReveal.CurrentBoard(noTracks) is null,
+                "重新读到外部字幕后仍有空态");
             Require(Get<TextBlock>(dialog, "SourceFileText").Text.EndsWith(versions[1].Path, StringComparison.Ordinal),
                 "非首版本的文件说明没有更新");
             Require(ReferenceEquals(boundTracks, Get<ItemsControl>(dialog, "Tracks").ItemsSource)
@@ -293,6 +311,7 @@ internal sealed partial class ShellNavigationProbe
         internal bool Administrator { get; set; }
         internal bool UnknownWrite { get; set; }
         internal bool FailRead { get; set; }
+        internal bool EmptySecondVersion { get; set; }
         internal bool FailNextReadAfterWrite { get; set; }
         private bool _deleted;
         private readonly HashSet<string> _uploaded = new(StringComparer.Ordinal);
@@ -347,6 +366,8 @@ internal sealed partial class ShellNavigationProbe
             foreach (var mediaGuid in _uploaded) tracks.Add(Track("upload-" + mediaGuid, mediaGuid, "anonymous.zh.srt"));
             if (_downloaded) { var downloaded = Track("download-b", "file-b", "downloaded.zh.srt"); downloaded["trim_id"] = "provider"; tracks.Add(downloaded); }
             if (_marked) tracks.Add(Track("marked-b", "file-b", "anonymous.zh.ass"));
+            if (EmptySecondVersion)
+                foreach (var track in tracks.Where(t => (string?)t?["media_guid"] == "file-b").ToArray()) tracks.Remove(track);
             return new JsonObject
             {
                 ["files"] = new JsonArray(new JsonObject { ["guid"] = "file-a", ["path"] = "/media/movie.1080p.mkv" },

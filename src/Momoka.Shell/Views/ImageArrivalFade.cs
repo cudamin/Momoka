@@ -1,9 +1,7 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -14,7 +12,6 @@ namespace Momoka.Shell.Views;
 internal sealed class ImageArrivalFade : IDisposable
 {
     internal const int DurationMs = 220;
-    private static readonly UISettings SystemSettings = new();
     private readonly DependencyObject _target;
     private readonly DependencyProperty _sourceProperty;
     private readonly FrameworkElement _host;
@@ -27,7 +24,7 @@ internal sealed class ImageArrivalFade : IDisposable
     private object? _seenIdentity;
     private Storyboard? _board;
     private EventHandler<object>? _completed;
-    private bool _watchingPreferences;
+    private MotionPreferenceWatch? _preferences;
     private bool _disposed;
     private bool _suppressed;
 
@@ -76,7 +73,18 @@ internal sealed class ImageArrivalFade : IDisposable
     }
 
     internal bool IsRunning => _board is not null;
+    internal Storyboard? CurrentBoard => _board;
     internal Func<bool>? IsUpdatingAnimatedFrame { get; set; }
+    private ArtworkScroll? _scroll;
+    internal bool LateOnly
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value) _scroll = ArtworkScroll.Watch(_host);
+        }
+    }
 
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
     {
@@ -85,15 +93,23 @@ internal sealed class ImageArrivalFade : IDisposable
         if (ReferenceEquals(source, _seen)) return;
         var identity = _contentIdentity?.Invoke();
         // 同一张卡仅换解码尺寸时，旧图已经可见。高清替换直接落定；首次到图与容器换卡仍淡入。
-        var replacesVisibleContent = source is not null && _seen is not null && identity is not null
-            && ReferenceEquals(identity, _seenIdentity);
+        var replacesVisibleContent = source is not null && _seen is not null
+            && (LateOnly || identity is not null && ReferenceEquals(identity, _seenIdentity));
         _seen = source;
         _seenIdentity = identity;
         Stop();
         if (_suppressed || replacesVisibleContent || source is null || _host.XamlRoot is null || !HomeMotion.AnimationsEnabled) return;
+        if (LateOnly && (!_host.IsLoaded || (_scroll?.Recent() ?? HoverScrollGate.ScrollingRecently()) || ParentEntering())) return;
 
         // Repeater 的回收幻影可能把 IsLoaded 置为 false，但 XamlRoot 仍在、画面也仍在。
-        WatchPreferences();
+        var preferences = _preferences ??= new MotionPreferenceWatch(_host, ApplyPreference);
+        preferences.Start();
+        if (!preferences.AnimationsEnabled)
+        {
+            // 订阅失败时保持上方 Stop 恢复的原始透明度，也不留全局监听。
+            preferences.Stop();
+            return;
+        }
         SetOpacity(0);
         var board = new Storyboard();
         board.AddDouble(_host, "Opacity", 0, _finalOpacity, DurationMs);
@@ -103,6 +119,7 @@ internal sealed class ImageArrivalFade : IDisposable
             if (ReferenceEquals(_board, board)) Stop();
         };
         board.Completed += _completed;
+        _scroll?.Started(this);
         try
         {
             board.Begin();
@@ -114,13 +131,23 @@ internal sealed class ImageArrivalFade : IDisposable
         }
     }
 
+    private bool ParentEntering()
+    {
+        for (var parent = VisualTreeHelper.GetParent(_host); parent is FrameworkElement element;
+             parent = VisualTreeHelper.GetParent(element))
+            if (HomeMotion.CurrentBoard(element) is not null || VisibilityReveal.CurrentBoard(element) is not null)
+                return true;
+        return false;
+    }
+
     internal void Stop()
     {
         var board = _board;
         _board = null;
+        if (board is not null) _scroll?.Finished(this);
         if (board is not null && _completed is not null) board.Completed -= _completed;
         _completed = null;
-        StopWatchingPreferences();
+        _preferences?.Stop();
         board?.Stop();
         SetOpacity(_finalOpacity);
     }
@@ -142,35 +169,11 @@ internal sealed class ImageArrivalFade : IDisposable
     {
         if (_host.XamlRoot is not null) return;
         Stop();
-        StopWatchingPreferences();
-    }
-
-    private void WatchPreferences()
-    {
-        if (_watchingPreferences || _disposed) return;
-        _watchingPreferences = true;
-        HomeMotion.PreferenceChanged += ApplyPreference;
-        SystemSettings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
-    }
-
-    private void StopWatchingPreferences()
-    {
-        if (!_watchingPreferences) return;
-        _watchingPreferences = false;
-        HomeMotion.PreferenceChanged -= ApplyPreference;
-        SystemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged;
     }
 
     private void ApplyPreference()
     {
-        if (_disposed) return;
-        if (!HomeMotion.AnimationsEnabled) Stop();
-    }
-
-    private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-    {
-        if (_host.DispatcherQueue.HasThreadAccess) ApplyPreference();
-        else _host.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyPreference);
+        if (!_disposed && _preferences?.AnimationsEnabled != true) Stop();
     }
 
     public void Dispose()
@@ -178,7 +181,8 @@ internal sealed class ImageArrivalFade : IDisposable
         if (_disposed) return;
         _disposed = true;
         Stop();
-        StopWatchingPreferences();
+        _scroll?.Release();
+        _scroll = null;
         _target.UnregisterPropertyChangedCallback(_sourceProperty, _sourceToken);
         _host.Unloaded -= OnUnloaded;
         if (_image is not null) _image.ImageFailed -= OnImageFailed;

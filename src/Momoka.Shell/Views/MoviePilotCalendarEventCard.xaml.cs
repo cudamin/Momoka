@@ -144,8 +144,12 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
     {
         try
         {
-            var image = await loadImage(url, pending.Token);
+            var loading = loadImage(url, pending.Token);
+            // 等图片的这段时间也要记住日历自己的滚动；缓存命中则始终直接显示。
+            ArtworkArrival.SetIsEnabled(PosterImage, !loading.IsCompleted);
+            var image = await loading;
             if (!ReferenceEquals(_load, pending) || pending.IsCancellationRequested) return;
+            if (!_inViewport) ArtworkArrival.SetIsEnabled(PosterImage, false);
             PosterImage.Source = image;
             PosterPlaceholder.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -154,6 +158,7 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
         {
             if (ReferenceEquals(_load, pending))
             {
+                if (PosterImage.Source is null) ArtworkArrival.SetIsEnabled(PosterImage, false);
                 _load = null;
                 pending.Dispose();
             }
@@ -182,6 +187,7 @@ public sealed partial class MoviePilotCalendarEventCard : UserControl
         _load?.Dispose();
         _load = null;
         _posterAttempted = false;
+        ArtworkArrival.SetIsEnabled(PosterImage, false);
         PosterImage.Source = null;
         PosterPlaceholder.Visibility = Visibility.Visible;
     }

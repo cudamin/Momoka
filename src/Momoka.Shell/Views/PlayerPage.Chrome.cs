@@ -1211,6 +1211,26 @@ public sealed partial class PlayerPage
 
     // ---- what that comes to on screen -------------------------------------------
 
+    // 只在进场和设置变更时调整。指针高频移动时不反复读系统开关或三个 WinRT 属性。
+    private void ApplyChromeDuration(bool enabled)
+    {
+        var duration = enabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero;
+        Apply(TitleStrip);
+        Apply(TransportRow);
+        Apply(Rail);
+
+        void Apply(UIElement element)
+        {
+            if (element.OpacityTransition.Duration == duration) return;
+            element.OpacityTransition.Duration = duration;
+            if (enabled) return;
+            // 已经在淡入的层也要立即落定。过渡归 XAML 独占，不能同时索取合成 Visual。
+            var transition = element.OpacityTransition;
+            element.OpacityTransition = null;
+            element.OpacityTransition = transition;
+        }
+    }
+
     /// <summary>
     /// The reveal rule's whole visible effect: two <c>Visibility</c> flips, the rail's fade, and the
     /// cursor. Flips for the bar and the strip because requirement 9 was
@@ -1226,11 +1246,8 @@ public sealed partial class PlayerPage
     /// </summary>
     private void Render()
     {
-        var duration = HomeMotion.AnimationsEnabled ? TimeSpan.FromMilliseconds(220) : TimeSpan.Zero;
-        if (TitleStrip.OpacityTransition.Duration != duration) TitleStrip.OpacityTransition.Duration = duration;
-        if (TransportRow.OpacityTransition.Duration != duration) TransportRow.OpacityTransition.Duration = duration;
-        if (Rail.OpacityTransition.Duration != duration) Rail.OpacityTransition.Duration = duration;
-
+        // 独立展示和设置预览没有进场订阅，按当下开关取值。
+        if (!_onStage) ApplyChromeDuration(HomeMotion.AnimationsEnabled);
         var state = _chrome.State;
         Bar.Visibility = state.Bar ? Visibility.Visible : Visibility.Collapsed;
         TitleStrip.Visibility = state.Title ? Visibility.Visible : Visibility.Collapsed;

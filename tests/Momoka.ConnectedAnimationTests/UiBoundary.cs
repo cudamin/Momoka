@@ -60,6 +60,7 @@ namespace Microsoft.UI.Xaml
     {
         public UIElement? Content { get; set; }
     }
+    public sealed class DependencyProperty;
     public class DependencyObject
     {
         public DependencyObject? Parent { get; set; }
@@ -136,7 +137,32 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class Image : Microsoft.UI.Xaml.FrameworkElement
     {
-        public Microsoft.UI.Xaml.Media.Imaging.BitmapSource? Source { get; set; }
+        public static DependencyProperty SourceProperty { get; } = new();
+        internal Momoka.Shell.Views.CardItem? ArtworkItem { get; set; }
+        internal int CoveredArrivals { get; set; }
+        private readonly Dictionary<long, Action<DependencyObject, DependencyProperty>> _observers = [];
+        private long _token;
+        public int Observers => _observers.Count;
+        public long RegisterPropertyChangedCallback(DependencyProperty key, Action<DependencyObject, DependencyProperty> callback)
+        {
+            if (key != SourceProperty) throw new ArgumentException(nameof(key));
+            _observers.Add(++_token, callback);
+            return _token;
+        }
+        public void UnregisterPropertyChangedCallback(DependencyProperty key, long token)
+        {
+            if (key != SourceProperty || !_observers.Remove(token)) throw new ArgumentException(nameof(token));
+        }
+        public Microsoft.UI.Xaml.Media.Imaging.BitmapSource? Source
+        {
+            get;
+            set
+            {
+                if (ReferenceEquals(field, value)) return;
+                field = value;
+                foreach (var observer in _observers.Values.ToArray()) observer(this, SourceProperty);
+            }
+        }
     }
     public sealed class Border : Microsoft.UI.Xaml.FrameworkElement;
     public sealed class TextBlock : Microsoft.UI.Xaml.FrameworkElement
@@ -349,8 +375,21 @@ namespace Momoka.Emby
 
 namespace Momoka.Shell.Views
 {
+    internal static class CardArtwork
+    {
+        internal static CardItem? GetItem(Microsoft.UI.Xaml.Controls.Image image) => image.ArtworkItem;
+        internal static void SettleCoveredArrival(Microsoft.UI.Xaml.Controls.Image image) => image.CoveredArrivals++;
+    }
     public sealed class CardItem
     {
+        public bool ImagePending { get; set; }
+        public Microsoft.UI.Xaml.Media.Imaging.BitmapSource? RowPoster { get; set; }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public void FinishLoading()
+        {
+            ImagePending = false;
+            PropertyChanged?.Invoke(this, new(nameof(ImagePending)));
+        }
         public Momoka.Emby.EmbyItem Item { get; set; } = new();
         public Momoka.Emby.ArtworkRef? LoadedPosterArtwork { get; set; } = new("item", "Primary", "poster");
     }

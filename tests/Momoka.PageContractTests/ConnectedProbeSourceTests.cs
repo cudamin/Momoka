@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Momoka.Infrastructure;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -39,6 +38,28 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("new[] { 1280, 760 }", source);
             Assert.Contains("Math.Min(660, Get<HomeBanner>", source);
         });
+        Test("音乐跨曲手势只在键鼠分区执行，先核实旧输入仍按下时的新曲进度，再验松开和正常跳播", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var entry = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Music.cs"));
+            Assert.Contains("MusicSeekHandoffAsync, 60, ShellProbeSections.Music, requiresPointer: true", entry);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.MusicSeek.cs"));
+            var end = probe.IndexOf("previous.End();", StringComparison.Ordinal);
+            var resume = probe.IndexOf("await VerifyPositionAsync(next, slider,", StringComparison.Ordinal);
+            var held = probe.IndexOf("RequireHeld();", resume, StringComparison.Ordinal);
+            var release = probe.IndexOf("ReleaseInput();", held, StringComparison.Ordinal);
+            var check = probe.IndexOf("VerifySeeks();", release, StringComparison.Ordinal);
+            Assert.True(end >= 0 && resume > end && held > resume && release > held && check > release);
+            foreach (var guard in new[] { "pointer.Pin(", "pointer.Owns(", "Native.LeftButtonDown()", "Native.GetForegroundWindow()",
+                "FocusManager.GetFocusedElement(", "UIElement.PointerPressedEvent", "UIElement.KeyDownEvent", "UIElement.KeyUpEvent",
+                "SeekGesture.Click", "SeekGesture.Step", "SeekGesture.BarEof", "SeekGesture.PageEof", "SeekGesture.Open", "SeekGesture.Collapse",
+                "expected.Add(", "handle.Commands", "TitleButton", "CollapseButton", "music-seek-handoff.json", "workflowCompleted", "throw;" })
+                Assert.Contains(guard, probe);
+            Assert.Contains("ReleaseInput();", probe[probe.LastIndexOf("finally", StringComparison.Ordinal)..]);
+            Assert.DoesNotContain("BeginScrub(", probe);
+            Assert.DoesNotContain("vm.SeekAsync(", probe);
+            Assert.Contains("ShellNavigationProbe.MusicSeek.cs", File.ReadAllText(Path.Combine(shell, "Probes.Exclude.props")));
+        });
         Test("人物转场探针保留失败回执，早退不能替代实际启动和唯一完成", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Person.cs"));
@@ -50,6 +71,22 @@ internal static class ConnectedProbeSourceTests
             Assert.True(terminal >= 0 && started > terminal && complete > started && failure > complete && cleanup > failure);
             foreach (var field in new[] { "receipts,", "adopted =", "imageLoaded =", "showing =", "throw;" })
                 Assert.Contains(field, probe[failure..cleanup]);
+        });
+        Test("音乐音量静音前后用打开的同一原生浮层实屏，失焦或图形不一致不能留作通过证据", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.MusicModes.cs"));
+            var before = probe.IndexOf("await CapturePanelAsync(muted: false);", StringComparison.Ordinal);
+            var press = probe.IndexOf("Invoke(mute);", StringComparison.Ordinal);
+            var after = probe.IndexOf("await CapturePanelAsync(muted: true);", StringComparison.Ordinal);
+            Assert.True(before >= 0 && press > before && after > press);
+            var open = probe.IndexOf("var popup = PopupContaining(panel);", StringComparison.Ordinal);
+            var capture = probe.IndexOf("await SaveProbeScreenAsync($\"music-volume-{name}{step}-screen.png\", popup);", StringComparison.Ordinal);
+            var verify = probe.IndexOf("Require(Current() && ReferenceEquals(PopupContaining(panel).Single(), popup[0])", StringComparison.Ordinal);
+            Assert.True(open > after && capture > open && verify > capture);
+            foreach (var guard in new[] { "popup[0].IsOpen", "button.Flyout.IsOpen", "panel.IsLoaded", "vm.Muted == muted",
+                "muteGlyph.IsAlternate == muted", "volumeGlyph.IsAlternate == muted", "Require(Current()," })
+                Assert.Contains(guard, probe[open..capture]);
+            Assert.DoesNotContain("SaveSettledFrameAsync(content, $\"music-volume-", probe);
         });
         Test("首页返回正对照先结束旧批次再入场，同时检验真时钟与返回后的稳定画面", () =>
         {
@@ -244,6 +281,11 @@ internal static class ConnectedProbeSourceTests
             var metrics = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailScrollPerformance.cs"));
             Assert.Contains("slowFrameIntervalsMs = measured.Where(value => value > 33.4).ToArray()", metrics);
             Assert.Contains("sampledDurationMs = clock.Elapsed.TotalMilliseconds", metrics);
+            Assert.Contains("if (scroll.VerticalOffset <= 0.5 && direction == 1) cycles++;", metrics);
+            Assert.Contains("PerformanceProbeRules.Travel(offsets, 300, target, finalOffset)", metrics);
+            Assert.Contains("using var resources = new ScrollProbeResources();", metrics);
+            Assert.Contains("CompositionTarget.Rendering -= OnRendering;", metrics);
+            Assert.Contains("Require(evidence.frameP95Ms < 40,", metrics);
         });
         Test("长剧计时探针在重新读取前停止并关闭文件写入", () =>
         {

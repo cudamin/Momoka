@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ContentDialog x:Uid="FnNasRemovedFilesDialog_Localization1" x:Class="Momoka.Shell.Views.FnNasRemovedFilesDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:fn="using:Momoka.FnNas"
     Title="已移除文件"
@@ -26,7 +27,7 @@
         </Grid.RowDefinitions>
         <TextBlock x:Uid="FnNasRemovedFilesDialog_Localization2" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap"
             Text="这里只显示文件夹与已移除项目。恢复会重新加入媒体库；磁盘文件一直保留。" />
-        <ProgressBar Grid.Row="1" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" Grid.Row="1" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         <InfoBar Grid.Row="2" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=OneWay}" IsClosable="False"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
@@ -53,7 +54,7 @@
                 </ListView.ItemTemplate>
             </ListView>
             <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap"
-                Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </Grid>
     </Grid>
 </ContentDialog>

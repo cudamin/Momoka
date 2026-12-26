@@ -15,8 +15,7 @@ public sealed partial class MusicPlayerBar : UserControl
     internal Image ArtworkImage => CoverImage;
     internal Image FormerArtwork => FormerCover;
     private bool _attached;
-    private bool _seeking;
-    private (long Intent, long Track, long Generation) _scrubOwner;
+    private MusicSeekInput? _seekInput;
     private MusicArtworkCrossfade? _artworkCrossfade;
     private string? _lastTrackIdentity;
     private long _favoriteVisit;
@@ -49,19 +48,13 @@ public sealed partial class MusicPlayerBar : UserControl
         _artworkCrossfade = new MusicArtworkCrossfade(CoverImage, FormerCover, CoverFrame, () => ViewModel.CurrentKey);
         ViewModel.PropertyChanged += OnViewModelChanged;
         _attached = true;
-        SeekSlider.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
-        {
-            _seeking = true;
-            _scrubOwner = ViewModel.BeginScrub();
-        }), true);
-        SeekSlider.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(OnSeekReleased), true);
-        SeekSlider.PointerCanceled += (_, _) => { _seeking = false; ViewModel.CancelScrub(); };
-        SeekSlider.KeyUp += async (_, _) => { if (_attached) await ViewModel.SeekAsync(SeekSlider.Value); };
+        _seekInput ??= new MusicSeekInput(this, SeekSlider, () => _attached ? ViewModel : null);
     }
     internal void Release()
     {
         if (!_attached) return;
         _attached = false;
+        _seekInput?.Cancel();
         ViewModel.PropertyChanged -= OnViewModelChanged;
         EndFavoriteFeedback();
         _artworkCrossfade?.Dispose();
@@ -113,12 +106,6 @@ public sealed partial class MusicPlayerBar : UserControl
     private void OnSeek(object sender, RangeBaseValueChangedEventArgs args)
     {
         // The bound position is observation. Only actual pointer release or keyboard input commits a seek.
-    }
-    private async void OnSeekReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs args)
-    {
-        if (!_attached || !_seeking) return;
-        _seeking = false;
-        await ViewModel.EndScrubAsync(_scrubOwner, SeekSlider.Value);
     }
     private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
     {

@@ -337,7 +337,7 @@
                         Visibility="{x:Bind local:HomePage.HomeEmptyVisibility(ViewModel.EmptyVisibility, HomeRows.Count), Mode=OneWay}" />
                 </StackPanel>
                 <!-- 放在既有的顶部留白内，刷新时不把整叠货架顶高再放回。 -->
-                <ProgressBar
+                <ProgressBar Style="{StaticResource EgActivityBarStyle}"
                     IsIndeterminate="True"
                     IsHitTestVisible="False"
                     VerticalAlignment="Top"

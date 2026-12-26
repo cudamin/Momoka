@@ -41,7 +41,8 @@
                 Command="{x:Bind ViewModel.LoadMoreCommand}" Visibility="{x:Bind ViewModel.MoreVisibility, Mode=OneWay}" />
             <TextBlock Grid.Row="2" Margin="24,48,24,0" HorizontalAlignment="Center" VerticalAlignment="Top"
                 Foreground="{ThemeResource EgTextDimBrush}" Style="{StaticResource EgBodyStyle}" Text="{x:Bind ViewModel.EmptyNotice, Mode=OneWay}"
-                TextAlignment="Center" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                TextAlignment="Center" TextWrapping="Wrap"
+                local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </Grid>
     </Grid>
 </UserControl>

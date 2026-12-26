@@ -14,12 +14,14 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <AutoSuggestBox TextBoxStyle="{StaticResource EgPanelSuggestTextBoxStyle}" x:Uid="AniBtSearchPanel_AnimeSearchInput" x:Name="AnimeSearchInput" Header="搜索 AniBT 番剧" PlaceholderText="输入番剧名称或原名"
             QueryIcon="Find" QuerySubmitted="OnSearch" TextChanged="OnSearchTextChanged" Margin="0,0,0,8" Visibility="Collapsed" />
-        <ProgressBar Grid.Row="1" Margin="0,0,0,6" Height="2" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" Grid.Row="1" Margin="0,0,0,6" Height="2" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         <InfoBar Grid.Row="2" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
         <Grid x:Name="AnimeContent" Grid.Row="3">
-            <Grid x:Name="AnimeResultsView" Visibility="{x:Bind ViewModel.ListVisibility, Mode=OneWay}" RowSpacing="8">
+            <Grid x:Name="AnimeResultsView"
+                local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="-10"
+                Visibility="{x:Bind ViewModel.ListVisibility, Mode=OneWay}" RowSpacing="8">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <local:WrapRow Spacing="12" RowSpacing="8">
                     <TextBlock x:Uid="AniBtSearchPanel_Localization1" Text="番剧" Style="{StaticResource EgSectionTitleStyle}" VerticalAlignment="Center" />
@@ -78,19 +80,21 @@
                         </ItemsView.ItemTemplate>
                     </ItemsView>
                     <StackPanel x:Name="AnimeEmptyState" Margin="24,48" HorizontalAlignment="Center" VerticalAlignment="Top" Spacing="8"
-                        Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
+                        local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                         <FontIcon Glyph="&#xE721;" FontSize="{StaticResource EgTitleFontSize}" Foreground="{ThemeResource EgTextFaintBrush}" />
                         <TextBlock Text="{x:Bind ViewModel.EmptyTitle, Mode=OneWay}" Style="{StaticResource EgSubheadStyle}" HorizontalAlignment="Center" />
                         <TextBlock Text="{x:Bind ViewModel.EmptyNotice, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                             TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" />
                     </StackPanel>
-                    <TextBlock x:Uid="AniBtSearchPanel_Localization2" Text="没有符合筛选条件的番剧" Style="{StaticResource EgBodyStyle}" Margin="24,48" HorizontalAlignment="Center"
+                    <TextBlock x:Uid="AniBtSearchPanel_Localization2" x:Name="NoFilteredResults" Text="没有符合筛选条件的番剧" Style="{StaticResource EgBodyStyle}" Margin="24,48" HorizontalAlignment="Center"
+                        local:VisibilityReveal.IsEnabled="True"
                         VerticalAlignment="Top" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.NoFilteredResultsVisibility, Mode=OneWay}" />
                 </Grid>
                 <Button x:Uid="AniBtSearchPanel_LoadMoreAnime" x:Name="LoadMoreAnime" Style="{StaticResource EgResourceButtonStyle}" Grid.Row="2" Content="加载更多番剧" HorizontalAlignment="Center" Command="{x:Bind ViewModel.LoadMoreCommand}"
                     Visibility="{x:Bind ViewModel.MoreVisibility, Mode=OneWay}" />
             </Grid>
             <ScrollViewer x:Name="AnimeDetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                local:VisibilityReveal.IsEnabled="True" local:VisibilityReveal.StepOffset="12"
                 Visibility="{x:Bind ViewModel.ResourcesVisibility, Mode=OneWay}" Padding="{StaticResource EgScrollBarLane}">
                 <StackPanel x:Name="AnimeResourcesView" Spacing="8">
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="12">

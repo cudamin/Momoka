@@ -368,12 +368,13 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Spacing="8"
+                            local:VisibilityReveal.IsEnabled="True"
                             Visibility="{x:Bind ViewModel.LyricsEmptyVisibility, Mode=OneWay}">
                             <FontIcon Style="{StaticResource MusicEmptyGlyphStyle}" Foreground="{ThemeResource EgTextFaintBrush}" Glyph="&#xE8D6;" HorizontalAlignment="Center" />
                             <TextBlock Style="{StaticResource EgSubheadStyle}" Text="{x:Bind ViewModel.LyricsEmptyText, Mode=OneWay}" HorizontalAlignment="Center" />
                             <TextBlock x:Uid="MusicPlayerPage_Localization2" Style="{StaticResource EgCaptionStyle}" Text="音频文件与服务端都没有找到歌词" HorizontalAlignment="Center" />
                         </StackPanel>
-                        <ProgressBar
+                        <ProgressBar Style="{StaticResource EgActivityBarStyle}"
                             Height="2"
                             IsIndeterminate="True"
                             VerticalAlignment="Top"

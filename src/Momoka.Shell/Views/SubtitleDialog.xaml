@@ -53,7 +53,7 @@
                 <TextBlock x:Uid="SubtitleDialog_Localization2" Text="上传本地字幕" Style="{StaticResource EgPanelRowHeadingStyle}" />
                 <Button x:Uid="SubtitleDialog_PickSubtitleButton" x:Name="PickSubtitleButton" Content="选择字幕文件" Click="OnPickUpload"
                     HorizontalAlignment="Stretch" AutomationProperties.Name="选择本地字幕文件" Style="{StaticResource EgDialogSecondaryButtonStyle}" />
-                <StackPanel x:Name="UploadDraft" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
+                <StackPanel x:Name="UploadDraft" Spacing="{StaticResource EgSpaceM}" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed">
                     <TextBlock x:Name="UploadFileText" Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" />
                     <ComboBox x:Uid="SubtitleDialog_UploadLanguageBox" x:Name="UploadLanguageBox" Header="字幕语言"
                         AutomationProperties.Name="上传字幕语言" />
@@ -77,7 +77,7 @@
             </Grid>
 
             <TextBlock x:Name="NoTracks" x:Uid="SubtitleDialog_NoTracks"
-                Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" />
 
             <ItemsControl x:Name="Tracks">
                 <ItemsControl.ItemTemplate>
@@ -127,19 +127,21 @@
             </StackPanel>
 
             <Grid ColumnSpacing="{StaticResource EgSpaceS}" ColumnDefinitions="Auto,*">
-                <ProgressRing x:Name="Busy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Name="Busy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" Grid.Column="1" Style="{StaticResource EgDataStyle}"
                     TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" />
             </Grid>
 
-            <TextBlock x:Name="NoSearchResults" Visibility="Collapsed" Style="{StaticResource EgBodyStyle}"
+            <TextBlock x:Name="NoSearchResults"
+                views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed" Style="{StaticResource EgBodyStyle}"
                 TextWrapping="Wrap" TextAlignment="Center">
                 <Run x:Uid="SubtitleDialog_Localization6" Text="未找到结果。您是否已配置" /><Hyperlink x:Uid="SubtitleDialog_SubtitleDownloadHelp" x:Name="SubtitleDownloadHelp"
                     NavigateUri="https://emby.media/support/articles/Manual-Subtitle-Downloads.html"
                     AutomationProperties.Name="字幕下载配置帮助"><Run x:Uid="SubtitleDialog_Localization7" Text="字幕下载" /></Hyperlink><Run Text="？" />
             </TextBlock>
 
-            <ListView x:Uid="SubtitleDialog_Results" x:Name="Results" MaxHeight="280" SelectionMode="None" Visibility="Collapsed"
+            <ListView x:Uid="SubtitleDialog_Results" x:Name="Results" MaxHeight="280" SelectionMode="None"
+                views:VisibilityReveal.IsEnabled="True" Visibility="Collapsed"
                 Padding="{StaticResource EgScrollBarLane}"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled"
                 AutomationProperties.Name="字幕搜索结果" ItemContainerStyle="{StaticResource EgPanelListItemStyle}">

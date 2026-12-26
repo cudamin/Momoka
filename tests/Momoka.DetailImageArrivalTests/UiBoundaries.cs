@@ -1,4 +1,9 @@
 // Value, event and animation-clock boundaries only; production ImageArrivalFade is compile-linked.
+namespace Windows.Foundation
+{
+    public delegate void TypedEventHandler<TSender, TArgs>(TSender sender, TArgs args);
+}
+
 namespace Microsoft.UI.Dispatching
 {
     public enum DispatcherQueuePriority { Low, Normal, High }
@@ -24,7 +29,12 @@ namespace Microsoft.UI.Xaml
     public delegate void DependencyPropertyChangedCallback(DependencyObject sender, DependencyProperty property);
     public class RoutedEventArgs : EventArgs;
     public sealed class ExceptionRoutedEventArgs : RoutedEventArgs;
-    public sealed record DependencyProperty(string Name);
+    public sealed record DependencyPropertyChangedEventArgs(object NewValue);
+    public sealed record PropertyMetadata(object DefaultValue, Action<DependencyObject, DependencyPropertyChangedEventArgs> Changed);
+    public sealed record DependencyProperty(string Name, PropertyMetadata? Metadata = null)
+    {
+        public static DependencyProperty RegisterAttached(string name, Type type, Type owner, PropertyMetadata metadata) => new(name, metadata);
+    }
     public sealed class XamlRoot
     {
         public double RasterizationScale { get; set; } = 1;
@@ -48,6 +58,14 @@ namespace Microsoft.UI.Xaml
     public sealed record EffectiveViewportChangedEventArgs(Windows.Foundation.Rect EffectiveViewport);
     public class DependencyObject
     {
+        private readonly Dictionary<DependencyProperty, object> _values = [];
+        public object? GetValue(DependencyProperty key) => _values.TryGetValue(key, out var value) ? value : key.Metadata?.DefaultValue;
+        public void SetValue(DependencyProperty key, object value)
+        {
+            if (Equals(value, GetValue(key))) return;
+            _values[key] = value;
+            key.Metadata?.Changed(this, new(value));
+        }
         private readonly Dictionary<long, (DependencyProperty Property, DependencyPropertyChangedCallback Callback)> _callbacks = [];
         private long _next;
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
@@ -132,9 +150,40 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public sealed class Frame : Microsoft.UI.Xaml.FrameworkElement;
 
+    public sealed class ScrollViewerViewChangedEventArgs : EventArgs;
+    public sealed class ScrollViewer : FrameworkElement
+    {
+        private readonly ScrollViewerViewChangedEventArgs _args = new();
+        public double HorizontalOffset { get; private set; }
+        public double VerticalOffset { get; private set; }
+        public event EventHandler<ScrollViewerViewChangedEventArgs>? ViewChanged;
+        public int Subscriptions => ViewChanged?.GetInvocationList().Length ?? 0;
+        public void Change(double horizontal, double vertical)
+        {
+            HorizontalOffset = horizontal;
+            VerticalOffset = vertical;
+            ViewChanged?.Invoke(this, _args);
+        }
+    }
+
+    public sealed class ScrollView : FrameworkElement
+    {
+        public double HorizontalOffset { get; private set; }
+        public double VerticalOffset { get; private set; }
+        public event Windows.Foundation.TypedEventHandler<ScrollView, object>? ViewChanged;
+        public int Subscriptions => ViewChanged?.GetInvocationList().Length ?? 0;
+        public void Change(double horizontal, double vertical)
+        {
+            HorizontalOffset = horizontal;
+            VerticalOffset = vertical;
+            ViewChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     // 封面转场表面（2026-11-19 起详情页用它包住转场图片）：这一套只编译关联封面抢排，
     // 圆角表面本身是纯占位，生产控件由页面那一侧覆盖。
-    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement;
+    public sealed class Border : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
+    public sealed class Grid : Microsoft.UI.Xaml.FrameworkElement { public object? Background { get; init; } }
 
     public sealed class Image : Microsoft.UI.Xaml.FrameworkElement
     {
@@ -170,17 +219,37 @@ namespace Windows.UI.ViewManagement
         public static List<UISettings> Created { get; } = [];
         public static bool Enabled { get; set; } = true;
         public bool AnimationsEnabled => Enabled;
-        public event Action<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? AnimationsEnabledChanged;
-        public int Subscriptions => AnimationsEnabledChanged?.GetInvocationList().Length ?? 0;
+        public static bool RejectSubscriptions { get; set; }
+        private event Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? Changed;
+        public event Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? AnimationsEnabledChanged
+        {
+            add
+            {
+                Changed += value;
+                if (RejectSubscriptions) throw new InvalidOperationException("系统拒绝观察动画设置");
+            }
+            remove => Changed -= value;
+        }
+        public int Subscriptions => Changed?.GetInvocationList().Length ?? 0;
         public UISettings() => Created.Add(this);
-        public void Change(bool enabled) { Enabled = enabled; AnimationsEnabledChanged?.Invoke(this, new()); }
+        public void Change(bool enabled) { Enabled = enabled; Changed?.Invoke(this, new()); }
     }
 }
 
 namespace Momoka.Shell.Views
 {
+    internal static class Environment
+    {
+        internal static long TickCount64 { get; set; }
+    }
+    internal static class VisibilityReveal
+    {
+        internal static object? CurrentBoard(Microsoft.UI.Xaml.FrameworkElement element) => null;
+    }
     internal static class HomeMotion
     {
+        internal static Microsoft.UI.Xaml.FrameworkElement? Entering { get; set; }
+        internal static object? CurrentBoard(Microsoft.UI.Xaml.FrameworkElement element) => ReferenceEquals(element, Entering) ? element : null;
         internal static bool AnimationsEnabled => PreferenceEnabled && Windows.UI.ViewManagement.UISettings.Enabled;
         internal static bool PreferenceEnabled { get; set; } = true;
         internal static event Action? PreferenceChanged;

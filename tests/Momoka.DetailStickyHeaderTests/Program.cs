@@ -227,7 +227,7 @@ internal static class Program
             f.Page.Scroll(106.999);
             Assert.False(f.Page.Shown);
         });
-        Test("宽窄接入遵守IsCompact而不按窗口宽猜主播放按钮", () =>
+        Test("窄窗单集也按屏上的主播放按钮接手，忽略隐藏的旧动作块", () =>
         {
             using var f = new Fixture();
             f.Page.Body.ActualWidth = 360;
@@ -237,8 +237,8 @@ internal static class Program
             f.Page.ViewModel.IsCompact = true;
             f.Page.ViewModel.Notify(nameof(DetailViewModel.IsCompact));
             f.Drain();
-            Assert.False(f.Page.Shown, "Compact按钮尚未滚到");
-            Assert.Equal(1, f.Page.CompactPlayButton.TransformCalls);
+            Assert.True(f.Page.Shown, "紧凑单集不能读已收起的 CompactBlock");
+            Assert.Equal(0, f.Page.CompactPlayButton.TransformCalls);
             f.Page.Scroll(220);
             Assert.True(f.Page.Shown);
         });
@@ -409,6 +409,44 @@ internal static class Program
             f.AssertHiddenWithoutAnimations();
             Assert.Equal(calls, f.Page.ColumnPlayButton.TransformCalls);
         });
+        Test("滚动已同步处理排队的布局时，不再为同一帧测量播放键", () =>
+        {
+            using var f = new Fixture();
+            f.Page.RaiseLayout();
+            f.Page.Scroll(120);
+            var reads = f.Page.ColumnPlayButton.TransformCalls;
+            Assert.True(f.Page.Shown && reads > 0);
+            f.Drain();
+            Assert.Equal(reads, f.Page.ColumnPlayButton.TransformCalls);
+            Assert.False(f.Page.Queued);
+        });
+        foreach (var cause in new[] { "布局", "播放能力", "可见性" })
+            Test("排队期间滚动已更新，但随后又变化时必须重算：" + cause, () =>
+            {
+                using var f = new Fixture();
+                f.Page.RaiseLayout();
+                f.Page.Scroll(120);
+                Assert.True(f.Page.Shown);
+                if (cause == "布局")
+                {
+                    f.Page.Body.VerticalOffset = 0;
+                    f.Page.RaiseLayout();
+                }
+                else if (cause == "播放能力")
+                {
+                    f.Page.ViewModel.PlayCommand.Allowed = false;
+                    f.Page.ViewModel.PlayCommand.NotifyCanExecuteChanged();
+                }
+                else
+                {
+                    f.Page.ViewModel.PlayVisibility = Visibility.Collapsed;
+                    f.Page.ViewModel.Notify(nameof(DetailViewModel.PlayVisibility));
+                }
+                Assert.Equal(1, f.Page.DispatcherQueue.PendingCount);
+                f.Drain();
+                Assert.False(f.Page.Shown);
+                Assert.False(f.Page.StickyHeader.IsHitTestVisible);
+            });
         Test("一批LayoutUpdated和属性通知仅排一次更新", () =>
         {
             using var f = new Fixture();
@@ -522,15 +560,15 @@ internal static class Program
                 Assert.Equal(0, f.Page.ColumnPlayButton.FocusCalls);
                 Assert.False(f.Page.StickyHeader.IsHitTestVisible);
             });
-        Test("紧凑布局退场焦点回给Compact主播放按钮", () =>
+        Test("窄窗单集退场焦点回到可见的主播放按钮", () =>
         {
             using var f = new Fixture();
             f.Page.ViewModel.IsCompact = true;
             f.Page.Scroll(220);
             f.Page.StickyPlayButton.Focus(FocusState.Keyboard);
-            f.Page.Scroll(208);
-            Assert.Equal(1, f.Page.CompactPlayButton.FocusCalls);
-            Assert.Equal(0, f.Page.ColumnPlayButton.FocusCalls);
+            f.Page.Scroll(108);
+            Assert.Equal(0, f.Page.CompactPlayButton.FocusCalls);
+            Assert.Equal(1, f.Page.ColumnPlayButton.FocusCalls);
         });
         foreach (var system in new[] { false, true })
             Test("关闭" + (system ? "系统" : "应用") + "动画当场清动画但保留当前显隐", () =>
@@ -814,7 +852,7 @@ internal static class Program
                 Assert.Equal(stop is "离页" or "播放失效" ? 1d : 0d, f.Page.ColumnPlayButton.Opacity);
                 Assert.Equal(stop is "离页" or "播放失效" ? Visibility.Collapsed : Visibility.Visible, f.Page.StickyHeader.Visibility);
             });
-        Test("宽窄主按钮切换还原旧按钮，收回还原各自原属性", () =>
+        Test("切换宽窄主按钮不变，收回还原原属性并保持旧动作块不动", () =>
         {
             using var f = new Fixture(move: true);
             f.Page.ColumnPlayButton.Opacity = 0.8;
@@ -825,10 +863,11 @@ internal static class Program
             ConnectedAnimationService.Created[^1].Complete();
             f.Page.ViewModel.IsCompact = true;
             f.Page.UpdateHeader();
+            Assert.Equal(0d, f.Page.ColumnPlayButton.Opacity);
+            Assert.Equal(0.7, f.Page.CompactPlayButton.Opacity);
+            f.Page.Scroll(0);
             Assert.Equal(0.8, f.Page.ColumnPlayButton.Opacity);
             Assert.False(f.Page.ColumnPlayButton.IsTabStop);
-            Assert.Equal(0d, f.Page.CompactPlayButton.Opacity);
-            f.Page.Scroll(0);
             Assert.Equal(0.7, f.Page.CompactPlayButton.Opacity);
             Assert.False(f.Page.CompactPlayButton.IsHitTestVisible);
         });
