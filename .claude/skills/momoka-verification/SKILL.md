@@ -9,6 +9,8 @@ description: "Drive and verify the Momoka Windows WinUI desktop app through real
 
 ## Launch
 
+双屏开发机同时检查 Plex 与 Jellyfin 或跑账号预设时，按[探针门禁](../../../docs/开发与验证.md#探针门禁按改动面交付前)优先用 `-DualScreen` 一次提交两组分区。核对双屏回执的实际显示器、重叠时长和两份分区清单。需要主屏实拍的分区单独跑，遵守[桌面占用与等待](../../../docs/rules/验证与交付.md#资源占用与等待)。
+
 主界面是 Windows x64 WinUI 3 桌面应用；CLI 开关是导航和诊断入口，不能代替用户操作。先读[功能地图](features/README.md)，选择一条用户路径。以下命令均从当前仓库根目录运行，首次在新工作树还原并构建本树 Shell：
 
 ```powershell

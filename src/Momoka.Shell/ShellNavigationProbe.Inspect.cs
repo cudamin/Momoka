@@ -456,6 +456,11 @@ internal sealed partial class ShellNavigationProbe
     private void ResizeInspect(int width, int height)
     {
         if (_window is null) return;
+        if (DualScreenProbe.IsPaired)
+        {
+            ResizeProbeWindow(width, height);
+            return;
+        }
         var app = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window.Handle));
         app.Resize(new Windows.Graphics.SizeInt32(width, height));
     }

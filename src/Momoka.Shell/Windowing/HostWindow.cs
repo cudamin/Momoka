@@ -2266,7 +2266,10 @@ internal sealed partial class HostWindow : IDisposable
     /// — an ordinary launch. A run that named its screen gets the computed default, so the self-check's
     /// geometry readings stay comparable between runs.
     /// </param>
-    public void Show(bool maximized, int screen = ScreenPlacement.WhereverWindows, WindowBounds saved = default)
+    /// <param name="activate">是否允许窗口激活并取得前台。并行使用的辅助窗口始终以普通尺寸无激活显示。</param>
+    /// <param name="requireScreen">指定屏幕不可用或窗口未落入工作区时，在显示前失败。</param>
+    public void Show(bool maximized, int screen = ScreenPlacement.WhereverWindows, WindowBounds saved = default,
+        bool activate = true, bool requireScreen = false)
     {
         UsedSavedPlacement = false;
         var instance = Native.GetModuleHandle(null);
@@ -2278,7 +2281,7 @@ internal sealed partial class HostWindow : IDisposable
         var bounds = new NativeRect { Left = 0, Top = 0, Right = DefaultWidth, Bottom = DefaultHeight };
 
         Handle = Native.CreateWindowEx(
-            0,
+            activate ? 0 : Native.WsExNoActivate,
             ClassName,
             AppIdentity.Title,
             Native.WsOverlappedWindow | Native.WsClipChildren,
@@ -2349,12 +2352,20 @@ internal sealed partial class HostWindow : IDisposable
                 Native.SwpNoMove | Native.SwpNoZOrder | Native.SwpNoActivate);
         }
 
+        if (requireScreen && (work.Width <= 0 || work.Height <= 0 || !Native.GetWindowRect(Handle, out var actual)
+            || actual.Left < work.Left || actual.Top < work.Top || actual.Right > work.Right || actual.Bottom > work.Bottom))
+            throw new InvalidOperationException("指定屏幕不可用或窗口未完整落在指定工作区，取消显示");
+
         ApplyWindowsChrome();
         CreateIsland();
         InstallKeyboardFallback();
 
-        Native.ShowWindow(Handle, maximized ? Native.SwMaximize : Native.SwShow);
-        Native.SetForegroundWindow(Handle);
+        if (activate)
+        {
+            Native.ShowWindow(Handle, maximized ? Native.SwMaximize : Native.SwShow);
+            Native.SetForegroundWindow(Handle);
+        }
+        else Native.ShowWindow(Handle, Native.SwShowNoActivate);
 
         // Once more, now that the window has its final client area and the island has been shown.
         // ConfigureTitleBar already claimed the strip, but that ran before any of this: a window created at

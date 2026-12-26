@@ -1,8 +1,8 @@
-// 探针/自检构建的程序集契约。selfcheck-diff.ps1 与 probe-gate.ps1 在启动进程之前按字节读取这两个标记：
-// 含 Momoka.Probes=1 表示带探针验证件，含 Momoka.SelfCheckIsolation=1 表示自检隔离协议 1。
-// 精简发布构建（MomokaProbes=false）只在 csproj 写入 Momoka.Probes=0，且绝不写这两条。
+// 探针/自检构建的程序集契约。工具在启动前按字节核对需要的协议，避免旧版忽略双屏请求。
+// 精简发布构建（MomokaProbes=false）只在 csproj 写入 Momoka.Probes=0。
 [assembly: System.Reflection.AssemblyMetadata("Momoka.Probes", "1")]
 [assembly: System.Reflection.AssemblyMetadata("Momoka.SelfCheckIsolation", "1")]
+[assembly: System.Reflection.AssemblyMetadata("Momoka.DualScreen", "1")]
 
 namespace Momoka.Shell;
 
