@@ -1217,6 +1217,8 @@ internal sealed partial class ShellNavigationProbe
         var more = Descendants(files).OfType<Button>().First(b => b.Name == "FnNasFileMore"
             && (confirmDelete || b.Tag is FnNasRemovedFile { Blacked: true }));
         Require(PanelVisible(more) && new ButtonAutomationPeer(more).GetName() == "更多", "库文件视图没有可读的行操作入口");
+        var panel = Get<Border>(files, "ConfirmPanel");
+        Require(panel.Visibility == Visibility.Collapsed, "库文件删除确认层提前显示");
         MetadataInvoke(more);
         var highContrast = tag.StartsWith("hc-", StringComparison.Ordinal);
         try
@@ -1235,9 +1237,10 @@ internal sealed partial class ShellNavigationProbe
         finally { foreach (var popup in OpenMenuPopups()) popup.IsOpen = false; }
         await UntilAsync(() => OpenMenuPopups().Length == 0);
         if (!confirmDelete) return;
-        var panel = Get<Border>(files, "ConfirmPanel");
         await UntilAsync(() => PanelVisible(panel));
         await LayoutAsync(panel);
+        Require(more.Tag is FnNasRemovedFile row && Get<TextBlock>(files, "ConfirmTitle").Text == $"删除「{row.Name}」？",
+            "确认层没有显示待删除的文件名");
         await RequireConfirmationFocus(files, Get<ListView>(files, "Files"));
         Require(!more.IsEnabled, "文件确认期间行菜单入口仍能交互");
         RequirePosterControls(files, $"{tag}-file-confirm", highContrast);

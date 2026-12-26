@@ -284,6 +284,99 @@ internal static class MoviePilotMediaDetailTests
             Assert.Throws<MoviePilotOperationBlockedException>(() => service.ApplySubscriptionChangeAsync(add with { EpisodeGroup = "b", Mode = MoviePilotSubscribeMode.FullSeason }, CancellationToken.None).GetAwaiter().GetResult());
             Assert.Equal(1, transport.SentTo("subscribe/").Count(item => item.Method == "POST"));
         });
+        foreach (var keyword in new[] { false, true })
+        {
+            var path = keyword ? "search/title" : "search/media/42";
+            Test($"MP 搜索：{path} 流接口不存在才回退，保留首轮参数和原始索引", () =>
+            {
+                using var transport = new StubTransport()
+                    .Fail(path + "/stream", HttpStatusCode.NotFound)
+                    .Answer(path + "?", """[null,{"torrent_info":{"title":"示例资源"}}]""");
+                using var service = Service(transport);
+                var sites = new MoviePilotSiteSelection(service.ConnectionStamp, [8]);
+                var progress = new Progress<MoviePilotSearchProgress>();
+                var resources = keyword
+                    ? service.SearchByKeywordAsync(" A&B ", default, sites, progress).GetAwaiter().GetResult()
+                    : service.SearchResourcesAsync(Media with { Season = 0 }, default, sites, new("imdbid", 3), progress).GetAwaiter().GetResult();
+                var item = resources.Single();
+                Assert.Equal(1, item.SearchResultIndex);
+                Assert.Equal(keyword ? null : Media.MediaId, item.MediaId);
+                Assert.Equal(service.ConnectionStamp, item.ConnectionStamp);
+                var stream = transport.Only(path + "/stream").Url;
+                var plain = transport.Only(path + "?").Url;
+                Assert.Contains("sites=8", plain);
+                Assert.DoesNotContain("manual_paging", plain);
+                if (keyword)
+                {
+                    Assert.Contains("manual_paging=true", stream);
+                    Assert.Contains("keyword=A%26B", plain);
+                    Assert.Contains("page=0", plain);
+                }
+                else
+                {
+                    Assert.DoesNotContain("manual_paging", stream);
+                    Assert.DoesNotContain("page=", stream);
+                    Assert.DoesNotContain("episode=", plain);
+                    Assert.Contains("area=imdbid", plain);
+                    Assert.Contains("season=0", plain);
+                }
+            });
+            Test($"MP 搜索：{path} 收到无效进度流不重发", () =>
+            {
+                using var transport = new StubTransport().Answer(path + "/stream", "[]").Answer(path + "?", "[]");
+                using var service = Service(transport);
+                var progress = new Progress<MoviePilotSearchProgress>();
+                Assert.Throws<MoviePilotException>(() =>
+                {
+                    if (keyword) service.SearchByKeywordAsync("示例", default, progress: progress).GetAwaiter().GetResult();
+                    else service.SearchResourcesAsync(Media, default, options: new(), progress: progress).GetAwaiter().GetResult();
+                });
+                Assert.Equal(1, transport.Count(path + "/stream"));
+                Assert.Equal(0, transport.Count(path + "?"));
+            });
+            Test($"MP 搜索：{path} 续页缺少流接口时报错且不回退首轮", () =>
+            {
+                using var transport = new StubTransport().Fail(path + "/stream", HttpStatusCode.MethodNotAllowed).Answer(path + "?", "[]");
+                using var service = Service(transport);
+                var progress = new Progress<MoviePilotSearchProgress>();
+                var page = new MoviePilotSearchPage("A&B", 2);
+                var error = Assert.Catch<MoviePilotException>(() =>
+                {
+                    if (keyword) service.SearchKeywordPageAsync("示例", default, null, progress, page).GetAwaiter().GetResult();
+                    else service.SearchDetailResourcesAsync(new(Media, new(), null), default, progress, page).GetAwaiter().GetResult();
+                });
+                Assert.Contains("下一页", error.Message);
+                var stream = transport.Only(path + "/stream").Url;
+                Assert.Contains("manual_paging=true", stream);
+                Assert.Contains("page=2", stream);
+                Assert.Contains("source=A%26B", stream);
+                Assert.Equal(0, transport.Count(path + "?"));
+            });
+        }
+        Test("MP 搜索：详情流会话过期只重登并重试同一流一次", () =>
+        {
+            using var transport = new StubTransport().Fail("search/media/42/stream", HttpStatusCode.Unauthorized)
+                .Answer("search/media/42?", "[]");
+            using var service = Service(transport);
+            Assert.Throws<MoviePilotTokenExpiredException>(() => service.SearchDetailResourcesAsync(
+                new(Media, new(), null), default, new Progress<MoviePilotSearchProgress>()).GetAwaiter().GetResult());
+            Assert.Equal(2, transport.Count("login/access-token"));
+            Assert.Equal(2, transport.Count("search/media/42/stream"));
+            Assert.Equal(0, transport.Count("search/media/42?"));
+        });
+        Test("MP 搜索：字幕流接口缺失时已取消，不再发送普通请求", () =>
+        {
+            using var cancellation = new CancellationTokenSource();
+            using var transport = new StubTransport().Fail("search/subtitle/media/42/stream", HttpStatusCode.NotImplemented)
+                .When("search/subtitle/media/42/stream", cancellation.Cancel)
+                .Answer("search/subtitle/media/42?", "[]");
+            using var service = Service(transport);
+            var media = Media with { ConnectionStamp = service.ConnectionStamp };
+            Assert.Throws<OperationCanceledException>(() => service.SearchSubtitlesAsync(
+                media, null, null, cancellation.Token, new Progress<MoviePilotSearchProgress>()).GetAwaiter().GetResult());
+            Assert.Equal(1, transport.Count("search/subtitle/media/42/stream"));
+            Assert.Equal(0, transport.Count("search/subtitle/media/42?"));
+        });
         foreach (var subtitles in new[] { false, true })
         {
             var path = subtitles ? "search/subtitle/media/42" : "search/media/42";

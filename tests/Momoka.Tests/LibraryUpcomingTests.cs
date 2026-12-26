@@ -123,7 +123,9 @@ internal static class LibraryUpcomingTests
             Assert.Equal(180d, LibraryUpcoming.RowHeight(248));
         });
         Test("电视预告：Emby 请求使用独立接口和播出升序", () => RequestsAsync(MediaServerKind.Emby).GetAwaiter().GetResult());
-        Test("电视预告：Jellyfin 仅用接口声明的参数并按每集权限显示下载和删除", () => RequestsAsync(MediaServerKind.Jellyfin).GetAwaiter().GetResult());
+        foreach (var version in new[] { "10.10.7", "12.2.0" })
+            Test($"电视预告：Jellyfin {version} 仅用接口声明的参数并按每集权限显示下载和删除", () =>
+                RequestsAsync(MediaServerKind.Jellyfin, version).GetAwaiter().GetResult());
     }
 
     private static EmbyItem Item(string id, string? date) => new()
@@ -134,13 +136,13 @@ internal static class LibraryUpcomingTests
         PremiereDate = date is null ? null : DateTimeOffset.Parse(date, System.Globalization.CultureInfo.InvariantCulture)
     };
 
-    private static async Task RequestsAsync(MediaServerKind kind)
+    private static async Task RequestsAsync(MediaServerKind kind, string version = "12.2.0")
     {
         using var handler = new Transport();
         using var http = new EmbyHttp(handler);
         var client = new EmbyClient(http, new EmbyConnection(new Uri("https://fixture.invalid/media/"), "fixture-token", "user", "User", "Fixture",
             DeviceIdentity.Create("upcoming-fixture", "1"))
-        { ServerKind = kind, ServerVersion = "12.2.0" });
+        { ServerKind = kind, ServerVersion = version });
         var query = new ItemQuery
         {
             ParentId = "library-a",

@@ -62,6 +62,17 @@ internal static class InputControlThemeTests
             Assert.True(offenders.Length == 0, string.Join(Environment.NewLine, offenders));
         });
 
+        Test("圆角分组：飞牛删除确认卡沿用共享卡片圆角，遮罩和卡片都不覆盖样式", () =>
+        {
+            foreach (var dialog in new[] { "FnNasLibraryFilesDialog.xaml", "FnNasManageEpisodesDialog.xaml" })
+            {
+                var panel = Named(Read("src/Momoka.Shell/Views/" + dialog), "ConfirmPanel");
+                var card = panel.Elements(Xaml + "Border").Single();
+                Assert.Equal("{StaticResource EgPanelSurfaceStyle}", (string?)card.Attribute("Style"), dialog);
+                Assert.True(panel.Attribute("CornerRadius") is null && card.Attribute("CornerRadius") is null, dialog);
+            }
+        });
+
         Test("圆角分组：拒绝控件、样式和页面资源重新定义圆角", () =>
         {
             var page = XDocument.Parse("""

@@ -190,37 +190,25 @@ public sealed partial class MoviePilotService : IDisposable
         CancellationToken cancellationToken,
         MoviePilotSiteSelection? sites = null,
         MoviePilotMediaSearchOptions? options = null,
-        IProgress<MoviePilotSearchProgress>? progress = null) =>
-        (await SearchMediaResourcesAsync(media, cancellationToken, sites, options, progress).ConfigureAwait(false)).Resources;
-
-    public Task<MoviePilotResourcePage> SearchDetailResourcesAsync(MoviePilotDetailSearch search, CancellationToken cancellationToken,
-        IProgress<MoviePilotSearchProgress> progress, MoviePilotSearchPage? page = null) =>
-        SearchMediaResourcesAsync(search.Media, cancellationToken, search.Sites, search.Options, progress, paged: true, page);
-
-    private async Task<MoviePilotResourcePage> SearchMediaResourcesAsync(MoviePilotMedia media, CancellationToken cancellationToken,
-        MoviePilotSiteSelection? sites, MoviePilotMediaSearchOptions? options, IProgress<MoviePilotSearchProgress>? progress,
-        bool paged = false, MoviePilotSearchPage? page = null)
+        IProgress<MoviePilotSearchProgress>? progress = null)
     {
-        if (!media.CanSubscribe) return new([], []);
-
-        var identity = media.ConnectionStamp.Length == 0 ? CaptureIdentity() : RequireResultConnection(media.ConnectionStamp);
-        var path = $"search/media/{Uri.EscapeDataString(media.MediaId!)}?media_source={Uri.EscapeDataString(media.MediaSource!)}";
-        if (!string.IsNullOrWhiteSpace(media.Type)) path += $"&mtype={Uri.EscapeDataString(media.Type)}";
-        if (options is not null)
-            path += "&area=" + (options.Area == "imdbid" ? "imdbid" : "title") + SearchDisplayQuery(media);
-        if (media.Season is >= 0 && media.Type == MoviePilotTransferRequest.TypeSeries)
-            path += $"&season={media.Season.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
-        path += SearchSitesQuery(sites);
-        var streamQuery = paged ? "&manual_paging=true" + SearchPageQuery(page) : "";
-        var search = await ReadSearchAsync(identity, path, progress, cancellationToken, streamQuery: streamQuery,
-            continuation: page is not null, fallbackOnStreamFailure: paged).ConfigureAwait(false);
-
-        var stamp = TransferConnectionStamp(identity);
-        var resources = MoviePilotMediaParser.ParseResources(search.Data, media.MediaSource, media.MediaId, media)
-            .Select(resource => resource with { ConnectionStamp = stamp, SearchResultIndex = page is null ? resource.SearchResultIndex : null }).ToList();
-        Log.Info(Category, $"MoviePilot 为《{media.Title}》搜到 {resources.Count} 个资源");
-        return new(resources, search.NextPages, search.Diagnostics);
+        if (!media.CanSubscribe) return [];
+        var identity = ResourceIdentity(media);
+        var request = SearchRequest.Exact(media, options, SearchSitesQuery(sites));
+        return (await ReadResourcePageAsync(identity, request, progress, cancellationToken).ConfigureAwait(false)).Resources;
     }
+
+    public async Task<MoviePilotResourcePage> SearchDetailResourcesAsync(MoviePilotDetailSearch search, CancellationToken cancellationToken,
+        IProgress<MoviePilotSearchProgress> progress, MoviePilotSearchPage? page = null)
+    {
+        if (!search.Media.CanSubscribe) return new([], []);
+        var identity = ResourceIdentity(search.Media);
+        var request = SearchRequest.Detail(search, SearchSitesQuery(search.Sites), page);
+        return await ReadResourcePageAsync(identity, request, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    private SessionIdentity ResourceIdentity(MoviePilotMedia media) =>
+        media.ConnectionStamp.Length == 0 ? CaptureIdentity() : RequireResultConnection(media.ConnectionStamp);
 
     /// <summary>
     /// 按关键字搜可下载的资源（种子），走 <c>search/title</c> —— MoviePilot 的「模糊搜索资源」：它现去各站点捞、
@@ -242,20 +230,27 @@ public sealed partial class MoviePilotService : IDisposable
         if (text.Length == 0) return new([], []);
 
         var identity = CaptureIdentity();
-        var path = $"search/title?keyword={Uri.EscapeDataString(text)}{SearchPageQuery(page)}" + SearchSitesQuery(sites);
-        var search = await ReadSearchAsync(identity, path, progress, cancellationToken, streamQuery: "&manual_paging=true",
-            continuation: page is not null).ConfigureAwait(false);
-
-        var stamp = TransferConnectionStamp(identity);
-        var resources = MoviePilotMediaParser.ParseResources(search.Data, null, null)
-            .Select(resource => resource with { ConnectionStamp = stamp, SearchResultIndex = page is null ? resource.SearchResultIndex : null }).ToList();
-        Log.Info(Category, $"MoviePilot 关键词搜「{text}」：{resources.Count} 个资源");
-        return new(resources, search.NextPages, search.Diagnostics);
+        var request = SearchRequest.Keyword(text, SearchSitesQuery(sites), page);
+        var result = await ReadResourcePageAsync(identity, request, progress, cancellationToken).ConfigureAwait(false);
+        Log.Info(Category, $"MoviePilot 关键词搜「{text}」：{result.Resources.Count} 个资源");
+        return result;
     }
 
-    private static string SearchPageQuery(MoviePilotSearchPage? page) =>
-        "&page=" + (page?.Number ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)
-        + (page is null ? "" : "&source=" + Uri.EscapeDataString(page.Source));
+    private async Task<MoviePilotResourcePage> ReadResourcePageAsync(SessionIdentity identity, SearchRequest request,
+        IProgress<MoviePilotSearchProgress>? progress, CancellationToken cancellationToken)
+    {
+        var search = await ReadSearchAsync(identity, request, progress, cancellationToken).ConfigureAwait(false);
+        var media = request.Target;
+        var stamp = TransferConnectionStamp(identity);
+        var resources = MoviePilotMediaParser.ParseResources(search.Data, media?.MediaSource, media?.MediaId, media)
+            .Select(resource => resource with
+            {
+                ConnectionStamp = stamp,
+                SearchResultIndex = request.IsContinuation ? null : resource.SearchResultIndex
+            }).ToList();
+        if (media is not null) Log.Info(Category, $"MoviePilot 为《{media.Title}》搜到 {resources.Count} 个资源");
+        return new(resources, search.NextPages, search.Diagnostics);
+    }
 
     /// <summary>启动搜索结果 AI 推荐，或仅读取当前任务状态。索引始终指向服务端原始搜索上下文。</summary>
     public async Task<MoviePilotAiRecommendStatus> RecommendSearchResultsAsync(string connectionStamp,
@@ -317,14 +312,70 @@ public sealed partial class MoviePilotService : IDisposable
         return new(resources, [], diagnostics);
     }
 
-    private static string SearchDisplayQuery(MoviePilotMedia media) =>
-        "&title=" + Uri.EscapeDataString(media.Title) + (media.Year is { } year
-            ? "&year=" + year.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
+    private enum SearchKind { Keyword, Exact, Detail, Subtitle }
 
-    private Task<MoviePilotSearchRead> ReadSearchAsync(SessionIdentity identity, string path,
-        IProgress<MoviePilotSearchProgress>? progress, CancellationToken cancellationToken, bool subtitle = false,
-        string streamQuery = "", bool continuation = false,
-        bool fallbackOnStreamFailure = false) =>
+    private sealed class SearchRequest(SearchKind kind, string path, MoviePilotSearchPage? page = null)
+    {
+        public static SearchRequest Keyword(string text, string sites, MoviePilotSearchPage? page) =>
+            new(SearchKind.Keyword, "search/title?keyword=" + Uri.EscapeDataString(text) + PageQuery(page) + sites, page);
+
+        public static SearchRequest Exact(MoviePilotMedia media, MoviePilotMediaSearchOptions? options, string sites) =>
+            new(SearchKind.Exact, ResourcePath(media, options) + sites) { Target = media };
+
+        public static SearchRequest Detail(MoviePilotDetailSearch search, string sites, MoviePilotSearchPage? page) =>
+            new(SearchKind.Detail, ResourcePath(search.Media, search.Options) + sites, page) { Target = search.Media };
+
+        public static SearchRequest Subtitle(MoviePilotMedia media, int? episode, string sites) =>
+            new(SearchKind.Subtitle, MediaPath("search/subtitle/media/", media) + DisplayQuery(media) + SeasonQuery(media)
+                + (episode is > 0 ? "&episode=" + episode.Value.ToString(CultureInfo.InvariantCulture) : "") + sites);
+
+        public MoviePilotMedia? Target { get; private init; }
+        public bool IsContinuation => page is not null;
+        public string FallbackMessage => kind == SearchKind.Subtitle ? "正在所选站点搜索字幕…" : "正在所选站点搜索资源…";
+
+        // 关键词普通请求也带页号。详情只在流上分页，精确资源和字幕都不分页。
+        public string RequirePlainPath() => IsContinuation ? throw new MoviePilotException("MoviePilot 未返回下一页，请重试") : path;
+
+        public string StreamPath => kind switch
+        {
+            SearchKind.Keyword => path + "&manual_paging=true",
+            SearchKind.Detail => path + "&manual_paging=true" + PageQuery(page),
+            _ => path
+        };
+
+        // 流接口缺失时所有首轮都能回退。流请求失败时只允许详情和字幕首轮换接口。
+        public bool CanFallbackAfter(MoviePilotException error) =>
+            !IsContinuation && kind is (SearchKind.Detail or SearchKind.Subtitle)
+            && error.Status != HttpStatusCode.Forbidden
+            && error is not (MoviePilotSearchRejectedException or MoviePilotTokenExpiredException);
+
+        private static string ResourcePath(MoviePilotMedia media, MoviePilotMediaSearchOptions? options)
+        {
+            var path = MediaPath("search/media/", media);
+            if (options is not null)
+                path += "&area=" + (options.Area == "imdbid" ? "imdbid" : "title") + DisplayQuery(media);
+            return path + SeasonQuery(media);
+        }
+
+        private static string MediaPath(string prefix, MoviePilotMedia media) =>
+            prefix + Uri.EscapeDataString(media.MediaId!) + "?media_source=" + Uri.EscapeDataString(media.MediaSource!)
+            + (string.IsNullOrWhiteSpace(media.Type) ? "" : "&mtype=" + Uri.EscapeDataString(media.Type));
+
+        private static string DisplayQuery(MoviePilotMedia media) =>
+            "&title=" + Uri.EscapeDataString(media.Title) + (media.Year is { } year
+                ? "&year=" + year.ToString(CultureInfo.InvariantCulture) : "");
+
+        private static string SeasonQuery(MoviePilotMedia media) =>
+            media.Season is >= 0 && media.Type == MoviePilotTransferRequest.TypeSeries
+                ? "&season=" + media.Season.Value.ToString(CultureInfo.InvariantCulture) : "";
+
+        private static string PageQuery(MoviePilotSearchPage? page) =>
+            "&page=" + (page?.Number ?? 0).ToString(CultureInfo.InvariantCulture)
+            + (page is null ? "" : "&source=" + Uri.EscapeDataString(page.Source));
+    }
+
+    private Task<MoviePilotSearchRead> ReadSearchAsync(SessionIdentity identity, SearchRequest request,
+        IProgress<MoviePilotSearchProgress>? progress, CancellationToken cancellationToken) =>
         CallAsync(async (apiBase, token, client) =>
         {
             if (progress is not null)
@@ -336,20 +387,17 @@ public sealed partial class MoviePilotService : IDisposable
                 });
                 try
                 {
-                    var streamed = await client.SearchStreamAsync(apiBase, token, path + streamQuery, guarded, cancellationToken).ConfigureAwait(false);
+                    var streamed = await client.SearchStreamAsync(apiBase, token, request.StreamPath, guarded, cancellationToken).ConfigureAwait(false);
                     if (streamed is { } result) return result;
                 }
-                catch (MoviePilotException error) when (!continuation && (subtitle || fallbackOnStreamFailure)
-                    && error.Status != HttpStatusCode.Forbidden
-                    && error is not (MoviePilotSearchRejectedException or MoviePilotTokenExpiredException))
+                catch (MoviePilotException error) when (request.CanFallbackAfter(error))
                 {
-                    // 旧版流连接或解析失败才尝试普通接口。分项权限拒绝不能换接口重试。
                     CheckIdentity(identity, cancellationToken);
                 }
-                guarded.Report(new(null, subtitle ? "正在所选站点搜索字幕…" : "正在所选站点搜索资源…"));
+                guarded.Report(new(null, request.FallbackMessage));
             }
-            if (continuation) throw new MoviePilotException("MoviePilot 未返回下一页，请重试");
-            return new MoviePilotSearchRead(await client.GetAsync(apiBase, token, path, cancellationToken).ConfigureAwait(false), []);
+            var data = await client.GetAsync(apiBase, token, request.RequirePlainPath(), cancellationToken).ConfigureAwait(false);
+            return new MoviePilotSearchRead(data, []);
         }, cancellationToken, identity);
 
     private sealed class ResourceSearchProgress(Action<MoviePilotSearchProgress> report) : IProgress<MoviePilotSearchProgress>
