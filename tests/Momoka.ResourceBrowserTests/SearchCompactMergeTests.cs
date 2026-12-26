@@ -403,7 +403,8 @@ internal static class SearchCompactMergeTests
             var sizes = source[start..begin];
             Assert.DoesNotContain("await LayoutAtClientSizeAsync", sizes);
             Assert.DoesNotContain("await LayoutAsync(page)", sizes);
-            Assert.Equal(2, sizes.Split("ResizeProbeClient(width, 880)", StringSplitOptions.None).Length - 1);
+            // 首轮说明、大字换列和长描述三轮都在 CheckCardAsync 内等到排版帧，缩放只调窗口。
+            Assert.Equal(3, sizes.Split("ResizeProbeClient(width, 880)", StringSplitOptions.None).Length - 1);
             var width = check.IndexOf("Math.Abs(page.ActualWidth - width)", StringComparison.Ordinal);
             var render = check.IndexOf("var frameWait = WaitForDiagnosticsFrameAsync();", StringComparison.Ordinal);
             var completed = check.IndexOf("await Task.WhenAll(frameWait, LayoutAsync(page))", StringComparison.Ordinal);

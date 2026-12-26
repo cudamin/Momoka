@@ -118,7 +118,6 @@ internal sealed partial class ShellNavigationProbe
                         TransparencyEffects = ThemeHost.TransparencyEnabled,
                         Appearance = new() { Shared = profile }
                     });
-                    await LayoutAsync(page);
                     Require(ReferenceEquals(rows[0], first), "调整字号不应重建搜索结果");
                     var text = await CheckCardAsync(1040, first);
                     var label = text.Single(t => t.Text == first.LabelsText);
@@ -135,7 +134,7 @@ internal sealed partial class ShellNavigationProbe
                         var large = grid.MinItemHeight;
                         foreach (var width in new[] { 360, 548, 1040 })
                         {
-                            await LayoutAtClientSizeAsync(page, width, 880);
+                            ResizeProbeClient(width, 880);
                             await CheckCardAsync(width, first);
                             Require(grid.MinItemHeight == large, $"大字换列改变资源卡行高 {width}");
                             if (width != 1040) await SaveProbeScreenAsync($"search-release-type-{size}-{width}-screen.png");
