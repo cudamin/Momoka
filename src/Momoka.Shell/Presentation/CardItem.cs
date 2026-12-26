@@ -303,7 +303,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private bool _deferImageRefresh;
 
     /// <summary>
-    /// 此刻装着这张卡的那个容器（可暂时离树），没有就是没有。**弱引用**：卡片活在页面的清单里（<c>CardShelf.Cards</c>），
+    /// 当前负责这张卡的容器（可暂时离树）。**弱引用**：卡片活在页面的清单里（<c>CardShelf.Cards</c>），
     /// 攥着一个已经回收掉的容器不放，一页卡片就会拖着几十个容器一起活着。
     /// <para>
     /// 存在的理由是回收的那一下会认错人：同一张卡会短暂地挂在两个容器上 —— 回收池里那个还攥着它，另一个容器已经
@@ -312,6 +312,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </para>
     /// </summary>
     private WeakReference<object>? _holder;
+    // 换模板时旧容器的 Loaded 可能最后才到。只有实际重叠的卡才分配额外的弱引用列表。
+    private List<WeakReference<object>>? _otherHolders;
 
     /// <param name="width">
     /// The card's initial width in device-independent pixels. Drawing and the next image request
@@ -821,7 +823,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
         RaiseImagePending();
 
         // 暂离树后旧请求仍可能填回图片；离屏换宽必须放掉它，但不另开新请求。
-        if (!_resizeWanted || Scope is { IsAvailable: false })
+        if (!NeedsPosterResize() || Scope is { IsAvailable: false })
         {
             Poster = null;
             ClearCollageTiles();
@@ -834,7 +836,16 @@ public sealed partial class CardItem : INotifyPropertyChanged
     internal void RefreshPosterSize()
     {
         _deferImageRefresh = false;
-        if (_resizeWanted) _ = EnsurePosterAsync(_presentation);
+        if (NeedsPosterResize()) _ = EnsurePosterAsync(_presentation);
+    }
+
+    private bool NeedsPosterResize()
+    {
+        // 预取可以没有容器。已由容器接管的卡则可能在拖动窗口期间丢失最后一个弱引用。
+        if (!_resizeWanted) return false;
+        if (_holder is null || _holder.TryGetTarget(out _) || TryTransferHolder()) return true;
+        AbandonPoster();
+        return false;
     }
 
     /// <summary>画出来的图有多高。索引卡自带宽高比时按它算（见 <see cref="_aspect"/>），否则按两档形状。</summary>
@@ -1261,10 +1272,48 @@ public sealed partial class CardItem : INotifyPropertyChanged
         [EmbyImageStore.Thumb, EmbyImageStore.Backdrop, EmbyImageStore.Primary];
 
     /// <summary>
-    /// 一个容器接手这张卡（<c>PosterCard.Card</c> 被赋值的那一刻）。见 <see cref="_holder"/>：回收的那一下会有两个
-    /// 容器同时说自己拿着它，认最后一个接手的。
+    /// 由已挂树、准备取图的容器调用。重排时两个模板都可能再次 Loaded，不能依赖先后顺序判断哪一个会留下。
     /// </summary>
-    public void ClaimCard(object container) => _holder = new WeakReference<object>(container);
+    public void ClaimCard(object container)
+    {
+        if (HeldBy(container)) return;
+        var next = RemoveOtherHolder(container);
+        // 仅暂离树、仍在等旧请求的容器没有换宽需求，不应在新模板退出时重新接管。
+        if (_resizeWanted && _holder is { } previous && previous.TryGetTarget(out _))
+            (_otherHolders ??= []).Add(previous);
+        _holder = next ?? new WeakReference<object>(container);
+    }
+
+    private WeakReference<object>? RemoveOtherHolder(object container)
+    {
+        if (_otherHolders is not { } holders) return null;
+        WeakReference<object>? found = null;
+        for (var index = holders.Count - 1; index >= 0; index--)
+        {
+            var entry = holders[index];
+            if (entry.TryGetTarget(out var owner))
+            {
+                if (!ReferenceEquals(owner, container)) continue;
+                found = entry;
+            }
+            holders.RemoveAt(index);
+        }
+        return found;
+    }
+
+    private bool TryTransferHolder()
+    {
+        while (_otherHolders is { Count: > 0 } holders)
+        {
+            var remaining = holders[^1];
+            holders.RemoveAt(holders.Count - 1);
+            if (!remaining.TryGetTarget(out _)) continue;
+            _holder = remaining;
+            return true;
+        }
+        _otherHolders = null;
+        return false;
+    }
 
     /// <summary>
     /// 放开手上那张解出来的画面。容器离树时走这里：不放开的话，一次长滚动结束时手上攥着一路经过的每一张海报。
@@ -1302,22 +1351,33 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </param>
     public void ReleasePoster(object container, bool keepWaiting = true)
     {
-        // 不是持有者就没有资格放手：它手上那张卡只是回收池留下来的旧引用，屏上这张还有人看着。
-        if (!HeldBy(container)) return;
-
-        _resizeWanted = false;
-        _deferImageRefresh = false;
+        if (!RelinquishPoster(container)) return;
+        // 暂离树时仍认得同一容器随后的换卡通知。新容器接手时不再保留此项。
         if (!keepWaiting)
         {
             _holder = null;
             _wanted = false;
         }
-        // 暂离树时保留弱持有者：同一容器 Loaded 只 Ensure、不重新 Claim，之后仍须认得它的 Release。
-        // 真正换卡才清持有者；新容器 Claim 会直接取代它，旧容器的迟到 Release 仍然无效。
-
         Poster = null;
         ClearCollageTiles();
         ClearHomeLibraryCoverImages();
+    }
+
+    /// <summary>撤销这个容器的补图需求。只有它是最后一个有效持有者时，调用方才能清图或取消请求。</summary>
+    private bool RelinquishPoster(object container)
+    {
+        if (!HeldBy(container))
+        {
+            var releasing = RemoveOtherHolder(container);
+            if (releasing is null || _holder?.TryGetTarget(out _) == true) return false;
+            // 主容器已被回收。若这次只是暂离树，仍要能认出最后一个容器随后的换卡通知。
+            _holder = releasing;
+        }
+        // 后认领的模板先释放时让剩下的容器接管。保留原位图、在途请求和停拖补图状态，避免闪回占位。
+        if (TryTransferHolder()) return false;
+        _resizeWanted = false;
+        _deferImageRefresh = false;
+        return true;
     }
 
     /// <summary>导航封面由其属主读取，不捕获媒体服务器来源；保留取消、尺寸和容器需求守卫。</summary>
@@ -1356,9 +1416,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// <summary>主页横排明确回收了卡位。让出有限的下载队列，保留已经显示的图和其他容器的需求。</summary>
     internal void CancelPendingPoster(object container)
     {
-        if (!HeldBy(container) || !ImagePending || _loading is not { } loading) return;
+        if (!RelinquishPoster(container) || !ImagePending || _loading is not { } loading) return;
         _loading = null;
-        _resizeWanted = false;
         loading.Cancel();
         RaiseImagePending();
     }
@@ -1375,6 +1434,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     {
         _presentation = null;
         _holder = null;
+        _otherHolders = null;
         _wanted = false;
         _resizeWanted = false;
         _deferImageRefresh = false;

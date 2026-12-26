@@ -19,6 +19,7 @@ public sealed partial class MetadataListEditor : UserControl
     public MetadataListEditor()
     {
         InitializeComponent();
+        LockToggle.Click += GlyphPulse.OnIconClick;
         Rows.CollectionChanged += OnRowsChanged;
     }
 

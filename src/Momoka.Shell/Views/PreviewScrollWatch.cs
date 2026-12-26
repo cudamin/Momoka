@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Momoka.Shell.Views;
@@ -13,42 +14,112 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal sealed class PreviewScrollWatch(FrameworkElement anchor, Action scrolled)
 {
-    private readonly List<ScrollViewer> _viewers = [];
-    private readonly List<ScrollView> _views = [];
+    private static readonly ConditionalWeakTable<FrameworkElement, Surface> Surfaces = new();
+    private readonly List<FrameworkElement> _sources = [];
+
+    private Action? _notify;
+    private int _generation;
+
+    // 预读行仍有完整布局，甚至可能落在固定页头下方。只对命中卡片矩形的点复核各级视口。
+    internal bool ContainsPoint(UIElement content, Windows.Foundation.Point point)
+    {
+        foreach (var source in _sources)
+        {
+            if (source.ActualWidth <= 0 || source.ActualHeight <= 0
+                || !PhysicalCursorHit.TryBounds(source, content, out var viewport) || !viewport.Contains(point))
+                return false;
+        }
+        return true;
+    }
 
     internal void Watch()
     {
-        // 还没挂进树时先找不到祖先，留给 Loaded 再试，不能把空订阅当成已接好。
-        if (_viewers.Count > 0 || _views.Count > 0) return;
-        // Content 上面还有窗口宿主的 ScrollViewer。它不滚动应用内容，却会把离树的卡片一直留在窗口上。
+        // 重用时内层货架可能没换，外层整页却已经换了。仅在挂接时核对，不在滚动回调里爬树。
+        if (_sources.Count != 0)
+        {
+            if (SameSources()) return;
+            Stop(); // 旧通知快照也必须失效，即使还有一条共用的滚动面。
+        }
         var root = anchor.XamlRoot?.Content;
         if (ReferenceEquals(anchor, root)) return;
         for (var parent = VisualTreeHelper.GetParent(anchor); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
-            switch (parent)
+            if (parent is ScrollViewer or ScrollView)
             {
-                case ScrollViewer viewer:
-                    viewer.ViewChanged += OnViewerScrolled;
-                    _viewers.Add(viewer);
-                    break;
-                case ScrollView view:
-                    view.ViewChanged += OnViewScrolled;
-                    _views.Add(view);
-                    break;
+                var source = (FrameworkElement)parent;
+                Subscribe(source);
+                _sources.Add(source);
             }
             if (ReferenceEquals(parent, root)) break;
         }
     }
 
-    internal void Stop()
+    private bool SameSources()
     {
-        foreach (var viewer in _viewers) viewer.ViewChanged -= OnViewerScrolled;
-        _viewers.Clear();
-        foreach (var view in _views) view.ViewChanged -= OnViewScrolled;
-        _views.Clear();
+        var index = 0;
+        var root = anchor.XamlRoot?.Content;
+        if (ReferenceEquals(anchor, root)) return _sources.Count == 0;
+        for (var parent = VisualTreeHelper.GetParent(anchor); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is ScrollViewer or ScrollView)
+            {
+                if (index == _sources.Count || !ReferenceEquals(parent, _sources[index++])) return false;
+            }
+            if (ReferenceEquals(parent, root)) break;
+        }
+        return index == _sources.Count;
     }
 
-    private void OnViewerScrolled(object? sender, ScrollViewerViewChangedEventArgs e) => scrolled();
+    private void Subscribe(FrameworkElement source)
+    {
+        if (_notify is null)
+        {
+            // 其他卡可能在本轮通知中关闭预览、回收或重新挂接。旧委托快照不能碰新内容。
+            var generation = _generation;
+            _notify = () => { if (_generation == generation) scrolled(); };
+        }
+        Surfaces.GetValue(source, static element => new Surface(element)).Changed += _notify;
+    }
 
-    private void OnViewScrolled(ScrollView sender, object args) => scrolled();
+    internal void Stop()
+    {
+        if (_notify is null) return;
+        _generation++;
+        foreach (var source in _sources) Unsubscribe(source);
+        _sources.Clear();
+        _notify = null;
+    }
+
+    private void Unsubscribe(FrameworkElement source)
+    {
+        if (Surfaces.TryGetValue(source, out var surface)) surface.Remove(source, _notify!);
+    }
+
+    // 一条滚动面只有一个原生订阅。委托在增删时更新，滚动路径不复制列表。
+    private sealed class Surface
+    {
+        internal event Action? Changed;
+
+        internal Surface(FrameworkElement source)
+        {
+            switch (source)
+            {
+                case ScrollViewer viewer: viewer.ViewChanged += OnViewerScrolled; break;
+                case ScrollView view: view.ViewChanged += OnViewScrolled; break;
+            }
+        }
+
+        internal void Remove(FrameworkElement source, Action listener)
+        {
+            Changed -= listener;
+            if (Changed is not null) return;
+            if (source is ScrollViewer viewer) viewer.ViewChanged -= OnViewerScrolled;
+            else if (source is ScrollView view) view.ViewChanged -= OnViewScrolled;
+            Surfaces.Remove(source);
+        }
+
+        private void OnViewerScrolled(object? sender, ScrollViewerViewChangedEventArgs e) => PhysicalCursorHit.NotifyScroll(Changed);
+
+        private void OnViewScrolled(ScrollView sender, object args) => PhysicalCursorHit.NotifyScroll(Changed);
+    }
 }

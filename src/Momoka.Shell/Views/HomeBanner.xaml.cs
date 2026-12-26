@@ -49,23 +49,23 @@ public sealed partial class HomeBanner : UserControl
     /// 字从自己的位置底下多远抬起来。misty 是 30px 配 2.5 秒，桌面上那个太慢也太远。
     /// <para>不叫 <c>Drop</c>：<see cref="UIElement"/> 上已经有一个 <c>Drop</c> 事件，同名会把它藏起来。</para>
     /// </summary>
-    private const double TextDrop = 22;
+    private const double TextDrop = 16;
 
     /// <summary>
-    /// 换图的那一下：两层交叉着淡入淡出。两下同时走，所以这也是「上一张还看得见」的时长。不叫 <c>Fade</c> 是
-    /// 2026-09-09 之后的事：左边那道渐变幕在标记里占了 <c>Fade</c> 这个名（<c>HomeBanner.xaml</c>），一个类里
-    /// 摆不下两个。
+    /// 自动换片舒展，手动翻页缩短交接，画面不做缩放。
     /// </summary>
-    private static readonly TimeSpan CrossFade = TimeSpan.FromMilliseconds(650);
+    private static readonly TimeSpan CrossFade = TimeSpan.FromMilliseconds(520);
+    private static readonly TimeSpan PageFade = TimeSpan.FromMilliseconds(360);
+    private int _direction;
     private bool _everLoaded;
     private bool _restoringEntry;
     private bool _paintingEntry;
 
     /// <summary>一行字抬起来用多久。</summary>
-    private static readonly TimeSpan Lift = TimeSpan.FromMilliseconds(600);
+    private static readonly TimeSpan Lift = TimeSpan.FromMilliseconds(440);
 
-    /// <summary>下一行比上一行晚多久起。misty 那份是 .4/.6/.8 秒，四行错完接近一秒，这里压到四行 210 毫秒。</summary>
-    private static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(70);
+    /// <summary>只在实际可见的文字行之间错峰，操作键不参与。</summary>
+    private static readonly TimeSpan Stagger = TimeSpan.FromMilliseconds(48);
 
     /// <summary>「鼠标移出窗口后不会自动恢复」：翻页箭头浮出来了还得收回去，理由见 <see cref="HoverWatch"/>。</summary>
     private readonly HoverWatch _watch;
@@ -275,6 +275,7 @@ public sealed partial class HomeBanner : UserControl
             {
                 mark.Width = size;
                 mark.Height = size;
+                if (active && mark.IsLoaded) LibraryMotion.Badge(mark);
             }
             mark.CornerRadius = new CornerRadius(size / 2);
             mark.Background = PageDotBrush(active);
@@ -332,6 +333,7 @@ public sealed partial class HomeBanner : UserControl
             var mark = new Border
             {
                 Width = 5,
+                RenderTransformOrigin = new(.5, .5),
                 Height = 5,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -355,7 +357,7 @@ public sealed partial class HomeBanner : UserControl
         var at = _dots.IndexOf(dot);
         if (at < 0 || at == _index) return;
 
-        Show(at);
+        Show(at, direction: Math.Sign(at - _index));
         SyncTimer();
     }
 
@@ -827,10 +829,11 @@ public sealed partial class HomeBanner : UserControl
     /// （<see cref="Apply"/>）：字和图都没变，再抬一次、再淡一次就是一次白闪。
     /// </para>
     /// </summary>
-    private void Show(int index, bool animate = true)
+    private void Show(int index, bool animate = true, int direction = 0)
     {
         if (_slides.Count == 0) return;
 
+        _direction = direction;
         _index = Math.Clamp(index, 0, _slides.Count - 1);
         var slide = _slides[_index];
 
@@ -864,7 +867,7 @@ public sealed partial class HomeBanner : UserControl
             foreach (var (element, shift) in Steps())
             {
                 element.Opacity = 1;
-                shift.Y = 0;
+                shift.X = shift.Y = 0;
             }
         }
         Paint(slide.Picture);
@@ -919,7 +922,7 @@ public sealed partial class HomeBanner : UserControl
     // ---- 屏上的样子 --------------------------------------------------------------
 
     /// <summary>
-    /// 换剧照：新的那张放到台下那层上，两层对着淡入淡出，台上台下换个位置。
+    /// 换剧照：两张都有图时，底层保持不透明，只动画上层，避免交接中途透出底色。
     /// <para>
     /// 已经在台上的那张（包括两边都还没有图的开场）就不动，否则解码晚到时同一张图会再淡一次。图还没解出来时
     /// 传进来的是空的，那就淡到底色上而不是把上一张的剧照留着 —— 上一张的画面配这一张的标题是句假话。
@@ -935,13 +938,31 @@ public sealed partial class HomeBanner : UserControl
 
         if (ReferenceEquals(FrontPicture, picture)) return;
 
+        // StopMotion 会写终值。先取两张图实际可见的份额，空刷子的 Opacity 不能当作图片覆盖。
+        var top = Brush(LayerB).ImageSource is null ? 0 : LayerB.Opacity;
+        var bottom = Brush(LayerA).ImageSource is null ? 0 : LayerA.Opacity;
+        var visibleBottom = bottom * (1 - top);
+        var coverage = top + visibleBottom;
+        var other = _second ? LayerA : LayerB;
+        var reverse = picture is not null && ReferenceEquals(Brush(other).ImageSource, picture);
         StopMotion("image");
-
+        // 连翻到第三张只留占比大的旧图。首图尚未完全到达时保留当前亮度，不能瞬间补亮。
+        if (!reverse && coverage > 0) _second = top >= visibleBottom;
+        if (_second && picture is not null && coverage < 1 && top > 0)
+        {
+            // 首图尚在淡入。若上层同时淡出，下层淡入，中途会比两端都暗。
+            // 将旧图移到底层，只动画新图。反向时按原先可见份额换算两层透明度。
+            Brush(LayerA).ImageSource = Brush(LayerB).ImageSource;
+            _second = false;
+            bottom = top / (1 - visibleBottom);
+            top = visibleBottom;
+        }
         var rising = _second ? LayerA : LayerB;
         var falling = FrontLayer;
-
         Brush(rising).ImageSource = picture;
         _second = !_second;
+        rising.Opacity = reverse ? (_second ? top : bottom) : 0;
+        falling.Opacity = reverse ? (_second ? bottom : top) : coverage;
 
         if (_restoringEntry && _paintingEntry)
         {
@@ -951,15 +972,28 @@ public sealed partial class HomeBanner : UserControl
         }
 
         var board = new Storyboard();
-        board.Children.Add(FadeTo(rising, 1, CrossFade, TimeSpan.Zero));
-        board.Children.Add(FadeTo(falling, 0, CrossFade, TimeSpan.Zero));
+        var duration = _direction == 0 ? CrossFade : PageFade;
+        if (picture is null)
+        {
+            board.Children.Add(FadeTo(falling, 0, duration, TimeSpan.Zero));
+        }
+        else if (coverage >= 1)
+        {
+            // 两张实图交接，底层全程不透明。反向沿当下混合比例走剩下的距离。
+            LayerA.Opacity = 1;
+            var distance = Math.Abs((_second ? 1 : 0) - LayerB.Opacity);
+            board.Children.Add(FadeTo(LayerB, _second ? 1 : 0, duration * Math.Max(.25, distance), TimeSpan.Zero));
+        }
+        else
+        {
+            board.Children.Add(FadeTo(rising, 1, duration, TimeSpan.Zero));
+        }
 
         Play(board, () =>
         {
             rising.Opacity = 1;
             falling.Opacity = 0;
         }, "image");
-
     }
 
     /// <summary>
@@ -1021,11 +1055,12 @@ public sealed partial class HomeBanner : UserControl
         }
 
         LogoRow.Opacity = 0;
-        LogoShift.Y = TextDrop;
+        LogoShift.Y = _direction == 0 ? TextDrop : 8;
 
         var board = new Storyboard();
-        board.Children.Add(FadeTo(LogoRow, 1, Lift, TimeSpan.Zero));
-        board.Children.Add(SlideTo(LogoShift, 0, Lift, TimeSpan.Zero));
+        var duration = _direction == 0 ? Lift : PageFade;
+        board.Children.Add(FadeTo(LogoRow, 1, duration, TimeSpan.Zero));
+        board.Children.Add(SlideTo(LogoShift, 0, duration, TimeSpan.Zero));
 
         Play(board, () =>
         {
@@ -1035,24 +1070,27 @@ public sealed partial class HomeBanner : UserControl
     }
 
     /// <summary>
-    /// 精选标识、标题、元信息、简介与操作五行错拍上浮。系统关闭动画时同一条路径立即落定。
+    /// 精选标识与文字分层进入。手动翻页顺着按键方向，快速重复时减小位移。播放键位置和可见性固定。
     /// </summary>
     internal void Rise()
     {
+        var interrupted = _motions.ContainsKey("text");
         StopMotion("text");
         var steps = Steps();
         var board = new Storyboard();
-
-        for (var i = 0; i < steps.Length; i++)
+        var manual = _direction != 0;
+        var duration = manual ? TimeSpan.FromMilliseconds(interrupted ? 195 : 285) : Lift;
+        var interval = manual ? TimeSpan.FromMilliseconds(interrupted ? 12 : 32) : Stagger;
+        var row = 0;
+        foreach (var (element, shift) in steps)
         {
-            var (element, shift) = steps[i];
-            var delay = Stagger * i;
-
-            element.Opacity = 0;
-            shift.Y = TextDrop;
-
-            board.Children.Add(FadeTo(element, 1, Lift, delay));
-            board.Children.Add(SlideTo(shift, 0, Lift, delay));
+            if (element == Actions || element.Visibility != Visibility.Visible) continue;
+            var delay = interval * row++;
+            element.Opacity = manual ? interrupted ? .78 : .52 : .26;
+            if (manual) shift.X = _direction * (interrupted ? 5 : 14);
+            else shift.Y = TextDrop;
+            board.Children.Add(FadeTo(element, 1, duration, delay));
+            board.Children.Add(Track(shift, manual ? "X" : "Y", 0, duration, delay));
         }
 
         Play(board, () =>
@@ -1060,7 +1098,7 @@ public sealed partial class HomeBanner : UserControl
             foreach (var (element, shift) in steps)
             {
                 element.Opacity = 1;
-                shift.Y = 0;
+                shift.X = shift.Y = 0;
             }
         }, "text");
     }
@@ -1110,14 +1148,19 @@ public sealed partial class HomeBanner : UserControl
             board.Stop();
             settle();
         };
-        board.Begin();
+        try { board.Begin(); }
+        catch (Exception)
+        {
+            // 窗口关闭或控件离树时平台可能拒绝启动。只释放这一次的时钟，恢复最终画面。
+            if (_motions.TryGetValue(channel, out var current) && ReferenceEquals(current.Board, board)) StopMotion(channel);
+        }
     }
 
     private void StopMotion(string channel)
     {
         if (!_motions.Remove(channel, out var motion)) return;
-        motion.Board.Stop();
-        motion.Settle();
+        try { motion.Board.Stop(); }
+        finally { motion.Settle(); }
     }
 
     private void StopMotions()
@@ -1155,11 +1198,11 @@ public sealed partial class HomeBanner : UserControl
     /// 往前或往后一张，到头再回来（<see cref="HomeCarousel.Step"/>）。翻过之后自动翻页的钟重新起算：刚自己
     /// 翻过去就被钟推走，是这类带子最惹人的一处。
     /// </summary>
-    internal void Advance(int delta)
+    internal void Advance(int delta, bool automatic = false)
     {
         if (_slides.Count <= 1) return;
 
-        Show(HomeCarousel.Step(_index, delta, _slides.Count));
+        Show(HomeCarousel.Step(_index, delta, _slides.Count), direction: automatic ? 0 : Math.Sign(delta));
         SyncTimer();
     }
 
@@ -1195,8 +1238,14 @@ public sealed partial class HomeBanner : UserControl
     {
         var shown = (_hover || _focusWithin) && _slides.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
-        PrevButton.Visibility = shown;
-        NextButton.Visibility = shown;
+        if (PrevButton.Visibility == shown && NextButton.Visibility == shown) return;
+        StopMotion("arrows");
+        PrevButton.Visibility = NextButton.Visibility = shown;
+        if (shown == Visibility.Collapsed || !_active || !HomeMotion.AnimationsEnabled) return;
+        var board = new Storyboard();
+        board.AddDouble(PrevButton, "Opacity", .48, 1, 135);
+        board.AddDouble(NextButton, "Opacity", .48, 1, 135);
+        Play(board, () => PrevButton.Opacity = NextButton.Opacity = 1, "arrows");
     }
 
     /// <summary>
@@ -1430,7 +1479,7 @@ public sealed partial class HomeBanner : UserControl
         if (elapsed >= _dwell)
         {
             // Advance 里的 SyncTimer 重新起算，条也从 0 再来 —— 这一帧之后台上已经换人了。
-            Advance(1);
+            Advance(1, automatic: true);
             return;
         }
 
@@ -1458,12 +1507,12 @@ public sealed partial class HomeBanner : UserControl
                 break;
             case VirtualKey.Home:
                 e.Handled = true;
-                Show(0);
+                if (_index != 0) Show(0, direction: -1);
                 SyncTimer();
                 break;
             case VirtualKey.End:
                 e.Handled = true;
-                Show(_slides.Count - 1);
+                if (_index != _slides.Count - 1) Show(_slides.Count - 1, direction: 1);
                 SyncTimer();
                 break;
             case VirtualKey.Enter:
@@ -1715,15 +1764,21 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _colorSystemTimer?.Stop();
-        if (_colorSystemTimer is not null) _colorSystemTimer.Tick -= OnColorSystemTick;
         _active = false;
+        if (_colorSystemTimer is not null)
+        {
+            _colorSystemTimer.Stop();
+            _colorSystemTimer.Tick -= OnColorSystemTick;
+        }
         _appearanceLifetime++;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         _focusWithin = false;
         ThemeHost.Changed -= OnAppearanceThemeChanged;
-        _timer?.Stop();
-        if (_timer is not null) _timer.Tick -= OnTick;
+        if (_timer is not null)
+        {
+            _timer.Stop();
+            _timer.Tick -= OnTick;
+        }
         _watch.Leave();
         _heroWatch.Leave();
         _pointerGlow.Leave(immediate: true);
@@ -1969,7 +2024,7 @@ public sealed partial class HomeBanner : UserControl
                 + $"箭头占到 {strip:0}、字块从 {banner.Info.Margin.Left:0} 起"
                 + $"{(apart ? "，两边不同列" : "，压到字了")}；"
                 + $"两层剧照{(layered ? "轮着上，同一张不重来" : "没换过位置")}；"
-                + $"五行错 {Stagger.TotalMilliseconds:0} 毫秒、{Lift.TotalMilliseconds:0} 毫秒抬起 {TextDrop:0} 像素"
+                + $"可见文字错 {Stagger.TotalMilliseconds:0} 毫秒、{Lift.TotalMilliseconds:0} 毫秒抬起 {TextDrop:0} 像素"
                 + $"{(risen ? "后落定" : "但没落定")}，换图 {CrossFade.TotalMilliseconds:0} 毫秒；"
                 + $"没人碰时每 {banner._dwell.TotalSeconds:0} 秒走一张（设置 → 主页 → 封面轮换秒数），最多 {HomeCarousel.MaxSlots} 张"
                 + "；"

@@ -43,6 +43,24 @@ internal static class LyricMotionTests
             Assert.Equal(1, dim.SetValueCalls, "过渡不该写本地值，本地值只归绑定");
         });
 
+        Test("回收队列在离树前停止换句，复用后不读旧行的动画值", () =>
+        {
+            Reset();
+            var line = Line(Lit);
+            LyricMotion.Fade(line, Dim, Lit);
+            var late = LyricMotion.CurrentBoard(line)!.CapturePostedCompletion();
+            Storyboard.Advance(55);
+            LyricMotion.Stop(line);
+            line.Opacity = Dim;
+            LyricMotion.Fade(line, Lit, Dim);
+            late();
+            Assert.Equal(1, Storyboard.Count);
+            Assert.Equal(Lit, line.Opacity);
+            Storyboard.Advance(LyricMotion.FadeMilliseconds);
+            Assert.Equal(Dim, line.Opacity);
+            Assert.Null(LyricMotion.CurrentBoard(line));
+        });
+
         Test("过渡途中再换句，从屏上此刻的值接上", () =>
         {
             Reset();
@@ -60,6 +78,50 @@ internal static class LyricMotionTests
             Assert.Equal(0, Storyboard.Count);
             Assert.Equal(Dim, line.Opacity);
         });
+
+        Test("绑定先于换句写回终值也能从前一帧反向，连续两次不跳亮", () =>
+        {
+            Reset();
+            var line = Line(Lit);
+            LyricMotion.Fade(line, Dim, Lit);
+            foreach (var (from, to) in new[] { (Lit, Dim), (Dim, Lit) })
+            {
+                Storyboard.Advance(80);
+                var visible = line.Opacity;
+                var prior = LyricMotion.CurrentBoard(line)!;
+                // 模拟 x:Bind 对 Opacity 的新写入抢在 ActiveLyric 的通知之前。
+                line.ClearAnimation(nameof(line.Opacity), prior);
+                line.Opacity = to;
+                LyricMotion.Fade(line, from, to);
+                Assert.Equal(1, Storyboard.Count);
+                Assert.True(Math.Abs(visible - line.Opacity) < 0.001, $"反向跳变 {visible} → {line.Opacity}");
+            }
+            Storyboard.Advance(350);
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(Lit, line.Opacity);
+        });
+
+        foreach (var reason in new[] { "关应用动画", "关系统动画", "离树复用" })
+            Test("换句中途" + reason + "立即回到绑定值，不让旧完成污染下一句", () =>
+            {
+                Reset();
+                var line = Line(Lit);
+                LyricMotion.Fade(line, Dim, Lit);
+                var old = Storyboard.Active.Single().CapturePostedCompletion();
+                Storyboard.Advance(55);
+                Assert.True(line.Opacity is > Dim and < Lit);
+                if (reason == "关应用动画") HomeMotion.ApplyPreference(false);
+                else if (reason == "关系统动画") UISettings.SetAnimationsEnabled(false);
+                else line.RaiseUnload();
+                Assert.Equal(0, Storyboard.Count);
+                Assert.Equal(0, line.UnloadedSubscriptionCount);
+                Assert.Equal(Lit, line.Opacity);
+                line.Opacity = Dim;
+                old();
+                Storyboard.Advance(400);
+                Assert.Equal(Dim, line.Opacity);
+                Assert.Equal(2, line.SetValueCalls);
+            });
 
         Test("关掉应用或系统动画时不播，停在绑定值", () =>
         {

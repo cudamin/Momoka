@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
@@ -6,9 +8,128 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task EpisodePlayMotionAsync()
+    {
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var bytes = await FixtureImageAsync(640, 360);
+        fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) } : FakeTransport.Standard(request));
+        var saved = HomeMotion.PreferenceEnabled;
+        var readings = new List<string>();
+        var exit = new Button { Content = "焦点移出", VerticalAlignment = VerticalAlignment.Top };
+        var panel = new StackPanel { Height = 880, Padding = new Thickness(12, 28, 12, 0) };
+        var scroll = new ScrollView { Content = panel, Height = 240, Width = 760 };
+        _root.Children.Add(exit);
+        _root.Children.Add(scroll);
+        try
+        {
+            ResizeProbeClient(820, 510);
+            _window!.SynchronizeContentLayout();
+            HomeMotion.ApplyPreference(true);
+            foreach (var container in new[] { false, true })
+            {
+                var name = container ? "item" : "button";
+                var item = ProbeMovie("row-" + name, "第 1 集   初次相遇", "picture");
+                item.Overview = "晨光从湖面升起，小镇迎来了新一天。";
+                var card = new CardItem(item, fixture.Images, 208, wide: true);
+                var row = new EpisodeRow { Card = card, IsHitTestVisible = false, ShowTrailingPlay = !container };
+                Control host = container ? new ItemContainer { Child = row, IsTabStop = true }
+                    : new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                host.Width = 690;
+                panel.Children.Add(host);
+                await LayoutAsync(panel);
+                await UntilAsync(() => card.RowPoster is not null && row.IsLoaded);
+                var play = Get<Button>(row, "HoverPlayButton");
+                var glyph = (FontIcon)play.Content;
+                var overlay = Get<Grid>(row, "Hover");
+                Storyboard? Current() => Get<FeedbackMotion?>(row, "_playMotion")?.Current;
+                async Task FocusAsync(bool enter)
+                {
+                    if (enter) await UntilAsync(() => !HoverScrollGate.ScrollingRecently());
+                    var target = enter ? host : exit;
+                    Require(target.Focus(FocusState.Keyboard), name + " 无法转移键盘焦点");
+                    await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(host.XamlRoot), target)
+                        && Get<bool>(row, "_focused") == enter);
+                    Require(overlay.Visibility == (enter ? Visibility.Visible : Visibility.Collapsed) && overlay.Opacity == 1,
+                        name + " 浮层未立即显隐");
+                    if (!enter) Require(Current() is null, name + " 离焦后时钟未撤销");
+                }
+
+                await FocusAsync(false);
+                await FocusAsync(true);
+                Require(play.IsTabStop == container && play.Visibility == Visibility.Visible, name + " 播放热区或 Tab 顺序改变");
+                if (HomeMotion.AnimationsEnabled)
+                {
+                    var clock = Current() ?? throw new InvalidOperationException(name + " 箭头没有开始移动");
+                    clock.Pause();
+                    var drift = (TranslateTransform)glyph.RenderTransform;
+                    await LayoutAsync(row);
+                    var button = Bounds(play, host);
+                    foreach (var ms in new[] { 0, 48, 100, 170 })
+                    {
+                        clock.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                        var expected = -4 * Math.Pow(Math.Max(0, 1 - ms / 165d), 3);
+                        await UntilAsync(() => Math.Abs(drift.X - expected) < .08);
+                        Require(button == Bounds(play, host) && overlay.Opacity == 1 && play.Opacity == 1,
+                            name + " 按钮随字形位移或淡出");
+                        readings.Add($"{name} {ms}ms glyph={drift.X:F3} button={button} alpha={overlay.Opacity}");
+                        if (!container) await SaveProbeScreenAsync($"row-play-{ms:000}-screen.png");
+                    }
+                    await FocusAsync(false);
+                    await FocusAsync(true);
+                    Current()!.Pause();
+                    card.IsSelecting = true;
+                    await UntilAsync(() => play.Visibility == Visibility.Collapsed && Current() is null);
+                    card.IsSelecting = false;
+                    await UntilAsync(() => play.Visibility == Visibility.Visible);
+                    Require(drift.X == 0 && Current() is null, name + " 退出多选重播旧动画");
+                    await FocusAsync(false);
+                    await FocusAsync(true);
+                    Current()!.Pause();
+                    await ScrollProbeAsync(scroll, 18);
+                    await UntilAsync(() => Current() is null && drift.X == 0);
+                    await ScrollProbeAsync(scroll, 0);
+                    await FocusAsync(false);
+                    await FocusAsync(true);
+                    Current()!.Pause();
+                    HomeMotion.ApplyPreference(false);
+                    Require(drift.X == 0 && Current() is null && overlay.Visibility == Visibility.Visible,
+                        name + " 关闭动画仍有偏移或丢失播放键");
+                    await FocusAsync(false);
+                    await FocusAsync(true);
+                    Require(Current() is null && drift.X == 0, name + " 关动画后重新聚焦启动了时钟");
+                    HomeMotion.ApplyPreference(true);
+                    await FocusAsync(false);
+                    await FocusAsync(true);
+                    using var first = row.BeginRemoval();
+                    using var second = row.BeginRemoval();
+                    first.Dispose();
+                    Require(!host.IsHitTestVisible && !second.Completion.IsCompleted && Current() is null,
+                        name + " 行离场没有接管图标或未共享等待");
+                    row.Card = new CardItem(ProbeMovie("next-" + name, "下一集", "image"), fixture.Images, 208, wide: true);
+                    Require(second.Completion.IsCompletedSuccessfully && host.IsHitTestVisible && !row.IsRemoving
+                        && Get<Grid>(row, "Root").Opacity == 1 && drift.X == 0, name + " 换卡后残留离场姿态");
+                }
+                await FocusAsync(false);
+                await FocusAsync(true);
+                panel.Children.Remove(host);
+                await UntilAsync(() => !row.IsLoaded && Current() is null);
+            }
+            Require(fixture.Actions.Plays == 0, "移动焦点意外触发了播放");
+        }
+        finally
+        {
+            HomeMotion.ApplyPreference(saved);
+            _root.Children.Remove(scroll);
+            _root.Children.Remove(exit);
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "row-play.txt"), readings);
+        }
+    }
+
     /// <summary>真实卡片与设置模板；只移动键盘焦点，不调用卡片动作、设置服务或网络。</summary>
     private async Task CardFocusAndSettingNamesAsync()
     {
+        await EpisodePlayMotionAsync();
         ResizeInspect(1100, 900);
         var content = new StackPanel { Spacing = 12, Margin = new Thickness(24) };
         var exit = new Button { Name = "FocusProbeExit", Content = "焦点移出卡片" };

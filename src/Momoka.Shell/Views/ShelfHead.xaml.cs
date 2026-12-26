@@ -130,6 +130,7 @@ public sealed partial class ShelfHead : UserControl
 
     /// <summary>指针此刻在不在这块牌子上，<see cref="_hover"/> 的裁决落在这里，<see cref="PaintUnderline"/> 读它。</summary>
     private bool _hovered;
+    private FeedbackMotion? _feedback;
 
     public ShelfHead()
     {
@@ -140,9 +141,25 @@ public sealed partial class ShelfHead : UserControl
         // 进不去的牌子（Scope 收着）自然一条悬停事件都没有 —— 门在哪儿，下划线就在哪儿。
         _hover = new HoverWatch(Scope, up =>
         {
+            if (_hovered == up) return;
             _hovered = up;
             PaintUnderline();
         });
+        Scope.GotFocus += (_, _) => PaintUnderline();
+        Scope.LostFocus += (_, _) => PaintUnderline();
+        Scope.IsEnabledChanged += (_, _) =>
+        {
+            if (!Scope.IsEnabled) ResetFeedback();
+            else PaintUnderline();
+        };
+        Scope.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => PaintUnderline());
+        Scope.Unloaded += (_, _) => ResetFeedback();
+    }
+
+    private void ResetFeedback()
+    {
+        if (_hovered) _hover.Leave();
+        UpdateFeedback(reset: true);
     }
 
     /// <summary>挂件那一格的 Visibility 监听票据，见 <see cref="OnTrailingChanged"/>。</summary>
@@ -244,7 +261,8 @@ public sealed partial class ShelfHead : UserControl
 
         // 门关上的那一刻指针可能还停在牌子上（比如主页某排的东西刚取回来、牌子从不可进变成可进的反向）：
         // 把下划线一起按下去，别留一条悬在空中的。
-        head.PaintUnderline();
+        if (!offered) head.ResetFeedback();
+        else head.PaintUnderline();
     }
 
     private void OnScopeClicked(object sender, RoutedEventArgs e) => Invoked?.Invoke(this, EventArgs.Empty);
@@ -253,9 +271,39 @@ public sealed partial class ShelfHead : UserControl
     /// 下划线亮不亮：指针在牌子上、且这块牌子进得去，才亮。显隐走 <c>Opacity</c> 而不是 Visibility ——
     /// Collapsed 会在悬停的一瞬间把整条牌子撑高又缩回去，通栏线跟着跳；Opacity 0 照旧占位，出现了也不动布局。
     /// </summary>
-    private void PaintUnderline() => Underline.Opacity = _hovered && Offer ? 1 : 0;
+    private void PaintUnderline() => UpdateFeedback(reset: false);
 
-    private void OnScopePointerEntered(object sender, PointerRoutedEventArgs e) => _hover.Enter();
+    private void UpdateFeedback(bool reset)
+    {
+        var enabled = !reset && Offer && Scope.IsEnabled;
+        var pressed = enabled && Scope.IsPressed;
+        var active = enabled && (_hovered || Scope.FocusState == FocusState.Keyboard || pressed);
+        var opacity = active ? 1 : 0;
+        // WinUI 将缩放存为单精度。重开时 .18 的读回值与 double 比较会误启一整段收起动画。
+        var width = pressed ? .84f : active ? 1f : .18f;
+        var offset = pressed ? 1 : active ? 3 : 0;
+        var fromOpacity = Underline.Opacity;
+        var fromWidth = LineScale.ScaleX;
+        var fromOffset = ArrowShift.X;
+        _feedback?.Stop();
+        Underline.Opacity = opacity;
+        LineScale.ScaleX = width;
+        ArrowShift.X = offset;
+        if (!enabled || !Scope.IsLoaded || !HomeMotion.AnimationsEnabled
+            || fromOpacity == opacity && (float)fromWidth == width && fromOffset == offset) return;
+
+        var duration = pressed ? 65 : active ? 205 : 140;
+        var board = new Storyboard();
+        board.AddDouble(Underline, "Opacity", fromOpacity, opacity, Math.Min(duration, 115));
+        board.AddDouble(LineScale, "ScaleX", fromWidth, width, duration);
+        board.AddDouble(ArrowShift, "X", fromOffset, offset, duration);
+        (_feedback ??= new FeedbackMotion(Scope)).Play(board);
+    }
+
+    private void OnScopePointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (Offer && Scope.IsEnabled) _hover.Enter();
+    }
 
     /// <summary>
     /// 气泡与点击捕获会送来「人还在原地」的退出事件 —— 指针从 Scope 内部的子元素之间挪动、点下那一下的
@@ -303,8 +351,12 @@ public sealed partial class ShelfHead : UserControl
 
     private static T Resource<T>(string key) => (T)Application.Current.Resources[key];
 
-    private static void OnTitleChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
-        SetLine(((ShelfHead)sender).TitleText, args.NewValue);
+    private static void OnTitleChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    {
+        var head = (ShelfHead)sender;
+        SetLine(head.TitleText, args.NewValue);
+        AutomationProperties.SetName(head.Scope, head.TitleText.Text);
+    }
 
     private static void OnNoteChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {

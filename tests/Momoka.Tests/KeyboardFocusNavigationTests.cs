@@ -56,6 +56,22 @@ internal static class KeyboardFocusNavigationTests
             }
         });
 
+        TestHarness.Test("单集播放键保持即时显隐与固定热区，只移动内部箭头并随滚动和换卡复位", () =>
+        {
+            var row = ReadSource("src/Momoka.Shell/Views/EpisodeRow.xaml.cs");
+            var start = row.IndexOf("private void UpdateHover()", StringComparison.Ordinal);
+            var body = row[start..row.IndexOf("private static bool IsDescendantOf", start, StringComparison.Ordinal)];
+            Assert.Contains("if (Hover.Visibility == Visibility.Visible) return;", body);
+            Assert.Contains("Hover.Visibility = Visibility.Collapsed;", body);
+            Assert.Contains("HoverPlayButton.Content is not FontIcon glyph", body);
+            Assert.Contains("HomeMotion.DriftFor(glyph)", body);
+            Assert.DoesNotContain("Opacity", body);
+            Assert.DoesNotContain("DriftFor(Hover", body);
+            Assert.Contains("HoverScrollGate.ScrollingRecently()", body);
+            Assert.Contains("HoverPlayButton.UnregisterPropertyChangedCallback", body);
+            Assert.Contains("row.StopPlayMotion();", row);
+        });
+
         TestHarness.Test("字母导航条：启用单 Tab 停靠与漫游焦点，一列只穿一次", () =>
         {
             var xaml = LoadView("AlphaBar.xaml");

@@ -24,7 +24,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(true);
-            foreach (var surface in new[] { "Poster", "Column", "Compact" })
+            foreach (var surface in new[] { "Poster", "Column", "NarrowMovie", "NarrowEpisode" })
                 await CheckAsync(surface);
             await CheckEpisodeHandoffAsync(evidence);
         }
@@ -41,7 +41,8 @@ internal sealed partial class ShellNavigationProbe
             await fixture.SelectAsync("confirmed-state.invalid");
             var scope = fixture.Session.Capture();
             var state = new EmbyUserData();
-            var subject = new EmbyItem { Id = "confirmed", Name = "匿名影片", Type = EmbyItemType.Movie, UserData = state };
+            var episode = surface == "NarrowEpisode";
+            var subject = new EmbyItem { Id = "confirmed", Name = "匿名影片", Type = episode ? EmbyItemType.Episode : EmbyItemType.Movie, UserData = state };
             var other = new EmbyItem { Id = "other", Name = "另一部影片", Type = EmbyItemType.Movie, UserData = new() };
             var writes = new List<string>();
             var notices = new List<string>();
@@ -63,7 +64,7 @@ internal sealed partial class ShellNavigationProbe
 
             var frame = new Frame();
             _root.Children.Add(frame);
-            var width = surface == "Compact" ? 760 : 1320;
+            var width = surface is "NarrowMovie" or "NarrowEpisode" ? 760 : 1320;
             ResizeProbeClient(width, 900);
             PosterCard? poster = null;
             DetailPage? detail = null;
@@ -95,13 +96,16 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(detail);
                     await UntilAsync(() => detail.IsLoaded && detail.IsReady && !detail.ViewModel.Busy
                         && detail.CurrentItem?.Id == subject.Id && detail.ViewModel.PageWidth > 0
-                        && detail.ViewModel.IsCompact == (surface == "Compact"));
+                        && detail.ViewModel.IsCompact == episode);
+                    Require(Get<FrameworkElement>(detail, "ColumnActions").Visibility == Visibility.Visible
+                        && Get<FrameworkElement>(detail, "CompactBlock").Visibility == Visibility.Collapsed,
+                        surface + " 状态按钮未随现行详情布局显示");
                 }
 
                 Button DetailButton(string field)
                 {
                     var page = detail!;
-                    var id = surface + field + "Button";
+                    var id = "Column" + field + "Button";
                     var matches = Descendants(page).OfType<Button>().Where(b => AutomationProperties.GetAutomationId(b) == id).ToArray();
                     Require(matches.Length == 1, $"{id} 匹配到 {matches.Length} 个，详情宽度 {page.ViewModel.PageWidth:0.##}");
                     var button = matches[0];
@@ -113,9 +117,9 @@ internal sealed partial class ShellNavigationProbe
 
                 foreach (var field in new[] { "Favorite", "Watched" })
                 {
-                    var stem = (poster is null ? surface : "") + field;
+                    var stem = (poster is null ? "Column" : "") + field;
                     var glyphs = Get<Grid>((object?)poster ?? detail!, stem + "Glyphs");
-                    var otherGlyphs = detail is null ? null : Get<Grid>(detail, (surface == "Column" ? "Compact" : "Column") + field + "Glyphs");
+                    var otherGlyphs = detail is null ? null : Get<Grid>(detail, "Compact" + field + "Glyphs");
                     await UntilAsync(() => glyphs.IsLoaded && glyphs.ActualWidth > 0 && glyphs.ActualHeight > 0);
                     var button = poster is not null ? Get<Button>(poster, stem + "Button") : DetailButton(field);
                     await UntilAsync(() => button.IsEnabled);
@@ -155,7 +159,8 @@ internal sealed partial class ShellNavigationProbe
                         else gate.SetResult(outcome == "denied" ? new(HttpStatusCode.Forbidden) : Json(state));
                         if (animated)
                         {
-                            await UntilAsync(() => pulses.Count > 0);
+                            await UntilAsync(() => pulses.Count > 0 || pulses.OtherPulsed || Idle());
+                            Require(pulses.Count == 1 && !pulses.OtherPulsed, surface + field + " 未在可见按钮上回弹");
                             pulses.HoldFirst = false;
                             var board = GlyphPulse.CurrentBoard(glyphs)!;
                             try
@@ -214,7 +219,7 @@ internal sealed partial class ShellNavigationProbe
                     var count = writes.Count;
                     var messages = notices.Count;
                     var button = DetailButton("Favorite");
-                    var icon = Get<Grid>(detail, surface + "FavoriteGlyphs");
+                    var icon = Get<Grid>(detail, "ColumnFavoriteGlyphs");
                     using var pulses = new ConfirmedPulseSamples(icon);
                     gate = Pending<HttpResponseMessage>();
                     new ButtonAutomationPeer(button).Invoke();

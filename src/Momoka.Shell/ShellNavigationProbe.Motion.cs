@@ -227,12 +227,12 @@ internal sealed partial class ShellNavigationProbe
             // 与Rendered解耦后，即使页面加载阻塞UI仍能观察系统合成器正在呈现的动效。
             sampler = MotionScreenSampler.RunAsync(() => CompositionPlaybackProbe.CaptureMotionFrame(hwnd,
                 Stopwatch.GetTimestamp(), Volatile.Read(ref captureRegion)), OnCaptured,
-                () => clock.Elapsed.TotalMilliseconds, 800, 16, samplingStop.Token);
+                () => clock.Elapsed.TotalMilliseconds, 1800, 16, samplingStop.Token,
+                regionReadyAt: () => Volatile.Read(ref captureRegion)?.MeasuredAtMs);
             if (trial == "forward-disabled") frame.GoForward();
             else Require(frame.Navigate(pageType, request, trial == "suppress"
                 ? new SuppressNavigationTransitionInfo() : new EntranceNavigationTransitionInfo()), "动效候选目标导航失败");
-            // 采样器在专用线程逐帧抓这个 HWND：50 帧的本机窗口截取在繁忙或高分辨率桌面上可能超过 4 秒，
-            // 那不是动效失败而是采样没跑完。上限放宽到 12 秒，帧数与时间戳仍按实际抓到的样本核对。
+            // 先量导航，再给布局后的标记保留完整采样时段。慢截屏仍受总超时限制，缺失中间帧不能算通过。
             await sampler.WaitAsync(TimeSpan.FromSeconds(12));
             if (layoutError is not null) throw new InvalidOperationException("动效实际标记区域测量失败", layoutError);
             finished = true;

@@ -33,7 +33,8 @@ internal sealed record MotionCaptureBounds(int ClientLeft, int ClientTop, int Cl
 internal static class MotionScreenSampler
 {
     internal static Task RunAsync<T>(Func<T> capture, Action<T, MotionCaptureTiming> observe,
-        Func<double> elapsed, int durationMs, int intervalMs, CancellationToken stopping) =>
+        Func<double> elapsed, int durationMs, int intervalMs, CancellationToken stopping,
+        Func<double?>? regionReadyAt = null) =>
         Task.Factory.StartNew(() =>
         {
             if (durationMs <= 0 || intervalMs <= 0) throw new ArgumentOutOfRangeException(nameof(durationMs));
@@ -50,7 +51,10 @@ internal static class MotionScreenSampler
                 observe(pixels, new(index++, start, end, end - start,
                     previousStart is { } previous ? start - previous : null, Environment.CurrentManagedThreadId));
                 previousStart = start;
-                if (end >= durationMs) break;
+                // 初次创建页面可能耗尽整段采样。保留导航前后的真实时间和帧，另给布局后的区域完整观察期。
+                // 调用方仍有总超时，布局一直没有出现时不能无限采屏，缺失的标记也不能算通过。
+                if (end >= durationMs && (regionReadyAt is null
+                    || end >= durationMs + Math.Min(6000, regionReadyAt() ?? 6000))) break;
                 // 只在后台等到下一次采样；慢捕获不再额外补满16ms，捕获与开始间隔分别留证。
                 var delay = Math.Max(0, intervalMs - (elapsed() - start));
                 if (stopping.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(delay))) break;

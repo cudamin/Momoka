@@ -11,6 +11,9 @@ internal sealed class HoverScrollGate
     /// <summary>所有封面卡片共用的窗口级闸门；UI 线程专用。</summary>
     internal static HoverScrollGate Shared { get; } = new();
 
+    internal const long ScrollSnapWindowMs = 180;
+    internal static bool ScrollingRecently() => Shared.ScrolledWithin(Environment.TickCount64, ScrollSnapWindowMs);
+
     private (int X, int Y) _scrolledAt;
     private long _scrolledAtTick = long.MinValue;
 

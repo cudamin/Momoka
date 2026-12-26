@@ -179,7 +179,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     // 独立合成的淡出有时只能在 UI 线程读到起止值。暂停真正的离场时钟核对中帧。
                     Storyboard? fade = null;
-                    await UntilAsync(() => (fade = Get<Storyboard?>(target, "_removal")) is not null);
+                    await UntilAsync(() => target.IsRemoving && (fade = Get<FeedbackMotion?>(target, "_motion")?.Current) is not null);
                     fade!.Pause();
                     try
                     {
@@ -189,8 +189,10 @@ internal sealed partial class ShellNavigationProbe
                             "续播卡淡出时提前摘除或仍可命中");
                         opacity.Add(root.Opacity);
                         await SaveProbeScreenAsync($"resume-{suffix}-leaving.png");
+                        Require(target.IsRemoving && root.Opacity is > 0.05 and < 0.95 && shelf.Cards.Contains(card),
+                            "取图时已离开离场中帧，不能作为中帧证据");
                     }
-                    finally { if (ReferenceEquals(Get<Storyboard?>(target, "_removal"), fade)) fade.Resume(); }
+                    finally { if (ReferenceEquals(Get<FeedbackMotion?>(target, "_motion")?.Current, fade)) fade.Resume(); }
                 }
                 await UntilAsync(() => !shelf.Cards.Contains(card) && !page.ViewModel.Busy);
                 await LayoutAsync(page);

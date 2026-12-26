@@ -1,7 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Momoka.Shell.Interop;
 
 namespace Momoka.Shell.Views;
 
@@ -76,14 +75,14 @@ internal sealed class WinUiCoverHoverHost : ICoverHoverHost
     public bool TryReadCursor(out (int X, int Y) position)
     {
         position = default;
-        if (!Native.GetCursorPos(out var cursor)) return false;
+        if (!PhysicalCursorHit.TryReadCursor(out var cursor)) return false;
         position = (cursor.X, cursor.Y);
         return true;
     }
 
-    public bool TryReadOverRoot(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_root, out position);
+    public bool TryReadOverRoot(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_root, out position, _scrollWatch);
 
-    public bool TryReadOverCover(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_cover, out position);
+    public bool TryReadOverCover(out (int X, int Y) position) => PhysicalCursorHit.TryReadOver(_cover, out position, _scrollWatch);
 
     public bool IsPointerOverActionButton() => _isPointerOverActionButton?.Invoke() ?? false;
 

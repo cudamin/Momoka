@@ -26,7 +26,8 @@ namespace Microsoft.UI.Dispatching
     public sealed class DispatcherQueue
     {
         internal static DispatcherQueueTimer? LastCreated { get; set; }
-        public DispatcherQueueTimer CreateTimer() => LastCreated = new();
+        internal DispatcherQueueTimer? LastTimer { get; private set; }
+        public DispatcherQueueTimer CreateTimer() => LastCreated = LastTimer = new();
         public static DispatcherQueue? GetForCurrentThread() => new();
     }
     public sealed class DispatcherQueueTimer
@@ -36,6 +37,12 @@ namespace Microsoft.UI.Dispatching
         public bool IsRunning { get; private set; }
         public int Starts { get; private set; }
         public event Action<DispatcherQueueTimer, object>? Tick;
+        internal int Handlers => Tick?.GetInvocationList().Length ?? 0;
+        internal Action CaptureTick()
+        {
+            var handlers = Tick;
+            return () => handlers?.Invoke(this, new object());
+        }
         public void Start() { IsRunning = true; Starts++; }
         public void Stop() => IsRunning = false;
         internal void Fire() => Tick?.Invoke(this, new object());
@@ -120,10 +127,12 @@ namespace Microsoft.UI.Xaml
         // 否则「上一次的 top 被算进这次量到的高度」这一类回归在离线夹具里看不出来。
         public void Measure(Windows.Foundation.Size size) => DesiredSize = new(
             size.Width + Margin.Left + Margin.Right, 232 + Margin.Top + Margin.Bottom);
+        public bool DetachedDuringTransform { get; set; }
         public int TransformCount { get; private set; }
         public Media.GeneralTransform TransformToVisual(UIElement target)
         {
             TransformCount++;
+            if (DetachedDuringTransform) throw new ArgumentException("模拟回收后坐标系已改变");
             return new(new Windows.Foundation.Point(Origin.X + Margin.Left, Origin.Y + Margin.Top));
         }
     }
@@ -332,7 +341,19 @@ namespace Momoka.Shell.Interop
     {
         internal static NativePoint PointerPosition;
         internal static bool PointerAvailable = true;
-        public static bool GetCursorPos(out NativePoint point) { point = PointerPosition; return PointerAvailable; }
-        public static bool ScreenToClient(IntPtr window, ref NativePoint point) => window != IntPtr.Zero;
+        internal static int CursorReads, ClientReads;
+        public static bool GetCursorPos(out NativePoint point)
+        {
+            CursorReads++;
+            point = PointerPosition;
+            return PointerAvailable;
+        }
+        public static bool ScreenToClient(IntPtr window, ref NativePoint point)
+        {
+            ClientReads++;
+            return window != IntPtr.Zero;
+        }
+        public static IntPtr WindowFromPoint(NativePoint point) => new(1);
+        public static bool IsChild(IntPtr parent, IntPtr child) => true;
     }
 }

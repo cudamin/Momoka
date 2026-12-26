@@ -227,6 +227,9 @@ internal sealed partial class ShellNavigationProbe
         var framePixels = new List<(double Milliseconds, CompositionPlaybackProbe.ResizeScreenFrame Frame)>();
         var pixelReadings = new List<object>();
         var markerBounds = new List<(int Count, int Top, int Bottom, bool Valid, bool Edges, bool Square)>();
+        var captures = new List<MotionCaptureTiming>();
+        var clock = new System.Diagnostics.Stopwatch();
+        MotionCaptureRegion? region = null;
         using var captureCancellation = new CancellationTokenSource();
         Task? captureFlight = null;
         var motion = HomeMotion.PreferenceEnabled;
@@ -252,7 +255,22 @@ internal sealed partial class ShellNavigationProbe
                 sourceAvailable = source.Card?.Item.Source?.IsAvailable,
                 sourceCurrent = source.Card?.Item.Source?.IsCurrent
             });
-            if (observations.Count == 0 && CardDetailTransition.Observe(frame, receipts.Add) is { } detach) observations.Add(detach);
+            if (observations.Count == 0 && CardDetailTransition.Observe(frame, Observe) is { } detach) observations.Add(detach);
+        }
+
+        void Observe(CardDetailTransitionReceipt receipt)
+        {
+            receipts.Add(receipt);
+            if (receipt is not { Direction: "forward", Started: true, Terminal: false } || captureFlight is not null) return;
+            // 首次导航的布局耗时可能超过飞行本身。TryStart 成功后再采样，避免延时任务挤在同一帧。
+            var started = clock.Elapsed.TotalMilliseconds;
+            captureFlight = MotionScreenSampler.RunAsync(
+                () => CompositionPlaybackProbe.CaptureMotionFrame(captureHandle, System.Diagnostics.Stopwatch.GetTimestamp(), region),
+                (sample, timing) =>
+                {
+                    captures.Add(timing);
+                    framePixels.Add((started + timing.EndMs, sample.Pixels));
+                }, () => clock.Elapsed.TotalMilliseconds - started, 720, 16, captureCancellation.Token);
         }
         frame.Navigating += Navigating;
         try
@@ -280,30 +298,12 @@ internal sealed partial class ShellNavigationProbe
             captureWindow.TopMost = true;
             var sourceBounds = source.ConnectedPosterSurface.TransformToVisual(_root)
                 .TransformBounds(new Windows.Foundation.Rect(0, 0, source.ConnectedPosterSurface.ActualWidth, source.ConnectedPosterSurface.ActualHeight));
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             await WaitForDiagnosticsFrameAsync();
-            framePixels.Add((clock.Elapsed.TotalMilliseconds, CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, 0)));
-            async Task CaptureFlightAsync()
-            {
-                // 逐帧串行时，详情页首次布局会让某一次 BitBlt 阻塞两百多毫秒，正好跨过飞行中段。
-                // 改成错峰并发的单帧抓取：一次阻塞时其余采样点仍在跑，才拿得到中间帧。
-                var shots = new List<Task>();
-                for (var index = 0; index < 15; index++)
-                {
-                    var delay = 35 * (index + 1);
-                    shots.Add(Task.Run(async () =>
-                    {
-                        await Task.Delay(delay, captureCancellation.Token);
-                        captureCancellation.Token.ThrowIfCancellationRequested();
-                        var at = clock.Elapsed.TotalMilliseconds;
-                        var frame = CompositionPlaybackProbe.CaptureResizeFrame(
-                            captureHandle, System.Diagnostics.Stopwatch.GetTimestamp());
-                        lock (framePixels) framePixels.Add((at, frame));
-                    }, captureCancellation.Token));
-                }
-                await Task.WhenAll(shots);
-            }
-            captureFlight = Task.Run(CaptureFlightAsync);
+            // 匿名首张封面和详情海报均在左半窗。保留客户区原点和全高，首尾另存整窗以核对截取范围。
+            var client = captureWindow.ClientSize;
+            region = new MotionCaptureRegion(new(0, 0, client.Width / 2, client.Height - 1), 0);
+            framePixels.Add((0, CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, 0)));
+            clock.Start();
             ((IInvokeProvider)new ButtonAutomationPeer(button!).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => frame.Content is DetailPage { IsReady: true });
             var target = (DetailPage)frame.Content;
@@ -323,7 +323,7 @@ internal sealed partial class ShellNavigationProbe
                 await Task.Delay(16);
             }
             await UntilAsync(() => receipts.Any(receipt => receipt.Direction == "forward" && receipt.Completed));
-            await captureFlight;
+            await (captureFlight ?? throw new InvalidOperationException("未观察到封面飞行启动事件"));
             await WaitForDiagnosticsFrameAsync();
             framePixels.Add((clock.Elapsed.TotalMilliseconds,
                 CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, System.Diagnostics.Stopwatch.GetTimestamp())));
@@ -379,10 +379,12 @@ internal sealed partial class ShellNavigationProbe
             {
                 sourceBounds,
                 targetBounds,
+                region,
+                captures,
                 boundsFlight = flightBounds.Select(sample => new { sample.Ms, sample.Bounds }),
                 frames = pixelReadings
             });
-            Require(markerBounds.Count == 17 && markerBounds.All(bounds => bounds.Valid), "封面采屏帧缺失或客户区不稳定");
+            Require(markerBounds.Count >= 17 && markerBounds.All(bounds => bounds.Valid), "封面采屏帧缺失或客户区不稳定");
             foreach (var index in new[] { 0, 2, 4, 6, 8, 12, 15 })
                 await framePixels[index].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"home-card-flight-{index:00}-screen.png"));
             await framePixels[^1].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, "home-card-flight-final-screen.png"));
@@ -417,6 +419,9 @@ internal sealed partial class ShellNavigationProbe
             Require(!markerBounds.Any(bounds => bounds.Square), "封面飞行中途四角变直，圆角没有跟着飞");
             var cornerFlight = markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Edges
                 && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom));
+            var middle = markerBounds.FindIndex(bounds => bounds.Edges && Between(bounds.Top, first.Top, last.Top)
+                && Between(bounds.Bottom, first.Bottom, last.Bottom));
+            if (middle >= 0) await framePixels[middle].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, "home-card-flight-middle-screen.png"));
             if (!cornerFlight)
                 Log.Warn("关联动画探针", "BitBlt 未采到可判读圆角的飞行中间帧；飞行由目标封面矩形采样证明，圆角中途保持未验证");
             Require(fixture.Actions.Opened == 1 && fixture.Actions.Plays == 0, "主页点击没有只打开一次详情");

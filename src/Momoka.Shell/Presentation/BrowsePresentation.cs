@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
@@ -22,7 +23,7 @@ internal enum BrowseMotion
 
 /// <summary>
 /// 新页当拍淡入，首帧之后才放行图片处理。侧栏切库也在首帧之后填充列表。
-/// 只动透明度，背景上沿、主页翻档和滚动锚点读取的布局坐标不随动画改变。
+/// 普通导航淡入，前进和返回只沿历史方向轻移。首帧、垂直锚点与命中不等动画落定。
 /// </summary>
 internal sealed class BrowsePresentation(Frame frame)
 {
@@ -43,6 +44,8 @@ internal sealed class BrowsePresentation(Frame frame)
     private SettingsPreferenceWatch? _preferenceWatch;
     private BrowseMotion _presentation;
     private bool _prioritizeFirstFrame;
+    private int _historyDirection;
+    private bool _interrupted;
     private int _generation;
 
     /// <summary>
@@ -82,9 +85,17 @@ internal sealed class BrowsePresentation(Frame frame)
             ? gate.Task
             : Task.CompletedTask;
 
-    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade, bool prioritizeFirstFrame = false)
+    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade, bool prioritizeFirstFrame = false,
+        NavigationMode navigationMode = NavigationMode.New)
     {
+        _interrupted = _motion is not null;
         Stop();
+        _historyDirection = navigationMode switch
+        {
+            NavigationMode.Back => -1,
+            NavigationMode.Forward => 1,
+            _ => 0
+        };
         // 离线视图模型夹具和未上树的启动路径没有可提交的帧，不给它们制造永远等不到的门。
         if (frame.XamlRoot is null) return;
         _images = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -164,14 +175,18 @@ internal sealed class BrowsePresentation(Frame frame)
         if (!HomeMotion.AnimationsEnabled || frame.XamlRoot is null || _motion is not null) return;
 
         var motion = new Storyboard();
-        motion.AddDouble(frame, "Opacity", 0.8, 1, 180);
+        var from = _interrupted ? 0.92 : 0.8;
+        var duration = _interrupted ? 115 : 180;
+        motion.AddDouble(frame, "Opacity", from, 1, duration);
+        if (!_interrupted && _historyDirection != 0 && frame.RenderTransform is TranslateTransform drift)
+            motion.AddDouble(drift, "X", _historyDirection * 9, 0, duration);
         _motion = motion;
         _completed = (_, _) =>
         {
             if (generation == _generation && ReferenceEquals(_motion, motion)) StopMotion();
         };
         motion.Completed += _completed;
-        frame.Opacity = 0.8;
+        frame.Opacity = from;
         try
         {
             WatchPreference();

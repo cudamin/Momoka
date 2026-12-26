@@ -16,7 +16,8 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private HoverWatch? _previewWatch;
     private bool _previewOpen;
 
-    private Storyboard? _motion;
+    private FeedbackMotion? _motion;
+    private (bool Hovered, bool Pressed) _motionGoal;
     private MoviePilotSubscriptionCard? _observedCard;
     private MoviePilotSubscriptionCard? _requestedCard;
     private bool _live;
@@ -160,37 +161,35 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     {
         // 2026-12-18 用户令「去掉订阅列表 鼠标移到封面上时封面会稍微放大的动画」：悬停、聚焦与滚动露出遮罩时
         // 只压暗罩、露出管理按钮，按下仍有回弹；封面图片不再缩放。
+        var enabled = HomeMotion.AnimationsEnabled;
+        var goal = (_hovered, _hover.IsPressed);
+        if (!snapOverlay && enabled && _motion?.Current is not null && goal == _motionGoal) return;
+        _motionGoal = goal;
         var fromPress = PressMotion.ScaleX;
         var fromShade = HoverShade.Opacity;
         _motion?.Stop();
-        _motion = null;
-        // 半秒静止只说明何时弹预览；滚动经过封面时遮罩立即落定。
         var active = _hovered || _focused;
-        var enabled = HomeMotion.AnimationsEnabled;
         var press = enabled && _hover.IsPressed ? 0.985 : 1;
         var shade = _hovered ? HoverShadeOpacity : 0;
-        // 与媒体库封面使用相同的暗罩和过渡，关闭动画后仍提供悬停反馈。
-        Art.Style = (Style)Application.Current.Resources["EgFrameStyle"];
+        PressMotion.ScaleX = PressMotion.ScaleY = press;
+        HoverShade.Opacity = shade;
         void Settle()
         {
-            PressMotion.ScaleX = PressMotion.ScaleY = press;
-            HoverShade.Opacity = shade;
+            if (!HomeMotion.AnimationsEnabled) PressMotion.ScaleX = PressMotion.ScaleY = 1;
         }
-        if (!_live || XamlRoot is null || !enabled) { Settle(); return; }
         if (snapOverlay) { Settle(); return; }
-        if (Math.Abs(fromPress - press) < 0.0001 && Math.Abs(fromShade - shade) < 0.0001) { Settle(); return; }
+        var pressChanges = (float)fromPress != (float)press;
+        var shadeChanges = (float)fromShade != (float)shade;
+        if (!_live || XamlRoot is null || !enabled || !(pressChanges || shadeChanges)) { Settle(); return; }
         var board = new Storyboard();
-        var duration = _hover.IsPressed ? 90 : active ? 240 : 180;
-        board.AddDouble(PressMotion, "ScaleX", fromPress, press, duration);
-        board.AddDouble(PressMotion, "ScaleY", fromPress, press, duration);
-        board.AddDouble(HoverShade, "Opacity", fromShade, shade, duration);
-        _motion = board;
-        board.Completed += (_, _) =>
+        var duration = _hover.IsPressed ? 90 : active ? 185 : 135;
+        if (pressChanges)
         {
-            if (!ReferenceEquals(_motion, board)) return;
-            Settle(); board.Stop(); _motion = null;
-        };
-        board.Begin();
+            board.AddDouble(PressMotion, "ScaleX", fromPress, press, duration);
+            board.AddDouble(PressMotion, "ScaleY", fromPress, press, duration);
+        }
+        if (shadeChanges) board.AddDouble(HoverShade, "Opacity", fromShade, shade, duration);
+        (_motion ??= new FeedbackMotion(this)).Play(board, Settle);
     }
 
     /// <summary>
@@ -253,7 +252,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void ResetMotion()
     {
-        _motion?.Stop(); _motion = null;
+        _motion?.Stop();
         _hovered = _focused = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;
         PressMotion.ScaleX = PressMotion.ScaleY = 1;

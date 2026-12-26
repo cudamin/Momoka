@@ -13,6 +13,48 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("货架标题保留按钮状态和系统焦点，透明热区不再运行透明度动画", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var xml = XDocument.Load(Path.Combine(views, "ShelfHead.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var style = xml.Descendants().Single(e => (string?)e.Attribute(x + "Key") == "ShelfScopeStyle");
+            var grid = style.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ScopeChrome");
+            var states = grid.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CommonStates");
+            foreach (var name in new[] { "Normal", "PointerOver", "Pressed", "Disabled" })
+                Assert.True(states.Elements().Any(e => (string?)e.Attribute(x + "Name") == name));
+            Assert.False(grid.Descendants().Any(e => e.Name.LocalName == "Storyboard"));
+            Assert.Equal("Transparent", (string?)grid.Attribute("Background"));
+            Assert.True(style.Elements().Any(e => (string?)e.Attribute("Property") == "UseSystemFocusVisuals"
+                && (string?)e.Attribute("Value") == "True"));
+            var source = File.ReadAllText(Path.Combine(views, "ShelfHead.xaml.cs"));
+            Assert.Contains("Scope.FocusState == FocusState.Keyboard", source);
+            Assert.Contains("ButtonBase.IsPressedProperty", source);
+            Assert.Contains("AutomationProperties.SetName(head.Scope, head.TitleText.Text)", source);
+            Assert.Contains("UpdateFeedback(reset: true)", source);
+            Assert.Contains("Scope.Unloaded += (_, _) => ResetFeedback();", source);
+            Assert.Contains("if (!offered) head.ResetFeedback();", source);
+            Assert.Contains("if (_hovered) _hover.Leave();", source);
+            Assert.Contains("if (!Scope.IsEnabled) ResetFeedback();", source);
+            Assert.Contains("(float)fromWidth == width", source);
+            var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MotionHome.cs"));
+            Assert.Contains("(float)reopenedScale == .18f && reactivated is null", home);
+        });
+        Test("元数据锁每次使用当前控件的自动化模式，截图前后折返都要保持状态和焦点", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            Assert.Contains("toggle.Click += GlyphPulse.OnIconClick", File.ReadAllText(Path.Combine(views, "EmbyMetadataDialog.xaml.cs")));
+            Assert.Contains("LockToggle.Click += GlyphPulse.OnIconClick", File.ReadAllText(Path.Combine(views, "MetadataListEditor.xaml.cs")));
+            var list = XDocument.Load(Path.Combine(views, "MetadataListEditor.xaml"));
+            var empty = list.Descendants().Single(element => element.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "EmptyText"));
+            Assert.True(empty.Attributes().Any(a => a.Name.LocalName == "VisibilityReveal.IsEnabled" && a.Value == "True"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Metadata.cs"));
+            Assert.Contains("FrameworkElementAutomationPeer.CreatePeerForElement(button)?.GetPattern(PatternInterface.Toggle)", probe);
+            Assert.Contains("button.IsLoaded && button.IsEnabled", probe);
+            Assert.Contains("FocusManager.GetFocusedElement(button.XamlRoot)", probe);
+            Assert.Contains("Math.Abs(before - after) < .003", probe);
+            Assert.Equal(5, probe.Split("ToggleLock();", StringSplitOptions.None).Length);
+        });
         Test("媒体库多选从键盘聚焦的海报进入，等按需创建的更多按钮就绪", () =>
         {
             var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.LibraryMotion.cs"));
@@ -133,6 +175,30 @@ internal static class MotionWiringTests
             Assert.Contains("TryEnqueue(DispatcherQueuePriority.Low, StopStartup)", code);
             foreach (var animation in new[] { "Storyboard", "SurfaceMotion", "MotionPreferenceWatch", "StartAnimation" })
                 Assert.DoesNotContain(animation, code, "启动层仍有动效");
+        });
+        Test("启动读目录时拦住宽窗搜索框和窄窗按钮，首屏恢复后从按钮进入搜索", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var modal = File.ReadAllText(Path.Combine(shell, "Views", "ShellPage.MoviePilotSearch.cs"));
+            Assert.Contains("SearchBackground.IsEnabled = !Starting && !MoviePilotSearch.IsOpen;", modal);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.Startup.cs"));
+            var previous = -1;
+            foreach (var step in new[]
+            {
+                "ResizeProbeClient(1120, 760)", "shell.ShowStartup(icon.Source)", "shell.StartAsync()",
+                "Get<AutoSuggestBox>(shell, \"TitleSearchBox\")", "Get<Button>(shell, \"SearchButton\")",
+                "RequireBlocked(wide)", "HomeMotion.ApplyPreference(false)", "!CanSearch(wide)",
+                "ResizeProbeClient(680, 760)", "wide.Visibility == Visibility.Collapsed", "RequireBlocked(search)",
+                "directory.SetResult(", "await startup", "shell.ActiveContentReady", "CanSearch(search)",
+                "Invoke(search)", "shell.Pages.Content is LibraryPage", "page.SearchState.IsSearch"
+            })
+            {
+                var next = probe.IndexOf(step, previous + 1, StringComparison.Ordinal);
+                Assert.True(next > previous, $"启动保护与真实入口的执行顺序错误或缺少 {step}");
+                previous = next;
+            }
+            Assert.Contains("hits.Contains(cover) && !hits.Contains(entry) && !entry.IsEnabled", probe);
+            Assert.Contains("AtCenter(entry).Contains(entry)", probe);
         });
         Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
         {
@@ -257,10 +323,19 @@ internal static class MotionWiringTests
             Assert.True(changed.IndexOf("LightActiveLyric();", StringComparison.Ordinal) is >= 0 and var light
                 && light < changed.IndexOf("ScrollToActive();", StringComparison.Ordinal), "换句要先交接明暗再滚动");
             var lighting = Between(source, "    private void LightActiveLyric()", "    private UIElement? LyricText(");
-            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible) return;", lighting);
+            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible || _motion?.IsShown != true)", lighting);
+            Assert.Contains("if (args.InRecycleQueue) LyricMotion.Stop(LyricTextIn(args.ItemContainer));", source);
+            Assert.Contains("LyricMotion.Stop(LyricTextIn(item));", source);
+            Assert.Contains("_litLyric = ViewModel.ActiveLyric;", Between(source, "    internal void Open(", "    internal void Close()"));
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MusicMotion.cs"));
+            Assert.Contains("await CheckLyricProgressAsync();", probe);
+            Assert.Contains("Math.Abs(first.Opacity - previous) < 0.01", probe);
+            Assert.Contains("AtRest() && second.Opacity == bright", probe);
+            Assert.Contains("if (!_attached || _motion?.IsShown != true || !IsLoaded) return;", source);
             Assert.Contains("LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);", lighting);
             Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
-            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text }", source);
+            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem item ? LyricTextIn(item)", source);
+            Assert.Contains("ContentTemplateRoot as TextBlock ?? item.FindDescendant<TextBlock>()", source);
             var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
             Assert.Contains("if (!LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, force))", scroll);
             Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
@@ -471,6 +546,51 @@ internal static class MotionWiringTests
                 "不写集合、直接放过渡");
             Assert.NotNull(Check("<ListView.ItemContainerTransitions />"), "属性元素空着、不写集合");
             Assert.Null(Check("<ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>"));
+        });
+        Test("前端一致性动效表随页面、货架、轮播、封面和歌词的源码参数更新", () =>
+        {
+            var root = Root();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            var table = Between(guide, "### 7.1 ", "### 7.2 ").Split('\n');
+            void Check(string name, params string[] values)
+            {
+                var row = table.Single(line => line.StartsWith($"| {name} |", StringComparison.Ordinal));
+                foreach (var value in values) Assert.Contains(value, row, $"{name} 缺少 {value}");
+            }
+            string Number(string file, string name)
+            {
+                var text = File.ReadAllText(Path.Combine(views, file));
+                var match = Regex.Match(text, $@"\b{name}\s*=\s*(?:TimeSpan\.FromMilliseconds\()?(\d+(?:\.\d+)?)\)?;");
+                Assert.True(match.Success, $"请核对动效表取值来源 {file} {name}");
+                return match.Groups[1].Value;
+            }
+            Check("首页货架进入", $"前 {Number("HomeMotion.cs", "ShelfLimit")} 排", Number("HomeMotion.cs", "StaggerMs") + "ms");
+            Check("首页轮播切换", Number("HomeBanner.xaml.cs", "CrossFade") + "ms", Number("HomeBanner.xaml.cs", "PageFade") + "ms",
+                Number("HomeBanner.xaml.cs", "Lift") + "ms", Number("HomeBanner.xaml.cs", "Stagger") + "ms");
+            Check("随数据出现的分区", Number("VisibilityReveal.cs", "EnterOpacity") + "→1", "首次上树");
+            Check("登录步骤", Number("VisibilityReveal.cs", "StepMilliseconds") + "ms", "StepOffset");
+            Check("普通页面进入", "115ms", "9 DIP", "关联成功");
+            Check("普通浮层与音乐栏", Number("SurfaceMotion.cs", "EnterMilliseconds") + "ms",
+                Number("SurfaceMotion.cs", "ExitMilliseconds") + "ms", "反向");
+            Check("分集行入口", "4 DIP", "165ms", "回收");
+            Check("侧栏媒体库预览", "160ms", "命中");
+            foreach (var card in new[] { "卡片按下／悬停／退回", "订阅封面按下／悬停／退回" })
+                Check(card, "不放大", "500ms", "90／185／135ms");
+            Check("续播隐藏或移除", "0.92", "分集行只淡出");
+            Check("歌词换句", Number("LyricMotion.cs", "FadeMilliseconds") + "ms", "关闭动画", "绑定");
+            Assert.DoesNotContain("允许正在播放的 220ms 短过渡结束", guide);
+        });
+        Test("源码结构可定位短反馈、延迟回调和滚动命中的生产入口", () =>
+        {
+            var root = Root();
+            var index = File.ReadAllText(Path.Combine(root, "docs", "源码结构.md"));
+            foreach (var file in new[] { "FeedbackMotion", "ViewDebounce", "PhysicalCursorHit", "CoverHoverSession" })
+            {
+                var path = $"src/Momoka.Shell/Views/{file}.cs";
+                Assert.Contains($"(../{path})", index);
+                Assert.True(File.Exists(Path.Combine(root, path)), path);
+            }
         });
     }
 
