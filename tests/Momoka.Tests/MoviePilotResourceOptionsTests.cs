@@ -94,6 +94,29 @@ internal static class MoviePilotResourceOptionsTests
             Assert.Equal(1, new MoviePilotResourceFilter { PromotionFactors = [1] }.Apply(rows, now).Count());
             Assert.Equal(1, new MoviePilotResourceFilter { Episodes = [2] }.Apply(rows, now).Count());
         });
+        Test("MoviePilot 综合筛选：附加条件和排序只影响结果，候选保留首次出现的写法和顺序", () =>
+        {
+            var rows = Parse("""
+                [{"torrent_info":{"title":"甲","site_name":"B","size":10,"labels":["中字"]}},
+                 {"torrent_info":{"title":"乙","site_name":"A","size":30,"labels":["特效"]}},
+                 {"torrent_info":{"title":"丙","site_name":"b","size":20,"labels":["中字"]}}]
+                """);
+            var filter = new MoviePilotResourceFilter
+            {
+                Site = "旧值",
+                Sites = ["a", "b"],
+                Label = "中字",
+                Sort = MoviePilotResourceSort.Size
+            };
+            var now = DateTimeOffset.UnixEpoch;
+            var (results, choices) = filter.ApplyWithChoices(rows, now);
+            var matched = results.ToArray();
+            Assert.Equal("丙,甲", string.Join(',', matched.Select(row => row.Title)));
+            Assert.True(ReferenceEquals(rows[2], matched[0]));
+            Assert.True(matched.SequenceEqual(filter.Apply(rows, now)));
+            Assert.Equal("B,A", string.Join(',', choices[ResourceFacetKey.Site]));
+            Assert.Equal("中字,特效", string.Join(',', choices[ResourceFacetKey.Subtitle]));
+        });
         Test("MoviePilot 资源多选：源按 web_source、字幕只认中字与特效", () =>
         {
             var rows = Parse("""

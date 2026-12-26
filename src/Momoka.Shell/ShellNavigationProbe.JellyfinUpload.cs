@@ -249,6 +249,7 @@ internal sealed partial class ShellNavigationProbe
             owner = Interop.Native.GetWindow(owner, 4);
         Require(process == (uint)Environment.ProcessId && owner == _window.Handle,
             $"字幕截图目标不属于本次窗口：target=0x{target:X} owner=0x{owner:X} pid={process} point={origin.X},{origin.Y}。");
+        if (DualScreenProbe.IsPaired) RequirePairedCaptureTarget(target);
         await CompositionPlaybackProbe.SaveWindowScreenAsync(target, Path.Combine(_options.Paths.LogDirectory, name));
     }
 

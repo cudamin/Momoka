@@ -27,15 +27,15 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     public MoviePilotResourceBrowserViewModel()
     {
-        SiteFacet = new("site", "站点", "\uE968", Apply);
-        SeasonFacet = new("season", "季", "\uE787", SeasonSelectionChanged);
-        WebSourceFacet = new("webSource", "源", "\uE774", Apply);
-        SubtitleFacet = new("subtitle", "字幕", "\uED1E", Apply);
-        PromotionFacet = new("promotion", "促销状态", "\uE719", Apply);
-        VideoFacet = new("video", "视频编码", "\uE714", Apply);
-        EditionFacet = new("edition", "质量", "\uE7C1", Apply);
-        ResolutionFacet = new("resolution", "分辨率", "\uE7F4", Apply);
-        GroupFacet = new("group", "制作组", "\uE902", Apply);
+        SiteFacet = new(ResourceFacetKey.Site, "站点", "\uE968", Apply);
+        SeasonFacet = new(ResourceFacetKey.Season, "季", "\uE787", SeasonSelectionChanged);
+        WebSourceFacet = new(ResourceFacetKey.WebSource, "源", "\uE774", Apply);
+        SubtitleFacet = new(ResourceFacetKey.Subtitle, "字幕", "\uED1E", Apply);
+        PromotionFacet = new(ResourceFacetKey.Promotion, "促销状态", "\uE719", Apply);
+        VideoFacet = new(ResourceFacetKey.Video, "视频编码", "\uE714", Apply);
+        EditionFacet = new(ResourceFacetKey.Edition, "质量", "\uE7C1", Apply);
+        ResolutionFacet = new(ResourceFacetKey.Resolution, "分辨率", "\uE7F4", Apply);
+        GroupFacet = new(ResourceFacetKey.Group, "制作组", "\uE902", Apply);
         // 顺序照网页端 TorrentAllFiltersDialog 的 filterTitles：站点、季、源、字幕、促销、编码、质量、分辨率、制作组。
         Facets = [SiteFacet, SeasonFacet, WebSourceFacet, SubtitleFacet, PromotionFacet, VideoFacet, EditionFacet, ResolutionFacet, GroupFacet];
         RefreshFilterCards();
@@ -370,69 +370,17 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         Apply();
     }
 
-    /// <summary>网页筛选候选仅受其它九维条件约束，已选值始终可见、可取消。</summary>
-    // MoviePilot-Frontend 7c695cf767a69349b8e8db7a7d5da5a100e804f9, useTorrentFilter.ts collectOptions。
-    private void RefreshFacetChoices()
+    private void RefreshFacetChoices(IReadOnlyDictionary<string, IReadOnlyList<string>> choices)
     {
-        var selected = Facets.Select(facet => facet.Selected).ToArray();
-        var values = Facets.Select(_ => new List<string>()).ToArray();
-        var seen = Facets.Select(_ => new HashSet<string>(StringComparer.OrdinalIgnoreCase)).ToArray();
-        foreach (var row in _all)
-        {
-            var resource = row.Resource;
-            var candidates = Facets.Select(facet => FacetValues(resource, facet.Key).ToArray()).ToArray();
-            var unmatched = -1;
-            for (var index = 0; index < Facets.Count; index++)
-            {
-                var matches = selected[index].Count == 0 || (ReferenceEquals(Facets[index], SeasonFacet)
-                    ? selected[index].Any(value => MoviePilotSeasonEpisodeOptions.Matches(resource, value))
-                    : selected[index].Any(value => candidates[index].Contains(value, StringComparer.OrdinalIgnoreCase)));
-                if (matches) continue;
-                if (unmatched >= 0) { unmatched = -2; break; }
-                unmatched = index;
-            }
-            if (unmatched == -2) continue;
-            for (var index = 0; index < Facets.Count; index++)
-                if (unmatched < 0 || unmatched == index)
-                    foreach (var value in candidates[index]) Add(index, value);
-        }
         _resetting = true;
         try
         {
-            for (var index = 0; index < Facets.Count; index++)
-            {
-                foreach (var value in selected[index]) Add(index, value);
-                // 本地的关键词、集号、时间和做种等附加条件不改变网页九维的候选。
-                var ordered = ReferenceEquals(Facets[index], SeasonFacet)
-                    ? MoviePilotSeasonEpisodeOptions.Order(values[index]) : values[index];
-                Facets[index].SetChoices(ordered.Select(value => (value, value)));
-            }
+            foreach (var facet in Facets)
+                facet.SetChoices(choices[facet.Key].Select(value => (value, value)));
             Sync(DialogFacets, Facets.Where(facet => facet.Choices.Count > 0).ToArray());
         }
         finally { _resetting = false; }
-
-        void Add(int index, string value)
-        {
-            if (!string.IsNullOrWhiteSpace(value) && seen[index].Add(value)) values[index].Add(value);
-        }
     }
-
-    private static IEnumerable<string> FacetValues(MoviePilotResource resource, string key) => key switch
-    {
-        "site" => SingleValue(resource.SiteName),
-        "season" => !string.IsNullOrWhiteSpace(resource.SeasonEpisode)
-            ? [resource.SeasonEpisode.Trim()] : resource.Seasons.Select(season => $"S{season:00}"),
-        "webSource" => SingleValue(resource.WebSource),
-        "subtitle" => resource.Labels.Where(MoviePilotResourceFilter.SubtitleLabels.Contains),
-        "promotion" => SingleValue(resource.PromotionLabel),
-        "video" => SingleValue(resource.VideoCodec),
-        "edition" => SingleValue(resource.Edition),
-        "resolution" => SingleValue(resource.Resolution),
-        "group" => SingleValue(resource.ReleaseGroup),
-        _ => []
-    };
-
-    private static IEnumerable<string> SingleValue(string? value) => string.IsNullOrWhiteSpace(value) ? [] : [value];
 
     internal MoviePilotResourceFilter CaptureFilter() => new()
     {
@@ -506,12 +454,11 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     private void Apply()
     {
         if (_resetting) return;
-        var filter = CaptureFilter();
-        RefreshFacetChoices();
+        var (results, choices) = CaptureFilter().ApplyWithChoices(_all.Select(row => row.Resource), DateTimeOffset.Now);
+        RefreshFacetChoices(choices);
         var byResource = new Dictionary<MoviePilotResource, MoviePilotResourceRow>(ReferenceEqualityComparer.Instance);
         foreach (var row in _all) byResource[row.Resource] = row;
-        var desired = filter.Apply(_all.Select(row => row.Resource), DateTimeOffset.Now)
-            .Select(resource => byResource[resource]).ToList();
+        var desired = results.Select(resource => byResource[resource]).ToList();
         if (_recommendedOnly && _recommendedIndices.Length > 0)
         {
             var currentlyVisible = desired.Where(row => row.Resource.SearchResultIndex is not null)
@@ -570,11 +517,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         left.Text == right.Text && left.Label == right.Label && left.Season == right.Season && left.Episode == right.Episode
         && left.Sort == right.Sort && left.SortDescending == right.SortDescending && left.SeededOnly == right.SeededOnly
         && left.ExcludeHitAndRun == right.ExcludeHitAndRun && left.PublishedWithinDays == right.PublishedWithinDays
-        && new[] { left.Sites, left.SeasonEpisodes, left.WebSources, left.Subtitles, left.Promotions,
-            left.VideoCodecs, left.Editions, left.Resolutions, left.ReleaseGroups }
-            .Zip(new[] { right.Sites, right.SeasonEpisodes, right.WebSources, right.Subtitles, right.Promotions,
-                right.VideoCodecs, right.Editions, right.Resolutions, right.ReleaseGroups })
-            .All(pair => pair.First.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(pair.Second));
+        && left.HasSameFacetSelections(right);
 
     private void RefreshFilterCards()
     {

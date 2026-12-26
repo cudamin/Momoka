@@ -609,8 +609,15 @@ internal static class SettingsApplicabilityTests
             var mute = state.Row("播放控制", "静音");
             state.Set(state.Vm, "ShortcutSearchQuery", "Ctrl+F9");
             var replace = false;
-            state.UseConfirm((_, _, _) => Task.FromResult(replace));
+            var prompt = "";
+            state.UseConfirm((_, message, _) =>
+            {
+                prompt = message;
+                return Task.FromResult(replace);
+            });
             shell.Invoke(pause, "OnCommitted", pause, "M");
+            Assert.Contains("「M」已绑定到「静音」", prompt);
+            Assert.Contains("「静音」将改用「Ctrl + F9」", prompt);
             Assert.Equal(0, state.Settings.Saves);
             Assert.True(ReferenceEquals(pause, state.Row("播放与进度", "播放 / 暂停")));
             Assert.Equal("Ctrl + F9", state.Get<string>(pause, "ComboText"));
@@ -623,6 +630,50 @@ internal static class SettingsApplicabilityTests
             var bindings = state.Settings.Settings.Shortcuts.Bindings;
             Assert.Equal("toggle-pause", ShortcutCatalog.Lookup(bindings, new KeyStroke("M", false, false, false)));
             Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(bindings, new KeyStroke("F9", true, false, false)));
+        });
+        TestHarness.Test("快捷键冲突：清除后再抢占静音键，确认框说明静音将解绑并按提示执行", async () =>
+        {
+            var state = Create();
+            var pause = state.Row("播放与进度", "播放 / 暂停");
+            shell.Invoke(pause, "OnCommitted", pause, "");
+            state.UseConfirm((_, message, _) =>
+            {
+                Assert.Contains("「静音」将解绑。", message);
+                return Task.FromResult(true);
+            });
+            await (Task)shell.Invoke(state.Vm, "ApplyShortcutAsync", "toggle-pause", "M")!;
+            var bindings = state.Settings.Settings.Shortcuts.Bindings;
+            Assert.Equal("M", bindings["toggle-pause"]);
+            Assert.Equal("", bindings["toggle-mute"]);
+            Assert.Equal("未设置", state.Get<string>(state.Row("播放控制", "静音"), "ComboText"));
+        });
+        TestHarness.Test("快捷键冲突：等待确认时占用者换人，保留当前按键并提示重新录制", async () =>
+        {
+            var state = Create();
+            var shortcuts = state.Settings.Settings.Shortcuts;
+            await ConfirmAfter(state, "toggle-pause", "M", () =>
+            {
+                shortcuts.Bindings = new(shortcuts.Bindings) { ["toggle-fullscreen"] = "M" };
+            });
+            Assert.Equal(0, state.Settings.Saves);
+            Assert.Equal("toggle-fullscreen", ShortcutCatalog.Lookup(shortcuts.Bindings, new("M", false, false, false)));
+            Assert.Equal("Ctrl+F9", shortcuts.Bindings["toggle-pause"]);
+            Assert.True(state.Get<bool>(state.Vm, "NoticeOpen"));
+            Assert.Contains("重新录制", state.Get<string>(state.Vm, "NoticeMessage"));
+        });
+        TestHarness.Test("快捷键冲突：等待确认时修改无关按键，交换后保留新绑定且只保存一次", async () =>
+        {
+            var state = Create();
+            var shortcuts = state.Settings.Settings.Shortcuts;
+            await ConfirmAfter(state, "toggle-pause", "M", () =>
+            {
+                shortcuts.Bindings = new(shortcuts.Bindings) { ["toggle-fullscreen"] = "Ctrl+F8" };
+            });
+            Assert.Equal(1, state.Settings.Saves);
+            Assert.Equal("Ctrl+F8", shortcuts.Bindings["toggle-fullscreen"]);
+            Assert.Equal("M", shortcuts.Bindings["toggle-pause"]);
+            Assert.Equal("Ctrl+F9", shortcuts.Bindings["toggle-mute"]);
+            Assert.Equal("Ctrl + F8", state.Get<string>(state.Row("播放控制", "全屏切换"), "ComboText"));
         });
         TestHarness.Test("快捷键冲突：离页再返回后忽略旧确认，新确认仍可替换", async () =>
         {
@@ -682,17 +733,22 @@ internal static class SettingsApplicabilityTests
 
         async Task LateConfirmation(State state, string action, Action invalidate, string key = "M")
         {
-            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            state.UseConfirm((_, _, _) => pending.Task);
-            var task = (Task)shell.Invoke(state.Vm, "ApplyShortcutAsync", action, key)!;
-            Assert.False(task.IsCompleted);
-            invalidate();
-            pending.SetResult(true);
-            await task;
+            await ConfirmAfter(state, action, key, invalidate);
             Assert.Equal(0, state.Settings.Saves);
             var bindings = state.Settings.Settings.Shortcuts.Bindings;
             Assert.Equal(1, bindings.Count);
             Assert.Equal("Ctrl+F9", bindings["toggle-pause"]);
+        }
+
+        async Task ConfirmAfter(State state, string action, string key, Action duringConfirmation)
+        {
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            state.UseConfirm((_, _, _) => pending.Task);
+            var task = (Task)shell.Invoke(state.Vm, "ApplyShortcutAsync", action, key)!;
+            Assert.False(task.IsCompleted);
+            duringConfirmation();
+            pending.SetResult(true);
+            await task;
         }
     }
 

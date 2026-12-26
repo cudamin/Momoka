@@ -84,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
             var descriptions = new Dictionary<int, bool>();
             foreach (var width in new[] { 600, 360, 548, 800, 1040, 800, 1040 })
             {
-                await LayoutAtClientSizeAsync(page, width, 880);
+                ResizeProbeClient(width, 880);
                 var labels = await CheckCardAsync(width, rows[0]);
                 Require(labels.Any(t => t.Text == title) && labels.Any(t => t.Text == rows[0].Title)
                     && labels.Any(t => t.Text == subtitle), $"{width} 未同时显示识别片名、原发布名和识别副标题");
@@ -153,7 +153,6 @@ internal sealed partial class ShellNavigationProbe
             {
                 var current = ThemeHost.Current;
                 frame.Background = new SolidColorBrush(ThemeHost.ToColor(current.Colors.Window));
-                await LayoutAsync(page);
                 var tag = (await CheckCardAsync(1040, rows[0])).Single(t => t.Text == "WEB-DL DV");
                 Require(tag.Foreground is SolidColorBrush brush && brush.Color == ThemeHost.ToColor(current.IsDark ? current.Colors.Accent : current.Colors.AccentHover),
                     $"{id} 切换后资源标签未跟随当前主题文字色");
@@ -193,7 +192,7 @@ internal sealed partial class ShellNavigationProbe
             await page.SubmitSearchAsync("长片名与长说明");
             foreach (var width in new[] { 800, 1040, 600 })
             {
-                await LayoutAtClientSizeAsync(page, width, 880);
+                ResizeProbeClient(width, 880);
                 var labels = await CheckCardAsync(width, rows[0]);
                 await SaveProbeScreenAsync($"search-stress-{width}-screen.png");
                 Require(labels.Single(t => t.Text == rows[0].Description).IsTextTrimmed,
@@ -207,7 +206,14 @@ internal sealed partial class ShellNavigationProbe
                 // WinUI 在排版时设置省略状态，再异步派发通知。按渲染帧取样，不轮询提示是否符合预期。
                 var initial = Descendants(list).OfType<TextBlock>().FirstOrDefault(t => t.Text == first.Description && t.ActualHeight > 0);
                 var before = initial is null ? "missing" : $"{initial.IsTextTrimmed}/{ToolTipService.GetToolTip(initial) is not null}";
-                await WaitForDiagnosticsFrameAsync();
+                // 在排版期间订阅，静止页面在 LayoutAsync 返回时可能已提交最后一帧。
+                var frameWait = WaitForDiagnosticsFrameAsync();
+                try { await Task.WhenAll(frameWait, LayoutAsync(page)); }
+                catch (TimeoutException error)
+                {
+                    throw new TimeoutException($"资源卡等待排版帧超时，目标宽 {width}，实际宽 {page.ActualWidth}，初始说明 {before}，{ProbeHostState(page)}", error);
+                }
+                RequireIslandMatchesClient();
                 var card = FirstResourceCard(list);
                 var labels = ResourceCardLabels(card);
                 var footer = card.Children.OfType<Grid>().Single(child => Grid.GetRow(child) == 1);

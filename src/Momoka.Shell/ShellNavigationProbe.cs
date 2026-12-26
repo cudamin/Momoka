@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -646,7 +647,8 @@ internal sealed partial class ShellNavigationProbe
         // 空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容。用未 Attach 的登录页等到提交后移除，
         // 不靠动画或位图渲染催过断言。正式启动的图标首帧另由 StartupInputAsync 验证。
         var motion = HomeMotion.PreferenceEnabled;
-        var page = new SignInPage();
+        // 登录页 Loaded 时会尝试聚焦地址框，副屏的首帧内容不能接收键盘焦点。
+        var page = new SignInPage { IsEnabled = !DualScreenProbe.IsSecondary };
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnRendered(object? sender, RenderedEventArgs args) => rendered.TrySetResult();
         CompositionTarget.Rendered += OnRendered;
@@ -655,12 +657,20 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(false);
             _root.Children.Add(page);
             _window = new HostWindow { Content = _root, FreeSizing = true };
-            _window.Show(false, _options.Screen, new WindowBounds(80, 80, 1420, 980));
+            _window.Show(false, _options.Screen, new WindowBounds(80, 80, 1420, 980),
+                activate: !DualScreenProbe.IsSecondary, requireScreen: DualScreenProbe.IsPaired);
             await LayoutAsync(page);
             await rendered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Require(page.IsLoaded && _root.IsLoaded && _root.XamlRoot.IsHostVisible,
                 "探针窗口没有完成可见内容初始化：" + ProbeHostState(_root));
             Log.Info("外壳探针", "窗口显示前件：" + ProbeHostState(_root));
+            if (DualScreenProbe.IsPaired)
+            {
+                var (displayId, _, _) = RequirePairedWindow();
+                _pairedDisplayId = displayId;
+                await DualScreenProbe.WindowReadyAsync(_options.Paths.LogDirectory, displayId);
+                RequirePairedWindow();
+            }
         }
         finally
         {
@@ -783,6 +793,75 @@ internal sealed partial class ShellNavigationProbe
         return LayoutAsync(element);
     }
 
+    private ulong? _pairedDisplayId;
+
+    // 每次调窗和取图都重新读 HWND，屏幕热拔插或系统挪窗后不能沿用启动时的落点。
+    private (ulong DisplayId, WindowBounds Work, List<WindowBounds> Others) RequirePairedWindow(WindowBounds? expected = null)
+    {
+        var handle = _window!.Handle;
+        Require(Interop.Native.IsWindowVisible(handle) && !Interop.Native.IsIconic(handle), "双屏探针窗口不可见");
+        Require(!DualScreenProbe.IsSecondary || Interop.Native.GetForegroundWindow() != handle, "副屏窗口取得了前台");
+        Require(Interop.Native.GetWindowRect(handle, out var rect), "无法核验双屏探针窗口位置");
+        var here = DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle), DisplayAreaFallback.Nearest);
+        var displayId = here.DisplayId.Value;
+        Require(here.IsPrimary != DualScreenProbe.IsSecondary && (_pairedDisplayId is null || displayId == _pairedDisplayId),
+            "双屏探针窗口落在错误的显示器上");
+        var areas = DisplayArea.FindAll();
+        var others = new List<WindowBounds>();
+        var primaryCount = 0;
+        var index = -1;
+        for (var i = 0; i < areas.Count; i++)
+        {
+            var area = areas[i];
+            if (area.IsPrimary) primaryCount++;
+            if (area.DisplayId.Value == displayId) index = i;
+            else
+            {
+                var bounds = area.OuterBounds;
+                others.Add(new WindowBounds(bounds.X, bounds.Y, bounds.X + bounds.Width, bounds.Y + bounds.Height));
+            }
+        }
+        Require(index >= 0 && primaryCount == 1 && others.Count > 0, "双屏探针需要能独立定位的主屏和副屏");
+        var areaWork = here.WorkArea;
+        var work = new WindowBounds(areaWork.X, areaWork.Y, areaWork.X + areaWork.Width, areaWork.Y + areaWork.Height);
+        var actual = new WindowBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        Require(actual == PairedSeat(work, others, rect.Width, rect.Height, DualScreenProbe.IsSecondary)
+            && (expected is null || expected == actual), $"双屏探针窗口尺寸或位置不符：{actual}，工作区 {work}");
+        if (_pairedDisplayId is null)
+            Log.Info("外壳探针", $"主窗口开在第 {index + 1} 块屏幕（共 {areas.Count} 块，{(here.IsPrimary ? "主屏" : "非主屏")}），"
+                + $"工作区 {work.Width}x{work.Height} @ {work.Left},{work.Top}，实际窗口 {actual}，显示器 {displayId}");
+        return (displayId, work, others);
+    }
+
+    private void RequirePairedCaptureTarget(nint target)
+    {
+        var (displayId, work, _) = RequirePairedWindow();
+        var display = DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(target), DisplayAreaFallback.Nearest);
+        Require(Interop.Native.GetWindowRect(target, out var rect), "无法核验双屏弹窗位置");
+        Require(!DualScreenProbe.IsSecondary && display.IsPrimary && display.DisplayId.Value == displayId
+            && WithinWorkArea(work, new WindowBounds(rect.Left, rect.Top, rect.Right, rect.Bottom)), "实拍目标未完整落在主屏工作区");
+    }
+
+    // 副屏宽窗仅取 XAML 渲染图，可向桌面外展开。先试右侧，再试左侧，不能遮挡任何相邻屏。
+    private static WindowBounds PairedSeat(WindowBounds work, IReadOnlyList<WindowBounds> others, int width, int height, bool secondary)
+    {
+        var seat = ScreenPlacement.Centre(work, width, height);
+        if (seat.Width <= 0 || seat.Height != height || (!secondary && seat.Width != width))
+            throw new InvalidOperationException($"双屏探针工作区 {work.Width}x{work.Height} 放不下 {width}x{height} 窗口");
+        var right = seat with { Right = seat.Left + width };
+        if (Clear(right)) return right;
+        var left = seat with { Left = seat.Right - width };
+        if (Clear(left)) return left;
+        throw new InvalidOperationException($"双屏探针 {width}x{height} 窗口会遮挡相邻显示器");
+
+        bool Clear(WindowBounds candidate) => !others.Any(other => candidate.Left < other.Right && candidate.Right > other.Left
+            && candidate.Top < other.Bottom && candidate.Bottom > other.Top);
+    }
+
+    private static bool WithinWorkArea(WindowBounds work, WindowBounds target) =>
+        target.Width > 0 && target.Height > 0 && target.Left >= work.Left && target.Top >= work.Top
+        && target.Right <= work.Right && target.Bottom <= work.Bottom;
+
     private void ResizeProbeClient(int width, int height, bool discardOldPixels = false)
     {
         var scale = _root.XamlRoot.RasterizationScale;
@@ -791,12 +870,26 @@ internal sealed partial class ShellNavigationProbe
         Require(Interop.Native.GetWindowRect(handle, out var outer), "探针无法读取窗口尺寸");
         // HostWindow 自绘标题栏，AppWindow.ResizeClient 按系统标题栏重复增加了31px。
         // 只按当前真实非客户区差值换算，避免高矮断点和屏外守卫验证了错误尺寸。
-        Require(Interop.Native.SetWindowPos(handle, IntPtr.Zero, 0, 0,
+        ResizeProbeWindow(
             (int)Math.Round(width * scale) + outer.Width - client.Width,
             (int)Math.Round(height * scale) + outer.Height - client.Height,
-            Interop.Native.SwpNoMove | Interop.Native.SwpNoZOrder | Interop.Native.SwpNoActivate
-                | (discardOldPixels ? Interop.Native.SwpNoCopyBits : 0)),
+            discardOldPixels);
+    }
+
+    private void ResizeProbeWindow(int width, int height, bool discardOldPixels = false)
+    {
+        var flags = Interop.Native.SwpNoZOrder | Interop.Native.SwpNoActivate
+            | (discardOldPixels ? Interop.Native.SwpNoCopyBits : 0);
+        WindowBounds seat = default;
+        if (DualScreenProbe.IsPaired)
+        {
+            var (_, work, others) = RequirePairedWindow();
+            seat = PairedSeat(work, others, width, height, DualScreenProbe.IsSecondary);
+        }
+        else flags |= Interop.Native.SwpNoMove;
+        Require(Interop.Native.SetWindowPos(_window!.Handle, IntPtr.Zero, seat.Left, seat.Top, width, height, flags),
             "探针窗口缩放失败");
+        if (DualScreenProbe.IsPaired) RequirePairedWindow(seat);
     }
 
     private async Task SaveProbeScreenAsync(string name, params Popup[] allowedPopups)
@@ -804,6 +897,16 @@ internal sealed partial class ShellNavigationProbe
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
         await SettleUnexpectedPopupsAsync(allowedPopups);
+        if (DualScreenProbe.IsPaired) RequirePairedWindow();
+        if (DualScreenProbe.IsSecondary)
+        {
+            const string suffix = "-screen.png";
+            Require(name.EndsWith(suffix, StringComparison.Ordinal) && allowedPopups.Length == 0, "副屏只允许无弹层的页面渲染图");
+            await SaveSettledFrameAsync(_root, name[..^suffix.Length] + "-render.png");
+            RequireIslandMatchesClient();
+            RequirePairedWindow();
+            return;
+        }
         var topMost = _window.TopMost;
         try
         {
@@ -811,6 +914,7 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(300);
             RequireIslandMatchesClient();
             await SettleUnexpectedPopupsAsync(allowedPopups);
+            if (DualScreenProbe.IsPaired) RequirePairedWindow();
             // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
             // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
             // 菜单可能用独立 HWND 命中采样点。上面已排除未声明的 XAML 浮层，原生层仍检查进程、根宿主和窗口类。

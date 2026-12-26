@@ -200,6 +200,10 @@ internal static class ProbeIsolationTests
 
             var isolation = Read("tools/test-probe-isolation.ps1");
             Assert.Contains("ReadToEndAsync()", isolation);
+            Assert.Contains("StandardErrorEncoding = [Text.Encoding]::GetEncoding(0)", isolation);
+            Assert.Contains("Invoke-Rejection 'dual-screen'", isolation);
+            Assert.Contains("'Momoka.DualScreen' '1'", isolation);
+            Assert.Contains("[Text.Encoding]::GetEncoding(0)", gate);
             Assert.True(
                 isolation.IndexOf("ReadToEndAsync()", StringComparison.Ordinal)
                 < isolation.IndexOf("WaitForExit(15000)", StringComparison.Ordinal),
