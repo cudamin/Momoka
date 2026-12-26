@@ -17,6 +17,11 @@
 - `tools/test-dual-screen.ps1` 固定配对 2/2，重叠 4276 ms。`tools/probe-gate.ps1 -CopyScreenshots` 加 `-Section fnnas-menu,person-layout,search-state,shaders` 自动拆分 1+9 项，加 `-Section calendar,plex-menu,jellyfin-card-menu,svp,jellyfin-latest` 自动拆分 5+1 项，均通过。见 `artifacts/dual-dispatch-26/dispatch26/fixed6-repeat.log`、`split6.log`、`menus6.log`。
 - 原基线页面契约 3 项失败，快进后全部通过。早期账号菜单卸载、滚动页眉刷新、Plex 菜单尺寸、实拍被遮挡，以及最终构建固定配对 Plex 和三窗口账号各一次主窗位置偏移均留存。按原条件复测通过，未降低断言，失败轮不计入提速。最后两处失败分别在 `artifacts/dual-dispatch-26/probes/dual-test-977bffc3c5144cc38fd5a53802b7ed84`、`artifacts/dual-dispatch-26/probes/dispatch-after-57e607fce7e44c12bca1ffc6a85905c6`，重跑对应 `dual-test-2b9e9e6fa19446f7b22f5ee08b00beb4`、`dispatch-after-327f2c3fa9b743c690ecf83b907e1e92`。
 
+# 2026-12-26 日历与全局收藏标题（第 325 批）
+
+- 来源树 1c39/Momoka，分支 `codex/calendar-1c39`，标题 07717fa2、日历 8ce3f8b6，已合入本地 master 的 ab0a8280。日历页头只留翻月，右键可回到今天或刷新，F5 刷新。
+- 用户要求停止后续验证并合并，未发布。来源树 artifacts/probes/ 下 before2、A4、B3、final1 是移除「今天」前的实拍，fav-final1 的标题导航通过，分页删除仍失败。最后一次质量检查受测试工具文件锁阻断，未对最终菜单复跑。来源树留存本轮原始证据，待归档后清理。
+
 # 2026-12-26 设置、媒体卡菜单与 MoviePilot 搜索重构（第 324 批）
 
 - 来源树 `748d/Momoka`，分支 `codex/strict-settings-748d`，起点 `c75bbb25`。合并提交 `97f254bf` 以本地 `master` 的 `e9ac8ae3` 为第一父提交。按用户要求直接合入本地，未生成桌面预览、未刷新快捷方式、未推送、未销账。
