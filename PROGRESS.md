@@ -21,7 +21,7 @@
 - 新增 `Theme/DialogControls.xaml` 和 `Views/DialogControls.cs`：输入、日期时间、列表行、就地确认、菜单行与滚动安全带由 XAML 弹窗和代码构造弹窗共用，两处字幕保存目录合并为 `MoviePilotSubtitlePathDialog`。新增 `DialogBounds` 与 `EgPosterDialogStyle`，让 30 个 XAML 弹窗、11 处代码入口和媒体库确认按宿主标题栏留白，短窗限高且保持居中。
 - 调色板与 `InputControlTheme` 补齐弹窗选区、危险链接、信息与危险小字、资源标签和危险按钮字色，深浅与高对比度分别取值。飞牛库封面与剧集管理改用共用筛选项的单选页签，剧集组按卡宽翻页；`LibraryViewFocus` 防止显示设置换模板时旧容器抢焦点。新增[海报更多弹窗盘点](docs/海报更多弹窗盘点.md)。
 - 第二次同步主树时保留第 322 批的入场动效与详情布局：4 个就地确认面补回 `VisibilityReveal`，飞牛库文件进度条接共享进度样式，订阅货架内宽检查迁入 `SubscriptionShelfProbeEvidence` 后由页面契约改指新位置。第 322 批遗漏的 `ShellNavigationProbe.MusicSeek.cs` 源文件在主树不存在，其孤立专项与排除项一并移除，待来源批次补回文件时恢复。
-- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。第一次同步后主测试 6385/6385，资源卡专项修正后 407/407。收尾代码复跑 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/`。
+- 同步前的分支代码 Release 全方案 0 警告 0 错误，主测试 6382/6382，13 套受影响专项全部通过，`tools/quality.ps1` 12/12。第一次同步后主测试 6385/6385，资源卡专项修正后 407/407。第二次同步后主测试除 `SelfCheckTests`、`SelfCheckOutputIsolationTests` 两组外 6369/6369，自检两组在其他会话探针空闲后单独 21/21（探针占用自检互斥锁时曾整组失败，未改代码即恢复）；`Momoka.PageContractTests` 修正后 671/671，其余 13 套受影响专项全过；收尾代码 `tools/quality.ps1` 12/12。证据随合并归档到主树 `artifacts/poster-dialog-71d7/`，补跑日志另见 `regressions-final/`。
 - 仅合并不触发全量验证、探针与发布。所述弹窗未在实窗、深浅／高对比度、窄窗、真实服务或播放中复验，留待统一交付。分支工作树与快捷方式按[协作与文档](docs/rules/协作与文档.md#git-与协作)在合并后清理。
 
 # 2026-12-26 双屏并行开发探针
