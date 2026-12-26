@@ -1196,7 +1196,7 @@ internal static partial class SettingsTests
             var repaired = SettingsMigration.FromJson(wrong, Protector);
             Assert.False(repaired.Ui.AnimationsEnabled);
             Assert.Equal(new UiAppearance(), repaired.Ui.Appearance);
-            Assert.Throws<JsonException>(() => SettingsMigration.FromJson(wrong, Protector, rejectInvalidShortcuts: true));
+            Assert.Throws<JsonException>(() => SettingsMigration.FromStrictJson(wrong, "无效备份"));
         });
         Test("外观：错型字段逐个回退，保留同档其他偏好、另一档和共用设置", () =>
         {
@@ -1215,7 +1215,7 @@ internal static partial class SettingsTests
             Assert.Equal(new UiAppearanceProfile { Accent = "#ABDCEF" }, appearance.Dark);
             Assert.Equal(new UiAppearanceProfile { Background = "#A1B2C3", FontFamily = "Segoe UI" }, appearance.Light);
             Assert.Equal(appearance, SettingsMigration.FromJson(JsonSerializer.Serialize(settings), Protector).Ui.Appearance);
-            Assert.Throws<JsonException>(() => SettingsMigration.FromJson(json, Protector, rejectInvalidShortcuts: true));
+            Assert.Throws<JsonException>(() => SettingsMigration.FromStrictJson(json, "无效备份"));
         });
         Test("外观：错型档位与开关独立回退，其他区域的读取错误照常报告", () =>
         {
@@ -1302,7 +1302,7 @@ internal static partial class SettingsTests
             foreach (var mode in new[] { "\"sepia\"", "null" })
             {
                 var json = "{\"SchemaVersion\":30,\"Ui\":{\"AppearanceMode\":" + mode + "}}";
-                Assert.Throws<InvalidDataException>(() => SettingsMigration.FromJson(json, Protector, rejectInvalidShortcuts: true));
+                Assert.Throws<InvalidDataException>(() => SettingsMigration.FromStrictJson(json, "无效备份"));
                 Assert.Equal("dark", SettingsMigration.FromJson(json, Protector).Ui.AppearanceMode);
             }
         });
@@ -1334,7 +1334,7 @@ internal static partial class SettingsTests
                 .WithProfile(false, new() { Foreground = "#654321", FontWeight = UiAppearanceProfile.Medium });
             var backup = SettingsPreferences.ToBackupDocument(settings);
             var restored = SettingsPreferences.Apply(SettingsMigration.NewDefaults(),
-                SettingsMigration.FromJson(JsonSerializer.Serialize(backup), Protector, rejectInvalidShortcuts: true));
+                SettingsMigration.FromStrictJson(JsonSerializer.Serialize(backup), "无效备份"));
             Assert.Equal(settings.Ui.Appearance, restored.Ui.Appearance);
             Assert.Equal("#123456", restored.Ui.BackdropColor);
             Assert.Equal("#775544", restored.Ui.ControlBackgroundColor);
@@ -2521,25 +2521,69 @@ internal static partial class SettingsTests
             }
         });
 
-        Test("恢复配置：认不出来的文件被拒绝，不悄悄回退默认", () =>
+        Test("严格读取：自检与导入拒绝损坏文档及不支持的版本，保留各自提示和原文件", () =>
         {
-            using (var temp = new FixtureDirectory())
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            const string recovery = """{"SchemaVersion":2,"DeviceId":"valid-recovery"}""";
+            File.WriteAllText(paths.SettingsBackupFile, recovery);
+
+            foreach (var json in new[] { "", "  ", "{ 这不是 JSON" })
             {
-                var dir = temp.FullName;
-                var store = new SettingsStore(new AppPaths(dir), Protector);
-
-                var notJson = Path.Combine(dir, "notjson.json");
-                File.WriteAllText(notJson, "{ 这不是 JSON");
-                Assert.Throws<JsonException>(() => store.ReadBackup(notJson), "不是 JSON 的文件要抛");
-
-                var noSchema = Path.Combine(dir, "noschema.json");
-                File.WriteAllText(noSchema, "{}");
-                Assert.Throws<InvalidDataException>(() => store.ReadBackup(noSchema), "没有 SchemaVersion 的要拒");
-
-                var future = Path.Combine(dir, "future.json");
-                File.WriteAllText(future, $$"""{"SchemaVersion":{{AppSettings.CurrentSchemaVersion + 1}}}""");
-                Assert.Throws<InvalidDataException>(() => store.ReadBackup(future), "比当前还新的版本要拒");
+                File.WriteAllText(paths.SettingsFile, json);
+                Assert.Throws<JsonException>(() => store.LoadStrict(), json);
+                Assert.Throws<JsonException>(() => store.ReadBackup(paths.SettingsFile), json);
+                Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
             }
+
+            foreach (var json in new[]
+            {
+                "null", "[]", "{}", """{"SchemaVersion":"2"}""", """{"SchemaVersion":1}""",
+                $$"""{"SchemaVersion":{{AppSettings.CurrentSchemaVersion + 1}}}"""
+            })
+            {
+                File.WriteAllText(paths.SettingsFile, json);
+                Assert.Equal("自检需要已保存的 DPAPI 格式设置，不导入旧明文设置或默认值",
+                    Assert.Catch<InvalidDataException>(() => store.LoadStrict(), json).Message);
+                Assert.Equal("这个文件不是有效的 Momoka 配置备份",
+                    Assert.Catch<InvalidDataException>(() => store.ReadBackup(paths.SettingsFile), json).Message);
+                Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
+            }
+            Assert.Equal(recovery, File.ReadAllText(paths.SettingsBackupFile));
+            Assert.Equal(0, Directory.GetFiles(temp.FullName, "*.corrupt-*").Length);
+        });
+
+        Test("严格读取：两个入口兼容注释、尾逗号和混合大小写，按原始 v2 字段迁移", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            const string json = """
+                { /* 旧版 */ "sChemaVersion":2, "Ui":null, "Video":{"NetworkCacheMegabytes":512,}, }
+                """;
+            File.WriteAllText(paths.SettingsFile, json);
+            foreach (var settings in new[] { store.LoadStrict(), store.ReadBackup(paths.SettingsFile) })
+            {
+                Assert.Equal(AppSettings.CurrentSchemaVersion, settings.SchemaVersion);
+                Assert.Equal(512, settings.Buffer.LanMegabytes);
+                Assert.Equal(512, settings.Buffer.WanMegabytes);
+                Assert.NotNull(settings.Ui);
+            }
+            Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
+        });
+
+        Test("严格读取：先拒绝空值快捷键，普通启动才清理坏键", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            const string json = """{"SchemaVersion":29,"Shortcuts":{"Bindings":{"toggle-mute":null}}}""";
+            File.WriteAllText(paths.SettingsFile, json);
+            Assert.Throws<InvalidDataException>(() => store.LoadStrict());
+            Assert.Throws<InvalidDataException>(() => store.ReadBackup(paths.SettingsFile));
+            Assert.Equal(json, File.ReadAllText(paths.SettingsFile));
+            Assert.False(store.Load().Shortcuts.Bindings.ContainsKey("toggle-mute"));
         });
 
         Test("快捷键存储：导入和严格自检拒绝坏键，普通加载保留容错", () =>

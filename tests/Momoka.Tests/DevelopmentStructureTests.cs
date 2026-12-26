@@ -335,6 +335,7 @@ internal static class DevelopmentStructureTests
             var docs = Path.Combine(Root(), "docs");
             var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
             Assert.Contains("SettingsViewModel.Categories.cs", overview);
+            Assert.Contains("[SettingsMigration.FromStrictJson](../src/Momoka.Core/Configuration/SettingsMigration.cs)", overview);
             Assert.Contains("IsCurrentSession", overview);
             Assert.Contains("EgStoreControlBrush", overview);
             Assert.False(overview.Contains("SettingsViewModel.CardCategories](../src/Momoka.Shell/ViewModels/SettingsViewModel.cs",

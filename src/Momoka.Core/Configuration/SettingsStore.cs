@@ -126,14 +126,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     /// fail rather than silently switch to backup/defaults or quarantine its input. No file writes.
     /// Legacy plaintext documents are deliberately not imported by self-check.
     /// </summary>
-    public AppSettings LoadStrict()
-    {
-        var json = File.ReadAllText(Paths.SettingsFile);
-        using var document = ParseSettings(json);
-        if (SettingsMigration.ReadSchemaVersion(document.RootElement) is not (>= 2 and <= AppSettings.CurrentSchemaVersion))
-            throw new InvalidDataException("自检需要已保存的 DPAPI 格式设置，不导入旧明文设置或默认值");
-        return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
-    }
+    public AppSettings LoadStrict() => SettingsMigration.FromStrictJson(
+        File.ReadAllText(Paths.SettingsFile), "自检需要已保存的 DPAPI 格式设置，不导入旧明文设置或默认值");
 
     /// <summary>
     /// 把偏好设置导出成一个备份文件：只含偏好，不含身份和凭据（服务器、账号、令牌、设备 id 都不写；见
@@ -150,20 +144,10 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     }
 
     /// <summary>
-    /// 读一个偏好备份文件，交回解析好的设置。和 <see cref="LoadStrict"/> 一样：认不出来的文件<b>抛异常</b>，不悄悄
-    /// 回退默认、不隔离、不写盘 —— 恢复配置要么真拿到一份能用的偏好，要么明确告诉用户这不是个有效备份。备份里没有
-    /// 凭据（身份是空的），所以 <paramref name="path"/> 里即便有点什么，protector 也没有令牌要去解；签名要它只是因为
-    /// 迁移管线统一收它。
+    /// 严格读取偏好备份。与 <see cref="LoadStrict"/> 一样，输入无效时抛出异常，原文件保持不变。
     /// </summary>
-    public AppSettings ReadBackup(string path)
-    {
-        var json = File.ReadAllText(path);
-        using var document = ParseSettings(json);
-        if (SettingsMigration.ReadSchemaVersion(document.RootElement) is not (>= 2 and <= AppSettings.CurrentSchemaVersion))
-            throw new InvalidDataException("这个文件不是有效的 Momoka 配置备份");
-
-        return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
-    }
+    public AppSettings ReadBackup(string path) => SettingsMigration.FromStrictJson(
+        File.ReadAllText(path), "这个文件不是有效的 Momoka 配置备份");
 
     internal long PendingVersion
     {
@@ -311,7 +295,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         try
         {
             var json = File.ReadAllText(path);
-            using var document = ParseSettings(json);
+            using var document = SettingsMigration.ParseDocument(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
             EnsureNoNewerSchema(version, savingVersion);
@@ -320,7 +304,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             if (_legacyRecovery.TryGetValue(path, out var cached) && cached.Fingerprint == fingerprint)
                 return cached.ProtectedJson;
 
-            var protectedSettings = SettingsMigration.FromJson(json, protector);
+            var protectedSettings = SettingsMigration.FromStartupDocument(document.RootElement, version, protector);
             return JsonSerializer.Serialize(protectedSettings, SettingsSerializer.WriteOptions);
         }
         catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
@@ -345,7 +329,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
         try
         {
-            using var document = ParseSettings(File.ReadAllText(path));
+            using var document = SettingsMigration.ParseDocument(File.ReadAllText(path));
             return SettingsMigration.ReadSchemaVersion(document.RootElement);
         }
         catch (JsonException)
@@ -360,12 +344,6 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
         return null;
     }
-
-    private static JsonDocument ParseSettings(string json) => JsonDocument.Parse(json, new JsonDocumentOptions
-    {
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip
-    });
 
     internal void ReportPendingSaveFailure(Exception error) => RecordSaveFailure(PendingVersion, error);
 
@@ -394,12 +372,12 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         try
         {
             var json = File.ReadAllText(path);
-            using var document = ParseSettings(json);
+            using var document = SettingsMigration.ParseDocument(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("设置文件必须是 JSON 对象");
             var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
             EnsureNoNewerSchema(version, AppSettings.CurrentSchemaVersion);
-            settings = SettingsMigration.FromJson(json, protector);
+            settings = SettingsMigration.FromStartupDocument(document.RootElement, version, protector);
             if (version is null or < 2)
                 _legacyRecovery[path] = new(Fingerprint(json), JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions));
             return true;
