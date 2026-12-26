@@ -1,4 +1,5 @@
 using Momoka.Music;
+using Momoka.Shell.ViewModels;
 
 namespace Momoka.MusicViewModelTests;
 
@@ -10,6 +11,7 @@ internal static class MusicShuffleTests
         yield return ("随机命令：开启与关闭均保留原有列表循环", PreserveRepeatAllAsync);
         yield return ("随机命令：关闭时保留用户当前循环模式", DisablePreservesRepeatAsync);
         yield return ("随机命令：重复启用仍解除后来选择的单曲循环", RepeatedEnableAsync);
+        yield return ("随机记忆：重新打开从末曲随机续播，关闭后恢复顺序播放", RestoreShuffleAsync);
         yield return ("随机通知：观察者当场读到一致的队列切歌能力", NotificationOrderAsync);
         yield return ("随机流程：单曲循环切随机后自然结束播放另一曲", NaturalContinuationAsync);
     }
@@ -96,6 +98,47 @@ internal static class MusicShuffleTests
             await fixture.Music.StopAsync();
             await play;
         }
+    }
+
+    private static async Task RestoreShuffleAsync()
+    {
+        await using var fixture = new Fixture();
+        MusicPlaybackViewModel Reopen() => new(fixture.Service, fixture.Session, fixture.Images, fixture.Ui, fixture.Settings);
+        Require(!fixture.Music.Shuffle && fixture.Settings.Saves == 0, "初次打开应为顺序播放且不写设置");
+        fixture.Music.ToggleShuffle();
+        fixture.Music.SetShuffle(true);
+        Require(fixture.Settings.Settings.Ui.MusicPlaybackShuffle && fixture.Settings.Saves == 1,
+            "开启随机应保存一次，重复启用不应再次写入");
+
+        using var reopened = Reopen();
+        var first = fixture.Track("a");
+        var last = fixture.Track("b");
+        var play = reopened.PlayAsync(last, [first, last]);
+        try
+        {
+            await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+            await fixture.Backend.Handles[0].Listening.Task;
+            fixture.Ui.Drain();
+            Require(reopened.Shuffle && reopened.CanSkipNext && reopened.QueueIndex == 1
+                && reopened.Queue.SequenceEqual([first, last]), "未恢复随机播放能力，或修改了队列顺序");
+            fixture.Backend.Handles[0].End();
+            await UntilAsync(() => fixture.Backend.Handles.Length == 2);
+            await fixture.Backend.Handles[1].Listening.Task;
+            fixture.Ui.Drain();
+            Require(reopened.QueueIndex == 0 && fixture.Backend.Starts.Last().ItemId == first.Id,
+                "恢复随机后在末曲结束时未继续播放尚未播放的曲目");
+        }
+        finally
+        {
+            await reopened.StopAsync();
+            await play;
+        }
+
+        Require(reopened.Shuffle && fixture.Settings.Saves == 1, "恢复、切歌或停止不应改写随机播放状态");
+        reopened.ToggleShuffle();
+        using var sequential = Reopen();
+        Require(!sequential.Shuffle && !fixture.Settings.Settings.Ui.MusicPlaybackShuffle && fixture.Settings.Saves == 2,
+            "关闭随机后重新打开未恢复顺序播放");
     }
 
     private static async Task NaturalContinuationAsync()

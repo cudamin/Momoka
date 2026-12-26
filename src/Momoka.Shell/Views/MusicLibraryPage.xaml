@@ -178,21 +178,6 @@
             <local:WrapRow x:Name="Toolbar" Spacing="8" RowSpacing="8" CenterRows="True">
                 <TextBlock x:Name="MusicCount" Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
                     FontSize="{StaticResource EgCaptionFontSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <ToggleSwitch x:Uid="MusicLibraryPage_AutoShuffleSwitch"
-                    x:Name="AutoShuffleSwitch"
-                    MinWidth="0"
-                    VerticalAlignment="Center"
-                    OnContent="自动乱序" OffContent="自动乱序"
-                    AutomationProperties.Name="自动乱序"
-                    ToolTipService.ToolTip="每次打开音乐库时打乱歌曲列表"
-                    IsOn="{x:Bind ViewModel.AutoShuffle, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.AutoShuffleVisibility, Mode=OneWay}"
-                    Toggled="OnAutoShuffleToggled" />
-                <Button x:Uid="MusicLibraryPage_RefreshButton" x:Name="RefreshButton" Click="OnRefresh"
-                    Style="{StaticResource EgLibraryPillStyle}" Width="32" Padding="0" VerticalAlignment="Center"
-                    AutomationProperties.Name="刷新音乐" ToolTipService.ToolTip="刷新">
-                    <FontIcon Glyph="&#xE72C;" FontSize="{StaticResource EgBodyFontSize}" />
-                </Button>
                 <AutoSuggestBox x:Uid="MusicLibraryPage_MusicSearch"
                     x:Name="MusicSearch"
                     AutomationProperties.Name="搜索音乐"
@@ -219,7 +204,11 @@
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
+            Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}">
+            <InfoBar.ActionButton>
+                <Button x:Uid="MusicLibraryPage_MusicRetryButton" x:Name="MusicRetryButton" Content="重试" Click="OnRetry" />
+            </InfoBar.ActionButton>
+        </InfoBar>
 
         <Grid Grid.Row="2" Margin="20,20,0,20">
             <!-- 曲目表。列头固定在表头上方，不跟着列表滚：滚到第 300 首时仍然读得到「曲目／时长」。 -->
@@ -328,7 +317,7 @@
                 <TextBlock x:Uid="MusicLibraryPage_Localization4"
                     Style="{StaticResource EgCaptionStyle}"
                     HorizontalAlignment="Center"
-                    Text="换个关键词，或者刷新一下这个库" />
+                    Text="试试其他关键词或分区" />
             </StackPanel>
         </Grid>
     </Grid>

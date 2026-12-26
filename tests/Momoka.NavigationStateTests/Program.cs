@@ -28,7 +28,7 @@ internal static class Program
                 using var fixture = new Fixture(); var page = new MusicLibraryPage();
                 var request = fixture.MusicRequest("library:music-root");
                 page.VisitForTest(request, mode);
-                Assert.True(ReferenceEquals(fixture.Preferences, page.ViewModel.Preferences), "进库时未传入共享的界面偏好");
+                Assert.False(fixture.SettingsRequested, "打开音乐库列表无需读取播放模式偏好");
                 Assert.Equal(request.Tag, page.Tag as string); Assert.True(ReferenceEquals(request, page.RequestForTest));
                 Assert.Equal(1, page.ViewModel.Attaches); Assert.Equal(1, page.ViewModel.Reloads); Assert.False(page.ReleasedForTest);
             });
@@ -410,14 +410,12 @@ internal static class Program
         private readonly EmbySession _session;
         private readonly EmbyImageStore _images;
         private readonly ActionsBoundary _actions = new();
-        internal SettingsService Preferences { get; }
         internal ShellPage Shell { get; }
         internal Fixture()
         {
             var path = new AppPaths(Path.Combine(AppContext.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N")));
             var settings = new AppSettings(); settings.Servers.Clear();
             _store = new SettingsStore(path, PassthroughSecretProtector.Instance);
-            Preferences = new SettingsService(_store, settings);
             var constructor = typeof(EmbySession).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null,
                 [typeof(AppSettings), typeof(SettingsStore), typeof(CredentialVault), typeof(DeviceIdentity), typeof(HttpMessageHandler)], null)
                 ?? throw new InvalidOperationException("Missing anonymous HTTP session boundary");
@@ -427,9 +425,14 @@ internal static class Program
             Shell = new ShellPage(this, _session);
         }
         internal LibraryRequest MusicRequest(string tag) => new() { Services = this, Title = "匿名音乐库", ParentId = "music-root", CollectionType = "music", Tag = tag };
-        public object? GetService(Type type) => type == typeof(EmbySession) ? _session : type == typeof(EmbyImageStore) ? _images
-            : type == typeof(ISettingsService) ? Preferences : type == typeof(IShellActions) ? _actions : null;
-        public void Dispose() { _session.Dispose(); Preferences.Dispose(); }
+        public bool SettingsRequested { get; private set; }
+        public object? GetService(Type type)
+        {
+            if (type == typeof(ISettingsService)) SettingsRequested = true;
+            return type == typeof(EmbySession) ? _session : type == typeof(EmbyImageStore) ? _images
+                : type == typeof(IShellActions) ? _actions : null;
+        }
+        public void Dispose() => _session.Dispose();
         private sealed class ActionsBoundary : IShellActions { public void SetTitleStrip(TitleStrip strip) { } }
         private sealed class RejectNetwork : HttpMessageHandler
         {

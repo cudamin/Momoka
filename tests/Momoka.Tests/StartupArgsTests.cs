@@ -106,7 +106,7 @@ internal static class StartupArgsTests
             var runner = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.cs"));
             foreach (var section in new[] { "Library", "Search", "Calendar", "MoviePilot", "AniBt", "FnNasMenu", "Playback" })
                 Assert.Contains("TabSection(ShellProbeSections." + section + ")", runner);
-            Assert.Contains("MusicLibraryShuffleAsync, 60, TabSection(section)", File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.Music.cs")));
+            Assert.Contains("MusicLibraryOrderAsync, 60, TabSection(section)", File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ShellNavigationProbe.Music.cs")));
             Assert.Contains("-Section page-tabs -Strict -CopyScreenshots", File.ReadAllText(Path.Combine(root, "docs/开发与验证.md")));
         });
         Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>

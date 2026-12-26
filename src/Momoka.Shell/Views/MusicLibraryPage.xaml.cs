@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
-using Momoka.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Presentation;
 
@@ -41,7 +40,7 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         _actions = request.Services.GetRequiredService<IShellActions>();
         _actions.SetTitleStrip(TitleStrip.Plain);
         ViewModel.Attach(request, request.Services.GetRequiredService<EmbySession>(),
-            request.Services.GetRequiredService<EmbyImageStore>(), request.Services.GetRequiredService<ISettingsService>());
+            request.Services.GetRequiredService<EmbyImageStore>());
 
         // 底部播放栏的视图模型只在应用容器里注册；离线检查台没有它。没有就只是不标「正在放的是哪一首」，
         // 页面其余部分照常 —— 这一行装饰不该让整页解析失败。
@@ -103,14 +102,6 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         columns.Children[1].Visibility = Show(wide);
         columns.Children[2].Visibility = Show(album);
         if (columns.FindName("CompactCredits") is Grid credits) credits.Visibility = Show(!wide);
-    }
-
-    private async void OnRefresh(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
-
-    private async void OnAutoShuffleToggled(object sender, RoutedEventArgs args)
-    {
-        try { await ViewModel.SetAutoShuffleAsync(((ToggleSwitch)sender).IsOn); }
-        catch (Exception error) { Log.Warn("音乐库", "切换自动乱序失败", error); }
     }
 
     /// <summary>

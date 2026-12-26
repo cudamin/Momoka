@@ -209,6 +209,42 @@ internal static class MusicTests
             Assert.True(Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!.SetEquals(["music-layout"]));
             Assert.Throws<ArgumentException>(() => Infrastructure.StartupArgs.ValidateShellProbe([.. args, "--play"]));
         });
+        Test("音乐文档：列表顺序、失败重试、本机随机播放和主屏验证入口一致", () =>
+        {
+            var root = FindRoot();
+            var docs = Path.Combine(root, "docs");
+            var features = Path.Combine(root, ".claude", "skills", "momoka-verification", "features");
+            var guide = File.ReadAllText(Path.Combine(docs, "音乐媒体库.md"));
+            var matrix = File.ReadAllText(Path.Combine(docs, "后端能力矩阵.md"));
+            var sourceMap = File.ReadAllText(Path.Combine(docs, "源码结构.md"));
+            var index = File.ReadAllText(Path.Combine(features, "README.md"));
+            var recipe = File.ReadAllText(Path.Combine(features, "music-library.md"));
+            foreach (var document in new[] { guide, matrix, sourceMap, index, recipe })
+            {
+                Assert.DoesNotContain("自动乱序", document);
+                Assert.DoesNotContain("进库乱序", document);
+                Assert.DoesNotContain("重进首曲改变", document);
+            }
+            foreach (var expected in new[] { "服务端顺序", "刷新按钮", "重试", "默认顺序播放", "只保存在本机", "偏好备份", "导入偏好", "恢复默认" })
+                Assert.Contains(expected, guide);
+            Assert.Contains("[音乐列表顺序与随机播放](音乐媒体库.md)", matrix);
+            Assert.Contains("MusicLibraryViewModel.cs", sourceMap);
+            Assert.Contains("MusicPlaybackViewModel.cs", sourceMap);
+            Assert.Contains("[音乐列表与随机播放](music-library.md)", index);
+            var privacy = File.ReadAllText(Path.Combine(root, "PRIVACY.md"));
+            Assert.Contains("导出的偏好备份不携带本机的选择", privacy);
+            Assert.Contains("Exported preferences exclude your local shuffle choice", privacy);
+            foreach (var expected in new[] { "MusicTrackLoadMore", "重试", "随机播放", "music-library-retried-screen.png",
+                "music-shuffle-on-screen.png", "music-shuffle-off-screen.png", "music-playback-modes.json", "restoredShuffle" })
+                Assert.Contains(expected, recipe);
+
+            string[] args = ["--probe-shell", "--probe-section", "page-tabs,music-controls", "--screen=-2"];
+            Assert.Contains(string.Join(" ", args), guide);
+            Infrastructure.StartupArgs.ValidateShellProbe(args);
+            var selected = Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!;
+            Assert.True(selected.SetEquals([Infrastructure.ShellProbeSections.PageTabs, Infrastructure.ShellProbeSections.MusicControls]));
+            Assert.False(Infrastructure.ShellProbeSections.AllowsPointer(selected));
+        });
         Test("音乐界面：分区决定曲目表与封面墙，读数与第二行各有说法", () =>
         {
             Assert.True(MusicCatalog.UsesCoverWall(MusicSection.Albums));
