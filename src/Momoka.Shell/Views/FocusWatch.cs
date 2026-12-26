@@ -89,9 +89,10 @@ internal sealed class FocusWatch(FrameworkElement inside, Action<bool> paint)
     /// </summary>
     public void Attach()
     {
-        if (_host is not null) return;
-
-        _host = Host(inside);
+        var host = Host(inside);
+        if (ReferenceEquals(_host, host)) return;
+        if (_host is not null) Detach();
+        _host = host;
         if (_host is null) return;
 
         _host.GotFocus += OnGot;
@@ -122,9 +123,15 @@ internal sealed class FocusWatch(FrameworkElement inside, Action<bool> paint)
     /// <summary>自检：监听对象仍是这张卡当前的外层单项容器。</summary>
     public bool Probe() => _host is not null && ReferenceEquals(_host, Host(inside));
 
-    private void OnGot(object sender, RoutedEventArgs e) => paint(true);
+    private void OnGot(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(sender, _host)) paint(true);
+    }
 
-    private void OnLost(object sender, RoutedEventArgs e) => paint(false);
+    private void OnLost(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(sender, _host)) paint(false);
+    }
 
     private static Control? Host(DependencyObject start)
     {

@@ -22,6 +22,11 @@ namespace Microsoft.UI.Xaml.Controls
         internal int LostHandlers => LostFocus?.GetInvocationList().Length ?? 0;
         internal void RaiseGotFocus() => GotFocus?.Invoke(this, new());
         internal void RaiseLostFocus() => LostFocus?.Invoke(this, new());
+        internal Action LateLostFocus()
+        {
+            var posted = LostFocus;
+            return () => posted?.Invoke(this, new());
+        }
     }
 
     public class UserControl : Control;

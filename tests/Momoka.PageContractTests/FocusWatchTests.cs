@@ -57,6 +57,26 @@ internal static class FocusWatchTests
                 });
             }
 
+        Test("回收时不重复 Loaded 也能更换焦点宿主，不再响应上一格", () =>
+        {
+            var old = new ItemContainer();
+            var next = new Button { FocusState = FocusState.Keyboard };
+            var poster = new PosterCard { TreeParent = old };
+            var changes = new List<bool>();
+            var watch = new FocusWatch(poster, changes.Add);
+            watch.Attach();
+            var posted = old.LateLostFocus();
+            poster.TreeParent = next;
+            watch.Attach();
+            Assert.Equal(0, old.GotHandlers);
+            Assert.Equal(1, next.GotHandlers);
+            Assert.True(watch.Probe() && changes.Last());
+            old.RaiseLostFocus();
+            posted();
+            Assert.True(changes.Last());
+            watch.Detach();
+        });
+
         Test("移除期间只有当前卡片能恢复命中，原本禁用的容器和键盘焦点保持不变", () =>
         {
             var host = new Button { FocusState = FocusState.Keyboard };
