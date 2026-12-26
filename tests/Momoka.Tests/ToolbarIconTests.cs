@@ -250,8 +250,18 @@ internal static class ToolbarIconTests
             Assert.Contains("SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
 
             var multiSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MultiSourceSession.cs"));
-            Assert.Contains("Call(shell, \"OnSignInReturnClicked\", returnButton, new RoutedEventArgs());", multiSource);
-            Assert.Contains("returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Visible", multiSource);
+            Assert.Contains("fixture.Transport.Reply = HomeSettingsReplies(", multiSource);
+            Assert.Contains("HomePage { IsReady: true, LoadedCount: > 0 } returned", multiSource);
+            Assert.Contains("!returned.ViewModel.NoticeOpen", multiSource);
+            Assert.Contains("InvokeButton(returnButton);", multiSource);
+            Assert.DoesNotContain("Call(shell, \"OnSignInReturnClicked\"", multiSource);
+            Assert.Contains("!shell.SignInVisible && shell.CurrentTag == \"home\" && shell.ActiveContentReady", multiSource);
+            Assert.Contains("returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Collapsed", multiSource);
+            Assert.Contains("Get<NavigationViewItem>(shell, \"SidebarHome\")", multiSource);
+            Assert.Contains("ReferenceEquals(sidebar.SelectedItem, sidebarHome)", multiSource);
+            Assert.Contains("VisibleArea(sidebarHome, shell) > 0", multiSource);
+            Assert.Contains("original.IsAvailable && fixture.Session.Sources.Count == 1", multiSource);
+            Assert.Contains("signin-account-back-home.png", multiSource);
             Assert.Contains("returnButton.Visibility == Visibility.Visible && returnButton.IsEnabled", multiSource);
             var sidebarProbe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.Sidebar.cs"));
             Assert.DoesNotContain("CheckSignInActions", sidebarProbe);

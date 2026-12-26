@@ -13,7 +13,11 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task MultiSourceSignInAsync()
     {
-        using var fixture = await CreateFixture().SelectDefaultAsync();
+        using var fixture = CreateFixture();
+        var artwork = await FixtureImageAsync(400, 600);
+        fixture.Transport.Reply = HomeSettingsReplies(HomeSettingsMovie("signin-return"), () => artwork,
+            [ProbeLibrary("movies", "电影", poster: "poster")]);
+        await fixture.SelectAsync();
         var server = fixture.Session.Server!;
         var original = fixture.Session.Capture();
         var offline = new AccountProfile { Username = "待登录的另一个账号", UserId = "offline-user" };
@@ -77,12 +81,28 @@ internal sealed partial class ShellNavigationProbe
                 && returnButton.ActualWidth >= 48 && returnButton.ActualHeight >= 36,
                 $"添加账号时左上角没有大号返回：{returnButton.Visibility}、{returnButton.ActualWidth:0}×{returnButton.ActualHeight:0}");
             await SaveProbeScreenAsync("signin-account-return.png");
-            Call(shell, "OnSignInReturnClicked", returnButton, new RoutedEventArgs());
+            InvokeButton(returnButton);
             await UntilAsync(() => !shell.SignInVisible && shell.CurrentTag == "home" && shell.ActiveContentReady);
-            Require(returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Visible,
-                "从添加账号返回后登录卡的大号返回没有收起或主页键没有恢复");
+            Require(returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Collapsed,
+                "从添加账号返回后仍显示登录卡返回键或重复的标题栏主页键");
             Require(original.IsAvailable && fixture.Session.Sources.Count == 1,
                 "取消添加账号时改变了已有来源");
+
+            // 浏览态的主页入口在侧栏，窄窗先通过导航按钮展开抽屉。
+            var sidebar = Get<NavigationView>(shell, "Sidebar");
+            var sidebarHome = Get<NavigationViewItem>(shell, "SidebarHome");
+            if (sidebar.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftMinimal && !sidebar.IsPaneOpen)
+            {
+                var toggle = Get<Button>(shell, "NavToggleButton");
+                Require(toggle.IsEnabled && VisibleArea(toggle, shell) > 0, "窄窗返回后无法打开导航");
+                InvokeButton(toggle);
+            }
+            await UntilAsync(() => sidebarHome.IsLoaded && VisibleArea(sidebarHome, shell) > 0);
+            Require(sidebarHome.IsEnabled && ReferenceEquals(sidebar.SelectedItem, sidebarHome),
+                "从添加账号返回后侧栏主页不可用或没有选中");
+            Require(shell.Pages.Content is HomePage { IsReady: true, LoadedCount: > 0 } returned && !returned.ViewModel.NoticeOpen,
+                "取消添加账号后没有恢复匿名主页内容或仍有加载错误");
+            await SaveProbeScreenAsync("signin-account-back-home.png");
         }
         finally
         {
