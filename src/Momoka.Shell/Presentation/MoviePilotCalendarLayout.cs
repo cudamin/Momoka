@@ -4,15 +4,28 @@ internal static class MoviePilotCalendarLayout
 {
     internal const int VisibleEventCount = 5;
     internal const double TextOnlyCardWidth = 62;
+    internal const double HorizontalCardWidth = 120;
+
     internal static (bool Stacked, double PosterWidth, double Gap, double Padding) FitCard(double width)
     {
         width = double.IsFinite(width) ? Math.Max(0, width) : 0;
-        var stacked = width < 120;
-        var padding = width < 100 ? 3d : 6d;
+        var stacked = width < HorizontalCardWidth;
+        var padding = stacked ? 2d : 4d;
         if (width < TextOnlyCardWidth) return (true, 0, 0, padding);
-        var poster = stacked ? Math.Clamp(width * 0.5, 0, 56) : Math.Clamp(width * 0.28, 32, 56);
-        return (stacked, Math.Min(poster, width - (2 * padding)), width < 180 ? 4 : 8, padding);
+        // 窄卡优先为集号和时长保留空间。偶数宽度让 2:3 画框在 100% 缩放下落在整像素上。
+        var poster = stacked ? Math.Clamp(2 * Math.Floor((width - TextOnlyCardWidth) / 2), 24, 32)
+            : Math.Clamp(2 * Math.Round(width / 10), 32, 40);
+        return (stacked, poster, width < 152 ? 4 : 8, padding);
     }
+
+    // 一段「第 3-4 集」或三位数分钟数需要约 4.25 个说明文字宽度。计入边线和两侧内边距。
+    internal static bool NeedsPosterRow(double width, double captionSize)
+    {
+        var card = FitCard(width);
+        return card.Stacked && card.PosterWidth > 0
+            && width - card.PosterWidth - card.Gap - (2 * card.Padding) - 2 < 4.25 * captionSize;
+    }
+
     internal static int VisibleCount(int count, bool expanded) => expanded ? Math.Max(0, count) : Math.Clamp(count, 0, VisibleEventCount);
     internal static DateOnly Month(DateOnly date) => new(date.Year, date.Month, 1);
 

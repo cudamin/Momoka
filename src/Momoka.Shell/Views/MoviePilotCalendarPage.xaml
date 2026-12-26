@@ -4,17 +4,28 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
-    Background="Transparent">
+    Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F5" Invoked="OnRefreshKey" />
+    </Page.KeyboardAccelerators>
+    <Page.ContextFlyout>
+        <MenuFlyout MenuFlyoutPresenterStyle="{StaticResource EgDetailMenuPresenterStyle}">
+            <MenuFlyoutItem x:Uid="MoviePilotCalendarPage_CurrentMonth" x:Name="CurrentMonth" Text="回到今天" Click="OnToday" />
+            <MenuFlyoutItem x:Uid="MoviePilotCalendarPage_RefreshCalendar" x:Name="RefreshCalendar"
+                Text="刷新日历" KeyboardAcceleratorTextOverride="F5" Click="OnRefresh" />
+        </MenuFlyout>
+    </Page.ContextFlyout>
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="ms-appx:///Theme/SegmentedTabs.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <Style x:Key="CalendarWeekdayStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}" />
-            <Style x:Key="CalendarDateStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
+            <Style x:Key="CalendarWeekdayStyle" TargetType="TextBlock" BasedOn="{StaticResource EgCaptionStyle}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="CalendarDateStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubheadStyle}">
                 <Setter Property="HorizontalAlignment" Value="Center" />
                 <Setter Property="VerticalAlignment" Value="Center" />
-                <Setter Property="FontWeight" Value="SemiBold" />
             </Style>
             <Style x:Key="CalendarAdjacentDateStyle" TargetType="TextBlock" BasedOn="{StaticResource CalendarDateStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
@@ -30,28 +41,29 @@
             </Style>
             <Style x:Key="CalendarTodayCellStyle" TargetType="Border" BasedOn="{StaticResource CalendarDayCellStyle}">
                 <Setter Property="Background" Value="{ThemeResource EgSettingsCardBrush}" />
+                <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
             </Style>
         </ResourceDictionary>
     </Page.Resources>
-    <Grid x:Name="CalendarLayout" Padding="24,16,24,12" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,*">
-        <Grid x:Name="CalendarToolbar" ColumnSpacing="8" RowSpacing="4" SizeChanged="OnToolbarSizeChanged"
+    <Grid x:Name="CalendarLayout" Padding="32,28,20,12" RowDefinitions="Auto,Auto,Auto,*" SizeChanged="OnToolbarSizeChanged">
+        <Grid x:Name="CalendarToolbar" ColumnSpacing="8" RowSpacing="4"
             RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="MonthTitle" Style="{StaticResource EgSubpageTitleStyle}" VerticalAlignment="Center"
-                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
-            <StackPanel x:Name="MonthActions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <Button x:Uid="MoviePilotCalendarPage_CurrentMonth" x:Name="CurrentMonth" Content="今天" Click="OnToday" />
+            <local:WrapRow x:Name="MonthHeading" Spacing="{StaticResource EgSpaceL}" RowSpacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center">
+                <TextBlock x:Name="MonthTitle" Style="{StaticResource EgPageTitleStyle}" VerticalAlignment="Center"
+                    TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="MonthSummary" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap"
+                    VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </local:WrapRow>
+            <StackPanel x:Name="MonthActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center">
                 <Button x:Uid="MoviePilotCalendarPage_PreviousMonth" x:Name="PreviousMonth" Click="OnPreviousMonth" Style="{StaticResource EgIconButtonStyle}" AutomationProperties.Name="上个月" ToolTipService.ToolTip="上个月">
-                    <FontIcon Glyph="&#xE76B;" />
+                    <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE76B;" />
                 </Button>
                 <Button x:Uid="MoviePilotCalendarPage_NextMonth" x:Name="NextMonth" Click="OnNextMonth" Style="{StaticResource EgIconButtonStyle}" AutomationProperties.Name="下个月" ToolTipService.ToolTip="下个月">
-                    <FontIcon Glyph="&#xE76C;" />
-                </Button>
-                <Button x:Uid="MoviePilotCalendarPage_RefreshCalendar" x:Name="RefreshCalendar" Click="OnRefresh" Style="{StaticResource EgIconButtonStyle}" AutomationProperties.Name="刷新日历" ToolTipService.ToolTip="刷新">
-                    <FontIcon Glyph="&#xE72C;" />
+                    <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE76C;" />
                 </Button>
             </StackPanel>
         </Grid>
-        <local:WrapRow Grid.Row="1" Spacing="16" RowSpacing="8">
+        <local:WrapRow Grid.Row="1" Margin="0,8,0,8" Spacing="{StaticResource EgSpaceM}" RowSpacing="{StaticResource EgSpaceS}" CenterRows="True">
             <TextBlock x:Name="SingleCalendarSource" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center"
                 Margin="0,7" Visibility="Collapsed" />
             <local:SearchSourceTabs x:Uid="MoviePilotCalendarPage_CalendarSources" x:Name="CalendarSources"
@@ -86,14 +98,11 @@
                         Visibility="{x:Bind ViewModel.NoticeActionVisibility, Mode=OneWay}" Click="OnRetry" />
                 </InfoBar.ActionButton>
             </InfoBar>
-            <TextBlock x:Name="MonthSummary" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
-        <ScrollViewer x:Name="CalendarScroll" Grid.Row="3" Margin="0,0,-24,0"
+        <ScrollViewer x:Name="CalendarScroll" Grid.Row="3" Margin="0,0,-20,0"
             HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
             VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto">
-            <Grid x:Name="MonthGrid" Margin="{StaticResource EgScrollBarLane}" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,1,0,0"
-                CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" />
+            <Grid x:Name="MonthGrid" Margin="{StaticResource EgScrollBarLane}" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
         </ScrollViewer>
     </Grid>
 </Page>

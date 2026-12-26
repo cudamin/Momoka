@@ -2239,14 +2239,11 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotCalendarPage_SeriesMedia.Content" xml:space="preserve">
     <value>TV show</value>
   </data>
-  <data name="MoviePilotCalendarPage_CurrentMonth.Content" xml:space="preserve">
-    <value>Today</value>
+  <data name="MoviePilotCalendarPage_CurrentMonth.Text" xml:space="preserve">
+    <value>Go to today</value>
   </data>
-  <data name="MoviePilotCalendarPage_RefreshCalendar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="MoviePilotCalendarPage_RefreshCalendar.Text" xml:space="preserve">
     <value>Refresh calendar</value>
-  </data>
-  <data name="MoviePilotCalendarPage_RefreshCalendar.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Refresh</value>
   </data>
   <data name="MoviePilotCalendarPage_PreviousMonth.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Previous month</value>
@@ -3821,7 +3818,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Home</value>
   </data>
   <data name="ShellPage_SidebarFavorites.Content" xml:space="preserve">
-    <value>Favorite</value>
+    <value>Favorites</value>
   </data>
   <data name="ShellPage_SidebarMoviePilotCalendar.Content" xml:space="preserve">
     <value>Calendar</value>

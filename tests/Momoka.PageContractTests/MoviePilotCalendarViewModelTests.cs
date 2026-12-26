@@ -164,7 +164,7 @@ internal static class MoviePilotCalendarViewModelTests
             Assert.Equal(subscriptions, fixture.Transport.FilesCompleted);
         }));
 
-        Test("MP 日历视图模型：同窗口刷新保留当前日历，今天按钮在同月不取数", () => Run(async () =>
+        Test("MP 日历视图模型：同窗口刷新保留当前日历，回到今天在同月不取数", () => Run(async () =>
         {
             using var fixture = await Fixture.Create();
             using var model = new MoviePilotCalendarViewModel();
@@ -238,6 +238,7 @@ internal static class MoviePilotCalendarViewModelTests
             Assert.True(model.NoticeOpen);
             Assert.Contains("权限", model.NoticeMessage);
             Assert.Equal("重试", model.NoticeActionLabel);
+            Assert.DoesNotContain("刷新", model.NoticeMessage);
             fixture.Transport.CalendarStatus = HttpStatusCode.OK;
             fixture.Transport.Empty = true;
             model.InvokeNoticeAction();
@@ -271,6 +272,7 @@ internal static class MoviePilotCalendarViewModelTests
             await model.ReloadAsync();
             Assert.True(model.NoticeOpen);
             Assert.Equal("重试", model.NoticeActionLabel);
+            Assert.DoesNotContain("刷新", model.NoticeMessage);
             transport.FailedSeason = null;
             transport.Truncated = false;
             model.InvokeNoticeAction();

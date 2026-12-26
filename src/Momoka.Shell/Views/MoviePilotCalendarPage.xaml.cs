@@ -15,7 +15,7 @@ internal sealed record MoviePilotCalendarRequest(MoviePilotService? Service, Mov
 public sealed partial class MoviePilotCalendarPage : Page, IShellContent
 {
     internal const string Destination = "moviepilot:calendar";
-    private const int MinimumMonthContentWidth = 420;
+    private const int MinimumMonthContentWidth = 480;
     private static readonly SemaphoreSlim PosterSlots = new(4);
     private readonly Dictionary<DateOnly, DayCell> _days = [];
     private readonly Dictionary<string, Task<BitmapImage?>> _images = new(StringComparer.Ordinal);
@@ -167,7 +167,7 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             AutomationProperties.SetName(label, Culture.DateTimeFormat.GetDayName(weekday));
-            var header = Cell(label, new Thickness(0, 7, 0, 7));
+            var header = new Border { Child = label, Padding = new Thickness(0, 4, 0, 8) };
             Grid.SetColumn(header, column);
             MonthGrid.Children.Add(header);
         }
@@ -202,7 +202,7 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 MinWidth = 0,
-                MinHeight = 32,
+                Style = (Style)Application.Current.Resources["EgLibraryPillStyle"],
                 Padding = new Thickness(2),
                 Visibility = Visibility.Collapsed
             };
@@ -213,8 +213,8 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
             panel.Children.Add(cards);
             panel.Children.Add(more);
             panel.Children.Add(extraCards);
-            var border = Cell(panel, new Thickness(3));
-            border.MinHeight = 58;
+            var border = Cell(panel, new Thickness(2, 2, 2, 6));
+            border.MinHeight = 52;
             if (isToday) border.Style = (Style)Resources["CalendarTodayCellStyle"];
             AutomationProperties.SetAutomationId(border, "CalendarDay" + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
             AutomationProperties.SetName(border, dateName);
@@ -237,7 +237,7 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
         Style = (Style)Resources["CalendarDayCellStyle"],
         Child = child,
         Padding = padding,
-        BorderThickness = new Thickness(0, 0, 1, 1)
+        BorderThickness = new Thickness(0, 1, 0, 0)
     };
 
     private void SyncDay(DateOnly date, DayCell cell, IReadOnlyList<CalendarCard> entries)
@@ -328,12 +328,13 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
 
     private void OnToolbarSizeChanged(object sender, SizeChangedEventArgs e)
     {
+        CalendarLayout.Padding = e.NewSize.Width < 720 ? new Thickness(16, 16, 20, 8) : new Thickness(32, 28, 20, 12);
         var compact = e.NewSize.Width < MinimumMonthContentWidth;
         if (compact == _compactToolbar) return;
         _compactToolbar = compact;
         Grid.SetRow(MonthActions, compact ? 1 : 0);
         Grid.SetColumn(MonthActions, compact ? 0 : 1);
-        Grid.SetColumnSpan(MonthTitle, compact ? 2 : 1);
+        Grid.SetColumnSpan(MonthHeading, compact ? 2 : 1);
     }
 
     private void OnPreviousMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(-1));
@@ -350,9 +351,18 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
         });
     }
 
-    private void OnRefresh(object sender, RoutedEventArgs e)
+    private void OnRefreshKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (ViewModel.Busy) return;
+        if (_request is null || !IsLoaded || Visibility != Visibility.Visible) return;
+        args.Handled = true;
+        RefreshMonth();
+    }
+
+    private void OnRefresh(object sender, RoutedEventArgs e) => RefreshMonth();
+
+    private void RefreshMonth()
+    {
+        if (_request is null || ViewModel.Busy) return;
         foreach (var (url, task) in _images.ToArray())
             if (task.IsCompletedSuccessfully && task.Result is null) _images.Remove(url);
         foreach (var cell in _days.Values)

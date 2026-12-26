@@ -97,6 +97,26 @@ internal static class ToolbarIconTests
             Assert.True(!Named(Shell(), "TitleActions").Descendants().Any(element =>
                 element.Attribute(Xaml + "Name")?.Value == "AppTitleLabel"), "标题文字进了按钮命中区");
         });
+        TestHarness.Test("标题栏按当前日历与全局收藏入口显示本地化名称，保留字体和拖动区", () =>
+        {
+            var label = Named(Shell(), "AppTitleLabel");
+            Assert.Equal("{StaticResource EgBodyStyle}", label.Attribute("Style")?.Value);
+            Assert.Equal("SemiBold", label.Attribute("FontWeight")?.Value);
+            var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            var sync = chrome[chrome.IndexOf("    private void SyncAppTitle()", StringComparison.Ordinal)..];
+            sync = sync[..sync.IndexOf("\n    }", StringComparison.Ordinal)];
+            Assert.Contains("MoviePilotCalendarPage => SidebarMoviePilotCalendar.Content", sync);
+            Assert.Contains("LibraryPage { NavigationRequest: LibraryRequest { IsFavorites: true } } => SidebarFavorites.Content", sync);
+            Assert.DoesNotContain("_trail", sync);
+            foreach (var (language, calendar, favorites) in new[] { ("zh-Hans", "日历", "收藏"), ("en-US", "Calendar", "Favorites") })
+            {
+                var resources = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Strings", language, "Resources.resw"));
+                string? Label(string name) => resources.Descendants("data").Single(element =>
+                    element.Attribute("name")?.Value == $"ShellPage_{name}.Content").Element("value")?.Value;
+                Assert.Equal(calendar, Label("SidebarMoviePilotCalendar"));
+                Assert.Equal(favorites, Label("SidebarFavorites"));
+            }
+        });
         TestHarness.Test("标题栏跟随影视库、音乐库及订阅库导航，离开后恢复应用名", () =>
         {
             var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
@@ -109,7 +129,7 @@ internal static class ToolbarIconTests
             Assert.Contains("MoviePilotSubscriptionsPage { NavigationRequest: MoviePilotSubscriptionsRequest request } => request.Title", sync);
             Assert.Contains("heading ?? DefaultAppTitle", sync);
             Assert.Contains("AutomationProperties.SetHeadingLevel(AppTitleLabel,", sync);
-            Assert.Contains("heading is null || _musicPageOpen ? AutomationHeadingLevel.None : AutomationHeadingLevel.Level1", sync);
+            Assert.Contains("heading is null || _musicPageOpen || hasPageHeading ? AutomationHeadingLevel.None : AutomationHeadingLevel.Level1", sync);
             Assert.Contains("AppTitleLabel.Text = title", sync);
             var call = chrome.IndexOf("        SyncAppTitle();", StringComparison.Ordinal);
             Assert.True(call > 0 && chrome.IndexOf("        ApplyChrome(ContentFrame.CanGoBack", call, StringComparison.Ordinal) > call,

@@ -2411,19 +2411,23 @@ public sealed partial class ShellPage : UserControl, IShellActions
         SyncSidebar();
     }
 
-    /// <summary>影视库根、音乐库及其容器、订阅库把当前标题交给外壳。离开时恢复应用名。</summary>
+    /// <summary>标题栏跟随当前库、日历或收藏页面，离开时恢复应用名。</summary>
     private void SyncAppTitle()
     {
         var heading = ContentFrame.Content switch
         {
+            MoviePilotCalendarPage => SidebarMoviePilotCalendar.Content as string,
+            LibraryPage { NavigationRequest: LibraryRequest { IsFavorites: true } } => SidebarFavorites.Content as string,
             LibraryPage { ViewModel.IsLibraryDetailPage: true } page => page.ViewModel.Heading,
             MusicLibraryPage music => music.ViewModel.Title,
             MoviePilotSubscriptionsPage { NavigationRequest: MoviePilotSubscriptionsRequest request } => request.Title,
             _ => null
         };
         var title = heading ?? DefaultAppTitle;
+        var hasPageHeading = ContentFrame.Content is MoviePilotCalendarPage
+            or LibraryPage { NavigationRequest: LibraryRequest { IsFavorites: true } };
         AutomationProperties.SetHeadingLevel(AppTitleLabel,
-            heading is null || _musicPageOpen ? AutomationHeadingLevel.None : AutomationHeadingLevel.Level1);
+            heading is null || _musicPageOpen || hasPageHeading ? AutomationHeadingLevel.None : AutomationHeadingLevel.Level1);
         if (!string.Equals(AppTitleLabel.Text, title, StringComparison.Ordinal)) AppTitleLabel.Text = title;
     }
 
