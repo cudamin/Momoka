@@ -27,12 +27,8 @@ public sealed partial class MoviePilotService
     {
         if (!media.CanSubscribe || string.IsNullOrWhiteSpace(media.Type)) return [];
         var identity = RequireResultConnection(media.ConnectionStamp);
-        var path = $"search/subtitle/media/{Uri.EscapeDataString(media.MediaId!)}?media_source={Uri.EscapeDataString(media.MediaSource!)}&mtype={Uri.EscapeDataString(media.Type!)}";
-        path += SearchDisplayQuery(media);
-        if (media.Season is >= 0 && media.Type == MoviePilotTransferRequest.TypeSeries) path += "&season=" + media.Season.Value.ToString(CultureInfo.InvariantCulture);
-        if (episode is > 0) path += "&episode=" + episode.Value.ToString(CultureInfo.InvariantCulture);
-        path += SearchSitesQuery(sites);
-        var search = await ReadSearchAsync(identity, path, progress, cancellationToken, subtitle: true).ConfigureAwait(false);
+        var request = SearchRequest.Subtitle(media, episode, SearchSitesQuery(sites));
+        var search = await ReadSearchAsync(identity, request, progress, cancellationToken).ConfigureAwait(false);
         var data = search.Data;
         if (data.ValueKind != JsonValueKind.Array) throw new MoviePilotException("字幕搜索结果格式不正确");
         return data.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object)
