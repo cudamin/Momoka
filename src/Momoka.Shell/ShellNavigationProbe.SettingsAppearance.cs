@@ -25,8 +25,10 @@ internal sealed partial class ShellNavigationProbe
         var advanced = Descendants(page).OfType<ItemsControl>().Single(item => item.Name == "SettingsRowsList"
             && item.Tag is SettingSection { Category: "界面", Title: "高级" });
         Require(advanced.ActualHeight > 0 && page.MeasureThemeSwatches() is { Ok: true }, "高级分组或模式预览未显示");
-        var appearanceRows = page.ViewModel.Sections.Where(section => section.Category == "界面" && section.DisplayTitle is "颜色与显示" or "高级")
-            .SelectMany(section => section.Rows).ToHashSet();
+        var appearanceSections = page.ViewModel.Sections
+            .Where(section => section.Category == "界面" && section.DisplayTitle is "颜色与显示" or "高级").ToArray();
+        Require(appearanceSections.Length == 2, "界面外观或高级分组缺失");
+        var appearanceRows = appearanceSections.SelectMany(section => section.Rows).ToHashSet();
         Require(appearanceRows.Count == 10 && appearanceRows.All(row => row.DividerThickness.Top == 0), "分组缺行或默认出现行间分隔线");
         var transparency = Named<ToggleSwitch>(page, "透明效果");
         var initialTransparency = transparency.IsOn;
@@ -339,6 +341,21 @@ internal sealed partial class ShellNavigationProbe
         async Task CaptureAsync(string stage, bool popup = false)
         {
             await WaitForDiagnosticsFrameAsync();
+            // 读设置窗口里两组已加载的卡片，防止切换后字典更新了，控件却仍握着上一档画刷。
+            var theme = ThemeHost.Current;
+            var expected = contrast ? Windowing.CaptionAppearance.ReadSystem().Background
+                : ui.TransparencyEffects ? Windows.UI.Color.FromArgb(theme.IsDark ? (byte)0x0D : (byte)0xB3, 255, 255, 255)
+                : ThemeHost.ToColor(theme.Colors.SurfaceAlt);
+            var lists = Descendants(page).OfType<ItemsControl>().Where(item => item.Name == "SettingsRowsList").ToArray();
+            foreach (var section in appearanceSections)
+            {
+                var rows = lists.Single(item => ReferenceEquals(item.Tag, section));
+                var card = VisualTreeHelper.GetParent(rows) as Border;
+                var brush = card?.Background as SolidColorBrush;
+                Require(card is { ActualWidth: > 100, ActualHeight: > 0 } && brush?.Color == expected,
+                    $"{stage}/{section.DisplayTitle} 卡片底色应为 {expected}，实际 {brush?.Color.ToString() ?? "无实色画刷"}");
+            }
+            Record($"{stage} 两组卡片底色={expected} 透明效果={ui.TransparencyEffects}");
             await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, (FrameworkElement)host.Content,
                 Path.Combine(_options.Paths.LogDirectory, $"settings-appearance-{stage}-screen.png"), allowOwnedPopups: popup);
         }
