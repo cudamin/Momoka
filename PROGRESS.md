@@ -7,6 +7,19 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 MoviePilot 综合筛选（第 321 批）
+
+- 来源树 `ee78/Momoka`，分支 `codex/moviepilot-resource-facets-ee78`，基线 `879210c0`，代码 `e78ed2e7`。待合并，未推送，未销账。以下证据均在本树 `artifacts/architecture-ee78/`，实窗报告另列。
+- 资源浏览页原先自行判断每条资源能补充哪些候选，Core 另算结果。现在 `MoviePilotResourceFilter` 统一维护九组匹配、候选和选择比较。只差一组就只补该组，差两组及以上不补，已选项仍可撤销。界面保留选项对象、分组和通知。未改 XAML、站点请求、下载或播放流程。
+- 重构前先补续页保留单集、旧回包回退和跨组联动两例，资源浏览 397/397。重构后补候选大小写去重、排序与原始资源身份一例。Release x64 Shell、Core 和三个测试项目均零警告零错误。用 `dotnet run --project tests/<项目名> -c Release --no-build --no-restore --` 执行下列检查，均无失败、跳过。
+  - `Momoka.ResourceBrowserTests` 传本树根目录，397/397，见 `before-browser.log` 和 `final-browser.log`。
+  - `Momoka.Tests` 传 `--group MoviePilotResourceOptionsTests MoviePilotEpisodePatternTests MoviePilotAuditTests MoviePilotVersionQueryTests MoviePilotTests MoviePilotSearchSitesTests MoviePilotAiRecommendTests DevelopmentStructureTests`，322/322，见 `final-groups.log`。排序用例随 MoviePilotAuditTests 注册。
+  - `Momoka.ArchitectureTests` 传本树 `tools/regression-suites.json` 指定的 Release x64 Shell 程序集，17/17，见 `architecture.log`。
+- 用 `pwsh -NoProfile -File ./artifacts/architecture-ee78/comparison/Check.ps1` 对照重构前后的资源浏览状态。固定种子 61048，2048 组匿名输入，含 90 组空列表和 128 组九项均多选。逐组核对初始、恢复、续页、撤销和清空后的结果、候选、选中值与计数。10240 份快照差异为 0，见 `comparison/before.log`、`comparison/after.log` 和同名 JSONL。
+- 用 `pwsh -NoProfile -File ./artifacts/architecture-ee78/legacy/Run.ps1` 对照公开的 `Matches` 和 `Apply`。64 条匿名资源、7200 组条件，含旧单选与多选并用、季号与季集原文回退、五种排序的两个方向。新旧匹配结果与顺序相同，均返回原资源对象，见 `legacy/comparison.log`。
+- `tools/probe-gate.ps1 -Section moviepilot-resources -Exe <本树带探针的 Release x64 Momoka.exe> -CopyScreenshots -WaitSeconds 900 -Strict` 在主屏通过 8/8。核对 360、600、1040 宽的综合筛选截图，S01E20 和 S01E01 同时勾选，焦点在 S01E01。分区、回执和截图见本树 `artifacts/probes/20261226-124401-moviepilot-resources-f5a49f6c/`。首次排队 600 秒超时，第二次排队会话中断，两次均无运行回执。依次见 `probe.log`、`probe-retry.log`、`probe-final.log`。
+- 四个 C# 文件格式复查通过，重复检查为 36 段、0.21%。`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 资源综合筛选` 生成独立桌面快捷方式，回读目标为本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录。体验版独立校验通过，见 `verify-preview.log` 和 `shortcut.json`。未带 libmpv，未连接真实服务器、下载或起播。
+
 # 2026-12-26 快捷键冲突确认（第 320 批）
 
 - 来源树 `de21/Momoka`，分支 `codex/shortcut-conflict-de21`，基线 `5282e0eb`，代码 `cbf1f42c`。同步动效和资源搜索批次后，`c3c0b3b0` 已合入本地 master（`9deadcca`），未推送，未销账。临时分支和来源工作树已清理。
