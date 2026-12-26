@@ -13,7 +13,7 @@
 - 模板晚到图片由 `ArtworkArrival` 附加到图片或独立画刷层，`ArtworkScroll` 按各级滚动面收尾正在淡入的图；上树已有图、近期滚动、父级入场和关闭动画时直接显示，卸载或取消附加属性时释放订阅。订阅日历只对视口内异步返回的海报启用。
 - 音乐整页退场先交还命中、焦点和进度拖动再退场；播放器窗口进退与最后一帧共用 `PlayerPoseDriver` 时钟；进度与热门评分停下 350ms 才应用；详情音轨字幕并排按本次测量分配宽度；媒体库视图切换与分页按 `ViewSwitchAnchor` 定位首项并保留焦点。
 - 分支验证：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，3 项为 master 既有红（飞牛两个确认面板固定圆角、媒体库 Subviews、Jellyfin 预告字段）；`tools/run-regressions.ps1 -All` 80 套中 79 套通过，外部 DOM 按离线规则记 deferred；架构 17/17；空白格式经 `dotnet format` 修正后 `--verify-no-changes` 通过；`py tools/check-docs.py`、`py tools/check-agent-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check` 通过。分支证据归档主树 `artifacts/motion-99ad/branch/`。
-- 合并后主树复验：Release x64 全方案构建 0 警告 0 错误；主测试 6275 项 6272 通过，失败仍为上述 3 项既有红。合并树除 `PROGRESS.md` 外与已验代码一致，专项与格式结论沿用分支结果，日志在 `artifacts/motion-99ad/merge/`。
+- 合并后主树复验：Release x64 全方案构建 0 警告 0 错误；主测试在无并发探针和自检占用时重跑，6275 项 6272 通过，失败仍为上述 3 项既有红。中途两次重跑分别遇到其他会话的自检锁与循环端口占用，按规则等待后复跑，冲突结果不计。合并树除 `PROGRESS.md` 外与已验代码一致，专项与格式结论沿用分支结果，日志在 `artifacts/motion-99ad/merge/`。来源工作树与临时分支已按 `tools/remove-worktree.ps1` 清理，分支快捷方式原本不存在。
 
 # 2026-12-26 海报「更多」菜单与四端弹窗表单样式统一（第 323 批）
 
