@@ -162,6 +162,32 @@ class UiMotionSpecTests(unittest.TestCase):
             self.assertIn("20261215-170336-library-paging` 7/7", section)
             self.assertRegex(section, r"033021-performance` 14/14.*34.86 ms.*3818.37 ms.*3964.43 ms")
 
+    def test_motion_integration_reports_the_delivered_subset(self):
+        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
+        title = "浏览、封面和控件动效阶段整合"
+        entries = re.findall(rf"^### (\d+)\. {title}（", ledger, re.M)
+        self.assertEqual(len(entries), 1)
+        number = entries[0]
+        self.assertEqual(len(re.findall(rf"^### {number}\. ", ledger, re.M)), 1)
+        batch = ledger.split(f"### {number}. {title}（", 1)[1].split("\n### ", 1)[0]
+        archive = DOCS / "archive/progress/PROGRESS-2026-12.md"
+        source = archive if archive.is_file() else DOCS.parent / "PROGRESS.md"
+        log = source.read_text(encoding="utf-8")
+        marker = f"{title}（第 {number} 批）"
+        self.assertEqual(log.count(marker), 1)
+        note = log.split(marker, 1)[1].split("\n# ", 1)[0]
+        for text in (batch, note):
+            for expected in ("codex/momoka-motion-polish", "16cdc9d5", "a600b1cf", "封面悬停不放大",
+                             "焦点", "拖窗", "主屏", "artifacts/motion/int25a/", "未合入"):
+                self.assertIn(expected, text)
+        self.assertIn("[进展记录](../PROGRESS.md)", batch)
+        self.assertRegex(note, r"\[待交付批次\]\((?:docs/|\.\./\.\./)待交付批次\.md\)")
+        for section in ("motion", "micro-motion", "shell", "library", "performance"):
+            self.assertIn(f"`{section}`", batch)
+        self.assertRegex(note, r"主线 `[0-9a-f]{8,12}`，合并 `[0-9a-f]{8,12}`")
+        self.assertIn("review26b/index.html", note)
+        self.assertIn("verification/motion/evidence26b/index.html", note)
+
 
 if __name__ == "__main__":
     unittest.main()
