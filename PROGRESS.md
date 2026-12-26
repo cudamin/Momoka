@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 设置、媒体卡菜单与 MoviePilot 搜索重构（第 324 批）
+
+- 来源树 `748d/Momoka`，分支 `codex/strict-settings-748d`，起点 `c75bbb25`。合并提交 `97f254bf` 以本地 `master` 的 `e9ac8ae3` 为第一父提交。按用户要求直接合入本地，未生成桌面预览、未刷新快捷方式、未推送、未销账。
+- `17de4cb4` 承接设置草稿，自检和偏好导入共用一次解析和严格校验，坏档不写盘，普通启动保留恢复路径。`bd00ec0a` 在四端菜单分派前统一计算 MoviePilot 与 AniBT 分组，保留来源优先级和权限限制。`71a2c5d1` 统一关键词、精确资源、详情和字幕的请求构造，首轮按场景回退，续页、拒绝、过期和取消不改走普通接口。
+- 在 `482cbae4` 用匿名夹具复现原有三项失败（`merge/base-tests.log`）。独立提交 `971c601b` 验证 Emby 按来源批量补读缺失分区并隔离同编号库，`3e63ac3d` 验证 Jellyfin 10.10.7 和 12.2.0 的预告字段，`35196a6c` 消除飞牛两处固定圆角。合并时保留第 323 批逐集权限断言及整面遮罩，内层确认卡沿用 `EgPanelSurfaceStyle`。库文件操作从行菜单检查文件名，取消后保持零写入。
+- 本轮证据归档主树 `artifacts/architecture-748d/`。分支定向结果在 `branch/`。最终整合树 `748d/Momoka-integrate` 的测试、Shell Release x64 编译均为 0 警告 0 错误。等共享自检锁释放后，`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore` 通过 6405/6405，零跳过（`final/full-main.log`）。`tools/run-regressions.ps1 -Suite` 的 10 套专项全部通过，清单见 `final/suites/summary.json`。改动文件的格式通过，按本机缓存的 jscpd 5.4.2 扫描并由仓库脚本核对重复率 0.20%（35 段）。
+- `tools/probe-gate.ps1 -Section` 使用本树同一份 Release x64 带探针程序在主屏实跑。合跑遇到焦点、窗口遮挡、悬停与窄窗状态干扰，原始记录见 `final/probe/`、`final/probe-serial/` 和 `final/plex-alone/`。分区串行复验通过，`final/cards-idle/` 3/3、`final/plex-idle/` 1/1、`final/resources-alone/` 8/8。已核对 `cards-idle/screens/logs/` 下 `poster-fnnas-folder-file-confirm.png` 和 `fnnas-menu-manage-episodes-confirm-screen.png`。全程使用匿名数据，未连接真实服务。
+- 旧候选 `748d/Momoka-check`（`52095ad5`）和 `748d/Momoka-contract`（`450ede5b`）有未合入的独有提交，按规则保留待清理。第 323 批已修正滚轮坐标格式并移除孤立的音乐检查。本次未纳入旧候选的滚轮测试改写和未完成的音乐探针草稿。旧探针因指针保护中止，记录及草稿在 `obsolete/`，不计入本轮验证。
+
 # 2026-12-26 模板晚到图片与各页动效收尾（第 322 批）
 
 - 来源树 `99ad/Momoka`，分支 `codex/momoka-motion-polish`，基线 `ced2bb62`，代码 `55495a70`，同步主线 `89b3763a`，合并 `299e5733`。完成第 318 批留在开发树的未合入部分，未推送、未销账。
