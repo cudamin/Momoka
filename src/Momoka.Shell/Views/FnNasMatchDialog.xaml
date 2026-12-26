@@ -53,7 +53,7 @@
                 VerticalAlignment="Bottom" />
         </Grid>
 
-        <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
+        <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" />
 
         <ListView x:Uid="FnNasMatchDialog_Results"
             x:Name="Results"

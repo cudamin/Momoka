@@ -97,7 +97,7 @@ namespace Momoka.Shell.ViewModels
 
 namespace Momoka.Shell.Views
 {
-    internal sealed class MoviePilotSubscriptionHistoryView
+    internal sealed class MoviePilotSubscriptionHistoryView : Microsoft.UI.Xaml.FrameworkElement
     {
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public int Attaches { get; private set; }
@@ -211,6 +211,8 @@ namespace Momoka.Shell.Views
     {
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public MoviePilotPopularViewModel ViewModel { get; } = new();
+        public void Deactivate() => ViewModel.Deactivate();
+        public void Release() => ViewModel.Release();
         public int Refreshes { get; private set; }
         public void Refresh() => Refreshes++;
     }
@@ -289,6 +291,7 @@ namespace Momoka.Shell.Views
         {
             "detail" => DetailPanel,
             "popular" => Popular,
+            "history" => History,
             _ => Wall
         };
         internal void ContractScrollToEnd() => OnScrollerViewChanged(Scroller, new());

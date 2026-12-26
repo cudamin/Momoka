@@ -15,6 +15,34 @@ internal static partial class Program
 
     private static void RegisterSubscriptionHoverTests()
     {
+        Test("订阅封面到点复核真实坐标，漏发移动时重新等足500ms，移出时取消", () =>
+        {
+            foreach (var outside in new[] { false, true })
+            {
+                var (host, poster) = NewSubscriptionHover();
+                poster.OnPointerEntered(true);
+                host.Cursor = (outside ? 500 : 21, 30);
+                host.Clock += 500;
+                host.FireDwellTimer();
+                Assert.Equal(0, host.RequestedOpenPreviews);
+                Assert.Equal(!outside, host.DwellRunning);
+                if (outside) continue;
+                CompleteFreshDwell(host, poster);
+                Assert.Equal(1, host.RequestedOpenPreviews);
+            }
+        });
+
+        Test("订阅滚动补发的离开不熄灭新海报的遮罩，真实离开关闭操作层", () =>
+        {
+            var (host, poster) = NewSubscriptionHover();
+            poster.OnSurfaceScrolled();
+            poster.OnPointerExited(false);
+            Assert.True(poster.Hovered && host.LastVisualHovered && !host.DwellRunning);
+            host.Cursor = (20, -5);
+            poster.OnPointerExited(false);
+            Assert.False(poster.Hovered || host.LastVisualHovered);
+        });
+
         Test("订阅封面滚动：停留在封面保留遮罩，重新移动静止500ms才弹预览", () =>
         {
             var (host, session) = NewSubscriptionHover();

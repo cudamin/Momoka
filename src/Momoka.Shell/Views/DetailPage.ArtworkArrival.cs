@@ -50,10 +50,9 @@ public sealed partial class DetailPage
         if (_artworkArrivals is not null) return;
         _artworkArrivals =
         [
-            new(BackdropImageBrush, BackdropPicture),
+            new(StoreArtImageBrush, StoreArt),
             new(PosterImage),
             new(TitlePlate),
-            new(CornerArt),
             new(FooterBanner),
             new(StoreBackdropImageBrush, StoreBackdropPicture),
         ];

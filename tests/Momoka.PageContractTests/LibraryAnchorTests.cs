@@ -45,6 +45,42 @@ internal static class LibraryAnchorTests
 
     internal static void RegisterPaging()
     {
+        TestHarness.Test("媒体库换视图只在缺少落点时有界补滚，换项和交还焦点后重新核对连续两帧", () =>
+        {
+            var state = new ViewSwitchAnchor();
+            for (var frame = 1; frame <= 24; frame++)
+            {
+                Assert.True(state.NextFrame());
+                Assert.Equal(frame is 1 or 8 or 16, state.ShouldBringIntoView(12));
+            }
+            Assert.False(state.NextFrame());
+
+            state = new();
+            Assert.True(state.NextFrame() && state.ShouldBringIntoView(0));
+            Assert.False(state.Settled(0, 3, 60, 720));
+            Assert.True(state.Settled(0, 3, 60.5, 720));
+            Assert.True(state.ShouldBringIntoView(14));
+            Assert.False(state.Settled(13, 10, 60, 720));
+            Assert.False(state.Settled(13, 0, 60, 720));
+            Assert.True(state.Settled(13, 0, 60, 720));
+            state.Invalidate();
+            Assert.False(state.Settled(13, 0, 60, 720));
+            Assert.False(state.Settled(13, 0, 61, 720));
+            Assert.False(state.Settled(10, 80, 719, 720));
+            Assert.True(state.Settled(10, 80, 719, 720));
+        });
+        TestHarness.Test("媒体库换视图在第八帧已经接近落点时不重复定位，回收后失效", () =>
+        {
+            var state = new ViewSwitchAnchor();
+            Assert.True(state.NextFrame() && state.ShouldBringIntoView(7));
+            for (var frame = 2; frame <= 7; frame++) Assert.True(state.NextFrame());
+            Assert.False(state.Settled(7, 3, 200, 700));
+            Assert.True(state.NextFrame());
+            Assert.False(state.ShouldBringIntoView(7));
+            Assert.True(state.Settled(7, 3, 200, 700));
+            Assert.False(state.Settled(5, 3, 200, 700));
+            Assert.False(state.Settled(7, 3, 200, 700));
+        });
         TestHarness.Test("媒体库：换视图按身份找回移位条目，移除后就近落在有效行", () => CardImageContext.Run(async () =>
         {
             await using var fixture = new CardImageFixture(artwork: false);

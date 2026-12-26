@@ -34,18 +34,12 @@ public sealed partial class ShortcutCaptureBox : UserControl
                 string.IsNullOrWhiteSpace(action) ? clearLabel : $"{clearLabel} · {action}");
         });
 
-        ComboBorder.PointerPressed += (_, _) =>
-        {
-            if (FocusState == FocusState.Pointer || Focus(FocusState.Pointer)) StartCapture();
-        };
-        ClearButton.Click += (_, _) =>
-        {
-            if (_capturing) EndCapture();
-            Committed?.Invoke(this, "");
-        };
+        ComboBorder.PointerPressed += (_, _) => StartCapture(FocusState.Pointer);
+        ClearButton.Click += (_, _) => FinishCapture("");
         KeyDown += OnKeyDown;
         KeyUp += OnKeyUp;
-        LostFocus += (_, _) => { if (_capturing) EndCapture(); };
+        LostFocus += (_, _) => { if (_capturing) FinishCapture(); };
+        Unloaded += (_, _) => { if (_capturing) FinishCapture(animate: false); };
 
         UpdateDisplay();
     }
@@ -70,17 +64,22 @@ public sealed partial class ShortcutCaptureBox : UserControl
     /// <summary>用户敲定了一个组合键（token）或按 × 清除（空串）。绑不绑得上由听者（VM）判，可能被拦下。</summary>
     public event EventHandler<string>? Committed;
 
-    private void StartCapture()
+    private void StartCapture(FocusState focus)
     {
+        if (_capturing || (FocusState != focus && !Focus(focus))) return;
         _capturing = true;
-        UpdateDisplay();
+        UpdateDisplay(animate: true);
     }
 
-    private void EndCapture()
+    private void FinishCapture(string? token = null, bool animate = true)
     {
+        var wasCapturing = _capturing;
+        var previous = Combo;
         _pendingModifier = null;
         _capturing = false;
-        UpdateDisplay();
+        // 空串是清除，null 是取消。提交可能同步回填或移除当前搜索结果，始终显示实际绑定值。
+        if (token is not null) Committed?.Invoke(this, token);
+        UpdateDisplay(animate && (wasCapturing || previous != Combo));
     }
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -100,7 +99,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
             // 导航。要绑空格本身，就是进了捕获之后再按一下空格（那一下才被抓）。
             if (e.Key is VirtualKey.Space or VirtualKey.Enter)
             {
-                if (FocusState == FocusState.Keyboard || Focus(FocusState.Keyboard)) StartCapture();
+                StartCapture(FocusState.Keyboard);
                 e.Handled = true;
             }
 
@@ -121,9 +120,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
 
         var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
 
-        _capturing = false;
-        Committed?.Invoke(this, ShortcutCatalog.Serialize(stroke));
-        UpdateDisplay();
+        FinishCapture(ShortcutCatalog.Serialize(stroke));
     }
 
     private void OnKeyUp(object sender, KeyRoutedEventArgs e)
@@ -132,9 +129,7 @@ public sealed partial class ShortcutCaptureBox : UserControl
         _pendingModifier = null;
         e.Handled = true;
         if (KeyStrokeInterop.Token(e.Key, e.KeyStatus.IsExtendedKey) is not { } token) return;
-        _capturing = false;
-        Committed?.Invoke(this, ShortcutCatalog.Serialize(ShortcutKeyCatalog.Stroke(token, false, false, false)));
-        UpdateDisplay();
+        FinishCapture(ShortcutCatalog.Serialize(ShortcutKeyCatalog.Stroke(token, false, false, false)));
     }
 
     private static bool IsModifier(VirtualKey key) => key is
@@ -142,11 +137,12 @@ public sealed partial class ShortcutCaptureBox : UserControl
         VirtualKey.Menu or VirtualKey.LeftMenu or VirtualKey.RightMenu or
         VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift;
 
-    private void UpdateDisplay()
+    private void UpdateDisplay(bool animate = false)
     {
         ComboLabel.Text = _capturing ? UiText.Translate("按快捷键…")
             : string.IsNullOrEmpty(Combo) ? UiText.Translate("未设置") : Combo;
         AutomationProperties.SetItemStatus(this, ComboLabel.Text);
         VisualStateManager.GoToState(this, _capturing ? "Capturing" : "Normal", true);
+        if (animate && IsLoaded) HomeMotion.RevealSection(ComboLabel, 135, 4);
     }
 }

@@ -15,6 +15,119 @@ internal static partial class Program
             Native.PointerPosition = new NativePoint { X = x, Y = y };
         }
 
+        Test("滚动分发期间换父级，旧通知快照不得改变新卡遮罩", () =>
+        {
+            var oldPage = new ScrollView();
+            var page = new ScrollViewer();
+            var anchor = new FrameworkElement { TreeParent = oldPage };
+            var calls = 0;
+            var watch = new PreviewScrollWatch(anchor, () => calls++);
+            var move = new PreviewScrollWatch(anchor, () => { anchor.TreeParent = page; watch.Watch(); });
+            move.Watch();
+            watch.Watch();
+            oldPage.RaiseViewChanged();
+            Assert.Equal(0, calls);
+            page.RaiseViewChanged();
+            Assert.Equal(1, calls);
+            move.Stop();
+            watch.Stop();
+            Assert.Equal(0, oldPage.Listeners);
+            Assert.Equal(0, page.Listeners);
+        });
+
+        Test("滚动通知异常退出后不缓存窗口和坐标，后续指针事件重新读位置", () =>
+        {
+            SetPointer(18, 25);
+            var element = new FrameworkElement();
+            Native.CursorReads = Native.ClientReads = 0;
+            Assert.Throws<InvalidOperationException>(() => PhysicalCursorHit.NotifyScroll(() =>
+            {
+                Assert.True(PhysicalCursorHit.TryReadOver(element, out _));
+                Native.PointerPosition.X = 250;
+                throw new InvalidOperationException("模拟视图在滚动中离树");
+            }));
+            Assert.False(PhysicalCursorHit.TryReadOver(element, out var cursor));
+            Assert.Equal(250, cursor.X);
+            Assert.Equal(2, Native.CursorReads);
+            Assert.Equal(2, Native.ClientReads);
+        });
+
+        Test("嵌套货架的真实指针须同时命中横向货架、外层页面和封面", () =>
+        {
+            SetPointer(24, 36);
+            var outer = new ScrollView { Origin = new(0, 37) };
+            var inner = new ScrollViewer { TreeParent = outer, XamlRoot = outer.XamlRoot };
+            var gate = new HoverScrollGate();
+            var card = new Grid { TreeParent = inner, XamlRoot = outer.XamlRoot };
+            var cover = new Grid { TreeParent = card, XamlRoot = outer.XamlRoot };
+            var host = new WinUiCoverHoverHost(card, true, cover, scrollGate: gate);
+            try
+            {
+                outer.RaiseViewChanged();
+                Assert.False(host.Session.Hovered || host.TryReadOverCover(out _));
+                outer.Origin = new(0, 36);
+                inner.RaiseViewChanged();
+                Assert.True(host.Session.Hovered && host.TryReadOverCover(out _));
+                cover.Origin = new(0, -180);
+                Assert.True(host.Session.Hovered && !host.TryReadOverCover(out _));
+                cover.Origin = default;
+                inner.Origin = new(25, 0);
+                inner.RaiseViewChanged();
+                Assert.False(host.Session.Hovered || host.TryReadOverCover(out _) || host.Session.IsDwellPending);
+            }
+            finally { host.Session.Detach(); }
+        });
+
+        Test("海报墙换行后补发旧卡进入或移动，不得留下第二层遮罩", () =>
+        {
+            SetPointer(24, 36);
+            var scroll = new ScrollViewer();
+            var first = new Grid { TreeParent = scroll, XamlRoot = scroll.XamlRoot };
+            var second = new Grid { TreeParent = scroll, XamlRoot = scroll.XamlRoot };
+            var gate = new HoverScrollGate();
+            var previous = new WinUiCoverHoverHost(first, true, scrollGate: gate).Session;
+            var next = new WinUiCoverHoverHost(second, true, scrollGate: gate).Session;
+            try
+            {
+                previous.OnPointerEntered(true);
+                Assert.True(previous.Hovered && previous.IsDwellPending);
+                first.Origin = new(0, -240);
+                scroll.RaiseViewChanged();
+                Assert.False(previous.Hovered);
+                Assert.True(next.Hovered);
+                previous.OnPointerEntered(true);
+                Assert.False(previous.Hovered, "迟到的进入重新点亮了旧卡");
+                previous.OnPointerMoved(true, false);
+                Assert.False(previous.Hovered, "迟到的移动重新点亮了旧卡");
+                Assert.True(next.Hovered && !next.IsDwellPending && !previous.IsDwellPending);
+            }
+            finally
+            {
+                previous.Detach();
+                next.Detach();
+                DispatcherQueue.LastCreated = null;
+            }
+            Assert.Equal(0, scroll.Listeners);
+        });
+
+        Test("海报墙滚到新卡后补发离开，只有指针确实离开才收回遮罩", () =>
+        {
+            SetPointer(24, 36);
+            var scroll = new ScrollViewer();
+            var root = new Grid { TreeParent = scroll, XamlRoot = scroll.XamlRoot };
+            var card = new WinUiCoverHoverHost(root, true, scrollGate: new HoverScrollGate()).Session;
+            try
+            {
+                scroll.RaiseViewChanged();
+                card.OnPointerExited(false);
+                Assert.True(card.Hovered && !card.IsDwellPending, "静止鼠标下的遮罩误收回");
+                SetPointer(24, -10);
+                card.OnPointerExited(false);
+                Assert.False(card.Hovered);
+            }
+            finally { card.Detach(); }
+        });
+
         Test("容器从横向货架换到另一页，内外滚动监听随新祖先接回且不重复", () =>
         {
             var oldPage = new ScrollView();
@@ -49,6 +162,43 @@ internal static partial class Program
             Assert.Equal(4, calls);
             watch.Stop();
             Assert.Equal(0, oldPage.Listeners);
+        });
+
+        Test("指针沿页头移出可见视口时，离窗轮询无需滚动事件也能撤掉遮罩和静止计时", () =>
+        {
+            SetPointer(36, 48);
+            var page = new ScrollView();
+            var strip = new ScrollViewer { TreeParent = page };
+            var anchor = new Grid { TreeParent = strip, XamlRoot = page.XamlRoot };
+            var card = new WinUiCoverHoverHost(anchor, true, scrollGate: new HoverScrollGate()).Session;
+            try
+            {
+                card.OnPointerEntered(true);
+                var poll = (DispatcherQueueTimer)typeof(HoverWatch).GetField("_timer",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+                Assert.True(poll.IsRunning && card.Hovered && card.IsDwellPending);
+                page.Origin = new(0, 64);
+                Native.PointerAvailable = false;
+                poll.Fire();
+                Assert.True(card.Hovered);
+                Native.PointerAvailable = true;
+                poll.Fire();
+                Assert.False(card.Hovered || card.IsDwellPending, "裁切到页头下仍保留悬停");
+                SetPointer(36, 72);
+                card.OnPointerEntered(true);
+                poll.Fire();
+                Assert.True(card.Hovered && card.IsDwellPending);
+                strip.ActualWidth = 24;
+                poll.Fire();
+                Assert.False(card.Hovered || card.IsDwellPending);
+            }
+            finally
+            {
+                Native.PointerAvailable = true;
+                card.Detach();
+            }
+            Assert.Equal(0, strip.Listeners);
+            Assert.Equal(0, page.Listeners);
         });
 
         Test("卡片与指针相交但外层滚动视口已裁剪或离树时结束悬停，重挂后恢复命中", () =>
@@ -609,6 +759,100 @@ internal static partial class Program
             CompleteFreshDwell(host, session);
         });
 
+        Test("封面离开再移回后旧的关闭信号不能借用下一次宽限", () =>
+        {
+            SetPointer(20, 30);
+            var closed = new List<bool>();
+            var host = new WinUiCoverHoverHost(new Grid(), supportsPreview: true, canOpenPreview: () => true,
+                requestClosePreview: closed.Add, scrollGate: new HoverScrollGate());
+            var session = host.Session;
+            try
+            {
+                session.OnPointerEntered(true);
+                session.OnPreviewOpened();
+                session.OnPointerExited(false);
+                var previous = DispatcherQueue.LastCreated!;
+                var posted = previous.CaptureTick();
+                session.OnPreviewHoverChanged(true);
+                Assert.False(previous.IsRunning);
+                session.OnPreviewHoverChanged(false);
+                var next = DispatcherQueue.LastCreated!;
+                Assert.True(next.IsRunning && session.IsPreviewOpen);
+                posted();
+                Assert.True(next.IsRunning && session.IsPreviewOpen && closed.Count == 0, "旧回调收走了刚刚开始的宽限");
+                next.Fire();
+                Assert.True(!session.IsPreviewOpen && !closed.Single());
+            }
+            finally
+            {
+                session.Detach();
+                DispatcherQueue.LastCreated = null;
+            }
+        });
+
+        Test("封面预览外部关闭重开后丢弃此前已经投递的关闭信号", () =>
+        {
+            SetPointer(20, 30);
+            var closed = new List<bool>();
+            var host = new WinUiCoverHoverHost(new Grid(), supportsPreview: true, canOpenPreview: () => true,
+                requestClosePreview: closed.Add, scrollGate: new HoverScrollGate());
+            var session = host.Session;
+            try
+            {
+                session.OnPointerEntered(true);
+                session.OnPreviewOpened();
+                session.OnPointerExited(false);
+                var posted = DispatcherQueue.LastCreated!.CaptureTick();
+                session.OnPreviewClosedExternally();
+                session.OnPointerEntered(true);
+                session.OnPreviewOpened();
+                session.OnPointerExited(false);
+                var current = DispatcherQueue.LastCreated!;
+                Assert.True(current.IsRunning);
+                posted();
+                Assert.True(current.IsRunning && session.IsPreviewOpen && closed.Count == 0, "前一次的离开提前收起重开的预览");
+                current.Fire();
+                Assert.True(!session.IsPreviewOpen && !closed.Single());
+            }
+            finally
+            {
+                session.Detach();
+                DispatcherQueue.LastCreated = null;
+            }
+        });
+
+        Test("封面滚动后沿用同一坐标的旧停留投递不能重置下一次等待", () =>
+        {
+            SetPointer(20, 30);
+            var scroll = new ScrollViewer();
+            var grid = new Grid { TreeParent = scroll, XamlRoot = scroll.XamlRoot };
+            var opened = 0;
+            var host = new WinUiCoverHoverHost(grid, true, requestOpenPreview: () => opened++,
+                canOpenPreview: () => true, scrollGate: new HoverScrollGate());
+            var session = host.Session;
+            try
+            {
+                session.OnPointerEntered(true);
+                var previous = DispatcherQueue.LastCreated!;
+                var posted = previous.CaptureTick();
+                scroll.RaiseViewChanged();
+                Assert.False(previous.IsRunning || session.IsDwellPending);
+                SetPointer(21, 30);
+                session.OnPointerMoved(true, false);
+                var next = DispatcherQueue.LastCreated!;
+                var starts = next.Starts;
+                Assert.True(session.IsDwellPending && next.IsRunning);
+                posted();
+                Assert.True(session.IsDwellPending && next.IsRunning && starts == next.Starts && opened == 0,
+                    "之前排队的停留事件重新排了新卡的计时");
+            }
+            finally
+            {
+                session.Detach();
+                DispatcherQueue.LastCreated = null;
+            }
+        });
+
         Test("封面生产宿主：静止与宽限各自复用单次计时器，回调只作用于当前会话", () =>
         {
             Native.PointerAvailable = true;
@@ -622,9 +866,17 @@ internal static partial class Program
                 session.OnPointerEntered(true);
                 var dwell = DispatcherQueue.LastCreated!;
                 Assert.True(dwell.IsRunning && !dwell.IsRepeating && session.IsDwellPending);
+                for (var i = 0; i < 120; i++)
+                {
+                    SetPointer(20 + i % 10, 30);
+                    session.OnPointerMoved(true, false);
+                }
+                Assert.Equal(1, dwell.Starts);
+                Assert.Equal(1, dwell.Handlers);
                 Native.PointerAvailable = false;
                 dwell.Fire();
                 Assert.False(dwell.IsRunning || session.IsDwellPending);
+                Assert.Equal(0, dwell.Handlers);
                 Native.PointerAvailable = true;
                 session.OnPointerMoved(true, false);
                 Assert.True(dwell.IsRunning && dwell.Starts == 2);
@@ -635,10 +887,13 @@ internal static partial class Program
                 Assert.Equal(TimeSpan.FromMilliseconds(180), grace.Interval);
                 session.OnPreviewHoverChanged(true);
                 Assert.False(grace.IsRunning);
+                Assert.Equal(0, grace.Handlers);
                 session.OnPreviewHoverChanged(false);
                 Assert.True(grace.IsRunning && grace.Starts == 2);
+                Assert.Equal(1, grace.Handlers);
                 grace.Fire();
                 Assert.False(grace.IsRunning || session.IsPreviewOpen || closed.Single());
+                Assert.Equal(0, grace.Handlers);
             }
             finally
             {

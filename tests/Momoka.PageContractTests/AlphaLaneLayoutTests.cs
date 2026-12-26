@@ -23,6 +23,40 @@ internal static class AlphaLaneLayoutTests
 
     internal static void Register()
     {
+        Test("首字改选与重建只保留当前文字反馈，不接管模板变换或改动整条样式", () =>
+        {
+            var code = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            Assert.DoesNotContain("label.RenderTransform =", code);
+            var select = code.Split("public void SetCurrent(string? letter)")[1].Split("private void OnSizeChanged")[0];
+            Assert.DoesNotContain("ApplyButtonStyles();", select);
+            Assert.Contains("StopPulse();", select);
+            Assert.Contains("GlyphPulse.Play(label)", select);
+            Assert.Contains("GlyphPulse.Stop(", code);
+            Assert.True(code.IndexOf("StopPulse();", StringComparison.Ordinal) < code.IndexOf("Letters.Children.Clear();", StringComparison.Ordinal));
+            var check = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryBrowse.cs");
+            Assert.Contains("library-alpha-peak-screen.png", check);
+            Assert.Contains("GlyphPulse.CurrentBoard(", check);
+            Assert.Contains("ReferenceEquals(", check);
+        });
+        Test("首字栏高度变化只增删尾部，真实缩窗探针检查焦点、停靠与选中恢复", () =>
+        {
+            var code = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            var resize = code.Split("private void UpdateState()")[1].Split("private void OnLetterKeyDown")[0];
+            Assert.DoesNotContain("Build();", resize);
+            Assert.DoesNotContain("_currentLetter = null", resize);
+            Assert.Contains("Letters.Children.RemoveAt(", resize);
+            Assert.Contains("FocusState.Unfocused", resize);
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryBrowse.cs");
+            Assert.Contains("library-alpha-trim-screen.png", probe);
+            Assert.Contains("library-alpha-restored-screen.png", probe);
+            var firstFocus = probe.Split("var button = Letter(\"八\");")[1].Split("button.Focus(FocusState.Keyboard)")[0];
+            Assert.Contains("ClickLetter(\"八\");", firstFocus);
+            Assert.Contains("&& button.IsTabStop", firstFocus);
+            Assert.Contains("CheckAlphaFocus(4, button, button, \"八\")", probe);
+            Assert.Contains("CheckAlphaFocus(4, edge, edge, \"红\")", probe);
+            Assert.Contains("CheckAlphaFocus(alphaPrefixes.Length, sort, edge, \"红\")", probe);
+        });
+
         Test("集页同列扩窗时封面变宽，三列换四列后重新填满格子", () =>
         {
             var target = LibraryCardMetrics.Width(LibraryView.Poster, LibraryCardSize.Default, LibrarySection.Episodes);

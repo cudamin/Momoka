@@ -11,6 +11,7 @@
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\PlayerPoseDriver.cs" Link="Production\PlayerPoseDriver.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\FeedbackMotion.cs" Link="Production\FeedbackMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ViewDebounce.cs" Link="Production\ViewDebounce.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\SurfaceMotion.cs" Link="Production\SurfaceMotion.cs" />
@@ -20,6 +21,7 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\BannerPointerGlow.cs" Link="Production\BannerPointerGlow.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ShellPage.SidebarMotion.cs" Link="Production\ShellPage.SidebarMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\ProgressMotion.cs" Link="Production\ProgressMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ToastPresence.cs" Link="Production\ToastPresence.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\LyricMotion.cs" Link="Production\LyricMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerPresence.cs" Link="Production\StoreTrailerPresence.cs" />

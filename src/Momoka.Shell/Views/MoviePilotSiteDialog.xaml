@@ -46,7 +46,7 @@
                 <TextBlock x:Uid="MoviePilotSiteDialog_Localization3" Text="默认站点跟随 MoviePilot；点击卡片或全选可改为指定站点。确认后保存，取消不更改偏好。"
                     Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" />
             </StackPanel>
-            <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" IsIndeterminate="True" Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar x:Name="SiteNotice" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" IsClosable="True"
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
@@ -78,6 +78,7 @@
                 </ItemsRepeater>
             </ContentControl>
             <TextBlock x:Uid="MoviePilotSiteDialog_NoSearchSites" x:Name="NoSearchSites" Text="没有可供搜索的已启用站点。" Style="{StaticResource EgCaptionStyle}"
+                local:VisibilityReveal.IsEnabled="True"
                 TextWrapping="Wrap" Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>

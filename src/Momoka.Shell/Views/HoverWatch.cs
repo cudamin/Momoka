@@ -10,7 +10,8 @@ namespace Momoka.Shell.Views;
 /// </summary>
 /// <param name="target">控件内部的命中根节点，避免外层容器拉伸后把空白也算进去。</param>
 /// <param name="reveal">进入时显示，事件离开、轮询确认移出或容器回收时收起。</param>
-internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal)
+/// <param name="viewport">复用封面的滚动监听，排除压在固定页头或货架边缘下的部分。</param>
+internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal, PreviewScrollWatch? viewport = null)
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
     private static readonly List<HoverWatch> Watching = [];
@@ -87,7 +88,7 @@ internal sealed class HoverWatch(FrameworkElement target, Action<bool> reveal)
         if (MenuOpen(root)) return true;
 
         // 读不到几何或光标时按「还在」处理；只有确实量到且不在目标上才收起。
-        return !PhysicalCursorHit.TryRead(target, out var over, out _) || over;
+        return !PhysicalCursorHit.TryRead(target, out var over, out _, viewport) || over;
     }
 
     private static bool MenuOpen(XamlRoot root)

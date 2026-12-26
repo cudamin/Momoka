@@ -157,20 +157,31 @@ internal sealed partial class ShellNavigationProbe
             Require(page.SelectedCategory == "字幕" && page.ViewModel.Sections.Where(section => section.IsVisible)
                 .All(section => section.Category == "字幕"), "截图前实际分类与目标不同，不能把上一页截图当验收");
             var scroll = Descendants(page).OfType<ScrollViewer>().Single(view => view.Name == "SettingsScroll");
+            TextBlock? status = null;
             if (name.StartsWith("settings-translation-save-", StringComparison.Ordinal))
             {
                 var secret = TranslationRows().OfType<SettingSecretRow>().Single();
-                var status = Descendants(page).OfType<TextBlock>().Single(text => text.Text == secret.Status
+                status = Descendants(page).OfType<TextBlock>().Single(text => text.Text == secret.Status
                     && text.Visibility == Visibility.Visible && text.ActualHeight > 0);
-                status.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
-                await SettlePageAsync();
-                var bounds = status.TransformToVisual(scroll).TransformBounds(new Windows.Foundation.Rect(0, 0, status.ActualWidth, status.ActualHeight));
-                Require(bounds.Y >= 0 && bounds.Bottom <= scroll.ActualHeight && bounds.Height > 0,
-                    "密钥状态不在截图可视区域，不能把译文外观截图当失败反馈验收");
+                // 连续保存前后行高可能改变，沿当前可见坐标定位，等原生 ViewChanged 确认偏移再截图。
+                var rect = Bounds(status, scroll);
+                await ScrollProbeAsync(scroll, scroll.VerticalOffset + rect.Y + (rect.Height - scroll.ViewportHeight) / 2);
             }
-            else scroll.ChangeView(0, scroll.ScrollableHeight, null, disableAnimation: true);
-            await SettlePageAsync(); await SaveProbeScreenAsync(name + "-screen.png");
-            scroll.ChangeView(0, 0, null, disableAnimation: true);
+            else await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
+            await SettlePageAsync();
+            RequireStatusVisible();
+            await SaveProbeScreenAsync(name + "-screen.png");
+            RequireStatusVisible();
+            await ScrollProbeAsync(scroll, 0);
+
+            void RequireStatusVisible()
+            {
+                if (status is null) return;
+                var bounds = Bounds(status, scroll);
+                Require(status.IsLoaded && status.Visibility == Visibility.Visible && status.Text == TranslationRows().OfType<SettingSecretRow>().Single().Status
+                    && bounds.Y >= 0 && bounds.Bottom <= scroll.ViewportHeight && bounds.Height > 0,
+                    $"密钥状态不在截图可视区域：{name}，位置 {bounds}，视口 {scroll.ViewportHeight}，偏移 {scroll.VerticalOffset}");
+            }
         }
     }
 

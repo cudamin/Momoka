@@ -28,6 +28,47 @@ internal static class PlayerInteractionTests
 
     internal static void Register()
     {
+        TestHarness.Test("关动画时播放器三条边仍由 XAML 独占过渡，不能再向 WinUI 索取同一个 Visual", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var chrome = File.ReadAllText(Path.Combine(shell, "Views", "PlayerPage.Chrome.cs"));
+            var start = chrome.IndexOf("private void ApplyChromeDuration(", StringComparison.Ordinal);
+            var end = chrome.IndexOf("private void Render()", start, StringComparison.Ordinal);
+            var block = chrome[start..end];
+            Assert.DoesNotContain("GetElementVisual", block);
+            Assert.Contains("OpacityTransition.Duration = duration", block);
+            foreach (var name in new[] { "TitleStrip", "TransportRow", "Rail" })
+                Assert.Contains($"Apply({name});", block);
+            foreach (var name in new[] { "DanmakuSend", "Danmaku" })
+            {
+                var probe = File.ReadAllText(Path.Combine(shell, $"ShellNavigationProbe.{name}.cs"));
+                Assert.DoesNotContain("_danmakuPanel", probe);
+                Assert.Contains("_danmakuFlyout", probe);
+                Assert.Contains(".Content", probe);
+            }
+        });
+
+        TestHarness.Test("集成播放器：跳过提示入场沿用绑定，页面中断、等待、静态暂停反馈都按原语义收尾", () =>
+        {
+            var button = SkipButtonMarkup();
+            Assert.Equal("True", button.Attribute(XName.Get("VisibilityReveal.IsEnabled", "using:Momoka.Shell.Views"))?.Value);
+            Assert.Equal("-6", button.Attribute(XName.Get("VisibilityReveal.ContentOffset", "using:Momoka.Shell.Views"))?.Value);
+            Assert.True(button.Attribute("IsHitTestVisible") is null && button.Attribute("RenderTransform") is null);
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var page = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
+            var transition = File.ReadAllText(Path.Combine(views, "PlayerPage.Transition.cs"));
+            Assert.Contains("_playerPreferences.Start();", page);
+            Assert.Contains("_playerPreferences.Stop();", transition);
+            Assert.Contains("if (!ReferenceEquals(_browseWait, wait))", transition);
+            Assert.Contains("_poseDriver.Finish();", transition);
+            Assert.Contains("_poseDriver.Start(entering, from, landed, progress)", transition);
+            Assert.Contains("_poseDriver.Stop();", transition);
+            Assert.Contains("_playerPreferences.AnimationsEnabled && XamlRoot is not null", page);
+            Assert.Contains("if (_coverFade is not null", transition);
+            Assert.Contains("_pulse.SeekAlignedToLastTick(elapsed)", page);
+            Assert.Contains("_pulse.GetCurrentState() != ClockState.Active", page);
+        });
+
         TestHarness.Test("集成跳过按钮：与独占一样只有图标和标题的一行", () =>
         {
             var button = SkipButtonMarkup();

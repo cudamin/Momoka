@@ -138,7 +138,7 @@ public sealed partial class PlayerPage
     /// <para>
     /// 换片、卸载、收摊都会让这次退场的 <paramref name="generation"/> 过期：循环下一拍就停手，<c>finally</c>
     /// 里撤层。屏上不会留下一层按着旧画面不放的窗口 —— 它不属于任何一棵 XAML 树，没人替它收。
-    /// 「系统动画关掉时不做」那一问由调用方判（它同时决定要不要改铺，见 ②）。
+    /// 调用方决定是否改铺；等待与淡出中途关闭动画，下一拍也立即撤层。
     /// </para>
     /// </summary>
     private async Task FadeExitAsync(VideoFrameOverlay? overlay, NativeRect bounds, uint surround, int generation)
@@ -148,7 +148,8 @@ public sealed partial class PlayerPage
         {
             if (overlay is null) return;
             _exitFade = overlay;
-            bool Current() => generation == _presentationGeneration && Attached && _window is not null;
+            bool Current() => generation == _presentationGeneration && Attached && _window is not null
+                && HomeMotion.AnimationsEnabled;
 
             // ③ 等浏览页把自己的内容画出来再淡。背景图要一次网络往返，图没到就淡完，露出来的是那块发灰的
             //    空页面（2026-09-20 用户截图）。宽限到点照常淡出 —— 宁可露出那块灰，也不能卡在退场里出不来。

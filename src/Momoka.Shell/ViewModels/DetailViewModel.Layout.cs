@@ -410,17 +410,27 @@ public sealed partial class DetailViewModel : PageViewModel
         nameof(TailPanelPadding), nameof(OverviewPanelPadding))]
     public partial double TailIntrinsic { get; set; }
 
+    internal bool StoreHeaderStacked => StoreMode && DetailHero.StackStoreHeader(PageWidth, ColumnSpacing);
+
     /// <summary>
-    /// 带子里那一叠东西（剧照、片名、副标题、读数、那排键）和右上角那张艺术图里<em>最高</em>的那一个，
+    /// 极窄档封面与片名上下排列，其余宽度并排取高。
     /// 不算这一格自己的上下留白。带高（<see cref="HeroLayoutHeight"/>）和窄窗口那笔「还差多少」
     /// （<see cref="Squeeze"/>）都读它。
-    /// <para>
-    /// 艺术图和那一叠是**取大**而不是相加：它占的是右栏（<see cref="CornerVisibility"/>），谁高听谁的；
-    /// <see cref="CornerHeight"/> 在这里按 <see cref="CornerShown"/> 分一次档 —— 那一角收着的档（紧凑版式、
-    /// 没有图）不该把它的高算进带子。沉浸档 2026-11-08 起也摆这一角，于是这一句不再问「是不是卡面版式」。
-    /// </para>
     /// </summary>
-    public double HeroContent => Math.Max(StackRoom, StillHeight) + StoreDetailsRoom;
+    public double HeroContent => StoreDetailsRoom + (StoreHeaderStacked
+        ? StackRoom + (StillVisibility == Visibility.Visible ? StillHeight + DetailHero.StorePreviewGap : 0)
+        : Math.Max(StackRoom, StillHeight));
+
+    // 空框与成图占同一行。只有从未占位到可见、或取图失败收起时才要重算这一行。
+    partial void OnStillPendingChanged(bool value)
+    {
+        if (StoreHeaderStacked && StillImage is null) NotifyStoreRoom();
+    }
+
+    partial void OnStillImageChanged(ImageSource? oldValue, ImageSource? newValue)
+    {
+        if (StoreHeaderStacked && !StillPending && (oldValue is null || newValue is null)) NotifyStoreRoom();
+    }
 
     /// <summary>
     /// 带子里那一叠（剧照、片名、副标题、读数、那排键）连同上下留白实测要占多高。集页那一格的高就是它

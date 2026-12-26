@@ -483,13 +483,30 @@ internal sealed partial class ShellNavigationProbe
                     var fit = page.PickerFit();
                     var label = all ? "all" : "audio";
                     readings.Add($"{label} {width} DIP：{fit.Ok}；{fit.Detail}");
+                    await SaveProbeScreenAsync($"detail-pickers-{label}-{width}-screen.png");
                     Require(fit.Ok, fit.Detail);
                     Require(fit.Detail.Contains("音频", StringComparison.Ordinal)
                         && fit.Detail.Contains("媒体源", StringComparison.Ordinal) == all
                         && fit.Detail.Contains("字幕", StringComparison.Ordinal) == all, "读入隐藏行或漏掉可见行：" + fit.Detail);
                     if (!vm.IsCompact || !all)
-                        Require(fit.Detail.Contains($"摆成 {(all ? 3 : 1)} 行", StringComparison.Ordinal), "文件选项行数不符：" + fit.Detail);
-                    await SaveProbeScreenAsync($"detail-pickers-{label}-{width}-screen.png");
+                        Require(fit.Detail.Contains($"摆成 {(all ? 2 : 1)} 行", StringComparison.Ordinal), "文件选项行数不符：" + fit.Detail);
+                    if (all && !vm.IsCompact)
+                    {
+                        var audio = Get<EgPicker>(page, "ColumnAudioPicker");
+                        var subtitle = Get<EgPicker>(page, "ColumnSubtitlePicker");
+                        var row = Get<TrackRowPanel>(page, "StoreTrackRow");
+                        var left = Bounds(audio, row);
+                        var right = Bounds(subtitle, row);
+                        Require(left.Right < right.Left && left.Bottom <= row.ActualHeight + 1 && right.Bottom <= row.ActualHeight + 1,
+                            $"{width}：并排下拉相撞或文字超出行高，音频 {left}，字幕 {right}，行高 {row.ActualHeight}");
+                        foreach (var field in new[] { audio, subtitle })
+                        {
+                            var track = (TrackRow)field.SelectedItem;
+                            var text = Descendants(field).OfType<TextBlock>().FirstOrDefault(block => block.Text == track.ShortText);
+                            Require(text is { IsTextTrimmed: false, ActualHeight: > 0, ActualWidth: > 0 }
+                                && (width != 820 || text.ActualHeight > 32), $"{width}：并排轨道正文未完整换行 {field.Name}");
+                        }
+                    }
                     if (all && width is 760 or 1280)
                     {
                         var sourcePicker = Get<EgPicker>(page, vm.ColumnPickersVisibility == Visibility.Visible

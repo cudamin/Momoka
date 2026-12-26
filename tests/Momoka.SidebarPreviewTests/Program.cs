@@ -302,6 +302,82 @@ internal static partial class Program
 
     private static void RegisterPlaybackTests()
     {
+        TestAsync("图标栏停驻到面板后晚图到达，播放键中断折返，再移出须撤销图源和两条反馈", async () =>
+        {
+            using var fixture = new AnonymousFixture();
+            var shell = fixture.Shell;
+            var anchor = fixture.Anchors.Movies;
+            shell.At(anchor, 0);
+            shell.Enter(anchor);
+            shell.At(anchor, PosterHoverDwell.DelayMs);
+            shell.OpenTimer.Fire();
+            Assert.True(shell.Visible);
+            Native.PointerPosition = new NativePoint { X = 120, Y = 170 };
+            shell.Exit(anchor);
+            shell.EnterPanel();
+            Assert.False(shell.CloseTimer.IsRunning);
+            var open = OpenButtons(shell.LibraryPreviewCovers).First();
+            var content = (Grid)open.Content!;
+            var image = content.Children.OfType<Image>().Single();
+            var shade = content.Children.OfType<Border>().Single();
+            Assert.True(image.Source is null && image.WatchingArrival, "须在空图位上树时就登记，临到赋图再挂 Loaded 会错过本次到图");
+            var cover = (Grid)shell.LibraryPreviewCovers.Children.OfType<StackPanel>().First().Children.First();
+            var play = PlayButtons(shell.LibraryPreviewCovers).First();
+            await shell.LoadImage(image, content.Children.OfType<FontIcon>().Single(), (EmbyItem)open.Tag!,
+                fixture.Source, shell.CurrentLoad!, fixture.Images());
+            Assert.True(image.WatchedOnSet && image.WatchingArrival);
+            var running = FeedbackMotion.Running;
+            cover.Enter(PointerEvent());
+            Assert.True(play.IsHitTestVisible && !play.IsTabStop && !shade.IsHitTestVisible);
+            cover.Exit(PointerEvent(position: new(-3, 0)));
+            Assert.False(play.IsHitTestVisible);
+            cover.Enter(PointerEvent());
+            Assert.Equal(HoverMask.ShadeOpacity, shade.Opacity);
+            Assert.Equal(1d, play.Opacity);
+            Assert.Equal(running + 2, FeedbackMotion.Running);
+            Native.PointerPosition = new NativePoint { X = 1, Y = 1 };
+            shell.ExitPanel();
+            PreviewClock.Now += 160;
+            shell.CloseTimer.Fire();
+            Assert.False(shell.Visible);
+            Assert.True(!play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0);
+            Assert.False(HoverMask.TryGet(shade, out _));
+            Assert.True(!image.WatchingArrival && image.Source is null);
+            Assert.Equal(running, FeedbackMotion.Running);
+            Assert.Equal(0, shell.Played.Count);
+        });
+        TestAsync("侧栏播放键与遮罩只在鼠标越界时接续，卸载和旧入口不再接管命中", async () =>
+        {
+            using var fixture = new AnonymousFixture();
+            var shell = fixture.Shell;
+            await shell.Show(fixture.Anchors.Movies);
+            var cover = (Grid)shell.LibraryPreviewCovers.Children.OfType<StackPanel>().First().Children.First();
+            var shade = PreviewTree.Descendants(cover).OfType<Border>().Single();
+            var play = PlayButtons(shell.LibraryPreviewCovers).First();
+            var started = FeedbackMotion.Started;
+            var running = FeedbackMotion.Running;
+            cover.Enter(PointerEvent(PointerDeviceType.Touch));
+            Assert.Equal(started, FeedbackMotion.Started);
+            cover.Enter(PointerEvent());
+            cover.Enter(PointerEvent());
+            cover.Exit(PointerEvent(position: new(1, 1)));
+            Assert.Equal(started + 2, FeedbackMotion.Started);
+            Assert.True(play.IsHitTestVisible && !play.IsTabStop);
+            cover.Exit(PointerEvent(position: new(-1, 5)));
+            Assert.False(play.IsHitTestVisible);
+            cover.Enter(PointerEvent());
+            Assert.Equal(started + 6, FeedbackMotion.Started);
+            Assert.Equal(running + 2, FeedbackMotion.Running);
+            cover.RaiseUnloaded();
+            Assert.Equal(running, FeedbackMotion.Running);
+            Assert.True(play.Opacity == 0 && shade.Opacity == 0 && !play.IsHitTestVisible);
+            cover.Enter(PointerEvent());
+            shell.Hide();
+            cover.IsLoaded = true;
+            cover.Enter(PointerEvent());
+            Assert.Equal(started + 6, FeedbackMotion.Started);
+            Assert.False(play.IsHitTestVisible);
+        });
         foreach (var type in new[] { EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode, EmbyItemType.Video })
         {
             TestAsync("封面Click交给OpenItem且先收起，不直接播放/" + type, async () =>
@@ -437,6 +513,45 @@ internal static partial class Program
             Assert.Equal(f.Anchors.Series.Tag, s.DisplayedTag); Assert.Equal("匿名剧集库", s.LibraryPreviewTitle.Text);
             Assert.Equal(3, OpenButtons(s.LibraryPreviewCovers).Count());
             Assert.True(OpenButtons(s.LibraryPreviewCovers).All(button => ((EmbyItem)button.Tag!).Id != "movie-a"));
+        });
+        foreach (var subscription in new[] { false, true })
+            foreach (var entering in new[] { false, true })
+                TestAsync($"侧栏预览只淡入面板落定后到达的图片，换库即断开，订阅={subscription} 入场中={entering}", async () =>
+                {
+                    using var f = new AnonymousFixture(); var s = f.Shell;
+                    await s.Show(f.Anchors.Movies);
+                    s.Motion!.Entering = entering;
+                    var button = OpenButtons(s.LibraryPreviewCovers).First();
+                    var grid = (Grid)button.Content!;
+                    var picture = grid.Children.OfType<Image>().Single();
+                    var placeholder = grid.Children.OfType<FontIcon>().Single();
+                    Assert.True(picture.WatchingArrival && picture.Source is null);
+                    if (subscription) await s.LoadSubscription(picture, placeholder, Task.FromResult(new byte[] { 1 }));
+                    else await s.LoadImage(picture, placeholder, (EmbyItem)button.Tag!, f.Source, s.CurrentLoad!, f.Images());
+                    Assert.NotNull(picture.Source);
+                    Assert.Equal(!entering, picture.WatchedOnSet);
+                    Assert.Equal(Visibility.Visible, picture.Visibility);
+                    Assert.Equal(Visibility.Collapsed, placeholder.Visibility);
+                    s.Motion.Entering = false;
+                    await s.Show(f.Anchors.Series);
+                    Assert.False(picture.WatchingArrival);
+                    Assert.Null(picture.Source);
+                });
+        TestAsync("订阅预览关闭后返回的字节不进入解码，也不启动淡入", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            var picture = new Image();
+            var bytes = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var decoded = 0;
+            PosterLoader.Decode = (_, _) => { decoded++; return Task.FromResult<Bitmap?>(new()); };
+            var pending = s.LoadSubscription(picture, new FontIcon(), bytes.Task);
+            s.Hide();
+            bytes.SetResult([1]);
+            await pending;
+            Assert.Equal(0, decoded);
+            Assert.False(picture.WatchingArrival);
+            Assert.Null(picture.Source);
         });
         TestAsync("图片解码在飞时关闭取消且晚返不会填回已释放Image", async () =>
         {
@@ -694,6 +809,34 @@ internal static partial class Program
 
     private static void RegisterWiringTests()
     {
+        Test("图标栏实屏探针仅在允许鼠标的分区通过真实停驻、晚图、悬停和移出验收", () =>
+        {
+            Assert.Contains("SidebarPreviewPointerAsync, 45, section: ShellProbeSections.Library, requiresPointer: true)",
+                ReadSource("ShellNavigationProbe.cs"));
+            var source = ReadSource("ShellNavigationProbe.Sidebar.cs");
+            var pointer = Between(source, "    private async Task CheckSidebarPreviewPointerAsync(",
+                "    private async Task InspectSubscriptionPreviewAsync(");
+            Assert.Contains("new ShellProbePointer(", pointer);
+            Assert.Contains("pointer.TryMove(", pointer);
+            Assert.Contains("pointer.Pin(", pointer);
+            Assert.Contains("pointer.CheckPosition()", pointer);
+            Assert.Contains("VisualTreeHelper.FindElementsInHostCoordinates(", pointer);
+            Assert.Contains("await CheckDelayedArtworkAsync(", pointer);
+            Assert.Contains("HoldPreviewInput", pointer);
+            Assert.Contains("pointer.Owns(", pointer);
+            var delivery = ReadSource("ShellNavigationProbe.EpisodeSearch.cs");
+            Assert.Contains("verifyHost?.Invoke()", delivery);
+            Assert.Contains("await SaveArtworkFrameAsync(", delivery);
+            Assert.Contains("await FreezeAsync(entering: false)", pointer);
+            Assert.Contains("await CaptureAsync(\"reverse\")", pointer);
+            Assert.Contains("HomeMotion.ApplyPreference(false);", pointer);
+            Assert.Contains("!HoverMask.TryGet(shade, out _)", pointer);
+            Assert.Contains("sidebar-preview-pointer.json", pointer);
+            Assert.DoesNotContain("ShowLibraryPreviewAsync", pointer);
+            Assert.DoesNotContain("HideLibraryPreview", pointer);
+            Assert.DoesNotContain(".Click()", pointer);
+            Assert.DoesNotContain(".Invoke()", pointer);
+        });
         Test("侧栏库重建接线：已处理的Moved仍进入静止计时，每项都有独立状态", () =>
         {
             var preview = ReadSource("Views/ShellPage.LibraryPreview.cs");

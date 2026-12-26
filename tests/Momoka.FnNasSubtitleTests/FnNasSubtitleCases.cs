@@ -409,6 +409,72 @@ internal static class FnNasSubtitleCases
 
     private static void RegisterDialogs()
     {
+        Test("生产对话：首次读取、换版本与读取失败不冒充空字幕，确认空列表后再显示", () =>
+        {
+            using var f = new Fixture { ReadFailure = HttpStatusCode.ServiceUnavailable };
+            using var queue = new UiQueue();
+            queue.Run(async () =>
+            {
+                var first = new FnNasSubtitles(f.Scope, f.Item, f.Item.MediaSources[0], () => f.Permissions, () => true);
+                var dialog = new FnNasSubtitleDialog("双版本", [f.Service, first]);
+                Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                var shown = dialog.ShowAsync();
+                try
+                {
+                    await queue.IdleAsync();
+                    Assert.Contains("刷新字幕失败", dialog.Status.Text);
+                    Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                    f.ReadFailure = null;
+                    f.Change = "empty";
+                    dialog.FixtureRefresh();
+                    await queue.IdleAsync();
+                    Assert.Equal(0, dialog.FixtureTracks.Count);
+                    Assert.Equal(Visibility.Visible, dialog.NoTracks.Visibility);
+                    f.ReadFailure = HttpStatusCode.ServiceUnavailable;
+                    dialog.FixtureVersion(1);
+                    await queue.IdleAsync();
+                    Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                    f.ReadFailure = null;
+                    dialog.FixtureRefresh();
+                    await queue.IdleAsync();
+                    Assert.Equal(1, dialog.FixtureTracks.Count);
+                    Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                    Assert.Equal(0, f.Writes.Count);
+                }
+                finally { dialog.Hide(); await shown; }
+            });
+        });
+        foreach (var uncertain in new[] { false, true })
+            Test($"生产对话：从空列表上传后未能回读不再宣称没有字幕，写入未确认={uncertain}", () =>
+            {
+                using var f = new Fixture { Change = "empty" };
+                using var queue = new UiQueue();
+                queue.Run(async () =>
+                {
+                    var dialog = Dialog(f, (_, _) => Task.FromResult<FnNasSubtitleUpload?>(new("a.srt", [1])));
+                    var shown = dialog.ShowAsync();
+                    try
+                    {
+                        await queue.IdleAsync();
+                        Assert.Equal(Visibility.Visible, dialog.NoTracks.Visibility);
+                        if (uncertain) f.WriteFailure = "http503";
+                        else f.AfterWriteReturn = () => f.ReadFailure = HttpStatusCode.ServiceUnavailable;
+                        dialog.FixtureUpload();
+                        await queue.IdleAsync();
+                        Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                        Assert.True(dialog.NeedsRefresh);
+                        Assert.Equal(!uncertain, dialog.Touched);
+                        f.ReadFailure = null;
+                        f.Change = null;
+                        dialog.FixtureRefresh();
+                        await queue.IdleAsync();
+                        Assert.Equal(1, dialog.FixtureTracks.Count);
+                        Assert.Equal(Visibility.Collapsed, dialog.NoTracks.Visibility);
+                        Assert.Equal(1, f.Writes.Count);
+                    }
+                    finally { dialog.Hide(); await shown; }
+                });
+            });
         Test("生产对话：权限收起与同页恢复保持选择和绑定集合", () =>
         {
             using var f = new Fixture();
@@ -660,6 +726,7 @@ internal static class FnNasSubtitleCases
             if (Change == "duplicate") files.Add(files[1]!.DeepClone());
             var subtitles = new JsonArray(new JsonObject { ["guid"] = "sidecar-a", ["media_guid"] = "file-a", ["is_external"] = 1, ["index"] = 1, ["format"] = "srt", ["filename"] = "a.srt" },
                 new JsonObject { ["guid"] = "sidecar-b", ["media_guid"] = "file-b", ["is_external"] = 1, ["format"] = "srt", ["filename"] = Change == "subtitle" ? "changed.srt" : "b.srt", ["language"] = "chi" });
+            if (Change == "empty") subtitles.RemoveAt(1);
             if (Change == "same-label") subtitles.Add(new JsonObject { ["guid"] = "duplicate-name-b", ["media_guid"] = "file-b", ["is_external"] = 1, ["format"] = "srt", ["filename"] = "b.srt" });
             if (Change == "extra-and-url")
             {

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
+using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Windows.Foundation;
@@ -419,7 +420,23 @@ internal sealed partial class ShellNavigationProbe
         {
             _window.TopMost = true;
             await Task.Delay(300);
-            var screen = CompositionPlaybackProbe.CaptureResizeFrame(_window.Handle, System.Diagnostics.Stopwatch.GetTimestamp());
+            RequireIslandMatchesClient();
+            var handle = _window.Handle;
+            var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle),
+                Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+            var origin = new NativePoint();
+            Require(Native.ClientToScreen(handle, ref origin) && Native.GetClientRect(handle, out _), "商店取样无法确定客户区");
+            var size = _window.ClientSize;
+            var area = display.OuterBounds;
+            var center = new NativePoint { X = origin.X + size.Width / 2, Y = origin.Y + size.Height / 2 };
+            var owner = Native.GetAncestor(Native.WindowFromPoint(center), Native.GaRoot);
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "store-detail-screen.txt"),
+                $"{width}: primary={display.IsPrimary}, display={area.X},{area.Y}/{area.Width}x{area.Height}, "
+                + $"client={origin.X},{origin.Y}/{size.Width}x{size.Height}, window={handle}, center={owner}, foreground={Native.GetForegroundWindow()}\n");
+            Require((_options.Screen != -2 || display.IsPrimary) && owner == handle && origin.X >= area.X && origin.Y >= area.Y
+                && origin.X + size.Width <= area.X + area.Width && origin.Y + size.Height <= area.Y + area.Height,
+                "商店首字取样区域被遮挡或超出目标屏幕");
+            var screen = CompositionPlaybackProbe.CaptureResizeFrame(handle, System.Diagnostics.Stopwatch.GetTimestamp());
             await screen.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"store-detail-backdrop-{width}-screen.png"));
             Require(screen.Stable, "商店首字取样过程中客户区发生变化");
             return screen;

@@ -18,6 +18,7 @@ using Momoka.Services;
 using Momoka.Shell.Interop;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
+using Windows.Foundation;
 using Windows.Storage.Streams;
 using Momoka.Shell.Presentation;
 
@@ -815,30 +816,41 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private async Task SidebarLibraryPreviewAsync()
+    private async Task SidebarLibraryPreviewAsync() => await RunSidebarPreviewAsync(hover: false);
+    private Task SidebarPreviewPointerAsync() => RunSidebarPreviewAsync(hover: true);
+
+    private async Task RunSidebarPreviewAsync(bool hover)
     {
         var motion = HomeMotion.PreferenceEnabled;
         using var fixture = CreateFixture(new SubscriptionProbeServer { Poster = await FixtureImageAsync(400, 600) });
         fixture.Settings.Ui.AnimationsEnabled = false;
         fixture.Settings.Ui.SidebarExpanded = false;
         var picture = await FixtureImageAsync(400, 600);
+        var release = Pending<bool>();
+        var armed = false;
+        async Task<HttpResponseMessage> PictureAsync(string path, CancellationToken token)
+        {
+            if (path.Contains("/rail-late-0/", StringComparison.Ordinal)) await release.Task.WaitAsync(token);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) };
+        }
         var movies = Enumerable.Range(0, 3)
             .Select(index => ProbeMovie("preview-movie-" + index, "预览影片 " + (index + 1), "poster")).ToArray();
-        fixture.Transport.Reply = (request, _) =>
+        var late = Enumerable.Range(0, 3).Select(i => ProbeMovie("rail-late-" + i, "匿名影片 " + (i + 1), "rail")).ToArray();
+        fixture.Transport.Reply = (request, token) =>
         {
             var path = request.RequestUri!.AbsolutePath;
             Require(request.Method == HttpMethod.Get, "预览探针拒绝服务器写入");
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
+            if (path.Contains("/Images/", StringComparison.Ordinal)) return PictureAsync(path, token);
+            var items = Volatile.Read(ref armed) ? late : movies;
             if (path.EndsWith("/Views", StringComparison.Ordinal))
                 return Task.FromResult(Json(new
                 {
                     Items = PreviewLibraries(),
                     TotalRecordCount = 14
                 }));
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(movies));
+            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
             if (path.EndsWith("/Items", StringComparison.Ordinal) || path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = movies, TotalRecordCount = movies.Length }));
+                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
             return Task.FromResult(FakeTransport.Standard(request));
         };
         await fixture.SelectAsync();
@@ -867,9 +879,17 @@ internal sealed partial class ShellNavigationProbe
                 }
                 await Task.Delay(250);
                 await LayoutAsync(shell);
-                var tag = (string)navView.MenuItems.OfType<NavigationViewItem>()
+                var anchor = navView.MenuItems.OfType<NavigationViewItem>()
                     .Last(item => item.Visibility == Visibility.Visible && item.Tag is string key
-                        && shell.LibraryViews.Any(view => HomeLayout.LibraryKey(view) == key)).Tag!;
+                        && shell.LibraryViews.Any(view => HomeLayout.LibraryKey(view) == key
+                            && (!hover || view.CollectionType == "movies")));
+                if (hover)
+                {
+                    Volatile.Write(ref armed, true);
+                    await CheckSidebarPreviewPointerAsync(shell, anchor, release);
+                    break;
+                }
+                var tag = (string)anchor.Tag!;
                 await InspectLibraryPreviewAsync(shell, fixture, tag, width);
                 await InspectSubscriptionPreviewAsync(shell, width);
             }
@@ -878,6 +898,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
+            release.TrySetResult(true);
             Call(shell, "HideLibraryPreview");
             Call(shell, "StopMoviePilotMonitoring");
             Call(shell, "ReleaseContent");
@@ -888,6 +909,185 @@ internal sealed partial class ShellNavigationProbe
             _window.SetTitleBarHoles();
             HomeMotion.ApplyPreference(motion);
             ResizeInspect(1420, 980);
+        }
+    }
+
+    // 由真实停驻计时器展开。用没有跳转入口的媒体库标题取得前台，封面和播放键全程只悬停。
+    private async Task CheckSidebarPreviewPointerAsync(ShellPage shell, NavigationViewItem anchor, TaskCompletionSource<bool> release)
+    {
+        var window = _window!;
+        var top = window.TopMost;
+        var pointer = new ShellProbePointer(window.Handle);
+        var panel = Get<Border>(shell, "LibraryPreviewPanel");
+        var title = Get<TextBlock>(shell, "LibraryPreviewTitle");
+        var cells = Get<Grid>(shell, "LibraryPreviewCovers");
+        var samples = new List<object>();
+        var scale = _root.XamlRoot.RasterizationScale;
+        var moves = 0;
+        Point delivered = default;
+        PointerEventHandler moved = (_, args) => { delivered = args.GetCurrentPoint(_root).Position; moves++; };
+        _root.AddHandler(UIElement.PointerMovedEvent, moved, true);
+        try
+        {
+            var away = Descendants(shell).OfType<ShelfHead>().Where(head => !head.Offer)
+                .Select(head => Get<TextBlock>(head, "TitleText"))
+                .First(label => label.IsLoaded && label.ActualWidth > 0 && Hit(label, Center(label)));
+            window.TopMost = true;
+            await FocusPointerWindowAsync(pointer, away);
+            await MoveAsync(away, "首页媒体库标题");
+            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+            HomeMotion.ApplyPreference(true);
+            var animated = HomeMotion.AnimationsEnabled;
+            var start = Environment.TickCount64;
+            var rail = Bounds(Get<Grid>(shell, "SidebarHost"), _root);
+            await MoveAsync(anchor, "图标栏媒体库", new Point(rail.Left + rail.Width / 2, Center(anchor).Y));
+            await UntilAsync(() => panel.Visibility == Visibility.Visible);
+            var dwell = Environment.TickCount64 - start;
+            Require(dwell >= PosterHoverDwell.DelayMs && pointer.CheckPosition() && title.Text == anchor.Content as string,
+                $"图标栏未按真实停驻展开对应库，耗时 {dwell} ms");
+            var surface = Get<SurfaceMotion>(shell, "_previewMotion");
+            await UntilAsync(() => !surface.IsAnimating && cells.Children.Count == 3 && title.ActualWidth > 0);
+            await MoveAsync(title, "预览标题");
+            var open = Descendants(cells).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "SidebarLibraryPreviewOpen_0");
+            var cover = (Grid)VisualTreeHelper.GetParent(open);
+            var play = cover.Children.OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == "SidebarLibraryPreviewPlay_0");
+            var content = (Grid)open.Content;
+            var image = content.Children.OfType<Image>().Single();
+            var shade = content.Children.OfType<Border>().Single();
+            Require(open.Tag is EmbyItem { Id: "rail-late-0" } && ReferenceEquals(play.Tag, open.Tag),
+                "实际停驻没有打开预留晚图的可播放封面");
+            Require(HoverMask.TryGet(shade, out var attached), "预览封面未绑定遮罩");
+            var mask = attached!;
+            var bounds = Bounds(cover, _root);
+            var inside = new Point(bounds.Left + 12, bounds.Top + 16);
+            var atTitle = delivered;
+            void HoldPreviewInput()
+            {
+                Require(pointer.CheckPosition() && pointer.Owns(ProbeScreenPoint(atTitle)),
+                    $"预览取帧期间光标或前台已易主，收到 {moves} 次移动");
+                Require(panel.Visibility == Visibility.Visible && panel.IsHitTestVisible && surface.IsShown
+                    && Hit(title, atTitle) && image.IsLoaded && ReferenceEquals(open.Tag, play.Tag),
+                    "指针仍停在标题时预览提前退出、改位或被回收");
+            }
+            await CheckDelayedArtworkAsync(image, () => release.TrySetResult(true), panel, "sidebar-preview", HoldPreviewInput);
+            Require(!mask.Hovered && !play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0,
+                "晚图到达时无故露出播放键");
+            await CaptureAsync("before");
+            await MoveAsync(open, "封面", inside);
+            await UntilAsync(Held);
+            await CaptureAsync("held");
+            await MoveAsync(play, "播放键");
+            Require(Held() && Hit(play, Center(play)), "进入播放键造成遮罩退出或播放键不可命中");
+            await MoveAsync(title, "离开封面");
+            await UntilAsync(Clear);
+            if (animated)
+            {
+                // 第二次进入只停住生产时钟，不伪造事件。移出时从可见中间帧反向，随后关闭动画验证即时落定。
+                async Task<(Storyboard Shade, Storyboard Play)> FreezeAsync(bool entering)
+                {
+                    var held = Pending<(Storyboard Shade, Storyboard Play)>();
+                    void Freeze(object? sender, object args)
+                    {
+                        if (held.Task.IsCompleted || mask.Hovered != entering
+                            || ShadeBoard() is not { } a || PlayBoard() is not { } b) return;
+                        a.Pause();
+                        b.Pause();
+                        held.TrySetResult((a, b));
+                    }
+                    cover.PointerEntered += Freeze;
+                    cover.PointerExited += Freeze;
+                    CompositionTarget.Rendering += Freeze;
+                    try
+                    {
+                        if (entering) await MoveAsync(open, "中断前进入封面", inside);
+                        else await MoveAsync(title, "途中移出");
+                        return await held.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                    }
+                    finally
+                    {
+                        cover.PointerEntered -= Freeze;
+                        cover.PointerExited -= Freeze;
+                        CompositionTarget.Rendering -= Freeze;
+                    }
+                }
+                var boards = await FreezeAsync(entering: true);
+                foreach (var ms in new[] { 0, 44 })
+                {
+                    boards.Shade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                    boards.Play.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                    await WaitForDiagnosticsFrameAsync();
+                    await WaitForDiagnosticsFrameAsync();
+                    Require(play.IsHitTestVisible && (ms == 0 ? shade.Opacity < .01 && play.Opacity < .01
+                        : shade.Opacity is > .01 and < HoverMask.ShadeOpacity && play.Opacity is > .01 and < .99),
+                        $"播放键和暗罩在 {ms} ms 未同步");
+                    await CaptureAsync(ms == 0 ? "start" : "middle");
+                }
+                var opacity = (Shade: shade.Opacity, Play: play.Opacity);
+                var reverse = await FreezeAsync(entering: false);
+                Require(!ReferenceEquals(boards.Shade, reverse.Shade) && !ReferenceEquals(boards.Play, reverse.Play)
+                    && !play.IsHitTestVisible, "移出时没有撤销原时钟或播放键仍接收点击");
+                reverse.Shade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(28));
+                reverse.Play.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(28));
+                await WaitForDiagnosticsFrameAsync();
+                await WaitForDiagnosticsFrameAsync();
+                Require(shade.Opacity > 0 && shade.Opacity < opacity.Shade && play.Opacity > 0 && play.Opacity < opacity.Play,
+                    "遮罩和播放键未从进入中间帧同步淡出");
+                await CaptureAsync("reverse");
+            }
+            HomeMotion.ApplyPreference(false);
+            Require(Clear(), "关动画未立即撤销遮罩和播放键");
+            await MoveAsync(open, "关动画进入", inside);
+            Require(Held(), "关动画后播放键或暗罩没有随真实进入立即显示");
+            await CaptureAsync("disabled");
+            await MoveAsync(away, "离开预览");
+            Require(Clear(), "关动画后移出未即时撤销播放键");
+            await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+            Require(cells.Children.Count == 0 && !HoverMask.TryGet(shade, out _) && image.Source is null
+                && !ArtworkArrival.GetIsEnabled(image) && ArtworkArrival.CurrentBoard(image) is null && Clear(),
+                "预览离开后残留图片、命中或悬停时钟");
+            await WritePerformanceEvidenceAsync("sidebar-preview-pointer.json", new { animated, dwell, moves, samples, cleared = true });
+
+            Storyboard? ShadeBoard() => Get<FeedbackMotion?>(mask, "_motion")?.Current;
+            Storyboard? PlayBoard() => Get<FeedbackMotion?>(mask, "_playMotion")?.Current;
+            bool Clear() => !mask.Hovered && !play.IsHitTestVisible && play.Opacity == 0 && shade.Opacity == 0
+                && ShadeBoard() is null && PlayBoard() is null;
+            bool Held() => mask.Hovered && play.IsHitTestVisible && play.Opacity == 1 && Math.Abs(shade.Opacity - HoverMask.ShadeOpacity) < .001
+                && ShadeBoard() is null && PlayBoard() is null;
+            async Task CaptureAsync(string phase)
+            {
+                Require(pointer.CheckPosition() && panel.IsHitTestVisible && Bounds(cover, _root) == bounds
+                    && !play.IsTabStop && !shade.IsHitTestVisible, "悬停改变了封面位置、大小或焦点规则");
+                samples.Add(new { phase, shade = shade.Opacity, play = play.Opacity, play.IsHitTestVisible, mask.Hovered, bounds.Width, bounds.Height });
+                await SaveProbeScreenAsync($"sidebar-preview-hover-{phase}-screen.png");
+                Require(pointer.CheckPosition() && Bounds(cover, _root) == bounds, "预览截图期间光标被接管或布局发生变化");
+            }
+        }
+        catch (Exception error)
+        {
+            await WritePerformanceEvidenceAsync("sidebar-preview-pointer-failure.json", new { moves, samples, error = error.ToString() });
+            throw;
+        }
+        finally
+        {
+            _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
+            HomeMotion.ApplyPreference(false);
+            try { pointer.Dispose(); }
+            finally { window.TopMost = top; }
+        }
+
+        Point Center(FrameworkElement element) => element.TransformToVisual(_root)
+            .TransformPoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        bool Hit(FrameworkElement element, Point local) => VisualTreeHelper.FindElementsInHostCoordinates(local, _root).Contains(element);
+        async Task MoveAsync(FrameworkElement element, string step, Point? at = null)
+        {
+            var local = at ?? Center(element);
+            if (ShellProbePointer.At(ProbeScreenPoint(local))) local = new Point(local.X + 4, local.Y);
+            var target = ProbeScreenPoint(local);
+            var count = moves;
+            Require(Hit(element, local) && pointer.TryMove(target), $"{step}未命中、被遮挡或光标已被接管");
+            await UntilAsync(() => moves > count && Math.Abs(delivered.X - local.X) * scale <= 1 && Math.Abs(delivered.Y - local.Y) * scale <= 1);
+            Require(pointer.Pin(target, out var actual) && Hit(element, delivered), $"{step}真实落点与指针回执不一致");
+            samples.Add(new { step, moves, actual.X, actual.Y, xamlX = delivered.X, xamlY = delivered.Y });
         }
     }
 

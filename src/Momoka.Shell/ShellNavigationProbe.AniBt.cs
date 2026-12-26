@@ -401,14 +401,7 @@ internal sealed partial class ShellNavigationProbe
             var poster = new BitmapImage();
             await poster.SetSourceAsync(imageStream);
             Field(firstAnime, "_artwork", poster);
-            panel.ViewModel.SelectedFormat = "剧场版";
-            Require(panel.ViewModel.VisibleResults.Count == 1 && panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE",
-                "番剧格式筛选没有更新海报网格");
-            panel.ViewModel.SelectedYear = "2026";
-            Require(panel.ViewModel.VisibleResults.Count == 0 && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible,
-                "组合筛选的无结果提示没有显示");
-            panel.ViewModel.SelectedFormat = "全部格式";
-            panel.ViewModel.SelectedYear = "全部年份";
+            await CheckAnimeFiltersAsync(panel);
             Require(panel.ViewModel.VisibleResults.Count == 2 && panel.ViewModel.VisibleResults.SequenceEqual(results)
                 && firstAnime.Description.Contains("7.5", StringComparison.Ordinal),
                 "清除筛选没有恢复海报或评分没有转为十分制");
@@ -727,6 +720,60 @@ internal sealed partial class ShellNavigationProbe
             RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
             _window?.Activate();
+        }
+
+        async Task CheckAnimeFiltersAsync(AniBtSearchPanel panel)
+        {
+            var format = Get<EgPicker>(panel, "AnimeFormatFilter");
+            var year = Get<EgPicker>(panel, "AnimeYearFilter");
+            var empty = Get<TextBlock>(panel, "NoFilteredResults");
+            var original = HomeMotion.PreferenceEnabled;
+            try
+            {
+                await PickFilterAsync(format, "剧场版");
+                await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 1);
+                Require(panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE", "番剧格式筛选没有更新海报网格");
+                foreach (var enabled in new[] { true, false })
+                {
+                    HomeMotion.ApplyPreference(enabled);
+                    await PickFilterAsync(year, "2026");
+                    await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 0 && empty.Visibility == Visibility.Visible);
+                    if (HomeMotion.AnimationsEnabled)
+                        await SampleLibraryMotionAsync("番剧组合筛选空态", empty, () => empty.Opacity);
+                    else Require(VisibilityReveal.CurrentBoard(empty) is null, "关动画后番剧空态仍在动");
+                    await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
+                    Require(empty.Opacity == 1 && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible
+                        && year.FocusState != FocusState.Unfocused, "番剧筛选空态没有落定或抢走筛选焦点");
+                    if (enabled) await SaveProbeScreenAsync("anibt-filter-empty-screen.png");
+                    await PickFilterAsync(year, "全部年份");
+                    await UntilAsync(() => empty.Visibility == Visibility.Collapsed && panel.ViewModel.VisibleResults.Count == 1);
+                }
+                await PickFilterAsync(format, "全部格式");
+                await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
+                await LayoutAsync(panel);
+                await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
+            }
+            finally { HomeMotion.ApplyPreference(original); }
+        }
+
+        static async Task PickFilterAsync(EgPicker picker, string option)
+        {
+            Require(picker.IsEnabled && picker.ActualWidth > 0 && picker.Focus(FocusState.Keyboard), "筛选器不可用：" + option);
+            var peer = FrameworkElementAutomationPeer.CreatePeerForElement(picker);
+            var dropdown = peer?.GetPattern(PatternInterface.ExpandCollapse) as IExpandCollapseProvider
+                ?? throw new InvalidOperationException("筛选器没有展开入口：" + option);
+            dropdown.Expand();
+            try
+            {
+                await UntilAsync(() => picker.PopupPart?.IsOpen == true && picker.ContainerFromItem(option) is ComboBoxItem { IsLoaded: true });
+                var item = peer!.GetChildren()?.SingleOrDefault(child => child.GetName() == option)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement((ComboBoxItem)picker.ContainerFromItem(option));
+                var select = item?.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider
+                    ?? throw new InvalidOperationException("没有筛选选项：" + option);
+                select.Select();
+                await UntilAsync(() => Equals(picker.SelectedItem, option));
+            }
+            finally { if (picker.IsDropDownOpen) dropdown.Collapse(); }
         }
 
         static void CheckReleaseTabs(AniBtResourceBrowser resourceBrowser, int selectedIndex)

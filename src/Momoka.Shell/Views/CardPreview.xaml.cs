@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Numerics;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Dispatching;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -31,10 +30,12 @@ public sealed partial class CardPreview : UserControl
     /// 弹簧静定之后把面板落定的那一拍。弹簧自己在合成线程上收敛，没有可靠的「完成」回调整到 UI 线程，
     /// 所以时长仍由调用方给的毫秒数决定 —— 与原来那段 keyframe 一样，只是曲线换成了弹簧。
     /// </summary>
-    private DispatcherQueueTimer? _completion;
+    private ViewDebounce? _completion;
+    private readonly MotionPreferenceWatch _preferences;
 
     private RectangleClip? _clip;
     private InsetClip? _hitClip;
+    private InsetClip? _contentClip;
     private Action? _exitCompleted;
     private BitmapImage? _pendingArtwork;
     private Storyboard? _artworkFade;
@@ -47,8 +48,6 @@ public sealed partial class CardPreview : UserControl
     private bool _album;
     private bool _running;
     private bool _shown;
-    private int _generation;
-    private bool _watchingMotion;
     private readonly AnimatedPoster _previewAnimation;
 
     /// <summary>
@@ -65,28 +64,31 @@ public sealed partial class CardPreview : UserControl
     public CardPreview()
     {
         InitializeComponent();
+        _preferences = new(this, OnMotionPreferenceChanged);
         _previewAnimation = new AnimatedPoster(PreviewImage, preview: true);
         _ = new AnimatedPoster(LogoImage, preview: true);
+        // 只跟随图源交接，不在 APNG 写入每帧像素时重建表达式。
+        PreviewImage.RegisterPropertyChangedCallback(Image.SourceProperty, OnPictureChanged);
+        TransitionImage.RegisterPropertyChangedCallback(Image.SourceProperty, OnPictureChanged);
         Panel.Visibility = Visibility.Collapsed;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs args)
+        => WatchPreferences();
+
+    private void WatchPreferences()
     {
-        if (_watchingMotion) return;
-        _watchingMotion = true;
-        HomeMotion.PreferenceChanged += OnMotionPreferenceChanged;
+        _preferences.Start();
+        ShellPrefs.TrailerChanged -= OnTrailerPreferenceChanged;
         ShellPrefs.TrailerChanged += OnTrailerPreferenceChanged;
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         // Popup 快速关闭后重开也会迟到投递 Unloaded；仍在活动树上的新预览不能被旧事件清空。
-        if (XamlRoot is not null) return;
-        if (_watchingMotion) HomeMotion.PreferenceChanged -= OnMotionPreferenceChanged;
-        ShellPrefs.TrailerChanged -= OnTrailerPreferenceChanged;
-        _watchingMotion = false;
+        if (XamlRoot is not null && (IsLoaded || _shown)) return;
         Reset();
     }
 
@@ -109,7 +111,8 @@ public sealed partial class CardPreview : UserControl
     private void ApplyMediaHeight()
     {
         var inner = Math.Max(0, Width - (PanelPadding * 2));
-        Media.MinHeight = _album
+        // 空资料时面板下限来自原卡，星号行多出的高度留给间距，不把宽图或专辑撑高。
+        Media.Height = _album
             ? CardPreviewPlacement.SquareMediaHeight(inner)
             : CardPreviewPlacement.MediaHeight(inner);
     }
@@ -253,7 +256,7 @@ public sealed partial class CardPreview : UserControl
         if (artwork is null || !_shown || UsesLibraryPresentation) return;
         if (_running || _artworkFade is not null) { _pendingArtwork = artwork; return; }
         if (ReferenceEquals(_previewAnimation.OriginalSource, artwork)) return;
-        if (!HomeMotion.AnimationsEnabled || PreviewImage.Source is null)
+        if (!_preferences.AnimationsEnabled || PreviewImage.Source is null)
         {
             PreviewImage.Source = artwork;
             return;
@@ -402,7 +405,7 @@ public sealed partial class CardPreview : UserControl
     private void RevealTrailer()
     {
         TrailerHost.Visibility = Visibility.Visible;
-        if (!HomeMotion.AnimationsEnabled)
+        if (!_preferences.AnimationsEnabled)
         {
             TrailerHost.Opacity = 1;
             return;
@@ -483,7 +486,17 @@ public sealed partial class CardPreview : UserControl
         Arrange(new Rect(0, 0, Width, height));
         UpdateLayout();
         var compositor = ElementCompositionPreview.GetElementVisual(Panel).Compositor;
-        _state ??= compositor.CreatePropertySet();
+        if (_state is null)
+        {
+            _state = compositor.CreatePropertySet();
+            _state.InsertScalar("Progress", 0);
+            _state.InsertScalar("Expansion", 0);
+            // 同一条曲线同时推进边框、封面和命中范围。反向仍从当前弹簧位置接续。
+            using var expansion = compositor.CreateExpressionAnimation(
+                "1 - (1 - state.Progress) * (1 - state.Progress) * (1 - state.Progress)");
+            expansion.SetReferenceParameter("state", _state);
+            _state.StartAnimation("Expansion", expansion);
+        }
         if (!_running) _state.InsertScalar("Progress", _shown ? 1 : 0);
         _clip ??= compositor.CreateRectangleClip();
         var corners = Surface.CornerRadius;
@@ -506,6 +519,13 @@ public sealed partial class CardPreview : UserControl
         Morph(Surface, source, new Rect(0, 0, Width, height));
 
         var media = Media.TransformToVisual(Panel).TransformBounds(new Rect(0, 0, Media.ActualWidth, Media.ActualHeight));
+        // 起步时原封面还覆盖着标题，先让出边缘，避免沿着图顶露出残缺的字形。
+        _contentClip ??= compositor.CreateInsetClip();
+        ElementCompositionPreview.GetElementVisual(ContentRoot).Clip = _contentClip;
+        using var reveal = compositor.CreateExpressionAnimation("top * Clamp(1 - state.Expansion / 0.62, 0.0, 1.0)");
+        reveal.SetReferenceParameter("state", _state);
+        reveal.SetScalarParameter("top", (float)media.Top);
+        _contentClip.StartAnimation("TopInset", reveal);
         TransitionCover.Width = media.Width;
         TransitionCover.Height = media.Height;
         PreviewImage.Width = TransitionImage.Width = media.Width;
@@ -516,11 +536,46 @@ public sealed partial class CardPreview : UserControl
         TransitionCover.Arrange(media);
         UpdateLayout();
         Morph(TransitionCover, source, media);
+        FitPicture(PreviewImage);
+        FitPicture(TransitionImage);
+    }
+
+    private void OnPictureChanged(DependencyObject sender, DependencyProperty property)
+    {
+        // Reset 后沿用已量好的弹层时，新图先于 PlayEnter 到达。
+        if (_state is not null) FitPicture((Image)sender);
+    }
+
+    // 外框在竖图和宽图之间非等比变形。用当前框的两轴比例还原居中填充，每帧由合成器裁掉多余的部分。
+    // 两张图各用自己的像素尺寸，交叉淡化中途收起时也不会把旧图、新图一起压扁。
+    private void FitPicture(Image image)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(image);
+        var width = image.Width;
+        var height = image.Height;
+        if (image.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } picture
+            || !(width > 0 && height > 0))
+        {
+            visual.StopAnimation("Scale");
+            visual.Scale = Vector3.One;
+            image.Stretch = Stretch.UniformToFill;
+            return;
+        }
+        image.Stretch = Stretch.Fill;
+        visual.CenterPoint = new Vector3((float)(width / 2), (float)(height / 2), 0);
+        using var fit = visual.Compositor.CreateExpressionAnimation(
+            "Vector3(Max(1.0, ratio * cover.Scale.Y / Max(0.001, cover.Scale.X)), "
+            + "Max(1.0, cover.Scale.X / Max(0.001, ratio * cover.Scale.Y)), 1.0)");
+        fit.SetScalarParameter("ratio", (float)(picture.PixelWidth * height / (picture.PixelHeight * width)));
+        fit.SetReferenceParameter("cover", ElementCompositionPreview.GetElementVisual(TransitionCover));
+        visual.StartAnimation("Scale", fit);
     }
 
     internal void PlayEnter()
     {
         if (_state is null) return;
+        // Popup 已经打开，但首帧可能早于 Loaded。先接上双开关，关闭时由 Reset 成对退订。
+        WatchPreferences();
         _shown = true;
         Panel.Visibility = Visibility.Visible;
         TransitionCover.Visibility = Visibility.Visible;
@@ -538,11 +593,10 @@ public sealed partial class CardPreview : UserControl
 
     private void Animate(float target, int milliseconds, Action? closed)
     {
-        var generation = ++_generation;
         _completion?.Stop();
         _completion = null;
         _exitCompleted = closed;
-        if (!HomeMotion.AnimationsEnabled)
+        if (!_preferences.AnimationsEnabled)
         {
             Finish(target, closed);
             return;
@@ -552,28 +606,25 @@ public sealed partial class CardPreview : UserControl
         // 弹簧驱动同一个 Progress，边框、裁剪区、命中区和封面的表达式一个都不用改。
         // 参考 WinUI Gallery 的自然运动（Samples/XamlCompInterop，固定提交 6de91fe）：那一份把
         // CreateSpringVector3Animation 挂在元素的 Scale 上；这块面板的 Scale 是一组读 Progress 的
-        // 表达式，所以弹簧落在 Progress 这一层。周期取原时长除以六，静定时间与原来那段 keyframe
-        // 相当；撑开留一点回弹，收起用临界阻尼，免得进度冲过零再弹回来。
+        // 表达式，所以弹簧落在 Progress 这一层。收回用更短的周期和临界阻尼，先贴合封面再关闭。
         using var spring = compositor.CreateSpringScalarAnimation();
         spring.Target = "Progress";
         spring.FinalValue = target;
         spring.DampingRatio = target >= 1 ? 0.82f : 1f;
-        spring.Period = TimeSpan.FromMilliseconds(Math.Max(1, milliseconds / 6.0));
+        spring.Period = TimeSpan.FromMilliseconds(Math.Max(1, milliseconds / (target >= 1 ? 6.0 : 7.5)));
         spring.StopBehavior = AnimationStopBehavior.LeaveCurrentValue;
-        _state.StartAnimation("Progress", spring);
         // 弹簧没有跨线程的完成回调；落定仍按原来那段 keyframe 的时长走，反转与关闭动画都在这里接住。
-        var completion = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        completion.Interval = TimeSpan.FromMilliseconds(milliseconds);
-        completion.IsRepeating = false;
-        completion.Tick += (_, _) =>
+        _completion = new(DispatcherQueue, TimeSpan.FromMilliseconds(milliseconds), () => Finish(target, closed));
+        try
         {
-            if (generation != _generation) return;
-            _completion = null;
-            completion.Stop();
+            _state.StartAnimation("Progress", spring);
+            _completion.Restart();
+        }
+        catch (Exception)
+        {
+            // 窗口收起期间启动失败也必须完成交接，避免留下不可命中的弹出层。
             Finish(target, closed);
-        };
-        _completion = completion;
-        completion.Start();
+        }
     }
 
     private void Finish(float target, Action? closed)
@@ -591,7 +642,8 @@ public sealed partial class CardPreview : UserControl
 
     internal void Reset()
     {
-        _generation++;
+        _preferences.Stop();
+        ShellPrefs.TrailerChanged -= OnTrailerPreferenceChanged;
         _completion?.Stop();
         _completion = null;
         _state?.StopAnimation("Progress");
@@ -625,17 +677,18 @@ public sealed partial class CardPreview : UserControl
 
     private void OnMotionPreferenceChanged()
     {
-        if (HomeMotion.AnimationsEnabled) return;
+        if (_preferences.AnimationsEnabled) return;
+        if (_trailerFade is { } trailer)
+        {
+            _trailerFade = null;
+            trailer.Stop();
+            TrailerHost.Opacity = 1;
+        }
         var artwork = _pendingArtwork ?? TransitionImage.Source;
         _pendingArtwork = null;
         if (artwork is not null) PreviewImage.Source = artwork;
         StopArtworkFade();
-        if (!_running) return;
-        var closed = _exitCompleted;
-        ++_generation;
-        _completion?.Stop();
-        _completion = null;
-        Finish(_shown ? 1 : 0, closed);
+        if (_running) Finish(_shown ? 1 : 0, _exitCompleted);
     }
 
     private void Morph(FrameworkElement element, Rect source, Rect target)
@@ -643,12 +696,12 @@ public sealed partial class CardPreview : UserControl
         var visual = ElementCompositionPreview.GetElementVisual(element);
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         visual.CenterPoint = Vector3.Zero;
-        using var scale = _state!.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Progress)");
+        using var scale = _state!.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Expansion)");
         scale.SetReferenceParameter("state", _state);
         scale.SetVector3Parameter("start", new Vector3((float)(source.Width / target.Width), (float)(source.Height / target.Height), 1));
         scale.SetVector3Parameter("finish", Vector3.One);
         visual.StartAnimation("Scale", scale);
-        using var offset = _state.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Progress)");
+        using var offset = _state.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Expansion)");
         offset.SetReferenceParameter("state", _state);
         offset.SetVector3Parameter("start", new Vector3((float)(source.Left - target.Left), (float)(source.Top - target.Top), 0));
         offset.SetVector3Parameter("finish", Vector3.Zero);
@@ -657,7 +710,7 @@ public sealed partial class CardPreview : UserControl
 
     private void Bind(CompositionObject target, string property, float start, float finish)
     {
-        using var expression = _state!.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Progress)");
+        using var expression = _state!.Compositor.CreateExpressionAnimation("Lerp(start, finish, state.Expansion)");
         expression.SetReferenceParameter("state", _state);
         expression.SetScalarParameter("start", start);
         expression.SetScalarParameter("finish", finish);

@@ -102,8 +102,22 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-series-group-collapsed-screen.png", PopupContaining(picker));
             InvokeGroup(groupToggle);
             await LayoutAsync(picker);
-            Require(vm.SelectedCount == 6 && Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
-                .All(box => box.IsChecked == true), "展开分组没有恢复原生行选择或复选框状态");
+            // 折叠时回收池里的复选框仍可被遍历。逐项找到当前绑定的行，不能让空集合或旧模板代答。
+            Require(vm.SelectedCount == 6 && vm.Groups[0].Count == 6 && list.Items.Count == 6, "展开分组没有恢复全部行");
+            for (var index = 0; index < list.Items.Count; index++)
+            {
+                var member = list.Items[index];
+                if (index == list.Items.Count - 1 || list.ContainerFromIndex(index) is null)
+                {
+                    list.ScrollIntoView(member);
+                    await LayoutAsync(picker);
+                }
+                await UntilAsync(() => list.ContainerFromIndex(index) is ListViewItem { IsLoaded: true } container
+                    && Descendants(container).OfType<CheckBox>().Any(box => box.Name == "SelectSeriesResource"
+                        && ReferenceEquals(box.DataContext, member) && box.IsChecked == true && box.ActualHeight > 0));
+                Require(ReferenceEquals(member, vm.Groups[0][index]) && vm.Groups[0][index].Selected,
+                    $"展开分组没有恢复第 {index + 1} 行选择");
+            }
             CheckSeriesSelectionLayout(list, "grouped");
             await SaveProbeScreenAsync("mp-series-group-expanded-screen.png", PopupContaining(picker));
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewList");
@@ -117,8 +131,7 @@ internal sealed partial class ShellNavigationProbe
                     ThemeHost.Apply(theme.Id);
                     await LayoutAsync(picker);
                     await OpenAsync("ResourceSortButton", "ResourceSortMenu");
-                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png",
-                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
+                    await CaptureMenuAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), $"mp-series-menu-{theme.Id}-screen.png");
                     await CloseAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), () => Get<MenuFlyout>(picker, "ResourceSortMenu").Hide());
                 }
             }
@@ -160,8 +173,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(selected.Focus(FocusState.Keyboard), $"{menu} 的已选项不可用键盘聚焦");
                     await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected));
                     Require(flyout.IsOpen, $"{menu} 聚焦时意外收起");
-                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png",
-                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
+                    await CaptureMenuAsync(flyout, $"mp-series-{menu}-{width}-screen.png", selected);
                     await CloseAsync(flyout, () => flyout.Hide());
                 }
             }
@@ -182,20 +194,24 @@ internal sealed partial class ShellNavigationProbe
         }
         async Task OpenAsync(string buttonName, string menuName)
         {
-            _window!.Activate();
-            var handle = _window.Handle;
+            var handle = _window!.Handle;
             Require(handle != nint.Zero, "整理清单探针窗口没有有效句柄");
-            // SetForegroundWindow受当前前台输入限制（HostWindow.Activate与官方API合同）。
-            // 本项使用UIA调用且不注入键盘；记录激活结果，实际菜单打开、边界、UIA及像素才是验收对象。
-            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "mp-series-menu-activation.txt"),
-                $"{buttonName}: requested={handle}, foreground={Native.GetForegroundWindow()}\n");
+            // 连续 UIA 调用期间反复抢前台会触发轻关闭，尤其在页面刚切主题时。只读激活结果。
+            var activation = Path.Combine(_options.Paths.LogDirectory, "mp-series-menu-activation.txt");
+            File.AppendAllText(activation, $"{buttonName}: requested={handle}, foreground={Native.GetForegroundWindow()}\n");
             var button = Get<Button>(picker, buttonName);
             Require(button.IsLoaded && button.ActualWidth > 0 && button.ActualHeight > 0, "菜单按钮未完成布局");
-            InvokeSeriesButton(picker, buttonName);
             var menu = Get<MenuFlyout>(picker, menuName);
+            Require(!menu.IsOpen && button.IsEnabled, $"整理清单菜单尚未关闭或按钮不可用：{menuName}");
+            InvokeSeriesButton(picker, buttonName);
             // 菜单由 UIA 调用后异步展开：刚拍过整页截图的机器上，两秒的上限会把「还没展开」判成超时。
             // 仍以实际展开为验收，等不到照样报红，只把上限放宽到 6 秒。
-            await UntilAsync(() => menu.IsOpen, attempts: 240);
+            try { await UntilAsync(() => menu.IsOpen, attempts: 240); }
+            catch (TimeoutException)
+            {
+                File.AppendAllText(activation, $"{menuName}: timeout, foreground={Native.GetForegroundWindow()}, enabled={button.IsEnabled}, focus={button.FocusState}\n");
+                throw;
+            }
             var presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutPresenter>().Single();
             await LayoutAsync(presenter);
@@ -226,6 +242,22 @@ internal sealed partial class ShellNavigationProbe
                 Require(item.ActualHeight <= 32 && item.UseSystemFocusVisuals &&
                     row.CornerRadius == (CornerRadius)Application.Current.Resources["EgListRowCornerRadius"] && item.CornerRadius == row.CornerRadius,
                     $"{menuName} 的 {item.Name} 未使用紧凑行和共享焦点圆角：{item.ActualHeight} DIP");
+            }
+        }
+        async Task CaptureMenuAsync(MenuFlyout menu, string name, MenuFlyoutItem? selected = null)
+        {
+            var popup = OpenMenuPopup();
+            var presenter = Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Single();
+            VerifyMenu();
+            await SaveProbeScreenAsync(name, [popup, .. PopupContaining(picker)]);
+            VerifyMenu();
+
+            void VerifyMenu()
+            {
+                Require(menu.IsOpen && popup.IsOpen && ReferenceEquals(OpenMenuPopup(), popup)
+                    && presenter.IsLoaded && Descendants(popup.Child).Contains(presenter), $"{name} 截图时菜单已关闭或替换");
+                if (selected is not null)
+                    Require(ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected), $"{name} 菜单焦点已移动");
             }
         }
         async Task CloseAsync(MenuFlyout menu, Action request)

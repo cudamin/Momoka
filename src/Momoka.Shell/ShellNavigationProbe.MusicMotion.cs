@@ -197,22 +197,14 @@ internal sealed partial class ShellNavigationProbe
             trace.Add(new { step = "bar-favorite-confirmed", favorite = vm.Favorite, request = favoriteRequests.LastOrDefault() });
 
             // This is the real ShellPage path: cover button -> OpenMusicPage -> connected artwork transition.
-            Invoke(Get<Button>(bar, "CoverButton"));
-            await UntilAsync(() => page.Visibility == Visibility.Visible && page.IsLoaded);
-            await UntilAsync(() => page.ArtworkImage.Source is not null && page.IsArtworkConnected);
+            await CaptureConnectedAsync("expand", Get<Button>(bar, "CoverButton"),
+                () => page.Visibility == Visibility.Visible && page.IsLoaded && page.ArtworkImage.Source is not null);
             Require(ReferenceEquals(page.ViewModel, vm) && ReferenceEquals(bar.ViewModel, vm),
                 "底栏和播放页未共用同一音乐会话");
-            trace.Add(new
-            {
-                step = "bar-to-page-connected-artwork",
-                connected = page.IsArtworkConnected,
-                source = bar.ArtworkImage.Source?.GetType().Name,
-                target = page.ArtworkImage.Source?.GetType().Name
-            });
-            await CaptureConnectedAsync("expand");
             await UntilAsync(() => !page.IsArtworkConnected);
             await SaveSettledFrameAsync(page, "music-motion-artwork-expanded-render.png");
             await CheckLyricProgressAsync();
+            await CheckPageInputAsync(animated: true);
             Require(AutomationProperties.GetName(pageFavorite) == MusicPlayerBar.FavoriteLabel(true)
                 && GlyphPulse.CurrentBoard(pageFavoriteIcon) is null, "展开后收藏可访问名称未同步或重弹");
             Invoke(pageFavorite);
@@ -309,11 +301,11 @@ internal sealed partial class ShellNavigationProbe
             }
 
             // Reverse connected artwork transition is triggered by the real page collapse button.
-            Invoke(Get<Button>(page, "CollapseButton"));
-            await UntilAsync(() => page.IsArtworkConnected && bar.Visibility == Visibility.Visible);
-            trace.Add(new { step = "page-to-bar-connected-artwork", connected = page.IsArtworkConnected, barVisible = bar.Visibility.ToString() });
-            await CaptureConnectedAsync("collapse");
+            await CaptureConnectedAsync("collapse", Get<Button>(page, "CollapseButton"),
+                () => bar.Visibility == Visibility.Visible && bar.ArtworkImage.Source is not null);
             await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+            Require(!page.IsHitTestVisible && !page.IsTabStop && HitsButton(Get<Button>(bar, "CoverButton")),
+                "正常收起后旧播放页仍接收输入或底栏入口未恢复命中");
             failFavoriteFor = null;
             pendingFavorite = Pending<HttpResponseMessage>();
             Invoke(barFavorite);
@@ -357,8 +349,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!Get<MorphingStateGlyph>(page, "PauseGlyph").IsAnimating,
                 "应用动画关闭后播放键仍在播放动画");
             await SaveReturnFrameAsync(shell, "music-motion-app-animation-off-render.png");
-            Invoke(Get<Button>(page, "CollapseButton"));
-            await UntilAsync(() => page.Visibility == Visibility.Collapsed && !page.IsArtworkConnected);
+            await CheckPageInputAsync(animated: false);
             Invoke(Get<Button>(bar, "StopButton"));
             await UntilAsync(() => !vm.Visible && bar.Visibility == Visibility.Collapsed && vm.CurrentKey == "");
             Require(page.AmbientFade is null && Get<Image>(page, "FormerAmbient").Source is null
@@ -413,6 +404,93 @@ internal sealed partial class ShellNavigationProbe
                     appPreferenceRestored = HomeMotion.PreferenceEnabled == originalMotion
                 });
             }
+        }
+
+        bool HitsButton(Button button)
+        {
+            var center = button.TransformToVisual(_root).TransformPoint(new(button.ActualWidth / 2, button.ActualHeight / 2));
+            return VisualTreeHelper.FindElementsInHostCoordinates(center, _root).Contains(button);
+        }
+
+        async Task CheckPageInputAsync(bool animated)
+        {
+            var motion = Get<SurfaceMotion>(page, "_motion");
+            var play = Get<Button>(page, "PlayButton");
+            var collapse = Get<Button>(page, "CollapseButton");
+            var expand = Get<Button>(bar, "CoverButton");
+            var popup = Get<Button>(page, animated ? "QueueButton" : "VolumeButton");
+            await UntilAsync(() => motion.IsShown && !motion.IsAnimating && !page.IsArtworkConnected && HitsButton(play));
+            var handle = backend.Handle!;
+            var commands = handle.Commands.Count;
+            Invoke(popup);
+            await UntilAsync(() => popup.Flyout.IsOpen);
+
+            // 紧跟外壳已有的收起回调，记录输入移交的同一拍。轮询会漏掉短退场的首帧。
+            var observed = Pending<bool>();
+            Storyboard? exit = null;
+            void ObserveCollapse()
+            {
+                exit = motion.CurrentBoard;
+                exit?.Pause();
+                var closed = !page.IsHitTestVisible && !page.IsTabStop && !motion.IsShown
+                    && bar.Visibility == Visibility.Visible && bar.IsHitTestVisible;
+                trace.Add(new
+                {
+                    step = "page-input-exit",
+                    animated,
+                    closed,
+                    visible = page.Visibility.ToString(),
+                    page.Opacity,
+                    page.IsHitTestVisible,
+                    page.IsTabStop,
+                    motion.IsAnimating
+                });
+                observed.TrySetResult(closed && (animated
+                    ? page.Visibility == Visibility.Visible && exit is not null
+                    : page.Visibility == Visibility.Collapsed && exit is null && !page.IsArtworkConnected));
+            }
+            page.CollapseRequested += ObserveCollapse;
+            try
+            {
+                Invoke(collapse);
+                Require(await observed.Task.WaitAsync(TimeSpan.FromSeconds(2)), "收起按钮返回时音乐整页还可交互或没有同步落定");
+            }
+            finally { page.CollapseRequested -= ObserveCollapse; }
+
+            await UntilAsync(() => !popup.Flyout.IsOpen && HitsButton(expand));
+            await SettleUnexpectedPopupsAsync([]);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), expand), "收起后焦点没有回到播放栏封面");
+            Require(ReferenceEquals(handle, backend.Handle) && commands == handle.Commands.Count, "收起时误发播放命令");
+            if (!animated)
+            {
+                await SaveProbeScreenAsync("music-motion-exit-disabled-screen.png");
+                return;
+            }
+
+            foreach (var ms in new[] { 0, SurfaceMotion.ExitMilliseconds / 2 })
+            {
+                exit!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                await SaveProbeScreenAsync($"music-motion-exit-{ms:000}-screen.png");
+                var oldHit = HitsButton(play);
+                var newHit = HitsButton(expand);
+                trace.Add(new { step = "page-input-fading", ms, page.Opacity, oldHit, newHit });
+                Require(!oldHit && newHit && !page.IsHitTestVisible && !page.IsTabStop && !popup.Flyout.IsOpen
+                    && (ms == 0 ? page.Opacity >= 0.999 : page.Opacity is > 0 and < 1),
+                    "退场中旧整页仍可点、底栏未接手或透明度不正确");
+            }
+
+            var reversingFrom = page.Opacity;
+            Invoke(expand);
+            await UntilAsync(() => motion.IsShown && page.IsHitTestVisible && page.IsTabStop && HitsButton(play));
+            var enter = motion.CurrentBoard;
+            Require(enter != exit && enter?.Children[0] is DoubleAnimation { From: { } start }
+                && Math.Abs(reversingFrom - start) < 0.01, "中途重开没有从退场透明度接续");
+            await UntilAsync(() => !motion.IsAnimating && !page.IsArtworkConnected);
+            Require(page.Visibility == Visibility.Visible && bar.Visibility == Visibility.Collapsed && HitsButton(play)
+                && ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), collapse)
+                && handle.Commands.Count == commands, "中途重开后旧退场收掉了整页、抢走焦点或误发命令");
+            trace.Add(new { step = "page-input-reopened", reversingFrom, page.Opacity, page.IsHitTestVisible, page.IsTabStop });
+            await SaveProbeScreenAsync("music-motion-exit-reopened-screen.png");
         }
 
         async Task CheckLyricProgressAsync()
@@ -503,23 +581,63 @@ internal sealed partial class ShellNavigationProbe
             }
         }
 
-        async Task CaptureConnectedAsync(string direction)
+        async Task CaptureConnectedAsync(string direction, Button button, Func<bool> ready)
         {
-            // ConnectedAnimation 由系统合成，RenderTargetBitmap 只会拍到隐藏了目标图的页面。
+            // 原生关联动画只能在实屏取证。置顶和弹层退出先完成，在按钮操作前就开始观察渲染帧。
             var window = _window!;
             var previous = window.TopMost;
+            var captured = Pending<CompositionPlaybackProbe.MotionScreenFrame>();
+            var clock = new Stopwatch();
+            double? first = null;
+            void ReadConnected(object? sender, RenderedEventArgs args)
+            {
+                if (captured.Task.IsCompleted) return;
+                try
+                {
+                    if (!page.IsArtworkConnected)
+                    {
+                        Require(first is null, "关联动画已结束，未能取得中间帧：" + direction);
+                        return;
+                    }
+                    var now = clock.Elapsed.TotalMilliseconds;
+                    first ??= now;
+                    if (now - first.Value < 48 || !ready()) return;
+                    RequireIslandMatchesClient();
+                    Require(OpenProbePopups().Length == 0, "关联动画采样受到浮层遮挡");
+                    var frame = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, clock.ElapsedMilliseconds, null);
+                    Require(frame.Pixels.Stable && page.IsArtworkConnected && ready(), "捕获音乐封面时窗口或关联状态变化");
+                    trace.Add(new
+                    {
+                        step = direction == "expand" ? "bar-to-page-connected-artwork" : "page-to-bar-connected-artwork",
+                        connected = page.IsArtworkConnected,
+                        firstMs = first,
+                        captureMs = now,
+                        barVisible = bar.Visibility.ToString(),
+                        source = (direction == "expand" ? bar.ArtworkImage : page.ArtworkImage).Source?.GetType().Name,
+                        target = (direction == "expand" ? page.ArtworkImage : bar.ArtworkImage).Source?.GetType().Name
+                    });
+                    captured.TrySetResult(frame);
+                }
+                catch (Exception error) { captured.TrySetException(error); }
+            }
             try
             {
                 window.TopMost = true;
-                await Task.Delay(65);
-                RequireIslandMatchesClient();
                 await SettleUnexpectedPopupsAsync([]);
-                Require(page.IsArtworkConnected, "未能捕获封面关联动画中间帧：" + direction);
-                var frame = CompositionPlaybackProbe.CaptureMotionFrame(window.Handle, 0, null);
-                Require(frame.Pixels.Stable, "捕获音乐封面时窗口尺寸变化");
+                await WaitForDiagnosticsFrameAsync();
+                RequireIslandMatchesClient();
+                Require(!page.IsArtworkConnected, "前一段封面关联仍在运行");
+                CompositionTarget.Rendered += ReadConnected;
+                clock.Start();
+                Invoke(button);
+                var frame = await captured.Task.WaitAsync(TimeSpan.FromSeconds(4));
                 await frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"music-motion-artwork-{direction}-screen.png"));
             }
-            finally { window.TopMost = previous; }
+            finally
+            {
+                CompositionTarget.Rendered -= ReadConnected;
+                window.TopMost = previous;
+            }
         }
 
         async Task VerifyMusicVolumeAsync(FrameworkElement surface, string name)
@@ -548,15 +666,42 @@ internal sealed partial class ShellNavigationProbe
                 trace.Add(new { step = name + "-audible-volume", value = vm.Volume, glyph = GlyphEvidence(name + "-audible", volumeGlyph) });
                 await SaveReturnFrameAsync(shell, $"music-motion-{name}-audible-render.png");
 
-                Invoke(muteButton);
-                await UntilAsync(() => vm.Muted && volumeGlyph.IsAlternate && muteGlyph.IsAlternate
-                    && Get<MorphingStateGlyph>(bar, "VolumeGlyph").IsAlternate);
-                await UntilAsync(() => volumeGlyph.IsAnimating && muteGlyph.IsAnimating);
-                Require(Math.Abs(volumeGlyph.Progress - muteGlyph.Progress) < 0.35,
-                    $"{name}音量按钮与浮层静音键没有同步形变进度");
-                trace.Add(new { step = name + "-muted-in-flight", surface = GlyphEvidence(name + "-volume", volumeGlyph), panel = GlyphEvidence(name + "-mute", muteGlyph) });
-                await SaveReturnFrameAsync(shell, $"music-motion-{name}-muted-render.png");
-                await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
+                // 轮询可能只读到两端的 0 或错过 150ms 内的共同帧。按提交帧记录，两个图标必须真正在交接。
+                var bottomGlyph = Get<MorphingStateGlyph>(bar, "VolumeGlyph");
+                var paired = Pending<bool>();
+                var clock = Stopwatch.StartNew();
+                var frames = new List<object>();
+                trace.Add(new { step = name + "-mute-frames", frames });
+                void ReadPair(object? sender, RenderedEventArgs args)
+                {
+                    var changed = vm.Muted && volumeGlyph.IsAlternate && muteGlyph.IsAlternate && bottomGlyph.IsAlternate;
+                    var surfaceProgress = volumeGlyph.Progress;
+                    var panelProgress = muteGlyph.Progress;
+                    frames.Add(new { ms = clock.Elapsed.TotalMilliseconds, changed, surfaceProgress, panelProgress });
+                    if (!changed || paired.Task.IsCompleted) return;
+                    if (volumeGlyph.IsAnimating && muteGlyph.IsAnimating
+                        && MotionProbeEvidence.MutePairInFlight(surfaceProgress, panelProgress))
+                    {
+                        trace.Add(new
+                        {
+                            step = name + "-muted-in-flight",
+                            surface = GlyphEvidence(name + "-volume", volumeGlyph),
+                            panel = GlyphEvidence(name + "-mute", muteGlyph)
+                        });
+                        paired.TrySetResult(true);
+                    }
+                    else if (!volumeGlyph.IsAnimating && !muteGlyph.IsAnimating) paired.TrySetResult(false);
+                }
+                CompositionTarget.Rendered += ReadPair;
+                try
+                {
+                    Invoke(muteButton);
+                    Require(await paired.Task.WaitAsync(TimeSpan.FromSeconds(2)),
+                        $"{name}音量按钮与浮层静音键没有同步形变中间帧");
+                    await SaveReturnFrameAsync(shell, $"music-motion-{name}-muted-render.png");
+                    await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
+                }
+                finally { CompositionTarget.Rendered -= ReadPair; }
                 RequireSettledGlyph(volumeGlyph, true, name + "音量按钮静音落定");
                 RequireSettledGlyph(muteGlyph, true, name + "浮层静音键落定");
                 RequireSettledGlyph(Get<MorphingStateGlyph>(bar, "VolumeGlyph"), true, name + "底栏同步静音落定");
@@ -581,7 +726,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
         Require(button.IsEnabled && peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
-            "音乐动效探针的真实按钮缺少可用 Invoke：" + button.Name);
+            "动效探针的真实按钮缺少可用 Invoke：" + button.Name);
         ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
     }
 

@@ -57,15 +57,37 @@ internal sealed class MusicArtworkTransition
     /// <summary>目标页或播放栏显示后调用；尝试接动画，最多等待 900ms 的图像与布局。</summary>
     internal void Start()
     {
-        if (_animation is null || _target is null || _targetImage is null) return;
-        _target.LayoutUpdated += OnLayoutUpdated;
-        _target.Unloaded += OnTargetUnloaded;
-        _targetSourceToken = _targetImage.RegisterPropertyChangedCallback(Image.SourceProperty, OnTargetSourceChanged);
-        _watchingTarget = true;
-        _timeout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        if (_animation is not { } animation || _target is not { } target || _targetImage is not { } image
+            || _preferenceWatch is not null) return;
+        // 等图期间关过动画，这次交接也应作废，不能在重新开启后补播。
+        var watch = _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
+        watch.Start();
+        if (!watch.AnimationsEnabled)
+        {
+            Cancel();
+            return;
+        }
+        try
+        {
+            target.LayoutUpdated += OnLayoutUpdated;
+            target.Unloaded += OnTargetUnloaded;
+            _targetSourceToken = image.RegisterPropertyChangedCallback(Image.SourceProperty, OnTargetSourceChanged);
+            _watchingTarget = true;
+            ArmTimeout(900);
+            TryStart();
+        }
+        catch (Exception)
+        {
+            if (ReferenceEquals(_animation, animation)) Cancel();
+        }
+    }
+
+    private void ArmTimeout(int milliseconds)
+    {
+        StopTimeout();
+        _timeout = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
         _timeout.Tick += OnTimeout;
         _timeout.Start();
-        TryStart();
     }
 
     private void OnLayoutUpdated(object? sender, object args) => TryStart();
@@ -74,9 +96,10 @@ internal sealed class MusicArtworkTransition
 
     private void TryStart()
     {
-        if (_running || _animation is null || _source is not { } source || _target is not { } target
+        if (_completed is not null || _animation is not { } animation || _source is not { } source || _target is not { } target
             || _sourceImage is not { } sourceImage || _targetImage is not { } targetImage) return;
-        if (!string.Equals(_identity?.Invoke(), _expectedIdentity, StringComparison.Ordinal)
+        if (_preferenceWatch is not { AnimationsEnabled: true }
+            || !string.Equals(_identity?.Invoke(), _expectedIdentity, StringComparison.Ordinal)
             || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot))
         {
             Cancel();
@@ -85,29 +108,25 @@ internal sealed class MusicArtworkTransition
         if (target.XamlRoot is null || target.Visibility != Visibility.Visible || target.ActualWidth <= 0 || target.ActualHeight <= 0
             || sourceImage.Source is null || targetImage.Source is null) return;
 
-        var animation = _animation;
-        _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
-        _preferenceWatch.Start();
-        if (!_preferenceWatch.AnimationsEnabled)
-        {
-            Cancel();
-            return;
-        }
         _completed = (_, _) => Finish(animation);
         try
         {
             animation.Completed += _completed;
-            if (!animation.TryStart(target))
+            var started = animation.TryStart(target);
+            // 原生调用可能同步触发布局、完成、关闭动画或反向导航。
+            if (!ReferenceEquals(_animation, animation)) return;
+            if (!started)
             {
                 Cancel();
                 return;
             }
             _running = true;
-            if (_timeout is not null) _timeout.Interval = TimeSpan.FromMilliseconds(1200);
+            StopWaiting();
+            ArmTimeout(1200);
         }
         catch (Exception)
         {
-            Cancel();
+            if (ReferenceEquals(_animation, animation)) Cancel();
         }
     }
 
@@ -116,9 +135,15 @@ internal sealed class MusicArtworkTransition
         if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
     }
 
-    private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel();
+    private void OnTargetUnloaded(object sender, RoutedEventArgs args)
+    {
+        if (ReferenceEquals(sender, _target)) Cancel();
+    }
 
-    private void OnTimeout(object? sender, object args) => Cancel();
+    private void OnTimeout(object? sender, object args)
+    {
+        if (ReferenceEquals(sender, _timeout)) Cancel();
+    }
 
     private void Finish(ConnectedAnimation animation)
     {
@@ -147,32 +172,37 @@ internal sealed class MusicArtworkTransition
         _running = false;
     }
 
-    private void Detach()
+    private void StopWaiting()
     {
-        if (_target is { } target)
-        {
-            target.LayoutUpdated -= OnLayoutUpdated;
-            target.Unloaded -= OnTargetUnloaded;
-        }
+        if (_target is { } target) target.LayoutUpdated -= OnLayoutUpdated;
         if (_watchingTarget && _targetImage is { } image)
         {
             image.UnregisterPropertyChangedCallback(Image.SourceProperty, _targetSourceToken);
             _watchingTarget = false;
         }
+    }
+
+    private void Detach()
+    {
+        StopWaiting();
+        if (_target is { } target) target.Unloaded -= OnTargetUnloaded;
         if (_animation is { } animation && _completed is { } completed)
         {
             try { animation.Completed -= completed; }
-            catch (Exception) { }
+            catch (Exception) { /* 视图可能已销毁，Finish 只认当前实例。 */ }
         }
         _completed = null;
-        if (_timeout is not null)
-        {
-            _timeout.Stop();
-            _timeout.Tick -= OnTimeout;
-            _timeout = null;
-        }
+        StopTimeout();
         _preferenceWatch?.Stop();
         _preferenceWatch = null;
+    }
+
+    private void StopTimeout()
+    {
+        if (_timeout is null) return;
+        _timeout.Stop();
+        _timeout.Tick -= OnTimeout;
+        _timeout = null;
     }
 }
 
@@ -296,6 +326,9 @@ internal sealed class MusicArtworkCrossfade : IDisposable
         StopWaiting();
         _pending = false;
 
+        // 旧图已盖住画面，新图必须不透明。否则两层同时半透明时会透出底下的音符占位。
+        if (!_ambient) CardArtwork.SettleCoveredArrival(_current);
+
         var fade = new DoubleAnimation
         {
             From = _former.Opacity,
@@ -322,7 +355,10 @@ internal sealed class MusicArtworkCrossfade : IDisposable
         if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
     }
 
-    private void OnArrivalTimeout(object? sender, object args) => Cancel();
+    private void OnArrivalTimeout(object? sender, object args)
+    {
+        if (ReferenceEquals(sender, _arrivalTimeout)) Cancel();
+    }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => Cancel();
 

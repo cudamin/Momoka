@@ -190,7 +190,7 @@
                                     CornerRadius="{StaticResource EgSmallArtworkCornerRadius}" Width="48" Height="72" VerticalAlignment="Center">
                                     <Grid>
                                         <FontIcon Glyph="&#xE8B2;" Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind EmptyArtworkVisibility, Mode=OneWay}" />
-                                        <Border><Border.Background><ImageBrush ImageSource="{x:Bind Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background></Border>
+                                        <Border local:ArtworkArrival.IsEnabled="True"><Border.Background><ImageBrush ImageSource="{x:Bind Artwork, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background></Border>
                                     </Grid>
                                 </Border>
                                 <local:WrapRow Grid.Column="1" Spacing="8">
@@ -222,9 +222,11 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <ProgressRing x:Name="ResourcesLoading" Width="32" Height="32" IsActive="{x:Bind ViewModel.Busy, Mode=OneWay}"
+            <ProgressRing Style="{StaticResource EgActivityRingStyle}" x:Name="ResourcesLoading" Width="32" Height="32" IsActive="{x:Bind ViewModel.Busy, Mode=OneWay}"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <StackPanel x:Name="ResourcesEmpty" Spacing="8" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel x:Name="ResourcesEmpty" Spacing="8"
+                local:VisibilityReveal.IsEnabled="True"
+                Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <TextBlock Text="{x:Bind ViewModel.EmptyTitle, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind ViewModel.EmptyMessage, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" MaxWidth="360" />
             </StackPanel>

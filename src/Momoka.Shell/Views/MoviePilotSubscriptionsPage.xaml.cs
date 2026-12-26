@@ -146,7 +146,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         _observed = null;
         Wall.Detach();
         PosterWall.Detach();
-        Popular.ViewModel.Release();
+        Popular.Release();
         History.Detach();
         _owner.Release();
         _owner = null;
@@ -188,7 +188,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 
         // 热门只在真正切过来时拉第一页；离开就取消在途请求并清场，再进来重拉。
         if (tab == SubscriptionLibraryTab.Popular) _ = Popular.ViewModel.ActivateAsync();
-        else Popular.ViewModel.Deactivate();
+        else Popular.Deactivate();
         if (tab == SubscriptionLibraryTab.History) _ = History.ActivateAsync();
         else History.Deactivate();
 
@@ -202,6 +202,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         {
             SubscriptionLibraryTab.Detail => DetailPanel,
             SubscriptionLibraryTab.Popular => Popular,
+            SubscriptionLibraryTab.History => History,
             _ => Wall,
         };
         HomeMotion.Reveal(shown, 0, 150, 6);

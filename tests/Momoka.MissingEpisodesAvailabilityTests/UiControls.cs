@@ -46,7 +46,11 @@ public class ContentDialog : FrameworkElement
         DialogPlan.Current.Shown(this);
         return _completion.Task;
     }
-    internal void DeliverClosed() => _completion.TrySetResult(ContentDialogResult.None);
+    public event Action<ContentDialog, object>? Closed;
+    internal void DeliverClosed()
+    {
+        if (_completion.TrySetResult(ContentDialogResult.None)) Closed?.Invoke(this, EventArgs.Empty);
+    }
     public void Hide()
     {
         HideCount++;

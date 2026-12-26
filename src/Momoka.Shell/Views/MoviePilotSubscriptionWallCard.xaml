@@ -18,7 +18,7 @@
     <Grid x:Name="Root" HorizontalAlignment="Stretch" Height="150" Background="Transparent">
         <!-- 背景图铺满：缺图时退到卡片底色（EgSurfaceAltBrush），标题与操作照旧可读。 -->
         <Border CornerRadius="{StaticResource EgCardCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
-            <Grid>
+            <Grid local:ArtworkArrival.IsEnabled="True">
                 <Grid.Background>
                     <ImageBrush ImageSource="{x:Bind Card.Backdrop, Mode=OneWay}" Stretch="UniformToFill" />
                 </Grid.Background>
@@ -38,7 +38,7 @@
             </Grid.ColumnDefinitions>
             <!-- 左侧小海报（2:3）。 -->
             <Border Width="72" Height="108" VerticalAlignment="Center" Style="{StaticResource EgFrameStyle}">
-                <Grid>
+                <Grid local:ArtworkArrival.IsEnabled="True">
                     <Grid.Background>
                         <ImageBrush ImageSource="{x:Bind Card.Poster, Mode=OneWay}" Stretch="UniformToFill" />
                     </Grid.Background>

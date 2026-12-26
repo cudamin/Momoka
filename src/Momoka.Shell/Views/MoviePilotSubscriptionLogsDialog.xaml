@@ -14,7 +14,7 @@
             Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
         <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <ProgressBar x:Name="LogProgress" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="LogProgress" Height="4" IsIndeterminate="True" VerticalAlignment="Center" />
             <Button x:Name="RefreshSubscriptionLog" Grid.Column="1" Content="刷新日志"
                 Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnRefresh"
                 AutomationProperties.AutomationId="SubscriptionLogRefresh" />

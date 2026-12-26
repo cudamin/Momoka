@@ -75,53 +75,70 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutFilterAsync("年份入口可见", panel);
                 var flyout = (Flyout)button.Flyout;
                 activeFlyout = flyout;
-                flyout.ShowAt(button);
                 try
                 {
                     var surface = (Grid)flyout.Content;
                     activeSurface = surface;
-                    await LayoutFilterAsync("展开表面", surface);
-                    FlyoutPresenter? presenter = null;
-                    // Content is wrapped by the platform template; locate the actual popup presenter.
-                    for (DependencyObject? parent = surface; parent is not null; parent = VisualTreeHelper.GetParent(parent))
-                        if (parent is FlyoutPresenter found) { presenter = found; break; }
-                    Require(presenter is not null, "没有找到当前下拉表面");
-                    Require(Math.Abs(presenter!.ActualWidth - button.ActualWidth) <= 2,
-                        $"{size.Width}：下拉宽 {presenter.ActualWidth}，入口宽 {button.ActualWidth}，读取={reads}，Open={row.IsOpen}，样式setter={flyout.FlyoutPresenterStyle?.Setters.Count}");
-                    var scroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
-                    var footer = Descendants(surface).OfType<HyperlinkButton>().Single();
-                    // 多选值浮层与同一面板里 ComboBox 的展开面是同一支底；「全选」上方一根发丝线把它和值列表分开；
-                    // 入口键的圆角与 ComboBox 同档。
-                    Require(BrushColor(presenter.Background) == BrushColor((Brush)Application.Current.Resources["ComboBoxDropDownBackground"]),
-                        "多选值浮层没有接 ComboBox 的展开面底（ComboBoxDropDownBackground）");
-                    var footerRule = VisualTreeHelper.GetParent(footer) as Border;
-                    Require(footerRule is not null && footerRule.BorderThickness == new Thickness(0, 1, 0, 0)
-                        && BrushColor(footerRule.BorderBrush) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"]),
-                        "「全选」上方没有发丝分隔线");
-                    Require(button.CornerRadius == (CornerRadius)Application.Current.Resources["EgSearchCornerRadius"],
-                        "可勾选下拉的圆角没有和 ComboBox 同档");
-                    Require(Math.Abs(button.ActualHeight - row.ControlHeight) <= 0.1,
-                        $"可勾选下拉的高度 {button.ActualHeight} 不是这一行统一的 {row.ControlHeight}");
-                    var options = Descendants(surface).OfType<CheckBox>().ToArray();
-                    await SaveProbeScreenAsync($"filter-values-{size.Width}-opened-screen.png", OpenMenuPopups());
-                    Require(options.Length == 30 && options.All(value => value.ActualWidth > surface.ActualWidth - 24),
-                        $"复选行没有填满弹层：数量{options.Length}，VM={row.Values.Count}，行宽{string.Join(',', options.Take(3).Select(value => value.ActualWidth))}，表面{surface.ActualWidth}");
-                    Require(scroll.ScrollableHeight > 0 && footer.ActualHeight >= 32, "滚动区域或全选入口不可达");
+                    async Task<(Popup, ScrollViewer, HyperlinkButton, CheckBox[])> OpenValuesAsync()
+                    {
+                        Invoke(button);
+                        await UntilAsync(() => flyout.IsOpen && row.IsOpen && surface.IsLoaded);
+                        await LayoutFilterAsync("展开表面", surface);
+                        var popup = PopupContaining(surface).Single();
+                        var presenter = Descendants(popup.Child).OfType<FlyoutPresenter>().Single();
+                        Require(Math.Abs(presenter.ActualWidth - button.ActualWidth) <= 2,
+                            $"{size.Width}：下拉宽 {presenter.ActualWidth}，入口宽 {button.ActualWidth}，读取={reads}，Open={row.IsOpen}，样式setter={flyout.FlyoutPresenterStyle?.Setters.Count}");
+                        var list = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
+                        var all = Descendants(surface).OfType<HyperlinkButton>().Single();
+                        // 多选值浮层与同一面板里 ComboBox 的展开面是同一支底；「全选」上方一根发丝线把它和值列表分开；
+                        // 入口键的圆角与 ComboBox 同档。
+                        Require(BrushColor(presenter.Background) == BrushColor((Brush)Application.Current.Resources["ComboBoxDropDownBackground"]),
+                            "多选值浮层没有接 ComboBox 的展开面底（ComboBoxDropDownBackground）");
+                        var allRule = VisualTreeHelper.GetParent(all) as Border;
+                        Require(allRule is not null && allRule.BorderThickness == new Thickness(0, 1, 0, 0)
+                            && BrushColor(allRule.BorderBrush) == BrushColor((Brush)Application.Current.Resources["EgBorderBrush"]),
+                            "「全选」上方没有发丝分隔线");
+                        Require(button.CornerRadius == (CornerRadius)Application.Current.Resources["EgSearchCornerRadius"],
+                            "可勾选下拉的圆角没有和 ComboBox 同档");
+                        Require(Math.Abs(button.ActualHeight - row.ControlHeight) <= 0.1,
+                            $"可勾选下拉的高度 {button.ActualHeight} 不是这一行统一的 {row.ControlHeight}");
+                        var boxes = Descendants(surface).OfType<CheckBox>().ToArray();
+                        Require(boxes.Length == 30 && boxes.All(value => value.ActualWidth > surface.ActualWidth - 24),
+                            $"复选行没有填满弹层：数量{boxes.Length}，VM={row.Values.Count}，行宽{string.Join(',', boxes.Take(3).Select(value => value.ActualWidth))}，表面{surface.ActualWidth}");
+                        Require(list.ScrollableHeight > 0 && all.ActualHeight >= 32, "滚动区域或全选入口不可达");
+                        return (popup, list, all, boxes);
+                    }
+                    var (popup, scroll, footer, options) = await OpenValuesAsync();
+                    async Task CaptureValuesAsync(string name)
+                    {
+                        await SaveProbeScreenAsync(name, popup);
+                        Require(flyout.IsOpen && row.IsOpen && surface.IsLoaded && surface.ActualHeight > 0
+                            && ReferenceEquals(popup, PopupContaining(surface).Single()), name + " 截图时年份列表已关闭或换层");
+                    }
+                    await CaptureValuesAsync($"filter-values-{size.Width}-opened-screen.png");
                     var toggle = FrameworkElementAutomationPeer.CreatePeerForElement(options[0])?.GetPattern(PatternInterface.Toggle) as IToggleProvider;
                     Require(toggle is not null, "复选行没有 UIA Toggle 入口");
                     var before = changes;
                     toggle!.Toggle();
                     await LayoutFilterAsync("勾选后", surface);
                     Require(selection.Years.SequenceEqual(new[] { "2026" }) && changes == before + 1, "勾选没有单次写入当前年份");
-                    await SaveProbeScreenAsync($"filter-values-{size.Width}-screen.png", OpenMenuPopups());
+                    await CaptureValuesAsync($"filter-values-{size.Width}-screen.png");
                     await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
                     await LayoutFilterAsync("滚到底后", surface);
                     Require(scroll.VerticalOffset > 0 && footer.ActualHeight >= 32, "滚到底后全选消失");
                     if (size.Width == 1100)
                         foreach (var theme in UiThemes.All)
                         {
+                            // 换肤可能会重建原生弹层，逐次由年份按钮重开并取当次的模板和选项。
+                            flyout.Hide();
+                            await UntilAsync(() => !flyout.IsOpen && !row.IsOpen && !popup.IsOpen);
                             ThemeHost.Apply(theme.Id);
+                            await LayoutFilterAsync("主题切换后", panel);
+                            (popup, scroll, footer, options) = await OpenValuesAsync();
                             scroll.ChangeView(null, 0, null, disableAnimation: true);
+                            await LayoutFilterAsync("年份回顶后", surface);
+                            Require(scroll.VerticalOffset < 1 && options[0].IsChecked == true
+                                && reads == 1 && changes == before + 1, "换肤重开丢失勾选、重复刷新或未回到顶部：" + theme.Id);
                             var label = Descendants(options[0]).OfType<TextBlock>().Single(value => value.Text == "2026");
                             Require(label.VerticalAlignment == VerticalAlignment.Center && options[0].VerticalContentAlignment == VerticalAlignment.Center,
                                 "年份文字和复选框没有垂直居中");
@@ -138,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
                             Require(BrushColor(glyphBrush) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框的勾没有用强调色：" + theme.Id);
                             Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
                             await LayoutFilterAsync("主题切换后", surface);
-                            await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
+                            await CaptureValuesAsync($"filter-values-{theme.Id}-screen.png");
                         }
                     if (size.Width == 1100)
                     {
@@ -146,13 +163,22 @@ internal sealed partial class ShellNavigationProbe
                         // 就地把它切到回退实色；浮层必须跟着回退，不能停在半透明上。
                         var opaqueTheme = ThemeHost.Current;
                         var restoreTransparency = ThemeHost.TransparencyEnabled;
+                        flyout.Hide();
+                        await UntilAsync(() => !flyout.IsOpen && !row.IsOpen && !popup.IsOpen);
                         ThemeHost.Apply(opaqueTheme, transparencyEnabled: false);
+                        (popup, scroll, footer, options) = await OpenValuesAsync();
+                        var presenter = Descendants(popup.Child).OfType<FlyoutPresenter>().Single();
                         await LayoutFilterAsync("关闭透明效果后", surface);
                         Require(presenter.Background is AcrylicBrush { AlwaysUseFallback: true } or SolidColorBrush,
                             "关闭透明效果后多选值浮层没有回退到实色");
-                        await SaveProbeScreenAsync($"filter-values-{size.Width}-opaque-screen.png", OpenMenuPopups());
+                        await CaptureValuesAsync($"filter-values-{size.Width}-opaque-screen.png");
+                        flyout.Hide();
+                        await UntilAsync(() => !flyout.IsOpen && !row.IsOpen && !popup.IsOpen);
                         ThemeHost.Apply(opaqueTheme, restoreTransparency);
+                        (popup, scroll, footer, options) = await OpenValuesAsync();
                         await LayoutFilterAsync("恢复透明效果后", surface);
+                        Require(options[0].IsChecked == true && reads == 1 && changes == before + 1,
+                            "切换透明效果丢失勾选或重复刷新");
                     }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
                     Require(invoke is not null, "全选没有 UIA Invoke 入口");
@@ -161,8 +187,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(selection.Years.Count == 0 && selection.Genres.SequenceEqual(new[] { "动画" }) && changes == before + 2,
                         "全选清掉其它字段或重复刷新");
                     Require(!row.IsOpen, "全选后列表没有关闭");
-                    await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                        .Any(popup => ReferenceEquals(popup.Child, presenter)));
+                    await UntilAsync(() => !flyout.IsOpen && !popup.IsOpen);
                 }
                 finally
                 {

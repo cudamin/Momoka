@@ -52,7 +52,12 @@ internal static class MoviePilotSubscriptionActions
         MoviePilotSubscriptionActivityView? activityView = null;
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(Text(subscription.Media.Display));
-        var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+        var progress = new ProgressBar
+        {
+            IsIndeterminate = true,
+            Visibility = Visibility.Collapsed,
+            Style = (Style)Application.Current.Resources["EgActivityBarStyle"]
+        };
         var notice = new InfoBar { IsClosable = true };
         panel.Children.Add(progress);
         panel.Children.Add(notice);

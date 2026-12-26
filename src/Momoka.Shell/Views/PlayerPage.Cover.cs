@@ -113,7 +113,7 @@ public sealed partial class PlayerPage
     /// </para>
     /// </summary>
     private bool PictureReady => !_startupHandoverPending && _windowChange.IsCompleted
-        && !_enterAnimating && _videoTarget.HasPicture
+        && !_poseDriver.Entering && _videoTarget.HasPicture
         && (!ViewModel.PictureInHostWindow || _videoTarget.IsContentReady);
 
     /// <summary>
@@ -170,13 +170,13 @@ public sealed partial class PlayerPage
         if (_coverFade is not null) return;
         Log.Debug(Category, $"遮罩揭开：从收起遮罩起等了 {Now - _revealStarted}ms"
             + $"（首帧信号={_videoTarget.HasPicture}，缓冲已追上宿主={_videoTarget.IsContentReady}）");
-        if (!HomeMotion.AnimationsEnabled)
+        if (!_playerPreferences.AnimationsEnabled)
         {
             CompleteCoverExit();
             return;
         }
         var board = new Storyboard();
-        Animate(board, Cover, "Opacity", Cover.Opacity, 0, PlayerMotion.CoverMilliseconds);
+        board.AddDouble(Cover, "Opacity", Cover.Opacity, 0, PlayerMotion.CoverMilliseconds);
         _coverFade = board;
         board.Completed += (_, _) =>
         {

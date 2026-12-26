@@ -1615,9 +1615,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (!animated)
         {
             _filtersEdited = false;
-            _filterScrimMotion?.Collapse();
-            _filterMotion?.Collapse();
-            FilterOverlay.Visibility = Visibility.Collapsed;
+            CollapseFilterOverlay();
             RestoreFilterFocus();
             return;
         }
@@ -1687,17 +1685,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void PlaceSearchSites() => SearchSiteSlot.Place(SearchInput, SearchSitePicker);
 
     /// <summary>实际焦点在不在搜索框的模板 TextBox 里（AutoSuggestBox 自己的 FocusState 不反映这一点）。</summary>
-    internal bool SearchInputFocused
-    {
-        get
-        {
-            if (SearchInput.XamlRoot is null) return false;
-            for (var focused = FocusManager.GetFocusedElement(SearchInput.XamlRoot) as DependencyObject;
-                focused is not null; focused = VisualTreeHelper.GetParent(focused))
-                if (ReferenceEquals(focused, SearchInput)) return true;
-            return false;
-        }
-    }
+    internal bool SearchInputFocused => SearchInput.XamlRoot is { } root
+        && FocusManager.GetFocusedElement(root) is DependencyObject focused && Within(focused, SearchInput);
 
     internal Task SubmitSearchAsync(string text)
     {

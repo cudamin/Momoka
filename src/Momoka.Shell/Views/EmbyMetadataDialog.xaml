@@ -15,7 +15,7 @@
     <Grid x:Name="DialogBody" MinWidth="280" RowSpacing="12" RowDefinitions="Auto,*">
         <StackPanel Spacing="8">
             <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error" />
-            <ProgressBar x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
+            <ProgressBar Style="{StaticResource EgActivityBarStyle}" x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />
         </StackPanel>
         <ScrollViewer x:Name="EditorScroll" Grid.Row="1" MaxHeight="520"
             HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">

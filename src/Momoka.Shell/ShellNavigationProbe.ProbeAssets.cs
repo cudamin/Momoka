@@ -1,9 +1,33 @@
+using System.Globalization;
+using Momoka.Emby;
+
 namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
     internal const string ProbeAssetFolder = "ProbeAssets";
     internal const string ProbeAssetEnvironment = "MOMOKA_PROBE_ASSETS";
+
+    // 仅接匿名千片库的单项补读。不能拿列表、图片、越界或额外路径伪造一次成功的预览。
+    internal static EmbyItem? MotionDetail(string path, int total)
+    {
+        const string prefix = "/media/emby/Users/user/Items/motion-";
+        if (!path.StartsWith(prefix, StringComparison.Ordinal)
+            || !int.TryParse(path.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            || index >= total || path != prefix + index.ToString(CultureInfo.InvariantCulture)) return null;
+        var name = $"匿名影片 {index + 1}";
+        return new EmbyItem
+        {
+            Id = $"motion-{index}",
+            Name = name,
+            Type = EmbyItemType.Movie,
+            ImageTags = new() { ["Primary"] = "motion" },
+            Overview = $"{name}讲述一场穿越山谷的旅程。",
+            Genres = ["冒险"],
+            CommunityRating = 8.6f,
+            LocalTrailerCount = 0
+        };
+    }
 
     /// <summary>
     /// Finds an anonymous probe fixture. A probe/dev build copies it to ProbeAssets next to the

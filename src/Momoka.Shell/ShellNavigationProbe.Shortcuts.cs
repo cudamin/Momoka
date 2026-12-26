@@ -430,6 +430,46 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
+            // 名称搜索使解绑后的行留在原位。走模板内真实的清除按钮，确认提示不改变焦点和命中。
+            var preference = HomeMotion.PreferenceEnabled;
+            try
+            {
+                foreach (var (id, enabled) in new[] { ("toggle-mute", true), ("toggle-pin", false) })
+                {
+                    HomeMotion.ApplyPreference(enabled);
+                    var row = originalRows[id];
+                    await QueryAsync(row.Label);
+                    var box = Descendants(page).OfType<ShortcutCaptureBox>().Single(b => AutomationProperties.GetName(b) == row.Label);
+                    var label = Get<TextBlock>(box, "ComboLabel");
+                    var erase = Get<Button>(box, "ClearButton");
+                    Require(HomeMotion.CurrentBoard(label) is null && label.Text == row.ComboText && erase.Focus(FocusState.Keyboard),
+                        id + " 初始回填误播，或不能聚焦清除按钮");
+                    await LayoutAsync(page);
+                    var original = erase.TransformToVisual(page).TransformPoint(new(0, 0));
+                    var action = (IInvokeProvider)new ButtonAutomationPeer(erase).GetPattern(PatternInterface.Invoke);
+                    action.Invoke();
+                    await UntilAsync(() => label.Text == "未设置" && row.ComboText == label.Text);
+                    Require(ShortcutCatalog.Resolve(fixture.Settings.Shortcuts.Bindings)[id].IsEmpty && !box.IsCapturing,
+                        id + " 清除后显示与存下的绑定不符");
+                    if (HomeMotion.AnimationsEnabled)
+                    {
+                        await SampleLibraryMotionAsync("清空快捷键 " + width, label, () => label.Opacity);
+                        await UntilAsync(() => HomeMotion.CurrentBoard(label) is null);
+                    }
+                    else Require(HomeMotion.CurrentBoard(label) is null, "关闭动画后仍在播放快捷键反馈");
+                    var final = erase.TransformToVisual(page).TransformPoint(new(0, 0));
+                    Require(Math.Abs(original.X - final.X) < 1 && Math.Abs(original.Y - final.Y) < 1
+                        && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), erase) && label.Opacity == 1
+                        && label.RenderTransform is not TranslateTransform { Y: not 0 }, id + " 清除键移动、失焦或文字没有归位");
+                    action.Invoke();
+                    await WaitForDiagnosticsFrameAsync();
+                    Require(HomeMotion.CurrentBoard(label) is null && label.Text == "未设置", id + " 空白键再次清除误播");
+                    await SaveShortcutScreenAsync($"settings-shortcut-cleared-{id}-{width}-screen.png");
+                }
+            }
+            finally { HomeMotion.ApplyPreference(preference); }
+            await QueryAsync("弹幕");
+
             var reset = AllRows().OfType<SettingFactRow>().Single(row => row.Label == "恢复默认快捷键");
             var resetButton = Descendants(page).OfType<Button>().Single(b => ReferenceEquals(b.Command, reset.RunCommand));
             ((IInvokeProvider)new ButtonAutomationPeer(resetButton).GetPattern(PatternInterface.Invoke)).Invoke();

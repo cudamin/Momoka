@@ -38,9 +38,10 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(Momoka.Theming.UiThemes.All[0].Id);
             await LayoutAsync(editor);
             var sites = Get<ToggleButton>(editor, "SubscriptionSitesInput");
+            var panel = Get<Border>(editor, "SubscriptionSitesPanel");
+            await CheckChoiceAsync(sites, "sites", panel, "SiteChevronRotation", "_siteChevron");
             sites.IsChecked = true;
             await LayoutAsync(editor);
-            var panel = Get<Border>(editor, "SubscriptionSitesPanel");
             Require(panel.Visibility == Visibility.Visible && panel.ActualHeight > 40
                 && Math.Abs(panel.ActualWidth - sites.ActualWidth) < 0.5,
                 $"订阅站点的列表没有在字段下方就地展开（展开={editor.ViewModel.SitesExpanded}，可见={panel.Visibility}，"
@@ -68,6 +69,8 @@ internal sealed partial class ShellNavigationProbe
             Get<TextBox>(editor, "IncludeInput").Text = "WEB-DL";
             await LayoutAsync(editor);
             await SaveProbeScreenAsync("mp-editor-advanced-1000.png", PopupContaining(dialog));
+            var filters = Get<ToggleButton>(editor, "FilterGroupsInput");
+            await CheckChoiceAsync(filters, "filters", Get<Border>(editor, "FilterGroupsPanel"), "FilterGroupsChevronRotation", "_filterChevron");
             await LayoutAtWindowSizeAsync(editor, 520, 900);
             Require(editor.ActualWidth <= _root.ActualWidth && Get<Grid>(editor, "MatchFields").ColumnDefinitions.Count == 1,
                 "窄窗编辑表没有重排为单列");
@@ -78,6 +81,66 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Subscriptions.Writes.Count == 1 && server.Subscriptions.WriteBodies.Single().Count == 3
                 && server.Subscriptions.Items[4]["save_path"]!.ToString() == "/downloads/anime"
                 && server.Subscriptions.Items[4]["include"]!.ToString() == "WEB-DL", "编辑未增量保存路径和规则");
+
+            async Task CheckChoiceAsync(ToggleButton field, string key, Border choices, string rotationName, string motionName)
+            {
+                var rotation = Get<RotateTransform>(editor, rotationName);
+                var motion = Get<FeedbackMotion>(editor, motionName);
+                var provider = FrameworkElementAutomationPeer.CreatePeerForElement(field)?.GetPattern(PatternInterface.Toggle)
+                    as IToggleProvider ?? throw new InvalidOperationException(key + " 未提供原生切换操作");
+                var samples = new List<object>();
+                var preference = HomeMotion.PreferenceEnabled;
+                HomeMotion.ApplyPreference(true);
+                try
+                {
+                    await UntilAsync(() => field.IsLoaded && field.IsEnabled && field.ActualHeight > 0);
+                    field.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                    await LayoutAsync(field);
+                    Require(field.Focus(FocusState.Keyboard), key + " 无法获得焦点");
+                    provider.Toggle();
+                    await UntilAsync(() => field.IsChecked == true && choices.Visibility == Visibility.Visible);
+                    if (HomeMotion.AnimationsEnabled)
+                    {
+                        var turn = motion.Current ?? throw new InvalidOperationException(key + " 展开没有启动旋转");
+                        var reveal = VisibilityReveal.CurrentBoard(choices) ?? throw new InvalidOperationException(key + " 展开没有启动面板入场");
+                        turn.Pause();
+                        reveal.Pause();
+                        foreach (var ms in new[] { 0, 50, 105 })
+                        {
+                            turn.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                            reveal.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(ms));
+                            await Task.Delay(60);
+                            samples.Add(new { ms, rotation.Angle, choices.Opacity, choices.ActualHeight });
+                            Require(choices.ActualHeight > 0 && field.IsEnabled && choices.IsHitTestVisible
+                                && (ms == 0 ? Math.Abs(rotation.Angle) < .1 : rotation.Angle is > 0 and < 194),
+                                $"{key} {ms}ms 展开状态错误，角度 {rotation.Angle:F1}、高度 {choices.ActualHeight:F1}");
+                            await SaveProbeScreenAsync($"mp-editor-{key}-{ms:000}-screen.png", PopupContaining(dialog));
+                        }
+                        turn.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(42));
+                        await Task.Delay(45);
+                        var current = rotation.Angle;
+                        provider.Toggle();
+                        await UntilAsync(() => field.IsChecked == false && choices.Visibility == Visibility.Collapsed);
+                        var reverse = motion.Current ?? throw new InvalidOperationException(key + " 关闭没有旋转");
+                        reverse.Pause();
+                        reverse.SeekAlignedToLastTick(TimeSpan.Zero);
+                        await Task.Delay(45);
+                        Require(Math.Abs(current - rotation.Angle) < 0.1, $"{key} 关闭跳帧 {current:F1} → {rotation.Angle:F1}");
+                        samples.Add(new { current, resumed = rotation.Angle });
+                        await SaveProbeScreenAsync($"mp-editor-{key}-reverse-screen.png", PopupContaining(dialog));
+                        provider.Toggle();
+                        await UntilAsync(() => field.IsChecked == true && choices.Visibility == Visibility.Visible);
+                    }
+                    HomeMotion.ApplyPreference(false);
+                    Require(motion.Current is null && rotation.Angle == 180 && choices.Opacity == 1
+                        && ReferenceEquals(FocusManager.GetFocusedElement(field.XamlRoot), field), key + " 中断后焦点、角度或可见性错误");
+                    provider.Toggle();
+                    await UntilAsync(() => field.IsChecked == false && choices.Visibility == Visibility.Collapsed);
+                    Require(motion.Current is null && rotation.Angle == 0, key + " 关闭动画后箭头未同步收回");
+                    await WritePerformanceEvidenceAsync($"motion-choice-{key}.json", samples);
+                }
+                finally { HomeMotion.ApplyPreference(preference); }
+            }
         }
         finally { dialog?.Hide(); ThemeHost.Apply(originalTheme); ResizeInspect(1420, 980); }
 

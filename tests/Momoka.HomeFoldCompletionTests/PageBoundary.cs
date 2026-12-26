@@ -41,8 +41,23 @@ namespace Momoka.Shell.Views
     {
         internal static void Stop(FrameworkElement target) => target.Opacity = 1;
     }
+    // 模拟回收容器保留 XamlRoot、重新连接后先换卡再收到 Loaded 的两种平台状态。
+    internal static class PreviewScrollWatch
+    {
+        internal static bool IsConnected(PosterCard card) => card.XamlRoot is not null && card.Connected;
+    }
     internal sealed partial class PosterCard : FrameworkElement
     {
+        private sealed class FocusBoundary
+        {
+            internal int Attachments { get; private set; }
+            internal void Attach() => Attachments++;
+        }
+
+        private readonly FocusBoundary _focus = new();
+        private bool _live;
+        internal bool Connected { get; set; } = true;
+        internal int FocusAttachments => _focus.Attachments;
         private readonly CoverHoverSession _hover;
         internal Momoka.Tests.MemoryCoverHoverHost HoverHost { get; } = new();
         private CardItem? _item;

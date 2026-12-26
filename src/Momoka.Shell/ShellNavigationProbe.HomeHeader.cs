@@ -29,8 +29,8 @@ internal sealed partial class ShellNavigationProbe
             home = NavigateProbeHome(frame, fixture, [library]);
             await UntilAsync(() => home.IsReady && home.HomeRows.OfType<CardShelf>().Any(shelf => shelf.HomeKey == HomeLayout.Resume));
             await LayoutAsync(home);
-            var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
-            var rowElement = (FrameworkElement)repeater.GetOrCreateElement(0);
+            var rows = Get<ItemsRepeater>(home, "ShelfRepeater");
+            var rowElement = (FrameworkElement)rows.GetOrCreateElement(0);
             await LayoutAsync(rowElement);
             var head = HomeFoldMotion.Find<ShelfHead>(rowElement)!;
             var strip = HomeFoldMotion.Find<ShelfStrip>(rowElement)!;
@@ -121,7 +121,7 @@ internal sealed partial class ShellNavigationProbe
                         "翻页按钮状态丢失外圈或底色：" + state);
                 }
                 VisualStateManager.GoToState(next, "PointerOver", false);
-                var card = Descendants(strip).OfType<PosterCard>().First();
+                var card = RealizedCards().First();
                 var art = Get<Border>(card, "Art");
                 card.EnsureActionLayer();
                 var play = Get<Button>(card, "PlayButton");
@@ -215,9 +215,26 @@ internal sealed partial class ShellNavigationProbe
             Require(fixture.Actions.Plays == 0, "标题与边框检查意外触发播放");
             File.WriteAllLines(System.IO.Path.Combine(_options.Paths.LogDirectory, "home-header-hit-area.txt"), readings);
 
+            // 缩窗后回收池里仍可能留着有内容的卡片。仅测当前索引对应的容器，不主动创建屏外卡片。
+            IEnumerable<PosterCard> RealizedCards()
+            {
+                var repeater = Get<ItemsRepeater>(strip, "Repeater");
+                Require(repeater.ItemsSourceView.Count == items.Length, "继续观看卡片数与夹具不符");
+                for (var slot = 0; slot < items.Length; slot++)
+                {
+                    if (repeater.TryGetElement(slot) is not { } container) continue;
+                    if (container is not Button { Content: PosterCard poster })
+                        throw new InvalidOperationException($"继续观看第 {slot} 张卡缺少封面");
+                    Require(repeater.GetElementIndex(container) == slot
+                        && ReferenceEquals(poster.Card, repeater.ItemsSourceView.GetAt(slot)),
+                        $"继续观看第 {slot} 张卡索引或绑定未更新");
+                    yield return poster;
+                }
+            }
+
             async Task CheckCardAlignmentAsync(int width)
             {
-                var cards = Descendants(strip).OfType<PosterCard>().Where(card => card.Card is not null).ToArray();
+                var cards = RealizedCards().ToArray();
                 // 本项量普通布局；封面悬停不改变几何，操作层与按下回弹都只是绘制变换，不能当布局尺寸。
                 // 卡片区禁用真实命中，标题与翻页控件仍参与本项命中/UIA检查，后续主题状态显式设置。
                 foreach (var card in cards)

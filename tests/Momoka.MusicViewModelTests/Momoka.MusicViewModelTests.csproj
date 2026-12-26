@@ -13,6 +13,8 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MusicLibraryViewModel.cs" Link="Production\MusicLibraryViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\PageViewModel.cs" Link="Production\PageViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MusicLibraryPage.Search.cs" Link="Production\MusicLibraryPage.Search.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\MusicPlayerPage.Input.cs" Link="Production\MusicPlayerPage.Input.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\MusicSeekInput.cs" Link="Production\MusicSeekInput.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\SearchInputGuard.cs" Link="Production\SearchInputGuard.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ShellNavigationProbe.MusicPagingFixture.cs" Link="Production\MusicPagingProbeServer.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MusicLibraryPage.Paging.cs" Link="Production\MusicLibraryPage.Paging.cs" />

@@ -226,7 +226,11 @@ internal sealed class MoviePilotSubscriptionActivityView : IDisposable
         private readonly Expander? _expander;
         private readonly StackPanel _events = new() { Spacing = 8 };
         private readonly Dictionary<string, EventView> _rows = new(StringComparer.Ordinal);
-        private readonly ProgressBar _progress = new() { IsIndeterminate = true };
+        private readonly ProgressBar _progress = new()
+        {
+            IsIndeterminate = true,
+            Style = (Style)Application.Current.Resources["EgActivityBarStyle"]
+        };
         private readonly TextBlock _empty = Text(UiText.Translate("暂无订阅活动。"));
         private readonly InfoBar _failure = new() { Severity = InfoBarSeverity.Error, IsClosable = false };
         private readonly Button _retry = Button("重试", "SubscriptionActivityRetryDay");

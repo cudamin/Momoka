@@ -51,9 +51,10 @@ public sealed partial class AlphaBar : UserControl
     private IReadOnlyList<string> _letters = DefaultAlphabet;
 
     /// <summary>这一列此刻真画出来的那几格：高度不够时是 <see cref="_letters"/> 的前缀。</summary>
-    private IReadOnlyList<string> _shown = DefaultAlphabet;
+    private IReadOnlyList<string> _shown = [];
 
     private string? _currentLetter;
+    private FrameworkElement? _pulsing;
 
     public AlphaBar()
     {
@@ -80,47 +81,39 @@ public sealed partial class AlphaBar : UserControl
     {
         IReadOnlyList<string> next = letters is { Count: > 0 } ? letters : DefaultAlphabet;
         if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];
-        if (next.Count == _letters.Count && next.SequenceEqual(_letters, StringComparer.Ordinal)) return;
+        // 同一个首字只占一格，方向键和高度裁切也要按真实的按钮顺序走。
+        var unique = next.Distinct(StringComparer.Ordinal).ToArray();
+        if (unique.SequenceEqual(_letters, StringComparer.Ordinal)) return;
 
-        _letters = [.. next];
+        _letters = unique;
         Build();
     }
 
     private void Build()
     {
+        StopPulse();
         Letters.Children.Clear();
         _buttons.Clear();
 
-        var capacity = Math.Min(Capacity(), _letters.Count);
-        _shown = [.. _letters.Take(capacity)];
-
-        foreach (var letter in _shown)
-        {
-            // A prefix list could in principle repeat a character; two buttons for one group is a bug,
-            // so the second is dropped rather than silently replacing the first in the map.
-            if (_buttons.ContainsKey(letter)) continue;
-            var button = new Button
-            {
-                Content = letter,
-                Style = (Style)Resources["EgAlphaButtonStyle"],
-                IsTabStop = false,
-                UseSystemFocusVisuals = true
-            };
-            button.Click += (_, _) => JumpRequested?.Invoke(this, letter);
-            button.GotFocus += (_, _) => ActivateTabStop(button);
-            button.KeyDown += OnLetterKeyDown;
-            _buttons[letter] = button;
-            Letters.Children.Add(button);
-        }
-
-        if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;
-        if (_currentLetter is { } current && !_buttons.ContainsKey(current)) _currentLetter = null;
-
-        ApplyButtonStyles();
-
-        // 字表换了而高度没变时不会来 SizeChanged：显示状态要在这里重新判一次（容量没变就不会再重建，
-        // 递归因此只一层）。
+        _shown = [];
+        if (_currentLetter is { } current && !_letters.Contains(current)) _currentLetter = null;
         UpdateState();
+    }
+
+    private void AppendButton(string letter)
+    {
+        var button = new Button
+        {
+            Content = letter,
+            Style = (Style)Resources[letter == _currentLetter ? "EgAlphaCurrentStyle" : "EgAlphaButtonStyle"],
+            IsTabStop = false,
+            UseSystemFocusVisuals = true
+        };
+        button.Click += (_, _) => JumpRequested?.Invoke(this, letter);
+        button.GotFocus += (_, _) => ActivateTabStop(button);
+        button.KeyDown += OnLetterKeyDown;
+        _buttons[letter] = button;
+        Letters.Children.Add(button);
     }
 
     /// <summary>
@@ -142,24 +135,35 @@ public sealed partial class AlphaBar : UserControl
     public void SetCurrent(string? letter)
     {
         var changed = _currentLetter != letter;
-        _currentLetter = letter;
-        ApplyButtonStyles();
-        if (letter is null || !_buttons.TryGetValue(letter, out var current)) return;
-        if (!HasFocusedButton()) ActivateTabStop(current);
-        if (changed && Drawn && Visibility == Visibility.Visible && HomeMotion.AnimationsEnabled
-            && current.FindDescendant<ContentPresenter>() is { } label)
+        if (changed)
         {
-            if (label.RenderTransform is MatrixTransform { Matrix.IsIdentity: true })
-                label.RenderTransform = new ScaleTransform();
-            GlyphPulse.Play(label);
+            StopPulse();
+            if (_currentLetter is { } previous && _buttons.TryGetValue(previous, out var old))
+                old.Style = (Style)Resources["EgAlphaButtonStyle"];
+            _currentLetter = letter;
         }
+        if (letter is null || !_buttons.TryGetValue(letter, out var current)) return;
+        if (!HasFocusedButton() && !current.IsTabStop) ActivateTabStop(current);
+        if (!changed) return;
+
+        current.Style = (Style)Resources["EgAlphaCurrentStyle"];
+        // 只在当前文字上确认，不改命中区，也不覆盖 Button 模板给内容层设置的变换。
+        if (Drawn && Visibility == Visibility.Visible && HomeMotion.AnimationsEnabled
+            && current.FindDescendant<TextBlock>() is { } label && GlyphPulse.Play(label))
+            _pulsing = label;
+    }
+
+    private void StopPulse()
+    {
+        if (_pulsing is null) return;
+        GlyphPulse.Stop(_pulsing);
+        _pulsing = null;
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();
 
     /// <summary>
-    /// 太矮就整条收起；高度变了还得重排 —— 容量变了才重建按钮（几十个按钮重建很便宜，但没必要
-    /// 每次 SizeChanged 都做）。
+    /// 太矮就整条收起。容量变化只增删尾部，保留可见按钮、焦点和当前首字。
     /// </summary>
     private void UpdateState()
     {
@@ -168,18 +172,33 @@ public sealed partial class AlphaBar : UserControl
         var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
         var fits = ActualHeight > 0 && ActualHeight - chrome >= MinStripHeight;
         VisualStateManager.GoToState(this, fits ? "Full" : "Hidden", false);
-        if (!fits) return;
+        if (!fits)
+        {
+            StopPulse();
+            return;
+        }
 
-        if (Math.Min(Capacity(), _letters.Count) != _shown.Count) Build();
-    }
-
-    private void ApplyButtonStyles()
-    {
-        var plain = (Style)Resources["EgAlphaButtonStyle"];
-        var current = (Style)Resources["EgAlphaCurrentStyle"];
-
-        foreach (var (value, button) in _buttons)
-            button.Style = value == _currentLetter ? current : plain;
+        var capacity = Math.Min(Capacity(), _letters.Count);
+        var previous = _shown.Count;
+        if (capacity == previous) return;
+        if (capacity < previous)
+        {
+            var last = _buttons[_shown[capacity - 1]];
+            for (var i = previous - 1; i >= capacity; i--)
+            {
+                var removed = _buttons[_shown[i]];
+                if (_shown[i] == _currentLetter) StopPulse();
+                // 移除前把焦点交给末格。用户已经离开这一栏时只迁移 Tab 停靠点。
+                var focus = removed.FocusState;
+                if (removed.IsTabStop || focus != FocusState.Unfocused) last.IsTabStop = true;
+                if (focus != FocusState.Unfocused) last.Focus(focus);
+                _buttons.Remove(_shown[i]);
+                Letters.Children.RemoveAt(i);
+            }
+        }
+        _shown = [.. _letters.Take(capacity)];
+        for (var i = previous; i < capacity; i++) AppendButton(_shown[i]);
+        if (previous == 0 && _shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;
     }
 
     /// <summary>
@@ -227,7 +246,7 @@ public sealed partial class AlphaBar : UserControl
     /// 自检：which letters the bar holds, and which one is lit — the two facts about it a report can read
     /// without a window.
     /// </summary>
-    internal IReadOnlyList<string> LettersHeld => [.. _buttons.Keys];
+    internal IReadOnlyList<string> LettersHeld => _shown;
 
     internal string? CurrentLetter => _currentLetter;
 

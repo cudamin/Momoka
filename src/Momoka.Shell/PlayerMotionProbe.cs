@@ -124,17 +124,17 @@ internal static class PlayerMotionProbe
     }
 
     /// <summary>
-    /// 退场交接的实测证据：覆盖层窗口的两段矩形、它在屏上活了多久、以及客户区中心逐拍亮度。
+    /// 退场交接的实测证据：覆盖层窗口的两段矩形、它在屏上活了多久、以及客户区两条色带的逐拍亮度。
     /// <para>
     /// <b>2026-11-08 起这条要多证一件事：退场是淡出去的，不是两帧后撤层的硬切。</b>从前这一趟只在
     /// 「停止调用期间看到过本进程的 MomokaVideoFrame」这一层作答 —— 那是结构证据，硬切也能满足它。
-    /// 现在三个数目说话：覆盖层在屏上的存活时长（硬切只有三十来毫秒）、中心点亮度的<b>不同取值个数</b>
+    /// 现在三个数目说话：覆盖层在屏上的存活时长（硬切只有三十来毫秒）、两处亮度各自的<b>不同取值个数</b>
     /// （硬切只有「彩条」和「主页」两个），以及最后一个矩形必须已经是新客户区（先改铺、再淡）。
     /// </para>
     /// </summary>
     private sealed record StopHandoffEvidence(
         IReadOnlyList<StopOverlaySample> Overlays,
-        IReadOnlyList<(long At, int Luma, bool Overlay)> Curve,
+        IReadOnlyList<(long At, int Luma, int Edge, int Blue, bool Overlay)> Curve,
         NativeRect Before,
         NativeRect Fade,
         long FadeMilliseconds,
@@ -152,6 +152,9 @@ internal static class PlayerMotionProbe
         internal int DistinctLuma => Curve.Where(sample => sample.Luma >= 0).Select(sample => sample.Luma)
             .Distinct().Count();
 
+        internal int BlueLevels => Curve.Where(sample => sample.Blue >= 0).Select(sample => sample.Blue).Distinct().Count();
+        internal bool Complete => Curve.Count > 0 && Curve.All(sample => sample.Luma >= 0 && sample.Edge >= 0 && sample.Blue >= 0);
+
         internal int FirstLuma => Curve.FirstOrDefault(sample => sample.Luma >= 0).Luma;
 
         internal int LastLuma => Curve.LastOrDefault(sample => sample.Luma >= 0).Luma;
@@ -161,10 +164,10 @@ internal static class PlayerMotionProbe
             var rects = string.Join("；", Overlays
                 .DistinctBy(sample => (sample.Bounds.Left, sample.Bounds.Top, sample.Bounds.Right, sample.Bounds.Bottom))
                 .Select(sample => $"{sample.Bounds.Left},{sample.Bounds.Top},{sample.Bounds.Width}x{sample.Bounds.Height}"));
-            var luma = string.Join(" ", Curve.Select(sample => $"{sample.Luma}{(sample.Overlay ? "●" : "")}"));
+            var luma = string.Join(" ", Curve.Select(sample => $"{sample.At}:{sample.Luma}/{sample.Edge}/{sample.Blue}{(sample.Overlay ? "●" : "")}"));
             return $"R18 覆盖层：{Overlays.Count} 次可见采样，矩形 {rects}（改铺前 {Before.Width}x{Before.Height}、"
-                + $"改铺后 {Fade.Width}x{Fade.Height}）；淡出 {FadeMilliseconds}ms；"
-                + $"中心亮度逐拍 {luma}（●＝那一刻覆盖层在屏上；不同取值 {DistinctLuma} 个）";
+                + $"改铺后 {Fade.Width}x{Fade.Height}）；交接 {FadeMilliseconds}ms；"
+                + $"逐拍毫秒:黄区/交界/蓝区亮度 {luma}（●＝覆盖层可见；黄、蓝分别有 {DistinctLuma}、{BlueLevels} 个取值）";
         }
 
         private static bool Same(NativeRect left, NativeRect right) => left.Left == right.Left
@@ -178,7 +181,7 @@ internal static class PlayerMotionProbe
         sampling.CancelAfter(TimeSpan.FromSeconds(6));
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var observed = new List<StopOverlaySample>();
-        var curve = new List<(long At, int Luma, bool Overlay)>();
+        var curve = new List<(long At, int Luma, int Edge, int Blue, bool Overlay)>();
         string? failure = null;
         var clock = Stopwatch.StartNew();
         var sampler = Task.Run(async () =>
@@ -192,8 +195,10 @@ internal static class PlayerMotionProbe
                 {
                     var live = ReadStopOverlays().Where(sample => !previous.Contains(sample.Window)).ToList();
                     observed.AddRange(live);
-                    // 中心点：播放时它是彩条中间那一条，退场之后是主页；淡的那几拍应当取到中间档。
-                    curve.Add((clock.ElapsedMilliseconds, ScreenLuma(window.Handle, 0.5, 0.5), live.Count > 0));
+                    // 六条彩条的正中是黄蓝交界。缩放滤波会改变交界处的混色，保留该读数作诊断，
+                    // 分别在相邻两条的中心检测淡出，不能用一条的变化替另一条过关。
+                    curve.Add((clock.ElapsedMilliseconds, ScreenLuma(window.Handle, 5d / 12, 0.5),
+                        ScreenLuma(window.Handle, 0.5, 0.5), ScreenLuma(window.Handle, 7d / 12, 0.5), live.Count > 0));
                     await Task.Delay(4, sampling.Token).ConfigureAwait(false);
                 }
             }
@@ -964,6 +969,33 @@ internal static class PlayerMotionProbe
             Require(!window.IsMaximized && restored.Left == browse.Left && restored.Top == browse.Top
                 && restored.Width == browse.Width && restored.Height == browse.Height, "退出回到播放前的浏览几何");
 
+            Write("阶段：动画中断与首帧保护");
+            var savedMotion = HomeMotion.PreferenceEnabled;
+            try
+            {
+                HomeMotion.ApplyPreference(true);
+                page.ViewModel.CoverUp = true;
+                page.BeginMotionProbe(false);
+                if (HomeMotion.AnimationsEnabled)
+                {
+                    await Until(() => page.MotionProbeState.Animating && page.Opacity is > 0 and < 1, "采到窗口化入场中间帧");
+                    Write($"关动画前进场不透明度 {page.Opacity:F3}");
+                }
+                HomeMotion.ApplyPreference(false);
+                Require(page.MotionProbeState.Identity && !page.MotionProbeState.Animating
+                    && !page.MotionProbeState.CoverHidden && page.CoverProbeState.Opacity == 1,
+                    "关闭动画立即落定且保留仍在等首帧的遮罩");
+                await Until(() => !page.StartupHandoverPending, "完成被打断的进场交接");
+                HomeMotion.ApplyPreference(true);
+                page.EndMotionProbe();
+                if (HomeMotion.AnimationsEnabled)
+                    await Until(() => page.MotionProbeState.Animating && page.Opacity is > 0 and < 1, "采到退场中间帧");
+                HomeMotion.ApplyPreference(false);
+                Require(!page.PlayerVisible && page.MotionProbeState.Identity && !page.MotionProbeState.Animating,
+                    "中断退场后不留下半透明播放层");
+            }
+            finally { HomeMotion.ApplyPreference(savedMotion); }
+
             Write("阶段：进场半途退出再重进");
             page.ViewModel.CoverUp = true;
             page.BeginMotionProbe(false);
@@ -1094,7 +1126,7 @@ internal static class PlayerMotionProbe
                 var handoff = await ObserveStopHandoffAsync(page, window, stopClient,
                     fullscreen ? null : Path.Combine(options.Paths.LogDirectory, "exit-fade-screen.png"), Write, token);
                 Write(handoff.Describe());
-                Require(handoff.Failure is null, $"R18 覆盖层采样没有缺口（{handoff.Failure}）");
+                Require(handoff.Failure is null && handoff.Complete, $"R18 覆盖层采样没有缺口（{handoff.Failure}）");
                 Require(handoff.OverlaySeen, "R18 覆盖层在退场期间真的在屏上");
                 Require(handoff.RectsMatch, "R18 覆盖层只出现在「改铺前」与「改铺后」两个客户区矩形上");
                 if (fullscreen)
@@ -1103,8 +1135,8 @@ internal static class PlayerMotionProbe
                     // 判据不用时长：从全屏还回浏览几何那一趟本身就要一两百毫秒，拿它当「淡了没有」会误判
                     // （2026-11-08 实测一次 289ms，全是交接时间）。
                     Require(!handoff.LastRectIsFade, "全屏退出不改铺覆盖层");
-                    Require(handoff.DistinctLuma <= 2,
-                        $"全屏退出保持当拍收摊，不做淡出（中心亮度读到 {handoff.DistinctLuma} 个取值）");
+                    Require(handoff.DistinctLuma <= 2 && handoff.BlueLevels <= 2,
+                        $"全屏退出保持当拍收摊，不做淡出（黄区 {handoff.DistinctLuma}、蓝区 {handoff.BlueLevels} 个取值）");
                 }
                 else
                 {
@@ -1113,8 +1145,8 @@ internal static class PlayerMotionProbe
                     Require(handoff.LastRectIsFade, "R18 覆盖层先改铺到新客户区，再开始淡");
                     Require(handoff.FadeMilliseconds >= 200,
                         $"退场淡出确实走了整段（从按下返回到覆盖层撤掉 {handoff.FadeMilliseconds}ms）");
-                    Require(handoff.DistinctLuma >= 4,
-                        $"屏上中心点的亮度逐拍在变，不是硬切（只有 {handoff.DistinctLuma} 个取值）");
+                    Require(handoff.DistinctLuma >= 4 && handoff.BlueLevels >= 4,
+                        $"屏上两处的亮度逐拍在变（黄区 {handoff.DistinctLuma}、蓝区 {handoff.BlueLevels} 个取值）");
                     Require(handoff.LastLuma != handoff.FirstLuma,
                         $"屏上停在了另一个画面上（{handoff.FirstLuma} → {handoff.LastLuma}）");
                 }

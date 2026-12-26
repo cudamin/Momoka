@@ -353,6 +353,9 @@ public sealed partial class PlayerPage : UserControl
         _seekClock = (SeekClockConverter)Resources["SeekClockConverter"];
         _seekClock.Scale = PlayerViewModel.SeekScale;
 
+        _playerPreferences = new MotionPreferenceWatch(this, ApplyPlayerMotionPreference);
+        _poseDriver = new PlayerPoseDriver(DispatcherQueue, () => Now,
+            () => _playerPreferences.AnimationsEnabled && XamlRoot is not null, ApplyPagePose);
         _pulse = (Storyboard)Resources["PulseStoryboard"];
         _pulseFrames = _pulse.Children.OfType<DoubleAnimationUsingKeyFrames>()
             .SelectMany(animation => animation.KeyFrames).Select(frame => (frame, frame.Value)).ToArray();
@@ -712,6 +715,8 @@ public sealed partial class PlayerPage : UserControl
         _presentationGeneration++;
         _window.CaptureBrowseGeometry();
         _onStage = true;
+        _playerPreferences.Start();
+        ApplyChromeDuration(_playerPreferences.AnimationsEnabled);
         _inputSuspended = false;
         _videoTarget.RetainLastFrame = true;
         _window.FreeSizing = true;
@@ -781,6 +786,8 @@ public sealed partial class PlayerPage : UserControl
         _presentationGeneration++;
         CancelWindowChange();
         _onStage = false;
+        // 留下实际画出的姿势，撤掉进场时钟。否则迟到的进场完成会取消本次等待浏览页的计时器。
+        CancelPageTransition();
         _inputSuspended = true;
         EndSpeedDrag();
         _pendingModifierShortcut = null;
@@ -853,7 +860,7 @@ public sealed partial class PlayerPage : UserControl
 
         var snap = _exitSnap;
         _exitSnap = false;
-        if (snap) CompletePlayerExit();
+        if (snap || !_playerPreferences.AnimationsEnabled) CompletePlayerExit();
         else ExitWhenBrowseReady();
     }
 
@@ -915,11 +922,11 @@ public sealed partial class PlayerPage : UserControl
         UpdateStandaloneHint();
         // 进场轨道还在飞时不在这里跳窗：快启动的片子（本地小文件）这条事件来得比换手早，抢在淡入
         // 呈现之前跳窗就是把「旧尺寸内容钉在放大后的窗口左上角」放出来。交给淡入换手上那条
-        // EnterAutoFullscreen；换集时没有进场轨道（_enterAnimating 假），照旧当拍落位。
+        // EnterAutoFullscreen；换集时没有进场轨道，照旧当拍落位。
         //
         // 2026-09-20：判断归一到 WindowForms.WantsAutoFullscreen（与进场换手、独占模式那两处同一句）。
         // lifecycleActive 在这里恒为真 —— 能收到开播应答就是在真播放；窗口形态问的是这一刻的真实形态。
-        if (!_startupHandoverPending && !_enterAnimating && WindowForms.WantsAutoFullscreen(
+        if (!_startupHandoverPending && !_poseDriver.Entering && WindowForms.WantsAutoFullscreen(
             ViewModel.AutoFullscreenOnPlayback, lifecycleActive: true, _window!.Form))
             SetFullscreen(true);
 
@@ -1022,9 +1029,13 @@ public sealed partial class PlayerPage : UserControl
 
         // Restarted rather than layered: a second toggle inside the first fifth of a second is one new
         // acknowledgement, not two overlapping ones.
+        PlayPulse(_onStage ? _playerPreferences.AnimationsEnabled : HomeMotion.AnimationsEnabled);
+    }
+
+    private void PlayPulse(bool animate)
+    {
         _pulse.Stop();
-        // 关闭动效仍保留 200 ms 的静态反馈；同一故事板只负责计时，透明度与缩放始终为 1。
-        var animate = HomeMotion.AnimationsEnabled;
+        // 关闭动效仍保留 200 ms 的静态反馈，透明度与缩放始终为 1。
         if (!animate)
         {
             PulseBadge.Opacity = 1;
@@ -1032,6 +1043,14 @@ public sealed partial class PlayerPage : UserControl
         }
         foreach (var (frame, value) in _pulseFrames) frame.Value = animate ? value : 1;
         _pulse.Begin();
+    }
+
+    private void SettlePulse()
+    {
+        if (PulseBadge.Visibility != Visibility.Visible || _pulse.GetCurrentState() != ClockState.Active) return;
+        var elapsed = _pulse.GetCurrentTime();
+        PlayPulse(false);
+        _pulse.SeekAlignedToLastTick(elapsed);
     }
 
     /// <summary>Takes the badge away now, animation and all. Shared by the way out and by the double tap.</summary>
@@ -1062,7 +1081,11 @@ public sealed partial class PlayerPage : UserControl
     /// The badge's fifth of a second is up. Collapsed rather than merely left at zero opacity: a transparent
     /// element is still measured and arranged on every frame the player draws.
     /// </summary>
-    private void OnPulseCompleted(object? sender, object e) => PulseBadge.Visibility = Visibility.Collapsed;
+    private void OnPulseCompleted(object? sender, object e)
+    {
+        // 同一故事板已被下一次暂停或恢复重启时，上一轮的完成通知不能收起新图标。
+        if (_pulse.GetCurrentState() != ClockState.Active) HidePulse();
+    }
 
     /// <summary>
     /// 工具用（<c>--hide-cursor</c>）：把播放层摆上来、十赫兹那颗计时器照常跑，然后什么都不动 —— 两秒后指针就
