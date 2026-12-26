@@ -7,6 +7,16 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-26 多窗口探针自动使用扩展桌面（已合入本地 master）
+
+- 来源树 `dual26/Momoka`，分支 `codex/dual-dispatch-26`。起点 `99975d97`，快进至 `e9ac8ae3` 后提交 `4fdb992b`。按用户要求将分支截至 `931d9a4d` 的两项提交合入本地 `master`（合入前为 `b9c8377e`），未推送。仅改开发探针和配套验证，不发布产品、不改快捷方式，未跑真实登录、播放、服务器写入或全量探针。
+- [门禁用法](docs/开发与验证.md#探针门禁按改动面交付前)覆盖自动拆分和连续接单。主屏持有桌面锁，同树、同程序路径和构建、同日志根的副屏请求可单独返回。自动组合的副屏先退出也能再接单。显式 `-DualScreen` 固定配对，逐项主屏实拍用 `-SingleScreen`。不同工作树、不同构建及独占检查仍排队，一次实测首窗等了 242066 ms。副屏不激活、不用系统指针，只提供渲染或状态证据。
+- 分支树 SDK 10.0.400 执行 `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 和四项测试项目的 Release 构建均为 0 警告、0 错误。逐个 `dotnet run --project tests/Momoka.<项目名> -c Release --no-build`，ProbeFinalizationTests 149/149（含主窗在许可前后关闭），PageContractTests 671/671，Tests 附 `-- --group StartupArgsTests ProbeEvidenceTests` 52/52，ArchitectureTests 传分支树 Shell DLL 17/17。证据在 `artifacts/dual-dispatch-26/dispatch26/newbuild6.log`、四份 `*Tests6.log`。
+- 两版 PowerShell（5.1、7）运行 `tools/probe-gate.ps1 -Mode selftest` 各 97 条路径及 `tools/test-probe-queue.ps1` 通过，含最多让行两次、同批共享、取消、拒接退回、回执丢失不重跑、跨树隔离和两端提示。精简件 `tools/test-probe-isolation.ps1` 及 `-SkipBuild` 复核均 15/15。日志见 `artifacts/dual-dispatch-26/dispatch26/` 的 `gate*-8.log`、`queue*-8.log`、`isolation6.log`。全方案格式工具加载未构建的专项提取器时有诊断，改按受影响的四项目核验 Release 空白，10 份 C# 文件通过，见 `format-verified.log`。文档、规则、命令、差异和 215 份证据的凭据模式检查见 `quality-8.log`、`evidence-check.log`。
+- 扩展桌面主屏 2560×1392、副屏 1080×1872，分支树 `src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe` 作 `-Exe`，均加 `-WaitSeconds 1800`。用 `tools/test-probe-dispatch.ps1` 的 `-Before` 和默认模式分别提交 accounts、plex-state、jellyfin-latest。构建摘要前缀 `A373A1E1`，两组成功对照各 8/8，总耗时含排队，单屏 97980、111515 ms，双屏 57931、61491 ms。均值缩短 43.0%。主屏保留 33 张实拍，副屏 20+4 张渲染图。另加 `-SplitFirst` 两轮均 8/8，Jellyfin 在主屏退出前返回。同用 `-Before` 与 `-SplitFirst` 已验证拒绝。原始回执、排队耗时及失败记录索引见 `artifacts/dual-dispatch-26/dispatch26/comparison.md`。
+- `tools/test-dual-screen.ps1` 固定配对 2/2，重叠 4276 ms。`tools/probe-gate.ps1 -CopyScreenshots` 加 `-Section fnnas-menu,person-layout,search-state,shaders` 自动拆分 1+9 项，加 `-Section calendar,plex-menu,jellyfin-card-menu,svp,jellyfin-latest` 自动拆分 5+1 项，均通过。见 `artifacts/dual-dispatch-26/dispatch26/fixed6-repeat.log`、`split6.log`、`menus6.log`。
+- 原基线页面契约 3 项失败，快进后全部通过。早期账号菜单卸载、滚动页眉刷新、Plex 菜单尺寸、实拍被遮挡，以及最终构建固定配对 Plex 和三窗口账号各一次主窗位置偏移均留存。按原条件复测通过，未降低断言，失败轮不计入提速。最后两处失败分别在 `artifacts/dual-dispatch-26/probes/dual-test-977bffc3c5144cc38fd5a53802b7ed84`、`artifacts/dual-dispatch-26/probes/dispatch-after-57e607fce7e44c12bca1ffc6a85905c6`，重跑对应 `dual-test-2b9e9e6fa19446f7b22f5ee08b00beb4`、`dispatch-after-327f2c3fa9b743c690ecf83b907e1e92`。
+
 # 2026-12-26 设置、媒体卡菜单与 MoviePilot 搜索重构（第 324 批）
 
 - 来源树 `748d/Momoka`，分支 `codex/strict-settings-748d`，起点 `c75bbb25`。合并提交 `97f254bf` 以本地 `master` 的 `e9ac8ae3` 为第一父提交。按用户要求直接合入本地，未生成桌面预览、未刷新快捷方式、未推送、未销账。
