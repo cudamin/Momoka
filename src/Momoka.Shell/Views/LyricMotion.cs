@@ -15,7 +15,7 @@ namespace Momoka.Shell.Views;
 /// </para>
 /// <para>
 /// 应用或系统关掉界面动画、元素不在树上时不播，直接停在绑定值，滚动也改成一步到位。
-/// 过渡只有 <see cref="FadeMilliseconds"/>，途中关掉开关不追停，下一次换句起就不再播。
+/// 换句中途关动画、离树、容器回收或关闭播放页时停表，绑定继续负责最终明暗。
 /// </para>
 /// </summary>
 internal static class LyricMotion
@@ -23,42 +23,36 @@ internal static class LyricMotion
     /// <summary>与播放页控件条显隐的过渡同一档时长。</summary>
     internal const int FadeMilliseconds = 220;
 
-    private static readonly ConditionalWeakTable<UIElement, Storyboard> Fades = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, FeedbackMotion> Fades = new();
 
-    /// <summary>
-    /// <paramref name="line"/> 的绑定已经写成 <paramref name="to"/>：从 <paramref name="from"/> 补一段过渡过去。
-    /// 拿不到这一行（还没实现或已被回收）时什么也不做。
-    /// </summary>
+    internal static Storyboard? CurrentBoard(FrameworkElement line) =>
+        Fades.TryGetValue(line, out var feedback) ? feedback.Current : null;
+
+    internal static void Stop(UIElement? line)
+    {
+        if (line is FrameworkElement text && Fades.TryGetValue(text, out var motion)) motion.Stop();
+    }
+
     internal static void Fade(UIElement? line, double from, double to)
     {
-        if (line is null) return;
-        if (Fades.TryGetValue(line, out var running))
+        if (line is not FrameworkElement text) return;
+        if (CurrentBoard(text) is { } current)
         {
-            // 上一段还没播完：从屏上此刻的值接上，不闪回另一档。
-            from = line.Opacity;
-            Fades.Remove(line);
-            running.Stop();
+            from = text.Opacity;
+            // ActiveOpacity 先于 ActiveLyric 通知。x:Bind 已经覆盖屏上读数时，按原轨道的
+            // 三次缓出和当前时钟恢复亮度。暂停、拖回和连续反向都沿用实际的起讫值。
+            if (Math.Abs(from - to) < 0.001 && current.Children[0] is DoubleAnimation { From: double start, To: double end })
+            {
+                var remaining = 1 - Math.Clamp(current.GetCurrentTime().TotalMilliseconds / FadeMilliseconds, 0, 1);
+                from = end + (start - end) * remaining * remaining * remaining;
+            }
+            Stop(text);
         }
-        if (!HomeMotion.AnimationsEnabled || line.XamlRoot is null || Math.Abs(from - to) < 0.001) return;
+        if (!HomeMotion.AnimationsEnabled || text.XamlRoot is null || !text.IsLoaded || Math.Abs(from - to) < 0.001) return;
 
         var board = new Storyboard();
-        board.AddDouble(line, "Opacity", from, to, FadeMilliseconds);
-        board.Completed += (_, _) =>
-        {
-            if (!Fades.TryGetValue(line, out var current) || !ReferenceEquals(current, board)) return;
-            Fades.Remove(line);
-            board.Stop();
-        };
-        Fades.Add(line, board);
-        try
-        {
-            board.Begin();
-        }
-        catch (Exception)
-        {
-            // 关闭窗口或离树时平台可能拒绝启动：撤掉这一段的记录，停在绑定值，下一次换句照常播。
-            Fades.Remove(line);
-        }
+        board.AddDouble(text, "Opacity", from, to, FadeMilliseconds);
+        Fades.GetValue(text, static owner => new FeedbackMotion(owner)).Play(board);
     }
 
     /// <summary>

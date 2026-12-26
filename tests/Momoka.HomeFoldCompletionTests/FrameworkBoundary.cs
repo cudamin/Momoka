@@ -72,6 +72,12 @@ namespace Microsoft.UI.Dispatching
         public bool IsRepeating { get; set; }
         public bool IsRunning { get; private set; }
         public event Action<DispatcherQueueTimer, object>? Tick;
+        internal int Handlers => Tick?.GetInvocationList().Length ?? 0;
+        internal Action Capture()
+        {
+            var held = Tick;
+            return () => held?.Invoke(this, EventArgs.Empty);
+        }
         public void Start() => IsRunning = true;
         public void Stop() => IsRunning = false;
         public void Fire()

@@ -556,7 +556,9 @@
             </Grid>
 
             <!-- 浏览导航由 BrowseTransition 直接交接新页，页面内容的入场各自管理。 -->
-            <Frame x:Name="ContentFrame" Grid.Row="1" />
+            <Frame x:Name="ContentFrame" Grid.Row="1">
+                <Frame.RenderTransform><TranslateTransform /></Frame.RenderTransform>
+            </Frame>
 
         </Grid>
 

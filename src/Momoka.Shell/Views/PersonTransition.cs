@@ -59,6 +59,11 @@ internal static class PersonTransition
             // then TryStart; forward uses the sample's default Gravity configuration.
             animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.Person." + Guid.NewGuid().ToString("N"), source.ConnectedPoster);
+            if (Tickets.TryGetValue(frame, out _))
+            {
+                Ticket.DiscardPreparation(animation, releaseSource);
+                return RejectPreparation(ConnectedMotionReason.Superseded);
+            }
             var motionClock = clock ?? TimeProvider.System;
             var preparedTimestamp = motionClock.GetTimestamp();
             ticket = new Ticket(frame, item, artwork, picture, animation, releaseSource, motionClock, preparedTimestamp);
@@ -68,19 +73,14 @@ internal static class PersonTransition
         }
         catch (Exception)
         {
-            Cancel(frame, ConnectedMotionReason.PrepareFailed);
             if (ticket is not null)
             {
+                if (Tickets.TryGetValue(frame, out var current) && ReferenceEquals(current, ticket))
+                    Cancel(frame, ConnectedMotionReason.PrepareFailed);
                 ticket.Dispose(ConnectedMotionReason.PrepareFailed);
                 return false; // 已有生命周期结算，不再写第二个 PrepareFailed 阶段。
             }
-            else
-            {
-                try { animation?.Cancel(); }
-                catch (Exception) { }
-                try { releaseSource?.Invoke(); }
-                catch (Exception) { }
-            }
+            Ticket.DiscardPreparation(animation, releaseSource);
             return RejectPreparation(ConnectedMotionReason.PrepareFailed);
         }
     }
@@ -135,15 +135,20 @@ internal static class PersonTransition
 
         internal void Attach(Page page, Image target, Func<BitmapSource, bool>? adopt)
         {
+            if (IsDisposed || IsResolved || IsStarting) return;
+            DetachTargetWait();
             _targetPage = page;
             _targetImage = target;
             // x:Bind 更新可能晚于 Attach；先把来源图交出去，目标快照才有东西可抓。
             if (Picture is { } picture && target.Source is null)
             {
                 adopt?.Invoke(picture);
+                if (!ReferenceEquals(_targetPage, page) || !ReferenceEquals(_targetImage, target)) return;
                 if (target.Source is null) target.Source = picture;
             }
+            if (!ReferenceEquals(_targetPage, page) || !ReferenceEquals(_targetImage, target)) return;
             page.Loaded += OnLayout;
+            if (!target.IsLoaded) target.Loaded += OnLayout;
             page.Unloaded += OnTargetUnloaded;
             page.LayoutUpdated += OnLayoutUpdated;
             TryStart();
@@ -151,19 +156,25 @@ internal static class PersonTransition
 
         private void OnLayout(object sender, RoutedEventArgs args) => TryStart();
         private void OnLayoutUpdated(object? sender, object args) => TryStart();
-        private void OnTargetUnloaded(object sender, RoutedEventArgs args) => Cancel(Frame, ConnectedMotionReason.TargetUnavailable);
+        private void OnTargetUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (ReferenceEquals(sender, _targetPage)) CancelCurrent(ConnectedMotionReason.TargetUnavailable);
+        }
 
         private void TryStart()
         {
-            if (IsDisposed || IsResolved || _targetPage is not { IsLoaded: true } page || _targetImage is not { } target) return;
+            if (IsDisposed || IsResolved || IsStarting || _targetPage is not { IsLoaded: true } page || _targetImage is not { } target) return;
             if (!HomeMotion.AnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
-            if (!ReferenceEquals(page.Frame, Frame) || !CardDetailTransition.VisibleImage(target))
+            if (!ReferenceEquals(page.Frame, Frame) || target.Visibility == Visibility.Collapsed)
             {
                 Resolve(false, ConnectedMotionReason.TargetUnavailable);
                 return;
             }
-            if (Item.Source?.IsCurrent != true) { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
+            if (!Matches(Item)) { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
             if (CardDetailTransition.PrimaryArtwork(Item) != Artwork) { Resolve(false, ConnectedMotionReason.ArtworkChanged); return; }
+            // 页面的 Loaded 可能先于照片。只等实际挂载和第一次排版，沿用原准备期限，不强制布局。
+            if (!target.IsLoaded || target.ActualWidth <= 0 || target.ActualHeight <= 0) return;
+            if (!CardDetailTransition.ArrangedImage(target)) { Resolve(false, ConnectedMotionReason.TargetUnavailable); return; }
             var started = TryStart(target);
             Resolve(started, started ? ConnectedMotionReason.None : ConnectedMotionReason.StartRejected);
         }
@@ -185,6 +196,7 @@ internal static class PersonTransition
         {
             if (_targetPage is not { } target) return;
             target.Loaded -= OnLayout;
+            if (_targetImage is { } image) image.Loaded -= OnLayout;
             target.Unloaded -= OnTargetUnloaded;
             target.LayoutUpdated -= OnLayoutUpdated;
             _targetPage = null;

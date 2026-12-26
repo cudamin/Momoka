@@ -94,9 +94,12 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(900, 900);
         var dialog = MetadataDialog(MetadataSample());
         var shown = dialog.ShowAsync().AsTask();
+        var preference = HomeMotion.PreferenceEnabled;
         try
         {
+            HomeMotion.ApplyPreference(true);
             await LayoutAsync(dialog);
+            await CheckLockAsync(Get<ToggleButton>(dialog, "NameLock"), "Name", true);
             var people = Get<MetadataListEditor>(dialog, "PeopleEditor");
             var rows = people.Rows;
             await MetadataBringAsync(dialog, people);
@@ -143,13 +146,101 @@ internal sealed partial class ShellNavigationProbe
             MetadataInvoke(Get<Button>(genres, "ApplyEntryButton"));
             await UntilAsync(() => genres.Rows.Count == 1);
             Require(dialog.Edit.Genres.Single() == "科幻,奇幻", "列表输入被错误按逗号拆分");
-            genres.IsLocked = true;
-            genres.IsLocked = false;
+            await CheckLockAsync(Get<ToggleButton>(genres, "LockToggle"), "Genres", false);
             Require(!dialog.Edit.LockedFields.Contains("Genres") && genres.Rows.Count == 1,
                 "解锁不应该清空已有条目");
             await SaveProbeScreenAsync("metadata-list-edited-screen.png", PopupContaining(dialog));
+            var empty = Get<TextBlock>(genres, "EmptyText");
+            Require(empty.Visibility == Visibility.Collapsed, "已有类型时仍显示空态");
+            MetadataInvoke(Descendants(genres).OfType<Button>().Single(b => b.Name == "RemoveEntry"));
+            await UntilAsync(() => genres.Rows.Count == 0 && empty.Visibility == Visibility.Visible);
+            if (HomeMotion.AnimationsEnabled)
+                await SampleLibraryMotionAsync("最后一项移除", empty, () => empty.Opacity);
+            await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null);
+            Require(empty.Opacity == 1 && dialog.Edit.Genres.Count == 0, "空态半透明或类型仍会提交");
+            await SaveProbeScreenAsync("metadata-empty-screen.png", PopupContaining(dialog));
         }
-        finally { dialog.Hide(); await shown; }
+        finally { HomeMotion.ApplyPreference(preference); dialog.Hide(); await shown; }
+
+        async Task CheckLockAsync(ToggleButton button, string field, bool initial)
+        {
+            var icon = (FontIcon)button.Content;
+            // 截图期间原生弹层可能重建自动化树。每次从当前在树的按钮取得切换模式。
+            void ToggleLock()
+            {
+                Require(button.IsLoaded && button.IsEnabled && button.ActualWidth > 0 && button.ActualHeight > 0,
+                    field + " 锁定按钮未显示");
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button)?.GetPattern(PatternInterface.Toggle)
+                    as IToggleProvider ?? throw new InvalidOperationException(field + " 锁定按钮缺少切换模式");
+                peer.Toggle();
+            }
+            Require(button.Focus(FocusState.Keyboard), field + " 锁不可获得焦点");
+            await LayoutAsync(button);
+            CheckState(initial);
+            Require(GlyphPulse.CurrentBoard(icon) is null, field + " 初始化触发了回弹");
+            var animated = HomeMotion.AnimationsEnabled;
+            using var samples = new ConfirmedPulseSamples(icon) { HoldFirst = animated };
+            ToggleLock();
+            await UntilAsync(() => button.IsChecked != initial);
+            CheckState(!initial);
+            if (animated)
+            {
+                Require(samples.Count == 1, field + " 用户切换后没有图标回弹");
+                var board = GlyphPulse.CurrentBoard(icon)!;
+                var scale = (ScaleTransform)icon.RenderTransform;
+                try
+                {
+                    await PoseAsync(0, "start");
+                    await PoseAsync(GlyphPulse.HalfMilliseconds, "peak");
+                    Require(Math.Abs(scale.ScaleX - GlyphPulse.Peak) < .002, field + " 未到达峰值");
+                    await PoseAsync(GlyphPulse.HalfMilliseconds * 1.7, "fall");
+                    var before = scale.ScaleX;
+                    ToggleLock();
+                    await UntilAsync(() => button.IsChecked == initial);
+                    await WaitForDiagnosticsFrameAsync();
+                    CheckState(initial);
+                    var after = scale.ScaleX;
+                    var elapsed = board.GetCurrentTime().TotalMilliseconds;
+                    Record("reversed", elapsed);
+                    Require(before > 1 && before < GlyphPulse.Peak && Math.Abs(before - after) < .003
+                        && elapsed < GlyphPulse.HalfMilliseconds && samples.Count == 1 && GlyphPulse.CurrentBoard(icon) == board,
+                        $"{field} 折返跳变 {before:F4} → {after:F4}，时钟 {elapsed:F1}ms，已用 {samples.Count} 条");
+                }
+                finally { if (GlyphPulse.CurrentBoard(icon) == board) board.Resume(); }
+                await UntilAsync(() => GlyphPulse.CurrentBoard(icon) is null);
+                Require(scale.ScaleX == 1 && scale.ScaleY == 1, field + " 回弹未落定");
+                Record("rest", 2 * GlyphPulse.HalfMilliseconds);
+
+                async Task PoseAsync(double time, string phase)
+                {
+                    board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(time));
+                    await WaitForDiagnosticsFrameAsync();
+                    Record(phase, board.GetCurrentTime().TotalMilliseconds);
+                    if (field == "Genres") await SaveProbeScreenAsync($"metadata-lock-{phase}-screen.png", PopupContaining(dialog));
+                }
+
+                void Record(string phase, double time) => File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "metadata-motion.txt"),
+                    FormattableString.Invariant($"{field} {phase} t={time:F3} scale={scale.ScaleX:F5},{scale.ScaleY:F5} boards={samples.Count} locked={button.IsChecked}\n"));
+            }
+            else ToggleLock();
+            await UntilAsync(() => button.IsChecked == initial);
+            HomeMotion.ApplyPreference(false);
+            try
+            {
+                foreach (var target in new[] { !initial, initial })
+                {
+                    ToggleLock();
+                    await UntilAsync(() => button.IsChecked == target);
+                    CheckState(target);
+                    Require(GlyphPulse.CurrentBoard(icon) is null, field + " 关闭动画后仍回弹");
+                }
+            }
+            finally { HomeMotion.ApplyPreference(true); }
+
+            void CheckState(bool locked) => Require(button.IsChecked == locked && dialog.Edit.LockedFields.Contains(field) == locked
+                && icon.Glyph == (locked ? "\uE72E" : "\uE785") && ReferenceEquals(FocusManager.GetFocusedElement(button.XamlRoot), button),
+                field + " 锁状态、字形、表单值或焦点错误");
+        }
     }
 
     private async Task MetadataSaveAsync()

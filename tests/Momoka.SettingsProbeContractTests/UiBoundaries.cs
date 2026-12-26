@@ -410,6 +410,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 namespace Microsoft.UI.Xaml.Media
 {
     public abstract class Transform : Microsoft.UI.Xaml.DependencyObject;
+    public readonly record struct Matrix(bool IsIdentity);
+    public sealed class MatrixTransform : Transform
+    {
+        public Matrix Matrix { get; set; } = new(true);
+    }
     public sealed class TranslateTransform : Transform
     {
         public static Microsoft.UI.Xaml.DependencyProperty XProperty { get; } = new("X", 0d);

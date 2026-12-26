@@ -56,6 +56,7 @@ public sealed partial class EmbyMetadataDialog : ContentDialog
         {
             toggle.IsChecked = edit.LockedFields.Contains((string)toggle.Tag);
             OnLockChanged(toggle, new RoutedEventArgs());
+            toggle.Click += GlyphPulse.OnIconClick;
             var header = (string)toggle.Tag switch
             {
                 "Name" => "标题",
