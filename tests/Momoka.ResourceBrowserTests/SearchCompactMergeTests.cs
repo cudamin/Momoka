@@ -348,9 +348,19 @@ internal static class SearchCompactMergeTests
             Assert.True(begin >= 0);
             var check = source[begin..source.IndexOf("private static Grid FirstResourceCard", begin, StringComparison.Ordinal)];
             Assert.Contains("800, 1040, 800, 1040", source);
-            Assert.Contains("Math.Abs(page.ActualWidth - width)", check);
-            Assert.True(check.IndexOf("await WaitForDiagnosticsFrameAsync()", StringComparison.Ordinal) is >= 0 and var frame
-                && frame < check.IndexOf("FirstResourceCard(list)", StringComparison.Ordinal));
+            var start = source.IndexOf("var descriptions = new Dictionary", StringComparison.Ordinal);
+            Assert.True(start >= 0 && start < begin);
+            var sizes = source[start..begin];
+            Assert.DoesNotContain("await LayoutAtClientSizeAsync", sizes);
+            Assert.DoesNotContain("await LayoutAsync(page)", sizes);
+            Assert.Equal(2, sizes.Split("ResizeProbeClient(width, 880)", StringSplitOptions.None).Length - 1);
+            var width = check.IndexOf("Math.Abs(page.ActualWidth - width)", StringComparison.Ordinal);
+            var render = check.IndexOf("var frameWait = WaitForDiagnosticsFrameAsync();", StringComparison.Ordinal);
+            var completed = check.IndexOf("await Task.WhenAll(frameWait, LayoutAsync(page))", StringComparison.Ordinal);
+            var card = check.IndexOf("FirstResourceCard(list)", StringComparison.Ordinal);
+            Assert.True(width >= 0 && render > width && completed > render && card > completed);
+            Assert.DoesNotContain("UntilAsync", check[render..]);
+            Assert.Contains("ProbeHostState(page)", check);
             Assert.Contains("label.IsTextTrimmed ? Equals(tip, text) : tip is null", check);
             Assert.Contains("descriptionTrimmed/hasTip=", check);
         });
