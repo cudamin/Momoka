@@ -147,6 +147,26 @@ internal static class Program
             foreach (var stage in new[] { "below", "overlay", "overlay-reload", "refresh", "below-restored" })
                 Assert.Contains($"CheckMixedHomeRows(home, \"{stage}\")", source);
         });
+        Test("聚合主页关轮播时继续观看先于媒体库，回顶按实际行核对两排卡片", () =>
+        {
+            var regular = HomeLayout.Plan(null, null, librariesFirst: false);
+            Assert.Equal(HomeLayout.Resume, regular[0].Key);
+            Assert.Equal(HomeLayout.Libraries, regular[1].Key);
+            var pinned = HomeLayout.Plan(null, null, librariesFirst: true);
+            Assert.Equal(HomeLayout.Libraries, pinned[0].Key);
+            Assert.Equal(HomeLayout.Resume, pinned[1].Key);
+
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.HomeRowsScroll.cs"));
+            Assert.DoesNotContain("var top = strips[0]", source);
+            Assert.Contains("CheckReturnedShelf(HomeLayout.Resume, 3)", source);
+            Assert.Contains("visible.Add(item.Item.IdentityKey)", source);
+            Assert.Contains("visible.Count >= minimum", source);
+            Assert.Contains("CheckReturnedShelf(HomeLayout.Libraries, 4)", source);
+            Assert.Contains("strips[home.HomeRows.IndexOf(shelf)]", source);
+            Assert.Contains("ReferenceEquals(strip.ItemsSource, shelf.Cards)", source);
+            Assert.Contains("VisibleArea(card, home) > 0", source);
+            Assert.Contains("aggregate-home-rows-return-screen.png", source);
+        });
         Test("HomeOrder 实际CategoryGroups通知在活动期换绑定源，主页表与选择保持", async () =>
         {
             using var f = new HomeOrderFixture();

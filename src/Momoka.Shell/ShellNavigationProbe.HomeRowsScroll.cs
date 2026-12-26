@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.UI.Composition;
 using Momoka.Emby;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -71,7 +72,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync("b.invalid", "账号乙");
         await fixture.SelectAsync("c.invalid", "账号丙");
         fixture.Settings.AggregateMode = true;
-        // 关掉轮播：媒体库那一排留在横排最前面（比后面的海报排矮），正是估高最容易短的一档。
+        // 关掉轮播，继续观看和媒体库都在首屏。两排宽卡比后面的海报排矮。
         fixture.Settings.Ui.ShowHomeBanner = false;
         var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         Require(libraries.Items.Count == 15, "夹具没有交出三个账号各五个库");
@@ -102,7 +103,6 @@ internal sealed partial class ShellNavigationProbe
             }
             var samples = new List<object>();
             var gaps = new List<string>();
-            var top = strips[0];
             var bottom = strips[last];
             var height = scroller.ScrollableHeight;
             var headerUpdates = 0;
@@ -185,13 +185,29 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => bottom.Offset < 1 && VisiblePostersReady(bottom));
             await ScrollProbeAsync(scroller, 0);
             await WaitForDiagnosticsFrameAsync();
-            Require(VisibleArea(top, home) > 0 && Descendants(top).OfType<PosterCard>().Count(card => VisibleArea(card, home) > 0) >= 4,
-                "反向滚动后媒体库卡片消失");
+            // 三个账号各有一张同 ID 的继续观看卡。按来源区分，避免重复卡片掩盖遗漏。
+            CheckReturnedShelf(HomeLayout.Resume, 3);
+            CheckReturnedShelf(HomeLayout.Libraries, 4);
             await SaveProbeScreenAsync("aggregate-home-rows-return-screen.png");
             Require(gaps.Count == 0, string.Join("；", gaps.Take(5)));
             Require(repeatPrepared <= strips.Length, "反向纵滚反复重建已经显示过的整排卡片");
             Require(headerUpdates == 0, $"主页滚动重复刷新固定页眉 {headerUpdates} 次");
             Require(fixture.Actions.Plays == 0, "货架滚动探针意外请求播放");
+
+            void CheckReturnedShelf(string key, int minimum)
+            {
+                var shelf = home.HomeRows.OfType<CardShelf>().Single(row => row.HomeKey == key);
+                var strip = strips[home.HomeRows.IndexOf(shelf)];
+                Require(ReferenceEquals(strip.ItemsSource, shelf.Cards) && VisibleArea(strip, home) > 0,
+                    $"反向滚动后{shelf.Title}没有恢复原横排");
+                var visible = new HashSet<string>(StringComparer.Ordinal);
+                strip.ForEachRealizedCard(card =>
+                {
+                    if (VisibleArea(card, home) > 0 && card.Card is { } item && shelf.Cards.Contains(item))
+                        visible.Add(item.Item.IdentityKey);
+                });
+                Require(visible.Count >= minimum, $"反向滚动后{shelf.Title}只有 {visible.Count} 张不同的可见卡片，至少需要 {minimum} 张");
+            }
         }, restoreWindow: true);
     }
 }
