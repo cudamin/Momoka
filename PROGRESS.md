@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 统计按钮高亮、换源复位和弹幕匹配失败提示开关（第329批，已合入本地 master）
+
+- 来源树 `8311/Momoka`，分支 `codex/player-stats-danmaku-8311`。统计状态同步 `9369590e`，设置页抓键探针修正 `0b787856`，独占同窗换源验证 `ad380820`，弹幕提示开关 `0257d62b`。按用户要求合并为 `36660022`，未推送。合并保留两边对设置页抓键探针的断言并统一改用公开属性 `IsCapturing`：聚焦不开始抓键，`StartCapture(FocusState.Keyboard)` 后进入抓键且焦点在框上。主树第 328 批的台账与进展保留，本批登记为第 329 条。已归档分支证据到 `artifacts/verification/20261227-stats-danmaku-8311/branch-8311/`，并清理分支快捷方式「统计与弹幕提示」、临时工作树与本地分支。
+- 集成和独占播放都根据统计面板的实际显示状态高亮按钮。播放统计切到着色器统计仍亮，关闭或换源时面板收起、按钮复位，再打开从播放统计开始。弹幕可用且已开启自动匹配时，「设置 → 弹幕 → 弹幕匹配失败提示」默认开启。关闭仍自动匹配，失败原因和手动搜索留在面板，重新开启不补发旧提示，读取和发送等其他警告保留。
+- 分支验收（合入前）：Shell x64 与测试 Release 构建 0 警告、0 错误；四个项目 `dotnet format whitespace --verify-no-changes` 退出 0；主测试 13 个受影响组 986/986，弹幕来源边界 70/70，架构 17/17；`py tools/test-stats-input-recovery.py` 14/14，`py tools/test-uosc.py` 101/101。旧行为失败记录见归档 `artifacts-8311/stats-before/results.json`、`uosc-before/results.json` 和 `tests-notice-before.log`。
+- 分支运行 `tools/probe-gate.ps1 -Section settings,playback -SingleScreen -CopyScreenshots -WaitSeconds 3600 -Exe artifacts/probe-candidates/stats-0257d62b/win-x64/Momoka.exe`，主屏 47/47，报告和实拍归档在 `branch-8311/probe-settings-playback-749ad0ba/`。独占运行 `--probe-standalone-playback tests/fixtures/standalone-red.mp4 --probe-standalone-playback-next tests/fixtures/standalone-cyan.mp4`，两段已核对哈希的本地样片同窗切换，实拍确认统计与高亮一起消失，关闭、重启再起播通过，见归档 `artifacts-8311/standalone-playback-probe-commit/`；另用 `py -B artifacts/8311/native-stats-commit.py` 验证真实 libmpv 两页换源及重开 5/5。集成运行 `--probe-composition artifacts/hdr-kernel/pq-window.mkv --screen=-2` 验证视频和弹幕图层通过，见 `artifacts-8311/composition-probe-commit/`，合成探针未接播放视图模型。未连接真实服务器，未测外置 mpv 或物理鼠标操作菜单。
+- 分支体验件由 `tools/publish.ps1 -NoArchive` 生成 `artifacts/candidates/stats-0257d62b/publish/win-x64` 和带探针的 `artifacts/probe-candidates/stats-0257d62b/win-x64`，各 546 文件通过校验；`tools/promote-publish.ps1` 切换精简件，`tools/shortcut.ps1 -Name 统计与弹幕提示` 创建独立桌面入口，目标为来源树 `artifacts/publish/win-x64/Momoka.exe`，原主树快捷方式未变。清理工作树时未归档可重建的发布目录（`artifacts/8311/probe-final/`、`artifacts/publish/`、`artifacts/probe-candidates/`）。
+- 合并后在主树 `36660022` 复验：Shell x64 与测试 Release 编译 0 警告、0 错误；主测试同 13 组 987/987 通过，0 失败 0 跳过；弹幕来源边界 70/70，架构 17/17；`py tools/test-stats-input-recovery.py --output artifacts/verification/20261227-stats-danmaku-8311/stats` 14/14，`py tools/test-uosc.py --output artifacts/verification/20261227-stats-danmaku-8311/uosc` 101/101；四个项目格式校验退出 0；载荷清单 60 项大小与 SHA-256 核对一致。日志在 `artifacts/verification/20261227-stats-danmaku-8311/`。仅合并，未跑探针、未发布；统一验收见台账第 329 条。
+
 # 2026-12-27 集成窗口弹幕短时降帧后自动恢复（第328批）
 
 - 工作树 `6084/Momoka`，分支 `codex/danmaku-cadence-6084`，核心提交 `ed905f58`、`c89fdcb4`。按用户授权合入本地 master `193d4bf6`。热门订阅页编译修复与主树同一行改动合并，保留两边测试。未推送。
