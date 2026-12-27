@@ -11,20 +11,17 @@ internal static class HomeLibraryCoverStaticTests
         {
             var source = Read("src/Momoka.Shell/ShellNavigationProbe.HomeMoviePilotLibrary.cs");
             var check = Block(source, "Task HomeMoviePilotLibraryAsync()");
-            Assert.Contains("foreach (var width in new[] { 1280, 760 })", check);
-            var focus = check.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)", StringComparison.Ordinal);
-            var settled = check.IndexOf("Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1", StringComparison.Ordinal);
-            var bounds = check.IndexOf("Bounds(poster, strip)", StringComparison.Ordinal);
-            Assert.True(focus >= 0 && settled > focus && bounds > settled);
-            Assert.Contains("await UntilAsync(", check[focus..settled]);
-            Assert.Contains("foreach (var entry in navigation.AsEnumerable().Reverse())", check);
-            var target = check.IndexOf("strip.FocusOn(home.ViewModel.LibraryShelf.Cards.IndexOf(entry))", StringComparison.Ordinal);
-            Assert.True(target > settled && bounds > target);
-            Assert.Contains("await UntilAsync(", check[target..bounds]);
-            Assert.Contains("ReferenceEquals(poster.Card, entry)", check);
-            Assert.Contains("rect.Left >= -1", check);
-            Assert.Contains("rect.Right <= strip.ActualWidth + 1", check);
-            Assert.Contains("mp-library-{placement}-{width}-screen.png", check);
+            var width = Block(check, "foreach (var width in new[] { 1280, 760 })");
+            const string entries = "foreach (var entry in navigation)";
+            CheckOrder(width, "strip.FocusOn(home.ViewModel.LibraryShelf.Cards.Count - 1)", "await UntilAsync(",
+                "scroll.State == ScrollingInteractionState.Idle", "Math.Abs(scroll.HorizontalOffset - scroll.ScrollableWidth) < 1",
+                "var movieIndex = home.ViewModel.LibraryShelf.Cards.IndexOf(card)", "var fitsPair =", entries,
+                "strip.FocusOn(movieIndex)", "await UntilAsync(", "scroll.State == ScrollingInteractionState.Idle",
+                "scroll.ScrollableWidth == 0 || Math.Abs(scroll.HorizontalOffset - strip.Requested) < 1",
+                "CheckEntry(card);", "mp-library-{placement}-{width}-screen.png");
+            CheckOrder(Block(width, entries), "if (!fitsPair && ReferenceEquals(entry, card)) continue;", "CheckEntry(entry);");
+            CheckOrder(Block(width, "void CheckEntry(CardItem entry)"), "ReferenceEquals(poster.Card, entry)",
+                "Bounds(poster, strip)", "poster.ActualWidth > 0 && rect.Left >= -1 && rect.Right <= strip.ActualWidth + 1");
         });
         Test("主页媒体库悬停：覆盖封面共用绘制，换卡和收起释放监听", () =>
         {
@@ -47,17 +44,6 @@ internal static class HomeLibraryCoverStaticTests
             CheckOrder(probe, "card.ApplyHomeLibraryCoverImages(null, [])", "RequireCurrentPreview(poster, card, preview, \"关闭覆盖后\")",
                 "Require(PreviewCover(preview).Content is null", "SetValue(card, pictures[1])", "RequireCurrentPreview(poster, card, preview, \"普通封面到达后\")",
                 "ReferenceEquals(Get<Image>(preview, \"PreviewImage\").Source, pictures[1])");
-
-            static void CheckOrder(string source, params string[] steps)
-            {
-                var start = 0;
-                foreach (var step in steps)
-                {
-                    var index = source.IndexOf(step, start, StringComparison.Ordinal);
-                    Assert.True(index >= 0, "缺少或过早执行：" + step);
-                    start = index + step.Length;
-                }
-            }
         });
         Test("主页媒体库悬停：订阅入口允许预览，详情动作交回主页导航", () =>
         {
@@ -190,11 +176,22 @@ internal static class HomeLibraryCoverStaticTests
         throw new InvalidOperationException("本树源码缺失");
     }
 
+    private static void CheckOrder(string source, params string[] steps)
+    {
+        var start = 0;
+        foreach (var step in steps)
+        {
+            var index = source.IndexOf(step, start, StringComparison.Ordinal);
+            Assert.True(index >= 0, "缺少或过早执行：" + step);
+            start = index + step.Length;
+        }
+    }
+
     private static string Block(string source, string marker)
     {
         var markerIndex = source.IndexOf(marker, StringComparison.Ordinal);
         Assert.True(markerIndex >= 0, marker);
-        var start = source.IndexOf('{', markerIndex);
+        var start = source.IndexOf('{', markerIndex + marker.Length);
         Assert.True(start >= 0, marker);
         var depth = 0;
         for (var index = start; index < source.Length; index++)

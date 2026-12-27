@@ -372,30 +372,12 @@ public sealed partial class LibraryViewModel
         RefreshSnapshotKey();
     }
 
-    private async Task<(int Index, string Letter)?> JumpPlexAsync(string letter)
+    private async Task<AlphaTarget?> ReadPlexAlphaTargetAsync(EmbySessionScope scope, string section,
+        string letter, CancellationToken token)
     {
-        if (!PlexHasAlphabet || SortDescending || _scope is not { IsAvailable: true } scope || _request?.ParentId is not { } section) return null;
-        const string failureTitle = "Plex 字母跳转失败";
-        var query = _queryToken;
-        var jump = _jumps.Begin();
-        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(query, jump);
-        try
-        {
-            var alphabet = await scope.ExecuteAsync((client, ct) => client.GetPlexLibraryFirstCharactersAsync(section, _plexFilters.Clone(), ct), stopping.Token).ConfigureAwait(true);
-            if (!QueryCurrent(query) || stopping.IsCancellationRequested) return null;
-            var target = alphabet.FirstOrDefault(bucket => bucket.Key.Equals(letter, StringComparison.OrdinalIgnoreCase));
-            if (target is null) return null;
-            if (await LoadUntilAsync(target.Index, preserveNotice: true).ConfigureAwait(true) is not { } local
-                || !QueryCurrent(query) || stopping.IsCancellationRequested) return null;
-            if (NoticeOpen && NoticeTitle == failureTitle) ClearNotice();
-            // 分桶后列表可能缩短。仅当已落到实际末卡时改用它的首字，正常跳转仍保留服务端的桶名。
-            return (local, LocalIndexOf(target.Index) == local ? target.Title : CurrentLetterOf(local));
-        }
-        catch (OperationCanceledException) { return null; }
-        catch (Exception error)
-        {
-            if (QueryCurrent(query) && !stopping.IsCancellationRequested) Report(failureTitle, error);
-            return null;
-        }
+        var alphabet = await scope.ExecuteAsync((client, ct) =>
+            client.GetPlexLibraryFirstCharactersAsync(section, _plexFilters.Clone(), ct), token).ConfigureAwait(true);
+        var bucket = alphabet.FirstOrDefault(item => item.Key.Equals(letter, StringComparison.OrdinalIgnoreCase));
+        return bucket is null ? null : new AlphaTarget(bucket.Index, bucket.Title);
     }
 }

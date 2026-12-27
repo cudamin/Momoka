@@ -229,48 +229,58 @@ public sealed partial class LibraryViewModel : PageViewModel
         return await scope.ExecuteAsync((client, ct) => client.GetItemsAsync(query, ct), token).ConfigureAwait(true);
     }
 
-    /// <summary>
-    /// 字母跳转：which row the letter bar should land on. The count of rows at or after the letter,
-    /// in the grid's own sort, tells the index — asked of the server with <c>Limit 0</c> rather than
-    /// walked locally, because not every row of the library is in memory. Null when the query cannot
-    /// be answered.
-    /// </summary>
-    /// <returns>The index of the first row at or after the letter, and the letter to light up.</returns>
+    private readonly record struct AlphaTarget(int AbsoluteIndex, string? BucketTitle = null);
+
+    /// <summary>按当前查询找出首字的绝对位置，加载对应窗口后返回页内索引和要高亮的首字。</summary>
     internal async Task<(int Index, string Letter)?> JumpToAsync(string letter)
     {
-        if (!_active || Aggregated || Busy || !_firstPage || _scope is not { IsAvailable: true } scope || BuildQuery(0) is not { } source)
+        if (!_active || Aggregated || Busy || !_firstPage || _scope is not { IsAvailable: true } scope
+            || _request is not { } request || BuildQuery(0) is not { } source)
             return null;
-        if (UsesSectionCatalog) return await JumpPlexAsync(letter).ConfigureAwait(true);
-        if (!Caps.SupportsAlphabetJump || !Caps.SupportsBrowseConditions) return null;
-        var failureTitle = UiText.Translate("字母跳转失败");
-        var section = Section;
-        var group = _request!.BrowseGroup;
+        var byBucket = UsesSectionCatalog;
+        if (byBucket ? !PlexHasAlphabet || SortDescending : !Caps.SupportsAlphabetJump || !SupportsBrowseConditions)
+            return null;
+
+        var failureTitle = byBucket ? "Plex 字母跳转失败" : UiText.Translate("字母跳转失败");
         var queryToken = _queryToken;
-        var jumpToken = _jumps.Begin();
-        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(queryToken, jumpToken);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(queryToken, _jumps.Begin());
         var token = stopping.Token;
+        bool Current() => QueryCurrent(queryToken) && !token.IsCancellationRequested;
+
         try
         {
-            var total = await CountAsync(null).ConfigureAwait(true);
-            if (!QueryCurrent(queryToken) || token.IsCancellationRequested || total == 0) return null;
-            var remaining = letter == "#" ? total : await CountAsync(letter).ConfigureAwait(true);
-            if (!QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
-            var index = Math.Clamp(total - remaining, 0, total - 1);
-            if (await LoadUntilAsync(index, preserveNotice: true).ConfigureAwait(true) is not { } local
-                || !QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
+            var target = byBucket
+                ? await ReadPlexAlphaTargetAsync(scope, request.ParentId!, letter, token).ConfigureAwait(true)
+                : await CountTargetAsync().ConfigureAwait(true);
+            if (target is not { } hit || !Current()) return null;
+            if (await LoadUntilAsync(hit.AbsoluteIndex, preserveNotice: true).ConfigureAwait(true) is not { } local
+                || !Current()) return null;
             if (NoticeOpen && NoticeTitle == failureTitle) ClearNotice();
-            return (local, CurrentLetterOf(local));
+            // 取窗口时列表可能已缩短。只有落在原目标上才沿用服务器组名。
+            return (local, hit.BucketTitle is { } title && LocalIndexOf(hit.AbsoluteIndex) == local
+                ? title : CurrentLetterOf(local));
         }
         catch (OperationCanceledException) { return null; }
         catch (Exception error)
         {
-            if (QueryCurrent(queryToken) && !token.IsCancellationRequested)
-                Notify(failureTitle, UiText.Translate(Failure.Describe(error)), InfoBarSeverity.Error);
+            if (!Current()) return null;
+            if (byBucket) Report(failureTitle, error);
+            else Notify(failureTitle, UiText.Translate(Failure.Describe(error)), InfoBarSeverity.Error);
             return null;
         }
 
-        Task<int> CountAsync(string? from) => scope.ExecuteAsync(
-            (client, ct) => client.GetAlphaCountAsync(source, section, group, from, ct), token);
+        async Task<AlphaTarget?> CountTargetAsync()
+        {
+            var section = Section;
+            var group = request.BrowseGroup;
+            var total = await CountAsync(null).ConfigureAwait(true);
+            if (!Current() || total == 0) return null;
+            var remaining = letter == "#" ? total : await CountAsync(letter).ConfigureAwait(true);
+            return new AlphaTarget(Math.Clamp(total - remaining, 0, total - 1));
+
+            Task<int> CountAsync(string? from) => scope.ExecuteAsync(
+                (client, ct) => client.GetAlphaCountAsync(source, section, group, from, ct), token);
+        }
     }
 
     /// <summary>

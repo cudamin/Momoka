@@ -261,6 +261,10 @@ internal static class DevelopmentStructureTests
             Assert.Contains("firstCharacter", matrix[5]);
             var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
             Assert.Contains("GetAlphaCountAsync", overview);
+            Assert.Contains("../GLOSSARY.md#媒体库字母跳转", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/LibraryViewModel.Sort.cs", overview);
+            Assert.Contains("../src/Momoka.Shell/ViewModels/LibraryViewModel.Plex.cs", overview);
+            Assert.Contains("## 媒体库字母跳转", File.ReadAllText(Path.Combine(Root(), "GLOSSARY.md")));
             var guide = File.ReadAllText(Path.Combine(docs, "开发与验证.md"));
             Assert.Contains("library-deep-return-fixture $shell $tree", guide);
             Assert.Contains("library-alpha-failure-760-screen.png", guide);

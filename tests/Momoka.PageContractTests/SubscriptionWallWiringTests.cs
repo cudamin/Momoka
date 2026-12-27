@@ -287,10 +287,11 @@ namespace Momoka.Tests
             {
                 var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XNamespace local = "using:Momoka.Shell.Views";
                 XElement Named(XDocument doc, string name) => doc.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
                 void CenteredRow(XElement row, params string[] names)
                 {
-                    Assert.Equal(XName.Get("WrapRow", "using:Momoka.Shell.Views"), row.Name);
+                    Assert.Equal(local + "WrapRow", row.Name);
                     Assert.Equal("True", (string?)row.Attribute("CenterRows"));
                     Assert.True(row.Elements().Select(node => (string?)node.Attribute(x + "Name")).SequenceEqual(names));
                 }
@@ -330,6 +331,12 @@ namespace Momoka.Tests
                     CenteredRow(chips);
                     Assert.Equal("Center", (string?)chips.Parent!.Attribute("HorizontalAlignment"));
                     Assert.Equal("Auto,*", (string?)chips.Parent.Attribute("ColumnDefinitions"));
+                }
+                foreach (var state in new[] { "Empty", "Error" })
+                {
+                    var panel = popular.Descendants().Single(node =>
+                        (string?)node.Attribute("Visibility") == $"{{x:Bind ViewModel.{state}Visibility, Mode=OneWay}}");
+                    Assert.Equal("True", (string?)panel.Attribute(local + "VisibilityReveal.IsEnabled"));
                 }
                 Assert.Null(Named(popular, "RatingSlider").Attribute("Width"));
             });
