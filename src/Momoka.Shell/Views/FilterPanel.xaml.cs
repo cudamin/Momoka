@@ -82,18 +82,9 @@ public sealed partial class FilterPanel : UserControl
         var compact = ViewModel.Compact;
         FilterFooter.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
         FilterClearButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        // 关闭钮在紧凑版式纳入键盘顺序；热区与正文内边距两版同一套（EgPanelCloseButtonStyle / EgPanelBodyPadding）。
-        FilterCloseButton.IsTabStop = compact;
     }
 
-    /// <summary>打开后把键盘焦点交给面板内第一颗控件；由 LibraryPage 在浮层可见后调用。</summary>
-    internal void FocusInitial()
-    {
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            if (Visibility == Visibility.Visible && IsLoaded) FilterCloseButton.Focus(FocusState.Programmatic);
-        });
-    }
+    internal Button InitialFocus => FilterCloseButton;
 
     /// <inheritdoc cref="FilterPanelViewModel.Dismiss"/>
     internal void Dismiss() => ViewModel.Dismiss();

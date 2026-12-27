@@ -38,6 +38,12 @@ namespace Momoka.Shell.Views
         private CancellationTokenSource? _batchCancellation;
         public List<object> XamlRoot { get; } = [];
         public Microsoft.UI.Xaml.Controls.CommandBar LibraryBatchCommandBar { get; } = new();
+        internal sealed class OverlayBoundary
+        {
+            public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
+        }
+        internal OverlayBoundary FilterOverlay { get; } = new();
+        internal OverlayBoundary SettingsOverlay { get; } = new();
         public int SelectionEnds { get; private set; }
         private void EndSelection() { SelectionEnds++; _selecting = false; }
         internal void SetSelection(bool selecting, CancellationTokenSource? cancellation = null)

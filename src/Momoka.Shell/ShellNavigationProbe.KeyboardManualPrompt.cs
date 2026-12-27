@@ -49,6 +49,8 @@ internal sealed class KeyboardManualPrompt
     internal void Show(string stage, bool resumeFromSearch = false, bool resumeFromResult = false) =>
         _instruction.Text = KeyboardJourneyProbeRules.ManualInstruction(stage, resumeFromSearch, resumeFromResult);
 
+    internal void ShowInstruction(string text) => _instruction.Text = text;
+
     internal KeyboardManualPromptReading ReadGeometry()
     {
         if (Surface.XamlRoot?.Content is not FrameworkElement root)

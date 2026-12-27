@@ -727,6 +727,8 @@ internal static class MoviePilotLifetimeTests
                 Check.Equal(Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled, page.NavigationCacheMode);
                 Check.Equal(1, page.FilterPane.Closes);
                 Check.Equal(Visibility.Collapsed, page.FilterOverlay.Visibility);
+                Check.False(page.FilterPane.Content.HoldClock, "离页后筛选面板内层动画未停止");
+                Check.False(page.FilterOverlay.CanFocusFixture(), "筛选释放后仍允许聚焦");
                 page.Release();
                 Check.Equal(1, page.FilterPane.Closes);
                 page.FilterOverlay.Visibility = Visibility.Visible;
@@ -735,6 +737,68 @@ internal static class MoviePilotLifetimeTests
                 return Task.CompletedTask;
             });
         }
+        Test("浮层焦点只在本次打开时接收，反向复用键盘入口，用户自行移焦优先", () =>
+        {
+            var root = new XamlRoot();
+            var overlay = new FrameworkElement { XamlRoot = root, Visibility = Visibility.Collapsed };
+            var entry = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = root };
+            var next = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = root };
+            var close = new Microsoft.UI.Xaml.Controls.Button { XamlRoot = root, IsLoaded = false, Parent = overlay };
+            var input = new LibraryPanelInput(overlay, entry, close);
+            entry.Focus(FocusState.Keyboard);
+            input.Open();
+            Check.Equal(1, close.LoadedObservers);
+            Check.True(input.Close(restore: true));
+            Check.Equal(0, close.LoadedObservers);
+            Check.False(overlay.CanFocusFixture());
+            next.Focus(FocusState.Keyboard);
+            close.LoadFixture();
+            Check.Same(next, root.Focused);
+            foreach (var state in new[] { FocusState.Keyboard, FocusState.Pointer })
+            {
+                entry.Focus(state);
+                input.Open();
+                Check.True(overlay.IsHitTestVisible && overlay.CanFocusFixture());
+                Check.Same(close, root.Focused);
+                var expected = state == FocusState.Keyboard ? state : FocusState.Programmatic;
+                Check.Equal(expected, close.FocusState);
+                Check.True(input.Close(restore: true));
+                Check.Same(entry, root.Focused);
+                Check.Equal(expected, entry.FocusState);
+                Check.False(overlay.IsHitTestVisible);
+                input.Open();
+                Check.Same(close, root.Focused);
+                next.Focus(FocusState.Keyboard);
+                input.Open();
+                Check.Same(next, root.Focused);
+                Check.True(input.Close(restore: true));
+                Check.Same(next, root.Focused);
+            }
+            return Task.CompletedTask;
+        });
+        Test("设置退场开始就释放输入，重复关闭共用退场，离页撤销旧回调", () =>
+        {
+            var page = new LibraryPage();
+            var pane = page.OpenRootSettingsFixture();
+            Check.True(page.SettingsOverlay.IsHitTestVisible);
+            Check.Same(page.SettingsClose, page.SettingsOverlay.XamlRoot!.Focused);
+            page.CloseSettings();
+            Check.False(page.SettingsOverlay.IsHitTestVisible, "设置退场仍拦住入口");
+            Check.False(page.SettingsOverlay.CanFocusFixture());
+            Check.Same(page.SettingsButton, page.SettingsOverlay.XamlRoot.Focused);
+            Check.Equal(Visibility.Visible, page.SettingsOverlay.Visibility);
+            var requests = pane.MotionRequests;
+            page.CloseSettings();
+            Check.Equal(requests, pane.MotionRequests);
+            page.NavigateFromFixture();
+            Check.Equal(Visibility.Collapsed, page.SettingsOverlay.Visibility);
+            Check.False(page.SettingsOverlay.IsHitTestVisible);
+            Check.False(pane.Content.HoldClock);
+            page.SettingsOverlay.Visibility = Visibility.Visible;
+            pane.Finish?.Invoke();
+            Check.Equal(Visibility.Visible, page.SettingsOverlay.Visibility);
+            return Task.CompletedTask;
+        });
         Test("实际 LibraryPage 离页/来源切换原样方法：单例退订、取消、重入与滚动快照", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();

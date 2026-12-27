@@ -36,6 +36,25 @@ internal static class SelectionInputTests
             Assert.True(page.PressSelectionKey(VirtualKey.Escape).Handled);
             Assert.True(cancellation.IsCancellationRequested);
         });
+        TestHarness.Test("多选Escape：筛选或设置面板先接收关闭", () =>
+        {
+            var page = new LibraryPage();
+            page.SetSelection(true);
+            page.FilterOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+            Assert.False(page.PressSelectionKey(VirtualKey.Escape).Handled);
+            Assert.Equal(0, page.SelectionEnds);
+            page.FilterOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            page.SettingsOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+            using var cancellation = new CancellationTokenSource();
+            page.SetSelection(true, cancellation);
+            Assert.False(page.PressSelectionKey(VirtualKey.Escape).Handled);
+            Assert.False(cancellation.IsCancellationRequested);
+            Assert.Equal(0, page.SelectionEnds);
+            page.SettingsOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            Assert.True(page.PressSelectionKey(VirtualKey.Escape).Handled);
+            Assert.True(cancellation.IsCancellationRequested);
+            Assert.Equal(0, page.SelectionEnds);
+        });
         foreach (var overflow in new[] { false, true })
         {
             TestHarness.Test($"多选Escape：{(overflow ? "溢出菜单" : "原生浮层")}先交给平台关闭", () =>

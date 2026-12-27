@@ -10,6 +10,44 @@ internal static class Program
 {
     private static int Main()
     {
+        Test("匿名筛选键鼠交替只认同一鼠标的一次按放或目标上的一次首按", () =>
+        {
+            var mouse = new FilterInputWitness();
+            Assert.False(mouse.Complete(keyboard: false));
+            mouse.Press(7);
+            Assert.False(mouse.Complete(keyboard: false));
+            mouse.Release(7);
+            Assert.True(mouse.Complete(keyboard: false));
+            Assert.False(mouse.Complete(keyboard: true));
+            mouse.Press(7);
+            Assert.False(mouse.Complete(keyboard: false));
+            var other = new FilterInputWitness();
+            other.Press(2);
+            other.Release(3);
+            Assert.False(other.Complete(keyboard: false));
+            var reversed = new FilterInputWitness();
+            reversed.Release(1);
+            reversed.Press(1);
+            Assert.False(reversed.Complete(keyboard: false));
+            var key = new FilterInputWitness();
+            key.Key(onTarget: true, repeated: false);
+            Assert.True(key.Complete(keyboard: true));
+            Assert.False(key.Complete(keyboard: false));
+            key.Key(onTarget: true, repeated: false);
+            Assert.False(key.Complete(keyboard: true));
+            foreach (var (focused, repeated) in new[] { (false, false), (false, true), (true, true) })
+            {
+                var invalid = new FilterInputWitness();
+                invalid.Key(focused, repeated);
+                Assert.False(invalid.Complete(keyboard: true));
+            }
+            var mixed = new FilterInputWitness();
+            mixed.Press(4);
+            mixed.Release(4);
+            mixed.Key(onTarget: true, repeated: false);
+            Assert.False(mixed.Complete(keyboard: true));
+            Assert.False(mixed.Complete(keyboard: false));
+        });
         Test("从搜索继续仅供手动：播种身份与前六步明确单列，后半仍须真实输入", () =>
         {
             KeyboardJourneyProbeRules.RequireResumeMode(false, false);

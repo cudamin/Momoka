@@ -186,3 +186,35 @@ internal static class KeyboardJourneyProbeRules
             throw new InvalidOperationException("键盘流程返回、身份、登录或零播放/写入回执不一致");
     }
 }
+
+/// <summary>每步只接受目标控件收到的一对鼠标按放，或焦点在该控件时收到的一次首按。</summary>
+internal sealed class FilterInputWitness
+{
+    private uint? _pointer;
+    private bool _invalid;
+    internal int Presses { get; private set; }
+    internal int Releases { get; private set; }
+    internal int Keys { get; private set; }
+
+    internal void Press(uint pointer)
+    {
+        Presses++;
+        _pointer = pointer;
+    }
+
+    internal void Release(uint pointer)
+    {
+        Releases++;
+        _invalid |= _pointer != pointer;
+    }
+
+    internal void Key(bool onTarget, bool repeated)
+    {
+        Keys++;
+        _invalid |= !onTarget || repeated;
+    }
+
+    internal bool Complete(bool keyboard) => !_invalid && (keyboard
+        ? Keys == 1 && Presses == 0 && Releases == 0
+        : Keys == 0 && Presses == 1 && Releases == 1);
+}

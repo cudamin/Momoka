@@ -18,6 +18,8 @@ public sealed partial class LibraryPage
     private void CollapseFilterOverlay()
     {
         // 复位时钟会撤销退场回调。缓存页离树前也要同步收起整层，避免返回时遮罩重新拦住海报墙。
+        _filterInput?.Close(restore: false);
+        if (_filterPane?.Content is FrameworkElement surface) LibraryMotion.Stop(surface);
         _filterScrimMotion?.Collapse();
         _filterMotion?.Collapse();
         FilterOverlay.Visibility = Visibility.Collapsed;
@@ -30,18 +32,26 @@ public sealed partial class LibraryPage
 
     private void CloseSettings(bool animated)
     {
+        var closing = _settingsInput?.Close(restore: !_released) == true;
+        if (animated && !closing) return;
         if (!animated)
         {
             _settingsScrimMotion?.Collapse();
             _settingsMotion?.Collapse();
-            FinishSettingsClose();
+            CollapseSettingsOverlay();
             return;
         }
 
         (_settingsScrimMotion ??= new SurfaceMotion(SettingsScrim)).Exit(120, 0);
         if (_settingsPane is { } settings)
-            (_settingsMotion ??= new SurfaceMotion(settings)).Exit(140, 8, FinishSettingsClose);
-        else FinishSettingsClose();
+            (_settingsMotion ??= new SurfaceMotion(settings)).Exit(140, 8, CollapseSettingsOverlay);
+        else CollapseSettingsOverlay();
+    }
+
+    private void CollapseSettingsOverlay()
+    {
+        if (_settingsPane?.Content is FrameworkElement surface) LibraryMotion.Stop(surface);
+        FinishSettingsClose();
     }
 
     public void Release()

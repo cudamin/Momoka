@@ -60,6 +60,16 @@ public sealed partial class LibrarySettingsPanel : UserControl
     /// <summary>面板上那颗 ✕。宿主据此收起浮层。</summary>
     public event Action? CloseRequested;
 
+    internal Button InitialFocus => SettingsCloseButton;
+
+    private void OnPanelKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled || e.Key != Windows.System.VirtualKey.Escape || XamlRoot is not { } root
+            || VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.IsOpen && popup.Child is not ToolTip)) return;
+        e.Handled = true;
+        CloseRequested?.Invoke();
+    }
+
     /// <summary>
     /// 把面板摆成这一套。<paramref name="section"/> 决定「显示字段」那一列摆哪几项 —— 文件夹那一页列的是
     /// 文件本身（文件名、容器、码率…），别的页列的是条目（类型、导演、播出平台…），网页端也是两套。
