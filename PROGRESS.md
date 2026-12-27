@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 更新提示改用顶部横幅，点击直达对应版本下载页（第331批，待合并）
+
+- 工作树 `.codex/worktrees/43b1/Momoka`，分支 `codex/update-banner-43b1`，代码与回归 `3b2b59fd`，待合并，未推送。启动发现正式版或在「设置 → 关于」检查到新版时，用弹幕未匹配提示的磨砂横幅显示版本号。横幅停留 6 秒，悬停或键盘聚焦时暂停。「打开下载页」直接交给默认浏览器打开对应版本的 GitHub 发布页，失败可重试。
+- 本轮日志在 `artifacts/update-banner/`。x64 Release Shell 和 Release 主测试构建均 0 警告、0 错误（`build2.log`、`main-build2.log`）。前两次主测试遇到桌面锁竞争，等空闲后用 `Momoka.Tests.exe --list-groups` 取全 233 组，先排两组自检再用 `--group` 一次跑全，6424/6424 通过，跳过 0（`tests1.log` 至 `tests3.log`）。`tools/run-regressions.ps1 -Suite` 选取的页面契约、动效、主页目录、探针清理、架构、设置寿命、设置探针契约和主页顺序 8 组通过（`reg1.log`、`reg2.log`）。关闭动画回归先失败后通过，见 `motion-before.log` 与动效专项。格式检查退出 0，工作区提示 WinUI 生成文件重复。脚本、文档、验证指南和策略检查通过，见 `format*.log`、`psscripts.log`、`checks1.log`。
+- 主屏实跑 `tools/probe-gate.ps1 -Exe ./src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Section shell,settings -SingleScreen -CopyScreenshots -Strict -WaitSeconds 1200`。早先联跑的媒体库封面容器检查和单跑设置的令牌按钮自动化各失败一次。同一构建重新联跑 51/51 通过，未改基线，见 `probe2.log` 至 `probe5.log`。报告在 `artifacts/probes/20261227-230113-shell-settings-457bc31e/`，深色启动和浅色设置实拍见其中 `screens/logs/update-startup-screen.png`、`screens/logs/update-settings-screen.png`。
+- 匿名版本源分别返回正式版和预发布版，在主窗口及独立设置窗口驱动检查、关闭和链接控件，验证警告优先、失败重试、重复点击、隐藏后取消请求和清除旧链接。模拟系统启动器只在点击后收到对应版本网址，未访问 GitHub、打开真实浏览器或下载安装包。
+- 本树缺 `libmpv-2.dll`，仅用 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 更新横幅` 生成界面体验版，546 个文件通过资源、许可及依赖校验。已回读桌面 `更新横幅.lnk`，目标为本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录为其所在目录，见 `preview1.log` 与 `shortcut.json`。未覆盖主树快捷方式，未验播放，统一验收见台账第 331 条。
+- 本次记录另用 `artifacts/update-banner/check-record.ps1` 核对第 331 条、提交、截图、主屏分区、主测试计数、快捷方式回读及体验件哈希，结果见同目录 `report-test.log`。文档、技能、命令语法和差异检查见 `docs-final.log`。
+
 # 2026-12-27 MoviePilot 站点详情不再触发下载确认（第330批，已合入本地 master）
 
 - 来源树 `WorkBuddy/Worktrees/Momoka/master-182f8c66`，分支 `workbuddy/master-182f8c66`，修复与测试 `4d4d848c`。按用户要求合入本地 master `df39a739`，保留主线紧凑卡片间距和 15 份未提交文件，未推送。合并后用 `tools/remove-worktree.ps1` 清理时目录被占用，分支和工作树保留待清理。未刷新桌面快捷方式。
