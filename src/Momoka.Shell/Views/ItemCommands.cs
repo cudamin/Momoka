@@ -328,6 +328,8 @@ internal static partial class ItemCommands
         }
 
         if (position is { } point) menu.ShowAt(owner, new FlyoutShowOptions { Position = point });
+        // 「更多」按钮靠右时，固定向右展开会切掉菜单。整卡菜单键仍沿用卡片定位。
+        else if (owner is Button) menu.ShowAtMenuAnchor(owner);
         else menu.ShowAt(owner);
         return menu;
     }

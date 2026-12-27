@@ -144,15 +144,18 @@ internal static class EmbyCardMenuTests
             var poster = scope.Poster(card);
             var right = scope.RightClick(poster);
             var expected = Signature(right);
+            Assert.True(!right.UsedMenuAnchor && right.ShownPosition is { X: 12, Y: 18 }, "右键保留实际指针坐标");
             right.Hide();
 
             var keyboard = scope.KeyboardMenu(poster);
             Assert.Equal(expected, Signature(keyboard), "键盘菜单键与右键同一份行");
             Assert.True(ReferenceEquals(keyboard.ShownOwner, poster));
+            Assert.True(!keyboard.UsedMenuAnchor && keyboard.ShownPosition is null, "整卡菜单键不冒充按钮或指针");
             keyboard.Hide();
 
-            var anchor = new FrameworkElement();
+            var anchor = new Button();
             var hover = scope.HoverMore(poster, anchor: anchor);
+            Assert.True(hover.UsedMenuAnchor && hover.ShownPosition is null, "更多按钮应按可用空间展开");
             Assert.Equal(expected, Signature(hover), "悬停更多与右键同一份行");
             Assert.True(ReferenceEquals(hover.ShownOwner, anchor), "悬停更多锚在按钮而不是卡片上");
         });
