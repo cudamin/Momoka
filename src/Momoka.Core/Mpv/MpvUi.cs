@@ -361,6 +361,7 @@ public static class VideoWindowContract
         var key = arguments[0];
         var value = arguments[1];
 
+        if (key == MpvStats.Visible) return arguments.Count == 2 && value is "yes" or "no" ? new(key, value) : null;
         if (key == MpvDanmaku.Ready)
             return long.TryParse(value, out var serial) && serial > 0 ? new(key, value) : null;
         if (key == MpvDanmaku.Loaded) return MpvDanmaku.IsReceipt(value) ? new(key, value) : null;

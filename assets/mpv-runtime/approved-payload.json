@@ -38,8 +38,8 @@
     {
       "path": "THIRD-PARTY-NOTICES.md",
       "source": "THIRD-PARTY-NOTICES.md",
-      "size": 23622,
-      "sha256": "af7524a4964735bb642266521aa0ae233a1927921d9a9d9b84fe3dd5937405fd"
+      "size": 23796,
+      "sha256": "cd3ef7f3ec5c808a41fc6d798b773b41093a62600c2fd9be2c973a375904a444"
     },
     {
       "path": "LICENSE.Apache-2.0.txt",
@@ -110,8 +110,8 @@
     {
       "path": "mpv-ui/scripts/stats.lua",
       "source": "assets/mpv-ui/scripts/stats.lua",
-      "size": 71503,
-      "sha256": "cb60d3a5d7cac798cf2b9dbc76e1cd26f4b6665b63a978c5f4d810d219ed951c"
+      "size": 72002,
+      "sha256": "eb45bea2b97b4e498a139558fe19d795763985ee4031133cd74c72a002156cbf"
     },
     {
       "path": "mpv-ui/scripts/uosc/char-conv/zh.json",
@@ -374,8 +374,8 @@
     {
       "path": "mpv-ui/scripts/uosc/main.lua",
       "source": "assets/mpv-ui/scripts/uosc/main.lua",
-      "size": 93189,
-      "sha256": "6e5b5eebd1f726ff041be2addb2f4252fe6fb9cad5a45ad21d119530fa70e317"
+      "size": 93561,
+      "sha256": "7193daf4dd263b83788a92ff2e5986c5cd96c4496fcd0717dfc9e71167f53f0a"
     },
     {
       "path": "mpv-ui/scripts/momoka_analysis.lua",

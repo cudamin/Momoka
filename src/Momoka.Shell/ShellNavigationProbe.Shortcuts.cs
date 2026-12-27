@@ -1126,8 +1126,15 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private sealed class ShortcutProbeHandle : IPlaybackHandle, IPlayerControl
+    private sealed class ShortcutProbeHandle : IPlaybackHandle, IPlayerControl, IPlayerHostMessages
     {
+        public event Action<string, string>? HostMessageReceived;
+        public void Receive(params string[] arguments)
+        {
+            if (VideoWindowContract.Parse(arguments) is { } message)
+                HostMessageReceived?.Invoke(message.Key, message.Value);
+        }
+
         public List<string> Commands { get; } = [];
         public Dictionary<string, double> Numbers { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string?> Text { get; } = new(StringComparer.Ordinal);

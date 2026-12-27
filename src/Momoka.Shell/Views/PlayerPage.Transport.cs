@@ -56,7 +56,7 @@ public sealed partial class PlayerPage
     private void ArrangeTransport()
     {
         if (TransportRow is null || !Attached) return;
-        RefreshDanmakuToggle();
+        RefreshTransportToggles();
         // An explicit width is used by resize/layout probes and can arrive one layout pass before
         // ActualWidth. Use the tighter current constraint; ordinary responsive UI keeps Width=NaN.
         var width = double.IsFinite(Root.Width) && Root.Width > 0

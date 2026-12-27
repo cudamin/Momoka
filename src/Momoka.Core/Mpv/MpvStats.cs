@@ -45,6 +45,9 @@ public static class MpvStats
     /// <summary>播放统计 → 着色器统计 → 关闭，状态由 Lua 持有，按钮和独占键位共用。</summary>
     public const string CycleBinding = "stats/cycle-stats";
 
+    /// <summary>统计面板实际显示或关闭时，脚本同步通知集成与独占控制条。</summary>
+    public const string Visible = "momoka-stats-visible";
+
     public const string CycleCommand = "script-binding " + CycleBinding;
 
     /// <summary>统计脚本的绝对路径，交给运行期的 <c>load-script</c>。</summary>

@@ -40,8 +40,11 @@ public sealed partial class PlayerPage
                 ArrangeTransport();
                 break;
             case nameof(PlayerViewModel.DanmakuShown):
-                RefreshDanmakuToggle();
                 RenderDanmakuHeat();
+                RefreshTransportToggles();
+                break;
+            case nameof(PlayerViewModel.StatsVisible):
+                RefreshTransportToggles();
                 break;
             case nameof(PlayerViewModel.DanmakuHeatmap):
             case nameof(PlayerViewModel.DanmakuHeatVisible):

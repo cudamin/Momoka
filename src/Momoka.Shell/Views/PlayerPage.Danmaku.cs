@@ -79,15 +79,6 @@ public sealed partial class PlayerPage
         ViewModel.ToggleDanmaku();
     }
 
-    private void RefreshDanmakuToggle()
-    {
-        if (!Attached) return;
-        if (ViewModel.DanmakuShown)
-            DanmakuToggleButton.Background = (Brush)Resources["PlayerStripHoverBrush"];
-        else DanmakuToggleButton.ClearValue(Button.BackgroundProperty);
-        SetTransportGlyphInk(_transportHotButton);
-    }
-
     private void OnDanmakuClick(object sender, RoutedEventArgs e)
     {
         if (!Attached || !ViewModel.DanmakuAvailable) return;

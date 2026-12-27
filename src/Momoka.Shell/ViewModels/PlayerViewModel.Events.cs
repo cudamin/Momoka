@@ -70,6 +70,7 @@ public sealed partial class PlayerViewModel
     {
         if (update.Generation != _playback.Generation || !_playback.IsPlaying) return;
         var (key, value) = update.Value;
+        if (key == MpvStats.Visible) { StatsVisible = value == "yes"; return; }
         if (key == MpvDanmaku.Ready) { DanmakuScriptReady(long.Parse(value, CultureInfo.InvariantCulture)); return; }
         if (key == MpvDanmaku.Loaded) { DanmakuScriptLoaded(value); return; }
         if (key == MpvDanmaku.Send) { _ = SendNativeDanmakuAsync(value); return; }
@@ -712,6 +713,7 @@ public sealed partial class PlayerViewModel
         _seekTouched = 0;
         _seekSent = null;
         _nowPlaying = item;
+        StatsVisible = false;
         if (item is null) ResetDanmaku(null);
         if (item is not null
             && string.Equals(_episodeSwitchTargetId, item.IdentityKey, StringComparison.Ordinal))

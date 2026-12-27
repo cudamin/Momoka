@@ -1086,6 +1086,20 @@ do
 				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
+			test('stats button follows overlay visibility and cycles through the script', function()
+				local visible = assert(fixture_messages['momoka-stats-visible'], 'missing stats visibility receiver')
+				local stats
+				for _, control in ipairs(Elements.controls.layout) do
+					if control.element and control.element.icon == 'analytics' then stats = control.element end
+				end
+				assert(stats and not stats.active, 'missing or active stats before first click')
+				stats:handle_cursor_click(); advance(0.02)
+				require_equal(count_command('command', 'script-binding stats/cycle-stats'), 1)
+				visible('yes')
+				assert(stats.active, 'stats highlight missing')
+				visible('no')
+				assert(not stats.active, 'stats highlight stuck after close')
+			end)
 			test('danmaku control follows host capability and file boundaries', function()
 				fixture_messages['momoka-danmaku-visibility']('yes')
 				assert(state.has_danmaku, 'configured danmaku button is hidden')

@@ -11,6 +11,15 @@ internal static class MpvUiTests
 {
     internal static void Register()
     {
+        TestHarness.Test("统计显示回执只接受明确的开关值", () =>
+        {
+            foreach (var value in new[] { "yes", "no" })
+                Assert.Equal(new VideoWindowMessage(MpvStats.Visible, value),
+                    VideoWindowContract.Parse(["momoka-stats-visible", value])!.Value);
+            Assert.Null(VideoWindowContract.Parse([MpvStats.Visible, "toggle"]));
+            Assert.Null(VideoWindowContract.Parse([MpvStats.Visible, "yes", "no"]));
+        });
+
         // 装配选项：osc 与 mpv 自带的音量/跳转 OSD 条关掉（中心那根重复的大滑条）、
         // 无边框＋可拖动（标题与窗口按钮归 uosc 顶栏）、字体目录指向装箱、押后窗口与集成模式同一把尺、
         // 脚本指向 uosc 目录。缺一项 uosc 就画不出图标、冒出重复控件或根本起不来，所以逐项点名，
