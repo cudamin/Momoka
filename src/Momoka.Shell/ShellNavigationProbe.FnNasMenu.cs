@@ -394,7 +394,8 @@ internal sealed partial class ShellNavigationProbe
         {
             await LayoutAsync(dialog);
             var list = Get<ListView>(dialog, "FileList");
-            var marked = Get<RadioButton>(dialog, "MarkedTab");
+            var all = Get<ToggleButton>(dialog, "AllTab");
+            var marked = Get<ToggleButton>(dialog, "MarkedTab");
             var confirm = Get<Button>(dialog, "ConfirmRemoveOnly");
             var problem = Get<InfoBar>(dialog, "Problem");
             var first = (Grid)list.Items[0];
@@ -402,6 +403,9 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => state.Find("m1")?.DraftEpisode == "5");
             MetadataInvoke(Descendants(dialog).OfType<Button>().Single(button => button.Tag is "m2"));
             await UntilAsync(() => marked.Content as string == "待删除 (1)");
+            Toggle(marked);
+            await UntilAsync(() => marked.IsChecked == true && all.IsChecked == false
+                && list.Items.Count == 1 && list.Items[0] is Grid { Tag: "m2" });
             ClickDialogPrimary(dialog);
             await UntilAsync(() => confirm.ActualHeight > 0 && confirm.IsEnabled);
             MetadataInvoke(confirm);
@@ -412,8 +416,9 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(dialog);
             RequirePosterControls(dialog, "fnnas-menu-episode-retry-screen.png");
             await SaveProbeScreenAsync("fnnas-menu-episode-retry-screen.png", PopupContaining(dialog));
-            Require(frozen && marked.IsEnabled && list.IsEnabled && marked.Content as string == "待删除"
-                && state.Find("m2") is null && state.PendingDeletion().Count == 0 && list.Items.Count == 1
+            Require(frozen && all.IsEnabled && marked.IsEnabled && list.IsEnabled && marked.Content as string == "待删除"
+                && all.IsChecked == true && marked.IsChecked == false && state.Find("m2") is null && state.PendingDeletion().Count == 0
+                && list.Items.Count == 1 && list.Items[0] is Grid { Tag: "m1" }
                 && Descendants(list).OfType<TextBox>().Single(b => b.Tag is "集").Text == "5"
                 && dialog.Changed && dialog.Summary.Contains("移出", StringComparison.Ordinal)
                 && problem.Message.Contains("移出", StringComparison.Ordinal) && problem.Message.Contains("失败", StringComparison.Ordinal),

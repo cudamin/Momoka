@@ -1391,6 +1391,20 @@ internal static class PosterDialogStyleTests
             }
         });
 
+        Test("飞牛改号重试探针按实际页签类型进入待删除，在移出成功后核对返回全部文件且不重复移出", () =>
+        {
+            var page = XElement.Load(Shell("Views", "FnNasManageEpisodesDialog.xaml"));
+            var menu = Probe("FnNasMenu");
+            Assert.Contains("await CheckEpisodeRetryAsync()", menu);
+            var retry = menu.Split("private async Task CheckEpisodeRetryAsync()")[1];
+            foreach (var name in new[] { "MarkedTab", "AllTab" })
+                Assert.Contains($"Get<{Named(page, name).Name.LocalName}>(dialog, \"{name}\")", retry);
+            Assert.Contains("Toggle(marked);", retry);
+            Assert.Contains("all.IsChecked == true && marked.IsChecked == false", retry);
+            Assert.Contains("removals.SequenceEqual([\"False/m2\"])", retry);
+            Assert.Contains("fnnas-menu-episode-retry-screen.png", retry);
+        });
+
         Test("飞牛长剧集分组会换行且末组文件完整可见，替换成无限横排时拒绝", () =>
         {
             var page = XElement.Load(Shell("Views", "FnNasManageEpisodesDialog.xaml"));
@@ -1410,9 +1424,6 @@ internal static class PosterDialogStyleTests
             Assert.Contains("row.TransformToVisual(list)", probe);
             Assert.Contains("scroll.ScrollableWidth == 0", probe);
             Assert.Contains("episode-groups", probe);
-            var menu = File.ReadAllText(Shell("ShellNavigationProbe.FnNasMenu.cs"));
-            Assert.Contains("await CheckEpisodeRetryAsync()", menu);
-            Assert.Contains("fnnas-menu-episode-retry-screen.png", menu);
 
             static void Validate(XElement group)
             {
