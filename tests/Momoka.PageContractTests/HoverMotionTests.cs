@@ -385,14 +385,24 @@ internal static class HoverMotionTests
             var source = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
             var unloaded = Block(source, "Unloaded +=");
             Assert.Contains("if (PreviewScrollWatch.IsConnected(this)) return;", unloaded);
-            Assert.Contains("_hover.Detach();", unloaded);
+            Assert.Contains("DetachCard();", unloaded);
+            var detach = Block(source, "private void DetachCard()");
+            Assert.Contains("_hover.Detach();", detach);
+            Assert.Contains("_live = false;", detach);
+            Assert.Contains("ObserveCard(null);", detach);
+            Assert.Contains("_requestedCard = null;", detach);
             var loaded = Block(source, "Loaded +=");
             Assert.Contains("_hover.Attach();", loaded);
             Assert.DoesNotContain("ResetForCardChange", loaded);
             var changed = Block(source, "private static void OnCardChanged(");
             Assert.Contains("poster.ResetMotion();", changed);
             Assert.Contains("poster._requestedCard = null;", changed);
-            Assert.Contains("if (!poster._live) return;", changed);
+            var detached = Block(changed, "if (!PreviewScrollWatch.IsConnected(poster))");
+            Assert.Contains("if (poster._live) poster.DetachCard();", detached);
+            Assert.Contains("return;", detached);
+            Assert.Contains("poster._hover.Attach();", changed);
+            Assert.True(changed.IndexOf("!PreviewScrollWatch.IsConnected(poster)", StringComparison.Ordinal)
+                < changed.IndexOf("poster.RequestPoster();", StringComparison.Ordinal));
             Assert.Contains("posters == 3", Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs"));
             Assert.Contains("_hover.ResetForCardChange();", Block(source, "private void ResetMotion()"));
         });

@@ -54,10 +54,17 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         Unloaded += (_, _) =>
         {
             if (PreviewScrollWatch.IsConnected(this)) return;
-            _live = false; _requestedCard = null; ObserveCard(null);
-            _hover.Detach();
+            DetachCard();
             ResetMotion();
         };
+    }
+
+    private void DetachCard()
+    {
+        _live = false;
+        _requestedCard = null;
+        ObserveCard(null);
+        _hover.Detach();
     }
 
     public MoviePilotSubscriptionCard? Card
@@ -87,12 +94,17 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         var poster = (MoviePilotSubscriptionPoster)sender;
         poster._requestedCard = null;
         poster.ResetMotion();
-        if (!poster._live && PreviewScrollWatch.IsConnected(poster))
+        // 移出树后，换卡可能早于 Unloaded 通知。不能凭上一次 Loaded 继续订阅或请求图片。
+        if (!PreviewScrollWatch.IsConnected(poster))
+        {
+            if (poster._live) poster.DetachCard();
+            return;
+        }
+        if (!poster._live)
         {
             poster._live = true;
             poster._hover.Attach();
         }
-        if (!poster._live) return;
         poster.ObserveCard(poster.Card);
         poster.RequestPoster();
     }

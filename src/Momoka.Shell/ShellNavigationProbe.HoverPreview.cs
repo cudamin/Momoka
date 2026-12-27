@@ -422,11 +422,13 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => !subscription.IsLoaded);
                 subscription.Card = null;
                 subscription.Card = card;
-                Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null,
-                    "订阅离树后仍接收图片更新");
+                Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null
+                    && !Get<CoverHoverSession>(subscription, "_hover").IsAttached,
+                    $"订阅离树后仍监听卡片或悬停，图片请求次数={posters}");
                 shellRoot.Children.Add(subscription);
-                await UntilAsync(() => subscription.IsLoaded);
-                Require(posters == 3 && Get<CoverHoverSession>(subscription, "_hover").IsAttached,
+                await UntilAsync(() => subscription.IsLoaded && posters >= 3);
+                Require(posters == 3 && Get<CoverHoverSession>(subscription, "_hover").IsAttached
+                    && ReferenceEquals(Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard"), card),
                     "订阅重挂未恢复一次图片请求和悬停");
                 readings.Add("订阅预览退场换卡同步清图，清空重绑、离树换卡、重挂的请求次数依次为 2、2、3");
                 readings.Add("订阅预览：背景请求一次，详情和编辑各一次，均先关闭再通知");
