@@ -16,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
         using var connection = service;
         var owner = new MoviePilotHomeSubscriptions();
         var wall = new MoviePilotSubscriptionWallView();
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         void SetStatus(string state, int count) => server.Items[4]["execution_status"] = new JsonObject
         {
             ["state"] = state,
@@ -72,7 +72,7 @@ internal sealed partial class ShellNavigationProbe
             wall.Detach();
             owner.Release();
             _root.Children.Remove(wall);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
         }
     }
 }

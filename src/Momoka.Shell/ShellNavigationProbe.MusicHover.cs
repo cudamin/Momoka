@@ -32,7 +32,7 @@ internal sealed partial class ShellNavigationProbe
         }, "音乐悬停仅允许匿名读取");
         var window = _window!;
         var previousTop = window.TopMost;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var frame = AddProbeFrame();
         var samples = new List<object>();
         var pointer = new ShellProbePointer(window.Handle);
@@ -228,7 +228,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             _root.RemoveHandler(UIElement.PointerMovedEvent, moved);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             try { pointer.Dispose(); }
             finally
             {

@@ -15,7 +15,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotCalendarAsync()
     {
         var originalTheme = ThemeHost.Current;
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        using var originalAnimations = new ProbeMotionScope();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var month = MoviePilotCalendarLayout.Month(today);
         var first = MoviePilotCalendarLayout.Window(month).Start;
@@ -403,7 +403,7 @@ internal sealed partial class ShellNavigationProbe
             shell.SignInRoot.Detach();
             _root.Children.Remove(shell);
             ThemeHost.Apply(originalTheme);
-            HomeMotion.ApplyPreference(originalAnimations);
+            originalAnimations.Restore();
         }
     }
 

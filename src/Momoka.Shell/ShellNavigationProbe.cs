@@ -558,6 +558,18 @@ internal sealed partial class ShellNavigationProbe
         public void Dispose() => release();
     }
 
+    // 保存用户选择，不能从 Windows 当前是否允许动画反推档位。提前恢复用于中段复核或有序清理，
+    // using 兜住挂载或清理本身失败的路径。两项均未改变时，ApplyPreference 不重复发通知。
+    internal sealed class ProbeMotionScope : IDisposable
+    {
+        private readonly UiAnimationLevel _level = HomeMotion.PreferenceLevel;
+        private readonly bool _gpu = HomeMotion.GpuPreferenceEnabled;
+
+        internal bool IsCurrent => HomeMotion.PreferenceLevel == _level && HomeMotion.GpuPreferenceEnabled == _gpu;
+        internal void Restore() => HomeMotion.ApplyPreference(_level, _gpu);
+        public void Dispose() => Restore();
+    }
+
     private IDisposable MountProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
         where T : Page, IShellContent
     {
@@ -658,7 +670,7 @@ internal sealed partial class ShellNavigationProbe
         if (Application.Current is { } application) application.UnhandledException += OnProbeUnhandled;
         // 空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容。用未 Attach 的登录页等到提交后移除，
         // 不靠动画或位图渲染催过断言。正式启动的图标首帧另由 StartupInputAsync 验证。
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         // 登录页 Loaded 时会尝试聚焦地址框，副屏的首帧内容不能接收键盘焦点。
         var page = new SignInPage { IsEnabled = !DualScreenProbe.IsSecondary };
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -691,7 +703,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             page.Detach();
             page.ViewModel.Dispose();
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
         }
     }
 

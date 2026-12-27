@@ -13,7 +13,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         var page = new SignInPage();
         page.Attach(fixture.Services);
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         HomeMotion.ApplyPreference(true);
         var vm = page.ViewModel;
         _root.Children.Add(page);
@@ -120,7 +120,7 @@ internal sealed partial class ShellNavigationProbe
             page.Detach();
             _root.Children.Remove(page);
             vm.Dispose();
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
         }
     }
 
@@ -136,7 +136,7 @@ internal sealed partial class ShellNavigationProbe
                 ? Json(new ItemsResult { Items = [library], TotalRecordCount = 1 })
                 : FakeTransport.Standard(request));
         fixture.Settings.Ui.AnimationsEnabled = true;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         HomeMotion.ApplyPreference(true);
         var shell = AddProbeShell(fixture);
         var readings = new List<object>();
@@ -240,7 +240,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             RemoveProbeShell(shell);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
         }
     }
 }

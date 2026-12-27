@@ -174,7 +174,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(missingDialog);
                 Require(requests == 1 && oldRow.Poster is null, "快速切换筛选重复读取了相同剧照");
                 var image = Descendants(list.ContainerFromIndex(0)).OfType<Image>().Single(ArtworkArrival.GetIsEnabled);
-                var preference = HomeMotion.PreferenceEnabled;
+                using var preference = new ProbeMotionScope();
                 try
                 {
                     if (anime) HomeMotion.ApplyPreference(false);
@@ -188,7 +188,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(requests == 1 && cached.Source is not null && cached.Opacity == 1 && ArtworkArrival.CurrentBoard(cached) is null,
                         "切回单行后缓存剧照消失或重复淡入");
                 }
-                finally { HomeMotion.ApplyPreference(preference); }
+                finally { preference.Restore(); }
                 foreach (var width in new[] { 1040, 520 })
                 {
                     ResizeInspect(width, 800);

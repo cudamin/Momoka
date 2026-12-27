@@ -40,7 +40,7 @@ internal sealed partial class ShellNavigationProbe
         var opening = new SkipSection(SkipSectionKind.Opening, 30, 120, "片头");
         var ending = new SkipSection(SkipSectionKind.Ending, 1400, 1500, "片尾");
         var report = new List<string>();
-        var savedMotion = HomeMotion.PreferenceEnabled;
+        using var savedMotion = new ProbeMotionScope();
         try
         {
             // 前一条播放用例可能留下窄窗口；通用 OSD 间距检查按足够容纳长标题的窗口档执行。
@@ -211,7 +211,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(savedMotion);
+            savedMotion.Restore();
             _window!.Fullscreen = false;
             if (_window.IsMaximized) _window.ToggleMaximize();
             Field(playback, "_current", null);

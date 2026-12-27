@@ -41,6 +41,41 @@ internal static class Program
 
     private static void Register()
     {
+        Test("探针嵌套切换、提前恢复和异常退出保留所有六种动画偏好", () =>
+        {
+            using var original = new ShellNavigationProbe.ProbeMotionScope();
+            foreach (var level in Enum.GetValues<UiAnimationLevel>())
+                foreach (var gpu in new[] { false, true })
+                {
+                    HomeMotion.ApplyPreference(level, gpu);
+                    var changes = 0;
+                    HomeMotion.PreferenceChanged += Changed;
+                    try
+                    {
+                        using (var outer = new ShellNavigationProbe.ProbeMotionScope())
+                        {
+                            HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu);
+                            Assert.False(outer.IsCurrent);
+                            try
+                            {
+                                using var inner = new ShellNavigationProbe.ProbeMotionScope();
+                                HomeMotion.ApplyPreference(false);
+                                throw new OperationCanceledException();
+                            }
+                            catch (OperationCanceledException) { }
+                            Assert.Equal(UiAnimationLevel.Reduced, HomeMotion.PreferenceLevel);
+                            Assert.Equal(!gpu, HomeMotion.GpuPreferenceEnabled);
+                            outer.Restore();
+                            Assert.True(outer.IsCurrent);
+                        }
+                        Assert.Equal(level, HomeMotion.PreferenceLevel);
+                        Assert.Equal(gpu, HomeMotion.GpuPreferenceEnabled);
+                        Assert.Equal(4, changes);
+                    }
+                    finally { HomeMotion.PreferenceChanged -= Changed; }
+                    void Changed() => changes++;
+                }
+        });
         ShellProbeServicesTests.Register(System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies.Single(
             assembly => string.Equals(assembly.GetName().Name, "Momoka", StringComparison.Ordinal)),
             SettingsProbeInputs.SourceRoot);

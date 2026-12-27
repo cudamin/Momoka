@@ -90,7 +90,7 @@ internal static class MotionWiringTests
             Assert.Contains("ReferenceEquals(board, VisibilityReveal.CurrentBoard(card))", probe);
             Assert.Contains("query.FocusState == FocusState.Keyboard", probe);
             Assert.Contains("Bounds(query, _root) == anchor", probe);
-            Assert.Contains("HomeMotion.ApplyPreference(preference)", probe);
+            Assert.Equal(2, Regex.Matches(probe, @"\bpreference\.Restore\(\);").Count);
             Assert.Contains("sharedInput: true", probe);
             Assert.Contains("fixture.Actions.Plays == 0 && server.Writes == 0", probe);
         });
@@ -795,6 +795,14 @@ internal static class MotionWiringTests
             foreach (var brush in new[] { "EgSurfaceBrush", "EgSurfaceAltBrush", "EgAccentSoftBrush", "EgAccentBrush" })
                 Assert.Contains(brush, resources);
             Assert.DoesNotContain("允许正在播放的 220ms 短过渡结束", guide);
+        });
+        Test("播放器中断探针在下一段开始前恢复动画档位和 GPU 偏好", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "PlayerMotionProbe.cs"));
+            var stage = Between(probe, "阶段：动画中断与首帧保护", "阶段：进场半途退出再重进");
+            Assert.Contains("var savedMotion = HomeMotion.PreferenceLevel;", stage);
+            Assert.Contains("var savedGpu = HomeMotion.GpuPreferenceEnabled;", stage);
+            Assert.Contains("finally { HomeMotion.ApplyPreference(savedMotion, savedGpu); }", stage);
         });
         Test("源码结构可定位短反馈、延迟回调和滚动命中的生产入口", () =>
         {

@@ -643,7 +643,7 @@ internal sealed partial class ShellNavigationProbe
             var search = Get<Button>(panel, "RetrySearch");
             var browser = Get<MoviePilotResourceBrowser>(panel, "ResourceList");
             var header = Get<Grid>(page, "HeaderGrid");
-            var preference = HomeMotion.PreferenceEnabled;
+            using var preference = new ProbeMotionScope();
             var topMost = _window!.TopMost;
             try
             {
@@ -676,7 +676,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 browser.ClosePopups();
-                HomeMotion.ApplyPreference(preference);
+                preference.Restore();
                 _window.TopMost = topMost;
             }
         }, restoreWindow: true);

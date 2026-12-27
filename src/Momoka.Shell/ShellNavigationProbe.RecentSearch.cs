@@ -16,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task RecentSearchMotionAsync()
     {
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var failures = new List<string>();
         var log = new List<string>();
         void Check(bool passed, string result)
@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeProbeClient(1420, 980);
             await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "recent-search.txt"), log);
         }
@@ -89,13 +89,14 @@ internal sealed partial class ShellNavigationProbe
 
                 if (clearAll)
                 {
-                    var preference = HomeMotion.PreferenceEnabled;
-                    foreach (var enabled in new[] { !preference, preference })
+                    using (new ProbeMotionScope())
                     {
-                        HomeMotion.ApplyPreference(enabled);
-                        Check((list.ItemContainerTransitions.Count > 0) == HomeMotion.AnimationsEnabled,
-                            $"已打开的列表切换动画到 {HomeMotion.AnimationsEnabled}，原生转场数={list.ItemContainerTransitions.Count}");
+                        HomeMotion.ApplyPreference(!HomeMotion.PreferenceEnabled);
+                        CheckTransitions();
                     }
+                    CheckTransitions();
+                    void CheckTransitions() => Check((list.ItemContainerTransitions.Count > 0) == HomeMotion.AnimationsEnabled,
+                        $"已打开的列表切换动画到 {HomeMotion.AnimationsEnabled}，原生转场数={list.ItemContainerTransitions.Count}");
                     // 锁住这个夹具独占的临时设置，验证生产写盘失败与焦点原在别处的路径。
                     var paths = fixture.Services.GetRequiredService<AppPaths>();
                     Require(input.Focus(FocusState.Keyboard) && page.SearchInputFocused, "搜索框无法取得焦点");

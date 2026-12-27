@@ -113,7 +113,7 @@ internal sealed partial class ShellNavigationProbe
             var observedAtLoaded = "Home Loaded尚未发生";
             var completed = false;
             NavigationTiming.Start(new NavigationTimingRecorder(sink));
-            var entrance = HomeMotion.PreferenceEnabled;
+            using var entrance = new ProbeMotionScope();
             try
             {
                 ResizeProbeClient(width, 900);
@@ -311,7 +311,7 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var release in holds) release.TrySetResult(true);
                     Call(shell, "StopMoviePilotMonitoring");
                     NavigationTiming.Stop();
-                    HomeMotion.ApplyPreference(entrance);
+                    entrance.Restore();
                     // 从集合移除时 IsLoaded 可先变为 false，退订要等 Unloaded 真正送达。
                     shell.Unloaded += OnShellUnloaded;
                     try

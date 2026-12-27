@@ -970,7 +970,8 @@ internal static class PlayerMotionProbe
                 && restored.Width == browse.Width && restored.Height == browse.Height, "退出回到播放前的浏览几何");
 
             Write("阶段：动画中断与首帧保护");
-            var savedMotion = HomeMotion.PreferenceEnabled;
+            var savedMotion = HomeMotion.PreferenceLevel;
+            var savedGpu = HomeMotion.GpuPreferenceEnabled;
             try
             {
                 HomeMotion.ApplyPreference(true);
@@ -994,7 +995,7 @@ internal static class PlayerMotionProbe
                 Require(!page.PlayerVisible && page.MotionProbeState.Identity && !page.MotionProbeState.Animating,
                     "中断退场后不留下半透明播放层");
             }
-            finally { HomeMotion.ApplyPreference(savedMotion); }
+            finally { HomeMotion.ApplyPreference(savedMotion, savedGpu); }
 
             Write("阶段：进场半途退出再重进");
             page.ViewModel.CoverUp = true;

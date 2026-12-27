@@ -44,8 +44,8 @@ internal sealed partial class ShellNavigationProbe
                 TotalRecordCount = 1
             }) : FakeTransport.Standard(request));
         };
-        var originalMotion = HomeMotion.PreferenceEnabled;
         var checkMotion = _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true;
+        using var originalMotion = checkMotion ? new ProbeMotionScope() : null;
         ContentDialog? openManager = null;
         try
         {
@@ -151,7 +151,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             openManager?.Hide();
-            if (checkMotion) HomeMotion.ApplyPreference(originalMotion);
+            originalMotion?.Restore();
             Field(playback, "_current", null);
             page.Detach();
             page.Shutdown();

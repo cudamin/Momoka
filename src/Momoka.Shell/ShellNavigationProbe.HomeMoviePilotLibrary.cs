@@ -11,7 +11,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeMoviePilotLibraryAsync()
     {
-        var animations = HomeMotion.PreferenceEnabled;
+        using var animations = new ProbeMotionScope();
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
         foreach (var id in server.Items.Keys)
             server.ImageReplies["https://poster.invalid/" + id + ".png"] = await LibraryCoverFixtureAsync(id);
@@ -206,7 +206,7 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(shell);
             _window!.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
-            HomeMotion.ApplyPreference(animations);
+            animations.Restore();
             ResizeInspect(1420, 980);
         }
     }

@@ -511,7 +511,7 @@ internal sealed partial class ShellNavigationProbe
     }
     private async Task MusicPlayerTitleBarAsync()
     {
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        using var originalAnimations = new ProbeMotionScope();
         var originalTheme = ThemeHost.Current;
         using var fixture = CreateFixture();
         fixture.Settings.Ui.AnimationsEnabled = false;
@@ -626,7 +626,7 @@ internal sealed partial class ShellNavigationProbe
             musicPlayer.Release();
             vm.CoverArtwork?.AbandonPoster();
             RemoveNavigatingSidebar(shell);
-            HomeMotion.ApplyPreference(originalAnimations);
+            originalAnimations.Restore();
             ThemeHost.Apply(originalTheme.Id);
         }
     }

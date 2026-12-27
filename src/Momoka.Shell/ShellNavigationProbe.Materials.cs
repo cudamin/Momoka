@@ -24,7 +24,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         var reads = new List<string>();
         var savedTheme = ThemeHost.Current;
-        var savedMotion = HomeMotion.PreferenceEnabled;
+        using var savedMotion = new ProbeMotionScope();
         var savedBackground = _root.Background;
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1280, 720);
@@ -626,7 +626,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var item in fallback) item.Brush.AlwaysUseFallback = item.Previous;
             RemoveProbeFrame(frame); _root.Children.Remove(holder);
-            HomeMotion.ApplyPreference(savedMotion); ThemeHost.Apply(savedTheme); _root.Background = savedBackground;
+            savedMotion.Restore(); ThemeHost.Apply(savedTheme); _root.Background = savedBackground;
             _window.TopMost = windowTopMost;
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "acrylic-controls.txt"), reads);
         }

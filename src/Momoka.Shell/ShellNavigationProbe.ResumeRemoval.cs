@@ -16,7 +16,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task ResumeRemovalAsync()
     {
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var poster = await FixtureImageAsync(640, 360);
         try
         {
@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeInspect(1420, 980);
         }
     }

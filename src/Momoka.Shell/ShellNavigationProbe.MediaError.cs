@@ -15,7 +15,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         var detailGate = Pending<bool>();
         server.DetailGate = detailGate;
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var page = new MoviePilotSubscriptionPage();
         var error = Get<ScrollViewer>(page, "DetailErrorState");
         var copy = Get<StackPanel>(page, "DetailErrorCopy");
@@ -146,7 +146,7 @@ internal sealed partial class ShellNavigationProbe
         {
             detailGate.TrySetResult(true);
             CompositionTarget.Rendering -= HoldFrame;
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             page.Release(); _root.Children.Remove(page);
             app.MoveAndResize(originalBounds);
             ThemeHost.Apply(_options.Theme ?? "midnight");

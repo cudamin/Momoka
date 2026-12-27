@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.MoviePilot.Enabled = false;
         fixture.Settings.MoviePilot.AniBtEnabled = false;
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        using var originalMotion = new ProbeMotionScope();
         var shell = new ShellPage();
         var actions = new KeyboardJourneyActions(shell);
         var fonts = new FontLibrary();
@@ -300,7 +300,7 @@ internal sealed partial class ShellNavigationProbe
             _window.TopMost = topMost;
             _window.PlaybackTitleBar = false;
             _window.SetTitleBarHoles();
-            HomeMotion.ApplyPreference(originalMotion);
+            originalMotion.Restore();
         }
 
         bool IsWithin(DependencyObject target)

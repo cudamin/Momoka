@@ -50,7 +50,7 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Add(page);
         var readings = new List<string>();
         var originalTheme = ThemeHost.Current.Id;
-        var originalMotion = HomeMotion.PreferenceEnabled;
+        using var originalMotion = new ProbeMotionScope();
         var originalTopMost = _window!.TopMost;
         HomeMotion.ApplyPreference(false);
         _window.TopMost = true;
@@ -203,7 +203,7 @@ internal sealed partial class ShellNavigationProbe
                         _root.Children.Remove(page);
                         await vm.ShutdownAsync();
                     }
-                }, () => ThemeHost.Apply(originalTheme), () => HomeMotion.ApplyPreference(originalMotion),
+                }, () => ThemeHost.Apply(originalTheme), () => originalMotion.Restore(),
                     () => _window.TopMost = originalTopMost);
             }
         }

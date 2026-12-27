@@ -431,7 +431,7 @@ internal sealed partial class ShellNavigationProbe
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
             // 名称搜索使解绑后的行留在原位。走模板内真实的清除按钮，确认提示不改变焦点和命中。
-            var preference = HomeMotion.PreferenceEnabled;
+            using var preference = new ProbeMotionScope();
             try
             {
                 foreach (var (id, enabled) in new[] { ("toggle-mute", true), ("toggle-pin", false) })
@@ -467,7 +467,7 @@ internal sealed partial class ShellNavigationProbe
                     await SaveShortcutScreenAsync($"settings-shortcut-cleared-{id}-{width}-screen.png");
                 }
             }
-            finally { HomeMotion.ApplyPreference(preference); }
+            finally { preference.Restore(); }
             await QueryAsync("弹幕");
 
             var reset = AllRows().OfType<SettingFactRow>().Single(row => row.Label == "恢复默认快捷键");

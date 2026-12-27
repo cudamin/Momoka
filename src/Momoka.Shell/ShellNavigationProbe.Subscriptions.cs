@@ -193,7 +193,7 @@ internal sealed partial class ShellNavigationProbe
             poster.SetHovered(true);
             if (HomeMotion.AnimationsEnabled)
             {
-                var saved = HomeMotion.PreferenceEnabled;
+                using var saved = new ProbeMotionScope();
                 var feedback = Get<FeedbackMotion>(poster, "_motion");
                 var opening = feedback.Current ?? throw new InvalidOperationException("订阅遮罩未启动");
                 opening.Pause();
@@ -211,7 +211,7 @@ internal sealed partial class ShellNavigationProbe
                     poster.SetHovered(false);
                     Require(shade.Opacity == 0 && more.Visibility == Visibility.Collapsed, "无动画模式没有撤销遮罩");
                 }
-                finally { HomeMotion.ApplyPreference(saved); }
+                finally { saved.Restore(); }
                 poster.SetHovered(true);
             }
             // 另等正常悬停完成再量一次，不能只看刚开始时的封面尺寸。

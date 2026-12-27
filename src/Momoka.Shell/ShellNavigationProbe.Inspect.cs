@@ -56,7 +56,7 @@ internal sealed partial class ShellNavigationProbe
         var busy = false;
         MoviePilotJourneySession? moviePilotJourney = null;
         using var settingsMoviePilot = new MoviePilotClient(new RejectNetwork());
-        var animationPreference = HomeMotion.PreferenceEnabled;
+        using var animationPreference = new ProbeMotionScope();
         void Add(string id, string label, Func<Task> action, bool keepJourney = false)
         {
             var button = new Button { Content = label };
@@ -430,7 +430,7 @@ internal sealed partial class ShellNavigationProbe
         subscriptionCovers?.Release();
         if (frame.Content is IShellContent page) page.Release();
         _root.Children.Remove(layout);
-        HomeMotion.ApplyPreference(animationPreference);
+        animationPreference.Restore();
 
         void AddCheck(string id, string label, Func<Task> check, string section = ShellProbeSections.Library, int timeoutSeconds = 180) => Add(id, label, async () =>
         {

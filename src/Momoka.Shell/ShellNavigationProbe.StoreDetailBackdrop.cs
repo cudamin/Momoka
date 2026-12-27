@@ -15,7 +15,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var frame = new Frame();
         var reads = new List<object>();
         try
@@ -218,7 +218,7 @@ internal sealed partial class ShellNavigationProbe
                     () => (frame.Content as IShellContent)?.Release(),
                     () => _root.Children.Remove(frame),
                     () => ShellPrefs.ApplyAppearance(new()),
-                    () => HomeMotion.ApplyPreference(motion),
+                    () => motion.Restore(),
                     () => ThemeHost.Apply(savedTheme));
             }
         }
@@ -304,7 +304,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var frame = new Frame();
         try
         {
@@ -355,7 +355,7 @@ internal sealed partial class ShellNavigationProbe
                 _root.Children.Remove(frame);
                 ShellPrefs.ApplyAppearance(new());
                 ThemeHost.Apply(savedTheme);
-                HomeMotion.ApplyPreference(motion);
+                motion.Restore();
             }
         }
     }

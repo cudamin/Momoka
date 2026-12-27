@@ -24,7 +24,7 @@ internal sealed partial class ShellNavigationProbe
                 index % 3 == 0 ? LogLevel.Warn : LogLevel.Info, index % 2 == 0 ? "网络" : "更新",
                 $"离线日志 {index + 1}：验证日志区能同时显示多行", index == 0 ? "假传输返回的诊断信息，无真实网络请求。" : null));
         var clipboard = new DiagnosticsProbeClipboard();
-        var originalAnimations = HomeMotion.PreferenceEnabled;
+        using var originalAnimations = new ProbeMotionScope();
         HomeMotion.ApplyPreference(false);
         var page = new DiagnosticsPage();
         _root.Children.Add(page);
@@ -149,7 +149,7 @@ internal sealed partial class ShellNavigationProbe
             ((Flyout)Get<Button>(page, "DiagnosticsDetailsButton").Flyout).Hide();
             page.Release();
             _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(originalAnimations);
+            originalAnimations.Restore();
             ResizeInspect(1420, 980);
         }
 

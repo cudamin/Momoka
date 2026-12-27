@@ -57,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
         await capabilities.ProbeAsync();
         fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
         var frame = new Frame { CacheSize = 2 };
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         _root.Children.Add(frame);
         try
         {
@@ -204,7 +204,7 @@ internal sealed partial class ShellNavigationProbe
         {
             if (frame.Content is LibraryPage page) page.Release();
             _root.Children.Remove(frame);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeInspect(1420, 980);
         }
 

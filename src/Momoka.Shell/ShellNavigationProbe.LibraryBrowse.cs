@@ -1307,7 +1307,7 @@ internal sealed partial class ShellNavigationProbe
             await CheckPostersAsync("红");
 
             // 用同一排实际按钮改选，再在回弹中关闭动画。取消旧字后，焦点仍属于用户最后聚焦的按钮。
-            var preference = HomeMotion.PreferenceEnabled;
+            using var preference = new ProbeMotionScope();
             try
             {
                 ClickLetter("八");
@@ -1377,7 +1377,7 @@ internal sealed partial class ShellNavigationProbe
                     Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=", StringComparison.Ordinal)),
                     "缩放窗口误触首字跳转");
             }
-            finally { HomeMotion.ApplyPreference(preference); }
+            finally { preference.Restore(); }
             Require(unresolved.Count == 0, $"首字栏可见海报持续缺图或错绑：{string.Join('；', unresolved)}");
         }
         finally

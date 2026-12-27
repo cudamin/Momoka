@@ -44,7 +44,7 @@ internal sealed partial class ShellNavigationProbe
         };
 
         var frame = new Frame { CacheSize = 0 };
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         var failures = new List<string>();
         var readings = new List<object>();
         var scrollTrace = new List<object>();
@@ -341,7 +341,7 @@ internal sealed partial class ShellNavigationProbe
             observed?.UnregisterPropertyChangedCallback(UIElement.OpacityProperty, observer);
             if (frame.Content is LibraryPage page) page.Release();
             _root.Children.Remove(frame);
-            HomeMotion.ApplyPreference(preference);
+            preference.Restore();
             ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("library-view-switch.json", new { phase, total, readings, reads, scrollTrace, panelFocus, keyboardEntry, extraReveals, failures });
         }

@@ -18,7 +18,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
         fixture.Transport.Reply = HomeSettingsReplies(HomeSettingsMovie("evening"), () => poster, libraries);
         var frame = AddProbeFrame();
-        var saved = HomeMotion.PreferenceEnabled;
+        using var saved = new ProbeMotionScope();
         HomePage? page = null;
         try
         {
@@ -78,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
         {
             page?.Release();
             _root.Children.Remove(frame);
-            HomeMotion.ApplyPreference(saved);
+            saved.Restore();
         }
     }
 
@@ -107,7 +107,7 @@ internal sealed partial class ShellNavigationProbe
             } : FakeTransport.Standard(request));
         };
 
-        var original = HomeMotion.PreferenceEnabled;
+        using var original = new ProbeMotionScope();
         var banner = new HomeBanner();
         var head = new ShelfHead { Title = "最近添加", Note = "3 项", Offer = true, ShowRule = false };
         var host = new StackPanel { Padding = new Thickness(32), Spacing = 24 };
@@ -285,7 +285,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             _root.Children.Remove(host);
-            HomeMotion.ApplyPreference(original);
+            original.Restore();
             foreach (var slide in slides) slide.Release();
         }
 

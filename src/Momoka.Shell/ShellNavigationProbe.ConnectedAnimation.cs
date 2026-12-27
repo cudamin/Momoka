@@ -37,7 +37,7 @@ internal sealed partial class ShellNavigationProbe
         LibraryPage? sourcePage = null;
         PosterCard? source = null;
         _root.Children.Add(frame);
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var samples = new List<object>();
         var receipts = new List<CardDetailTransitionReceipt>();
         var observations = new List<Action>();
@@ -182,7 +182,7 @@ internal sealed partial class ShellNavigationProbe
             source?.Card?.AbandonPoster();
             frame.Content = null;
             _root.Children.Remove(frame);
-            HomeMotion.ApplyPreference(motion);
+            motion.Restore();
         }
         await HomeCardDetailConnectedAnimationAsync();
     }
@@ -232,7 +232,7 @@ internal sealed partial class ShellNavigationProbe
         MotionCaptureRegion? region = null;
         using var captureCancellation = new CancellationTokenSource();
         Task? captureFlight = null;
-        var motion = HomeMotion.PreferenceEnabled;
+        using var motion = new ProbeMotionScope();
         var captureWindow = _window!;
         var captureHandle = captureWindow.Handle;
         var topMost = captureWindow.TopMost;
@@ -467,7 +467,7 @@ internal sealed partial class ShellNavigationProbe
                     finally
                     {
                         try { captureWindow.TopMost = topMost; }
-                        finally { HomeMotion.ApplyPreference(motion); }
+                        finally { motion.Restore(); }
                     }
                 }
             }

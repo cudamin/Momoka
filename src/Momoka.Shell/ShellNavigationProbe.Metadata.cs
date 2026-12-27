@@ -94,7 +94,7 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(900, 900);
         var dialog = MetadataDialog(MetadataSample());
         var shown = dialog.ShowAsync().AsTask();
-        var preference = HomeMotion.PreferenceEnabled;
+        using var preference = new ProbeMotionScope();
         try
         {
             HomeMotion.ApplyPreference(true);
@@ -160,7 +160,7 @@ internal sealed partial class ShellNavigationProbe
             Require(empty.Opacity == 1 && dialog.Edit.Genres.Count == 0, "空态半透明或类型仍会提交");
             await SaveProbeScreenAsync("metadata-empty-screen.png", PopupContaining(dialog));
         }
-        finally { HomeMotion.ApplyPreference(preference); dialog.Hide(); await shown; }
+        finally { preference.Restore(); dialog.Hide(); await shown; }
 
         async Task CheckLockAsync(ToggleButton button, string field, bool initial)
         {
