@@ -131,9 +131,9 @@
                             <Grid x:Name="ResourceCard" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}"
                                 ToolTipService.ToolTip="{x:Bind CardHint, Mode=OneWay}">
                                 <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                <Grid Padding="14,0,14,8" RowDefinitions="Auto,Auto,*">
+                                <Grid Padding="14,0,14,4" RowDefinitions="Auto,Auto,*">
                                     <Grid ColumnDefinitions="*,Auto" Margin="0,0,-14,0">
-                                        <local:WrapRow Margin="0,14,14,0" Spacing="8" RowSpacing="4">
+                                        <local:WrapRow Margin="0,10,14,0" Spacing="8" RowSpacing="4">
                                             <TextBlock Text="{x:Bind DisplayTitle}" Style="{StaticResource EgSubheadStyle}" FontWeight="SemiBold"
                                                 FontFamily="{StaticResource EgUiFontFamily}" MaxLines="{x:Bind TitleMaxLines}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" IsTextTrimmedChanged="OnCardTextTrimmedChanged" />
                                             <Border Style="{StaticResource EgPanelResourceTagStyle}" Background="{ThemeResource EgAccentSoftBrush}" VerticalAlignment="Center"

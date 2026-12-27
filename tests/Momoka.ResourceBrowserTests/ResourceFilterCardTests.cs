@@ -638,17 +638,18 @@ internal static class ResourceFilterCardTests
             Assert.Equal(5, Limit(532, 479, 376));
             Assert.Equal(9, Limit(532, 480, 376));
             // 对每个换行位置复用实际排版算法核验，宽度极限处也不能把操作挤进结果区。
-            foreach (var height in new[] { 252, 263, 287, 288, 324, 360, 396 })
-                for (var width = 292; width <= 1000; width++)
-                {
-                    var limit = Limit(width, height);
-                    var visible = boxes.Take(2 + limit).Concat(boxes.TakeLast(2)).ToArray();
-                    var layout = WrapLayout.Place(visible, width, 6, 6);
-                    Assert.True(layout.Height + MoviePilotResourceBrowserViewModel.CompactCardHeight <= height);
-                    if (limit == 9) continue;
-                    var more = boxes.Take(3 + limit).Concat(boxes.TakeLast(2)).ToArray();
-                    Assert.True(WrapLayout.Place(more, width, 6, 6).Height + MoviePilotResourceBrowserViewModel.CompactCardHeight > height);
-                }
+            foreach (var cardHeight in new[] { MoviePilotResourceBrowserViewModel.CompactCardHeight, 184 })
+                foreach (var height in new[] { 252, 263, 287, 288, 324, 360, 396 })
+                    for (var width = 292; width <= 1000; width++)
+                    {
+                        var limit = Limit(width, height, cardHeight);
+                        var visible = boxes.Take(2 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                        var layout = WrapLayout.Place(visible, width, 6, 6);
+                        Assert.True(layout.Height + cardHeight <= height);
+                        if (limit == 9) continue;
+                        var more = boxes.Take(3 + limit).Concat(boxes.TakeLast(2)).ToArray();
+                        Assert.True(WrapLayout.Place(more, width, 6, 6).Height + cardHeight > height);
+                    }
         });
         Test("资源已选标签：柔和主题边线、独立X/UIA/Command，扩展单选标签", () =>
         {
@@ -896,7 +897,15 @@ internal static class ResourceFilterCardTests
             var item = new MoviePilotResource { Title = "短标题", Resolution = "1080p", TorrentInfo = JsonSerializer.SerializeToElement(new { }) };
             vm.SetResults([Row(item)]);
             var compact = RowHeight(vm);
-            Assert.True(compact * 3 + 12 * 2 <= 595, "在 360×880 的紧凑搜索结果中应能看到三张完整短卡");
+            // 360×880 实窗：搜索栏、来源和三排快捷筛选下方，列表从 y=299 到 y=851。
+            var spacing = (double)layout.Attribute("MinRowSpacing")!;
+            Assert.True(compact * 3 + spacing * 2 <= 552, "在 360×880 的紧凑搜索结果中应能看到三张完整短卡");
+            // 两行标题、站点、日期、规格和带 32 高按钮的底栏都要放得下。
+            var card = Named(xml, "ResourceCard");
+            var body = card.Elements().First(node => node.Attribute("Padding") != null);
+            var title = body.Descendants().First(node => node.Name.LocalName == "WrapRow");
+            var inset = int.Parse(title.Attribute("Margin")!.Value.Split(',')[1]) + int.Parse(body.Attribute("Padding")!.Value.Split(',')[3]);
+            Assert.True(compact >= inset + 2 * 21 + 6 + 20 + 6 + 16 + 6 + 20 + 1 + 8 + 32, "底栏按钮不能挤占上方两行标题与规格");
             vm.SetResults([Row(item with { Labels = ["中字"], ReleaseGroup = "组" })]);
             Assert.Equal(compact, RowHeight(vm), "标签可同行时不应增加整行空白");
             var changes = 0;

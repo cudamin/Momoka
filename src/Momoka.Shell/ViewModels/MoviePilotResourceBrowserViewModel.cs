@@ -56,7 +56,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     public ObservableCollection<MoviePilotResourceChoice> ActiveChoices { get; } = [];
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
-    internal const int CompactCardHeight = 184;
+    // 卡片上下内距共 14，正文和底栏保留原有空间。552 高的列表能容下三张卡和两道 12 的间隔。
+    internal const int CompactCardHeight = 176;
 
     // 与 WrapRow 按同一顺序换行，逐排恢复快捷项。头两项是计数、排序，末两项是综合筛选、清除。
     internal static int ShortcutLimit(IReadOnlyList<(double Width, double Height)> boxes, double width, double height,
