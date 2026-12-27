@@ -10,6 +10,7 @@
 # 2026-12-27 更新提示改用顶部横幅，点击直达对应版本下载页（第331批，已合入本地 master）
 
 - 工作树 `.codex/worktrees/43b1/Momoka`，分支 `codex/update-banner-43b1`，代码与回归 `3b2b59fd`，分支记录 `c123de76`。按用户要求合入本地 master，未推送。启动发现正式版或在「设置 → 关于」检查到新版时，用弹幕未匹配提示的磨砂横幅显示版本号。横幅停留 6 秒，悬停或键盘聚焦时暂停。「打开下载页」直接交给默认浏览器打开对应版本的 GitHub 发布页，失败可重试。
+- 合并提交 `2604c741`。用 `tools/remove-worktree.ps1` 清理时，系统提示临时工作树仍被其他进程占用。保留该工作树、分支和桌面 `更新横幅.lnk`，待占用解除后清理。
 - 分支证据已归档到主树 `artifacts/verification/20261227-update-banner-43b1/`，下文日志和截图路径中的 `artifacts/` 对应该归档目录。合并仅处理进展记录插入位置冲突，保留单窗口录屏记录。合并内容与文档检查见归档内的 `merge-checks.log`。
 - 分支日志在 `artifacts/update-banner/`。x64 Release Shell 和 Release 主测试构建均 0 警告、0 错误（`build2.log`、`main-build2.log`）。前两次主测试遇到桌面锁竞争，等空闲后用 `Momoka.Tests.exe --list-groups` 取全 233 组，先排两组自检再用 `--group` 一次跑全，6424/6424 通过，跳过 0（`tests1.log` 至 `tests3.log`）。`tools/run-regressions.ps1 -Suite` 选取的页面契约、动效、主页目录、探针清理、架构、设置寿命、设置探针契约和主页顺序 8 组通过（`reg1.log`、`reg2.log`）。关闭动画回归先失败后通过，见 `motion-before.log` 与动效专项。格式检查退出 0，工作区提示 WinUI 生成文件重复。脚本、文档、验证指南和策略检查通过，见 `format*.log`、`psscripts.log`、`checks1.log`。
 - 主屏实跑 `tools/probe-gate.ps1 -Exe ./src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Section shell,settings -SingleScreen -CopyScreenshots -Strict -WaitSeconds 1200`。早先联跑的媒体库封面容器检查和单跑设置的令牌按钮自动化各失败一次。同一构建重新联跑 51/51 通过，未改基线，见 `probe2.log` 至 `probe5.log`。报告在 `artifacts/probes/20261227-230113-shell-settings-457bc31e/`，深色启动和浅色设置实拍见其中 `screens/logs/update-startup-screen.png`、`screens/logs/update-settings-screen.png`。
