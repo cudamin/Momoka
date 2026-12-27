@@ -20,16 +20,16 @@ namespace Momoka.Shell;
 /// Jellyfin 封面卡片「更多」菜单的匿名离线实跑：12.4 与 10.10.7 两个版本方言各走一遍，点开真实
 /// MenuFlyout 核对文案与版本感知差异，真实触发「从这里开始播放」「下载」「全部下载」「媒体信息」，
 /// 断言落盘文件、弹窗与复制按钮，再进入真实多选态并验证权限收紧后的行收敛。假服务器只回只读 GET，
-/// 下载写到探针日志目录，不接触真实服务器、真实账号与用户的下载目录。
+/// 下载写到探针日志目录，复制仅写夹具内存，不接触真实服务器、账号、下载目录与系统剪贴板。
 /// </summary>
 internal sealed partial class ShellNavigationProbe
 {
     private async Task JellyfinCardMenuAsync()
     {
+        Require(_options.ProbeShell && _options.AnonymousProbe, "Jellyfin 卡片菜单仅允许匿名外壳探针");
         var restoreTheme = ThemeHost.Capture();
         var originalDownloadRoot = ItemCommands.DownloadRoot;
-        var downloadRoot = Path.Combine(_options.Paths.LogDirectory, "jellyfin-card-menu-downloads");
-        if (Directory.Exists(downloadRoot)) Directory.Delete(downloadRoot, recursive: true);
+        var downloadRoot = Path.Combine(_options.Paths.LogDirectory, "jellyfin-card-menu-downloads-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(downloadRoot);
         var receipts = new List<object>();
         var poster = await FixtureImageAsync();
@@ -41,8 +41,13 @@ internal sealed partial class ShellNavigationProbe
                 var tag = uses12 ? "12" : "10";
                 var version = uses12 ? "12.4.0" : "10.10.7";
                 using var fixture = CreateFixture();
+                var clipboard = fixture.Actions.MediaInfoClipboard;
                 var server = new JellyfinCardMenuServer(uses12, poster);
-                fixture.Transport.Reply = server.ReplyAsync;
+                fixture.Transport.Reply = (request, token) =>
+                {
+                    Require(request.RequestUri?.Host == "jellyfin-card-menu.invalid", "Jellyfin 菜单请求超出匿名夹具");
+                    return server.ReplyAsync(request, token);
+                };
                 await fixture.SelectAsync("jellyfin-card-menu.invalid", kind: MediaServerKind.Jellyfin);
                 var source = fixture.Session.Capture();
                 var capabilities = new ServerCapabilities(fixture.Session);
@@ -158,7 +163,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(dialogText.Contains("4K HDR") && dialogText.Contains("1080p")
                         && dialogText.Contains("3840x2160") && dialogText.Contains("HEVC")
                         && dialogText.Contains("音频") && dialogText.Contains("字幕") && dialogText.Contains("视频"),
-                        $"Jellyfin {version} 媒体信息弹窗正文缺少版本/流明细：{dialogText}");
+                        $"Jellyfin {version} 媒体信息弹窗正文缺少版本/流明细");
                     var copyButtons = Descendants(dialog).OfType<Button>()
                         .Where(button => AutomationProperties.GetAutomationId(button) is { Length: > 0 } automationId
                             && automationId.StartsWith("MediaInfoCopy", StringComparison.Ordinal)).ToArray();
@@ -181,12 +186,16 @@ internal sealed partial class ShellNavigationProbe
                             && infoRequest.Contains("Chapters", StringComparison.Ordinal),
                             $"Jellyfin {version} 媒体信息 10.x 路由没有保留用户前缀与 Fields：{infoRequest}");
                     Require(server.Segments > 0, $"Jellyfin {version} 媒体信息没有按 10.10+ 读取媒体分段");
-                    notices.Clear();
-                    new ButtonAutomationPeer(copyButtons.First(button =>
-                        AutomationProperties.GetAutomationId(button) == "MediaInfoCopySource0")).Invoke();
-                    await WaitFor(() => notices.Count > 0, 3000, $"Jellyfin {version} 复制媒体信息没有回执");
-                    Require(notices.Any(notice => notice.Message == "已复制媒体信息"),
-                        $"Jellyfin {version} 复制媒体信息失败：{string.Join(" | ", notices.Select(notice => notice.Message))}");
+                    var expectedSource = server.ExpectedSource(isAdministrator: true);
+                    var video = expectedSource.Streams[0].CopyText;
+                    Require(expectedSource.CopyText.Contains(uses12 ? "大小: 1.5 GB" : "大小: 1536 MB")
+                        && expectedSource.CopyText.Contains("路径: ") && expectedSource.CopyText.Contains("简体中文")
+                        && video.Contains("分辨率: 3840x2160") && video.Contains("编解码器: HEVC")
+                        && !video.Contains("路径: ") && !video.Contains("国语 AAC") && !video.Contains("简体中文"),
+                        $"Jellyfin {version} 媒体源和视频流的复制范围不符");
+                    var copyNotice = await CopyAsync(dialog, "MediaInfoCopySource0", expectedSource.CopyText);
+                    var failureNotice = await CopyAsync(dialog, "MediaInfoCopyStream0_0", video, reject: true);
+                    var retryNotice = await CopyAsync(dialog, "MediaInfoCopyStream0_0", video);
                     RequirePosterControls(dialog, $"jellyfin-card-menu-mediainfo-{tag}-screen.png");
                     await SaveProbeScreenAsync($"jellyfin-card-menu-mediainfo-{tag}-screen.png", PopupContaining(dialog));
                     screenshots.Add($"jellyfin-card-menu-mediainfo-{tag}-screen.png");
@@ -306,8 +315,18 @@ internal sealed partial class ShellNavigationProbe
                     RequirePosterMenu();
                     await SaveProbeScreenAsync($"jellyfin-card-menu-limited-{tag}-screen.png", OpenMenuPopup());
                     screenshots.Add($"jellyfin-card-menu-limited-{tag}-screen.png");
-                    CloseMenus();
+                    InvokeMenu(ItemCommand.MoreMediaInfo);
+                    await WaitFor(() => OpenDialogs().Length == 1, 6000, $"Jellyfin {version} 受限媒体信息未打开");
+                    var limitedDialog = OpenDialogs().Single();
+                    await LayoutAsync(limitedDialog);
+                    var limited = server.ExpectedSource(isAdministrator: false).CopyText;
+                    Require(!limited.Contains("路径: ") && !limited.Contains("movie-4k.mkv"),
+                        $"Jellyfin {version} 受限账号复制内容含文件路径");
+                    var limitedNotice = await CopyAsync(limitedDialog, "MediaInfoCopySource0", limited);
+                    limitedDialog.Hide();
+                    await UntilAsync(() => OpenDialogs().Length == 0);
                     await UntilAsync(() => OpenMenuPopups().Length == 0);
+                    Require(clipboard.Attempts == 4 && clipboard.Writes == 3, $"Jellyfin {version} 复制次数不符");
 
                     Require(server.Requests.All(request => !request.Contains("api_key", StringComparison.OrdinalIgnoreCase)
                         && !request.Contains("token=", StringComparison.OrdinalIgnoreCase)),
@@ -326,7 +345,12 @@ internal sealed partial class ShellNavigationProbe
                         BoxSetMenu = boxsetMenu,
                         LimitedMovieMenu = limitedMenu,
                         PlayAllFromHere = new { Item = playItem.Id, Queue = playQueue },
-                        MediaInfo = new { Title = title, infoRequest, CopyNotice = "已复制媒体信息", server.Segments },
+                        MediaInfo = new
+                        {
+                            Title = title, infoRequest, server.Segments,
+                            CopyNotice = copyNotice, FailureNotice = failureNotice, RetryNotice = retryNotice,
+                            LimitedNotice = limitedNotice, clipboard.Attempts, clipboard.Writes
+                        },
                         Downloads = new
                         {
                             Movie = movieFiles.Select(Path.GetFileName).ToArray(),
@@ -345,6 +369,35 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var dialog in OpenDialogs()) dialog.Hide();
                     ClearAndRemoveProbeFrame(frame, page);
                     _window.TopMost = topMost;
+                }
+
+                async Task<string> CopyAsync(ContentDialog owner, string id, string expectedText, bool reject = false)
+                {
+                    var button = Descendants(owner).OfType<Button>().Single(value => AutomationProperties.GetAutomationId(value) == id);
+                    Require(clipboard.Owns(button) && button.IsLoaded && button.IsEnabled,
+                        $"Jellyfin {version} {id} 未绑定本夹具内存剪贴板或按钮不可用，拒绝点击");
+                    var attempts = clipboard.Attempts;
+                    var writes = clipboard.Writes;
+                    var before = clipboard.Text;
+                    notices.Clear();
+                    clipboard.RejectNext = reject;
+                    new ButtonAutomationPeer(button).Invoke();
+                    await WaitFor(() => notices.Count > 0, 3000, $"Jellyfin {version} {id} 未收到复制回执");
+                    Require(notices.Count == 1 && clipboard.Attempts == attempts + 1 && !clipboard.RejectNext,
+                        $"Jellyfin {version} {id} 未收到唯一一次复制尝试与回执");
+                    var notice = notices.Single();
+                    if (reject)
+                        Require(notice == ("复制失败", InfoBarSeverity.Warning)
+                            && clipboard.Writes == writes && clipboard.Text == before,
+                            $"Jellyfin {version} {id} 拒绝写入后误报成功或旧内容被覆盖");
+                    else
+                        Require(notice == ("已复制媒体信息", InfoBarSeverity.Informational)
+                            && clipboard.Writes == writes + 1 && clipboard.Text == expectedText
+                            && !expectedText.Contains("1080p") && !expectedText.Contains("://")
+                            && !expectedText.Contains("token", StringComparison.OrdinalIgnoreCase)
+                            && !expectedText.Contains("api_key", StringComparison.OrdinalIgnoreCase),
+                            $"Jellyfin {version} {id} 复制范围、内容或成功回执不符");
+                    return notice.Message;
                 }
             }
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "jellyfin-card-menu-receipt.json"),
@@ -432,12 +485,15 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class JellyfinCardMenuServer(bool uses12, byte[] poster)
     {
-        private readonly string _version = uses12 ? "12.4.0" : "10.10.7";
+        private string Version => uses12 ? "12.4.0" : "10.10.7";
         private const string MediaRoot = @"E:\离线媒体\";
         public List<string> Requests { get; } = [];
         public List<string> Downloaded { get; } = [];
         public int Details { get; private set; }
         public int Segments { get; private set; }
+
+        internal JellyfinMediaInfoSource ExpectedSource(bool isAdministrator) =>
+            JellyfinMediaInfo.Build(MovieDetail(), isAdministrator, uses12).Sources[0];
 
         public Task<HttpResponseMessage> ReplyAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -448,7 +504,7 @@ internal sealed partial class ShellNavigationProbe
             if (path.Contains("/Images/", StringComparison.Ordinal))
                 return Task.FromResult(Picture(poster));
             if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal) || path.EndsWith("/System/Info", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { ProductName = "Jellyfin", ServerName = "离线 Jellyfin 卡片菜单", Version = _version, Id = "jf-card-menu", IsRestricted = false }));
+                return Task.FromResult(Json(new { ProductName = "Jellyfin", ServerName = "离线 Jellyfin 卡片菜单", Version, Id = "jf-card-menu", IsRestricted = false }));
             if (path.EndsWith("/Users/Me", StringComparison.Ordinal) || path.EndsWith("/Users/user", StringComparison.Ordinal))
                 return Task.FromResult(Json(new
                 {

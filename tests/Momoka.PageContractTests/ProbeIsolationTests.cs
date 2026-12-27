@@ -21,11 +21,33 @@ internal static class ProbeIsolationTests
         @"\b(?:ShellNavigationProbe|ShellSelfCheck|CompositionPlaybackProbe|CursorVisibilityProbe|PlayerMotionProbe|" +
         @"MediaSessionProbe|StandalonePlaybackProbe|SubtitleSettingsProbe|DesktopProbeSession|SelfCheckRun|" +
         @"MotionScreenSampler|CompositionPositionReadiness|SettingsBackdropCheck|PlaybackReturnTrace|" +
-        @"PlaybackReturnReading|SubtitleProbeActive)\b",
+        @"PlaybackReturnReading|SubtitleProbeActive|IJellyfinProbeClipboardOwner|JellyfinProbeClipboard)\b",
         RegexOptions.CultureInvariant);
 
     internal static void Register()
     {
+        Momoka.Shell.Views.JellyfinMediaInfoDialog.RegisterClipboardTests();
+        Test("Jellyfin 卡片菜单只有匿名夹具绑定复制按钮后才能点击，回执不记录正文", () =>
+        {
+            var dialog = Read("src/Momoka.Shell/Views/JellyfinMediaInfoDialog.cs");
+            Assert.Contains("var clipboard = new SystemClipboard();", dialog);
+            var bound = dialog.IndexOf("BindClipboard(shell, copy, ref clipboard);", StringComparison.Ordinal);
+            Assert.True(bound >= 0 && bound < dialog.IndexOf("copy.Click +=", StringComparison.Ordinal));
+            Assert.Contains("clipboard.SetText(copyText());", dialog);
+            var flow = Read("src/Momoka.Shell/ShellNavigationProbe.JellyfinCardMenu.cs");
+            Assert.Contains("_options.ProbeShell && _options.AnonymousProbe", flow);
+            Assert.DoesNotContain("Directory.Delete(", flow);
+            Assert.DoesNotContain("SystemClipboard", flow);
+            Assert.DoesNotContain("CopyNotice = \"已复制媒体信息\"", flow);
+            Assert.Contains("CopyNotice = copyNotice", flow);
+            var copy = flow.Split("async Task<string> CopyAsync(")[1];
+            var guard = copy.IndexOf("Require(clipboard.Owns(button)", StringComparison.Ordinal);
+            Assert.True(guard >= 0 && guard < copy.IndexOf("new ButtonAutomationPeer(button).Invoke();", StringComparison.Ordinal));
+            Assert.Contains("clipboard.Text == expectedText", copy);
+            Assert.Contains("clipboard.Text == before", copy);
+            Assert.Contains("clipboard.Attempts == 4 && clipboard.Writes == 3", flow);
+            Assert.DoesNotContain("clipboard.Text", flow.Split("receipts.Add(new")[1].Split("finally")[0]);
+        });
         Test("探针隔离：MomokaProbes 开关、元数据与输出目录隔离写入 Shell 项目", () =>
         {
             var project = Read("src/Momoka.Shell/Momoka.Shell.csproj");

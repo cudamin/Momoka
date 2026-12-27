@@ -16,6 +16,7 @@
     <Compile Include="../../src/Momoka.Shell/JourneyProbeFrames.cs" Link="Production/JourneyProbeFrames.cs" />
     <Compile Include="../../src/Momoka.Shell/StoreDetailProbeEvidence.cs" Link="Production/StoreDetailProbeEvidence.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellProbePointer.cs" Link="Production/ShellProbePointer.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/JellyfinMediaInfoDialog.Probe.cs" Link="Production/JellyfinMediaInfoDialog.Probe.cs" />
     <Compile Include="../../src/Momoka.Shell/StoreTrailerScrollProbeEvidence.cs" Link="Production/StoreTrailerScrollProbeEvidence.cs" />
     <Compile Include="../../src/Momoka.Shell/ShellNavigationProbe.ProbeAssets.cs" Link="Production/ShellNavigationProbe.ProbeAssets.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/HomeHeaderScrollState.cs" Link="Production/HomeHeaderScrollState.cs" />

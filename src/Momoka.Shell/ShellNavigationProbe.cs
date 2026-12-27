@@ -1364,8 +1364,9 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private sealed class FakeActions : IShellActions
+    private sealed class FakeActions : IShellActions, IJellyfinProbeClipboardOwner
     {
+        public JellyfinProbeClipboard MediaInfoClipboard { get; } = new();
         public int Plays { get; private set; }
         public bool HasPendingVideoQueue { get; set; }
         public bool CanResumeVideoQueue { get; set; }
