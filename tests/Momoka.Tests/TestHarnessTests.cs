@@ -63,6 +63,44 @@ internal static class TestHarnessTests
                 });
             });
 
+            Test("测试目录：移出时遇短暂占用，句柄释放后同次清理成功", () =>
+            {
+                using var temp = new FixtureDirectory();
+                var keep = Path.Combine(temp.FullName, "locked.txt");
+                File.WriteAllText(keep, "keep");
+                using var handle = File.Open(keep, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var retries = 0;
+                var staged = 0;
+                temp.Cleanup(_ => staged++, () =>
+                {
+                    retries++;
+                    handle.Dispose();
+                });
+                Assert.True(retries is >= 1 and <= 4);
+                Assert.Equal(1, staged);
+                Assert.False(Directory.Exists(temp.FullName));
+            });
+
+            Test("测试目录：重试间目录被替换时拒绝移走新目录", () =>
+            {
+                using var parent = new FixtureDirectory();
+                using var child = new FixtureDirectory(parent.FullName);
+                var parked = Path.Combine(parent.FullName, "parked");
+                var held = Path.Combine(child.FullName, "locked.txt");
+                using var handle = File.Open(held, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var keep = Path.Combine(child.FullName, "keep.txt");
+                Assert.Throws<InvalidOperationException>(() => child.Cleanup(null, () =>
+                {
+                    handle.Dispose();
+                    Directory.Move(child.FullName, parked);
+                    Directory.CreateDirectory(child.FullName);
+                    File.WriteAllText(keep, "replacement");
+                }));
+                Assert.Equal("replacement", File.ReadAllText(keep));
+                Directory.Move(child.FullName, Path.Combine(parent.FullName, "replacement"));
+                Directory.Move(parked, child.FullName);
+            });
+
             Test("测试目录：删除前整目录移出，失败还原且允许重试", () =>
             {
                 using var temp = new FixtureDirectory();

@@ -37,8 +37,8 @@ internal sealed class FixtureDirectory : IDisposable
 
     public void Dispose() => Cleanup(null);
 
-    // 供回归验证实际移走的目录，以及移动成功后、删除前发生 I/O 错误时的恢复。
-    internal void Cleanup(Action<string>? onStaged)
+    // 回归可在移动遇阻时释放句柄，或在移出后、删除前模拟 I/O 错误。
+    internal void Cleanup(Action<string>? onStaged, Action? onMoveRetry = null)
     {
         if (_disposed) return;
         var source = new DirectoryInfo(FullName);
@@ -57,7 +57,27 @@ internal sealed class FixtureDirectory : IDisposable
             staging.Create();
             CheckPath(staging);
             holding = Path.Combine(staging.FullName, "$RZZFIX_" + Guid.NewGuid().ToString("N"));
-            Directory.Move(FullName, holding);
+            const int AccessDenied = unchecked((int)0x80070005), SharingViolation = unchecked((int)0x80070020);
+            var stagingId = GetId(staging.FullName);
+            for (var retry = 0; ; retry++)
+            {
+                try
+                {
+                    Directory.Move(FullName, holding);
+                    break;
+                }
+                // Windows 子文件暂未共享删除时，移动父目录可能返回拒绝访问或共享冲突。
+                // 仅重试移出这一步。持续占用或权限不足时保留原目录并抛出最后一次错误。
+                catch (IOException error) when (retry < 4 && error.HResult is AccessDenied or SharingViolation)
+                {
+                    onMoveRetry?.Invoke();
+                    Thread.Sleep(25 << retry);
+                    CheckPath(new DirectoryInfo(FullName));
+                    CheckPath(new DirectoryInfo(staging.FullName));
+                    if (GetId(FullName) != _owner || GetId(staging.FullName) != stagingId)
+                        throw new InvalidOperationException($"测试目录或暂存目录已被替换：{FullName}", error);
+                }
+            }
         }
         try
         {
