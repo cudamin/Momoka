@@ -79,6 +79,11 @@ internal sealed partial class ShellNavigationProbe
                     ((double Line, bool HasNext)?)Call(home, "MeasureCoversLine"));
             }
 
+            // 下移途中宿主仍托着卡片。等防抖、布局和两段位移交接完，再独立核对档位和宿主。
+            Task WaitForPlacementAsync() => UntilAsync(() => HomeFoldThresholdProbeContract.Settled(
+                Get<bool>(home, "_foldScheduled"), Get<object?>(home, "_foldRetry") is not null,
+                Get<HomeFoldMotion?>(home, "_fold") is not null, Get<HomeFoldMotion?>(home, "_foldLate") is not null));
+
             foreach (var width in new[] { 760, 1100 })
             {
                 ResizeProbeClient(width, 1000);
@@ -89,8 +94,8 @@ internal sealed partial class ShellNavigationProbe
                     {
                         await LayoutAsync(home);
                         Call(home, "UpdateLibraryOverlay");
-                        await Task.Delay(700);
                         await LayoutAsync(home);
+                        await WaitForPlacementAsync();
                         var line = CaptionLine();
                         if (HomeFoldThresholdProbeContract.AtTarget(line, scroller.ActualHeight, on))
                         {
@@ -106,6 +111,7 @@ internal sealed partial class ShellNavigationProbe
                     // 等两阶段换手和防抖都结束，再重读同一条默认布局字幕线，不能只验动画途中。
                     await Task.Delay(700);
                     await LayoutAsync(home);
+                    await WaitForPlacementAsync();
                     HomeFoldThresholdProbeContract.RequirePlacement(CaptionLine(), scroller.ActualHeight, on,
                         home.ViewModel.LibraryOnBanner, overlay.Visibility == Visibility.Visible);
                     if (on)
@@ -131,6 +137,9 @@ internal sealed partial class ShellNavigationProbe
 /// <summary>仅供匿名原生探针换算尺寸和验读数；不替主页决定位置。</summary>
 internal static class HomeFoldThresholdProbeContract
 {
+    internal static bool Settled(bool scheduled, bool retry, bool moving, bool late) =>
+        !scheduled && !retry && !moving && !late;
+
     internal static double CaptionLine((double Line, bool HasNext)? site) =>
         site is { HasNext: true } measured && double.IsFinite(measured.Line) && measured.Line > 0
             ? measured.Line

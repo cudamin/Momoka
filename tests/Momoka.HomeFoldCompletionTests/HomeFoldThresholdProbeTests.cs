@@ -33,6 +33,15 @@ internal static class HomeFoldThresholdProbeTests
             foreach (var client in new[] { 0d, -1d, double.NaN, double.PositiveInfinity, (double)int.MaxValue })
                 Reject(() => HomeFoldThresholdProbeContract.ClientHeight(client, 1, 877, true));
         });
+        test("probe/home-fold-read-only-after-debounce-and-both-handoffs", () =>
+        {
+            for (var pending = 0; pending < 16; pending++)
+                Equal(pending == 0, HomeFoldThresholdProbeContract.Settled(
+                    (pending & 1) != 0, (pending & 2) != 0, (pending & 4) != 0, (pending & 8) != 0),
+                    $"pending fold work {pending}");
+            Reject(() => HomeFoldThresholdProbeContract.RequirePlacement(781.9, 1000, false, false, true));
+            HomeFoldThresholdProbeContract.RequirePlacement(781.9, 1000, false, false, false);
+        });
         test("probe/home-fold-final-reading-rejects-wrong-placement-or-stale-host", () =>
         {
             HomeFoldThresholdProbeContract.RequirePlacement(860, 900, false, false, false);
