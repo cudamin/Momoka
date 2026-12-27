@@ -222,19 +222,20 @@ namespace Momoka.Tests
             });
             Test("等待条缺失动画位移时请求原生重算，仅作用于无本地值和绑定的等待态", () =>
             {
-                foreach (var mode in new[] { "waiting", "second", "bound", "local", "healthy", "determinate", "replace" })
+                foreach (var mode in new[] { "waiting", "firstStart", "firstEnd", "secondStart", "secondEnd",
+                    "bound", "local", "healthy", "determinate", "replace" })
                 {
                     var bar = new ProgressBar { IsIndeterminate = true };
                     if (mode == "bound") bar.PaddingBinding = new();
                     if (mode == "local") bar.Padding = new(1, 0, 2, 0);
                     var initial = bar.Padding;
                     var settings = bar.TemplateSettings;
-                    if (mode is "healthy" or "second")
+                    if (mode is "healthy" or "firstStart" or "firstEnd" or "secondStart" or "secondEnd")
                     {
-                        settings.ContainerAnimationStartPosition = -280;
-                        settings.ContainerAnimationEndPosition = 840;
-                        settings.Container2AnimationStartPosition = -630;
-                        settings.Container2AnimationEndPosition = mode == "healthy" ? 697.2 : 0;
+                        settings.ContainerAnimationStartPosition = mode == "firstStart" ? 0 : -280;
+                        settings.ContainerAnimationEndPosition = mode == "firstEnd" ? 0 : 840;
+                        settings.Container2AnimationStartPosition = mode == "secondStart" ? 0 : -630;
+                        settings.Container2AnimationEndPosition = mode == "secondEnd" ? 0 : 697.2;
                     }
                     With(bar, _ =>
                     {
@@ -250,7 +251,7 @@ namespace Momoka.Tests
                         });
                         try { bar.RaiseLayout(); bar.RaiseLayout(); }
                         finally { bar.UnregisterPropertyChangedCallback(ProgressBar.PaddingProperty, token); }
-                        Assert.Equal(mode is "waiting" or "second" or "replace" ? 2 : 0, changes);
+                        Assert.Equal(mode is "bound" or "local" or "healthy" or "determinate" ? 0 : 2, changes);
                         Assert.Equal(mode == "replace" ? new Thickness(2) : initial, bar.Padding);
                         Assert.Equal(mode is "replace" or "local", bar.ReadLocalValue(ProgressBar.PaddingProperty) != DependencyProperty.UnsetValue);
                         Assert.Equal(mode == "bound", bar.PaddingBinding is not null);

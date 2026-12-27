@@ -161,8 +161,11 @@ public static class ProgressMotion
         private static void RestoreAnimationRange(ProgressBar bar)
         {
             var property = ProgressBar.PaddingProperty;
-            if (bar.TemplateSettings is { ContainerAnimationStartPosition: < 0, ContainerAnimationEndPosition: > 0,
-                    Container2AnimationStartPosition: < 0, Container2AnimationEndPosition: > 0 }
+            if (bar.TemplateSettings is
+                {
+                    ContainerAnimationStartPosition: < 0, ContainerAnimationEndPosition: > 0,
+                    Container2AnimationStartPosition: < 0, Container2AnimationEndPosition: > 0
+                }
                 || bar.ReadLocalValue(property) != DependencyProperty.UnsetValue || bar.GetBindingExpression(property) is not null) return;
             var pad = bar.Padding;
             var temporary = new Thickness(pad.Left, pad.Top, pad.Right, pad.Bottom + .5);
