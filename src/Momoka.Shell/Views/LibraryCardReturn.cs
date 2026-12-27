@@ -12,6 +12,7 @@ internal sealed class LibraryCardReturn
 {
     private (string Identity, int Index, double Y, bool Keyboard)? _opening;
     private (string Identity, bool Keyboard)? _target;
+    private bool _focusObserved;
     private WeakReference<object>? _initialFocus;
     private EventHandler<object>? _rendering;
 
@@ -56,7 +57,8 @@ internal sealed class LibraryCardReturn
     internal static (string Identity, int Index, double Y, bool Keyboard)? Capture(string identity, int index,
         ItemsRepeater? repeater, ScrollView? scroll)
     {
-        if (index < 0 || scroll is null || Container(repeater, index) is not { } row) return null;
+        if (index < 0 || scroll is null || Container(repeater, index) is not { } row
+            || row.DataContext is CardItem card && card.Item.IdentityKey != identity) return null;
         var y = row.TransformToVisual(scroll).TransformPoint(new()).Y;
         if (!double.IsFinite(y) || y + row.ActualHeight <= 0 || y >= scroll.ViewportHeight) return null;
         return (identity, index, y, row.FocusState == FocusState.Keyboard);
@@ -84,14 +86,20 @@ internal sealed class LibraryCardReturn
     {
         StopWatching();
         _target = target;
+        _focusObserved = false;
         _initialFocus = null;
     }
 
     internal void ObserveFocus(ItemsView wall)
     {
-        if (_target is { Keyboard: true } && _initialFocus is null && wall.XamlRoot is { } root
-            && FocusManager.GetFocusedElement(root) is { } current) _initialFocus = new(current);
+        if (_target is not { Keyboard: true } || _focusObserved || wall.XamlRoot is not { } root) return;
+        // 首次没有焦点也是有效记录。重挂时保留原值，避免把用户后来选中的按钮当成初始焦点。
+        _focusObserved = true;
+        if (FocusManager.GetFocusedElement(root) is { } current) _initialFocus = new(current);
     }
+
+    private bool FocusMoved(object? focus) => _initialFocus is null ? focus is not null
+        : !_initialFocus.TryGetTarget(out var initial) || !ReferenceEquals(focus, initial);
 
     internal void StopWatching()
     {
@@ -111,6 +119,7 @@ internal sealed class LibraryCardReturn
             Begin(null);
             return false;
         }
+        ObserveFocus(wall);
         var frames = 0;
         var lastBring = -8;
         var previousTop = double.NaN;
@@ -133,7 +142,7 @@ internal sealed class LibraryCardReturn
             if (++frames > 24 || scroll.State == ScrollingInteractionState.Interaction) { Finish(); return; }
             if (wall.XamlRoot is not { } root) { Finish(); return; }
             var focus = FocusManager.GetFocusedElement(root);
-            if (!focused && _initialFocus is not null && (!_initialFocus.TryGetTarget(out var initial) || !ReferenceEquals(focus, initial)))
+            if (target.Keyboard && !focused && FocusMoved(focus))
             {
                 Finish();
                 return;

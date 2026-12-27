@@ -8,7 +8,7 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class LibraryPage
 {
-    private sealed record ScrollAnchor(string IdentityKey, int AbsoluteIndex, double Y);
+    private sealed record ScrollAnchor(string IdentityKey, int AbsoluteIndex, double Y, CancellationToken? ReturnQuery = null);
     private ScrollAnchor? _pendingAnchor;
     private readonly LibraryCardReturn _cardReturn = new();
     private bool _restoringAnchor;
@@ -116,7 +116,7 @@ public sealed partial class LibraryPage
     }
 
     private ScrollAnchor? SavedScrollAnchor() => ViewModel.HasSavedAnchor && _request is { } request
-        ? new(request.AnchorIdentityKey!, request.AnchorIndex, request.AnchorY) : null;
+        ? new(request.AnchorIdentityKey!, request.AnchorIndex, request.AnchorY, _cardReturn.Pending ? ViewModel.QueryToken : null) : null;
 
     /// <summary>Use the real layout's nearest item, then its live visual position relative to the viewport.</summary>
     private ScrollAnchor? ReadScrollAnchor(bool allowReleased = false, bool forViewSwitch = false)
@@ -194,7 +194,12 @@ public sealed partial class LibraryPage
     private void RestorePendingAnchor()
     {
         if (_released || _pendingAnchor is not { } anchor) return;
-        if (ViewModel.Cards.Count == 0) { CancelPendingAnchor(); return; }
+        // 断开滚动器会暂停帧监听。重挂时即使新查询仍含同一张卡，也不能用新查询接管旧返回。
+        if (ViewModel.Cards.Count == 0 || anchor.ReturnQuery is { } query && !ViewModel.QueryCurrent(query))
+        {
+            CancelPendingAnchor();
+            return;
+        }
         if (_scroll is not { } scroll) return;
         _restoringAnchor = true;
         var version = ++_anchorVersion;

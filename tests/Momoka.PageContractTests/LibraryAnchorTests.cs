@@ -40,6 +40,9 @@ internal static class LibraryAnchorTests
             ("layout-replacement-keeps-new-navigation-waiting-for-load", () => ChangeDuringLayout(ReplaceNavigation, focus: 0, deferred: true)),
             ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor),
             ("return-retains-requested-card-during-background-refresh", ReturnDuringRefresh),
+            ("return-reconnects-to-new-scroller-in-same-query", () => ReturnAfterDetach(changeQuery: false)),
+            ("return-drops-stale-card-after-query-change-while-unloaded", () => ReturnAfterDetach(changeQuery: true)),
+            ("return-drops-stale-card-after-query-change-during-template-replacement", () => ReturnAfterDetach(changeQuery: true, template: true)),
             ("return-to-opened-card-after-reflow-and-recycling", ReflowReturn),
             ("return-reissues-lost-bring-after-grid-reflow", ReflowLostBring),
             ("return-coalesces-template-and-cache-requests", ReflowBeforeRender),
@@ -47,6 +50,10 @@ internal static class LibraryAnchorTests
             ("return-realizes-an-entire-row-before-focusing-a-nonleading-card", ReflowEntireRow),
             ("return-ignores-out-of-range-and-stale-render-positions", ReflowOutOfRange),
             ("return-cannot-steal-keyboard-after-pointer-focus-change-or-removal", ReturnFocusGuards),
+            ("return-restores-when-focus-stays-empty", () => InitiallyEmptyFocus(move: false)),
+            ("return-keeps-user-focus-acquired-after-empty-start", () => InitiallyEmptyFocus(move: true)),
+            ("return-keeps-user-focus-across-wall-reload", () => InitiallyEmptyFocus(move: true, reload: true)),
+            ("opening-rejects-recycled-container-at-same-index", CaptureRecycledContainer),
             ("return-releases-frame-listener-after-replacement-unload-or-timeout", ReturnLifetime)
         };
         var failures = 0;
@@ -562,6 +569,40 @@ internal static class LibraryAnchorTests
             "a dispatcher callback is not scroll completion and must not overwrite the saved anchor with an intermediate position");
     }
 
+    private static void ReturnAfterDetach(bool changeQuery, bool template = false)
+    {
+        var page = Returning(out var items, out var old);
+        var wall = page.CardWall;
+        var initial = FocusManager.Current;
+        try
+        {
+            CompositionTarget.Render();
+            Check(wall.BringCalls == 1 && CompositionTarget.Listeners == 1, "未等到原卡片定位");
+            if (template) wall.ScrollView = null;
+            else page.UnloadWall();
+            Check(CompositionTarget.Listeners == 0, "断开滚动器后仍在监听帧");
+            // 新查询仍含同一条目，索引和身份都能匹配，只有原查询的归属能阻断这次恢复。
+            if (changeQuery) page.ViewModel.ChangeQuery();
+            var row = new ItemContainer { Y = 111.2, DataContext = page.ViewModel.Cards[1] };
+            items.Items.Add(1, row);
+            var next = new ScrollView();
+            wall.ScrollView = next;
+            if (!template) page.LoadWall();
+            page.DispatcherQueue.Drain();
+            CompositionTarget.Render(6);
+            Check(ReferenceEquals(FocusManager.Current, changeQuery ? initial : row)
+                && row.FocusState == (changeQuery ? FocusState.Unfocused : FocusState.Keyboard),
+                "重挂后沿用失效查询的焦点，或丢失有效返回");
+            Check(old.ScrollCalls == 0 && next.ScrollCalls == 0 && wall.BringCalls == 1 && CompositionTarget.Listeners == 0
+                && !Get<LibraryCardReturn>(page, "_cardReturn").Pending, "断开或重挂后残留滚动、监听或返回目标");
+            next.VerticalOffset = 950;
+            next.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Check(page.ViewModel.Next == 1, "当前滚动器仍不能翻页");
+        }
+        finally { page.UnloadWall(); }
+    }
+
     private static void ReturnDuringRefresh()
     {
         var page = Page("first");
@@ -845,6 +886,64 @@ internal static class LibraryAnchorTests
         Check(invalid == 0 && count == 1 && Math.Abs(scroll.VerticalOffset - 5311.6) < 0.1,
             $"越界帧发起滚动 {invalid} 次，迟到 Y 又叠加滚动，共 {count} 次，落点 {scroll.VerticalOffset}");
         Check(ReferenceEquals(FocusManager.Current, row) && CompositionTarget.Listeners == 0, "合法位置恢复后焦点或监听失效");
+    }
+
+    private static void InitiallyEmptyFocus(bool move, bool reload = false)
+    {
+        var page = Returning(out var items, out var scroll, load: false);
+        try
+        {
+            FocusManager.Current = null;
+            page.LoadWall();
+            CompositionTarget.Render();
+            Check(page.CardWall.BringCalls == 1, "未进入等待海报容器的阶段");
+            if (reload) page.UnloadWall();
+            if (move) FocusManager.Current = new Button { FocusState = FocusState.Keyboard };
+            var current = FocusManager.Current;
+            if (reload) page.LoadWall();
+            var row = new ItemContainer { Y = 111.2, DataContext = page.ViewModel.Cards[1] };
+            items.Items.Add(1, row);
+            CompositionTarget.Render(6);
+            Check(ReferenceEquals(FocusManager.Current, move ? current : row)
+                && row.FocusState == (move ? FocusState.Unfocused : FocusState.Keyboard), "初始空焦点被误用为任意焦点");
+            Check(page.CardWall.BringCalls == 1 && scroll.ScrollCalls == 0 && CompositionTarget.Listeners == 0,
+                "等待期间重复定位或未解绑监听");
+            scroll.VerticalOffset = 950;
+            page.ScrollChanged();
+            page.DispatcherQueue.Drain();
+            Check(page.ViewModel.Next == 1, "返回完成或移焦后仍拦截分页");
+        }
+        finally { page.UnloadWall(); }
+    }
+
+    private static void CaptureRecycledContainer()
+    {
+        var page = Page("first");
+        Add(page, "opened");
+        var view = page.ViewModel;
+        var scroll = Get<ScrollView>(page, "_scroll");
+        var items = new ItemsRepeater();
+        var row = new ItemContainer { Y = 111.2, FocusState = FocusState.Keyboard, DataContext = view.Cards[1] };
+        items.Items.Add(1, row);
+        var identity = view.Cards[1].Item.IdentityKey;
+        Check(LibraryCardReturn.Capture(identity, 1, items, scroll) is { Keyboard: true }, "同一项未捕获键盘输入");
+        row.DataContext = view.Cards[0];
+        var opening = LibraryCardReturn.Capture(identity, 1, items, scroll);
+        var initial = FocusManager.Current = new Button();
+        var frame = new Frame();
+        var detail = new DetailPage
+        {
+            NavigationRequest = new Momoka.Shell.Presentation.DetailRequest(view.Cards[1].Item),
+            IsLoaded = true
+        };
+        Get<LibraryCardReturn>(page, "_cardReturn").Open(frame, opening, () =>
+        {
+            typeof(LibraryPage).GetMethod("RememberScrollAnchor", Members)!.Invoke(page, [true]);
+            frame.Navigate(detail);
+        });
+        Check(ReferenceEquals(frame.Content, detail) && ReferenceEquals(FocusManager.Current, initial)
+            && detail.FocusCount == 0 && view.Request.OpenedCard is null && opening is null,
+            "回收容器把其他卡片的位置和键盘状态带进了详情或返回历史");
     }
 
     private static void ReturnFocusGuards()
