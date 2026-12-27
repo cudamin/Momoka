@@ -3,6 +3,12 @@ namespace Momoka.MoviePilot;
 /// <summary>封面上的更新时间和内嵌头像；空数据不伪造下载事实。</summary>
 public static class MoviePilotSubscriptionPresentation
 {
+    /// <summary>订阅卡和侧栏预览共用海报地址，只认绝对的 http(s) 地址，其余按缺图处理。</summary>
+    public static string? PosterUrl(MoviePilotSubscription subscription) =>
+        Uri.TryCreate(subscription.Media.PosterUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
+            ? url.AbsoluteUri
+            : null;
+
     public static string Updated(string value, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(value) || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,

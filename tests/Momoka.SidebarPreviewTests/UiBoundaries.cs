@@ -102,6 +102,7 @@ namespace Microsoft.UI.Xaml
         public double Opacity { get; set; } = 1;
         public object? RenderTransform { get; set; }
         public string? AutomationName { get; set; }
+        public object? Tooltip { get; set; }
         public string? AutomationId { get; set; }
         public Automation.Peers.AccessibilityView AccessibilityView { get; set; } = Automation.Peers.AccessibilityView.Control;
         public bool IsHitTestVisible { get; set; } = true;
@@ -255,7 +256,7 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public static class ToolTipService
     {
-        public static void SetToolTip(FrameworkElement element, object tooltip) { }
+        public static void SetToolTip(FrameworkElement element, object tooltip) => element.Tooltip = tooltip;
     }
     public sealed class ToolTip
     {

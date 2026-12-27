@@ -222,10 +222,15 @@ namespace Momoka.Shell.Views
         }
         internal bool IsCurrent(CancellationTokenSource load) => IsCurrentPreview(load);
         internal Task LoadSubscription(Image picture, FontIcon icon, Task<byte[]> bytes) =>
-            LoadSubscriptionCoverAsync((_, _) => bytes, picture, icon, new MoviePilotSubscription
+            LoadSubscription(picture, icon, "https://fixture.invalid/poster", (_, _) => bytes);
+        internal Task LoadSubscription(Image picture, FontIcon icon, string? address,
+            Func<string, CancellationToken, Task<byte[]>> fetch) =>
+            LoadSubscriptionCoverAsync(fetch, picture, icon, new MoviePilotSubscription
             {
-                Id = 1, Data = default, Media = new() { Title = "匿名订阅", PosterUrl = "https://fixture.invalid/poster" }
+                Id = 1, Data = default, Media = new() { Title = "匿名订阅", PosterUrl = address }
             }, 100, CurrentLoad!);
+        internal StackPanel SubscriptionCover(MoviePilotSubscription subscription) =>
+            (StackPanel)CreateSubscriptionCover(100, 0, subscription, CurrentLoad!).Cell;
         internal void ReplaceLoadBoundary(CancellationTokenSource load) => _previewLoad = load;
         internal void ClickHandler(Button button, EmbyItem item, CancellationTokenSource load) => OnLibraryPreviewCoverClicked(button, item, load);
         internal void PlayHandler(Button button, EmbyItem item, CancellationTokenSource load) => OnLibraryPreviewPlayClicked(button, item, load);
