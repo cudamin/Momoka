@@ -65,7 +65,7 @@ public sealed partial class LibrarySettingsPanel : UserControl
     private void OnPanelKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Handled || e.Key != Windows.System.VirtualKey.Escape || XamlRoot is not { } root
-            || VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(popup => popup.IsOpen && popup.Child is not ToolTip)) return;
+            || PanelDismissal.HasChildPopup(root)) return;
         e.Handled = true;
         CloseRequested?.Invoke();
     }

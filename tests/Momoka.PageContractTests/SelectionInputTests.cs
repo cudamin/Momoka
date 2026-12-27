@@ -9,6 +9,33 @@ internal static class SelectionInputTests
 {
     internal static void Register()
     {
+        TestHarness.Test("页内面板：关闭提示不占用 Esc，真正的菜单和确认层仍须先收起", () =>
+        {
+            var root = new Microsoft.UI.Xaml.XamlRoot();
+            Assert.False(PanelDismissal.HasChildPopup(null));
+            Assert.False(PanelDismissal.HasChildPopup(root));
+            root.Add(new Microsoft.UI.Xaml.Controls.ToolTip());
+            Assert.False(PanelDismissal.HasChildPopup(root));
+            var menu = new Microsoft.UI.Xaml.Controls.Primitives.Popup { Child = new object() };
+            root.Add(menu);
+            Assert.True(PanelDismissal.HasChildPopup(root));
+            Assert.False(PanelDismissal.HasChildPopup(new Microsoft.UI.Xaml.XamlRoot()));
+            menu.IsOpen = false;
+            Assert.False(PanelDismissal.HasChildPopup(root));
+            root.Add(new object());
+            Assert.True(PanelDismissal.HasChildPopup(root));
+        });
+        TestHarness.Test("筛选、视图设置和资源搜索的关闭入口共用弹层优先级", () =>
+        {
+            var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
+            foreach (var panel in new[] { "FilterPanel", "LibrarySettingsPanel", "MoviePilotSearchDialog" })
+            {
+                var code = File.ReadAllText(Path.Combine(views, panel + ".xaml.cs"));
+                Assert.Equal(panel == "MoviePilotSearchDialog" ? 2 : 1,
+                    code.Split("PanelDismissal.HasChildPopup(", StringSplitOptions.None).Length - 1);
+                Assert.DoesNotContain("GetOpenPopupsForXamlRoot", code);
+            }
+        });
         TestHarness.Test("多选Escape：没有浮层时退出且处理按键", () =>
         {
             var page = new LibraryPage();
