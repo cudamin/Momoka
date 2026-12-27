@@ -74,10 +74,21 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"home-banner-libraries-{width}-start-screen.png");
                 if (Math.Abs(scroll.ViewportWidth - 660) < 1)
                 {
-                    var firstThree = Descendants(strip).OfType<PosterCard>()
-                        .Where(card => libraries.Take(3).Any(item => item.Id == card.Card?.Item.Id)).ToArray();
-                    Require(firstThree.Length == 3 && firstThree.All(card => Bounds(card).Left >= Bounds(scroll).Left - 1
-                        && Bounds(card).Right <= Bounds(scroll).Right + 1), "三库视口没有完整显示前三库");
+                    // 只量当前实现的容器，缩放后视觉树里还可能有已回收的同名卡片。
+                    var viewport = Bounds(scroll);
+                    var left = viewport.Left;
+                    for (var index = 0; index < 3; index++)
+                    {
+                        var item = home.ViewModel.LibraryShelf!.Cards[index];
+                        var card = strip.CardElement(item);
+                        Require(item.Item.Id == libraries[index].Id && card is not null && PanelVisible(card),
+                            $"{width}：三库视口第 {index + 1} 个媒体库顺序错误或未呈现");
+                        var box = Bounds(card!);
+                        readings.Add($"{width}/start/{index + 1}：卡片={box}，视口={viewport}，横向偏移={scroll.HorizontalOffset}");
+                        Require(box.Width > 0 && box.Left >= left - 1 && box.Right <= viewport.Right + 1,
+                            $"{width}：三库视口没有完整显示前三库，第 {index + 1} 张 {box}，视口 {viewport}");
+                        left = box.Right;
+                    }
                 }
 
                 // 通过已有翻页按钮走真实滚动路径，不点击媒体卡片本体。
