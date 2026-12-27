@@ -533,49 +533,63 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeletePagingRaceAsync()
     {
+        // 删除后搜索从头补足至少一个浏览批次。服务器每次只给 20 项时，要连续取两页。
+        await CheckDeletePagingAsync(LibraryBrowse.ChunkSize, [0]);
+        await CheckDeletePagingAsync(20, [0, 20]);
+    }
+
+    private async Task CheckDeletePagingAsync(int pageSize, int[] refreshOffsets)
+    {
         using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Library();
         var items = Enumerable.Range(0, 60).Select(index => new EmbyItem
         { Id = "race-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
         var pending = Pending<HttpResponseMessage>();
-        var delayNextPage = false;
-        var delayedReads = 0;
+        var requested = Pending<bool>();
+        var offsets = new ConcurrentQueue<int>();
         fixture.Transport.Reply = (request, _) =>
         {
             var offset = int.Parse(Query(request, "StartIndex") ?? "0");
-            if (delayNextPage && offset == 20)
-            {
-                delayNextPage = false;
-                delayedReads++;
-                return pending.Task;
-            }
-            return Task.FromResult(Json(new { Items = items.Skip(offset).Take(20).ToArray(), TotalRecordCount = items.Count }));
+            offsets.Enqueue(offset);
+            if (offset == pageSize && requested.TrySetResult(true)) return pending.Task;
+            return Task.FromResult(Json(new { Items = items.Skip(offset).Take(pageSize).ToArray(), TotalRecordCount = items.Count }));
         };
         await vm.ReloadAsync();
         var before = vm.Cards.ToArray();
-        var stalePage = items.Skip(20).Take(20).ToArray();
-        delayNextPage = true;
+        Require(before.Length == pageSize, $"删除前首页应有 {pageSize} 项，实际 {before.Length}");
+        var stalePage = items.Skip(pageSize).Take(pageSize).ToArray();
         vm.LoadMore();
         try
         {
-            await UntilAsync(() => delayedReads == 1);
-            Require(vm.Busy, "未发出在途分页");
+            await UntilAsync(() => requested.Task.IsCompleted || !vm.Busy);
+            Require(vm.Busy && requested.Task.IsCompleted && offsets.SequenceEqual([0, pageSize]),
+                $"未挂起删除前的第二页，页长 {pageSize}，请求偏移 {string.Join(',', offsets)}");
             items.RemoveAt(5);
-            // A search page refreshes from zero after deletion. Only the old append request waits;
-            // its replacement must read the current catalog and refill the first twenty results.
             Require(await vm.RemoveAsync(before[5], vm.QueryToken), "删除未移除当前卡片");
+            var refreshed = vm.Cards.ToArray();
+            var expected = pageSize * refreshOffsets.Length;
+            Require(offsets.Skip(2).SequenceEqual(refreshOffsets) && refreshed.Length == expected
+                && refreshed.Select(card => card.Item.Id).SequenceEqual(items.Take(expected).Select(item => item.Id)),
+                $"删除后应补至 {expected} 项，实际 {refreshed.Length}，请求偏移 {string.Join(',', offsets)}");
+            Require(refreshed.Take(before.Length - 1).SequenceEqual(before.Where(card => card != before[5])),
+                $"删除后重建或错排了保留卡片，页长 {pageSize}");
             pending.SetResult(Json(new { Items = stalePage, TotalRecordCount = 60 }));
             await SettleAsync();
-            Require(!vm.Busy && vm.Cards.Count == 20
-                && vm.Cards.Take(19).SequenceEqual(before.Where(card => card != before[5]))
-                && vm.Cards.Select(card => card.Item.Id).SequenceEqual(items.Take(20).Select(item => item.Id))
-                && Get<int>(vm, "_total") == 59, "旧分页回填、删除后补位错误或重建了保留卡片");
+            var total = Get<int>(vm, "_total");
+            Require(!vm.Busy && vm.Cards.SequenceEqual(refreshed) && total == items.Count,
+                $"旧分页回填，页长 {pageSize}，卡片 {expected}→{vm.Cards.Count}，总数 {total}，忙碌 {vm.Busy}");
+            Require(await vm.LoadUntilAsync(items.Count - 1) == items.Count - 1
+                && vm.Cards.Select(card => card.Item.Id).SequenceEqual(items.Select(item => item.Id)),
+                $"删除后继续翻页漏项或重复，页长 {pageSize}，请求偏移 {string.Join(',', offsets)}");
         }
         finally { pending.TrySetCanceled(); }
         var oldToken = vm.QueryToken;
-        fixture.Transport.Reply = (_, _) => Task.FromResult(Items(20, 60, "new"));
+        fixture.Transport.Reply = (_, _) => Task.FromResult(Items(pageSize, 60, "new"));
         await vm.SearchAsync("new");
-        Require(!await vm.RemoveAsync(before[0], oldToken) && vm.Cards.Count == 20, "旧菜单删除了新查询的卡片");
+        var current = vm.Cards.ToArray();
+        Require(current.Length == pageSize && current[0].Item.Id == "new0", $"未切换到新查询，页长 {pageSize}");
+        Require(!await vm.RemoveAsync(before[0], oldToken) && !await vm.RemoveAsync(current[0], oldToken)
+            && vm.Cards.SequenceEqual(current), $"旧菜单删除了新查询的卡片，页长 {pageSize}");
     }
 
     private async Task DeleteContainerAsync()
