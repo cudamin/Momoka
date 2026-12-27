@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Shell.Views;
 using Windows.UI.ViewManagement;
 using static Momoka.Tests.TestHarness;
@@ -9,6 +10,24 @@ internal static class SidebarMotionTests
 {
     internal static void Register()
     {
+        Test("齿轮只在完整档挂动画源，切换 GPU 不重复绑定，回到完整档复用图标", () => With(shell =>
+        {
+            shell.AttachMotion();
+            var source = shell.IconSource;
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                Assert.Null(shell.IconSource);
+                var writes = shell.IconSourceWrites;
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, true);
+                Assert.Equal(writes, shell.IconSourceWrites);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, true);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
+                Assert.True(ReferenceEquals(source, shell.IconSource));
+                Assert.Equal(writes + 1, shell.IconSourceWrites);
+            }
+            finally { HomeMotion.ApplyPreference(UiAnimationLevel.Full, false); }
+        }));
         Test("齿轮只在Loaded活动期绑定动画，重复Loaded不增加观察", () => With(shell =>
         {
             Assert.Null(shell.IconSource);
