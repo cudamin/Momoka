@@ -77,6 +77,8 @@ internal sealed partial class ShellNavigationProbe
         var list = Get<ListView>(dialog, "RecordList");
         var notice = Get<InfoBar>(dialog, "Notice");
         var count = Get<TextBlock>(dialog, "CountText");
+        var warning = Get<TextBlock>(dialog, "WarningText");
+        var activity = Get<ProgressBar>(dialog, "Activity");
         var boards = new Dictionary<Storyboard, long>();
         var animated = HomeMotion.AnimationsEnabled;
         var showing = dialog.ShowAsync().AsTask();
@@ -98,6 +100,9 @@ internal sealed partial class ShellNavigationProbe
             if (review)
             {
                 await UntilAsync(() => server.Writes == 3);
+                await WaitForDiagnosticsFrameAsync();
+                Require(PanelVisible(warning) && warning.Text.StartsWith("正在提交", StringComparison.Ordinal) && PanelVisible(activity),
+                    "批次回执未收齐就撤下提交提示或进度条");
                 Require(!dialog.IsPrimaryButtonEnabled && !list.IsEnabled && NoMarks(), "批次回执未收齐就显示完成或放开重复提交");
                 await SaveProbeScreenAsync("mp-receipt-pending.png", PopupContaining(dialog));
                 release.TrySetResult(true);
@@ -115,11 +120,14 @@ internal sealed partial class ShellNavigationProbe
             }
             await WaitForDiagnosticsFrameAsync();
             Require(!showing.IsCompleted && !dialog.IsPrimaryButtonEnabled, "需用户查看的结果自动关闭或允许再次提交");
+            Require(warning.Visibility == Visibility.Collapsed && activity.Visibility == Visibility.Collapsed,
+                $"{scenario} 提交结束仍显示提交提示或进度条");
             if (smart || scenario == "rejected")
             {
                 Require(NoMarks() && (smart
                     ? State(0) == "已提交" && count.Text.Contains("不代表文件已整理完成", StringComparison.Ordinal)
-                    : notice.IsOpen && notice.Severity == InfoBarSeverity.Error && notice.Message.Length > 0 && dialog.CompletedResult is null),
+                    : notice.IsOpen && notice.Severity == InfoBarSeverity.Error && notice.Message.Contains("HTTP 400", StringComparison.Ordinal)
+                        && dialog.CompletedResult is null),
                     $"{scenario} 冒充完成或丢失原有提示");
                 await SaveProbeScreenAsync($"mp-receipt-{scenario}.png", PopupContaining(dialog));
             }

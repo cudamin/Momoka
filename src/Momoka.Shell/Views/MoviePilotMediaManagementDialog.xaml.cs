@@ -160,6 +160,7 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
             if (!_closed)
             {
                 Activity.Visibility = Visibility.Collapsed;
+                WarningText.Visibility = Visibility.Collapsed;
                 PrimaryButtonText = "";
                 CloseButtonText = "关闭";
                 RecordList.IsEnabled = true;
@@ -195,7 +196,6 @@ public sealed partial class MoviePilotMediaManagementDialog : ContentDialog
         CountText.Text = result.Smart ? result.Summary
             : $"已完成 {Records.Count(row => row.Complete)} / {result.RequestedCount} 条记录";
         ScopeSummary.Visibility = Visibility.Collapsed;
-        WarningText.Visibility = Visibility.Collapsed;
         Notice.IsOpen = result.NeedsReview;
         Notice.Severity = InfoBarSeverity.Warning;
         Notice.Title = "部分结果待核对";

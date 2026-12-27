@@ -393,6 +393,15 @@ internal static class PosterDialogStyleTests
             Assert.Contains("\"将删除\" or \"删除失败\" => \"EgPanelDangerTextBrush\"", statuses);
         });
 
+        Test("媒体管理提交结束时统一撤下提示和进度条，服务器拒绝也不能残留提交状态", () =>
+        {
+            var dialog = File.ReadAllText(Shell("Views", "MoviePilotMediaManagementDialog.xaml.cs"));
+            var confirm = dialog.Split("private async void OnConfirm(")[1].Split("private void ShowRecords(")[0];
+            var cleanup = confirm.Split("finally")[1];
+            Assert.Contains("Activity.Visibility = Visibility.Collapsed", cleanup);
+            Assert.Contains("WarningText.Visibility = Visibility.Collapsed", cleanup);
+        });
+
         Test("可编辑下拉框的真实内框需要聚焦，选中文字必须使用独立选区底色", () =>
         {
             var chrome = File.ReadAllText(Shell("ShellNavigationProbe.DialogControls.cs"));
