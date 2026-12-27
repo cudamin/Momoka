@@ -1367,6 +1367,14 @@ internal static class PosterDialogStyleTests
             var tabs = page.Descendants().Where(e => ((string?)e.Attribute(X + "Name"))?.EndsWith("Tab", StringComparison.Ordinal) == true).ToArray();
             Assert.Equal(4, tabs.Length);
             foreach (var tab in tabs) CheckTab(tab);
+            CheckView("FnNasManageEpisodesDialog.xaml", page);
+            var wrongStyle = new XElement(page);
+            wrongStyle.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "AllTab")
+                .SetAttributeValue("Style", "{StaticResource EgPanelLockStyle}");
+            Assert.Throws<AssertionException>(() => CheckView("FnNasManageEpisodesDialog.xaml", wrongStyle));
+            var track = page.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "EpisodeTabs");
+            Assert.Throws<AssertionException>(() => CheckView("OtherDialog.xaml", new XElement("Grid", new XElement(track))));
+            Assert.Throws<AssertionException>(() => CheckView("FnNasManageEpisodesDialog.xaml", new XElement("Grid", new XElement(tabs[0]))));
             var broken = new XElement(tabs[0]) { Name = "Button" };
             Assert.Throws<AssertionException>(() => CheckTab(broken));
             Assert.False(page.Descendants().Any(e => (string?)e.Attribute(X + "Name") == "SeasonTitle"), "标题已经包含季名");
@@ -2028,6 +2036,8 @@ internal static class PosterDialogStyleTests
                         "SelectChoice" or "SeededFilter" or "HitAndRunFilter" => "ResourceFilterOptionStyle",
                         "SelectSite" => "SiteCardToggleStyle",
                         "SubscriptionSitesInput" or "FilterGroupsInput" => "EgPanelTogglePickerStyle",
+                        "AllTab" or "UnknownTab" or "VersionsTab" or "MarkedTab" when view == "FnNasManageEpisodesDialog"
+                            && e.Ancestors().Any(a => (string?)a.Attribute(X + "Name") == "EpisodeTabs") => "EgPageTabStyle",
                         _ => "EgPanelLockStyle"
                     };
                     Assert.Equal("{StaticResource " + toggle + "}", style, id);
