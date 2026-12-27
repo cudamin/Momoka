@@ -2391,7 +2391,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     private void SyncChrome()
     {
         // 播放期间详情被收起，先由外壳提示。返回时只收回已在详情上显示的同一条。
-        if (Toast.IsOpen && DetailShowsNotice(Toast.Message, Toast.Severity)) Toast.IsOpen = false;
+        if (Toast.IsOpen && DetailShowsNotice(Toast.Message, Toast.Severity)) _toastPresence.HideDuplicate();
         PruneMoviePilotHistory();
         while (_forwardTrails.Count > ContentFrame.ForwardStack.Count) _forwardTrails.RemoveAt(_forwardTrails.Count - 1);
 

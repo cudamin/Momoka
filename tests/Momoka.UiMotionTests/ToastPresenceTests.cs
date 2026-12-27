@@ -64,6 +64,30 @@ internal static class ToastPresenceTests
             Assert.Equal(0d, Drift(fixture.Toast).Y);
             Assert.True(fixture.Timer.IsEnabled);
         }));
+        foreach (var exiting in new[] { false, true })
+            Test($"详情提示去重：在{(exiting ? "退场" : "进场")}中途立即关闭一次，旧回调不误关新提示", () => With(fixture =>
+            {
+                fixture.Presence.Show();
+                Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+                if (exiting)
+                {
+                    Assert.True(fixture.Presence.Hide());
+                    Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+                }
+                else Assert.True(fixture.Timer.IsEnabled);
+                fixture.Presence.Hover(true);
+                fixture.Presence.Focus(true);
+                fixture.Presence.HideDuplicate();
+                Assert.Equal(1, fixture.Closes);
+                Assert.False(fixture.Presence.IsShown);
+                Assert.False(fixture.Presence.IsHeld);
+                Assert.False(fixture.Timer.IsEnabled);
+                fixture.Presence.Show();
+                Storyboard.Advance(SurfaceMotion.EnterMilliseconds + SurfaceMotion.ExitMilliseconds);
+                Assert.Equal(1, fixture.Closes);
+                Assert.True(fixture.Timer.IsEnabled && fixture.Presence.IsShown);
+                Assert.Equal(1d, fixture.Toast.Opacity);
+            }));
         Test("点关闭钮：退场在播时报真（由调用方取消立刻关），落定后才关上", () => With(fixture =>
         {
             fixture.Presence.Show();

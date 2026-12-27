@@ -54,6 +54,13 @@ internal sealed class ToastPresence
         return _motion.IsAnimating;
     }
 
+    /// <summary>详情已显示同一条提示，立即收回外壳副本，废弃进出动画尚未执行的回调。</summary>
+    internal void HideDuplicate()
+    {
+        _timer.Stop();
+        _motion.Exit(milliseconds: 0, landed: _close);
+    }
+
     /// <summary>
     /// InfoBar 已经关上，不论经哪条路（退场落定、关着动画时的关闭钮、程序直接关）：停掉倒计时，复位到收起档，
     /// 下一条照常从上方淡入。停留标记一并清掉，收起时不一定收得到指针移出。

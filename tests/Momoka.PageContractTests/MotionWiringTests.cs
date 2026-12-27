@@ -487,6 +487,8 @@ internal static class MotionWiringTests
             Assert.Contains("Toast.GotFocus += (_, _) => _toastPresence.Focus(true);", source);
             Assert.Contains("Toast.LostFocus += (_, _) => _toastPresence.Focus(false);", source);
             Assert.Equal(1, Occurrences(source, "Toast.IsOpen = false"), "只有退场落定那一处关提示，不能绕过淡出直接关");
+            Assert.Contains("if (Toast.IsOpen && DetailShowsNotice(Toast.Message, Toast.Severity)) _toastPresence.HideDuplicate();", source);
+            Assert.Equal(1, Occurrences(source, "_toastPresence.HideDuplicate()"), "只有详情已显示同文同级通知才能立即收回外壳提示");
             Assert.False(source.Contains("_toast.Tick", StringComparison.Ordinal), "到点由 ToastPresence 先淡出再关");
             var notify = source[source.IndexOf("    internal void Notify(string message", StringComparison.Ordinal)..];
             notify = notify[..notify.IndexOf("    void IShellActions.Notify(", StringComparison.Ordinal)];
