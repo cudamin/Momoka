@@ -59,7 +59,7 @@
                             <TextBlock Text="{x:Bind SizeText}" Style="{ThemeResource EgPanelListMetricStyle}" VerticalAlignment="Center" />
                             <TextBlock x:Uid="MoviePilotMoreSourcesDialog_Seeders" Text="{x:Bind Seeders}" Style="{ThemeResource EgPanelListMetricStyle}"
                                 VerticalAlignment="Center" ToolTipService.ToolTip="做种人数" />
-                            <Button x:Name="OpenSourcePage" Command="{x:Bind OpenDetailsCommand}"
+                            <Button x:Name="OpenSourcePage" Command="{x:Bind OpenDetailsCommand}" Tag="{x:Bind}"
                                 AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}" Style="{StaticResource EgPanelIconButtonStyle}">
                                 <FontIcon Glyph="&#xE946;" FontSize="{StaticResource EgBodyFontSize}" />
                             </Button>

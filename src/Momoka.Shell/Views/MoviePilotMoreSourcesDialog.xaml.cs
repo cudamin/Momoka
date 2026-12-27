@@ -10,12 +10,14 @@ public sealed partial class MoviePilotMoreSourcesDialog : ContentDialog
 {
     private MoviePilotResourceRow? _pendingDownload;
 
+    internal MoviePilotResourceInput CardActions { get; }
     public IReadOnlyList<MoviePilotResourceRow> Rows { get; }
 
     public MoviePilotMoreSourcesDialog(IReadOnlyList<MoviePilotResourceRow> rows)
     {
         Rows = rows;
         InitializeComponent();
+        CardActions = new MoviePilotResourceInput(SourceList);
         Closed += (_, _) =>
         {
             var row = _pendingDownload;
@@ -32,7 +34,7 @@ public sealed partial class MoviePilotMoreSourcesDialog : ContentDialog
     /// <summary>选中这一站的资源；返回 false 表示这一行没有可执行的下载入口。</summary>
     internal bool ChooseSource(MoviePilotResourceRow row)
     {
-        if (!Rows.Contains(row) || !row.DownloadCommand.CanExecute(null)) return false;
+        if (CardActions.Consume(row) || !Rows.Contains(row) || !row.DownloadCommand.CanExecute(null)) return false;
         _pendingDownload = row;
         Hide();
         return true;
