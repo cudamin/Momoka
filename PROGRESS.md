@@ -7,6 +7,13 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 代理验证单窗口录屏（已合入本地 master）
+
+- 工作树 `.codex/worktrees/rec27/Momoka`，分支 `codex/window-recorder-rec27`，基线 `c560ce6f`。按用户要求合入本地 master，未推送。`50b1b46e` 的双击入口已在 `d62272bb` 移除。现由代理通过 [Record](.claude/skills/momoka-verification/SKILL.md#record) 复核本轮进程、录制指定单窗、校验帧数并保存视频、预览和回执。当前用户的 `%LOCALAPPDATA%/MomokaTools` 已安装核过压缩包 SHA256 的 FFmpeg `2e805fa820`，未修改 PATH，工具和录像不随应用分发。见[单窗口录屏](docs/开发与验证.md#单窗口录屏)。
+- 分支实录与检查已归档至主树 `artifacts/verification/20261227-window-recorder-rec27/`，下列路径相对此目录。`verification/20261227-140314-181bb162f72f46c993a92e30c580a872/` 中的 `recorded.json` 与 Doctor 匹配。主屏匿名检查台单窗录得无声 H.264，1408×792、90 秒、15 帧/秒，1350 帧解码通过。录像覆盖弹窗打开，后续内部点击和关闭另有截图、UI 树和 `actions.jsonl`。Cleanup 清单 19 项通过校验。未登录、未播放。
+- 最终录屏代码在分支运行 `py tools/test_record_window.py -v` 通过 9/9，含同名窗口遮挡下的动态及静态样片、错误目标、缺失参数、已有文件保护和短片拒绝。见 `window-20261227-220112.log`。验证技能 24/24、控制脚本 37/37、文档、脚本与差异检查通过，见 `window-checks-20261227-221205.log`。
+- 早期版本实测留档。Shell x64 Release 构建 0 警告、0 错误。旧入口曾录得 15 秒、450 帧，见 `recordings/Momoka-20261227-212921-804576.mp4`、`default-20261227-212840.log` 及 `build.log`。当时录屏测试 7/7，见 `window-20261227-212000.log`。初次检查继承了错误的模块路径，找不到 Get-FileHash，见 `window-checks-20261227-213013.log`。恢复 Windows PowerShell 默认模块路径后重跑通过，见 `window-checks-20261227-213434.log`。
+
 # 2026-12-27 MoviePilot 站点详情不再触发下载确认（第330批，已合入本地 master）
 
 - 来源树 `WorkBuddy/Worktrees/Momoka/master-182f8c66`，分支 `workbuddy/master-182f8c66`，修复与测试 `4d4d848c`。按用户要求合入本地 master `df39a739`，保留主线紧凑卡片间距和 15 份未提交文件，未推送。合并后用 `tools/remove-worktree.ps1` 清理时目录被占用，分支和工作树保留待清理。未刷新桌面快捷方式。

@@ -13,6 +13,8 @@ $script:TestOccupied = $false
 $script:TestReady = $true
 $script:TestStarts = 0
 $script:TestStops = 0
+$script:TestRecordings = 0
+$script:RecorderMode = 'ok'
 $script:TestCases = 0
 $script:TestStarted = [datetime]::UtcNow.ToString('o')
 
@@ -31,6 +33,15 @@ function Start-MvkOwnedProcess([string]$Path, [string]$EvidenceRoot) {
     return $script:TestProcess
 }
 function Stop-MvkOwnedProcess($Identity) { $script:TestStops++; $script:TestProcess = $null }
+function Invoke-MvkRecorder([int]$ProcessId, [long]$WindowHandle, [int]$Seconds, [int]$Fps, [string]$OutputPath) {
+    $script:TestRecordings++
+    $null = Assert-MvkChildPath $OutputPath $launched.Run
+    if ($script:RecorderMode -eq 'fail') { throw '模拟录制失败。' }
+    if ($script:RecorderMode -eq 'missing') { return }
+    if ($script:RecorderMode -eq 'empty') { [IO.File]::WriteAllText($OutputPath, ''); return }
+    # 仅代替外部录屏进程。将实际收到的参数写入测试文件，便于核对回执和归档。
+    [IO.File]::WriteAllText($OutputPath, "$ProcessId $WindowHandle $Seconds $Fps")
+}
 function Assert-Test([bool]$Condition, [string]$Name) {
     if (-not $Condition) { throw ('[失败] ' + $Name) }
     $script:TestCases++
@@ -82,12 +93,30 @@ try {
     $receiptHash = (Get-FileHash -LiteralPath (Join-Path $launched.Run 'session.json')).Hash
     $doctor = Get-MvkDoctor (Read-MvkSession $launched.Run)
     Assert-Test ($doctor.Healthy -and $receiptHash -ceq (Get-FileHash -LiteralPath (Join-Path $launched.Run 'session.json')).Hash) 'Doctor 成功且不改回执'
+    $script:TestProcess.MainWindowHandle = '6789'
+    $main = Invoke-MvkRecording $session 2 30
+    $secondary = Invoke-MvkRecording $session 3 60 -WindowHandle 7890
+    Assert-Test ($main.ProcessId -eq 4242 -and $main.WindowHandle -eq 6789 -and $main.Seconds -eq 2 -and $main.Fps -eq 30 -and
+        [IO.File]::ReadAllText($main.Video) -ceq '4242 6789 2 30') 'Record 默认使用最新 Doctor 窗口并传入秒数和帧率'
+    Assert-Test ($secondary.ProcessId -eq 4242 -and $secondary.WindowHandle -eq 7890 -and $secondary.Seconds -eq 3 -and $secondary.Fps -eq 60 -and
+        [IO.File]::ReadAllText($secondary.Video) -ceq '4242 7890 3 60') 'Record 指定副窗仍绑定同一回执进程'
+    Assert-Test ($main.Video -ine $secondary.Video -and $script:TestRecordings -eq 2) '同一回执连续录制使用不同文件'
+    $script:RecorderMode = 'fail'
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 } 'Record 传递录制进程失败'
+    $script:RecorderMode = 'missing'
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 } 'Record 缺少成片时不报成功'
+    $script:RecorderMode = 'empty'
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 } 'Record 生成空文件时不报成功'
+    $script:RecorderMode = 'ok'
+    Assert-Test ($script:TestRecordings -eq 5) '三次失败均到达录制边界且没有自动重录'
     $script:TestProcess.MainWindowHandle = '0'
     Assert-Rejected { Get-MvkDoctor (Read-MvkSession $launched.Run) } 'Doctor 拒绝失去窗口的进程'
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 -WindowHandle 7890 } 'Record 指定副窗不能绕过失效的主窗口检查'
     $script:TestProcess.MainWindowHandle = '5678'
     $readyFile = Join-Path $launched.ProbeRoot 'logs/shell-probe-ready.txt'
     [IO.File]::WriteAllText($readyFile, '9999')
     Assert-Rejected { Get-MvkDoctor (Read-MvkSession $launched.Run) } 'Doctor 拒绝其他 PID 的 ready 标志'
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 } 'Record 拒绝其他 PID 的 ready 标志'
     [IO.File]::WriteAllText($readyFile, '4242')
     [IO.File]::WriteAllText($fixtureExe, 'changed')
     Assert-Rejected { Get-MvkDoctor (Read-MvkSession $launched.Run) } 'Doctor 拒绝启动后被替换的程序'
@@ -96,6 +125,7 @@ try {
     Assert-Rejected { Get-MvkDoctor (Read-MvkSession $launched.Run) } 'Doctor 检查应用程序集，不能只依赖 apphost'
     [IO.File]::WriteAllText($fixtureAssembly, 'managed app fixture')
     $script:TestProcess.StartedUtc = [datetime]::UtcNow.AddDays(1).ToString('o')
+    Assert-Rejected { Invoke-MvkRecording $session 2 30 } 'Record 拒绝复用 PID'
     Assert-Rejected { Complete-MvkCleanup (Read-MvkSession $launched.Run) } 'Cleanup 拒绝复用 PID'
     Assert-Test ($script:TestStops -eq 0 -and (Test-Path -LiteralPath $launched.ProbeRoot)) '身份不符时不终止或删除'
     $script:TestProcess.StartedUtc = $script:TestStarted
@@ -107,6 +137,14 @@ try {
     Assert-Test ((Get-Content -LiteralPath (Join-Path $launched.Run 'logs/run.log') -Raw) -ceq 'anonymous fixture log' -and
         (Test-Path -LiteralPath (Join-Path $launched.Run 'evidence-files.json'))) 'Cleanup 归档日志并保留证据清单'
     Assert-Rejected { Get-MvkDoctor (Read-MvkSession $launched.Run) } 'Doctor 拒绝已清理回执'
+    Assert-Rejected { Invoke-MvkRecording (Read-MvkSession $launched.Run) 2 30 } 'Record 拒绝已清理回执'
+    Assert-Test ($script:TestRecordings -eq 5) '失效和过期回执均未启动录制进程'
+    $manifest = Get-Content -LiteralPath (Join-Path $launched.Run 'evidence-files.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($video in @($main.Video, $secondary.Video)) {
+        $entry = @($manifest | Where-Object { (Join-Path $launched.Run $_.Path) -ieq $video })
+        Assert-Test ($video -like '*.mp4' -and $entry.Count -eq 1 -and $entry[0].Length -gt 0 -and
+            $entry[0].Sha256 -ceq (Get-FileHash -LiteralPath $video).Hash) 'Cleanup 保留本次 MP4 并按相对路径和哈希归档'
+    }
     $null = Complete-MvkCleanup (Read-MvkSession $launched.Run)
     Assert-Test ($script:TestStops -eq 1) '重复 Cleanup 不重复结束进程'
     Assert-Rejected { Read-MvkSession $outsideExe } '拒绝证据目录外的回执'
