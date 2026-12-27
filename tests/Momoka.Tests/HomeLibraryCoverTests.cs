@@ -319,7 +319,8 @@ internal static class HomeLibraryCoverTests
         {
             async Task<byte[]> Image(string method, int width, int height, params object[] args)
             {
-                var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!;
+                var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)
+                    ?? throw new MissingMethodException(probe.FullName, method);
                 var png = await (Task<byte[]>)factory.Invoke(null, args)!;
                 Assert.True(png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), method);
                 Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
@@ -329,9 +330,11 @@ internal static class HomeLibraryCoverTests
             }
 
             await Image("FixtureImageAsync", 97, 151, 97, 151);
-            await Image("BackdropEdgeImageAsync", 1200, 900);
             await Image("MusicCoverAsync", 480, 480, 0);
-            await Image("StoreCarouselPictureAsync", 1280, 720, 1);
+            // 浏览旅程用同一工厂生成默认横幅和指定尺寸的竖版海报。
+            await Image("StoreCarouselPictureAsync", 1280, 720, 1, Type.Missing, Type.Missing);
+            await Image("StoreCarouselPictureAsync", 400, 600, 1, 400, 600);
+            await Image("StoreCarouselPictureAsync", 1200, 900, 1, 1200, 900);
             var logo = await Image("StoreCarouselLogoAsync", 480, 140);
             var clear = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, true);
             Assert.True(logo[25] == 6 && clear[25] == 6, "透明图须有 RGBA 四通道");
