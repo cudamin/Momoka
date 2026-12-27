@@ -1312,6 +1312,39 @@ check('a previously smooth window recovers full refresh after desktop load witho
     require_true(fixture_properties['display-fps-override'] == reduced and fixture_properties['d3d11-sync-interval'] == 3,
         'persistently overloaded output kept retrying full refresh')
 end)
+check('the native display estimate catches up over multiple seconds after restoring full refresh', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 6)
+    change_property('display-fps', 170)
+    -- The libmpv estimate still contains the previous 56 Hz presents after switching back.
+    for _, estimate in ipairs({58, 62, 72, 84, 104, 124, 146, 164}) do
+        play_at_estimate(estimate, 1)
+        require_true(fixture_properties['display-fps-override'] == 170 and fixture_properties['d3d11-sync-interval'] == 1
+            and fixture_properties['video-sync'] == 'display-vdrop', 'stale samples immediately undid full refresh at ' .. estimate)
+    end
+    play_at_estimate(100, 2)
+    require_true(fixture_properties['display-fps-override'] == reduced, 'real overload after recovery was ignored')
+end)
+check('a rising estimate that stalls or stays far below target does not defer overload forever', function()
+    for _, stall in ipairs({true, false}) do
+        local reduced = busy_window_after_smooth_playback()
+        play_at_estimate(reduced, 6)
+        change_property('display-fps', 170)
+        for second = 1, stall and 5 or 13 do
+            play_at_estimate(stall and math.min(65, 56 + 4 * second) or (56 + 4 * second), 1)
+        end
+        require_true(fixture_properties['display-fps-override'] == reduced, 'overload guard did not resume')
+    end
+end)
+check('an improving estimate cannot hide a failed display clock during recovery', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 6)
+    change_property('display-fps', 170)
+    fixture_properties['display-sync-active'] = false
+    play_at_estimate(65, 1)
+    play_at_estimate(80, 1)
+    require_true(fixture_properties['video-sync'] == 'audio', 'unhealthy playback kept the recovering display clock')
+end)
 check('rejected recovery keeps both reduced settings until the original clock can be restored', function()
     for _, name in ipairs({'display-fps-override', 'd3d11-sync-interval'}) do
         local reduced = busy_window_after_smooth_playback()

@@ -218,6 +218,7 @@ local function try_full_refresh(owned)
         mp.set_property_native('display-fps-override', owned.rate)
         return
     end
+    owned.recovering = owned.refresh
     owned.refresh, owned.divisor, owned.rate = nil, nil, nil
 end
 
@@ -257,6 +258,8 @@ local function check_display_cadence()
     local error_ratio = finite(display_fps) and finite(measured_fps) and display_fps >= 24
         and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps
     local mismatch = error_ratio and error_ratio > 0.25
+    local recovering = owned.recovering and same_rate(display_fps, owned.recovering)
+    if recovering and error_ratio and not mismatch then owned.recovering = nil end
     if not mismatch and not (error_ratio and error_ratio <= 0.1 and needs_stable_sample(owned)) then
         cadence_sample = nil
         return
@@ -270,7 +273,7 @@ local function check_display_cadence()
     -- real media progress, never the interpolated animation position, once per window.
     local position = mp.get_property_number('time-pos')
     cadence_sample = {at = now, position = position, mismatch = mismatch, fps = display_fps,
-        since = previous and previous.since or now}
+        measured = measured_fps, since = previous and previous.since or now}
     if not previous then return end
     local speed = current_speed()
     local source = mp.get_property_number('container-fps')
@@ -288,6 +291,11 @@ local function check_display_cadence()
         end
         return
     end
+    -- mpv's rolling estimate still includes divided presents for several seconds.
+    -- A healthy, rising estimate after our own switch is not another overload.
+    if healthy and recovering and same_rate(previous.fps, display_fps) and measured_fps < display_fps
+        and measured_fps > previous.measured * 1.02 and now - previous.since < 12 then return end
+    owned.recovering = nil
     if healthy and keep_display_cadence(source * speed) then return end
     cadence_suppressed = true
     release_display_cadence()
