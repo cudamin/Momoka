@@ -295,6 +295,30 @@ internal static partial class ShortcutTests
             Assert.Equal("K", bindings["toggle-mute"], "原字典不能被修改");
         });
 
+        Test("快捷键连续冲突：交换后空键动作接管 M，搜索、集成和独占映射一致", () =>
+        {
+            var bindings = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["toggle-pause"] = "Ctrl+F8", ["video-pan-left"] = "", [ShortcutCatalog.DismissNotice] = "Ctrl+F8"
+            };
+            var swap = ShortcutCatalog.Rebind(bindings, "toggle-pause", Key("M"));
+            Assert.Equal("toggle-mute", swap.Conflict?.Occupant.Id);
+            Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(swap.Bindings, Key("M")));
+            var first = Confirm(swap);
+            Assert.Null(swap.Conflict!.Confirm(first), "已经交换的旧确认不能再次生效");
+            var claim = ShortcutCatalog.Rebind(first, "video-pan-left", Key("M"));
+            Assert.Equal("toggle-pause", claim.Conflict?.Occupant.Id);
+            var final = Confirm(claim);
+            var effective = ShortcutCatalog.Resolve(final);
+            var native = Mpv.VideoWindowShortcuts.Bindings(final);
+            Assert.True(ShortcutCatalog.MatchesSearch("未设置", "播放 / 暂停", effective["toggle-pause"]));
+            Assert.False(ShortcutCatalog.MatchesSearch("未设置", "画面左移", effective["video-pan-left"]));
+            Assert.Equal("video-pan-left", ShortcutCatalog.Lookup(final, Key("M")));
+            Assert.Equal("video-pan-left", native[Mpv.VideoWindowShortcuts.Key(Key("M"))!]);
+            Assert.Equal("toggle-mute", native["Ctrl+F8"]);
+            Assert.Equal(ShortcutCatalog.DismissNotice, ShortcutCatalog.Lookup(final, Key("F8", ctrl: true), noticeShown: true));
+        });
+
         Test("快捷键冲突：原键改变、占用解除或换人时旧确认都不能交换", () =>
         {
             foreach (var (id, key) in new[] { ("toggle-pause", "Ctrl+F8"), ("toggle-mute", ""), ("toggle-fullscreen", "M") })
