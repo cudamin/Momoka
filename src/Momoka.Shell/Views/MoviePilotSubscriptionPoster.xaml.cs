@@ -55,10 +55,17 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         Unloaded += (_, _) =>
         {
             if (PreviewScrollWatch.IsConnected(this)) return;
-            _live = false; _requestedCard = null; ObserveCard(null);
-            _hover.Detach();
-            ResetMotion();
+            DetachCard();
         };
+    }
+
+    private void DetachCard()
+    {
+        _live = false;
+        _requestedCard = null;
+        ObserveCard(null);
+        _hover.Detach();
+        ResetMotion();
     }
 
     public MoviePilotSubscriptionCard? Card
@@ -86,14 +93,19 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var poster = (MoviePilotSubscriptionPoster)sender;
+        // 移出后 IsLoaded 可能先变，Unloaded 事件稍后才送达。换卡时不能沿用上一帧的 _live。
+        if (!PreviewScrollWatch.IsConnected(poster))
+        {
+            poster.DetachCard();
+            return;
+        }
         poster._requestedCard = null;
         poster.ResetMotion();
-        if (!poster._live && PreviewScrollWatch.IsConnected(poster))
+        if (!poster._live)
         {
             poster._live = true;
             poster._hover.Attach();
         }
-        if (!poster._live) return;
         poster.ObserveCard(poster.Card);
         poster.RequestPoster();
     }
@@ -109,6 +121,11 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private void OnCardUpdated(object? sender, PropertyChangedEventArgs args)
     {
         if (!_live || !ReferenceEquals(sender, _observedCard)) return;
+        if (!IsLoaded && !PreviewScrollWatch.IsConnected(this))
+        {
+            DetachCard();
+            return;
+        }
         // Update 的统一通知发生在新订阅快照赋值之后；清图和解码完成都不触发重试。
         if (string.IsNullOrEmpty(args.PropertyName))
         {

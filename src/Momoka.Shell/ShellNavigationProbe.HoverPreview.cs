@@ -435,21 +435,34 @@ internal sealed partial class ShellNavigationProbe
                 Require(posters == 2, $"订阅清空后重绑同一张卡片未恢复海报请求，次数={posters}");
                 shellRoot.Children.Remove(subscription);
                 await UntilAsync(() => !subscription.IsLoaded);
+                readings.Add($"订阅离树时 live={Get<bool>(subscription, "_live")} connected={PreviewScrollWatch.IsConnected(subscription)} posters={posters}");
                 subscription.Card = null;
                 subscription.Card = card;
-                Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null,
-                    "订阅离树后仍接收图片更新");
+                Require(posters == 2 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null
+                    && !Get<CoverHoverSession>(subscription, "_hover").IsAttached,
+                    $"订阅离树后仍接收图片更新，次数={posters}");
+                card.Update(card.Subscription);
+                Require(posters == 2, "离树后订阅资料更新又请求了图片");
                 shellRoot.Children.Add(subscription);
                 await UntilAsync(() => subscription.IsLoaded);
-                Require(posters == 3 && Get<CoverHoverSession>(subscription, "_hover").IsAttached,
+                await LayoutAsync(subscription);
+                Require(posters == 3 && ReferenceEquals(Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard"), card)
+                    && Get<CoverHoverSession>(subscription, "_hover").IsAttached,
                     "订阅重挂未恢复一次图片请求和悬停");
-                readings.Add("订阅预览退场换卡同步清图，清空重绑、离树换卡、重挂的请求次数依次为 2、2、3");
+                card.Update(card.Subscription);
+                Require(posters == 4, "订阅重挂后资料更新未恰好请求一次图片");
+                shellRoot.Children.Remove(subscription);
+                await UntilAsync(() => !subscription.IsLoaded);
+                card.Update(card.Subscription);
+                Require(posters == 4 && Get<MoviePilotSubscriptionCard?>(subscription, "_observedCard") is null,
+                    "无换卡的离树过渡仍收到了资料更新");
+                readings.Add("订阅退场清图，重绑、离树重绑和更新、重挂、重挂后更新和再离树更新的图片请求依次为 2、2、3、4、4");
                 readings.Add("订阅预览：背景请求一次，详情和编辑各一次，均先关闭再通知");
             }
             finally
             {
                 Call(subscription, "ClosePreview", true);
-                shellRoot.Children.Remove(subscription);
+                if (shellRoot.Children.Contains(subscription)) shellRoot.Children.Remove(subscription);
                 card.Release();
             }
 
