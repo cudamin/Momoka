@@ -314,7 +314,11 @@ internal static class HoverMotionTests
             Assert.Contains("_hovered && WinUiCoverHoverHost.IsOverVisibleAction(", source);
             Assert.Contains("Hover, PlayButton, WatchedButton, FavoriteButton, MoreButton)", source);
             var open = Block(source, "private async Task OpenPreviewAfterDetailsAsync(");
+            var begin = open.IndexOf("var read = _hover.BeginPreviewRead();", StringComparison.Ordinal);
+            var canceled = open.IndexOf("if (read.IsCancellationRequested) return;", StringComparison.Ordinal);
             var fetch = open.IndexOf("await EnsurePreviewDetailsAsync(card, read)", StringComparison.Ordinal);
+            Assert.True(begin >= 0 && canceled > begin && fetch > canceled,
+                "同步重入已取代本轮补读时，不能再发起旧卡的资料请求");
             var guard = open.IndexOf("!ReferenceEquals(Card, card) || !_hover.TryCompletePreviewRead(read)", StringComparison.Ordinal);
             Assert.True(fetch >= 0 && guard > fetch && open.IndexOf("OpenPreview();", StringComparison.Ordinal) > guard,
                 "补读回来先核对卡片身份与本次静止，再打开预览");

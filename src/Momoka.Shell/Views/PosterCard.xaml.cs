@@ -851,6 +851,7 @@ public sealed partial class PosterCard : UserControl
     {
         if (Card is not { } card) return;
         var read = _hover.BeginPreviewRead();
+        if (read.IsCancellationRequested) return;
 
         try
         {
