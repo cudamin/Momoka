@@ -5,6 +5,30 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Momoka.Tests;
 
+/// <summary>异步用例的消息泵可能在夹具释放之前退出。正常释放过的目录再次 Dispose 不做任何操作。</summary>
+internal sealed class FixtureDirectoryScope : IDisposable
+{
+    private readonly List<FixtureDirectory> _directories = [];
+
+    public FixtureDirectory Create(string parent)
+    {
+        var directory = new FixtureDirectory(parent);
+        _directories.Add(directory);
+        return directory;
+    }
+
+    public void Dispose()
+    {
+        List<Exception>? failures = null;
+        foreach (var directory in _directories)
+        {
+            try { directory.Dispose(); }
+            catch (Exception error) { (failures ??= []).Add(error); }
+        }
+        if (failures is not null) throw new AggregateException("未能收回本轮全部测试目录", failures);
+    }
+}
+
 /// <summary>只拥有自己新建的随机子目录。清理失败时报告位置，绝不在原路径逐项删除。</summary>
 internal sealed class FixtureDirectory : IDisposable
 {

@@ -2749,9 +2749,9 @@ internal static partial class SettingsTests
             Assert.False(store.Load().Ui.MusicPlaybackShuffle);
         });
 
-        Test("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", () =>
+        RecoveryTest("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", fixture =>
         {
-            var (_, paths, _, store) = NewDirectoryRecovery();
+            var (_, paths, _, store) = fixture;
             var backup = RecoveryDocument("old", false);
             File.WriteAllText(paths.SettingsBackupFile, backup);
             using (File.Open(paths.SettingsBackupFile, FileMode.Open, FileAccess.Read, FileShare.None))

@@ -87,12 +87,13 @@ namespace Momoka.Tests
 {
     internal sealed class CardImageFixture : IAsyncDisposable
     {
-        private readonly string _root = Path.Combine(AppContext.BaseDirectory, "fixtures", "r012", Guid.NewGuid().ToString("N"));
+        private readonly FixtureDirectory _temp = CardImageContext.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "fixtures", "r012"));
         private readonly EmbySession _session;
         private readonly SharedWork<byte[]?> _downloads;
         private readonly List<Task> _loads = [];
         private static readonly FieldInfo LoadingField = typeof(CardItem).GetField("_loading", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
+        public string Root => _temp.FullName;
         public CardImageHandler Handler { get; } = new();
         public EmbySessionScope Scope { get; }
         public EmbyImageStore Images { get; }
@@ -103,13 +104,12 @@ namespace Momoka.Tests
 
         public CardImageFixture(bool artwork = true, MediaServerKind kind = MediaServerKind.Emby)
         {
-            Directory.CreateDirectory(_root); // Current test output only; retain files for inspection.
             PosterCache.Clear();
             PosterLoader.Reset();
             var device = new DeviceIdentity("image-fixture", "image-fixture", "image-fixture", "1");
             var settings = new AppSettings();
             var protector = new NoSecrets();
-            _session = new EmbySession(settings, new SettingsStore(new AppPaths(_root), protector),
+            _session = new EmbySession(settings, new SettingsStore(new AppPaths(Root), protector),
                 new CredentialVault(protector), device, Handler);
 
             // Register a synthetic available source directly. No SignIn/Restore/Adopt, saved config,
@@ -125,7 +125,7 @@ namespace Momoka.Tests
                 .GetField("_sources", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_session)!;
             sources.Add(Scope.Key, Scope);
 
-            Images = new EmbyImageStore(_session, Path.Combine(_root, "images"));
+            Images = new EmbyImageStore(_session, Path.Combine(Root, "images"));
             _downloads = (SharedWork<byte[]?>)typeof(EmbyImageStore)
                 .GetField("_downloads", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(Images)!;
             Item = Scope.Bind(new EmbyItem
@@ -159,7 +159,7 @@ namespace Momoka.Tests
 
         public string Key(int width) => PosterCache.Key(Scope.Connection, Item.Id, EmbyImageStore.Primary, "image-tag", width);
 
-        public string CacheFile(int width) => Path.Combine(_root, "images",
+        public string CacheFile(int width) => Path.Combine(Root, "images",
             EmbyImageStore.CacheKey(Scope.Connection, Item.Id, EmbyImageStore.Primary, "image-tag", width));
 
         public async Task DeliverAsync(CardImageRequest request, string image)
@@ -198,6 +198,7 @@ namespace Momoka.Tests
 
         public async ValueTask DisposeAsync()
         {
+            using var cleanup = _temp;
             Card.AbandonPoster();
             PosterLoader.Hold = false;
             foreach (var decode in PosterLoader.Calls) decode.Complete();
@@ -207,7 +208,6 @@ namespace Momoka.Tests
             _session.Dispose();
             PosterCache.Clear();
             PosterLoader.Reset();
-            // Keep this test-output-only directory; no recursive deletion of computed paths.
         }
 
         public static async Task UntilAsync(Func<bool> condition, string message)
@@ -329,6 +329,12 @@ namespace Momoka.Tests
     {
         private readonly BlockingCollection<(SendOrPostCallback Call, object? State)> _queue = new();
 
+        private readonly FixtureDirectoryScope _directories = new();
+
+        // 独立的媒体库锚点用例在消息泵外构造，由调用方直接释放。
+        internal static FixtureDirectory CreateDirectory(string parent) =>
+            Current is CardImageContext context ? context._directories.Create(parent) : new(parent);
+
         public override void Post(SendOrPostCallback d, object? state)
         {
             if (_queue.IsAddingCompleted) return;
@@ -356,7 +362,11 @@ namespace Momoka.Tests
             finally { SetSynchronizationContext(previous); }
         }
 
-        public void Dispose() => _queue.CompleteAdding();
+        public void Dispose()
+        {
+            using var cleanup = _directories;
+            _queue.CompleteAdding();
+        }
     }
 }
 #endif

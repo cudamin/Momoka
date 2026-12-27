@@ -14,7 +14,7 @@
 
 ## 严格离线边界
 
-synthetic .invalid 主机只由注入 HttpMessageHandler 在内存回答；只允许原假账号的 PlayedItems / FavoriteItems POST 或 DELETE；R-024原生场景另允许假FnNas的item/watched POST、item/favorite PUT/DELETE及独立item GET，仍全部由同一内存handler接收。测试通过反射为新的假 session 注册来源，不调用 SignIn、Restore、Adopt、SelectSource、保存配置、真实登录、凭据交换或服务器探测。ISecretProtector 读写均抛异常。独立目录仅写在本树测试 bin/Release 输出下，不递归删除。假 IShellActions 只记录通知、已看补报和收藏刷新，不创建 PlaybackService、不加载 libmpv 或起播。
+synthetic .invalid 主机只由注入 HttpMessageHandler 在内存回答；只允许原假账号的 PlayedItems / FavoriteItems POST 或 DELETE；R-024原生场景另允许假FnNas的item/watched POST、item/favorite PUT/DELETE及独立item GET，仍全部由同一内存handler接收。测试通过反射为新的假 session 注册来源，不调用 SignIn、Restore、Adopt、SelectSource、保存配置、真实登录、凭据交换或服务器探测。ISecretProtector 读写均抛异常。条目状态与 Jellyfin 菜单夹具仅写入本树测试 bin/Release 输出下的独立目录，释放时由 `FixtureDirectory` 整目录移出并清理。假 IShellActions 只记录通知、已看补报和收藏刷新，不创建 PlaybackService、不加载 libmpv 或起播。
 
 ## 精确运行命令
 

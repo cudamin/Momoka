@@ -23,6 +23,33 @@ internal static class CardImageResizeTests
 
     public static void Register()
     {
+        Case("卡片夹具：释放后移走本次磁盘缓存目录", async () =>
+        {
+            var fixture = new CardImageFixture();
+            await using (fixture) File.WriteAllText(fixture.CacheFile(170), "image");
+            Assert.False(Directory.Exists(fixture.Root), fixture.Root);
+        });
+        Test("图片用例调度被打断时，外层仍收回未释放的目录", () =>
+        {
+            CardImageFixture? fixture = null;
+            var expected = new InvalidOperationException("模拟回调中断");
+            try
+            {
+                var error = Assert.Catch<InvalidOperationException>(() => CardImageContext.Run(() =>
+                {
+                    fixture = new CardImageFixture();
+                    File.WriteAllText(fixture.CacheFile(170), "image");
+                    SynchronizationContext.Current!.Post(_ => throw expected, null);
+                    return new TaskCompletionSource().Task;
+                }));
+                Assert.True(ReferenceEquals(expected, error));
+                Assert.False(Directory.Exists(fixture!.Root), fixture.Root);
+            }
+            finally
+            {
+                if (fixture is not null) CardImageContext.Run(() => fixture.DisposeAsync().AsTask());
+            }
+        });
         Test("飞牛列表首图：目录拼图到达及释放会更新单图投影，普通海报不受影响", () =>
         {
             var item = new Momoka.Emby.EmbyItem { Id = "folder", Type = Momoka.Emby.EmbyItemType.Folder };

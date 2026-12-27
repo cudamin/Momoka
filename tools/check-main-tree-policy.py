@@ -88,6 +88,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "规则执行表": (
             ("测试临时目录", "FixtureDirectory", "check-main-tree-policy.py", "TestHarnessTests"),
+            ("用例中断", "CardImageContext", "ItemUserStateContext", "library-resume-paging-fixture", "detail-action-readiness-fixture"),
+            ("探针自测", "probe-gate.ps1 -Mode selftest", "results.json", "Remove-RegressionFixture"),
             ("清理工作树只走", "tools/remove-worktree.ps1", "失败即停", "test-remove-worktree.ps1"),
             ("发布目录", "Move-WorktreeToDeleteHolding", "test-maintenance.ps1", "test-release-maintenance.ps1"),
         ),

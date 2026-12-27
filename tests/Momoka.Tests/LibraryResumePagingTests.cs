@@ -64,6 +64,35 @@ internal static class LibraryResumePagingTests
 
     private static void Register(ShellFixture shell)
     {
+        Case("继续观看夹具释放后收回本轮图片目录", async () =>
+        {
+            string output;
+            using (var fixture = new Fixture(shell, 1))
+            {
+                await fixture.Load();
+                output = fixture.OutputDirectory;
+                Assert.True(Directory.Exists(Path.Combine(output, "images")));
+            }
+            Assert.False(Directory.Exists(output), "继续观看夹具未收回本轮目录");
+        });
+        TestHarness.Test("继续观看调度被打断时，外层仍收回未释放的目录", () =>
+        {
+            Fixture? fixture = null;
+            var expected = new InvalidOperationException("模拟回调中断");
+            try
+            {
+                var error = Assert.Catch<InvalidOperationException>(() => SingleThread.Run(() =>
+                {
+                    fixture = new Fixture(shell, 1);
+                    Assert.True(Directory.Exists(fixture.OutputDirectory));
+                    SynchronizationContext.Current!.Post(_ => throw expected, null);
+                    return new TaskCompletionSource().Task;
+                }));
+                Assert.True(ReferenceEquals(expected, error));
+                Assert.False(Directory.Exists(fixture!.OutputDirectory), fixture.OutputDirectory);
+            }
+            finally { fixture?.Dispose(); }
+        });
         Case("批量删除：页面释放后的成功回执仍保留删除事实", async () =>
         {
             using var fixture = new Fixture(shell, 25);
@@ -1098,6 +1127,8 @@ internal static class LibraryResumePagingTests
         private readonly Dictionary<string, EmbySessionScope> _sources = new(StringComparer.Ordinal);
         private readonly object _vm;
         private bool _viewDisposed;
+        private readonly FixtureDirectory _output;
+        internal string OutputDirectory => _output.FullName;
         public ResumeTransport Transport { get; } = new();
         public FakeSettings Settings { get; } = new();
         public object Vm => _vm;
@@ -1117,19 +1148,27 @@ internal static class LibraryResumePagingTests
             _shell = shell;
             var settings = Settings;
             settings.Settings.AggregateMode = secondSource;
-            var root = Path.Combine(shell.Root, "artifacts", "staged-repair", "batch02", "resume-fixtures", Guid.NewGuid().ToString("N"));
-            var paths = new AppPaths(Path.Combine(root, "no-settings|IO-forbidden"));
-            var device = new DeviceIdentity("fixture", "fixture", "fixture", "0");
-            _session = new EmbySession(settings.Settings, new SettingsStore(paths, new NoSecrets()),
-                new CredentialVault(new NoSecrets()), device, Transport);
-            AddSource("a", count, device, firstKind, firstVersion);
-            if (secondSource) AddSource("b", count, device, secondKind);
-            if (thirdSource) AddSource("c", count, device, MediaServerKind.FnNas);
-            SelectDefault("a");
-            _images = new EmbyImageStore(_session, Path.Combine(root, "images"));
-            beforeAttach?.Invoke(this);
-            _vm = shell.Create(_session, _images, settings, aggregate ? null : Source("a"), favorites, row);
-            Assert.Equal(0, Transport.Requests.Count, "Attach 不能登录、读取目录或保存配置");
+            _output = SingleThread.CreateDirectory(Path.Combine(shell.Root, "artifacts", "staged-repair", "batch02", "resume-fixtures"));
+            try
+            {
+                var paths = new AppPaths(Path.Combine(OutputDirectory, "no-settings|IO-forbidden"));
+                var device = new DeviceIdentity("fixture", "fixture", "fixture", "0");
+                _session = new EmbySession(settings.Settings, new SettingsStore(paths, new NoSecrets()),
+                    new CredentialVault(new NoSecrets()), device, Transport);
+                AddSource("a", count, device, firstKind, firstVersion);
+                if (secondSource) AddSource("b", count, device, secondKind);
+                if (thirdSource) AddSource("c", count, device, MediaServerKind.FnNas);
+                SelectDefault("a");
+                _images = new EmbyImageStore(_session, Path.Combine(OutputDirectory, "images"));
+                beforeAttach?.Invoke(this);
+                _vm = shell.Create(_session, _images, settings, aggregate ? null : Source("a"), favorites, row);
+                Assert.Equal(0, Transport.Requests.Count, "Attach 不能登录、读取目录或保存配置");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         private void AddSource(string host, int count, DeviceIdentity device, MediaServerKind kind = MediaServerKind.Emby,
@@ -1313,15 +1352,16 @@ internal static class LibraryResumePagingTests
 
         public void DisposeView()
         {
-            if (_viewDisposed) return;
+            if (_viewDisposed || _vm is null) return;
             _viewDisposed = true;
             ((IDisposable)_vm).Dispose();
         }
 
         public void Dispose()
         {
-            DisposeView();
-            _session.Dispose();
+            using (_output)
+            using (_session)
+                DisposeView();
         }
     }
 
@@ -1642,7 +1682,12 @@ internal static class LibraryResumePagingTests
     internal sealed class SingleThread : SynchronizationContext
     {
         private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _work = new();
+        private readonly FixtureDirectoryScope _directories = new();
         private volatile bool _closed;
+
+        internal static FixtureDirectory CreateDirectory(string parent) =>
+            Current is SingleThread pump ? pump._directories.Create(parent) : new(parent);
+
         public override void Post(SendOrPostCallback callback, object? state)
         {
             // 测试主体结束后，图片等 fire-and-forget 仍可能回来。夹具已经收摊，迟到回调不再入队；
@@ -1669,6 +1714,7 @@ internal static class LibraryResumePagingTests
         {
             var previous = Current;
             var pump = new SingleThread();
+            using var cleanup = pump._directories;
             SetSynchronizationContext(pump);
             try
             {

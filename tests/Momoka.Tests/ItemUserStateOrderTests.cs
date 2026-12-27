@@ -27,6 +27,21 @@ internal static partial class ItemUserStateOrderTests
         RegisterJellyfinMenuFlows();
         RegisterCardCopies();
         RegisterQueueMenu();
+        Test("条目状态夹具：同一用例的不同实例互相隔离，退出后整批清理", () =>
+        {
+            var roots = new List<string>();
+            ItemUserStateContext.Run(async () =>
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    await using var fixture = new ItemUserStateFixture();
+                    Assert.True(Directory.Exists(fixture.Root));
+                    roots.Add(fixture.Root);
+                }
+            });
+            Assert.Equal(2, roots.Distinct().Count());
+            foreach (var root in roots) Assert.False(Directory.Exists(root), root);
+        });
         foreach (var action in new[] { CardAction.Watched, CardAction.Favorite })
         {
             foreach (var reverse in new[] { true, false })
