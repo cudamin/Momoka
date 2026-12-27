@@ -645,6 +645,18 @@ internal static class Program
             Assert.Equal(HomeLayout.Libraries, f.Keys[0]);
             Assert.Equal(HomeLayout.NextUp, f.Keys[1]);
         });
+        Test("HomeOrder 重复进入只接收一次动画档位变化，离页不再更新", async () =>
+        {
+            using var f = new HomeOrderFixture();
+            await f.Open();
+            await f.Open();
+            var updates = f.Page.MotionUpdates;
+            Shell.Views.HomeMotion.Raise();
+            Assert.Equal(updates + 1, f.Page.MotionUpdates);
+            f.Page.ReleaseHosted();
+            Shell.Views.HomeMotion.Raise();
+            Assert.Equal(updates + 1, f.Page.MotionUpdates);
+        });
         Test("HomeOrder Release后直接Watch仍拒绝，共享活动期重入才同步最新可用性", async () =>
         {
             using var f = new HomeOrderFixture();

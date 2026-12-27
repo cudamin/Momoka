@@ -35,8 +35,8 @@ internal sealed partial class ShellNavigationProbe
         var applyPreference = typeof(SettingsPage)
             .GetMethod("ApplySettingsMotionPreference", BindingFlags.Instance | BindingFlags.NonPublic)!
             .CreateDelegate<Action>(page);
-        HomeMotion.PreferenceChanged -= applyPreference;
-        HomeMotion.PreferenceChanged += applyPreference;
+        HomeMotion.LevelChanged -= applyPreference;
+        HomeMotion.LevelChanged += applyPreference;
         applyPreference();
     }
 

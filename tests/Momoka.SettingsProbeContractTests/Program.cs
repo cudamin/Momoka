@@ -526,7 +526,7 @@ internal static class Program
             Assert.Equal(count, page.HostedReads);
             ShellNavigationProbe.BeginVisitForContract(page);
             ShellNavigationProbe.BeginVisitForContract(page);
-            var listeners = (Delegate?)typeof(HomeMotion).GetField("PreferenceChanged", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null);
+            var listeners = (Delegate?)typeof(HomeMotion).GetField("LevelChanged", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null);
             Assert.Equal(1, listeners!.GetInvocationList().Count(callback => ReferenceEquals(callback.Target, page)));
             page.SelectedCategory = "视频输出";
             Assert.Equal(count + 1, page.HostedReads);

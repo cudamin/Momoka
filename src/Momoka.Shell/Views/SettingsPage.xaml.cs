@@ -94,8 +94,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         Loaded += (_, _) =>
         {
             if (!_activity.IsCurrent(_activityToken)) return;
-            HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
-            HomeMotion.PreferenceChanged += ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged += ApplySettingsMotionPreference;
             ApplySettingsMotionPreference();
             ShellPrefs.DanmakuChanged -= ViewModel.OnDanmakuPreferencesChanged;
             ShellPrefs.DanmakuChanged += ViewModel.OnDanmakuPreferencesChanged;
@@ -105,7 +105,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         Unloaded += (_, _) =>
         {
             if (XamlRoot is not null) return;
-            HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
+            HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
             ShellPrefs.DanmakuChanged -= ViewModel.OnDanmakuPreferencesChanged;
             StopSettingsEntrance();
             DetachSettingsContentMotion();
@@ -509,8 +509,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         _request = request;
         ViewModel.UseHomeLibraryDirectory(request.ReadLibraryDirectory);
         // Hide 后 XAML 仍可保持 Loaded；重开不能只等另一次 Loaded 才恢复动效偏好通知。
-        HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
-        HomeMotion.PreferenceChanged += ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged += ApplySettingsMotionPreference;
         ApplySettingsMotionPreference();
 
         if (!built)
@@ -890,7 +890,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         ViewModel.Cancel();
         StopSourceMonitoring();
         StopSettingsSaveState();
-        HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
+        HomeMotion.LevelChanged -= ApplySettingsMotionPreference;
         StopMoviePilotMonitoring();
         StopSettingsEntrance();
         StopSettingsContentMotion();
