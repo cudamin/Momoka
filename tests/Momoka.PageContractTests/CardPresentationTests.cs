@@ -75,7 +75,9 @@ internal static class CardPresentationTests
             const string title = "播放 {0} · Winter Lights";
             var item = fixture.Scope.Bind(new EmbyItem
             {
-                Id = "hover-resume", Name = title, Type = EmbyItemType.Movie,
+                Id = "hover-resume",
+                Name = title,
+                Type = EmbyItemType.Movie,
                 RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
             });
             var card = new CardItem(item, fixture.Images, 170);

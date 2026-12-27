@@ -10,6 +10,39 @@ internal static class HoverMotionTests
 {
     internal static void Register()
     {
+        Test("预览分区同时检查面板和动态浏览控件，两个入口检查双语并恢复语言", () =>
+        {
+            var entry = Read("src/Momoka.Shell/ShellNavigationProbe.cs");
+            var selected = Block(entry, "if (selected.Contains(ShellProbeSections.PreviewLayout))");
+            foreach (var name in new[] { "PreviewAccessibility", "BrowseAccessibility" })
+            {
+                Assert.Contains(name + "Async, 180, ShellProbeSections.PreviewLayout)", selected);
+                var probe = Read($"src/Momoka.Shell/ShellNavigationProbe.{name}.cs");
+                Assert.Contains("UiLanguages.English", probe);
+                Assert.Contains("UiLanguages.Chinese", probe);
+                Assert.Contains(name == "PreviewAccessibility" ? "UiLanguage.Initialize(language);" : "UiLanguage.Initialize(savedLanguage);", probe);
+                Assert.Contains("ShellNavigationProbe." + name + ".cs", Read("src/Momoka.Shell/Probes.Exclude.props"));
+            }
+        });
+        Test("预览分区独立覆盖真实弹窗反向、短淡变与切档，组合请求由媒体库只执行一次", () =>
+        {
+            var entry = Block(Read("src/Momoka.Shell/ShellNavigationProbe.cs"), "if (selected.Contains(ShellProbeSections.PreviewLayout))");
+            RequireOrder(entry, "!selected.Contains(ShellProbeSections.Library)", "HoverPreviewAsync, 180, ShellProbeSections.PreviewLayout");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            var check = Block(probe, "Task HoverReducedFramesAsync(");
+            RequireOrder(check, "UiAnimationLevel.Reduced", "preview.PlayEnter()", "Get<Storyboard>(preview, \"_panelFade\")",
+                "SeekAlignedToLastTick", "SaveProbeScreenAsync", "preview.PlayExit(", "preview.PlayEnter()", "UiAnimationLevel.Full");
+            Assert.Contains("await HoverReducedFramesAsync(preview, readings)", Block(probe, "Task HoverPreviewAsync("));
+            Assert.Contains("fixture.Actions.Plays == 0", probe);
+        });
+        Test("悬停探针的影视、专辑与最终清理均恢复原动效档位和 GPU 开关", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            Assert.Contains("var originalMotion = HomeMotion.PreferenceLevel;", probe);
+            Assert.Contains("var originalGpu = HomeMotion.GpuPreferenceEnabled;", probe);
+            Assert.Equal(3, probe.Split("HomeMotion.ApplyPreference(originalMotion, originalGpu);", StringSplitOptions.None).Length - 1);
+            Assert.DoesNotContain("HomeMotion.PreferenceEnabled", probe);
+        });
         Test("叠轮播封面在真实换主后核对旧池释放前后的持有者", () =>
         {
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HomeLibraryReturn.cs");
@@ -556,17 +589,6 @@ internal static class HoverMotionTests
                 if (name == "PosterCard")
                     RequireOrder(source, "_preview!.PlayEnter();", "WatchPreviewScroll();", "private void ClosePreview(", "UnwatchPreviewScroll();");
             }
-
-            static void RequireOrder(string source, params string[] parts)
-            {
-                var start = 0;
-                foreach (var part in parts)
-                {
-                    var index = source.IndexOf(part, start, StringComparison.Ordinal);
-                    Assert.True(index >= start, part);
-                    start = index + part.Length;
-                }
-            }
         });
 
         Test("悬停预览：演职人员的人物卡不弹预览面板", () =>
@@ -910,6 +932,17 @@ internal static class HoverMotionTests
             Assert.DoesNotContain("Grid.Row=\"2\"", more);
             Assert.DoesNotContain("HorizontalAlignment=\"Stretch\"", more);
         });
+    }
+
+    private static void RequireOrder(string source, params string[] parts)
+    {
+        var start = 0;
+        foreach (var part in parts)
+        {
+            var index = source.IndexOf(part, start, StringComparison.Ordinal);
+            Assert.True(index >= start, part);
+            start = index + part.Length;
+        }
     }
 
     private static string Block(string source, string marker, int start = 0)

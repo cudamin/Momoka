@@ -70,7 +70,14 @@ internal sealed partial class ShellNavigationProbe
                 }
                 if (selected.Contains(ShellProbeSections.Journey))
                     await CaseAsync("性能：匿名主页、双库、详情和搜索可交互实帧", PerformanceJourneyAsync, 180, ShellProbeSections.Journey);
-                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey)) return;
+                if (selected.Contains(ShellProbeSections.PreviewLayout))
+                {
+                    await CaseAsync("影视与订阅预览名称、长标题与窄窗", PreviewAccessibilityAsync, 180, ShellProbeSections.PreviewLayout);
+                    await CaseAsync("侧栏、轮播、搜索、排序与轨道读屏名", BrowseAccessibilityAsync, 180, ShellProbeSections.PreviewLayout);
+                    if (!selected.Contains(ShellProbeSections.Library))
+                        await CaseAsync("悬停预览布局与关闭重开", HoverPreviewAsync, 180, ShellProbeSections.PreviewLayout);
+                }
+                if (selected.All(section => section is ShellProbeSections.Scroll or ShellProbeSections.Lifetime or ShellProbeSections.Journey or ShellProbeSections.PreviewLayout)) return;
             }
             if (_options.ProbeSections is { Count: 1 } cardOnly
                 && (cardOnly.Contains(ShellProbeSections.DetailCards) || cardOnly.Contains(ShellProbeSections.DetailLayout)))

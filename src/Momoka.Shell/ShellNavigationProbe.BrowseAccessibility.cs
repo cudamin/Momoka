@@ -1,0 +1,298 @@
+using Momoka.Configuration;
+using Momoka.Emby;
+using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    // 实际 UIA 名称和悬停提示独立于屏上文字。含占位符的服务器片名必须原样保留。
+    private async Task BrowseAccessibilityAsync()
+    {
+        const string title = "播放 {0} · Winter Lights";
+        var savedLanguage = UiText.Language;
+        var motion = HomeMotion.PreferenceLevel;
+        var gpu = HomeMotion.GpuPreferenceEnabled;
+        var topMost = _window!.TopMost;
+        var logs = new List<string>();
+        var failures = new List<string>();
+        var image = await FixtureImageAsync(480, 720);
+        var wide = await FixtureImageAsync(960, 540);
+        var language = savedLanguage;
+        try
+        {
+            if (!DualScreenProbe.IsSecondary) _window.TopMost = true;
+            if (_window.IsMaximized) _window.ToggleMaximize();
+            foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+            {
+                language = locale;
+                UiLanguage.Initialize(locale);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                await BrowseAsync(locale == UiLanguages.English);
+                await SidebarAsync(locale == UiLanguages.English);
+            }
+            Require(failures.Count == 0, $"浏览页有 {failures.Count} 处异常，详见 browse-accessibility.txt。{failures.FirstOrDefault()}");
+        }
+        finally
+        {
+            UiLanguage.Initialize(savedLanguage);
+            HomeMotion.ApplyPreference(motion, gpu);
+            if (!DualScreenProbe.IsSecondary) _window.TopMost = topMost;
+            ResizeInspect(1420, 980);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "browse-accessibility.txt"), logs.Concat(failures));
+        }
+
+        void Match(string key, string? value, string expected)
+        {
+            logs.Add($"{language} {key}={value}");
+            if (value != expected) failures.Add($"{language} {key} 期望 {expected}，实测 {value}");
+        }
+
+        void CheckButton(string key, Button button, string expected, bool toolTip = false)
+        {
+            var peer = new ButtonAutomationPeer(button);
+            Require(peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider, $"{key} 缺少按钮调用语义");
+            Match(key, peer.GetName(), expected);
+            if (toolTip) Match(key + "-tip", ToolTipService.GetToolTip(button)?.ToString(), expected);
+        }
+
+        async Task CaptureAsync(FrameworkElement root, string scene)
+        {
+            await LayoutAsync(root);
+            if (DualScreenProbe.IsSecondary)
+                await SaveSettledFrameAsync(root, $"browse-accessibility-{language}-{scene}-render.png");
+            else await SaveProbeScreenAsync($"browse-accessibility-{language}-{scene}-screen.png");
+        }
+
+        async Task BrowseAsync(bool english)
+        {
+            using var fixture = await CreateFixture().SelectDefaultAsync();
+            fixture.Settings.AggregateMode = false;
+            var items = HomeMovies("access-", 5, title);
+            items[1].RunTimeTicks = TimeSpan.FromMinutes(24).Ticks;
+            items[1].UserData = new() { PlaybackPositionTicks = TimeSpan.FromMinutes(6).Ticks };
+            fixture.Transport.Reply = WithImages(DetailImages(image, wide), (_, path) =>
+                path.EndsWith("/Items", StringComparison.Ordinal) ? Json(new { Items = items, TotalRecordCount = items.Length }) : null,
+                "浏览读屏验证拒绝写入");
+            await WithProbeFrameAsync(async frame =>
+            {
+                await LayoutAtClientSizeAsync(frame, 1000, 720);
+                var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
+                await UntilAsync(() => page.IsReady && !page.ViewModel.Busy);
+                var query = Get<AutoSuggestBox>(page, "SearchInput");
+                foreach (var width in new[] { 1000, 650 })
+                {
+                    await LayoutAtClientSizeAsync(page, width, 720);
+                    var submit = Descendants(query).OfType<Button>().Single(button => button.Name == "QueryButton");
+                    Require(submit.IsTabStop && AutomationProperties.GetAutomationId(submit) == "SearchSubmit"
+                        && submit.ActualWidth >= 63, "搜索按钮未启用键盘或点击区不足");
+                    CheckButton($"query-{width}", submit, english ? "Search" : "搜索", true);
+                    await CaptureAsync(page, $"search-{width}");
+                }
+            });
+            await WithProbeFrameAsync(async frame =>
+            {
+                await LayoutAtClientSizeAsync(frame, 1000, 720);
+                var page = NavigateLibrary(frame, fixture.LibraryRoot(title, "access-lib", "movies"));
+                await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+                page.ViewModel.ApplyDisplay(new LibraryDisplay
+                {
+                    View = LibraryView.Table,
+                    CardSize = page.ViewModel.CardSize,
+                    GroupIntoCollections = page.ViewModel.GroupIntoCollections,
+                    Fields = [LibraryField.Title, LibraryField.ProductionYear, LibraryField.Tags]
+                });
+                await UntilAsync(() => page.TableHeader.Children.Count == 3 && !page.ViewModel.Busy);
+                await LayoutAsync(page);
+                var sort = (Button)page.TableHeader.Children[0];
+                CheckButton("sort", sort, english ? "Sort by: Title" : "排序方式：标题", true);
+                Match("sort-label", ((TextBlock)((StackPanel)sort.Content).Children[0]).Text, english ? "Title" : "标题");
+                Match("year", ((TextBlock)((StackPanel)((Button)page.TableHeader.Children[1]).Content).Children[0]).Text,
+                    english ? "Year" : "年份");
+                Match("tags", ((TextBlock)page.TableHeader.Children[2]).Text, english ? "Tags" : "标签");
+                var before = (page.ViewModel.SortKey, page.ViewModel.SortDescending);
+                InvokeSubscriptionButton(sort);
+                await UntilAsync(() => page.ViewModel.SortKey == EmbySortBy.Name && !page.ViewModel.Busy
+                    && before != (page.ViewModel.SortKey, page.ViewModel.SortDescending));
+                await CaptureAsync(page, "table");
+            });
+
+            var slides = items.Select(item => new BannerSlide(fixture.Session.Capture().Bind(item), fixture.Images)).ToArray();
+            var banner = new HomeBanner();
+            _root.Children.Add(banner);
+            try
+            {
+                await LayoutAtClientSizeAsync(banner, 1280, 860);
+                banner.ApplyLayout(CarouselLayout.Store);
+                banner.ApplyDwell(HomeCarousel.MaxDwellSeconds);
+                banner.Apply(slides);
+                await UntilAsync(() => slides[0].Picture is not null && slides[1].Picture is not null, 300);
+                await LayoutAsync(banner);
+                var dots = Get<List<Button>>(banner, "_dots");
+                Require(dots.Count == slides.Length, "轮播圆点与实际张数不同");
+                for (var i = 0; i < 2; i++)
+                {
+                    if (i > 0)
+                    {
+                        InvokeSubscriptionButton(dots[i]);
+                        await UntilAsync(() => ReferenceEquals(banner.Current, slides[i]));
+                        await LayoutAsync(banner);
+                    }
+                    var position = english ? $"Slide {i + 1} of 5" : $"第 {i + 1} 张，共 5 张";
+                    var label = i == 0 ? english ? "Play" : "播放" : english ? "Resume 6:00" : "继续播放 6:00";
+                    CheckButton($"dot-{i}", dots[i], position);
+                    Match($"banner-{i}", AutomationProperties.GetName(Get<Grid>(banner, "Root")), english
+                        ? $"Home carousel, {position}, {slides[i].Title}" : $"主页轮播，{position}，{slides[i].Title}");
+                    Match($"play-label-{i}", Get<TextBlock>(banner, "PlayText").Text, label);
+                    CheckButton($"play-{i}", Get<Button>(banner, "PlayButton"), $"{label} {slides[i].Title}");
+                    var rail = Get<Button>(banner, "RailBigCard");
+                    var nextTitle = Get<TextBlock>(banner, "RailBigTitle").Text;
+                    Require(rail.ActualWidth > 0 && !string.IsNullOrEmpty(nextTitle), "商店版轮播未显示推荐卡");
+                    CheckButton($"rail-{i}", rail, english ? $"Open {nextTitle}" : $"打开 {nextTitle}");
+                    await CaptureAsync(banner, $"banner-{i}");
+                }
+            }
+            finally
+            {
+                banner.Apply([]);
+                _root.Children.Remove(banner);
+            }
+
+            var episode = Episode("a");
+            episode.Name = title;
+            episode.Overview = "A quiet evening.";
+            episode.ImageTags["Primary"] = "fixture";
+            episode.BackdropImageTags.Add("fixture");
+            episode.MediaSources = StoreDetailSources(StoreDetailStreams("English", "日本語"));
+            fixture.Transport.Reply = DetailReplies([episode], DetailImages(image, wide), episode,
+                getOnlyMessage: "详情读屏验证拒绝写入");
+            await WithProbeFrameAsync(async frame =>
+            {
+                await LayoutAtClientSizeAsync(frame, 1240, 900);
+                Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode)), "详情导航失败");
+                var page = (DetailPage)frame.Content;
+                page.AttachWindow(_window!);
+                await UntilAsync(() => page.IsReady);
+                foreach (var width in new[] { 1240, 760 })
+                {
+                    await LayoutAtClientSizeAsync(page, width, 900);
+                    var compact = width == 760;
+                    await UntilAsync(() => page.ViewModel.IsCompact == compact);
+                    var play = Get<Button>(page, "ColumnPlayButton");
+                    var playLabel = english ? "Play" : "播放";
+                    Require(play.ActualWidth > 0 && play.IsEnabled && play.Visibility == Visibility.Visible, $"{width} 详情播放键未显示");
+                    CheckButton($"{width}-detail-play", play, playLabel, true);
+                    Match($"{width}-detail-play-label", ((StackPanel)play.Content).Children.OfType<TextBlock>().Single().Text, playLabel);
+                    Match($"{width}-episode-heading", Get<ShelfHead>(page, "EpisodeHead").Title,
+                        english ? "More from: 第 a 季" : "更多来自：第 a 季");
+                    Match($"{width}-subtitles-off", page.ViewModel.SubtitleTracks[1].Text, english ? "No subtitles" : "不使用字幕");
+                    foreach (var (name, expected) in new[]
+                    {
+                        ("SourcePicker", english ? "Media source" : "媒体源"),
+                        ("AudioPicker", english ? "Audio" : "音频"),
+                        ("SubtitlePicker", english ? "Subtitles" : "字幕")
+                    })
+                    {
+                        var picker = Get<EgPicker>(page, compact ? name : "Column" + name);
+                        Require(picker.ActualWidth > 0 && picker.Visibility == Visibility.Visible, $"{width} {name} 未显示");
+                        if (name is "AudioPicker" or "SubtitlePicker")
+                        {
+                            var selected = picker.SelectedItem as TrackRow
+                                ?? throw new InvalidOperationException($"{width} {name} 缺少当前轨道");
+                            var sourceName = name == "AudioPicker" ? "English" : "简体中文";
+                            Match($"{width}-{name}-auto", selected.Text, (english ? "Auto · " : "自动 · ") + sourceName);
+                            Match($"{width}-{name}-short", selected.ShortText, sourceName);
+                        }
+                        var peer = new ComboBoxAutomationPeer(picker);
+                        Match($"{width}-{name}", peer.GetName()?.TrimEnd(':', '：'), expected);
+                        Require(peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider,
+                            $"{name} 缺少原生展开语义");
+                    }
+                    await CaptureAsync(page, $"detail-{width}");
+                }
+            });
+            Require(fixture.Actions.Plays == 0, "浏览读屏验证意外起播");
+        }
+
+        async Task SidebarAsync(bool english)
+        {
+            using var fixture = CreateFixture(new SubscriptionProbeServer { Poster = image });
+            fixture.Settings.Ui.SidebarExpanded = false;
+            var movies = Enumerable.Range(0, 3).Select(i => ProbeMovie("rail-access-" + i, $"{title} {i}", "poster")).ToArray();
+            var libraries = new[] { ProbeLibrary("rail-access-lib", "搜索 {0}") };
+            fixture.Transport.Reply = WithImages(_ => image, (_, path) =>
+            {
+                if (path.EndsWith("/Views", StringComparison.Ordinal)) return Json(new { Items = libraries, TotalRecordCount = 1 });
+                if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Json(movies);
+                if (path.EndsWith("/Items", StringComparison.Ordinal) || path.EndsWith("/Items/Resume", StringComparison.Ordinal))
+                    return Json(new { Items = movies, TotalRecordCount = movies.Length });
+                return null;
+            }, "侧栏读屏验证拒绝写入");
+            await fixture.SelectAsync();
+            await ConnectMoviePilotAsync(fixture);
+            var shell = new ShellPage();
+            shell.Attach(fixture.Services);
+            Field(shell, "_window", _window);
+            _root.Children.Add(shell);
+            try
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                await (Task)Call(shell, "EnterShellAsync")!;
+                await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == 1);
+                await LayoutAtClientSizeAsync(shell, 760, 720);
+                var nav = Get<NavigationView>(shell, "Sidebar");
+                var library = nav.MenuItems.OfType<NavigationViewItem>().Single(item =>
+                    item.Tag as string == HomeLayout.LibraryKey(shell.LibraryViews.Single()));
+                var subscription = Get<NavigationViewItem>(shell, "SidebarMoviePilotMovies");
+                var panel = Get<Border>(shell, "LibraryPreviewPanel");
+                var cells = Get<Grid>(shell, "LibraryPreviewCovers");
+                foreach (var anchor in new[] { library, subscription })
+                {
+                    Require(anchor.Visibility == Visibility.Visible && !nav.IsPaneOpen, "侧栏预览入口不可见");
+                    await (Task)Call(shell, "ShowLibraryPreviewAsync", anchor, (string)anchor.Tag!)!;
+                    await UntilAsync(() => panel.Visibility == Visibility.Visible && cells.Children.Count == 3);
+                    await LayoutAsync(panel);
+                    var sub = anchor == subscription;
+                    var key = sub ? "subscription" : "library";
+                    Match($"panel-{key}", AutomationProperties.GetName(panel),
+                        english ? $"Library preview: {anchor.Content}" : $"媒体库预览：{anchor.Content}");
+                    var buttons = Descendants(cells).OfType<Button>().ToArray();
+                    Require(buttons.Length == (sub ? 3 : 6), "侧栏详情或播放入口数量异常");
+                    foreach (var button in buttons)
+                    {
+                        var id = AutomationProperties.GetAutomationId(button);
+                        if (button.Tag is MoviePilotSubscription entry)
+                            CheckButton(id, button, english ? $"Open subscription: {entry.Title}" : $"打开订阅：{entry.Title}");
+                        else
+                        {
+                            var item = (EmbyItem)button.Tag!;
+                            if (id.StartsWith("SidebarLibraryPreviewPlay_", StringComparison.Ordinal))
+                                CheckButton(id, button, english ? $"Play: {item.Name}" : $"播放：{item.Name}", true);
+                            else CheckButton(id, button, english ? $"View details for {item.Name}" : $"查看{item.Name}详情");
+                        }
+                    }
+                    await UntilAsync(() => Descendants(cells).OfType<Image>().Any(picture => picture.Source is not null));
+                    await CaptureAsync(shell, $"sidebar-{key}");
+                    Call(shell, "HideLibraryPreview");
+                    await UntilAsync(() => panel.Visibility == Visibility.Collapsed);
+                }
+                Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(r => r.StartsWith("GET ", StringComparison.Ordinal)),
+                    "侧栏验证意外触发播放或写入");
+            }
+            finally
+            {
+                Call(shell, "HideLibraryPreview");
+                Call(shell, "StopMoviePilotMonitoring");
+                Call(shell, "ReleaseContent");
+                shell.SignInRoot.Detach();
+                Field(shell, "_window", null);
+                _root.Children.Remove(shell);
+                _window!.PlaybackTitleBar = false;
+                _window.SetTitleBarHoles();
+            }
+        }
+    }
+}
