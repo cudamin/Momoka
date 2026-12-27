@@ -155,6 +155,20 @@ internal sealed partial class ShellNavigationProbe
             await cancelled;
             Require(server.Downloads.Count == 0 && row.State == MoviePilotDownloadState.Idle, "取消下载仍提交或锁住行");
 
+            // 点站点详情后重新打开来源列表，主动选择同一行应能正常确认和取消。
+            var cancelDialog = list.OpenMoreSources(first)
+                ?? throw new InvalidOperationException("取消整卡下载后无法重新打开其他来源");
+            await LayoutAsync(cancelDialog);
+            Require(cancelDialog.ChooseSource(source), "站点详情拦住了下一次独立选择来源");
+            dialog = await DownloadDialogAsync();
+            var cancelledSource = source.DownloadCommand.ExecutionTask!;
+            await SaveProbeScreenAsync("mp-source-confirm-screen.png", PopupContaining(dialog));
+            InvokeDialog(dialog, "CloseButton");
+            await cancelledSource;
+            Require(server.Downloads.Count == 0 && source.State == MoviePilotDownloadState.Idle
+                && source.DownloadCommand.CanExecute(null) && launcher.Urls.Count == 2,
+                "取消来源下载仍提交、重复打开站点或未恢复可下载状态");
+
             var submitDialog = list.OpenMoreSources(first);
             Require(submitDialog is not null, "折叠栏没有打开其他来源");
             await LayoutAsync(submitDialog!);
