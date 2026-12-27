@@ -43,6 +43,7 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardRefresh.cs" Link="Production\CardRefresh.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardCollection.cs" Link="Production\CardCollection.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Presentation\BannerSlide.cs" Link="Production\BannerSlide.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Presentation\DetailLabels.cs" Link="Production\DetailLabels.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\BannerBackdropCache.cs" Link="Production\BannerBackdropCache.cs" />
     <Compile Include="..\Momoka.Tests\CardImageResizeTests*.cs" Link="%(Filename)%(Extension)" />

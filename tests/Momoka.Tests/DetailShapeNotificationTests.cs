@@ -712,6 +712,47 @@ internal static partial class DetailActionReadinessTests
                 }
             });
 
+        foreach (var shape in new[] { Shape.Movie, Shape.Episode })
+            Test($"详情 {shape} 缺少媒体源时音频显示未知，重读后恢复轨道名和选择状态", () =>
+            {
+                using var f = new Fixture(assembly, root, shape);
+                var source = f.Seed.MediaSources.Single();
+                source.MediaStreams = [new() { Type = "Audio", Index = 1, DisplayTitle = "国语 AAC", IsDefault = true }];
+                f.Seed.MediaSources.Clear();
+                Await(f.Load());
+                Assert.NotNull(f.Get("PlayTarget"));
+                Assert.Null(f.Get("SelectedAudio"));
+                Assert.Equal(0, ((System.Collections.IList)f.Get("AudioTracks")!).Count);
+                Assert.Equal("未知", f.Get("AudioText"));
+                Assert.Equal("Visible", f.Get("AudioTextVisibility")!.ToString());
+                Assert.Equal("Collapsed", f.Get("AudioPickerVisibility")!.ToString());
+                Assert.Equal("Collapsed", f.Get("CompactAudioPickerVisibility")!.ToString());
+                Assert.Equal("Visible", f.Get("CompactAudioTextVisibility")!.ToString());
+                var language = assembly.GetType("Momoka.Shell.Localization.UiText", true)!.GetProperty("Language")!;
+                var saved = language.GetValue(null);
+                try
+                {
+                    language.SetValue(null, Momoka.Configuration.UiLanguages.English);
+                    Assert.Equal("Unknown", f.Get("AudioText"));
+                }
+                finally { language.SetValue(null, saved); }
+
+                var labels = Watch(f, "AudioText");
+                var availability = Watch(f, "CompactAudioPickerVisibility");
+                f.Seed.MediaSources.Add(source);
+                Await(f.Load());
+                Assert.True(labels.Count > 0 && availability.Count > 0, "媒体源恢复没有通知音频行");
+                Assert.Equal("Visible", f.Get("CompactAudioPickerVisibility")!.ToString());
+                Assert.Equal("Collapsed", f.Get("CompactAudioTextVisibility")!.ToString());
+                Assert.Equal(((TrackRow)f.Get("SelectedAudio")!).ShortText, f.Get("AudioText"));
+                Assert.Contains("国语 AAC", (string)f.Get("AudioText")!);
+                f.Seed.MediaSources.Clear();
+                Await(f.Load());
+                Assert.Null(f.Get("SelectedAudio"));
+                Assert.Equal("未知", f.Get("AudioText"));
+                Assert.Equal("Collapsed", f.Get("CompactAudioPickerVisibility")!.ToString());
+            });
+
         Test("人物详情不因固定音频栏显示文件选择入口", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);

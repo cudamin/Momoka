@@ -2,6 +2,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
+using Momoka.Shell.Presentation;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -323,8 +324,8 @@ public sealed partial class DetailViewModel : PageViewModel
         if (source is not null && Attached)
         {
             var playback = Settings.Playback;
-            foreach (var row in ItemDetail.AudioRows(playback, source)) AudioTracks.Add(row);
-            foreach (var row in ItemDetail.SubtitleRows(playback, source)) SubtitleTracks.Add(row);
+            foreach (var row in ItemDetail.AudioRows(playback, source)) AudioTracks.Add(DetailLabels.Track(row));
+            foreach (var row in ItemDetail.SubtitleRows(playback, source)) SubtitleTracks.Add(DetailLabels.Track(row));
         }
 
         // Assigned rather than left to the picker's own reset. A picker that has never been realised —
@@ -621,7 +622,7 @@ public sealed partial class DetailViewModel : PageViewModel
         var heading = page.Type is EmbyItemType.Series or EmbyItemType.Episode
             ? SelectedSeason?.Name ?? scope.SeasonName
             : scope.SeasonName;
-        shelf.Title = ItemDetail.EpisodeHeading(heading);
+        shelf.Title = DetailLabels.EpisodeHeading(heading);
         if (!Current()) return;
 
         // Assigned after the cards, so the strip has something to measure itself against; it keeps the
@@ -683,7 +684,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
         var name = anchor?.Name
             ?? (_detail is null ? null : ItemDetail.EpisodeScope(_detail, null).SeasonName);
-        shelf.Title = ItemDetail.EpisodeHeading(name);
+        shelf.Title = DetailLabels.EpisodeHeading(name);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
@@ -9,6 +10,32 @@ internal static class CardPresentationTests
 {
     internal static void Register()
     {
+        Test("表格表头与排序提示按语言翻译，排序参数保留服务端字段", () =>
+        {
+            var saved = UiText.Language;
+            try
+            {
+                var fields = LibraryDisplayCatalog.CanonicalOrder;
+                var keys = fields.Select(LibrarySortCatalog.ColumnSortBy).ToArray();
+                foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = locale;
+                    var english = locale == UiLanguages.English;
+                    foreach (var field in fields)
+                    {
+                        var source = LibraryDisplayCatalog.LabelOf(field);
+                        var label = UiText.Translate(source);
+                        Assert.True(label.Length > 0 && (english ? label.All(char.IsAscii) : label == source), source);
+                        if (LibrarySortCatalog.ColumnSortBy(field) is not null)
+                            Assert.Equal((english ? "Sort by: " : "排序方式：") + label, UiText.Format("排序方式：{0}", label));
+                    }
+                    Assert.True(keys.SequenceEqual(fields.Select(LibrarySortCatalog.ColumnSortBy)));
+                    Assert.Equal(english ? "Audio codec" : "音频编解码器",
+                        UiText.Translate(LibraryDisplayCatalog.LabelOf(LibraryField.AudioCodec)));
+                }
+            }
+            finally { UiText.Language = saved; }
+        });
         Test("原生搜索结果名称：外层导航按钮和两种卡墙容器绑定当前卡片标题", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -41,6 +68,42 @@ internal static class CardPresentationTests
             Assert.True(changed.Contains(nameof(CardItem.Title)));
             navigational.AbandonPoster();
             card.AbandonPoster();
+        }));
+        Test("封面播放动作随界面语言和续播位置刷新，片名与原始时间不被翻译", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            const string title = "播放 {0} · Winter Lights";
+            var item = fixture.Scope.Bind(new EmbyItem
+            {
+                Id = "hover-resume", Name = title, Type = EmbyItemType.Movie,
+                RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+            });
+            var card = new CardItem(item, fixture.Images, 170);
+            var original = UiText.Language;
+            var updates = 0;
+            card.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(CardItem.PlayActionTip)) updates++; };
+            try
+            {
+                foreach (var language in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = language;
+                    var english = language == UiLanguages.English;
+                    Assert.Equal(english ? "Play now" : "立即播放", card.PlayActionTip);
+                    item.UserData = new() { PlaybackPositionTicks = TimeSpan.FromMinutes(6).Ticks };
+                    card.RefreshUserData();
+                    Assert.Equal(english ? "Resume (6:00)" : "继续播放（6:00）", card.PlayActionTip);
+                    Assert.Equal(title, card.Title);
+                    item.UserData = new();
+                    card.RefreshUserData();
+                    Assert.Equal(english ? "Play now" : "立即播放", card.PlayActionTip);
+                }
+                Assert.Equal(4, updates);
+            }
+            finally
+            {
+                UiText.Language = original;
+                card.AbandonPoster();
+            }
         }));
         Test("媒体多选：选择时收起单项动作，退出恢复并通知", () => CardImageContext.Run(async () =>
         {

@@ -427,7 +427,7 @@ public sealed partial class DetailViewModel : PageViewModel
                     await ApplyPlayTargetAsync(next, token).ConfigureAwait(true);
             }
             if (IsCurrent(token) && _detail is { } detail && EpisodeShelf is { } episodes)
-                episodes.Title = ItemDetail.EpisodeHeading(ItemDetail.EpisodeScope(detail, _loadedSeason).SeasonName);
+                episodes.Title = DetailLabels.EpisodeHeading(ItemDetail.EpisodeScope(detail, _loadedSeason).SeasonName);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)

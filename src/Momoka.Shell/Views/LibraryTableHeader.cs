@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -27,7 +28,7 @@ internal static class LibraryTableHeader
         foreach (var field in fields)
         {
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LibraryTableColumns.WidthOf(field)) });
-            var label = LibraryDisplayCatalog.LabelOf(field);
+            var label = UiText.Translate(LibraryDisplayCatalog.LabelOf(field));
             FrameworkElement cell = LibrarySortCatalog.ColumnSortBy(field) is { } sortBy
                 ? SortButton(field, label, sortBy, viewModel, textStyle)
                 : new TextBlock { Text = label, Style = textStyle, VerticalAlignment = VerticalAlignment.Center };
@@ -68,8 +69,9 @@ internal static class LibraryTableHeader
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        AutomationProperties.SetName(button, $"排序方式：{label}");
-        ToolTipService.SetToolTip(button, $"排序方式：{label}");
+        var tip = UiText.Format("排序方式：{0}", label);
+        AutomationProperties.SetName(button, tip);
+        ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) => Sort(field, label, sortBy, viewModel);
         return button;
     }

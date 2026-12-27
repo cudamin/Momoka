@@ -1,4 +1,7 @@
 using System.Xml.Linq;
+using Momoka.Configuration;
+using Momoka.Emby;
+using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -13,6 +16,106 @@ internal static class HomeCarouselLayoutTests
 
     internal static void Register()
     {
+        Test("详情播放和季标题、自动轨道仅翻译应用文案，同名服务器数据与选择语义不变", () =>
+        {
+            var source = new MediaSource
+            {
+                Id = "labels", Container = "mkv",
+                MediaStreams =
+                [
+                    new() { Index = 0, Type = "Video" },
+                    new() { Index = 1, Type = "Audio", DisplayTitle = "播放 {0}", IsDefault = true },
+                    new() { Index = 2, Type = "Subtitle", DisplayTitle = "默认字幕", IsDefault = true, Language = "chi", Title = "曲名 {0}" },
+                    new() { Index = 3, Type = "Audio", DisplayTitle = "更多单集（外挂）", IsExternal = true }
+                ]
+            };
+            var settings = new PlaybackSettings { SubtitleLanguages = [] };
+            var audio = ItemDetail.AudioRows(settings, source);
+            var subtitles = ItemDetail.SubtitleRows(settings, source);
+            var saved = UiText.Language;
+            try
+            {
+                foreach (var language in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = language;
+                    var english = language == UiLanguages.English;
+                    Assert.Equal(english ? "Play" : "播放", DetailLabels.Play(null));
+                    Assert.Equal(english ? "More episodes" : "更多单集", DetailLabels.EpisodeHeading(null));
+                    Assert.Equal(english ? "More from: 播放 {0}" : "更多来自：播放 {0}", DetailLabels.EpisodeHeading("播放 {0}"));
+                    var autoAudio = DetailLabels.Track(audio[0]);
+                    Assert.Equal(english ? "Auto · 播放 {0}" : "自动 · 播放 {0}", autoAudio.Text);
+                    Assert.Equal("播放 {0}", autoAudio.ShortText);
+                    var autoSubtitle = DetailLabels.Track(subtitles[0]);
+                    Assert.Equal(english ? "Auto · 默认字幕" : "自动 · 默认字幕", autoSubtitle.Text);
+                    Assert.Equal("默认字幕", autoSubtitle.ShortText);
+                    Assert.True(autoSubtitle.Stream is null && !autoSubtitle.Disable);
+                    Assert.True(ReferenceEquals(audio[1], DetailLabels.Track(audio[1])));
+                    var external = DetailLabels.Track(audio[2]);
+                    Assert.True(!external.IsAvailable && ReferenceEquals(audio[2].Stream, external.Stream));
+                    Assert.Equal(english ? "更多单集（外挂） · External track unavailable" : "更多单集（外挂）（外挂） · 无法加载此外挂轨道", external.Text);
+                    Assert.Equal(external.Text, external.ShortText);
+                    Assert.True(ReferenceEquals(subtitles[2], DetailLabels.Track(subtitles[2])));
+                    Assert.Equal("曲名 {0}", DetailLabels.Track(subtitles[2]).Title);
+                    var disabled = DetailLabels.Track(subtitles[1]);
+                    Assert.Equal(english ? "No subtitles" : "不使用字幕", disabled.Text);
+                    Assert.Equal(disabled.Text, disabled.ShortText);
+                    Assert.True(disabled.Stream is null && disabled.Disable);
+                    var empty = new MediaSource { Id = "empty" };
+                    var automatic = DetailLabels.Track(ItemDetail.SubtitleRows(settings, empty)[0]);
+                    Assert.Equal(english ? "Auto · Default subtitles" : "自动 · 默认字幕", automatic.Text);
+                    Assert.Equal(automatic.Text, automatic.ShortText);
+                    Assert.Equal(english ? "Auto (let mpv decide)" : "自动（由 mpv 决定）",
+                        DetailLabels.Track(ItemDetail.AudioRows(settings, empty)[0]).Text);
+                    var any = new PlaybackSettings { SubtitleLanguages = [TrackLanguagePriority.Any] };
+                    Assert.Equal(english ? "Auto · Any language" : "自动 · 任意语言",
+                        DetailLabels.Track(ItemDetail.SubtitleRows(any, empty)[0]).Text);
+                    var preferred = new PlaybackSettings { SubtitleLanguages = ["简体中文"] };
+                    Assert.Equal(english ? "Auto · Simplified Chinese" : "自动 · 简体中文",
+                        DetailLabels.Track(ItemDetail.SubtitleRows(preferred, empty)[0]).Text);
+                    var off = new PlaybackSettings { SubtitleMode = SubtitleMode.Off };
+                    var hidden = DetailLabels.Track(ItemDetail.SubtitleRows(off, source)[0]);
+                    Assert.Equal(english ? "Auto (subtitles off)" : "自动（不显示字幕）", hidden.Text);
+                    Assert.True(hidden.Stream is null && !hidden.Disable);
+                }
+            }
+            finally { UiText.Language = saved; }
+        });
+        Test("轮播播放、续播、剧集与推荐卡只翻译应用标签，保留服务器原名", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            const string title = "搜索 {0} · 雪山";
+            var film = new EmbyItem
+            {
+                Id = "a11y-home", Name = title, Type = EmbyItemType.Movie, RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+            };
+            var slide = new BannerSlide(fixture.Scope.Bind(film), fixture.Images);
+            var episode = new BannerSlide(fixture.Scope.Bind(new EmbyItem
+            {
+                Id = "a11y-episode", Name = title, Type = EmbyItemType.Episode, ParentIndexNumber = 1, IndexNumber = 2
+            }), fixture.Images);
+            var saved = UiText.Language;
+            try
+            {
+                foreach (var locale in new[] { UiLanguages.Chinese, UiLanguages.English })
+                {
+                    UiText.Language = locale;
+                    var english = locale == UiLanguages.English;
+                    Assert.Equal(title, slide.Title);
+                    Assert.Equal(english ? "Open " + title : "打开 " + title, slide.OpenTip);
+                    Assert.Equal(english ? "Play" : "播放", slide.PlayText);
+                    Assert.Equal(english ? "Play S01E02" : "播放 S01E02", episode.PlayText);
+                    film.UserData = new() { PlaybackPositionTicks = TimeSpan.FromMinutes(6).Ticks };
+                    Assert.Equal(english ? "Resume 6:00" : "继续播放 6:00", slide.PlayText);
+                    film.UserData = new();
+                }
+            }
+            finally
+            {
+                UiText.Language = saved;
+                slide.Release();
+                episode.Release();
+            }
+        }));
         Test("轮播商店版式：Stage 分主卡、圆点与下排三行，圆点和推荐在主卡裁剪外", () =>
         {
             var banner = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "HomeBanner.xaml"));
