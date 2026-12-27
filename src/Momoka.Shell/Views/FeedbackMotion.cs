@@ -9,6 +9,9 @@ internal sealed class FeedbackMotion
     private readonly FrameworkElement _owner;
     private readonly MotionPreferenceWatch _preferences;
     private bool _reduced;
+    private int _generation;
+    private RoutedEventHandler? _unloaded;
+    private EventHandler<object>? _completed;
     private Action? _landed;
     internal bool DisabledAtLanding { get; private set; }
     internal Storyboard? Current { get; private set; }
@@ -50,10 +53,19 @@ internal sealed class FeedbackMotion
         }
         Current = board;
         _landed = landed;
-        _owner.Unloaded += OnUnloaded;
-        board.Completed += OnCompleted;
+        // 离树的先行处理器可能同步重挂，甚至复用同一个故事板。旧通知只收它所属的那一次。
+        var generation = _generation;
+        void FinishCurrent(object? sender, object args)
+        {
+            if (generation == _generation) Finish();
+        }
+        _unloaded = FinishCurrent;
+        _completed = FinishCurrent;
+        _owner.Unloaded += _unloaded;
+        board.Completed += _completed;
         try { board.Begin(); }
-        catch (Exception) { Finish(); } // 窗口正在关闭时仍须释放等待离场的调用者。
+        // 只处理当前时钟启动失败。同步收尾已换代时，业务回调的异常应传给调用者。
+        catch (Exception) when (generation == _generation) { Finish(); }
     }
 
     internal void Stop()
@@ -61,9 +73,12 @@ internal sealed class FeedbackMotion
         if (Current is not { } board) return;
         Current = null;
         _landed = null;
-        _owner.Unloaded -= OnUnloaded;
+        _generation++;
+        _owner.Unloaded -= _unloaded;
+        _unloaded = null;
         _preferences.Stop();
-        board.Completed -= OnCompleted;
+        board.Completed -= _completed;
+        _completed = null;
         board.StopForCleanup(nameof(FeedbackMotion));
     }
 
@@ -84,16 +99,9 @@ internal sealed class FeedbackMotion
         finally { DisabledAtLanding = previous; }
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
-
     private void ApplyPreference()
     {
         var disabled = !_preferences.AnimationsEnabled;
         if (disabled || _reduced != HomeMotion.IsReduced) Finish(disabled);
-    }
-
-    private void OnCompleted(object? sender, object args)
-    {
-        if (ReferenceEquals(Current, sender)) Finish();
     }
 }

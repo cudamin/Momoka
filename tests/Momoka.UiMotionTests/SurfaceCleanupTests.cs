@@ -116,6 +116,76 @@ internal static class SurfaceCleanupTests
             }
         });
 
+        Test("控件反馈重用同一故事板时，旧完成通知不能提前收尾，换档只收新一轮", () =>
+        {
+            Reset();
+            var host = new FrameworkElement();
+            var motion = new FeedbackMotion(host);
+            var board = new Storyboard();
+            board.AddDouble(host, "Opacity", 1, .5, 90);
+            var landed = 0;
+            try
+            {
+                motion.Play(board, () => landed += 10);
+                var stale = board.CapturePostedCompletion();
+                motion.Play(board, () => landed++);
+                stale();
+                Storyboard.Advance(30);
+                Assert.True(host.Opacity is > .5 and < 1);
+                Assert.Equal(0, landed);
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, false);
+                stale();
+                Assert.Equal(1, landed);
+                Assert.Equal(0, board.CompletionSubscriptionCount);
+                Assert.Equal(0, host.UnloadedSubscriptionCount);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(0, Storyboard.Count);
+            }
+            finally
+            {
+                motion.Stop();
+                Reset();
+            }
+        });
+
+        Test("控件反馈同步完成后重开，业务回调错误可见且新一轮仍能正常完成", () =>
+        {
+            Reset();
+            var host = new FrameworkElement();
+            var motion = new FeedbackMotion(host);
+            var first = new Storyboard();
+            first.AddDouble(host, "Opacity", 1, .5, 0);
+            var next = new Storyboard();
+            next.AddDouble(host, "Opacity", .5, 1, 90);
+            var error = new InvalidOperationException("fixture");
+            var landed = 0;
+            void Reopen()
+            {
+                motion.Play(next, () => landed++);
+                throw error;
+            }
+            try
+            {
+                var caught = Assert.Catch<InvalidOperationException>(() => motion.Play(first, Reopen));
+                Assert.True(ReferenceEquals(error, caught));
+                Assert.True(ReferenceEquals(next, motion.Current));
+                Assert.Equal(0, first.CompletionSubscriptionCount);
+                Storyboard.Advance(30);
+                Assert.True(host.Opacity is > .5 and < 1);
+                Assert.Equal(0, landed);
+                Storyboard.Advance(90);
+                Assert.Equal(1, landed);
+                Assert.Equal(0, host.UnloadedSubscriptionCount);
+                Assert.Equal(0, UISettings.Created.Sum(s => s.SubscriptionCount));
+                Assert.Equal(0, Storyboard.Count);
+            }
+            finally
+            {
+                motion.Stop();
+                Reset();
+            }
+        });
+
         Test("浮层收尾保留非宿主错误", () =>
         {
             Reset();
