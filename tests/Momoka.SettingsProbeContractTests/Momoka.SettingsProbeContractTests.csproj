@@ -23,6 +23,10 @@
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\ISessionScopedPage.cs" Link="Production\ISessionScopedPage.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsPage.Motion.cs" Link="Production\SettingsPage.Motion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsMotion.cs" Link="Production\SettingsRowsMotion.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsMotionSubscription.cs" Link="Production\SettingsMotionSubscription.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsLayout.cs" Link="Production\SettingsRowsLayout.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\SettingsRowsFades.cs" Link="Production\SettingsRowsFades.cs" />
+    <Compile Include="..\Momoka.SettingsRowsMotionTests\CompositionBoundary.cs" Link="Support\CompositionBoundary.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\HomeMotion.cs" Link="Production\HomeMotion.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
   </ItemGroup>
@@ -94,10 +98,10 @@
             "\n    }\n    internal static async Task CheckRapidToggle(SettingsPage page, ItemsControl rows, ToggleSwitch lossless, MpvSettings mpv)\n    {\n" +
             "        bool HasRow(string label) => Descendants(page).OfType<TextBlock>().Any(text => text.Text == label);\n" +
             "        static void Toggle(ToggleSwitch control) => ((IToggleProvider)new ToggleSwitchAutomationPeer(control).GetPattern(PatternInterface.Toggle)).Toggle();\n" +
-            between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(true);") +
+            between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(beforeBurst, beforeBurstGpu);") +
             "\n    }\n}\n}\nnamespace Momoka.Tests\n{\n" +
             between(support, "internal sealed class FixtureContext", "\n}") + "\n}\n}\n";
-        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs", "MotionPreferenceWatch.cs", "StoryboardTracks.cs" })
+        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "SettingsMotionSubscription.cs", "SettingsRowsLayout.cs", "SettingsRowsFades.cs", "HomeMotion.cs", "MotionPreferenceWatch.cs", "StoryboardTracks.cs", "StoryboardCleanup.cs" })
             read("src/Momoka.Shell/Views/" + file);
         generated += "\nnamespace Momoka.Tests\n{\ninternal static class SettingsProbeInputs\n{\n" +
             "    internal const string SourceRoot = @\"" + Path.GetFullPath(Root).Replace("\"", "\"\"") + "\";\n" +

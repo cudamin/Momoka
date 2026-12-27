@@ -17,6 +17,14 @@ internal sealed class MotionFixture : IDisposable
     internal Grid Page { get; } = new() { LayoutX = 40, LayoutY = 30, ActualWidth = 800, NaturalHeight = 700 };
     internal ScrollView Scroll { get; } = new() { LayoutX = 180, LayoutY = 60, ActualWidth = 620, NaturalHeight = 500 };
     internal Border Surface { get; } = new() { ActualWidth = 620, Padding = new(6) };
+    internal Grid SectionRoot { get; } = new() { Name = "SettingsSection" };
+    internal Grid SectionOffset { get; } = new() { Name = "SettingsSectionOffset" };
+    internal Grid SectionList { get; } = new();
+    internal Canvas Edge { get; } = new() { Name = "SettingsCardEdge", Height = 0 };
+    internal Grid Following { get; } = new() { Name = "SettingsSectionOffset", NaturalHeight = 120 };
+    internal Grid FollowingRoot { get; } = new() { Name = "SettingsSection" };
+    internal Grid Offscreen { get; } = new() { Name = "SettingsSectionOffset", NaturalHeight = 120, LayoutY = 1500 };
+    internal Grid Hidden { get; } = new() { Name = "SettingsSectionOffset", NaturalHeight = 0 };
     internal ItemsControl List { get; } = new() { ActualWidth = 608, LayoutX = 6, LayoutY = 6, ItemTemplateSelector = new() };
     internal SettingSection Section { get; } = new();
     internal TestRow Parent { get; } = new("上级开关");
@@ -33,11 +41,22 @@ internal sealed class MotionFixture : IDisposable
     internal MotionFixture(bool enabled = true, bool attachSurface = true)
     {
         HomeMotion.Reset();
+        Microsoft.UI.Xaml.Media.CompositionTarget.Reset();
         UISettings.Reset();
         Storyboard.Reset();
         HomeMotion.ApplyPreference(enabled);
         Page.AddVisualChild(Scroll);
-        Scroll.AddVisualChild(Surface);
+        Scroll.AddVisualChild(SectionList);
+        foreach (var section in new[] { SectionOffset, Hidden, Following, Offscreen })
+        {
+            var container = new ContentPresenter();
+            SectionList.AddVisualChild(container);
+            container.AddVisualChild(section);
+        }
+        SectionOffset.AddVisualChild(SectionRoot);
+        SectionRoot.AddVisualChild(Surface);
+        SectionRoot.AddVisualChild(Edge);
+        Following.AddVisualChild(FollowingRoot);
         if (attachSurface) Surface.AddVisualChild(List);
         List.ItemsSource = Section.Rows;
         foreach (var row in new[] { Parent, Quality, Compression, Tail }) Section.Rows.Add(row);
@@ -76,7 +95,10 @@ internal sealed class MotionFixture : IDisposable
             top += height + 1;
         }
         List.NaturalHeight = Math.Max(0, top - 1);
-        Surface.NaturalHeight = List.NaturalHeight + Surface.Padding.Top + Surface.Padding.Bottom;
+        Surface.NaturalHeight = List.NaturalHeight + Surface.Padding.Top + Surface.Padding.Bottom
+            + Surface.BorderThickness.Top + Surface.BorderThickness.Bottom;
+        Edge.LayoutY = Surface.ActualHeight + Surface.Margin.Bottom;
+        Following.LayoutY = Edge.LayoutY + 16;
         List.RaiseLayout();
     }
 
@@ -92,14 +114,20 @@ internal sealed class MotionFixture : IDisposable
         Section.Rows.Insert(1, Quality);
         Section.Rows.Insert(2, Compression);
     }
-    internal Storyboard Start()
+    internal void Present()
     {
         List.DispatcherQueue.Drain();
+        Microsoft.UI.Xaml.Media.CompositionTarget.CapturePending()();
+        List.DispatcherQueue.Drain();
+    }
+    internal Storyboard Start()
+    {
+        Present();
         return Storyboard.Active.Single();
     }
     internal void Finish()
     {
-        List.DispatcherQueue.Drain();
+        Present();
         Storyboard.Advance(SettingsRowsMotion.DurationMs);
         Layout();
     }
@@ -115,6 +143,11 @@ internal sealed class MotionFixture : IDisposable
         Assert.Equal(0, Storyboard.Count);
         Assert.True(double.IsNaN(Surface.Height), "必须恢复 Auto 高度");
         Assert.Null(Surface.Clip);
+        Assert.Null(Following.RenderTransform);
+        Assert.Null(Offscreen.RenderTransform);
+        Assert.Null(Hidden.RenderTransform);
+        Assert.Equal(0, Edge.Children.Count);
+        Assert.True(ReferenceEquals(DependencyProperty.UnsetValue, Surface.ReadLocalValue(FrameworkElement.MarginProperty)));
         Assert.True(Popup.Created.All(popup => !popup.IsOpen && popup.Child is null), "淡出副本必须关闭、断开 Child");
         foreach (var visual in AllVisuals)
         {
@@ -128,16 +161,18 @@ internal sealed class MotionFixture : IDisposable
     public void Dispose()
     {
         Motion.Dispose();
-        Assert.Equal(0, HomeMotion.PreferenceSubscriptionCount);
+        Assert.Equal(0, HomeMotion.LevelSubscriptionCount);
         Assert.Equal(0, SystemPreference.SubscriptionCount);
         Assert.Equal(0, Section.PropertySubscriptionCount);
         Assert.Equal(0, List.LayoutSubscriptionCount);
         Assert.Equal(0, List.SizeSubscriptionCount);
         Assert.Equal(0, List.UnloadedSubscriptionCount);
         Assert.Equal(0, Surface.SizeSubscriptionCount);
-        foreach (var element in new FrameworkElement[] { Page, Scroll, Surface, List }) Assert.Equal(0, element.PropertySubscriptionCount);
+        foreach (var element in new FrameworkElement[] { Page, Scroll, Surface, List, SectionRoot, SectionOffset, SectionList })
+            Assert.Equal(0, element.PropertySubscriptionCount);
         foreach (var visual in AllVisuals) Assert.Equal(0, visual.Target.SizeSubscriptionCount);
         Storyboard.Reset();
+        Microsoft.UI.Xaml.Media.CompositionTarget.Reset();
         HomeMotion.Reset();
         UISettings.Reset();
     }

@@ -68,7 +68,11 @@ namespace Microsoft.UI.Xaml
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum VerticalAlignment { Top, Center, Bottom, Stretch }
     public enum FlowDirection { LeftToRight, RightToLeft }
-    public sealed class XamlRoot;
+    public enum FocusState { Keyboard }
+    public sealed class XamlRoot
+    {
+        public DependencyObject? Focused { get; set; }
+    }
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom)
     {
         public Thickness(double all) : this(all, all, all, all) { }
@@ -90,6 +94,7 @@ namespace Microsoft.UI.Xaml
         private readonly Dictionary<long, (DependencyProperty Property, DependencyPropertyChangedCallback Callback)> _callbacks = [];
         private long _token;
         public int SetValueCalls { get; private set; }
+        public int ChildrenReads { get; internal set; }
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; set; } = new();
         public DependencyObject? VisualParent { get; internal set; }
         public List<DependencyObject> VisualChildren { get; } = [];
@@ -166,6 +171,8 @@ namespace Microsoft.UI.Xaml
     public class FrameworkElement : UIElement
     {
         public static DependencyProperty HeightProperty { get; } = new("Height", double.NaN);
+        public static DependencyProperty MarginProperty { get; } = new("Margin", new Thickness(0));
+        public Thickness Margin { get => (Thickness)GetValue(MarginProperty)!; set => SetValue(MarginProperty, value); }
         private EventHandler<object>? _layoutUpdated;
         private RoutedEventHandler? _unloaded;
         private SizeChangedEventHandler? _sizeChanged;
@@ -176,11 +183,13 @@ namespace Microsoft.UI.Xaml
         public int UnloadedSubscriptionCount => _unloaded?.GetInvocationList().Length ?? 0;
         public int SizeSubscriptionCount => _sizeChanged?.GetInvocationList().Length ?? 0;
         public bool IsLoaded { get; set; } = true;
+        public string Name { get; set; } = "";
         public double Width { get; set; } = double.NaN;
         public double Height { get => (double)GetValue(HeightProperty)!; set => SetValue(HeightProperty, value); }
         public double NaturalHeight { get; set; } = 50;
         public double ActualHeight => double.IsNaN(Height) ? NaturalHeight : Height;
         public double ActualWidth { get; set; } = 600;
+        public int CanvasWrites { get; internal set; }
         public double LayoutX { get; set; }
         public double LayoutY { get; set; }
         public object? DataContext { get; set; }
@@ -235,6 +244,18 @@ namespace Microsoft.UI.Xaml
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public class Control : FrameworkElement
+    {
+        public bool IsEnabled { get; set; } = true;
+        public int FocusCalls { get; private set; }
+        public bool Focus(FocusState state)
+        {
+            FocusCalls++;
+            if (!IsEnabled || !IsTabStop || !IsLoaded || XamlRoot is null) return false;
+            XamlRoot.Focused = this;
+            return true;
+        }
+    }
     public class ItemsControl : FrameworkElement
     {
         private readonly Dictionary<object, FrameworkElement> _containers = new(ReferenceEqualityComparer.Instance);
@@ -258,6 +279,10 @@ namespace Microsoft.UI.Xaml.Controls
     public class DataTemplateSelector;
     public sealed class Border : FrameworkElement
     {
+        public object? Background { get; set; }
+        public object? BorderBrush { get; set; }
+        public Thickness BorderThickness { get; set; }
+        public CornerRadius CornerRadius { get; set; }
         public Thickness Padding { get; set; } = new(6);
     }
     public sealed class Grid : FrameworkElement;
@@ -277,8 +302,8 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public Canvas() => Children = new(this);
         public ElementCollection Children { get; }
-        public static void SetLeft(FrameworkElement element, double value) => element.LayoutX = value;
-        public static void SetTop(FrameworkElement element, double value) => element.LayoutY = value;
+        public static void SetLeft(FrameworkElement element, double value) { element.CanvasWrites++; element.LayoutX = value; }
+        public static void SetTop(FrameworkElement element, double value) { element.CanvasWrites++; element.LayoutY = value; }
         public override void UpdateLayout()
         {
             foreach (var child in Children.OfType<ContentPresenter>())
@@ -335,6 +360,24 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
     }
 }
 
+namespace Microsoft.UI.Xaml.Input
+{
+    public static class FocusManager
+    {
+        public static object? GetFocusedElement(XamlRoot root) => root.Focused;
+        public static DependencyObject? FindFirstFocusableElement(DependencyObject parent)
+        {
+            foreach (var item in parent.VisualChildren)
+            {
+                if (item is UIElement { Visibility: Visibility.Collapsed }) continue;
+                if (item is Control { IsTabStop: true, IsEnabled: true, IsLoaded: true }) return item;
+                if (FindFirstFocusableElement(item) is { } child) return child;
+            }
+            return null;
+        }
+    }
+}
+
 namespace Microsoft.UI.Xaml.Media
 {
     public abstract class Transform : DependencyObject;
@@ -354,11 +397,16 @@ namespace Microsoft.UI.Xaml.Media
     }
     public sealed class RectangleGeometry
     {
+        public Transform? Transform { get; set; }
         public Windows.Foundation.Rect Rect { get; set; }
     }
     public static class VisualTreeHelper
     {
-        public static int GetChildrenCount(DependencyObject root) => root.VisualChildren.Count;
+        public static int GetChildrenCount(DependencyObject root)
+        {
+            root.ChildrenReads++;
+            return root.VisualChildren.Count;
+        }
         public static DependencyObject GetChild(DependencyObject root, int index) => root.VisualChildren[index];
         public static DependencyObject? GetParent(DependencyObject root) => root.VisualParent;
     }
@@ -373,6 +421,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
         private double _started;
         private EventHandler<object>? _completed;
         public static bool ThrowOnBegin { get; set; }
+        public static bool IndependentValuesRemainLocal { get; set; }
+        public TimeSpan GetCurrentTime() => TimeSpan.FromMilliseconds(_now - _started);
         public static int Count => Running.Count;
         public static IReadOnlyList<Storyboard> Active => Running;
         public static List<Storyboard> Begun { get; } = [];
@@ -380,16 +430,19 @@ namespace Microsoft.UI.Xaml.Media.Animation
         public int CompletionSubscriptionCount => _completed?.GetInvocationList().Length ?? 0;
         public void Begin()
         {
-            if (ThrowOnBegin) throw new InvalidOperationException("Injected Storyboard.Begin failure.");
+            if (ThrowOnBegin) throw new InvalidOperationException(CompositionTarget.DiagnosticMarker);
             _started = _now;
             Running.Add(this);
             Begun.Add(this);
             Step();
         }
+        public Exception? StopFailure { get; set; }
         public void Stop()
         {
             foreach (var animation in Children) animation.Target?.ClearAnimation(animation.Property, this);
             Running.Remove(this);
+            // 宿主已断开，模拟原生时钟被释放后 Stop 仍返回的错误。
+            if (StopFailure is { } error) throw error;
         }
         public Action CapturePostedCompletion()
         {
@@ -407,7 +460,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
                 var eased = animation.EasingFunction is null ? progress : 1 - Math.Pow(1 - progress, 3);
                 var from = animation.From ?? 0;
                 var to = animation.To ?? from;
-                animation.Target?.Animate(animation.Property, this, from + (to - from) * eased);
+                if (!IndependentValuesRemainLocal || animation.EnableDependentAnimation)
+                    animation.Target?.Animate(animation.Property, this, from + (to - from) * eased);
             }
             if (finished) _completed?.Invoke(this, new());
         }
@@ -422,6 +476,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             Begun.Clear();
             _now = 0;
             ThrowOnBegin = false;
+            IndependentValuesRemainLocal = false;
             Microsoft.UI.Xaml.Controls.Primitives.Popup.Created.Clear();
         }
     }
@@ -453,13 +508,37 @@ namespace Windows.UI.ViewManagement
         private static bool _animationsEnabled = true;
         private Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? _changed;
         public static List<UISettings> Created { get; } = [];
+        public static void EndFaultFixture()
+        {
+            ThrowOnAdd = ThrowAfterAdd = ThrowOnRemove = ThrowAfterRemove = false;
+            Created.Clear();
+        }
+        public static bool ThrowOnAdd { get; set; }
+        public static bool ThrowAfterAdd { get; set; }
+        public static bool ThrowOnRemove { get; set; }
+        public static bool ThrowAfterRemove { get; set; }
         public UISettings() => Created.Add(this);
         public bool AnimationsEnabled => _animationsEnabled;
         public int SubscriptionCount => _changed?.GetInvocationList().Length ?? 0;
         public event Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? AnimationsEnabledChanged
         {
-            add => _changed += value;
-            remove => _changed -= value;
+            add
+            {
+                if (ThrowOnAdd) throw new InvalidOperationException("Registration rejected.");
+                _changed += value;
+                if (ThrowAfterAdd) throw new InvalidOperationException("Post-registration rejected.");
+            }
+            remove
+            {
+                if (ThrowOnRemove) throw new InvalidOperationException("Removal rejected.");
+                _changed -= value;
+                if (ThrowAfterRemove) throw new InvalidOperationException("Post-removal rejected.");
+            }
+        }
+        public Action CapturePostedEvent()
+        {
+            var posted = _changed;
+            return () => posted?.Invoke(this, new());
         }
         public static void SetAnimationsEnabled(bool enabled)
         {
@@ -482,12 +561,16 @@ namespace Momoka.Shell.ViewModels
     public abstract class SettingRow(string label)
     {
         public string Label { get; } = label;
+        // 仅模拟模型接受或拒绝复制，真实行构造及回写由 SettingsProbeContractTests 验证。
+        internal SettingRow? CreateExitSnapshot() => this is TestRow ? new TestRow(Label) : null;
     }
     public sealed class TestRow(string label) : SettingRow(label);
     public sealed class OtherTestRow(string label) : SettingRow(label);
     public sealed class SettingSection : INotifyPropertyChanged
     {
         private bool _isVisible = true;
+        public SettingSection() => Rows.CollectionChanged += (_, _) => PropertyChanged?.Invoke(this, new(nameof(Count)));
+        public int Count => Rows.Count;
         public ObservableCollection<SettingRow> Rows { get; } = [];
         public bool IsVisible
         {
@@ -510,9 +593,18 @@ namespace Momoka.Shell.Views
     {
         private static bool _preference = true;
         private static Action? _changed;
+        internal static bool IsReduced { get; private set; }
+        internal static bool GpuPreferenceEnabled { get; private set; }
+        internal static void SetExecution(bool reduced, bool gpu)
+        {
+            var levelChanged = IsReduced != reduced;
+            IsReduced = reduced;
+            GpuPreferenceEnabled = gpu;
+            if (levelChanged) _changed?.Invoke();
+        }
         internal static bool AnimationsEnabled => _preference && Windows.UI.ViewManagement.UISettings.Created.LastOrDefault()?.AnimationsEnabled != false;
-        internal static int PreferenceSubscriptionCount => _changed?.GetInvocationList().Length ?? 0;
-        internal static event Action? PreferenceChanged { add => _changed += value; remove => _changed -= value; }
+        internal static int LevelSubscriptionCount => _changed?.GetInvocationList().Length ?? 0;
+        internal static event Action? LevelChanged { add => _changed += value; remove => _changed -= value; }
         internal static void ApplyPreference(bool enabled)
         {
             if (_preference == enabled) return;
@@ -521,8 +613,9 @@ namespace Momoka.Shell.Views
         }
         internal static void Reset()
         {
-            if (PreferenceSubscriptionCount != 0) throw new InvalidOperationException("Leaked application animation preference subscription.");
+            if (LevelSubscriptionCount != 0) throw new InvalidOperationException("Leaked application animation preference subscription.");
             _preference = true;
+            IsReduced = GpuPreferenceEnabled = false;
         }
     }
 }

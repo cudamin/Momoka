@@ -384,6 +384,7 @@
                 </StackPanel>
                 <ToggleSwitch x:Uid="SettingsPage_ToggleSwitch2"
                     AutomationProperties.Name="{x:Bind DisplayLabel}"
+                    AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                     Grid.Column="1"
                     HorizontalAlignment="Left"
                     IsOn="{x:Bind IsOn, Mode=TwoWay}"
@@ -414,6 +415,7 @@
                         </StackPanel>
                         <ComboBox
                             AutomationProperties.Name="{x:Bind DisplayLabel}"
+                            AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                             Grid.Column="1"
                             DisplayMemberPath="DisplayLabel"
                             HorizontalAlignment="Stretch"
@@ -1813,36 +1815,42 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SettingSection">
                                     <!-- 整组卡片保留，重复标题与选项分隔线取消。 -->
-                                    <StackPanel x:Name="SettingsSection" Spacing="0" Margin="0,0,0,16" Visibility="{x:Bind SectionVisibility, Mode=OneWay}">
-                                        <StackPanel.RenderTransform>
-                                            <TranslateTransform />
-                                        </StackPanel.RenderTransform>
-                                        <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
-                                             分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
-                                             给设置搜索当索引用。 -->
-                                        <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
-                                            <TextBlock x:Name="SettingsSectionTitle"
-                                                Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
-                                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                    <!-- 分组入场和前一张卡的补位各自拥有一层位移。隐藏分组不留边距。 -->
+                                    <Grid x:Name="SettingsSectionOffset" IsTabStop="False">
+                                        <StackPanel x:Name="SettingsSection" Spacing="0" Margin="0,0,0,16" Visibility="{x:Bind SectionVisibility, Mode=OneWay}">
+                                            <StackPanel.RenderTransform>
+                                                <TranslateTransform />
+                                            </StackPanel.RenderTransform>
+                                            <!-- 每张卡只写自己的标题（2026-11-28 用户令「去掉设置页面分区下面的说明」）。
+                                                 分区说明不再上屏；那段文字仍留在 SettingSection.Description 里，
+                                                 给设置搜索当索引用。 -->
+                                            <StackPanel Margin="8,0,0,12" Visibility="{x:Bind HeadingVisibility, Mode=OneWay}">
+                                                <TextBlock x:Name="SettingsSectionTitle"
+                                                    Text="{x:Bind DisplayTitle, Mode=OneWay}" Style="{StaticResource EgSettingsSectionTitle}"
+                                                    TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                            </StackPanel>
+                                            <Border x:Name="SettingsSectionCard"
+                                                Background="{ThemeResource EgSettingsCardBrush}"
+                                                BorderBrush="{ThemeResource EgCardStrokeBrush}"
+                                                BorderThickness="{StaticResource EgCardBorderThickness}"
+                                                CornerRadius="{StaticResource EgCardCornerRadius}"
+                                                Padding="6">
+                                                <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
+                                                    Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
+                                                    ItemTemplateSelector="{StaticResource EgSettingRows}"
+                                                    ItemsSource="{x:Bind Rows}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Spacing="0" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                </ItemsControl>
+                                            </Border>
+                                            <!-- 零高，只在展开和收起期间承载裁切边缘的一小段圆角。 -->
+                                            <Canvas x:Name="SettingsCardEdge" Height="0" IsHitTestVisible="False" IsTabStop="False"
+                                                automation:AutomationProperties.AccessibilityView="Raw" />
                                         </StackPanel>
-                                        <Border x:Name="SettingsSectionCard"
-                                            Background="{ThemeResource EgSettingsCardBrush}"
-                                            BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                                            BorderThickness="{StaticResource EgCardBorderThickness}"
-                                            CornerRadius="{StaticResource EgCardCornerRadius}"
-                                            Padding="6">
-                                            <ItemsControl x:Name="SettingsRowsList" Tag="{x:Bind}" IsTabStop="False"
-                                                Loaded="OnSettingsRowsLoaded" Unloaded="OnSettingsRowsUnloaded"
-                                                ItemTemplateSelector="{StaticResource EgSettingRows}"
-                                                ItemsSource="{x:Bind Rows}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Spacing="0" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </Border>
-                                    </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

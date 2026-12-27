@@ -700,6 +700,31 @@ internal static class Program
                 Storyboard.CompleteAll();
             }
         }));
+        Test("分类首帧排队中仅切 GPU，不取消同档入场或重置滚动两次", () => WithPage((_, _, page) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            page.RaiseLoaded();
+            page.DispatcherQueue.Drain();
+            var section = page.AddEntranceSection();
+            foreach (var level in new[] { UiAnimationLevel.Full, UiAnimationLevel.Reduced })
+            {
+                HomeMotion.ApplyPreference(level, false);
+                var resets = page.SettingsScroll.ScrollResets;
+                page.SelectedCategory = level == UiAnimationLevel.Full ? "界面" : "字幕";
+                Assert.Equal(0.68, page.SettingsContent.Opacity);
+                HomeMotion.ApplyPreference(level, true);
+                Assert.Equal(0.68, page.SettingsContent.Opacity, "GPU 偏好不应撤销已经排队的常规分类入场");
+                page.DispatcherQueue.Drain();
+                Assert.Equal(resets + 1, page.SettingsScroll.ScrollResets);
+                var board = HomeMotion.CurrentBoard(section);
+                Assert.NotNull(board);
+                Storyboard.Advance(36);
+                HomeMotion.ApplyPreference(level, false);
+                Assert.True(ReferenceEquals(board, HomeMotion.CurrentBoard(section)));
+                Storyboard.CompleteAll();
+                Assert.Equal(1d, section.Opacity);
+            }
+        }));
         Test("Windows 后台关动画优先清除排队首帧，保留搜索定位并释放监听", () => WithPage((_, _, page) =>
         {
             page.RaiseLoaded();
@@ -808,16 +833,129 @@ internal static class Program
                 Assert.True(rows.ItemContainerTransitions is { Count: 0 });
             }
         }));
-        Test("实际删除淡出补位与高度请求同为160ms，Completed直接落定", () => WithScreenshot((_, _, page, section, rows) =>
+        Test("真实混合设置只绑定独立展示快照，写入副本不触发原设置回调", () => WithPage((_, fixture, page) =>
+        {
+            var runtime = ShellRuntime.Current;
+            var callbacks = 0;
+            Action invoked = () => callbacks++;
+            Action<double> write = _ => callbacks++;
+            Func<double> read = () => { callbacks++; return 4d; };
+            object Number(string label, double value) => runtime.New("SettingNumberRow", label, "说明", 0d, 10d, value, write, read, invoked, invoked);
+            var number = Number("普通数字", 4d);
+            runtime.Set(number, "IsSubordinate", true);
+            var reset = Number("可重置数字", 5d);
+            runtime.Set(reset, "ResetSize", invoked);
+            var slider = runtime.New("SettingSliderRow", "普通滑块", null, 1d, 10d, 2d, 3d, write, invoked, invoked);
+            var toggle = runtime.New("SettingToggleRow", "普通开关", "", true, (Action<bool>)(_ => callbacks++), invoked, invoked);
+            var secret = runtime.New("SettingSecretRow", "测试草稿", (Func<string, bool>)(_ => { callbacks++; return false; }),
+                (Func<bool>)(() => { callbacks++; return false; }), null);
+            runtime.Set(secret, "Draft", "匿名输入");
+            var command = runtime.New("SettingFactRow", "测试命令", null, "", "执行", invoked);
+            var choices = Array.CreateInstance(runtime.Type("SettingChoice"), 1);
+            choices.SetValue(runtime.New("SettingChoice", "可选", invoked), 0);
+            var choice = runtime.New("SettingChoiceRow", "正常选择", null, choices, choices.GetValue(0), invoked, invoked);
+            runtime.Set(choice, "CanWrite", (Func<bool>)(() => { callbacks++; return true; }));
+            var empty = runtime.New("SettingChoiceRow", "尚未选择", null, choices, null, invoked, invoked);
+            var foreign = runtime.New("SettingChoiceRow", "未知选择", null, choices,
+                runtime.New("SettingChoice", "已失效", invoked), invoked, invoked);
+            var tail = runtime.New("SettingFactRow", "保留行", null, "", null, null);
+            object[] input = [number, reset, slider, toggle, secret, command, Number("空数字", double.NaN), empty, foreign, choice, tail];
+            var source = Array.CreateInstance(runtime.Type("SettingRow"), input.Length);
+            for (var i = 0; i < input.Length; i++) source.SetValue(input[i], i);
+            var section = runtime.New("SettingSection", "播放行为", "匿名混合卡", "", source);
+            runtime.List(fixture.Vm, "Sections").Add(section);
+            page.SelectedCategory = "播放行为";
+            var rows = page.AddRows(section);
+            var actual = runtime.List(section, "Rows");
+            var before = Popup.Created.Count;
+            while (actual.Count > 1) actual.RemoveAt(actual.Count - 2);
+            rows.DispatcherQueue.Drain();
+            var canvas = (Canvas)Popup.Created.Skip(before).Single().Child!;
+            var copies = canvas.Children.OfType<ContentPresenter>().Select(copy => ((Momoka.Shell.ViewModels.SettingRow)copy.Content!).Inner).ToArray();
+            Assert.Equal(4, copies.Length);
+            // 重新应用相同值时，最终偏好和保存次数可能都不变。直接计数原选项与写入守卫是否被调用。
+            var displayChoice = copies.Single(item => item.GetType() == choice.GetType());
+            var displayItem = runtime.Get<object>(displayChoice, "Selected");
+            var displayOptions = runtime.List(displayChoice, "Choices");
+            Assert.Equal(1, displayOptions.Count);
+            Assert.True(ReferenceEquals(displayItem, displayOptions[0]));
+            Assert.False(ReferenceEquals(displayItem, choices.GetValue(0)));
+            runtime.Invoke(displayItem, "Apply");
+            var notifications = 0;
+            ((System.ComponentModel.INotifyPropertyChanged)displayChoice).PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "Selected") notifications++;
+            };
+            runtime.Set(displayChoice, "Selected", null);
+            runtime.Set(displayChoice, "Selected", displayItem);
+            runtime.Set(displayChoice, "Selected", choices.GetValue(0));
+            Assert.Equal(0, notifications, "拒绝离场下拉的空选择和外来选项时，不可重入原绑定");
+            Assert.True(ReferenceEquals(displayItem, runtime.Get<object>(displayChoice, "Selected")));
+            Assert.Equal(0, callbacks);
+            foreach (var original in new[] { number, slider, toggle })
+            {
+                var snapshot = copies.Single(item => item.GetType() == original.GetType());
+                Assert.False(ReferenceEquals(original, snapshot));
+                foreach (var property in new[] { "Label", "Note", "IsFirstRow", "IsSubordinate" })
+                    Assert.Equal(runtime.Get<object>(original, property), runtime.Get<object>(snapshot, property));
+                if (ReferenceEquals(original, toggle))
+                {
+                    Assert.True(runtime.Get<bool>(snapshot, "IsOn"));
+                    runtime.Set(snapshot, "IsOn", false);
+                    Assert.True(runtime.Get<bool>(original, "IsOn"));
+                }
+                else
+                {
+                    foreach (var property in new[] { "Minimum", "Maximum", "Value", ReferenceEquals(original, slider) ? "Step" : "Placeholder" })
+                        Assert.Equal(runtime.Get<object>(original, property), runtime.Get<object>(snapshot, property));
+                    var initial = runtime.Get<double>(original, "Value");
+                    runtime.Set(snapshot, "Value", 7d);
+                    Assert.Equal(initial, runtime.Get<double>(original, "Value"));
+                }
+            }
+            Assert.Equal(0, callbacks);
+            Assert.Equal("匿名输入", runtime.Get<string>(secret, "Draft"));
+            CompositionTarget.CapturePending()();
+            rows.DispatcherQueue.Drain();
+            Storyboard.Advance(160);
+            Assert.True(page.IsContentMotionSettled);
+            Assert.Equal(0, callbacks);
+            runtime.Set(number, "Value", 8d);
+            Assert.Equal(4, callbacks, "原行仍须写入、保存、读回并联动各一次");
+        }));
+        Test("真实截图目录编辑行离树时不创建淡出模板，补位仍按时结束", () => WithScreenshot((_, fixture, page, section, rows) =>
+        {
+            var runtime = ShellRuntime.Current;
+            var actual = runtime.List(section, "Rows");
+            Assert.Equal(runtime.Type("SettingTextRow"), actual[0]!.GetType());
+            var before = Popup.Created.Count;
+            var writes = fixture.Settings.Writes;
+            actual.RemoveAt(0);
+            rows.DispatcherQueue.Drain();
+            Assert.Equal(before, Popup.Created.Count);
+            Assert.Equal(0, CompositionTarget.Observers);
+            Assert.True(Storyboard.Active.Single().Children.Any(track => track.Property == "Y"));
+            Storyboard.Advance(160);
+            Assert.True(page.IsContentMotionSettled);
+            Assert.Equal(writes, fixture.Settings.Writes);
+        }));
+        Test("实际删除淡出补位与高度请求同为160ms，Completed直接落定", () => WithScreenshot((_, fixture, page, section, rows) =>
         {
             var actual = ShellRuntime.Current.Get<IList>(section, "Rows");
-            var removed = actual[0]!;
-            var survivor = actual[1]!;
+            var removed = actual[1]!;
+            var survivor = actual[2]!;
             var container = rows.ContainerFromItem(survivor)!;
             var target = (FrameworkElement)VisualTreeHelper.GetChild(container, 0);
             Assert.True(ReferenceEquals(DependencyProperty.UnsetValue, target.ReadLocalValue(UIElement.RenderTransformProperty)));
-            actual.RemoveAt(0);
+            actual.RemoveAt(1);
             Assert.True(page.HasConditionalMotion(rows));
+            rows.DispatcherQueue.Drain();
+            Assert.True(page.HasConditionalMotion(rows));
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(1, CompositionTarget.Observers);
+            CompositionTarget.CapturePending()();
+            Assert.Equal(0, CompositionTarget.Observers);
+            Assert.Equal(0, Storyboard.Count);
             rows.DispatcherQueue.Drain();
             Assert.True(ReferenceEquals(container, rows.ContainerFromItem(survivor)));
             Assert.True(rows.ItemContainerTransitions is { Count: 0 });
@@ -825,12 +963,32 @@ internal static class Program
             var board = Storyboard.Active.Single();
             Assert.True(board.Children.Any(animation => animation.Property == "Opacity"));
             Assert.True(board.Children.Any(animation => animation.Property == "Y"));
-            Assert.True(board.Children.Any(animation => animation.Property == "Height" && animation.EnableDependentAnimation));
+            var clip = ((Border)VisualTreeHelper.GetParent(rows)!).Clip!;
+            Assert.True(clip.Transform is TranslateTransform { Y: 40 });
+            Assert.True(board.Children.Any(animation => ReferenceEquals(animation.Target, clip.Transform) && animation.Property == "Y"));
+            Assert.True(board.Children.All(animation => animation.Property != "Height" && !animation.EnableDependentAnimation));
             Assert.True(board.Children.All(animation => animation.Duration.TimeSpan == TimeSpan.FromMilliseconds(160) && animation.BeginTime == TimeSpan.Zero));
             var popup = Popup.Created.Last();
             Assert.True(popup.IsOpen);
             var copy = ((Canvas)popup.Child!).Children.OfType<ContentPresenter>().Single();
-            Assert.True(ReferenceEquals(removed, ((Momoka.Shell.ViewModels.SettingRow)copy.Content!).Inner));
+            var runtime = ShellRuntime.Current;
+            var snapshot = ((Momoka.Shell.ViewModels.SettingRow)copy.Content!).Inner;
+            Assert.Equal(runtime.Type("SettingChoiceRow"), snapshot.GetType());
+            Assert.False(ReferenceEquals(removed, snapshot));
+            var selected = runtime.Get<object>(removed, "Selected");
+            var displayed = runtime.Get<object>(snapshot, "Selected");
+            var choices = runtime.Get<IEnumerable>(snapshot, "Choices").Cast<object>().ToArray();
+            Assert.True(ReferenceEquals(choices.Single(), displayed));
+            Assert.False(ReferenceEquals(selected, displayed));
+            Assert.Equal(runtime.Get<string>(selected, "Label"), runtime.Get<string>(displayed, "Label"));
+            var writes = fixture.Settings.Writes;
+            runtime.Set(snapshot, "Selected", null);
+            runtime.Set(snapshot, "Selected", runtime.Get<IEnumerable>(removed, "Choices").Cast<object>().First(item => !ReferenceEquals(item, selected)));
+            runtime.Invoke(displayed, "Apply");
+            Assert.True(ReferenceEquals(displayed, runtime.Get<object>(snapshot, "Selected")));
+            Assert.True(ReferenceEquals(selected, runtime.Get<object>(removed, "Selected")));
+            Assert.Equal("webp", fixture.Settings.Settings.Mpv.ScreenshotFormat);
+            Assert.Equal(writes, fixture.Settings.Writes);
             foreach (var element in Elements(popup).OfType<UIElement>())
             {
                 Assert.False(element.IsHitTestVisible);
@@ -852,12 +1010,20 @@ internal static class Program
         Test("替换行动画不受旧Completed清理，Release取消副本和队列", () => WithScreenshot((_, _, page, section, rows) =>
         {
             var actual = ShellRuntime.Current.Get<IList>(section, "Rows");
-            var first = actual[0]!;
-            actual.RemoveAt(0);
+            var first = actual[1]!;
+            actual.RemoveAt(1);
+            rows.DispatcherQueue.Drain();
+            Assert.True(page.HasConditionalMotion(rows));
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(1, CompositionTarget.Observers);
+            CompositionTarget.CapturePending()();
+            Assert.Equal(0, CompositionTarget.Observers);
+            Assert.Equal(0, Storyboard.Count);
             rows.DispatcherQueue.Drain();
             var old = Storyboard.Active.Single();
             var posted = old.CapturePostedCompletion();
-            actual.Insert(0, first);
+            Storyboard.Advance(36); // 首帧零时刻反向无需重新播，先让旧副本实际淡出一段。
+            actual.Insert(1, first);
             rows.DispatcherQueue.Drain();
             var current = Storyboard.Active.Single();
             Assert.False(ReferenceEquals(old, current));
@@ -870,6 +1036,94 @@ internal static class Program
             Assert.True(Popup.Created.All(popup => !popup.IsOpen && popup.Child is null));
             rows.DispatcherQueue.Drain();
             Assert.True(page.IsContentMotionSettled);
+        }));
+        Test("从属行淡入中途切 GPU 继续原时钟，换档或关闭立即退出且旧回调不改结果", () =>
+        {
+            const UiAnimationLevel full = UiAnimationLevel.Full, reduced = UiAnimationLevel.Reduced;
+            foreach (var (from, gpu, to, target) in new[]
+            {
+                (full, false, full, true), (full, true, reduced, true), (reduced, true, reduced, false),
+                (reduced, false, full, false), (full, false, UiAnimationLevel.Off, false)
+            })
+            {
+                WithScreenshot((_, _, page, section, rows) =>
+                {
+                    var actual = ShellRuntime.Current.Get<IList>(section, "Rows");
+                    var first = actual[0]!;
+                    HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                    actual.RemoveAt(0);
+                    rows.UpdateLayout();
+                    HomeMotion.ApplyPreference(from, gpu);
+                    actual.Insert(0, first);
+                    rows.DispatcherQueue.Drain();
+                    var board = Storyboard.Active.Single();
+                    var posted = board.CapturePostedCompletion();
+                    var surface = (Border)VisualTreeHelper.GetParent(rows)!;
+                    Storyboard.Advance(36);
+                    Assert.True(page.HasConditionalMotion(rows));
+                    Assert.True(surface.Clip is not null);
+                    Assert.Equal(1, board.Children.Count(item => item.Property == "Opacity"));
+                    var motion = page.ConditionalMotionFor(rows)!;
+                    Assert.Equal((double?)0, motion.AddedFromOpacity, "关闭时移除过的行被误认成留在原位");
+                    var began = motion.LastBeganAt;
+                    HomeMotion.ApplyPreference(to, target);
+                    if (from == to)
+                    {
+                        Assert.True(ReferenceEquals(board, Storyboard.Active.Single()));
+                        Assert.Equal(1, board.CompletionSubscriptions);
+                        Assert.Equal(0L, motion.LastEndedAt);
+                        Assert.Equal(began, motion.LastBeganAt);
+                        Assert.True(surface.Clip is not null);
+                        Storyboard.Advance((from == reduced ? 100 : 160) - 37);
+                        Assert.True(ReferenceEquals(board, Storyboard.Active.Single()));
+                        Storyboard.Advance(1);
+                    }
+                    var end = motion.LastEndedAt;
+                    Assert.True(end >= motion.LastBeganAt && motion.LastBeganAt > 0);
+                    Assert.True(page.IsContentMotionSettled);
+                    Assert.Equal(0, board.CompletionSubscriptions);
+                    Assert.Equal(0, Storyboard.Count);
+                    Assert.Null(surface.Clip);
+                    Assert.True(double.IsNaN(surface.Height));
+                    posted();
+                    Storyboard.Advance(200);
+                    Assert.Equal(end, motion.LastEndedAt);
+                    Assert.True(page.IsContentMotionSettled);
+                    Assert.True(ReferenceEquals(first, actual[0]));
+                    Assert.Equal(to, HomeMotion.PreferenceLevel);
+                    Assert.Equal(target, HomeMotion.GpuPreferenceEnabled);
+                });
+            }
+        });
+        Test("缓存窗口隐藏时释放行监听，重开只恢复一次，切换分类不断开", () => WithScreenshot((_, fixture, page, _, rows) =>
+        {
+            ShellNavigationProbe.BeginVisitForContract(page);
+            for (var round = 0; round < 2; round++)
+            {
+                Assert.Equal(1, Windows.UI.ViewManagement.UISettings.Subscribers);
+                ToggleLossless(fixture.Vm);
+                Assert.True(page.HasConditionalMotion(rows));
+                page.ReleaseHosted();
+                page.ReleaseHosted();
+                Assert.True(rows.IsLoaded);
+                Assert.Equal(0, Windows.UI.ViewManagement.UISettings.Subscribers);
+                Assert.Equal(0, rows.PropertySubscriptions);
+                ToggleLossless(fixture.Vm);
+                rows.UpdateLayout();
+                rows.DispatcherQueue.Drain();
+                Assert.True(page.IsContentMotionSettled);
+                Assert.Equal(0, Storyboard.Count);
+                ShellNavigationProbe.BeginVisitForContract(page);
+                ShellNavigationProbe.BeginVisitForContract(page);
+                Assert.Equal(1, Windows.UI.ViewManagement.UISettings.Subscribers);
+                Assert.Equal(1, rows.PropertySubscriptions);
+                Assert.True(page.IsContentMotionSettled);
+                page.SelectedCategory = "界面";
+                page.SelectedCategory = "播放行为";
+                page.DispatcherQueue.Drain();
+                page.CompleteRows();
+                Assert.True(page.HasConditionalTransitions(rows));
+            }
         }));
         Test("祖先隐藏和后台系统减少动画及时取消真实行队列", () => WithScreenshot((_, fixture, page, _, rows) =>
         {
@@ -884,14 +1138,16 @@ internal static class Program
             rows.DispatcherQueue.HasThreadAccess = false;
             Windows.UI.ViewManagement.UISettings.SystemAnimations = false;
             Assert.True(rows.DispatcherQueue.Count >= 2);
-            rows.DispatcherQueue.DrainOne(); // 系统High通知必须先于Low行动画。
+            rows.DispatcherQueue.DrainOne(); // 系统 High 通知必须先于排队的行动画。
             Assert.False(page.HasConditionalMotion(rows));
             Assert.False(page.HasConditionalTransitions(rows));
             rows.DispatcherQueue.Drain();
             Assert.Equal(0, Storyboard.Count);
             page.ReleaseHosted();
             Assert.False(page.HasConditionalMotion(rows));
-            rows.RaiseUnloaded(); // 缓存页Hide只Stop；真实离树才Detach并移除系统/祖先订阅。
+            Assert.Equal(0, Windows.UI.ViewManagement.UISettings.Subscribers, "缓存窗口尚未卸载，隐藏就应解除系统动效监听");
+            Assert.Equal(0, rows.PropertySubscriptions);
+            rows.RaiseUnloaded();
             Assert.Equal(0, Windows.UI.ViewManagement.UISettings.Subscribers);
             Assert.Equal(0, rows.PropertySubscriptions);
         }));
@@ -942,7 +1198,7 @@ internal static class Program
         using var context = new FixtureContext();
         using var fixture = new LifetimeFixture(kind);
         var page = fixture.NewCachedPage("主页");
-        HomeMotion.ApplyPreference(true);
+        HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
         Windows.UI.ViewManagement.UISettings.SystemAnimations = true;
         try { run(context, fixture, page); }
         finally
@@ -954,7 +1210,7 @@ internal static class Program
             page.RaiseUnloaded();
             ShellNavigationProbe.ContractPage = null;
             ShellNavigationProbe.CompleteBeforeWaitReturns = false;
-            HomeMotion.ApplyPreference(true);
+            HomeMotion.ApplyPreference(UiAnimationLevel.Full, false);
             Windows.UI.ViewManagement.UISettings.SystemAnimations = true;
         }
     }

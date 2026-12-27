@@ -15,7 +15,7 @@ public sealed partial class SettingsPage
             && !_priorityMotions.ContainsKey(list))
             _priorityMotions.Add(list, new SettingsPriorityMotion(list, row.Rows, () => row.Rows.Cast<object>(),
                 row.BeginReorder, row.EndReorder, element => element.Name == "CardOrderRoot",
-                item => item is HomeRowChoice { Pinned: false }));
+                item => item is HomeRowChoice { Pinned: false }, _rowMotionsSuspended));
     }
 
     internal void RefreshHomeLibraryDirectory()

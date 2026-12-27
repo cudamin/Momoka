@@ -45,6 +45,41 @@ public abstract partial class SettingRow(string label, string? note) : Observabl
         public void Dispose() => row.Updating = false;
     }
 
+    // 退出模板仍有双向绑定。仅重建普通行的展示值，拒绝编辑草稿、命令和其他复合内容。
+    // 不能沿用原行、原选项或它们的写入和保存委托。反向由行类型和标签衔接。
+    internal SettingRow? CreateExitSnapshot()
+    {
+        static bool InRange(double value, double min, double max) => double.IsFinite(value)
+            && double.IsFinite(min) && double.IsFinite(max) && value >= min && value <= max;
+
+        switch (this)
+        {
+            case SettingChoiceRow { Selected: { } selected } choice when choice.Choices.Contains(selected):
+                var item = new SettingChoice(selected.Label, static () => { });
+                return new SettingChoiceRow(Label, Note, new List<SettingChoice>(1) { item }, item, static () => { })
+                {
+                    CanWrite = static () => false,
+                    IsSubordinate = this.IsSubordinate,
+                    IsFirstRow = this.IsFirstRow
+                };
+            case SettingToggleRow toggle:
+                return new SettingToggleRow(Label, Note, toggle.IsOn, static _ => { }, static () => { }, null, static () => false)
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            case SettingNumberRow { ResetSize: null } number when InRange(number.Value, number.Minimum, number.Maximum):
+                var value = number.Value;
+                return new SettingNumberRow(Label, Note, number.Minimum, number.Maximum, value,
+                    static _ => { }, () => value, static () => { })
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            case SettingSliderRow slider when InRange(slider.Value, slider.Minimum, slider.Maximum)
+                && double.IsFinite(slider.Step) && slider.Step > 0:
+                return new SettingSliderRow(Label, Note, slider.Minimum, slider.Maximum, slider.Step, slider.Value,
+                    static _ => { }, static () => { })
+                { IsSubordinate = this.IsSubordinate, IsFirstRow = this.IsFirstRow };
+            default:
+                return null;
+        }
+    }
+
     /// <summary>The text in the left-hand column.</summary>
     public string Label { get; } = label;
 
