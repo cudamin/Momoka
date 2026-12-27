@@ -167,36 +167,66 @@ local function cadence_flag(name)
     return value == true or value == 'yes' or value == 'true' or value == 1 or value == '1'
 end
 
+local function same_rate(a, b)
+    return finite(a) and finite(b) and math.abs(a - b) < 0.001
+end
+
 local function restore_present_rate(owned)
     if not owned or not owned.divisor then return end
     -- The host may already have applied a new profile or the next file's options.
     if mp.get_property_number('d3d11-sync-interval') == owned.divisor then
         mp.set_property_native('d3d11-sync-interval', 1)
     end
-    local rate = mp.get_property_number('display-fps-override')
-    if finite(rate) and math.abs(rate - owned.rate) < 0.001 then
+    if same_rate(mp.get_property_number('display-fps-override'), owned.rate) then
         mp.set_property_native('display-fps-override', owned.refresh)
     end
 end
 
 local function keep_display_cadence(source_rate)
     local owned = display_cadence
-    -- After switching, estimated-display-fps still includes pre-switch presents.
-    -- A high estimate can settle while the film advances. A further shortfall cannot.
-    if owned.divisor then return measured_fps > display_fps and measured_fps <= owned.refresh end
-    if measured_fps >= display_fps or display_fps < 100 then return false end
-    if mp.get_property('d3d11-output-mode') ~= 'composition' then return true end
+    -- The film is on time and presents still outpace it. Keep the working clock
+    -- under desktop load, including after division when pre-switch samples linger.
+    if owned.divisor then return measured_fps <= owned.refresh end
+    if measured_fps >= display_fps then return false end
+    if mp.get_property('d3d11-output-mode') ~= 'composition' then return display_fps >= 100 end
+    if display_fps < 100 then return true end
     -- DXGI Present waits whole refresh intervals. Match mpv's repeat clock to
     -- that interval, aiming near 60 Hz with headroom for decoding and composition.
     local refresh = mp.get_property_number('display-fps-override')
-    if not finite(refresh) or math.abs(refresh - display_fps) > 0.001
+    if not same_rate(refresh, display_fps)
         or mp.get_property_number('d3d11-sync-interval') ~= 1 then return false end
     local divisor = math.min(4, math.floor(refresh / 60 + 0.5))
-    if divisor < 2 or refresh / divisor < 50 or refresh / divisor <= source_rate then return false end
+    if divisor < 2 or refresh / divisor < 50 or refresh / divisor <= source_rate then return true end
     owned.refresh, owned.divisor, owned.rate = refresh, divisor, refresh / divisor
     -- A failed second write goes through release_display_cadence and undoes the first.
     return mp.set_property_native('d3d11-sync-interval', divisor)
         and mp.set_property_native('display-fps-override', owned.rate)
+end
+
+local function try_full_refresh(owned)
+    -- Spend one attempt per proven full-rate run. A consistently overloaded
+    -- window must not oscillate between full and reduced refresh.
+    owned.proven_refresh = nil
+    if not same_rate(mp.get_property_number('display-fps-override'), owned.rate)
+        or mp.get_property_number('d3d11-sync-interval') ~= owned.divisor
+        or mp.get_property('d3d11-output-mode') ~= 'composition'
+        or mp.get_property('video-sync') ~= owned.applied or cadence_flag('blocked') then return end
+    -- Raise the clock first while the divisor still caps presentation. If
+    -- restoring full-rate presents fails, roll the clock back before returning.
+    if not mp.set_property_native('display-fps-override', owned.refresh) then return end
+    if not mp.set_property_native('d3d11-sync-interval', 1) then
+        mp.set_property_native('display-fps-override', owned.rate)
+        return
+    end
+    owned.recovering = owned.refresh
+    owned.refresh, owned.divisor, owned.rate = nil, nil, nil
+end
+
+local function needs_stable_sample(owned)
+    if owned.divisor then
+        return same_rate(owned.proven_refresh, owned.refresh) and same_rate(display_fps, owned.rate)
+    end
+    return display_fps >= 100 and not same_rate(display_fps, owned.proven_refresh)
 end
 
 local function release_display_cadence()
@@ -214,7 +244,8 @@ local function release_display_cadence()
 end
 
 local function check_display_cadence()
-    if not display_cadence or cadence_flag('pending') or not advancing() then cadence_sample = nil; return end
+    local owned = display_cadence
+    if not owned or cadence_flag('pending') or not advancing() then cadence_sample = nil; return end
     -- A stale/remote Present clock can report 60 Hz but actually wait hundreds of ms.
     -- Do not let a temporary OSD policy slow the film down in that environment.
     local now = mp.get_time()
@@ -224,25 +255,48 @@ local function check_display_cadence()
         measured_fps = mp.get_property_number('estimated-display-fps')
         cadence_next_check = now + 0.5
     end
-    local mismatch = finite(display_fps) and finite(measured_fps) and display_fps >= 24
-        and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps > 0.25
-    if not mismatch then cadence_sample = nil; return end
+    local error_ratio = finite(display_fps) and finite(measured_fps) and display_fps >= 24
+        and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps
+    local mismatch = error_ratio and error_ratio > 0.25
+    local recovering = owned.recovering and same_rate(display_fps, owned.recovering)
+    if recovering and error_ratio and not mismatch then owned.recovering = nil end
+    if not mismatch and not (error_ratio and error_ratio <= 0.1 and needs_stable_sample(owned)) then
+        cadence_sample = nil
+        return
+    end
     local previous = cadence_sample
+    if previous and (previous.mismatch ~= mismatch or (not mismatch and not same_rate(previous.fps, display_fps))) then
+        previous = nil
+    end
     if previous and now - previous.at < 1 then return end
     -- A busy high-refresh display can still repeat video frames smoothly. Check
     -- real media progress, never the interpolated animation position, once per window.
     local position = mp.get_property_number('time-pos')
-    cadence_sample = {at = now, position = position}
+    cadence_sample = {at = now, position = position, mismatch = mismatch, fps = display_fps,
+        measured = measured_fps, since = previous and previous.since or now}
     if not previous then return end
     local speed = current_speed()
     local source = mp.get_property_number('container-fps')
     local expected = (now - previous.at) * speed
-    if measured_fps >= 24
+    local healthy = measured_fps >= 24
         and finite(source) and source > 0 and measured_fps > source * speed
         and mp.get_property_native('display-sync-active', false)
         and finite(position) and finite(previous.position)
         and math.abs(position - previous.position - expected) <= expected * 0.2
-        and keep_display_cadence(source * speed) then return end
+    if not mismatch then
+        if not healthy then cadence_sample = nil; return end
+        if now - previous.since >= 5 then
+            if owned.divisor then try_full_refresh(owned) else owned.proven_refresh = display_fps end
+            cadence_sample = nil
+        end
+        return
+    end
+    -- mpv's rolling estimate still includes divided presents for several seconds.
+    -- A healthy, rising estimate after our own switch is not another overload.
+    if healthy and recovering and same_rate(previous.fps, display_fps) and measured_fps < display_fps
+        and measured_fps > previous.measured * 1.02 and now - previous.since < 12 then return end
+    owned.recovering = nil
+    if healthy and keep_display_cadence(source * speed) then return end
     cadence_suppressed = true
     release_display_cadence()
     mp.msg.warn('Danmaku display cadence unavailable; restored the original video clock')

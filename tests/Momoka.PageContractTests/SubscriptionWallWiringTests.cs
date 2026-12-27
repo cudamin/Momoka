@@ -287,10 +287,11 @@ namespace Momoka.Tests
             {
                 var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
                 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XNamespace local = "using:Momoka.Shell.Views";
                 XElement Named(XDocument doc, string name) => doc.Descendants().Single(node => (string?)node.Attribute(x + "Name") == name);
                 void CenteredRow(XElement row, params string[] names)
                 {
-                    Assert.Equal("WrapRow", row.Name.LocalName);
+                    Assert.Equal(local + "WrapRow", row.Name);
                     Assert.Equal("True", (string?)row.Attribute("CenterRows"));
                     Assert.True(row.Elements().Select(node => (string?)node.Attribute(x + "Name")).SequenceEqual(names));
                 }
@@ -324,11 +325,9 @@ namespace Momoka.Tests
                 Assert.Equal("OnRefreshResources", (string?)Named(wall, "WallRefreshResources").Attribute("Click"));
                 Assert.Equal("OnRefreshMetadata", (string?)Named(wall, "WallRefreshMetadata").Attribute("Click"));
                 var popular = XDocument.Load(Path.Combine(views, "MoviePilotSubscriptionPopularView.xaml"));
-                XNamespace local = "using:Momoka.Shell.Views";
                 foreach (var name in new[] { "SortChips", "GenreChips" })
                 {
                     var chips = Named(popular, name);
-                    Assert.Equal(local + "WrapRow", chips.Name);
                     CenteredRow(chips);
                     Assert.Equal("Center", (string?)chips.Parent!.Attribute("HorizontalAlignment"));
                     Assert.Equal("Auto,*", (string?)chips.Parent.Attribute("ColumnDefinitions"));

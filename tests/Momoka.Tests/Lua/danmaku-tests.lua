@@ -1231,21 +1231,156 @@ check('same-window file handoff keeps the successor timing and discards delayed 
         require_true(fixture_properties['video-sync']=='display-vdrop', 'delayed old notification blocked the new file')
     end
 end)
-local function start_loaded_display()
+local function start_loaded_display(refresh, estimate)
     restart()
     fixture_properties['video-sync'] = 'audio'
-    fixture_properties['display-fps'], fixture_properties['container-fps'] = 170, 25
+    fixture_properties['display-fps'], fixture_properties['container-fps'] = refresh or 170, 25
     fixture_properties['display-sync-active'] = true
-    load({comment(0, '高刷屏滚动弹幕')})
-    change_property('estimated-display-fps', 110)
+    local entries = {}
+    for second = 0, 45, 3 do entries[#entries + 1] = comment(second, '滚动弹幕 ' .. second) end
+    load(entries)
+    change_property('estimated-display-fps', estimate or 110)
 end
-local function loaded_composition()
-    start_loaded_display()
+local function loaded_composition(refresh, estimate)
+    start_loaded_display(refresh, estimate)
     fixture_properties['d3d11-output-mode'] = 'composition'
     fixture_properties['d3d11-sync-interval'] = 1
-    fixture_properties['display-fps-override'] = 170
+    fixture_properties['display-fps-override'] = refresh or 170
     fixture_clock, fixture_properties['time-pos'] = 1.1, 1.04
 end
+for _, refresh in ipairs({60, 170}) do
+check(refresh .. ' Hz window keeps scrolling above 25 fps through a temporary 40 Hz desktop load', function()
+    loaded_composition(refresh, refresh == 170 and 110 or 60)
+    render()
+    local rate = fixture_properties['display-fps-override']
+    change_property('display-fps', rate)
+    change_property('estimated-display-fps', rate)
+    require_true(fixture_properties['video-sync'] == 'display-vdrop' and rate >= 50 and rate <= 60)
+    change_property('estimated-display-fps', 40)
+    for frame = 1, 60 do
+        local now = 1.1 + frame / 40
+        advance_frame(now, math.floor(now * 25) / 25)
+    end
+    change_property('estimated-display-fps', rate)
+    require_true(fixture_properties['video-sync'] == 'display-vdrop',
+        'desktop load ended but scrolling is locked to the source video clock')
+    require_true(fixture_properties['display-fps-override'] == rate and rate > 40,
+        'a second slowdown reduced the working display rate')
+    call('momoka-danmaku-clear', tostring(serial), '2')
+    require_true(fixture_properties['video-sync'] == 'audio' and fixture_properties['d3d11-sync-interval'] == 1
+        and fixture_properties['display-fps-override'] == refresh, 'clear leaked temporary display settings')
+end)
+end
+local function play_at_estimate(estimate, seconds)
+    change_property('estimated-display-fps', estimate)
+    for _ = 1, seconds * 2 do
+        fixture_clock = fixture_clock + 0.5
+        fixture_properties['time-pos'] = math.floor(fixture_clock * 25) / 25
+        render()
+    end
+end
+local function busy_window_after_smooth_playback()
+    loaded_composition(170, 169)
+    play_at_estimate(169, 8)
+    play_at_estimate(110, 2)
+    local reduced = fixture_properties['display-fps-override']
+    require_true(reduced >= 50 and reduced <= 60 and fixture_properties['d3d11-sync-interval'] == 3)
+    change_property('display-fps', reduced)
+    return reduced
+end
+check('a busy window keeps display repeats when dividing would fall below the video rate', function()
+    loaded_composition()
+    fixture_properties['container-fps'] = 60
+    render()
+    require_true(fixture_properties['video-sync'] == 'display-vdrop' and fixture_properties['d3d11-sync-interval'] == 1,
+        '60 fps video lost working 110 Hz repeats because a third of 170 Hz was too slow')
+end)
+check('a previously smooth window recovers full refresh after desktop load without cycling under sustained load', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 2)
+    require_true(fixture_properties['display-fps-override'] == reduced, 'retried before the lower rate settled')
+    play_at_estimate(reduced, 5)
+    require_true(fixture_properties['display-fps-override'] == 170 and fixture_properties['d3d11-sync-interval'] == 1,
+        'window stayed at one third refresh until the video was reopened')
+    require_true(fixture_properties['video-sync'] == 'display-vdrop')
+    change_property('display-fps', 170)
+    require_true(math.abs(frame_interval - 1 / 170) < 0.000001 and overlay.data:find('滚动弹幕', 1, true),
+        'the animation timer or scrolling overlay did not follow the recovered output')
+    play_at_estimate(110, 2)
+    change_property('display-fps', reduced)
+    play_at_estimate(reduced, 16)
+    require_true(fixture_properties['display-fps-override'] == reduced and fixture_properties['d3d11-sync-interval'] == 3,
+        'persistently overloaded output kept retrying full refresh')
+end)
+check('the native display estimate catches up over multiple seconds after restoring full refresh', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 6)
+    change_property('display-fps', 170)
+    -- The libmpv estimate still contains the previous 56 Hz presents after switching back.
+    for _, estimate in ipairs({58, 62, 72, 84, 104, 124, 146, 164}) do
+        play_at_estimate(estimate, 1)
+        require_true(fixture_properties['display-fps-override'] == 170 and fixture_properties['d3d11-sync-interval'] == 1
+            and fixture_properties['video-sync'] == 'display-vdrop', 'stale samples immediately undid full refresh at ' .. estimate)
+    end
+    play_at_estimate(100, 2)
+    require_true(fixture_properties['display-fps-override'] == reduced, 'real overload after recovery was ignored')
+end)
+check('a rising estimate that stalls or stays far below target does not defer overload forever', function()
+    for _, stall in ipairs({true, false}) do
+        local reduced = busy_window_after_smooth_playback()
+        play_at_estimate(reduced, 6)
+        change_property('display-fps', 170)
+        for second = 1, stall and 5 or 13 do
+            play_at_estimate(stall and math.min(65, 56 + 4 * second) or (56 + 4 * second), 1)
+        end
+        require_true(fixture_properties['display-fps-override'] == reduced, 'overload guard did not resume')
+    end
+end)
+check('an improving estimate cannot hide a failed display clock during recovery', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 6)
+    change_property('display-fps', 170)
+    fixture_properties['display-sync-active'] = false
+    play_at_estimate(65, 1)
+    play_at_estimate(80, 1)
+    require_true(fixture_properties['video-sync'] == 'audio', 'unhealthy playback kept the recovering display clock')
+end)
+check('rejected recovery keeps both reduced settings until the original clock can be restored', function()
+    for _, name in ipairs({'display-fps-override', 'd3d11-sync-interval'}) do
+        local reduced = busy_window_after_smooth_playback()
+        fixture_properties['fixture-reject-' .. name] = true
+        play_at_estimate(reduced, 7)
+        require_true(fixture_properties['display-fps-override'] == reduced and fixture_properties['d3d11-sync-interval'] == 3,
+            'partial recovery unpaired the display clock and present interval')
+        fixture_properties['fixture-reject-' .. name] = nil
+        call('momoka-danmaku-clear', tostring(serial), '2')
+        require_true(fixture_properties['display-fps-override'] == 170 and fixture_properties['d3d11-sync-interval'] == 1)
+    end
+end)
+check('rounded display readings allow a second recovery only after sustained full-rate playback', function()
+    local reduced = busy_window_after_smooth_playback()
+    for attempt = 1, 2 do
+        change_property('display-fps', 56.666667)
+        play_at_estimate(56, 6)
+        require_true(fixture_properties['display-fps-override'] == 170, 'rounded display rate prevented recovery ' .. attempt)
+        change_property('display-fps', 169.999999)
+        play_at_estimate(164, 7)
+        play_at_estimate(110, 2)
+        require_true(fixture_properties['display-fps-override'] == reduced)
+    end
+end)
+check('waiting for full refresh cannot charge paused time or replace changed output settings', function()
+    local reduced = busy_window_after_smooth_playback()
+    play_at_estimate(reduced, 2)
+    change_property('pause', true)
+    fixture_clock = fixture_clock + 30
+    change_property('pause', false)
+    require_true(fixture_properties['display-fps-override'] == reduced, 'paused time looked like sustained recovery')
+    fixture_properties['display-fps-override'] = 144
+    play_at_estimate(reduced, 8)
+    require_true(fixture_properties['display-fps-override'] == 144 and fixture_properties['d3d11-sync-interval'] == 3,
+        'recovery overwrote a newer output configuration')
+end)
 check('overloaded composition divides the present rate and restores both settings on clear', function()
     loaded_composition()
     render()
