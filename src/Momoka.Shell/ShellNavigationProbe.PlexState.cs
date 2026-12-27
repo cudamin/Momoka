@@ -123,6 +123,8 @@ internal sealed partial class ShellNavigationProbe
                 var initialReads = server.Reads;
                 server.ReadFailure = status;
                 await page.ViewModel.ToggleWatchedCommand.ExecuteAsync(null);
+                var toast = Get<InfoBar>(shell, "Toast");
+                var toastAtCompletion = toast.IsOpen;
                 await LayoutAsync(page);
                 Require(page.ViewModel.Watched == played && page.CurrentItem!.IsWatched == played,
                     "已确认 Plex 写入在失败刷新后丢失详情状态");
@@ -145,6 +147,10 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 Require(bar.ActualWidth > 0 && bar.ActualHeight > 0, "详情刷新失败 InfoBar 没有实际布局");
                 await SaveProbeScreenAsync($"plex-state-detail-{width}-{(int)status}-{played}-screen.png");
+                var message = bar.Title + "：" + bar.Message;
+                Require(actions.Notices == 1 && actions.LastNotice == message && actions.LastSeverity == bar.Severity,
+                    "详情补读失败必须向外壳准确报告一次");
+                Require(bar.IsOpen && !toastAtCompletion && !toast.IsOpen, "详情补读失败同时弹出了页内提示和外壳提示");
                 evidence.Add(new
                 {
                     Surface = "detail",
@@ -154,9 +160,32 @@ internal sealed partial class ShellNavigationProbe
                     server.Writes,
                     server.Reads,
                     Confirmed = page.ViewModel.Watched,
-                    Notice = bar.Title + "：" + bar.Message,
-                    Severity = bar.Severity.ToString()
+                    Notice = message,
+                    Severity = bar.Severity.ToString(),
+                    actions.Notices,
+                    ToastAtCompletion = toastAtCompletion,
+                    ToastOpen = toast.IsOpen
                 });
+
+                // 同文异级、同级异文、详情被播放层收起和离页时，外壳都必须继续显示提示。
+                if (width == 760 && status == HttpStatusCode.ServiceUnavailable && played)
+                {
+                    shell.Notify(message, InfoBarSeverity.Error);
+                    Require(toast.IsOpen && toast.Severity == InfoBarSeverity.Error && toast.Message == message,
+                        "同文错误提示被页内警告吞掉");
+                    shell.Notify("独立通知", bar.Severity);
+                    Require(toast.IsOpen && toast.Message == "独立通知", "页内警告吞掉了其他通知");
+                    shell.BrowseRoot.Visibility = Visibility.Collapsed;
+                    shell.Notify(message, bar.Severity);
+                    Require(toast.IsOpen && toast.Message == message && toast.Severity == bar.Severity,
+                        "详情隐藏后未由外壳显示通知");
+                    shell.BrowseRoot.Visibility = Visibility.Visible;
+                    Call(shell, "SyncChrome");
+                    Require(!toast.IsOpen && bar.IsOpen, "返回详情时未保留唯一的页内提示");
+                    frame.Content = null;
+                    shell.Notify(message, bar.Severity);
+                    Require(toast.IsOpen && toast.Message == message, "详情离页后同文通知被旧页吞掉");
+                }
             }
             finally
             {
@@ -251,7 +280,16 @@ internal sealed partial class ShellNavigationProbe
     {
         public int WatchedReports { get; private set; }
         private static InvalidOperationException Refused() => new("Plex 状态探针拒绝播放、外部动作和真实账号");
-        public void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) => shell.Notify(message, severity);
+        public int Notices { get; private set; }
+        public string? LastNotice { get; private set; }
+        public InfoBarSeverity LastSeverity { get; private set; }
+        public void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+        {
+            Notices++;
+            LastNotice = message;
+            LastSeverity = severity;
+            shell.Notify(message, severity);
+        }
         public void ReportMarkedWatched(EmbyItem item) => WatchedReports++;
         public void SetTitleStrip(TitleStrip strip) => shell.SetTitleStrip(strip);
         public bool MoviePilotEnabled => false;

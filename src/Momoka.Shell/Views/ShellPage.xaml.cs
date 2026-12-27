@@ -2,12 +2,6 @@ using System.Collections.ObjectModel;
 using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Input;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -1218,9 +1212,16 @@ public sealed partial class ShellPage : UserControl, IShellActions
     internal void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) =>
         ShowNotice(message, severity, severity == InfoBarSeverity.Warning ? "WarningNotice" : "StandardNotice");
 
+    // 写入已确认、补读失败时详情同时向外壳报告。仅当前可见的详情条能代替同一条通知。
+    private bool DetailShowsNotice(string message, InfoBarSeverity severity) =>
+        ContentHost.Visibility == Visibility.Visible && ContentFrame.Visibility == Visibility.Visible
+        && ContentFrame.Content is DetailPage { IsLoaded: true, Visibility: Visibility.Visible } page
+        && page.ViewModel is { NoticeOpen: true, NoticeTitle: { Length: > 0 } title, NoticeMessage: { Length: > 0 } reason } notice
+        && notice.NoticeSeverity == severity && string.Equals(message, $"{title}：{reason}", StringComparison.Ordinal);
+
     private void ShowNotice(string message, InfoBarSeverity severity, string surface)
     {
-        if (string.IsNullOrWhiteSpace(message)) return;
+        if (string.IsNullOrWhiteSpace(message) || DetailShowsNotice(message, severity)) return;
         VisualStateManager.GoToState(this, surface, false);
         Toast.Severity = severity;
         Toast.Message = message;
@@ -2389,6 +2390,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private void SyncChrome()
     {
+        // 播放期间详情被收起，先由外壳提示。返回时只收回已在详情上显示的同一条。
+        if (Toast.IsOpen && DetailShowsNotice(Toast.Message, Toast.Severity)) Toast.IsOpen = false;
         PruneMoviePilotHistory();
         while (_forwardTrails.Count > ContentFrame.ForwardStack.Count) _forwardTrails.RemoveAt(_forwardTrails.Count - 1);
 

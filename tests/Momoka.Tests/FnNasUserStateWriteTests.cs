@@ -189,6 +189,10 @@ internal static class FnNasUserStateWriteTests
                         Assert.Equal(1, state.Transport.Reads, "题材表和详情请求应分开计数");
                         Assert.True(actions.Messages.Any(message => message.Contains("已保存", StringComparison.Ordinal)
                             && message.Contains("刷新", StringComparison.Ordinal)), "需要区分确认写与补读失败");
+                        Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
+                        Assert.Equal("Warning", shell.Get<object>(vm, "NoticeSeverity").ToString());
+                        Assert.Equal(shell.Get<string>(vm, "NoticeTitle") + "：" + shell.Get<string>(vm, "NoticeMessage"),
+                            actions.Messages.Single(), "飞牛详情页内条应与外发的唯一补读警告一致");
                     }
                     else
                     {
@@ -247,6 +251,9 @@ internal static class FnNasUserStateWriteTests
                 Assert.Equal(1, state.Transport.Reads);
                 Assert.Equal("Error", shell.Get<object>(vm, "NoticeSeverity").ToString());
                 Assert.True(actions.Messages.Any(message => message.Contains("已保存", StringComparison.Ordinal)));
+                Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
+                Assert.Equal(shell.Get<string>(vm, "NoticeTitle") + "：" + shell.Get<string>(vm, "NoticeMessage"),
+                    actions.Messages.Single(), "飞牛详情页内条应与外发的唯一补读错误一致");
                 ((IDisposable)vm).Dispose();
             });
         TestHarness.Test("R-024 真详情已撤销来源不写入、不借默认来源补发", () =>
