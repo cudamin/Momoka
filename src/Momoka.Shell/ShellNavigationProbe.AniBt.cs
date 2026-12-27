@@ -734,6 +734,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 await PickFilterAsync(format, "剧场版");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 1);
+                await WaitForFilterCloseAsync(format);
                 Require(panel.ViewModel.VisibleResults[0].Anime.Format == "MOVIE", "番剧格式筛选没有更新海报网格");
                 foreach (var enabled in new[] { true, false })
                 {
@@ -744,18 +745,38 @@ internal sealed partial class ShellNavigationProbe
                         await SampleLibraryMotionAsync("番剧组合筛选空态", empty, () => empty.Opacity);
                     else Require(VisibilityReveal.CurrentBoard(empty) is null, "关动画后番剧空态仍在动");
                     await UntilAsync(() => VisibilityReveal.CurrentBoard(empty) is null && empty.ActualHeight > 0);
-                    Require(empty.Opacity == 1 && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible
-                        && year.FocusState != FocusState.Unfocused, "番剧筛选空态没有落定或抢走筛选焦点");
+                    // 关闭内容动画时，空态可能先于原生下拉框落定。取完动画帧再等弹层交回焦点。
+                    await WaitForFilterCloseAsync(year);
+                    Require(empty.Opacity == 1 && empty.Visibility == Visibility.Visible
+                        && panel.ViewModel.NoFilteredResultsVisibility == Visibility.Visible
+                        && year.FocusState != FocusState.Unfocused && Equals(year.SelectedItem, "2026"),
+                        $"番剧筛选空态或年份选择异常，动画 {enabled}，透明度 {empty.Opacity}，可见性 {empty.Visibility}，焦点 {year.FocusState}");
                     if (enabled) await SaveProbeScreenAsync("anibt-filter-empty-screen.png");
                     await PickFilterAsync(year, "全部年份");
                     await UntilAsync(() => empty.Visibility == Visibility.Collapsed && panel.ViewModel.VisibleResults.Count == 1);
+                    await WaitForFilterCloseAsync(year);
                 }
                 await PickFilterAsync(format, "全部格式");
                 await UntilAsync(() => panel.ViewModel.VisibleResults.Count == 2 && VisibilityReveal.CurrentBoard(empty) is null);
+                await WaitForFilterCloseAsync(format);
                 await LayoutAsync(panel);
                 await SaveProbeScreenAsync("anibt-filter-restored-screen.png");
             }
             finally { HomeMotion.ApplyPreference(original); }
+        }
+
+        static async Task WaitForFilterCloseAsync(EgPicker picker)
+        {
+            try
+            {
+                await UntilAsync(() => !picker.IsDropDownOpen && picker.PopupPart is { IsOpen: false }
+                    && picker.FocusState != FocusState.Unfocused);
+            }
+            catch (TimeoutException error)
+            {
+                throw new TimeoutException($"番剧筛选器 {picker.Name} 未关闭或未收回焦点，动画 {HomeMotion.AnimationsEnabled}，"
+                    + $"下拉 {picker.IsDropDownOpen}，弹层 {picker.PopupPart?.IsOpen}，焦点 {picker.FocusState}", error);
+            }
         }
 
         static async Task PickFilterAsync(EgPicker picker, string option)
