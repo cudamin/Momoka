@@ -34,7 +34,7 @@ internal static class PreviewHeadingTransition
         if (frame is null) return;
         Cancel(frame);
         if (source?.TakePreviewHeading() is not { } capture) return;
-        if (!HomeMotion.AnimationsEnabled || !capture.Matches(capture.Item)) return;
+        if (!HomeMotion.ConnectedAnimationsEnabled || !capture.Matches(capture.Item)) return;
         var ticket = new Ticket(frame, capture);
         Tickets.Add(frame, ticket);
         ticket.Watch();
@@ -107,7 +107,7 @@ internal static class PreviewHeadingTransition
         private void TryStart()
         {
             if (_done || _starting || _target is not { } target) return;
-            if (!HomeMotion.AnimationsEnabled || !Capture.Matches(Capture.Item))
+            if (!HomeMotion.ConnectedAnimationsEnabled || !Capture.Matches(Capture.Item))
             { CancelCurrent(); return; }
             if (target.ViewModel.CurrentItem is not { } current) return;
             if (!Capture.Matches(current)) { CancelCurrent(); return; }
@@ -121,7 +121,7 @@ internal static class PreviewHeadingTransition
             finally { _starting = false; }
             if (_done) return;
             // 强制布局可以同步通知换项或取消；重入被_starting挡住后在这里再核归属，不能留下旧等待。
-            if (!HomeMotion.AnimationsEnabled || target.ViewModel.CurrentItem is not { } arranged || !Capture.Matches(arranged))
+            if (!HomeMotion.ConnectedAnimationsEnabled || target.ViewModel.CurrentItem is not { } arranged || !Capture.Matches(arranged))
             { CancelCurrent(); return; }
             if (!_started) return;
             if (Tickets.TryGetValue(frame, out var currentTicket) && ReferenceEquals(currentTicket, this)) Tickets.Remove(frame);
@@ -197,7 +197,7 @@ internal sealed class PreviewHeadingWatch
     {
         _cancel = cancel;
         _owner.Unloaded += OnUnloaded;
-        HomeMotion.PreferenceChanged += OnPreferenceChanged;
+        HomeMotion.LevelChanged += OnPreferenceChanged;
         try { _settings.AnimationsEnabledChanged += OnSystemPreferenceChanged; }
         catch (Exception) { /* 平台可能在挂上监听之后才抛错，统一在 Stop 尝试退订。 */ }
         _timeout.Tick += OnTimeout;
@@ -210,7 +210,7 @@ internal sealed class PreviewHeadingWatch
         _timeout.Stop();
         _timeout.Tick -= OnTimeout;
         _owner.Unloaded -= OnUnloaded;
-        HomeMotion.PreferenceChanged -= OnPreferenceChanged;
+        HomeMotion.LevelChanged -= OnPreferenceChanged;
         try { _settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
         catch (Exception) { /* 已撤销回调资格，退订失败不阻断其余清理。 */ }
     }
@@ -222,12 +222,14 @@ internal sealed class PreviewHeadingWatch
     }
     private void OnPreferenceChanged()
     {
-        if (!HomeMotion.AnimationsEnabled) _cancel?.Invoke();
+        if (!HomeMotion.ConnectedAnimationsEnabled) _cancel?.Invoke();
     }
     private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
     {
-        if (_owner.DispatcherQueue.HasThreadAccess) OnPreferenceChanged();
-        else _owner.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, OnPreferenceChanged);
+        if (sender.AnimationsEnabled) return;
+        void CancelCurrent() => _cancel?.Invoke();
+        if (_owner.DispatcherQueue.HasThreadAccess) CancelCurrent();
+        else _owner.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, CancelCurrent);
     }
 }
 

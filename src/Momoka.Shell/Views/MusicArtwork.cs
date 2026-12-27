@@ -25,31 +25,49 @@ internal sealed class MusicArtworkTransition
     private bool _running;
 
     internal bool IsRunning => _running;
+    private bool CanConnect => _preferenceWatch is { AnimationsEnabled: true } && HomeMotion.ConnectedAnimationsEnabled;
 
     internal bool Prepare(FrameworkElement source, Image sourceImage, FrameworkElement target, Image targetImage,
         string? identity, Func<string?> currentIdentity)
     {
         Cancel();
-        if (!HomeMotion.AnimationsEnabled || string.IsNullOrEmpty(identity) || target.Visibility != Visibility.Visible
+        if (!HomeMotion.ConnectedAnimationsEnabled || string.IsNullOrEmpty(identity) || target.Visibility != Visibility.Visible
             || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot)
             || source.Visibility != Visibility.Visible || source.ActualWidth <= 0 || source.ActualHeight <= 0
             || sourceImage.Source is null || !string.Equals(currentIdentity(), identity, StringComparison.Ordinal)) return false;
 
+        ConnectedAnimation? animation = null;
         try
         {
-            _animation = ConnectedAnimationService.GetForCurrentView()
+            animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.MusicArtwork." + Guid.NewGuid().ToString("N"), source);
+            if (_animation is not null || !HomeMotion.ConnectedAnimationsEnabled)
+            {
+                animation.Cancel();
+                return false;
+            }
+            _animation = animation;
             _source = source;
             _target = target;
             _sourceImage = sourceImage;
             _targetImage = targetImage;
             _identity = currentIdentity;
             _expectedIdentity = identity;
+            // Prepare 与 Start 之间会切换页面并重排播放栏。此时降档也必须废弃原图，恢复后不能补播。
+            _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
+            _preferenceWatch.Start();
+            if (!CanConnect)
+            {
+                Cancel();
+                return false;
+            }
+            target.Unloaded += OnTargetUnloaded;
+            ArmTimeout(900);
             return true;
         }
         catch (Exception)
         {
-            Cancel();
+            if (ReferenceEquals(_animation, animation)) Cancel();
             return false;
         }
     }
@@ -58,22 +76,12 @@ internal sealed class MusicArtworkTransition
     internal void Start()
     {
         if (_animation is not { } animation || _target is not { } target || _targetImage is not { } image
-            || _preferenceWatch is not null) return;
-        // 等图期间关过动画，这次交接也应作废，不能在重新开启后补播。
-        var watch = _preferenceWatch = new MotionPreferenceWatch(target, OnPreferenceChanged);
-        watch.Start();
-        if (!watch.AnimationsEnabled)
-        {
-            Cancel();
-            return;
-        }
+            || _watchingTarget || _running) return;
         try
         {
             target.LayoutUpdated += OnLayoutUpdated;
-            target.Unloaded += OnTargetUnloaded;
             _targetSourceToken = image.RegisterPropertyChangedCallback(Image.SourceProperty, OnTargetSourceChanged);
             _watchingTarget = true;
-            ArmTimeout(900);
             TryStart();
         }
         catch (Exception)
@@ -98,7 +106,7 @@ internal sealed class MusicArtworkTransition
     {
         if (_completed is not null || _animation is not { } animation || _source is not { } source || _target is not { } target
             || _sourceImage is not { } sourceImage || _targetImage is not { } targetImage) return;
-        if (_preferenceWatch is not { AnimationsEnabled: true }
+        if (!CanConnect
             || !string.Equals(_identity?.Invoke(), _expectedIdentity, StringComparison.Ordinal)
             || source.XamlRoot is null || !ReferenceEquals(source.XamlRoot, target.XamlRoot))
         {
@@ -132,7 +140,7 @@ internal sealed class MusicArtworkTransition
 
     private void OnPreferenceChanged()
     {
-        if (_preferenceWatch is { AnimationsEnabled: false }) Cancel();
+        if (!CanConnect) Cancel();
     }
 
     private void OnTargetUnloaded(object sender, RoutedEventArgs args)

@@ -10,11 +10,12 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class Program
+internal static partial class Program
 {
     private static int Main()
     {
         RegisterMusicTransitions();
+        RegisterConnectedPreferences();
         Test("仅可见当前视频海报准备，音乐缺图与过期身份走普通导航", () =>
         {
             foreach (var state in new[] { "music", "missing", "stale", "hidden", "outside" })
@@ -1417,15 +1418,15 @@ internal static class Program
                 }
                 finally { transition.Cancel(); }
             });
-        Test("音乐封面等待时无法观察系统动画就回退，目标不留监听", () =>
+        Test("音乐封面准备时无法观察系统动画就回退，目标不留监听", () =>
         {
             using var fixture = new Fixture();
             var transition = new MusicArtworkTransition();
             var target = fixture.Target;
             target.ConnectedPoster.Source = null;
-            Assert.True(transition.Prepare(fixture.Source, fixture.Source.ConnectedPoster,
-                target, target.ConnectedPoster, "a", () => "a"));
             UISettings.AddFailure = UISettings.EventFailure.After;
+            Assert.False(transition.Prepare(fixture.Source, fixture.Source.ConnectedPoster,
+                target, target.ConnectedPoster, "a", () => "a"));
             transition.Start();
             Assert.Equal(1, ConnectedAnimationService.Created.Last().CancelCalls);
             Assert.False(target.HasLayoutHandlers || target.HasUnloadedHandlers);
@@ -1433,7 +1434,7 @@ internal static class Program
             Assert.Null(HomeMotion.Handlers);
             Assert.True(UISettings.Created.All(settings => settings.Handlers is null));
         });
-        foreach (var scenario in new[] { "应用开关", "系统开关", "离树", "超时", "慢图", "重复启动", "改曲", "启动时关动画", "迟到超时", "完成超时" })
+        foreach (var scenario in new[] { "应用开关", "切精简", "系统开关", "离树", "超时", "慢图", "重复启动", "改曲", "启动时关动画", "迟到超时", "完成超时" })
             Test("音乐封面等待与交接/" + scenario, () =>
             {
                 using var fixture = new Fixture();
@@ -1457,6 +1458,7 @@ internal static class Program
                     switch (scenario)
                     {
                         case "应用开关": HomeMotion.Change(false); HomeMotion.Change(true); break;
+                        case "切精简": HomeMotion.Change(true, reduced: true); HomeMotion.Change(true); break;
                         case "系统开关": UISettings.Change(false); UISettings.Change(true); break;
                         case "离树": target.Unload(); break;
                         case "超时": timer.Fire(); break;
@@ -1701,6 +1703,7 @@ internal static class Program
         public void Dispose()
         {
             CardDetailTransition.Cancel(Frame);
+            PersonTransition.Cancel(Frame);
             Frame.DispatcherQueue.Drain();
             Assert.Null(HomeMotion.Handlers);
             Assert.True(UISettings.Created.All(settings => settings.Handlers is null));

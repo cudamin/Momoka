@@ -1,5 +1,8 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Momoka.Shell.Views;
 
@@ -21,7 +24,7 @@ internal static partial class TitleSearchTransition
 {
     private static readonly ConditionalWeakTable<Frame, Ticket> Tickets = new();
 
-    /// <summary>自检与探针读的最后一趟结果（prepared／started／skipped／canceled）。</summary>
+    /// <summary>自检与探针读的最后一趟结果（prepared／started／skipped）。</summary>
     internal static string LastOutcome { get; private set; } = "idle";
 
     internal static void ResetOutcome() => LastOutcome = "idle";
@@ -31,25 +34,35 @@ internal static partial class TitleSearchTransition
     /// <summary>在导航之前调用。返回 false 表示这次不播动画，调用方照常导航即可。</summary>
     internal static bool Prepare(Frame? frame, UIElement? source)
     {
-        if (frame is null || source is null) return false;
-        Cancel(frame);
-        if (!HomeMotion.AnimationsEnabled || source.XamlRoot is null
+        if (frame is null) return false;
+        if (Tickets.TryGetValue(frame, out var previous)) previous.Finish();
+        if (Tickets.TryGetValue(frame, out _) || !HomeMotion.ConnectedAnimationsEnabled || source?.XamlRoot is null
             || source is FrameworkElement { ActualWidth: <= 0 } or FrameworkElement { ActualHeight: <= 0 }) return false;
+        ConnectedAnimation? animation = null;
+        Ticket? ticket = null;
         try
         {
-            var animation = ConnectedAnimationService.GetForCurrentView()
+            animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.TitleSearch." + Guid.NewGuid().ToString("N"), source);
             // Direct 是直线补间：这一趟要读成「这一条从上面移到下面」，默认的 Gravity 会先往上提一下。
             animation.Configuration = new DirectConnectedAnimationConfiguration();
-            var ticket = new Ticket(frame, animation);
+            // 平台准备期间可能已经切档或再次点击。外层只负责归还自己刚取得的来源。
+            if (Tickets.TryGetValue(frame, out _) || !HomeMotion.ConnectedAnimationsEnabled)
+            {
+                CancelAnimation(animation);
+                return false;
+            }
+            ticket = new Ticket(frame, animation);
             Tickets.Add(frame, ticket);
+            if (!ticket.Watch()) return false;
             LastOutcome = "prepared";
             ObservePrepared(frame, animation);
             return true;
         }
         catch (Exception)
         {
-            Cancel(frame);
+            if (ticket is not null) ticket.Finish();
+            else CancelAnimation(animation);
             return false;
         }
     }
@@ -59,21 +72,18 @@ internal static partial class TitleSearchTransition
     {
         if (frame is not null && Tickets.TryGetValue(frame, out var ticket))
         {
-            ticket.Attach(target, started =>
-            {
-                if (!started && isCurrent()) HomeMotion.Reveal(surface, 0, 220, 8);
-            });
-            target.Focus(FocusState.Programmatic);
+            ticket.Attach(target, surface, isCurrent);
+            if (isCurrent()) target.Focus(FocusState.Programmatic);
             return;
         }
         HomeMotion.Reveal(surface, 0, 220, 8);
-        if (empty) target.Focus(FocusState.Programmatic);
+        if (empty && isCurrent()) target.Focus(FocusState.Programmatic);
     }
 
-    private static void Cancel(Frame? frame)
+    private static void CancelAnimation(ConnectedAnimation? animation)
     {
-        if (frame is null || !Tickets.TryGetValue(frame, out var ticket)) return;
-        ticket.Resolve(started: false);
+        try { animation?.Cancel(); }
+        catch (Exception) { /* 视图销毁后仍须让搜索页正常呈现。 */ }
     }
 
     private static void Report(string outcome) => LastOutcome = outcome;
@@ -81,32 +91,62 @@ internal static partial class TitleSearchTransition
     private sealed class Ticket
     {
         private readonly Frame _frame;
-        private ConnectedAnimation? _animation;
+        private readonly ConnectedAnimation _animation;
+        private readonly MotionPreferenceWatch _preferences;
         private FrameworkElement? _target;
-        private Action<bool>? _resolved;
+        private FrameworkElement? _surface;
+        private Func<bool>? _isCurrent;
         private DispatcherQueueTimer? _timeout;
+        private bool _starting;
+        private bool _started;
+        private bool _completedDuringStart;
         private bool _done;
 
         internal Ticket(Frame frame, ConnectedAnimation animation)
         {
             _frame = frame;
             _animation = animation;
-            frame.NavigationStopped += OnNavigationStopped;
-            frame.NavigationFailed += OnNavigationFailed;
-            frame.Unloaded += OnFrameUnloaded;
-            _timeout = frame.DispatcherQueue.CreateTimer();
-            _timeout.Interval = TimeSpan.FromMilliseconds(900);
+            _preferences = new MotionPreferenceWatch(frame, OnPreferenceChanged);
+        }
+
+        internal bool Watch()
+        {
+            _frame.NavigationStopped += OnNavigationStopped;
+            _frame.NavigationFailed += OnNavigationFailed;
+            _frame.Unloaded += OnUnloaded;
+            _preferences.Start();
+            OnPreferenceChanged();
+            if (_done) return false;
+            ArmTimeout(900);
+            return true;
+        }
+
+        private void ArmTimeout(int milliseconds)
+        {
+            StopTimeout();
+            _timeout = _frame.DispatcherQueue.CreateTimer();
+            _timeout.Interval = TimeSpan.FromMilliseconds(milliseconds);
             _timeout.IsRepeating = false;
             _timeout.Tick += OnTimeout;
             _timeout.Start();
         }
 
-        internal void Attach(FrameworkElement target, Action<bool> resolved)
+        private void StopTimeout()
         {
-            if (_done) { resolved(false); return; }
+            if (_timeout is null) return;
+            _timeout.Stop();
+            _timeout.Tick -= OnTimeout;
+            _timeout = null;
+        }
+
+        internal void Attach(FrameworkElement target, FrameworkElement surface, Func<bool> isCurrent)
+        {
+            if (_done || _target is not null) return;
             _target = target;
-            _resolved = resolved;
+            _surface = surface;
+            _isCurrent = isCurrent;
             target.LayoutUpdated += OnLayoutUpdated;
+            target.Unloaded += OnUnloaded;
             TryStart();
         }
 
@@ -114,38 +154,72 @@ internal static partial class TitleSearchTransition
 
         private void TryStart()
         {
-            if (_done || _target is not { } target) return;
+            if (_done || _starting || _started || _target is not { } target) return;
+            if (!HomeMotion.ConnectedAnimationsEnabled || _isCurrent?.Invoke() != true) { Finish(); return; }
             if (target.XamlRoot is null || !target.IsLoaded || target.ActualWidth <= 0 || target.ActualHeight <= 0) return;
-            var started = false;
-            try { started = _animation?.TryStart(target) == true; }
-            catch (Exception) { }
-            Resolve(started);
+            _starting = true;
+            try
+            {
+                _animation.Completed += OnCompleted;
+                if (!_animation.TryStart(target)) { Finish(); return; }
+                if (_done) return;
+                // 起跑后仍要响应切档和离页，但不能再给已可见的输入框叠加一次入场。
+                _started = true;
+                _surface = null;
+                _isCurrent = null;
+                target.LayoutUpdated -= OnLayoutUpdated;
+                Report("started");
+                if (_completedDuringStart) Finish(completed: true);
+                else ArmTimeout(1200);
+            }
+            catch (Exception) { Finish(); }
+            finally { _starting = false; }
         }
 
-        private void OnNavigationStopped(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) => Resolve(false);
-        private void OnNavigationFailed(object sender, Microsoft.UI.Xaml.Navigation.NavigationFailedEventArgs args) => Resolve(false);
-        private void OnFrameUnloaded(object sender, RoutedEventArgs args) => Resolve(false);
-        private void OnTimeout(object? sender, object args) => Resolve(false);
+        private void OnCompleted(ConnectedAnimation sender, object args)
+        {
+            if (_started) Finish(completed: true);
+            else if (_starting) _completedDuringStart = true;
+        }
 
-        internal void Resolve(bool started)
+        private void OnPreferenceChanged()
+        {
+            if (!_preferences.AnimationsEnabled || !HomeMotion.ConnectedAnimationsEnabled) Finish();
+        }
+
+        private void OnNavigationStopped(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) => Finish();
+        private void OnNavigationFailed(object sender, Microsoft.UI.Xaml.Navigation.NavigationFailedEventArgs args) => Finish();
+        private void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
+        private void OnTimeout(object? sender, object args)
+        {
+            if (ReferenceEquals(sender, _timeout)) Finish();
+        }
+
+        internal void Finish(bool completed = false)
         {
             if (_done) return;
             _done = true;
-            _timeout?.Stop();
-            if (_timeout is not null) _timeout.Tick -= OnTimeout;
-            _timeout = null;
+            if (Tickets.TryGetValue(_frame, out var current) && ReferenceEquals(current, this)) Tickets.Remove(_frame);
+            StopTimeout();
+            _preferences.Stop();
             _frame.NavigationStopped -= OnNavigationStopped;
             _frame.NavigationFailed -= OnNavigationFailed;
-            _frame.Unloaded -= OnFrameUnloaded;
-            if (_target is { } target) target.LayoutUpdated -= OnLayoutUpdated;
-            _target = null;
-            if (!started) _animation?.Cancel();
-            _animation = null;
-            Tickets.Remove(_frame);
-            var resolved = _resolved;
-            _resolved = null;
-            Report(started ? "started" : "skipped");
-            resolved?.Invoke(started);
+            _frame.Unloaded -= OnUnloaded;
+            if (_target is { } target)
+            {
+                target.LayoutUpdated -= OnLayoutUpdated;
+                target.Unloaded -= OnUnloaded;
+                _target = null;
+            }
+            try { _animation.Completed -= OnCompleted; }
+            catch (Exception) { /* 已失效的回调不能再次结算。 */ }
+            if (!_started) Report("skipped");
+            if (!completed) CancelAnimation(_animation);
+            var surface = _surface;
+            var isCurrent = _isCurrent;
+            _surface = null;
+            _isCurrent = null;
+            if (surface is not null && isCurrent?.Invoke() == true) HomeMotion.Reveal(surface, 0, 220, 8);
         }
     }
 }

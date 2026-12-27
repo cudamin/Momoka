@@ -36,13 +36,13 @@ public sealed partial class DetailPage
         if (currentPlate && capture.PlatePicture is { } picture && ViewModel.PlateImage is null
             && ViewModel.UseConnectedPlate(capture.Item, picture)) TitlePlate.Source = picture;
 
-        if (!HomeMotion.AnimationsEnabled) return false;
+        if (!HomeMotion.ConnectedAnimationsEnabled) return false;
         if (XamlRoot?.Content is not UIElement root) return false;
 
         // 详情页平时要等第一次布局才量得到标题落点；这一趟和关联封面一样，先在导航事务里把它排出来。
         SeedConnectedLayoutWidth();
         ForceConnectedLayout();
-        if (generation != _previewHeadingGeneration || !HomeMotion.AnimationsEnabled
+        if (generation != _previewHeadingGeneration || !HomeMotion.ConnectedAnimationsEnabled
             || ViewModel.CurrentItem is not { } arranged || !capture.Matches(arranged)) return false;
         if (!HeadingBounds(TitleText, root, out var titleTarget)) return false;
 

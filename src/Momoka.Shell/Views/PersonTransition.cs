@@ -39,7 +39,7 @@ internal static class PersonTransition
         Cancel(frame, ConnectedMotionReason.Superseded);
         // 取消回执可以同步发起另一导航；外层不覆盖该回调建立的新票据。
         if (Tickets.TryGetValue(frame, out _)) return RejectPreparation(ConnectedMotionReason.Superseded);
-        if (!HomeMotion.AnimationsEnabled) return RejectPreparation(ConnectedMotionReason.Disabled);
+        if (!HomeMotion.ConnectedAnimationsEnabled) return RejectPreparation(ConnectedMotionReason.Disabled);
         if (source?.Card is not { LoadedPosterArtwork: { } artwork } card || card.Item.Type != EmbyItemType.Person)
             return RejectPreparation(ConnectedMotionReason.SourceUnavailable);
         if (card.Item.Source?.IsCurrent != true) return RejectPreparation(ConnectedMotionReason.IdentityChanged);
@@ -59,10 +59,11 @@ internal static class PersonTransition
             // then TryStart; forward uses the sample's default Gravity configuration.
             animation = ConnectedAnimationService.GetForCurrentView()
                 .PrepareToAnimate("Momoka.Person." + Guid.NewGuid().ToString("N"), source.ConnectedPoster);
-            if (Tickets.TryGetValue(frame, out _))
+            var superseded = Tickets.TryGetValue(frame, out _);
+            if (superseded || !HomeMotion.ConnectedAnimationsEnabled)
             {
                 Ticket.DiscardPreparation(animation, releaseSource);
-                return RejectPreparation(ConnectedMotionReason.Superseded);
+                return RejectPreparation(superseded ? ConnectedMotionReason.Superseded : ConnectedMotionReason.Disabled);
             }
             var motionClock = clock ?? TimeProvider.System;
             var preparedTimestamp = motionClock.GetTimestamp();
@@ -98,6 +99,7 @@ internal static class PersonTransition
     internal static void Attach(Page page, EmbyItem person, Image target, Func<BitmapSource, bool>? adopt = null)
     {
         if (page.Frame is not { } frame || !Tickets.TryGetValue(frame, out var ticket)) return;
+        if (!HomeMotion.ConnectedAnimationsEnabled) { Cancel(frame, ConnectedMotionReason.Disabled); return; }
         if (!ticket.Matches(person)) { Cancel(frame, ConnectedMotionReason.IdentityChanged); return; }
         if (CardDetailTransition.PrimaryArtwork(person) != ticket.Artwork) { Cancel(frame, ConnectedMotionReason.ArtworkChanged); return; }
         ticket.Attach(page, target, adopt);
@@ -164,7 +166,7 @@ internal static class PersonTransition
         private void TryStart()
         {
             if (IsDisposed || IsResolved || IsStarting || _targetPage is not { IsLoaded: true } page || _targetImage is not { } target) return;
-            if (!HomeMotion.AnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
+            if (!HomeMotion.ConnectedAnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
             if (!ReferenceEquals(page.Frame, Frame) || target.Visibility == Visibility.Collapsed)
             {
                 Resolve(false, ConnectedMotionReason.TargetUnavailable);

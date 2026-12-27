@@ -213,19 +213,22 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     {
         if (_preferenceChanged is not null) return;
         var generation = ++_preferenceGeneration;
-        void ApplyCurrentPreference()
+        void CancelDisabled()
         {
-            if (!IsDisposed && generation == _preferenceGeneration && !HomeMotion.AnimationsEnabled)
+            if (!IsDisposed && generation == _preferenceGeneration)
                 CancelCurrent(ConnectedMotionReason.Disabled);
         }
-        _preferenceChanged = ApplyCurrentPreference;
-        _systemPreferenceChanged = (_, _) =>
+        _preferenceChanged = () =>
         {
-            if (IsDisposed || generation != _preferenceGeneration) return;
-            if (Frame.DispatcherQueue.HasThreadAccess) ApplyCurrentPreference();
-            else Frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyCurrentPreference);
+            if (!HomeMotion.ConnectedAnimationsEnabled) CancelDisabled();
         };
-        HomeMotion.PreferenceChanged += _preferenceChanged;
+        _systemPreferenceChanged = (sender, _) =>
+        {
+            if (IsDisposed || generation != _preferenceGeneration || sender.AnimationsEnabled) return;
+            if (Frame.DispatcherQueue.HasThreadAccess) CancelDisabled();
+            else Frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, CancelDisabled);
+        };
+        HomeMotion.LevelChanged += _preferenceChanged;
         _settings.AnimationsEnabledChanged += _systemPreferenceChanged;
     }
 
@@ -233,7 +236,7 @@ internal abstract class ConnectedMotionTicket<TReceipt> : IDisposable
     {
         if (_preferenceChanged is null) return;
         ++_preferenceGeneration;
-        HomeMotion.PreferenceChanged -= _preferenceChanged;
+        HomeMotion.LevelChanged -= _preferenceChanged;
         _preferenceChanged = null;
         var systemChanged = _systemPreferenceChanged;
         _systemPreferenceChanged = null;

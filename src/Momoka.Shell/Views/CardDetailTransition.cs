@@ -39,7 +39,7 @@ internal static class CardDetailTransition
         Cancel(frame, ConnectedMotionReason.Superseded);
         // 取消回执可以同步发起另一导航；它创建的新票据不能被外层 Prepare 覆盖或取消。
         if (Tickets.TryGetValue(frame, out _)) return RejectPreparation(ConnectedMotionReason.Superseded);
-        if (!HomeMotion.AnimationsEnabled) return RejectPreparation(ConnectedMotionReason.Disabled);
+        if (!HomeMotion.ConnectedAnimationsEnabled) return RejectPreparation(ConnectedMotionReason.Disabled);
         if (source?.Card is not { LoadedPosterArtwork: { } artwork } card || !VideoDetail(card.Item))
             return RejectPreparation(ConnectedMotionReason.SourceUnavailable);
         // 聚合主页可打开任一在线账号；默认账号切换不撤销原身份，退出／重登才失效。
@@ -66,10 +66,11 @@ internal static class CardDetailTransition
             // core/core/elements/framework.cpp 的 UpdateRequiresCompNodeForRoundedCorners）。
             // 2026-11-21 改回 Image 只是排查「无动画」的试验，真因是来源身份判定；圆角按用户令（2026-12-01）恢复。
             animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail." + Guid.NewGuid().ToString("N"), source.ConnectedPosterSurface);
-            if (Tickets.TryGetValue(frame, out _))
+            var superseded = Tickets.TryGetValue(frame, out _);
+            if (superseded || !HomeMotion.ConnectedAnimationsEnabled)
             {
                 Ticket.DiscardPreparation(animation, releaseSource);
-                return RejectPreparation(ConnectedMotionReason.Superseded);
+                return RejectPreparation(superseded ? ConnectedMotionReason.Superseded : ConnectedMotionReason.Disabled);
             }
             var motionClock = clock ?? TimeProvider.System;
             var preparedTimestamp = motionClock.GetTimestamp();
@@ -110,6 +111,7 @@ internal static class CardDetailTransition
     internal static void Attach(DetailPage page, EmbyItem item)
     {
         if (page.Frame is not { } frame || !Tickets.TryGetValue(frame, out var ticket)) return;
+        if (!HomeMotion.ConnectedAnimationsEnabled) { Cancel(frame, ConnectedMotionReason.Disabled); return; }
         if (!ticket.Matches(item)) { Cancel(frame, ConnectedMotionReason.IdentityChanged); return; }
         ticket.Attach(page);
     }
@@ -264,7 +266,7 @@ internal static class CardDetailTransition
         private void TryStartEarly()
         {
             if (IsDisposed || IsResolved || IsStarting || _target is not { } target || target.IsLoaded) return;
-            if (!HomeMotion.AnimationsEnabled) return;
+            if (!HomeMotion.ConnectedAnimationsEnabled) return;
             if (Item.Source?.IsAvailable != true) return;
             if (target.ViewModel.CurrentItem is not { } current || !Matches(current)) return;
             if (PrimaryArtwork(current) != Artwork) return;
@@ -294,7 +296,7 @@ internal static class CardDetailTransition
         {
             // OnNavigatedTo尚在Frame事务里；取消/普通淡入同样等Loaded，不能拆正在创建的新页。
             if (IsDisposed || IsResolved || IsStarting || _target is not { IsLoaded: true } target) return;
-            if (!HomeMotion.AnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
+            if (!HomeMotion.ConnectedAnimationsEnabled) { Resolve(false, ConnectedMotionReason.Disabled); return; }
             if (Item.Source?.IsAvailable != true || target.ViewModel.CurrentItem is { } item && !Matches(item))
             { Resolve(false, ConnectedMotionReason.IdentityChanged); return; }
             if (target.ViewModel.CurrentItem is { } current && PrimaryArtwork(current) != Artwork)
@@ -321,7 +323,7 @@ internal static class CardDetailTransition
         internal bool BeginReturn(DetailPage page)
         {
             if (IsDisposed || !IsResolved || IsReturning) return false;
-            if (!HomeMotion.AnimationsEnabled) return RejectReturn(ConnectedMotionReason.Disabled);
+            if (!HomeMotion.ConnectedAnimationsEnabled) return RejectReturn(ConnectedMotionReason.Disabled);
             if (page.ViewModel.CurrentItem is not { } item || !Matches(item))
                 return RejectReturn(ConnectedMotionReason.IdentityChanged);
             if (PrimaryArtwork(item) != Artwork) return RejectReturn(ConnectedMotionReason.ArtworkChanged);
@@ -342,7 +344,7 @@ internal static class CardDetailTransition
                 // 平台会按当时的状态算终点；这里先把卡片缩放归 1，避免返回落地时跟着缩一下。
                 source.SettleForConnectedReturn();
                 var returning = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
-                if (IsDisposed || previousGeneration != Generation || !HomeMotion.AnimationsEnabled)
+                if (IsDisposed || previousGeneration != Generation || !HomeMotion.ConnectedAnimationsEnabled)
                 {
                     DiscardPreparation(returning);
                     return false;
@@ -475,7 +477,7 @@ internal static class CardDetailTransition
 
         private ConnectedMotionReason ReturnFailure()
         {
-            if (!HomeMotion.AnimationsEnabled) return ConnectedMotionReason.Disabled;
+            if (!HomeMotion.ConnectedAnimationsEnabled) return ConnectedMotionReason.Disabled;
             if (!ReturnPageMatches) return ConnectedMotionReason.TargetUnavailable;
             if (Item.Source?.IsAvailable != true) return ConnectedMotionReason.IdentityChanged;
             if (!_source.TryGetTarget(out var source) || source.Card is not { } card) return ConnectedMotionReason.SourceUnavailable;
