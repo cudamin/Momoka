@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Net;
 using System.Reflection;
@@ -82,6 +83,52 @@ internal static class LibrarySearchViewTests
                 Assert.Equal("共 2 项", shell.Get<string>(vm, "TotalLabel"));
             }
             finally { gate.TrySetResult(); ((IDisposable)vm).Dispose(); }
+        });
+
+        Case("搜索真实VM：短页补位后丢弃删除前的旧分页，保留原卡并读完无遗漏", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            var gate = new Gate(captureBefore: true);
+            var offsets = new ConcurrentQueue<int>();
+            var removed = false;
+            fixture.Transport.SearchReply = async uri =>
+            {
+                var start = int.Parse(Query(uri)["StartIndex"], System.Globalization.CultureInfo.InvariantCulture);
+                offsets.Enqueue(start);
+                var response = Reply(uri, 60, "Movie", omitFirst: removed, pageSize: 20);
+                if (!removed && start == 20)
+                {
+                    gate.Entered.TrySetResult();
+                    await gate.Release.Task;
+                }
+                return response;
+            };
+            using var vm = (IDisposable)fixture.CreateSearchView("词");
+            await (Task)shell.Invoke(vm, "ReloadAsync")!;
+            var before = Cards(vm);
+            Assert.Equal(20, before.Count);
+            var query = shell.Get<CancellationToken>(vm, "QueryToken");
+            var old = (Task)shell.Invoke(vm, "LoadAsync", false)!;
+            try
+            {
+                await gate.Entered.Task;
+                removed = true;
+                Assert.True(await (Task<bool>)shell.Invoke(vm, "RemoveAsync", before[0], query, true)!);
+            }
+            finally { gate.Release.TrySetResult(); }
+            await old;
+            var current = Cards(vm);
+            Assert.Equal(40, current.Count);
+            Assert.Equal("0,20,0,20", string.Join(',', offsets));
+            Assert.True(current.Take(19).SequenceEqual(before.Skip(1)));
+            Assert.Equal("共 59 项", shell.Get<string>(vm, "TotalLabel"));
+            Assert.False(shell.Get<bool>(vm, "Busy"));
+            Assert.True(shell.Get<bool>(vm, "HasMore"));
+            Assert.Equal(58, await (Task<int?>)shell.Invoke(vm, "LoadUntilAsync", 58)!);
+            Assert.Equal("0,20,0,20,40", string.Join(',', offsets));
+            Assert.True(Cards(vm).Select(card => shell.Get<EmbyItem>(card, "Item").Id)
+                .SequenceEqual(Enumerable.Range(1, 59).Select(index => "Movie-" + index)));
+            Assert.False(shell.Get<bool>(vm, "HasMore"));
         });
 
         Case("搜索真实VM：删除已读媒体后重新核对两路偏移，下一页不会遗漏末项", async () =>
@@ -241,7 +288,8 @@ internal static class LibrarySearchViewTests
     }
     private static Dictionary<string, string> Query(Uri uri) => uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
         .Select(value => value.Split('=', 2)).ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]));
-    private static HttpResponseMessage Reply(Uri uri, int count, string type, bool commonId = false, bool omitFirst = false)
+    private static HttpResponseMessage Reply(Uri uri, int count, string type, bool commonId = false, bool omitFirst = false,
+        int pageSize = int.MaxValue)
     {
         var query = Query(uri);
         var start = int.Parse(query.GetValueOrDefault("StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
@@ -249,7 +297,7 @@ internal static class LibrarySearchViewTests
         var rows = Enumerable.Range(0, count).Select(index => new EmbyItem
         { Id = commonId ? "same" : type + "-" + index, Name = query.GetValueOrDefault("SearchTerm") ?? "匿名", Type = type }).ToList();
         if (omitFirst && type == "Movie") rows.RemoveAt(0);
-        var items = limit == 0 ? rows : rows.Skip(start).Take(limit).ToList();
+        var items = limit == 0 ? rows : rows.Skip(start).Take(Math.Min(limit, pageSize)).ToList();
         return new(HttpStatusCode.OK)
         { Content = new StringContent(JsonSerializer.Serialize(new ItemsResult { Items = items, TotalRecordCount = rows.Count }), Encoding.UTF8, "application/json") };
     }

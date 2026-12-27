@@ -539,43 +539,46 @@ internal sealed partial class ShellNavigationProbe
         { Id = "race-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
         var pending = Pending<HttpResponseMessage>();
         var delayNextPage = false;
-        var delayedReads = 0;
+        var offsets = new ConcurrentQueue<int>();
         fixture.Transport.Reply = (request, _) =>
         {
             var offset = int.Parse(Query(request, "StartIndex") ?? "0");
-            if (delayNextPage && offset == 20)
-            {
-                delayNextPage = false;
-                delayedReads++;
-                return pending.Task;
-            }
+            var delay = delayNextPage && offset == 20;
+            if (delay) delayNextPage = false;
+            offsets.Enqueue(offset);
+            if (delay) return pending.Task;
             return Task.FromResult(Json(new { Items = items.Skip(offset).Take(20).ToArray(), TotalRecordCount = items.Count }));
         };
         await vm.ReloadAsync();
         var before = vm.Cards.ToArray();
+        Require(before.Length == 20 && vm.HasMore, "搜索首批应为 20 张且仍有后页");
         var stalePage = items.Skip(20).Take(20).ToArray();
         delayNextPage = true;
         vm.LoadMore();
         try
         {
-            await UntilAsync(() => delayedReads == 1);
-            Require(vm.Busy, "未发出在途分页");
+            await UntilAsync(() => offsets.Count >= 2);
+            Require(vm.Busy && offsets.SequenceEqual([0, 20]), "未发出在途分页");
             items.RemoveAt(5);
-            // A search page refreshes from zero after deletion. Only the old append request waits;
-            // its replacement must read the current catalog and refill the first twenty results.
+            // 搜索删除后从头补足至少一块（30 项）。服务每次只返 20 项，需读两个短页，保留完整的第二页。
             Require(await vm.RemoveAsync(before[5], vm.QueryToken), "删除未移除当前卡片");
             pending.SetResult(Json(new { Items = stalePage, TotalRecordCount = 60 }));
             await SettleAsync();
-            Require(!vm.Busy && vm.Cards.Count == 20
+            Require(!vm.Busy && vm.HasMore && vm.Cards.Count == 40 && offsets.SequenceEqual([0, 20, 0, 20])
                 && vm.Cards.Take(19).SequenceEqual(before.Where(card => card != before[5]))
-                && vm.Cards.Select(card => card.Item.Id).SequenceEqual(items.Take(20).Select(item => item.Id))
-                && Get<int>(vm, "_total") == 59, "旧分页回填、删除后补位错误或重建了保留卡片");
+                && vm.Cards.Select(card => card.Item.Id).SequenceEqual(items.Take(40).Select(item => item.Id))
+                && Get<int>(vm, "_total") == 59,
+                $"旧分页回填、删除后补位错误或重建了保留卡片，偏移={string.Join(',', offsets)}，卡片={vm.Cards.Count}");
+            Require(await vm.LoadUntilAsync(58) == 58 && !vm.HasMore && offsets.SequenceEqual([0, 20, 0, 20, 40])
+                && vm.Cards.Select(card => card.Item.Id).SequenceEqual(items.Select(item => item.Id)), "删除后续页重复或遗漏");
         }
         finally { pending.TrySetCanceled(); }
         var oldToken = vm.QueryToken;
         fixture.Transport.Reply = (_, _) => Task.FromResult(Items(20, 60, "new"));
         await vm.SearchAsync("new");
-        Require(!await vm.RemoveAsync(before[0], oldToken) && vm.Cards.Count == 20, "旧菜单删除了新查询的卡片");
+        Require(!await vm.RemoveAsync(before[0], oldToken)
+            && vm.Cards.Select(card => card.Item.Id).SequenceEqual(Enumerable.Range(0, 20).Select(index => "new" + index)),
+            "旧菜单删除了新查询的卡片");
     }
 
     private async Task DeleteContainerAsync()
