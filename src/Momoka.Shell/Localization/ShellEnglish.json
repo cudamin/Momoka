@@ -308,6 +308,8 @@
   "查看活动": "View activity",
   "删除历史记录": "Delete history record",
   "确定删除“{0}”的完成／归档历史记录吗？此操作不会取消当前订阅。": "Delete the completed/archived history for “{0}”? This will not cancel the current subscription.",
+  "共 1 条历史": "1 history record",
+  "已载入 1 条历史": "Loaded 1 history record",
   "共 {0} 条历史": "{0} history records",
   "已载入 {0} 条历史": "Loaded {0} history records",
   "暂无完成或归档的订阅历史。": "No completed or archived subscription history.",

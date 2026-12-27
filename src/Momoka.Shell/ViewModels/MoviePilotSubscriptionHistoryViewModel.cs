@@ -27,7 +27,14 @@ public sealed class MoviePilotSubscriptionHistoryViewModel : IDisposable
     public bool NoticeOpen { get; private set; }
     public string Notice { get; private set; } = "";
     public bool HasMore => _hasMore;
-    public string CountText => _total is { } total ? UiText.Format("共 {0} 条历史", total) : Items.Count > 0 ? UiText.Format("已载入 {0} 条历史", Items.Count) : "";
+    public string CountText => _total switch
+    {
+        1 => UiText.Translate("共 1 条历史"),
+        { } total => UiText.Format("共 {0} 条历史", total),
+        null when Items.Count == 1 => UiText.Translate("已载入 1 条历史"),
+        null when Items.Count > 1 => UiText.Format("已载入 {0} 条历史", Items.Count),
+        _ => ""
+    };
     public bool Empty => IsReady && !Busy && !NoticeOpen && Items.Count == 0;
     // 第二页及后续请求失败时，保留已读内容，由「加载更多」续读。
     public bool CanRetry => NoticeOpen && !Busy && _page == 0 && Live;

@@ -61,6 +61,7 @@ internal static class MoviePilotSubscriptionHistoryViewTests
                 shell.InvokeTask(vm, "ActivateAsync").GetAwaiter().GetResult();
                 var item = shell.Items(vm).Single();
                 Assert.False(((Task<bool>)shell.Invoke(vm, "DeleteAsync", item)).GetAwaiter().GetResult());
+                Assert.Equal("1 history record", shell.Get<string>(vm, "CountText"));
                 Assert.Equal($"Delete the completed/archived history for “{name} (2026) · Season 0”? This will not cancel the current subscription.", prompt);
                 Assert.Equal(0, transport.Count("subscribe/history/777"));
                 Assert.Equal(name, shell.Items(vm).Single().Media.Title);
@@ -73,6 +74,43 @@ internal static class MoviePilotSubscriptionHistoryViewTests
                 Assert.Contains("Text = MoviePilotSubscriptionText.Title(subscription)", File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionEditor.xaml.cs")));
             }
             finally { language.SetValue(null, previous); shell.Detach(vm); }
+        });
+
+        Test("MoviePilot 历史：总数区分单复数，缺失响应头时保留失败与重试", () =>
+        {
+            const string first = MoviePath + "?page=1&count=30";
+            var language = shell.Assembly.GetType("Momoka.Shell.Localization.UiText", true)!.GetProperty("Language")!;
+            var previous = language.GetValue(null);
+            try
+            {
+                foreach (var (count, total, chinese, english) in new[]
+                {
+                    (0, true, "共 0 条历史", "0 history records"), (0, false, "", ""),
+                    (1, true, "共 1 条历史", "1 history record"), (1, false, "", ""),
+                    (2, true, "共 2 条历史", "2 history records"), (2, false, "", "")
+                })
+                {
+                    using var transport = BaseTransport().Answer(first, Page(count, 100, "电影"));
+                    if (total) transport.Header(first, "X-Total-Count", count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    using var service = Service(transport);
+                    EnsureConnected(service);
+                    var vm = shell.CreateViewModel();
+                    try
+                    {
+                        shell.Attach(vm, service, "电影", canChooseType: false, (_, _, _) => Task.FromResult(false));
+                        shell.InvokeTask(vm, "ActivateAsync").GetAwaiter().GetResult();
+                        Assert.Equal(total ? count : 0, shell.Items(vm).Count);
+                        Assert.Equal(!total, shell.Get<bool>(vm, "NoticeOpen"));
+                        Assert.Equal(!total, shell.Get<bool>(vm, "CanRetry"));
+                        language.SetValue(null, UiLanguages.English);
+                        Assert.Equal(english, shell.Get<string>(vm, "CountText"));
+                        language.SetValue(null, UiLanguages.Chinese);
+                        Assert.Equal(chinese, shell.Get<string>(vm, "CountText"));
+                    }
+                    finally { shell.Detach(vm); }
+                }
+            }
+            finally { language.SetValue(null, previous); }
         });
 
         Test("MoviePilot 订阅历史 VM：仅首屏读取失败可重试，成功空态收起重试", () =>
