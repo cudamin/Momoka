@@ -1,8 +1,10 @@
-using System.Diagnostics;
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Diagnostics;
 using Windows.Foundation;
 using Path = Microsoft.UI.Xaml.Shapes.Path;
 
@@ -10,7 +12,7 @@ namespace Momoka.Shell.Views;
 
 /// <summary>
 /// 静态两端仍是按钮原有的图标。播放键用共享坐标系中的两条实心路径变形，静音键交接两个音量图标。
-/// 只有状态已改变、控件已上树且允许动画时才订阅渲染帧，命令和无障碍名称不等动画。
+/// 完整档按渲染帧更新，精简档仅淡入淡出，命令和无障碍名称不等动画。
 /// </summary>
 public sealed partial class MorphingStateGlyph : Grid
 {
@@ -20,28 +22,42 @@ public sealed partial class MorphingStateGlyph : Grid
 
     private readonly MotionPreferenceWatch _preferences;
     private readonly List<IconElement> _glyphs = [];
+    private readonly MotionViewport _viewport;
+    private readonly TimeProvider _clock;
+    private Storyboard? _fade;
+    private GlyphFrames? _frames;
+    private double _progress;
     private long _started;
     private GlyphTransition _transition;
     private PathGeometry? _geometry;
 
-    public MorphingStateGlyph()
+    public MorphingStateGlyph() : this(TimeProvider.System) { }
+
+    internal MorphingStateGlyph(TimeProvider clock)
     {
+        _clock = clock;
         IsHitTestVisible = false;
-        _preferences = new MotionPreferenceWatch(this, Settle);
+        _preferences = new MotionPreferenceWatch(this, OnPreferenceChanged);
+        _viewport = new MotionViewport(this, OnViewportChanged);
+        _viewport.SetActive(true);
         Loaded += OnLoaded;
-        Unloaded += (_, _) => Settle();
     }
 
     public bool IsAlternate
     {
-        get => (bool)GetValue(IsAlternateProperty);
+        get => (bool)GetValue(IsAlternateProperty)!;
         set => SetValue(IsAlternateProperty, value);
     }
 
     // 只在构造 XAML 时指定图标种类，后续只改变 IsAlternate。
     public bool IsTransport { get; set; }
     internal bool IsAnimating { get; private set; }
-    internal double Progress { get; private set; }
+    internal string LastPath { get; private set; } = "Static";
+    internal string? LastFallbackReason { get; private set; }
+    internal int LastRenderingCount { get; private set; }
+    internal long LastSettledAt { get; private set; }
+    internal double Progress => _fade is not null ? _glyphs[1].Opacity : _progress;
+    private double Elapsed => _clock.GetElapsedTime(_started).TotalMilliseconds;
     internal Path? MorphPath { get; private set; }
     internal IReadOnlyList<IconElement> Glyphs => _glyphs;
     internal IconElement? CurrentGlyph => _glyphs.Count == 2 ? _glyphs[IsAlternate ? 1 : 0] : null;
@@ -58,33 +74,41 @@ public sealed partial class MorphingStateGlyph : Grid
             {
                 foreach (var icon in _glyphs)
                 {
-                    icon.RenderTransformOrigin = new Point(0.5, 0.5);
-                    icon.RenderTransform = new ScaleTransform();
+                    Center(icon);
+                    icon.SizeChanged += static (sender, _) => Center((IconElement)sender);
                 }
             }
         }
         Settle();
     }
 
+    private static void Center(IconElement icon) =>
+        icon.CenterPoint = new Vector3((float)(icon.ActualWidth / 2), (float)(icon.ActualHeight / 2), 0);
+
+    private void OnViewportChanged()
+    {
+        if (IsAnimating && !_viewport.IsVisible) Settle();
+    }
+
+    private void OnPreferenceChanged()
+    {
+        if (!_preferences.AnimationsEnabled || HomeMotion.IsReduced != (_fade is not null)) Settle();
+    }
+
     private void ChangeState()
     {
-        if (!IsLoaded || XamlRoot is null || ActualWidth <= 0 || ActualHeight <= 0
-            || _glyphs.Count != 2)
+        LastRenderingCount = 0;
+        LastSettledAt = 0;
+        LastFallbackReason = null;
+        if (!_viewport.IsVisible || _glyphs.Count != 2 || !HomeMotion.AnimationsEnabled)
         {
             Settle();
             return;
         }
 
-        _transition = GlyphTransition.Start(Progress, Target, IsTransport, HomeMotion.AnimationsEnabled);
-        if (_transition.Milliseconds == 0)
-        {
-            Settle();
-            return;
-        }
-
-        // 宽窗会收起集成播放按钮；音乐页和底栏也是交替显示。隐藏时只更新端点。
+        // 宽窗会收起集成播放按钮，音乐页和底栏也会交替淡出。
         for (UIElement? owner = this; owner is not null; owner = VisualTreeHelper.GetParent(owner) as UIElement)
-            if (owner.Visibility != Visibility.Visible || owner.Opacity <= 0)
+            if (owner.Opacity <= 0)
             {
                 Settle();
                 return;
@@ -92,34 +116,135 @@ public sealed partial class MorphingStateGlyph : Grid
 
         _preferences.Start();
         if (!_preferences.AnimationsEnabled) { Settle(); return; }
-        _started = Stopwatch.GetTimestamp();
-        if (IsAnimating) return; // 反向沿当前帧接续，不重复订阅。
+        if (HomeMotion.IsReduced)
+        {
+            if (!StopFull()) { Land(); return; }
+            CrossFade();
+            return;
+        }
+
+        StartFull();
+    }
+
+    private void StartFull()
+    {
+        var transition = GlyphTransition.Start(Progress, Target, IsTransport, true);
+        if (transition.Milliseconds == 0) { Settle(); return; }
+        if (_frames is { Owner: not null })
+        {
+            // 反向从上一帧实际画出的进度继续，复用当前渲染订阅。
+            _transition = transition;
+            _started = _clock.GetTimestamp();
+            return;
+        }
+        if (!StopFull()) { Land(); return; }
+        _transition = transition;
+        _progress = transition.From;
         IsAnimating = true;
+        LastPath = "Rendering";
         if (MorphPath is not null) MorphPath.Visibility = Visibility.Visible;
         Draw();
-        CompositionTarget.Rendering += OnRendering;
+        _started = _clock.GetTimestamp();
+        _frames = new GlyphFrames { Owner = this };
+        try { CompositionTarget.Rendering += _frames.Tick; }
+        catch (Exception)
+        {
+            LastFallbackReason = "RenderingStart";
+            Settle();
+        }
     }
 
-    private void OnRendering(object? sender, object args)
+    private void CrossFade()
     {
-        if (!IsAnimating) return;
-        var elapsed = Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
-        if (elapsed >= _transition.Milliseconds) { Settle(); return; }
-        Progress = _transition.At(elapsed);
+        var from = Progress;
+        StopFade();
+        var duration = (int)Math.Round(90 * Math.Abs(Target - from));
+        if (duration == 0) { Settle(); return; }
+        // Stop 会交还基值，下一段 Begin 可能到下一帧才生效。等待期间保留反向前的图标。
+        _glyphs[0].Opacity = 1 - from;
+        _glyphs[1].Opacity = from;
+        var board = new Storyboard();
+        board.AddDouble(_glyphs[0], nameof(Opacity), 1 - from, 1 - Target, duration);
+        board.AddDouble(_glyphs[1], nameof(Opacity), from, Target, duration);
+        _fade = board;
+        LastPath = "Storyboard";
+        IsAnimating = true;
+        board.Completed += OnFadeCompleted;
+        try { board.Begin(); }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            LastFallbackReason = "StoryboardStart";
+            Settle();
+        }
+    }
+
+    private void OnFadeCompleted(object? sender, object args)
+    {
+        if (ReferenceEquals(sender, _fade)) Settle(completed: true);
+    }
+
+    private void StopFade()
+    {
+        if (_fade is not { } board) return;
+        _fade = null;
+        board.Completed -= OnFadeCompleted;
+        board.StopForCleanup(nameof(MorphingStateGlyph));
+    }
+
+    // 已排队或未成功退订的静态回调不得持有旧控件或推进后续动画。
+    private sealed class GlyphFrames
+    {
+        internal MorphingStateGlyph? Owner;
+        internal void Tick(object? sender, object args) => Owner?.OnRendering();
+    }
+
+    private void OnRendering()
+    {
+        LastRenderingCount++;
+        var elapsed = Elapsed;
+        if (elapsed >= _transition.Milliseconds) { Settle(completed: true); return; }
+        _progress = _transition.At(elapsed);
         Draw();
     }
 
-    private void Settle()
+    private bool StopFull()
     {
-        if (IsAnimating) CompositionTarget.Rendering -= OnRendering;
+        if (_frames is { } frames)
+        {
+            frames.Owner = null;
+            try { CompositionTarget.Rendering -= frames.Tick; }
+            catch (Exception error)
+            {
+                LastFallbackReason = "RenderingStop";
+                Log.Warn("动效", $"图标旧回调已失效 (RenderingStop, 0x{error.HResult:X8})");
+                return false;
+            }
+            _frames = null;
+        }
+        return true;
+    }
+
+    private void Settle(bool completed = false)
+    {
+        StopFade();
+        var stopped = StopFull();
+        Land(completed && stopped);
+    }
+
+    private void Land(bool completed = false)
+    {
+        if (!completed) LastPath = "Static";
         IsAnimating = false;
         _preferences.Stop();
-        Progress = Target;
-        if (_glyphs.Count != 2) return;
-        _glyphs[0].Opacity = 1 - Progress;
-        _glyphs[1].Opacity = Progress;
-        if (MorphPath is not null) MorphPath.Visibility = Visibility.Collapsed;
-        else foreach (var icon in _glyphs) SetIconScale(icon, 1);
+        _progress = Target;
+        if (_glyphs.Count == 2)
+        {
+            _glyphs[0].Opacity = 1 - _progress;
+            _glyphs[1].Opacity = _progress;
+            if (MorphPath is not null) MorphPath.Visibility = Visibility.Collapsed;
+            else foreach (var icon in _glyphs) icon.Scale = Vector3.One;
+        }
+        LastSettledAt = _clock.GetTimestamp();
     }
 
     private void Draw()
@@ -136,14 +261,17 @@ public sealed partial class MorphingStateGlyph : Grid
             MorphPath.Opacity = 1 - _glyphs[0].Opacity - _glyphs[1].Opacity;
             return;
         }
-        (_glyphs[0].Opacity, _glyphs[1].Opacity) = GlyphTransition.VolumeOpacities(Progress);
-        SetIconScale(_glyphs[0], 1 - 0.04 * Progress);
-        SetIconScale(_glyphs[1], 0.96 + 0.04 * Progress);
+        var (audible, silent) = GlyphTransition.VolumeOpacities(_progress);
+        _glyphs[0].Opacity = audible;
+        _glyphs[1].Opacity = silent;
+        _glyphs[0].Scale = VolumeScale(audible);
+        _glyphs[1].Scale = VolumeScale(silent);
     }
 
-    private static void SetIconScale(IconElement icon, double scale)
+    private static Vector3 VolumeScale(double opacity)
     {
-        if (icon.RenderTransform is ScaleTransform transform) transform.ScaleX = transform.ScaleY = scale;
+        var scale = (float)(0.96 + 0.04 * opacity);
+        return new Vector3(scale, scale, 1);
     }
 
     private void CreateMorph()

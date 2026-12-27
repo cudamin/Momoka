@@ -882,6 +882,7 @@ internal static class Program
         LyricMotionTests.Register();
         StoreTrailerPresenceTests.Register();
         TransportMotionGlyphTests.Register();
+        DecorativeMotionTests.Register();
 
         var result = Run();
         Reset();

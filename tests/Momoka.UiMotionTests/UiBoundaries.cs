@@ -144,7 +144,7 @@ namespace Microsoft.UI.Xaml
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum VerticalAlignment { Top, Center, Bottom, Stretch }
     public enum FlowDirection { LeftToRight, RightToLeft }
-    public sealed class XamlRoot;
+    public sealed partial class XamlRoot;
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom)
     {
         public Thickness(double all) : this(all, all, all, all) { }
@@ -288,7 +288,7 @@ namespace Microsoft.UI.Xaml
         }
     }
 
-    public class FrameworkElement : UIElement
+    public partial class FrameworkElement : UIElement
     {
         public static DependencyProperty HeightProperty { get; } = new("Height", double.NaN);
         private EventHandler<object>? _layoutUpdated;

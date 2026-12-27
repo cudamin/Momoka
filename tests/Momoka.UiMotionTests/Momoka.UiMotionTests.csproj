@@ -28,6 +28,10 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\LyricMotion.cs" Link="Production\LyricMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerPresence.cs" Link="Production\StoreTrailerPresence.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\TransportGlyphShape.cs" Link="Production\TransportGlyphShape.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\Shimmer.xaml.cs" Link="Production\Shimmer.xaml.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\LibraryCoverMotion.cs" Link="Production\LibraryCoverMotion.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\MotionViewport.cs" Link="Production\MotionViewport.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\MorphingStateGlyph.cs" Link="Production\MorphingStateGlyph.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardCleanup.cs" Link="Production\StoryboardCleanup.cs" />
     </ItemGroup>
     <UsingTask TaskName="ExtractShelfFocus" TaskFactory="RoslynCodeTaskFactory"
