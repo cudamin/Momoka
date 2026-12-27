@@ -1158,7 +1158,7 @@
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                             FontSize="{StaticResource EgBodyFontSize}"
                                             Foreground="{ThemeResource EgTextFaintBrush}"
-                                            Glyph="{x:Bind HandleGlyph}"
+                                            Glyph="{x:Bind HandleGlyph, Mode=OneWay}"
                                             Height="40"
                                             VerticalAlignment="Top" />
                                     </Grid>

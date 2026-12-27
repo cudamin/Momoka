@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Text;
 using System.Windows.Input;
@@ -597,6 +598,101 @@ internal static class Program
             Assert.True(HomeLayout.Same(f.Saved, HomeLayout.Plan(f.Settings.Settings.Ui.HomeRows, null)),
                 "订阅库恢复不能改变父表顺序或勾选");
         });
+        Test("HomeOrder 开关轮播只移动媒体库，保留其他行与子表身份，不重存排序", () =>
+        {
+            using var f = new HomeOrderFixture(secondSource: true, liveDirectory: true);
+            var runtime = HomeOrderFixture.Runtime;
+            var toggle = ToggleRow(f);
+            var original = f.Rows.Cast<object>().ToArray();
+            var media = original[0];
+            var entries = LibraryEntries(f);
+            runtime.Set(entries, "IsExpanded", true);
+            var nested = runtime.List(entries, "Rows").Cast<object>().ToArray();
+            var edits = new List<NotifyCollectionChangedEventArgs>();
+            var properties = new List<string?>();
+            ((INotifyCollectionChanged)f.Rows).CollectionChanged += (_, args) => edits.Add(args);
+            ((INotifyPropertyChanged)media).PropertyChanged += (_, args) => properties.Add(args.PropertyName);
+
+            foreach (var pinned in new[] { false, true })
+            {
+                edits.Clear();
+                properties.Clear();
+                var writes = f.Settings.Writes;
+                runtime.Set(toggle, "IsOn", pinned);
+                Assert.Equal(writes + 1, f.Settings.Writes, "只保存一次轮播开关");
+                Assert.True(HomeLayout.Same(f.Saved, HomeLayout.Plan(f.Settings.Settings.Ui.HomeRows, null)));
+                Assert.Equal(1, edits.Count, "禁止 Reset 后逐项重建");
+                Assert.Equal(NotifyCollectionChangedAction.Move, edits[0].Action);
+                Assert.True(ReferenceEquals(media, edits[0].NewItems![0]));
+                Assert.True(original.All(row => f.Rows.Contains(row)));
+                Assert.True(ReferenceEquals(entries, runtime.Get<object>(media, "LibraryEntries")));
+                Assert.True(runtime.Get<bool>(entries, "IsExpanded"));
+                Assert.True(nested.SequenceEqual(runtime.List(entries, "Rows").Cast<object>()));
+                Assert.Equal(pinned, runtime.Get<bool>(media, "Pinned"));
+                Assert.Equal(pinned ? "\uE72E" : "\uE76F", runtime.Get<string>(media, "HandleGlyph"));
+                Assert.Equal(1, properties.Count(name => name == "HandleGlyph"));
+                Assert.Equal(!pinned, runtime.Get<bool>(media, "CanUp"));
+                Assert.Equal(!pinned, runtime.Get<bool>(media, "CanDown"));
+            }
+        });
+        Test("HomeOrder 解锁后拖媒体库到首行，锁定解锁不重建，也不吞后续编辑", () =>
+        {
+            using var f = new HomeOrderFixture();
+            var runtime = HomeOrderFixture.Runtime;
+            var toggle = ToggleRow(f);
+            runtime.Set(toggle, "IsOn", false);
+            var media = Choice(f, HomeLayout.Libraries);
+            var resume = Choice(f, HomeLayout.Resume);
+            var writes = f.Settings.Writes;
+            runtime.Invoke(f.Table, "BeginReorder");
+            f.Rows.Remove(media);
+            f.Rows.Insert(0, media);
+            Assert.Equal(writes, f.Settings.Writes);
+            CompleteReorder(f.Table);
+            Assert.Equal(++writes, f.Settings.Writes);
+            var changes = 0;
+            ((INotifyCollectionChanged)f.Rows).CollectionChanged += (_, _) => changes++;
+            foreach (var pinned in new[] { true, false })
+            {
+                runtime.Set(toggle, "IsOn", pinned);
+                Assert.Equal(++writes, f.Settings.Writes);
+                Assert.Equal(0, changes);
+                Assert.True(ReferenceEquals(media, f.Rows[0]));
+                Assert.True(ReferenceEquals(resume, f.Rows[1]));
+                Assert.Equal(!pinned, runtime.Get<bool>(media, "CanDown"));
+                Assert.Equal(!pinned, runtime.Get<bool>(resume, "CanUp"));
+            }
+            runtime.Get<ICommand>(media, "DownCommand").Execute(null);
+            Assert.Equal(++writes, f.Settings.Writes);
+            Assert.Equal(HomeLayout.Resume, f.Keys[0]);
+            runtime.Set(resume, "Visible", !runtime.Get<bool>(resume, "Visible"));
+            Assert.Equal(++writes, f.Settings.Writes);
+        });
+        Test("HomeOrder 轮播切换遇到旧拖动和账号离线时解除旧项回调，迟到落位不覆盖偏好", () =>
+        {
+            using var f = new HomeOrderFixture(secondSource: true, liveDirectory: true);
+            var runtime = HomeOrderFixture.Runtime;
+            var toggle = ToggleRow(f);
+            var departingKey = HomeLayout.LibraryKey(f.LibraryDirectory[^1]);
+            var leaving = Choice(f, departingKey);
+            var oldMedia = Choice(f, HomeLayout.Libraries);
+            runtime.Invoke(f.Table, "BeginReorder");
+            f.Rows.Remove(leaving);
+            Revoke(f.SecondSource!);
+            f.LibraryDirectory.RemoveAt(f.LibraryDirectory.Count - 1);
+            runtime.Set(toggle, "IsOn", false);
+            CompleteReorder(f.Table);
+            Assert.False(f.Keys.Contains(departingKey));
+            Assert.False(f.LibraryKeys().Contains(departingKey));
+            Assert.False(ReferenceEquals(oldMedia, Choice(f, HomeLayout.Libraries)));
+            runtime.Set(leaving, "Visible", false);
+            runtime.Set(oldMedia, "Visible", false);
+            runtime.Get<ICommand>(leaving, "UpCommand").Execute(null);
+            Assert.Equal(1, f.Settings.Writes);
+            Assert.True(HomeLayout.Same(f.Saved, HomeLayout.Plan(f.Settings.Settings.Ui.HomeRows, null)));
+            runtime.Set(Choice(f, HomeLayout.Libraries), "Visible", false);
+            Assert.Equal(2, f.Settings.Writes);
+        });
         Test("HomeOrder 轮播开着时媒体库固定第一位，关掉放开再开回来", () =>
         {
             using var f = new HomeOrderFixture();
@@ -624,6 +720,33 @@ internal static class Program
             Assert.True(f.Settings.Settings.Ui.ShowHomeBanner);
             Assert.Equal(HomeLayout.Libraries, f.Keys[0]);
             Assert.True(HomeOrderFixture.Runtime.Get<bool>(Choice(f, HomeLayout.Libraries), "Pinned"));
+        });
+        Test("HomeOrder 主页外层列表直接移除再插入，开关轮播后仍可拖动并保留勾选", () =>
+        {
+            using var f = new HomeOrderFixture();
+            var runtime = HomeOrderFixture.Runtime;
+            Assert.False(runtime.Get<bool>(f.Table, "EnableSpring"));
+            var toggle = ToggleRow(f);
+            var resume = Choice(f, HomeLayout.Resume);
+            var media = Choice(f, HomeLayout.Libraries);
+            runtime.Set(toggle, "IsOn", false);
+            runtime.Set(resume, "Visible", false);
+            Assert.True(ReferenceEquals(resume, f.Rows[0]));
+            var writes = f.Settings.Writes;
+            // 主页外层未启用详情优先级弹簧。直接走原生集合通知，不人为调用 BeginReorder / EndReorder。
+            f.Rows.RemoveAt(0);
+            Assert.Equal(writes, f.Settings.Writes);
+            f.Rows.Insert(1, resume);
+            Assert.Equal(writes + 1, f.Settings.Writes);
+            Assert.True(ReferenceEquals(media, f.Rows[0]) && ReferenceEquals(resume, f.Rows[1]));
+            runtime.Set(toggle, "IsOn", true);
+            runtime.Set(toggle, "IsOn", false);
+            Assert.True(ReferenceEquals(media, f.Rows[0]) && ReferenceEquals(resume, f.Rows[1]));
+            Assert.False(runtime.Get<bool>(resume, "Visible"));
+            var saved = f.Settings.Settings.Ui.HomeRows;
+            Assert.False(saved.Single(row => row.Key == HomeLayout.Resume).Visible);
+            Assert.True(saved.FindIndex(row => row.Key == HomeLayout.Libraries) < saved.FindIndex(row => row.Key == HomeLayout.Resume));
+            Assert.Equal(writes + 3, f.Settings.Writes);
         });
         Test("HomeOrder 固定项被拖到后面自己落回第一位，别的排照常换位", () =>
         {

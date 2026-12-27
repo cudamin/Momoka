@@ -1022,6 +1022,34 @@ public sealed partial class SettingHomeLayoutRow : SettingRow
     /// <summary>一项占多高。<c>ListViewItem</c> 默认那一档加上勾和把手之后量出来的数。</summary>
     private const double RowHeight = 40;
 
+    // 轮播开关只改变媒体库的固定状态和位置。整表 Reset 会让邻卡移动时所有勾选框一起消失。
+    // 目录或账户同时变化、拖动还没落定时，仍交给 Seed 解除旧项回调并丢弃旧拖动。
+    internal bool TryChangeLibraryPin(IReadOnlyList<HomeRowChoice> wanted)
+    {
+        if (LibraryEntries is null || _beforeReorder is not null || _quiet || Rows.Count != wanted.Count) return false;
+
+        var media = Rows.FirstOrDefault(row => ReferenceEquals(row.LibraryEntries, LibraryEntries));
+        var to = 0;
+        while (to < wanted.Count && wanted[to].LibraryEntries is null) to++;
+        if (media is null || to == wanted.Count) return false;
+
+        var target = wanted[to];
+        if (media.Pinned == target.Pinned || (target.Pinned && to != 0) || !media.SameContent(target)) return false;
+        var peers = Rows.Where(row => row != media).Zip(wanted.Where(row => row != target));
+        if (peers.Any(pair => pair.First.Pinned != pair.Second.Pinned || !pair.First.SameContent(pair.Second))) return false;
+
+        var from = Rows.IndexOf(media);
+        _quiet = true;
+        try
+        {
+            media.Pinned = target.Pinned;
+            if (from == to) MarkEnds();
+            else Rows.Move(from, to);
+        }
+        finally { _quiet = false; }
+        return true;
+    }
+
     /// <summary>装表的时候先别喊 —— 那不是用户改的。</summary>
     internal void Seed(IEnumerable<HomeRowChoice> rows)
     {
@@ -1260,7 +1288,13 @@ public sealed partial class HomeRowChoice : OrderedChoice
     /// 固定在第一位：轮播图开着时「媒体库」那一排（2026-10-31 用户令）。它那排摆在第一屏的哪儿由「主页媒体库
     /// 位置」和窗口高度决定，不随这张表的次序走。固定项两头箭头都灰着，也拖不动，别的排挪不到它前面。
     /// </summary>
-    public bool Pinned { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HandleGlyph))]
+    public partial bool Pinned { get; internal set; }
+
+    internal bool SameContent(HomeRowChoice other) =>
+        Key == other.Key && Title == other.Title && Caption == other.Caption && Visible == other.Visible
+        && ReferenceEquals(LibraryEntries, other.LibraryEntries);
 
     public SettingHomeLayoutRow? LibraryEntries { get; init; }
 
