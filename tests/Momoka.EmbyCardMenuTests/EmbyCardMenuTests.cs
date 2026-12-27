@@ -157,6 +157,31 @@ internal static class EmbyCardMenuTests
             Assert.True(ReferenceEquals(hover.ShownOwner, anchor), "悬停更多锚在按钮而不是卡片上");
         });
 
+        Case("详情更多：无坐标时由按钮定位，显式指针坐标优先", () =>
+        {
+            using var scope = new EmbyCardMenuFixture();
+            var card = scope.Card(scope.Item("details"));
+            var calls = 0;
+            void ShowAtAnchor(MenuFlyout menu, FrameworkElement anchor)
+            {
+                calls++;
+                menu.ShowAt(anchor);
+            }
+
+            var button = ItemCommands.Show(scope.Session, scope.Shell, scope.Owner, card, position: null, showAtAnchor: ShowAtAnchor);
+            Assert.Equal(1, calls);
+            Assert.True(ReferenceEquals(button.ShownOwner, scope.Owner));
+            Assert.Null(button.ShownPosition);
+            button.Hide();
+
+            var point = new Windows.Foundation.Point(12, 18);
+            var pointer = ItemCommands.Show(scope.Session, scope.Shell, scope.Owner, card, point, showAtAnchor: ShowAtAnchor);
+            Assert.Equal(1, calls, "指定坐标时不应再用按钮定位");
+            Assert.True(ReferenceEquals(pointer.ShownOwner, scope.Owner));
+            Assert.True(pointer.ShownPosition == point, "应保留指针位置");
+            pointer.Hide();
+        });
+
         Case("Emby 封面：从这里播放只在当前卡片属于列表时出现", () =>
         {
             using var scope = new EmbyCardMenuFixture();

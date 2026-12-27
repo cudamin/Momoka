@@ -23,6 +23,7 @@ internal static class DetailTrailerMenuTests
         Test("详情更多：菜单里按同一判据摆一行预告片，按下回到原来的预告菜单", () =>
         {
             var page = Source("Views/DetailPage.xaml.cs");
+            Assert.Contains("showAtAnchor: DialogControls.ShowAtMenuAnchor", page);
             Assert.Contains("trailer: ViewModel.TrailerButtonVisibility == Visibility.Visible", page);
             Assert.Contains("DispatcherQueue.TryEnqueue(() => _ = ShowTrailersAsync(anchor))", page);
             // 菜单实例留给自检读行；关闭时只清自己那一张。

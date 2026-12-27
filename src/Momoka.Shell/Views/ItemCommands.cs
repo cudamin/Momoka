@@ -156,6 +156,7 @@ internal static partial class ItemCommands
     /// 并把按下的那颗「更多」交给它当锚点；null 是这一页此刻没有预告入口（没有资源、或商店模式），
     /// 菜单里就不出现这一行。
     /// </param>
+    /// <param name="showAtAnchor">没有指针坐标时，调用页可按按钮在窗口中的位置选择展开方向。</param>
     /// <returns>
     /// 刚弹出来的那张菜单。调用方多数用不上（菜单自己管开合），详情页留一份是为了自检能读回它排了哪几行 ——
     /// 那些行是现搭的，抓不到实例就只能去浮层模板里翻。
@@ -177,7 +178,8 @@ internal static partial class ItemCommands
         Action? trailer = null,
         Action<CardItem>? resumeRemoved = null,
         Func<CardItem, IReadOnlyList<EmbyItem>?>? playFromHere = null,
-        IReadOnlyList<CardItem>? visible = null)
+        IReadOnlyList<CardItem>? visible = null,
+        Action<MenuFlyout, FrameworkElement>? showAtAnchor = null)
     {
         var invalidated = 0;
         bool CanContinue() => Volatile.Read(ref invalidated) == 0;
@@ -328,6 +330,7 @@ internal static partial class ItemCommands
         }
 
         if (position is { } point) menu.ShowAt(owner, new FlyoutShowOptions { Position = point });
+        else if (showAtAnchor is not null) showAtAnchor(menu, owner);
         else menu.ShowAt(owner);
         return menu;
     }

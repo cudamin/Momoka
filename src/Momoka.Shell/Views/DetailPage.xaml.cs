@@ -2291,7 +2291,7 @@ public sealed partial class DetailPage : Page, IShellContent
             actions,
             anchor,
             card,
-            position: null,
+            position: null, showAtAnchor: DialogControls.ShowAtMenuAnchor,
             siblings: ViewModel.Episodes,
             changed: ViewModel.CaptureReload(),
             removed: ViewModel.CaptureRemoval(),

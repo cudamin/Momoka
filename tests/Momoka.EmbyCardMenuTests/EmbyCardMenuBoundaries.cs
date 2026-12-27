@@ -148,6 +148,7 @@ namespace Microsoft.UI.Xaml.Controls
         public bool OpenForFixture { get; private set; }
         public int HideCountForFixture { get; private set; }
         public FrameworkElement? ShownOwner { get; private set; }
+        public Windows.Foundation.Point? ShownPosition { get; private set; }
         public void Hide()
         {
             HideCountForFixture++;
@@ -161,7 +162,11 @@ namespace Microsoft.UI.Xaml.Controls
             ShownForFixture?.Invoke(this);
             Opened?.Invoke(this, EventArgs.Empty);
         }
-        public void ShowAt(FrameworkElement owner, Controls.Primitives.FlyoutShowOptions options) => ShowAt(owner);
+        public void ShowAt(FrameworkElement owner, Controls.Primitives.FlyoutShowOptions options)
+        {
+            ShownPosition = options.Position;
+            ShowAt(owner);
+        }
     }
 }
 

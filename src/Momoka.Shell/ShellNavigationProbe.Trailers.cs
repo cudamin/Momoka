@@ -81,9 +81,24 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_moreMenu") is { IsOpen: true });
                 var moreMenu = Get<MenuFlyout>(page, "_moreMenu");
                 await LayoutAsync(more);
-                RequirePosterMenu(inFrame: true);
-                var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片");
-                Require(entry is not null, $"{width}：更多菜单里没有预告片这一行");
+                var popup = OpenMenuPopup();
+                var entry = moreMenu.Items.OfType<MenuFlyoutItem>().SingleOrDefault(row => row.Text == "预告片")
+                    ?? throw new InvalidOperationException($"{width}：更多菜单里没有预告片这一行");
+                void CheckMore(string stage)
+                {
+                    var popups = OpenMenuPopups();
+                    var sameMenu = ReferenceEquals(moreMenu, Get<MenuFlyout?>(page, "_moreMenu"));
+                    // 原生弹层再次枚举可能返回新的托管包装，沿用拍屏守卫的公开对象相等判据。
+                    var samePopup = popups.Length == 1 && popup.Equals(popups[0]);
+                    var attached = moreMenu.Items.Contains(entry) && popup.Child is { } child && Descendants(child).Contains(entry);
+                    var ready = PanelVisible(entry) && entry.IsEnabled;
+                    Require(moreMenu.IsOpen && sameMenu && popup.IsOpen && samePopup && attached && ready,
+                        $"{width}：{stage}更多菜单或预告入口异常，打开={moreMenu.IsOpen}/{popup.IsOpen}，同一菜单={sameMenu}，弹层数={popups.Length}，同一弹层={samePopup}，归属={attached}，可操作={ready}");
+                    RequirePosterMenu(inFrame: true, expectDetail: true);
+                }
+                CheckMore("截图前");
+                await SaveProbeScreenAsync($"detail-trailers-more-{width}-screen.png", popup);
+                CheckMore("截图后");
                 Require(AutomationProperties.GetAutomationId(entry) == "DetailTrailerMenuItem",
                     "预告片那一行缺少自动化句柄");
                 new MenuFlyoutItemAutomationPeer(entry).Invoke();
