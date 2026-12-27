@@ -143,6 +143,27 @@ public sealed partial class SettingsPage : Page, IShellContent
 
     internal bool IsReady => ViewModel.IsReady;
 
+    private ToastPresence? _updatePresence;
+
+    private void OnUpdateToastLoaded(object sender, RoutedEventArgs args)
+    {
+        _updatePresence ??= ToastBar.Attach(UpdateToast, new DispatcherTimer());
+        ViewModel.UpdateChanged += OnUpdateChanged;
+    }
+
+    private void OnUpdateToastUnloaded(object sender, RoutedEventArgs args)
+    {
+        ViewModel.UpdateChanged -= OnUpdateChanged;
+        UpdateToast.IsOpen = false;
+    }
+
+    private void OnUpdateChanged(AppRelease? release)
+    {
+        if (release is null) UpdateToast.IsOpen = false;
+        else if (_request is not null && _updatePresence is not null)
+            ToastBar.ShowUpdate(UpdateToast, _updatePresence, release, _request.Services.GetRequiredService<Platform.ISystemLauncher>());
+    }
+
     /// <summary>
     /// 点空白处把焦点从输入框挪走。输入框聚焦时底色是侧边栏色（见 SettingsScroll.Resources 里
     /// TextControl* 那两条），而卡片、标题、空白都不是可聚焦的东西 —— 不接这一下，WinUI 就不会替我们

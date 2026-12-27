@@ -177,6 +177,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);
+            await CaseAsync("更新横幅、手动预发布与下载链接", UpdateBannerAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("登录页两步流程、主题与宽窄布局", SignInAppearanceAsync, 45, section: ShellProbeSections.Shell);
             await CaseAsync("标题搜索框：程序化焦点不导航、用户激活导航", TitleSearchActivationAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("侧边栏媒体库预览封面按钮与宽窄布局", SidebarLibraryPreviewAsync, 30, section: ShellProbeSections.Shell);

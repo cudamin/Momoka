@@ -479,14 +479,20 @@ internal static class MotionWiringTests
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
             // 探针按字段名停倒计时、读 InfoBar：名字和类型不能变。
             Assert.Contains("private readonly DispatcherTimer _toast = new()", source);
-            Assert.Contains("_toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);", source);
-            Assert.Contains("if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;", source);
-            Assert.Contains("Toast.Closed += (_, _) => _toastPresence.Closed();", source);
-            Assert.Contains("Toast.PointerEntered += (_, _) => _toastPresence.Hover(true);", source);
-            Assert.Contains("Toast.PointerExited += (_, _) => _toastPresence.Hover(false);", source);
-            Assert.Contains("Toast.GotFocus += (_, _) => _toastPresence.Focus(true);", source);
-            Assert.Contains("Toast.LostFocus += (_, _) => _toastPresence.Focus(false);", source);
-            Assert.Equal(1, Occurrences(source, "Toast.IsOpen = false"), "只有退场落定那一处关提示，不能绕过淡出直接关");
+            Assert.Contains("_toastPresence = ToastBar.Attach(Toast, _toast);", source);
+            var behavior = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ToastBar.cs"));
+            Assert.Contains("new ToastPresence(bar, timer, () => bar.IsOpen = false);", behavior);
+            Assert.Contains("if (args.Reason == InfoBarCloseReason.CloseButton && presence.Hide()) args.Cancel = true;", behavior);
+            Assert.Contains("bar.Closed +=", behavior);
+            Assert.Contains("presence.Closed();", behavior);
+            Assert.Contains("bar.ActionButton = null;", behavior);
+            Assert.Contains("bar.PointerEntered += (_, _) => presence.Hover(true);", behavior);
+            Assert.Contains("bar.PointerExited += (_, _) => presence.Hover(false);", behavior);
+            Assert.Contains("bar.GotFocus += (_, _) => presence.Focus(true);", behavior);
+            Assert.Contains("bar.LostFocus += (_, _) => presence.Focus(false);", behavior);
+            Assert.Equal(1, Occurrences(behavior, "bar.IsOpen = false"), "只有退场落定那一处关提示");
+            Assert.False(source.Contains("Toast.IsOpen = false", StringComparison.Ordinal), "外壳不能绕过淡出直接关");
+            Assert.Contains("Toast.ActionButton = null;", source);
             Assert.Contains("if (Toast.IsOpen && DetailShowsNotice(Toast.Message, Toast.Severity)) _toastPresence.HideDuplicate();", source);
             Assert.Equal(1, Occurrences(source, "_toastPresence.HideDuplicate()"), "只有详情已显示同文同级通知才能立即收回外壳提示");
             Assert.False(source.Contains("_toast.Tick", StringComparison.Ordinal), "到点由 ToastPresence 先淡出再关");

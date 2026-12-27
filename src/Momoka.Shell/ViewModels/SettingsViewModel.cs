@@ -280,11 +280,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// </summary>
     private SettingFactRow? _updateRow;
 
-    /// <summary>
-    /// 手动检查正在跑。这一趟有网络、要几秒，挡掉连点：不挡的话按第二下会再发一个请求，而两颗按钮长得一样、
-    /// 第一趟还没回来时看不出哪个是哪个。
-    /// </summary>
-    private bool _checkingUpdates;
+    private CancellationTokenSource? _updateCheck;
+    internal event Action<AppRelease?>? UpdateChanged;
 
     /// <summary>
     /// 当前账号可见的服务端管理页名单：Emby 是「通知」加上三段服务器目录（控制台、通用、用户……

@@ -254,7 +254,7 @@ public partial class App : Application
         // 「开启应用后自动检查有没有新版本」：开关在设置 → 关于，关着时外壳那一趟什么都不做（见
         // ShellPage.CheckForUpdatesAsync —— 「关掉就不再联网检查」落地的地方就是那里）。不 await：一趟网络请求
         // 不该拖住下面那串工具开关，也拖不住窗口显示。工具运行（自检、--show-*、--play、--theme）跳过 ——
-        // 一个「发现新版本」的对话框会压在正要拍的那一页上。
+        // 避免无关的网络请求和更新横幅干扰取证。
         if (!_options.Tooling) _ = shell.CheckForUpdatesAsync();
 
         await ProbeEntry.ApplyToolingAsync(shell, _options).ConfigureAwait(true);

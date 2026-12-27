@@ -1864,5 +1864,12 @@
                     Visibility="{x:Bind ViewModel.HostedVisibility, Mode=OneWay}" />
             </Grid>
         </Grid>
+        <InfoBar x:Name="UpdateToast" Grid.Row="1" Margin="0,12,16,0"
+            Style="{StaticResource EgToastBarStyle}" Background="{ThemeResource EgFrostBrush}"
+            Loaded="OnUpdateToastLoaded" Unloaded="OnUpdateToastUnloaded">
+            <InfoBar.Resources>
+                <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush" ResourceKey="ControlFillColorTransparentBrush" />
+            </InfoBar.Resources>
+        </InfoBar>
     </Grid>
 </Page>

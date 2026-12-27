@@ -295,10 +295,9 @@ internal static class UpdateTests
                 Assert.False(release!.IsStable, $"正式版指针返回 {(int)status} 时不得触发启动提示");
                 Assert.Equal(ReleaseChannel.Unconfirmed, release.Channel);
                 Assert.Equal("https://github.com/cudamin/Momoka/releases/tag/v0.4.4", release.PageUrl);
-                Assert.Equal("发现新版本，发布类型待确认", UpdateNotice.TitleOf(release));
                 Assert.Equal("发现版本 0.4.4，发布类型待确认",
                     string.Format(UpdateNotice.FoundFormatOf(release), release.VersionText));
-                Assert.Contains("暂未确认", UpdateNotice.Prompt(release, new Version(0, 4, 3)));
+                Assert.Contains("暂未确认", UiText.Format(UpdateNotice.BannerFormatOf(release), release.VersionText, "0.4.3"));
             }
 
             using var timedOut = new StubReleases(Feed("v0.4.4"), official: null) { OfficialTimesOut = true };
@@ -312,11 +311,10 @@ internal static class UpdateTests
             try
             {
                 UiText.Language = UiLanguages.English;
-                Assert.Equal("New version available. Release type unconfirmed.", UiText.Translate(UpdateNotice.TitleOf(candidate)));
                 Assert.Equal("Version 0.4.4 available. Release type unconfirmed.",
                     UiText.Format(UpdateNotice.FoundFormatOf(candidate), candidate.VersionText));
-                Assert.Equal("Momoka 0.4.4 is available. Your current version is 0.4.3. The release type could not be confirmed. Open the download page to check?",
-                    UiText.Format(UpdateNotice.PromptFormatOf(candidate), candidate.VersionText, "0.4.3"));
+                Assert.Equal("Momoka 0.4.4 is available. Current version: 0.4.3. Release type unconfirmed.",
+                    UiText.Format(UpdateNotice.BannerFormatOf(candidate), candidate.VersionText, "0.4.3"));
             }
             finally { UiText.Language = original; }
         });
@@ -413,62 +411,30 @@ internal static class UpdateTests
             Assert.Null(UpdateVersion.NewestNewer(releases!, new Version(0, 1, 9, 0)), "商店四段版本不重复提示");
         });
 
-        Test("检查更新：提示第二段写明在 设置 → 关于 里打开或关闭自动检查", () =>
+        Test("检查更新：横幅保留版本、开关位置和下载链接，不再询问是否打开", () =>
         {
-            var release = new AppRelease(new Version(0, 3, 2, 0), "v0.3.2", "https://example/0.3.2", ReleaseChannel.Stable);
-            var current = new Version(0, 3, 1);
-
-            // 设置页拿模板走 UiText.Format、启动那一趟拿 Prompt：两处共用一份措辞，成品必须就是模板填出来的那一个。
-            Assert.Equal(
-                "Momoka 0.3.2 已发布，当前是 0.3.1。是否打开下载页？\n\n"
-                + "设置 → 关于 里可以打开或关闭「启动时自动检查新版本」，关掉后启动时不再提示。",
-                UpdateNotice.Prompt(release, current));
-            Assert.Equal(UpdateNotice.Prompt(release, current),
-                string.Format(UpdateNotice.PromptFormat, release.VersionText, current.ToString(3)));
-
-            // 第二段指向的必须是设置页上那个开关的真名，照旧写「自动检查更新」的话用户按这个名字去设置里找会找不到。
-            Assert.Contains(UpdateNotice.ToggleLabel, UpdateNotice.Prompt(release, current));
-
-            // 英文界面下两段都要有译文：按行翻译，第二段没有键的话会原样掉回中文。
-            var original = UiText.Language;
-            try
-            {
-                UiText.Language = UiLanguages.English;
-                Assert.Equal(
-                    "Momoka 0.3.2 is available. Your current version is 0.3.1. Open the download page?\n\n"
-                    + "You can turn the automatic update check on or off in Settings → About; turning it off stops these startup prompts.",
-                    UiText.Format(UpdateNotice.PromptFormat, release.VersionText, current.ToString(3)));
-            }
-            finally { UiText.Language = original; }
-        });
-
-        Test("检查更新：预发布那一套措辞说清它不会自动弹", () =>
-        {
+            var stable = new AppRelease(new Version(0, 3, 2, 0), "v0.3.2", "https://example/0.3.2", ReleaseChannel.Stable);
             var beta = new AppRelease(new Version(0, 4, 0, 0), "v0.4.0-beta.1", "https://example/0.4.0-beta.1",
                 ReleaseChannel.Prerelease);
-            var current = new Version(0, 3, 6);
-
-            // 抬头与正文都得换一套：套用正式版那句「已发布，是否打开下载页」，用户分不出手上这一版是测试版。
-            Assert.Equal("发现预发布版本", UpdateNotice.TitleOf(beta));
-            var stable = new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example", ReleaseChannel.Stable);
-            Assert.Equal("发现新版本", UpdateNotice.TitleOf(stable));
-            Assert.Equal(UpdateNotice.PrereleasePromptFormat, UpdateNotice.PromptFormatOf(beta));
-            Assert.Equal("发现预发布版本 {0}", UpdateNotice.FoundFormatOf(beta));
-            Assert.Equal("发现新版本 {0}", UpdateNotice.FoundFormatOf(stable));
-
-            Assert.Equal(
-                "Momoka 0.4.0 是预发布版本，当前是 0.3.6。预发布版本只用于测试，不会自动弹出更新提示。是否打开下载页？",
-                UpdateNotice.Prompt(beta, current));
-
             var original = UiText.Language;
             try
             {
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("Momoka 0.3.2 已发布，当前版本为 0.3.1。\n可在「设置 → 关于」中关闭「" + UpdateNotice.ToggleLabel + "」。",
+                    UiText.Format(UpdateNotice.BannerFormatOf(stable), stable.VersionText, "0.3.1"));
+                Assert.Equal("Momoka 0.4.0 是预发布版本，当前版本为 0.3.6。仅供测试，启动时不会提示。",
+                    UiText.Format(UpdateNotice.BannerFormatOf(beta), beta.VersionText, "0.3.6"));
+                Assert.Equal("打开下载页", UpdateNotice.OpenLabel);
+                Assert.Equal("发现新版本 {0}", UpdateNotice.FoundFormatOf(stable));
+                Assert.Equal("发现预发布版本 {0}", UpdateNotice.FoundFormatOf(beta));
+
                 UiText.Language = UiLanguages.English;
-                Assert.Equal(
-                    "Momoka 0.4.0 is a pre-release. Your current version is 0.3.6. Pre-releases are for testing only and never prompt you automatically. Open the download page?",
-                    UiText.Format(UpdateNotice.PrereleasePromptFormat, beta.VersionText, current.ToString(3)));
-                Assert.Equal("Pre-release available", UiText.Translate(UpdateNotice.PrereleaseTitle));
-                Assert.Equal("Pre-release available: 0.4.0", UiText.Format(UpdateNotice.PrereleaseFoundFormat, beta.VersionText));
+                Assert.Equal("Momoka 0.3.2 is available. Current version: 0.3.1.\nTo disable “Check for updates at startup”, go to Settings → About.",
+                    UiText.Format(UpdateNotice.BannerFormatOf(stable), stable.VersionText, "0.3.1"));
+                Assert.Equal("Momoka 0.4.0 is a pre-release. Current version: 0.3.6. For testing only. Pre-releases are not shown at startup.",
+                    UiText.Format(UpdateNotice.BannerFormatOf(beta), beta.VersionText, "0.3.6"));
+                Assert.Equal("Pre-release available: 0.4.0", UiText.Format(UpdateNotice.FoundFormatOf(beta), beta.VersionText));
+                Assert.Equal("Open download page", UiText.Translate(UpdateNotice.OpenLabel));
             }
             finally { UiText.Language = original; }
         });

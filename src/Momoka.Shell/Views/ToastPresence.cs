@@ -69,7 +69,7 @@ internal sealed class ToastPresence
     {
         _timer.Stop();
         _hovered = _focused = false;
-        if (!_motion.IsAnimating) _motion.Collapse();
+        _motion.Collapse();
     }
 
     internal void Hover(bool over)

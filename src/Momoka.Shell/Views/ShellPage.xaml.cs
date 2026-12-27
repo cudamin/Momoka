@@ -86,10 +86,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
     private readonly List<EmbyItem> _libraryViews = [];
 
     /// <summary>Dismisses the toast on its own. One timer, restarted, so two toasts cannot race.</summary>
-    private readonly DispatcherTimer _toast = new() { Interval = TimeSpan.FromSeconds(6) };
+    private readonly DispatcherTimer _toast = new();
 
     /// <summary>提示条的进出动效与停留：到点或点关闭钮先淡出再关，指针/焦点停在上面不倒计时。</summary>
     private readonly ToastPresence _toastPresence;
+    private AppRelease? _pendingUpdate;
 
     /// <summary>
     /// The container, because handing each destination what it needs is this class's job: nine of the
@@ -301,19 +302,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
         };
         AggregateModeItem.Loaded += (_, _) => EnsureAccountToggleOffState();
 
-        _toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);
+        _toastPresence = ToastBar.Attach(Toast, _toast);
+        Toast.Closed += (_, _) =>
+        {
+            if (_pendingUpdate is not null) DispatcherQueue.TryEnqueue(ShowPendingUpdate);
+        };
         // 点关闭钮时先淡出，关闭动画时 Hide 当场落定。焦点在关闭钮上时也允许按提示快捷键。
         Toast.PreviewKeyDown += Player.OnPreviewShortcut;
         Toast.PreviewKeyUp += Player.OnPreviewShortcutKeyUp;
-        Toast.Closing += (_, args) =>
-        {
-            if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;
-        };
-        Toast.Closed += (_, _) => _toastPresence.Closed();
-        Toast.PointerEntered += (_, _) => _toastPresence.Hover(true);
-        Toast.PointerExited += (_, _) => _toastPresence.Hover(false);
-        Toast.GotFocus += (_, _) => _toastPresence.Focus(true);
-        Toast.LostFocus += (_, _) => _toastPresence.Focus(false);
     }
 
     /// <summary>
@@ -852,6 +848,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// can see.
     /// </summary>
     private Task? _shutdownTask;
+    private CancellationTokenSource? _updateCheck;
     private bool _closing;
 
     internal void Shutdown() => _ = ShutdownAsync();
@@ -862,6 +859,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
+        _updateCheck?.Cancel();
+        _updateCheck = null;
         StopStartup();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
@@ -1208,9 +1207,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     internal bool NoticeShown => Toast.IsOpen && _toastPresence.IsShown;
     internal void DismissNotice() => _toastPresence.Hide();
-    internal void NotifyDanmakuMatchFailed(string message) => ShowNotice(message, InfoBarSeverity.Warning, "DanmakuMatchNotice");
+    internal void NotifyDanmakuMatchFailed(string message) => ShowNotice(message, InfoBarSeverity.Warning, "FrostedNotice");
     internal void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) =>
-        ShowNotice(message, severity, severity == InfoBarSeverity.Warning ? "WarningNotice" : "StandardNotice");
+        ShowNotice(message, severity, severity switch
+        {
+            InfoBarSeverity.Warning => "WarningNotice",
+            InfoBarSeverity.Informational => "InformationalNotice",
+            _ => "StandardNotice"
+        });
 
     // 写入已确认、补读失败时详情同时向外壳报告。仅当前可见的详情条能代替同一条通知。
     private bool DetailShowsNotice(string message, InfoBarSeverity severity) =>
@@ -1223,6 +1227,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         if (string.IsNullOrWhiteSpace(message) || DetailShowsNotice(message, severity)) return;
         VisualStateManager.GoToState(this, surface, false);
+        Toast.ActionButton = null;
         Toast.Severity = severity;
         Toast.Message = message;
         Toast.IsOpen = true;
@@ -1321,66 +1326,37 @@ public sealed partial class ShellPage : UserControl, IShellActions
     }
 
     /// <summary>
-    /// 启动时那一趟检查更新（设置 → 关于 那一格开关管着它）。
-    /// <para>
-    /// <b>开关关着就什么都不做</b> —— 「关掉就不再联网检查」这句话落地的地方就是这一句：这一格关着时，进程不会
-    /// 向发布页发出任何请求。拨开关的那一下不查（见 <c>UiSettings.AutoCheckUpdates</c>），想立刻知道结果按设置页
-    /// 那颗手动按钮。
-    /// </para>
-    /// <para>
-    /// 由调用方不 await（一趟网络请求不该挡住窗口显示）。失败也不打扰用户：没网、被挡、发布页抽风都不是他这一刻
-    /// 要处理的事，写一行日志就够。真发现新的正式版才弹一句，带一颗「打开下载页」。
-    /// </para>
-    /// <para>
-    /// <see cref="AppRelease.IsStable"/> 表示 GitHub 确认的正式版。手动检查也可查看其他候选。
-    /// </para>
+    /// 启动时那一趟检查更新只提示确认的正式版。关闭开关不发请求，网络失败不打断启动。
     /// </summary>
     internal async Task CheckForUpdatesAsync()
     {
-        if (_services is null || _settings is null) return;
+        if (_closing || _updateCheck is not null || _services is null || _settings is null || !Settings.Ui.AutoCheckUpdates) return;
 
-        if (!Settings.Ui.AutoCheckUpdates) return;
-
+        using var check = _updateCheck = new CancellationTokenSource();
         try
         {
-            var current = new Version(AppIdentity.Version);
             var release = await _services.GetRequiredService<UpdateClient>()
-                .FindNewerAsync(current, CancellationToken.None).ConfigureAwait(true);
-            if (release is not { IsStable: true }) return;
+                .FindNewerAsync(new Version(AppIdentity.Version), check.Token).ConfigureAwait(true);
+            if (check.IsCancellationRequested || release is not { IsStable: true }) return;
 
-            // 窗口还没落到树上（还没有 XamlRoot）时弹不出对话框，退成一条不带按钮的提示 —— 那一句里指向设置页
-            // 那颗手动按钮，仍然给得出去处。
-            if (Root.XamlRoot is null)
-            {
-                Notify(UpdateNotice.Available(release, current));
-                return;
-            }
-
-            var ask = ConfirmDialog.For(Root);
-            if (await ask(UpdateNotice.TitleOf(release), UpdateNotice.Prompt(release, current), UpdateNotice.OpenLabel)
-                .ConfigureAwait(true))
-                OpenReleasePage(release);
+            _pendingUpdate = release;
+            ShowPendingUpdate();
         }
+        catch (OperationCanceledException) when (check.IsCancellationRequested) { /* 主窗口已关闭。 */ }
         catch (Exception error)
         {
             Log.Info(Category, $"启动时检查更新失败：{error.Message}");
         }
+        finally { _updateCheck = null; }
     }
 
-    /// <summary>
-    /// 把某一版的发布页交给 Windows 打开。和设置页那一颗共用同一句兜底的理由：按了没反应、屏上又什么都不说，
-    /// 下一步多半是再按一遍。
-    /// </summary>
-    private void OpenReleasePage(AppRelease release)
+    // 启动检查可能先于凭据恢复等警告的倒计时结束。等当前提示关闭，再展示更新。
+    private void ShowPendingUpdate()
     {
-        try
-        {
-            _services?.GetRequiredService<Platform.ISystemLauncher>().OpenUrl(release.PageUrl);
-        }
-        catch (Exception error)
-        {
-            Notify($"打不开下载页：{error.Message}", InfoBarSeverity.Warning);
-        }
+        if (_closing || Toast.IsOpen || _services is null || _pendingUpdate is not { } release) return;
+        _pendingUpdate = null;
+        VisualStateManager.GoToState(this, "FrostedNotice", false);
+        ToastBar.ShowUpdate(Toast, _toastPresence, release, _services.GetRequiredService<Platform.ISystemLauncher>());
     }
 
     /// <summary>
