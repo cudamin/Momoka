@@ -7,6 +7,14 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 MoviePilot 站点详情不再触发下载确认（第330批，已合入本地 master）
+
+- 来源树 `WorkBuddy/Worktrees/Momoka/master-182f8c66`，分支 `workbuddy/master-182f8c66`，修复与测试 `4d4d848c`。按用户要求合入本地 master `df39a739`，保留主线紧凑卡片间距和 15 份未提交文件，未推送。合并后用 `tools/remove-worktree.ps1` 清理时目录被占用，分支和工作树保留待清理。未刷新桌面快捷方式。
+- 详情按钮和更多来源在按下时识别当前资源，只拦截同一次操作引出的整行调用。取消、换卡或新输入会重置标记。旧实现超过 400 毫秒就放行。匿名资源延迟 650 毫秒重放时，打开网页请求均为 1 次，下载确认从 1 次降到 0 次，写入均为 0。换卡和接线回归先见 407/409，键盘回归先见 409/410。离线试用 `--probe-shell --probe-section search-preview --screen=-2` 实点首行「打开种子页面」，提示探针不打开外部程序，稍后仍无下载确认，结束试用退出码 0。
+- 证据根目录 `artifacts/verification/20261227-moviepilot-site-details/`。分支 x64 Release 构建 0 警告、0 错误。资源专项 410/410、页面契约 682/682、相关主测试 215/215、架构 17/17。两项目 `dotnet format whitespace --verify-no-changes` 退出 0，Shell 加载工作区有提示。详见 `site-details/` 下的 `red-before.log`、`green-after.log`、`offline-*.txt` 和测试日志。
+- 分支主屏 `tools/probe-gate.ps1 -Section moviepilot,moviepilot-resources -SingleScreen -CopyScreenshots` 两轮均 49/50。最终报告 `probes/20261227-182733-moviepilot-moviepilot-resources-8148e31d/`，实拍见其 `screens/logs/` 下的 `mp-site-details-screen.png`、`mp-more-sources-screen.png` 和 `mp-card-confirm-screen.png`。站点详情和其他来源只请求目标网页，另点卡片正常弹出确认，取消未提交。原始提交 `281ab1c2` 同分区 47/50，订阅详情恢复动画时在第 397 行出现相同的 `0x80004005`。用原版报告做 `-Mode analyze` 对照，已知失败 1 项、新增 0 项，见 `site-details/comparison.log`。原版另外两项订阅用例本轮通过，未确认原因。
+- 在与合并提交相同的隔离源码快照复测，构建 0 警告、0 错误。资源专项 410/410、相关主测试 215/215、架构 17/17。页面契约在主线 `12b89e97`、预合并和合并后均为 681/682，唯一失败为 `ToastPresence` 期望一处直接关闭提示条，实际两处。见 `site-details/base-master-page.log`、`joined-PageContractTests.log` 和 `post-*.log`。仅做本地合并与相关回归，未连真实站点、下载或播放。统一验收见台账第 330 条。
+
 # 2026-12-27 统计按钮高亮、换源复位和弹幕匹配失败提示开关（第329批，已合入本地 master）
 
 - 来源树 `8311/Momoka`，分支 `codex/player-stats-danmaku-8311`。统计状态同步 `9369590e`，设置页抓键探针修正 `0b787856`，独占同窗换源验证 `ad380820`，弹幕提示开关 `0257d62b`。按用户要求合并为 `36660022`，未推送。合并保留两边对设置页抓键探针的断言并统一改用公开属性 `IsCapturing`：聚焦不开始抓键，`StartCapture(FocusState.Keyboard)` 后进入抓键且焦点在框上。主树第 328 批的台账与进展保留，本批登记为第 329 条。已归档分支证据到 `artifacts/verification/20261227-stats-danmaku-8311/branch-8311/`，并清理分支快捷方式「统计与弹幕提示」、临时工作树与本地分支。
