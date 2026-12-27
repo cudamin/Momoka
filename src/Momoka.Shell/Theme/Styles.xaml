@@ -1102,6 +1102,14 @@
         <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
         <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
     </Style>
+    <Style x:Key="EgToastBarStyle" TargetType="InfoBar">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="MaxWidth" Value="560" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+        <Setter Property="IsClosable" Value="True" />
+    </Style>
+
     <Style x:Key="EgPanelInfoBarStyle" TargetType="InfoBar">
         <Setter Property="CornerRadius" Value="{StaticResource EgSmallSurfaceCornerRadius}" />
     </Style>

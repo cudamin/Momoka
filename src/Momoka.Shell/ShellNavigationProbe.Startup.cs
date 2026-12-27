@@ -1,12 +1,197 @@
+using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Infrastructure;
+using Momoka.Playback;
+using Momoka.Services;
 using Momoka.Shell.Views;
 using Momoka.Theming;
+using Momoka.Updates;
 
 namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private async Task UpdateBannerAsync()
+    {
+        using var fixture = CreateFixture();
+        var feed = new UpdateProbeFeed();
+        using var updates = new UpdateClient(feed);
+        var fonts = new FontLibrary();
+        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
+        var playback = new PlaybackService(fixture.Session, fixture.Settings,
+            () => throw new InvalidOperationException("更新探针禁止播放"),
+            new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)), allowPlayback: false);
+        using var extra = new ServiceCollection().AddSingleton(updates).AddSingleton<Platform.ISystemLauncher>(feed)
+            .AddSingleton(new ShaderStaging(fixture.Settings)).AddSingleton(fonts).AddSingleton(playback)
+            .AddSingleton(new AudioDeviceCatalogue(() => null))
+            .AddSingleton(new MoviePilotCredentials(PassthroughSecretProtector.Instance)).BuildServiceProvider();
+        var shell = new ShellPage();
+        var services = new KeyboardJourneyServices(fixture.Services, extra, shell);
+        shell.Attach(services);
+        _root.Children.Add(shell);
+        var theme = ThemeHost.Current;
+        try
+        {
+            await shell.StartAsync();
+            await LayoutAtClientSizeAsync(shell, 1100, 760);
+            var bar = Get<InfoBar>(shell, "Toast");
+            await shell.CheckForUpdatesAsync();
+            await CheckAsync(bar, "9.8.0", 0);
+            await shell.CheckForUpdatesAsync();
+            Require(shell.NoticeShown && bar.ActionButton is HyperlinkButton, "重新提示没有链接");
+            shell.Notify("普通提示");
+            await LayoutAsync(bar);
+            Require(bar.Message == "普通提示" && bar.ActionButton is null && bar.Background is SolidColorBrush { Color.A: > 0 },
+                "普通提示残留更新链接或亚克力");
+            shell.NotifyDanmakuMatchFailed("弹幕未匹配");
+            await LayoutAsync(bar);
+            Require(bar.Severity == InfoBarSeverity.Warning && bar.Background is AcrylicBrush && bar.ActionButton is null,
+                "弹幕提示样式或链接错误");
+            await shell.CheckForUpdatesAsync();
+            Require(bar.Severity == InfoBarSeverity.Warning && bar.ActionButton is null, "启动更新抢占了警告");
+            shell.DismissNotice();
+            await UntilAsync(() => bar.IsOpen && bar.ActionButton is HyperlinkButton);
+            InvokeButton(Descendants(bar).OfType<Button>().Single(button => button.Name == "CloseButton"));
+            await UntilAsync(() => !bar.IsOpen);
+            feed.Preview = true;
+            await shell.CheckForUpdatesAsync();
+            Require(!bar.IsOpen && feed.Urls.Count == 1, "启动误报预发布或关闭触发下载");
+            fixture.Settings.Ui.AutoCheckUpdates = false;
+            var requests = feed.Requests;
+            await shell.CheckForUpdatesAsync();
+            Require(feed.Requests == requests, "关闭启动检查后仍请求发布页");
+
+            shell.Visibility = Visibility.Collapsed;
+            ThemeHost.Apply(new UiSettings { AppearanceMode = UiThemes.ModeLight });
+            var window = SettingsWindow.TryCreate(_window) ?? throw new InvalidOperationException("设置窗口创建失败");
+            _openingProbeWindows.Add(window);
+            var real = Get<Window>(window, "_window");
+            var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)real.AppWindow.Presenter;
+            var wasTopMost = presenter.IsAlwaysOnTop;
+            try
+            {
+                var request = new SettingsRequest(services, "关于");
+                window.Show(request);
+                presenter.IsAlwaysOnTop = true;
+                await ResizeSettingsProbeWindowAsync(real, 760, 900);
+                var page = window.Page ?? throw new InvalidOperationException("设置页未导航");
+                await LayoutSettingsAsync(page, "关于");
+                var check = SettingsControl<Button>(page, "检查新版本，检查更新");
+                var update = Get<InfoBar>(page, "UpdateToast");
+                Require(update.ActualTheme == ElementTheme.Light, "更新横幅未使用设置窗口的浅色主题");
+                InvokeButton(check);
+                await UntilAsync(() => update.IsOpen && update.ActionButton is HyperlinkButton);
+                window.Hide();
+                Require(!update.IsOpen && update.ActionButton is null, "隐藏后仍有旧下载链接");
+                window.Show(request);
+                await LayoutSettingsAsync(page, "关于");
+                check = SettingsControl<Button>(page, "检查新版本，检查更新");
+                var delayed = feed.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                requests = feed.Requests;
+                InvokeButton(check);
+                InvokeButton(check);
+                await UntilAsync(() => feed.Requests > requests);
+                Require(feed.Requests == requests + 1 && !update.IsOpen, "重复请求或提前展示旧结果");
+                window.Hide();
+                Require(feed.DelayedToken.IsCancellationRequested, "隐藏设置窗口未取消检查");
+                feed.Delay = null;
+                window.Show(request);
+                await LayoutSettingsAsync(page, "关于");
+                check = SettingsControl<Button>(page, "检查新版本，检查更新");
+                check.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.65, AnimationDesired = false });
+                await LayoutAsync(check);
+                InvokeButton(check);
+                await UntilAsync(() => update.IsOpen);
+                delayed.SetResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
+                await CheckAsync(update, "9.9.0", 1, window);
+            }
+            finally
+            {
+                window.Hide();
+                presenter.IsAlwaysOnTop = wasTopMost;
+                real.Content = null;
+            }
+        }
+        finally
+        {
+            ThemeHost.Apply(theme);
+            Call(shell, "StopMoviePilotMonitoring");
+            shell.Favorites.Dispose();
+            RemoveProbeShell(shell);
+            ResizeInspect(1420, 980);
+            await playback.ShutdownAsync();
+        }
+
+        async Task CheckAsync(InfoBar bar, string version, int previous, SettingsWindow? window = null)
+        {
+            await UntilAsync(() => bar.IsOpen && bar.ActionButton is HyperlinkButton && bar.Opacity == 1);
+            var link = (HyperlinkButton)bar.ActionButton;
+            await LayoutAsync(link);
+            var backdrop = Descendants(bar).OfType<Border>().Single(b => b.Name == "ContentRoot");
+            Require(bar.Severity == InfoBarSeverity.Informational && bar.Background is AcrylicBrush
+                && backdrop.Background is SolidColorBrush { Color.A: 0 } && bar.Message.Contains(version, StringComparison.Ordinal)
+                && bar.Message.Contains(AppIdentity.Version, StringComparison.Ordinal) && (!feed.Preview || bar.Message.Contains("预发布", StringComparison.Ordinal))
+                && Equals(link.Content, "打开下载页") && link.NavigateUri is null
+                && feed.Urls.Count == previous, "更新横幅内容、焦点或跳转时机错误：" + bar.Message);
+            await WaitForDiagnosticsFrameAsync();
+            if (window is null) await SaveProbeScreenAsync("update-startup-screen.png");
+            else await CompositionPlaybackProbe.SaveSettingsScreenAsync(window.Handle, (FrameworkElement)Get<Window>(window, "_window").Content,
+                Path.Combine(_options.Paths.LogDirectory, "update-settings-screen.png"));
+            Require(link.Focus(FocusState.Keyboard), "下载链接无法获得键盘焦点");
+            if (previous == 0)
+            {
+                feed.FailNextOpen = true;
+                InvokeHyperlink(link);
+                await UntilAsync(() => bar.Message.Contains("重试", StringComparison.Ordinal));
+                Require(bar.IsOpen && bar.ActionButton == link, "打开失败后不能重试");
+            }
+            InvokeHyperlink(link);
+            await UntilAsync(() => !bar.IsOpen);
+            Require(bar.ActionButton is null && feed.Urls.Count == previous + 1 && feed.Urls[^1] == feed.Page,
+                "下载链接次数或版本错误，或关闭后未清理链接");
+        }
+    }
+
+    // 只替换外部发布源和系统浏览器，实际解析、版本选择、窗口与控件都走生产路径。
+    private sealed class UpdateProbeFeed : HttpMessageHandler, Platform.ISystemLauncher
+    {
+        internal TaskCompletionSource<HttpResponseMessage>? Delay { get; set; }
+        internal CancellationToken DelayedToken { get; private set; }
+        internal bool Preview { get; set; }
+        internal bool FailNextOpen { get; set; }
+        internal int Requests { get; private set; }
+        internal List<string> Urls { get; } = [];
+        internal string Page => "https://github.com/cudamin/Momoka/releases/tag/" + (Preview ? "v9.9.0-beta.1" : "v9.8.0");
+
+        public void OpenFolder(string path) => throw new InvalidOperationException("更新探针禁止打开目录");
+        public void OpenUrl(string url)
+        {
+            if (!FailNextOpen) { Urls.Add(url); return; }
+            FailNextOpen = false;
+            throw new InvalidOperationException("模拟浏览器不可用");
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            if (Delay is not null)
+            {
+                DelayedToken = cancellationToken;
+                return Delay.Task;
+            }
+            if (request.RequestUri == UpdateClient.ReleasesEndpoint)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="{Page}"/></entry></feed>""")
+                });
+            Require(request.RequestUri == UpdateClient.OfficialEndpoint, "意外的更新请求");
+            return Task.FromResult(Preview ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = new HttpRequestMessage(HttpMethod.Get, Page) });
+        }
+    }
+
     private async Task StartupInputAsync()
     {
         var motion = HomeMotion.PreferenceEnabled;

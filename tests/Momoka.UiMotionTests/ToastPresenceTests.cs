@@ -156,6 +156,17 @@ internal static class ToastPresenceTests
             fixture.Presence.Focus(false);
             Assert.False(fixture.Timer.IsEnabled);
         }));
+        Test("重查或隐藏设置窗口时立即关闭进场中的横幅，下一条从头计时", () => With(fixture =>
+        {
+            fixture.Presence.Show();
+            fixture.Presence.Closed();
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.False(fixture.Presence.IsShown);
+            Assert.False(fixture.Timer.IsEnabled);
+            fixture.Presence.Show();
+            Assert.True(fixture.Timer.IsEnabled);
+            Assert.Equal(0d, fixture.Toast.Opacity);
+        }));
         Test("程序直接关上后下一条照常从上方淡入", () => With(fixture =>
         {
             fixture.Presence.Show();

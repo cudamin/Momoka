@@ -15,10 +15,12 @@
 - `settings-shortcut-dismiss-notice` 在「快捷键」分类搜索 Esc，验证退出与关闭提示共用默认键。
 - `settings-reopen` 关闭设置窗口后通过重开按钮再次显示同一设置内容。
 - `settings-entry-points` 从主窗口可见的设置入口打开对应窗口。
+- `settings-update-banner` 核对启动和手动检查的版本更新横幅、下载链接及打开失败后的重试。
 
 ## How to get to it (user POV)
 
 - 普通使用从侧栏「设置」进入，见 [ShellPage](../../../../src/Momoka.Shell/Views/ShellPage.xaml)。按实际可见入口记录。
+- 启动时发现较新的正式版，主窗口顶部会显示横幅。在「设置 → 关于」点击「检查更新」，发现新版后在设置窗口顶部显示横幅。两处的「打开下载页」链接使用同一自动化标识 `OpenUpdateDownload`，见[提示条](../../../../src/Momoka.Shell/Views/ToastBar.cs)。
 - 匿名种子：检查台选择「聚合设置开窗」，AutomationId: `InspectSettingsOpening`，见[检查台](../../../../src/Momoka.Shell/ShellNavigationProbe.Inspect.cs)。等待初始化结束后，在返回窗口列表中选择本次进程的设置窗口。
 - 设置输入框 AccessibleName: `搜索设置`，空态文本是「未找到匹配的设置项」，见 [SettingsPage](../../../../src/Momoka.Shell/Views/SettingsPage.xaml)。
 - 「界面 → 高级」与其他分组一样常驻，含 AccessibleName: `界面基础字号`，见[外观设置](../../../../src/Momoka.Shell/ViewModels/AppearanceSettings.cs)。选色浮层中的 AutomationId: `HtmlColorHexBox` 见[颜色选择器](../../../../src/Momoka.Shell/Views/HtmlColorPicker.xaml)。
@@ -50,6 +52,7 @@ Preconditions:
 
 ## Gotchas
 
+- `InspectSettingsOpening` 拒绝联网，没有模拟发布数据。验证更新横幅时，先结束检查台，再按[版本更新横幅](../../../../docs/开发与验证.md#版本更新横幅)单独运行 `shell` 分区。匿名更新源先返回正式版，再返回预发布版。核对启动提示等待已有警告关闭，关闭自动检查后仍能在独立设置窗口手动检查，隐藏窗口后旧链接消失，迟到的结果不会覆盖新提示。模拟浏览器记录目标地址，实际浏览器启动和文件下载另验。
 - 主窗口、设置窗口和弹出建议可能是不同窗口或瞬态表面；每次操作前选择实际拥有控件的窗口。
 - 每次只验证一条路径，切换工作流时重新按 Launch 和 Doctor 取得匿名窗口。匿名字体目录只提供 Microsoft YaHei UI 和 Segoe UI。记录屏幕与 UI 树中的选中、焦点、裁切和计数。系统高对比度、跨 DPI、文字缩放和缺字回退各自取证。
 - 种子不覆盖侧栏入口、真实落盘或播放器响应。旧配置迁移、保存重读和实际按键映射分别查看对应测试。录制时 Esc 本身可绑定。勿在普通用户配置上练习恢复默认。

@@ -81,12 +81,17 @@
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="NoticeSurface">
                 <VisualState x:Name="StandardNotice" />
+                <VisualState x:Name="InformationalNotice">
+                    <VisualState.Setters>
+                        <Setter Target="Toast.Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
                 <VisualState x:Name="WarningNotice">
                     <VisualState.Setters>
                         <Setter Target="Toast.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
                     </VisualState.Setters>
                 </VisualState>
-                <VisualState x:Name="DanmakuMatchNotice">
+                <VisualState x:Name="FrostedNotice">
                     <VisualState.Setters>
                         <Setter Target="Toast.Background" Value="{ThemeResource EgFrostBrush}" />
                     </VisualState.Setters>
@@ -828,16 +833,13 @@
         <InfoBar
             x:Name="Toast"
             Canvas.ZIndex="30"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Top"
+            Style="{StaticResource EgToastBarStyle}"
             Margin="0,60,0,0"
-            MaxWidth="560"
-            CornerRadius="{StaticResource EgCardCornerRadius}"
-            IsClosable="True"
             IsOpen="False">
-            <!-- WinUI 先在 ContentRoot 画警告底，再在内层画 Background。警告统一由上面的状态选底，避免实色挡住亚克力。 -->
+            <!-- 警告和信息由上面的状态选底，避免 ContentRoot 的实色挡住亚克力。 -->
             <InfoBar.Resources>
                 <StaticResource x:Key="InfoBarWarningSeverityBackgroundBrush" ResourceKey="ControlFillColorTransparentBrush" />
+                <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush" ResourceKey="ControlFillColorTransparentBrush" />
             </InfoBar.Resources>
         </InfoBar>
         </Grid>

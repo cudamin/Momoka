@@ -502,6 +502,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Cancel()
     {
         _active = false;
+        CancelUpdateCheck();
         _hdrReads.Cancel();
         _moviePilotRow?.CancelTest();
         _administrationLoads.Cancel();
@@ -513,6 +514,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Dispose()
     {
         _disposed = true;
+        CancelUpdateCheck();
         _hdrReads.Dispose();
         _moviePilotRow?.CancelTest();
         _active = false;

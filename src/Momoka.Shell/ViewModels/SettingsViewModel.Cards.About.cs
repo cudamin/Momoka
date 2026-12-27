@@ -635,71 +635,46 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     // ── 检查新版本 ────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// 「关于」卡上那颗「检查新版本」：现在就去发布页问一句，结果写回那一行读数；真有新版本再问一句要不要打开
-    /// 下载页。与 <c>ShellPage.CheckForUpdatesAsync</c> 共用 Core 的客户端与措辞。
-    /// 手动检查会显示失败原因，也会显示预发布和渠道待确认的候选。
-    /// <para>
-    /// 结果先写「正在检查…」：这一趟有网络、要几秒，不写的话那一行从头到尾一个字都不变，用户不知道按没按上。
-    /// </para>
-    /// </summary>
+    // 在设置窗口显示结果，手动检查也允许查看预发布和渠道未确认的版本。
     private async Task CheckForUpdatesAsync()
     {
-        if (_updates is null || _updateRow is null || _checkingUpdates) return;
+        if (!_active || _disposed || _updates is null || _updateRow is null || _updateCheck is not null) return;
 
+        using var check = _updateCheck = new CancellationTokenSource();
         var row = _updateRow;
-        _checkingUpdates = true;
-        row.Value = UiText.Translate(UpdateNotice.Checking);
-
         try
         {
+            UpdateChanged?.Invoke(null);
+            row.Value = UiText.Translate(UpdateNotice.Checking);
             var current = new Version(AppIdentity.Version);
-            var release = await _updates.FindNewerAsync(current, CancellationToken.None).ConfigureAwait(true);
+            var release = await _updates.FindNewerAsync(current, check.Token).ConfigureAwait(true);
+            if (check.IsCancellationRequested || !ReferenceEquals(row, _updateRow)) return;
 
-            // 这一趟在等网络的时候页面可能被整页重建（恢复默认／恢复配置都重建），那就别往旧的那一行上写字 ——
-            // 它已经不在树上了。
-            if (!ReferenceEquals(row, _updateRow)) return;
-
-            if (release is null)
-            {
-                row.Value = UiText.Format("已是最新版本（{0}）", current.ToString(3));
-                return;
-            }
-
-            // 用 Core 的渠道模板显示读数和下载页选项。
-            row.Value = UiText.Format(UpdateNotice.FoundFormatOf(release), release.VersionText);
-            if (await ConfirmAsync(UiText.Translate(UpdateNotice.TitleOf(release)),
-                    UiText.Format(UpdateNotice.PromptFormatOf(release), release.VersionText, current.ToString(3)),
-                    UiText.Translate(UpdateNotice.OpenLabel))
-                .ConfigureAwait(true))
-                OpenReleasePage(release);
+            row.Value = release is null ? UiText.Format("已是最新版本（{0}）", current.ToString(3))
+                : UiText.Format(UpdateNotice.FoundFormatOf(release), release.VersionText);
+            if (release is not null) UpdateChanged?.Invoke(release);
         }
         catch (Exception error)
         {
-            if (!ReferenceEquals(row, _updateRow)) return;
+            if (check.IsCancellationRequested || !ReferenceEquals(row, _updateRow)) return;
             row.Value = UiText.Translate(UpdateNotice.Failed);
             Report(UiText.Translate("检查更新失败"), error);
         }
         finally
         {
-            _checkingUpdates = false;
+            if (_updateCheck == check) _updateCheck = null;
         }
     }
 
-    /// <summary>
-    /// 把某一版的发布页交给 Windows 打开。<see cref="Platform.ISystemLauncher.OpenUrl"/> 打不开是抛出来的，
-    /// 所以这里兜一句 —— 用户按了「打开下载页」、浏览器没起来、屏上又什么都不说，下一步多半是再按一遍。
-    /// </summary>
-    private void OpenReleasePage(AppRelease release)
+    private void CancelUpdateCheck()
     {
-        try
+        if (_updateCheck is { } check)
         {
-            _launcher?.OpenUrl(release.PageUrl);
+            _updateCheck = null;
+            check.Cancel();
+            if (_updateRow is not null) _updateRow.Value = "";
         }
-        catch (Exception error)
-        {
-            Report(UiText.Translate("打不开下载页"), error);
-        }
+        UpdateChanged?.Invoke(null);
     }
 
     /// <summary>
@@ -743,17 +718,16 @@ public sealed partial class SettingsViewModel : PageViewModel
         var updateRows = new List<SettingRow>
         {
             Toggle(UpdateNotice.ToggleLabel,
-                "打开之后，每次启动会去发布页问一句有没有比这一版新的，有新版本就弹一条提示，带一颗「打开下载页」；"
-                    + "关掉就不再联网检查。默认开，拨一下下一次启动生效",
+                "启动时检查正式版更新，发现新版后在顶部横幅显示下载链接。关闭后启动时不再联网检查。下次启动生效。",
                 () => Settings.Ui.AutoCheckUpdates,
                 value => Settings.Ui.AutoCheckUpdates = value)
         };
 
         // 手动那一颗：和开关无关，用户按的，开关关着也照样查。行握着（_updateRow），按完当场改它那一行读数。
         // 单列一句 Add 而不是写进上面的初始化器：那里出现一个赋值，整个大括号会被当成对象初始化器。
+        CancelUpdateCheck();
         _updateRow = Fact(UpdateNotice.RowLabel,
-            "现在就去发布页问一句有没有比这一版新的，结果写在这一行；有新版本会再弹一条提示，带一颗「打开下载页」。"
-                + "这一颗不受上面那个开关管 —— 它是你按的",
+            "检查结果显示在这里。发现新版后，可从顶部横幅打开下载页。关闭自动检查后仍可手动检查。",
             "", "检查更新", () => _ = CheckForUpdatesAsync());
         updateRows.Add(_updateRow);
 

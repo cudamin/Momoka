@@ -78,6 +78,21 @@ internal static class DevelopmentStructureTests
             Assert.Contains("<PackageReference Include=\"Microsoft.WindowsAppSDK\" Version=\"1.6.250108002\" ExcludeAssets=\"all\" PrivateAssets=\"all\" />", project);
             Assert.False(project.Contains("上面三个 Toolkit 包", StringComparison.Ordinal), "依赖注释不能残留已卸载的三个 Toolkit 包说法");
         });
+        Test("开发结构：更新横幅说明包含下载目标、两处实屏和验证入口", () =>
+        {
+            var docs = Path.Combine(Root(), "docs");
+            var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
+            Assert.Contains("release.PageUrl", overview);
+            Assert.Contains(Momoka.Updates.UpdateNotice.OpenLabel, overview);
+            var design = File.ReadAllText(Path.Combine(docs, "前端一致性.md"));
+            Assert.Contains("EgToastBarStyle", design);
+            Assert.Contains("UpdateToast", design);
+            var guide = File.ReadAllText(Path.Combine(docs, "开发与验证.md"));
+            Assert.Contains("UpdateNotice.BannerFormatOf", guide);
+            Assert.DoesNotContain("UpdateNotice.PromptFormat", guide);
+            Assert.Contains("update-startup-screen.png", guide);
+            Assert.Contains("update-settings-screen.png", guide);
+        });
         Test("开发结构：容器单例释放归属写入架构总览与 Shell 架构参考", () =>
         {
             var overview = File.ReadAllText(Path.Combine(Root(), "docs", "架构总览.md"));

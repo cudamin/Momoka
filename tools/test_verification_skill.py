@@ -288,6 +288,13 @@ class VerificationSkillTests(unittest.TestCase):
         self.assertIn("-Section settings,playback -CopyScreenshots", guide)
         self.assertRegex(surfaces, r"仅弹幕匹配失败提示使用 `EgFrostBrush` 应用内亚克力.*普通警告沿用系统警告底色.*实色回退")
 
+    def test_update_banner_recipe_uses_anonymous_release_and_browser(self) -> None:
+        settings = read(FEATURES / "settings-search.md")
+        self.assertIn("[版本更新横幅](settings-search.md)", read(FEATURES / "README.md"))
+        self.assertIn("settings-update-banner", settings)
+        self.assertIn("OpenUpdateDownload", settings)
+        self.assertRegex(settings, r"InspectSettingsOpening.*拒绝联网.*`shell`.*独立设置窗口.*模拟浏览器")
+
     def test_appearance_recipe_covers_focus_color_drafts_and_profile_restoration(self) -> None:
         settings = read(FEATURES / "settings-search.md")
         self.assertLessEqual({"界面基础字号", "HtmlColorHexBox"}, set(HANDLE.findall(settings)))
