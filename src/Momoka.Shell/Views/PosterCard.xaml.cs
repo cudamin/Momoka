@@ -784,6 +784,8 @@ public sealed partial class PosterCard : UserControl
         var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
             static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
         _previewOpen = true;
+        // 浮层以封面为中心，可能只盖住标题的上半行。保留原位，避免货架重新排版。
+        CaptionSurface.Opacity = 0;
         _hover.OnPreviewOpened();
 
         // 原封面边框与图片撑开，内容只通过裁剪显露，文字不拉伸。
@@ -946,6 +948,7 @@ public sealed partial class PosterCard : UserControl
 
         Log.Debug("封面预览", $"收起「{Card?.Title}」：immediate={immediately}");
         _previewOpen = false;
+        CaptionSurface.Opacity = 1;
         _hover.OnPreviewClosedExternally();
         _previewWatch?.Leave();
         _previewArtwork?.Cancel();

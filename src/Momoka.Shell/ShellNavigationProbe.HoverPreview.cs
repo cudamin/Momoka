@@ -110,6 +110,9 @@ internal sealed partial class ShellNavigationProbe
                     await card.EnsurePosterAsync();
                     await UntilAsync(() => card.Poster is not null);
                     await LayoutAsync(poster);
+                    var caption = Get<Border>(poster, "CaptionSurface");
+                    var cardHeight = poster.ActualHeight;
+                    Require(caption.Opacity == 1, "复用的卡片没有显示标题");
                     Require(ShowPreview() == card.Title, "正式卡片未打开悬停预览");
                     var popup = Get<Popup>(poster, "_previewHost");
                     var preview = Get<CardPreview>(poster, "_preview");
@@ -123,6 +126,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => !Get<bool>(poster, "_previewOpen")
                         && Get<CancellationTokenSource?>(poster, "_previewArtwork") is null);
                     Require(sources.Count == 0, "关闭后仍保留滚动监听");
+                    Require(caption.Opacity == 1, "从弹层外部关闭后原卡标题没有恢复");
                     Require(ShowPreview() == card.Title, "关闭后无法重新打开");
                     Require(sources.Contains(scroll), "重新展开后未恢复滚动监听");
                     await LayoutAsync(preview);
@@ -159,10 +163,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(play.Visibility == card.PlayVisibility, "播放入口未沿用卡片能力");
                     var bounds = Bounds(preview, _root);
                     var artBounds = Bounds(Get<FrameworkElement>(poster, "Art"), _root);
-                    var caption = Get<Border>(poster, "CaptionSurface");
-                    var captionBounds = Bounds(caption, _root);
-                    Require(caption.Opacity == 0 || captionBounds.Top >= bounds.Bottom || captionBounds.Bottom <= bounds.Bottom,
-                        $"原卡标题被预览切成半行：{width}/{scenario}，{captionBounds} / {bounds}");
+                    Require(caption.Opacity == 0 && poster.ActualHeight == cardHeight,
+                        $"预览重开时原卡标题仍在或货架高度改变：{width}/{scenario}");
                     Require(Math.Abs(bounds.Left + bounds.Width / 2 - artBounds.Left - artBounds.Width / 2) < 1
                         && Math.Abs(bounds.Top + bounds.Height / 2 - artBounds.Top - artBounds.Height / 2) < 1,
                         $"预览没有以封面中心对齐：panel={bounds}; art={artBounds}");
@@ -458,7 +460,9 @@ internal sealed partial class ShellNavigationProbe
             var imageVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(image);
             var surfaceVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(cover);
             readings.Add($"{width}/{scenario}: image={image.Source is not null}, size={image.ActualWidth}x{image.ActualHeight}, visible={image.Visibility}/{cover.Visibility}, opacity={image.Opacity}/{imageVisual.Opacity}, surface={pictureBounds}, visual={surfaceVisual.Scale}/{surfaceVisual.Offset}");
-            var pixels = CompositionPlaybackProbe.CaptureResizeFrame(_window!.Handle, 0);
+            // 卡面两侧保留窗口底色。核对岛尺寸和可见性，按图片区域取色，不套用全幅视频铺边规则。
+            RequireIslandMatchesClient();
+            var pixels = CompositionPlaybackProbe.CaptureMotionFrame(_window!.Handle, 0, null).Pixels;
             var scale = _root.XamlRoot.RasterizationScale;
             var x = (int)((pictureBounds.Left + pictureBounds.Width / 2) * scale);
             var y = (int)((pictureBounds.Top + pictureBounds.Height / 4) * scale);
