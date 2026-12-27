@@ -7,6 +7,15 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 统计按钮高亮、换源复位和弹幕匹配失败提示开关
+
+- 工作树 `8311/Momoka`，分支 `codex/player-stats-danmaku-8311`，未合并、未推送。统计状态同步 `9369590e`，设置页抓键探针修正 `0b787856`，独占同窗换源验证 `ad820380`，弹幕提示开关 `0257d62b`。对应待交付批次 328。
+- 集成和独占播放都根据统计面板的实际显示状态高亮按钮。播放统计切到着色器统计仍亮，关闭或换源时面板收起、按钮复位，再打开从播放统计开始。弹幕可用且已开启自动匹配时，「设置 → 弹幕 → 弹幕匹配失败提示」默认开启。关闭仍自动匹配，失败原因和手动搜索留在面板，重新开启不补发旧提示，读取和发送等其他警告保留。
+- 本树证据在 `artifacts/8311/`。旧行为失败记录见 `stats-before/results.json`、`uosc-before/results.json` 和 `tests-notice-before.log`。Shell x64 与测试 Release 构建均为 0 警告、0 错误。四个项目的 `dotnet format whitespace --verify-no-changes` 退出 0，Shell 和弹幕边界项目有工作区加载提示。运行 `dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group MpvUiTests ShortcutTests DevelopmentStructureTests PlayerInteractionTests PlayerPaletteTests InlineSwitchTests PlaybackTests DanmakuTests DanmakuSessionTests PlayerDanmakuHostTests SettingsTests AgreementsTests UiLanguageTests` 通过 986/986，弹幕来源边界 70/70，架构 17/17，均无跳过。运行 `py tools/test-stats-input-recovery.py --output artifacts/8311/stats` 和 `py tools/test-uosc.py --output artifacts/8311/uosc` 分别通过 14/14 和 101/101。
+- 用干净提交 `0257d62b` 的验证件运行 `tools/probe-gate.ps1 -Section settings,playback -SingleScreen -CopyScreenshots -WaitSeconds 3600 -Exe artifacts/probe-candidates/stats-0257d62b/win-x64/Momoka.exe`，主屏 47/47。先前设置页抓键调用缺参、截图漏声明弹出面板已修复，遇窗口遮挡或桌面占用后重跑，保留历次日志。报告和实拍在 `artifacts/probes/20261227-151613-settings-playback-749ad0ba/`。实际操作设置和播放控件，匿名播放句柄回传开关消息，HTTP 替身返回未匹配，核对按钮切页、提示开关、失败原因与搜索入口。
+- 独占运行 `--probe-standalone-playback tests/fixtures/standalone-red.mp4 --probe-standalone-playback-next tests/fixtures/standalone-cyan.mp4`。两段已核对哈希的本地样片同窗切换，实拍确认统计与高亮一起消失，关闭、重启再起播通过，见 `standalone-playback-probe-commit/`。另用 `py -B artifacts/8311/native-stats-commit.py` 验证真实 libmpv 两页换源及重开 5/5。集成运行 `--probe-composition artifacts/hdr-kernel/pq-window.mkv --screen=-2` 验证视频和弹幕图层通过，见 `composition-probe-commit/`。合成探针未接播放视图模型。未连接真实服务器，未测外置 mpv 或物理鼠标操作菜单。
+- 用 `tools/publish.ps1 -NoArchive` 分别生成 `artifacts/candidates/stats-0257d62b/publish/win-x64` 和加 `-WithProbes` 的 `artifacts/probe-candidates/stats-0257d62b/win-x64`，两份各 546 文件通过校验。提交与摘要见 `manifest-desktop.json` 和 `manifest-probe.json`。运行 `tools/promote-publish.ps1` 原样切换精简件，`tools/shortcut.ps1 -Name 统计与弹幕提示` 创建独立桌面入口，回读目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录及文件摘要一致，原快捷方式未变。见 `shortcut-verified.json`、`acceptance.log` 和 `records-*.log`。
+
 # 2026-12-27 取消 0.4.7 正式版发布并在发布技能补充正式版发布说明要求
 
 - **用户令**：先「按照项目技能打包发布正式版」，随后「算了，不发正式版，改下规则，发正式版的时候要带上上个测试版本的更新内容」，再更正「不是改规则，说错了，是改技能」，最后「这次不发新版了，提交下代码完事」。
