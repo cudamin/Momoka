@@ -110,9 +110,30 @@ internal static class StandalonePlaybackProbe
             var generation = handle.FileGeneration;
             Require(handle.CanSwapTo(nextRequest), "正式 libmpv 接受第二份配置相同的换片请求");
             var firstExit = handle.WaitForExitAsync(CancellationToken.None);
-            handle.HandOver();
-            Require(await handle.SwapToAsync(nextRequest, token), "正式 libmpv 接受原生 loadfile replace 换片");
-            await UntilFilenameAsync(handle, Path.GetFileName(second), generation, token);
+            // 使用控制条的正式绑定。换片后只等脚本自行清屏，不发送关闭统计的命令。
+            var stats = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            void StatsChanged(string key, string value)
+            {
+                if (key == MpvStats.Visible) stats.Enqueue(value);
+            }
+            handle.HostMessageReceived += StatsChanged;
+            try
+            {
+                Require(await handle.CommandAsync(["script-message-to", "uosc", "set-min-visibility", "1", "timeline,controls,speed"], token),
+                    "统计检查已展开独占控制条");
+                Require(await handle.CommandAsync(["script-binding", MpvStats.CycleBinding], token), "已请求打开播放统计");
+                await UntilAsync(() => !stats.IsEmpty, token, "收到统计显示回执");
+                await Task.Delay(400, token);
+                RequireSampleWindow(window);
+                await CompositionPlaybackProbe.SaveScreenAsync(window, Path.Combine(options.Paths.LogDirectory, "standalone-stats-open-screen.png"));
+                Require(stats.SequenceEqual(["yes"]), "换源前统计保持开启");
+                handle.HandOver();
+                Require(await handle.SwapToAsync(nextRequest, token), "正式 libmpv 接受原生 loadfile replace 换片");
+                await UntilFilenameAsync(handle, Path.GetFileName(second), generation, token);
+                await UntilAsync(() => stats.Count >= 2, token, "收到换源后的统计回执");
+            }
+            finally { handle.HostMessageReceived -= StatsChanged; }
+            Require(stats.SequenceEqual(["yes", "no"]), "同窗换源自动关闭统计");
             Require((await firstExit.WaitAsync(token)).Reason == PlaybackEndReason.Stopped,
                 "原文件生命周期在交接时结束");
             Require(handle.VideoWindowUiReady, "同窗换片后 uosc 仍就绪");
@@ -120,6 +141,7 @@ internal static class StandalonePlaybackProbe
             await RequirePlaybackAdvanceAsync(handle, token);
             RequireSampleWindow(window);
             await RequireRenderedColorAsync(window, "同窗换片", red: false, token);
+            await CompositionPlaybackProbe.SaveScreenAsync(window, Path.Combine(options.Paths.LogDirectory, "standalone-stats-swapped-screen.png"));
             // 样片只有四秒，暂停后在当前播放会话临时写入章节，不改动固定哈希素材。
             await handle.SetPropertyAsync("pause", true, token);
             await handle.SetPropertyAsync("speed", 1.5, token);
