@@ -1,5 +1,8 @@
 using System.Reflection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
@@ -15,6 +18,7 @@ internal static class LibraryAnchorTests
             ("empty-after-window-change-clears-page-owner", EmptyWindow),
             ("empty-recovery-does-not-cancel-new-anchor-owner", EmptyThenNewOwner),
             ("query-replacement-clears-only-old-owner", QueryReplacement),
+            ("queued-layout-leaves-new-visit-intact-before-scroll-attachment", QueuedLayoutNewVisit),
             ("new-request-zero-offset-does-not-reuse-old-scroll", ZeroOffset),
             ("already-at-target-zero-offset-skips-forced-layout", AlreadyAtTargetSkipsLayout),
             ("scroll-restoration-still-measures-unsettled-and-nonzero-positions", RestorePositions),
@@ -26,7 +30,24 @@ internal static class LibraryAnchorTests
             ("resize-during-prepend-restores-original-item-only-on-new-layout", ResizeDuringPrepend),
             ("wall-anchors-left-without-overwriting-scroll", WallAnchor),
             ("layout-unload-invalidates-queued-scroll-correction", LayoutUnload),
-            ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor)
+            ("layout-clear-cancels-card-return-and-releases-paging", () => ChangeDuringLayout(ClearWall)),
+            ("layout-clear-never-brings-an-empty-ordinary-wall", () => ChangeDuringLayout(ClearWall, returning: false)),
+            ("layout-remove-opened-tail-brings-nearest-without-focus", () => ChangeDuringLayout(RemoveTail, bring: 0)),
+            ("layout-move-follows-opened-identity", () => ChangeDuringLayout(MoveOpened, focus: 0)),
+            ("layout-move-brings-current-ordinary-index-once", () => ChangeDuringLayout(MoveOpened, returning: false, bring: 0)),
+            ("layout-query-change-discards-focus-and-releases-paging", () => ChangeDuringLayout((page, _) => page.ViewModel.ChangeQuery())),
+            ("layout-replacement-keeps-new-render-owner", () => ChangeDuringLayout(ReplaceOwner, focus: 0)),
+            ("layout-replacement-keeps-new-navigation-waiting-for-load", () => ChangeDuringLayout(ReplaceNavigation, focus: 0, deferred: true)),
+            ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor),
+            ("return-retains-requested-card-during-background-refresh", ReturnDuringRefresh),
+            ("return-to-opened-card-after-reflow-and-recycling", ReflowReturn),
+            ("return-reissues-lost-bring-after-grid-reflow", ReflowLostBring),
+            ("return-coalesces-template-and-cache-requests", ReflowBeforeRender),
+            ("return-keeps-the-new-owner-when-replaced-inside-rendering", ReflowDuringRender),
+            ("return-realizes-an-entire-row-before-focusing-a-nonleading-card", ReflowEntireRow),
+            ("return-ignores-out-of-range-and-stale-render-positions", ReflowOutOfRange),
+            ("return-cannot-steal-keyboard-after-pointer-focus-change-or-removal", ReturnFocusGuards),
+            ("return-releases-frame-listener-after-replacement-unload-or-timeout", ReturnLifetime)
         };
         var failures = 0;
         foreach (var (name, run) in cases)
@@ -45,6 +66,68 @@ internal static class LibraryAnchorTests
 
     internal static void RegisterPaging()
     {
+        TestHarness.Test("媒体库：本次键盘打开的可见卡片向同一条目的详情交接一次焦点", () =>
+        {
+            var state = new LibraryCardReturn();
+            var items = new ItemsRepeater();
+            var scroll = new ScrollView();
+            var row = new ItemContainer();
+            items.Items.Add(3, row);
+            foreach (var mode in new[] { "loaded", "deferred", "pointer", "programmatic", "unfocused", "offscreen", "other", "folder" })
+            {
+                row.FocusState = mode switch
+                {
+                    "pointer" => FocusState.Pointer,
+                    "programmatic" => FocusState.Programmatic,
+                    "unfocused" => FocusState.Unfocused,
+                    _ => FocusState.Keyboard
+                };
+                row.Y = mode == "offscreen" ? scroll.ViewportHeight : 110;
+                var frame = new Frame();
+                var detail = new DetailPage
+                {
+                    NavigationRequest = new Momoka.Shell.Presentation.DetailRequest(new() { Id = mode == "other" ? "other" : "opened" }),
+                    IsLoaded = mode == "loaded"
+                };
+                var initial = FocusManager.Current = new Button();
+                var calls = 0;
+                state.Open(frame, LibraryCardReturn.Capture("opened", 3, items, scroll), () =>
+                {
+                    calls++;
+                    frame.Navigate(mode == "folder" ? new object() : detail);
+                });
+                Assert.Equal(1, calls);
+                Assert.Equal(mode == "loaded" ? 1 : 0, detail.FocusCount);
+                Assert.Equal(mode == "deferred" ? 1 : 0, detail.Listeners);
+                detail.Load();
+                detail.Load();
+                var shouldFocus = mode is "loaded" or "deferred";
+                Assert.Equal(shouldFocus ? 1 : 0, detail.FocusCount);
+                Assert.True(ReferenceEquals(FocusManager.Current, shouldFocus ? detail : initial));
+                Assert.Equal(0, frame.Listeners + detail.Listeners);
+            }
+        });
+        TestHarness.Test("媒体库：等待详情上树时移焦、切页、复用、换根或卸载，不让晚到的加载抢焦点", () =>
+        {
+            foreach (var mode in new[] { "moved", "navigate", "reuse", "root", "unload" })
+            {
+                var frame = new Frame();
+                var detail = new DetailPage { NavigationRequest = new Momoka.Shell.Presentation.DetailRequest(new() { Id = "opened" }) };
+                FocusManager.Current = new Button();
+                new LibraryCardReturn().Open(frame, ("opened", 3, 110, true), () => frame.Navigate(detail));
+                Assert.Equal(1, detail.Listeners);
+                if (mode == "moved") FocusManager.Current = new Button();
+                if (mode == "navigate") frame.Navigate(new object());
+                if (mode == "reuse") detail.NavigationRequest = new Momoka.Shell.Presentation.DetailRequest(new() { Id = "opened" });
+                if (mode == "root") frame.XamlRoot = new object();
+                if (mode == "unload") frame.Unload();
+                if (mode is "navigate" or "unload") Assert.Equal(0, frame.Listeners + detail.Listeners);
+                var user = FocusManager.Current;
+                detail.Load();
+                Assert.True(ReferenceEquals(FocusManager.Current, user));
+                Assert.Equal(0, detail.FocusCount + frame.Listeners + detail.Listeners);
+            }
+        });
         TestHarness.Test("媒体库换视图只在缺少落点时有界补滚，换项和交还焦点后重新核对连续两帧", () =>
         {
             var state = new ViewSwitchAnchor();
@@ -246,6 +329,45 @@ internal static class LibraryAnchorTests
             "old query completion must release only its own state");
     }
 
+    private static void QueuedLayoutNewVisit()
+    {
+        var page = Page("old");
+        var view = page.ViewModel;
+        var scroll = Get<ScrollView>(page, "_scroll");
+        page.CardWall.ScrollView = scroll;
+        page.LoadWall();
+        try
+        {
+            Call(page, "BeforeWindowChange");
+            Call(page, "AfterWindowChange");
+            Check(page.DispatcherQueue.Pending.Count == 1, "未进入普通锚点校正队列");
+            page.CardWall.LayoutAction = () =>
+            {
+                page.CardWall.LayoutAction = null;
+                page.UnloadWall();
+                typeof(LibraryPage).GetField("_navigation", Members)!.SetValue(page, 2);
+                view.ChangeQuery();
+                Add(page, "next");
+                view.CaptureAnchor(1, -37, view.GridColumns);
+                typeof(LibraryPage).GetField("_pendingAnchor", Members)!.SetValue(page, Call(page, "SavedScrollAnchor"));
+                Call(page, "ApplyPendingScroll");
+            };
+            page.DispatcherQueue.Drain();
+            Check(scroll.ScrollCalls == 0 && Get<object?>(page, "_pendingAnchor") is not null,
+                "排队布局清掉了等待挂接的新访问，或改写了旧滚动器");
+            var next = page.CardWall.ScrollView = new ScrollView();
+            page.LoadWall();
+            page.DispatcherQueue.Drain();
+            Check(page.CardWall.LastBringIndex == 1 && next.VerticalOffset == 20 && scroll.ScrollCalls == 0,
+                "新访问未以新滚动器和新偏移落位");
+            next.VerticalOffset = 950;
+            page.ScrollChanged();
+            page.DispatcherQueue.Drain();
+            Check(view.Next == 1, "新访问落位后仍在拦截分页");
+        }
+        finally { page.UnloadWall(); }
+    }
+
     private static void ZeroOffset()
     {
         var page = Page("old");
@@ -438,6 +560,331 @@ internal static class LibraryAnchorTests
         page.DispatcherQueue.Drain();
         Check(page.ViewModel.Request.AnchorY == y,
             "a dispatcher callback is not scroll completion and must not overwrite the saved anchor with an intermediate position");
+    }
+
+    private static void ReturnDuringRefresh()
+    {
+        var page = Page("first");
+        Add(page, "opened");
+        var view = page.ViewModel;
+        view.CaptureAnchor(1, 86, view.GridColumns);
+        var opened = view.Cards[1].Item.IdentityKey;
+        var saved = Call(page, "SavedScrollAnchor");
+        typeof(LibraryPage).GetField("_pendingAnchor", Members)!.SetValue(page, saved);
+        Call(page, "ApplyPendingScroll");
+        // 缓存先展示首行，后台重读能在定位完成前请求保存并替换窗口。
+        typeof(LibraryPage).GetMethod("RememberScrollAnchor", Members)!.Invoke(page, [false]);
+        Check(view.Request.AnchorIdentityKey == opened && view.Request.AnchorY == 86,
+            "后台读取以临时首行覆盖了尚未落定的原卡片");
+        Call(page, "BeforeWindowChange");
+        Check(ReferenceEquals(saved, Get<object>(page, "_pendingAnchor")) && view.Request.AnchorIdentityKey == opened,
+            "窗口换项覆盖了返回目标");
+        Call(page, "AfterWindowChange");
+        page.DispatcherQueue.Drain();
+        Check(!Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null,
+            "窗口刷新结束后仍在拦截翻页");
+        typeof(LibraryPage).GetMethod("RememberScrollAnchor", Members)!.Invoke(page, [false]);
+        Check(view.Request.AnchorIdentityKey == view.Cards[0].Item.IdentityKey, "返回完成后不能再记住新位置");
+    }
+
+    private static LibraryPage Returning(out ItemsRepeater items, out ScrollView scroll, bool keyboard = true, bool load = true)
+    {
+        var page = Page("first");
+        Add(page, "opened");
+        items = new ItemsRepeater();
+        page.CardWall.Children.Add(items);
+        scroll = Get<ScrollView>(page, "_scroll");
+        page.CardWall.ScrollView = scroll;
+        var original = new ItemContainer { Y = 111.2, FocusState = keyboard ? FocusState.Keyboard : FocusState.Pointer };
+        items.Items.Add(1, original);
+        var request = page.ViewModel.Request;
+        var identity = page.ViewModel.Cards[1].Item.IdentityKey;
+        var opening = LibraryCardReturn.Capture(identity, 1, items, scroll);
+        Get<LibraryCardReturn>(page, "_cardReturn").Open(null, opening, () =>
+            typeof(LibraryPage).GetMethod("RememberScrollAnchor", Members)!.Invoke(page, [true]));
+        Check(request.OpenedCard == (identity, keyboard) && request.AnchorIdentityKey == identity && request.AnchorY == 111.2,
+            "离页错误保存了首行卡片或输入方式");
+        items.Items.Clear();
+        FocusManager.Current = new Button();
+        Get<LibraryCardReturn>(page, "_cardReturn").Begin(request.OpenedCard);
+        typeof(LibraryPage).GetField("_pendingAnchor", Members)!.SetValue(page, Call(page, "SavedScrollAnchor"));
+        if (load) page.LoadWall();
+        return page;
+    }
+
+    private static void ClearWall(LibraryPage page, ItemsRepeater items)
+    {
+        page.ViewModel.Cards.Clear();
+        items.Items.Clear();
+        page.CardWall.Children.Clear();
+    }
+
+    private static void RemoveTail(LibraryPage page, ItemsRepeater items)
+    {
+        page.ViewModel.Cards.RemoveAt(1);
+        items.Items.Remove(1);
+        page.CardWall.Children.RemoveAt(1);
+    }
+
+    private static void MoveOpened(LibraryPage page, ItemsRepeater items)
+    {
+        var cards = page.ViewModel.Cards;
+        var visuals = page.CardWall.Children;
+        (cards[0], cards[1]) = (cards[1], cards[0]);
+        (visuals[0], visuals[1]) = (visuals[1], visuals[0]);
+        (items.Items[0], items.Items[1]) = (items.Items[1], items.Items[0]);
+    }
+
+    private static void SetNewTarget(LibraryPage page)
+    {
+        var view = page.ViewModel;
+        view.ChangeQuery();
+        view.CaptureAnchor(0, 111.2, view.GridColumns);
+        var state = Get<LibraryCardReturn>(page, "_cardReturn");
+        state.Begin((view.Cards[0].Item.IdentityKey, true));
+        state.ObserveFocus(page.CardWall);
+        typeof(LibraryPage).GetField("_pendingAnchor", Members)!.SetValue(page, Call(page, "SavedScrollAnchor"));
+    }
+
+    private static void ReplaceOwner(LibraryPage page, ItemsRepeater _)
+    {
+        SetNewTarget(page);
+        Call(page, "ApplyPendingScroll");
+    }
+
+    private static void ReplaceNavigation(LibraryPage page, ItemsRepeater _)
+    {
+        // 新访问已有目标，但滚动器尚未挂接，因此还没递增定位版本。
+        page.UnloadWall();
+        typeof(LibraryPage).GetField("_navigation", Members)!.SetValue(page, 2);
+        SetNewTarget(page);
+    }
+
+    private static void ChangeDuringLayout(Action<LibraryPage, ItemsRepeater> change,
+        bool returning = true, int? focus = null, int? bring = null, bool deferred = false)
+    {
+        var page = Returning(out var items, out var scroll, load: false);
+        var state = Get<LibraryCardReturn>(page, "_cardReturn");
+        if (!returning) state.Begin(null);
+        var wall = page.CardWall;
+        var initial = FocusManager.Current;
+        for (var i = 0; i < 2; i++) items.Items[i] = new ItemContainer { Y = 111.2, DataContext = page.ViewModel.Cards[i] };
+        wall.LayoutAction = () =>
+        {
+            wall.LayoutAction = null;
+            change(page, items);
+        };
+        try
+        {
+            page.LoadWall();
+            if (deferred)
+            {
+                Check(state.Pending && Get<object?>(page, "_pendingAnchor") is not null, "旧布局清掉了等待上树的新导航目标");
+                page.LoadWall();
+            }
+            page.DispatcherQueue.Drain();
+            CompositionTarget.Render(6);
+            Check(wall.BringCalls == (bring.HasValue ? 1 : 0) && wall.LastBringIndex == (bring ?? -1),
+                $"布局后定位 {wall.BringCalls} 次，末次下标 {wall.LastBringIndex}");
+            Check(focus is int index ? ReferenceEquals(FocusManager.Current, items.Items[index]) && items.Items[index].FocusState == FocusState.Keyboard
+                : ReferenceEquals(FocusManager.Current, initial), "布局改动后焦点未遵循当前条目或用户输入");
+            Check(!state.Pending && CompositionTarget.Listeners == 0 && !Get<bool>(page, "_restoringAnchor")
+                && Get<object?>(page, "_pendingAnchor") is null && Get<int>(page, "_anchorAttempts") == 0,
+                "布局变化后仍持有旧焦点、监听或翻页状态");
+            if (page.ViewModel.Cards.Count == 0) Add(page, "recovered");
+            scroll.VerticalOffset = 950;
+            page.ScrollChanged();
+            page.DispatcherQueue.Drain();
+            Check(page.ViewModel.Next == 1 && page.ViewModel.Previous == 0, "定位结束后无法正常翻一页");
+        }
+        finally { page.UnloadWall(); }
+    }
+
+    private static void ReflowReturn()
+    {
+        var page = Returning(out var items, out var scroll);
+        scroll.VerticalOffset = 650;
+        CompositionTarget.Render(3);
+        var row = new ItemContainer { Y = 284 };
+        items.Items.Add(1, row);
+        CompositionTarget.Render();
+        Check(scroll.VerticalOffset == 650, "尚未确认容器和滚动器位置一致就提交校正");
+        CompositionTarget.Render();
+        Check(Math.Abs(scroll.VerticalOffset - 822.8) < 0.1 && row.FocusState == FocusState.Unfocused,
+            "未按实际新容器位置校正重排列数后的视口，或在滚动完成前交还焦点");
+        row.Y = 111.2;
+        CompositionTarget.Render(4);
+        Check(ReferenceEquals(FocusManager.Current, row) && row.FocusState == FocusState.Keyboard,
+            "键盘焦点未落回同一身份的新容器");
+        Check(CompositionTarget.Listeners == 0 && !Get<bool>(page, "_restoringAnchor"), "完成后仍持有渲染事件或拦截翻页");
+    }
+
+    private static void ReflowLostBring()
+    {
+        foreach (var moveFocus in new[] { false, true })
+        {
+            var page = Returning(out var items, out var scroll);
+            var wall = page.CardWall;
+            // 详情中缩窄五列到三列，旧布局的定位已被合并丢弃。只有再次定位才能实现目标容器。
+            CompositionTarget.Render();
+            var initial = wall.BringCalls;
+            Check(initial == 1 && scroll.VerticalOffset == 0, "未重现首次请求后仍停留首屏");
+            var row = new ItemContainer { Y = 111.2 };
+            if (moveFocus) FocusManager.Current = new Button();
+            var before = FocusManager.Current;
+            for (var frame = 0; frame < 26; frame++)
+            {
+                CompositionTarget.Render();
+                if (wall.BringCalls > initial && !items.Items.ContainsKey(1))
+                {
+                    items.Items[1] = row;
+                    scroll.VerticalOffset = 827;
+                }
+            }
+            Check(CompositionTarget.Listeners == 0 && !Get<bool>(page, "_restoringAnchor"), "三列重新定位后仍处于恢复状态");
+            if (moveFocus)
+                Check(wall.BringCalls == initial && ReferenceEquals(before, FocusManager.Current), "用户移焦后还在补滚或抢焦");
+            else
+                Check(wall.BringCalls == initial + 1 && ReferenceEquals(FocusManager.Current, row),
+                    "跨列重排丢弃首次定位后，仍停留首屏且焦点未回原卡");
+        }
+    }
+
+    private static void ReflowEntireRow()
+    {
+        var page = Page("first");
+        for (var i = 1; i <= 79; i++) Add(page, $"item{i}");
+        var items = new ItemsRepeater();
+        page.CardWall.Children.Add(items);
+        var scroll = Get<ScrollView>(page, "_scroll");
+        page.CardWall.ScrollView = scroll;
+        var vm = page.ViewModel;
+        vm.CaptureAnchor(79, 111.2, 5);
+        var identity = vm.Cards[79].Item.IdentityKey;
+        FocusManager.Current = new Button();
+        Get<LibraryCardReturn>(page, "_cardReturn").Begin((identity, true));
+        typeof(LibraryPage).GetField("_pendingAnchor", Members)!.SetValue(page, Call(page, "SavedScrollAnchor"));
+        page.LoadWall();
+        CompositionTarget.Render();
+        var bring = page.CardWall.LastBringIndex;
+        // 复现非行首虚拟化锚点把上一行末卡单独排成一行的错位。四列下末卡 79 对应行首 76。
+        for (var i = 76; i <= 79; i++) items.Items[i] = new ItemContainer { Y = 111.2, DataContext = vm.Cards[i] };
+        CompositionTarget.Render(6);
+        Check(bring == 76 && ReferenceEquals(FocusManager.Current, items.Items[79]) && CompositionTarget.Listeners == 0,
+            $"定位索引 {bring}，应以当前列数对应的行首 76 排版并将焦点交还第 79 项");
+    }
+
+    private static void ReflowBeforeRender()
+    {
+        var page = Returning(out var items, out var scroll);
+        var wall = page.CardWall;
+        Call(page, "ApplyPendingScroll");
+        Call(page, "BeforeWindowChange");
+        Call(page, "AfterWindowChange");
+        CompositionTarget.Render(3);
+        var initial = wall.BringCalls;
+        var row = new ItemContainer { Y = 7000 };
+        items.Items[1] = row;
+        CompositionTarget.Render(3);
+        var stale = scroll.ScrollCalls;
+        row.Y = 111.2;
+        scroll.VerticalOffset = 640;
+        CompositionTarget.Render(6);
+        Check(initial == 1 && stale == 0, $"同一帧重复定位 {initial} 次，离屏容器校正 {stale} 次");
+        Check(ReferenceEquals(FocusManager.Current, row) && CompositionTarget.Listeners == 0, "合并后没有在新容器上完成恢复");
+    }
+
+    private static void ReflowDuringRender()
+    {
+        // 先注册的监听器在同一帧重排，原监听器仍在本轮事件的调用列表里。
+        LibraryPage? page = null;
+        void Reflow(object? sender, object args)
+        {
+            CompositionTarget.Rendering -= Reflow;
+            Call(page!, "ApplyPendingScroll");
+        }
+        CompositionTarget.Rendering += Reflow;
+        try
+        {
+            page = Returning(out var items, out var scroll);
+            var row = new ItemContainer { Y = 111.2 };
+            items.Items.Add(1, row);
+            CompositionTarget.Render(6);
+            Check(ReferenceEquals(FocusManager.Current, row) && CompositionTarget.Listeners == 0,
+                "本帧旧回调取消了新的海报定位或残留渲染监听");
+            scroll.ViewportHeight = 100;
+            scroll.ExtentHeight = 500;
+            scroll.VerticalOffset = 390;
+            page.ScrollChanged();
+            page.DispatcherQueue.Drain();
+            Check(page.ViewModel.Next == 1, "返回定位落定后仍拦截翻页");
+        }
+        finally
+        {
+            CompositionTarget.Rendering -= Reflow;
+            page?.UnloadWall();
+        }
+    }
+
+    private static void ReflowOutOfRange()
+    {
+        var page = Returning(out var items, out var scroll);
+        // 重放匿名实屏 1280 宽时合成偏移大于新范围，以及校正后的视觉 Y 晚于滚动器更新。
+        scroll.ViewportHeight = 604;
+        scroll.ExtentHeight = 8376;
+        scroll.VerticalOffset = 15209.5;
+        var row = new ItemContainer { Y = 284 };
+        items.Items[1] = row;
+        CompositionTarget.Render(3);
+        var invalid = scroll.ScrollCalls;
+        scroll.VerticalOffset = 5138.8;
+        CompositionTarget.Render(5);
+        var count = scroll.ScrollCalls;
+        row.Y = 111.2;
+        CompositionTarget.Render(6);
+        Check(invalid == 0 && count == 1 && Math.Abs(scroll.VerticalOffset - 5311.6) < 0.1,
+            $"越界帧发起滚动 {invalid} 次，迟到 Y 又叠加滚动，共 {count} 次，落点 {scroll.VerticalOffset}");
+        Check(ReferenceEquals(FocusManager.Current, row) && CompositionTarget.Listeners == 0, "合法位置恢复后焦点或监听失效");
+    }
+
+    private static void ReturnFocusGuards()
+    {
+        foreach (var mode in new[] { "pointer", "moved", "deleted", "gesture", "recycled", "replacement" })
+        {
+            var page = Returning(out var items, out var scroll, keyboard: mode != "pointer");
+            var row = new ItemContainer { Y = 111.2 };
+            items.Items.Add(1, row);
+            if (mode == "moved") FocusManager.Current = new Button();
+            if (mode == "gesture") scroll.State = ScrollingInteractionState.Interaction;
+            if (mode == "recycled") row.DataContext = page.ViewModel.Cards[0];
+            if (mode == "replacement") page.ViewModel.Cards.RemoveAt(1);
+            if (mode == "deleted")
+            {
+                Call(page, "BeforeWindowChange");
+                page.ViewModel.Cards.RemoveAt(1);
+                items.Items.Add(0, new ItemContainer());
+                Call(page, "AfterWindowChange");
+            }
+            var before = FocusManager.Current;
+            page.DispatcherQueue.Drain();
+            CompositionTarget.Render(6);
+            Check(ReferenceEquals(before, FocusManager.Current) && CompositionTarget.Listeners == 0, mode + " 仍发生抢焦或残留渲染回调");
+        }
+    }
+
+    private static void ReturnLifetime()
+    {
+        foreach (var mode in new[] { "query", "unload", "timeout" })
+        {
+            var page = Returning(out var items, out _);
+            var before = FocusManager.Current;
+            if (mode == "query") page.ViewModel.ChangeQuery();
+            if (mode == "unload") page.UnloadWall();
+            CompositionTarget.Render(25);
+            items.Items.Add(1, new ItemContainer { Y = 111.2 });
+            CompositionTarget.Render(5);
+            Check(ReferenceEquals(before, FocusManager.Current) && CompositionTarget.Listeners == 0, mode + " 的旧恢复仍能改变焦点");
+        }
     }
 
     private static LibraryPage Page(string identity)

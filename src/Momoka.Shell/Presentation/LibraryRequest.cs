@@ -102,6 +102,7 @@ internal sealed record LibraryRequest
     public string? AnchorIdentityKey { get; set; }
     public double AnchorY { get; set; }
     public int AnchorColumns { get; set; } = 1;
+    internal (string Identity, bool Keyboard)? OpenedCard { get; set; }
 
     /// <summary>标题栏收藏页筛选的账号；null 为全部在线账号。随返回栈保留，重新进入时仍看同一个账号。</summary>
     public string? FavoriteAccountKey { get; set; }

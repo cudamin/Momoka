@@ -224,6 +224,15 @@ public sealed partial class DetailPage : Page, IShellContent
     /// </summary>
     internal bool IsReady => ViewModel.IsReady;
 
+    internal void FocusFromCard()
+    {
+        // 让详情正文接住键盘。重复回车不会误播或改已看，下一次 Tab 从页内首个可用操作开始。
+        var tabStop = Body.IsTabStop;
+        Body.IsTabStop = true;
+        try { Body.Focus(FocusState.Keyboard); }
+        finally { Body.IsTabStop = tabStop; }
+    }
+
     /// <summary>
     /// How many rows 单集 and how many faces 演职人员 really drew, counted off the visual tree rather than
     /// off the two shelves. The same distinction the servers and diagnostics pages count for, and here it is

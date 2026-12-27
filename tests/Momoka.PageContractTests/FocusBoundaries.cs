@@ -42,7 +42,17 @@ namespace Microsoft.UI.Xaml.Controls
 
     public class UserControl : Control;
     public sealed class Button : Primitives.ButtonBase;
-    public sealed class ItemContainer : Control;
+    public sealed class ItemContainer : Control
+    {
+        public object XamlRoot { get; } = new();
+        public bool IsLoaded { get; set; } = true;
+        public bool Focus(FocusState state)
+        {
+            FocusState = state;
+            Input.FocusManager.Current = this;
+            return true;
+        }
+    }
     public sealed class ItemsView : Control
     {
         public event Action<ItemsView, Input.GettingFocusEventArgs>? GettingFocus;
@@ -53,6 +63,7 @@ namespace Microsoft.UI.Xaml.Controls
             GettingFocus?.Invoke(this, args);
             return args.Canceled;
         }
+        public object XamlRoot { get; } = new();
         public static object ScrollViewProperty { get; } = new();
         private readonly Dictionary<long, Action<DependencyObject, object>> _callbacks = [];
         private long _nextToken;
@@ -85,9 +96,14 @@ namespace Microsoft.UI.Xaml.Controls
             LayoutCalls++;
             LayoutAction?.Invoke();
         }
-        public void StartBringItemIntoView(int index, BringIntoViewOptions options) => BringCalls++;
+        public int LastBringIndex { get; private set; } = -1;
+        public void StartBringItemIntoView(int index, BringIntoViewOptions options)
+        {
+            LastBringIndex = index;
+            BringCalls++;
+        }
     }
-    public enum ScrollingInteractionState { Idle, Inertia }
+    public enum ScrollingInteractionState { Idle, Inertia, Interaction }
     public sealed class ScrollView : Control
     {
         public event Action<ScrollView, object>? ViewChanged;
@@ -95,6 +111,7 @@ namespace Microsoft.UI.Xaml.Controls
         public double HorizontalAnchorRatio { get; set; } = double.NaN;
         public double VerticalOffset { get; set; }
         public double HorizontalOffset { get; set; }
+        public double ScrollableHeight => Math.Max(ExtentHeight - ViewportHeight, 0);
         public double ExtentHeight { get; set; } = 1600;
         public double ViewportHeight { get; set; } = 600;
         public ScrollingInteractionState State { get; set; }

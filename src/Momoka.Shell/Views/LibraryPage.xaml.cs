@@ -752,6 +752,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 亮哪一格只由「正在筛哪个首字」决定；进页时它通常是空的，所以默认没有选中。
         Alpha.SetCurrent(ViewModel.AlphaPrefix);
         NavigationTiming.Mark("attach-end");
+        _cardReturn.Begin(ViewModel.HasSavedAnchor ? request.OpenedCard : null);
+        request.OpenedCard = null;
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
@@ -841,7 +843,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (ViewModel.RestoredFromCache)
         {
             // 卡片已经在集合里：先落回滚动位置，再让后台核对更新内容，不重读之前翻过的每一页。
-            if (ViewModel.HasSavedAnchor && (request.ScrollOffset > 1 || ViewModel.WindowStart > 0)) _pendingAnchor = SavedScrollAnchor();
+            if (ViewModel.HasSavedAnchor && (_cardReturn.Pending || request.ScrollOffset > 1 || ViewModel.WindowStart > 0)) _pendingAnchor = SavedScrollAnchor();
             else _pendingScroll = request.ScrollOffset;
             ApplyPendingScroll();
             _ = ViewModel.RevalidateAsync();
@@ -1180,7 +1182,12 @@ public sealed partial class LibraryPage : Page, IShellContent
         CardDetailTransition.Navigate(this, poster, () =>
         {
             NavigationTiming.Click("card");
-            ViewModel.Open(card);
+            var opening = ViewModel.WindowEligible ? LibraryCardReturn.Capture(card.Item.IdentityKey,
+                ViewModel.Cards.IndexOf(card), Find<ItemsRepeater>(CardWall), _scroll) : null;
+            _cardReturn.Open(Frame, opening, () =>
+            {
+                ViewModel.Open(card);
+            });
         });
     }
 
