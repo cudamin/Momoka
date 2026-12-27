@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task DetailMicaAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var savedTheme = ThemeHost.Current.Id;
+        var restoreTheme = ThemeHost.Capture();
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1600, 900);
         var items = new[] { Series(), Season("a"), Episode("a"), new EmbyItem { Id = "mica-movie", Type = EmbyItemType.Movie } };
@@ -136,12 +136,12 @@ internal sealed partial class ShellNavigationProbe
                     }
                     foreach (var theme in UiThemes.All)
                     {
-                        ThemeHost.Apply(theme.Id);
+                        ThemeHost.Apply(theme, transparencyEnabled: true);
                         await LayoutAsync(shell);
                         // 顶部与页面共用窗口基底；内容卡只叠系统层色，不能回到局部 Mica 或不透明卡底。
                         var host = Get<Grid>(shell, "ContentHost");
                         RequireSharedDetailContentLayer(page);
-                        Require(host.Background is SolidColorBrush { Color.A: 0x99 }, "外壳画布不是那层 60% 的窗口色");
+                        Require(ThemeHost.TransparencyEnabled && host.Background is SolidColorBrush { Color.A: 0x99 }, "外壳画布不是那层 60% 的窗口色");
                         Require(Get<Border>(page, "BodyPaper").Background is SolidColorBrush { Color.A: 0 }, "正文实色挡住了窗口画布");
                         Require(!page.ViewModel.BackdropShown && Get<StackPanel>(page, "HeroTail").Background is null, "简洁详情仍铺图或黑色尾部");
                         RequireStoreBackdrop(page);
@@ -218,7 +218,7 @@ internal sealed partial class ShellNavigationProbe
         {
             RemoveProbeShell(shell);
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-            ThemeHost.Apply(savedTheme);
+            restoreTheme();
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-mica.txt"), reads);
         }
 

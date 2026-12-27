@@ -9,7 +9,8 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task FilterValuesAsync()
     {
-        var savedTheme = ThemeHost.Current.Id;
+        var restoreTheme = ThemeHost.Capture();
+        var savedTransparency = ThemeHost.TransparencyEnabled;
         var panel = new FilterPanel();
         var holder = new Border { Child = panel, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var layoutReads = new List<string>();
@@ -112,9 +113,15 @@ internal sealed partial class ShellNavigationProbe
                     var (popup, scroll, footer, options) = await OpenValuesAsync();
                     async Task CaptureValuesAsync(string name)
                     {
+                        void CheckOpen(string stage)
+                        {
+                            RecordFilterLayout(name + stage, surface);
+                            Require(flyout.IsOpen && row.IsOpen && surface.IsLoaded && surface.ActualHeight > 0
+                                && ReferenceEquals(popup, PopupContaining(surface).Single()), name + stage + "年份列表已关闭或换层");
+                        }
+                        CheckOpen("截图前");
                         await SaveProbeScreenAsync(name, popup);
-                        Require(flyout.IsOpen && row.IsOpen && surface.IsLoaded && surface.ActualHeight > 0
-                            && ReferenceEquals(popup, PopupContaining(surface).Single()), name + " 截图时年份列表已关闭或换层");
+                        CheckOpen("截图后");
                     }
                     await CaptureValuesAsync($"filter-values-{size.Width}-opened-screen.png");
                     var toggle = FrameworkElementAutomationPeer.CreatePeerForElement(options[0])?.GetPattern(PatternInterface.Toggle) as IToggleProvider;
@@ -158,18 +165,22 @@ internal sealed partial class ShellNavigationProbe
                         flyout.Hide();
                         await UntilAsync(() => !flyout.IsOpen && !row.IsOpen && !popup.IsOpen);
                         ThemeHost.Apply(opaqueTheme, transparencyEnabled: false);
+                        await LayoutFilterAsync("关闭透明效果后面板就绪", panel);
                         (popup, scroll, footer, options) = await OpenValuesAsync();
                         var presenter = Descendants(popup.Child).OfType<FlyoutPresenter>().Single();
                         await LayoutFilterAsync("关闭透明效果后", surface);
-                        Require(presenter.Background is AcrylicBrush { AlwaysUseFallback: true } or SolidColorBrush,
+                        Require(!ThemeHost.TransparencyEnabled && options[0].IsChecked == true
+                            && presenter.Background is AcrylicBrush { AlwaysUseFallback: true } or SolidColorBrush,
                             "关闭透明效果后多选值浮层没有回退到实色");
                         await CaptureValuesAsync($"filter-values-{size.Width}-opaque-screen.png");
                         flyout.Hide();
                         await UntilAsync(() => !flyout.IsOpen && !row.IsOpen && !popup.IsOpen);
                         ThemeHost.Apply(opaqueTheme, restoreTransparency);
+                        await LayoutFilterAsync("恢复透明效果后面板就绪", panel);
                         (popup, scroll, footer, options) = await OpenValuesAsync();
                         await LayoutFilterAsync("恢复透明效果后", surface);
-                        Require(options[0].IsChecked == true && reads == 1 && changes == before + 1,
+                        Require(ThemeHost.TransparencyEnabled == restoreTransparency
+                            && options[0].IsChecked == true && reads == 1 && changes == before + 1,
                             "切换透明效果丢失勾选或重复刷新");
                     }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
@@ -194,11 +205,15 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            panel.Dismiss();
-            _root.Children.Remove(holder);
-            ThemeHost.Apply(savedTheme);
+            try
+            {
+                panel.Dismiss();
+                _root.Children.Remove(holder);
+            }
+            finally { restoreTheme(); }
             await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory,
                 "filter-values-layout-observations.txt"), layoutReads);
+            Require(ThemeHost.TransparencyEnabled == savedTransparency, "筛选面板退出后未恢复透明效果");
         }
     }
 }
