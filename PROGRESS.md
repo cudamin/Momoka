@@ -7,6 +7,12 @@
 - [2026-10](docs/archive/progress/PROGRESS-2026-10.md)
 - [2026-11](docs/archive/progress/PROGRESS-2026-11.md)
 
+# 2026-12-27 开发用单窗口录屏（独立分支，待合并）
+
+- 工作树 `.codex/worktrees/rec27/Momoka`，分支 `codex/window-recorder-rec27`，基线 `c560ce6f`，工具、测试和手册提交 `50b1b46e`。未合入 master，未推送。当前用户的 `%LOCALAPPDATA%/MomokaTools` 已安装核对过压缩包 SHA256 的 FFmpeg `2e805fa820`，未修改 PATH。工具和录像不随应用分发，操作见[单窗口录屏](docs/开发与验证.md#单窗口录屏)。
+- 本树 Shell x64 Release 构建 0 警告、0 错误。主屏匿名检查台的 Doctor 回执与 `tools/record-window.cmd --list` 指向同一窗口。无参数启动录得 `artifacts/recordings/Momoka-20261227-212921-804576.mp4`，无声 H.264、1408×792、15 秒，450 帧全部解码通过。已核对抽帧和清理回执，未登录、未播放。见 `artifacts/default-20261227-212840.log`、`artifacts/verification/20261227-132913-165ec7bed2204986889eced7df75f39d/` 和 `artifacts/build.log`。
+- `py tools/test_record_window.py -v` 通过 7/7。同名遮挡下的动态和静态样片各 2 秒、60 帧，未混入遮挡窗，提前按 q 保存成功。错误目标、已有文件保护、编码失败清理、参数和文档入口均通过，见 `artifacts/window-20261227-212000.log`。验证技能 24/24、控制脚本 23/23、文档、脚本与差异检查通过，见 `artifacts/window-checks-20261227-213434.log`。初次经 Python 启动 Windows PowerShell 时继承了错误的模块路径，找不到 Get-FileHash，保留 `artifacts/window-checks-20261227-213013.log`，恢复子进程默认模块路径后重跑通过。
+
 # 2026-12-27 MoviePilot 站点详情不再触发下载确认（第330批，已合入本地 master）
 
 - 来源树 `WorkBuddy/Worktrees/Momoka/master-182f8c66`，分支 `workbuddy/master-182f8c66`，修复与测试 `4d4d848c`。按用户要求合入本地 master `df39a739`，保留主线紧凑卡片间距和 15 份未提交文件，未推送。合并后用 `tools/remove-worktree.ps1` 清理时目录被占用，分支和工作树保留待清理。未刷新桌面快捷方式。
