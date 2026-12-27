@@ -70,7 +70,7 @@
 
 `--screen=-2` 是按 Windows 的 `IsPrimary` 点名主屏；`probe-gate` 的 `-Screen` 默认 0 是同一件事。副屏放不下 1240 DIP 宽窗，落在副屏或没有主屏记录的轮次不算取证。
 
-匹配、零条兜底、提示文案不在实窗分区里：它们要真 HTTP 替身，走离线夹具。按改动面选对应专项，运行方式以各自 README 为准：
+`settings` 与 `playback` 分区通过实际开关和匿名 HTTP 应答验证「弹幕匹配失败提示」默认开启、关闭后仍自动匹配并保留原因。匹配分支、零条兜底、独占就绪前的提示以及重新开启不补发旧提示由离线夹具覆盖。按改动面选对应专项，运行方式以各自 README 为准：
 
 ```powershell
 & "$HOME/.dotnet/dotnet.exe" build ./tests/Momoka.DanmakuPanelTests/Momoka.DanmakuPanelTests.csproj -c Release --no-restore

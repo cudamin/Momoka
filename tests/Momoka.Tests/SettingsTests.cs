@@ -21,6 +21,31 @@ internal static partial class SettingsTests
 
     public static void Register()
     {
+        Test("弹幕匹配失败提示：缺字段默认开启，关闭后可重读、备份还原和恢复默认", () =>
+        {
+            using var temp = new FixtureDirectory();
+            var paths = new AppPaths(temp.FullName);
+            var store = new SettingsStore(paths, Protector);
+            File.WriteAllText(paths.SettingsFile, """{"SchemaVersion":2,"Danmaku":{"AutoMatch":true}}""");
+            var settings = store.LoadStrict();
+            Assert.True(settings.Danmaku.ShowMatchFailureNotice);
+            settings.Danmaku.ShowMatchFailureNotice = false;
+            store.Save(settings);
+            var restarted = new SettingsStore(paths, Protector).LoadStrict();
+            Assert.False(restarted.Danmaku.ShowMatchFailureNotice);
+            Assert.True(restarted.Danmaku.AutoMatch);
+            var restored = new AppSettings();
+            SettingsPreferences.Apply(restored, SettingsPreferences.ToBackupDocument(restarted));
+            Assert.False(restored.Danmaku.ShowMatchFailureNotice);
+            SettingsPreferences.Apply(restored, new AppSettings());
+            Assert.True(restored.Danmaku.ShowMatchFailureNotice);
+
+            const string invalid = """{"SchemaVersion":2,"Danmaku":{"ShowMatchFailureNotice":[]}}""";
+            File.WriteAllText(paths.SettingsFile, invalid);
+            Assert.Throws<JsonException>(() => store.LoadStrict());
+            Assert.Equal(invalid, File.ReadAllText(paths.SettingsFile));
+        });
+
         Test("Windows HDR：旧版三种偏好原样载入，本机授权仅随本机设置保存、重启和撤销", () =>
         {
             using (var temp = new FixtureDirectory())

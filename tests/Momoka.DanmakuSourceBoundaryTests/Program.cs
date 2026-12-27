@@ -332,6 +332,9 @@ internal static class Program
                 var labels = new SettingsRows(settings).Labels();
                 Momoka.Tests.Assert.True(labels.Contains("启用弹幕") && labels.Contains("弹幕来源") && labels.Contains("danmu_api 地址"));
                 Momoka.Tests.Assert.Equal(valid, labels.Contains("自动匹配弹幕"));
+                Momoka.Tests.Assert.Equal(valid, labels.Contains("弹幕匹配失败提示"));
+                settings.Danmaku.AutoMatch = false;
+                Momoka.Tests.Assert.False(new SettingsRows(settings).Labels().Contains("弹幕匹配失败提示"));
                 Momoka.Tests.Assert.Equal(valid, labels.Contains("弹幕字体"));
             });
         Momoka.Tests.TestHarness.Test("R-003 旧令牌可以清除，保存失败时来源仍不可用", () =>

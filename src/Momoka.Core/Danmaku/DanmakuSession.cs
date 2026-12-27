@@ -347,8 +347,14 @@ public sealed partial class DanmakuSession : IDisposable
 
     private void ShowFailureNotice()
     {
-        if (!Available || !Shown || _failure is not { } failure
-            || failure.Request != _searchRequest || _notifiedRequest == failure.Request) return;
+        if (_failure is not { } failure || failure.Request != _searchRequest || _notifiedRequest == failure.Request) return;
+        if (failure.Notice.MatchFailed && !_settings.Danmaku.ShowMatchFailureNotice)
+        {
+            // 保留面板原因。即使独占图层稍后才就绪，重新开启提示也不补发已静音的失败。
+            _notifiedRequest = failure.Request;
+            return;
+        }
+        if (!Available || !Shown) return;
         var playback = _host.Playback;
         if (playback.HeadlessPlayback && (_serial <= 0 || !playback.CanControl
             || _fileGeneration != playback.ActiveFileGeneration)) return;
