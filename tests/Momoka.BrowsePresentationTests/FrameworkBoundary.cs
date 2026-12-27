@@ -2,11 +2,12 @@
 // Every navigation generation and image-gate decision comes from linked production source.
 namespace Microsoft.UI.Dispatching
 {
-    public enum DispatcherQueuePriority { Low, Normal }
+    public enum DispatcherQueuePriority { Low, Normal, High }
     public sealed class DispatcherQueue
     {
         private readonly Queue<Action> _pending = [];
         public bool Reject { get; set; }
+        public bool HasThreadAccess { get; set; }
         public DispatcherQueuePriority? LastPriority { get; private set; }
         public bool TryEnqueue(Action action) => TryEnqueue(DispatcherQueuePriority.Normal, action);
         public bool TryEnqueue(DispatcherQueuePriority priority, Action action)
@@ -30,6 +31,7 @@ namespace Microsoft.UI.Xaml
     public class DependencyObject
     {
         public DependencyObject? VisualParent { get; set; }
+        public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
     }
     public class FrameworkElement : DependencyObject
     {
@@ -41,7 +43,6 @@ namespace Microsoft.UI.Xaml
         public Media.TranslateTransform? RenderTransform { get; set; }
         public int LoadedHandlers => _loaded?.GetInvocationList().Length ?? 0;
         public int UnloadedHandlers => _unloaded?.GetInvocationList().Length ?? 0;
-        public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         public event RoutedEventHandler Loaded { add => _loaded += value; remove => _loaded -= value; }
         public event RoutedEventHandler Unloaded { add => _unloaded += value; remove => _unloaded -= value; }
         public void Load()
@@ -142,20 +143,25 @@ namespace Microsoft.UI.Xaml.Media.Animation
     }
 }
 
+namespace Windows.Foundation
+{
+    public delegate void TypedEventHandler<in TSender, in TArgs>(TSender sender, TArgs args);
+}
+
 namespace Windows.UI.ViewManagement
 {
-    public delegate void SettingsChanged(UISettings sender, object args);
+    public sealed class UISettingsAnimationsEnabledChangedEventArgs : EventArgs;
     public sealed class UISettings
     {
         public enum EventFailure { None, Before, After }
         public static EventFailure AddFailure { get; set; }
         public static EventFailure RemoveFailure { get; set; }
-        private SettingsChanged? _changed;
+        private Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs>? _changed;
         public static List<UISettings> Created { get; } = [];
         public static bool Enabled { get; set; } = true;
         public UISettings() => Created.Add(this);
         public bool AnimationsEnabled => Enabled;
-        public event SettingsChanged AnimationsEnabledChanged
+        public event Windows.Foundation.TypedEventHandler<UISettings, UISettingsAnimationsEnabledChangedEventArgs> AnimationsEnabledChanged
         {
             add
             {
@@ -180,7 +186,7 @@ namespace Windows.UI.ViewManagement
         public void Change(bool enabled)
         {
             Enabled = enabled;
-            _changed?.Invoke(this, EventArgs.Empty);
+            _changed?.Invoke(this, new());
         }
     }
 }
@@ -191,10 +197,17 @@ namespace Momoka.Shell.Views
     {
         public static bool PreferenceEnabled { get; private set; } = true;
         public static bool AnimationsEnabled => PreferenceEnabled && Windows.UI.ViewManagement.UISettings.Enabled;
+        public const int ShortFadeMilliseconds = 100;
+        public static bool IsReduced { get; private set; }
+        public static event Action? LevelChanged;
         public static event Action? PreferenceChanged;
-        public static void ApplyPreference(bool enabled)
+        public static void ChangeGpu() => PreferenceChanged?.Invoke();
+        public static void ApplyPreference(bool enabled, bool reduced = false)
         {
+            if (PreferenceEnabled == enabled && IsReduced == reduced) return;
             PreferenceEnabled = enabled;
+            IsReduced = reduced;
+            LevelChanged?.Invoke();
             PreferenceChanged?.Invoke();
         }
     }

@@ -332,6 +332,114 @@ internal static class Program
             fixture.Frame.DispatcherQueue.Drain();
             Assert.True(gate.IsCompletedSuccessfully);
         });
+        foreach (var mode in new[] { NavigationMode.New, NavigationMode.Back, NavigationMode.Forward })
+            Test("精简浏览只用短淡入，中断后仍无横移 " + mode, () =>
+            {
+                using var fixture = new Fixture(loaded: true);
+                HomeMotion.ApplyPreference(true, reduced: true);
+                fixture.Frame.RenderTransform = new TranslateTransform();
+                foreach (var interrupted in new[] { false, true })
+                {
+                    fixture.Begin(BrowseMotion.Fade, navigationMode: mode);
+                    fixture.Attach();
+                    var board = Storyboard.Created.Last();
+                    Assert.True(board.IsRunning);
+                    Assert.Equal(1, board.Children.Count);
+                    var fade = board.Children.Single();
+                    Assert.Equal("Opacity", fade.Property);
+                    Assert.Equal(TimeSpan.FromMilliseconds(100), fade.Duration.TimeSpan);
+                    Assert.Equal(interrupted ? 0.92 : 0.8, fade.From!.Value);
+                    Assert.Equal(1d, fade.To!.Value);
+                }
+            });
+        foreach (var reduced in new[] { false, true })
+            Test("切换完整与精简只终止旧转场，不提前放行首帧，原精简=" + reduced, () =>
+            {
+                using var fixture = new Fixture(loaded: true);
+                HomeMotion.ApplyPreference(true, reduced);
+                fixture.Frame.RenderTransform = new TranslateTransform();
+                fixture.Begin(BrowseMotion.Fade, navigationMode: NavigationMode.Back);
+                fixture.Attach();
+                var gate = Gate();
+                var old = Storyboard.Created.Last();
+                var late = old.LateCompletion();
+                HomeMotion.ChangeGpu();
+                Assert.True(old.IsRunning);
+                HomeMotion.ApplyPreference(true, !reduced);
+                Assert.False(old.IsRunning);
+                Assert.Equal(0, old.Handlers);
+                Assert.Equal(1d, fixture.Frame.Opacity);
+                Assert.False(gate.IsCompleted);
+                CompositionTarget.Render();
+                fixture.Frame.DispatcherQueue.Drain();
+                Assert.True(gate.IsCompletedSuccessfully);
+                fixture.Begin(BrowseMotion.Fade, navigationMode: NavigationMode.Forward);
+                fixture.Attach();
+                late();
+                var next = Storyboard.Created.Last();
+                Assert.True(next.IsRunning);
+                Assert.Equal(reduced ? 2 : 1, next.Children.Count);
+                Assert.Equal(TimeSpan.FromMilliseconds(reduced ? 180 : 100), next.Children[0].Duration.TimeSpan);
+            });
+        foreach (var changePage in new[] { false, true })
+            Test("系统同轮关开只撤销当时的浏览转场，中间换页=" + changePage, () =>
+            {
+                using var fixture = new Fixture(loaded: true);
+                fixture.Begin();
+                fixture.Attach();
+                var old = Storyboard.Created.Last();
+                var settings = UISettings.Created.Last();
+                settings.Change(false);
+                settings.Change(true);
+                if (changePage)
+                {
+                    fixture.Begin();
+                    fixture.Attach();
+                }
+                var gate = OwnerGate(fixture.Page);
+                fixture.Frame.DispatcherQueue.Drain();
+                Assert.False(old.IsRunning);
+                Assert.Equal(0, old.Handlers);
+                Assert.Equal(changePage, Storyboard.Created.Last().IsRunning);
+                Assert.Equal(changePage, fixture.Frame.Opacity < 1);
+                Assert.Equal(changePage ? 1 : 0, settings.Handlers);
+                Assert.False(gate.IsCompleted);
+                CompositionTarget.Render();
+                fixture.Frame.DispatcherQueue.Drain();
+                Assert.True(gate.IsCompletedSuccessfully);
+            });
+        Test("前台系统关闭动效在通知返回前撤销两个窗口的转场", () =>
+        {
+            using var first = new Fixture(loaded: true);
+            using var second = new Fixture(loaded: true);
+            first.Frame.DispatcherQueue.HasThreadAccess = second.Frame.DispatcherQueue.HasThreadAccess = true;
+            first.Begin();
+            first.Attach();
+            second.Begin();
+            second.Attach();
+            foreach (var settings in UISettings.Created) settings.Change(false);
+            Assert.Equal(1d, first.Frame.Opacity);
+            Assert.Equal(1d, second.Frame.Opacity);
+            Assert.False(OwnerGate(first.Page).IsCompleted);
+            Assert.False(OwnerGate(second.Page).IsCompleted);
+        });
+        foreach (var rejected in new[] { false, true })
+            Test("离页后系统事件不保留浏览窗口，退订失败=" + rejected, () =>
+            {
+                var (frame, drain) = LeaveWithNotification(rejected);
+                try
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    Assert.False(frame.IsAlive);
+                }
+                finally
+                {
+                    drain();
+                    UISettings.Created.Last().ReleaseFaultEndpoint();
+                }
+            });
         Test("动画关闭时首帧门控仍能放行", () =>
         {
             using var fixture = new Fixture(loaded: true);
@@ -466,7 +574,7 @@ internal static class Program
                     fixture.Frame.DispatcherQueue.Drain();
                     Assert.True(latest.IsRunning, "旧失败观察不能停止新动画");
                     UISettings.Enabled = true;
-                    failed.ReleaseFaultEndpoint();
+                    Assert.Equal(1, failed.Handlers);
                 });
         foreach (var presentation in new[] { BrowseMotion.Native, BrowseMotion.None })
         {
@@ -560,6 +668,23 @@ internal static class Program
         var method = Production.GetMethod("WaitForImagesAsync", BindingFlags.Static | BindingFlags.NonPublic, [typeof(DependencyObject)])
             ?? throw new AssertionException("Current production owner image gate is missing");
         return (Task)method.Invoke(null, [owner])!;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference Frame, Action Drain) LeaveWithNotification(bool rejected)
+    {
+        var fixture = new Fixture(loaded: true);
+        fixture.Begin();
+        fixture.Attach();
+        var queue = fixture.Frame.DispatcherQueue;
+        if (rejected) UISettings.RemoveFailure = UISettings.EventFailure.Before;
+        else UISettings.Created.Last().Change(false);
+        fixture.Stop();
+        // 测试记录器本身保存了轨道的 Target，单独排除这条强引用。
+        Storyboard.Created.Last().Children.Clear();
+        UISettings.RemoveFailure = UISettings.EventFailure.None;
+        UISettings.Enabled = true;
+        return (new WeakReference(fixture.Frame), queue.Drain);
     }
 
     private sealed class Fixture : IDisposable

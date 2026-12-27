@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Presentation;
 
@@ -31,7 +30,7 @@ internal sealed class BrowsePresentation(Frame frame)
     private static readonly ConditionalWeakTable<Frame, BrowsePresentation> Owners = new();
     // 只用于无等待者时的快路径。任一窗口仍在等首帧，就按原来的 Frame 归属查询。
     private static int _pendingImageGates;
-    private readonly UISettings _systemSettings = new();
+    private MotionPreferenceWatch? _preferences;
     private TaskCompletionSource? _images;
     private NavigationTimingRun? _timing;
     private FrameworkElement? _page;
@@ -40,8 +39,7 @@ internal sealed class BrowsePresentation(Frame frame)
     private EventHandler<object>? _rendering;
     private Storyboard? _motion;
     private EventHandler<object>? _completed;
-    private bool _watchingPreference;
-    private SettingsPreferenceWatch? _preferenceWatch;
+    private bool _reduced;
     private BrowseMotion _presentation;
     private bool _prioritizeFirstFrame;
     private int _historyDirection;
@@ -174,11 +172,12 @@ internal sealed class BrowsePresentation(Frame frame)
     {
         if (!HomeMotion.AnimationsEnabled || frame.XamlRoot is null || _motion is not null) return;
 
+        _reduced = HomeMotion.IsReduced;
         var motion = new Storyboard();
         var from = _interrupted ? 0.92 : 0.8;
-        var duration = _interrupted ? 115 : 180;
+        var duration = _reduced ? HomeMotion.ShortFadeMilliseconds : _interrupted ? 115 : 180;
         motion.AddDouble(frame, "Opacity", from, 1, duration);
-        if (!_interrupted && _historyDirection != 0 && frame.RenderTransform is TranslateTransform drift)
+        if (!_reduced && !_interrupted && _historyDirection != 0 && frame.RenderTransform is TranslateTransform drift)
             motion.AddDouble(drift, "X", _historyDirection * 9, 0, duration);
         _motion = motion;
         _completed = (_, _) =>
@@ -189,7 +188,13 @@ internal sealed class BrowsePresentation(Frame frame)
         frame.Opacity = from;
         try
         {
-            WatchPreference();
+            var preferences = _preferences ??= new MotionPreferenceWatch(frame, OnPreferenceChanged);
+            preferences.Start();
+            if (!preferences.AnimationsEnabled)
+            {
+                StopMotion();
+                return;
+            }
             motion.Begin();
             _timing?.Mark("browse-motion-start");
         }
@@ -200,36 +205,11 @@ internal sealed class BrowsePresentation(Frame frame)
         }
     }
 
-    private void WatchPreference()
-    {
-        if (_watchingPreference) return;
-        _watchingPreference = true;
-        HomeMotion.PreferenceChanged += OnPreferenceChanged;
-        var watch = new SettingsPreferenceWatch(this);
-        _preferenceWatch = watch;
-        _systemSettings.AnimationsEnabledChanged += watch.OnChanged;
-    }
-
     private void OnPreferenceChanged()
     {
-        if (!HomeMotion.AnimationsEnabled) StopMotion();
+        if (_motion is not null && (_preferences?.AnimationsEnabled != true || _reduced != HomeMotion.IsReduced))
+            StopMotion();
     }
-
-    private sealed class SettingsPreferenceWatch(BrowsePresentation owner)
-    {
-        internal bool Active { get; set; } = true;
-        internal void OnChanged(UISettings sender, object args)
-        {
-            if (!Active) return;
-            var generation = owner._generation;
-            owner.FrameDispatcher.TryEnqueue(() =>
-            {
-                if (Active && generation == owner._generation) owner.OnPreferenceChanged();
-            });
-        }
-    }
-
-    private DispatcherQueue FrameDispatcher => frame.DispatcherQueue;
 
     private void StopMotion()
     {
@@ -244,15 +224,7 @@ internal sealed class BrowsePresentation(Frame frame)
             catch (Exception) { /* native时钟停止失败仍继续本地清理。 */ }
         }
         frame.Opacity = 1;
-        if (!_watchingPreference) return;
-        _watchingPreference = false;
-        HomeMotion.PreferenceChanged -= OnPreferenceChanged;
-        var watch = _preferenceWatch;
-        _preferenceWatch = null;
-        if (watch is null) return;
-        watch.Active = false;
-        try { _systemSettings.AnimationsEnabledChanged -= watch.OnChanged; }
-        catch (Exception) { /* 只确认本地观察失效，不能声称native已退订。 */ }
+        _preferences?.Stop();
     }
 
     private void DetachRendering()
