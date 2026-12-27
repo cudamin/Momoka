@@ -29,7 +29,7 @@ internal sealed partial class ShellNavigationProbe
         var picture = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1280, 720);
         var series = Series();
-        // 当前花絮入口先验证视频类型并读取非空内容；提供真实前件，保留六颗操作键的材料覆盖。
+        // 提供真实花絮前件，覆盖主播放键、三颗图标键、花絮与连播开关。
         series.MediaType = "Video";
         series.ImageTags["Primary"] = "fixture";
         series.BackdropImageTags.Add("fixture");
@@ -207,37 +207,36 @@ internal sealed partial class ShellNavigationProbe
                         if (stage == "detail")
                         {
                             await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
-                            var group = Get<StackPanel>(detail, width == 1280 ? "ColumnActions" : "CompactBlock");
-                            await WaitForLayoutAsync(() => group.Visibility == Visibility.Visible
-                                && Descendants(group).OfType<Control>().Count(control =>
-                                    (control is Button or ToggleButton) && control.Visibility == Visibility.Visible) == 6,
-                                $"详情操作排未在时限内出现：主题{theme.Id}、宽{width}/{detail.ActualWidth:0.##}/VM{detail.ViewModel.PageWidth:0.##}、"
-                                    + $"组{group.Name}/{group.Visibility}、花絮{detail.ViewModel.ExtraVisibility}、"
-                                    + string.Join(',', Descendants(group).OfType<Control>().Where(control =>
-                                        (control is Button or ToggleButton) && control.Visibility == Visibility.Visible)
-                                        .Select(control => AutomationProperties.GetAutomationId(control))));
-                            var controls = Descendants(group).OfType<Control>().Where(control =>
-                                (control is Button or ToggleButton) && control.Visibility == Visibility.Visible).ToArray();
-                            Require(controls.Length == 6, "详情操作排缺少按钮或连播");
-                            // 封面上的播放键（2026-11-08）：宽版式有封面才有它，窄窗连封面一起收。
-                            if (width == 1280)
-                            {
-                                Require(detail.ViewModel.CoverPlayVisibility == Visibility.Visible,
-                                    "剧页封面上的播放键没有出现");
-                                var cover = detail.ProbeCoverPlay();
-                                Require(cover.Shown && Math.Abs(cover.Size - 48) < 0.5
-                                    && Math.Abs(cover.OffsetX) <= 1 && Math.Abs(cover.OffsetY) <= 1,
-                                    $"封面播放键没有落在封面正中：{cover.Size:0} 见方、偏移 {cover.OffsetX:0.#},{cover.OffsetY:0.#}");
-                                Require(cover.RestTint == ThemeHost.ToColor(theme.Colors.Window)
-                                    && cover.HoverTint == ThemeHost.ToColor(theme.Colors.Accent),
-                                    $"封面播放键的静止/指针态不是玻璃：{cover.RestTint} → {cover.HoverTint}");
-                                reads.Add($"{theme.Id}/{width}/封面播放键：{cover.Size:0} 见方，"
-                                    + $"偏移 {cover.OffsetX:0.#},{cover.OffsetY:0.#}，静止={cover.RestTint}，指针={cover.HoverTint}");
-                            }
-                            else
-                                Require(detail.ViewModel.CoverPlayVisibility == Visibility.Collapsed,
-                                    "窄窗没有封面，播放键却还在");
-                            if (samples && detail.ViewModel.CoverPlayVisibility == Visibility.Visible)
+                            var play = Get<Button>(detail, "ColumnPlayButton");
+                            var extras = Get<Button>(detail, "ColumnExtrasButton");
+                            var icons = new[] { Get<Button>(detail, "ColumnWatchedButton"),
+                                Get<Button>(detail, "ColumnFavoriteButton"), Get<Button>(detail, "ColumnMoreButton") };
+                            var toggle = Get<ToggleSwitch>(detail, "StoreContinueSwitch");
+                            Control[] actions = [play, .. icons, extras, toggle];
+                            await WaitForLayoutAsync(() => detail.ViewModel.StoreMode
+                                && ReferenceEquals(play.Parent, Get<Grid>(detail, "StorePlaySlot"))
+                                && Get<Grid>(detail, "StoreCoverActions").Children.OfType<Button>().SequenceEqual(icons)
+                                && ReferenceEquals(extras.Parent, Get<WrapRow>(detail, "ColumnActionRow"))
+                                && ReferenceEquals(Get<ShelfHead>(detail, "EpisodeHead").Trailing, Get<StackPanel>(detail, "StoreContinueEntry"))
+                                && actions.All(control => control.Visibility == Visibility.Visible && control.ActualWidth > 0)
+                                && detail.ViewModel.CoverPlayVisibility == Visibility.Visible,
+                                $"详情操作排未在时限内出现：主题{theme.Id}、宽{width}、花絮{detail.ViewModel.ExtraVisibility}");
+                            RequireStoreCoverActionAppearance(detail);
+                            RequireAccentSurface([play]);
+                            RequireFixedSurface([extras]);
+                            await CheckRestoredActionAsync(extras);
+                            await CheckStoreContinueAsync(detail, reads);
+                            await ScrollProbeAsync(Get<ScrollView>(detail, "Body"), 0);
+                            var cover = detail.ProbeCoverPlay();
+                            Require(cover.Shown && Math.Abs(cover.Size - 48) < 0.5
+                                && Math.Abs(cover.OffsetX) <= 1 && Math.Abs(cover.OffsetY) <= 1,
+                                $"封面播放键没有落在封面正中：{cover.Size:0} 见方、偏移 {cover.OffsetX:0.#},{cover.OffsetY:0.#}");
+                            Require(cover.RestTint == ThemeHost.ToColor(theme.Colors.Window)
+                                && cover.HoverTint == ThemeHost.ToColor(theme.Colors.Accent),
+                                $"封面播放键的静止/指针态不是玻璃：{cover.RestTint} → {cover.HoverTint}");
+                            reads.Add($"{theme.Id}/{width}/封面播放键：{cover.Size:0} 见方，"
+                                + $"偏移 {cover.OffsetX:0.#},{cover.OffsetY:0.#}，静止={cover.RestTint}，指针={cover.HoverTint}");
+                            if (samples)
                             {
                                 // 受控样本：把封面播放键亮一帧拍照，不代表真实指针手势。
                                 detail.ShowCoverHoverSample(true);
@@ -245,79 +244,14 @@ internal sealed partial class ShellNavigationProbe
                                 await SaveProbeScreenAsync("detail-cover-play-screen.png");
                                 detail.ShowCoverHoverSample(false);
                             }
-                            foreach (var control in controls)
-                                await CheckRestoredActionAsync(control);
-                            // 2026-11-15 用户报「点了连播之后图标没反应不会自动切换为主题色」：勾上那颗
-                            // FontIcon 必须实际换成绿色。ToggleButton 的勾选态只换 ContentPresenter 的
-                            // 前景，FontIcon 不跟它走，所以这里读的是那颗图标自己的实际前景。
-                            var continueToggle = controls.OfType<ToggleButton>().Single(control =>
-                                AutomationProperties.GetAutomationId(control) is "ColumnContinueButton" or "CompactContinueButton");
-                            var continueGlyph = Descendants(continueToggle).OfType<TextBlock>()
-                                .Single(text => text.Name.Length > 0);
-                            // 同一颗开关在沉浸档也要点得到：用户点的那一下走指针命中，
-                            // 和下面 UIA 开关模式不是同一条路（有东西盖住时 UIA 仍能开）。
-                            continueToggle.StartBringIntoView();
-                            await LayoutAsync(detail);
-                            var continueCentre = continueToggle.TransformToVisual(_root)
-                                .TransformPoint(new(continueToggle.ActualWidth / 2, continueToggle.ActualHeight / 2));
-                            var continueHits = VisualTreeHelper.FindElementsInHostCoordinates(continueCentre, _root).ToList();
-                            Require(continueHits.Contains(continueToggle),
-                                $"{theme.Id}/{width} 连播按钮点不到（中心 {continueCentre.X:0.#},{continueCentre.Y:0.#}）："
-                                    + string.Join(" > ", continueHits.Take(5).Select(node =>
-                                        node is FrameworkElement element && element.Name.Length > 0
-                                            ? node.GetType().Name + "/" + element.Name
-                                            : node.GetType().Name)));
-                            // 2026-11-16 用户报「点了没反应，箭头没变绿」：这里走 ToggleButton 的 UIA 开关模式，
-                            // 和用户点一下的路径一致（勾选事件先于 TwoWay 写回视图模型）。
-                            var continuePattern = new ToggleButtonAutomationPeer(continueToggle)
-                                .GetPattern(PatternInterface.Toggle) as IToggleProvider;
-                            Require(continuePattern is not null, $"{theme.Id}/{width} 连播开关没有 Toggle 模式");
-                            var continueBefore = detail.ViewModel.ContinuePlay;
-                            try
-                            {
-                                continueToggle.IsChecked = false;
-                                await LayoutAsync(detail);
-                                var continueOff = continueGlyph.Foreground as SolidColorBrush;
-                                Require(continueOff is not null
-                                    && continueOff.Color == DefaultDetailForeground("EgDetailActionTextBrush"),
-                                    $"{theme.Id}/{width} 连播关着时图标没有保持压在图上那支浅墨："
-                                        + $"{continueOff?.Color.ToString() ?? "null"}");
-                                continuePattern!.Toggle();
-                                await LayoutAsync(detail);
-                                Require(detail.ViewModel.ContinuePlay, $"{theme.Id}/{width} 连播点一下没有打开");
-                                var continueOn = continueGlyph.Foreground as SolidColorBrush;
-                                Require(continueOn is not null && continueOn.Color == ActiveDetailInk(),
-                                    $"{theme.Id}/{width} 连播开着时图标没有换成绿色："
-                                        + $"{continueOn?.Color.ToString() ?? "null"}");
-                                // 属性绿不算数：实际渲染里必须真的画出绿色像素（2026-11-16 FontIcon 的教训）。
-                                var (continueGreen, _, continuePixels) =
-                                    await CountPixelsAsync(continueToggle, ActiveDetailInk());
-                                Require(continueGreen > 0,
-                                    $"{theme.Id}/{width} 连播开着时实际渲染没有绿色（{continueGreen}/{continuePixels} 像素）");
-                                continuePattern.Toggle();
-                                await LayoutAsync(detail);
-                                Require(!detail.ViewModel.ContinuePlay, $"{theme.Id}/{width} 连播再点一下没有关掉");
-                                Require((continueGlyph.Foreground as SolidColorBrush)?.Color
-                                        == DefaultDetailForeground("EgDetailActionTextBrush"),
-                                    $"{theme.Id}/{width} 连播关掉后图标没有退回浅墨");
-                                reads.Add($"{theme.Id}/{width}/连播图标：关={continueOff!.Color}，开={continueOn!.Color}（UIA 点击）");
-                            }
-                            finally
-                            {
-                                continueToggle.IsChecked = continueBefore;
-                                await LayoutAsync(detail);
-                            }
-                            var reference = controls.OfType<Button>().Single(control =>
-                                AutomationProperties.GetAutomationId(control) == (width == 1280
-                                    ? "ColumnPlayButton" : "CompactPlayButton"));
-                            var pickers = Get<StackPanel>(detail, detail.ViewModel.ColumnPickersVisibility == Visibility.Visible
-                                ? "ColumnPickers" : "PickerPanel");
+                            var pickers = Get<StackPanel>(detail, "ColumnPickers");
                             var visiblePickers = Descendants(pickers).OfType<EgPicker>()
                                 .Where(picker => picker.Visibility == Visibility.Visible
-                                    && (width != 1280 || ((FrameworkElement)picker.Parent).Visibility == Visibility.Visible)).ToArray();
+                                    && ((FrameworkElement)picker.Parent).Visibility == Visibility.Visible).ToArray();
                             Require(visiblePickers.Length == 3, "详情材质夹具没有显示版本、音频和字幕");
+                            // 花絮和选择框应当同色但画刷独立，主播放键单独核对强调面。
                             foreach (var picker in visiblePickers)
-                                await CheckPickerBackgroundAsync(picker, reference);
+                                await CheckPickerBackgroundAsync(picker, extras);
                             var openPicker = visiblePickers[0];
                             try
                             {
@@ -326,7 +260,7 @@ internal sealed partial class ShellNavigationProbe
                                 var background = (ThemeColor)Call(detail, "ReadingBackground", openPicker)!;
                                 var foregroundFill = (AcrylicBrush)openPicker.Resources["ComboBoxBackground"];
                                 Require(openPicker.Foreground is SolidColorBrush defaultInk
-                                    && defaultInk.Color == DefaultDetailForeground("EgDetailActionTextBrush"),
+                                    && defaultInk.Color == DefaultDetailForeground(theme.IsDark ? "EgDetailActionTextBrush" : "EgTextBrush"),
                                     "选择框文字没有保持默认前景");
                                 var glyph = Descendants(openPicker).OfType<IconElement>().Single(control => control.Name == "DropDownGlyph");
                                 var glyphKeys = new[] { "ComboBoxDropDownGlyphForeground", "ComboBoxDropDownGlyphForegroundFocused", "ComboBoxDropDownGlyphForegroundFocusedPressed" };
@@ -340,7 +274,7 @@ internal sealed partial class ShellNavigationProbe
                                 File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "picker-glyph-reading.txt"),
                                     $"{theme.Id}/{width}/{openPicker.Name}: {glyphReading}\n");
                                 Require(glyph.Foreground is SolidColorBrush glyphInk
-                                    && glyphInk.Color == DefaultDetailForeground("EgDetailActionTextBrush"),
+                                    && glyphInk.Color == DefaultDetailForeground(theme.IsDark ? "EgDetailActionTextBrush" : "EgTextBrush"),
                                     "选择框箭头没有保持默认前景：" + glyphReading);
                                 var popupRoot = openPicker.PopupPart?.Child
                                     ?? throw new InvalidOperationException("缺少选择框实际弹层");
@@ -384,8 +318,6 @@ internal sealed partial class ShellNavigationProbe
                             await SaveProbeScreenAsync($"detail-selectors-{theme.Id}-{width}-screen.png");
                             if (samples)
                             {
-                                var play = controls.Single(control =>
-                                    AutomationProperties.GetAutomationId(control) == "ColumnPlayButton");
                                 try
                                 {
                                     Require(VisualStateManager.GoToState(play, "PointerOver", false),
@@ -408,14 +340,13 @@ internal sealed partial class ShellNavigationProbe
                                     await UntilAsync(() => episodePage.IsReady
                                         && episodePage.ViewModel.ColumnPickersVisibility == Visibility.Visible);
                                     await LayoutAsync(episodePage);
-                                    var episodePlay = Descendants(Get<StackPanel>(episodePage, "ColumnActions")).OfType<Button>()
-                                        .Single(button => AutomationProperties.GetAutomationId(button) == "ColumnPlayButton");
+                                    RequireAccentSurface([Get<Button>(episodePage, "ColumnPlayButton")]);
                                     var episodePickers = Descendants(Get<StackPanel>(episodePage, "ColumnPickers")).OfType<EgPicker>().ToArray();
                                     Require(episodePickers.Length == 3, "集页文件选项没有保留版本、音频和字幕三颗选择栏");
                                     foreach (var picker in episodePickers)
                                     {
                                         Require(picker.Visibility == Visibility.Visible, picker.Name + " 未在集页显示");
-                                        await CheckPickerBackgroundAsync(picker, episodePlay);
+                                        await CheckPickerBackgroundAsync(picker, extras);
                                     }
                                     await SaveProbeScreenAsync($"detail-column-selectors-{theme.Id}-screen.png");
                                 }
@@ -862,13 +793,14 @@ internal sealed partial class ShellNavigationProbe
                     Brush?[] shared = [.. keys.Select(key => dark[key] as Brush),
                         Application.Current.Resources["ButtonBackground"] as Brush,
                         Application.Current.Resources["ComboBoxBackground"] as Brush];
-                    var alpha = (state == "Normal" ? 15d : state == "PointerOver" ? 21d : 8d) / 255;
+                    var color = ((SolidColorBrush)Application.Current.Resources["EgStoreControlBrush"]).Color;
+                    var alpha = FixedOpacity(state);
                     Require(PickerBackgroundMatches(background.Background, ownedFill, buttonFill, shared,
-                        Microsoft.UI.Colors.White, alpha),
+                        color, alpha),
                         $"{picker.Name}/{state} 未保持独立的半透明选择框背景："
                             + DescribePickerBackground(background.Background, ownedFill, buttonFill, shared));
                     Require(!PickerBackgroundMatches(buttonFill, ownedFill, buttonFill, shared,
-                        Microsoft.UI.Colors.White, alpha), "选择框背景检查未拒绝按钮画刷污染");
+                        color, alpha), "选择框背景检查未拒绝按钮画刷污染");
                     reads.Add($"{ThemeHost.Current.Id}/{picker.Name}/{state}: 保持选择框底色");
                 }
                 Require(picker.Background is AcrylicBrush { AlwaysUseFallback: true } resting
@@ -881,16 +813,21 @@ internal sealed partial class ShellNavigationProbe
                 VisualStateManager.GoToState(picker, "Normal", false);
             }
         }
-        async Task CheckRestoredActionAsync(Control control)
+        static double FixedOpacity(string state) => state switch
+        {
+            "Normal" => ControlBackgroundBrushes.FixedRest,
+            "PointerOver" => ControlBackgroundBrushes.FixedHover,
+            "Pressed" => ControlBackgroundBrushes.FixedPressed,
+            _ => throw new ArgumentOutOfRangeException(nameof(state))
+        };
+
+        async Task CheckRestoredActionAsync(Button control)
         {
             control.ApplyTemplate();
             var handle = AutomationProperties.GetAutomationId(control);
             if (string.IsNullOrEmpty(handle)) handle = control.Name;
-            var states = control is ToggleButton
-                ? new[] { "Normal", "PointerOver", "Pressed", "Checked", "CheckedPointerOver", "CheckedPressed" }
-                : new[] { "Normal", "PointerOver", "Pressed" };
-            var restore = control is ToggleButton { IsChecked: true } ? "Checked" : "Normal";
-            var platform = new Windows.UI.Color?[3];
+            var states = new[] { "Normal", "PointerOver", "Pressed" };
+            var surface = ((SolidColorBrush)Application.Current.Resources["EgStoreControlBrush"]).Color;
             try
             {
                 for (var index = 0; index < states.Length; index++)
@@ -898,17 +835,14 @@ internal sealed partial class ShellNavigationProbe
                     Require(VisualStateManager.GoToState(control, states[index], false), "模板状态不存在：" + states[index]);
                     await UntilAsync(() => Fill() is AcrylicBrush { AlwaysUseFallback: true });
                     var fill = (AcrylicBrush)Fill()!;
-                    var expectedOpacity = new[] { 15d, 21d, 8d }[index % 3] / 255;
-                    Require(fill.FallbackColor == Windows.UI.Color.FromArgb(255, 255, 255, 255)
-                        && Math.Abs(fill.Opacity - expectedOpacity) < 0.001,
-                        "详情操作按钮未还原0.2.0默认薄白三态");
+                    Require(fill.FallbackColor == surface
+                        && Math.Abs(fill.Opacity - FixedOpacity(states[index])) < 0.001,
+                        "详情花絮按钮三态未使用商店固定面色");
                     Require(!keys.Any(key => ReferenceEquals(fill, dark[key])), "详情操作按钮仍接共享玻璃");
-                    if (index < 3) platform[index] = fill.FallbackColor;
-                    else Require(fill.FallbackColor == platform[index - 3], "连播勾选底色未按回未勾选的三档");
-                    reads.Add($"{ThemeHost.Current.Id}/{handle}/{states[index]}: 平台默认底 {fill.FallbackColor}");
+                    reads.Add($"{ThemeHost.Current.Id}/{handle}/{states[index]}: 固定面色 {fill.FallbackColor}，浓度 {fill.Opacity}");
                 }
             }
-            finally { VisualStateManager.GoToState(control, restore, false); }
+            finally { VisualStateManager.GoToState(control, "Normal", false); }
             Brush? Fill() => Descendants(control).OfType<ContentPresenter>()
                 .First(presenter => presenter.Name == "ContentPresenter").Background;
         }

@@ -430,6 +430,59 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(search.Text == "弹幕" && Shown().Count() == 4, "切换分类后搜索状态没有保留");
 
+            // 重新进入仍保留弹幕分区。先验证交集，再从真实分区按钮回到全部动作。
+            await QueryAsync("静音");
+            Require(!Shown().Any(), "弹幕分区不应命中静音");
+            await FilterAsync("全部");
+            Require(Shown().Contains(originalRows["toggle-mute"]) && search.Text == "静音", "切到全部后没有恢复静音搜索结果");
+
+            var pause = originalRows["toggle-pause"];
+            var mute = originalRows["toggle-mute"];
+            var pan = originalRows["video-pan-left"];
+            await QueryAsync("播放 / 暂停");
+            var before = fixture.Settings.Shortcuts.Bindings;
+            await ConflictAsync(pause, "静音", "将改用「Ctrl + F8」。", accept: false);
+            Require(ReferenceEquals(before, fixture.Settings.Shortcuts.Bindings) && pause.ComboText == "Ctrl + F8" && mute.ComboText == "M",
+                "取消替换后快捷键被改写");
+            await ConflictAsync(pause, "静音", "将改用「Ctrl + F8」。", accept: true);
+            await UntilAsync(() => pause.ComboText == "M" && mute.ComboText == "Ctrl + F8");
+            await QueryAsync("Ctrl+F8");
+            Require(Shown().Contains(mute) && !Shown().Contains(pause) && VideoWindowShortcuts.Bindings(fixture.Settings.Shortcuts.Bindings)["Ctrl+F8"] == mute.Id,
+                "交换后搜索结果或独占播放器仍将原键分配给暂停");
+            await SaveShortcutScreenAsync($"settings-shortcut-swapped-{width}-screen.png");
+            await QueryAsync("画面左移");
+            await ConflictAsync(pan, "播放 / 暂停", "将解绑。", accept: true);
+            await UntilAsync(() => pause.ComboText == "未设置" && pan.ComboText == "M");
+            var exchanged = fixture.Settings.Shortcuts.Bindings;
+            var m = new KeyStroke("M", false, false, false);
+            Require(ShortcutCatalog.Lookup(exchanged, m) == pan.Id && VideoWindowShortcuts.Bindings(exchanged)[VideoWindowShortcuts.Key(m)!] == pan.Id
+                && exchanged[pause.Id] == "" && exchanged[mute.Id] == "Ctrl+F8", "原键为空时未解绑占用者或影响了无关绑定");
+            await QueryAsync("未设置");
+            Require(Shown().Contains(pause) && !Shown().Contains(pan), "解绑后未设置搜索结果与实际按键不一致");
+
+            async Task ConflictAsync(SettingShortcutRow row, string occupant, string effect, bool accept)
+            {
+                var box = Descendants(page).OfType<ShortcutCaptureBox>().Single(b => ReferenceEquals(b.DataContext, row));
+                Require(box.Focus(FocusState.Keyboard), "冲突验证无法聚焦 " + row.Id);
+                Call(box, "StartCapture", FocusState.Keyboard);
+                Require(box.IsCapturing, "冲突验证未进入抓键状态");
+                Call(box, "FinishCapture", "M", true);
+                ContentDialog? PendingDialog() => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                    .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
+                    .SingleOrDefault(dialog => Equals(dialog.Title, "替换快捷键"));
+                await UntilAsync(() => PendingDialog() is not null);
+                var dialog = PendingDialog()!;
+                await LayoutAsync(dialog);
+                Require(dialog.DefaultButton == ContentDialogButton.Close && dialog.PrimaryButtonText == "替换" && dialog.CloseButtonText == "取消"
+                    && Equals(dialog.Content, $"「M」已绑定到「{occupant}」。确认后，新动作会使用这个键；「{occupant}」{effect}"),
+                    $"快捷键冲突确认与当前绑定不符：{dialog.Content}");
+                if (accept) await SaveShortcutScreenAsync($"settings-shortcut-conflict-{row.Id}-{width}-screen.png");
+                if (accept) ClickDialogPrimary(dialog);
+                else ((IInvokeProvider)new ButtonAutomationPeer((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!).GetPattern(PatternInterface.Invoke)).Invoke();
+                await UntilAsync(() => PendingDialog() is null);
+                await LayoutAsync(page);
+            }
+
             // 名称搜索使解绑后的行留在原位。走模板内真实的清除按钮，确认提示不改变焦点和命中。
             var preference = HomeMotion.PreferenceEnabled;
             try
