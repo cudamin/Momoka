@@ -883,6 +883,8 @@ internal static class Program
         StoreTrailerPresenceTests.Register();
         TransportMotionGlyphTests.Register();
         DecorativeMotionTests.Register();
+        PosterPressTests.Register();
+        LibraryMotionTests.Register();
 
         var result = Run();
         Reset();

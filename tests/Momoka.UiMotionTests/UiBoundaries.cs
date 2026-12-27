@@ -457,7 +457,7 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public object? Content { get; set; }
     }
-    public sealed class Button : ContentControl;
+    public sealed class Button : Primitives.ButtonBase;
     public sealed class FontIcon : FrameworkElement;
     // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
     public sealed class ScrollViewer : FrameworkElement

@@ -28,7 +28,7 @@ internal sealed class LibraryMotion
     }
 
     internal static void SlidePill(FrameworkElement pill, double offset, double widthRatio, Action reset) =>
-        Play(pill, 290, x: offset, scaleX: widthRatio, reset: reset);
+        Play(pill, 290, x: offset, scaleX: widthRatio, reset: reset, reposition: true);
 
     internal static void TurnArrow(FrameworkElement arrow, bool descending) =>
         Play(arrow, 240, rotation: descending ? -180 : 180);
@@ -37,7 +37,7 @@ internal sealed class LibraryMotion
     {
         surface.Loaded -= OnPanelLoaded;
         if (surface.IsLoaded) Play(surface, 240, scaleX: .96, scaleY: .96);
-        else if (HomeMotion.AnimationsEnabled) surface.Loaded += OnPanelLoaded;
+        else if (HomeMotion.DecorativeAnimationsEnabled) surface.Loaded += OnPanelLoaded;
     }
 
     private static void OnPanelLoaded(object sender, RoutedEventArgs args)
@@ -54,17 +54,19 @@ internal sealed class LibraryMotion
 
     internal static void Field(FrameworkElement label, bool enabled) => Play(label, 225, x: enabled ? 5 : -5);
 
-    internal static void Reflow(FrameworkElement section, double offset) => Play(section, 240, y: offset);
+    internal static void Reflow(FrameworkElement section, double offset) => Play(section, 240, y: offset, reposition: true);
 
     internal static void Count(FrameworkElement text, bool increasing) => Play(text, 190, y: increasing ? 7 : -7);
 
     private static void Play(FrameworkElement target, int milliseconds, double x = 0, double y = 0,
-        double scaleX = 1, double scaleY = 1, double rotation = 0, Action? reset = null)
+        double scaleX = 1, double scaleY = 1, double rotation = 0, Action? reset = null, bool reposition = false)
     {
         Stop(target);
         // WinUI 的默认值可能是单位矩阵。保留绑定及非单位变换，收尾时还原原有局部值。
         var previous = target.ReadLocalValue(UIElement.RenderTransformProperty);
-        if (!HomeMotion.AnimationsEnabled || target.XamlRoot is null
+        // 精简只提示位置变化。面板外层已有淡入，图标、数字和字段立即显示新状态。
+        var enabled = reposition ? HomeMotion.AnimationsEnabled : HomeMotion.DecorativeAnimationsEnabled;
+        if (!enabled || target.XamlRoot is null
             || previous is not (null or MatrixTransform) && previous != DependencyProperty.UnsetValue
             || target.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true }))
         {
@@ -107,6 +109,11 @@ internal sealed class LibraryMotion
     private void Add(string property, double start, double end, int milliseconds, double limit)
     {
         if (start == end) return;
+        if (HomeMotion.IsReduced)
+        {
+            _board.AddDouble(_transform, property, start, end, HomeMotion.ShortFadeMilliseconds);
+            return;
+        }
         var track = new DoubleAnimationUsingKeyFrames();
         var overshoot = Math.Clamp((end - start) * .12, -limit, limit);
         Frame(0, start);
@@ -126,6 +133,7 @@ internal sealed class LibraryMotion
 
     internal static void Stop(FrameworkElement target)
     {
+        target.Loaded -= OnPanelLoaded;
         if (Active.TryGetValue(target, out var motion)) motion.Finish();
     }
 

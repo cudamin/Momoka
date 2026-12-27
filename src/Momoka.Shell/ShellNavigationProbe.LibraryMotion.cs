@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Views;
@@ -15,9 +16,21 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 保留实际控件触发的轨道，两个方向分别检查。旧观察器第一次通知就会销毁常规轨道。
+    private static void CheckGpuSwitchDuringMotion(string name, Func<bool> current)
+    {
+        using var original = new ProbeMotionScope();
+        var level = HomeMotion.PreferenceLevel;
+        Require(HomeMotion.AnimationsEnabled && current(), $"{name} 尚未开始，无法验证执行路径切换");
+        HomeMotion.ApplyPreference(level, !HomeMotion.GpuPreferenceEnabled);
+        Require(!original.IsCurrent && HomeMotion.PreferenceLevel == level && current(), $"{name} 被同档 GPU 切换打断");
+        original.Restore();
+        Require(original.IsCurrent && current(), $"{name} 被 GPU 偏好恢复打断");
+    }
+
     // 独立动画由合成器推进，UI 线程轮询可能只读到基值。冻结生产时钟取样后恢复正常收尾。
     private async Task SampleLibraryMotionAsync(string name, FrameworkElement target, Func<double> read,
-        Microsoft.UI.Xaml.Media.Animation.Storyboard? board = null)
+        Microsoft.UI.Xaml.Media.Animation.Storyboard? board = null, bool switchGpu = false, string? screen = null)
     {
         try
         {
@@ -34,16 +47,26 @@ internal sealed partial class ShellNavigationProbe
             board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(15));
             await Task.Delay(45);
             var first = read();
+            if (switchGpu)
+            {
+                if (HomeMotion.IsReduced)
+                    Require(board.Children.Count > 0 && board.Children.All(track => track is DoubleAnimation
+                        && track.Duration.TimeSpan == TimeSpan.FromMilliseconds(100)), $"{name} 仍有长回弹或附加关键帧");
+                var transform = target.RenderTransform;
+                CheckGpuSwitchDuringMotion(name, () => ReferenceEquals(board, LibraryMotion.CurrentBoard(target))
+                    && ReferenceEquals(transform, target.RenderTransform));
+            }
+            if (screen is not null) await SaveProbeScreenAsync(screen);
             board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(70));
             await Task.Delay(45);
             var second = read();
             File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
-                $"{name}  15ms={first:0.####}  70ms={second:0.####}\n");
+                $"{name}  15ms={first:0.####}  70ms={second:0.####}  档位={HomeMotion.EffectiveLevel}  轨道={board.Children.Count}  GPU往返验证={switchGpu}\n");
             Require(Math.Abs(first - second) > .0001, $"{name} 两帧没有变化 {first} → {second}");
         }
         finally
         {
-            board.Resume();
+            if (!switchGpu || ReferenceEquals(board, LibraryMotion.CurrentBoard(target))) board.Resume();
         }
     }
 
@@ -80,8 +103,10 @@ internal sealed partial class ShellNavigationProbe
             Require(favorites.Focus(FocusState.Keyboard) && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), favorites),
                 "分类签没有键盘焦点");
             Toggle(favorites);
-            if (animated && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
-                await SampleLibraryMotionAsync("分类滑动", pill, () => Transform(pill)?.TranslateX ?? 0);
+            var slides = animated && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+            if (slides)
+                await SampleLibraryMotionAsync("分类滑动", pill, () => Transform(pill)?.TranslateX ?? 0,
+                    switchGpu: true, screen: "library-motion-pill-full.png");
             await UntilAsync(() => view.Section == LibrarySection.Favorites && !view.Busy);
             var focused = FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement;
             Require(ReferenceEquals(focused, favorites) && favorites.FocusState != FocusState.Unfocused && favorites.IsChecked == true,
@@ -91,6 +116,22 @@ internal sealed partial class ShellNavigationProbe
             Require(tabs.Single(tab => tab.IsChecked == true) == items && Settled(pill) && !pill.IsHitTestVisible,
                 "反向切换没有回到影片或滑块拦截输入");
             RequirePageTab(items);
+            if (slides)
+            {
+                using var full = new ProbeMotionScope();
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, HomeMotion.GpuPreferenceEnabled);
+                Require(favorites.Focus(FocusState.Keyboard), "精简分类签无法聚焦");
+                Toggle(favorites);
+                await SampleLibraryMotionAsync("精简分类滑动", pill, () => Transform(pill)?.TranslateX ?? 0,
+                    switchGpu: true, screen: "library-motion-pill-reduced.png");
+                await UntilAsync(() => view.Section == LibrarySection.Favorites && !view.Busy && Settled(pill));
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), favorites)
+                    && favorites.IsChecked == true && pill.Visibility == Visibility.Collapsed && !pill.IsHitTestVisible,
+                    "精简分类签抢焦点、残留底色或拦截输入");
+                Toggle(items);
+                await UntilAsync(() => view.Section == LibrarySection.Items && !view.Busy && Settled(pill));
+                RequirePageTab(items);
+            }
 
             Invoke(Get<Button>(page, "SortButton"));
             await UntilAsync(() => page.SortList.IsLoaded && page.SortList.Items.Count > 0);
@@ -150,8 +191,15 @@ internal sealed partial class ShellNavigationProbe
             panel.SetView(LibraryView.List);
             if (animated) await SampleLibraryMotionAsync("设置重排", panel.GroupSection, () => Transform(panel.GroupSection)?.TranslateY ?? 0);
             await UntilAsync(() => !view.Busy && panel.SizeSection.Visibility == Visibility.Collapsed && view.View == LibraryView.List);
-            panel.SetView(LibraryView.Poster);
-            await UntilAsync(() => !view.Busy && Settled(panel.GroupSection) && panel.SizeSection.ActualHeight > 0);
+            using (new ProbeMotionScope())
+            {
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, HomeMotion.GpuPreferenceEnabled);
+                panel.SetView(LibraryView.Poster);
+                if (animated)
+                    await SampleLibraryMotionAsync("精简设置重排", panel.GroupSection,
+                        () => Transform(panel.GroupSection)?.TranslateY ?? 0, switchGpu: true);
+                await UntilAsync(() => !view.Busy && Settled(panel.GroupSection) && panel.SizeSection.ActualHeight > 0);
+            }
             await SaveSettledFrameAsync(page, "library-motion-settings.png");
             Invoke(page.SettingsScrim);
             await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);

@@ -17,6 +17,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
     private bool _previewOpen;
 
     private FeedbackMotion? _motion;
+    private PosterPressWatch? _heldPress;
     private (bool Hovered, bool Pressed) _motionGoal;
     private MoviePilotSubscriptionCard? _observedCard;
     private MoviePilotSubscriptionCard? _requestedCard;
@@ -175,6 +176,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         _motionGoal = goal;
         var fromPress = PressMotion.ScaleX;
         var fromShade = HoverShade.Opacity;
+        _heldPress?.Stop();
         _motion?.Stop();
         var active = _hovered || _focused;
         var press = enabled && _hover.IsPressed ? 0.985 : 1;
@@ -183,7 +185,9 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
         HoverShade.Opacity = shade;
         void Settle()
         {
-            if (!HomeMotion.AnimationsEnabled) PressMotion.ScaleX = PressMotion.ScaleY = 1;
+            if (_motion?.DisabledAtLanding == true || !HomeMotion.AnimationsEnabled) PressMotion.ScaleX = PressMotion.ScaleY = 1;
+            else if (_hover.IsPressed && _live && XamlRoot is not null)
+                (_heldPress ??= new PosterPressWatch(this, PressMotion)).Start();
         }
         if (snapOverlay) { Settle(); return; }
         var pressChanges = (float)fromPress != (float)press;
@@ -264,6 +268,7 @@ public sealed partial class MoviePilotSubscriptionPoster : UserControl
 
     private void ResetMotion()
     {
+        _heldPress?.Stop();
         _motion?.Stop();
         _hovered = _focused = false;
         SubscriptionMore.Visibility = Visibility.Collapsed;

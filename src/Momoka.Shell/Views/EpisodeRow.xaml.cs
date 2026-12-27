@@ -85,7 +85,7 @@ public sealed partial class EpisodeRow : UserControl
         if (!hold.First) return hold;
         StopPlayMotion();
         var board = new Storyboard();
-        board.AddDouble(Root, "Opacity", Root.Opacity, 0, 190);
+        board.AddDouble(Root, "Opacity", Root.Opacity, 0, HomeMotion.IsReduced ? HomeMotion.ShortFadeMilliseconds : 190);
         Root.Opacity = 0;
         (_removalMotion ??= new FeedbackMotion(this)).Play(board, hold.Land);
         return hold;

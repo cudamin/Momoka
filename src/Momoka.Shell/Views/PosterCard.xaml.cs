@@ -123,6 +123,15 @@ public sealed partial class PosterCard : UserControl
     private bool _hovered;
     private bool _focused;
     private FeedbackMotion? _motion;
+    private Action? _cancelBackdrop;
+    internal Action<string, double>? BackdropTrace = null;
+    internal void CancelPlayBackdrop(string reason = "Manual")
+    {
+        if (_cancelBackdrop is not { } cancel) return;
+        BackdropTrace?.Invoke("Cancel." + reason, 0);
+        cancel();
+    }
+    private PosterPressWatch? _heldPress;
     private (bool Actions, bool Shade, bool Pressed) _motionGoal;
     private readonly ImageArrivalFade _posterArrival;
 
@@ -491,7 +500,9 @@ public sealed partial class PosterCard : UserControl
         var goal = (actionsVisible, actionsVisible || _previewOpen, pressed);
         if (!snapOverlay && enabled && _motion?.Current is not null && goal == _motionGoal) return;
         _motionGoal = goal;
+        CancelPlayBackdrop("ApplyCardMotion");
         var from = (CardMotion.ScaleX, hover.Opacity, HoverShade.Opacity, PlayMotion.ScaleX);
+        _heldPress?.Stop();
         _motion?.Stop();
 
         // 按下保留轻微内缩回弹（0.985），松开回到 1；悬停、键盘焦点、预览与滚动遮罩都不改变卡片或封面尺寸。
@@ -506,11 +517,13 @@ public sealed partial class PosterCard : UserControl
         PlayMotion.ScaleX = PlayMotion.ScaleY = play;
         void Settle()
         {
-            if (!HomeMotion.AnimationsEnabled)
+            if (_motion?.DisabledAtLanding == true || !HomeMotion.AnimationsEnabled)
             {
                 CardMotion.ScaleX = CardMotion.ScaleY = 1;
                 PlayMotion.ScaleX = PlayMotion.ScaleY = 1;
             }
+            else if (pressed && _live && XamlRoot is not null)
+                (_heldPress ??= new PosterPressWatch(this, CardMotion)).Start();
             if (!actionsVisible) hover.Visibility = Visibility.Collapsed;
         }
 
@@ -577,6 +590,8 @@ public sealed partial class PosterCard : UserControl
 
     private void ClearHoverVisual()
     {
+        CancelPlayBackdrop("ClearHoverVisual");
+        _heldPress?.Stop();
         _motion?.Stop();
         _hovered = false;
         CardMotion.ScaleX = CardMotion.ScaleY = 1;
@@ -612,16 +627,23 @@ public sealed partial class PosterCard : UserControl
         }
 
         var board = new Storyboard();
-        const int duration = 190;
-        board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
-        board.AddDouble(CardMotion, "ScaleX", fromScale, 0.92, duration);
-        board.AddDouble(CardMotion, "ScaleY", fromScale, 0.92, duration);
-        board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
+        if (HomeMotion.IsReduced)
+        {
+            board.AddDouble(Root, "Opacity", Root.Opacity, 0, HomeMotion.ShortFadeMilliseconds);
+        }
+        else
+        {
+            const int duration = 190;
+            board.AddDouble(Root, "Opacity", Root.Opacity, 0, duration, new CubicEase { EasingMode = EasingMode.EaseIn });
+            board.AddDouble(CardMotion, "ScaleX", fromScale, 0.92, duration);
+            board.AddDouble(CardMotion, "ScaleY", fromScale, 0.92, duration);
+            board.AddDouble(CardMotion, "TranslateY", CardMotion.TranslateY, -8, duration);
+            CardMotion.ScaleX = CardMotion.ScaleY = 0.92;
+            CardMotion.TranslateY = -8;
+        }
 
         // 集合还未摘掉这张卡时让本地值保持透明。结束回调不占用原生动画层。
         Root.Opacity = 0;
-        CardMotion.ScaleX = CardMotion.ScaleY = 0.92;
-        CardMotion.TranslateY = -8;
         (_motion ??= new FeedbackMotion(this)).Play(board, hold.Land);
         return hold;
     }
