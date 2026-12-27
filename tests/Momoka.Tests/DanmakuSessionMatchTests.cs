@@ -725,6 +725,40 @@ internal static partial class DanmakuSessionTests
             });
         });
 
+        Test("弹幕会话：关闭匹配失败提示仍自动匹配、保留原因，恢复后只提示新失败", () =>
+        {
+            foreach (var standalone in new[] { false, true })
+            {
+                InFixture(f =>
+                {
+                    f.Host.Playback = f.Host.Playback with { HeadlessPlayback = standalone, PictureInHostWindow = !standalone };
+                    f.MatchBody = """{"success":true,"errorCode":0,"isMatched":false,"matches":[]}""";
+                    f.CustomSearchBody = EmptyAnimesJson;
+                    f.Settings.Danmaku.ShowMatchFailureNotice = false;
+                    f.Session.Reset(Movie("测试作品", 2025));
+                    Await(f.Session.StartupTask!);
+                    Assert.True(f.Transport.Requests.Any(request => request.Uri.AbsolutePath == "/api/v2/match"));
+                    var reason = f.Session.Status;
+                    Assert.Contains("没有找到", reason);
+                    f.Session.OnScriptReady(1);
+                    f.Session.OnScriptLoaded($"1:{f.Session.Transfer}:0");
+                    Assert.Equal(reason, f.Session.Status);
+                    Assert.Equal(0, f.Host.Notices.Count + f.Host.Count<DanmakuCommand.ShowText>());
+
+                    f.Settings.Danmaku.ShowMatchFailureNotice = true;
+                    f.Session.OnSettingsChanged();
+                    f.Session.OnScriptReady(1);
+                    Assert.Equal(0, f.Host.Notices.Count + f.Host.Count<DanmakuCommand.ShowText>(), "重新打开不补发已静音的失败");
+                    f.Session.Reset(Movie("另一部作品", 2026));
+                    Await(f.Session.StartupTask!);
+                    f.Session.OnScriptReady(2);
+                    f.Session.OnScriptReady(2);
+                    Assert.Equal(standalone ? 0 : 1, f.Host.Notices.Count);
+                    Assert.Equal(standalone ? 1 : 0, f.Host.Count<DanmakuCommand.ShowText>());
+                }, DanmakuSourceMode.DanmuApi, autoMatch: true);
+            }
+        });
+
         Test("弹幕会话：集成播放区分未匹配与匹配成功后的弹幕读取失败", () =>
         {
             InFixture(f =>
@@ -744,6 +778,7 @@ internal static partial class DanmakuSessionTests
             InFixture(f =>
             {
                 f.Host.Playback = f.Host.Playback with { HeadlessPlayback = false, PictureInHostWindow = true };
+                f.Settings.Danmaku.ShowMatchFailureNotice = false;
                 f.CommentBodies.Remove("custom:330001");
                 var item = Episode();
                 f.Session.Reset(item);

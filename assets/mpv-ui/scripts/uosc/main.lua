@@ -6,7 +6,7 @@
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
 -- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
 -- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
--- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06、2026-12-16、2026-12-27
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -246,7 +246,7 @@ defaults = {
 	--     只会让人点错；要看 mpv 的剪辑版本，≡ 菜单的「工具 → 剪辑版本」还在）。
 	-- 播放列表/目录导航、打开文件、单曲循环（宿主裁定连播归宿主）、流画质（外部脚本）不设。
 	controls =
-	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,command:analytics:script-binding stats/cycle-stats?统计：播放统计 → 着色器统计 → 关闭,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_many_chapters>chapter-prev?上一章节,<video,audio>speed,<has_many_chapters>chapter-next?下一章节,space,<video,audio>subtitles,audio,gap:1,fullscreen',
+	'<video,audio>momoka-ui-prev,<video,audio>momoka-ui-next,button:momoka-stats,<has_danmaku>momoka-ui-danmaku,<has_danmaku>momoka-ui-danmaku-toggle,<has_chapter>chapters,<has_episodes>momoka-ui-episodes,<has_many_versions>momoka-ui-versions,space,<has_many_chapters>chapter-prev?上一章节,<video,audio>speed,<has_many_chapters>chapter-next?下一章节,space,<video,audio>subtitles,audio,gap:1,fullscreen',
 	controls_size = 32,
 	controls_margin = 8,
 	controls_spacing = 2,
@@ -1281,6 +1281,17 @@ local danmaku_panel = require('elements/DanmakuPanel'):new()
 mp.register_script_message('momoka-danmaku-panel-state', function(json)
 	danmaku_panel:set_state(json)
 end)
+
+-- MOMOKA[stats-visible] 快捷键和菜单也会切页，以 stats.lua 实际显示状态为准。
+local function update_stats_button(value)
+	buttons:set('momoka-stats', {
+		icon = 'analytics', active = value == 'yes',
+		tooltip = '统计：播放统计 → 着色器统计 → 关闭',
+		command = 'script-binding stats/cycle-stats',
+	})
+end
+update_stats_button('no')
+mp.register_script_message('momoka-stats-visible', update_stats_button)
 
 -- Enabled/configured capability comes from the host, never guessed by Lua.
 local function update_danmaku_toggle()

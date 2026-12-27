@@ -875,6 +875,7 @@ public sealed partial class PlayerViewModel
         FinishQueueViewing();
         _parent = null;
         _nowPlaying = null;
+        StatsVisible = false;
         _playbackScope = null;
         _pendingPlayback = null;
         _versionDiscovery++;

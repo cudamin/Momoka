@@ -1,4 +1,5 @@
 -- 播放统计（mpv 内置 stats.lua 的简体中文覆盖版）
+-- Momoka 修改（2026-12-27）：同步集成与独占控制条的统计按钮高亮。
 -- Momoka 修改（2026-12-05）：将 current-gpu-context 的显示标签改为“渲染后端”。
 --
 -- 本文件是 mpv 内置脚本 stats.lua 的“中文覆盖版”：
@@ -1538,6 +1539,14 @@ local function record_data(skip)
     end
 end
 
+-- MOMOKA[stats-visible] 只在开关时通知两条控制栏，翻页、滚动和定时重绘不重复发消息。
+local stats_visible = false
+local function set_stats_visible(visible)
+    if stats_visible == visible then return end
+    stats_visible = visible
+    mp.commandv('script-message', 'momoka-stats-visible', visible and 'yes' or 'no')
+end
+
 -- Call the function for `page` and print it to OSD
 local function print_page(page, after_scroll)
     mp.set_property_native('user-data/momoka-stats/scrollable', pages[page].scroll == true)
@@ -1550,6 +1559,7 @@ local function print_page(page, after_scroll)
         mp.osd_message((o.use_ass and ass_start or "") .. ass_content,
                        display_timer.oneshot and o.duration or o.redraw_delay + 1)
     end
+    set_stats_visible(true)
 end
 
 update_scale = function ()
@@ -1578,6 +1588,7 @@ update_scale = function ()
 end
 
 local function clear_screen()
+    set_stats_visible(false)
     mp.set_property_native('user-data/momoka-stats/scrollable', false)
     if o.persistent_overlay then mp.set_osd_ass(0, 0, "") else mp.osd_message("", 0) end
 end

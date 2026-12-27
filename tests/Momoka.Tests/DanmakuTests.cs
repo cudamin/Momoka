@@ -130,6 +130,16 @@ internal static class DanmakuTests
             Assert.DoesNotContain("以 2560×1440 显示器为字号基准", guide);
         });
 
+        Test("弹幕：用户指南与后端矩阵说明匹配失败提示的范围及恢复行为", () =>
+        {
+            var docs = Path.Combine(RepositoryRoot(), "docs");
+            var guide = File.ReadAllText(Path.Combine(docs, "弹幕与快捷键.md"));
+            Assert.Contains("默认开启的「弹幕匹配失败提示」", guide);
+            Assert.Contains("集成和独占播放都会继续自动匹配", guide);
+            Assert.Contains("重新开启提示不会补发关闭期间的失败", guide);
+            Assert.Contains("关闭「弹幕匹配失败提示」并保留自动匹配", File.ReadAllText(Path.Combine(docs, "后端能力矩阵.md")));
+        });
+
         Test("弹幕：全屏缩放修复后的随包脚本摘要与固定批准清单一致", () =>
         {
             var root = RepositoryRoot();

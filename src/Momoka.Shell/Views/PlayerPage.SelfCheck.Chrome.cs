@@ -1097,7 +1097,7 @@ public sealed partial class PlayerPage
 
             foreach (var (other, otherGlyph) in transport)
             {
-                var want = ReferenceEquals(button, other) || ReferenceEquals(other, DanmakuToggleButton) && ViewModel.DanmakuShown
+                var want = ReferenceEquals(button, other) || TransportActive(other)
                     ? "PlayerStripHoverInkBrush"
                     : "PlayerInkBrush";
 
@@ -1110,11 +1110,11 @@ public sealed partial class PlayerPage
 
         var transportLeftWhite = transport
             .Count(pair => !ReferenceEquals(pair.Glyph.Foreground,
-                Resources[ReferenceEquals(pair.Button, DanmakuToggleButton) && ViewModel.DanmakuShown
+                Resources[TransportActive(pair.Button)
                     ? "PlayerStripHoverInkBrush" : "PlayerInkBrush"]));
 
         report.Add(transportMixed.Count == 0 && transportLeftWhite == 0
-            ? $"底部一排 {transport.Count} 颗的图标与悬停/弹幕开启底色匹配"
+            ? $"底部一排 {transport.Count} 颗的图标与悬停/统计/弹幕开启底色匹配"
             : $"底部图标不对：{string.Join('、', transportMixed)}"
               + (transportLeftWhite == 0
                   ? string.Empty

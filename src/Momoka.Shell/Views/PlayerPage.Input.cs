@@ -1026,11 +1026,24 @@ public sealed partial class PlayerPage : IWin32KeySink
                     yield return (button, glyph);
     }
 
-    /// <summary>
-    /// 底部一排的图标此刻各是什么色：<paramref name="hot"/> 那一颗（指针压着的）用深色，其余几颗回白。
-    /// 弹幕显示开关开启时也有常驻浅底，图标保持深色；刷新开关时保留当前指针所在的那颗。
-    /// </summary>
+    // 统计与弹幕开启时沿用悬停底色和图标色，刷新时保留指针所在按钮的悬停态。
     private Button? _transportHotButton;
+
+    private bool TransportActive(Button button) => Attached && (ReferenceEquals(button, TransportStatsButton)
+        ? ViewModel.StatsVisible : ReferenceEquals(button, DanmakuToggleButton) && ViewModel.DanmakuShown);
+
+    private void RefreshTransportToggles()
+    {
+        Refresh(TransportStatsButton);
+        Refresh(DanmakuToggleButton);
+        SetTransportGlyphInk(_transportHotButton);
+
+        void Refresh(Button button)
+        {
+            if (TransportActive(button)) button.Background = (Brush)Resources["PlayerStripHoverBrush"];
+            else button.ClearValue(Button.BackgroundProperty);
+        }
+    }
 
     internal void SetTransportGlyphInk(Button? hot)
     {
@@ -1039,8 +1052,7 @@ public sealed partial class PlayerPage : IWin32KeySink
         if (Resources["PlayerInkBrush"] is not Brush rest) return;
 
         foreach (var (button, glyph) in TransportGlyphs())
-            glyph.Foreground = ReferenceEquals(hot, button)
-                || ReferenceEquals(button, DanmakuToggleButton) && Attached && ViewModel.DanmakuShown ? ink : rest;
+            glyph.Foreground = ReferenceEquals(hot, button) || TransportActive(button) ? ink : rest;
         ResumeGlyph.Foreground = PlayGlyph.Foreground;
     }
 

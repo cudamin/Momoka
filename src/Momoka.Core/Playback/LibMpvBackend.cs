@@ -130,8 +130,9 @@ public sealed class LibMpvBackend(
             // input.conf 不读、uosc 又默认不绑键，所以这两颗必须自己补，理由见 MpvUi.MenuKeys。
             var menuKeys = uiOptions is not null ? MpvUi.MenuKeys() : null;
 
-            // uosc 请求与弹幕图层的文件序号、加载回执都经 ClientMessage；集成模式也要保留弹幕通道。
-            PruneEvents(context, keepClientMessage: !request.AudioOnly && (uiOptions is not null || MpvDanmaku.Exists(AppContext.BaseDirectory)));
+            // uosc 请求、统计显示状态与弹幕图层回执都经 ClientMessage。
+            PruneEvents(context, keepClientMessage: !request.AudioOnly && (uiOptions is not null
+                || MpvStats.Exists(AppContext.BaseDirectory) || MpvDanmaku.Exists(AppContext.BaseDirectory)));
 
             var (signatureUi, launchUi) = LaunchUiOptions(nativeRequest, uiOptions, scripts);
             var surface = ApplyOptions(context, nativeRequest, launchUi, customConfig);

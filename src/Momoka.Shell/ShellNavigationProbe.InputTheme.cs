@@ -134,6 +134,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(passwordBorder.BorderBrush is SolidColorBrush passwordFocus && passwordFocus.Color == border,
                     $"{theme.Id} 密码框仍包主题色");
                 await FocusAsync(capture, "快捷键抓键框");
+                Require(!capture.IsCapturing, "仅聚焦快捷键框就开始抓键");
                 Call(capture, "StartCapture", FocusState.Keyboard);
                 await LayoutAsync(capture);
                 Require(capture.IsCapturing && capture.FocusState == FocusState.Keyboard,

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.DependencyInjection;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
@@ -38,6 +39,14 @@ internal sealed partial class ShellNavigationProbe
             ((IToggleProvider)new ToggleSwitchAutomationPeer(enabled).GetPattern(PatternInterface.Toggle)).Toggle();
             await LayoutAsync(page);
             Require(DanmakuRows(page).OfType<SettingSliderRow>().Count() == 5, "开启后没有显示外观设置");
+            await ToggleMatchNoticeAsync(page, fixture, false);
+            var auto = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "自动匹配弹幕");
+            ((IToggleProvider)new ToggleSwitchAutomationPeer(auto).GetPattern(PatternInterface.Toggle)).Toggle();
+            await WaitForSettingsSettledAsync(page);
+            Require(!DanmakuRows(page).Any(row => row.Label == "弹幕匹配失败提示"), "关闭自动匹配后仍显示失败提示开关");
+            ((IToggleProvider)new ToggleSwitchAutomationPeer(auto).GetPattern(PatternInterface.Toggle)).Toggle();
+            await WaitForSettingsSettledAsync(page);
+            await ToggleMatchNoticeAsync(page, fixture, true);
             Require(DanmakuRows(page).OfType<SettingToggleRow>().Any(row => row.Label == "在进度条显示弹幕热力"),
                 "开启后没有显示弹幕热力开关");
             Require(!DanmakuRows(page).OfType<SettingTextRow>().Any(row => row.Label == "AppId"), "应用凭据已退役，设置里仍出现 AppId");
@@ -286,6 +295,19 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => Interop.Native.GetClientRect(_window!.Handle, out var client)
                 && Math.Abs(client.Width - clientWidth) <= 1 && Math.Abs(page.ActualWidth - width) <= 2);
         }
+    }
+
+    private async Task ToggleMatchNoticeAsync(SettingsPage page, Fixture fixture, bool enabled)
+    {
+        await LayoutAsync(page);
+        var toggle = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "弹幕匹配失败提示");
+        Require(toggle.IsOn != enabled && toggle.IsEnabled && toggle.ActualWidth > 0, "弹幕匹配失败提示开关初始状态错误");
+        ((IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle)).Toggle();
+        await LayoutAsync(page);
+        Require(toggle.IsOn == enabled && fixture.Settings.Danmaku.AutoMatch && fixture.Settings.Danmaku.Show
+            && await fixture.SettingsService.FlushAsync(), "提示开关影响了自动匹配或显示，或未保存");
+        var store = new SettingsStore(fixture.Services.GetRequiredService<AppPaths>(), PassthroughSecretProtector.Instance);
+        Require(store.LoadStrict().Danmaku.ShowMatchFailureNotice == enabled, "弹幕匹配失败提示偏好未写回");
     }
 
     private async Task DanmakuPanelAsync(int width)

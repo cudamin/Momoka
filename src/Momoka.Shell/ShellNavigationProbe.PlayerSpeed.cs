@@ -1,6 +1,7 @@
 using System.Globalization;
 using Momoka.Configuration;
 using Momoka.Danmaku;
+using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -113,6 +114,8 @@ internal sealed partial class ShellNavigationProbe
                 if (count == 0) await SaveProbeScreenAsync("player-speed-no-chapters-screen.png");
             }
             Require(fixture.Actions.Plays == 0 && handle.Commands.Count == 2, "倍速或章节操作误发播放或其他命令");
+            Call(playback, "Subscribe", Get<object>(playback, "_active"));
+            await CheckStatsButtonAsync(page, handle);
 
             async Task JumpAsync(Button button, int seconds)
             {
@@ -136,6 +139,35 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(page);
             await vm.ShutdownAsync();
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "player-speed.txt"), trace.Concat(handle.Commands));
+        }
+    }
+
+    private async Task CheckStatsButtonAsync(PlayerPage page, ShortcutProbeHandle handle)
+    {
+        var button = Get<Button>(page, "TransportStatsButton");
+        var glyph = Descendants(button).OfType<FontIcon>().Single();
+        Require(button.IsEnabled && button.Visibility == Visibility.Visible && button.ActualWidth > 0, "统计按钮不可用");
+        Check(false);
+        foreach (var step in new[] { "playback", "shaders", "closed" })
+        {
+            var before = handle.Commands.Count;
+            InvokeButton(button);
+            await UntilAsync(() => handle.Commands.Count > before);
+            Require(handle.Commands.Count == before + 1 && handle.Commands[before] == "script-binding|stats/cycle-stats",
+                "统计按钮未发出一次切页命令");
+            Check(step != "playback");
+            if (step != "shaders") handle.Receive(MpvStats.Visible, step == "closed" ? "no" : "yes");
+            await LayoutAsync(page);
+            Check(step != "closed");
+            await SaveProbeScreenAsync($"player-stats-{step}-screen.png");
+        }
+
+        void Check(bool active)
+        {
+            page.SetTransportGlyphInk(null);
+            Require(ReferenceEquals(button.Background, page.Resources["PlayerStripHoverBrush"]) == active
+                && ReferenceEquals(glyph.Foreground, page.Resources[active ? "PlayerStripHoverInkBrush" : "PlayerInkBrush"]),
+                $"统计按钮移开指针后高亮与图标色不符，期望开启={active}");
         }
     }
 }

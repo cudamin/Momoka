@@ -21,18 +21,15 @@ namespace Momoka.Shell.ViewModels;
 /// <para>
 /// 这一片的共同点是「一次点击变成一条 mpv 属性」，而多命令的菜单行要走到底再汇报 —— 六条里五条成了一条没成，说的是「没全部成功」。
 /// </para>
-/// <para>
-/// 2026-09-05 从 <c>PlayerViewModel.cs</c>（当时 2227 行）切出来的一片，<b>正文一字节没动</b>：切的位置
-/// 就是那个文件里本来就画好的分节线，所以这一次没有任何一处需要判断某个成员归谁。字段和构造函数留在主
-/// 文件里 —— 它们是这一族共用的东西，散开就再也数不清谁在改哪个。
-/// </para>
 /// </summary>
 public sealed partial class PlayerViewModel
 {
-    // ---- what the keys and the menus write to mpv ---------------------------------
+    [ObservableProperty]
+    internal partial bool StatsVisible { get; private set; }
 
     [RelayCommand]
-    private void CycleStats() => _ = _playback.CommandAsync("script-binding", MpvStats.CycleBinding);
+    private void CycleStats() => _ = _playback.CommandForActiveFileAsync(_playback.Generation,
+        _playback.ActiveFileGeneration, "script-binding", MpvStats.CycleBinding);
 
     /// <summary>播放/暂停, from the transport button, the space bar and a tap on the picture.</summary>
     internal void SetPaused(bool paused) => _ = _playback.SetPropertyAsync("pause", paused);

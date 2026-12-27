@@ -11,6 +11,7 @@ using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
@@ -559,6 +560,43 @@ internal sealed partial class ShellNavigationProbe
             Require(shell.NoticeShown && toast.Background is SolidColorBrush { Color.A: > 0 }, "普通警告沿用了弹幕提示材质");
             Invoke(close);
             await UntilAsync(() => !toast.IsOpen);
+
+            vm.ResetDanmaku(null);
+            _root.Children.Remove(shell);
+            using var moviePilot = new MoviePilotClient(new RejectNetwork());
+            var preferences = CreateMotionSettingsPage(fixture, moviePilot, CreateProbePaths("danmaku-notice-settings"));
+            using (MountProbePage(preferences, restoreWindow: true))
+            {
+                BeginSettingsFixtureVisit(preferences);
+                await preferences.ViewModel.ReloadAsync();
+                preferences.SelectedCategory = "弹幕";
+                await LayoutAtClientSizeAsync(preferences, 1100, 800);
+                await WaitForSettingsSettledAsync(preferences);
+                await ToggleMatchNoticeAsync(preferences, fixture, false);
+                await SaveProbeScreenAsync("settings-danmaku-match-notice-off-screen.png");
+            }
+            _root.Children.Add(shell);
+            page.ShowChromeForShot(null);
+            await LayoutAtClientSizeAsync(shell, 1100, 640);
+            var before = transport.Requests.Count;
+            var next = new EmbyItem { Type = EmbyItemType.Movie, Name = "另一部测试作品" };
+            Field(vm, "_nowPlaying", next);
+            vm.ResetDanmaku(next);
+            await UntilAsync(() => transport.Requests.Count > before && vm.DanmakuStatus.Contains("没有找到", StringComparison.Ordinal));
+            await LayoutAsync(shell);
+            Require(!shell.NoticeShown && !toast.IsOpen, "关闭匹配失败提示后仍然弹出通知");
+            InvokeButton(Get<Button>(page, "DanmakuButton"));
+            await UntilAsync(() => Get<Flyout?>(page, "_danmakuFlyout") is { IsOpen: true, Content: DanmakuPanel { IsLoaded: true } });
+            var flyout = Get<Flyout>(page, "_danmakuFlyout");
+            var panel = (DanmakuPanel)flyout.Content;
+            Get<SelectorBar>(panel, "PanelTabs").SelectedItem = Get<SelectorBarItem>(panel, "MatchTab");
+            await LayoutAsync(panel);
+            Require(Get<Border>(panel, "StatusStrip").Child is TextBlock { ActualHeight: > 0 } reason
+                && reason.Text == vm.DanmakuStatus && Get<StackPanel>(panel, "Matching").ActualHeight > 0,
+                "关闭匹配失败提示后面板未显示失败原因或手动搜索入口");
+            await SaveProbeScreenAsync("player-danmaku-match-notice-off-screen.png", PopupContaining(panel));
+            flyout.Hide();
+            await UntilAsync(() => !flyout.IsOpen);
         }
         finally
         {

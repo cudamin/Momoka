@@ -50,6 +50,7 @@ public sealed class DanmakuSettings
     }
 
     public bool AutoMatch { get; set; } = true;
+    public bool ShowMatchFailureNotice { get; set; } = true;
     public bool WithRelated { get; set; } = true;
     public bool Show { get; set; } = true;
 
