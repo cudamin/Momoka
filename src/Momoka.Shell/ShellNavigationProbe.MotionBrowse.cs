@@ -48,6 +48,7 @@ internal sealed partial class ShellNavigationProbe
             }));
         };
 
+        using var preference = pointer ? null : UsePerformanceMotion(fixture.Settings.Ui);
         var frame = new Frame();
         _root.Children.Add(frame);
         try
@@ -84,8 +85,12 @@ internal sealed partial class ShellNavigationProbe
             if (pointer)
             {
                 await CheckWallPointerAsync(wall, scroll, Get<TextBlock>(page, "LibraryItemCount"));
+                Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(request => request.StartsWith("GET ", StringComparison.Ordinal)),
+                    "海报墙滚轮触发播放或服务器写入");
                 return;
             }
+            var motionPolicy = ReadPerformanceMotion(fixture.Settings.Ui);
+            var windows = new List<object>();
             var runs = new List<object>();
             // 先预热同一条路径。计时区间只读已实现的直接子项数，不遍历海报内容或请求屏外元素。
             for (var pass = 0; pass <= 3; pass++)
@@ -97,7 +102,7 @@ internal sealed partial class ShellNavigationProbe
                 var requestStart = requests;
                 using var resources = new ScrollProbeResources();
                 var done = Pending<bool>();
-                long started = 0, previous = 0;
+                long started = 0, previous = 0, startQpc = 0;
                 double? feedback = null;
                 double farthest = 0;
                 var peak = 0;
@@ -113,6 +118,7 @@ internal sealed partial class ShellNavigationProbe
                     if (done.Task.IsCompleted) return;
                     var now = Stopwatch.GetTimestamp();
                     if (previous != 0) intervals.Add(Stopwatch.GetElapsedTime(previous, now).TotalMilliseconds);
+                    else startQpc = now;
                     previous = now;
                     peak = Math.Max(peak, VisualTreeHelper.GetChildrenCount(repeater));
                     var offset = scroll.VerticalOffset;
@@ -142,6 +148,8 @@ internal sealed partial class ShellNavigationProbe
                     $"千片库第 {pass} 轮滚动替换了预读集合、卡片或分页范围");
                 Require(intervals.Count == 240 && feedback > 0 && farthest > 4000 && peak is > 0 and < total / 2,
                     $"滚动样本无效，反馈 {feedback}ms，最大偏移 {farthest}，容器 {peak}");
+                Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "千片库滚动期间动效设置发生改变");
+                windows.Add(new { name = pass == 0 ? "library-warmup" : $"library-scroll-{pass}", startQpc, endQpc = previous });
                 if (pass > 0) runs.Add(new
                 {
                     pass,
@@ -161,6 +169,13 @@ internal sealed partial class ShellNavigationProbe
             }
             await WritePerformanceEvidenceAsync("motion-browse.json", new
             {
+                motionImplementation = PerformanceMotionImplementation,
+                motionPolicy,
+                processId = Environment.ProcessId,
+                frequency = Stopwatch.Frequency,
+                uiThreadId = Interop.Native.GetCurrentThreadId(),
+                refreshHz = _window!.RefreshHz(),
+                windows,
                 total,
                 view.WindowStart,
                 view.WindowEnd,

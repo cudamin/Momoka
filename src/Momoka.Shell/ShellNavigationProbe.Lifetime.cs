@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.Views;
 
@@ -80,7 +81,13 @@ internal sealed partial class ShellNavigationProbe
     // 这里主动触发的 GC 不在任何用户操作或帧耗时的计时范围内。
     private async Task PerformanceLifetimeAsync()
     {
+        var batches = PerformanceProbeRules.LifetimeBatches(Environment.GetEnvironmentVariable("MOMOKA_PROBE_LIFETIME"),
+            _options.ProbeSections is { Count: 1 } sections && sections.Contains(ShellProbeSections.Lifetime)
+            && Environment.GetEnvironmentVariable(MotionVariable) is null && Environment.GetEnvironmentVariable(GpuVariable) is null);
+        var extended = batches > 3;
         using var fixture = await CreateFixture().SelectDefaultAsync();
+        using var preference = extended ? UsePerformanceMotion(fixture.Settings.Ui) : null;
+        var policy = extended ? ReadPerformanceMotion(fixture.Settings.Ui) : null;
         using var process = Process.GetCurrentProcess();
         ResizeProbeClient(1280, 800);
         var film = ProbeMovie("lifetime-film", "匿名影片", poster: "poster", backdrop: "image");
@@ -106,6 +113,7 @@ internal sealed partial class ShellNavigationProbe
         var detailModels = new List<WeakReference<object>>();
         int unloads = 0;
         int attachedAfterEviction = 0;
+        var appearanceWatchRestored = false;
         var plainCards = new List<WeakReference<object>>();
         var hoverCards = new List<WeakReference<object>>();
         var subCards = new List<WeakReference<object>>();
@@ -117,19 +125,23 @@ internal sealed partial class ShellNavigationProbe
             await ShowCardAsync(false, true, subCards);
             await ShowCardAsync(true, true, subHoverCards);
         }
+        var started = extended ? Stopwatch.GetTimestamp() : 0;
         foreach (var library in new[] { false, true })
         {
             pages.Clear();
             models.Clear();
             cards.Clear();
             unloads = 0;
-            for (var batch = 1; batch <= 3; batch++)
+            for (var batch = 1; batch <= batches; batch++)
             {
                 for (var visit = 0; visit < 4; visit++) await VisitAsync(library);
                 await UntilAsync(() => unloads == pages.Count);
+                // 独立长时轮全程复用进程、图片与夹具。每十二次才移交焦点，先观测自然回落，再强制回收。
+                if (extended && batch % 3 != 0) continue;
                 // 保留前三轮同工作量对照。最后一批还要覆盖正在收尾的异步图片和原生动效。
-                for (var round = 1; round <= 3; round++) await MeasureAsync(library, batch, round);
-                if (batch == 3)
+                if (!extended)
+                    for (var round = 1; round <= 3; round++) await MeasureAsync(library, batch, round);
+                if (extended || batch == 3)
                 {
                     // 先单独记录离树结果，再像正常换页一样，把焦点交给仍在窗口里的下一个页面。
                     var nextFrame = AddProbeFrame();
@@ -140,14 +152,41 @@ internal sealed partial class ShellNavigationProbe
                         await LayoutAsync(next);
                         await UntilAsync(() => next.IsLoaded);
                         Require(next.Focus(FocusState.Programmatic), "离树后焦点未能转给下个控件");
-                        for (var round = 4; round <= 6; round++) await MeasureAsync(library, batch, round);
+                        if (extended) await ObserveLifetimeAsync(library);
+                        else
+                            for (var round = 4; round <= 6; round++) await MeasureAsync(library, batch, round);
                     }
                     finally { ClearAndRemoveProbeFrame(nextFrame, null); }
+                }
+                if (extended)
+                {
+                    if (batch == batches)
+                        await WritePerformanceEvidenceAsync("performance-lifetime-extended.json", new
+                        {
+                            processId = Environment.ProcessId,
+                            frequency = Stopwatch.Frequency,
+                            started,
+                            refreshHz = _window!.RefreshHz(),
+                            scale = _root.XamlRoot.RasterizationScale,
+                            visitsPerPage = batches * 4,
+                            idleMs = 3000,
+                            forcedPasses = 6,
+                            forcedGc = true,
+                            realNetwork = false,
+                            appearanceWatchRestored,
+                            reads,
+                            fixture.Actions.Plays,
+                            motionImplementation = PerformanceMotionImplementation,
+                            motionPolicy = policy,
+                            readings
+                        });
+                    continue;
                 }
                 await WritePerformanceEvidenceAsync("performance-lifetime.json", new
                 {
                     forcedGc = true,
                     realNetwork = false,
+                    appearanceWatchRestored,
                     reads,
                     fixture.Actions.Plays,
                     readings
@@ -176,6 +215,58 @@ internal sealed partial class ShellNavigationProbe
         Require(fixture.Actions.Plays == 0 && reads > 0, "离树检查发生起播或未读取匿名数据");
 
         static int Alive(List<WeakReference<object>> references) => references.Count(reference => reference.TryGetTarget(out _));
+
+        async Task ObserveLifetimeAsync(bool library)
+        {
+            Require(Equals(policy, ReadPerformanceMotion(fixture.Settings.Ui)), "长时采样期间动效设置发生变化");
+            Snapshot("unloaded");
+            await Task.Delay(3000);
+            Snapshot("idle");
+            for (var pass = 0; pass < 6; pass++)
+            {
+                await Task.Delay(250);
+                await Task.Run(() =>
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                });
+            }
+            Snapshot("collected");
+            await Task.Delay(3000);
+            Snapshot("cooldown");
+            Require(Equals(policy, ReadPerformanceMotion(fixture.Settings.Ui)), "长时采样结束时动效设置发生变化");
+
+            void Snapshot(string phase)
+            {
+                process.Refresh();
+                readings.Add(new
+                {
+                    page = library ? "library" : "detail",
+                    phase,
+                    qpc = Stopwatch.GetTimestamp(),
+                    visits = pages.Count,
+                    unloads,
+                    reads = Volatile.Read(ref reads),
+                    managed = GC.GetTotalMemory(false),
+                    workingSet = process.WorkingSet64,
+                    privateBytes = process.PrivateMemorySize64,
+                    handles = process.HandleCount,
+                    pauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
+                    gen2 = GC.CollectionCount(2),
+                    pagesAlive = Alive(pages),
+                    modelsAlive = Alive(models),
+                    cardsAlive = Alive(cards),
+                    plainAlive = Alive(plainCards),
+                    hoverAlive = Alive(hoverCards),
+                    subAlive = Alive(subCards),
+                    subHoverAlive = Alive(subHoverCards),
+                    unmountedAlive = Alive(unmounted),
+                    attachedAfterEviction,
+                    detailPagesAlive = Alive(detailPages),
+                    detailModelsAlive = Alive(detailModels)
+                });
+            }
+        }
 
         async Task MeasureAsync(bool isLibrary, int group, int round)
         {
@@ -314,9 +405,13 @@ internal sealed partial class ShellNavigationProbe
                         var timer = Get<Microsoft.UI.Dispatching.DispatcherQueueTimer>(movie, "_appearanceSystemTimer");
                         Require(timer.IsRunning, "详情初次上树没有监听系统外观");
                         _root.Children.Remove(frame);
-                        await UntilAsync(() => !movie.IsLoaded && !timer.IsRunning);
+                        await UntilAsync(() => !movie.IsLoaded && !timer.IsRunning
+                            && Get<object?>(movie, "_appearanceSystemTimer") is null);
                         _root.Children.Add(frame);
-                        await UntilAsync(() => movie.IsLoaded && timer.IsRunning);
+                        // StopAppearance 已解绑并清空旧计时器，重挂时要读回这次 Loaded 安装的实例。
+                        await UntilAsync(() => PerformanceProbeRules.AppearanceWatchRestored(movie.IsLoaded, timer.IsRunning,
+                            Get<Microsoft.UI.Dispatching.DispatcherQueueTimer?>(movie, "_appearanceSystemTimer")?.IsRunning));
+                        appearanceWatchRestored = true;
                     }
                     page = movie;
                     models.Add(new(movie.ViewModel));

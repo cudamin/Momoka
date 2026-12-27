@@ -46,15 +46,15 @@ internal sealed partial class ShellNavigationProbe
             Interlocked.Increment(ref requests);
             return reply(message, token);
         };
+        using var preference = UsePerformanceMotion(fixture.Settings.Ui);
+        var motionPolicy = ReadPerformanceMotion(fixture.Settings.Ui);
         var host = new Grid { Margin = new Thickness(0, 68, 0, 0) };
         var frame = new Frame();
         host.Children.Add(frame);
         _root.Children.Add(host);
-        var preference = HomeMotion.PreferenceEnabled;
         DetailPage? page = null;
         try
         {
-            HomeMotion.ApplyPreference(true);
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
             page = (DetailPage)frame.Content;
             page.AttachWindow(_window!);
@@ -84,6 +84,7 @@ internal sealed partial class ShellNavigationProbe
             using var resources = new ScrollProbeResources();
             var frames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var clock = Stopwatch.StartNew();
+            var startQpc = 0L;
             var last = 0L;
             var direction = 1d;
             var cycles = 0;
@@ -100,6 +101,7 @@ internal sealed partial class ShellNavigationProbe
                 if (frames.Task.IsCompleted) return;
                 var now = Stopwatch.GetTimestamp();
                 if (last != 0) intervals.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                else startQpc = now;
                 last = now;
 
                 var offset = scroll.VerticalOffset;
@@ -148,8 +150,16 @@ internal sealed partial class ShellNavigationProbe
 
             var measured = intervals.Skip(5).Order().ToArray();
             double Percentile(double ratio) => measured.Length == 0 ? 0 : measured[(int)Math.Min(measured.Length - 1, Math.Floor(measured.Length * ratio))];
+            Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "详情滚动期间动效设置发生改变");
             var evidence = new
             {
+                motionImplementation = PerformanceMotionImplementation,
+                motionPolicy,
+                processId = Environment.ProcessId,
+                frequency = Stopwatch.Frequency,
+                uiThreadId = Interop.Native.GetCurrentThreadId(),
+                refreshHz = _window!.RefreshHz(),
+                windows = new[] { new { name = "detail-scroll", startQpc, endQpc = last } },
                 frames = intervals.Count,
                 fixedLength,
                 intervals,
@@ -196,7 +206,6 @@ internal sealed partial class ShellNavigationProbe
         {
             page?.Release();
             _root.Children.Remove(host);
-            HomeMotion.ApplyPreference(preference);
             ResizeInspect(1420, 980);
         }
     }

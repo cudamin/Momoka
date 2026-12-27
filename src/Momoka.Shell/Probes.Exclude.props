@@ -200,6 +200,7 @@
     <Compile Remove="ShellNavigationProbe.MusicVolume.cs" />
     <Compile Remove="ShellNavigationProbe.NotificationRecovery.cs" />
     <Compile Remove="ShellNavigationProbe.Performance.cs" />
+    <Compile Remove="ShellNavigationProbe.PerformanceMotion.cs" />
     <Compile Remove="ShellNavigationProbe.PerformanceCompletion.cs" />
     <Compile Remove="ShellNavigationProbe.Person.cs" />
     <Compile Remove="ShellNavigationProbe.PickerForeground.cs" />

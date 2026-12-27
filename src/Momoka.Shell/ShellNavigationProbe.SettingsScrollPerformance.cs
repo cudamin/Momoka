@@ -15,8 +15,10 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = CreateProbePaths("settings-scroll-performance");
+        using var preference = UsePerformanceMotion(fixture.Settings.Ui);
+        var motionPolicy = ReadPerformanceMotion(fixture.Settings.Ui);
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        using (MountMotionSettingsPage(page))
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             await LayoutAtClientSizeAsync(page, 1100, 760);
@@ -28,6 +30,7 @@ internal sealed partial class ShellNavigationProbe
             var configuration = JsonSerializer.Serialize(fixture.Settings);
             var configurationSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(configuration)));
             var samples = new List<object>();
+            var windows = new List<object>();
             var p95Readings = new List<double>();
             using var process = Process.GetCurrentProcess();
             using var uiThread = process.Threads.Cast<ProcessThread>()
@@ -44,6 +47,7 @@ internal sealed partial class ShellNavigationProbe
                 var allocationStart = GC.GetAllocatedBytesForCurrentThread();
                 var cpuStart = uiThread.TotalProcessorTime;
                 var last = 0L;
+                var startQpc = 0L;
                 var step = 0;
                 var direction = 1;
                 var target = 0d;
@@ -58,6 +62,7 @@ internal sealed partial class ShellNavigationProbe
                     if (finished.Task.IsCompleted) return;
                     var now = Stopwatch.GetTimestamp();
                     if (last != 0) intervals.Add(Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+                    if (intervals.Count == 5) startQpc = now;
                     last = now;
                     var offset = scroll.VerticalOffset;
                     maximumOffset = Math.Max(maximumOffset, offset);
@@ -84,6 +89,8 @@ internal sealed partial class ShellNavigationProbe
                 var measured = intervals.Skip(5).Order().ToArray();
                 var p95 = measured[(int)Math.Floor((measured.Length - 1) * 0.95)];
                 p95Readings.Add(p95);
+                Require(motionPolicy.Equals(ReadPerformanceMotion(fixture.Settings.Ui)), "设置滚动期间动效设置发生改变");
+                windows.Add(new { name = $"settings-scroll-{repeat}", startQpc, endQpc = last });
                 samples.Add(new
                 {
                     repeat,
@@ -111,6 +118,12 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("performance-settings-scroll-top-screen.png");
             await WritePerformanceEvidenceAsync("performance-settings-scroll.json", new
             {
+                motionImplementation = PerformanceMotionImplementation,
+                motionPolicy,
+                processId = Environment.ProcessId,
+                frequency = Stopwatch.Frequency,
+                refreshHz = _window!.RefreshHz(),
+                windows,
                 category = page.SelectedCategory,
                 configurationSha256,
                 theme = _options.Theme ?? "midnight",
