@@ -228,6 +228,21 @@ internal static class MotionWiringTests
             var home = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MotionHome.cs"));
             Assert.Contains("(float)reopenedScale == .18f && reactivated is null", home);
         });
+        Test("轮播真实控件覆盖档位切换、仅切 GPU 不中断及操作区落点", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.MotionHome.cs"));
+            var path = Between(source, "var completeImage = boards", "var feedback = Pending<double>()");
+            Assert.Contains("ReferenceEquals(completeImage, boards[", path);
+            Assert.Contains("HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu)", path);
+            Assert.Contains("Invoke(previous)", path);
+            Assert.Contains("shortImage.Pause()", path);
+            Assert.Contains("shortImage.SeekAlignedToLastTick", path);
+            Assert.Contains("ReferenceEquals(shortImage, boards[", path);
+            Assert.Contains("Get<long>(banner,", path);
+            Assert.Contains("motion-home-reduced-screen.png", path);
+            Assert.Contains("focus.FocusState != FocusState.Unfocused", path);
+            Assert.Contains("fixture.Actions.Plays == 0", path);
+        });
         Test("元数据锁每次使用当前控件的自动化模式，截图前后折返都要保持状态和焦点", () =>
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");

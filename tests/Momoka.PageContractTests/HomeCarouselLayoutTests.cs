@@ -20,7 +20,8 @@ internal static class HomeCarouselLayoutTests
         {
             var source = new MediaSource
             {
-                Id = "labels", Container = "mkv",
+                Id = "labels",
+                Container = "mkv",
                 MediaStreams =
                 [
                     new() { Index = 0, Type = "Video" },
@@ -86,12 +87,19 @@ internal static class HomeCarouselLayoutTests
             const string title = "搜索 {0} · 雪山";
             var film = new EmbyItem
             {
-                Id = "a11y-home", Name = title, Type = EmbyItemType.Movie, RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
+                Id = "a11y-home",
+                Name = title,
+                Type = EmbyItemType.Movie,
+                RunTimeTicks = TimeSpan.FromMinutes(24).Ticks
             };
             var slide = new BannerSlide(fixture.Scope.Bind(film), fixture.Images);
             var episode = new BannerSlide(fixture.Scope.Bind(new EmbyItem
             {
-                Id = "a11y-episode", Name = title, Type = EmbyItemType.Episode, ParentIndexNumber = 1, IndexNumber = 2
+                Id = "a11y-episode",
+                Name = title,
+                Type = EmbyItemType.Episode,
+                ParentIndexNumber = 1,
+                IndexNumber = 2
             }), fixture.Images);
             var saved = UiText.Language;
             try

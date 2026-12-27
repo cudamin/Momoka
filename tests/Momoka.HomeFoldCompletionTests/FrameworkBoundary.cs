@@ -144,6 +144,7 @@ namespace Microsoft.UI.Xaml
         {
             if (_handlers.TryGetValue(routedEvent, out var handler)) handler.DynamicInvoke(this, args);
         }
+        public double Opacity { get; set; } = 1;
         private Visibility _visibility = Visibility.Visible;
         public int CollapseCount { get; private set; }
         public Visibility Visibility
@@ -167,7 +168,6 @@ namespace Microsoft.UI.Xaml
         public double MaxWidth { get; set; } = double.PositiveInfinity;
         public double ActualWidth { get; set; }
         public double ActualHeight { get; set; }
-        public double Opacity { get; set; } = 1;
         public Transform? RenderTransform { get; set; } = new MatrixTransform();
         public double TestTop { get; set; }
         public bool TestUseLocalCoordinates { get; set; }
@@ -187,6 +187,7 @@ namespace Microsoft.UI.Xaml.Media
     public sealed class MatrixTransform : Transform;
     public sealed class TranslateTransform : Transform
     {
+        public double X { get; set; }
         public double Y { get; set; }
     }
     public sealed class CompositeTransform : Transform
@@ -396,13 +397,15 @@ namespace Microsoft.UI.Xaml.Media.Animation
         }
         private static double Read(DependencyObject target, string property) => (target, property) switch
         {
+            (TranslateTransform drift, "X") => drift.X,
             (TranslateTransform drift, "Y") => drift.Y,
             (FrameworkElement element, "Opacity") => element.Opacity,
             _ => throw new InvalidOperationException("Unexpected animated boundary property")
         };
         private static void Write(DependencyObject target, string property, double value)
         {
-            if (target is TranslateTransform drift && property == "Y") drift.Y = value;
+            if (target is TranslateTransform shift && property == "X") shift.X = value;
+            else if (target is TranslateTransform drift && property == "Y") drift.Y = value;
             else if (target is FrameworkElement element && property == "Opacity") element.Opacity = value;
             else throw new InvalidOperationException("Unexpected animated boundary property");
         }

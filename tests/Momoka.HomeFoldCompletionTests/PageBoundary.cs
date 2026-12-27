@@ -244,7 +244,10 @@ namespace Momoka.Shell.Views
     }
     internal static class HomeMotion
     {
+        internal const int ShortFadeMilliseconds = 100;
         internal static bool AnimationsEnabled { get; set; } = true;
+        internal static bool IsReduced { get; set; }
+        internal static bool DecorativeAnimationsEnabled => AnimationsEnabled && !IsReduced;
         internal static int EnterStops { get; private set; }
         internal static void Enter(HomePage page, ItemsRepeater rows, int count) => page.EntranceCalls++;
         internal static FrameworkElement? TargetOf(FrameworkElement row) => row;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Presentation;
 using Momoka.Shell.Views;
@@ -177,9 +178,51 @@ internal sealed partial class ShellNavigationProbe
                 Require(Math.Abs(layerB.Opacity - mix) < 0.01 && layerA.Opacity == 1 && shift.X is > 0 and <= 5,
                     $"快速反向没有从原比例接续 {mix:F3} → {layerB.Opacity:F3}，标题 {shift.X:F2}");
                 await SaveProbeScreenAsync("motion-home-reversed-screen.png");
-                HomeMotion.ApplyPreference(false);
-                Require(boards.Count == 0 && banner.FrontLayer.Opacity == 1 && actions.Opacity == 1 && title.Opacity == 1,
-                    "反向换片后关闭动画未落定");
+                var completeImage = boards["image"].Board;
+                var completeText = boards["text"].Board;
+                var gpu = HomeMotion.GpuPreferenceEnabled;
+                var cycle = Get<long>(banner, "_cycleStarted");
+                HomeMotion.ApplyPreference(UiAnimationLevel.Full, !gpu);
+                Require(ReferenceEquals(completeImage, boards["image"].Board) && ReferenceEquals(completeText, boards["text"].Board)
+                    && Get<long>(banner, "_cycleStarted") == cycle, "只切 GPU 不应截断完整档或重置倒计时");
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, gpu);
+                Require(boards.Count == 0 && banner.FrontLayer.Opacity == 1 && actions.Opacity == 1 && title.Opacity == 1
+                    && shift.X == 0 && shift.Y == 0 && Get<long>(banner, "_cycleStarted") == cycle,
+                    "反向换片中切精简未落定或重置了倒计时");
+                Invoke(previous);
+                await UntilAsync(() => banner.Current == slides[0]);
+                var shortImage = boards["image"].Board;
+                shortImage.Pause();
+                shortImage.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(40));
+                await Task.Delay(65);
+                var track = shortImage.Children.Single();
+                Require(track.Duration.TimeSpan == TimeSpan.FromMilliseconds(100) && !boards.ContainsKey("text")
+                    && layerB.Opacity is > 0 and < 1 && layerA.Opacity == 1 && title.Opacity == 1
+                    && shift.X == 0 && shift.Y == 0 && actions.Opacity == 1 && actions.IsHitTestVisible,
+                    "精简交接须为 100ms 单轨淡入，文字和操作键应已就位");
+                var shortCycle = Get<long>(banner, "_cycleStarted");
+                HomeMotion.ApplyPreference(UiAnimationLevel.Reduced, !gpu);
+                Require(ReferenceEquals(shortImage, boards["image"].Board) && Get<long>(banner, "_cycleStarted") == shortCycle,
+                    "只切 GPU 不应截断精简档或重置倒计时");
+                samples.Add(new
+                {
+                    reduced = true,
+                    ms = 40,
+                    a = layerA.Opacity,
+                    b = layerB.Opacity,
+                    duration = track.Duration.TimeSpan.TotalMilliseconds,
+                    title = title.Opacity,
+                    actions = actions.Opacity,
+                    shift.X,
+                    shift.Y
+                });
+                await SaveProbeScreenAsync("motion-home-reduced-screen.png");
+                HomeMotion.ApplyPreference(UiAnimationLevel.Off, gpu);
+                Require(boards.Count == 0 && banner.FrontLayer.Opacity == 1 && Get<long>(banner, "_cycleStarted") == shortCycle
+                    && focus.FocusState != FocusState.Unfocused && fixture.Actions.Plays == 0,
+                    "精简换片中关闭动效没有保持当前条目、焦点和读数");
+                Invoke(next);
+                await UntilAsync(() => banner.Current == slides[1]);
             }
             HomeMotion.ApplyPreference(false);
             Invoke(next);

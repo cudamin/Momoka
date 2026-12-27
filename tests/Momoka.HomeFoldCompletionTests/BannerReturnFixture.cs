@@ -10,21 +10,52 @@ namespace Momoka.Shell.Views
         private readonly List<BannerSlide> _slides = [new("return")];
         private int _index;
         private bool _second;
-        private bool _everLoaded;
-        private bool _restoringEntry;
-        private bool _paintingEntry;
         private readonly Layer LayerA = new();
         private readonly Layer LayerB = new();
         private readonly Layer LogoImage = new();
         private readonly Layer LogoRow = new();
         private readonly ShimmerBoundary PictureShimmer = new();
         private readonly TranslateTransform LogoShift = new();
-        private static readonly TimeSpan CrossFade = TimeSpan.FromMilliseconds(520);
-        private static readonly TimeSpan PageFade = TimeSpan.FromMilliseconds(360);
-        private static readonly TimeSpan Lift = TimeSpan.FromMilliseconds(440);
-        private const double TextDrop = 16;
-        private int _direction;
-        private Action? _settle;
+        private readonly Dictionary<string, (Storyboard Board, Action Settle)> _motions = [];
+        private readonly FrameworkElement TitleRow = new(), CaptionRow = new(), SynopsisRow = new(), Actions = new();
+        private readonly TranslateTransform TitleShift = new(), CaptionShift = new(), SynopsisShift = new(), ActionsShift = new();
+        private readonly FrameworkElement PrevButton = new() { Visibility = Visibility.Collapsed };
+        private readonly FrameworkElement NextButton = new() { Visibility = Visibility.Collapsed };
+        private readonly PreferenceBoundary _motion = new();
+        private sealed class PreferenceBoundary
+        {
+            internal bool AnimationsEnabled => HomeMotion.AnimationsEnabled;
+        }
+        private bool _active = true;
+        private bool _hover;
+        private bool _focusWithin;
+        private object? XamlRoot { get; set; } = new();
+        internal int Running => _motions.Count;
+        internal Storyboard? Board(string key) => _motions.TryGetValue(key, out var running) ? running.Board : null;
+        internal void ChangeLevel() => OnAnimationPreferenceChanged();
+        internal double LogoY => LogoShift.Y;
+        internal bool Readable => Steps().All(step => step.Element.Opacity == 1 && step.Shift.X == 0 && step.Shift.Y == 0);
+        internal bool ArrowsVisible => PrevButton.Visibility == Visibility.Visible && NextButton.Visibility == Visibility.Visible;
+        internal void Arrows(bool hover, bool keyboard = false)
+        {
+            if (_slides.Count == 1) _slides.Add(new BannerSlide("next"));
+            _hover = hover;
+            _focusWithin = keyboard;
+            SyncArrows();
+        }
+        private void CaptureImage(BitmapImage? image)
+        {
+            var previous = Board("image");
+            Paint(image);
+            if (Board("image") is not { } board || ReferenceEquals(board, previous)) return;
+            ImageFades++;
+            Span = board.Children[0].Duration.TimeSpan;
+            _imageTracks = board.Children.Select(track =>
+            {
+                var target = (Layer)track.Target!;
+                return (target, target.Opacity, track.To!.Value);
+            }).ToArray();
+        }
         private (Layer Target, double From, double To)[] _imageTracks = [];
         internal double Bottom => LayerA.Opacity;
         internal double Top => LayerB.Opacity;
@@ -42,7 +73,7 @@ namespace Momoka.Shell.Views
         {
             _direction = direction;
             LayerB.Opacity = top;
-            Paint(image);
+            CaptureImage(image);
         }
         internal void Finish() => StopMotion("image");
         internal int Rises { get; private set; }
@@ -56,12 +87,13 @@ namespace Momoka.Shell.Views
         private Layer FrontLayer => _second ? LayerB : LayerA;
         private object? FrontPicture => Brush(FrontLayer).ImageSource;
         internal void Loaded() => PaintVisit();
-        internal void RestoreImage() => Paint(new BitmapImage());
-        internal void SetLoadingPicture() => Paint(null);
+        internal void RestoreImage() => CaptureImage(new BitmapImage());
+        internal void SetLoadingPicture() => CaptureImage(null);
         internal void RestoreLogo()
         {
             _slides[0].Logo = new BitmapImage();
             PaintLogo(_slides[0]);
+            if (Board("logo") is not null) LogoFades++;
         }
         internal void Advance()
         {
@@ -75,30 +107,6 @@ namespace Momoka.Shell.Views
             DuringShow?.Invoke();
         }
         private void PaintBackdropShade() { }
-        private void StopMotion(string channel)
-        {
-            if (channel != "image") return;
-            _settle?.Invoke();
-            _settle = null;
-        }
-        private void Play(Storyboard board, Action settle, string channel)
-        {
-            if (channel == "image")
-            {
-                ImageFades++;
-                _settle = settle;
-                Span = board.Children[0].Duration.TimeSpan;
-                _imageTracks = board.Children.Select(track =>
-                {
-                    var target = (Layer)track.Target!;
-                    return (target, target.Opacity, track.To!.Value);
-                }).ToArray();
-            }
-            if (channel == "logo") LogoFades++;
-        }
-        private static DoubleAnimation FadeTo(DependencyObject target, double to, TimeSpan span, TimeSpan delay) =>
-            new() { Duration = new Duration(span), Target = target, To = to };
-        private static DoubleAnimation SlideTo(TranslateTransform target, double to, TimeSpan span, TimeSpan delay) => new();
         private static Layer Brush(Layer layer) => layer;
         private sealed class Layer : FrameworkElement
         {
