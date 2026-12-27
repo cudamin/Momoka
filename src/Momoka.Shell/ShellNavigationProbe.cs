@@ -509,7 +509,9 @@ internal sealed partial class ShellNavigationProbe
     private bool SearchPreviewRequested => _options.ProbeSections is { Count: 1 }
         && _options.ProbeSections.Contains(ShellProbeSections.SearchPreview);
 
-    private Fixture CreateFixture(HttpMessageHandler? moviePilot = null, HttpMessageHandler? aniBt = null) => new(Path.Combine(_options.Paths.Root, "fixtures", Guid.NewGuid().ToString("N")), moviePilot, aniBt);
+    private Fixture CreateFixture(HttpMessageHandler? moviePilot = null, HttpMessageHandler? aniBt = null,
+        DeviceIdentity? device = null) =>
+        new(Path.Combine(_options.Paths.Root, "fixtures", Guid.NewGuid().ToString("N")), moviePilot, aniBt, device);
 
     private Frame AddProbeFrame()
     {
@@ -1110,7 +1112,8 @@ internal sealed partial class ShellNavigationProbe
         public IUiDispatcher Dispatcher { get; } = new InlineDispatcher();
 
         public IServiceProvider Services { get; }
-        public Fixture(string root, HttpMessageHandler? moviePilotTransport = null, HttpMessageHandler? aniBtTransport = null)
+        public Fixture(string root, HttpMessageHandler? moviePilotTransport = null, HttpMessageHandler? aniBtTransport = null,
+            DeviceIdentity? device = null)
         {
             Settings.Servers.Clear();
             // 探针绝大多数场景要两台服务器同时在线；聚合模式在设置里默认关着，所以这里显式打开。
@@ -1123,7 +1126,7 @@ internal sealed partial class ShellNavigationProbe
             var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
             var vault = new CredentialVault(PassthroughSecretProtector.Instance);
             SettingsService = new SettingsService(store, Settings);
-            Session = new EmbySession(Settings, store, vault, DeviceIdentity.Create("offline-shell", "test"), Transport);
+            Session = new EmbySession(Settings, store, vault, device ?? DeviceIdentity.Create("offline-shell", "test"), Transport);
             Images = new EmbyImageStore(Session, Path.Combine(root, "images"));
             var moviePilot = new MoviePilotService(new MoviePilotClient(moviePilotTransport ?? new RejectNetwork()),
                 new MoviePilotCredentials(PassthroughSecretProtector.Instance), Settings);

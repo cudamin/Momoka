@@ -24,7 +24,20 @@ internal sealed partial class ShellNavigationProbe
             provider.Invoke();
         }
 
-        using var fixture = await CreateFixture().SelectDefaultAsync();
+        static void RequireOfflinePlex(EmbyConnection connection)
+        {
+            Require(connection.IsPlex, "收藏探针需要 Plex 来源");
+            // 实时连接不经过 FakeTransport。与连接实际取用的握手入口一致，在构造套接字前拒绝。
+            try { _ = EmbyRealtimeProtocol.Handshake(connection); }
+            catch (ArgumentException error) when (error.ParamName == "deviceId") { return; }
+            throw new InvalidOperationException("匿名收藏探针不允许生成 Plex 实时握手");
+        }
+
+        // 只给本用例一个无设备号的合成身份。假 REST 恢复仍读原有的服务器、账号和收藏数据。
+        var device = new DeviceIdentity(DeviceIdentity.ClientName, "offline-shell", "", "test");
+        using var fixture = await CreateFixture(device: device).SelectDefaultAsync();
+        // 必须早于切换来源。TryRestoreAsync 可以先通知页面，不能等新主页已挂载才检查。
+        RequireOfflinePlex(fixture.Session.Capture().CurrentConnection with { ServerKind = MediaServerKind.Plex });
         fixture.Settings.Ui.ShowHomeBanner = false;
         var bannerImage = await FixtureImageAsync(1280, 720);
         var bannerItem = new EmbyItem
@@ -240,8 +253,11 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = new PlexStateProbeServer(false).ReplyAsync;
             await LayoutAtClientSizeAsync(shell, 1240, 760);
             await fixture.SelectAsync("home-navigation-plex.invalid", kind: MediaServerKind.Plex);
+            RequireOfflinePlex(fixture.Session.Capture().CurrentConnection);
             await (Task)Call(shell, "EnterShellAsync")!;
             await LayoutAsync(shell);
+            Require(fixture.Session.Sources.Count == 1 && shell.Pages.Content is HomePage,
+                "收藏探针没有进入单一 Plex 来源的主页");
             Require(favoritesItem.Visibility == Visibility.Collapsed && favoritesButton.Visibility == Visibility.Collapsed
                 && shell.Pages.Margin.Top == 0, "纯 Plex 仍显示收藏入口或残留占位");
             RequireTitle("Momoka");
