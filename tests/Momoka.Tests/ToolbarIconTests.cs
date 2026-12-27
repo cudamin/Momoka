@@ -93,6 +93,7 @@ internal static class ToolbarIconTests
             Assert.Equal("Center", label.Attribute("VerticalAlignment")?.Value);
             Assert.Equal("Collapsed", label.Attribute("Visibility")?.Value);
             var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
+            Assert.Contains("TitleBarBackground.Visibility = shown ? Visibility.Visible : Visibility.Collapsed", sidebar);
             Assert.Contains("AppTitleLabel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed", sidebar);
             Assert.True(!Named(Shell(), "TitleActions").Descendants().Any(element =>
                 element.Attribute(Xaml + "Name")?.Value == "AppTitleLabel"), "标题文字进了按钮命中区");
