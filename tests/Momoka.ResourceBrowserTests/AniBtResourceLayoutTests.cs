@@ -175,6 +175,21 @@ internal static class AniBtResourceLayoutTests
             Assert.NotNull(browser.Descendants().Single(node => node.Attribute(x + "Name")?.Value == "ReleaseGroup"));
         });
 
+        Test("AniBT 窄窗允许评分与资源编码在各自标签内换行", () =>
+        {
+            foreach (var (view, binding) in new[]
+            {
+                ("AniBtSearchPanel.xaml", "{x:Bind ViewModel.SelectedMeta, Mode=OneWay}"),
+                ("AniBtResourceBrowser.xaml", "{x:Bind TechnicalText}")
+            })
+            {
+                var document = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Views", view));
+                var label = document.Descendants().Single(node => node.Attribute("Text")?.Value == binding);
+                Assert.Equal("Wrap", (string?)label.Attribute("TextWrapping"));
+                Assert.Null(label.Attribute("MaxLines"));
+            }
+        });
+
         Test("AniBT 操作样式采用 MP 资源的角色色和紧凑尺寸", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

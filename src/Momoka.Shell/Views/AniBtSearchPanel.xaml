@@ -115,7 +115,7 @@
                                 <TextBlock Text="{x:Bind ViewModel.SelectedOriginalTitle, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
                                     Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.SelectedOriginalVisibility, Mode=OneWay}" />
                                 <local:WrapRow Spacing="8" RowSpacing="6">
-                                    <TextBlock Text="{x:Bind ViewModel.SelectedMeta, Mode=OneWay}" Style="{StaticResource EgDataStyle}"
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedMeta, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgDataStyle}"
                                         Visibility="{x:Bind ViewModel.SelectedMetaVisibility, Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedBgm, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                                         Foreground="{ThemeResource EgTextFaintBrush}" Visibility="{x:Bind ViewModel.SelectedBgmVisibility, Mode=OneWay}" />

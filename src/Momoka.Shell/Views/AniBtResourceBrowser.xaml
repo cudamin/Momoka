@@ -24,7 +24,7 @@
                             <Border Style="{StaticResource EgPanelResourceTagStyle}" Visibility="{x:Bind LanguageVisibility}">
                                 <TextBlock Text="{x:Bind LanguageText}" Style="{StaticResource EgPanelResourceTagTextStyle}" />
                             </Border>
-                            <TextBlock Text="{x:Bind TechnicalText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind TechnicalText}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgPanelAccentTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Bind PublishedText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextFaintBrush}" VerticalAlignment="Center" />
                         </local:WrapRow>
