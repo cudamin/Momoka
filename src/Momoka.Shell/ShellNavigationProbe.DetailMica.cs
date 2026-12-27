@@ -79,6 +79,19 @@ internal sealed partial class ShellNavigationProbe
                         + $"sidebar={Get<Grid>(shell, "SidebarHost").Visibility} mode={Get<bool>(shell, "_sidebarMode")} "
                         + $"shell={shell.ActualWidth:0.#} page={page.ActualWidth:0.#}");
                     await ResizeResponsiveAsync(page, width, 900);
+                    if (width == 360)
+                    {
+                        // 极窄档用正式抽屉的收起态。强关侧栏模式会把人像还原成长账号名，挤进导航区。
+                        Field(shell, "_sidebarMode", true);
+                        Get<NavigationView>(shell, "Sidebar").IsPaneOpen = false;
+                        Call(shell, "SyncSidebar");
+                        await LayoutAsync(shell);
+                        var titleActions = Get<StackPanel>(shell, "TitleActions");
+                        var account = Get<Button>(shell, "AccountButton");
+                        Require(Math.Abs(page.ActualWidth - width) < 1 && account.ActualWidth > 0
+                            && Left(titleActions, shell) + titleActions.ActualWidth <= Left(account, shell),
+                            "窄窗详情的抽屉挤压页面或导航按钮与账号重叠");
+                    }
                     // 带高要等 StoreDetailsRoom 这一拍量完、绑到 HeroHeight 上再量：ResizeResponsiveAsync 只等
                     // 页宽到位，差这一拍时头部还停在上一档的高度上，看起来就像「头部裁切文件信息」。
                     await LayoutAsync(page);
